@@ -54,6 +54,6 @@ Item {
         height: width
         source: launchFly.item ? launchFly.item.icon : ""
     }
-    NumberAnimation on p { id: launchGrow; running: false; from: 0; to: 1; duration: Tokens.ms(620); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmMove; onFinished: launchFly.stage.launcher.close() }
+    NumberAnimation on p { id: launchGrow; running: false; from: 0; to: 1; duration: Tokens.ms(620); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmMove; onFinished: launchFly.stage.launcher.close(true) }
     Rectangle { id: flyMask; width: launchFly.width; height: launchFly.height; radius: M.lerp(launchFly.stage.u(22), 0, launchFly.p); visible: false; layer.enabled: true }
 }

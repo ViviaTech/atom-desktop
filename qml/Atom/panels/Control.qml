@@ -224,11 +224,17 @@ FocusScope {
                 font.pixelSize: cc.u(13)
             }
             Repeater {
-                model: [{ glyph: "settings", tip: "System Settings", act: "settings" }, { glyph: "power_settings_new", tip: "Power", act: "power" }]
+                // (Game Keeper's panel: here until the taskbar rework gives it its own place)
+                model: (Prefs.moduleEnabled("gamekeeper", Prefs.moduleEnabled("gamepad", true)) ? [{ glyph: "sports_esports", tip: "Game Keeper", act: "gamekeeper" }] : [])
+                       .concat([{ glyph: "settings", tip: "System Settings", act: "settings" }, { glyph: "power_settings_new", tip: "Power", act: "power" }])
                 delegate: Rectangle {
                     id: hb
                     required property var modelData
                     implicitWidth: cc.u(34); implicitHeight: implicitWidth; radius: implicitWidth / 2
+                    Timer {     // (the nested tests click them: where they sit once the sheet has settled)
+                        running: Shell.debug; interval: 1200
+                        onTriggered: { const q = Shell.rectOf(hb, 0, 0, hb.width, hb.height); console.warn("ATOM control button", hb.modelData.act, "at", Math.round(q.x + q.width / 2), Math.round(q.y + q.height / 2)) }
+                    }
                     color: C.alpha(cc.pal.fg, hm.containsMouse ? 0.13 : 0.06)
                     Behavior on color { ColorAnimation { duration: Tokens.fast } }
                     Text {
@@ -245,6 +251,7 @@ FocusScope {
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             if (hb.modelData.act === "settings") { Shell.close(); cc.run("systemsettings") }
+                            else if (hb.modelData.act === "gamekeeper") Shell.open("gamekeeper", cc.screenName, Shell.anchor)
                             else Shell.open("power", cc.screenName, Shell.anchor)
                         }
                     }

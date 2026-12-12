@@ -156,7 +156,7 @@ Each native module supports `auto` (on when the machine has what it needs), `on`
 | `battery_saver` | Laptop battery refresh-rate & power saver (never degrades Wi-Fi/BT) | Battery present |
 | `boot_theme` | Boot menu & splash in the active theme | Limine + Plymouth |
 | `login_theme` | Login screen synced to the active theme | Plasma Login Manager |
-| `gamekeeper` | Game Keeper: couch/TV controller navigation + themed OSK; Steam games kept tuned (Proton builds, shader caches, per-game profiles; specific changes opt-in) | Writable `/dev/uinput` + `evdev`, or Steam (each part needs its own) |
+| `gamekeeper` | Game Keeper: couch/TV controller navigation + themed OSK; an in-game menu (Guide held / Meta+Esc) and a games panel; Steam games kept tuned (Proton builds, shader caches, per-game profiles; specific changes opt-in) | Writable `/dev/uinput` + `evdev`, or Steam (each part needs its own) |
 | `tv_focus` | Single-TV display switch with EDID layout & window snapshot/restore | Always available |
 | `room` | Generic Smart Room Lighting connector & UI shell | Local drivers in `~/.config/atom-plasma/room.json` |
 

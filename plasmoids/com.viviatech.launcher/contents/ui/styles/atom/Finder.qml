@@ -50,7 +50,7 @@ Item {
         if (!it || !finderRoot.stage) return
         if (it.web) {
             Qt.openUrlExternally("https://duckduckgo.com/?q=" + encodeURIComponent(finderRoot.query))
-            finderRoot.stage.launcher.close()
+            finderRoot.stage.launcher.close(true)
             return
         }
         finderRoot.stage.launcher.launch(it.model, it.row)

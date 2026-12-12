@@ -7,7 +7,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import __version__, check, launch, paths, profiles, proton, report, sampler, steam
+from . import __version__, check, launch, paths, profiles, proton, report, sampler, steam, ui
 
 BIN = str(paths.HOME / ".local/bin/gamekeeper")
 ENV_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
@@ -133,6 +133,15 @@ def main(argv=None):
     s.add_argument("--start", required=True)
     s.add_argument("--meta", required=True)
     s.add_argument("--interval", type=float, default=5.0)
+    m = sub.add_parser("menu", help="the game menu's data for a running game (Atom's shell)")
+    m.add_argument("--json", action="store_true")
+    m.add_argument("--pid", type=int, default=0, help="the game window's process")
+    m.add_argument("--appid", default="")
+    pn = sub.add_parser("panel", help="the side panel's data: recent games, notices (Atom's shell)")
+    pn.add_argument("--json", action="store_true")
+    k = sub.add_parser("kill", help="force quit the game a process belongs to (its whole tree)")
+    k.add_argument("pid", type=int)
+    k.add_argument("--dry-run", action="store_true")
     sub.add_parser("version")
     ns = ap.parse_args(argv)
 
@@ -177,6 +186,14 @@ def main(argv=None):
     if ns.cmd == "_sample":
         sampler.sample(ns.pid, ns.start, ns.meta, ns.interval)
         return 0
+    if ns.cmd in ("menu", "panel"):
+        import json
+        print(json.dumps(ui.menu(ns.pid, ns.appid) if ns.cmd == "menu" else ui.panel()))
+        return 0
+    if ns.cmd == "kill":
+        ended = ui.kill(ns.pid, ns.dry_run)
+        print(("would end " if ns.dry_run else "ended ") + (" ".join(map(str, ended)) or "nothing"))
+        return 0 if ended else 1
     if ns.cmd == "version":
         print(__version__)
         return 0

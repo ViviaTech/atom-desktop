@@ -6,7 +6,8 @@ import Atom
 import Rice
 
 // The shell's host: one per bar, takes no space on it. It draws its screen's panels (calendar, control
-// center...) on one morphing sheet (Atom.SheetWindow), its part of the power overlay (Atom.PowerWindow) and
+// center...) on one morphing sheet (Atom.SheetWindow), its part of the power overlay (Atom.PowerWindow), Game Keeper's
+// game menu over a game on its screen (Atom.GameMenu) and
 // the docked bar's floor while the islands are elsewhere (Atom.FloorWindow); the bar's widgets are islands that ask
 // for them through Atom.Shell. One host per screen: a second one on the same screen stays idle.
 PlasmoidItem {
@@ -156,6 +157,14 @@ PlasmoidItem {
     Instantiator {
         model: root.myScreen ? [root.myScreen] : []
         delegate: PowerWindow {
+            required property var modelData
+            screenObj: modelData
+        }
+    }
+    // Game Keeper's game menu, over a game on this screen (made only once the module is on)
+    Instantiator {
+        model: root.myScreen && Prefs.moduleEnabled("gamekeeper", Prefs.moduleEnabled("gamepad", true)) ? [root.myScreen] : []
+        delegate: GameMenu {
             required property var modelData
             screenObj: modelData
         }

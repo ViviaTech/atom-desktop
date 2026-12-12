@@ -91,5 +91,30 @@ class Modes(unittest.TestCase):
         self.assertEqual(pad.pick(game=True, shell="power", choice="desktop"), "shell")
 
 
+class GameMenu(unittest.TestCase):
+    """The game menu (Game Keeper): menu mode over the game, who gets it, and its controller pick."""
+
+    def test_the_menu_comes_first(self):
+        # (over a game: the game must not see the buttons, so the menu wins over game mode, a hold, a choice)
+        self.assertEqual(pad.pick(game=True, shell="gamemenu"), "menu")
+        self.assertEqual(pad.pick(game=True, hold="game", shell="gamemenu"), "menu")
+        self.assertEqual(pad.pick(game=False, choice="game", osk=True, shell="gamemenu"), "menu")
+        self.assertEqual(pad.pick(game=True, shell="launcher"), "game")     # (the launcher from it: as before)
+
+    def test_who_gets_the_menu(self):
+        self.assertTrue(pad.wants_menu(game=True))
+        self.assertTrue(pad.wants_menu(game=True, choice="desktop"))       # (a game given the pointer: still a game)
+        self.assertTrue(pad.wants_menu(game=False, choice="game"))         # (game mode by hand)
+        self.assertFalse(pad.wants_menu(game=False))
+
+    def test_use_the_pointer_and_back(self):
+        self.assertEqual(pad.choose(game=True, want="desktop"), "desktop")
+        self.assertEqual(pad.pick(game=True, choice="desktop"), "desktop")
+        self.assertIsNone(pad.choose(game=True, want="game"))              # (back: automatic, no hold left)
+        self.assertIsNone(pad.choose(game=True, want=None))
+        self.assertEqual(pad.choose(game=True, hold="desktop", want="game"), "game")
+        self.assertIsNone(pad.choose(game=True, want="nonsense"))
+
+
 if __name__ == "__main__":
     unittest.main()

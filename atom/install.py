@@ -8,7 +8,7 @@ something it didn't make (a file in the way is reported, not replaced).
   units      enabled by feature/module: the display watcher always; native and optional module units when on
   plasmashell  its drop-in (the widgets read and write the rice's files with XMLHttpRequest)
   shortcuts  command launchers (Meta+Alt+N / B / Shift+N: next, previous, random wallpaper; Meta+Shift+W the
-             Theme page; Meta+Alt+T tiling)
+             Theme page; Meta+Alt+T tiling; Meta+Esc Game Keeper's game menu)
              and the Dolphin "Rice" menu for images; keys are only bound where nothing is bound yet
   cli        ~/.local/bin/atom linked to bin/atom (with rice.py kept as a backwards-compatible entrypoint);
              ~/.local/bin/gamekeeper to bin/gamekeeper (Steam launch options call it) and Game Keeper's
@@ -48,6 +48,7 @@ LAUNCHERS = {
                                    "Meta+Alt+Shift+N"),
     "net.local.rice-wallpapers": ("Wallpapers", "preferences-desktop-wallpaper", "bin/wallpapers.sh", "Meta+Shift+W"),
     "net.local.rice-tiling": ("Toggle auto-tiling", "view-grid", "bin/tiling.sh", "Meta+Alt+T"),
+    "net.local.rice-gamemenu": ("Game menu", "input-gamepad", "bin/gamemenu.sh", "Meta+Esc"),      # (Game Keeper's)
 }
 
 DROPIN_TEXT = """# Atom Desktop: the rice widgets read their palette files with QML's XMLHttpRequest instead of spawning a

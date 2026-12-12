@@ -22,6 +22,7 @@ QtObject {
         traymenu: Qt.resolvedUrl("panels/TrayMenu.qml"),
         clipboard: Qt.resolvedUrl("panels/Clipboard.qml"),
         room: Qt.resolvedUrl("panels/Room.qml"),
+        gamekeeper: Qt.resolvedUrl("panels/GameKeeper.qml"),   // Game Keeper outside games (the game menu is GameMenu, its own surface)
         stats: portalUrl,
         apps: portalUrl,        // the status island's stack of quiet apps
         demo: Qt.resolvedUrl("panels/Demo.qml"),
@@ -118,7 +119,8 @@ QtObject {
     property double closedAt: 0
 
     // A surface kept open beneath the current one: the launcher under the power page opened from it (its power
-    // button). Dismissing the power page returns to it, as it was; an action run (close(k, true)) closes both.
+    // button), the game menu under the launcher or the power page opened from it. Dismissing the one on top
+    // returns to it, as it was; an action run (close(k, true): an app launched, the session's action) closes both.
     property var under: null                // { kind, screen, args } or null
     function open(k, scr, anchorRect, a) {
         hoverWait.stop()
@@ -127,6 +129,8 @@ QtObject {
         // screen's host reacts to the screen and must find the anchor and args already there
         if (k === "power" && kind === "launcher" && (scr || "") === screen && !(args && args.searchOnly))
             under = { kind: kind, screen: screen, args: args }      // (first: the launcher never sees itself go)
+        else if ((k === "launcher" || k === "power") && kind === "gamemenu")
+            under = { kind: kind, screen: screen, args: args }      // (Game Keeper's game menu: B brings you back to it)
         else if (k !== kind) under = null
         anchor = anchorRect || null
         args = a || ({})
@@ -182,7 +186,7 @@ QtObject {
         }
     }
     // kinds that never follow the pointer (and never open by it): their own surfaces, not the sheet
-    readonly property var solo: ({ launcher: true, power: true })
+    readonly property var solo: ({ launcher: true, power: true, gamemenu: true })
 
     // portals: a bar widget whose popup content is its own (its data lives there) registers it here, per
     // screen; panels/Portal.qml makes it on the sheet, in the widget's own context

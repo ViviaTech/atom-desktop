@@ -8,6 +8,7 @@ import Atom.Native
 // controller themselves: Shell(kind)) and holds the on-screen keyboard's state, which Keyboard (on each
 // screen's sheet window) draws. The daemon talks back on the Bus, topic "pad":
 //   { osk: "show" | "hide" | "toggle" | "move" (dx, dy) | "press" | "shift" | "layer" | "flip" }   { action: "power" }
+//   { action: "gamemenu", window: { id, pid, cls, caption, screen }, pointer, pad, input }   { action: "gamemenu", close: true }
 // and types what the keyboard's keys say: Key({code, mods}) a key of the active layout, Text(s) anything.
 QtObject {
     id: pad
@@ -62,6 +63,7 @@ QtObject {
     function take(d) {
         if (!d) return
         if (d.action === "power") { Shell.toggle("power", Windows.activeScreen || Shell.home(""), null); return }
+        if (d.action === "gamemenu") { gameMenu(d); return }
         if (d.input === "pad") { Shell.padOpened = Date.now(); return }       // (the launcher opens next: in the pad's look)
         switch (d.osk) {
         case "show": show(d.screen); break
@@ -73,6 +75,28 @@ QtObject {
         case "layer": layer = layer === "letters" ? "accents" : "letters"; break
         case "flip": flip(); break
         }
+    }
+    // Game Keeper's game menu (GameMenu): over the game it was asked for, on that game's screen. Guide held or
+    // Meta+Esc again (or Guide tapped in it) closes it
+    function gameMenu(d) {
+        if (Shell.kind === "gamemenu" || d.close) { Shell.close("gamemenu"); return }
+        if (!Prefs.moduleEnabled("gamekeeper", Prefs.moduleEnabled("gamepad", true))) return     // (no GameMenu is made then)
+        if (Shell.kind === "launcher" || Shell.kind === "power") return
+        const w = d.window || {}
+        Shell.open("gamemenu", w.screen || Windows.activeScreen || Shell.home(""), null,
+                   { window: w, pointer: !!d.pointer, pad: d.pad !== false, input: d.input || "pad" })
+    }
+    // keys pressed together then let go (evdev codes), into the focused window: the game menu's game tools
+    function tap(codes) {
+        if (Shell.debug) { console.warn("ATOM pad tap", JSON.stringify(codes)); return }
+        call("Tap", [JSON.stringify(codes || [])])
+    }
+    // the game menu's "Use the pointer" (want "desktop") and "Give the game the controller" ("game"), for its window
+    function choose(wid, want) {
+        if (Shell.debug) { console.warn("ATOM pad choose", wid, want); return }
+        const r = DBus.SessionBus.asyncCall({ service: "org.viviatech.AtomPad", path: "/Pad", iface: "org.viviatech.AtomPad",
+                                              member: "Choose", arguments: [String(wid), String(want)] })
+        r.finished.connect(() => r.destroy())
     }
     property Connections busWatch: Connections {
         target: Bus

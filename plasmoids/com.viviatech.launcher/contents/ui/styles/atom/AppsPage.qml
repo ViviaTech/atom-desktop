@@ -74,7 +74,7 @@ Item {
         if (!a) return
         if (it.open) page.stage.launch(a)
         else if (it.fav) { page.lc.toggleFavorite(it.fav); page.actions = page.actionsOf(a) }
-        else if (it.act) { a.model.trigger(a.row, it.act.actionId, it.act.actionArgument); page.lc.close() }
+        else if (it.act) { a.model.trigger(a.row, it.act.actionId, it.act.actionArgument); page.lc.close(true) }
     }
     // the categories ring: the apps change once it rests on one
     Connections { target: atom; enabled: page.visible; function onFocusItemChanged() { if (atom.at === 2) catSettle.restart() } }

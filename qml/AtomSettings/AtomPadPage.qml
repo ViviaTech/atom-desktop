@@ -60,8 +60,15 @@ Item {
             { keys: ["View", "+", "Menu"], desc: "Held 1 s: game mode for this window" }
         ] },
         { title: "IN A GAME", note: "Steam, Proton and Wine, Lutris, Heroic and gamescope games get the controller to themselves. Atom only listens for these:", rows: [
-            { keys: ["Guide"], desc: "Held: the launcher (the game steps aside)" },
+            { keys: ["Guide"], desc: "Held: the game menu (the game gets no presses while it's open)" },
             { keys: ["View", "+", "Menu"], desc: "Held 1 s: desktop mode for this window" }
+        ] },
+        { title: "IN THE GAME MENU", note: "Meta+Esc opens it from the keyboard.", rows: [
+            { keys: ["D-pad"], desc: "Move (the left stick too)" },
+            { keys: ["A"], desc: "Pick · held 3 s on Force quit: end the game" },
+            { keys: ["B"], desc: "Back · resume the game" },
+            { keys: ["LB", "RB"], desc: "Previous / next" },
+            { keys: ["Guide"], desc: "Close it" }
         ] },
         { title: "ON-SCREEN KEYBOARD", note: "", rows: [
             { keys: ["D-pad"], desc: "Walk the keys" },

@@ -16,7 +16,7 @@ import time
 import traceback
 from pathlib import Path
 
-from . import options, paths, profiles, proton, steam
+from . import options, paths, profiles, proton, steam, ui
 
 ENV_WANT = {"__GL_SHADER_DISK_CACHE_SIZE": "12000000000",
             "__GL_SHADER_DISK_CACHE_SKIP_CLEANUP": "1"}
@@ -110,13 +110,13 @@ def step_caches(st, cfg, out, note, data):
             out.append(f"{name}: private NVIDIA cache from next launch ({reason})")
             note(f"{name}: Steam's shader cache broke",
                  f"{reason} (a Steam bug). From the next launch it gets its own NVIDIA cache: "
-                 "one session of compiling, then it stays warm.")
+                 "one session of compiling, then it stays warm.", appid, keep=False)     # (ui.notices: "keeps its own cache now")
         elif appid not in warned:
             warned[appid] = time.strftime("%Y-%m-%d %H:%M")
             out.append(f"{name}: cache broken, not launched via gamekeeper")
             note(f"{name}: Steam's shader cache broke",
                  f"{reason}. It isn't launched through Game Keeper, so nothing was changed. "
-                 f"To fix: close Steam, then run gamekeeper adopt {appid}")
+                 f"To fix: close Steam, then run gamekeeper adopt {appid}", appid)
 
 
 def step_home_cache(st, cfg, out, note):
@@ -141,11 +141,13 @@ def check(network=True):
         st = paths.load_state()
         out, errors = [], []
 
-        def note(title, body):
+        def note(title, body, appid=None, keep=True):
             if cfg["notify"]:
                 paths.notify(title, body)
             else:
                 paths.log(f"(quiet) {title}: {body}")
+            if keep:            # (the side panel and the game menu show them; ui.notices adds what the state implies)
+                ui.remember(st, title, body, appid)
 
         def pending():
             from . import cli

@@ -65,7 +65,7 @@ Item {
     }
     function open(it) {
         if (!it) return
-        if (it.web) { Qt.openUrlExternally("https://duckduckgo.com/?q=" + encodeURIComponent(page.query)); page.stage.launcher.close(); return }
+        if (it.web) { Qt.openUrlExternally("https://duckduckgo.com/?q=" + encodeURIComponent(page.query)); page.stage.launcher.close(true); return }
         page.stage.launcher.launch(it.model, it.row)
     }
     ImagePalette { id: colours; source: page.visible && atom.focusItem ? atom.focusItem.icon : "" }

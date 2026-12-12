@@ -3,9 +3,11 @@
 
     pad.py run                      the daemon (atom-plasma-pad.service)
     pad.py status                   what it's doing, as JSON: the controllers, the mode, the input used last
-    pad.py mode auto|desktop|game   auto: game mode while a game has the focus; desktop / game: held there (Settings'
-                                    Game Keeper page, Mode; View + Menu still switches the window in front)
+    pad.py mode auto|desktop|game [--save]   auto: game mode while a game has the focus; desktop / game: held there
+                                    (Settings' Game Keeper page, Mode; View + Menu still switches the window in front);
+                                    --save keeps it in settings.json (Game Keeper's panel)
     pad.py layout                   the keyboard layout as the on-screen keyboard draws it (JSON)
+    pad.py menu                     the game menu for the game in front (Meta+Esc; nothing when no game has the focus)
 
 Desktop mode (Xbox names; another pad's face buttons by their place: X is the left one, Y the top one):
     left stick   the pointer (click it: slow and precise; again: back)     right stick  scrolling, both ways
@@ -24,9 +26,12 @@ text cursor, LT shift, RT the next set of keys, View moves it to the top of the 
 Enter (the pointer drags it by any bare part). It comes up on its own when a text field
 takes the focus right after the controller was used (KWin's input method state, VirtualKeyboard.active).
 Game mode: the controller is left to the game (not grabbed, nothing sent) while a game has the focus: a
-Steam game, Wine or Proton, a Lutris or Heroic game, gamescope, Steam's Big Picture. Guide held opens the
-launcher; View + Menu held, desktop mode for that window. The shell's own full-screen surfaces (the launcher, the power page) read the controller
-themselves (Atom.Native Gamepad): while one is open this steps back (the shell tells it: Shell(kind)).
+Steam game, Wine or Proton, a Lutris or Heroic game, gamescope, Steam's Big Picture. Guide held opens Game Keeper's
+game menu over it (also on a game given the pointer); View + Menu held, desktop mode for that window. The game menu
+(menu mode) grabs the controller, so the game sees none of it, and drives the menu as keys: the D-pad or the left
+stick the arrows, A Enter (held as long as A is: Force quit's ring), B Esc, Guide closes it. The shell's own
+full-screen surfaces (the launcher, the power page) read the controller themselves (Atom.Native Gamepad): while one
+is open this steps back (the shell tells it: Shell(kind)).
 
 How: evdev in, two uinput devices out (a pointer, a keyboard), the controller grabbed in desktop mode so
 nothing sees it twice (only once no button is down: a game would keep a button it saw go down pressed
@@ -37,7 +42,7 @@ from a small KWin script this loads (Focus over D-Bus). Typing: a key of the act
 says which key makes which character), anything else through Atom Pad's input method (pkg/atom-pad-im: KWin
 starts it and lets it commit text into the focused field), or, where that can't (an app without text-input
 support), the clipboard, which gets its own back.
-D-Bus: org.viviatech.AtomPad /Pad: Shell, Osk, Focus, Key, Text, Layout, Status, Mode.
+D-Bus: org.viviatech.AtomPad /Pad: Shell, Osk, Focus, Key, Text, Layout, Status, Mode, Menu, Choose, Tap.
 Settings (settings.json "pad", all optional): speed (pointer px/s at full tilt, 1700), scroll (wheel notches/s,
 18), deadzone (0.14), mode (auto | desktop | game: held from the start). Atom Settings' Game Keeper page explains
 the buttons to people (keep its lists in step with this one).
@@ -206,12 +211,16 @@ def is_game(info):
 
 # ---------------------------------------------------------------------------- modes
 HOLDS = ("desktop", "game")
+MENUS = ("gamemenu",)       # shell surfaces over a game that this drives itself, the game seeing nothing (grabbed)
 
 
 def pick(game, hold=None, choice=None, osk=False, shell=""):
-    """The controller's mode: game | osk | shell | desktop. game: the focused window is a game; hold: Settings'
-    mode ("desktop" / "game"; None = automatic); choice: what View + Menu picked for the focused window. Game
-    mode comes first (it reads nothing, whatever shows)."""
+    """The controller's mode: menu | game | osk | shell | desktop. game: the focused window is a game; hold: Settings'
+    mode ("desktop" / "game"; None = automatic); choice: what View + Menu picked for the focused window. The game
+    menu comes first (it's over the game, which must not see the buttons), then game mode (it reads nothing,
+    whatever shows)."""
+    if shell in MENUS:
+        return "menu"
     if (choice or hold or ("game" if game else "desktop")) == "game":
         return "game"
     if osk:
@@ -228,6 +237,19 @@ def flip(game, hold=None, choice=None):
     return None if want == auto else want
 
 
+def choose(game, hold=None, want=None):
+    """The game menu's pick for a window ("desktop": the pointer; "game": the controller back to the game; None:
+    automatic): the choice to keep (None: what it would get anyway)."""
+    auto = hold or ("game" if game else "desktop")
+    return None if want not in HOLDS or want == auto else want
+
+
+def wants_menu(game, choice=None):
+    """Does Guide held (or Meta+Esc) open the game menu for the focused window? A game, also one given the pointer;
+    a window given game mode by hand too."""
+    return bool(game) or choice == "game"
+
+
 # ---------------------------------------------------------------------------- the KWin script
 FOCUS_JS = r"""
 // Atom Pad: tell the controller daemon which window has the focus (it leaves the controller to games)
@@ -235,7 +257,8 @@ const seen = {};
 function report() {
     const w = workspace.activeWindow;
     const info = w ? { id: String(w.internalId), cls: String(w.resourceClass || ""), name: String(w.resourceName || ""),
-                       pid: w.pid || 0, full: !!w.fullScreen, caption: String(w.caption || "") } : {};
+                       pid: w.pid || 0, full: !!w.fullScreen, caption: String(w.caption || ""),
+                       screen: w.output ? String(w.output.name || "") : "" } : {};
     callDBus("org.viviatech.AtomPad", "/Pad", "org.viviatech.AtomPad", "Focus", JSON.stringify(info));
 }
 function hook(w) {
@@ -243,6 +266,7 @@ function hook(w) {
     seen[w.internalId] = true;
     w.fullScreenChanged.connect(report);
     w.captionChanged.connect(() => { if (w === workspace.activeWindow) report(); });
+    w.outputChanged.connect(() => { if (w === workspace.activeWindow) report(); });
 }
 workspace.windowActivated.connect(w => { hook(w); report(); });
 workspace.windowRemoved.connect(w => { delete seen[w.internalId]; });
@@ -489,6 +513,7 @@ def run():
             self.release_all()
             for t in ("chord", "guide"):        # (a chord or a Guide hold it was in the middle of)
                 self.cancel(t)
+            self.stick_dir = None
             self.chordheld = dict.fromkeys(self.chordheld, False)
             self.chord_done = False
 
@@ -505,7 +530,7 @@ def run():
 
         def apply_mode(self):
             m = self.mode()
-            grab = m in ("desktop", "osk")
+            grab = m in ("desktop", "osk", "menu")
             for pad in self.pads.values():
                 if grab and not pad.grabbed and pad.held():
                     # (grabbed now, the game, or the launcher, would never see those buttons come back up: View
@@ -515,6 +540,7 @@ def run():
                 pad.grab(grab)
             if m in ("game", "shell"):
                 self.release_all()
+                self.stick_dir = None
             if getattr(self, "_mode", None) != m:
                 log("mode", m)
                 self._mode = m
@@ -558,6 +584,8 @@ def run():
                 pad.v[role] = pad.norm(role, info, ev.value)
                 if role in ("lt", "rt"):
                     self.trigger(m, pad, role)
+                elif m == "menu":
+                    self.stick_keys(pad)
                 elif m in ("desktop", "osk") and self.loop_id is None and self.moving(pad):
                     self.t_last = time.monotonic()
                     self.loop_id = GLib.timeout_add(TICK_MS, self.tick)
@@ -577,6 +605,24 @@ def run():
 
         def moving(self, pad):
             return math.hypot(pad.v["lx"], pad.v["ly"]) > DZ or math.hypot(pad.v["rx"], pad.v["ry"]) > DZ
+
+        def stick_keys(self, pad):
+            """Menu mode: the left stick pushed well over is an arrow key, held while it stays over (KWin repeats
+            it, as the D-pad's); back near the centre lets go."""
+            x, y = pad.v["lx"], pad.v["ly"]
+            r = math.hypot(x, y)
+            now = getattr(self, "stick_dir", None)
+            want = None
+            if r > 0.6 or (now and r > 0.4):
+                want = ("right" if x > 0 else "left") if abs(x) >= abs(y) else ("down" if y > 0 else "up")
+            if want == now:
+                return
+            if now:
+                self.undo("stick-" + now)
+            self.stick_dir = want
+            if want:
+                self.last = "keys"
+                self.do("stick-" + want, [("key", {"left": e.KEY_LEFT, "right": e.KEY_RIGHT, "up": e.KEY_UP, "down": e.KEY_DOWN}[want])])
 
         # ---- the sticks: one loop while either is off centre
         def tick(self):
@@ -708,6 +754,8 @@ def run():
                 return
             if name == "share":
                 self.tap(e.KEY_SYSRQ)
+            elif m == "menu":
+                self.menu_press(name)
             elif m == "osk":
                 self.osk_press(name)
             else:
@@ -748,6 +796,17 @@ def run():
                 for p in self.pads.values():
                     p.buzz(40 if self.precise else 25)
 
+        def menu_press(self, name):
+            """The game menu: keys only (no pointer over a game); A stays down while held (Force quit's ring)."""
+            if name == "a":
+                self.do(name, [("key", e.KEY_ENTER)])
+            elif name == "b":
+                self.do(name, [("key", e.KEY_ESC)])
+            elif name == "lb":
+                self.do(name, [("key", e.KEY_LEFTSHIFT), ("key", e.KEY_TAB)])
+            elif name == "rb":
+                self.do(name, [("key", e.KEY_TAB)])
+
         def osk_press(self, name):
             if name == "a":
                 if self.last == "pointer":
@@ -776,7 +835,7 @@ def run():
         # ---- View / Menu: a tap does theirs (on release), both held for a second switch game mode
         def chord(self, name, down):
             if down:
-                if self.mode() == "shell":      # (the launcher's own: View is Atom Manager, Menu its top bar)
+                if self.mode() in ("shell", "menu"):    # (the launcher's own: View is Atom Manager, Menu its top bar)
                     return
                 self.chordheld[name] = True
                 if all(self.chordheld.values()):
@@ -789,7 +848,7 @@ def run():
                 if not any(self.chordheld.values()):
                     self.chord_done = False
                 return
-            if not was or any(self.chordheld.values()) or self.mode() in ("game", "shell"):
+            if not was or any(self.chordheld.values()) or self.mode() in ("game", "shell", "menu"):
                 return
             if name == "view":
                 if self.mode() == "osk":
@@ -819,7 +878,7 @@ def run():
             for p in self.pads.values():
                 p.buzz(160 if on else 70)
 
-        # ---- Guide: the launcher, held the power page (in a game: only held, the launcher)
+        # ---- Guide: the launcher, held the power page; on a game, held: the game menu (tapped there: closes it)
         def guide(self, m, down):
             if down:
                 self.guide_long = False
@@ -827,7 +886,11 @@ def run():
                 return
             if "guide" in self.timers:
                 self.cancel("guide")
-                if not self.guide_long and m != "game":
+                if self.guide_long:
+                    return
+                if m == "menu":
+                    post({"action": "gamemenu", "close": True})
+                elif m != "game":
                     if self.osk:
                         self.show_keyboard(False)
                     post({"input": "pad"})      # (first, on the same bus: the launcher opens showing the pad's buttons)
@@ -835,13 +898,52 @@ def run():
 
         def guide_held(self):
             self.guide_long = True
-            if self.mode() == "game":
+            m = self.mode()
+            if m == "menu":
+                return
+            if self.open_menu("pad"):
+                pass
+            elif m == "game":       # (a window held in game mode that isn't a game: the launcher, as before)
                 post({"input": "pad"})
                 call("org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell", "activateLauncherMenu")
             else:
                 post({"action": "power"})
             for p in self.pads.values():
                 p.buzz(60)
+
+        def open_menu(self, how):
+            """The game menu over the focused window, when it's a game (False: it isn't)."""
+            wid = self.wid()
+            choice = self.choices.get(wid)
+            if self.shell or not wants_menu(self.game, choice):
+                return False
+            if self.osk:
+                self.show_keyboard(False)
+            f = self.focus
+            post({"action": "gamemenu", "input": how, "pointer": self.mode() != "game", "pad": True,
+                  "window": {"id": wid, "pid": int(f.get("pid") or 0), "cls": f.get("cls") or "",
+                             "caption": f.get("caption") or "", "screen": f.get("screen") or self.screen}})
+            log("game menu:", f.get("cls"), f"({how})")
+            return True
+
+        def choose(self, wid, want):
+            """The game menu: the window's controller ("desktop" = the pointer, "game" = back to the game)."""
+            wid = str(wid)
+            game = self.game if wid == self.wid() else True       # (the menu's window: a game)
+            c = choose(game, self.forced, want)
+            if c:
+                self.choices[wid] = c
+                while len(self.choices) > 32:
+                    self.choices.pop(next(iter(self.choices)))
+            else:
+                self.choices.pop(wid, None)
+            log("game menu: controller", want, "for", wid)
+            self.apply_mode()
+            on = (c or self.forced or ("game" if game else "desktop")) == "game"
+            call("org.kde.plasmashell", "/org/kde/osdService", "org.kde.osdService", "showText",
+                 "input-gamepad", "Controller: game mode" if on else "Controller: the pointer", sig="ss")
+            for p in self.pads.values():
+                p.buzz(160 if on else 70)
 
         # ---- the on-screen keyboard
         def show_keyboard(self, on, auto=False):
@@ -1011,6 +1113,21 @@ def run():
         def Status(self):
             return json.dumps(d.status())
 
+        @dbus.service.method(IFACE, out_signature="b")
+        def Menu(self):                 # Meta+Esc (pad.py menu): the game menu, if a game has the focus
+            return d.open_menu("keys")
+
+        @dbus.service.method(IFACE, in_signature="s")
+        def Tap(self, codes):           # keys pressed together then let go (JSON evdev codes): the game menu's tools
+            try:
+                d.tap(*[int(c) for c in json.loads(str(codes))][:4])
+            except (ValueError, TypeError) as err:
+                log("Tap:", err)
+
+        @dbus.service.method(IFACE, in_signature="ss")
+        def Choose(self, wid, want):    # the game menu's "Use the pointer" / "Give the game the controller"
+            d.choose(str(wid), str(want) or None)
+
         @dbus.service.method(IFACE, in_signature="s")
         def Mode(self, m):
             m = str(m)
@@ -1095,6 +1212,41 @@ def run():
         d.kbd.close()
 
 
+def menu():
+    """Meta+Esc: the game menu over the focused game. Through the daemon when it runs (it knows the window choices);
+    else here: KWin says which window has the focus, is_game() decides, the shell is told directly."""
+    try:
+        if not client().Menu():
+            osd("No game in front")
+        return
+    except Exception:
+        pass
+    from atom import kwinscript
+    js = ("const w = workspace.activeWindow;"
+          "answer(JSON.stringify(w ? { id: String(w.internalId), cls: String(w.resourceClass || ''), pid: w.pid || 0,"
+          " caption: String(w.caption || ''), screen: w.output ? String(w.output.name || '') : '' } : {}));")
+    try:
+        info = json.loads(kwinscript.run(js, answer=True) or "{}")
+    except (ValueError, Exception):
+        info = {}
+    if not info or not is_game(info):
+        osd("No game in front")
+        return
+    import dbus
+    data = {"action": "gamemenu", "input": "keys", "pointer": False, "pad": False, "window": info}     # (no daemon: no pointer switch)
+    dbus.Interface(dbus.SessionBus().get_object("org.kde.plasmashell", "/Atom", introspect=False),
+                   "org.viviatech.Atom").Post("pad", json.dumps(data))
+
+
+def osd(text):
+    try:
+        import dbus
+        dbus.Interface(dbus.SessionBus().get_object("org.kde.plasmashell", "/org/kde/osdService", introspect=False),
+                       "org.kde.osdService").showText("input-gamepad", text)
+    except Exception:
+        pass
+
+
 def client():
     import dbus
     return dbus.Interface(dbus.SessionBus().get_object(NAME, PATH, introspect=False), IFACE)
@@ -1110,8 +1262,26 @@ def main(argv):
         except Exception as err:
             sys.exit(f"pad.py: the daemon isn't running ({err})")
     elif cmd == "mode" and len(argv) > 2 and argv[2] in ("auto", "desktop", "game"):
-        client().Mode(argv[2])
+        if "--save" in argv:            # (kept in settings.json too, as Settings' Game Keeper page does: Game Keeper's panel)
+            from atom import util
+            cfg = util.user_settings()
+            pad_cfg = dict(cfg.get("pad") or {})
+            if argv[2] == "auto":
+                pad_cfg.pop("mode", None)
+            else:
+                pad_cfg["mode"] = argv[2]
+            if pad_cfg:
+                cfg["pad"] = pad_cfg
+            else:
+                cfg.pop("pad", None)
+            util.save_settings(cfg)
+        try:
+            client().Mode(argv[2])
+        except Exception as err:
+            print(f"pad.py: the daemon isn't running ({err})", file=sys.stderr)
         print(argv[2])
+    elif cmd == "menu":
+        menu()
     elif cmd == "layout":
         lay, var = active_layout()
         print(json.dumps(Keymap(lay, var).json(), ensure_ascii=False, indent=1))

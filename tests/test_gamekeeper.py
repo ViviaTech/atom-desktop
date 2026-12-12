@@ -14,7 +14,7 @@ os.environ["GK_STEAM_ROOT"] = os.path.join(TMP, "steam")
 os.environ["GK_NO_NOTIFY"] = "1"
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from atom.gamekeeper import check, cli, launch, options, paths, profiles, proton, steam  # noqa: E402
+from atom.gamekeeper import check, cli, launch, options, paths, profiles, proton, steam, ui  # noqa: E402
 
 LOCALCONFIG = '''"UserLocalConfigStore"
 {
@@ -309,6 +309,156 @@ class ProtonSwap(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             proton.update({})
         self.assertEqual((self.base / "DW-Proton Latest" / "proton").read_text(), "old")
+
+
+class Ui(unittest.TestCase):
+    """What the shell's game menu and side panel read (gamekeeper menu / panel --json): art, play times, notices."""
+
+    @classmethod
+    def setUpClass(cls):
+        root = Path(os.environ["GK_STEAM_ROOT"])
+        apps = root / "steamapps"
+        apps.mkdir(parents=True, exist_ok=True)
+        for appid, name in (("9100", "Old Game"), ("9200", "New Game"), ("9300", "Proton 9.0")):
+            (apps / f"appmanifest_{appid}.acf").write_text(
+                f'"AppState"\n{{\n\t"appid"\t\t"{appid}"\n\t"name"\t\t"{name}"\n\t"installdir"\t\t"{name}"\n}}\n')
+        cfg = root / "userdata/1/config"
+        cfg.mkdir(parents=True, exist_ok=True)
+        (cfg / "localconfig.vdf").write_text('''"UserLocalConfigStore"
+{
+	"Software" { "Valve" { "Steam" { "apps"
+	{
+		"9100"
+		{
+			"LastPlayed"		"1700000000"
+			"Playtime"		"90"
+		}
+		"9200"
+		{
+			"LastPlayed"		"1790000000"
+		}
+	} } } }
+}
+''')
+        art = root / "appcache/librarycache/9200/abc123"
+        art.mkdir(parents=True, exist_ok=True)
+        (art / "library_hero.jpg").write_bytes(b"x")
+        (art.parent / "library_header.jpg").write_bytes(b"x")
+        (cfg / "grid").mkdir(exist_ok=True)
+        (cfg / "grid/9200_hero.png").write_bytes(b"x")
+
+    def test_art_and_the_users_pick(self):
+        a = ui.art("9200")
+        self.assertTrue(a["header"].endswith("9200/library_header.jpg"))     # (flat, older layout)
+        self.assertTrue(a["hero"].endswith("grid/9200_hero.png"))            # (picked in Steam: wins)
+        self.assertEqual(ui.art("1"), {})
+
+    def test_play_times(self):
+        t = ui.played()
+        self.assertEqual(t["9100"], {"lastPlayed": 1700000000, "played": 90})
+        self.assertEqual(t["9200"]["lastPlayed"], 1790000000)
+
+    def test_panel_lists_games_by_last_played(self):
+        data = ui.panel()
+        names = [g["name"] for g in data["games"]]
+        self.assertEqual(names[:2], ["New Game", "Old Game"])
+        self.assertNotIn("Proton 9.0", names)                                 # (a tool, not a game)
+        self.assertEqual(data["games"][0]["state"], "Not handed over")
+
+    def test_menu_for_a_game(self):
+        st = paths.load_state()
+        st["private_cache"] = {"9200": {"since": "2026-01-01 10:00", "reason": "Steam's merged cache is 5 GB (> 4 GiB)"}}
+        paths.save_state(st)
+        try:
+            m = ui.menu(appid="9200")
+            self.assertEqual(m["name"], "New Game")
+            self.assertTrue(m["art"]["hero"].endswith("9200_hero.png"))
+            self.assertEqual(m["cache"], "Own shader cache")
+            self.assertEqual(m["notice"]["title"], "This game keeps its own shader cache now")
+            self.assertIn("gsr", m["tools"])
+            self.assertIsNone(ui.menu(appid="9100")["notice"])
+        finally:
+            st.pop("private_cache")
+            paths.save_state(st)
+
+    def test_notices_kept_and_their_time(self):
+        st = {}
+        for i in range(14):
+            ui.remember(st, f"n{i}", "body")
+        self.assertEqual(len(st["notices"]), 12)
+        self.assertEqual(st["notices"][0]["title"], "n13")
+        ui.remember(st, "n13", "again")
+        self.assertEqual([n["title"] for n in st["notices"]].count("n13"), 1)
+        st = {"notices": [{"when": "2026-01-02 10:00", "title": "X: Steam's shader cache broke", "body": "", "appid": "9100"}]}
+        self.assertEqual(len(ui.notices(st, "9100")), 1)
+        session = paths.SESSIONS / "9100-test.json"
+        paths.write_json(session, {"appid": "9100", "start": 1, "end": ui._when("2026-01-03 10:00")})
+        try:
+            self.assertEqual(ui.notices(st, "9100"), [])      # (a session has ended since: it said what it had to)
+            self.assertEqual(len(ui.notices(st)), 1)          # (the panel still lists it)
+        finally:
+            session.unlink()
+
+
+class Kill(unittest.TestCase):
+    """gamekeeper kill: a frozen game's whole tree, Steam's reaper left to go by itself."""
+
+    def wait_gone(self, pids, proc=None):
+        import time
+        for _ in range(50):
+            if proc is not None:
+                proc.poll()
+            if all(not Path(f"/proc/{p}").exists() or "Z" in (ui._stat(p) or (0, 0, ""))[2:] or self.zombie(p) for p in pids):
+                return True
+            time.sleep(0.05)
+        return False
+
+    def zombie(self, pid):
+        try:
+            return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] == "Z"
+        except OSError:
+            return True
+
+    def children(self, pid, n):
+        import time
+        for _ in range(50):
+            kids = ui.tree(pid)
+            if len(kids) >= n:
+                return kids
+            time.sleep(0.05)
+        return ui.tree(pid)
+
+    def test_a_game_without_steam(self):
+        import subprocess
+        p = subprocess.Popen(["sh", "-c", "sleep 60 & sleep 60 & wait"])
+        kids = self.children(p.pid, 2)
+        self.assertEqual(sorted(ui.kill(p.pid, dry=True)), sorted([p.pid] + kids))
+        self.assertTrue(Path(f"/proc/{p.pid}").exists())      # (a dry run ends nothing)
+        ui.kill(p.pid)
+        p.wait(timeout=5)
+        self.assertTrue(self.wait_gone(kids))
+
+    def test_under_steams_reaper(self):
+        import subprocess
+        import sys as _sys
+        code = "import subprocess; a = subprocess.Popen(['sleep', '60']); b = subprocess.Popen(['sleep', '60']); a.wait(); b.wait()"
+        reaper = subprocess.Popen([os.path.join(TMP, "reaper"), "-c", code, "SteamLaunch", "AppId=9200"], executable=_sys.executable)
+        kids = self.children(reaper.pid, 2)
+        self.assertEqual(ui.game_of(kids[0]), {"appid": "9200", "root": reaper.pid})
+        ended = ui.kill(kids[0])
+        self.assertEqual(sorted(ended), sorted(kids))          # (everything under the reaper, not the reaper)
+        self.assertEqual(reaper.wait(timeout=5), 0)            # (it goes by itself once they're gone)
+
+    def test_the_appid_from_the_environment(self):
+        import subprocess
+        p = subprocess.Popen(["sleep", "60"], env=dict(os.environ, SteamAppId="4242"))
+        try:
+            import time
+            time.sleep(0.05)
+            self.assertEqual(ui.game_of(p.pid)["appid"], "4242")
+        finally:
+            p.kill()
+            p.wait()
 
 
 if __name__ == "__main__":

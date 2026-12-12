@@ -482,7 +482,7 @@ Window {
     function launch(it) {
         if (!it || !it.model) return
         it.model.trigger(it.row, "", null)
-        launcher.close()
+        launcher.close(true)
     }
 
     // ------------------------------------------------------------------ search (KRunner, through the launcher's runner)

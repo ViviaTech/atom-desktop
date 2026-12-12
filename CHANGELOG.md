@@ -39,6 +39,18 @@
     fps log; each game listed with its last session and its cache.
 - The module's id is now `gamekeeper` (`gamepad` in settings.json still counts). Its parts start only where
   they can work: the controller with `/dev/uinput`, the tuning with Steam.
+- **The game menu**: hold the controller's Guide button in a game (or press Meta+Esc, after your next login) and
+  a menu opens centered over the dimmed game: the game's art, how long you've played, live fps, GPU temperature,
+  video memory and "Shaders compiling" while they do, and Game Keeper's latest notice for that game. Its tiles:
+  Resume, Use the pointer (the controller drives the desktop's pointer over the game, and back), Windows (go to
+  another window or the desktop), Launcher and Power (Esc comes back to the menu), Game tools (screenshot, Steam
+  overlay, MangoHud, recording), Close game, and Force quit (hold A or Enter for 3 seconds: ends the game and
+  everything it started, never Steam itself). While it is open the game gets none of the controller's presses.
+- **Game Keeper's panel**: a new button in the Control Center opens a side panel with your games: the last one
+  played to continue (or to show, while it runs), the ones before it with their last session, Game Keeper's
+  notices, and the controller's mode (Automatic, Desktop, Game). It walks with the keys and the controller too.
+- Developers: `gamekeeper menu --json`, `gamekeeper panel --json` and `gamekeeper kill PID [--dry-run]`; `pad.py
+  menu` opens the menu for the window in front, `pad.py mode X --save` keeps a mode.
 
 **Controller**
 - Settings, Game Keeper explains the controller: a card on top for View + Menu (held a second: switch between the

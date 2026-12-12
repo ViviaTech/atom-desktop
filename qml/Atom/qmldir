@@ -8,6 +8,7 @@ SheetWindow 1.0 SheetWindow.qml
 Island 1.0 Island.qml
 Frost 1.0 Frost.qml
 PowerWindow 1.0 PowerWindow.qml
+GameMenu 1.0 GameMenu.qml
 Backdrop 1.0 Backdrop.qml
 LiquidBar 1.0 LiquidBar.qml
 LiquidGlass 1.0 LiquidGlass.qml

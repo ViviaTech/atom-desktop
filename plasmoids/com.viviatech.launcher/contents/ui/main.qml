@@ -52,7 +52,8 @@ PlasmoidItem {
     readonly property var panelWindow: root.Window.window
     readonly property rect panelRect: panelWindow ? Qt.rect(panelWindow.x, panelWindow.y, panelWindow.width, panelWindow.height)
                                                   : Qt.rect(0, 0, 0, 0)
-    function close() { if (Shell.kind === "launcher") Shell.close("launcher") }
+    // all: something was launched, so whatever the launcher was opened over (Game Keeper's game menu) goes too
+    function close(all) { if (Shell.kind === "launcher") Shell.close("launcher", all === true) }
     // opening clears the desk: the windows fly into their pins and come back on close (Atom Windows)
     // (in every blur style, and under the power page too: the user, 2026-11-15)
     readonly property bool clearDesk: true
@@ -330,7 +331,7 @@ PlasmoidItem {
 
     function launch(model, row) {
         model.trigger(row, "", null)
-        root.close()
+        root.close(true)
     }
     function isFavorite(id) { return !!id && !!favorites && favorites.isFavorite(id) }
     function toggleFavorite(id) {
@@ -406,7 +407,7 @@ PlasmoidItem {
                 if (!t || !act) return
                 if (act.fav) { root.toggleFavorite(t.favoriteId); return }
                 t.model.trigger(t.row, act.actionId, act.actionArgument)
-                root.close()
+                root.close(true)
             }
         }
     }

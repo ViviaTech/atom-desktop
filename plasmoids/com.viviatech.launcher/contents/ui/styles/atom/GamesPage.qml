@@ -188,7 +188,7 @@ Item {
     function tool(i) {
         if (i === 0) { page.stage.shell('python3 "$HOME/.config/plasma-rice/rice.py" launcher-data #scan'); page.stage.say("Looking for games…"); return }
         Qt.openUrlExternally(i === 1 ? "steam://open/games" : "steam://open/main")          // (Steam's "Add a game" lives in its library)
-        page.stage.launcher.close()
+        page.stage.launcher.close(true)
     }
 
     readonly property var caption: {
