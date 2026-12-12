@@ -74,7 +74,7 @@ class MaterialStylesTests(unittest.TestCase):
         self.assertFalse(free["normal"]["blurBehind"])
 
     def test_compiled_qsb_shaders_present_and_fresh(self):
-        for name in ("liquid_backdrop.frag", "aurora_backdrop.frag", "liquid_glass.frag", "aurora_glass.frag"):
+        for name in ("liquid_backdrop.frag", "aurora_backdrop.frag", "liquid_glass.frag", "liquid_glass.vert", "aurora_glass.frag"):
             frag = ATOM / name
             qsb = ATOM / (name + ".qsb")
             self.assertTrue(frag.exists(), f"missing {frag}")
@@ -98,6 +98,16 @@ class LiquidGlassTests(unittest.TestCase):
         self.assertGreater(len(names), 40)
         self.assertEqual(missing, [])
 
+    def test_vertex_stage_matches_the_fragment(self):
+        """liquid_glass.vert carries the fragment's uniform block word for word and is built for the same
+        GLSL versions (Qt's default vertex shader has only ES 100: on OpenGL ES the pipeline would not link)."""
+        frag, vert = ((ATOM / n).read_text() for n in ("liquid_glass.frag", "liquid_glass.vert"))
+        block = lambda s: re.search(r"uniform buf \{(.*?)\};", s, re.S).group(1)
+        self.assertEqual(block(vert), block(frag))
+        build = lambda s: re.search(r'qsb --glsl "([^"]+)"', s).group(1)
+        self.assertEqual(build(vert), build(frag))
+        self.assertIn('vertexShader: Qt.resolvedUrl("liquid_glass.vert.qsb")', (ATOM / "LiquidGlass.qml").read_text())
+
     @unittest.skipUnless(shutil.which("qml6"), "needs qml6 (qt6-declarative)")
     def test_drawn_as_golden(self):
         from PIL import Image, ImageDraw
@@ -120,7 +130,8 @@ class LiquidGlassTests(unittest.TestCase):
             # the scene and LiquidGlass side by side, without `import Atom` (see tests/qml/liquid_glass.qml)
             scene = Path(tmp) / "scene"
             scene.mkdir()
-            for f in (Path(__file__).parent / "qml" / "liquid_glass.qml", ATOM / "LiquidGlass.qml", ATOM / "liquid_glass.frag.qsb"):
+            for f in (Path(__file__).parent / "qml" / "liquid_glass.qml", ATOM / "LiquidGlass.qml",
+                      ATOM / "liquid_glass.frag.qsb", ATOM / "liquid_glass.vert.qsb"):
                 shutil.copy(f, scene / f.name)
             env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="rhi", QSG_RHI_BACKEND="opengl",
                        QT_FORCE_STDERR_LOGGING="1", QT_SCALE_FACTOR="1")
@@ -128,7 +139,7 @@ class LiquidGlassTests(unittest.TestCase):
                                  env=env, capture_output=True, text=True, timeout=60)
             self.assertTrue(os.path.exists(out), run.stderr)
             noise = [line for line in run.stderr.splitlines()
-                     if any(w in line for w in ("Error", "Binding loop", "is not defined", "Cannot", "Unable to assign", "timed out", "Mipmap"))]
+                     if any(w in line for w in ("Error", "Binding loop", "is not defined", "Cannot", "Unable to assign", "timed out", "Mipmap", "GLSL ES"))]
             self.assertEqual(noise, [], run.stderr)
             got = np.asarray(Image.open(out).convert("RGB")).astype(int)
             base = np.asarray(back).astype(int)

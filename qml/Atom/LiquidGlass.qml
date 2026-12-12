@@ -77,6 +77,7 @@ ShaderEffect {
     })
 
     fragmentShader: Qt.resolvedUrl("liquid_glass.frag.qsb")
+    vertexShader: Qt.resolvedUrl("liquid_glass.vert.qsb")    // (its GLSL versions match the fragment's)
 
     // ---- what the shader takes (names match liquid_glass.frag)
     readonly property size itemSize: Qt.size(width, height)
