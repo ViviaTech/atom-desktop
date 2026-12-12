@@ -33,7 +33,7 @@ It splits cleanly into three halves that communicate through watched JSON state,
 | `qml/Rice/` | Pure Design System & generic runtime primitives (`import Rice`): generated `Tokens`, per-screen `RicePalette`, `WatchedJson`, `PortalHost`, `RiceShell`, `BarFit`, `PopupIn`, `PopupHeader`, `Selector` (the focus highlight; its styles in `qml/Rice/selectors/`, user styles in `~/.config/atom-plasma/selectors/`), and JS helpers (`C`, `M`, `Session`, `WatchSupport`). Contains zero module-specific widgets. |
 | `qml/Atom/` | Desktop Shell (`import Atom`): `Shell` switchboard (dynamic panel/portal registry), `Windows`, `Notify`, `Prefs`, `RoomLight` generic connector, `SheetWindow` + optical GLSL shaders (`Backdrop`, `LiquidBar`, `Glass`), panels (`qml/Atom/panels/`), `Power`, `Toasts`, `Pad` + `Keyboard`, `GameMenu` (Game Keeper's in-game menu). |
 | `qml/AtomSettings/` | Standalone Atom Settings UI, custom `DisplayPage`, native module pages (`AtomFeaturesPage`, `AtomBatteryPage`, `AtomPadPage`), and Union/Kirigami skin overrides. |
-| `pkg/` | Native builds: `atom-native` (`Atom.Native` QML C++ plugin: `BlurBehind`, `InputMask`, `Bus`, `FileWatch`, `Tray`, `KRunner`, `Gamepad`, `WindowRest`), `atom-settings` (C++20/Qt6/KF6 settings host), `atom-pad-im` (Wayland text input method), plus optional PKGBUILDs. |
+| `pkg/` | Native builds: `atom-native` (`Atom.Native` QML C++ plugin: `BlurBehind`, `InputMask`, `Bus`, `FileWatch`, `Tray`, `KRunner`, `Gamepad`, `WindowRest`, `LiveGlass`), `atom-glass` (the KWin effect `atom_glass` + its Wayland protocol `atom_glass_v1`: Liquid Glass drawn over the live screen, see below), `atom-settings` (C++20/Qt6/KF6 settings host), `atom-pad-im` (Wayland text input method), plus optional PKGBUILDs. |
 | `plasmoids/` | Core Plasma 6 bar & desk widgets (`com.viviatech.{launcher,glimpse,desk,clock,status,sysstats,session,tiling,shell}`). |
 | `kwin/` | `rice_islands` KWin script (tracks pointer/fullscreen to show islands on one screen at a time) plus `rice_window` and `rice_popups` motion effects. |
 | `lnf/` | Look-and-feel package (`com.viviatech.rice`): splash and logout screens. |
@@ -64,6 +64,20 @@ User settings live in `~/.config/atom-plasma/settings.json` over `settings.defau
 ---
 
 ## Bar Host Architecture Evaluation (`plasmashell` + Panel Colorizer vs. Direct Layer-Shell Bar)
+
+### Live glass (`pkg/atom-glass`)
+
+`LiquidGlass` (`qml/Atom/LiquidGlass.qml` + `liquid_glass.frag`) reads a picture of the wallpaper. Glass over live
+content (windows behind a popup) can only be drawn by the compositor, so with `live: true` the item draws nothing
+itself and describes its glass to KWin instead: `Atom.Native`'s `GlassShape` collects every live glass of a window
+at the frame's sync and sends them on its `wl_surface` through `atom_glass_v1` (`pkg/atom-glass/atom-glass-v1.xml`:
+per shape its rect, the rect it samples and the shader's uniforms, double-buffered on commit). KWin's `atom_glass`
+effect copies what is already composited under those rects (after KWin's blur, before the window itself) into a
+mipmapped texture and runs the same fragment shader there: `glass_shader.py` generates the effect's GLSL and the
+record layout from `liquid_glass.frag` at build time, so the two can't drift apart. The effect is built and installed
+per user (`pkg/atom-glass/build.sh`, `~/.local/lib/qt6/plugins`, found through `QT_PLUGIN_PATH` set by
+`plasma-kwin_wayland.service.d/atom.conf`); KWin loads it only when it was built for the running KWin version, and
+`LiveGlass.available` (the protocol's global) falls back to the wallpaper glass when it isn't there.
 
 Currently, Atom hosts its bar inside `plasmashell` using Plasma panel containments + **Panel Colorizer** (`luisbocanegra.panel.colorizer`) for per-island geometry, docked/free preset switching, and KWin panel strut management, while Atom owns all widgets, popups (`SheetWindow`), GPU shaders (`LiquidBar`), tray (`Atom.Native Tray`), notifications, and launcher.
 

@@ -39,10 +39,11 @@ class MaterialStylesTests(unittest.TestCase):
         for st in ("liquid", "aurora"):
             keep, blur = panel.BAR_STYLES[st]
             self.assertLess(keep, 0.15)
-            self.assertTrue(blur)
+            # liquid glass is opaque over its body, and KWin's live glass would bend the blur: none under it
+            self.assertEqual(blur, st != "liquid")
             free = panel.island_style(PAL, PAL["primary"], states=True, docked=False, style=st)
             normal = free["normal"]
-            self.assertTrue(normal["blurBehind"])
+            self.assertEqual(normal["blurBehind"], st != "liquid")
             self.assertLess(normal["backgroundColor"]["alpha"], 0.08)
             self.assertEqual(normal["border"]["color"]["alpha"], 0.0)
             self.assertEqual(normal["borderSecondary"]["color"]["alpha"], 0.0)
@@ -55,7 +56,8 @@ class MaterialStylesTests(unittest.TestCase):
             self.assertEqual(docked, docked_solid)
 
             free_launcher = panel.launcher_style(PAL, docked=False, style=st)
-            self.assertTrue(free_launcher["normal"]["blurBehind"])
+            self.assertEqual(free_launcher["normal"]["blurBehind"], st != "liquid")
+            self.assertTrue(panel.launcher_style(PAL, docked=True, style=st)["normal"]["blurBehind"])
             self.assertEqual(free_launcher["normal"]["border"]["color"]["alpha"], 0.0)
             self.assertGreater(free_launcher["hovered"]["border"]["color"]["alpha"], 0.5)
             self.assertEqual(
@@ -106,7 +108,7 @@ class LiquidGlassTests(unittest.TestCase):
         self.assertEqual(block(vert), block(frag))
         build = lambda s: re.search(r'qsb --glsl "([^"]+)"', s).group(1)
         self.assertEqual(build(vert), build(frag))
-        self.assertIn('vertexShader: Qt.resolvedUrl("liquid_glass.vert.qsb")', (ATOM / "LiquidGlass.qml").read_text())
+        self.assertRegex((ATOM / "LiquidGlass.qml").read_text(), r'vertexShader:.*Qt\.resolvedUrl\("liquid_glass\.vert\.qsb"\)')
 
     @unittest.skipUnless(shutil.which("qml6"), "needs qml6 (qt6-declarative)")
     def test_drawn_as_golden(self):

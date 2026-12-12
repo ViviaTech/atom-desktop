@@ -5,13 +5,16 @@
 #   KRunner      KRunner's place on the bus: its shortcut and the desktop's type-to-search open the launcher's search
 #   Gamepad      a game controller as the arrows, Enter, Escape, Tab: the launcher and the power overlay by pad
 #   Tray         the apps' tray icons (a StatusNotifierHost) and their menus (DBusMenu), for the status island
+#   LiveGlass    KWin draws Atom's liquid glass over what lies behind a window, other windows included
+#                (GlassShape; pkg/atom-glass has the KWin effect and the atom_glass_v1 protocol)
 # And lean.cpp, no QML type: memory settings plasmashell takes on when it loads the module.
 # Built and installed per user (no root): ./build.sh puts the module in ~/.local/lib/qt6/qml/Atom/Native,
 # which plasmashell finds through QML_IMPORT_PATH (systemd/plasma-plasmashell.service.d/rice.conf).
 cmake_minimum_required(VERSION 3.22)
-project(atom-native VERSION 0.1 LANGUAGES CXX)
+project(atom-native VERSION 0.1 LANGUAGES C CXX)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Quick DBus Widgets)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui GuiPrivate Quick DBus Widgets WaylandClient)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
 find_package(dbusmenu-lxqt REQUIRED)
 find_package(KF6WindowSystem REQUIRED)
 qt_standard_project_setup(REQUIRES 6.8)
@@ -34,7 +37,20 @@ qt_add_qml_module(atomnative
         src/gamepad.h src/gamepad.cpp
         src/windowrest.h
         src/filewatch.h src/filewatch.cpp
+        src/liveglass.h src/liveglass.cpp
         src/lean.cpp
 )
-target_include_directories(atomnative PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(atomnative PRIVATE Qt6::Core Qt6::Gui Qt6::Quick Qt6::DBus Qt6::Widgets KF6::WindowSystem dbusmenu-lxqt)
+target_include_directories(atomnative PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_BINARY_DIR})
+
+# Live glass: the atom_glass_v1 protocol's client code, and the shader's inputs (their names and sizes) made from
+# qml/Atom/liquid_glass.frag, as pkg/atom-glass's KWin effect makes them
+set(ATOM_GLASS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../atom-glass)
+set(ATOM_GLASS_FRAG ${CMAKE_CURRENT_SOURCE_DIR}/../../qml/Atom/liquid_glass.frag)
+add_custom_command(
+    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/atom-glass-shader.h
+    COMMAND Python3::Interpreter ${ATOM_GLASS_DIR}/glass_shader.py ${ATOM_GLASS_FRAG} ${CMAKE_CURRENT_BINARY_DIR}/atom-glass-shader.h
+    DEPENDS ${ATOM_GLASS_FRAG} ${ATOM_GLASS_DIR}/glass_shader.py
+    VERBATIM)
+target_sources(atomnative PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/atom-glass-shader.h)
+qt6_generate_wayland_protocol_client_sources(atomnative PRIVATE_CODE FILES ${ATOM_GLASS_DIR}/atom-glass-v1.xml)
+target_link_libraries(atomnative PRIVATE Qt6::Core Qt6::Gui Qt6::GuiPrivate Qt6::WaylandClient Qt6::Quick Qt6::DBus Qt6::Widgets KF6::WindowSystem dbusmenu-lxqt)

@@ -2,12 +2,15 @@ import QtQuick
 import QtQuick.Effects
 import QtQuick.Window
 import Rice
+import Atom.Native
 
 // The glass of one taskbar's islands for the shader bar styles (mounted onto panelLayout.parent at z: -1
 // by com.viviatech.shell ONLY when Prefs.barStyle is "liquid" or "aurora"). Tracks every visible island
 // as widgets resize or toggle (Glimpse pins, Clawd, Gemini/Claude modules) and draws each one, aligned
 // pixel-for-pixel with the screen's wallpaper, fading out when a window docks to the bar.
-//   liquid : Atom's Liquid Glass (LiquidGlass.qml): clear lens islands, the launcher's jewel in tinted glass
+//   liquid : Atom's Liquid Glass (LiquidGlass.qml): clear lens islands, the launcher's jewel in tinted glass.
+//            Live when KWin's atom_glass effect is there (LiveGlass): KWin draws the glass over what really lies
+//            behind the bar, windows included, and no wallpaper picture is loaded.
 //   aurora : a silky mesh of the palette's accents over the frosted wallpaper (aurora_glass.frag)
 Item {
     id: bar
@@ -18,6 +21,7 @@ Item {
     property bool docked: false
     property real islandRadius: Tokens.radius.md
     readonly property bool liquid: style !== "aurora"
+    readonly property bool live: liquid && LiveGlass.available
 
     anchors.fill: parent
     z: -1
@@ -45,7 +49,7 @@ Item {
     Image {
         id: wallStrip
         visible: false
-        property bool active: bar.liquid
+        property bool active: bar.liquid && !bar.live
         source: !active ? "" : bar.hasWallFit ? "file://" + bar.palValues._wallFit : bar.wallSource
         sourceClipRect: bar.hasWallFit ? bar.stripClip : Qt.rect(0, 0, 0, 0)
         sourceSize: bar.hasWallFit ? Qt.size(0, 0) : Qt.size(Math.min(1920, Math.ceil(bar.screenW * bar.dpr)), 0)
@@ -242,7 +246,8 @@ Item {
             dark: !(bar.pal && bar.pal.light)
             tintColor: modelData.jewel && bar.pal ? bar.pal.primary : (dark ? "#000000" : "#ffffff")
             pageColor: bar.pal ? bar.pal.surfaceLowest : "#000000"
-            backdrop: wallStrip
+            live: bar.live
+            backdrop: bar.live ? null : wallStrip
             backdropRect: bar.backdropRect
             screenPos: Qt.point(bar.panelWinX + bar.barOffX + x, bar.panelWinY + bar.barOffY + y)
             viewport: Qt.size(bar.screenW, bar.screenH)

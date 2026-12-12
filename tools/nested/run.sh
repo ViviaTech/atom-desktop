@@ -10,7 +10,9 @@
 # data, cache and state live in a scratch dir, so nothing of the user's is read or written except what
 # Plasma reads from $HOME (the Desktop folder, the wallpaper). With --plasma, the inner script can start
 # plasmashell on that applets layout (start_plasma). ATOM_NESTED_QML=DIR puts DIR first on the QML import path
-# (an Atom.Native built with ATOM_QML_DEST=DIR, tried before it's installed). The inner script gets:
+# (an Atom.Native built with ATOM_QML_DEST=DIR, tried before it's installed). ATOM_NESTED_PLUGINS=DIR puts DIR
+# first on the nested KWin's plugin path (pkg/atom-glass's effect from its build tree: DIR/kwin/effects/plugins).
+# The inner script gets:
 #   N     scratch dir (logs and screenshots in $N/out)
 #   F     fakein: pointer and keys for the nested KWin only (it refuses any other compositor)
 #   L     plasmashell's log
@@ -70,6 +72,7 @@ EOF
 
 unset DISPLAY XAUTHORITY
 export ATOM_NESTED="$N"
+[ -n "${ATOM_NESTED_PLUGINS:-}" ] && export QT_PLUGIN_PATH="$ATOM_NESTED_PLUGINS${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
 timeout "$secs" dbus-run-session --config-file="$N/session.conf" -- \
   env XDG_CONFIG_HOME="$N/config" XDG_DATA_HOME="$N/data" XDG_CACHE_HOME="$N/cache" XDG_STATE_HOME="$N/state" \
       QT_FORCE_STDERR_LOGGING=1 KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 \

@@ -7,6 +7,7 @@ something it didn't make (a file in the way is reported, not replaced).
              the update), the user units in systemd/ into ~/.config/systemd/user
   units      enabled by feature/module: the display watcher always; native and optional module units when on
   plasmashell  its drop-in (the widgets read and write the rice's files with XMLHttpRequest)
+  kwin       its drop-in (it finds the live glass effect, built per user by pkg/atom-glass/build.sh)
   shortcuts  command launchers (Meta+Alt+N / B / Shift+N: next, previous, random wallpaper; Meta+Shift+W the
              Theme page; Meta+Alt+T tiling; Meta+Esc Game Keeper's game menu)
              and the Dolphin "Rice" menu for images; keys are only bound where nothing is bound yet
@@ -33,6 +34,7 @@ SERVICEMENUS = HOME / ".local/share/kio/servicemenus"
 UNITS = HOME / ".config/systemd/user"
 DROPIN = UNITS / "plasma-plasmashell.service.d/rice.conf"
 KSPLASH_DROPIN = UNITS / "plasma-ksplash.service.d/rice.conf"
+KWIN_DROPIN = UNITS / "plasma-kwin_wayland.service.d/atom.conf"
 CANONICAL = HOME / ".config/plasma-rice"            # where units, shortcuts and widgets find the rice
 
 NEEDS_CMDS = ["python3", "qdbus6", "kscreen-doctor", "kwriteconfig6", "kreadconfig6", "magick", "notify-send",
@@ -75,7 +77,14 @@ KSPLASH_DROPIN_TEXT = """# Atom Desktop: KSplash reads this screen's palette and
 [Service]
 Environment=QML_XHR_ALLOW_FILE_READ=1
 """
+KWIN_DROPIN_TEXT = """# Atom Desktop: KWin finds Atom's live glass (the effect atom_glass, built per user by pkg/atom-glass/build.sh)
+# in ~/.local/lib/qt6/plugins/kwin/effects/plugins. QT_PLUGIN_PATH adds to Qt's own plugin folders, it doesn't
+# replace them; only KWin and what it starts see it, and nothing else looks in kwin/effects.
+[Service]
+Environment=QT_PLUGIN_PATH=%h/.local/lib/qt6/plugins
+"""
 NATIVE = HOME / ".local/lib/qt6/qml/Atom/Native"     # pkg/atom-native/build.sh puts it there
+GLASS = HOME / ".local/lib/qt6/plugins/kwin/effects/plugins/atom_glass.so"     # pkg/atom-glass/build.sh
 
 # the programs that lived at the repo's root before bin/ (2026-11-15): what may still call them there
 MOVED_TO_BIN = ("agenda.py", "apps.py", "battery-saver.py", "boot.py",
@@ -110,6 +119,40 @@ def native_stale():
     src = ROOT / "pkg/atom-native"
     newest = max(f.stat().st_mtime for f in [src / "CMakeLists.txt", *(src / "src").iterdir()] if f.is_file())
     return newest > lib.stat().st_mtime
+
+
+def kwin_version():
+    """The installed KWin's version ("6.8.4"), or None."""
+    r = util.run("kwin_wayland", "--version", quiet=True)
+    words = r.stdout.split() if r is not None else []
+    return words[1] if len(words) == 2 and words[0] == "kwin" else None
+
+
+def glass_built_for(so=None):
+    """The KWin version an atom_glass.so was built for (KWin's plugin IID carries it, and KWin loads a plugin only
+    when it matches its own, patch level included), or None."""
+    import re
+    try:
+        m = re.search(rb"org\.kde\.kwin\.EffectPluginFactory([0-9][0-9.]*)", (so or GLASS).read_bytes())
+    except OSError:
+        return None
+    return m.group(1).decode() if m else None
+
+
+def glass_stale():
+    """Atom's live glass effect is missing, built for another KWin (an upgrade: KWin refuses it), or older than its
+    sources (the effect's C++, its protocol, or the Liquid Glass shader it's generated from)."""
+    src = ROOT / "pkg/atom-glass"
+    if not (src / "CMakeLists.txt").exists():
+        return False
+    if not GLASS.exists():
+        return True
+    kv = kwin_version()
+    if kv and glass_built_for() != kv:
+        return True
+    files = [src / "CMakeLists.txt", src / "atom-glass-v1.xml", src / "glass_shader.py",
+             ROOT / "qml/Atom/liquid_glass.frag", *(src / "src").iterdir()]
+    return max(f.stat().st_mtime for f in files if f.is_file()) > GLASS.stat().st_mtime
 
 
 PAD_IM = HOME / ".local/bin/atom-pad-im"
@@ -333,10 +376,13 @@ def install(dry=False):
         p.link(UNITS / f.name, f)
     p.write(DROPIN, DROPIN_TEXT, ours_marker=("Atom Desktop", "Atom Plasma"))
     p.write(KSPLASH_DROPIN, KSPLASH_DROPIN_TEXT, ours_marker=("Atom Desktop", "Atom Plasma"))
+    p.write(KWIN_DROPIN, KWIN_DROPIN_TEXT, ours_marker="Atom Desktop")
     rebuilt_native = False
     if native_stale():                  # (missing, or a pull brought new sources)
         p.run(str(ROOT / "pkg/atom-native/build.sh"))
         rebuilt_native = True
+    if glass_stale():                   # the live glass's KWin effect (loads at the next login)
+        p.run(str(ROOT / "pkg/atom-glass/build.sh"))
     if kwin.scripts_need_reload(force=rebuilt_native):
         p.done.append("reload KWin scripts")
         if not dry:

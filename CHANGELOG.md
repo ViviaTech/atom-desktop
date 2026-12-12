@@ -6,8 +6,15 @@
 - The Liquid glass island style has a new material, ported from Liquid Glass UI: the islands are clear
   lenses that bend, blur and split the wallpaper into colour toward their rims and catch the scene around
   them in their edges; the launcher's jewel is tinted glass; popups are frosted liquid cards.
-- Developers: it is one QML type, `LiquidGlass` in `import Atom`, with lens, card and tinted materials;
-  `tools/glass/preview.py` shows it over a screen's wallpaper.
+- Live glass: the islands and popups now bend what is really behind them (windows, video, anything on
+  screen), not a picture of the wallpaper. KWin draws it, through Atom's own effect (`atom_glass`) and a small
+  Wayland protocol the shell uses to say where its glass is. `rice.py install` builds and sets it up for your
+  user (no root); it starts at the next login. Without it (or with a KWin it wasn't built for) the glass reads
+  the wallpaper as before, and `rice.py doctor` says why.
+- The Liquid glass bar no longer asks KWin for blur behind its islands: the glass does its own.
+- Developers: it is one QML type, `LiquidGlass` in `import Atom`, with lens, card and tinted materials
+  (`live: true` draws it over the live screen); `tools/glass/preview.py` shows it over a screen's wallpaper,
+  `tools/nested/test-liveglass.sh` tests the live glass in a nested session.
 
 **Selectors**
 - The highlight that marks the focus is snappier: it no longer slides from item to item, it fades in where it

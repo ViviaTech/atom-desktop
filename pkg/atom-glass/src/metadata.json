@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "ViVia Technologies (Atom Desktop)"
+            }
+        ],
+        "Category": "Appearance",
+        "Description": "Draws Atom Desktop's liquid glass over what lies behind its panels, other windows included",
+        "EnabledByDefault": true,
+        "License": "GPL",
+        "Name": "Atom Liquid Glass"
+    }
+}

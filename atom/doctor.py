@@ -130,6 +130,19 @@ def checks():
                 f"{ROOT / 'pkg/atom-native/build.sh'} (after a Qt or Frameworks upgrade: rebuild it)"))
     out.append((not install.native_stale(), "Atom.Native is built from the current sources",
                 f"{ROOT / 'pkg/atom-native/build.sh'} && systemctl --user restart plasma-plasmashell"))
+    if (ROOT / "pkg/atom-glass/CMakeLists.txt").exists():
+        kw_env = install.KWIN_DROPIN.read_text() if install.KWIN_DROPIN.exists() else ""
+        out.append(("QT_PLUGIN_PATH=" in kw_env, "KWin finds Atom's live glass effect (QT_PLUGIN_PATH)",
+                    "rice.py install && systemctl --user daemon-reload, then relog"))
+        out.append((not install.glass_stale(), "the live glass effect is built for this KWin, from the current sources",
+                    f"{ROOT / 'pkg/atom-glass/build.sh'}, then relog"))
+        r = util.run("qdbus6", "org.kde.KWin", "/Effects", "org.kde.kwin.Effects.isEffectLoaded", "atom_glass",
+                     quiet=True)
+        if r is not None and r.stdout.strip() in ("true", "false"):
+            loaded = r.stdout.strip() == "true"
+            out.append((loaded, "KWin runs the live glass (atom_glass)" + ("" if loaded else
+                        ": not loaded (it loads at login; KWin refuses one built for another KWin version)"),
+                        f"{ROOT / 'pkg/atom-glass/build.sh'}, then relog"))
     if (ROOT / "bin/atom").exists():
         out.append((_linked(install.ATOM_BIN, ROOT / "bin/atom"), "CLI entrypoint ~/.local/bin/atom", "rice.py install"))
     if (ROOT / "pkg/atom-settings/CMakeLists.txt").exists():

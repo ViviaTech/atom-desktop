@@ -9,6 +9,8 @@ import QtQuick.Window
 // With a shader style (`glassStyle` "liquid" | "aurora", or `liquid`) and `pal` + `screenSize`, it is drawn by
 // that style's shader instead, aligned to the wallpaper at `screenPos`: liquid = LiquidGlass's card material.
 // Size it like a Rectangle. Colours are plain values: Glass knows nothing of palettes unless `liquid` is set.
+// `live` (the owner sets it from LiveGlass.available): liquid glass drawn by KWin over what really lies behind
+// the window, other windows included (`liveActive` says it is: the owner's KWin blur under it must go).
 Item {
     id: g
     property real radius: 24
@@ -24,14 +26,17 @@ Item {
     property var pal: null
     property size screenSize: Qt.size(0, 0)
     property point screenPos: Qt.point(0, 0)
+    property bool live: false
     readonly property string activeStyle: glassStyle !== "" ? glassStyle : (liquid ? "liquid" : "")
     readonly property bool liquidActive: activeStyle !== "" && !!pal && screenSize.width > 1 && screenSize.height > 1
     readonly property real shaderMode: activeStyle === "aurora" ? 1 : 0
 
     readonly property bool liquidCard: liquidActive && shaderMode < 0.5
+    readonly property bool liveActive: liquidCard && live
+    // (live: the glass casts the shadow itself, outside its body only: these would show through it)
     RectangularShadow {
         anchors.fill: parent
-        visible: g.lift > 0.01
+        visible: g.lift > 0.01 && !g.liveActive
         radius: g.radius
         blur: g.liquidCard ? 36 : 34
         spread: g.liquidCard ? 0 : -6
@@ -40,7 +45,7 @@ Item {
     }
     RectangularShadow {
         anchors.fill: parent
-        visible: g.liquidCard && g.lift > 0.01
+        visible: g.liquidCard && g.lift > 0.01 && !g.liveActive
         radius: g.radius
         blur: 56
         offset.y: 26.4
@@ -84,7 +89,8 @@ Item {
     }
 
     // Liquid glass (LiquidGlass.qml, the "card" material) or aurora (aurora_glass.frag): only while a
-    // shader style is on. Liquid reads the screen-fitted wallpaper, mipmapped; aurora the frosted one.
+    // shader style is on. Liquid reads the screen-fitted wallpaper, mipmapped (live: KWin reads what is
+    // behind); aurora the frosted one.
     Loader {
         anchors.fill: parent
         active: g.liquidActive
@@ -96,10 +102,12 @@ Item {
             id: lq
             readonly property var vals: g.pal && g.pal.values ? g.pal.values : ({})
             readonly property bool fitted: !!vals._wallFit
+            // live: room around the body for the shadow the glass casts
+            readonly property real pad: g.liveActive ? 72 : 0
             Image {
                 id: wallTex
                 visible: false
-                source: lq.fitted ? "file://" + lq.vals._wallFit : (g.pal && g.pal.wallpaper ? "file://" + g.pal.wallpaper : "")
+                source: g.liveActive ? "" : lq.fitted ? "file://" + lq.vals._wallFit : (g.pal && g.pal.wallpaper ? "file://" + g.pal.wallpaper : "")
                 // the screen at its logical size: the card's frost and pull never read finer than that
                 sourceSize: Qt.size(Math.ceil(g.screenSize.width), Math.ceil(g.screenSize.height))
                 mipmap: true
@@ -109,13 +117,21 @@ Item {
             }
             LiquidGlass {
                 anchors.fill: parent
+                anchors.margins: -lq.pad
                 visible: g.width > 2 && g.height > 2
                 material: "card"
-                radius: Math.min(g.radius, Math.min(width, height) / 2)
+                body: Qt.rect(lq.pad, lq.pad, g.width, g.height)
+                radius: Math.min(g.radius, Math.min(g.width, g.height) / 2)
                 dark: !(g.pal && g.pal.light)
-                backdrop: wallTex
+                live: g.liveActive
+                // live: the card's two soft shadows (they were Glass's own) as one the glass casts
+                shadow: g.liveActive ? 2.2 * g.lift : 0
+                shadowSoftness: 40
+                shadowDrop: 18
+                shadowFlush: 1
+                backdrop: g.liveActive ? null : wallTex
                 backdropRect: Qt.rect(0, 0, g.screenSize.width, g.screenSize.height)
-                screenPos: g.screenPos
+                screenPos: Qt.point(g.screenPos.x - lq.pad, g.screenPos.y - lq.pad)
                 viewport: g.screenSize
             }
         }

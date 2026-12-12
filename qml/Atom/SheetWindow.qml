@@ -96,11 +96,13 @@ Window {
         rimB: pal.tertiary
         pal: pal
         glassStyle: Prefs.barShadered ? Prefs.barStyle : ""
+        liveGlass: LiveGlass.available
         props: ({ ricePalette: pal, screenName: win.screenName, ui: win.ui })
         onPhaseChanged: {
             if (phase === "opening") { win.wantsKeys = true; win.activatePending = true }
             else if (phase === "closing" || phase === "closed") { win.wantsKeys = false; win.activatePending = false }
             if (phase === "closed" && win.active) win.handBack()
+            if (phase === "open" && Shell.debug) console.warn("ATOM sheet live glass", glassLive)
         }
     }
 
@@ -145,7 +147,8 @@ Window {
         visible: Shell.debug
         TapHandler { onTapped: (pt) => console.warn("ATOM surface tapped at", Math.round(pt.position.x), Math.round(pt.position.y), "shown", sheet.shown) }
     }
-    BlurBehind { window: win; shapes: (sheet.frosted ? [sheet.shape] : []).concat(osk.shapes) }
+    // (no blur under live liquid glass: KWin draws the glass itself from what is behind)
+    BlurBehind { window: win; shapes: (sheet.frosted && !sheet.glassLive ? [sheet.shape] : []).concat(osk.shapes) }
 
     // a click anywhere else (another window, the bar) takes the keyboard away: the panel closes
     onActiveChanged: {

@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="atom_glass_v1">
+  <copyright>
+    SPDX-FileCopyrightText: 2026 ViVia Technologies (Atom Desktop)
+    SPDX-License-Identifier: MIT
+  </copyright>
+
+  <description summary="Atom's liquid glass drawn by the compositor over what lies behind a surface">
+    Atom Desktop's glass (qml/Atom/LiquidGlass.qml) bends, blurs and mirrors what lies behind it. A
+    client only sees its own pixels, so for live content (other windows) the compositor draws the glass:
+    the client lists the glass shapes of a surface and leaves those parts of its buffer clear (or draws
+    only its content there); the compositor draws each shape from what it has already composited behind
+    the surface, then the surface over it.
+
+    Each shape is the full set of the glass shader's inputs, computed by the client (LiquidGlass.qml), so
+    the material lives in one place: the compositor is a renderer of liquid_glass.frag, nothing more.
+  </description>
+
+  <interface name="atom_glass_manager_v1" version="1">
+    <description summary="makes glass objects for surfaces">
+      A global: its presence means the compositor draws Atom's glass. Without it, clients draw the
+      glass themselves over a picture of the wallpaper.
+    </description>
+
+    <request name="destroy" type="destructor">
+      <description summary="destroy the manager (existing glass objects stay valid)"/>
+    </request>
+
+    <request name="get_glass">
+      <description summary="the glass of a surface">
+        One glass object per surface; a second one for the same surface is a protocol error.
+      </description>
+      <arg name="id" type="new_id" interface="atom_glass_v1"/>
+      <arg name="surface" type="object" interface="wl_surface"/>
+    </request>
+
+    <enum name="error">
+      <entry name="already_constructed" value="0" summary="the surface already has a glass object"/>
+    </enum>
+  </interface>
+
+  <interface name="atom_glass_v1" version="1">
+    <description summary="the glass shapes of one surface">
+      Double-buffered: set_shapes takes effect on the surface's next wl_surface.commit, together with
+      the buffer it describes. Destroying the object removes the glass on the next commit.
+    </description>
+
+    <request name="destroy" type="destructor">
+      <description summary="remove the glass"/>
+    </request>
+
+    <request name="set_shapes">
+      <description summary="replace every glass shape of the surface">
+        An array of little-endian float32 values: a header [layout, stride, count] then count records
+        of stride floats each. Layout 1's record, in surface-local logical pixels where it says px:
+
+          0  x, y, w, h        the rect drawn (px): the shape's item, shadow room included
+          4  sx, sy, sw, sh    the rect read from behind (px), beyond the drawn rect for the rim's mirror
+          8  opacity           0..1, multiplied with the surface's own opacity
+          9  then the uniforms of liquid_glass.frag's block in their declared order, from `unit` to
+             `shadowFlush` (vec2/vec3/vec4 as 2/3/4 floats), qt_Matrix, qt_Opacity, itemSize,
+             itemPos, dpr, backRect and aroundRect left out (the compositor knows them)
+
+        A layout or stride the compositor doesn't know is ignored (no glass). An empty array (count 0)
+        removes every shape.
+      </description>
+      <arg name="shapes" type="array"/>
+    </request>
+  </interface>
+</protocol>

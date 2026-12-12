@@ -21,6 +21,10 @@ import QtQuick.Window
 // inside it (by default all of it). A body may reach past the item: a notch flush with a screen edge
 // carries its body on past that edge, so that side shows no rim. Where the item reaches past the
 // body, the glass casts its drop shadow.
+//
+// `live`: KWin draws the glass instead, over what really lies behind the window (other windows
+// included), through Atom's KWin effect (pkg/atom-glass; LiveGlass.available says it is there). The
+// item then draws nothing and needs no backdrop: the window must draw nothing under it.
 ShaderEffect {
     id: lg
 
@@ -54,6 +58,13 @@ ShaderEffect {
     property real outlineWidth: 0.1
     // the rim light leans towards a direction (x, y: y down) by z (0..1; 0 = the studio light alone)
     property vector3d lean: Qt.vector3d(0, -1, 0)
+    // the drop shadow's softness and drop (logical px; by default they scale with the glass), and
+    // whether it is whole from the edge on (1) or eases in past it (0)
+    property real shadowSoftness: 20.4 * unit
+    property real shadowDrop: 11 * unit
+    property real shadowFlush: 0
+    // drawn by KWin over what lies behind the window (see above)
+    property bool live: false
 
     // ---- where it is and what lies behind it
     property var backdrop: null
@@ -76,8 +87,14 @@ ShaderEffect {
         blurCenter: 0.35, blurEdge: 2.2, bendCurve: 1.6, bendDepth: 1, saturation: 1, frostEdge: 1,
     })
 
-    fragmentShader: Qt.resolvedUrl("liquid_glass.frag.qsb")
-    vertexShader: Qt.resolvedUrl("liquid_glass.vert.qsb")    // (its GLSL versions match the fragment's)
+    fragmentShader: live ? Qt.resolvedUrl("liquid_glass_live.frag.qsb") : Qt.resolvedUrl("liquid_glass.frag.qsb")
+    // (its GLSL versions match the fragment's; the live one takes Qt's default)
+    vertexShader: live ? "" : Qt.resolvedUrl("liquid_glass.vert.qsb")
+    Loader {
+        active: lg.live
+        source: "LiquidGlassLive.qml"
+        onLoaded: item.glass = lg
+    }
 
     // ---- what the shader takes (names match liquid_glass.frag)
     readonly property size itemSize: Qt.size(width, height)
@@ -151,9 +168,8 @@ ShaderEffect {
     readonly property real outlineSize: outlineAlpha > 0 ? outlineWidth / unit : 0
 
     readonly property real shadowAmount: 0.066 * Math.max(0, shadow)
-    readonly property real shadowSoft: 20.4
-    readonly property real shadowOffset: 11
-    readonly property real shadowFlush: 0
+    readonly property real shadowSoft: shadowSoftness / unit
+    readonly property real shadowOffset: shadowDrop / unit
 
     readonly property var backTex: backdrop
     readonly property var aroundTex: surroundings

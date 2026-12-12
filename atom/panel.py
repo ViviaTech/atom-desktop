@@ -189,7 +189,8 @@ def argb(c, alpha):
 #   aurora : silky translucent palette mesh (Atom.LiquidBar, aurora_glass.frag, over KWin live blur)
 #   matte  : Sanded glass (frosted grain tile over KWin live blur)
 #   clear  : Blur (clean live KWin blur, lightly tinted)
-#   liquid : Liquid glass (Atom.LiquidBar: Atom.LiquidGlass lenses, the launcher's jewel in tinted glass)
+#   liquid : Liquid glass (Atom.LiquidBar: Atom.LiquidGlass lenses, the launcher's jewel in tinted glass). No KWin
+#            blur: the glass is opaque over its body, and live (KWin's atom_glass effect) it would bend the blur
 #   none   : Clear (clean tint over the sharp wallpaper, no blur)
 BAR_STYLES = {
     "solid": (1.0, True),
@@ -197,7 +198,7 @@ BAR_STYLES = {
     "aurora": (0.06, True),
     "matte": (0.8, True),
     "clear": (0.42, True),
-    "liquid": (0.06, True),
+    "liquid": (0.06, False),
     "none": (0.6, False),
 }
 SHADER_BAR_STYLES = ("liquid", "aurora")
@@ -348,7 +349,7 @@ def launcher_style(p, docked=False, style=None):
     def look(fill, edge, sheen, glow):
         o = copy.deepcopy(w)
         o["enabled"] = True
-        o["blurBehind"] = True
+        o["blurBehind"] = docked or style != "liquid"     # (liquid: see BAR_STYLES)
         o["backgroundColor"].update(enabled=True, sourceType=5, alpha=1)
         o["backgroundColor"]["gradient"] = {"orientation": 0, "stops": [
             {"color": argb(mix(a, "#ffffff", 0.10 + sheen * 0.2), fill), "position": 0},

@@ -34,6 +34,8 @@ Item {
     property color rimB: "white"
     property var pal: null
     property string glassStyle: ""
+    property bool liveGlass: false              // the owner's LiveGlass.available: KWin may draw liquid glass
+    readonly property bool glassLive: glass.liveActive  // it does: no KWin blur under it
 
     // live shape, in this item's coordinates (a new object once per frame, not once per edge)
     readonly property var shape: shapeNow
@@ -213,6 +215,7 @@ Item {
         rimB: sheet.rimB
         lift: sheet.lift
         glassStyle: sheet.glassStyle
+        live: sheet.liveGlass
         pal: sheet.pal
         screenSize: Qt.size(sheet.width, sheet.height)
         screenPos: Qt.point(sheet.sx, sheet.sy)

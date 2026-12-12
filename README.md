@@ -49,7 +49,7 @@ Both the **Launcher & Power Page backdrop** (`Theme → Launcher → Backdrop`) 
 | **Aurora** | `aurora` | Velvety multi-lobe ambient silk mesh woven smoothly from your wallpaper's `primary`, `secondary`, and `tertiary` accents with triangular-PDF dithering (zero 8-bit banding). |
 | **Sanded glass** | `matte` | Softly frosted wallpaper under fine sandblasted grain — warm, architectural, zero banding. |
 | **Blur** | `clear` | Clean real-time KWin blur of whatever sits behind, open windows included, lightly tinted and grain-free. |
-| **Liquid glass** | `liquid` | Islands are clear lenses (`Atom.LiquidGlass`, a native port of [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass)'s material): the wallpaper bends, blurs and splits into colour toward the rims, the scene around them shows in the edges, and popups are frosted liquid cards. The launcher backdrop is single-pass refracting glass. Both read cached screen textures (**0% idle GPU**). |
+| **Liquid glass** | `liquid` | Islands are clear lenses (`Atom.LiquidGlass`, a native port of [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass)'s material): what is behind them (windows included: KWin draws it through Atom's own effect, `pkg/atom-glass`) bends, blurs and splits into colour toward the rims, the scene around them shows in the edges, and popups are frosted liquid cards. The launcher backdrop is single-pass refracting glass. Without the effect the glass reads cached wallpaper textures (**0% idle GPU**). |
 | **Clear** | `none` | Unfiltered sharp wallpaper with an adaptive contrast veil (launcher) or sleek translucent tint (islands). |
 
 Set them live from the Theme page or the CLI:
@@ -202,7 +202,7 @@ Shortcuts: `Meta` opens the launcher; `Meta+V` clipboard history; `Meta+Alt+N` /
 | `lnf/` | Look-and-feel package (`com.viviatech.rice`): splash and logout screens |
 | `plasma-style/`, `kwin/`, `templates/`, `shell/` | Plasma Style generator, KWin effects & `rice_islands` script, config templates, shell rice |
 | `systemd/` | Core & native module user units (display watcher, updater, keyboard RGB, pad daemon) |
-| `pkg/` | Native builds (`atom-native` C++ QML plugin, `atom-settings` C++20/Qt6/KF6 host, `atom-pad-im` Wayland IM) and optional PKGBUILDs |
+| `pkg/` | Native builds (`atom-native` C++ QML plugin, `atom-glass` KWin effect for live glass, `atom-settings` C++20/Qt6/KF6 host, `atom-pad-im` Wayland IM) and optional PKGBUILDs |
 | `docs/` | Architecture notes ([ARCHITECTURE.md](docs/ARCHITECTURE.md)) and showcase screenshots (`docs/showcase/`) |
 | `tests/` | `python3 -m unittest discover -s tests` (golden outputs, 20+ display topologies, module boundary guards, material shaders, offscreen QML tests, `qmllint`) |
 | `tools/nested/` | Isolated nested KWin + plasmashell test harness and Atom Settings 57-KCM conformance suite |
