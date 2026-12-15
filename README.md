@@ -40,23 +40,30 @@ By hand (developers): clone anywhere, then `./rice.py install --dry-run`, `./ric
 
 ## Surfaces & Materials
 
-Both the **Launcher & Power Page backdrop** (`Theme → Launcher → Backdrop`) and the **Taskbar Islands & Morphing Popup Sheets** (`Theme → Desktop → Island style`) share the same 7 curated materials so you can mix and match freely:
+Every screen wears three materials of its own: one for its **taskbar** (the islands and their popup sheets), one
+for its **launcher** (and the power page), one for its **windows** (apps, Atom Settings, notifications, the game
+menu, the on-screen keyboard). Pick them on the Theme page under `Editing [screen] → Materials`: "Wear it on"
+says where a pick goes (everything, or one part) and each card is drawn by the material itself, over that screen's
+wallpaper with a window behind. With `All screens` chosen a pick goes to every screen. Saved looks keep them.
 
 | Material | Key | Description |
 | :--- | :--- | :--- |
-| **Solid** | `solid` | Clean architectural obsidian or sunlit alabaster tonal gradient matched to your screen's palette. Zero distraction. |
+| **Solid** | `solid` | Clean architectural obsidian or sunlit alabaster tonal gradient matched to your screen's palette. Nothing behind ever shows. |
 | **Satin** | `satin` | Bead-blasted anodized solid with a soft directional top sheen and fine tactile micro-grain (opaque, zero blur cost). |
-| **Aurora** | `aurora` | Velvety multi-lobe ambient silk mesh woven smoothly from your wallpaper's `primary`, `secondary`, and `tertiary` accents with triangular-PDF dithering (zero 8-bit banding). |
-| **Sanded glass** | `matte` | Softly frosted wallpaper under fine sandblasted grain — warm, architectural, zero banding. |
-| **Blur** | `clear` | Clean real-time KWin blur of whatever sits behind, open windows included, lightly tinted and grain-free. |
-| **Liquid glass** | `liquid` | Islands are clear lenses (`Atom.LiquidGlass`, a native port of [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass)'s material): what is behind them (windows included: KWin draws it through Atom's own effect, `pkg/atom-glass`) bends, blurs and splits into colour toward the rims, the scene around them shows in the edges, and popups are frosted liquid cards. The launcher backdrop is single-pass refracting glass. Without the effect the glass reads cached wallpaper textures (**0% idle GPU**). |
-| **Clear** | `none` | Unfiltered sharp wallpaper with an adaptive contrast veil (launcher) or sleek translucent tint (islands). |
+| **Aurora** | `aurora` | Velvety multi-lobe ambient silk mesh woven smoothly from your wallpaper's `primary`, `secondary`, and `tertiary` accents (opaque, dithered: zero 8-bit banding). |
+| **Sanded glass** | `matte` | Softly frosted wallpaper under fine sandblasted grain: the wallpaper only, windows behind never show through. |
+| **Blur** | `clear` | Real-time KWin blur of whatever sits behind, open windows included, lightly tinted. |
+| **Liquid glass** | `liquid` | Clear lenses and frosted cards (`Atom.LiquidGlass`, a native port of [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass)'s material): what is behind them (windows included: KWin draws it through Atom's own effect, `pkg/atom-glass`) bends, blurs and splits into colour toward the rims. Without the effect the glass reads the wallpaper. |
+| **Clear** | `none` | The sharp wallpaper under a light veil: windows behind never show through. |
 
-Set them live from the Theme page or the CLI:
+Every surface shows its own cut of one screen-sized field (one shader, `qml/Atom/material.frag`), so islands,
+launcher and windows on a screen line up. Windows: KWin's `atom_glass` effect draws the screen's material under
+translucent app windows (and see-through titlebars), so a see-through terminal or browser stays readable on a TV;
+Blur and Liquid glass leave windows as they are.
 
 ```sh
-rice.py backdrop solid|satin|aurora|matte|clear|liquid|none
-rice.py bar style solid|satin|aurora|matte|clear|liquid|none
+rice.py material                                      what each screen wears
+rice.py material [--screen NAME|all] [--part taskbar,launcher,windows] solid|satin|aurora|matte|clear|liquid|none
 ```
 
 ---
@@ -168,10 +175,9 @@ Each native module supports `auto` (on when the machine has what it needs), `on`
 
 ```
 atom next|prev|random|<image> [--screen focused|all|<output>]   set wallpaper and re-theme from it
-atom preset save|load|delete <name>                             saved looks: every screen's wallpaper & colours
+atom preset save|load|delete <name>                             saved looks: the whole Theme page but Misc Modules
 atom theme show|set|reset ...                                   hand-picked colours & mood per screen
-atom backdrop solid|satin|aurora|matte|clear|liquid|none        launcher & power page backdrop material
-atom bar style solid|satin|aurora|matte|clear|liquid|none       taskbar islands & popup sheets material
+atom material [--screen S|all] [--part P,...] [NAME]            each screen's taskbar, launcher & windows material
 atom modules list [--tier native|optional|user|all]             inspect tiered modules
 atom modules mode <id> auto|on|off | enable|disable|set ...     toggle & configure native or optional modules
 atom launcher style simplified|atom | launcher size F           launcher style and scale
@@ -196,7 +202,7 @@ Shortcuts: `Meta` opens the launcher; `Meta+V` clipboard history; `Meta+Alt+N` /
 | `modules/` | Self-contained built-in Optional Modules (`claude/`, `gemini/`, `voice/`, `update-check/`), each with its own `module.json`, `setup.py`, and optional `plasmoid/`, `qml/`, `bin/`, `systemd/` plus [modules/README.md](modules/README.md) |
 | `bin/` | Core helper scripts for units, widgets, and shortcuts: `atom`, `displayd.py`, `rgb.py`, `pad.py`, `tv-focus.py`, `weather.py`, `agenda.py`, `wallhaven.py`, `battery-saver.py`, `systemsettings` |
 | `qml/Rice/` | Pure Design System & generic primitives (`import Rice`): generated `Tokens`, per-screen `RicePalette`, `WatchedJson`, `PortalHost`, `RiceShell`, `BarFit`, colour/motion helpers (`C`, `M`) |
-| `qml/Atom/` | Desktop Shell (`import Atom`): switchboard (`Shell`), morphing sheets & optical shaders (`Backdrop`, `LiquidBar`, `Glass`), panels (`Control`, `Calendar`, `Clipboard`, `Room`, …), generic `RoomLight` connector, toasts, power overlay, on-screen keyboard |
+| `qml/Atom/` | Desktop Shell (`import Atom`): switchboard (`Shell`), morphing sheets & the surfaces' materials (`Material`, `LiquidGlass`, in `Backdrop`, `LiquidBar`, `Glass`), panels (`Control`, `Calendar`, `Clipboard`, `Room`, …), generic `RoomLight` connector, toasts, power overlay, on-screen keyboard |
 | `qml/AtomSettings/` | Standalone System Settings UI, custom `DisplayPage`, Atom native module pages (`AtomFeaturesPage`, `AtomBatteryPage`, `AtomPadPage`), and Kirigami/Union skin components |
 | `plasmoids/` | Core Plasma 6 widgets (`com.viviatech.{launcher,glimpse,desk,clock,status,sysstats,session,tiling,shell}`) |
 | `lnf/` | Look-and-feel package (`com.viviatech.rice`): splash and logout screens |

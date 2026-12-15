@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+**Materials**
+- Every screen now wears three materials of its own: one for its taskbar (islands and popups), one for its
+  launcher (and the power page), one for its windows. Pick them on the Theme page, in the new Materials section
+  under "Editing [screen]": "Wear it on" says where a pick goes (everything, or just the taskbar, the launcher
+  or the windows), and every card is drawn by the material itself, over that screen's wallpaper with a window
+  behind, so you see whether what's behind shows through. With All screens chosen a pick goes everywhere.
+- Windows: Solid, Satin, Aurora, Sanded glass and Clear now go under see-through app windows (terminals, the
+  browser, Dolphin, translucent titlebars) too, drawn by KWin through Atom's own effect, so text behind a window
+  no longer bleeds through: easy to read on a TV. Blur and Liquid glass leave windows as they were (the default).
+  Notifications, the on-screen keyboard, the game menu and Atom Settings wear the windows' material too. The
+  effect starts at the next login.
+- The taskbar's islands now really wear the material you pick, the same way the launcher does: one picture of
+  the material across the whole screen, each island showing its own part of it. Sanded glass shows the frosted
+  wallpaper, never the windows behind.
+- The launcher's Liquid glass is now the same liquid glass as the taskbar's, frosted.
+- Saved looks keep everything on the Theme page except Misc Modules: wallpapers, colours, materials, the
+  launcher's style and size, the selector, the bar sizes and the keyboards' lighting. Looks saved before keep
+  working (what they didn't store stays as it is).
+- `rice.py material [--screen NAME|all] [--part taskbar,launcher,windows] NAME` (no NAME: what each screen
+  wears). `rice.py bar style` and `rice.py backdrop` still work: they set the taskbar's or the launcher's.
+- The Launcher's Backdrop and the Desktop's Island style galleries are gone (Materials has both).
+
 **Liquid glass**
 - The Liquid glass island style has a new material, ported from Liquid Glass UI: the islands are clear
   lenses that bend, blur and split the wallpaper into colour toward their rims and catch the scene around
