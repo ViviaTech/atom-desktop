@@ -272,7 +272,7 @@ Item {
         if (section === "materials") return { title: "Materials", count: "", chip: true, tools: [],
                                               sub: model.target === "all" ? "a pick goes to every screen" : "what each part of this screen is made of" }
         if (section === "looks") return { title: "Saved looks", count: String(((model.page && model.page.presets) || []).length), chip: false,
-                                          sub: "Every screen's wallpaper and colours in one step · the one in focus previews on your desk", tools: [] }
+                                          sub: "Everything on this page but Misc Modules, in one step · the one in focus previews on your desk", tools: [] }
         if (section === "launcher") return { title: "Launcher", count: "", chip: false, sub: "Every screen · what it is made of lives in Materials", tools: [] }
         if (section === "desk") return { title: "Desktop", count: "", chip: false, sub: "Every screen · the bar on top and the taskbar's size", tools: [] }
         if (section === "modules") return { title: "Misc Modules", count: String((model.modules || []).length), chip: false,

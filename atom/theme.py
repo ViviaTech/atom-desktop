@@ -174,7 +174,8 @@ def retheme(ss, img, cfg):
 # ---------------------------------------------------------------- picks
 def preset_prepare(name, ss):
     """Puts a preset's wallpapers on every screen but the one that drives the theme (presets.plan: the same
-    monitor, else by role, else the main screen's), and its hand-picked colours (or none) in place, and returns
+    monitor, else by role, else the main screen's), its hand-picked colours (or none) and the rest of the look
+    (presets.apply_look: settings, materials, own sizes, lighting) in place, and returns
     (that image, that screen's connector, the preset's name), which pick() then themes from like any other pick.
     A wallpaper that's gone or unusable leaves that screen as it is."""
     p = presets.find_preset(presets.presets(), name)
@@ -189,10 +190,23 @@ def preset_prepare(name, ss):
         next((i for i, w in want.items() if w["image"] == p.get("theme")),
              next((s["id"] for s in ss if s["main"] and s["id"] in want), next(iter(want))))
     presets.save_overrides({i: w["overrides"] for i, w in want.items() if w["overrides"]})
+    # the rest of the look: its settings, the screens' materials and own taskbar sizes, the keyboards' lighting
+    cfg = util.user_settings()
+    sized = presets.apply_look(p, want, cfg)
+    util.save_settings(cfg)
     for i, w in want.items():
         if i != lead and by_id[i]["image"] != w["image"]:
             screens.set_images([by_id[i]], Path(w["image"]))
             by_id[i]["image"] = w["image"]
+    if sized:       # a taskbar size changed: the bars refit (as `rice.py ui set` does; the re-theme does the rest)
+        from . import panel
+        fresh = screens.screens()
+        try:
+            panel.ensure_bars(fresh, util.settings())
+        except Exception as e:
+            util.warn("bars: %s: %s", type(e).__name__, e)
+        for s in ss:        # each screen's UI size as the look has it, for the re-theme
+            s["ui"] = next((f["ui"] for f in fresh if f["id"] == s["id"]), s["ui"])
     return want[lead]["image"], by_id[lead]["name"], p["name"]
 
 

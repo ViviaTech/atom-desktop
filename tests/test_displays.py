@@ -330,6 +330,56 @@ class Themes(unittest.TestCase):
         self.assertEqual({i: (w["image"], w["how"]) for i, w in plan.items() if i != "L"},
                          {"K": ("/w/laptop.jpg", "mirror"), "Q": ("/w/laptop.jpg", "mirror")})
 
+    def test_materials_go_with_the_wallpaper_sizes_stay_with_the_monitor(self):
+        mats = {"L": {"taskbar": "solid", "launcher": "matte", "windows": "satin"},
+                "Q": {"taskbar": "liquid", "launcher": "liquid", "windows": "solid"}}
+        layout = [dict(e, materials=mats.get(e["id"], {}), size=1.2 if e["id"] == "L" else None) for e in self.LAYOUT]
+        same = api.presets.plan({"layout": layout}, self.screens(("L", 0, False), ("Q", 3795, True)))
+        self.assertEqual((same["L"]["materials"], same["L"]["size"]), (mats["L"], 1.2))
+        self.assertIsNone(same["Q"]["size"])
+        other = api.presets.plan({"layout": layout}, self.screens(("A", 0, True), ("B", 1920, False), ("C", 4000, False), ("D", 6000, False)))
+        self.assertEqual(other["A"]["materials"], mats["Q"])           # the main screen's, by role
+        self.assertNotIn("size", other["A"])                           # a size fits a monitor, not a role
+        self.assertEqual(other["D"]["materials"], mats["Q"])           # a screen left over mirrors the main one
+        old = api.presets.plan({"layout": self.LAYOUT}, self.screens(("L", 0, True)))
+        self.assertEqual(old["L"]["materials"], {})                    # an older look has none
+        self.assertNotIn("size", old["L"])
+
+    def test_a_look_brings_back_everything_it_has(self):
+        P = api.presets
+        look = {"layout": [{"id": "Q", "x": 0, "main": True, "image": "/w/q.jpg", "size": None,
+                            "materials": {"taskbar": "aurora", "launcher": "noise", "windows": "solid"}},
+                           {"id": "L", "x": -1536, "main": False, "image": "/w/l.jpg", "size": 1.2,
+                            "materials": {"taskbar": "solid", "launcher": "matte", "windows": "clear"}}],
+                "settings": {"launcher": {"style": "atom", "size": 1.1}, "selector": {"style": "glide"},
+                             "top": {"size": 1.4}, "ui": {"size": 1.0, "auto": True}, "modules": {"voice": True}},
+                "lights": {"razer": {"brightness": 40}}}
+        ss = self.screens(("Q", 0, True), ("L", -1536, False))
+        want = P.plan(look, ss)
+        cfg = {"launcher": {"style": "simplified", "size": 1.0}, "ui": {"size": 1.0},
+               "displays": {"Q": {"size": 1.3}}, "modules": {"voice": False}}
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(P, "LIGHTS", Path(t) / "rgb.json"):
+            self.assertFalse(P.look_matches(look, want, ss, cfg))
+            self.assertTrue(P.apply_look(look, want, cfg))             # the own sizes changed: the bars refit
+            self.assertEqual(json.loads((Path(t) / "rgb.json").read_text()), look["lights"])
+            self.assertTrue(P.look_matches(look, want, ss, cfg))
+            self.assertFalse(P.apply_look(look, want, cfg))            # (again: nothing to refit)
+        self.assertEqual(cfg["launcher"], {"style": "atom", "size": 1.1})
+        self.assertEqual((cfg["selector"], cfg["top"], cfg["ui"]), ({"style": "glide"}, {"size": 1.4}, {"size": 1.0, "auto": True}))
+        self.assertEqual(cfg["modules"], {"voice": False})              # Misc Modules are never in a look
+        self.assertEqual(cfg["materials"]["Q"], {"taskbar": "aurora", "launcher": "none", "windows": "solid"})
+        self.assertEqual(cfg["displays"], {"L": {"size": 1.2}})         # Q follows the taskbar size again
+
+    def test_an_older_look_leaves_the_rest_alone(self):
+        P = api.presets
+        ss = self.screens(("L", 0, True))
+        cfg = {"launcher": {"style": "atom"}, "materials": {"L": {"taskbar": "liquid"}}, "displays": {"L": {"size": 1.2}}}
+        before = json.loads(json.dumps(cfg))
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(P, "LIGHTS", Path(t) / "rgb.json"):
+            self.assertFalse(P.apply_look({"layout": self.LAYOUT}, P.plan({"layout": self.LAYOUT}, ss), cfg))
+            self.assertFalse((Path(t) / "rgb.json").exists())
+        self.assertEqual(cfg, before)
+
 
 class DeskLayout(unittest.TestCase):
     """The desk's clock block keeps a landscape shape and stays on screen whatever the screen's shape."""

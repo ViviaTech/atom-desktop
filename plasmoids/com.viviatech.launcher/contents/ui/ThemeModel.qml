@@ -342,7 +342,7 @@ Item {
             meta: [(p.layout || []).length + " screens", p.current ? "On screen now" : ""].filter(Boolean),
             desc: "Every screen's wallpaper and hand-picked colours, together. Screens it doesn't know mirror the main one.",
         }))
-        looks.push({ kind: "save", key: "save", name: "Save this look", meta: [], desc: "Keep every screen's wallpaper and colours under a short name, to come back to in one step." })
+        looks.push({ kind: "save", key: "save", name: "Save this look", meta: [], desc: "Keep everything on this page but Misc Modules under a short name, to come back to in one step." })
         out.push({ id: "looks", title: "Saved looks", items: looks })
         // the collection
         const on = name => screens.filter(s => fileName(s.image) === name).map(s => s.label)

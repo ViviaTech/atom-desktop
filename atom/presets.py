@@ -1,5 +1,7 @@
-"""Themes (presets): every screen's wallpaper, the screen that drives the theme and the hand-picked colours
-under a short name; and the hand-picked colours themselves (overrides), per display.
+"""Themes (presets, "saved looks"): everything the Theme page sets but Misc Modules, under a short name: every
+screen's wallpaper, hand-picked colours, materials and own taskbar size, the screen that drives the theme, the
+launcher's style and size, the selector, the top bar's and taskbar's sizes and the keyboards' lighting; and the
+hand-picked colours themselves (overrides), per display.
 
 Everything here is keyed by display id (atom/displays.py: the monitor's EDID identity), not by connector, so
 a monitor keeps its colours and its place in a theme when it moves to another port.
@@ -11,12 +13,14 @@ hand-picked colours). Loaded on another set of screens, plan() maps it:
                                 screens to the remaining ones, left to right
   3. screens still left over -> the main screen's wallpaper (a new screen mirrors the main one; the user
                                 changes it from there)
+A screen's materials go with its wallpaper; its own taskbar size only to the same monitor (a size fits a
+monitor, not a role). Looks saved before a part was stored leave that part as it is when loaded.
 """
 import json
 import sys
 from pathlib import Path
 
-from . import displays, util
+from . import displays, materials, util
 from .util import STATE
 from .walls import CURRENT
 
@@ -26,6 +30,9 @@ LEAD = STATE / "theme-screen"           # the display id whose wallpaper drives 
 FORMAT = 2                              # presets.json entries: 1 = {screens: {connector: image}}, 2 = layout
 
 PRESET_LEN = 10     # names stay short: they're chips in the picker
+LIGHTS = STATE / "rgb.json"             # the keyboards' lighting (bin/rgb.py)
+# the settings a look keeps (settings.json section -> keys): the Theme page's Launcher and Desktop
+LOOK_SETTINGS = {"launcher": ("style", "size"), "selector": ("style",), "top": ("size",), "ui": ("size", "auto")}
 
 
 def presets():
@@ -57,26 +64,44 @@ def current_wallpaper():
         return ""
 
 
-def preset_save(name, ss):
-    """Every screen as it is now (wallpaper, place, hand-picked colours) and the one driving the global
-    theme; a preset with the same name (any case) is replaced in place, keeping its entries for monitors
-    that aren't plugged in now."""
+def look_settings(cfg):
+    """The settings a look keeps, as they are now (defaults included: loading it brings them back exactly)."""
+    return {sec: {k: (cfg.get(sec) or {})[k] for k in keys if k in (cfg.get(sec) or {})}
+            for sec, keys in LOOK_SETTINGS.items()}
+
+
+def lights():
+    """The keyboards' lighting as rgb.py keeps it ({} = its defaults)."""
+    v = util.load_json(LIGHTS)
+    return v if isinstance(v, dict) else {}
+
+
+def preset_save(name, ss, cfg=None):
+    """Every screen as it is now (wallpaper, place, hand-picked colours, materials, own taskbar size), the one
+    driving the global theme, the look's settings and the keyboards' lighting; a preset with the same name
+    (any case) is replaced in place, keeping its entries for monitors that aren't plugged in now."""
     name = preset_name(name)
+    cfg = util.settings() if cfg is None else cfg
     shown = [s for s in ss if s["image"]]
     if not shown:
         sys.exit("no wallpapers to save")
     ovs, lead = overrides(), lead_screen(ss)
+    mats = materials.of_screens(ss, cfg)
+    own = cfg.get("displays") or {}
     layout = []
     for s in shown:
         e = {k: s.get(k) for k in ("id", "name", "label", "x", "y", "w", "h", "main", "image")}
         e["name"] = s.get("display", {}).get("name") or s["name"]      # the monitor's name, not the connector
         if ovs.get(s["id"]):
             e["overrides"] = ovs[s["id"]]
+        e["materials"] = mats.get(s["id"]) or dict(materials.DEFAULTS)
+        e["size"] = (own.get(s["id"]) or {}).get("size")                # None: it follows the taskbar size
         layout.append(e)
     theme = current_wallpaper()
     lead_entry = next((e for e in layout if e["id"] == lead), None)
     entry = {"name": name, "format": FORMAT, "layout": layout,
-             "theme": theme if any(e["image"] == theme for e in layout) else layout[0]["image"]}
+             "theme": theme if any(e["image"] == theme for e in layout) else layout[0]["image"],
+             "settings": look_settings(cfg), "lights": lights()}
     entry["lead"] = lead if lead_entry and lead_entry["image"] == entry["theme"] else \
         next(e["id"] for e in layout if e["image"] == entry["theme"])
     ps = presets()
@@ -101,42 +126,92 @@ def preset_delete(name):
 
 
 def plan(p, ss):
-    """Where a theme's wallpapers go on the screens now: {screen id: {image, overrides, from (theme screen
-    id), how ("same" | "role" | "mirror")}}. See the module docstring for the rules."""
+    """Where a theme's wallpapers go on the screens now: {screen id: {image, overrides, materials ({} = not
+    saved), from (theme screen id), how ("same" | "role" | "mirror")}}, plus `size` (the own taskbar size,
+    None = none) on the same monitor when the look has it. See the module docstring for the rules."""
     layout = [e for e in p.get("layout", []) if e.get("image")]
     if not layout or not ss:
         return {}
+
+    def take(e, how):
+        return dict(image=e["image"], overrides=e.get("overrides") or {}, materials=e.get("materials") or {},
+                    how=how, **{"from": e["id"]})
     out, used = {}, set()
     for s in ss:                                                # 1. the same monitor
         e = next((e for e in layout if e["id"] == s["id"]), None)
         if e:
-            out[s["id"]] = dict(image=e["image"], overrides=e.get("overrides") or {}, how="same", **{"from": e["id"]})
+            out[s["id"]] = take(e, "same")
+            if "size" in e:
+                out[s["id"]]["size"] = e["size"]
             used.add(e["id"])
     left = [s for s in ss if s["id"] not in out]                # 2. by role: main first, then left to right
     spare = sorted((e for e in layout if e["id"] not in used), key=lambda e: (not e.get("main"), e.get("x", 0)))
     for s in sorted(left, key=lambda s: (not s.get("main"), s.get("x", 0))):
         if not spare:
             break
-        e = spare.pop(0)
-        out[s["id"]] = dict(image=e["image"], overrides=e.get("overrides") or {}, how="role", **{"from": e["id"]})
+        out[s["id"]] = take(spare.pop(0), "role")
     main = next((s for s in ss if s.get("main")), ss[0])        # 3. the rest mirror the main screen
-    src = out.get(main["id"]) or next(iter(out.values()), None) \
-        or dict(image=layout[0]["image"], overrides=layout[0].get("overrides") or {}, **{"from": layout[0]["id"]})
+    src = out.get(main["id"]) or next(iter(out.values()), None) or take(layout[0], "")
     for s in ss:
         if s["id"] not in out:
-            out[s["id"]] = dict(image=src["image"], overrides=src["overrides"], how="mirror", **{"from": src["from"]})
+            out[s["id"]] = dict(image=src["image"], overrides=src["overrides"], materials=src["materials"],
+                                how="mirror", **{"from": src["from"]})
     return out
 
 
-def current_theme(ss, ovs):
+def apply_look(p, want, cfg):
+    """Puts a look's settings, materials and own taskbar sizes into `cfg` (the user's settings.json, saved by
+    the caller) for the screens in `want` (plan()), and its keyboards' lighting into rgb.json. Parts a look
+    doesn't have stay as they are. Returns whether a size of the taskbar changed (its bars need refitting)."""
+    sized = False
+    for sec, vals in (p.get("settings") or {}).items():
+        for k, v in (vals or {}).items():
+            if k in LOOK_SETTINGS.get(sec, ()) and (cfg.get(sec) or {}).get(k) != v:
+                cfg.setdefault(sec, {})[k] = v
+                sized = sized or sec == "ui"
+    mats = cfg.setdefault("materials", {})
+    for i, w in want.items():
+        m = {part: materials.valid(v) for part, v in (w.get("materials") or {}).items() if part in materials.PARTS}
+        if m:
+            mats[i] = dict(materials.of(i, cfg), **m)
+        if "size" in w:
+            own = cfg.setdefault("displays", {}).setdefault(i, {})
+            if own.get("size") != w["size"]:
+                sized = True
+                if w["size"] is None:
+                    own.pop("size", None)
+                else:
+                    own["size"] = w["size"]
+    if not mats:
+        cfg.pop("materials", None)
+    if "displays" in cfg:
+        cfg["displays"] = {k: v for k, v in cfg["displays"].items() if v}
+    if "lights" in p and isinstance(p["lights"], dict) and p["lights"] != lights():
+        util.save_json(LIGHTS, p["lights"])
+    return sized
+
+
+def look_matches(p, want, ss, cfg):
+    """The look's settings and the screens' materials are the ones in use (the parts the look has)."""
+    now = look_settings(cfg)
+    for sec, vals in (p.get("settings") or {}).items():
+        if any(k in LOOK_SETTINGS.get(sec, ()) and now.get(sec, {}).get(k) != v for k, v in (vals or {}).items()):
+            return False
+    worn = materials.of_screens(ss, cfg)
+    return all(worn.get(i, {}).get(part) == materials.valid(v)
+               for i, w in want.items() for part, v in (w.get("materials") or {}).items() if part in materials.PARTS)
+
+
+def current_theme(ss, ovs, cfg=None):
     """The saved theme the screens show right now (what plan() would put on them, the same hand-picked colours,
-    the same wallpaper driving the theme), or ""."""
+    the same wallpaper driving the theme, its settings and materials), or ""."""
     cur = current_wallpaper()
+    cfg = util.settings() if cfg is None else cfg
     for p in presets():
         want = plan(p, ss)
         if want and p.get("theme") == cur and all(
                 s["image"] == want[s["id"]]["image"] and (ovs.get(s["id"]) or {}) == want[s["id"]]["overrides"]
-                for s in ss if s["id"] in want):
+                for s in ss if s["id"] in want) and look_matches(p, want, ss, cfg):
             return p["name"]
     return ""
 
