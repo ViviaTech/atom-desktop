@@ -4,6 +4,7 @@
 */
 #include "glasseffect.h"
 #include "atom-glass-shader.h"
+#include "material.h"
 #include "protocol.h"
 
 #include "core/rendertarget.h"
@@ -17,6 +18,7 @@
 #include "opengl/gltexture.h"
 #include "opengl/glvertexbuffer.h"
 #include "scene/backgroundeffectitem.h"
+#include "scene/scene.h"
 #include "utils/version.h"
 #include "wayland/surface.h"
 
@@ -49,49 +51,93 @@ GlassEffect::GlassEffect()
                                                                QByteArray(kVertexSource), QByteArray(kFragmentSource));
     if (!m_shader) {
         qCWarning(ATOM_GLASS) << "the glass shader didn't build: no live glass";
-        return;
-    }
-    m_loc.mvp = m_shader->uniformLocation("modelViewProjectionMatrix");
-    m_loc.opacity = m_shader->uniformLocation("qt_Opacity");
-    m_loc.itemSize = m_shader->uniformLocation("itemSize");
-    m_loc.itemPos = m_shader->uniformLocation("itemPos");
-    m_loc.dpr = m_shader->uniformLocation("dpr");
-    m_loc.backRect = m_shader->uniformLocation("backRect");
-    m_loc.aroundRect = m_shader->uniformLocation("aroundRect");
-    m_loc.backTex = m_shader->uniformLocation("backTex");
-    m_loc.aroundTex = m_shader->uniformLocation("aroundTex");
-    int at = 0;
-    for (const Field &field : kFields) {
-        m_loc.fields.push_back(m_shader->uniformLocation(field.name));
-        if (qstrcmp(field.name, "unit") == 0) {
-            m_unitField = at;
+    } else {
+        m_loc.mvp = m_shader->uniformLocation("modelViewProjectionMatrix");
+        m_loc.opacity = m_shader->uniformLocation("qt_Opacity");
+        m_loc.itemSize = m_shader->uniformLocation("itemSize");
+        m_loc.itemPos = m_shader->uniformLocation("itemPos");
+        m_loc.dpr = m_shader->uniformLocation("dpr");
+        m_loc.backRect = m_shader->uniformLocation("backRect");
+        m_loc.aroundRect = m_shader->uniformLocation("aroundRect");
+        m_loc.backTex = m_shader->uniformLocation("backTex");
+        m_loc.aroundTex = m_shader->uniformLocation("aroundTex");
+        int at = 0;
+        for (const Field &field : kFields) {
+            m_loc.fields.push_back(m_shader->uniformLocation(field.name));
+            if (qstrcmp(field.name, "unit") == 0) {
+                m_unitField = at;
+            }
+            at += field.floats;
         }
-        at += field.floats;
+
+        m_manager = std::make_unique<Manager>(effects->waylandDisplay());
+        connect(m_manager.get(), &Manager::changed, this, [this](SurfaceInterface *surface) {
+            if (EffectWindow *w = effects->findWindow(surface)) {
+                update(w);
+            }
+        });
     }
 
-    m_manager = std::make_unique<Manager>(effects->waylandDisplay());
-    connect(m_manager.get(), &Manager::changed, this, [this](SurfaceInterface *surface) {
-        if (EffectWindow *w = effects->findWindow(surface)) {
-            update(w);
+    m_material = std::make_unique<MaterialUnderlay>(this);
+
+    connect(effects, &EffectsHandler::windowAdded, this, [this](EffectWindow *w) {
+        update(w);
+        if (m_material) {
+            m_material->watchWindow(w);
         }
     });
-    connect(effects, &EffectsHandler::windowAdded, this, &GlassEffect::update);
-    connect(effects, &EffectsHandler::windowDeleted, this, &GlassEffect::forget);
+    connect(effects, &EffectsHandler::windowDeleted, this, [this](EffectWindow *w) {
+        forget(w);
+        if (m_material) {
+            m_material->forgetWindow(w);
+        }
+    });
     connect(effects, &EffectsHandler::viewRemoved, this, [this](RenderView *view) {
+        if (m_currentView == view) {
+            m_currentView = nullptr;
+        }
         effects->makeOpenGLContextCurrent();
         for (auto &[w, data] : m_windows) {
             data.views.erase(view);
         }
     });
+    connect(effects, &EffectsHandler::screenAdded, this, [this]() {
+        if (m_material) {
+            m_material->markCornersDirty();
+        }
+    });
+    connect(effects, &EffectsHandler::screenRemoved, this, [this](LogicalOutput *screen) {
+        if (m_currentScreen == screen) {
+            m_currentScreen = nullptr;
+        }
+        if (m_material) {
+            m_material->markCornersDirty();
+        }
+    });
+    connect(effects, &EffectsHandler::virtualScreenGeometryChanged, this, [this]() {
+        if (m_material) {
+            m_material->markCornersDirty();
+        }
+    });
+    connect(effects, &EffectsHandler::desktopChanged, this, [this]() {
+        if (m_material) {
+            m_material->markCornersDirty();
+        }
+    });
+
     const auto windows = effects->stackingOrder();
     for (EffectWindow *w : windows) {
         update(w);
+        if (m_material) {
+            m_material->watchWindow(w);
+        }
     }
 }
 
 GlassEffect::~GlassEffect()
 {
     effects->makeOpenGLContextCurrent();
+    m_material.reset();
     m_windows.clear();
     m_manager.reset();
 }
@@ -105,7 +151,8 @@ bool GlassEffect::supported()
 
 bool GlassEffect::isActive() const
 {
-    return m_shader && !m_windows.empty() && !effects->isScreenLocked();
+    return !effects->isScreenLocked()
+        && ((m_shader && !m_windows.empty()) || (m_material && m_material->isActive()));
 }
 
 void GlassEffect::update(EffectWindow *w)
@@ -140,12 +187,33 @@ void GlassEffect::forget(EffectWindow *w)
 void GlassEffect::prePaintScreen(ScreenPrePaintData &data)
 {
     m_currentView = data.view;
+    m_currentScreen = data.screen ? data.screen : (data.view ? data.view->logicalOutput() : nullptr);
+    if (m_material && m_material->isActive()) {
+        m_material->prepareFrame();
+    }
     effects->prePaintScreen(data);
+}
+
+bool GlassEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask,
+                              const Region &deviceRegion, LogicalOutput *screen)
+{
+    LogicalOutput *prev = m_currentScreen;
+    m_currentScreen = screen;
+    const bool ok = effects->paintScreen(renderTarget, viewport, mask, deviceRegion, screen);
+    m_currentScreen = prev;
+    return ok;
 }
 
 bool GlassEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w,
                              int mask, const Region &deviceRegion, WindowPaintData &data)
 {
+    if (m_material && m_material->isActive() && !m_windows.contains(w)) {
+        LogicalOutput *screen = m_currentScreen;
+        if (!screen && m_currentView) {
+            screen = m_currentView->logicalOutput();
+        }
+        m_material->paint(viewport, screen, w, deviceRegion, data);
+    }
     paint(renderTarget, viewport, w, deviceRegion, data);
     return effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
 }

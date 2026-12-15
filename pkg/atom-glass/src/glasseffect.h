@@ -22,9 +22,13 @@
 #include "core/region.h"
 #include "effect/effect.h"
 
+#include <QLoggingCategory>
+
 #include <memory>
 #include <unordered_map>
 #include <vector>
+
+Q_DECLARE_LOGGING_CATEGORY(ATOM_GLASS)
 
 namespace KWin
 {
@@ -32,6 +36,7 @@ class BackgroundEffectItem;
 class GLFramebuffer;
 class GLShader;
 class GLTexture;
+class LogicalOutput;
 class RenderView;
 class SurfaceInterface;
 }
@@ -40,6 +45,7 @@ namespace AtomGlass
 {
 
 class Manager;
+class MaterialUnderlay;
 
 class GlassEffect : public KWin::Effect
 {
@@ -52,6 +58,8 @@ public:
     static bool supported();
 
     void prePaintScreen(KWin::ScreenPrePaintData &data) override;
+    bool paintScreen(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, int mask,
+                     const KWin::Region &deviceRegion, KWin::LogicalOutput *screen) override;
     bool drawWindow(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *w,
                     int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data) override;
     bool isActive() const override;
@@ -88,6 +96,7 @@ private:
                const KWin::Region &deviceRegion, const KWin::WindowPaintData &data);
 
     std::unique_ptr<Manager> m_manager;
+    std::unique_ptr<MaterialUnderlay> m_material;
     std::unique_ptr<KWin::GLShader> m_shader;
     struct
     {
@@ -104,6 +113,7 @@ private:
     } m_loc;
     int m_unitField = -1;       // where `unit` is in a shape's uniforms (a scaled window scales it)
     KWin::RenderView *m_currentView = nullptr;
+    KWin::LogicalOutput *m_currentScreen = nullptr;
     std::unordered_map<KWin::EffectWindow *, WindowData> m_windows;
 };
 

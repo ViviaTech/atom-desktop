@@ -26,11 +26,22 @@ add_custom_command(
     DEPENDS ${ATOM_GLASS_FRAG} ${CMAKE_CURRENT_SOURCE_DIR}/glass_shader.py
     VERBATIM)
 
+set(ATOM_MATERIAL_FRAG ${CMAKE_CURRENT_SOURCE_DIR}/../../qml/Atom/material.frag)
+add_custom_command(
+    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/atom-material-shader.h
+    COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/material_shader.py ${ATOM_MATERIAL_FRAG}
+            ${CMAKE_CURRENT_BINARY_DIR}/atom-material-shader.h
+    DEPENDS ${ATOM_MATERIAL_FRAG} ${CMAKE_CURRENT_SOURCE_DIR}/material_shader.py
+            ${CMAKE_CURRENT_SOURCE_DIR}/glass_shader.py
+    VERBATIM)
+
 set(atom_glass_SOURCES
     src/main.cpp
     src/glasseffect.h src/glasseffect.cpp
+    src/material.h src/material.cpp
     src/protocol.h src/protocol.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/atom-glass-shader.h
+    ${CMAKE_CURRENT_BINARY_DIR}/atom-material-shader.h
 )
 ecm_add_qtwayland_server_protocol(atom_glass_SOURCES PROTOCOL atom-glass-v1.xml BASENAME atom-glass-v1)
 
