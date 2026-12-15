@@ -99,5 +99,62 @@ class Shader(unittest.TestCase):
                 self.assertIn(f"mode {mode} ", text, mid)
 
 
+class Component(unittest.TestCase):
+    def test_material_feeds_every_shader_input(self):
+        """A uniform the component has no property for reads 0 in the shader, silently: every input of
+        material.frag's block, and its picture, must be a property of Material.qml's ShaderEffect."""
+        import re
+        frag = (ROOT / "qml/Atom/material.frag").read_text()
+        block = re.search(r"uniform buf \{(.*?)\};", frag, re.S).group(1)
+        names = re.findall(r"^\s*(?:float|vec2|vec3|vec4|mat4)\s+(\w+);", block, re.M)
+        names += re.findall(r"uniform sampler2D (\w+);", frag)
+        qml = (ROOT / "qml/Atom/Material.qml").read_text()
+        props = set(re.findall(r"^\s*(?:readonly\s+)?property\s+\w+\s+(\w+)", qml, re.M))
+        self.assertGreater(len(names), 20)
+        self.assertEqual([n for n in names if not n.startswith("qt_") and n not in props], [])
+
+    @unittest.skipUnless(shutil.which("qml6"), "needs qml6 (qt6-declarative)")
+    def test_every_field_material_draws(self):
+        """Offscreen: each material over black and white stripes. The opaque ones and the wallpaper ones hide the
+        stripes (what matters on the TV: no text of the windows behind shows through); the frost and the sharp
+        wallpaper show their pictures; Blur's veil alone lets them show."""
+        import os
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            for f in ("Material.qml", "material.frag.qsb"):
+                shutil.copy(ROOT / "qml/Atom" / f, d / f)
+            shutil.copy(ROOT / "tests/qml/materials.qml", d / "materials.qml")
+            (d / "Prefs.qml").write_text("pragma Singleton\nimport QtQuick\nQtObject { readonly property real grainAlpha: 0.05 }\n")
+            (d / "qmldir").write_text("singleton Prefs 1.0 Prefs.qml\nMaterial 1.0 Material.qml\n")
+            Image.new("RGB", (150, 50), (200, 40, 40)).save(d / "frost.png")      # (a red frost, a green wallpaper)
+            Image.new("RGB", (600, 200), (40, 200, 40)).save(d / "wall.png")
+            out = d / "out.png"
+            env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="rhi", QSG_RHI_BACKEND="opengl",
+                       QT_FORCE_STDERR_LOGGING="1")
+            run = subprocess.run(["qml6", str(d / "materials.qml"), "--", str(d / "frost.png"), str(d / "wall.png"),
+                                  str(out)], env=env, capture_output=True, text=True, timeout=60)
+            self.assertTrue(out.exists(), run.stderr)
+            bad = [ln for ln in run.stderr.splitlines() if "rror" in ln or "not assigned" in ln or "Warning" in ln]
+            self.assertEqual(bad, [])
+            im = Image.open(out).convert("RGB")
+        scale = im.width / 600
+
+        def spread(i):
+            """the brightness range across the middle of cell i (stripes showing through: a wide range)"""
+            y = round(100 * scale)
+            row = [sum(im.getpixel((round((i * 100 + x) * scale), y))) / 3 for x in range(20, 80)]
+            return max(row) - min(row), [round(c) for c in im.getpixel((round((i * 100 + 50) * scale), y))]
+        names = ["solid", "satin", "aurora", "matte", "none", "clear"]
+        got = {n: spread(i) for i, n in enumerate(names)}
+        for n in ("solid", "satin", "aurora", "matte", "none"):
+            self.assertLess(got[n][0], 40, f"{n} lets what's behind show through: {got[n]}")
+        self.assertGreater(got["clear"][0], 80, f"Blur's veil hid what's behind: {got['clear']}")
+        r, g, b = got["matte"][1]
+        self.assertGreater(r, g + 60)           # the frost (red)
+        r, g, b = got["none"][1]
+        self.assertGreater(g, r + 60)           # the wallpaper (green)
+
+
 if __name__ == "__main__":
     unittest.main()

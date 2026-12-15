@@ -392,7 +392,7 @@ Window {
             anchors.centerIn: parent
             scale: gm.cardS
             opacity: gm.p
-            Glass {
+            Glass {         // the windows' material on this screen (Blur: obsidian over the game's blur)
                 anchors.fill: parent
                 radius: gm.u(30)
                 fill: pal.light ? "#ffffff" : pal.surfaceLowest
@@ -403,6 +403,11 @@ Window {
                 sheen: 0.04
                 lift: 0
                 pal: pal
+                readonly property string mat: Prefs.material(pal, "windows")
+                material: mat === "clear" ? "" : mat
+                screenSize: Qt.size(gm.width, gm.height)
+                screenPos: Qt.point(gm.cardRect.x, gm.cardRect.y)
+                live: LiveGlass.available
             }
             MouseArea { anchors.fill: parent }     // (clicks on the card's bare glass don't fall through to the dim)
 

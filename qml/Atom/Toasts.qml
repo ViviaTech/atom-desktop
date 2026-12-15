@@ -19,6 +19,8 @@ Item {
     property real ui: 1
     property rect island: Qt.rect(width - u(64), height - u(52), u(48), u(36))   // this window's coordinates (default: the bar's corner)
     property bool blocked: false                // the apps' panel is open here: news goes there
+    property string material: ""                // the cards' material (Glass): the screen's windows material
+    property size screenSize: Qt.size(width, height)    // (this window covers its screen)
     function u(n) { return Math.round(n * ui) }
 
     // the screen they show on: where the bar's islands are (they grow out of its status island; kwin/rice_islands
@@ -204,17 +206,28 @@ Item {
                         }
                     ]
                     HoverHandler { id: hold }
-                    Rectangle {     // obsidian, lit at the top in the app's colour
-                        anchors.fill: parent
+                    Glass {         // the windows' material (no KWin blur: the cards grow and move), lit at
+                        anchors.fill: parent    // the top in the app's colour
                         radius: toasts.u(20)
-                        color: C.alpha(Tokens.neutral.dark, 0.9)
-                        border.width: 1
-                        border.color: C.alpha(tint.c, hold.hovered ? 0.7 : 0.4)
-                        Behavior on border.color { ColorAnimation { duration: Tokens.fast } }
+                        material: toasts.material === "clear" ? "" : toasts.material
+                        pal: toasts.pal
+                        screenSize: toasts.screenSize
+                        screenPos: Qt.point(stack.x + card.x, stack.y + card.y)
+                        fill: Tokens.neutral.dark
+                        fillAlpha: 0.9
+                        rimA: tint.c
+                        rimB: tint.c
+                        rimAlpha: hold.hovered ? 0.7 : 0.4
+                        Behavior on rimAlpha { NumberAnimation { duration: Tokens.fast } }
+                        sheen: 0
+                        lift: 0
+                    }
+                    Item {
+                        anchors.fill: parent
                         Rectangle {
                             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 1 }
                             height: toasts.u(46)
-                            radius: parent.radius - 1
+                            radius: toasts.u(20) - 1
                             gradient: Gradient {
                                 GradientStop { position: 0; color: C.alpha(tint.c, 0.16) }
                                 GradientStop { position: 1; color: "transparent" }

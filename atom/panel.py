@@ -182,27 +182,22 @@ def argb(c, alpha):
     return "#%02x%s" % (round(alpha * 255), c.lstrip("#"))
 
 
-# The islands' material (settings bar.style, the Theme page's Desktop -> Island style): how much of its fill
-# Colorizer keeps and whether KWin blurs behind it.
-#   solid  : classic obsidian / white-frost glass
-#   satin  : bead-blasted anodized solid (opaque micro-grain tile, crisp metallic sheen, zero blur overhead)
-#   aurora : silky translucent palette mesh (Atom.LiquidBar, aurora_glass.frag, over KWin live blur)
-#   matte  : Sanded glass (frosted grain tile over KWin live blur)
-#   clear  : Blur (clean live KWin blur, lightly tinted)
-#   liquid : Liquid glass (Atom.LiquidBar: Atom.LiquidGlass lenses, the launcher's jewel in tinted glass). No KWin
-#            blur: the glass is opaque over its body, and live (KWin's atom_glass effect) it would bend the blur
-#   none   : Clear (clean tint over the sharp wallpaper, no blur)
+# The islands' material: the screen's taskbar material (atom/materials.py; palette _materials, before them
+# settings bar.style). Atom LiquidBar draws every material but Blur behind the islands (the screen's field cut to
+# each island: the same material as its launcher and sheets; Liquid glass: LiquidGlass lenses, the jewel in
+# tinted glass), so Colorizer keeps only a near-clear body over it (its outline lights up on hover, an open popup
+# and attention) and the docked look. Blur ("clear") is Colorizer's own: a light tint over KWin's live blur.
+# (how much of its fill Colorizer keeps, whether KWin blurs behind it)
 BAR_STYLES = {
-    "solid": (1.0, True),
-    "satin": (0.96, False),
-    "aurora": (0.06, True),
-    "matte": (0.8, True),
+    "solid": (0.06, False),
+    "satin": (0.06, False),
+    "aurora": (0.06, False),
+    "matte": (0.06, False),
     "clear": (0.42, True),
     "liquid": (0.06, False),
-    "none": (0.6, False),
+    "none": (0.06, False),
 }
-SHADER_BAR_STYLES = ("liquid", "aurora")
-GRAIN = util.STATE / "bar-grain"
+SHADER_BAR_STYLES = tuple(s for s in BAR_STYLES if s != "clear")      # drawn by Atom LiquidBar
 
 
 def bar_style(cfg=None):
@@ -215,30 +210,6 @@ def taskbar_material(p):
     from before them: the old bar.style)."""
     s = (p.get("_materials") or {}).get("taskbar") if isinstance(p, dict) else None
     return s if s in BAR_STYLES else bar_style()
-
-
-def grain_tile(hex_colour, alpha):
-    """A 128 px tile of `hex_colour` at `alpha` with the launcher's grain in it (about 3.7 levels of noise,
-    as its matte measures): a matte island's background (Colorizer tiles it). Made once per colour."""
-    for old in GRAIN.glob("*.png") if GRAIN.exists() else []:
-        if not old.stem.endswith("-v4"):
-            old.unlink(missing_ok=True)
-    from PIL import Image
-    import random
-    GRAIN.mkdir(parents=True, exist_ok=True)
-    out = GRAIN / f"{hex_colour.lstrip('#')}-{round(alpha * 100)}-v4.png"
-    if not out.exists():
-        r, g, b = (c * 255 for c in palette.hex_rgb(hex_colour))
-        rnd = random.Random(7)
-        a = round(alpha * 255)
-        px = []
-        for _ in range(128 * 128):
-            n = rnd.uniform(-6.4, 6.4) / max(alpha, 0.3)     # (the tile's own alpha scales it back to the launcher's)
-            px.append((max(0, min(255, round(r + n))), max(0, min(255, round(g + n))), max(0, min(255, round(b + n))), a))
-        im = Image.new("RGBA", (128, 128))
-        im.putdata(px)
-        im.save(out)
-    return str(out)
 
 
 def island_style(p, acc, states=True, fg=False, docked=False, style=None):
@@ -269,14 +240,9 @@ def island_style(p, acc, states=True, fg=False, docked=False, style=None):
         o = copy.deepcopy(w)
         o["enabled"] = True
         body = mix(mix(bg, "#ffffff", 0.02 + lift), acc, 0.03)
-        if docked or style == "solid":
+        if docked:
             o["blurBehind"] = True
             o["backgroundColor"].update(color(body, fill))
-        elif style in ("matte", "satin"):
-            o["blurBehind"] = blur
-            tile_alpha = min(1.0, fill * keep if style == "matte" else max(0.92, fill * 1.22))
-            o["backgroundColor"].update(enabled=True, sourceType=6, custom=body, alpha=1,
-                                        image={"source": "file://" + grain_tile(body, tile_alpha), "fillMode": 3})
         else:
             o["blurBehind"] = blur
             o["backgroundColor"].update(color(body, fill * keep))
@@ -310,21 +276,13 @@ def island_style(p, acc, states=True, fg=False, docked=False, style=None):
             out["needsAttention"] = look(0.04, 0.5, (red, 0.75), 0, shade=0)
         return out
     if style in SHADER_BAR_STYLES:
-        # Normal state stays clear & borderless so Atom.LiquidBar's curved optical glass shines cleanly over
-        # KWin's live blur + drop shadow; hover/expanded/attention lift & glow cleanly on top.
+        # Atom LiquidBar draws the material (and its rim and light) under it: Colorizer's island stays clear and
+        # borderless at rest, with the drop shadow; hover, an open popup and attention lift and glow on top.
         out = {"normal": look(0, 0.76, 0.0, 0.0, shade=0.22 if light else 0.42)}
         if states:
             out["hovered"] = look(0.03, 2.2, 0.55, 0.0, shade=0.24 if light else 0.44)
             out["expanded"] = look(0.05, 3.2, 0.85, 0.0, glow=(acc, 14, 3, 0.26))
             out["needsAttention"] = look(0.03, 2.6, (red, 0.78), 0.0, glow=(red, 12, 3, 0.22))
-        return out
-    if style == "satin":
-        # Anodized matte solid: crisp tactile micro-grain tile + brighter brushed top edge sheen
-        out = {"normal": look(0.015, 0.82, 0.30, 0.14)}
-        if states:
-            out["hovered"] = look(0.04, 0.84, 0.58, 0.18)
-            out["expanded"] = look(0.06, 0.86, 0.85, 0.20, glow=(acc, 14, 3, 0.24))
-            out["needsAttention"] = look(0.03, 0.84, (red, 0.75), 0.16, glow=(red, 12, 3, 0.2))
         return out
     out = {"normal": look(0, 0.76, 0.26, 0.07)}
     if states:
@@ -356,7 +314,7 @@ def launcher_style(p, docked=False, style=None):
     def look(fill, edge, sheen, glow):
         o = copy.deepcopy(w)
         o["enabled"] = True
-        o["blurBehind"] = docked or style != "liquid"     # (liquid: see BAR_STYLES)
+        o["blurBehind"] = docked or style != "liquid"     # (liquid: LiquidBar's tinted glass is the jewel)
         o["backgroundColor"].update(enabled=True, sourceType=5, alpha=1)
         o["backgroundColor"]["gradient"] = {"orientation": 0, "stops": [
             {"color": argb(mix(a, "#ffffff", 0.10 + sheen * 0.2), fill), "position": 0},
@@ -372,7 +330,7 @@ def launcher_style(p, docked=False, style=None):
         o["shadow"]["foreground"]["enabled"] = False
         return o
 
-    if not docked and style in SHADER_BAR_STYLES:
+    if not docked and style == "liquid":
         return {"normal": look(0.04, 0.0, 0.35, 0.32), "hovered": look(0.22, 0.65, 0.45, 0.48),
                 "expanded": look(0.36, 0.90, 0.5, 0.60), "needsAttention": look(0.24, 0.85, 0.45, 0.48)}
     return {"normal": look(0.86, 0.6, 0.35, 0.30), "hovered": look(0.94, 0.85, 0.45, 0.45),

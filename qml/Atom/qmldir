@@ -10,6 +10,7 @@ Frost 1.0 Frost.qml
 PowerWindow 1.0 PowerWindow.qml
 GameMenu 1.0 GameMenu.qml
 Backdrop 1.0 Backdrop.qml
+Material 1.0 Material.qml
 LiquidBar 1.0 LiquidBar.qml
 LiquidGlass 1.0 LiquidGlass.qml
 FloorWindow 1.0 FloorWindow.qml

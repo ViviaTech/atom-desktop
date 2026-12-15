@@ -30,6 +30,8 @@ Item {
     readonly property bool shown: p > 0.001
     readonly property real rise: (1 - p) * u(36)
     readonly property var shapes: shown ? [{ x: plate.x, y: plate.y + rise, width: plate.width, height: plate.height, radius: plate.radius }] : []
+    property string material: ""                // its glass's material (Glass): the screen's windows material
+    readonly property var blurShapes: plateGlass.blurs ? shapes : []     // KWin's blur only under obsidian and Blur
 
     // ---- the layout
     readonly property string home: String(StandardPaths.writableLocation(StandardPaths.HomeLocation)).replace(/^file:\/\//, "")
@@ -208,12 +210,18 @@ Item {
         transform: Translate { y: kb.rise }
 
         Glass {
+            id: plateGlass
             anchors.fill: parent
             radius: plate.radius
             fill: kb.pal.light ? Tokens.neutral.light : Tokens.neutral.dark
             fillAlpha: kb.pal.light ? 0.86 : 0.8
             rimA: kb.pal.primary
             rimB: kb.pal.tertiary
+            material: kb.material === "clear" ? "" : kb.material
+            pal: kb.pal
+            screenSize: Qt.size(kb.width, kb.height)       // (its window covers the screen)
+            screenPos: Qt.point(plate.x, plate.y + kb.rise)
+            live: LiveGlass.available
         }
         // its bare parts move it (declared under the keys: a press on a key always types). Measured in the
         // window's coordinates, which don't move with it (in its own, the moving plate fed back into the drag)

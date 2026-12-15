@@ -95,7 +95,7 @@ Window {
         rimA: pal.primary
         rimB: pal.tertiary
         pal: pal
-        glassStyle: Prefs.barShadered ? Prefs.barStyle : ""
+        material: Prefs.material(pal, "taskbar")     // (the bar's panels wear the bar's material)
         liveGlass: LiveGlass.available
         props: ({ ricePalette: pal, screenName: win.screenName, ui: win.ui })
         onPhaseChanged: {
@@ -123,6 +123,8 @@ Window {
         readonly property var statusIsland: Shell.island("control", win.screenName)
         island: statusIsland ? win.local(statusIsland) : Qt.rect(win.width - Math.round(64 * win.ui), win.height - Math.round(52 * win.ui), Math.round(48 * win.ui), Math.round(36 * win.ui))
         blocked: sheet.shown && sheet.kind === "apps"
+        material: Prefs.material(pal, "windows")     // (notifications are windows: their material on this screen)
+        screenSize: Qt.size(win.width, win.height)
     }
     readonly property int unread: Notify.unreadTotal      // (starts the notifications' memory with the shell)
 
@@ -132,6 +134,7 @@ Window {
         id: osk
         anchors.fill: parent
         pal: pal
+        material: Prefs.material(pal, "windows")     // (the keyboard is one of the windows)
         screenName: win.screenName
         ui: win.ui
     }
@@ -148,7 +151,7 @@ Window {
         TapHandler { onTapped: (pt) => console.warn("ATOM surface tapped at", Math.round(pt.position.x), Math.round(pt.position.y), "shown", sheet.shown) }
     }
     // (no blur under live liquid glass: KWin draws the glass itself from what is behind)
-    BlurBehind { window: win; shapes: (sheet.frosted && !sheet.glassLive ? [sheet.shape] : []).concat(osk.shapes) }
+    BlurBehind { window: win; shapes: (sheet.frosted && sheet.glassBlurs ? [sheet.shape] : []).concat(osk.blurShapes) }
 
     // a click anywhere else (another window, the bar) takes the keyboard away: the panel closes
     onActiveChanged: {

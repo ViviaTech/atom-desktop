@@ -33,9 +33,10 @@ Item {
     property color rimA: "white"
     property color rimB: "white"
     property var pal: null
-    property string glassStyle: ""
+    property string material: ""                // the glass's material (Glass): the screen's taskbar material
     property bool liveGlass: false              // the owner's LiveGlass.available: KWin may draw liquid glass
     readonly property bool glassLive: glass.liveActive  // it does: no KWin blur under it
+    readonly property bool glassBlurs: glass.blurs      // KWin's blur goes under it (obsidian, Blur)
 
     // live shape, in this item's coordinates (a new object once per frame, not once per edge)
     readonly property var shape: shapeNow
@@ -214,7 +215,7 @@ Item {
         rimA: sheet.rimA
         rimB: sheet.rimB
         lift: sheet.lift
-        glassStyle: sheet.glassStyle
+        material: sheet.material
         live: sheet.liveGlass
         pal: sheet.pal
         screenSize: Qt.size(sheet.width, sheet.height)

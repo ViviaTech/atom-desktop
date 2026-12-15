@@ -35,16 +35,20 @@ class MaterialStylesTests(unittest.TestCase):
         self.assertEqual(panel.bar_style({"bar": {"style": "unknown"}}), "solid")
         self.assertNotIn("fluted", panel.BAR_STYLES)
 
-    def test_shader_bar_styles_free_and_docked(self):
-        for st in ("liquid", "aurora"):
+    def test_liquidbar_styles_free_and_docked(self):
+        """Every material but Blur is drawn by Atom LiquidBar under the islands: Colorizer's island stays clear at
+        rest (no KWin blur: the material hides what's behind, or is the wallpaper), lights up on hover, an open
+        popup and attention, and docks the same as any other."""
+        self.assertEqual(set(panel.SHADER_BAR_STYLES), set(panel.BAR_STYLES) - {"clear"})
+        for st in panel.SHADER_BAR_STYLES:
             keep, blur = panel.BAR_STYLES[st]
             self.assertLess(keep, 0.15)
-            # liquid glass is opaque over its body, and KWin's live glass would bend the blur: none under it
-            self.assertEqual(blur, st != "liquid")
+            self.assertFalse(blur)
             free = panel.island_style(PAL, PAL["primary"], states=True, docked=False, style=st)
             normal = free["normal"]
-            self.assertEqual(normal["blurBehind"], st != "liquid")
+            self.assertFalse(normal["blurBehind"])
             self.assertLess(normal["backgroundColor"]["alpha"], 0.08)
+            self.assertEqual(normal["backgroundColor"]["sourceType"], 0)        # (no grain tile any more)
             self.assertEqual(normal["border"]["color"]["alpha"], 0.0)
             self.assertEqual(normal["borderSecondary"]["color"]["alpha"], 0.0)
             self.assertGreater(free["hovered"]["borderSecondary"]["color"]["alpha"], 0.4)
@@ -52,31 +56,34 @@ class MaterialStylesTests(unittest.TestCase):
             self.assertGreater(free["needsAttention"]["borderSecondary"]["color"]["alpha"], 0.6)
 
             docked = panel.island_style(PAL, PAL["primary"], states=True, docked=True, style=st)
-            docked_solid = panel.island_style(PAL, PAL["primary"], states=True, docked=True, style="solid")
+            docked_solid = panel.island_style(PAL, PAL["primary"], states=True, docked=True, style="clear")
             self.assertEqual(docked, docked_solid)
 
+            # the jewel: LiquidBar's tinted glass under liquid; Colorizer's accent fill (over KWin's blur) otherwise
             free_launcher = panel.launcher_style(PAL, docked=False, style=st)
             self.assertEqual(free_launcher["normal"]["blurBehind"], st != "liquid")
             self.assertTrue(panel.launcher_style(PAL, docked=True, style=st)["normal"]["blurBehind"])
-            self.assertEqual(free_launcher["normal"]["border"]["color"]["alpha"], 0.0)
-            self.assertGreater(free_launcher["hovered"]["border"]["color"]["alpha"], 0.5)
+            if st == "liquid":
+                self.assertEqual(free_launcher["normal"]["border"]["color"]["alpha"], 0.0)
+                self.assertGreater(free_launcher["hovered"]["border"]["color"]["alpha"], 0.5)
             self.assertEqual(
                 panel.launcher_style(PAL, docked=True, style=st),
-                panel.launcher_style(PAL, docked=True, style="solid"),
+                panel.launcher_style(PAL, docked=True, style="clear"),
             )
 
-    def test_satin_bar_style_uses_opaque_grain_tile(self):
-        keep, blur = panel.BAR_STYLES["satin"]
-        self.assertGreaterEqual(keep, 0.9)
-        self.assertFalse(blur)
-        free = panel.island_style(PAL, PAL["primary"], states=True, docked=False, style="satin")
-        bg = free["normal"]["backgroundColor"]
-        self.assertEqual(bg["sourceType"], 6)
-        self.assertTrue(bg["image"]["source"].startswith("file://"))
-        self.assertFalse(free["normal"]["blurBehind"])
+    def test_blur_islands_are_colorizers(self):
+        keep, blur = panel.BAR_STYLES["clear"]
+        self.assertTrue(blur)
+        free = panel.island_style(PAL, PAL["primary"], states=True, docked=False, style="clear")
+        self.assertTrue(free["normal"]["blurBehind"])
+        self.assertGreater(free["normal"]["backgroundColor"]["alpha"], 0.2)
+
+    def test_islands_follow_their_screens_material(self):
+        self.assertEqual(panel.taskbar_material(dict(PAL, _materials={"taskbar": "aurora"})), "aurora")
+        self.assertEqual(panel.taskbar_material(dict(PAL, _materials={"taskbar": "bogus"})), panel.bar_style())
 
     def test_compiled_qsb_shaders_present_and_fresh(self):
-        for name in ("liquid_backdrop.frag", "aurora_backdrop.frag", "liquid_glass.frag", "liquid_glass.vert", "aurora_glass.frag"):
+        for name in ("material.frag", "liquid_glass.frag", "liquid_glass.vert"):
             frag = ATOM / name
             qsb = ATOM / (name + ".qsb")
             self.assertTrue(frag.exists(), f"missing {frag}")

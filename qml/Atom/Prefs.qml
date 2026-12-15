@@ -5,10 +5,11 @@ import Rice
 
 // The shell's own settings, read live from the rice's settings.json (~/.config/atom-plasma, written by rice.py:
 // a replaced file is one change): one object for every widget in plasmashell (Atom is one module, one engine).
-//   backdropStyle  "solid" (Solid) | "satin" (Satin) | "aurora" (Aurora) | "matte" (Sanded glass) | "clear" (Blur)
-//                  | "liquid" (Liquid glass) | "none" (Clear) [+ legacy "noise"]:
-//                  the launcher's and the power page's backdrop (rice.py backdrop ..., Theme page's "Backdrop";
-//                  settings backdrop.style, blur.style before 1.1)
+//   material(pal, part)  what a screen's surfaces are made of (atom/materials.py; the palette's _materials):
+//                  part "taskbar" | "launcher" | "windows" -> "solid" (Solid) | "satin" (Satin) | "aurora" (Aurora)
+//                  | "matte" (Sanded glass) | "clear" (Blur) | "liquid" (Liquid glass) | "none" (Clear)
+//   backdropStyle, barStyle  the settings before per-screen materials (backdrop.style, bar.style): what material()
+//                  answers for a palette that has no _materials yet
 //   launcherSize   the launcher's own size on each screen's standard size (rice.py launcher size F)
 //   launcherStyle  which launcher opens: "simplified" (Stage.qml) or a folder of the launcher's styles/ with a
 //                  Stage.qml ("atom"); rice.py launcher style NAME
@@ -21,9 +22,6 @@ Item {
     }
     readonly property var value: file.value || ({})
     readonly property url grain: Qt.resolvedUrl("grain.png")       // the matte finish's grain (Backdrop, previews)
-    readonly property url liquidBackdropShader: Qt.resolvedUrl("liquid_backdrop.frag.qsb")
-    readonly property url auroraBackdropShader: Qt.resolvedUrl("aurora_backdrop.frag.qsb")
-    readonly property url auroraGlassShader: Qt.resolvedUrl("aurora_glass.frag.qsb")
     // The two styles, the same on every surface that wears them (measured on screenshots: the launcher and the
     // power page must match): the grain is always the TOP layer of a backdrop (over its veil and any scrim:
     // under a veil it faded to half), at this strength; the glass's veil is the power page's.
@@ -33,10 +31,17 @@ Item {
         const st = (value.backdrop || value.blur || {}).style
         return ["solid", "satin", "aurora", "clear", "liquid", "noise", "none"].indexOf(st) >= 0 ? st : "matte"
     }
-    // the bar's islands (rice.py bar style ...): solid | satin | aurora | matte | clear | liquid | none
     readonly property string barStyle: value.bar && ["satin", "aurora", "matte", "clear", "liquid", "none"].indexOf(value.bar.style) >= 0 ? value.bar.style : "solid"
-    // true for bar styles rendered by Atom.LiquidBar & Glass GPU shaders (liquid, aurora)
-    readonly property bool barShadered: barStyle === "liquid" || barStyle === "aurora"
+    readonly property var materials: ["solid", "satin", "aurora", "matte", "clear", "liquid", "none"]
+    // how much of the screen's darkest surface lies over a field material on a surface carrying content (the
+    // bar's islands, the sheets, the keyboard): the wallpaper and the mesh stay calm behind icons and text
+    function surfaceVeil(m) { return m === "matte" || m === "none" ? 0.5 : m === "aurora" ? 0.3 : 0 }
+    function material(pal, part) {
+        const m = pal && pal.values && pal.values._materials ? pal.values._materials[part] : undefined
+        if (materials.indexOf(m) >= 0)
+            return m
+        return part === "taskbar" ? barStyle : part === "launcher" ? (backdropStyle === "noise" ? "none" : backdropStyle) : "clear"
+    }
     readonly property string launcherStyle: {
         const v = value.launcher ? String(value.launcher.style || "") : ""
         return /^[a-z0-9-]+$/.test(v) ? v : "simplified"

@@ -4,13 +4,15 @@ import Rice
 
 // The Theme page's data and actions (look-free: ThemeStudio draws it, in every launcher style): what `rice.py page`
 // says (the collection, the screens, the saved looks, the moods, the size settings) and `rgb.py status` (the
-// keyboards), as rows of items by id (looks, walls, colours, lsize, lstyle, backdrop, selector, top, tsize, bar, kb-<id>), and
+// keyboards), as rows of items by id (looks, walls, colours, materials, lsize, lstyle, selector, top, tsize, kb-<id>), and
 // the commands that change them (rice.py <image> / preset load / theme set / ui set, rgb.py set). Applying re-themes
 // the desktop, and the launcher with it: its palette follows. Under the nested tests (Shell.debug) nothing is run:
 // "ATOM theme run <args>" says what would have been.
-// Items: { kind: look | save | wall | colours-auto | mood | accent | backdrop | selector | barstyle | launcherstyle | kb | lsize |
+// Items: { kind: look | save | wall | colours-auto | mood | accent | material | selector | launcherstyle | kb | lsize |
 // top | tsize, key, name, current, desc, ... }; the three sizes carry { slider: true, v, min, max, step, def } (slide(it, v)).
-// `target` is the screen being edited (or "all"): wallpapers and colours go to it, and the colours shown are its own.
+// `target` is the screen being edited (or "all"): wallpapers, colours and materials go to it, and the colours shown
+// are its own. Materials (atom/materials.py) go on the parts `materialPart` says: "all", "taskbar", "launcher" or
+// "windows" (the section's "Wear it on"); each screen keeps its three apart.
 // Live edits (an accent's colour, the intensity, a slider, a keyboard's brightness) queue: one command runs at a time
 // and only the latest value waits behind it.
 Item {
@@ -22,6 +24,9 @@ Item {
     property var page: null                 // rice.py page
     property var lights: null               // rgb.py status
     property string target: screenName      // an output name, or "all"
+    property string materialPart: "all"     // where a material goes: "all" | "taskbar" | "launcher" | "windows"
+    readonly property var materialParts: ["taskbar", "launcher", "windows"]
+    readonly property var partNames: ({ all: "Everything", taskbar: "Taskbar", launcher: "Launcher", windows: "Windows" })
     property string busy: ""                // the key of what's being applied ("" = nothing)
     property string status: ""              // what the last command said when it failed
     property var rows: []
@@ -62,6 +67,10 @@ Item {
                     try {
                         tm.page = JSON.parse(out)
                         tm.pageRaw = out
+                        // (a material on its way is in the page now)
+                        if (tm.draft.material !== undefined && !String(tm.busy).startsWith("material:")) {
+                            const d = Object.assign({}, tm.draft); delete d.material; tm.draft = d
+                        }
                         const scrs = (tm.page && tm.page.screens) || []
                         if (tm.target !== "all" && scrs.length && !scrs.some(s => s.name === tm.target)) {
                             const fallback = scrs.find(s => s.name === tm.screenName) || scrs.find(s => s.main) || scrs[0]
@@ -130,7 +139,11 @@ Item {
         else if (it.kind === "colours-auto") run(it.key, riceCmd(["theme", "reset", "--screen", target]))
         else if (it.kind === "mood") run(it.key, riceCmd(["theme", "set", "--screen", target, "--mood", it.mood]))
         else if (it.slider) slide(it, it.v)
-        else if (it.kind === "backdrop") run(it.key, riceCmd(["backdrop", it.style]), { noReload: true })
+        else if (it.kind === "material") {
+            const parts = materialPart === "all" ? materialParts : [materialPart]
+            setDraft("material", { target: target, parts: parts, style: it.style })
+            run(it.key, riceCmd(["material", "--screen", target, "--part", parts.join(","), it.style]), { draftKeys: ["material"] })
+        }
         else if (it.kind === "selector") run(it.key, riceCmd(["selector", it.style]), { noReload: true })
         else if (it.kind === "kb") {
             const a = it.args
@@ -142,7 +155,6 @@ Item {
             }
             run(it.key, ["python3", sh.home + "/.config/plasma-rice/bin/rgb.py", "set", it.dev].concat(a), { draftKeys: dks })
         }
-        else if (it.kind === "barstyle") run(it.key, riceCmd(["bar", "style", it.style]), { noReload: true })
         else if (it.kind === "launcherstyle") { if (!it.current) { run(it.key, riceCmd(["launcher", "style", it.style]), { noReload: true }); launcher.restyle(it.style) } }
     }
 
@@ -297,8 +309,24 @@ Item {
         none: "Clear",
         noise: "Grain",
     })
-    function barStyleName() { return materialNames[Prefs.barStyle] || "Solid" }
-    readonly property var backdropNames: materialNames
+    // what a screen wears, with a pick on its way shown already
+    function wearing(s) {
+        const m = Object.assign({}, (s && s.materials) || {})
+        const d = draft.material
+        if (d && s && (d.target === "all" || d.target === s.name)) for (const p of d.parts) m[p] = d.style
+        return m
+    }
+    // what the edited screen(s) wear on a part ("all": every part): one material's name, or "Mixed"
+    function materialValue(part) {
+        const ps = part === "all" ? materialParts : [part]
+        const vals = []
+        for (const s of targets) for (const p of ps) vals.push(wearing(s)[p])
+        return vals.length && vals.every(v => v === vals[0]) ? (materialNames[vals[0]] || "") : vals.length ? "Mixed" : ""
+    }
+    function partList(ps) {
+        const w = ps.map(p => p === "taskbar" ? "the taskbar" : p === "launcher" ? "the launcher" : "windows")
+        return w.length < 2 ? w.join("") : w.slice(0, -1).join(", ") + " and " + w[w.length - 1]
+    }
     // ------------------------------------------------------------------ the rows
     function fileName(p) { return p ? String(p).split("/").pop() : "" }
     function build() {
@@ -339,6 +367,28 @@ Item {
                            current: !!ov[r], meta: [ov[r] ? "Hand-picked" : "From the wallpaper"],
                            desc: "Pick your own to mismatch on purpose; a new wallpaper on that screen brings the automatic one back." })
         out.push({ id: "colours", title: "Colours", items: colours })
+        // what the screen's surfaces are made of: a card per material, saying where each is worn now; current = worn
+        // on every part chosen of every screen edited
+        const parts = materialPart === "all" ? materialParts : [materialPart]
+        const M = (style, desc) => {
+            const worn = targets.map(s => ({ s: s, p: materialParts.filter(p => wearing(s)[p] === style) })).filter(x => x.p.length)
+            const tag = worn.map(x => {
+                const w = x.p.length === 3 ? "everything" : partList(x.p)
+                return targets.length > 1 ? x.s.label + ": " + w : w[0].toUpperCase() + w.slice(1)
+            }).join(" · ")
+            return { kind: "material", key: "material:" + style, style: style, name: materialNames[style],
+                     current: targets.length > 0 && targets.every(s => parts.every(p => wearing(s)[p] === style)),
+                     tag: tag, meta: [tag].filter(Boolean), desc: desc }
+        }
+        out.push({ id: "materials", title: "Materials", items: [
+            M("solid", "Fully opaque, tuned to the screen's palette: nothing behind ever shows."),
+            M("satin", "Opaque, with a brighter sheen and fine grain."),
+            M("aurora", "Opaque, a soft mesh of the wallpaper's three accents."),
+            M("matte", "The frosted wallpaper under fine grain: windows behind never show through."),
+            M("clear", "A live blur of whatever is behind, windows included."),
+            M("liquid", "Glass that bends what's behind it at its rim, windows included."),
+            M("none", "The sharp wallpaper under a light veil: windows behind never show through."),
+        ] })
         // the sizes, each a slider in steps of 0.05 on each screen's standard size (how big a pixel looks from where
         // you sit): the launcher's, the top bar's, the taskbar's (ui: also the same size everywhere, "Automatic" off)
         const ui = page.ui || {}
@@ -359,19 +409,6 @@ Item {
         out.push({ id: "lstyle", title: "Launcher style", items: [
             L("simplified", "Simplified", "Rows of your apps and games under a big picture of the one in focus."),
             L("atom", "Atom's", "Your apps as an atom: rings round a glass core you turn, games as banners, your wallpapers as a colour wheel."),
-        ] })
-        // its backdrop (Atom Backdrop), the power page's too: they always wear the same one
-        const bd = Prefs.backdropStyle
-        const D = (style, desc) => ({ kind: "backdrop", key: "backdrop:" + style, style: style, name: backdropNames[style], current: bd === style,
-                                      meta: [bd === style ? "Now" : "The launcher and the power page"], desc: desc })
-        out.push({ id: "backdrop", title: "Backdrop", items: [
-            D("solid", "Clean obsidian or sunlit alabaster tonal gradient matched to your screen's palette. Zero distraction."),
-            D("satin", "Bead-blasted anodized solid with a soft directional sheen and fine tactile micro-grain."),
-            D("aurora", "Velvety ambient silk mesh woven smoothly from your wallpaper's three palette accents."),
-            D("matte", "Softly frosted wallpaper under fine sandblasted grain: warm, architectural, zero banding."),
-            D("clear", "Clean real-time KWin blur of whatever sits behind, open windows included."),
-            D("liquid", "Optical liquid glass with Snell's-law refraction, chromatic dispersion, and curved Fresnel highlights."),
-            D("none", "Your sharp wallpaper as it is, with no blur or texture — just an adaptive readability veil."),
         ] })
         // the focus's highlight (Rice Selector: settings selector.style): the built-in styles, then the user's own
         const sn = Prefs.selectorStyle, sels = ((page.selector || {}).styles || [])
@@ -410,19 +447,6 @@ Item {
                     { id: "ui:own", kind: "toggle", icon: "desktop_windows", label: "This screen", on: ownOn,
                       screenLabel: ownLabel,
                       tip: ownOn ? ("On: only the " + ownLabel + " uses this size") : ("Off: the " + ownLabel + " follows the global size") }] })
-        // the taskbar's islands: their glass (rice.py bar style: Panel Colorizer looks, on every bar)
-        const bs = Prefs.barStyle
-        const B = (style, name, desc) => ({ kind: "barstyle", key: "bar:" + style, style: style, name: name, current: bs === style,
-                                            meta: [bs === style ? "Now" : "Every bar"], desc: desc })
-        out.push({ id: "bar", title: "Island style", items: [
-            B("solid", "Solid", "Deep obsidian or alabaster glass notches with a subtle top sheen: clean and high contrast."),
-            B("satin", "Satin", "Bead-blasted anodized solid islands with tactile micro-grain and crisp top edge highlight."),
-            B("aurora", "Aurora", "Silky translucent palette mesh islands & popups tinted smoothly across your screen's accents."),
-            B("matte", "Sanded glass", "Frosted wallpaper softly through fine sandblasted grain over live blur."),
-            B("clear", "Blur", "Clean real-time blur of what's behind, lightly tinted, with no grain."),
-            B("liquid", "Liquid glass", "Clear lens islands that bend the wallpaper at their rims, and popups in frosted liquid cards."),
-            B("none", "Clear", "A sleek translucent tint straight over the sharp wallpaper with no blur."),
-        ] })
         // keyboard lighting: one row per keyboard, each its own: which screen it follows (its colours come from that
         // screen's palette), how it shows them (styles), or its own effect and colour (manual), its brightness, on/off
         const kbs = tm.lights && tm.lights.devices ? tm.lights.devices : []
@@ -462,7 +486,8 @@ Item {
         rev++
     }
     onTargetChanged: build()
+    onMaterialPartChanged: build()
     // Dropping slider:lsize does not call build() so GPU-shader cards stay instantiated while zooming
     Connections { target: tm.launcher; function onHomeSizeChanged() { tm.dropDraft("slider:lsize", tm.launcher.homeSize) } }
-    Connections { target: Prefs; function onBackdropStyleChanged() { tm.build() } function onBarStyleChanged() { tm.build() } function onLauncherStyleChanged() { tm.build() } function onSelectorStyleChanged() { tm.build() } }
+    Connections { target: Prefs; function onLauncherStyleChanged() { tm.build() } function onSelectorStyleChanged() { tm.build() } }
 }

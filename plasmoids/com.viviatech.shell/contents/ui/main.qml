@@ -66,16 +66,17 @@ PlasmoidItem {
         : !!(panelElement && panelElement.touchingWindow)
     RicePalette { id: barPal; output: root.myScreen ? root.myScreen.name : "" }
 
-    // Mount Atom LiquidBar behind panelLayout ONLY for GPU shader bar styles (liquid, aurora)
+    // Atom LiquidBar behind panelLayout: the islands in this screen's taskbar material (all but Blur, which is
+    // Colorizer's own tint over KWin's blur)
     property Item liquidBar: null
-    readonly property bool wantLiquidBar: Prefs.barShadered && !!root.panelLayout && !!root.panelLayout.parent && !!root.myScreen
+    readonly property bool wantLiquidBar: Prefs.material(barPal, "taskbar") !== "clear" && !!root.panelLayout
+                                          && !!root.panelLayout.parent && !!root.myScreen
     Component {
         id: liquidBarComp
         LiquidBar {
             panelLayout: root.panelLayout
             screenObj: root.myScreen
             pal: barPal
-            style: Prefs.barStyle
             docked: root.docked
         }
     }

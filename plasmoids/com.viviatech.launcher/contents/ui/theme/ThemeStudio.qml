@@ -201,6 +201,7 @@ Item {
     readonly property var sections: [
         { id: "walls", icon: "wallpaper", name: "Wallpapers", scope: "here" },
         { id: "colours", icon: "palette", name: "Colours", scope: "here" },
+        { id: "materials", icon: "texture", name: "Materials", scope: "here" },
         { id: "looks", icon: "bookmarks", name: "Saved looks", scope: "every" },
         { id: "launcher", icon: "apps", name: "Launcher", scope: "every" },
         { id: "desk", icon: "desktop_windows", name: "Desktop", scope: "every" },
@@ -215,8 +216,13 @@ Item {
         if (id === "walls") return targetScreen ? wallName(fileName(targetScreen.image)) + (model.target === "all" ? " · every screen" : "") : ""
         if (id === "colours") return model.moodLabel() + " · intensity " + Math.round(model.intensity * 100) + "%"
         if (id === "looks") { const l = (model.page && model.page.presets) || []; return l.length ? l.length + " saved · " + l.map(p => p.name).join(", ") : "None yet" }
-        if (id === "launcher") return [curName("lstyle"), model.sizeText(model.lsizeValue), curName("backdrop"), curName("selector")].filter(Boolean).join(" · ")
-        if (id === "desk") return ["Top bar " + model.sizeText(model.topSizeValue), "taskbar " + model.sizeText(model.tsizeValue), curName("bar")].filter(Boolean).join(" · ")
+        if (id === "materials") { model.draft
+            const all = model.materialValue("all")
+            if (all && all !== "Mixed") return all + " everywhere"
+            const v = model.materialParts.map(p => model.materialValue(p))       // in order: taskbar, launcher, windows
+            return v.indexOf("Mixed") >= 0 ? "Mixed across the screens" : v.join(" · ") }
+        if (id === "launcher") return [curName("lstyle"), model.sizeText(model.lsizeValue), curName("selector")].filter(Boolean).join(" · ")
+        if (id === "desk") return ["Top bar " + model.sizeText(model.topSizeValue), "taskbar " + model.sizeText(model.tsizeValue)].join(" · ")
         if (id === "lights") { const k = (model.lights && model.lights.devices) || []; model.draft
             return k.length ? k.filter(x => x.ready && Object.assign({}, x.settings || {}, model.kbDraft(x.id)).on !== false).length + " of " + k.length + " keyboards on" : "No keyboards" }
         if (id === "modules") { const m = model.modules || []; model.draft
@@ -242,7 +248,7 @@ Item {
         if (inSide) focusKey("sec:" + n.id, "key")
     }
     function openSection(rowId) {
-        setSection({ walls: "walls", colours: "colours", looks: "looks", launcher: "launcher",
+        setSection({ walls: "walls", colours: "colours", materials: "materials", looks: "looks", launcher: "launcher",
                      desktop: "desk", desk: "desk", lights: "lights", modules: "modules" }[rowId] || "walls", true)
     }
     // where the focus lands in a section: where it was, else the wallpaper in use, else its first part
@@ -263,10 +269,12 @@ Item {
                                           tools: [["shuffle", "Shuffle", "Y", "walls:random"], ["folder_open", "Folder", "", "walls:folder"],
                                                   ["travel_explore", "Find more online", "", "walls:discover"]] }
         if (section === "colours") return { title: "Colours", count: "", chip: true, sub: "read from " + n, tools: [] }
+        if (section === "materials") return { title: "Materials", count: "", chip: true, tools: [],
+                                              sub: model.target === "all" ? "a pick goes to every screen" : "what each part of this screen is made of" }
         if (section === "looks") return { title: "Saved looks", count: String(((model.page && model.page.presets) || []).length), chip: false,
                                           sub: "Every screen's wallpaper and colours in one step · the one in focus previews on your desk", tools: [] }
-        if (section === "launcher") return { title: "Launcher", count: "", chip: false, sub: "Every screen · the power page wears the same backdrop", tools: [] }
-        if (section === "desk") return { title: "Desktop", count: "", chip: false, sub: "Every screen · the bar on top and the taskbar's islands", tools: [] }
+        if (section === "launcher") return { title: "Launcher", count: "", chip: false, sub: "Every screen · what it is made of lives in Materials", tools: [] }
+        if (section === "desk") return { title: "Desktop", count: "", chip: false, sub: "Every screen · the bar on top and the taskbar's size", tools: [] }
         if (section === "modules") return { title: "Misc Modules", count: String((model.modules || []).length), chip: false,
                                             sub: "Optional widgets and integrations · toggle each on its own or add custom modules",
                                             tools: [["folder_open", "Modules folder", "", "modules:folder"]] }
@@ -675,7 +683,7 @@ Item {
                         x: ts.cd(20)
                         y: ts.cd(10)
                         active: ts.section !== "walls"
-                        sourceComponent: ts.section === "colours" ? coloursC : ts.section === "looks" ? looksC : ts.section === "launcher" ? launcherC
+                        sourceComponent: ts.section === "colours" ? coloursC : ts.section === "materials" ? materialsC : ts.section === "looks" ? looksC : ts.section === "launcher" ? launcherC
                                        : ts.section === "desk" ? deskC : ts.section === "modules" ? modulesC : lightsC
                         onLoaded: { otherFlick.contentY = 0; ts.relensSoon() }
                     }
@@ -690,6 +698,7 @@ Item {
     Component { id: wallsC; StudioWalls { studio: ts } }
     Component { id: onlineC; StudioOnline { studio: ts } }
     Component { id: coloursC; StudioColours { studio: ts } }
+    Component { id: materialsC; StudioMaterials { studio: ts } }
     Component { id: looksC; StudioLooks { studio: ts } }
     Component { id: launcherC; StudioLauncher { studio: ts } }
     Component { id: deskC; StudioDesktop { studio: ts } }
@@ -775,7 +784,7 @@ Item {
         out.push([pad ? ["A"] : ["Enter"], a])
         if (pad && walls) out.push([["Y"], "Shuffle"])
         if (f && (f.look || String(f.fkey).startsWith("acc:"))) out.push([pad ? ["X"] : ["Menu"], "More"])
-        if (!pad && (walls || section === "colours")) out.push([["PgUp", "PgDn"], "Screen"])
+        if (!pad && (walls || section === "colours" || section === "materials")) out.push([["PgUp", "PgDn"], "Screen"])
         out.push([pad ? ["LB", "RB"] : ["Tab"], "Section"])
         out.push([pad ? ["B"] : ["Esc"], f && !f.inSide ? "Back" : "Close"])
         return out

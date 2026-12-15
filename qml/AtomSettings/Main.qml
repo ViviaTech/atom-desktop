@@ -1275,7 +1275,7 @@ Window {
                     window: win
                     pal: rootPal
                     veil: 0.5
-                    style: Prefs.backdropStyle
+                    part: "windows"         // (Atom Settings is one of the windows: their material on its screen)
                 }
             }
 

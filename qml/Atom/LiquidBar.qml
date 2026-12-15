@@ -4,23 +4,28 @@ import QtQuick.Window
 import Rice
 import Atom.Native
 
-// The glass of one taskbar's islands for the shader bar styles (mounted onto panelLayout.parent at z: -1
-// by com.viviatech.shell ONLY when Prefs.barStyle is "liquid" or "aurora"). Tracks every visible island
-// as widgets resize or toggle (Glimpse pins, Clawd, Gemini/Claude modules) and draws each one, aligned
-// pixel-for-pixel with the screen's wallpaper, fading out when a window docks to the bar.
+// One taskbar's islands in the screen's taskbar material (atom/materials.py; mounted onto panelLayout.parent at
+// z: -1 by com.viviatech.shell for every material but Blur, which is Panel Colorizer's own tint over KWin's blur).
+// Tracks every visible island as widgets resize or toggle (Glimpse pins, Clawd, Gemini/Claude modules) and draws
+// each one, aligned pixel for pixel with its screen, fading out when a window docks to the bar:
+//   field materials (solid, satin, aurora, matte, none): the screen's field cut to the island (Atom Material, the
+//            same as the launcher's and the sheets'), under the surfaces' veil (Prefs.surfaceVeil), with a light
+//            along the top and a hairline rim running primary -> tertiary across the bar. The launcher's jewel
+//            keeps Colorizer's accent fill.
 //   liquid : Atom's Liquid Glass (LiquidGlass.qml): clear lens islands, the launcher's jewel in tinted glass.
 //            Live when KWin's atom_glass effect is there (LiveGlass): KWin draws the glass over what really lies
 //            behind the bar, windows included, and no wallpaper picture is loaded.
-//   aurora : a silky mesh of the palette's accents over the frosted wallpaper (aurora_glass.frag)
+// An island is a notch: its shape goes on past the screen's edges (the bottom, and the corner islands' sides), so
+// its rounded corners show only where it meets the desktop.
 Item {
     id: bar
     required property var panelLayout
     required property var screenObj
     required property RicePalette pal
-    property string style: Prefs.barStyle       // "liquid" | "aurora"
+    property string style: Prefs.material(pal, "taskbar")
     property bool docked: false
     property real islandRadius: Tokens.radius.md
-    readonly property bool liquid: style !== "aurora"
+    readonly property bool liquid: style === "liquid"
     readonly property bool live: liquid && LiveGlass.available
 
     anchors.fill: parent
@@ -58,37 +63,6 @@ Item {
         cache: false
         asynchronous: true
     }
-
-    // ---- aurora: the frosted wallpaper (_glassFull, or the wallpaper blurred here), captured once
-    readonly property string frostSource: palValues._glassFull ? "file://" + palValues._glassFull : wallSource
-    readonly property bool hasFrost: !!palValues._glassFull
-    Item {
-        id: blurHolder
-        width: Math.max(1, Math.round(bar.screenW / 4))
-        height: Math.max(1, Math.round(bar.screenH / 4))
-        visible: !bar.liquid
-        Image {
-            anchors.fill: parent
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            smooth: true
-            source: bar.liquid ? "" : bar.frostSource
-            sourceSize.width: bar.hasFrost ? 0 : 480
-            layer.enabled: !bar.hasFrost && !bar.liquid
-            layer.effect: MultiEffect { autoPaddingEnabled: false; blurEnabled: true; blur: 1; blurMax: 64; saturation: 0.3 }
-            onStatusChanged: if (status === Image.Ready) Qt.callLater(() => blurSrc.scheduleUpdate())
-        }
-    }
-    ShaderEffectSource {
-        id: blurSrc
-        sourceItem: bar.liquid ? null : blurHolder
-        hideSource: true
-        live: false
-        smooth: true
-    }
-    onScreenWChanged: if (!liquid) Qt.callLater(() => blurSrc.scheduleUpdate())
-    onScreenHChanged: if (!liquid) Qt.callLater(() => blurSrc.scheduleUpdate())
-    onFrostSourceChanged: if (!liquid) Qt.callLater(() => blurSrc.scheduleUpdate())
 
     // Dynamic island geometry tracking (zero idle polling: updates only on child add/remove/move/resize)
     property var trackedChildren: []
@@ -205,7 +179,6 @@ Item {
     onWidthChanged: scheduleMeasure()
     onHeightChanged: scheduleMeasure()
     Component.onCompleted: {
-        if (!liquid) Qt.callLater(() => blurSrc.scheduleUpdate())
         Qt.callLater(refreshChildren)
     }
 
@@ -254,32 +227,30 @@ Item {
         }
     }
 
-    // Aurora islands
+    // Field-material islands (the jewel keeps Colorizer's accent fill)
     Repeater {
         model: bar.liquid ? [] : bar.islands
-        delegate: ShaderEffect {
+        delegate: Material {
             required property var modelData
-            x: modelData.x
+            readonly property real ext: modelData.r + 2
+            readonly property real padL: modelData.leftCorner ? ext : 0
+            visible: !modelData.jewel
+            x: modelData.x - padL
             y: modelData.y
-            width: modelData.w
-            height: modelData.h
-            fragmentShader: Prefs.auroraGlassShader
-
-            readonly property size boxSize: Qt.size(width, height)
-            readonly property point rectPos: Qt.point(bar.panelWinX + bar.barOffX + x, bar.panelWinY + bar.barOffY + y)
-            readonly property size screenSize: Qt.size(bar.screenW, bar.screenH)
-            readonly property real bevel: Math.min(12, Math.max(7, height * 0.22))
-            readonly property real dpr: bar.dpr
-            readonly property vector4d radii: Qt.vector4d(modelData.rTL, modelData.rTR, 0, 0)
-            readonly property color tintColor: bar.pal && bar.pal.light ? Tokens.neutral.light : (bar.pal ? bar.pal.surfaceLowest : "#0d0f18")
-            readonly property color rimA: bar.pal ? bar.pal.primary : "#ffffff"
-            readonly property color rimB: bar.pal ? bar.pal.tertiary : "#ffffff"
-            readonly property color rimC: bar.pal ? bar.pal.secondary : "#ffffff"
-            readonly property real glassAlpha: modelData.jewel ? 0.90 : (bar.pal && bar.pal.light ? 0.90 : 0.88)
-            readonly property real isLight: bar.pal && bar.pal.light ? 1 : 0
-            readonly property real isJewel: modelData.jewel ? 1 : 0
-            readonly property real flatBottom: 1
-            readonly property var blurTex: blurSrc
+            width: modelData.w + padL + (modelData.rightCorner ? ext : 0)
+            height: modelData.h + ext
+            material: bar.style
+            pal: bar.pal
+            screenPos: Qt.point(bar.panelWinX + bar.barOffX + x, bar.panelWinY + bar.barOffY + y)
+            screenSize: Qt.size(bar.screenW, bar.screenH)
+            radius: modelData.r
+            veil: Prefs.surfaceVeil(bar.style)
+            sheen: bar.pal && bar.pal.light ? 0.16 : 0.07
+            readonly property color pri: bar.pal ? bar.pal.primary : "#ffffff"
+            readonly property color ter: bar.pal ? bar.pal.tertiary : "#ffffff"
+            rimA: C.mix(pri, ter, Math.max(0, Math.min(1, x / Math.max(1, bar.width))))
+            rimB: C.mix(pri, ter, Math.max(0, Math.min(1, (x + width) / Math.max(1, bar.width))))
+            rimAlpha: 0.26
         }
     }
 }

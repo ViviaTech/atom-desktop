@@ -71,7 +71,7 @@ Item {
                     fkey: "scr:all"
                     text: "All screens"
                     chosen: side.studio.model.target === "all"
-                    desc: "<b>All screens</b> Wallpapers and colours go to every screen at once."
+                    desc: "<b>All screens</b> Wallpapers, colours and materials go to every screen at once."
                     act: chosen ? "Just this one" : "All of them"
                     onActivated: side.studio.setTarget(chosen ? side.studio.screenName : "all")
                 }
@@ -129,7 +129,7 @@ Item {
                         width: desk.sw(index); height: desk.sh(index)
                         lensRadius: side.d(7)
                         lensGap: side.d(11)
-                        desc: "<b>" + s.label + "</b>" + (fullModel ? " · " + fullModel : "") + (s.name ? " (" + s.name + ")" : "") + " — Edit this screen: wallpapers and colours go to it."
+                        desc: "<b>" + s.label + "</b>" + (fullModel ? " · " + fullModel : "") + (s.name ? " (" + s.name + ")" : "") + " — Edit this screen: wallpapers, colours and materials go to it."
                         act: "Edit it"
                         onActivated: side.studio.setTarget(s.name)
                         RectangularShadow {     // its glow when it's the one

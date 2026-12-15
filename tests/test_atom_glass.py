@@ -111,7 +111,11 @@ class LiveModeTests(unittest.TestCase):
     def test_owners_drop_their_kwin_blur_under_live_glass(self):
         sw = (ATOM / "SheetWindow.qml").read_text()
         self.assertIn("liveGlass: LiveGlass.available", sw)
-        self.assertRegex(sw, r"BlurBehind \{[^}]*!sheet\.glassLive")
+        # KWin's blur goes only under obsidian (and Blur): never under liquid glass, live or not, nor a field
+        self.assertRegex(sw, r"BlurBehind \{[^}]*sheet\.glassBlurs")
+        glass = (ATOM / "Glass.qml").read_text()
+        self.assertIn("readonly property bool obsidian: !fielded && !liquidCard", glass)
+        self.assertIn("readonly property bool blurs: obsidian", glass)
         bar = (ATOM / "LiquidBar.qml").read_text()
         self.assertIn("LiveGlass.available", bar)
         self.assertRegex(bar, r"active: bar\.liquid && !bar\.live")

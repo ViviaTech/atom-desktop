@@ -3,14 +3,19 @@ import QtQuick.Effects
 import QtQuick.Shapes
 import QtQuick.Window
 
-// The rice's one glass for every shell panel (the sheet, notification cards, the launcher's cards):
-// obsidian over KWin's blur (BlurBehind on the window, set by whoever owns it), a breath of white light
-// along the top, a hairline rim running rimA -> rimB like the bar's islands, and a soft neutral shadow.
-// With a shader style (`glassStyle` "liquid" | "aurora", or `liquid`) and `pal` + `screenSize`, it is drawn by
-// that style's shader instead, aligned to the wallpaper at `screenPos`: liquid = LiquidGlass's card material.
-// Size it like a Rectangle. Colours are plain values: Glass knows nothing of palettes unless `liquid` is set.
-// `live` (the owner sets it from LiveGlass.available): liquid glass drawn by KWin over what really lies behind
-// the window, other windows included (`liveActive` says it is: the owner's KWin blur under it must go).
+// The one glass for every shell panel (the sheet, notification cards, the on-screen keyboard, the game menu): a
+// surface in its screen's material (`material`, atom/materials.py) with the same edge everywhere: a breath of
+// white light along the top (`sheen`), a hairline rim running rimA -> rimB like the bar's islands, and a soft
+// neutral shadow (`lift`).
+//   material ""       obsidian over KWin's blur (BlurBehind on the window, set by whoever owns it): `fill` at
+//            "clear"  `fillAlpha`. Blur is this: the owner keeps KWin's blur under it.
+//   field materials   solid, satin, aurora, matte (Sanded glass), none (Clear): the screen's field cut to this
+//                     shape (Atom Material) under `veil`; needs `pal`, `screenSize` and `screenPos` (where it
+//                     is on its screen). They hide what's behind: the owner drops KWin's blur (`blurs` false).
+//   "liquid"          LiquidGlass's card over the wallpaper, aligned at `screenPos`; `live` (the owner sets it
+//                     from LiveGlass.available): drawn by KWin over what really lies behind the window, other
+//                     windows included (`liveActive` says it is: the owner's KWin blur under it must go).
+// Size it like a Rectangle.
 Item {
     id: g
     property real radius: 24
@@ -21,18 +26,22 @@ Item {
     property real rimAlpha: 0.5
     property real sheen: 0.06               // the white light at the top (0 = none)
     property real lift: 1                   // 0..1: how far it stands off what's below (shadow strength)
-    property bool liquid: false
-    property string glassStyle: ""          // "liquid" | "aurora" (empty: standard obsidian/frost glass)
+    property string material: ""
     property var pal: null
     property size screenSize: Qt.size(0, 0)
     property point screenPos: Qt.point(0, 0)
     property bool live: false
-    readonly property string activeStyle: glassStyle !== "" ? glassStyle : (liquid ? "liquid" : "")
-    readonly property bool liquidActive: activeStyle !== "" && !!pal && screenSize.width > 1 && screenSize.height > 1
-    readonly property real shaderMode: activeStyle === "aurora" ? 1 : 0
+    // the screen's darkest surface over a field material (text stays readable over the wallpaper and the mesh)
+    property real veil: Prefs.surfaceVeil(material)
 
-    readonly property bool liquidCard: liquidActive && shaderMode < 0.5
+    readonly property bool placed: !!pal && screenSize.width > 1 && screenSize.height > 1
+    readonly property bool fielded: placed && ["solid", "satin", "aurora", "matte", "none"].indexOf(material) >= 0
+    readonly property bool liquidCard: placed && material === "liquid"
     readonly property bool liveActive: liquidCard && live
+    readonly property bool obsidian: !fielded && !liquidCard
+    // whether the owner keeps KWin's blur under it
+    readonly property bool blurs: obsidian
+
     // (live: the glass casts the shadow itself, outside its body only: these would show through it)
     RectangularShadow {
         anchors.fill: parent
@@ -51,14 +60,16 @@ Item {
         offset.y: 26.4
         color: Qt.rgba(0, 0, 0, 0.08 * g.lift)
     }
+
+    // ---- obsidian (and Blur): a tint over KWin's blur
     Rectangle {
         anchors.fill: parent
-        visible: !g.liquidActive
+        visible: g.obsidian
         radius: g.radius
         color: Qt.rgba(g.fill.r, g.fill.g, g.fill.b, g.fillAlpha)
     }
     Rectangle {
-        visible: !g.liquidActive && g.sheen > 0
+        visible: g.obsidian && g.sheen > 0
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: 1 }
         height: Math.min(parent.height * 0.4, 96)
         radius: Math.max(0, g.radius - 1)
@@ -69,7 +80,7 @@ Item {
     }
     Shape {
         anchors.fill: parent
-        visible: !g.liquidActive && g.width > 2 && g.height > 2
+        visible: g.obsidian && g.width > 2 && g.height > 2
         preferredRendererType: Shape.CurveRenderer
         ShapePath {
             fillColor: "transparent"
@@ -88,17 +99,30 @@ Item {
         }
     }
 
-    // Liquid glass (LiquidGlass.qml, the "card" material) or aurora (aurora_glass.frag): only while a
-    // shader style is on. Liquid reads the screen-fitted wallpaper, mipmapped (live: KWin reads what is
-    // behind); aurora the frosted one.
+    // ---- the field materials: the screen's field cut to this shape, the edge drawn in the same pass
     Loader {
         anchors.fill: parent
-        active: g.liquidActive
-        sourceComponent: g.shaderMode > 0.5 ? auroraComp : liquidComp
+        active: g.fielded
+        sourceComponent: Material {
+            material: g.material
+            pal: g.pal
+            screenPos: g.screenPos
+            screenSize: g.screenSize
+            radius: Math.min(g.radius, Math.min(g.width, g.height) / 2)
+            veil: g.veil
+            sheen: g.sheen
+            rimA: g.rimA
+            rimB: g.rimB
+            rimAlpha: g.rimAlpha
+        }
     }
-    Component {
-        id: liquidComp
-        Item {
+
+    // ---- Liquid glass (LiquidGlass.qml, the "card" material): the screen-fitted wallpaper, mipmapped (live:
+    // KWin reads what is behind)
+    Loader {
+        anchors.fill: parent
+        active: g.liquidCard
+        sourceComponent: Item {
             id: lq
             readonly property var vals: g.pal && g.pal.values ? g.pal.values : ({})
             readonly property bool fitted: !!vals._wallFit
@@ -133,64 +157,6 @@ Item {
                 backdropRect: Qt.rect(0, 0, g.screenSize.width, g.screenSize.height)
                 screenPos: Qt.point(g.screenPos.x - lq.pad, g.screenPos.y - lq.pad)
                 viewport: g.screenSize
-            }
-        }
-    }
-    Component {
-        id: auroraComp
-        Item {
-            id: au
-            readonly property var vals: g.pal && g.pal.values ? g.pal.values : ({})
-            readonly property bool hasFrost: !!vals._glassFull
-            readonly property string frostSource: hasFrost ? "file://" + vals._glassFull : (g.pal && g.pal.wallpaper ? "file://" + g.pal.wallpaper : "")
-            Item {
-                id: gBlurHolder
-                width: Math.max(1, Math.round(g.screenSize.width / 4))
-                height: Math.max(1, Math.round(g.screenSize.height / 4))
-                Image {
-                    anchors.fill: parent
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                    smooth: true
-                    source: au.frostSource
-                    sourceSize.width: au.hasFrost ? 0 : 480
-                    layer.enabled: !au.hasFrost
-                    layer.effect: MultiEffect { autoPaddingEnabled: false; blurEnabled: true; blur: 1; blurMax: 64; saturation: 0.3 }
-                    onStatusChanged: if (status === Image.Ready) Qt.callLater(() => gBlurSrc.scheduleUpdate())
-                }
-            }
-            ShaderEffectSource {
-                id: gBlurSrc
-                sourceItem: gBlurHolder
-                hideSource: true
-                live: false
-                smooth: true
-            }
-            onFrostSourceChanged: Qt.callLater(() => gBlurSrc.scheduleUpdate())
-            Connections {
-                target: g
-                function onScreenSizeChanged() { Qt.callLater(() => gBlurSrc.scheduleUpdate()) }
-            }
-            Component.onCompleted: Qt.callLater(() => gBlurSrc.scheduleUpdate())
-            ShaderEffect {
-                anchors.fill: parent
-                visible: g.width > 2 && g.height > 2
-                fragmentShader: Prefs.auroraGlassShader
-                readonly property size boxSize: Qt.size(width, height)
-                readonly property point rectPos: g.screenPos
-                readonly property size screenSize: g.screenSize
-                readonly property real bevel: Math.min(18, Math.max(10, Math.min(width, height) * 0.14))
-                readonly property real dpr: g.Window.window && g.Window.window.devicePixelRatio ? g.Window.window.devicePixelRatio : 1
-                readonly property vector4d radii: Qt.vector4d(g.radius, g.radius, g.radius, g.radius)
-                readonly property color tintColor: g.fill
-                readonly property color rimA: g.rimA
-                readonly property color rimB: g.rimB
-                readonly property color rimC: g.pal ? g.pal.secondary : g.rimB
-                readonly property real glassAlpha: 0.90
-                readonly property real isLight: g.pal && g.pal.light ? 1 : 0
-                readonly property real isJewel: 0
-                readonly property real flatBottom: 0
-                readonly property var blurTex: gBlurSrc
             }
         }
     }

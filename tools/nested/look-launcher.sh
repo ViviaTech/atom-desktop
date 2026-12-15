@@ -3,7 +3,8 @@
 # (2560x1440 @1.15 by default: ATOM_NESTED_W/H/SCALE), its real palette and wallpaper, the launcher's jewel
 # on a bar, Shell.debug on (nothing on the Theme page is applied: dry runs). Then a list of steps:
 #
-#   tools/nested/look-launcher.sh OUTDIR step...   (env: ATOM_STYLE=atom a launcher style; ATOM_MYAPPS=1 your apps; ATOM_WALL=FILE its palette)
+#   tools/nested/look-launcher.sh OUTDIR step...   (env: ATOM_STYLE=atom a launcher style; ATOM_MYAPPS=1 your apps; ATOM_WALL=FILE its palette;
+#                                                   ATOM_MATERIALS=TASKBAR,LAUNCHER,WINDOWS the screen's materials, e.g. matte,matte,solid)
 #     open | meta            open it (the jewel; meta = the launcher shortcut)
 #     key:CODE               a key (evdev codes: 108 down, 103 up, 105 left, 106 right, 28 enter, 1 esc, 15 tab)
 #     type:TEXT  wait:MS  move:X,Y  click  clickat:X,Y (a move, then the click: fresh surface)  rclick  wheel:N  drag:X1,Y1,X2,Y2  glide:X1,Y1,X2,Y2,MS (no button)
@@ -32,6 +33,14 @@ Path(sys.argv[3]).write_text(json.dumps(p, indent=2) + "\n")
 ' "$(cd "$(dirname "$0")/../.." && pwd)" "$(realpath "$ATOM_WALL")" "$pal" || exit 1
 else
     cp "$state/palette-HDMI-A-1.json" "$pal"
+fi
+if [ -n "${ATOM_MATERIALS:-}" ]; then   # the screen's materials (atom/materials.py), as its palette carries them
+    python3 -c '
+import json, sys
+p = json.load(open(sys.argv[1]))
+p["_materials"] = dict(zip(("taskbar", "launcher", "windows"), sys.argv[2].split(",")))
+json.dump(p, open(sys.argv[1], "w"), indent=2)
+' "$pal" "$ATOM_MATERIALS" || exit 1
 fi
 wall=$(python3 -c "import json; print(json.load(open('$pal'))['_wallpaper'])")
 t=$(mktemp -d)

@@ -317,13 +317,16 @@ def setup():
 def screens_info(ss=None):
     """Screens left to right, for the picker: screens() plus each one's thumbnail, whether it drives the
     theme, its hand-picked colours and its accent."""
+    from . import materials
     ss = screens.screens() if ss is None else ss
     lead, ovs = presets.lead_screen(ss), presets.overrides()
+    mats = materials.of_screens(ss)
     for s in ss:
         s["thumb"] = str(walls.thumb(Path(s["image"]))) if s["image"] else ""
         s["lead"] = s["id"] == lead                     # its wallpaper drives the system theme
         s["overrides"] = ovs.get(s["id"], {})           # hand-picked colours
         s["accent"] = (util.load_json(STATE / f"palette-{s['name']}.json") or {}).get("primary", "")
+        s["materials"] = mats[s["id"]]                  # what its taskbar, launcher and windows are made of
     return ss
 
 

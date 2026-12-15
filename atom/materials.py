@@ -138,7 +138,7 @@ def window_contract(ss, pals, cfg=None):
                for k in ("surface_lowest", "surface_high", "primary", "secondary", "tertiary")},
         }
     return {"format": WINDOWS_FORMAT, "radius": tokens.TOKENS["radius"]["md"],
-            "exclude": ["atom-settings", "org.kde.plasmashell", "plasmashell"], "outputs": out}
+            "exclude": ["atom-settings", "systemsettings", "org.kde.plasmashell", "plasmashell"], "outputs": out}
 
 
 def write_windows(ss, pals, cfg=None):

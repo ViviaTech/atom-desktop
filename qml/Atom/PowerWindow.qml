@@ -155,12 +155,14 @@ Window {
         anchors.fill: parent
         window: pw
         pal: pal
-        style: pw.overHome ? "veil" : Prefs.backdropStyle
-        grainy: Prefs.backdropStyle === "matte" || Prefs.backdropStyle === "satin" || Prefs.backdropStyle === "noise"
+        // (the launcher's material on this screen)
+        readonly property string mat: Prefs.material(pal, "launcher")
+        style: pw.overHome ? "veil" : mat
+        grainy: mat === "matte" || mat === "satin"
         // (over the launcher its own grain still shows through the veil, faded: together they come to the one
         // grain, as noise adds: measured, 4.0 against 3.7 at the full strength)
         grainAlpha: pw.overHome ? Prefs.grainAlpha * Math.sqrt(1 - Math.pow(1 - veil, 2))
-                                : (Prefs.backdropStyle === "satin" ? 0.075 : Prefs.grainAlpha)
+                                : (mat === "satin" ? 0.075 : Prefs.grainAlpha)
         origin: pw.origin
         radius: pw.p >= 1 ? -1 : pw.r
         visible: pw.phase !== "closed" && pw.r > 0.5
@@ -168,10 +170,10 @@ Window {
         // what the theme engine's measure of it needs for the dim text to read, 4.5:1; solid/satin/aurora are
         // already tuned surfaces and only need a light dimming veil)
         readonly property var sharpLight: pal.values._backdropSharp || ({})
-        readonly property bool cleanSurface: !pw.overHome && (Prefs.backdropStyle === "solid" || Prefs.backdropStyle === "satin" || Prefs.backdropStyle === "aurora")
+        readonly property bool cleanSurface: !pw.overHome && (mat === "solid" || mat === "satin" || mat === "aurora")
         veil: cleanSurface ? (pw.wasLead ? 0.16 : 0.08)
             : Math.max(pw.wasLead ? Prefs.glassVeil : Prefs.glassVeil * 0.7,
-                       (Prefs.backdropStyle === "none" || Prefs.backdropStyle === "noise") && pw.wasLead ? C.scrim(Math.max(sharpLight.hero ?? 0.6, sharpLight.rows ?? 0.6), pal.fgDim, pal.surfaceLowest, 4.5) : 0)
+                       mat === "none" && pw.wasLead ? C.scrim(Math.max(sharpLight.hero ?? 0.6, sharpLight.rows ?? 0.6), pal.fgDim, pal.surfaceLowest, 4.5) : 0)
     }
     // a click anywhere on the blur folds it away
     MouseArea {
