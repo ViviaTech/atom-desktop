@@ -20,10 +20,13 @@ Desktop mode (Xbox names; another pad's face buttons by their place: X is the le
     View + Menu held for a second: game mode on / off for the window in front (a game's launcher that wants the
                  pointer, a game that froze); that window keeps the choice until it closes, every other window
                  gets its own mode, and holding them again gives it back
-The on-screen keyboard (plasmashell: Atom Pad + KeyboardWindow) takes the buttons while it shows: the D-pad
+The on-screen keyboard (plasmashell: Atom Pad + Keyboard) takes the buttons while it shows: the D-pad
 walks its keys, A types one (a click after the stick), B hides it, X backspace, Y space, LB / RB move the
 text cursor, LT shift, RT the next set of keys, View moves it to the top of the screen (or back down), Menu
-Enter (the pointer drags it by any bare part). It comes up on its own when a text field
+Enter (the pointer drags it by any bare part). It has a whole keyboard's keys (Esc, F1-F12, PrtSc, Del, Home,
+End, PgUp, PgDn, the arrows) and sticky Shift, Ctrl, Alt and Super, as Windows' On-Screen Keyboard does: tapped
+once, on for the next key; twice, locked (see Mods: Ctrl, Alt and Shift stay down on the keyboard device, so the
+stick's clicks get them too, and X, Y, LB, RB, Menu type with them). It comes up on its own when a text field
 takes the focus right after the controller was used (KWin's input method state, VirtualKeyboard.active).
 Game mode: the controller is left to the game (not grabbed, nothing sent) while a game has the focus: a
 Steam game, Wine or Proton, a Lutris or Heroic game, gamescope, Steam's Big Picture. Guide held opens Game Keeper's
@@ -42,7 +45,7 @@ from a small KWin script this loads (Focus over D-Bus). Typing: a key of the act
 says which key makes which character), anything else through Atom Pad's input method (pkg/atom-pad-im: KWin
 starts it and lets it commit text into the focused field), or, where that can't (an app without text-input
 support), the clipboard, which gets its own back.
-D-Bus: org.viviatech.AtomPad /Pad: Shell, Osk, Focus, Key, Text, Layout, Status, Mode, Menu, Choose, Tap.
+D-Bus: org.viviatech.AtomPad /Pad: Shell, Osk, Focus, Mods, Key, Text, Layout, Status, Mode, Menu, Choose, Tap.
 Settings (settings.json "pad", all optional): speed (pointer px/s at full tilt, 1700), scroll (wheel notches/s,
 18), deadzone (0.14), mode (auto | desktop | game: held from the start). Atom Settings' Game Keeper page explains
 the buttons to people (keep its lists in step with this one).
@@ -79,7 +82,7 @@ ROWS = [[41, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
 DEAD = {"dead_acute": "´", "dead_grave": "`", "dead_circumflex": "^", "dead_tilde": "~", "dead_diaeresis": "¨",
         "dead_cedilla": "¸", "dead_abovering": "°", "dead_caron": "ˇ", "dead_macron": "¯", "dead_breve": "˘",
         "dead_doubleacute": "˝", "dead_ogonek": "˛", "dead_abovedot": "˙"}
-SHIFT, ALTGR, CTRL = 1, 2, 4
+SHIFT, ALTGR, CTRL, ALT, META = 1, 2, 4, 8, 16     # a typed key's modifiers (Key's "mods")
 TEST = os.environ.get("ATOM_PAD_TEST") == "1"       # (tests: a uinput "Atom test pad" counts as a controller)
 
 
@@ -176,6 +179,88 @@ def active_layout():
         return str(lay[0]) or "us", str(lay[1])
     except Exception:
         return "us", ""
+
+
+# ---------------------------------------------------------------------------- the keyboard's modifiers
+MOD_KEYS = {"ctrl": 29, "alt": 56, "meta": 125, "shift": 42}      # evdev: LeftCtrl, LeftAlt, LeftMeta, LeftShift
+MOD_BITS = ((CTRL, 29), (ALT, 56), (META, 125), (SHIFT, 42), (ALTGR, 100))     # (pressed in this order; 100 RightAlt)
+HELD_DOWN = ("ctrl", "alt", "shift")    # the ones kept down while on (Super only goes down with a key)
+QUIET = 240                             # KEY_UNKNOWN: a key with no symbol (XKB's <I248> is NoSymbol)
+
+
+class Mods:
+    """The on-screen keyboard's sticky modifiers, as Windows' On-Screen Keyboard has them: Shift, Ctrl, Alt and
+    Super each off, on for the next key (1) or locked (2; Shift's is Caps: letters only, never held down). The
+    keyboard (plasmashell, Atom Pad) says which are on; this works out the key events, [(code, 1 | 0)].
+    Ctrl, Alt and Shift stay down on the virtual keyboard while on, so the pointer gets them too (Ctrl+click,
+    Shift+click, Ctrl+wheel) and a locked Alt walks Alt+Tab's switcher. Super goes down only with a key: KWin
+    takes Meta+click to move a window, so a held Meta would stop the keyboard's own keys answering the pointer.
+    One let go with nothing pressed while it was down first presses a key with no symbol: on its own a Meta
+    opens the launcher (KWin), an Alt a browser's menu bar. Not live (the keyboard hidden, the controller a
+    game's), nothing stays down; live again, what's on goes back down."""
+
+    def __init__(self):
+        self.on = {}            # name -> 1 (the next key) | 2 (locked)
+        self.down = {}          # name -> used (a key or a click went out while it was down)
+        self.live = False
+
+    def set(self, on=None, live=None):
+        """New states from the keyboard ({name: 0 | 1 | 2}), or the keyboard shows / doesn't: the events."""
+        if on is not None:
+            self.on = {}
+            for n, v in dict(on).items():
+                try:
+                    v = int(v)
+                except (TypeError, ValueError):
+                    continue
+                if n in MOD_KEYS and v in (1, 2):
+                    self.on[n] = v
+        if live is not None:
+            self.live = bool(live)
+        want = [n for n in HELD_DOWN if self.live and n in self.on and not (n == "shift" and self.on[n] == 2)]
+        out = []
+        gone = [n for n in self.down if n not in want]
+        if any(not self.down[n] for n in gone):
+            out += [(QUIET, 1), (QUIET, 0)]
+            self.used()
+        for n in gone:
+            out.append((MOD_KEYS[n], 0))
+            del self.down[n]
+        for n in want:
+            if n not in self.down:
+                out.append((MOD_KEYS[n], 1))
+                self.down[n] = False
+        return out
+
+    def bits(self):
+        """What's on, as a key's mods (Caps isn't Shift)."""
+        b = 0
+        for n, bit in (("ctrl", CTRL), ("alt", ALT), ("meta", META)):
+            if n in self.on:
+                b |= bit
+        return b | (SHIFT if self.on.get("shift") == 1 else 0)
+
+    def key(self, code, mods=0):
+        """A key with its modifiers: those not down already go down around it."""
+        held = {MOD_KEYS[n] for n in self.down}
+        extra = [c for bit, c in MOD_BITS if mods & bit and c not in held]
+        self.used()
+        return [(c, 1) for c in extra] + [(code, 1), (code, 0)] + [(c, 0) for c in reversed(extra)]
+
+    def extra(self):
+        """The modifier keys a key the controller types itself goes down with (on, not held down: Super)."""
+        held = {MOD_KEYS[n] for n in self.down}
+        return [c for bit, c in MOD_BITS if self.bits() & bit and c not in held]
+
+    def used(self):
+        """A key or a click went out with what's down. True when something was on for just that one: the
+        keyboard lets it go then (Bus "pad" {osk: "used"})."""
+        for n in self.down:
+            self.down[n] = True
+        return any(v == 1 for v in self.on.values())
+
+    def status(self):
+        return {"on": dict(self.on), "down": sorted(self.down)}
 
 
 # ---------------------------------------------------------------------------- games
@@ -392,6 +477,8 @@ def run():
             self.shell = ""             # the shell's open surface (launcher, power...: they read the pad)
             self.osk = False            # the on-screen keyboard shows
             self.osk_auto = False       # ...because a text field took the focus (it goes with it)
+            self.mods = Mods()          # its Shift, Ctrl, Alt, Super (sticky; some held down on the keyboard device)
+            self.osk_uses = set()       # buttons whose press typed or clicked with them: they're spent on release
             self.focus = {}
             self.screen = ""            # KWin's active screen (the pointer's / the focused window's): the keyboard's
             self.game = False           # a game has the focus
@@ -443,6 +530,11 @@ def run():
         def key(self, code, down):
             self.kbd.write(e.EV_KEY, code, 1 if down else 0)
             self.kbd.syn()
+
+        def send(self, events):
+            for code, value in events:
+                self.kbd.write(e.EV_KEY, code, value)
+                self.kbd.syn()
 
         def tap(self, *codes):
             for c in codes:
@@ -541,6 +633,7 @@ def run():
             if m in ("game", "shell"):
                 self.release_all()
                 self.stick_dir = None
+            self.send(self.mods.set(live=self.osk and m == "osk"))     # (down only while the keyboard has the controller)
             if getattr(self, "_mode", None) != m:
                 log("mode", m)
                 self._mode = m
@@ -744,6 +837,9 @@ def run():
                 return
             if not down and name in self.held:
                 self.undo(name)
+            if not down and name in self.osk_uses:
+                self.osk_uses.discard(name)
+                self.osk_used()
             if name in ("view", "menu"):        # (every mode: held together they switch it; a tap does theirs on release)
                 self.chord(name, down)
                 return
@@ -808,21 +904,18 @@ def run():
                 self.do(name, [("key", e.KEY_TAB)])
 
         def osk_press(self, name):
+            keys = {"x": e.KEY_BACKSPACE, "y": e.KEY_SPACE, "lb": e.KEY_LEFT, "rb": e.KEY_RIGHT}
             if name == "a":
                 if self.last == "pointer":
-                    self.do(name, [("btn", e.BTN_LEFT)])
+                    self.do(name, [("btn", e.BTN_LEFT)])        # (with what the keyboard holds down: Ctrl+click)
+                    self.osk_uses.add(name)
                 else:
                     post({"osk": "press"})
             elif name == "b":
                 self.show_keyboard(False)
-            elif name == "x":
-                self.do(name, [("key", e.KEY_BACKSPACE)])
-            elif name == "y":
-                self.do(name, [("key", e.KEY_SPACE)])
-            elif name == "lb":
-                self.do(name, [("key", e.KEY_LEFT)])
-            elif name == "rb":
-                self.do(name, [("key", e.KEY_RIGHT)])
+            elif name in keys:          # (with the keyboard's modifiers: Ctrl+Backspace, Shift+arrows, Super+Left)
+                self.do(name, [("key", c) for c in self.mods.extra()] + [("key", keys[name])])
+                self.osk_uses.add(name)
             elif name == "lt":
                 post({"osk": "shift"})
             elif name == "rt":
@@ -857,7 +950,8 @@ def run():
                     call("org.kde.kglobalaccel", "/component/kwin", "org.kde.kglobalaccel.Component",
                          "invokeShortcut", "Overview", sig="s")
             elif self.mode() == "osk":
-                self.tap(e.KEY_ENTER)
+                self.send(self.mods.key(e.KEY_ENTER, self.mods.bits()))
+                self.osk_used()
             else:
                 self.tap(e.KEY_LEFTALT, e.KEY_TAB)
 
@@ -946,6 +1040,14 @@ def run():
                 p.buzz(160 if on else 70)
 
         # ---- the on-screen keyboard
+        def osk_used(self):
+            """The controller typed a key or clicked with the keyboard's modifiers: the one-key ones are spent."""
+            if self.mods.used():
+                post({"osk": "used"})
+
+        def set_mods(self, on):
+            self.send(self.mods.set(on=on, live=self.osk and self.mode() == "osk"))
+
         def show_keyboard(self, on, auto=False):
             post({"osk": "show", "screen": self.screen} if on else {"osk": "hide"})
             self.osk_auto = auto and on
@@ -975,14 +1077,7 @@ def run():
             log("layout", lay, var)
 
         def type_key(self, code, mods):
-            seq = []
-            if mods & CTRL:
-                seq.append(e.KEY_LEFTCTRL)
-            if mods & SHIFT:
-                seq.append(e.KEY_LEFTSHIFT)
-            if mods & ALTGR:
-                seq.append(e.KEY_RIGHTALT)
-            self.tap(*seq, code)
+            self.send(self.mods.key(code, mods))
 
         def type_text(self, text):
             """Keys for what the layout types; the rest (a run of it at a time) through the input method, else
@@ -1037,7 +1132,10 @@ def run():
             term = (self.focus.get("cls") or "").lower() in TERMINALS
 
             def paste_now():
+                live = self.mods.live
+                self.send(self.mods.set(live=False))        # (the keyboard's held Alt or Shift would change the paste)
                 self.tap(e.KEY_LEFTCTRL, e.KEY_LEFTSHIFT, e.KEY_V) if term else self.tap(e.KEY_LEFTCTRL, e.KEY_V)
+                self.send(self.mods.set(live=live))
                 return False
 
             def put_back():
@@ -1052,7 +1150,7 @@ def run():
         # ---- status
         def status(self):
             return {"mode": self.mode(), "forced": self.forced, "choice": self.choices.get(self.wid()), "game": self.game,
-                    "shell": self.shell, "osk": self.osk,
+                    "shell": self.shell, "osk": self.osk, "mods": self.mods.status(),
                     "last": self.last, "precise": self.precise, "focus": self.focus, "screen": self.screen,
                     "pads": [{"name": p.name, "path": p.path, "grabbed": p.grabbed} for p in self.pads.values()]}
 
@@ -1073,6 +1171,7 @@ def run():
             if not d.osk:
                 d.osk_auto = False
                 d.cancel("dpad-repeat")
+                d.send(d.mods.set(on={}, live=False))     # (it starts with none on next time)
             d.apply_mode()
 
         @dbus.service.method(IFACE, in_signature="s")
@@ -1094,7 +1193,15 @@ def run():
             d.screen = str(name)
 
         @dbus.service.method(IFACE, in_signature="s")
-        def Key(self, key):             # {"code": evdev code, "mods": 1 shift | 2 AltGr | 4 Ctrl}
+        def Mods(self, state):          # the keyboard's modifiers: {"shift"|"ctrl"|"alt"|"meta": 0 off | 1 next key | 2 locked}
+            try:
+                on = json.loads(str(state))
+                d.set_mods(on if isinstance(on, dict) else {})
+            except ValueError as err:
+                log("Mods:", err)
+
+        @dbus.service.method(IFACE, in_signature="s")
+        def Key(self, key):             # {"code": evdev code, "mods": 1 Shift | 2 AltGr | 4 Ctrl | 8 Alt | 16 Super}
             try:
                 k = json.loads(str(key))
                 d.type_key(int(k["code"]), int(k.get("mods", 0)))
@@ -1201,6 +1308,7 @@ def run():
         loop.run()
     finally:
         d.release_all()
+        d.send(d.mods.set(live=False))
         for pad in list(d.pads.values()):
             pad.grab(False)
         try:

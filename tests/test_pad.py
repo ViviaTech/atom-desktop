@@ -39,6 +39,56 @@ class Layouts(unittest.TestCase):
         self.assertTrue(all({"code", "l", "dead"} <= set(key) for row in j["rows"] for key in row))
 
 
+class Modifiers(unittest.TestCase):
+    """The on-screen keyboard's sticky Shift, Ctrl, Alt and Super (bin/pad.py Mods): the key events they make."""
+    CTRL, ALT, META, SHIFT, C, TAB = 29, 56, 125, 42, 46, 15
+
+    def setUp(self):
+        self.m = pad.Mods()
+        self.m.set(live=True)
+
+    def test_ctrl_once_is_held_down_then_spent(self):
+        self.assertEqual(self.m.set(on={"ctrl": 1}), [(self.CTRL, 1)])             # (down: Ctrl+click works too)
+        self.assertEqual(self.m.key(self.C, pad.CTRL), [(self.C, 1), (self.C, 0)])  # (already down: not again)
+        self.assertEqual(self.m.set(on={"ctrl": 0}), [(self.CTRL, 0)])             # (used: no quiet key)
+
+    def test_a_modifier_let_go_unused_presses_a_quiet_key_first(self):
+        self.m.set(on={"alt": 1})
+        self.assertEqual(self.m.set(on={}), [(pad.QUIET, 1), (pad.QUIET, 0), (self.ALT, 0)])   # (no lone Alt)
+
+    def test_super_only_goes_down_with_a_key(self):
+        self.assertEqual(self.m.set(on={"meta": 1}), [])                           # (Meta+click: KWin's window move)
+        self.assertEqual(self.m.key(self.C, pad.META),
+                         [(self.META, 1), (self.C, 1), (self.C, 0), (self.META, 0)])
+        self.assertEqual(self.m.extra(), [self.META])                              # (the controller's own keys: X, Y...)
+
+    def test_caps_is_never_held(self):
+        self.assertEqual(self.m.set(on={"shift": 1}), [(self.SHIFT, 1)])
+        self.assertEqual(self.m.set(on={"shift": 2}), [(pad.QUIET, 1), (pad.QUIET, 0), (self.SHIFT, 0)])
+        self.assertEqual(self.m.bits() & pad.SHIFT, 0)
+
+    def test_locked_alt_walks_alt_tab(self):
+        self.m.set(on={"alt": 2})
+        for _ in range(3):
+            self.assertEqual(self.m.key(self.TAB, pad.ALT), [(self.TAB, 1), (self.TAB, 0)])
+        self.assertFalse(self.m.used())                                            # (locked: nothing to spend)
+        self.assertEqual(self.m.set(on={}), [(self.ALT, 0)])                       # (let go: the switcher picks)
+
+    def test_used_says_when_one_key_modifiers_are_spent(self):
+        self.m.set(on={"ctrl": 1, "alt": 2})
+        self.assertTrue(self.m.used())
+
+    def test_not_live_nothing_stays_down_and_it_comes_back(self):
+        self.m.set(on={"ctrl": 1})
+        self.m.used()
+        self.assertEqual(self.m.set(live=False), [(self.CTRL, 0)])
+        self.assertEqual(self.m.set(live=True), [(self.CTRL, 1)])
+        self.assertEqual(pad.Mods().set(on={"ctrl": 1}), [])                       # (a keyboard not shown holds nothing)
+
+    def test_junk_is_ignored(self):
+        self.assertEqual(self.m.set(on={"ctrl": "x", "hyper": 1, "alt": 7}), [])
+
+
 class Games(unittest.TestCase):
     def test_by_window(self):
         self.assertTrue(pad.is_game({"cls": "steam_app_1172470"}))

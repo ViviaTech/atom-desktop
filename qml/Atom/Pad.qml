@@ -7,9 +7,12 @@ import Atom.Native
 // with it). It tells the daemon what the shell has open (the launcher and the power page read the
 // controller themselves: Shell(kind)) and holds the on-screen keyboard's state, which Keyboard (on each
 // screen's sheet window) draws. The daemon talks back on the Bus, topic "pad":
-//   { osk: "show" | "hide" | "toggle" | "move" (dx, dy) | "press" | "shift" | "layer" | "flip" }   { action: "power" }
+//   { osk: "show" | "hide" | "toggle" | "move" (dx, dy) | "press" | "shift" | "layer" | "flip" | "used" }   { action: "power" }
 //   { action: "gamemenu", window: { id, pid, cls, caption, screen }, pointer, pad, input }   { action: "gamemenu", close: true }
-// and types what the keyboard's keys say: Key({code, mods}) a key of the active layout, Text(s) anything.
+// and types what the keyboard's keys say: Key({code, mods}) a key with its modifiers, Text(s) anything. The
+// keyboard's sticky modifiers (Shift, Ctrl, Alt, Super: off, the next key, locked) go to it as Mods(): it holds
+// Ctrl, Alt and Shift down while they're on (bin/pad.py Mods), and says "used" when the controller itself typed
+// or clicked with them.
 QtObject {
     id: pad
 
@@ -18,6 +21,10 @@ QtObject {
     property string layer: "letters"        // letters | accents
     property int shift: 0                   // 0 off, 1 the next key, 2 locked (letters)
     property bool altgr: false              // the next key at its AltGr level
+    property int ctrl: 0                    // 0 off, 1 the next key, 2 locked (Windows' On-Screen Keyboard's)
+    property int alt: 0
+    property int meta: 0                    // (Super)
+    signal used()                           // the controller typed or clicked with them (the keyboard checks it wasn't on it)
     signal move(int dx, int dy)             // the D-pad, while the keyboard shows (its focus moves)
     signal press()                          // A on the focused key
     signal flip()                           // View: the keyboard to the top of the screen, or back down
@@ -38,7 +45,7 @@ QtObject {
     // active window's
     function show(scr) {
         oskScreen = (Shell.busy && Shell.screen) || scr || Windows.activeScreen || Shell.home("")
-        shift = 0
+        shift = ctrl = alt = meta = 0
         altgr = false
         oskShown = true
         tell()
@@ -48,6 +55,8 @@ QtObject {
         if (!oskShown) return
         oskShown = false
         layer = "letters"
+        shift = ctrl = alt = meta = 0
+        altgr = false
         tell()
         if (Shell.debug) console.warn("ATOM pad keyboard hidden")
     }
@@ -60,6 +69,27 @@ QtObject {
         if (Shell.debug) { console.warn("ATOM pad text", s); return }
         call("Text", [String(s)])
     }
+    // the modifiers: what's on as a key's mods (4 Ctrl, 8 Alt, 16 Super; Shift and AltGr come with the level)
+    function mods() { return (ctrl ? 4 : 0) | (alt ? 8 : 0) | (meta ? 16 : 0) }
+    function cycle(name) { pad[name] = (pad[name] + 1) % 3 }
+    // a key went out: the ones on for one key are spent (locked ones stay)
+    function spend() {
+        if (shift === 1) shift = 0
+        if (ctrl === 1) ctrl = 0
+        if (alt === 1) alt = 0
+        if (meta === 1) meta = 0
+        altgr = false
+    }
+    function sendMods() {
+        const st = { shift: shift, ctrl: ctrl, alt: alt, meta: meta }
+        if (Shell.debug) { console.warn("ATOM pad mods", JSON.stringify(st)); return }
+        call("Mods", [JSON.stringify(st)])
+    }
+    // (once per change: after a key that spends them, the key goes first)
+    onShiftChanged: Qt.callLater(sendMods)
+    onCtrlChanged: Qt.callLater(sendMods)
+    onAltChanged: Qt.callLater(sendMods)
+    onMetaChanged: Qt.callLater(sendMods)
     function take(d) {
         if (!d) return
         if (d.action === "power") { Shell.toggle("power", Windows.activeScreen || Shell.home(""), null); return }
@@ -72,6 +102,7 @@ QtObject {
         case "move": move(d.dx || 0, d.dy || 0); break
         case "press": press(); break
         case "shift": shift = (shift + 1) % 3; break
+        case "used": used(); break
         case "layer": layer = layer === "letters" ? "accents" : "letters"; break
         case "flip": flip(); break
         }

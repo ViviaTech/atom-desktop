@@ -71,6 +71,17 @@
   still down). Holding them while the launcher was open no longer leaves a half-held switch behind.
 - The Controller mode picked in Settings now survives a restart of the controller service.
 
+**On-screen keyboard: a whole keyboard**
+- It now has the rest of a laptop keyboard: Esc and F1 to F12 in a short row on top, PrtSc and Del, Home, End,
+  PgUp and PgDn down the right side, and all four arrows. Hiding it moved to its top-right corner.
+- Ctrl, Super and Alt join Shift and AltGr, and work like Windows' On-Screen Keyboard: tap one and it's on for
+  the next key (Ctrl, then C: copy); tap it again and it's locked (a dot) until you tap it a third time. Several
+  combine: Ctrl, Shift, then T; Super, then an arrow.
+- While they're on, Ctrl, Alt and Shift are really held down, so the controller's pointer gets them too:
+  Ctrl+click and Shift+click to pick several files, Ctrl+scroll to zoom. A locked Alt walks the window switcher:
+  Alt twice, then Tab, Tab, Tab, then Alt again to pick. The controller's X, Y, LB, RB and Menu type with them.
+- Caps (Shift tapped twice) no longer turns shortcuts into other shortcuts: Ctrl+C stays Ctrl+C.
+
 ## 1.2.1 (2026-12-07)
 
 **Voice Agent: hearing**

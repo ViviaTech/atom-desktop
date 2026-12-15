@@ -2,7 +2,9 @@
 # The game controller's on-screen keyboard on two screens, in a nested Plasma (tools/nested/run.sh,
 # ATOM_NESTED_OUTPUTS=2): it comes up on the screen the daemon names (KWin's active screen, which follows
 # the pointer), except while the launcher is open, when it comes up on the launcher's screen. Also checks that
-# KWin's workspace.activeScreen follows the pointer (what bin/pad.py's KWin script reports). Exit 0 = all good.
+# KWin's workspace.activeScreen follows the pointer (what bin/pad.py's KWin script reports), and walks its keys
+# with the D-pad (an F key; Ctrl tapped once, then locked; Ctrl+A; Super, spent by the controller's own key).
+# Shell.debug: keys and modifiers are only logged. Exit 0 = all good.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 t=$(mktemp -d)
@@ -77,6 +79,14 @@ kscreen left
 step "pointer right";      \$F move 2400 450 wait 400
 kscreen right
 step "show on the right";  post '{"osk":"show","screen":"Virtual-1"}'; sleep 1; shot k-right
+mv() { post "{\"osk\":\"move\",\"dx\":\$1,\"dy\":\$2}"; sleep 0.25; }
+press() { post '{"osk":"press"}'; sleep 0.4; }
+step "an F key";           mv 0 -3; press
+step "Ctrl once";          mv 0 5; mv -1 0; mv -1 0; mv -1 0; press
+step "Ctrl twice";         press; sleep 0.4; shot k-locked
+step "letter A";           mv 0 -2; mv 1 0; press
+step "Super once";         mv 0 2; press
+step "Super spent";        post '{"osk":"used"}'; sleep 0.4
 step "hide";               post '{"osk":"hide"}'; sleep 1
 step "show, no screen";    post '{"osk":"show"}'; sleep 1
 step "hide again";         post '{"osk":"hide"}'; sleep 1
@@ -95,7 +105,15 @@ check() { if grep -qE -- "$2" "$3"; then echo "ok   $1"; else echo "FAIL $1"; fa
 between() { sed -n "/ATOM ## $2/,/ATOM ## $3/p" "$L" | grep -qE -- "$4" && echo "ok   $1" || { echo "FAIL $1"; fail=1; }; }
 check "KWin's active screen is the pointer's (left)"   'kwin screen left Virtual-0 function' "$N/out/app.log"
 check "...and follows it right"                         'kwin screen right Virtual-1 function' "$N/out/app.log"
-between "it comes up on the screen the daemon names"   "show on the right" "hide" 'pad keyboard shown on Virtual-1'
+between "it comes up on the screen the daemon names"   "show on the right" "an F key" 'pad keyboard shown on Virtual-1'
+between "every row is 16 units wide"                   "show on the right" "an F key" 'pad keyboard rows 16,16,16,16,16,16$'
+between "the top row types F keys"                     "an F key" "Ctrl once" 'ATOM pad key (59|6[0-8]|87|88) 0$'
+between "Ctrl once"                                    "Ctrl once" "Ctrl twice" 'ATOM pad mods \{"shift":0,"ctrl":1,"alt":0,"meta":0\}'
+between "Ctrl again: locked"                           "Ctrl twice" "letter A" 'ATOM pad mods \{"shift":0,"ctrl":2,"alt":0,"meta":0\}'
+between "Ctrl+A goes out with Ctrl"                    "letter A" "Super once" 'ATOM pad key 30 4$'
+between "Super on, Ctrl still locked"                  "Super once" "Super spent" 'ATOM pad mods \{"shift":0,"ctrl":2,"alt":0,"meta":1\}'
+between "the controller's own key spends Super"        "Super spent" "hide" 'ATOM pad mods \{"shift":0,"ctrl":2,"alt":0,"meta":0\}'
+between "hiding lets every modifier go"                "hide" "show, no screen" 'ATOM pad mods \{"shift":0,"ctrl":0,"alt":0,"meta":0\}'
 between "with none named, on the active window's"      "show, no screen" "hide again" 'pad keyboard shown on Virtual-0'
 between "over the launcher, on the launcher's screen"  "show over launcher" "hide over launcher" 'pad keyboard shown on Virtual-0'
 errs=$(grep -E "Keyboard|Pad|Atom" "$L" | grep -E "Error|error:|TypeError|ReferenceError|Cannot|Unable|not a type|is not defined|Invalid property" | sort -u | head -20)

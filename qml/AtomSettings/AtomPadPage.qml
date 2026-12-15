@@ -70,7 +70,7 @@ Item {
             { keys: ["LB", "RB"], desc: "Previous / next" },
             { keys: ["Guide"], desc: "Close it" }
         ] },
-        { title: "ON-SCREEN KEYBOARD", note: "", rows: [
+        { title: "ON-SCREEN KEYBOARD", note: "Ctrl, Super, Alt and Shift on it are sticky: tap once for the next key, twice to keep it on (Ctrl+click, Alt+Tab+Tab), again to let go.", rows: [
             { keys: ["D-pad"], desc: "Walk the keys" },
             { keys: ["A"], desc: "Type the key" },
             { keys: ["B"], desc: "Hide the keyboard" },
