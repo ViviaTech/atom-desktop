@@ -210,6 +210,13 @@ def bar_style(cfg=None):
     return s if s in BAR_STYLES else "solid"
 
 
+def taskbar_material(p):
+    """The material of the islands on the screen of palette `p` (atom/materials.py: its `_materials`; a palette
+    from before them: the old bar.style)."""
+    s = (p.get("_materials") or {}).get("taskbar") if isinstance(p, dict) else None
+    return s if s in BAR_STYLES else bar_style()
+
+
 def grain_tile(hex_colour, alpha):
     """A 128 px tile of `hex_colour` at `alpha` with the launcher's grain in it (about 3.7 levels of noise,
     as its matte measures): a matte island's background (Colorizer tiles it). Made once per colour."""
@@ -384,7 +391,7 @@ def island_overrides(p, panel, docked=False):
     isl = islands(panel)
     seen = [n for n, g in enumerate(isl) if any(w != SHELL for _, w in g)]
     sides = {seen[0]: "left", seen[-1]: "right"} if seen else {}
-    st = bar_style()
+    st = taskbar_material(p)
     for n, group in enumerate(isl):
         if n not in seen:                                   # the shell's host alone: nothing to draw
             continue

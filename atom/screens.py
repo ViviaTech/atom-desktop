@@ -311,8 +311,11 @@ def apply_screens(ss, cfg, fallback):
     theme_name = presets.current_theme(ss, ovs)
     desk_mods = modules.desk_flags(cfg)
     desk_ovs = modules.desk_overlays(cfg)
+    from . import materials
     top = {"overlays": modules.top_overlays()}         # modules' top-strip components (Glimpse's band loads them)
     control = {"tiles": modules.control_tiles()}       # modules' quick toggles (the Control Center)
+    mats = materials.of_screens(ss, cfg)               # what each screen's surfaces are made of
+    by_name = {}
     for s in ss:
         img = Path(s["image"]) if s["image"] else None
         is_media = s["name"] == music
@@ -322,9 +325,11 @@ def apply_screens(ss, cfg, fallback):
             "overlays": desk_ovs if is_media else [],
             "theme": theme_name,
         }
-        p = dict(screen_palette(s, img, cfg, ovs.get(s["id"]), fallback, desk), _top=top, _control=control)
+        p = dict(screen_palette(s, img, cfg, ovs.get(s["id"]), fallback, desk), _top=top, _control=control,
+                 _materials=mats[s["id"]])
         util.write_if_changed(STATE / f"palette-{s['name']}.json", json.dumps(p, indent=2) + "\n")
-        pals[s["screen"]] = p
+        pals[s["screen"]] = by_name[s["name"]] = p
+    materials.write_windows(ss, by_name, cfg)          # the windows' material, for KWin (pkg/atom-glass)
     try:
         bars = panel.panels()
     except (subprocess.CalledProcessError, ValueError):

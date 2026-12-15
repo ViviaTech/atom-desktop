@@ -11,13 +11,15 @@
                              Darkly): run once, and again only to put them back
     rice.py thumbs           (re)build picker thumbnails
     rice.py walls            the picker's list: wallpaper file names, one per line (thumbnails built)
-    rice.py bar style solid|satin|aurora|matte|clear|liquid|none
-                             the bar's islands: Solid, Satin (textured solid), Aurora (palette mesh), Sanded
-                             glass (matte), Blur (clear), Liquid glass or Clear (none)
-    rice.py backdrop solid|satin|aurora|matte|clear|liquid|none
-                             the backdrop of the launcher and the power page: Solid, Satin, Aurora, Sanded
-                             glass (matte), Blur (clear), Liquid glass or Clear (none)
-                             (legacy `noise` and `rice.py blur` still work); settings backdrop.style
+    rice.py material [--screen NAME|all] [--part taskbar,launcher,windows] solid|satin|aurora|matte|clear|liquid|none
+                             what the surfaces are made of, per screen (atom/materials.py): Solid, Satin, Aurora,
+                             Sanded glass (matte), Blur (clear), Liquid glass or Clear (none), on the taskbar's
+                             islands, the launcher (and power page) and the windows (apps, the on-screen keyboard,
+                             notifications, the game menu, Atom Settings). --screen: a connector or display id
+                             (default: every screen); --part: default all three. No NAME: what each screen wears.
+                             Settings materials.<display id>
+    rice.py bar style NAME   = material --part taskbar NAME (every screen)
+    rice.py backdrop NAME    = material --part launcher NAME (every screen; legacy `noise` and `rice.py blur` too)
     rice.py selector [NAME]  the focus's highlight (launcher pages, Atom Settings): fade (default; lands in place) or
                              glide (travels), or a style of yours in ~/.config/atom-plasma/selectors/<id>; no
                              NAME lists them (* = in use); settings selector.style
@@ -156,16 +158,37 @@ def main(args):
     elif arg == "launcher-data":     # the launcher's own data: Steam's art for the games, when apps were used
         from atom import home
         print(home.write())
-    elif arg in ("backdrop", "blur"):     # the launcher's and the power page's backdrop (Atom Prefs reads it live)
-        valid_bd = ("solid", "satin", "aurora", "matte", "clear", "liquid", "noise", "none")
-        if len(args) < 2 or args[1] not in valid_bd:
-            sys.exit("rice.py backdrop " + "|".join(valid_bd))
+    elif arg in ("material", "backdrop", "blur") or (arg == "bar" and len(args) >= 2 and args[1] == "style"):
+        # what each screen's surfaces are made of (atom/materials.py; the shell reads the palettes live)
+        from atom import materials
+        rest = args[2:] if arg == "bar" else args[1:]
+        part = {"bar": "taskbar", "backdrop": "launcher", "blur": "launcher"}.get(arg)
+        where, name = "all", None
+        while rest:
+            a = rest.pop(0)
+            if a == "--screen" and rest:
+                where = rest.pop(0)
+            elif a == "--part" and rest and arg == "material":
+                part = rest.pop(0)
+            else:
+                name = a
+        usage = "rice.py material [--screen NAME|all] [--part " + ",".join(materials.PARTS) + "] " + "|".join(materials.MATERIALS)
+        ss = screens.screens()
+        if name is None and arg == "material":
+            for s in ss:
+                m = materials.of(s["id"], util.settings(), materials.main_id(ss))
+                print(f"{s['name']:<10} " + "  ".join(f"{p} {m[p]}" for p in materials.PARTS))
+            sys.exit(0)
+        parts = (part or ",".join(materials.PARTS)).split(",")
+        if not materials.valid(name or "") or any(p not in materials.PARTS for p in parts):
+            sys.exit(usage)
+        ids = [s["id"] for s in ss if where in ("all", s["name"], s["id"])]
+        if not ids:
+            sys.exit(f"no screen {where}: " + ", ".join(s["name"] for s in ss))
         util.hold_lock()
-        cfg = util.user_settings()
-        cfg.pop("blur", None)       # (its name before 1.1)
-        cfg.setdefault("backdrop", {})["style"] = args[1]
-        util.save_settings(cfg)
-        print(args[1])
+        materials.choose(name, parts, ids, ss)
+        materials.apply(ss)
+        print(materials.valid(name))
     elif arg == "selector":         # the focus's highlight style (Rice Selector; Atom Prefs reads it live)
         from atom import selectors
         if len(args) < 2:
@@ -190,16 +213,6 @@ def main(args):
         util.save_settings(cfg)
         screens.retop()
         print(v)
-    elif arg == "bar":              # the bar's islands: their glass (Panel Colorizer looks, every bar)
-        from atom import panel
-        if len(args) < 3 or args[1] != "style" or args[2] not in panel.BAR_STYLES:
-            sys.exit("rice.py bar style " + "|".join(panel.BAR_STYLES))
-        util.hold_lock()
-        cfg = util.user_settings()
-        cfg.setdefault("bar", {})["style"] = args[2]
-        util.save_settings(cfg)
-        screens.restyle_bars()
-        print(args[2])
     elif arg == "launcher" and len(args) >= 2 and args[1] == "style":   # which launcher opens (read live, at the next opening)
         styles = launcher_styles()
         if len(args) < 3 or args[2] not in styles:
