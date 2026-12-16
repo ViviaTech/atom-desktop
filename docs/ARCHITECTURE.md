@@ -8,7 +8,7 @@ It splits cleanly into three halves that communicate through watched JSON state,
 
 - **The theme & platform engine** (`atom/`, Python): analyses wallpapers in OKLab, reconciles EDID display topologies, generates design tokens & Plasma/Union styles, manages tiered modules, and handles channel updates & rollbacks.
 - **The desktop shell** (`qml/Rice/`, `qml/Atom/`, `plasmoids/`, `pkg/atom-native/`, `kwin/`): renders the islands bar, morphing sheets & optical GPU glass shaders, launchers, finder, tray, notifications, Control Center, desk layer, and controller OSK — reacting live via inotify (`WatchedJson`).
-- **Atom Settings** (`pkg/atom-settings/`, `qml/AtomSettings/`): standalone C++20/Qt6/KF6 System Settings host that discovers KDE QML KCMs at runtime via `KQuickConfigModuleLoader`, skins them with `UrlInterceptor` + generated Union CSS, and hosts Atom's own native module & Display pages.
+- **Atom Settings** (`pkg/atom-settings/`, `qml/AtomSettings/`): standalone C++20/Qt6/KF6 System Settings host that discovers KDE QML KCMs at runtime via `KQuickConfigModuleLoader`, skins them with `UrlInterceptor` + generated Union CSS, and hosts Atom's own native module & Display pages. Single-instance (`org.viviatech.AtomSettings`). Every way into KDE's settings reaches it through `bin/settings-route`: `rice.py install` links `systemsettings` and `kcmshell6` in `~/.local/lib/atom/shims` to it and puts that folder first on the session's PATH (`~/.config/plasma-workspace/env/atom-shims.sh`, read at login); KDE's look pages go to the Theme page, pages it can't host to one `kcmshell6` window.
 
 ---
 
@@ -39,7 +39,7 @@ It splits cleanly into three halves that communicate through watched JSON state,
 | `lnf/` | Look-and-feel package (`com.viviatech.rice`): splash and logout screens. |
 | `plasma-style/`, `templates/` | Plasma Style SVG/color generator and app/terminal/editor templates. |
 | `systemd/` | Core & native module user units (`atom-plasma-displayd`, `atom-plasma-updater`, `atom-plasma-rgb*`, `atom-plasma-pad`). |
-| `bin/` | Core helper commands run by units, widgets, and shortcuts (`atom`, `displayd.py`, `rgb.py`, `pad.py`, `gamekeeper`, `gamemenu.sh`, `tv-focus.py`, `weather.py`, `agenda.py`, `wallhaven.py`, `battery-saver.py`, `systemsettings`). |
+| `bin/` | Core helper commands run by units, widgets, and shortcuts (`atom`, `displayd.py`, `rgb.py`, `pad.py`, `gamekeeper`, `gamemenu.sh`, `tv-focus.py`, `weather.py`, `agenda.py`, `wallhaven.py`, `battery-saver.py`, `settings-route` (KDE's `systemsettings`/`kcmshell6` calls -> Atom Settings)). |
 | `tests/` | `python3 -m unittest discover -s tests`: engine golden tests, 20+ display topologies, module boundary guards, shader & offscreen QML suites, and Qt 6 `qmllint` over Core + `modules/`. |
 | `tools/` | Isolated nested KWin + plasmashell test harness (`tools/nested/`), uinput test pointer, and screenshot sheets. |
 

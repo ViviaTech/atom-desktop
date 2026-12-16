@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""Atom's settings router: every way the desktop opens KDE's settings ends here.
+
+KDE opens its settings through two command names, never through a full path or D-Bus activation:
+  systemsettings [module] [--args ARGS]   KCMLauncher behind every "Configure…" (widgets, notifications, apps),
+                                          the kcm_*.desktop entries, the launcher's settings search,
+                                          plasma-open-settings (systemsettings:// links), Atom's Control Center
+  kcmshell6 module... [--args ARGS]       KWin's window rules, decoration and style "Configure" buttons, apps'
+                                          own dialogs, the settings search for modules with no category
+`rice.py install` links both names in ~/.local/lib/atom/shims to this file and puts that folder first on the
+session's PATH (~/.config/plasma-workspace/env/atom-shims.sh, read at login), so each call lands here:
+  - KDE's look pages -> Atom's Theme page, at the matching section (Atom replaces KDE's theming)
+  - Atom's own pages and the QML pages Atom Settings hosts -> Atom Settings at that page (with --args)
+  - any other page (Qt Widgets pages Atom can't restyle yet, Info Center's) -> one KDE kcmshell6 window, never
+    KDE's whole settings app
+  - --kde, several modules, flags we don't know, modules nobody has -> KDE's own tool, unchanged
+Atom Settings is single-instance: a second launch switches the open window to the page and raises it.
+
+bin/systemsettings is this file under KDE's name, for Atom's own callers (the Control Center, Game Keeper, the
+voice agent call it by path: the session's PATH only gets the shims at login). Under any other name it takes the
+tool as its first argument: `settings-route systemsettings|kcmshell6 ARGS...`.
+ATOM_SETTINGS_ROUTE_DRY=1 prints the decision as JSON instead of running it (tests/test_settings_route.py).
+"""
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+ME = Path(__file__).resolve()
+ROOT = ME.parent.parent
+TOOLS = ("systemsettings", "kcmshell6")
+
+# KDE's look pages -> the Theme page's section. Atom Settings hides the same ids (settingshost.cpp isHiddenKcm;
+# tests/test_settings_route.py keeps the two in step).
+LOOKS = {
+    "kcm_wallpaper": "walls",
+    "kcm_colors": "colours",
+    "kcm_desktoptheme": "materials",
+    "kcm_lookandfeel": "looks",
+    "kcm_icons": "looks",
+    "kcm_splashscreen": "looks",
+    "kcm_plymouth": "looks",
+}
+HOME_PAGES = {"kcm_landingpage"}                      # KDE's start page -> Atom Settings' own start
+HOSTED = "plasma/kcms/systemsettings"                # the QML pages Atom Settings loads
+# where kcmshell6 finds the rest (Qt Widgets pages, Info Center's, decoration and style configs, the trash)
+ELSEWHERE = ("plasma/kcms/systemsettings_qwidgets", "plasma/kcms", "plasma/kcms/kinfocenter", "plasma/kcms/desktop",
+             "kcms", "org.kde.kdecoration3.kcm", "kstyle_config", "")
+
+# options each tool takes: name -> takes a value
+KDE_INFO = {"--list", "-h", "--help", "--help-all", "-v", "--version", "--author", "--license"}
+ATOM_PASS = {"--group": True, "--search": True, "--width": True, "--height": True, "--no-skin": False}
+KCMSHELL_DROP = {"--icon": True, "--caption": True, "--highlight": False}   # window dressing Atom has its own of
+
+
+def plugin_dirs():
+    dirs = [d for d in os.environ.get("QT_PLUGIN_PATH", "").split(":") if d]
+    return dirs + ["/usr/lib/qt6/plugins", "/usr/lib64/qt6/plugins", "/usr/lib/x86_64-linux-gnu/qt6/plugins"]
+
+
+def kind_of(module):
+    """(kind, id): "atom" (Atom's own page), "look", "home", "hosted" (QML page in Atom Settings),
+    "kcmshell" (a page only kcmshell6 shows) or "unknown"; the id with `kcm_` added when only that form exists."""
+    module = module.removesuffix(".desktop")
+    if module.startswith("atom_"):
+        return "atom", module
+    names = [module] if module.startswith("kcm_") else [module, "kcm_" + module]
+    for name in names:
+        if name in LOOKS:
+            return "look", name
+        if name in HOME_PAGES:
+            return "home", name
+    dirs = plugin_dirs()
+    for nss, kind in (((HOSTED,), "hosted"), (ELSEWHERE, "kcmshell")):
+        for name in names:
+            if any((Path(d) / ns / f"{name}.so").is_file() for d in dirs for ns in nss):
+                return kind, name
+    return "unknown", module
+
+
+def real(tool):
+    """KDE's own tool: the next one on PATH that isn't Atom's (this router, or an older stand-in in the repo)."""
+    forced = os.environ.get("KDE_SYSTEMSETTINGS_BIN" if tool == "systemsettings" else "KDE_KCMSHELL_BIN")
+    if forced:
+        return forced
+    for d in os.environ.get("PATH", "").split(":"):
+        if not d:
+            continue
+        c = Path(d) / tool
+        try:
+            if c.is_file() and os.access(c, os.X_OK) and not c.resolve().is_relative_to(ROOT):
+                return str(c)
+        except OSError:
+            continue
+    return f"/usr/bin/{tool}"
+
+
+def atom_bin():
+    b = os.environ.get("ATOM_SETTINGS_BIN") or str(Path.home() / ".local/bin/atom-settings")
+    return b if os.access(b, os.X_OK) else None
+
+
+def parse(tool, args):
+    """(modules, module_args, atom_flags) or None when KDE's tool should take the call unchanged."""
+    modules, margs, flags = [], None, []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        name, eq, val = a.partition("=") if a.startswith("--") else (a, "", "")
+        if not a.startswith("-") or a == "-":
+            modules.append(a)
+        elif a in KDE_INFO or name == "--kde":
+            return None
+        elif name == "--args":
+            if not eq:
+                if i + 1 >= len(args):
+                    return None
+                i += 1
+                val = args[i]
+            margs = val
+        elif tool == "systemsettings" and name in ATOM_PASS:
+            if ATOM_PASS[name]:
+                if not eq:
+                    if i + 1 >= len(args):
+                        return None
+                    i += 1
+                    val = args[i]
+                flags += [name, val]
+            else:
+                flags.append(name)
+        elif tool == "kcmshell6" and name in KCMSHELL_DROP:
+            if KCMSHELL_DROP[name] and not eq:
+                i += 1
+        else:
+            return None
+        i += 1
+    return modules, margs, flags
+
+
+def route(tool, args):
+    """The decision: {"to": "atom"|"theme"|"kde", "argv": [...], "why": ...}."""
+    def kde(why, tool_=tool, args_=args):
+        return {"to": "kde", "argv": [real(tool_), *args_], "why": why}
+
+    if args[:1] == ["--kde"]:
+        return kde("asked for KDE's", args_=args[1:])
+    parsed = parse(tool, args)
+    if parsed is None:
+        return kde("an option Atom doesn't take")
+    modules, margs, flags = parsed
+    if len(modules) > 1:
+        return kde("several modules at once")
+    atom = atom_bin()
+    if not modules:
+        if tool == "kcmshell6":
+            return kde("no module")
+        if not atom:
+            return kde("Atom Settings isn't built")
+        return {"to": "atom", "argv": [atom, *flags], "why": "start page"}
+    kind, mid = kind_of(modules[0])
+    if kind == "look":
+        return {"to": "theme", "argv": [str(ROOT / "bin/wallpapers.sh"), LOOKS[mid]], "why": f"{mid} is Atom's"}
+    if kind == "kcmshell":
+        extra = ["--args", margs] if margs is not None else []
+        return {"to": "kde", "argv": [real("kcmshell6"), mid, *extra], "why": "a page only kcmshell6 shows"}
+    if kind == "unknown":
+        return kde("no such page")
+    if not atom:
+        return kde("Atom Settings isn't built")
+    page = [] if kind == "home" else [mid]
+    extra = ["--args", margs] if margs is not None and page else []
+    return {"to": "atom", "argv": [atom, *flags, *page, *extra], "why": kind}
+
+
+def log(line):
+    state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "rice"
+    try:
+        state.mkdir(parents=True, exist_ok=True)
+        with open(state / "rice.log", "a") as f:
+            f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} settings-route[{os.getpid()}] INFO {line}\n")
+    except OSError:
+        pass
+
+
+def main(argv):
+    tool, args = Path(argv[0]).name, argv[1:]
+    if tool not in TOOLS:
+        if not args or args[0] not in TOOLS:
+            sys.exit("usage: settings-route systemsettings|kcmshell6 [ARGS...]")
+        tool, args = args[0], args[1:]
+    r = route(tool, args)
+    if os.environ.get("ATOM_SETTINGS_ROUTE_DRY") == "1":
+        print(json.dumps(r))
+        return 0
+    log(f"{tool} {' '.join(args)} -> {r['to']} ({r['why']})")
+    try:
+        os.execv(r["argv"][0], r["argv"])
+    except OSError as e:
+        if r["to"] == "kde":
+            sys.exit(f"settings-route: can't run {r['argv'][0]}: {e}")
+        log(f"{r['argv'][0]} failed ({e}), KDE's {tool} takes it")
+        fallback = [real(tool), *args]
+        os.execv(fallback[0], fallback)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

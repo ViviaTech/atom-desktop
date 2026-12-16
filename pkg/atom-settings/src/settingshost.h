@@ -49,6 +49,7 @@ public:
         QString initialPage;
         QString initialGroup;
         QString initialSearch;
+        QStringList initialArgs;        // --args for initialPage (KDE's "Configure…" pass a device, a window...)
         bool grabMode = false;
         bool noSkin = false;
     };
@@ -89,6 +90,10 @@ public:
     Q_INVOKABLE QVariantMap pageInfo(const QString &pageId) const;
     Q_INVOKABLE QVariantMap search(const QString &query) const;
     Q_INVOKABLE void loadPage(const QString &pageId);
+    // true while --args wait for that page's next load (the QML reloads a page that's already open then)
+    Q_INVOKABLE bool hasArgsFor(const QString &pageId) const;
+    // A later launch's request (SingleInstance): the args wait for the page, the QML opens it (Apply guard)
+    void requestPage(const QString &pageId, const QStringList &args, const QString &search);
     Q_INVOKABLE void unloadPage();
     Q_INVOKABLE void applyPage();
     Q_INVOKABLE void discardPage();
@@ -119,6 +124,7 @@ Q_SIGNALS:
     void pageActionsChanged();
     void activeScreenNameChanged();
     void toastRequested(const QString &text, const QString &glyph);
+    void openRequested(const QString &pageId, const QString &search);
 
 private:
     void emitActivePageSignals();
@@ -140,7 +146,7 @@ private:
     void discoverMetadata();
     void buildSearchIndex();
     QString resolveThemeShotPath() const;
-    bool tryLoadKcm(const KPluginMetaData &md, QString &errorOut);
+    bool tryLoadKcm(const KPluginMetaData &md, QString &errorOut, const QVariantList &args);
     void extractPageActions();
     void updateSubPageState();
 
@@ -152,6 +158,8 @@ private:
     QString m_initialPage;
     QString m_initialGroup;
     QString m_initialSearch;
+    QString m_argsPage;                 // the page m_args wait for
+    QStringList m_args;
     bool m_grabMode = false;
     bool m_noSkin = false;
     QString m_themeShotPath;

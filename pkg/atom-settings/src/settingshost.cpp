@@ -109,6 +109,8 @@ SettingsHost::SettingsHost(std::shared_ptr<QQmlEngine> engine,
     , m_initialPage(opts.initialPage)
     , m_initialGroup(opts.initialGroup)
     , m_initialSearch(opts.initialSearch)
+    , m_argsPage(opts.initialArgs.isEmpty() ? QString() : opts.initialPage)
+    , m_args(opts.initialArgs)
     , m_grabMode(opts.grabMode)
     , m_noSkin(opts.noSkin)
     , m_themeShotPath(resolveThemeShotPath())
@@ -377,6 +379,34 @@ void SettingsHost::discoverMetadata()
             {QStringLiteral("weight"), top.weight},
             {QStringLiteral("pages"), pagesList},
             {QStringLiteral("subCategories"), subCats},
+        });
+    }
+
+    // Pages with no category KDE files under a group (KDE opened them with kcmshell6: Background Services,
+    // window rules from a window's menu...): not on the rail, but bin/settings-route sends them here by id
+    for (const RawModule &rm : std::as_const(modules)) {
+        if (m_pagesById.contains(rm.id) || rm.isWidgets) {
+            continue;
+        }
+        m_pagesById.insert(rm.id, QVariantMap{
+            {QStringLiteral("id"), rm.id},
+            {QStringLiteral("name"), rm.name},
+            {QStringLiteral("desc"), rm.desc},
+            {QStringLiteral("icon"), rm.icon},
+            {QStringLiteral("glyph"), QString()},
+            {QStringLiteral("cat"), QString()},
+            {QStringLiteral("catName"), QString()},
+            {QStringLiteral("subCat"), QString()},
+            {QStringLiteral("subCatName"), QString()},
+            {QStringLiteral("catWeight"), 0},
+            {QStringLiteral("weight"), rm.weight},
+            {QStringLiteral("keys"), rm.keys},
+            {QStringLiteral("group"), QString()},
+            {QStringLiteral("groupName"), QString()},
+            {QStringLiteral("ext"), false},
+            {QStringLiteral("custom"), false},
+            {QStringLiteral("door"), false},
+            {QStringLiteral("kind"), QStringLiteral("qml")},
         });
     }
 
@@ -715,9 +745,9 @@ void SettingsHost::emitStateSignals()
     Q_EMIT stateChanged();
 }
 
-bool SettingsHost::tryLoadKcm(const KPluginMetaData &md, QString &errorOut)
+bool SettingsHost::tryLoadKcm(const KPluginMetaData &md, QString &errorOut, const QVariantList &args)
 {
-    auto res = KQuickConfigModuleLoader::loadModule(md, nullptr, {}, m_engine);
+    auto res = KQuickConfigModuleLoader::loadModule(md, nullptr, args, m_engine);
     if (!res || !res.plugin) {
         errorOut = res.errorString.isEmpty() ? QStringLiteral("Failed to instantiate KCM plugin") : res.errorString;
         return false;
@@ -799,8 +829,19 @@ void SettingsHost::loadPage(const QString &pageId)
     m_loading = true;
     Q_EMIT loadingChanged();
 
+    // --args go to that page's next load only (KDE's System Settings does the same)
+    QVariantList args;
+    if (pageId == m_argsPage) {
+        for (const QString &a : std::as_const(m_args)) {
+            args << a;
+        }
+        qInfo("AtomSettings: loading %s with --args %s", qPrintable(pageId), qPrintable(m_args.join(QLatin1Char(' '))));
+        m_argsPage.clear();
+        m_args.clear();
+    }
+
     QString err;
-    bool ok = tryLoadKcm(md, err);
+    bool ok = tryLoadKcm(md, err, args);
 
     // Unskinned safety fallback: if skinned load fails while URL swaps are enabled, retry once unskinned
     if (!ok && m_interceptor && m_interceptor->enabled && !m_noSkin) {
@@ -809,7 +850,7 @@ void SettingsHost::loadPage(const QString &pageId)
         const bool wasEnabled = m_interceptor->enabled;
         m_interceptor->enabled = false;
         QString fallbackErr;
-        ok = tryLoadKcm(md, fallbackErr);
+        ok = tryLoadKcm(md, fallbackErr, args);
         m_interceptor->enabled = wasEnabled;
         if (ok) {
             m_usedFallback = true;
@@ -825,6 +866,22 @@ void SettingsHost::loadPage(const QString &pageId)
     Q_EMIT loadingChanged();
     emitActivePageSignals();
     emitStateSignals();
+}
+
+bool SettingsHost::hasArgsFor(const QString &pageId) const
+{
+    return !pageId.isEmpty() && pageId == m_argsPage;
+}
+
+void SettingsHost::requestPage(const QString &pageId, const QStringList &args, const QString &search)
+{
+    qInfo("AtomSettings: asked to open %s%s%s", pageId.isEmpty() ? "the start page" : qPrintable(pageId),
+          args.isEmpty() ? "" : " with --args ", qPrintable(args.join(QLatin1Char(' '))));
+    if (!pageId.isEmpty() && !args.isEmpty()) {
+        m_argsPage = pageId;
+        m_args = args;
+    }
+    Q_EMIT openRequested(pageId, search);
 }
 
 void SettingsHost::unloadPage()

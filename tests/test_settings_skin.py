@@ -1,9 +1,7 @@
-"""Unit tests for Atom Settings' Python pieces: skin generator (`atom/settings_skin.py`),
-`bin/systemsettings` wrapper routing/fallback, and `atom/install.py` dry-run masking."""
+"""Unit tests for Atom Settings' Python pieces: skin generator (`atom/settings_skin.py`) and `atom/install.py`
+dry-run masking (the settings router itself: tests/test_settings_route.py)."""
 import json
 import os
-import stat
-import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -83,43 +81,6 @@ class SettingsSkinTests(unittest.TestCase):
             self.assertTrue(settings_skin.apply(LIGHT_PALETTE, union_dir=u_dir, scheme_path=s_path))
 
 
-class SystemSettingsWrapperTests(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        root = Path(self.tmp.name)
-        self.atom_bin = root / "fake-atom-settings"
-        self.kde_bin = root / "fake-kde-systemsettings"
-        for p, tag in ((self.atom_bin, "ATOM"), (self.kde_bin, "KDE")):
-            p.write_text(f"#!/bin/sh\nprintf '%s:%s\\n' '{tag}' \"$*\"\n")
-            p.chmod(p.stat().st_mode | stat.S_IXUSR)
-        self.wrapper = ROOT / "bin/systemsettings"
-
-    def tearDown(self):
-        self.tmp.cleanup()
-
-    def _run(self, *args, atom_bin=None):
-        env = dict(os.environ)
-        env["ATOM_SETTINGS_BIN"] = str(self.atom_bin if atom_bin is None else atom_bin)
-        env["KDE_SYSTEMSETTINGS_BIN"] = str(self.kde_bin)
-        r = subprocess.run([str(self.wrapper), *args], capture_output=True, text=True, env=env, check=True)
-        return r.stdout.strip()
-
-    def test_routes_normal_calls_to_atom_settings(self):
-        self.assertEqual(self._run(), "ATOM:")
-        self.assertEqual(self._run("kcm_kscreen"), "ATOM:kcm_kscreen")
-        self.assertEqual(self._run("--group", "hardware"), "ATOM:--group hardware")
-        self.assertEqual(self._run("--search", "night"), "ATOM:--search night")
-        self.assertEqual(self._run("--no-skin", "kcm_keyboard"), "ATOM:--no-skin kcm_keyboard")
-
-    def test_falls_back_to_kde_systemsettings(self):
-        self.assertEqual(self._run("--kde"), "KDE:")
-        self.assertEqual(self._run("--kde", "kcm_kscreen"), "KDE:kcm_kscreen")
-        self.assertEqual(self._run("--list"), "KDE:--list")
-        self.assertEqual(self._run("kcm_kscreen", "extra"), "KDE:kcm_kscreen extra")
-        self.assertEqual(self._run("--group"), "KDE:--group")
-        self.assertEqual(self._run("kcm_kscreen", atom_bin=Path(self.tmp.name) / "missing"), "KDE:kcm_kscreen")
-
-
 class InstallMaskingDryRunTests(unittest.TestCase):
     def test_systemsettings_desktop_entry(self):
         text = install.systemsettings_desktop()
@@ -132,16 +93,21 @@ class InstallMaskingDryRunTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             apps = home / ".local/share/applications"
-            wrapper = home / ".local/bin/systemsettings"
+            shims = home / ".local/lib/atom/shims"
+            env = home / ".config/plasma-workspace/env/atom-shims.sh"
             atom_bin = home / ".local/bin/atom-settings"
             p = install.Plan(dry=True)
-            p.link(wrapper, ROOT / "bin/systemsettings")
+            for tool in install.SHIM_TOOLS:
+                p.link(shims / tool, ROOT / "bin/settings-route")
+            p.write(env, install.shims_env(), ours_marker="X-AtomPlasma")
             p.write(apps / "systemsettings.desktop", install.systemsettings_desktop(), ours_marker="X-AtomPlasma")
             self.assertEqual(p.blocked, [])
-            self.assertTrue(any("systemsettings" in line for line in p.done))
+            self.assertTrue(any("shims/kcmshell6" in line for line in p.done))
+            self.assertTrue(any("atom-shims.sh" in line for line in p.done))
             self.assertTrue(any("systemsettings.desktop" in line for line in p.done))
             # Dry run wrote nothing
-            self.assertFalse(wrapper.exists())
+            self.assertFalse((shims / "systemsettings").exists())
+            self.assertFalse(env.exists())
             self.assertFalse((apps / "systemsettings.desktop").exists())
 
             # Non-Atom desktop file in the way is blocked, not overwritten

@@ -95,7 +95,7 @@ FocusScope {
     function openSettings() {
         Shell.close()
         if (Shell.debug) { console.warn("ATOM gamekeeper run settings"); return }
-        sh.connectSource("atom-settings atom_pad || systemsettings #settings")
+        sh.exec("settings", [root + "/bin/systemsettings", "atom_pad"])     // Atom's settings router
     }
 
     // ------------------------------------------------------------------ focus: one list, in reading order

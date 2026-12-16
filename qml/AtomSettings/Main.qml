@@ -681,8 +681,8 @@ Window {
 
     function requestOpenPage(pid, opts) {
         if (!pid) return
-        if (pid === currentPageId && !inSearch) return
         const o = opts || ({})
+        if (pid === currentPageId && !inSearch && !o.force) return
         guardDirty(() => doOpenPage(pid, o))
     }
 
@@ -1012,6 +1012,19 @@ Window {
         target: Host
         function onToastRequested(text, glyph) {
             win.showToast(text, glyph)
+        }
+        // A later launch (bin/settings-route: "Configure…" buttons, the Control Center, kcmshell6 calls) hands
+        // its page here; the Apply guard still asks about unsaved changes, and --args reload an open page
+        function onOpenRequested(pid, query) {
+            if (pid) {
+                win.requestOpenPage(pid, { stay: false, force: Host.hasArgsFor(pid) })
+            } else if (query) {
+                win.guardDirty(() => {
+                    win.startSearch("")
+                    topBar.searchField.text = query
+                    win.searchQuery = query
+                })
+            }
         }
     }
 

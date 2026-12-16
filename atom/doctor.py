@@ -150,6 +150,14 @@ def checks():
                     f"{ROOT / 'pkg/atom-settings/build.sh'}"))
         union_css = settings_skin.default_union_dir() / "contents/css/style.css"
         out.append((union_css.exists(), "Atom Settings Union style is generated", "rice.py restore"))
+    if (ROOT / "bin/settings-route").exists():
+        linked = all(_linked(install.SHIMS / t, ROOT / "bin/settings-route") for t in install.SHIM_TOOLS)
+        live = install.shims_on_path()
+        out.append((linked and install.SHIM_ENV.exists() and live is not False,
+                    "KDE's settings open in Atom (systemsettings, kcmshell6 -> bin/settings-route)"
+                    + ("" if linked and install.SHIM_ENV.exists() else ": the stand-ins aren't installed")
+                    + (": not on the session's PATH yet (it's set at login)" if live is False else ""),
+                    "rice.py install, then log out and back in"))
     try:
         bars = panel.panels()
         services = util.run("qdbus6", quiet=True).stdout

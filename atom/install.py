@@ -158,7 +158,13 @@ def glass_stale():
 PAD_IM = HOME / ".local/bin/atom-pad-im"
 ATOM_BIN = HOME / ".local/bin/atom"
 SETTINGS_BIN = HOME / ".local/bin/atom-settings"
-SETTINGS_WRAPPER = HOME / ".local/bin/systemsettings"
+# Atom's stand-ins for KDE commands (systemsettings, kcmshell6 -> bin/settings-route), first on the session's PATH
+# through SHIM_ENV: Plasma sources it at login, before handing its environment to systemd and D-Bus. A folder of
+# their own, not ~/.local/bin: putting all of that first would shadow system commands for every app.
+SHIMS = HOME / ".local/lib/atom/shims"
+SHIM_TOOLS = ("systemsettings", "kcmshell6")
+SHIM_ENV = HOME / ".config/plasma-workspace/env/atom-shims.sh"
+SETTINGS_WRAPPER = SHIMS / "systemsettings"
 TV_FOCUS_BIN = HOME / ".local/bin/tv-focus"
 GAMEKEEPER_BIN = HOME / ".local/bin/gamekeeper"
 GAMEKEEPER_PATH_UNIT = "atom-plasma-gamekeeper-steam.path"
@@ -287,8 +293,38 @@ def launcher(name, icon, command):
             "X-KDE-GlobalAccel-CommandShortcut=true\nX-AtomPlasma=true\n")
 
 
+def shims_env():
+    """The login script putting SHIMS first on the session's PATH (once, however often it's sourced)."""
+    return ("# Atom Desktop (X-AtomPlasma), written by `rice.py install`. Plasma sources this at login, before it hands\n"
+            "# its environment to systemd and D-Bus, so KWin, plasmashell, kded and every app they start find Atom's\n"
+            "# stand-ins for KDE commands first: systemsettings and kcmshell6 -> bin/settings-route (Atom Settings).\n"
+            f'case ":$PATH:" in *":{SHIMS}:"*) ;; *) export PATH="{SHIMS}:$PATH" ;; esac\n')
+
+
+def shims_on_path(pid=None):
+    """Does the running session see the stand-ins? True/False from plasmashell's environment (None: no plasmashell).
+    True only when SHIMS comes before every other folder holding systemsettings."""
+    if pid is None:
+        r = util.run("pgrep", "-x", "plasmashell", quiet=True)
+        pids = r.stdout.split() if r is not None and r.returncode == 0 else []
+        if not pids:
+            return None
+        pid = pids[0]
+    try:
+        env = Path(f"/proc/{pid}/environ").read_bytes().split(b"\0")
+    except OSError:
+        return None
+    path = next((e[5:].decode(errors="replace") for e in env if e.startswith(b"PATH=")), "")
+    for d in path.split(":"):
+        if d and Path(d) == SHIMS:
+            return True
+        if d and (Path(d) / "systemsettings").exists():
+            return False
+    return False
+
+
 def systemsettings_desktop():
-    """User-level desktop entry masking KDE's System Settings with Atom Settings (`~/.local/bin/systemsettings`)."""
+    """User-level desktop entry masking KDE's System Settings with Atom Settings (through the router's shim)."""
     return ("[Desktop Entry]\n"
             "Type=Application\n"
             "Name=Settings\n"
@@ -393,8 +429,10 @@ def install(dry=False):
         p.run(str(ROOT / "pkg/atom-settings/build.sh"))
     if (ROOT / "bin/atom").exists():
         p.link(ATOM_BIN, ROOT / "bin/atom")
-    if (ROOT / "bin/systemsettings").exists():
-        p.link(SETTINGS_WRAPPER, ROOT / "bin/systemsettings")
+    if (ROOT / "bin/settings-route").exists():    # every way into KDE's settings opens Atom's (live at the next login)
+        for tool in SHIM_TOOLS:
+            p.link(SHIMS / tool, ROOT / "bin/settings-route")
+        p.write(SHIM_ENV, shims_env(), ours_marker="X-AtomPlasma")
         p.write(APPS / "systemsettings.desktop", systemsettings_desktop(), ours_marker="X-AtomPlasma")
     if (ROOT / "bin/tv-focus.py").exists():
         p.link(TV_FOCUS_BIN, ROOT / "bin/tv-focus.py")
@@ -437,8 +475,8 @@ def install(dry=False):
         (ROOT / "bin/servicemenu.sh").chmod(0o755)
     if not dry and (ROOT / "bin/atom").exists():
         (ROOT / "bin/atom").chmod(0o755)
-    if not dry and (ROOT / "bin/systemsettings").exists():
-        (ROOT / "bin/systemsettings").chmod(0o755)
+    if not dry and (ROOT / "bin/settings-route").exists():
+        (ROOT / "bin/settings-route").chmod(0o755)
     if not dry and (ROOT / "bin/tv-focus.py").exists():
         (ROOT / "bin/tv-focus.py").chmod(0o755)
 

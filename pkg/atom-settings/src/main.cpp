@@ -1,6 +1,7 @@
 #include "atombackend.h"
 #include "displaybackend.h"
 #include "settingshost.h"
+#include "singleinstance.h"
 #include "skintheme.h"
 #include "urlinterceptor.h"
 
@@ -16,6 +17,7 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QRegularExpression>
 #include <QTimer>
 
 #include <cstdio>
@@ -118,9 +120,15 @@ int main(int argc, char **argv)
     const QCommandLineOption conformanceOpt(QStringLiteral("conformance"),
                                             QStringLiteral("Load a single KCM in isolation and report LOAD_OK/LOAD_FAIL."),
                                             QStringLiteral("kcm_id"));
+    const QCommandLineOption argsOpt(QStringLiteral("args"),
+                                     QStringLiteral("Space separated arguments for the page (as KDE's System Settings)."),
+                                     QStringLiteral("arguments"));
 
-    parser.addOptions({groupOpt, searchOpt, noSkinOpt, grabOpt, grabMsOpt, widthOpt, heightOpt, conformanceOpt});
+    parser.addOptions({groupOpt, searchOpt, noSkinOpt, grabOpt, grabMsOpt, widthOpt, heightOpt, conformanceOpt, argsOpt});
     parser.process(app);
+    const auto moduleArgs = [&argsOpt](const QCommandLineParser &p) {
+        return p.value(argsOpt).split(QRegularExpression(QStringLiteral(" +")), Qt::SkipEmptyParts);
+    };
 
     const QString repoRoot = resolveRepoRoot();
     const QString wideFont = loadHubotFont(repoRoot);
@@ -131,6 +139,15 @@ int main(int argc, char **argv)
     const int reqH = parser.isSet(heightOpt) ? parser.value(heightOpt).toInt() : 0;
     const QString conformanceId = parser.value(conformanceOpt);
     const QStringList posArgs = parser.positionalArguments();
+
+    // One Atom Settings at a time (not for grabs, conformance runs or ATOM_SETTINGS_MULTI=1): a later launch
+    // hands its page to the open window and quits before building anything
+    SingleInstance single;
+    const bool shared = conformanceId.isEmpty() && grabPath.isEmpty()
+        && qEnvironmentVariable("ATOM_SETTINGS_MULTI") != QLatin1String("1");
+    if (shared && !single.claim() && single.forward(app.arguments().mid(1))) {
+        return 0;
+    }
 
     // Single shared QQmlEngine for the host and every KCM
     auto engine = std::make_shared<QQmlEngine>();
@@ -154,6 +171,7 @@ int main(int argc, char **argv)
     hostOpts.initialPage = !conformanceId.isEmpty() ? conformanceId : (posArgs.isEmpty() ? QString() : posArgs.first());
     hostOpts.initialGroup = parser.value(groupOpt);
     hostOpts.initialSearch = parser.value(searchOpt);
+    hostOpts.initialArgs = moduleArgs(parser);
     hostOpts.grabMode = !grabPath.isEmpty();
     hostOpts.noSkin = noSkin;
 
@@ -284,6 +302,19 @@ int main(int argc, char **argv)
             }
         });
     }
+
+    // A later launch (SingleInstance::Open): its page (+ --args) or search, through the QML's Apply guard
+    single.setWindow(win);
+    QObject::connect(&single, &SingleInstance::openRequested, &host, [&](const QStringList &args) {
+        QCommandLineParser later;
+        later.addPositionalArgument(QStringLiteral("kcm_id"), QString());
+        later.addOptions({groupOpt, searchOpt, noSkinOpt, grabOpt, grabMsOpt, widthOpt, heightOpt, conformanceOpt, argsOpt});
+        if (!later.parse(QStringList{QCoreApplication::applicationFilePath()} + args)) {
+            return;
+        }
+        const QStringList pos = later.positionalArguments();
+        host.requestPage(pos.isEmpty() ? QString() : pos.first(), moduleArgs(later), later.value(searchOpt));
+    });
 
     if (!grabPath.isEmpty() && win) {
         QTimer::singleShot(grabMs, &app, [win, grabPath]() {

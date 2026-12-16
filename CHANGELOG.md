@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+**Settings: every way in opens Atom Settings**
+- KDE's settings now open in Atom Settings whichever way you get there: the Control Center's Wi-Fi, Bluetooth
+  and Sound settings, every "Configure…" button in KDE's widgets, notifications and apps, settings found in the
+  launcher's search, window rules from a window's menu, and settings links. Before, only the Settings entry and
+  Meta+I did; everything else opened KDE's System Settings. Fully live after the next login.
+- KDE's theming pages (global theme, colours, Plasma style, wallpaper, icons, splash screens) open Atom's Theme
+  page at the matching section instead: Atom replaces KDE's customization.
+- Pages Atom Settings can't restyle yet (Wi-Fi & networking, decoration and style options, the trash, Info
+  Center's) open on their own in one small KDE window, never KDE's whole settings app. `systemsettings --kde`
+  still opens KDE's own, on purpose.
+- Atom Settings is one window: opening settings again switches the open window to that page (asking first
+  about unsaved changes) and brings it forward, even when it was minimized. Pages KDE opens for one device or
+  window (a Bluetooth device, a window's rules) open on that device or window.
+- The Game Keeper panel's settings button opens Game Keeper's page in Atom Settings again.
+
 **Materials**
 - Every screen now wears three materials of its own: one for its taskbar (islands and popups), one for its
   launcher (and the power page), one for its windows. Pick them on the Theme page, in the new Materials section

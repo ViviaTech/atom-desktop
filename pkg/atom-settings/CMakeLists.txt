@@ -36,6 +36,8 @@ add_executable(atom-settings
     src/displaybackend.cpp
     src/atombackend.h
     src/atombackend.cpp
+    src/singleinstance.h
+    src/singleinstance.cpp
 )
 
 target_include_directories(atom-settings PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)

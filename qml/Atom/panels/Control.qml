@@ -46,6 +46,8 @@ FocusScope {
         if (mod) cc.moduleDone(mod[1])
         disconnectSource(source) } }
     function run(cmd, tag) { sh.connectSource(cmd + " #" + (tag || "run")) }
+    // Atom Settings at a page, through Atom's settings router (by path: the session's PATH may not have its shims)
+    function settings(page) { run('"$HOME/.config/plasma-rice/bin/systemsettings"' + (page ? " " + page : ""), "settings") }
 
     PlasmaNM.EnabledConnections { id: radios }
     PlasmaNM.NetworkStatus { id: netStatus }
@@ -250,7 +252,7 @@ FocusScope {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            if (hb.modelData.act === "settings") { Shell.close(); cc.run("systemsettings") }
+                            if (hb.modelData.act === "settings") { Shell.close(); cc.settings("") }
                             else if (hb.modelData.act === "gamekeeper") Shell.open("gamekeeper", cc.screenName, Shell.anchor)
                             else Shell.open("power", cc.screenName, Shell.anchor)
                         }
@@ -601,7 +603,7 @@ FocusScope {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: { Shell.close(); cc.run("systemsettings " + (cc.page === "wifi" ? "kcm_networkmanagement" : cc.page === "bt" ? "kcm_bluetooth" : "kcm_pulseaudio")) }
+                    onClicked: { Shell.close(); cc.settings(cc.page === "wifi" ? "kcm_networkmanagement" : cc.page === "bt" ? "kcm_bluetooth" : "kcm_pulseaudio") }
                 }
             }
         }
@@ -626,7 +628,7 @@ FocusScope {
                 onClicked: {
                     if (active) nmHandler.deactivateConnection(model.ConnectionPath, model.DevicePath)
                     else if (model.ConnectionPath) nmHandler.activateConnection(model.ConnectionPath, model.DevicePath, model.SpecificPath)
-                    else { Shell.close(); cc.run("systemsettings kcm_networkmanagement") }
+                    else { Shell.close(); cc.settings("kcm_networkmanagement") }
                 }
             }
         }
