@@ -68,9 +68,7 @@ public:
     {
         bool dark = true;
         float radius = 14.0f;   // logical px, as the window is drawn (< 0: square corners)
-        float frost = 3.0f;     // the frost's deviation (logical px)
-        float frostEdge = 1.0f; // x the frost at the rim
-        float tint = -1.0f;     // the tint's share (< 0: the card's own)
+        bool pane = true;       // the pane (card.h), else the card
     };
     // Whether w wears liquid glass on this output now, and how.
     bool liquidFor(KWin::LogicalOutput *screen, KWin::EffectWindow *w, double scale, LiquidLook *look) const;
@@ -90,9 +88,7 @@ private:
     {
         int mode = -1;
         bool liquid = false;
-        float liquidFrost = 3.0f;
-        float liquidFrostEdge = 1.0f;
-        float liquidTint = -1.0f;
+        bool liquidPane = true;
         bool light = false;
         float veil = 0.0f;
         float grain = 0.0f;

@@ -13,8 +13,9 @@
   no longer bleeds through: easy to read on a TV. Blur leaves windows as they were (the default).
   Notifications, the on-screen keyboard, the game menu and Atom Settings wear the windows' material too. The
   effect starts at the next login.
-- Liquid glass on windows: every see-through app window gets a liquid glass card of its own, drawn by KWin over
-  what really lies behind it: frosted in the middle, bent towards the centre at its rim, under the app's own
+- Liquid glass on windows: every see-through app window gets a liquid glass pane of its own, drawn by KWin over
+  what really lies behind it, with the exact values of Liquid Glass UI's glass for dialogs and popups: frosted,
+  tinted, a hairline rim, and what lies behind bent towards the centre at its rim, under the app's own
   translucency. Apps that ask for a blur (Dolphin, Zen) get the glass over it, bending the sharp picture.
 - The taskbar's islands now really wear the material you pick, the same way the launcher does: one picture of
   the material across the whole screen, each island showing its own part of it. Sanded glass shows the frosted
@@ -37,8 +38,8 @@
   user (no root); it starts at the next login. Without it (or with a KWin it wasn't built for) the glass reads
   the wallpaper as before, and `rice.py doctor` says why.
 - The Liquid glass bar no longer asks KWin for blur behind its islands: the glass does its own.
-- Developers: it is one QML type, `LiquidGlass` in `import Atom`, with lens, card and tinted materials
-  (`live: true` draws it over the live screen); `tools/glass/preview.py` shows it over a screen's wallpaper,
+- Developers: it is one QML type, `LiquidGlass` in `import Atom`, with lens, card, pane and tinted
+  materials (`live: true` draws it over the live screen); `tools/glass/preview.py` shows it over a screen's wallpaper,
   `tools/nested/test-liveglass.sh` tests the live glass in a nested session.
 
 **Selectors**

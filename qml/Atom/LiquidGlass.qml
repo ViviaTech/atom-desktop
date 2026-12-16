@@ -10,6 +10,10 @@ import QtQuick.Window
 //   "card"  panels: a steep pull towards the centre right at the rim, under a 3 px frost, 1.5x
 //           saturated, behind a heavy tint (85% white; dark: 62% of #282828 with a white hairline
 //           just inside the rim and a faint black outline on the edge). No light.
+//   "pane"  a surface that opens over the page (the reference's dialogs, popups, toasts: tuned over a
+//           page of text): the card's bend and saturation under a 10.25 px frost that lets 11% of the
+//           sharp page through and is a little heavier at the rim, a 60% tint (white; dark: black)
+//           and a 0.3 px line inside the rim (black at 8%; dark: white at 79%, over the card's outline).
 //   "tinted" a control in a colour of its own (tintColor): the colour thins a little towards the
 //           rim and takes the lens's light; nothing shows through and the rim mirrors nothing.
 // Every optic is scaled on the glass's rest height (unit = restHeight / 120 logical px), so the look
@@ -36,23 +40,24 @@ ShaderEffect {
     // the height every optic is scaled on (a notch: its height on screen, not its body's)
     property real restHeight: body.height
     property string material: "lens"
-    readonly property bool card: material === "card"
+    readonly property bool pane: material === "pane"
+    readonly property bool card: material === "card" || pane     // (a pane is a card, frosted further)
     readonly property bool tinted: material === "tinted"
     // on a dark page the glass is dark
     property bool dark: true
-    property color tintColor: card ? (dark ? "#282828" : "#ffffff") : (dark ? "#000000" : "#ffffff")
+    property color tintColor: card && !pane ? (dark ? "#282828" : "#ffffff") : (dark ? "#000000" : "#ffffff")
     // how much of the tint covers what shows through (0 = clear, 1 = solid)
-    property real tintAmount: card ? (dark ? 0.62 : 0.85) : 0.6
+    property real tintAmount: card && !pane ? (dark ? 0.62 : 0.85) : 0.6
     // what an empty picture shows (the page colour)
     property color pageColor: dark ? "#000000" : "#ffffff"
     // x the lighting (0..3); x the drop shadow; the frost's deviation (logical px, 0 = sharp)
     property real light: card ? 0 : 1
     property real shadow: card ? 0 : 1
-    property real frost: card ? 3 : 0
+    property real frost: pane ? 10.25 : card ? 3 : 0
     // a hairline just inside the rim and an outline on the very edge (alpha 0 = none)
-    property color lineColor: "#ffffff"
-    property real lineAlpha: card && dark ? 0.45 : 0
-    property real lineWidth: 0.95
+    property color lineColor: pane && !dark ? "#000000" : "#ffffff"
+    property real lineAlpha: pane ? (dark ? 0.79 : 0.08) : card && dark ? 0.45 : 0
+    property real lineWidth: pane ? 0.3 : 0.95
     property color outlineColor: "#000000"
     property real outlineAlpha: card && dark ? 0.17 : 0
     property real outlineWidth: 0.1
@@ -81,7 +86,8 @@ ShaderEffect {
         blurCenter: 0, blurEdge: 0, bendCurve: 1.6, bendDepth: 1, saturation: 1, frostEdge: 1,
     }) : card ? ({
         bendMode: 1, refraction: 44, radial: 0.065, magnify: 0, dispersion: 0,
-        blurCenter: 0.35, blurEdge: 2.2, bendCurve: 12, bendDepth: 0.7, saturation: 1.5, frostEdge: 1,
+        blurCenter: 0.35, blurEdge: 2.2, bendCurve: 12, bendDepth: 0.7, saturation: 1.5,
+        frostEdge: pane ? 1.15 : 1, frostMix: pane ? 0.89 : 1,
     }) : ({
         bendMode: 0, refraction: 44, radial: 0, magnify: 0, dispersion: 0.12,
         blurCenter: 0.35, blurEdge: 2.2, bendCurve: 1.6, bendDepth: 1, saturation: 1, frostEdge: 1,
@@ -127,7 +133,7 @@ ShaderEffect {
     readonly property real edgeBand: 0.35 * optics.bendDepth
     readonly property real frostBlur: Math.max(0, frost) / unit
     readonly property real frostEdge: optics.frostEdge
-    readonly property real frostMix: 1
+    readonly property real frostMix: optics.frostMix !== undefined ? optics.frostMix : 1
     readonly property real saturation: optics.saturation
     readonly property vector4d tint: Qt.vector4d(tintColor.r, tintColor.g, tintColor.b, Math.max(0, Math.min(1, tintAmount)))
     readonly property real edgeClear: 0.2

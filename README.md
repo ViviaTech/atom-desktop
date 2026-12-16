@@ -59,8 +59,9 @@ wallpaper with a window behind. With `All screens` chosen a pick goes to every s
 Every surface shows its own cut of one screen-sized field (one shader, `qml/Atom/material.frag`), so islands,
 launcher and windows on a screen line up. Windows: KWin's `atom_glass` effect draws the screen's material under
 translucent app windows (and see-through titlebars), so a see-through terminal or browser stays readable on a TV.
-Blur leaves windows as they are; with Liquid glass each see-through window wears a liquid glass card of its own,
-frosted in the middle and bent towards the centre at its rim, over what really lies behind it.
+Blur leaves windows as they are; with Liquid glass each see-through window wears a liquid glass pane of its own
+(Liquid Glass UI's glass for dialogs and popups, same values), frosted and bent towards the centre at its rim, over
+what really lies behind it.
 
 ```sh
 rice.py material                                      what each screen wears

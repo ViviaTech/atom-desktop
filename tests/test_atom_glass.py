@@ -207,12 +207,14 @@ class CardTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("g++") and shutil.which("qml6"), "needs g++ and qml6")
     def test_card_matches_liquidglass_qml(self):
-        """The same card in LiquidGlass.qml and card.h: every input equal, for a few windows."""
-        cases = [  # width, height, radius, dark, viewport w, h, frost
-            (720, 640, 14, 1, 1600, 900, 3),
-            (1920, 1046, 0, 1, 1920, 1080, 8),
-            (300, 120, 14, 0, 2226, 1252, 0),
-            (40, 30, 14, 1, 1600, 900, 3),        # a pill (radius past its half height)
+        """The same card and pane in LiquidGlass.qml and card.h: every input equal, for a few windows."""
+        cases = [  # width, height, radius, dark, viewport w, h, material
+            (720, 640, 14, 1, 1600, 900, "pane"),
+            (720, 640, 14, 0, 1600, 900, "pane"),
+            (1920, 1046, 0, 1, 1920, 1080, "pane"),
+            (720, 640, 14, 1, 1600, 900, "card"),
+            (300, 120, 14, 0, 2226, 1252, "card"),
+            (40, 30, 14, 1, 1600, 900, "card"),   # a pill (radius past its half height)
         ]
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp)
@@ -223,7 +225,7 @@ class CardTests(unittest.TestCase):
 int main(int, char **argv) {
     AtomGlass::Card c;
     c.width = atof(argv[1]); c.height = atof(argv[2]); c.radius = atof(argv[3]); c.dark = atoi(argv[4]);
-    c.viewportWidth = atof(argv[5]); c.viewportHeight = atof(argv[6]); c.frost = atof(argv[7]);
+    c.viewportWidth = atof(argv[5]); c.viewportHeight = atof(argv[6]); c.pane = argv[7][0] == 'p';
     std::printf("{");
     bool first = true;
     for (const auto &[k, v] : AtomGlass::cardValues(c)) {
@@ -243,16 +245,16 @@ int main(int, char **argv) {
             for f in (ATOM / "LiquidGlass.qml", ATOM / "liquid_glass.frag.qsb", ATOM / "liquid_glass.vert.qsb"):
                 shutil.copy(f, t / f.name)
             env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_FORCE_STDERR_LOGGING="1", QT_SCALE_FACTOR="1")
-            for w, h, r, dark, vw, vh, frost in cases:
-                with self.subTest(card=(w, h, r, dark, frost)):
+            for w, h, r, dark, vw, vh, material in cases:
+                with self.subTest(card=(w, h, r, dark, material)):
                     (t / "scene.qml").write_text("""
 import QtQuick
 Item {
     width: 10; height: 10
     LiquidGlass {
         id: g
-        material: "card"
-        width: %s; height: %s; radius: %s; dark: %s; frost: %s
+        material: "%s"
+        width: %s; height: %s; radius: %s; dark: %s
         viewport: Qt.size(%s, %s)
     }
     function flat(v) {
@@ -269,12 +271,12 @@ Item {
         Qt.quit()
     }
 }
-""" % (w, h, r, "true" if dark else "false", frost, vw, vh, json.dumps(names)))
+""" % (material, w, h, r, "true" if dark else "false", vw, vh, json.dumps(names)))
                     q = subprocess.run(["qml6", str(t / "scene.qml")], env=env, capture_output=True, text=True, timeout=60)
                     line = next((l for l in q.stderr.splitlines() if "CARD " in l), None)
                     self.assertIsNotNone(line, q.stderr)
                     want = json.loads(line.split("CARD ", 1)[1])
-                    c = subprocess.run([str(t / "card"), *map(str, (w, h, r, dark, vw, vh, frost))],
+                    c = subprocess.run([str(t / "card"), *map(str, (w, h, r, dark, vw, vh, material))],
                                        capture_output=True, text=True, check=True)
                     got = json.loads(c.stdout)
                     self.assertEqual(sorted(got), sorted(want))

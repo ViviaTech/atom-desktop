@@ -278,7 +278,7 @@ void MaterialUnderlay::reload(bool initial)
                         continue;
                     }
                     const QJsonObject o = it.value().toObject();
-                    // Liquid glass: {"liquid": {"frost": px, "frost_edge": x, "tint": share}} (mode -1: no underlay)
+                    // Liquid glass: {"liquid": {"glass": "pane" | "card"}} (mode -1: no underlay)
                     const QJsonValue liquidVal = o.value(QStringLiteral("liquid"));
                     const bool liquid = liquidVal.isObject() || (liquidVal.isBool() && liquidVal.toBool());
                     const QJsonValue modeVal = o.value(QStringLiteral("mode"));
@@ -301,10 +301,7 @@ void MaterialUnderlay::reload(bool initial)
                     mat.mode = mode;
                     mat.liquid = liquid;
                     if (liquid && liquidVal.isObject()) {
-                        const QJsonObject lq = liquidVal.toObject();
-                        mat.liquidFrost = std::clamp(parseFiniteFloat(lq, u"frost", 3.0f), 0.0f, 64.0f);
-                        mat.liquidFrostEdge = std::clamp(parseFiniteFloat(lq, u"frost_edge", 1.0f), 0.0f, 1.0f);
-                        mat.liquidTint = std::min(parseFiniteFloat(lq, u"tint", -1.0f), 1.0f);
+                        mat.liquidPane = liquidVal.toObject().value(QStringLiteral("glass")).toString() != QStringLiteral("card");
                     }
                     m_hasLiquid |= liquid;
                     mat.light = o.value(QStringLiteral("light")).toBool(false);
@@ -550,9 +547,7 @@ bool MaterialUnderlay::liquidFor(LogicalOutput *screen, EffectWindow *w, double 
         const OutputMaterial &mat = oit->second;
         look->dark = !mat.light;
         look->radius = (m_radius < 0.0f || m_squareCorners.contains(w)) ? -1.0f : float(m_radius * scale);
-        look->frost = mat.liquidFrost;
-        look->frostEdge = mat.liquidFrostEdge;
-        look->tint = mat.liquidTint;
+        look->pane = mat.liquidPane;
     }
     return true;
 }

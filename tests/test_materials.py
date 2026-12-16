@@ -86,12 +86,11 @@ class Choose(unittest.TestCase):
         self.assertNotIn("liquid", dp)
 
     def test_window_liquid_is_what_the_effect_reads(self):
-        """material.cpp reads `frost`, `frost_edge` and `tint` from the liquid entry, in its ranges."""
+        """Windows wear the reference's pane; material.cpp reads which glass from the liquid entry."""
+        self.assertEqual(materials.WINDOW_LIQUID, {"glass": "pane"})
         src = (ROOT / "pkg/atom-glass/src/material.cpp").read_text()
-        for k in materials.WINDOW_LIQUID:
-            self.assertIn(f'u"{k}"', src)
-        lq = materials.WINDOW_LIQUID
-        self.assertTrue(0 < lq["frost"] <= 64 and 0 <= lq["frost_edge"] <= 1 and 0 <= lq["tint"] <= 1)
+        self.assertIn('QStringLiteral("glass")', src)
+        self.assertIn('QStringLiteral("card")', src)
 
 
 class Shader(unittest.TestCase):

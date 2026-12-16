@@ -49,12 +49,12 @@ WINDOW_LOOK = {
     "matte": {"veil": 0.34, "grain": 0.05},
     "none": {"veil": 0.2, "grain": 0.0},
 }
-# Liquid glass under an app: KWin draws LiquidGlass's card (pkg/atom-glass/src/card.h) the size of the window's
-# frame, over what really lies behind it, bent towards the centre at the rim. The app's own translucency lies
-# over it, so it tints less than a sheet's card (0.62 dark / 0.85 light), and its frost (logical px) clears
-# towards the rim (x frost_edge) so the bend there reads sharp while the middle stays calm behind the app's text.
-# KWin reads these live (no rebuild): tune them here.
-WINDOW_LIQUID = {"frost": 8.0, "frost_edge": 0.1, "tint": 0.3}
+# Liquid glass under an app: KWin draws LiquidGlass's pane (pkg/atom-glass/src/card.h) the size of the window's
+# frame, over what really lies behind it: the reference's glass for every surface that opens over the page
+# (Liquid Glass UI's dialogs, popups and toasts, tuned over a page of text): the rim pulls what lies behind
+# towards the centre by 6.5% of the screen, a 10.25 px frost lets 11% of the sharp picture through, 60% tint.
+# ("card": its card, frosted 3 px.)
+WINDOW_LIQUID = {"glass": "pane"}
 WINDOWS = STATE / "window-materials.json"
 WINDOWS_FORMAT = 1
 

@@ -1,7 +1,9 @@
 /*
-    The liquid glass card an app window wears ("Liquid glass" as a screen's windows material): the
-    numbers qml/Atom/LiquidGlass.qml gives liquid_glass.frag for `material: "card"`, worked out here
-    for a window's own size (KWin draws it, so there's no QML item to read them from).
+    The liquid glass an app window wears ("Liquid glass" as a screen's windows material): the numbers
+    qml/Atom/LiquidGlass.qml gives liquid_glass.frag for `material: "card"` or `"pane"`, worked out here
+    for a window's own size (KWin draws it, so there's no QML item to read them from). Windows wear the
+    pane: the reference's glass for every surface that opens over the page (Liquid Glass UI's
+    GlassDialog/GlassPopup/GlassToast, github.com/bilalgursen/liquid-glass, MIT).
 
     Keep in step with LiquidGlass.qml: tests/test_atom_glass.py builds this header and holds its
     numbers against the QML's for the same card. No KWin here (the test builds it alone).
@@ -27,9 +29,7 @@ struct Card
     bool dark = true;           // on a dark page the glass is dark
     double viewportWidth = 1920;    // the screen's logical size: the pull at the rim is a share of it
     double viewportHeight = 1080;
-    double frost = 3;           // the frost's deviation (logical px)
-    double frostEdge = 1;       // x the frost at the rim (the card's own: 1; less: the rim bends a sharper picture)
-    double tintAmount = -1;     // how much of the tint covers what shows through (< 0: the card's own)
+    bool pane = false;          // the pane (frosted further, for a surface over the page), else the card
 };
 
 // liquid_glass.frag's inputs for a card, by name (the record's fields: `unit` .. `shadowFlush`).
@@ -47,15 +47,18 @@ inline std::map<std::string, std::vector<float>> cardValues(const Card &c)
         return std::clamp(x, 0.0, 1.0);
     };
 
-    // the card's tuning (LiquidGlass.optics: card)
+    // the card's tuning (LiquidGlass.optics: card); a pane frosts it further
     const double refraction = 44, radialShare = 0.065, blurCenter = 0.35, blurEdge = 2.2;
     const double bendCurve = 12, bendDepth = 0.7, saturation = 1.5;
-    const double frostEdge = std::clamp(c.frostEdge, 0.0, 1.0);
-    // its colours (LiquidGlass: tintColor, tintAmount, pageColor, lineColor/Alpha, outlineColor/Alpha)
-    const double tintGrey = c.dark ? 0x28 / 255.0 : 1.0;
-    const double tintAmount = clamp01(c.tintAmount >= 0 ? c.tintAmount : (c.dark ? 0.62 : 0.85));
+    const double frostEdge = c.pane ? 1.15 : 1, frostMix = c.pane ? 0.89 : 1;
+    const double frost = c.pane ? 10.25 : 3;
+    // its colours (LiquidGlass: tintColor, tintAmount, pageColor, lineColor/Alpha/Width, outlineColor/Alpha)
+    const double tintGrey = c.dark ? (c.pane ? 0.0 : 0x28 / 255.0) : 1.0;
+    const double tintAmount = c.pane ? 0.6 : (c.dark ? 0.62 : 0.85);
     const double page = c.dark ? 0.0 : 1.0;
-    const double lineAlpha = c.dark ? 0.45 : 0, lineWidth = 0.95;
+    const double lineGrey = c.pane && !c.dark ? 0.0 : 1.0;
+    const double lineAlpha = c.pane ? (c.dark ? 0.79 : 0.08) : (c.dark ? 0.45 : 0);
+    const double lineWidth = c.pane ? 0.3 : 0.95;
     const double outlineAlpha = c.dark ? 0.17 : 0, outlineWidth = 0.1;
     // a card has no light and casts no shadow
     const double strength = 0, shadow = 0;
@@ -88,9 +91,9 @@ inline std::map<std::string, std::vector<float>> cardValues(const Card &c)
     set("radial", {radialShare * c.viewportWidth / unit, radialShare * c.viewportHeight / unit});
     set("bendCurve", {bendCurve});
     set("edgeBand", {0.35 * bendDepth});
-    set("frostBlur", {std::max(0.0, c.frost) / unit});
+    set("frostBlur", {frost / unit});
     set("frostEdge", {frostEdge});
-    set("frostMix", {1});
+    set("frostMix", {frostMix});
     set("saturation", {saturation});
     set("tint", {tintGrey, tintGrey, tintGrey, tintAmount});
     set("edgeClear", {0.2});
@@ -120,7 +123,7 @@ inline std::map<std::string, std::vector<float>> cardValues(const Card &c)
     set("underCount", {0.08, 0.24});
 
     // lines: a hairline just inside the rim, an outline on the edge
-    set("line", {1, 1, 1, lineAlpha});
+    set("line", {lineGrey, lineGrey, lineGrey, lineAlpha});
     set("lineSize", {lineAlpha > 0 ? (lineWidth + (outlineAlpha > 0 ? outlineWidth : 0)) / unit : 0});
     set("outline", {0, 0, 0, outlineAlpha});
     set("outlineSize", {outlineAlpha > 0 ? outlineWidth / unit : 0});
