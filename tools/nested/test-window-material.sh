@@ -7,7 +7,9 @@
 #
 # Builds nothing: takes atom_glass.so from pkg/atom-glass/build (build with ATOM_PLUGIN_DEST=<scratch>
 # pkg/atom-glass/build.sh or cmake --build pkg/atom-glass/build).
-# Shots in $N/out: mode-0.png, mode-1.png, mode-2.png, mode-3.png, mode-4.png, mode-off.png, excluded.png.
+# Shots in $N/out: mode-0.png, mode-1.png, mode-2.png, mode-3.png, mode-4.png, mode-off.png, excluded.png,
+# liquid.png (Liquid glass: a liquid glass card under the window), and with the test window asking for KWin's
+# blur: off-blur.png, liquid-blur.png (the glass bends the sharp picture, not the blur).
 # Exit 0 = all good.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -68,18 +70,44 @@ Window {
 Q
 
 # Half-transparent normal window over the stripes (spans across y=450 so both halves of the picture show).
+# While blur-flag says 1 it asks KWin for a blur behind it (Atom.Native BlurBehind, as Darkly does for Dolphin).
 cat > "$t/front.qml" <<'Q'
 import QtQuick
 import QtQuick.Window
 Window {
+    id: win
     visible: true
     width: 720
     height: 640
     flags: Qt.FramelessWindowHint
     title: "material-front"
-    color: "#80202030"
+    // (steps of colour nobody sees: new frames commit the blur request, which goes out after the switch's frame)
+    color: blurred && tick ? "#80202031" : "#80202030"
+    property bool blurred: false
+    property bool tick: false
+    Timer { interval: 120; running: win.blurred; repeat: true; onTriggered: win.tick = !win.tick }
+    Timer {
+        interval: 150; running: true; repeat: true
+        onTriggered: {
+            const x = new XMLHttpRequest()
+            x.open("GET", Qt.resolvedUrl("blur-flag"), false)
+            x.send()
+            win.blurred = (x.responseText || "").trim() === "1"
+        }
+    }
+    Loader { active: win.blurred; source: "blur.qml"; onLoaded: item.window = win }
 }
 Q
+cat > "$t/blur.qml" <<'Q'
+import QtQuick
+import Atom.Native
+Item {
+    id: b
+    property var window: null
+    BlurBehind { window: b.window; shapes: b.window ? [{ x: 0, y: 0, width: b.window.width, height: b.window.height, radius: 0 }] : [] }
+}
+Q
+echo 0 > "$t/blur-flag"
 
 cat > "$t/write_contract.py" <<'PY'
 import json
@@ -89,7 +117,8 @@ from pathlib import Path
 
 out_path = Path(sys.argv[1])
 connector = sys.argv[2]
-mode = int(sys.argv[3])
+liquid = sys.argv[3] == "liquid"
+mode = -1 if liquid else int(sys.argv[3])
 picture = sys.argv[4]
 extra_exclude = sys.argv[5:]
 
@@ -122,6 +151,11 @@ contract = {
         }
     },
 }
+if liquid:
+    sys.path.insert(0, os.environ["REPO"])
+    from atom.materials import WINDOW_LIQUID
+    contract["outputs"][connector]["material"] = "liquid"
+    contract["outputs"][connector]["liquid"] = dict(WINDOW_LIQUID)
 tmp = out_path.with_suffix(".json.tmp")
 tmp.write_text(json.dumps(contract, indent=2) + "\n")
 os.replace(tmp, out_path)
@@ -169,6 +203,23 @@ shot mode-4
 set_mode -1 ""
 shot mode-off
 
+set_mode liquid ""
+sleep 0.3
+shot liquid
+
+# the test window asks for KWin's blur (as Darkly does for Dolphin; better-blur force-blurs some apps the same
+# way): the glass must bend the sharp picture, not the blur
+echo "blur loaded: \$(qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded blur)" >> "\$N/out/probe.log"
+echo 1 > "$t/blur-flag"
+set_mode -1 ""
+sleep 0.6
+shot off-blur
+set_mode liquid ""
+sleep 0.5
+shot liquid-blur
+echo 0 > "$t/blur-flag"
+sleep 0.4
+
 # Also verify exclude list hides the underlay for the test window's resource name/class (qml).
 set_mode 0 "" qml qml6 front.qml
 shot excluded
@@ -197,7 +248,7 @@ from PIL import Image
 
 out = Path(sys.argv[1])
 imgs = {}
-for name in ("mode-0", "mode-1", "mode-2", "mode-3", "mode-4", "mode-off", "excluded"):
+for name in ("mode-0", "mode-1", "mode-2", "mode-3", "mode-4", "mode-off", "excluded", "liquid", "off-blur", "liquid-blur"):
     p = out / f"{name}.png"
     assert p.exists(), f"missing screenshot {p}"
     imgs[name] = Image.open(p).convert("RGB")
@@ -303,6 +354,51 @@ c_ex = stripe_contrast(imgs["excluded"], ix0, iy0, ix1, iy1)
 print(f"info stripe contrast excluded={c_ex:.1f}")
 assert c_ex > 100.0, f"expected excluded window to skip underlay, got contrast {c_ex:.1f}"
 print("ok   exclude list skips the excluded window")
+
+# 8. Liquid glass: what lies behind shows (tinted) and is bent at the rim. Per column, the mean R-B over the
+# middle rows: in the middle the glass's picture follows mode-off's stripes (a tint: k * off + c), near the
+# left and right rims the pull towards the centre moves them (far from that line).
+def profile(img, xa, xb, ya, yb):
+    px = img.load()
+    out = []
+    for x in range(xa, xb):
+        acc = 0
+        for y in range(ya, yb, 6):
+            r, _, b = px[x, y]
+            acc += r - b
+        out.append(acc / len(range(ya, yb, 6)))
+    return out
+
+cy = (y0 + y1) // 2
+ya, yb = cy - 80, cy + 80
+cx = (x0 + x1) // 2
+c_lq = stripe_contrast(imgs["liquid"], ix0, iy0, ix1, iy1)
+print(f"info stripe contrast liquid={c_lq:.1f}")
+assert c_lq > 25.0, f"expected what lies behind to show through liquid glass, got contrast {c_lq:.1f}"
+mid_off = profile(imgs["mode-off"], cx - 160, cx + 160, ya, yb)
+mid_lq = profile(imgs["liquid"], cx - 160, cx + 160, ya, yb)
+n = len(mid_off)
+mo, ml = sum(mid_off) / n, sum(mid_lq) / n
+var = sum((a - mo) ** 2 for a in mid_off)
+k = sum((a - mo) * (b - ml) for a, b in zip(mid_off, mid_lq)) / max(var, 1e-6)
+c = ml - k * mo
+def residual(xa, xb):
+    po_, pl_ = profile(imgs["mode-off"], xa, xb, ya, yb), profile(imgs["liquid"], xa, xb, ya, yb)
+    return (sum((b - (k * a + c)) ** 2 for a, b in zip(po_, pl_)) / len(po_)) ** 0.5
+r_mid = residual(cx - 160, cx + 160)
+r_rim = (residual(x0 + 3, x0 + 24) + residual(x1 - 24, x1 - 3)) / 2
+print(f"info liquid tint fit k={k:.3f}; residual middle={r_mid:.1f} rim={r_rim:.1f}")
+assert 0.05 < k < 0.8, f"liquid glass should show the stripes tinted (k={k:.3f})"
+assert r_rim > 3 * max(r_mid, 2.0), f"no bend at the rim: residual rim {r_rim:.1f} vs middle {r_mid:.1f}"
+print("ok   liquid glass shows what lies behind, bent at the rim")
+
+# 9. With KWin's blur under the window, the glass still bends the sharp picture (taken before the blur draws).
+c_ob = stripe_contrast(imgs["off-blur"], ix0, iy0, ix1, iy1)
+c_lb = stripe_contrast(imgs["liquid-blur"], ix0, iy0, ix1, iy1)
+print(f"info stripe contrast off-blur={c_ob:.1f} liquid-blur={c_lb:.1f}")
+assert c_ob < 0.6 * c_off, f"KWin's blur didn't blur the test window (contrast {c_ob:.1f}): no check"
+assert c_lb > 0.8 * c_lq, f"liquid glass read the blur: contrast {c_lb:.1f} vs {c_lq:.1f} without it"
+print("ok   liquid glass reads what lies behind, not KWin's blur under the window")
 PY
 
 echo "logs and shots: $N/out"

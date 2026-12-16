@@ -4,6 +4,7 @@
 */
 #include "glasseffect.h"
 #include "atom-glass-shader.h"
+#include "card.h"
 #include "material.h"
 #include "protocol.h"
 
@@ -28,6 +29,7 @@
 #include <QVector4D>
 
 #include <cmath>
+#include <unordered_set>
 
 Q_LOGGING_CATEGORY(ATOM_GLASS, "atom.glass", QtWarningMsg)
 
@@ -79,15 +81,27 @@ GlassEffect::GlassEffect()
     }
 
     m_material = std::make_unique<MaterialUnderlay>(this);
+    connect(m_material.get(), &MaterialUnderlay::changed, this, &GlassEffect::scheduleLiquid);
 
-    connect(effects, &EffectsHandler::windowAdded, this, [this](EffectWindow *w) {
-        update(w);
+    const auto watch = [this](EffectWindow *w) {
         if (m_material) {
             m_material->watchWindow(w);
         }
+        connect(w, &EffectWindow::windowFrameGeometryChanged, this, [this](EffectWindow *w) {
+            if (auto it = m_liquid.find(w); it != m_liquid.end() && it->second.item) {
+                it->second.item->setEffectBoundingRect(RectF(QPointF(0, 0), w->frameGeometry().size()));
+            }
+        });
+        connect(w, &EffectWindow::minimizedChanged, this, &GlassEffect::scheduleLiquid);
+    };
+    connect(effects, &EffectsHandler::windowAdded, this, [this, watch](EffectWindow *w) {
+        update(w);
+        watch(w);
+        scheduleLiquid();
     });
     connect(effects, &EffectsHandler::windowDeleted, this, [this](EffectWindow *w) {
         forget(w);
+        forgetLiquid(w);
         if (m_material) {
             m_material->forgetWindow(w);
         }
@@ -98,6 +112,9 @@ GlassEffect::GlassEffect()
         }
         effects->makeOpenGLContextCurrent();
         for (auto &[w, data] : m_windows) {
+            data.views.erase(view);
+        }
+        for (auto &[w, data] : m_liquid) {
             data.views.erase(view);
         }
     });
@@ -128,10 +145,9 @@ GlassEffect::GlassEffect()
     const auto windows = effects->stackingOrder();
     for (EffectWindow *w : windows) {
         update(w);
-        if (m_material) {
-            m_material->watchWindow(w);
-        }
+        watch(w);
     }
+    scheduleLiquid();
 }
 
 GlassEffect::~GlassEffect()
@@ -139,6 +155,7 @@ GlassEffect::~GlassEffect()
     effects->makeOpenGLContextCurrent();
     m_material.reset();
     m_windows.clear();
+    m_liquid.clear();
     m_manager.reset();
 }
 
@@ -152,7 +169,7 @@ bool GlassEffect::supported()
 bool GlassEffect::isActive() const
 {
     return !effects->isScreenLocked()
-        && ((m_shader && !m_windows.empty()) || (m_material && m_material->isActive()));
+        && ((m_shader && (!m_windows.empty() || !m_liquid.empty())) || (m_material && m_material->isActive()));
 }
 
 void GlassEffect::update(EffectWindow *w)
@@ -204,18 +221,155 @@ bool GlassEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
     return ok;
 }
 
+LogicalOutput *GlassEffect::currentScreen() const
+{
+    if (m_currentScreen) {
+        return m_currentScreen;
+    }
+    return m_currentView ? m_currentView->logicalOutput() : nullptr;
+}
+
+RectF GlassEffect::liquidRect(EffectWindow *w, const WindowPaintData &data)
+{
+    const RectF f = w->frameGeometry();
+    return RectF(f.x() + data.xTranslation(), f.y() + data.yTranslation(), f.width() * data.xScale(), f.height() * data.yScale());
+}
+
+void GlassEffect::prePaintWindow(RenderView *view, EffectWindow *w, WindowPrePaintData &data)
+{
+    if (m_shader && m_material && m_material->hasLiquid() && !m_windows.contains(w)) {
+        LogicalOutput *screen = view ? view->logicalOutput() : nullptr;
+        if (m_material->liquidFor(screen, w, 1.0, nullptr)) {
+            // what lies behind all of it is read: KWin must draw it, even under opaque parts
+            data.setTranslucent();
+        }
+        const auto it = m_liquid.find(w);
+        if (m_material->liquidCandidate(w) != (it != m_liquid.end() && it->second.item)) {
+            scheduleLiquid();
+        }
+    }
+    effects->prePaintWindow(view, w, data);
+}
+
+bool GlassEffect::paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w,
+                              int mask, const Region &deviceRegion, WindowPaintData &data)
+{
+    // A liquid glass window's picture of what lies behind it, taken before anything draws under the
+    // window (a blur effect does that in drawWindow).
+    if (m_shader && m_material && m_material->hasLiquid() && !m_windows.contains(w)
+        && m_material->liquidFor(currentScreen(), w, 1.0, nullptr)) {
+        const Rect clip = viewport.renderRect().roundedIn();
+        const Rect need = grown(liquidRect(w, data).roundedOut(), 4).intersected(clip);
+        capture(m_liquid[w], renderTarget, viewport, need, clip, deviceRegion);
+    }
+    return effects->paintWindow(renderTarget, viewport, w, mask, deviceRegion, data);
+}
+
 bool GlassEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w,
                              int mask, const Region &deviceRegion, WindowPaintData &data)
 {
     if (m_material && m_material->isActive() && !m_windows.contains(w)) {
-        LogicalOutput *screen = m_currentScreen;
-        if (!screen && m_currentView) {
-            screen = m_currentView->logicalOutput();
+        LogicalOutput *screen = currentScreen();
+        MaterialUnderlay::LiquidLook look;
+        if (m_shader && m_material->liquidFor(screen, w, std::min(data.xScale(), data.yScale()), &look)) {
+            const auto it = m_liquid.find(w);
+            const ViewData *view = nullptr;
+            if (it != m_liquid.end()) {
+                if (const auto vit = it->second.views.find(m_currentView); vit != it->second.views.end() && vit->second.texture) {
+                    view = &vit->second;
+                }
+            }
+            const double opacity = w->opacity() * data.opacity();
+            const RectF item = liquidRect(w, data);
+            if (view && opacity > 0.0 && item.width() >= 2 && item.height() >= 2) {
+                const RectF area = screen->geometryF();
+                Card card;
+                card.width = item.width();
+                card.height = item.height();
+                card.radius = look.radius < 0 ? 0 : look.radius;
+                card.dark = look.dark;
+                card.viewportWidth = area.width();
+                card.viewportHeight = area.height();
+                card.frost = look.frost;
+                card.frostEdge = look.frostEdge;
+                card.tintAmount = look.tint;
+                const auto values = cardValues(card);
+                std::vector<float> uniforms;
+                uniforms.reserve(kStride);
+                for (const Field &field : kFields) {
+                    const auto f = values.find(field.name);
+                    if (f != values.end() && int(f->second.size()) == field.floats) {
+                        uniforms.insert(uniforms.end(), f->second.begin(), f->second.end());
+                    } else {
+                        static bool warned = false;
+                        if (!warned) {
+                            warned = true;
+                            qCWarning(ATOM_GLASS) << "the window card has no" << field.name << "(card.h vs liquid_glass.frag)";
+                        }
+                        uniforms.insert(uniforms.end(), size_t(field.floats), 0.0f);
+                    }
+                }
+                drawGlass(viewport, *view, {Draw{item, float(opacity), uniforms.data(), 1.0f}}, deviceRegion);
+            }
+        } else {
+            m_material->paint(viewport, screen, w, deviceRegion, data);
         }
-        m_material->paint(viewport, screen, w, deviceRegion, data);
     }
     paint(renderTarget, viewport, w, deviceRegion, data);
     return effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
+}
+
+void GlassEffect::scheduleLiquid()
+{
+    if (m_liquidQueued) {
+        return;
+    }
+    m_liquidQueued = true;
+    // never while KWin paints: the repaint helpers are scene items
+    QMetaObject::invokeMethod(this, [this]() {
+        m_liquidQueued = false;
+        refreshLiquid();
+    }, Qt::QueuedConnection);
+}
+
+// Keeps a repaint helper (and the pictures) for every window that may wear liquid glass, drops the rest.
+void GlassEffect::refreshLiquid()
+{
+    std::unordered_set<EffectWindow *> keep;
+    if (m_shader && m_material) {
+        const auto windows = effects->stackingOrder();
+        for (EffectWindow *w : windows) {
+            if (m_windows.contains(w) || !m_material->liquidCandidate(w) || !w->windowItem()) {
+                continue;
+            }
+            keep.insert(w);
+            WindowData &data = m_liquid[w];
+            if (!data.item) {
+                data.item = std::make_unique<BackgroundEffectItem>(w->windowItem());
+            }
+            data.item->setEffectBoundingRect(RectF(QPointF(0, 0), w->frameGeometry().size()));
+        }
+    }
+    bool current = false;
+    for (auto it = m_liquid.begin(); it != m_liquid.end();) {
+        if (keep.contains(it->first)) {
+            ++it;
+            continue;
+        }
+        if (!current) {
+            effects->makeOpenGLContextCurrent();
+            current = true;
+        }
+        it = m_liquid.erase(it);
+    }
+}
+
+void GlassEffect::forgetLiquid(EffectWindow *w)
+{
+    if (auto it = m_liquid.find(w); it != m_liquid.end()) {
+        effects->makeOpenGLContextCurrent();
+        m_liquid.erase(it);
+    }
 }
 
 void GlassEffect::paint(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w,
@@ -235,7 +389,6 @@ void GlassEffect::paint(const RenderTarget &renderTarget, const RenderViewport &
     }
 
     // Surface-local logical px -> the screen (logical px), through the window's paint transform.
-    const double scale = viewport.scale();
     const RectF output = viewport.renderRect();
     const QPointF frame = w->pos();
     const QPointF buffer = w->bufferGeometry().topLeft();
@@ -255,38 +408,64 @@ void GlassEffect::paint(const RenderTarget &renderTarget, const RenderViewport &
     }
     const Rect clip = place(RectF(QPointF(0, 0), w->bufferGeometry().size())).intersected(output).roundedIn();
     const Rect need = reach.roundedOut().intersected(clip);
-    if (need.isEmpty()) {
+    ViewData *view = capture(wit->second, renderTarget, viewport, need, clip, deviceRegion);
+    if (!view) {
         return;
     }
+    std::vector<Draw> draws;
+    for (const Shape &s : *shapes) {
+        const RectF item = place(s.rect);
+        if (!item.isEmpty()) {
+            draws.push_back(Draw{item, float(s.opacity * windowOpacity), s.uniforms.data(), float(sx)});
+        }
+    }
+    drawGlass(viewport, *view, draws, deviceRegion);
+}
 
-    // The texture: made again when the scale changes, the glass outgrows it, or it is far too big.
-    ViewData &view = wit->second.views[m_currentView];
+GlassEffect::ViewData *GlassEffect::capture(WindowData &window, const RenderTarget &renderTarget, const RenderViewport &viewport,
+                                            const Rect &need, const Rect &clip, const Region &deviceRegion)
+{
+    if (need.isEmpty()) {
+        return nullptr;
+    }
+    const double scale = viewport.scale();
+
+    // The texture: made again when the scale changes, the glass outgrows it, or it is far too big;
+    // moved along (kept, cleared) when only its place changes.
+    ViewData &view = window.views[m_currentView];
     const bool fits = view.texture && view.scale == scale && view.logical.contains(need)
         && grown(need, 2 * s_slack).contains(view.logical);
     if (!fits) {
         const Rect logical = grown(need, s_slack).intersected(clip);
         const Rect device = RectF(logical).scaled(scale).rounded();
         if (device.isEmpty()) {
-            return;
+            return nullptr;
         }
-        const int levels = 1 + int(std::floor(std::log2(std::max(device.width(), device.height()))));
-        auto texture = GLTexture::allocate(GL_RGBA8, device.size(), levels);
-        if (!texture) {
-            qCWarning(ATOM_GLASS) << "couldn't allocate the glass's texture" << device.size();
-            return;
+        if (view.texture && view.scale == scale && view.device.size() == device.size()) {
+            view.logical = logical;
+            view.device = device;
+            view.valid = Region();
+            view.asked = Region();
+        } else {
+            const int levels = 1 + int(std::floor(std::log2(std::max(device.width(), device.height()))));
+            auto texture = GLTexture::allocate(GL_RGBA8, device.size(), levels);
+            if (!texture) {
+                qCWarning(ATOM_GLASS) << "couldn't allocate the glass's texture" << device.size();
+                return nullptr;
+            }
+            texture->setFilter(GL_LINEAR_MIPMAP_LINEAR);
+            texture->setWrapMode(GL_CLAMP_TO_EDGE);
+            auto framebuffer = std::make_unique<GLFramebuffer>(texture.get());
+            if (!framebuffer->valid()) {
+                qCWarning(ATOM_GLASS) << "couldn't make the glass's framebuffer";
+                return nullptr;
+            }
+            view = ViewData{std::move(texture), std::move(framebuffer), logical, device, scale, Region(), Region()};
         }
-        texture->setFilter(GL_LINEAR_MIPMAP_LINEAR);
-        texture->setWrapMode(GL_CLAMP_TO_EDGE);
-        auto framebuffer = std::make_unique<GLFramebuffer>(texture.get());
-        if (!framebuffer->valid()) {
-            qCWarning(ATOM_GLASS) << "couldn't make the glass's framebuffer";
-            return;
-        }
-        GLFramebuffer::pushFramebuffer(framebuffer.get());
+        GLFramebuffer::pushFramebuffer(view.framebuffer.get());
         glClearColor(0, 0, 0, 0);
         glClear(GL_COLOR_BUFFER_BIT);
         GLFramebuffer::popFramebuffer();
-        view = ViewData{std::move(texture), std::move(framebuffer), logical, device, scale, Region(), Region()};
     }
 
     // Copy what KWin repaints this frame (the rest is the previous frame's: glass included).
@@ -309,8 +488,16 @@ void GlassEffect::paint(const RenderTarget &renderTarget, const RenderViewport &
         view.asked |= missing;
         effects->addRepaint(missing);
     }
+    return &view;
+}
 
-    // The shapes' quads, cut to this frame's repaint region, in the projection's space (logical x scale).
+void GlassEffect::drawGlass(const RenderViewport &viewport, const ViewData &view, const std::vector<Draw> &draws,
+                            const Region &deviceRegion)
+{
+    const double scale = viewport.scale();
+    const RectF output = viewport.renderRect();
+
+    // The glasses' quads, cut to this frame's repaint region, in the projection's space (logical x scale).
     QList<RectF> clips;
     if (deviceRegion == Region::infinite()) {
         clips.append(output.scaled(scale));
@@ -320,18 +507,17 @@ void GlassEffect::paint(const RenderTarget &renderTarget, const RenderViewport &
             clips.append(RectF(r).translated(toScaled));
         }
     }
-    struct Draw
+    struct Batch
     {
-        const Shape *shape;
-        RectF item;
+        const Draw *draw;
         int first;
         int count;
     };
-    std::vector<Draw> draws;
+    std::vector<Batch> batches;
     std::vector<GLVertex2D> vertices;
-    for (const Shape &s : *shapes) {
-        const RectF item = place(s.rect);
-        if (item.isEmpty()) {
+    for (const Draw &d : draws) {
+        const RectF &item = d.item;
+        if (item.isEmpty() || !d.uniforms) {
             continue;
         }
         const RectF itemScaled = item.scaled(scale);
@@ -348,14 +534,14 @@ void GlassEffect::paint(const RenderTarget &renderTarget, const RenderViewport &
             const GLVertex2D a{QVector2D(x0, y0), texcoord(x0, y0)};
             const GLVertex2D b{QVector2D(x1, y0), texcoord(x1, y0)};
             const GLVertex2D c2{QVector2D(x1, y1), texcoord(x1, y1)};
-            const GLVertex2D d{QVector2D(x0, y1), texcoord(x0, y1)};
-            vertices.insert(vertices.end(), {a, c2, d, a, b, c2});
+            const GLVertex2D e{QVector2D(x0, y1), texcoord(x0, y1)};
+            vertices.insert(vertices.end(), {a, c2, e, a, b, c2});
         }
         if (int(vertices.size()) > first) {
-            draws.push_back(Draw{&s, item, first, int(vertices.size()) - first});
+            batches.push_back(Batch{&d, first, int(vertices.size()) - first});
         }
     }
-    if (draws.empty()) {
+    if (batches.empty()) {
         return;
     }
 
@@ -384,18 +570,19 @@ void GlassEffect::paint(const RenderTarget &renderTarget, const RenderViewport &
 
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);     // the shader's colours are premultiplied
-    for (const Draw &d : draws) {
-        m_shader->setUniform(m_loc.opacity, float(d.shape->opacity * windowOpacity));
+    for (const Batch &b : batches) {
+        const Draw &d = *b.draw;
+        m_shader->setUniform(m_loc.opacity, d.opacity);
         m_shader->setUniform(m_loc.itemSize, QVector2D(d.item.width(), d.item.height()));
         m_shader->setUniform(m_loc.itemPos, QVector2D(d.item.x(), d.item.y()));
-        const std::vector<float> &u = d.shape->uniforms;
+        const float *u = d.uniforms;
         int at = 0;
         for (size_t i = 0; i < m_loc.fields.size(); ++i) {
             const int loc = m_loc.fields[i];
-            const float *v = u.data() + at;
+            const float *v = u + at;
             switch (kFields[i].floats) {
             case 1:
-                m_shader->setUniform(loc, int(at) == m_unitField ? float(v[0] * sx) : v[0]);
+                m_shader->setUniform(loc, at == m_unitField ? float(v[0] * d.unitScale) : v[0]);
                 break;
             case 2:
                 m_shader->setUniform(loc, QVector2D(v[0], v[1]));
@@ -409,7 +596,7 @@ void GlassEffect::paint(const RenderTarget &renderTarget, const RenderViewport &
             }
             at += kFields[i].floats;
         }
-        vbo->draw(GL_TRIANGLES, d.first, d.count);
+        vbo->draw(GL_TRIANGLES, b.first, b.count);
     }
     glDisable(GL_BLEND);
     ShaderManager::instance()->popShader();

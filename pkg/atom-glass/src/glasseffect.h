@@ -13,6 +13,12 @@
     lies outside a frame's repaint region is the previous frame's result, glass included: copying it
     would feed the glass into itself).
 
+    App windows on a screen whose windows material is "Liquid glass" (window-materials.json, see
+    material.h) wear a liquid glass card the size of their frame (card.h: LiquidGlass.qml's card),
+    drawn the same way under the translucent window. Their copy is taken in paintWindow, before any
+    blur effect (better-blur force-blurs some apps) draws under the window in drawWindow: the glass
+    bends the sharp picture of what lies behind, then covers the blur.
+
     SPDX-FileCopyrightText: 2026 ViVia Technologies (Atom Desktop)
     SPDX-License-Identifier: GPL-2.0-or-later
 */
@@ -60,6 +66,9 @@ public:
     void prePaintScreen(KWin::ScreenPrePaintData &data) override;
     bool paintScreen(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, int mask,
                      const KWin::Region &deviceRegion, KWin::LogicalOutput *screen) override;
+    void prePaintWindow(KWin::RenderView *view, KWin::EffectWindow *w, KWin::WindowPrePaintData &data) override;
+    bool paintWindow(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *w,
+                     int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data) override;
     bool drawWindow(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *w,
                     int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data) override;
     bool isActive() const override;
@@ -90,10 +99,34 @@ private:
         std::unordered_map<KWin::RenderView *, ViewData> views;
     };
 
+    // One glass to draw: where it lies on the screen (logical px), its opacity and its uniforms (kFields).
+    struct Draw
+    {
+        KWin::RectF item;
+        float opacity = 1;
+        const float *uniforms = nullptr;
+        float unitScale = 1;    // x `unit` (a scaled window scales its shapes' units)
+    };
+
     void update(KWin::EffectWindow *w);
     void forget(KWin::EffectWindow *w);
     void paint(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *w,
                const KWin::Region &deviceRegion, const KWin::WindowPaintData &data);
+    // Copies what KWin has drawn so far under `need` (logical px, within `clip`) into the window's picture
+    // for this view: only what this frame repaints. nullptr: no picture to draw from.
+    ViewData *capture(WindowData &window, const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
+                      const KWin::Rect &need, const KWin::Rect &clip, const KWin::Region &deviceRegion);
+    // Draws glasses from a picture, cut to this frame's repaint region.
+    void drawGlass(const KWin::RenderViewport &viewport, const ViewData &view, const std::vector<Draw> &draws,
+                   const KWin::Region &deviceRegion);
+
+    // Liquid glass windows (see above).
+    KWin::LogicalOutput *currentScreen() const;
+    // The window's frame on the screen as it is drawn (logical px).
+    static KWin::RectF liquidRect(KWin::EffectWindow *w, const KWin::WindowPaintData &data);
+    void scheduleLiquid();
+    void refreshLiquid();
+    void forgetLiquid(KWin::EffectWindow *w);
 
     std::unique_ptr<Manager> m_manager;
     std::unique_ptr<MaterialUnderlay> m_material;
@@ -115,6 +148,8 @@ private:
     KWin::RenderView *m_currentView = nullptr;
     KWin::LogicalOutput *m_currentScreen = nullptr;
     std::unordered_map<KWin::EffectWindow *, WindowData> m_windows;
+    std::unordered_map<KWin::EffectWindow *, WindowData> m_liquid;   // windows wearing liquid glass
+    bool m_liquidQueued = false;
 };
 
 } // namespace AtomGlass

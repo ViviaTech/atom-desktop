@@ -72,9 +72,26 @@ class Choose(unittest.TestCase):
         self.assertEqual((dp["material"], dp["mode"], dp["picture"], dp["light"], dp["primary"]),
                          ("matte", 3, "/f.jpg", True, "#112233"))
         self.assertEqual((dp["veil"], dp["grain"]), (0.34, 0.05))
+        self.assertNotIn("liquid", dp)
         tv = c["outputs"]["HDMI-A-1"]
-        self.assertEqual((tv["material"], tv["mode"], tv["picture"]), ("liquid", -1, ""))   # live: KWin draws nothing
+        self.assertEqual((tv["material"], tv["mode"], tv["picture"]), ("liquid", -1, ""))   # no underlay...
+        self.assertEqual(tv["liquid"], materials.WINDOW_LIQUID)                              # ...a liquid card
         self.assertTrue(tv["surface_lowest"].startswith("#"))                                 # (fallback colours)
+
+    def test_window_contract_blur_draws_nothing(self):
+        self.write({"materials": {"AUS-1": {"windows": "clear"}}})
+        c = materials.window_contract(SS[:1], {}, util.settings())
+        dp = c["outputs"]["DP-3"]
+        self.assertEqual(dp["mode"], -1)
+        self.assertNotIn("liquid", dp)
+
+    def test_window_liquid_is_what_the_effect_reads(self):
+        """material.cpp reads `frost`, `frost_edge` and `tint` from the liquid entry, in its ranges."""
+        src = (ROOT / "pkg/atom-glass/src/material.cpp").read_text()
+        for k in materials.WINDOW_LIQUID:
+            self.assertIn(f'u"{k}"', src)
+        lq = materials.WINDOW_LIQUID
+        self.assertTrue(0 < lq["frost"] <= 64 and 0 <= lq["frost_edge"] <= 1 and 0 <= lq["tint"] <= 1)
 
 
 class Shader(unittest.TestCase):

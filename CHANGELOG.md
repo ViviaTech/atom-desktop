@@ -10,9 +10,12 @@
   behind, so you see whether what's behind shows through. With All screens chosen a pick goes everywhere.
 - Windows: Solid, Satin, Aurora, Sanded glass and Clear now go under see-through app windows (terminals, the
   browser, Dolphin, translucent titlebars) too, drawn by KWin through Atom's own effect, so text behind a window
-  no longer bleeds through: easy to read on a TV. Blur and Liquid glass leave windows as they were (the default).
+  no longer bleeds through: easy to read on a TV. Blur leaves windows as they were (the default).
   Notifications, the on-screen keyboard, the game menu and Atom Settings wear the windows' material too. The
   effect starts at the next login.
+- Liquid glass on windows: every see-through app window gets a liquid glass card of its own, drawn by KWin over
+  what really lies behind it: frosted in the middle, bent towards the centre at its rim, under the app's own
+  translucency. Apps that ask for a blur (Dolphin, Zen) get the glass over it, bending the sharp picture.
 - The taskbar's islands now really wear the material you pick, the same way the launcher does: one picture of
   the material across the whole screen, each island showing its own part of it. Sanded glass shows the frosted
   wallpaper, never the windows behind.

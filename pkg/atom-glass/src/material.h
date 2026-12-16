@@ -62,10 +62,37 @@ public:
     void paint(const KWin::RenderViewport &viewport, KWin::LogicalOutput *screen, KWin::EffectWindow *w,
                const KWin::Region &deviceRegion, const KWin::WindowPaintData &data);
 
+    // Liquid glass windows: the output wears "Liquid glass" (`liquid` in the contract), and GlassEffect
+    // draws a liquid glass card (card.h) under each translucent window there, over what lies behind it.
+    struct LiquidLook
+    {
+        bool dark = true;
+        float radius = 14.0f;   // logical px, as the window is drawn (< 0: square corners)
+        float frost = 3.0f;     // the frost's deviation (logical px)
+        float frostEdge = 1.0f; // x the frost at the rim
+        float tint = -1.0f;     // the tint's share (< 0: the card's own)
+    };
+    // Whether w wears liquid glass on this output now, and how.
+    bool liquidFor(KWin::LogicalOutput *screen, KWin::EffectWindow *w, double scale, LiquidLook *look) const;
+    // Whether w could wear liquid glass on some output (for the repaint helper GlassEffect keeps).
+    bool liquidCandidate(KWin::EffectWindow *w) const;
+    bool hasLiquid() const
+    {
+        return m_shader && m_hasLiquid;
+    }
+
+Q_SIGNALS:
+    // The contract was read again.
+    void changed();
+
 private:
     struct OutputMaterial
     {
         int mode = -1;
+        bool liquid = false;
+        float liquidFrost = 3.0f;
+        float liquidFrostEdge = 1.0f;
+        float liquidTint = -1.0f;
         bool light = false;
         float veil = 0.0f;
         float grain = 0.0f;
@@ -90,6 +117,7 @@ private:
     void clearContract();
     void recomputeCorners();
     bool shouldPaint(KWin::EffectWindow *w) const;
+    bool canWear(KWin::EffectWindow *w) const;
     KWin::GLTexture *pictureFor(const QString &path);
     KWin::GLTexture *dummyTexture();
 
@@ -103,6 +131,7 @@ private:
     QSet<QString> m_exclude;
     std::unordered_map<QString, OutputMaterial> m_outputs;
     bool m_hasActive = false;
+    bool m_hasLiquid = false;
 
     std::unique_ptr<KWin::GLShader> m_shader;
     struct

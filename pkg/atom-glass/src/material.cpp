@@ -227,6 +227,7 @@ void MaterialUnderlay::clearContract()
     m_exclude.clear();
     m_outputs.clear();
     m_hasActive = false;
+    m_hasLiquid = false;
 }
 
 void MaterialUnderlay::reload(bool initial)
@@ -277,21 +278,35 @@ void MaterialUnderlay::reload(bool initial)
                         continue;
                     }
                     const QJsonObject o = it.value().toObject();
+                    // Liquid glass: {"liquid": {"frost": px, "frost_edge": x, "tint": share}} (mode -1: no underlay)
+                    const QJsonValue liquidVal = o.value(QStringLiteral("liquid"));
+                    const bool liquid = liquidVal.isObject() || (liquidVal.isBool() && liquidVal.toBool());
                     const QJsonValue modeVal = o.value(QStringLiteral("mode"));
-                    if (!modeVal.isDouble()) {
-                        continue;
-                    }
-                    const double modeD = modeVal.toDouble();
-                    if (!std::isfinite(modeD)) {
-                        continue;
-                    }
-                    const int mode = int(std::lround(modeD));
-                    if (mode < 0 || mode > 4) {
-                        continue;
+                    int mode = -1;
+                    if (!liquid) {
+                        if (!modeVal.isDouble()) {
+                            continue;
+                        }
+                        const double modeD = modeVal.toDouble();
+                        if (!std::isfinite(modeD)) {
+                            continue;
+                        }
+                        mode = int(std::lround(modeD));
+                        if (mode < 0 || mode > 4) {
+                            continue;
+                        }
                     }
 
                     OutputMaterial mat;
                     mat.mode = mode;
+                    mat.liquid = liquid;
+                    if (liquid && liquidVal.isObject()) {
+                        const QJsonObject lq = liquidVal.toObject();
+                        mat.liquidFrost = std::clamp(parseFiniteFloat(lq, u"frost", 3.0f), 0.0f, 64.0f);
+                        mat.liquidFrostEdge = std::clamp(parseFiniteFloat(lq, u"frost_edge", 1.0f), 0.0f, 1.0f);
+                        mat.liquidTint = std::min(parseFiniteFloat(lq, u"tint", -1.0f), 1.0f);
+                    }
+                    m_hasLiquid |= liquid;
                     mat.light = o.value(QStringLiteral("light")).toBool(false);
                     mat.veil = std::clamp(parseFiniteFloat(o, u"veil", 0.0f), 0.0f, 1.0f);
                     mat.grain = std::clamp(parseFiniteFloat(o, u"grain", 0.0f), 0.0f, 1.0f);
@@ -342,6 +357,7 @@ void MaterialUnderlay::reload(bool initial)
     if (!initial) {
         effects->addRepaintFull();
     }
+    Q_EMIT changed();
 }
 
 void MaterialUnderlay::watchWindow(EffectWindow *w)
@@ -475,13 +491,22 @@ void MaterialUnderlay::recomputeCorners()
 
 bool MaterialUnderlay::shouldPaint(EffectWindow *w) const
 {
+    if (!canWear(w)) {
+        return false;
+    }
+    if (!w->isVisible() || w->isMinimized() || w->isFullScreen()) {
+        return false;
+    }
+    return windowHasAlpha(w);
+}
+
+// What doesn't change while a window lives: its type, and whether the contract leaves it out.
+bool MaterialUnderlay::canWear(EffectWindow *w) const
+{
     if (!w) {
         return false;
     }
     if (!w->isNormalWindow() && !w->isDialog()) {
-        return false;
-    }
-    if (!w->isVisible() || w->isMinimized() || w->isFullScreen()) {
         return false;
     }
     if (isExcludedWindowType(w)) {
@@ -504,7 +529,32 @@ bool MaterialUnderlay::shouldPaint(EffectWindow *w) const
             }
         }
     }
-    return windowHasAlpha(w);
+    return true;
+}
+
+bool MaterialUnderlay::liquidCandidate(EffectWindow *w) const
+{
+    return hasLiquid() && canWear(w) && !w->isMinimized();
+}
+
+bool MaterialUnderlay::liquidFor(LogicalOutput *screen, EffectWindow *w, double scale, LiquidLook *look) const
+{
+    if (!hasLiquid() || !screen || !shouldPaint(w)) {
+        return false;
+    }
+    const auto oit = m_outputs.find(screen->name());
+    if (oit == m_outputs.end() || !oit->second.liquid) {
+        return false;
+    }
+    if (look) {
+        const OutputMaterial &mat = oit->second;
+        look->dark = !mat.light;
+        look->radius = (m_radius < 0.0f || m_squareCorners.contains(w)) ? -1.0f : float(m_radius * scale);
+        look->frost = mat.liquidFrost;
+        look->frostEdge = mat.liquidFrostEdge;
+        look->tint = mat.liquidTint;
+    }
+    return true;
 }
 
 GLTexture *MaterialUnderlay::dummyTexture()

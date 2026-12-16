@@ -4,9 +4,12 @@ The glass is defined once, in qml/Atom/liquid_glass.frag. pkg/atom-glass/glass_s
 compositor's GLSL ES shader and the atom_glass_v1 record (the shader's inputs a client sends, in order), which
 both the effect and Atom.Native build from. These tests hold the three together: the record follows the .frag,
 the protocol's description says what it is, the KWin shader compiles as GLSL ES 3.00, and LiquidGlass's live
-mode stays loadable where Atom.Native isn't (CI).
+mode stays loadable where Atom.Native isn't (CI). The card app windows wear (src/card.h, a C++ port of
+LiquidGlass.qml's card) sets every input, with LiquidGlass's own numbers.
 """
 import importlib.util
+import json
+import os
 import re
 import shutil
 import subprocess
@@ -177,6 +180,107 @@ class LiveModeTests(unittest.TestCase):
         bar = (ATOM / "LiquidBar.qml").read_text()
         self.assertIn("LiveGlass.available", bar)
         self.assertRegex(bar, r"active: bar\.liquid && !bar\.live")
+
+
+def card_calls():
+    """card.h's set("name", {values}) calls: {name: number of values}."""
+    src = (GLASS / "src" / "card.h").read_text()
+    out = {}
+    for m in re.finditer(r'set\("(\w+)",\s*\{', src):
+        depth, i, commas = 1, m.end(), 0
+        while depth:
+            ch = src[i]
+            depth += ch in "({" and 1 or ch in ")}" and -1 or 0
+            commas += ch == "," and depth == 1
+            i += 1
+        out[m.group(1)] = commas + 1
+    return out
+
+
+class CardTests(unittest.TestCase):
+    """Liquid glass windows: KWin works out the card's inputs itself (card.h), for each window's size."""
+
+    def test_card_sets_every_record_field(self):
+        members, _ = glass_shader.block(FRAG.read_text())
+        record = dict(glass_shader.record(members))
+        self.assertEqual(card_calls(), record)
+
+    @unittest.skipUnless(shutil.which("g++") and shutil.which("qml6"), "needs g++ and qml6")
+    def test_card_matches_liquidglass_qml(self):
+        """The same card in LiquidGlass.qml and card.h: every input equal, for a few windows."""
+        cases = [  # width, height, radius, dark, viewport w, h, frost
+            (720, 640, 14, 1, 1600, 900, 3),
+            (1920, 1046, 0, 1, 1920, 1080, 8),
+            (300, 120, 14, 0, 2226, 1252, 0),
+            (40, 30, 14, 1, 1600, 900, 3),        # a pill (radius past its half height)
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            (t / "card.cpp").write_text("""
+#include "card.h"
+#include <cstdio>
+#include <cstdlib>
+int main(int, char **argv) {
+    AtomGlass::Card c;
+    c.width = atof(argv[1]); c.height = atof(argv[2]); c.radius = atof(argv[3]); c.dark = atoi(argv[4]);
+    c.viewportWidth = atof(argv[5]); c.viewportHeight = atof(argv[6]); c.frost = atof(argv[7]);
+    std::printf("{");
+    bool first = true;
+    for (const auto &[k, v] : AtomGlass::cardValues(c)) {
+        std::printf("%s\\"%s\\": [", first ? "" : ", ", k.c_str());
+        for (size_t i = 0; i < v.size(); ++i) std::printf("%s%.9g", i ? ", " : "", v[i]);
+        std::printf("]");
+        first = false;
+    }
+    std::printf("}\\n");
+}
+""")
+            built = subprocess.run(["g++", "-std=c++20", "-I", str(GLASS / "src"), "-o", str(t / "card"), str(t / "card.cpp")],
+                                   capture_output=True, text=True)
+            self.assertEqual(built.returncode, 0, built.stderr)
+            members, _ = glass_shader.block(FRAG.read_text())
+            names = [n for n, _ in glass_shader.record(members)]
+            for f in (ATOM / "LiquidGlass.qml", ATOM / "liquid_glass.frag.qsb", ATOM / "liquid_glass.vert.qsb"):
+                shutil.copy(f, t / f.name)
+            env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_FORCE_STDERR_LOGGING="1", QT_SCALE_FACTOR="1")
+            for w, h, r, dark, vw, vh, frost in cases:
+                with self.subTest(card=(w, h, r, dark, frost)):
+                    (t / "scene.qml").write_text("""
+import QtQuick
+Item {
+    width: 10; height: 10
+    LiquidGlass {
+        id: g
+        material: "card"
+        width: %s; height: %s; radius: %s; dark: %s; frost: %s
+        viewport: Qt.size(%s, %s)
+    }
+    function flat(v) {
+        if (typeof v === "number") return [v]
+        if (v.w !== undefined) return [v.x, v.y, v.z, v.w]
+        if (v.width !== undefined) return [v.width, v.height]
+        if (v.z !== undefined) return [v.x, v.y, v.z]
+        return [v.x, v.y]
+    }
+    Component.onCompleted: {
+        const out = {}
+        for (const k of %s) out[k] = flat(g[k])
+        console.warn("CARD " + JSON.stringify(out))
+        Qt.quit()
+    }
+}
+""" % (w, h, r, "true" if dark else "false", frost, vw, vh, json.dumps(names)))
+                    q = subprocess.run(["qml6", str(t / "scene.qml")], env=env, capture_output=True, text=True, timeout=60)
+                    line = next((l for l in q.stderr.splitlines() if "CARD " in l), None)
+                    self.assertIsNotNone(line, q.stderr)
+                    want = json.loads(line.split("CARD ", 1)[1])
+                    c = subprocess.run([str(t / "card"), *map(str, (w, h, r, dark, vw, vh, frost))],
+                                       capture_output=True, text=True, check=True)
+                    got = json.loads(c.stdout)
+                    self.assertEqual(sorted(got), sorted(want))
+                    for k in names:
+                        for a, b in zip(got[k], want[k]):
+                            self.assertAlmostEqual(a, b, delta=1e-4 * max(1.0, abs(b)), msg=k)
 
 
 class InstallTests(unittest.TestCase):

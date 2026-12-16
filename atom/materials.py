@@ -49,6 +49,12 @@ WINDOW_LOOK = {
     "matte": {"veil": 0.34, "grain": 0.05},
     "none": {"veil": 0.2, "grain": 0.0},
 }
+# Liquid glass under an app: KWin draws LiquidGlass's card (pkg/atom-glass/src/card.h) the size of the window's
+# frame, over what really lies behind it, bent towards the centre at the rim. The app's own translucency lies
+# over it, so it tints less than a sheet's card (0.62 dark / 0.85 light), and its frost (logical px) clears
+# towards the rim (x frost_edge) so the bend there reads sharp while the middle stays calm behind the app's text.
+# KWin reads these live (no rebuild): tune them here.
+WINDOW_LIQUID = {"frost": 8.0, "frost_edge": 0.1, "tint": 0.3}
 WINDOWS = STATE / "window-materials.json"
 WINDOWS_FORMAT = 1
 
@@ -121,7 +127,8 @@ def window_contract(ss, pals, cfg=None):
     """What KWin's atom_glass effect draws under app windows, per output (connector): the windows' material on
     that screen, material.frag's numbers for it, the palette's colours and the screen's picture (the frost for
     Sanded glass, the wallpaper for Clear). The effect reads it again whenever the file changes.
-    pals: {connector: palette}. Live materials (Blur, Liquid glass) draw nothing (`mode` -1)."""
+    pals: {connector: palette}. Blur draws nothing (`mode` -1: KWin's blur stays); Liquid glass has no underlay
+    either (`mode` -1) but a `liquid` entry: the effect draws a liquid glass card under each translucent window."""
     cfg = util.settings() if cfg is None else cfg
     m = main_id(ss)
     out = {}
@@ -137,6 +144,8 @@ def window_contract(ss, pals, cfg=None):
             **{k: p.get(k, tokens.FALLBACK.get(k, "#000000"))
                for k in ("surface_lowest", "surface_high", "primary", "secondary", "tertiary")},
         }
+        if mat == "liquid":
+            out[s["name"]]["liquid"] = dict(WINDOW_LIQUID)
     return {"format": WINDOWS_FORMAT, "radius": tokens.TOKENS["radius"]["md"],
             "exclude": ["atom-settings", "systemsettings", "org.kde.plasmashell", "plasmashell"], "outputs": out}
 
