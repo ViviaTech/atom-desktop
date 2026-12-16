@@ -14,6 +14,11 @@ Measure with `tools/memory.py` (PSS+swap); the hourly log is in `~/.local/state/
 - **Basic render loop (one render thread for all windows)** (~260 MB). Needs an A/B test by eye
   at 144/160 Hz for smoothness.
 
+## Materials
+
+- **Card or pane, per surface.** Let people pick which liquid glass each surface wears (today windows wear
+  the pane, Atom's popups the card). Reference: https://liquidglass.onemorethink.dev/docs
+
 ## Known test failures (they also fail on the base code)
 
 - Nested tests: tray (3 checks), cover (4) and one launcher-wheel check.
