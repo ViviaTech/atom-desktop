@@ -1,10 +1,16 @@
-"""The Control Center's sliders (qml/Atom/panels/parts/Level.qml), offscreen with qmltestrunner against a stand-in
+"""The Control Center's sliders and apps, offscreen with qmltestrunner.
+
+Sliders (qml/Atom/panels/parts/Level.qml), offscreen with qmltestrunner against a stand-in
 model that answers late (tests/qml/tst_level.qml): real pointer drags, the wheel and the keys' steps.
 
 What it guards (each was a bug of the old slider): the knob jumping back mid-drag as late answers came in; a model
 backlog walking the knob after release; the wheel or a step up bringing a stream raised above 100 % down to 100 %;
 the slider's range changing under the pointer while dragging; a touchpad scroll stepping on every tiny delta;
-DDC-slow screens flooded with one write per pointer move (throttled, the last value always sent)."""
+DDC-slow screens flooded with one write per pointer move (throttled, the last value always sent).
+
+Apps (qml/Atom/panels/parts/audio.js, tests/qml/tst_audio.qml): one row per app with its streams, each named by
+what it plays (its own title unless generic like Zen's "AudioCallbackDriver", else the app's MPRIS track when it
+can only be that stream), sound effects left out, a stream on another output says so."""
 import os
 import shutil
 import subprocess
@@ -26,6 +32,12 @@ def run(qml):
 class Levels(unittest.TestCase):
     def test_level(self):
         out = run("tst_level.qml")
+        text = out.stdout + out.stderr
+        self.assertIn("Totals:", text, text[-3000:])
+        self.assertEqual(out.returncode, 0, "\n".join(l for l in text.splitlines() if l.startswith(("FAIL", "   ", "Totals")))[-3000:])
+
+    def test_audio(self):
+        out = run("tst_audio.qml")
         text = out.stdout + out.stderr
         self.assertIn("Totals:", text, text[-3000:])
         self.assertEqual(out.returncode, 0, "\n".join(l for l in text.splitlines() if l.startswith(("FAIL", "   ", "Totals")))[-3000:])
