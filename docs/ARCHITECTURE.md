@@ -31,7 +31,7 @@ It splits cleanly into three halves that communicate through watched JSON state,
 | `atom/` | Python engine: tiered module registry (`modules.py`), capability probes (`caps.py`), OKLab palettes & tokens (`palette.py`, `theme.py`, `tokens.py`), EDID displays & reconciler (`displays.py`, `screens.py`, `reconcile.py`), bar islands (`panel.py`), Union settings skin (`settings_skin.py`), updater/install/doctor/migrate, KWin scripting (`kwin.py`, `kwinscript.py`, `js/`). |
 | `modules/` | Built-in Optional Modules (`claude/`, `gemini/`, `voice/`, `update-check/`), each self-contained with its own `module.json`, `setup.py`, and optional `plasmoid/`, `qml/`, `bin/`, `systemd/`. See [modules/README.md](../modules/README.md). |
 | `qml/Rice/` | Pure Design System & generic runtime primitives (`import Rice`): generated `Tokens`, per-screen `RicePalette`, `WatchedJson`, `PortalHost`, `RiceShell`, `BarFit`, `PopupIn`, `PopupHeader`, `Selector` (the focus highlight; its styles in `qml/Rice/selectors/`, user styles in `~/.config/atom-plasma/selectors/`), and JS helpers (`C`, `M`, `Session`, `WatchSupport`). Contains zero module-specific widgets. |
-| `qml/Atom/` | Desktop Shell (`import Atom`): `Shell` switchboard (dynamic panel/portal registry), `Windows`, `Notify`, `Prefs`, `RoomLight` generic connector, `SheetWindow` + the surfaces' materials (`Material` over `material.frag`, `LiquidGlass`; used by `Backdrop`, `LiquidBar`, `Glass`), panels (`qml/Atom/panels/`), `Power`, `Toasts`, `Pad` + `Keyboard`, `GameMenu` (Game Keeper's in-game menu). |
+| `qml/Atom/` | Desktop Shell (`import Atom`): `Shell` switchboard (dynamic panel/portal registry), `Windows`, `Notify`, `Prefs`, `RoomLight` generic connector, `SheetWindow` + the surfaces' materials (`Material`: a plugin per material in `qml/Atom/materials/`, `LiquidGlass`; used by `Backdrop`, `LiquidBar`, `Glass`), panels (`qml/Atom/panels/`), `Power`, `Toasts`, `Pad` + `Keyboard`, `GameMenu` (Game Keeper's in-game menu). |
 | `qml/AtomSettings/` | Standalone Atom Settings UI, custom `DisplayPage`, native module pages (`AtomFeaturesPage`, `AtomBatteryPage`, `AtomPadPage`), and Union/Kirigami skin overrides. |
 | `pkg/` | Native builds: `atom-native` (`Atom.Native` QML C++ plugin: `BlurBehind`, `InputMask`, `Bus`, `FileWatch`, `Tray`, `KRunner`, `Gamepad`, `WindowRest`, `LiveGlass`), `atom-glass` (the KWin effect `atom_glass` + its Wayland protocol `atom_glass_v1`: Liquid Glass drawn over the live screen, see below), `atom-settings` (C++20/Qt6/KF6 settings host), `atom-pad-im` (Wayland text input method), plus optional PKGBUILDs. |
 | `plasmoids/` | Core Plasma 6 bar & desk widgets (`com.viviatech.{launcher,glimpse,desk,clock,status,sysstats,session,tiling,shell}`). |
@@ -51,6 +51,34 @@ It splits cleanly into three halves that communicate through watched JSON state,
 2. Every widget owns a `RicePalette { output: Screen.name }`. Its `WatchedJson` receives the inotify event through `Atom.Native`'s shared `FileWatch`, reads the file via `XMLHttpRequest` (zero subprocesses), and updates every colour binding instantaneously.
 
 User settings live in `~/.config/atom-plasma/settings.json` over `settings.default.json`. `Atom.Prefs` watches that file live across every widget (`Prefs.moduleEnabled`, `Prefs.moduleMode`, `Prefs.moduleOpt`, `launcherStyle`, `launcherSize`). Each screen's three materials (`settings.materials.<display id>` = taskbar, launcher, windows; `atom/materials.py`) ride in its palette (`_materials`, read with `Prefs.material(pal, part)`) and in `~/.local/state/rice/window-materials.json`, which KWin's `atom_glass` effect reads to draw them under translucent app windows.
+
+### Materials are plugins
+
+Every material but Liquid glass is a plugin: a folder with `material.json` (name, kind, the inputs it reads,
+up to four parameters with ranges for the Theme page, how surfaces and windows veil it) and `material.glsl`, one
+function `vec4 atomMaterial(AtomMaterial m)` returning non-linear sRGB. The contract is
+[qml/Atom/materials/README.md](../qml/Atom/materials/README.md). Atom's own six live there in the same format;
+yours go in `~/.config/atom-plasma/materials/<id>/` (`atom material add|check|list|remove|set|sync`;
+`docs/examples/materials/ember` is an example).
+
+- `atom/material_kit.py` reads, checks and lints a material, composes it into Atom's frame
+  (`qml/Atom/materials/frame.frag`: shape, ripple, veil, grain, sheen, rim, dither, the same for every material)
+  and builds it twice: a `.qsb` for Qt (`Material.qml` loads it through `Prefs.materialInfo()`: `builtin.js` for
+  Atom's own, `~/.local/state/rice/materials.json` for yours) and plain GLSL for KWin (checked with
+  `glslangValidator`). Builds go to `~/.local/state/rice/materials/<id>/`, named by a hash of what was built; a
+  material built against an older frame is left out until `sync` (run by every re-theme) rebuilds it. Nothing
+  is kept unless both builds pass.
+- KWin: `pkg/atom-glass/material_shader.py` compiles the built-ins into the effect at its build; one of yours
+  reaches it at runtime (`window-materials.json` names its GLSL file as an output's `shader`, with `params` and
+  the pictures it reads, `frost` and `wallpaper`). The effect compiles a material's shader when it reads the
+  contract, between frames; which pictures a material reads comes from what its shader samples. A shader that
+  fails draws nothing (logged once); Atom Material hides itself the same way on the shell's side.
+- Pictures: a material reads them only through `atomFrost(uv)` and `atomWallpaper(uv)`, defined in one place
+  (`material_kit.compose()`), and on KWin's side `MaterialUnderlay::materialToShow` picks a draw's pictures, so
+  where a picture comes from (a live blur instead of a pre-blurred copy, a cross-fade between two wallpapers) can
+  change without touching a material.
+- Parameters are a material's own, the same on every screen: settings `material_params.<id>`, read live by Atom
+  Prefs, written into the window contract, kept by saved looks.
 
 ---
 
@@ -81,12 +109,14 @@ per user (`pkg/atom-glass/build.sh`, `~/.local/lib/qt6/plugins`, found through `
 `LiveGlass.available` (the protocol's global) falls back to the wallpaper glass when it isn't there.
 
 The same effect draws the windows' materials: from `window-materials.json` it puts each screen's material under
-translucent app windows (`material.frag`, generated by `material_shader.py`), and for Liquid glass a liquid glass
+translucent app windows (each material's shader: built in by `material_shader.py`, or compiled at runtime for
+one you added; see "Materials are plugins"), and for Liquid glass a liquid glass
 pane the size of each window's frame (`src/card.h`: LiquidGlass's card and pane materials, worked out per window;
 a test holds it to the QML's numbers; the pane is Liquid Glass UI's glass for dialogs and popups). A window's picture of what lies behind it is copied in `paintWindow`, before any blur effect
 draws under the window in `drawWindow`, so the glass bends the sharp picture and then covers the blur.
 
-The materials that show the wallpaper (Sanded glass's frost, Clear's screen-sized picture) never load their picture
+The materials that show the wallpaper (Sanded glass's frost, Clear's screen-sized picture, or both for one of
+yours) never load their picture
 inside KWin's paint (`src/material.h`): the first draw that wants one starts its decode on a worker thread (at most
 the screen's device size; a 4K JPEG takes ~45 ms), and the main thread uploads it between frames, a 4 MB band at a
 time about one frame apart, after drawing one pixel from the still-empty texture so the driver sets it up then and

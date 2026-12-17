@@ -67,7 +67,7 @@ vec4 atomMaterial(AtomMaterial m) { ... }
 | | `"wallpaper"` | it shows the screen's picture (reads `frost` or `wallpaper`): it hides the windows behind |
 | | `"live"` | it lies over KWin's live blur of whatever is behind, windows included: its alpha lets the blur show |
 | `inputs` | `["palette"]` | what it reads besides the palette: `"frost"`, `"wallpaper"`, `"time"` (see below) |
-| `params` | `[]` | up to 4: `{"id": "glow", "name": "Glow", "min": 0, "max": 1, "step": 0.05, "default": 0.6}` |
+| `params` | `[]` | up to 4: `{"id": "glow", "name": "Glow", "min": 0, "max": 1, "step": 0.05, "default": 0.6}` (`step`: at most 100 from `min` to `max`, default 20; each one a slider on the Theme page, under the cards) |
 | `grain` | `0` | Atom's fine grain over it (0..1; Sanded glass 0.05, Satin 0.075) |
 | `veilScale` | `1` | how much of a surface's veil (the palette's darkest surface laid over it so text reads) it takes: Aurora 0.42, so its colours stay |
 | `surfaces` | `{"veil": 0}` | the veil on surfaces carrying icons and text: the bar's islands, the sheets, the keyboard |
@@ -119,8 +119,9 @@ names starting `atom`, `Atom` or `qt_` are Atom's; up to 64 KiB. Your material r
 see-through window: keep it cheap.
 
 **Time.** A material that moves asks for `"time"`. It moves only where a frame per refresh is affordable: the
-launcher, the power page, the sheets while they're open, and its card on the Theme page. On the taskbar and under
-app windows `time` stays 0. Design it to look right standing still. It wraps every hour.
+launcher and the power page while they show, and its card on the Theme page while the card has the focus or the
+pointer. On the taskbar, the sheets and under app windows `time` stays 0. Design it to look right standing still.
+It wraps every hour.
 
 ## How it is built, where it goes
 
@@ -158,3 +159,13 @@ python3 -m atom.material_kit build
 
 `tests/test_materials.py` says when they're stale. KWin's effect compiles the built-ins in at its own build
 (`pkg/atom-glass/material_shader.py`), so they never depend on files at runtime; rebuild it too.
+
+Where a material's pictures come from is Atom's alone, so it can change without touching any material: in the
+shader, `atomFrost`/`atomWallpaper` are written in one place (`atom/material_kit.py`, `compose()`: bump `KIT` when
+that changes, which rebuilds every material, yours included); on the Qt side `Material.qml`'s two Images feed them;
+in KWin `MaterialUnderlay::materialToShow` picks a draw's textures (and decides which a material reads from what its
+shader samples). A cross-fade between the old and the new wallpaper, or a live blur as the frost, goes there.
+
+Tests: `tests/test_materials.py` (the built-ins, offscreen), `tests/test_material_plugins.py` (adding, checking,
+removing, the example drawn), `tools/nested/test-window-material.sh` (KWin: built-ins, the example and a broken
+shader under a real window).

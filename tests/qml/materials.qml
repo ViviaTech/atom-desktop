@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Window
 
-// Atom's materials (qml/Atom/Material.qml + material.frag), each field material once over a striped "window"
+// Atom's materials (qml/Atom/Material.qml + qml/Atom/materials/), each field material once over a striped "window"
 // behind, saved for tests/test_materials.py to measure. Material comes from THIS file's folder (the test copies
 // it and its .qsb beside this file, with a stand-in Prefs): `import Atom` loads every Atom singleton, and some
 // need Plasma (CI has none).

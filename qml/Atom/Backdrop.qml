@@ -4,7 +4,7 @@ import Rice
 
 // A full-window surface's backdrop in its screen's material (atom/materials.py; Prefs.material(pal, part)): the
 // launcher and the power page wear the screen's "launcher" material, Atom Settings its "windows" one. The field
-// materials are the same cut of the screen's field as every other surface (Material, material.frag):
+// materials are the same cut of the screen's field as every other surface (Material, qml/Atom/materials/):
 //   "solid"  Solid: the palette's tonal gradient          "satin"  Satin: the same with grain and more light
 //   "aurora" Aurora: the palette's accents as a mesh      "matte"  Sanded glass: the wallpaper blurred, grained
 //   "clear"  Blur: KWin's live blur of whatever is behind, windows included
@@ -12,6 +12,7 @@ import Rice
 //   "none"   Clear: the screen's wallpaper itself, sharp (`offsetY` lines it up with the desktop)
 //   "noise"  (legacy) Clear with Sanded glass's grain
 //   "veil"   the veil alone (the power page over the launcher, which already wears the material)
+//   yours    a material added with `atom material add`: its manifest says its kind, grain and blur
 // All under a veil of the palette's darkest surface (`veil`, 0: none), with grain over it all when grainy. It
 // fills a circle (a ripple: `origin`, `radius`) or, with radius < 0 (or past every corner), the whole window.
 Item {
@@ -60,7 +61,7 @@ Item {
               : [{ x: bd.origin.x - bd.r, y: bd.origin.y - bd.r, width: 2 * bd.r, height: 2 * bd.r, radius: bd.r }]).concat(bd.also || [])
     }
 
-    // the field materials (and Blur's veil, and the "veil" style): one pass of material.frag, no offscreen
+    // the field materials (and Blur's veil, and the "veil" style): one pass of the material's shader, no offscreen
     // buffers; a ripple is its circle
     Material {
         anchors.fill: parent
@@ -73,6 +74,9 @@ Item {
         grain: bd.grainy && bd.grained ? bd.grainAlpha : 0
         origin: bd.origin
         circle: bd.whole ? -1 : bd.r
+        // a material that moves (one of yours asking for "time") moves on the launcher and the power page while
+        // they show, never under Atom Settings (a window: it stands still, as under every app window)
+        animate: bd.part === "launcher" && bd.shows
     }
 
     // Liquid glass: LiquidGlass's card over the wallpaper (the launcher clears the windows away, so the wallpaper

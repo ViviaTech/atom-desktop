@@ -138,7 +138,7 @@ def stage_materials(d, user=None, params=None):
 class Component(unittest.TestCase):
     def test_material_feeds_every_shader_input(self):
         """A uniform the component has no property for reads 0 in the shader, silently: every input of
-        material.frag's block, and its picture, must be a property of Material.qml's ShaderEffect."""
+        the frame's block, and its pictures, must be a property of Material.qml's ShaderEffect."""
         import re
         from atom import material_kit as kit
         frag = kit.FRAME.read_text()
