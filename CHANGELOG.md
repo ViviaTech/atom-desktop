@@ -7,6 +7,11 @@
   its letters, what stands out (faces, figures, the moon) and the light under each line. It now keeps off faces
   and subjects, off a horizon running through the time, and out of glare that would wash its text out, and
   prefers open space with room around it. Dark text only where it clearly reads better than light.
+- Where no calm spot exists, a soft frost fades in behind the clock: the wallpaper itself, blurred and dimmed
+  (or lightened, for dark text) in a haze that follows the text's outline, with no box or edge. Theme ›
+  Desktop › Clock backing: Off, When needed (the default) or Always. Saved looks keep the choice.
+- On a portrait screen the hours stand over the minutes, with a short date. On a small screen the clock keeps
+  a readable size and lets go of what doesn't fit, the hourly forecast first, then the status line.
 
 **TV focus in the Control Center**
 - A TV focus tile switches TV focus mode on and off: only the TV stays lit, and the desk screens and their

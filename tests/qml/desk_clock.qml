@@ -1,0 +1,61 @@
+import QtQuick
+import QtQuick.Window
+import Atom
+
+// The desk's clock (plasmoids/com.viviatech.desk ClockWindow.qml), offscreen. The test (tests/test_desk_clock.py)
+// copies ClockWindow.qml and Weather.js beside this file with stand-ins: a plain transparent DeskWindow (the
+// real one is a layer-shell window) and an Atom module holding only Prefs (deskBacking from the arguments).
+// Saves the clock's window (the test lays it over the wallpaper) and prints "clock <json>": what it kept,
+// where the text lies, the backing.
+//   qml6 -I <folder> <folder>/desk_clock.qml -- <layout.json> <wall.png> <frost.jpg> <W> <H> <backing> <clock.png>
+Window {
+    id: win
+    readonly property var args: Qt.application.arguments.slice(Qt.application.arguments.indexOf("--") + 1)
+    property var lay: null
+    width: Number(args[3]); height: Number(args[4])
+    visible: false          // (the screen: only its size matters, the clock is a window of its own)
+    QtObject {
+        id: desk
+        property var lay: win.lay
+        property var pal: QtObject {
+            property var values: ({ _glassFull: win.args[2] })
+            property color primary: "#7aa2f7"
+            property color red: "#f7768e"
+            property color orange: "#ff9e64"
+        }
+        property var desk: ({ theme: "dusk", overlays: [], media: false })
+        property date now: new Date(2026, 11, 17, 19, 36)
+        property var weather: ({ now: { code: 3, day: true, temp: 14 },
+                                 hours: [{ h: "20", code: 3, day: false, temp: 13 }, { h: "21", code: 61, day: false, temp: 12 },
+                                         { h: "22", code: 61, day: false, temp: 12 }, { h: "23", code: 2, day: false, temp: 11 }] })
+        property var player: null
+        property string screenName: "Test-0"
+    }
+    Loader {
+        id: clock
+        active: win.lay !== null
+        sourceComponent: ClockWindow {
+            d: desk
+            modelData: ({ name: "Test-0", width: win.width, height: win.height })
+        }
+    }
+    Component.onCompleted: {
+        Prefs.deskBacking = win.args[5]
+        const xhr = new XMLHttpRequest()
+        xhr.open("GET", "file://" + win.args[0], false)
+        xhr.send()
+        win.lay = JSON.parse(xhr.responseText)
+    }
+    Timer {
+        interval: 1600
+        running: true
+        onTriggered: {
+            const c = clock.item
+            const r = c.textArea
+            console.log("clock " + JSON.stringify({ stacked: c.stacked, kept: c.kept, backed: c.backed, timeSize: c.timeSize,
+                                                    area: { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) },
+                                                    box: { x: c.x, y: c.y, w: c.width, h: c.height } }))
+            c.contentItem.grabToImage(res => { res.saveToFile(win.args[6]); Qt.quit() })
+        }
+    }
+}
