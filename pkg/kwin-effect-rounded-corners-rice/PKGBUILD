@@ -1,12 +1,14 @@
-# Local package (plasma-rice): matinlotfali/KDE-Rounded-Corners with one patch, per-output outline
+# Local package (plasma-rice): matinlotfali/KDE-Rounded-Corners with two patches: per-output outline
 # colours read from kwinrc [Round-Corners][Output <name>], so each window's border follows the
-# wallpaper of the screen it is on (rice.py apply_kwin writes them). Built under its own plugin id,
+# wallpaper of the screen it is on (rice.py apply_kwin writes them), plus upstream 0ed0f6c (the shader finds which
+# way up KWin's offscreen texture is at runtime: KWin 6.8.4 turned it over, and the build-time guess drew corners and
+# outlines too low by the shadow's bottom-top difference). Built under its own plugin id,
 # kwin4_effect_shapecorners_rice, so KWin can swap it in without a restart.
 # Rebuild after KWin updates: cd ~/.config/plasma-rice/pkg/kwin-effect-rounded-corners-rice && makepkg -sfci
 pkgname=kwin-effect-rounded-corners-rice
 _commit=c1178d94ff2ec0db8d4d9a9782a3eb06aec13ce6
 pkgver=0.10.0.r11.gc1178d9
-pkgrel=2
+pkgrel=3
 pkgdesc="Rounds the corners of your windows, outline colours per screen (plasma-rice patch)"
 url="https://github.com/matinlotfali/KDE-Rounded-Corners"
 license=("GPL-3.0-only")
@@ -15,13 +17,16 @@ depends=('kwin')
 makedepends=('cmake' 'extra-cmake-modules' 'git' 'ninja' 'vulkan-headers')
 provides=("kwin-effect-rounded-corners=${pkgver%%.g*}")
 conflicts=('kwin-effect-rounded-corners' 'kwin-effect-rounded-corners-git')
-source=("kde-rounded-corners::git+$url.git#commit=$_commit" "per-output.patch")
-sha256sums=('SKIP' '039fe22e72b4c28372fe2ca8a488e4f7e31ea0f40baa6a1efd700fc14306608e')
+source=("kde-rounded-corners::git+$url.git#commit=$_commit" "per-output.patch" "upstream-orientation.patch")
+sha256sums=('SKIP'
+            '039fe22e72b4c28372fe2ca8a488e4f7e31ea0f40baa6a1efd700fc14306608e'
+            '7bc565ce9b4ca9bec41550a9e8f5199167e05e255bed687c6f89610cddf9b1d3')
 
 prepare() {
   cd kde-rounded-corners
   sed -E -e 's&\bQUIET\b&REQUIRED&' -i cmake/qtversion.cmake    # ensure Qt6
   patch -Np1 -i "$srcdir/per-output.patch"
+  patch -Np1 -i "$srcdir/upstream-orientation.patch"
 }
 
 build() {

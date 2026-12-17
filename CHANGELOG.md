@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+**Window borders sit on their windows again**
+- Since KWin 6.8.4, window borders and rounded corners were drawn too low on windows with a deeper shadow below
+  than above: apps that draw their own frame (T3 Code, Discord and other Electron apps) and windows with KDE's
+  decoration shadow. The border cut through the title bar and hung below the window. The corners plugin now
+  works out which way up KWin hands it the window, so it stays right whatever the KWin version (the upstream
+  fix, carried in Atom's build until we move to a newer release of it).
+
 **Settings: every way in opens Atom Settings**
 - KDE's settings now open in Atom Settings whichever way you get there: the Control Center's Wi-Fi, Bluetooth
   and Sound settings, every "Configure…" button in KDE's widgets, notifications and apps, settings found in the
