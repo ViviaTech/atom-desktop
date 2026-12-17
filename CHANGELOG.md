@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+**TV focus in the Control Center**
+- A TV focus tile switches TV focus mode on and off: only the TV stays lit, and the desk screens and their
+  windows come back as they were when you switch it off. It shows while a TV is connected and switching would
+  change something, or while the mode is on (so the way back is always there, even with the feature turned
+  off in Settings). The panel closes as you switch, since the screens rearrange under it.
+
 **Window borders sit on their windows again**
 - Since KWin 6.8.4, window borders and rounded corners were drawn too low on windows with a deeper shadow below
   than above: apps that draw their own frame (T3 Code, Discord and other Electron apps) and windows with KDE's

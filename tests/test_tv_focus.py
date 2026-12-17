@@ -194,6 +194,42 @@ class SyncDecisions(unittest.TestCase):
         self.assertEqual(tf.sync_action({"on": False}, items), "noop")
 
 
+class Presence(unittest.TestCase):
+    """tv-present.json, for the Control Center's tile: shown while switching would do something."""
+    def test_ready_when_the_tv_shares_the_desk(self):
+        items = tf.connected_outputs(full_setup(), EDIDS)
+        p = tf.presence({"on": False}, items)
+        self.assertTrue(p["ready"])
+        self.assertEqual((p["tv"]["id"], p["tv"]["connector"]), ("XMD-0030-1", "HDMI-A-1"))
+        self.assertEqual(sorted(p["tv"]), ["connector", "id", "name"])
+
+    def test_ready_when_the_tv_is_off(self):
+        items = tf.connected_outputs(full_setup(tv_enabled=False), EDIDS)
+        self.assertTrue(tf.presence({"on": False}, items)["ready"])
+
+    def test_not_ready_when_the_tv_is_already_alone(self):
+        items = tf.connected_outputs(full_setup(others_enabled=False), EDIDS)
+        p = tf.presence({"on": False}, items)
+        self.assertFalse(p["ready"])
+        self.assertEqual(p["tv"]["connector"], "HDMI-A-1")
+
+    def test_no_tv(self):
+        items = tf.connected_outputs(full_setup(tv_connected=False), EDIDS)
+        self.assertEqual(tf.presence({"on": False}, items), {"tv": None, "ready": False})
+
+    def test_while_on_the_staged_tv(self):
+        before = tf.connected_outputs(full_setup(), EDIDS)
+        saved = {"on": True, "tv": {"id": "XMD-0030-1", "connector": "HDMI-A-1", "name": "TV"}}
+        items = tf.connected_outputs(full_setup(others_enabled=False), EDIDS)
+        p = tf.presence(saved, items)
+        self.assertTrue(p["ready"])
+        self.assertEqual(p["tv"]["id"], tf.find_tv(before).id)
+
+    def test_selector_from_settings(self):
+        items = tf.connected_outputs(full_setup(), EDIDS)
+        self.assertEqual(tf.presence({"on": False}, items, "DP-3")["tv"]["connector"], "DP-3")
+
+
 class CliParsing(unittest.TestCase):
     def test_parse_flags(self):
         self.assertEqual(tf.parse_args([]), ("status", None, False, False, False))

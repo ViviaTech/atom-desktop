@@ -36,7 +36,7 @@ FocusScope {
     implicitHeight: page === "" ? main.implicitHeight : pageCol.implicitHeight
     Behavior on implicitHeight { enabled: false }
 
-    function enter() { page = ""; room.refresh(); night.read(); forceActiveFocus() }
+    function enter() { page = ""; room.refresh(); night.read(); tvProbe(); forceActiveFocus() }
     Keys.onEscapePressed: event => { if (page) { page = ""; event.accepted = true } else event.accepted = false }
 
     // ------------------------------------------------------------------ the system
@@ -119,6 +119,26 @@ FocusScope {
         path: String(StandardPaths.writableLocation(StandardPaths.HomeLocation)).replace(/^file:\/\//, "") + "/.local/state/rice/battery-saver.json"
     }
     readonly property bool saverOn: !!(saverFile.value && saverFile.value.on)
+
+    // TV focus mode (bin/tv-focus.py): only the TV stays lit. Its tile shows while it is on, or while a TV is
+    // there and switching would do something (tv-present.json: displayd refreshes it after every screen change,
+    // each opening of this panel probes again in the background, so the tile is there at once, never late)
+    readonly property string stateDir: String(StandardPaths.writableLocation(StandardPaths.HomeLocation)).replace(/^file:\/\//, "") + "/.local/state/rice"
+    WatchedJson { id: tvFocusFile; path: cc.stateDir + "/tv-focus.json" }
+    WatchedJson { id: tvPresentFile; path: cc.stateDir + "/tv-present.json" }
+    readonly property bool tvOn: !!(tvFocusFile.value && tvFocusFile.value.on)
+    readonly property var tvSeen: tvPresentFile.value && tvPresentFile.value.tv ? tvPresentFile.value.tv : null
+    readonly property bool tvReady: !!(tvPresentFile.value && tvPresentFile.value.ready)
+    readonly property string tvScript: 'python3 "$HOME/.config/plasma-rice/bin/tv-focus.py" '
+    // (nested tests: the probe would write the REAL tv-present.json from the nested screens, the switch would
+    // reach the real state file: both only logged)
+    function tvProbe() { if (!Shell.debug) cc.run(cc.tvScript + "probe", "tvprobe") }
+    function tvFocus(on) {
+        // the screens rearrange under the panel (the desk ones go dark): it gets out of the way first
+        Shell.close()
+        if (Shell.debug) { console.warn("ATOM tv-focus run", on ? "on" : "off"); return }
+        cc.run(cc.tvScript + (on ? "on" : "off"), "tvfocus")
+    }
 
     // the room's lights (Atom RoomLight, shared with the status island's button and the Room panel)
     readonly property var room: RoomLight
@@ -331,6 +351,17 @@ FocusScope {
                 sub: cc.saverOn ? "On" : "Off"
                 on: cc.saverOn
                 onToggled: if (cc.saverOn || cc.onBattery) cc.run('python3 "$HOME/.config/plasma-rice/bin/battery-saver.py" ' + (cc.saverOn ? "off" : "on"))
+            }
+            Tile {
+                Layout.fillWidth: true
+                // (while on it always shows, even with the feature switched off since: the way back)
+                visible: cc.tvOn || (cc.tvReady && Prefs.moduleEnabled("tv_focus", true))
+                pal: cc.pal; ui: cc.ui
+                icon: "tv"
+                label: "TV focus"
+                sub: cc.tvOn ? (cc.tvSeen && cc.tvSeen.name ? "Only " + cc.tvSeen.name : "Only the TV") : "Off"
+                on: cc.tvOn
+                onToggled: cc.tvFocus(!cc.tvOn)
             }
             Repeater {      // modules' own quick toggles (manifest ui.control_tile): the whole module on or off
                 model: cc.moduleTiles

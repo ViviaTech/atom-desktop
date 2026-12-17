@@ -63,9 +63,9 @@
     rice.py displays [--json|--fix|--ask]
                              the monitors: identity, size, UI size, whether they're arranged soundly (overlaps,
                              gaps); --fix applies the proposed arrangement, --ask offers it in a notification
-    rice.py tv-focus [on|off|toggle|status|sync] [--tv ID|CONN|NAME] [--keep-windows] [--rgb]
+    rice.py tv-focus [on|off|toggle|status|sync|probe] [--tv ID|CONN|NAME] [--keep-windows] [--rgb]
                              TV focus mode: disable all non-TV displays (saving & restoring the layout and
-                             windows) so the TV gets the stage (bin/tv-focus.py)
+                             windows) so the TV gets the stage (bin/tv-focus.py; also a Control Center tile)
     rice.py preset save|load|delete <name>
                              presets: every screen's wallpaper (and the one that drives the
                              theme) under a short name, to switch whole looks at once

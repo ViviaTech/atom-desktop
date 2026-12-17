@@ -13,11 +13,15 @@ exact multi-monitor layout and window placements when you exit.
     tv-focus.py sync                            safety check (displayd runs it after screen changes and at
                                                 session start): restores desk displays if the TV disconnects,
                                                 or clears state if you re-enabled the other screens manually
+    tv-focus.py probe                           only refresh tv-present.json (the Control Center runs it when
+                                                it opens)
 
 Displays are matched by EDID identity (atom/displays.py) first, falling back to connector name, so connector
 changes across GPU modes or docks don't break restore. A default TV can be pinned in settings.json under
 {"tv_focus": {"tv": "<display id or connector>", "rgb": false}}.
-State: ~/.local/state/rice/tv-focus.json, replaced atomically.
+State: ~/.local/state/rice/tv-focus.json, replaced atomically. ~/.local/state/rice/tv-present.json says whether
+there is a TV to focus on ({"tv": {id, connector, name} | null, "ready": bool}), for the Control Center's TV focus
+tile; every command but status refreshes it, and sync runs after every screen change.
 """
 import json
 import sys
@@ -31,6 +35,7 @@ from atom.displays import Display, INTERNAL, KSCREEN_PANEL  # noqa: E402
 from atom.util import ROOT, STATE  # noqa: E402
 
 FILE = STATE / "tv-focus.json"
+PRESENT = STATE / "tv-present.json"
 RGB = ROOT / "bin/rgb.py"
 ROTATIONS = {
     1: "none",
@@ -399,6 +404,26 @@ def status_data(selector=None):
     }
 
 
+def presence(saved, items, selector=None):
+    """What the Control Center's tile needs: the TV that `on` would stage (or the staged one while on) and
+    whether switching does anything: TV focus is on, or the TV is off, or another lit display shares the desk
+    with it. Pure."""
+    if saved.get("on"):
+        tv = match_live(saved.get("tv") or {}, items)
+        ready = True
+    else:
+        tv = find_tv(items, selector)
+        ready = bool(tv) and (not tv.enabled or any(c.enabled and c.connector != tv.connector for c in items))
+    return {"tv": {"id": tv.id, "connector": tv.connector, "name": tv.name} if tv else None, "ready": ready}
+
+
+def note_presence(items=None):
+    """Refresh tv-present.json (written only when it changes), from the displays as they are now."""
+    items = probe_all() if items is None else items
+    sel = (util.settings().get("tv_focus") or {}).get("tv")
+    util.save_json(PRESENT, presence(load(), items, sel))
+
+
 # ---------------------------------------------------------------- on / off / sync
 def turn_on(selector=None, keep_windows=False, dark_rgb=False):
     saved = load()
@@ -414,12 +439,14 @@ def turn_on(selector=None, keep_windows=False, dark_rgb=False):
     if not tv:
         msg = f"no matching display for --tv {sel!r}" if sel else "no connected TV detected (use --tv <connector|id>)"
         util.log("tv-focus: %s", msg)
+        note_presence(items)
         print(msg, file=sys.stderr)
         sys.exit(2)
 
     others = [c for c in items if c.enabled and c.connector != tv.connector]
     if not others and tv.enabled:
         util.log("tv-focus: %s is already the only enabled display", tv.connector)
+        note_presence(items)
         return status_data(selector)
 
     enabled_before = [c for c in items if c.enabled]
@@ -455,6 +482,7 @@ def turn_on(selector=None, keep_windows=False, dark_rgb=False):
     util.log("tv-focus on: stage -> %s (%s), disabled %s, saved %d windows%s",
              tv.connector, tv.name, ", ".join(disable_conns) or "none", len(windows),
              f", rgb off: {', '.join(keyboards)}" if keyboards else "")
+    note_presence(items)            # (on: the staged TV, found among the displays as they were)
     return status_data(selector)
 
 
@@ -487,12 +515,14 @@ def turn_off(restore_wins=True, reason=""):
     util.log("tv-focus off%s: restored %s, %d windows%s",
              f" ({reason})" if reason else "", ", ".join(restored) or "none", restored_win_count,
              f", rgb on: {', '.join(keyboards)}" if keyboards else "")
+    note_presence()
     return status_data()
 
 
 def sync():
     saved = load()
     if not saved.get("on"):
+        note_presence()
         return
     items = probe_all()
     action = sync_action(saved, items)
@@ -505,6 +535,9 @@ def sync():
             set_keyboards(keyboards, True)
         save({"on": False, "since": int(time.time())})
         util.log("tv-focus sync: displays restored externally, cleared state")
+        note_presence(items)
+    else:
+        note_presence(items)
 
 
 def parse_args(argv):
@@ -546,11 +579,14 @@ def main(argv=None):
     if cmd == "status":
         print(json.dumps(status_data(selector), indent=2))
         return
-    if cmd not in ("on", "off", "toggle", "sync"):
+    if cmd not in ("on", "off", "toggle", "sync", "probe"):
         sys.exit(__doc__.strip())
     util.hold_lock("tv-focus")
     if cmd == "sync":
         sync()
+        return
+    if cmd == "probe":
+        note_presence()
         return
     if cmd == "toggle":
         res = turn_off(restore_wins=not no_windows) if load().get("on") else turn_on(
