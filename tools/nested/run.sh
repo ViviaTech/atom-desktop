@@ -5,7 +5,7 @@
 #
 # KWin runs on a virtual 1600x900 output (ATOM_NESTED_W/H: another size; ATOM_NESTED_OUTPUTS=2: two of them side by side; ATOM_NESTED_SCALE=1.15: at a
 # fractional scale, set once the inner script sources env.sh, for anything that must stay pixel-exact; socket
-# "atom-spike") inside its own D-Bus session with service
+# "atom-spike-ID", one per checkout so worktrees can test side by side) inside its own D-Bus session with service
 # activation OFF (an activating bus spawns a second xdg-document-portal that kills the user's). Config,
 # data, cache and state live in a scratch dir, so nothing of the user's is read or written except what
 # Plasma reads from $HOME (the Desktop folder, the wallpaper). With --plasma, the inner script can start
@@ -25,7 +25,9 @@ applets=""
 if [ "${1:-}" = "--plasma" ]; then applets=$(realpath "$2"); shift 2; fi
 inner=$(realpath "$1"); secs=${2:-90}
 
-N=${ATOM_NESTED_DIR:-${XDG_RUNTIME_DIR:-/tmp}/atom-nested}
+# one nested session per checkout (git worktrees test side by side): its own scratch dir and socket
+id=$(printf %s "$repo" | cksum | cut -d' ' -f1)
+N=${ATOM_NESTED_DIR:-${XDG_RUNTIME_DIR:-/tmp}/atom-nested-$id}
 rm -rf "$N"; mkdir -p "$N"/{config,data/plasma/plasmoids,cache,state,out,bin}
 sed '/standard_session_servicedirs/d; /<include/d' /usr/share/dbus-1/session.conf > "$N/session.conf"
 
@@ -35,7 +37,8 @@ mkdir -p "$fake"
 if [ ! -x "$fake/fakein" ] || [ "$here/fakein.c" -nt "$fake/fakein" ] || [ "$here/fake-input.xml" -nt "$fake/fakein" ]; then
     wayland-scanner client-header "$here/fake-input.xml" "$fake/fake-input.h"
     wayland-scanner private-code "$here/fake-input.xml" "$fake/fake-input.c"
-    gcc -O1 -I"$fake" -o "$fake/fakein" "$here/fakein.c" "$fake/fake-input.c" $(pkg-config --cflags --libs wayland-client)
+    gcc -O1 -I"$fake" -o "$fake/fakein.$$" "$here/fakein.c" "$fake/fake-input.c" $(pkg-config --cflags --libs wayland-client)
+    mv -f "$fake/fakein.$$" "$fake/fakein"     # whole, even when two checkouts build it at once
 fi
 
 # the rice's core widgets, optional module widgets, and test widgets, by link
@@ -76,6 +79,6 @@ export ATOM_NESTED="$N"
 timeout "$secs" dbus-run-session --config-file="$N/session.conf" -- \
   env XDG_CONFIG_HOME="$N/config" XDG_DATA_HOME="$N/data" XDG_CACHE_HOME="$N/cache" XDG_STATE_HOME="$N/state" \
       QT_FORCE_STDERR_LOGGING=1 KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 \
-  kwin_wayland --virtual --no-lockscreen --no-global-shortcuts --socket atom-spike \
+  kwin_wayland --virtual --no-lockscreen --no-global-shortcuts --socket "atom-spike-$id" \
       --width "${ATOM_NESTED_W:-1600}" --height "${ATOM_NESTED_H:-900}" --output-count "${ATOM_NESTED_OUTPUTS:-1}" --exit-with-session "$inner" > "$N/out/kwin.log" 2>&1 || true
 echo "$N"

@@ -1,5 +1,5 @@
 // Pointer and keys for the NESTED KWin of tools/nested/run.sh only (refuses any other compositor:
-// WAYLAND_DISPLAY must be atom-spike). Uses KWin's fake-input protocol, allowed there by
+// WAYLAND_DISPLAY must be atom-spike-*). Uses KWin's fake-input protocol, allowed there by
 // KWIN_WAYLAND_NO_PERMISSION_CHECKS.
 // usage: fakein move X Y | click [left|right] | press | release | drag X1 Y1 X2 Y2 | glide X1 Y1 X2 Y2 MS | key CODE | keydown CODE | keyup CODE | type TEXT | wait MS | wheel N ...
 #include <wayland-client.h>
@@ -27,7 +27,7 @@ static int keycode(char c, int *shift) {
 static void key(struct wl_display *dpy, int code, int down) { org_kde_kwin_fake_input_keyboard_key(fi, code, down); wl_display_roundtrip(dpy); usleep(15000); }
 int main(int argc, char **argv) {
     const char *w = getenv("WAYLAND_DISPLAY");
-    if (!w || strcmp(w, "atom-spike")) { fprintf(stderr, "fakein: only for the nested atom-spike compositor\n"); return 2; }
+    if (!w || strncmp(w, "atom-spike-", 11)) { fprintf(stderr, "fakein: only for a nested atom-spike-* compositor\n"); return 2; }
     struct wl_display *dpy = wl_display_connect(NULL); if (!dpy) return 1;
     struct wl_registry *r = wl_display_get_registry(dpy); wl_registry_add_listener(r, &rl, NULL); wl_display_roundtrip(dpy);
     if (!fi) { fprintf(stderr, "no fake input\n"); return 1; }
