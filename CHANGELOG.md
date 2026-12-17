@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+**Tray menus no longer take the bar down**
+- Opening the menu of some tray icons froze the bar for up to 25 seconds and then crashed it, taking every
+  island with it until it restarted: KDE's own icons, whose menu the shell itself serves, and apps slow to
+  answer. A tray menu now opens at once and fills in as soon as its app answers ("…" until then, "Empty" when
+  the app has nothing in it).
+- A submenu the app drops while it's open shows nothing, instead of the top menu's entries, and the menu closes
+  by itself when its app quits.
+
 **TV focus in the Control Center**
 - A TV focus tile switches TV focus mode on and off: only the TV stays lit, and the desk screens and their
   windows come back as they were when you switch it off. It shows while a TV is connected and switching would
