@@ -298,6 +298,18 @@ def is_game(info):
 HOLDS = ("desktop", "game")
 MENUS = ("gamemenu",)       # shell surfaces over a game that this drives itself, the game seeing nothing (grabbed)
 
+# The keys that count as a button held (the grab waits for them to come up): BTN_MISC..BTN_THUMBR, the D-pad,
+# BTN_TRIGGER_HAPPY*, Share (KEY_RECORD). A pad's kernel state can hold other keys down for good: the Xbox Wireless
+# Controller over Bluetooth reports KEY_UNKNOWN down, and waiting on it left the controller ungrabbed in desktop
+# mode, so Atom's own readers saw every press next to the keys sent here (two steps a D-pad press, the stick moving
+# the focus as well as the pointer).
+PAD_BUTTONS = frozenset(range(0x100, 0x13f)) | frozenset(range(0x220, 0x224)) | frozenset(range(0x2c0, 0x2e8)) | {167}
+
+
+def buttons_down(keys):
+    """Is a controller button among these keys held down (the device's EVIOCGKEY state)?"""
+    return any(k in PAD_BUTTONS for k in keys)
+
 
 def pick(game, hold=None, choice=None, osk=False, shell=""):
     """The controller's mode: menu | game | osk | shell | desktop. game: the focused window is a game; hold: Settings'
@@ -454,9 +466,9 @@ def run():
                 log("grab" if on else "ungrab", self.name, err)
 
         def held(self):
-            """Is any button down? (the kernel's state of the device)"""
+            """Is a controller button down? (the kernel's state of the device)"""
             try:
-                return bool(self.dev.active_keys())
+                return buttons_down(self.dev.active_keys())
             except OSError:
                 return False
 

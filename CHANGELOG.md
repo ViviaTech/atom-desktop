@@ -24,11 +24,13 @@
   streams, and Tab or Ctrl+Tab (LB/RB) jump between groups. Esc (B) steps back from a page to what opened it,
   then closes.
 
-**The controller no longer moves twice while Steam runs**
-- With Steam running (for example after starting a game through it), each D-pad press moved two steps in Atom
-  Settings and the launcher, and the left stick walked the focus while it moved the pointer. Steam mirrors your
-  controller as a virtual one, and Atom read both. Atom now reads only real controllers, as its controller service
-  already did.
+**The controller no longer moves twice in Atom Settings**
+- Each D-pad press moved two steps in Atom Settings, and the left stick walked the focus while it moved the
+  pointer. The Xbox controller over Bluetooth reports one stray key as held for good, and Atom's controller service
+  waited for every key to come up before taking the controller, so it never did and Atom read every press twice.
+  It now waits only for the controller's buttons.
+- With Steam running, Steam mirrors your controller as a virtual one, and Atom read both. Atom now reads only real
+  controllers, as its controller service already did.
 
 **Changing the wallpaper no longer stutters under the Clear window material**
 - With the Clear material under app windows, changing the wallpaper froze the whole desktop for about 80 ms on a

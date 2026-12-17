@@ -140,6 +140,13 @@ class Modes(unittest.TestCase):
         self.assertEqual(pad.pick(game=False, osk=True, choice="game"), "game")
         self.assertEqual(pad.pick(game=True, shell="power", choice="desktop"), "shell")
 
+    def test_only_buttons_hold_off_the_grab(self):
+        self.assertFalse(pad.buttons_down([240]))           # (KEY_UNKNOWN: an Xbox pad over Bluetooth keeps it down)
+        self.assertFalse(pad.buttons_down([]))
+        self.assertTrue(pad.buttons_down([240, 0x130]))     # BTN_SOUTH
+        self.assertTrue(pad.buttons_down([0x222]))          # BTN_DPAD_LEFT
+        self.assertTrue(pad.buttons_down([167]))            # Share
+
 
 class GameMenu(unittest.TestCase):
     """The game menu (Game Keeper): menu mode over the game, who gets it, and its controller pick."""
