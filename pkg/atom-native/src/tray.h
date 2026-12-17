@@ -8,7 +8,9 @@
 //     activate(row, x, y), secondaryActivate(row, x, y), scroll(row, delta, horizontal), contextMenu(row, x, y)
 //     menu(row) -> TrayMenu (the app's menu, read over DBusMenu; null when it has none)
 //   TrayMenu (a list model): text, iconName, iconSource, enabled, checkable, checked, separator, hasSubmenu
-//     trigger(row), submenu(row) -> TrayMenu; `ready` once the app has answered
+//     trigger(row), submenu(row) -> TrayMenu; `ready` once the app has answered (an empty menu stays empty).
+//     A new TrayMenu is empty: the app is asked from the event loop, never from the caller's stack (tray.cpp,
+//     "menus"), and its entries arrive a moment later.
 //
 // Tray registers this process as a StatusNotifierHost (apps only show an icon while some host exists)
 // and follows icons coming, changing and going.
@@ -56,6 +58,9 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+    void askApp();
+    void answered();
+    void watch();
     void rebuild();
     void scheduleRebuild();
     bool m_pending = false;
