@@ -9,7 +9,9 @@ import Atom
 import Rice
 
 // CPU / RAM / GPU as gradient rings, in the same style as the Claude widget, plus the battery while
-// unplugged. The popup adds a three-minute history of each (tabs) and what uses the most of it right now.
+// unplugged. The popup adds each GPU, a three-minute history of each meter (tabs) and what uses the most of it
+// right now. GPUs are found at runtime, any number and vendor (Gpus.qml, atom/gpus.py): the bar's one GPU ring is
+// the busiest awake GPU's (a fixed width whatever wakes or sleeps); none without a GPU that can tell its load.
 PlasmoidItem {
     id: root
 
@@ -32,6 +34,8 @@ PlasmoidItem {
         onNewData: (source, data) => {
             if (source.indexOf("#up") >= 0) root.uptime = parseFloat(data["stdout"] ?? "0") || 0;
             else if (source.indexOf("#top") >= 0) root.topProcs = root.parseTop(data["stdout"] ?? "");
+            else if (source.indexOf("#smi") >= 0) gpus.takeSmi(data["stdout"] ?? "");
+            else if (source.indexOf("#gpus") >= 0) root.tookGpus(data["stdout"] ?? "");
             disconnectSource(source);
         }
     }
@@ -45,39 +49,55 @@ PlasmoidItem {
     Sensors.Sensor { id: mem;     sensorId: "memory/physical/usedPercent"; updateRateLimit: root.rate }
     Sensors.Sensor { id: memUsed; sensorId: "memory/physical/used";        updateRateLimit: root.rate }
     Sensors.Sensor { id: memTot;  sensorId: "memory/physical/total";       updateRateLimit: 60000 }
-    // which GPU is which, by name: ksystemstats numbers them in the order they're found, which a kernel or
-    // driver change can swap. The NVIDIA gets the clock weighting below, the other one the median.
-    Sensors.Sensor { id: name0; sensorId: "gpu/gpu0/name"; updateRateLimit: 60000 }
-    Sensors.Sensor { id: name1; sensorId: "gpu/gpu1/name"; updateRateLimit: 60000 }
-    function isNvidia(s) { return /nvidia|geforce|quadro/i.test(String(s.value ?? "")) }
-    readonly property bool swapped: isNvidia(name1) && !isNvidia(name0)
-    readonly property string dgpu: "gpu/" + (swapped ? "gpu1" : "gpu0")
-    readonly property string other: "gpu/" + (swapped ? "gpu0" : "gpu1")
-    Sensors.Sensor { id: gpu;     sensorId: root.dgpu + "/usage";          updateRateLimit: root.rate }
-    Sensors.Sensor { id: gpuTemp; sensorId: root.dgpu + "/temperature";    updateRateLimit: root.rate }
-    Sensors.Sensor { id: igpu;    sensorId: root.other + "/usage";         updateRateLimit: root.rate
-                     onValueChanged: root.igpuRecent = root.igpuRecent.concat([root.num(igpu)]).slice(-3) }
-    Sensors.Sensor { id: gpuClock; sensorId: root.dgpu + "/coreFrequency"; updateRateLimit: root.rate
-                     onValueChanged: root.gpuTopClock = Math.max(root.gpuTopClock, root.num(gpuClock)) }
-
     function num(s) { const v = Number(s.value); return isFinite(v) ? v : 0 }
 
-    // GPU load as work done, not the raw "busy" %: idling at 210 MHz (a tenth of its boost) the NVIDIA
-    // reads 100 % busy from a few compositor frames, so its usage is weighted by its clock against the
-    // highest clock seen (from 1800 MHz: it boosts past that within a minute). The iGPU's sensor throws
-    // single 100 % readings as it wakes from GFXOFF, so it shows the median of its last three.
-    property real gpuTopClock: 1800
-    readonly property real gpuLoad: num(gpuClock) > 0 ? num(gpu) * Math.min(1, num(gpuClock) / gpuTopClock) : num(gpu)
-    property var igpuRecent: []
-    readonly property real igpuLoad: igpuRecent.length ? igpuRecent.slice().sort((a, b) => a - b)[(igpuRecent.length - 1) >> 1] : 0
+    // The GPUs (not ksystemstats: its NVIDIA reader keeps `nvidia-smi dmon` running, so a laptop's dGPU never
+    // sleeps). Found once per session by the first bar to show the islands (bin/gpus.py find) and shared by every
+    // bar through Shell.gpus with what was read of each; only the shown bar (or the open popup) reads them.
+    Gpus {
+        id: gpus
+        found: Shell.gpus ? Shell.gpus.found : null
+        memo: Shell.gpus ? Shell.gpus.memo : ({})
+        running: root.sampling || root.panelOpen
+        interval: root.panelOpen ? 1000 : 2500
+        eager: root.panelOpen
+        // one fixed command line while the same GPUs are awake: a repeating name for RiceShell
+        onSmi: argv => sh.connectSource(argv.map(a => sh.q(a)).join(" ") + " 2>/dev/null #smi")
+        onLost: { if (Shell.gpus) Shell.gpus.asked = false; root.findGpus() }
+    }
+    Component.onCompleted: {
+        if (!Shell.gpus) Shell.gpus = ({ found: null, memo: {}, asked: false })
+        if (root.sampling) root.findGpus()
+    }
+    function findGpus() {
+        const share = Shell.gpus
+        if (!share || share.asked) return
+        share.asked = true
+        sh.connectSource('python3 "$HOME/.config/plasma-rice/bin/gpus.py" find #gpus')
+    }
+    function tookGpus(out) {
+        let found = null
+        try { found = JSON.parse(out) } catch (e) { console.warn("sysstats: bin/gpus.py find:", e) }
+        Shell.gpus = ({ found: found && Array.isArray(found.gpus) ? found : { gpus: [], smi: null }, memo: {}, asked: true })
+    }
+    // a GPU ring while the GPUs aren't known yet (most machines have one: no widening a moment after login)
+    readonly property bool hasGpu: !gpus.ready || gpus.readable
+    readonly property int statCount: hasGpu ? 3 : 2
+    function gpuSub() {
+        const b = gpus.busiest
+        if (!b) return gpus.list.length && gpus.list.every(e => e.asleep) ? "asleep" : ""
+        const t = b.temp !== null ? Math.round(b.temp) + "°C" : ""
+        return gpus.list.length > 1 ? b.short + (t ? " · " + t : "") : t
+    }
     readonly property var stats: [
         { key: "cpu", label: "CPU", icon: "memory", value: num(cpu), from: "primary", to: "secondary",
           sub: cpuTemp.value ? Math.round(num(cpuTemp)) + "°C" : "" },
         { key: "mem", label: "RAM", icon: "memory_alt", value: num(mem), from: "secondary", to: "tertiary",
           sub: (num(memUsed) / 1073741824).toFixed(1) + " / " + Math.round(num(memTot) / 1073741824) + " GB" },
-        { key: "gpu", label: "GPU", icon: "stadia_controller", value: Math.max(gpuLoad, igpuLoad), from: "tertiary", to: "primary",
-          sub: (gpuTemp.value ? Math.round(num(gpuTemp)) + "°C · " : "") + "iGPU " + Math.round(igpuLoad) + "%" },
-    ]
+    ].concat(hasGpu ? [
+        { key: "gpu", label: "GPU", icon: "stadia_controller", value: gpus.load, from: "tertiary", to: "primary",
+          sub: gpuSub() },
+    ] : [])
     // the screen's own colour family; past 70 / 90 % the (harmonized) warning colours take over
     function heat(v, base) { return v >= 90 ? pal.bad : v >= 70 ? pal.warn : pal[base] }
     // the battery the other way round: under 20 / 10 % charge
@@ -112,21 +132,27 @@ PlasmoidItem {
     readonly property int samples: 90
     readonly property bool sampling: Shell.barShown(myScreenName)
     property var history: [[], [], []]
-    onSamplingChanged: if (sampling && Shell.stats) history = Shell.stats
+    onSamplingChanged: {
+        if (sampling && Shell.stats) history = Shell.stats
+        if (sampling) findGpus()
+    }
     Timer {
         interval: 2000; running: root.sampling; repeat: true; triggeredOnStart: true
         onTriggered: {
-            root.history = root.stats.map((s, i) => root.history[i].concat([s.value]).slice(-root.samples))
+            const now = [root.num(cpu), root.num(mem), gpus.load]
+            root.history = now.map((v, i) => root.history[i].concat([v]).slice(-root.samples))
             Shell.stats = root.history
         }
     }
     property int tab: 0                 // which history the popup shows: cpu / mem / gpu
+    onStatCountChanged: if (tab >= statCount) tab = 0
 
-    // the top three for the shown tab, refreshed every 2 s while open
+    // the top three for the shown tab, refreshed every 2 s while open. GPUs: every vendor's (bin/gpus.py top: the
+    // DRM clients' engine time, nvidia-smi pmon for an awake NVIDIA; a sleeping one isn't woken for it)
     property var topProcs: []
     function topCommand() {
         return tab === 2
-            ? "nvidia-smi pmon -c 1 -s u 2>/dev/null | awk 'NR > 2 && $4 ~ /^[0-9]+$/ { print $4, $NF }' | sort -rn | head -3"
+            ? 'python3 "$HOME/.config/plasma-rice/bin/gpus.py" top 2>/dev/null'
             : "ps -eo " + (tab === 1 ? "rss" : "pcpu") + ",comm --no-headers --sort=-" + (tab === 1 ? "rss" : "pcpu") + " | head -3"
     }
     function readTop() { sh.connectSource(topCommand() + " #top") }
@@ -134,9 +160,8 @@ PlasmoidItem {
         return out.split("\n").map(l => l.trim()).filter(l => l).map(l => {
             const i = l.indexOf(" ");
             const v = Number(l.slice(0, i));
-            // rss is in KiB; a process's GPU share is weighted by the clock like the ring
-            return { name: l.slice(i + 1).trim(),
-                     value: tab === 1 ? v / 1048576 : tab === 2 && num(gpuClock) > 0 ? v * Math.min(1, num(gpuClock) / gpuTopClock) : v }
+            // rss is in KiB (a GPU share comes weighted by the clock like the ring: bin/gpus.py)
+            return { name: l.slice(i + 1).trim(), value: tab === 1 ? v / 1048576 : v }
         });
     }
     Timer { interval: 2000; running: root.panelOpen; repeat: true; triggeredOnStart: true; onTriggered: root.readTop() }
@@ -157,13 +182,16 @@ PlasmoidItem {
     BarFit { id: fit; widget: root }
     readonly property real ringW: 22 * uiScale
     readonly property real barWidth: {
-        const cells = unplugged ? 4 : 3
+        const cells = statCount + (unplugged ? 1 : 0)
         return 2 * Tokens.space.md * uiScale + cells * ringW + (cells - 1) * Tokens.space.sm * uiScale
     }
     readonly property var riceFit: [barWidth, barWidth, barWidth, barWidth, barWidth]
 
     toolTipMainText: "System"
-    toolTipSubText: stats.concat(unplugged ? [battery] : []).map(s => s.label + " " + Math.round(s.value) + "%").join("  ·  ")
+    // the GPUs each by name when there are several ("RTX 4060 asleep  ·  Radeon 680M 3%")
+    toolTipSubText: stats.slice(0, 2).map(s => s.label + " " + Math.round(s.value) + "%")
+                    .concat(gpus.list.length ? [gpus.summary()] : !gpus.ready && hasGpu ? ["GPU –"] : [])
+                    .concat(unplugged ? [battery.label + " " + Math.round(battery.value) + "%"] : []).join("  ·  ")
                     + (unplugged && battery.sub ? " (" + battery.sub + ")" : "")
     preferredRepresentation: compactRepresentation
 
@@ -186,13 +214,13 @@ PlasmoidItem {
             Repeater {
                 // fixed count: `stats` is a new array on every sensor update, and using it as the
                 // model destroyed and rebuilt (blank, then sweeping from 0) every ring each time.
-                // The fourth is the battery, hidden while plugged in
+                // After the meters (two without a GPU ring) comes the battery, hidden while plugged in
                 model: 4
                 Item {
                     id: cell
                     required property int index
-                    readonly property var stat: index < 3 ? root.stats[index] : root.battery
-                    visible: index < 3 || root.unplugged
+                    readonly property var stat: index < root.statCount ? root.stats[index] : root.battery
+                    visible: index < root.statCount || (index === root.statCount && root.unplugged)
                     implicitWidth: root.ringW; implicitHeight: implicitWidth
                     Ring {
                         anchors.fill: parent
@@ -253,7 +281,7 @@ PlasmoidItem {
                         Layout.fillWidth: true
                         spacing: 0
                         Repeater {
-                            model: 3    // fixed count, see the compact Repeater
+                            model: root.statCount    // a count, see the compact Repeater
                             ColumnLayout {
                                 id: big
                                 required property int index
@@ -274,7 +302,7 @@ PlasmoidItem {
                                     active: root.panelOpen
                                 }
                                 Text {
-                                    // filling the width lets the three columns share the row evenly
+                                    // filling the width lets the columns share the row evenly
                                     Layout.fillWidth: true
                                     horizontalAlignment: Text.AlignHCenter
                                     text: big.stat.sub
@@ -282,6 +310,81 @@ PlasmoidItem {
                                     font.family: Tokens.font.ui
                                     font.pixelSize: Tokens.size.label
                                     font.features: { "tnum": 1 }
+                                }
+                            }
+                        }
+                    }
+
+                    // every GPU: its name and load, then its memory, temperature and power, or that it sleeps (and
+                    // isn't woken to be read); what it can't tell is said rather than left blank
+                    GlassCard {
+                        Layout.fillWidth: true
+                        visible: gpus.list.length > 0
+                        implicitHeight: gfxCol.implicitHeight + 2 * Tokens.space.md
+                        palette: pal
+
+                        ColumnLayout {
+                            id: gfxCol
+                            anchors { left: parent.left; right: parent.right; top: parent.top; margins: Tokens.space.md }
+                            spacing: Tokens.space.md
+                            Repeater {
+                                model: gpus.list.length    // a count: the list is a new array every tick
+                                ColumnLayout {
+                                    id: card
+                                    required property int index
+                                    readonly property var gpu: gpus.list[index] ?? null
+                                    readonly property real load: card.gpu && card.gpu.load !== null && !card.gpu.asleep ? card.gpu.load : 0
+                                    Layout.fillWidth: true
+                                    spacing: Tokens.space.xs
+                                    visible: card.gpu !== null
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: Tokens.space.sm
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: card.gpu ? card.gpu.name : ""
+                                            elide: Text.ElideRight
+                                            color: card.gpu && card.gpu.asleep ? pal.fgDim : pal.fg
+                                            font.family: Tokens.font.ui
+                                            font.pixelSize: Tokens.size.label
+                                            font.weight: Font.Medium
+                                        }
+                                        Text {
+                                            text: card.gpu ? gpus.loadText(card.gpu) : ""
+                                            color: !card.gpu || card.gpu.asleep || card.gpu.load === null ? pal.muted : root.heat(card.load, "tertiary")
+                                            font.family: Tokens.font.ui
+                                            font.weight: card.gpu && !card.gpu.asleep ? Font.Bold : Font.Normal
+                                            font.pixelSize: Tokens.size.label
+                                            font.features: { "tnum": 1 }
+                                        }
+                                    }
+                                    Rectangle {     // its load, in the GPU meter's colours
+                                        Layout.fillWidth: true
+                                        implicitHeight: 4
+                                        radius: 2
+                                        color: C.alpha(pal.fg, 0.08)
+                                        Rectangle {
+                                            height: parent.height
+                                            radius: 2
+                                            visible: card.load > 0
+                                            width: Math.max(height, parent.width * Math.min(1, card.load / 100))
+                                            Behavior on width { NumberAnimation { duration: Tokens.base; easing.type: Tokens.move } }
+                                            gradient: Gradient {
+                                                orientation: Gradient.Horizontal
+                                                GradientStop { position: 0; color: root.heat(card.load, "tertiary") }
+                                                GradientStop { position: 1; color: root.heat(card.load, "primary") }
+                                            }
+                                        }
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: card.gpu ? gpus.details(card.gpu) : ""
+                                        wrapMode: Text.Wrap
+                                        color: pal.muted
+                                        font.family: Tokens.font.ui
+                                        font.pixelSize: Tokens.size.caption
+                                        font.features: { "tnum": 1 }
+                                    }
                                 }
                             }
                         }
@@ -312,7 +415,7 @@ PlasmoidItem {
                                 Layout.fillWidth: true
                                 spacing: Tokens.space.xs + 2
                                 Repeater {
-                                    model: 3
+                                    model: root.statCount
                                     Chip {
                                         required property int index
                                         palette: pal
