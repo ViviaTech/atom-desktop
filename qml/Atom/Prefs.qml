@@ -13,6 +13,8 @@ import Rice
 //   launcherSize   the launcher's own size on each screen's standard size (rice.py launcher size F)
 //   launcherStyle  which launcher opens: "simplified" (Stage.qml) or a folder of the launcher's styles/ with a
 //                  Stage.qml ("atom"); rice.py launcher style NAME
+//   deskBacking    the desk clock's backing (com.viviatech.desk ClockWindow): "off", "auto" (where the spot is busy:
+//                  layout.py's `backing`) or "always"; rice.py desk backing MODE
 Item {
     id: prefs
     visible: false
@@ -51,6 +53,10 @@ Item {
     readonly property string selectorStyle: {
         const v = value.selector ? String(value.selector.style || "") : ""
         return /^[a-z0-9-]+$/.test(v) ? v : "fade"
+    }
+    readonly property string deskBacking: {
+        const v = value.desk ? String(value.desk.backing || "") : ""
+        return ["off", "auto", "always"].indexOf(v) >= 0 ? v : "auto"
     }
     readonly property real launcherSize: {
         const v = value.launcher ? Number(value.launcher.size) : 1

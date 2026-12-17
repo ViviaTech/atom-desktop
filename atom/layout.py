@@ -46,13 +46,14 @@ SUB = 2                     # logical px per analysis sample (fine texture lives
 # Sizes are shares of the screen's 16:9 equivalent (as wide as the screen, at most 16:9 of its height): on a
 # 16:9 screen that's the screen itself; an ultrawide one gets the block of the 16:9 screen inside it (no
 # stretched clock). A portrait screen stacks the clock (STACK: shares of its width) instead.
-CLOCK = (0.25, 0.20)        # the clock block (Clawd's room, time, date, status, hourly strip)
+CLOCK = (0.25, 0.20)        # the clock block (a module's figure's room, time, date, status, hourly strip)
 STACK = (0.30, 0.40)        # the stacked clock on a portrait screen (hours over minutes), shares of its width
 MEDIA = (0.20, 0.085)       # the music card
 MIN_H = 112                 # logical px: the clock block never gets shorter (tiny screens trim instead)
 TOP, BOTTOM, SIDE = 0.07, 0.13, 0.035    # kept clear: the top band, the bar, the edges
 BUSY, CONTRAST = 0.32, 4.0  # past these (busy over, contrast under) the clock asks for its backing, and
 NEAR = (0.24, 5.0)          # ... past both of these together
+BACKINGS = ("off", "auto", "always")      # settings desk.backing: never, when the spot needs it (default), always
 INK_LIGHT, INK_DARK = 0.91, 0.012        # Tokens.neutral light / dark as relative luminance
 HI, LO = 6, 3               # the powers of the soft maximum and minimum of the light under the text
 
@@ -240,7 +241,7 @@ def clock_size(W, H):
 def footprint(bw, bh, align, stack=False):
     """Where the clock's text lies in a bw x bh box (cells), as ClockWindow draws it: [(x0, y0, x1, y1,
     weight)] in cells, from the box's top-left. The time, the date and the status line weigh most; the
-    rest of the box (Clawd's room, the hourly strip on hover, the backing's spread) a little."""
+    rest of the box (the room over the time, the hourly strip on hover, the backing's spread) a little."""
     def rect(x, y, w, h, wt):
         if align == "right":
             x = 1 - x - w
@@ -374,6 +375,12 @@ def measure(scene, x, y, bw, bh, align, stack=False):
     cl, cd = contrast(yhi, ylo, "light"), contrast(yhi, ylo, "dark")
     ink = "dark" if cd > cl * 1.35 else "light"
     return {"busy": round(busy, 3), "contrast": round(float(np.where(ink == "dark", cd, cl)), 2), "ink": ink}
+
+
+def backing_mode(cfg):
+    """settings desk.backing: "off", "auto" (the clock's backing shows where the spot needs it) or "always"."""
+    v = str(((cfg or {}).get("desk") or {}).get("backing", "auto")).lower()
+    return v if v in BACKINGS else "auto"
 
 
 def needs_backing(busy, contrast):

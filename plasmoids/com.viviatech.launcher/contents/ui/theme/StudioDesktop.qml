@@ -3,7 +3,8 @@ import Atom
 import Rice
 
 // The Theme page's Desktop (every screen): the top bar's size and the taskbar's (Automatic: each screen at its
-// standard size times this; off: this size on every screen). What the islands are made of lives in Materials.
+// standard size times this; off: this size on every screen), and the desk clock's backing (Off, When needed,
+// Always: a soft frost behind its text). What the islands are made of lives in Materials.
 Column {
     id: dc
     required property Item studio
@@ -72,6 +73,27 @@ Column {
             chosen: !!(dc.auto && dc.auto.on)
             desc: "<b>Automatic</b> " + (chosen ? "On: each screen at its standard size × this." : "Off: this size on every screen.")
             onActivated: dc.studio.model.tool("ui:auto")
+        }
+    }
+    Item { width: 1; height: dc.d(30) }
+    StudioCap { studio: dc.studio; text: "Clock backing"; note: "a soft frost behind the desk's clocks, so they read on any wallpaper" }
+    Item { width: 1; height: dc.d(12) }
+    Flow {
+        width: dc.width
+        spacing: dc.studio.cd(14)
+        Repeater {
+            model: dc.studio.model.backings
+            StudioChip {
+                required property var modelData
+                studio: dc.studio
+                fkey: "bk:" + modelData.mode
+                icon: modelData.icon
+                text: modelData.name
+                chosen: dc.studio.model.backingValue === modelData.mode
+                act: "Use this"
+                desc: "<b>Clock backing: " + modelData.name + "</b> " + modelData.desc
+                onActivated: dc.studio.model.setBacking(modelData.mode)
+            }
         }
     }
 }

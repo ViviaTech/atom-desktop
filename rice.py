@@ -30,6 +30,10 @@
                              launcher.style, applied at the next opening
     rice.py top size F       the top bar's own size (Glimpse's band), apart from the taskbar's: 1 = each
                              screen's standard size; settings top.size, applied live
+    rice.py desk backing [off|auto|always]
+                             the desk clock's backing, a soft frost behind its text: auto (default) shows it
+                             only where the wallpaper under the clock is busy or too bright to read on;
+                             settings desk.backing, applied live; no mode: the one in use
     rice.py walls-index      every wallpaper as the theme engine sees it (mood, hue, the palette it would make), for
                              Atom's Theme page: ~/.cache/rice/walls-index.json, only new or changed files analysed
     rice.py launcher-data    the launcher's own data (~/.cache/rice/launcher.json): Steam's art for the
@@ -213,6 +217,18 @@ def main(args):
         util.save_settings(cfg)
         screens.retop()
         print(v)
+    elif arg == "desk":             # the desk clock's backing (com.viviatech.desk reads it live through Atom Prefs)
+        from atom import layout
+        if len(args) < 2 or args[1] != "backing" or (len(args) > 2 and args[2] not in layout.BACKINGS):
+            sys.exit("rice.py desk backing [" + "|".join(layout.BACKINGS) + "]")
+        if len(args) == 2:
+            print(layout.backing_mode(util.settings()))
+            sys.exit(0)
+        util.hold_lock()
+        cfg = util.user_settings()
+        cfg.setdefault("desk", {})["backing"] = args[2]
+        util.save_settings(cfg)
+        print(args[2])
     elif arg == "launcher" and len(args) >= 2 and args[1] == "style":   # which launcher opens (read live, at the next opening)
         styles = launcher_styles()
         if len(args) < 3 or args[2] not in styles:

@@ -421,6 +421,18 @@ class DeskLayout(unittest.TestCase):
         self.assertTrue(busy["backing"])
         self.assertTrue(layout.needs_backing(0.1, 2.5) and not layout.needs_backing(0.1, 9))
 
+    def test_backing_setting(self):
+        """settings desk.backing: off, auto (the default, also for anything unknown) or always; a saved look
+        keeps it (the Theme page's Desktop)."""
+        from atom import layout, presets
+        self.assertEqual(layout.backing_mode({}), "auto")
+        self.assertEqual(layout.backing_mode({"desk": {"backing": "Always"}}), "always")
+        self.assertEqual(layout.backing_mode({"desk": {"backing": "off"}}), "off")
+        self.assertEqual(layout.backing_mode({"desk": {"backing": "loud"}}), "auto")
+        repo = Path(__file__).resolve().parent.parent
+        self.assertEqual(layout.backing_mode(json.loads((repo / "settings.default.json").read_text())), "auto")
+        self.assertIn("backing", presets.LOOK_SETTINGS["desk"])
+
 
 if __name__ == "__main__":
     unittest.main()
