@@ -93,7 +93,8 @@ not at the first paint that uses it. Until the new picture is there, each screen
 (old picture, old colours), so a wallpaper change never shows a frame of nothing under the windows. Pictures nothing
 shows any more are dropped; a decode that lands after its picture was dropped is ignored, and the effect waits for
 decodes in flight when it unloads. `tools/nested/test-material-decode.sh` switches a 4K picture under a window and
-fails when a switch holds up a frame (it was ~80 ms with the decode inside the paint).
+fails when a switch holds up a frame (it was ~80 ms with the decode inside the paint), then unloads and loads the
+effect while pictures decode and go up, and fails if KWin doesn't live through it.
 
 Currently, Atom hosts its bar inside `plasmashell` using Plasma panel containments + **Panel Colorizer** (`luisbocanegra.panel.colorizer`) for per-island geometry, docked/free preset switching, and KWin panel strut management, while Atom owns all widgets, popups (`SheetWindow`), GPU shaders (`LiquidBar`), tray (`Atom.Native Tray`), notifications, and launcher.
 

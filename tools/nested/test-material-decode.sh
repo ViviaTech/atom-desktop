@@ -10,7 +10,8 @@
 # ATOM_PLUGIN_DEST=<scratch> pkg/atom-glass/build.sh, or cmake into a scratch build dir).
 # --bench: only measure and print (no pass/fail), e.g. for an older build.
 # Prints each switch's longest frame, the longest frame elsewhere, and the effect's decode/upload timings;
-# shots in $N/out: a.png, b.png (the window over each picture once it has switched). Exit 0 = all good.
+# shots in $N/out: a.png, b.png (the window over each picture once it has switched), t.png (after the teardown
+# phase: the effect unloaded and loaded again while pictures decode and go up). Exit 0 = all good.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
@@ -131,6 +132,23 @@ for i in 1 2 3 4 5 6 7 8; do
     [ \$i = 8 ] && shot a
 done
 
+# Teardown: the effect unloads while its picture decodes, while it goes up, once it's up, and while a decode
+# it dropped (the picture switched away mid-decode) still runs. KWin must live through all of it.
+echo "TEARDOWN \$(date +%s%3N)" >> "\$N/out/teardown.log"
+fx() { qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.\$1 atom_glass >/dev/null 2>&1; }
+for d in 0.02 0.04 0.06 0.08 0.10 0.12 0.16 0.30; do
+    fx unloadEffect; fx loadEffect; sleep \$d
+done
+for d in 0.03 0.05; do
+    fx unloadEffect; fx loadEffect; sleep 0.4
+    python3 "$t/contract.py" "\$ATOM_WINDOW_MATERIALS" "\$OUT_NAME" "$t/b.jpg"; sleep 0.06
+    python3 "$t/contract.py" "\$ATOM_WINDOW_MATERIALS" "\$OUT_NAME" "$t/a.jpg"; sleep 0.03
+    python3 "$t/contract.py" "\$ATOM_WINDOW_MATERIALS" "\$OUT_NAME" "$t/b.jpg"; sleep \$d
+done
+fx unloadEffect; fx loadEffect; sleep 1.2
+echo "alive: \$(qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded atom_glass)" >> "\$N/out/teardown.log"
+shot t
+
 kill "\$PROBE_PID" "\$FRONT_PID" 2>/dev/null || true
 wait "\$PROBE_PID" "\$FRONT_PID" 2>/dev/null || true
 I
@@ -155,7 +173,11 @@ per = []
 for s in switches:
     ds = [d for t, d in frames if s < t <= s + win]
     per.append(max(ds) if ds else 0)
-calm = [d for t, d in frames if t > switches[0] - 1500 and not any(s < t <= s + win for s in switches)]
+teardown = (out / "teardown.log").read_text() if (out / "teardown.log").exists() else ""
+td = re.search(r"TEARDOWN (\d+)", teardown)
+td_start = int(td[1]) if td else float("inf")
+calm = [d for t, d in frames
+        if switches[0] - 1500 < t < td_start and not any(s < t <= s + win for s in switches)]
 med = statistics.median(d for _, d in frames)
 print(f"info frames {len(frames)}, median {med} ms; longest frame after each switch: {per} ms")
 print(f"info longest frame away from switches: {max(calm) if calm else 0} ms")
@@ -183,6 +205,25 @@ if not bench:
         print("ok   the window shows the new picture after each switch")
     else:
         print("FAIL the window doesn't show the picture it was switched to"); ok = False
+
+    # teardown: KWin lived through every unload, some of them came mid-decode and mid-upload, and the effect
+    # loaded again afterwards and drew the last picture (teal b)
+    kwin = (out / "kwin.log").read_text()
+    unloads = [tuple(map(float, u)) for u in
+               re.findall(r"unloading with (\d+) picture\(s\) decoding and (\d+) going up; waited ([\d.]+) ms", kwin)]
+    dec, up = sum(1 for u in unloads if u[0]), sum(1 for u in unloads if u[1])
+    print(f"info unloads mid-decode: {dec}, mid-upload: {up}, longest wait {max((u[2] for u in unloads), default=0)} ms")
+    crash = re.search(r"Segmentation|SIGSEGV|SIGABRT|Aborted|KCrash|QThread: Destroyed|ASSERT|use-after|double free",
+                      kwin)
+    mt = mean(Image.open(out / "t.png"))
+    if crash or "alive: true" not in teardown:
+        print(f"FAIL KWin didn't live through the unloads ({crash[0] if crash else 'no answer'})"); ok = False
+    elif not dec or not up:
+        print("FAIL no unload came while a picture was decoding or going up (timings off?)"); ok = False
+    elif not mt[1] > mt[0] + 40:
+        print(f"FAIL after the unloads the window doesn't show the picture (mean {tuple(round(v) for v in mt)})"); ok = False
+    else:
+        print("ok   KWin lived through unloads mid-decode and mid-upload, and the effect came back")
 sys.exit(0 if ok else 1)
 PY
 
