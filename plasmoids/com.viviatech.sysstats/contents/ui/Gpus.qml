@@ -229,12 +229,17 @@ Item {
 
     // ---------- words for the popup and the tooltip
     function gb(b) { return (b / 1073741824).toFixed(1) }
+    // "2.0 / 8.0 GB", or "51 MB / 7.9 GB" below a gigabyte (an idle GPU's few MB would read 0.0)
+    function memText(used, total) {
+        const u = used < 1073741824 ? Math.round(used / 1048576) + " MB" : gpus.gb(used)
+        return total ? u + " / " + gpus.gb(total) + " GB" : (used < 1073741824 ? u : u + " GB")
+    }
     function loadText(e) { return e.asleep ? "asleep" : e.load === null ? "–" : Math.round(e.load) + "%" }
     function details(e) {
         const parts = [e.integrated ? "integrated" : "discrete"]
         if (e.asleep) return parts.concat(["asleep, not woken to read it"]).join("  ·  ")
         if (e.mem !== null)
-            parts.push((e.integrated ? "memory " : "VRAM ") + gpus.gb(e.mem) + (e.memTotal ? " / " + gpus.gb(e.memTotal) : "") + " GB")
+            parts.push((e.integrated ? "memory " : "VRAM ") + gpus.memText(e.mem, e.memTotal))
         if (e.temp !== null) parts.push(Math.round(e.temp) + "°C")
         if (e.power !== null) parts.push(e.power.toFixed(e.power < 10 ? 1 : 0) + " W")
         if (e.estimate) parts.push("load from its clock")

@@ -1,6 +1,7 @@
 """atom/gpus.py and bin/gpus.py against fake machines (tests/gpu_trees.py): this laptop (an RTX 4060 + a Radeon
 680M APU, the RTX awake or asleep), a desktop with one AMD card, an Intel-only laptop, two NVIDIA cards and no GPU.
 A fake nvidia-smi logs its calls: a sleeping GPU must never be asked."""
+import importlib.util
 import json
 import os
 import shutil
@@ -198,6 +199,15 @@ class Machines(unittest.TestCase):
                              capture_output=True, text=True, timeout=30)
         self.assertIn("load 50% (from its clock)", out.stdout, out.stderr)
         self.assertIn("not readable: temperature, power", out.stdout)
+        root = T.build(self.tmp / "amd", "amd-desktop")
+        out = subprocess.run([sys.executable, str(ROOT / "bin/gpus.py"), "read", "--root", str(root)], env=env,
+                             capture_output=True, text=True, timeout=30)
+        self.assertIn("VRAM 6.0 / 24.0 GB", out.stdout, out.stderr)
+        spec = importlib.util.spec_from_file_location("gpus_cli", ROOT / "bin/gpus.py")
+        cli = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cli)
+        self.assertEqual(cli._mem(51380224, 8482713600), "49 MB / 7.9 GB")
+        self.assertEqual(cli._mem(51380224, None), "49 MB")
 
 
 @unittest.skipUnless(shutil.which("qml6"), "needs qml6 (qt6-declarative)")
@@ -306,6 +316,8 @@ class QmlReader(unittest.TestCase):
         self.assertEqual(self.dumps("laptop-asleep")[-1]["details"][0], "discrete  ·  asleep, not woken to read it")
         self.assertEqual(self.dumps("intel-laptop")[-1]["details"],
                          ["integrated  ·  load from its clock  ·  no temperature or power reading"])
+        # below a gigabyte in MB: an idle GPU's few MB would read "0.0"
+        self.assertEqual(self.dumps("laptop")[-1]["mem"], ["49 MB / 7.9 GB", "2.0 / 8.0 GB", "49 MB"])
 
     def test_never_asks_a_sleeping_gpu(self):
         self.assertEqual(self.smis("laptop-asleep"), [])

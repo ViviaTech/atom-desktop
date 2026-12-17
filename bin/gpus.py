@@ -20,6 +20,14 @@ def _gb(b):
     return f"{b / (1 << 30):.1f}"
 
 
+def _mem(used, total):
+    """"2.0 / 8.0 GB", or "51 MB / 7.9 GB" below a gigabyte (an idle GPU's few MB would read 0.0)."""
+    u = f"{round(used / (1 << 20))} MB" if used < 1 << 30 else _gb(used)
+    if total:
+        return f"{u} / {_gb(total)} GB"
+    return u if used < 1 << 30 else f"{u} GB"
+
+
 def _line(r):
     if r["asleep"]:
         return f"{r['name']} ({r['id']}): asleep, left alone"
@@ -27,8 +35,7 @@ def _line(r):
     if r["load"] is not None:
         parts.append(f"load {r['load']:.0f}%" + (" (from its clock)" if r["estimate"] else ""))
     if r["mem"] is not None:
-        parts.append(f"{'memory' if r['integrated'] else 'VRAM'} {_gb(r['mem'])}"
-                     + (f" / {_gb(r['memTotal'])} GB" if r["memTotal"] else " GB"))
+        parts.append(f"{'memory' if r['integrated'] else 'VRAM'} {_mem(r['mem'], r['memTotal'])}")
     if r["temp"] is not None:
         parts.append(f"{r['temp']:.0f} C")
     if r["power"] is not None:

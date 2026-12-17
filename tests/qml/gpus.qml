@@ -70,7 +70,8 @@ Item {
             if (pause.after && pause.after.dump)
                 console.warn("dump " + t.current.name + " " + JSON.stringify({
                     list: g.list, load: g.load, busiest: g.busiest ? g.busiest.id : null, readable: g.readable,
-                    summary: g.summary(), details: g.list.map(e => g.details(e)) }))
+                    summary: g.summary(), details: g.list.map(e => g.details(e)),
+                    mem: [g.memText(51380224, 8482713600), g.memText(2147483648, 8589934592), g.memText(51380224, 0)] }))
             t.runStep()
         }
     }
