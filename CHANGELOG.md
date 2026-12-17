@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+**The controller no longer moves twice while Steam runs**
+- With Steam running (for example after starting a game through it), each D-pad press moved two steps in Atom
+  Settings and the launcher, and the left stick walked the focus while it moved the pointer. Steam mirrors your
+  controller as a virtual one, and Atom read both. Atom now reads only real controllers, as its controller service
+  already did.
+
 **Changing the wallpaper no longer stutters under the Clear window material**
 - With the Clear material under app windows, changing the wallpaper froze the whole desktop for about 80 ms on a
   4K screen (one long frame on every screen): KWin loaded the new picture in the middle of drawing. The pictures

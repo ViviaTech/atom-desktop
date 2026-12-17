@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QSet>
 #include <QFileSystemWatcher>
 #include <QGuiApplication>
@@ -133,18 +134,30 @@ void Gamepad::open(const QString &path)
         ::close(fd);                        // not a gamepad
         return;
     }
+    char name[256] = {};
+    ioctl(fd, EVIOCGNAME(sizeof(name) - 1), name);
+    input_id id{};
+    ioctl(fd, EVIOCGID, &id);
+    // A pad made by uinput (/devices/virtual/input/) mirrors a real one: Steam's "Microsoft X-Box 360 pad" while
+    // Steam runs repeats every press of the real pad (Steam Input reads it through hidraw), so reading both made
+    // each D-pad step count twice and the stick walk the focus while it moved the pointer. Real pads only, as
+    // bin/pad.py does; Bluetooth pads are uhid (/devices/virtual/misc/uhid/) and stay. The test pad
+    // (tools/nested/pad.py) is a uinput device the tests rely on: it counts.
+    const QString sysfs = QFileInfo(QStringLiteral("/sys/class/input/") + QFileInfo(path).fileName()
+                                    + QStringLiteral("/device")).canonicalFilePath();
+    const bool testPad = id.vendor == 0x1209 && id.product == 0x0001 && qstrcmp(name, "Atom test pad") == 0;
+    if (sysfs.contains(QLatin1String("/devices/virtual/input/")) && !testPad) {
+        ::close(fd);
+        return;
+    }
     auto pad = std::make_shared<Pad>();
     Pad *p = pad.get();
     p->fd = fd;
     p->path = path;
-    char name[256] = {};
-    ioctl(fd, EVIOCGNAME(sizeof(name) - 1), name);
     p->name = QString::fromUtf8(name);
     // Xbox pads (xpad, and the Bluetooth ones through hid-generic) report X as BTN_X = 0x133, which the kernel
     // also names BTN_NORTH, and Y as 0x134 = BTN_WEST: by place X is the LEFT button. Steam's database says
     // the same (x:b3). Pads that follow the kernel's spec put their left button on BTN_WEST.
-    input_id id{};
-    ioctl(fd, EVIOCGID, &id);
     p->xbox = id.vendor == 0x045e || p->name.contains(QLatin1String("xbox"), Qt::CaseInsensitive)
               || p->name.contains(QLatin1String("x-box"), Qt::CaseInsensitive);
     input_absinfo a{};
