@@ -288,11 +288,14 @@ def discover(root="/", cache=None):
                     files["power"] = h / p
                     break
 
+        # only files that are there (a fallback name that isn't would read as "gone" and send the widget finding
+        # them again every minute)
+        files = {k: v for k, v in files.items() if all(Path(x).exists() for x in (v if isinstance(v, list) else [v]))}
         if not smi:
             if "load" not in files and not estimate:
                 missing.append("load")
-            if "freq" not in files and estimate:
-                missing.append("load")
+            if estimate and ("freq" not in files or "freqMax" not in files):
+                missing.append("load")              # no clock or no top clock: nothing to estimate from
                 estimate = False
             if "mem" not in files and not integrated:
                 missing.append("memory")

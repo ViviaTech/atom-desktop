@@ -93,6 +93,19 @@ class Machines(unittest.TestCase):
         self.assertAlmostEqual(r["load"], 50)                     # 700 MHz between 100 and 1300
         self.assertIsNone(r["mem"])
 
+    def test_intel_fallback_files(self):
+        root = T.build(self.tmp, "intel-laptop")
+        card = root / "sys/bus/pci/devices/0000:00:02.0/drm/card0"
+        (card / "gt_RP0_freq_mhz").unlink()                        # the top clock under its other name
+        (g,) = gpus.discover(root, cache="")
+        self.assertTrue(g["files"]["freqMax"].endswith("gt_max_freq_mhz"))
+        (card / "gt_max_freq_mhz").unlink()                        # no top clock at all: no estimate,
+        (g,) = gpus.discover(root, cache="")                       # and no file that isn't there
+        self.assertNotIn("freqMax", g["files"])
+        self.assertFalse(g["estimate"])
+        self.assertIn("load", g["missing"])
+        self.assertTrue(all(Path(f).exists() for f in g["files"].values()))
+
     def test_intel_asleep_in_rc6(self):
         self.assertEqual(gpus.intel_load(0, 100, 1300), 0)
         self.assertEqual(gpus.intel_load(1300, 100, 1300), 100)
