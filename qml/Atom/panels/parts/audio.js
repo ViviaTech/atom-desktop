@@ -23,7 +23,8 @@ function prop(o, k) { return o && o[k] !== undefined && o[k] !== null ? String(o
 
 function appOf(s) {
     const p = s.props || {}
-    return String(s.app || prop(p, "application.name") || prop(p, "application.process.binary") || s.name || "App").trim()
+    // (the stream's own application.name first: a helper process's client may carry another name)
+    return String(prop(p, "application.name") || s.app || prop(p, "application.process.binary") || s.name || "App").trim()
 }
 
 function keyOf(s) { return norm(appOf(s)) || ("stream" + s.index) }

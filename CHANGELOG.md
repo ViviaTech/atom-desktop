@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+**Control Center: sound and screens, regrouped**
+- The panel is calmer: the sound, the screens and the room each sit on a soft card with a caption. The quick
+  toggles and the screens are on the left; what's playing, the sound and the room are on the right.
+- Sound: the output with the apps playing on it, then the microphone with who is listening to it. An app with
+  several streams (a browser's tabs) is one row: its chevron opens one row per stream, each named by what it
+  plays (its own title, or the app's track when only one of its streams can be that, else "Stream 1", "Stream 2").
+  Paused streams and streams playing on another output say so. Sound effects stay out of the list. The app's
+  level moves all its streams together and keeps how loud each one is compared to the others.
+- The Devices pill opens one page with the outputs and the microphones (monitors of outputs left out).
+- Screens: one brightness level per screen that can change it (screens that can't aren't listed), and never
+  below 1 %, so a screen can't go black.
+- Sliders no longer jump back while you drag them, as late answers from PulseAudio or a slow DDC monitor come
+  in, and they follow changes made elsewhere once you let go. A volume raised above 100 % elsewhere stays there:
+  the slider reaches up to it and a 100 % mark shows. Up to 150 % with Plasma's "Raise maximum volume". DDC
+  monitors get one write every 150 ms while you drag, and always the last value.
+- Dragging a volume to 0 mutes it and raising it unmutes it, as Plasma's own applet does; unmuting a volume at 0
+  brings it to 20 %. An app without an icon in your theme shows a sound glyph instead of an empty disc.
+- Keys and controller: the arrows walk the panel (the first key shows where you are, with your selector style).
+  Left and Right step a slider. Enter (A) toggles or mutes, the Menu key (X) opens a tile's page or an app's
+  streams, and Tab or Ctrl+Tab (LB/RB) jump between groups. Esc (B) steps back from a page to what opened it,
+  then closes.
+
 **TV focus in the Control Center**
 - A TV focus tile switches TV focus mode on and off: only the TV stays lit, and the desk screens and their
   windows come back as they were when you switch it off. It shows while a TV is connected and switching would

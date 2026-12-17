@@ -6,19 +6,24 @@ import org.kde.plasma.plasma5support as P5Support
 import org.kde.plasma.private.volume as Vol
 import org.kde.plasma.networkmanagement as PlasmaNM
 import org.kde.bluezqt as BluezQt
-import org.kde.plasma.private.brightnesscontrolplugin as Bright
 import org.kde.plasma.private.batterymonitor as Batt
 import org.kde.notificationmanager as NM
 import org.kde.plasma.workspace.dbus as DBus
 import Atom
 import Rice
 import "parts"
+import "parts/walk.js" as Walk
 
-// The control center (the status island's panel): quick toggles (Wi-Fi, Bluetooth, Do Not Disturb, night
-// light, the power profile, the battery saver), levels (volume, microphone, every screen's brightness),
-// what's playing, the apps' own volumes, the room's lights when home (their arrow: the Room panel). Wi-Fi,
-// Bluetooth and the audio output open their own page in place (the sheet reshapes around it). Esc steps
-// back, then closes.
+// The control center (the status island's panel), in two columns of groups:
+//   left:  the header (battery or date, Game Keeper, settings, power), the quick toggles (Wi-Fi, Bluetooth, Do Not
+//          Disturb, night light, the power profile, the battery saver, TV focus, modules' own), then the screens'
+//          brightness (parts/Screens.qml: this screen first);
+//   right: what's playing, the sound (parts/Sound.qml: the output and the apps on it, one row per app with its
+//          streams named by what they play, then the input), the room's lights when home (their pill: the Room
+//          panel).
+// Wi-Fi, Bluetooth and the sound devices open their own page in place (the sheet reshapes around it). Esc steps
+// back, then closes. Under Shell.debug (the nested tests) nothing applies: radios, toggles, volumes and
+// brightness only log ("ATOM control run ...", "ATOM control volume ..."): they are the user's REAL ones.
 FocusScope {
     id: cc
     property RicePalette ricePalette: null
@@ -36,8 +41,155 @@ FocusScope {
     implicitHeight: page === "" ? main.implicitHeight : pageCol.implicitHeight
     Behavior on implicitHeight { enabled: false }
 
-    function enter() { page = ""; room.refresh(); night.read(); tvProbe(); forceActiveFocus() }
-    Keys.onEscapePressed: event => { if (page) { page = ""; event.accepted = true } else event.accepted = false }
+    function enter() { page = ""; keyed = false; focusItem = null; room.refresh(); night.read(); tvProbe(); forceActiveFocus() }
+    function back() { page = "" }
+
+    // ------------------------------------------------------------------ the keys (and a game pad: D-pad, A, B, X, LB/RB)
+    // The focus walks the panel's stops: every shown item with `focusStop` (the tiles, the levels, the cards' pills,
+    // the round buttons, the pages' rows), each with activate() (Enter, Space, the pad's A: a toggle, a mute, a
+    // button), maybe menu() (the Menu key, the pad's X: a tile's page, an app's streams) and, a level, stepBy()
+    // (Left/Right). Up/Down go to the nearest stop that way in the same column; Left/Right too, across the columns,
+    // unless a level has the focus (it steps instead); Tab and Ctrl+Tab (the pad's RB) go to the next group,
+    // Shift+Tab (LB) back. The first key only shows where the focus is. The ring is Rice's Selector (the user's style)
+    // and shows only while the keys are in use: the pointer moving hides it. Esc steps back from a page (the focus
+    // returns to what opened it), then closes.
+    property Item focusItem: null
+    property bool keyed: false
+    property Item opener: null
+    onPageChanged: {
+        if (Shell.debug) console.warn("ATOM control page", page || "main")
+        if (page !== "") { opener = focusItem; focusItem = null }
+        else { focusItem = opener; opener = null }
+        Qt.callLater(cc.refocus, "appear")
+    }
+    readonly property Item stopRoot: page === "" ? main : pageCol
+    function stopsIn(root) {
+        const out = []
+        const walk = it => {
+            const kids = it.children
+            for (let i = 0; i < kids.length; i++) {
+                const c = kids[i]
+                if (!c.visible || c.opacity < 0.5) continue
+                if (c.focusStop === true) out.push(c)
+                else walk(c)
+            }
+        }
+        walk(root)
+        return out
+    }
+    function boxOf(it) { return it.mapToItem(cc, 0, 0, it.width, it.height) }
+    // the column (main page: 0 left, 1 right) and the group (a block of its column) a stop is in
+    function placeOf(it) {
+        let c = it
+        while (c.parent && c.parent !== cc.stopRoot && c.parent.parent !== cc.stopRoot) c = c.parent
+        if (cc.page !== "") return { col: 0, group: c.parent === cc.stopRoot ? cc.stopRoot : c }     // (a page's rows: one group)
+        return { col: c.parent === rightCol ? 1 : 0, group: c }
+    }
+    function home() {
+        const ss = stopsIn(stopRoot)
+        if (page === "") return ss.find(s => s.stopKind === "tile") || ss[0] || null
+        return ss.find(s => s.stopKind === "row" && s.on) || ss.find(s => s.stopKind === "row") || ss[0] || null
+    }
+    function refocus(how) {
+        if (!stopRoot.visible) return           // (a page fading in: its stops show once it does, see below)
+        const ss = stopsIn(stopRoot)
+        if (!focusItem || ss.indexOf(focusItem) < 0) focusItem = home()
+        relens(how || "jump")
+    }
+    Connections {
+        target: cc.stopRoot
+        function onVisibleChanged() { if (cc.stopRoot.visible) Qt.callLater(cc.refocus, "appear") }
+    }
+    // the nearest stop from `from` in a direction (parts/walk.js), the next or previous group's first stop
+    function neighbour(from, dx, dy) {
+        const ss = stopsIn(stopRoot).filter(s => s !== from)
+        const i = Walk.nearest(boxOf(from), placeOf(from).col, ss.map(s => ({ box: boxOf(s), col: placeOf(s).col })), dx, dy, cc.u(2))
+        return i >= 0 ? ss[i] : null
+    }
+    function nextGroup(dir) {
+        const groups = []
+        for (const s of stopsIn(stopRoot)) {
+            const pl = placeOf(s)
+            let e = groups.find(x => x.g === pl.group)
+            if (!e) { e = { g: pl.group, col: pl.col, stops: [] }; groups.push(e) }
+            e.stops.push(s)
+        }
+        groups.forEach(e => { e.y = Math.min(...e.stops.map(s => boxOf(s).y)) })
+        const order = Walk.readingOrder(groups).map(i => groups[i])
+        const at = focusItem ? order.findIndex(e => e.stops.indexOf(focusItem) >= 0) : -1
+        const i = Walk.stepGroup(at, order.length, dir)
+        if (i < 0) return null
+        return order[i].stops.slice().sort((p, q) => boxOf(p).y - boxOf(q).y || boxOf(p).x - boxOf(q).x)[0]
+    }
+    function go(it) { if (it) { focusItem = it; relens("key") } }
+    Keys.onPressed: event => {
+        const k = event.key
+        if (k === Qt.Key_Escape) {
+            if (page) { back(); event.accepted = true } else event.accepted = false
+            return
+        }
+        const known = [Qt.Key_Up, Qt.Key_Down, Qt.Key_Left, Qt.Key_Right, Qt.Key_Tab, Qt.Key_Backtab,
+                       Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space, Qt.Key_Menu].indexOf(k) >= 0
+        if (!known) return
+        event.accepted = true
+        const ss = stopsIn(stopRoot)
+        if (!keyed || !focusItem || ss.indexOf(focusItem) < 0) {
+            // the first key shows where the focus is (Tab already goes on)
+            if (!focusItem || ss.indexOf(focusItem) < 0) focusItem = home()
+            const was = keyed
+            keyed = true                // (the ring shows: onKeyedChanged)
+            if (was) relens("appear")
+            if (k !== Qt.Key_Tab && k !== Qt.Key_Backtab) return
+        }
+        const f = focusItem
+        if (!f) return
+        const steps = f.stopKind === "level" && f.writable !== false
+        if (k === Qt.Key_Up) go(neighbour(f, 0, -1))
+        else if (k === Qt.Key_Down) go(neighbour(f, 0, 1))
+        else if (k === Qt.Key_Left) { if (steps) f.stepBy(-1); else go(neighbour(f, -1, 0)) }
+        else if (k === Qt.Key_Right) { if (steps) f.stepBy(1); else go(neighbour(f, 1, 0)) }
+        else if (k === Qt.Key_Tab) go(nextGroup(1))
+        else if (k === Qt.Key_Backtab) go(nextGroup(-1))
+        else if (k === Qt.Key_Menu) { if (f.menu) f.menu() }
+        else if (f.activate) f.activate()
+        relensSoon.restart()
+    }
+    // the pointer moving hides the ring (by its place on the screen: a still pointer under a reshaping sheet doesn't)
+    HoverHandler {
+        property point last: Qt.point(-1, -1)
+        onPointChanged: {
+            const p = point.scenePosition
+            if (Math.abs(p.x - last.x) + Math.abs(p.y - last.y) > 3) { if (last.x >= 0) cc.keyed = false; last = p }
+        }
+    }
+    onKeyedChanged: {
+        if (Shell.debug) console.warn("ATOM control keys", keyed ? "on" : "off")
+        relens("appear")
+    }
+    onFocusItemChanged: {
+        if (!focusItem) { relens("jump"); return }
+        if (Shell.debug) console.warn("ATOM control focus", focusItem.stopKind, JSON.stringify(String(focusItem.label || focusItem.title || focusItem.stopLabel || "")))
+    }
+
+    // the ring: on its stop, following it while the panel reshapes (rows growing in, a page)
+    Selector { id: sel; style: Prefs.selectorStyle; unit: cc.u(1) }
+    function relens(how) {
+        const it = focusItem
+        if (!keyed || !it || !it.visible) { sel.hide(); return }
+        const r = boxOf(it)
+        if (!(r.width > 0) || !(r.height > 0)) return
+        const g = cc.u(4)
+        const rad = it.radius !== undefined ? it.radius : Math.min(r.height / 2, cc.u(16))
+        sel.place({ x: r.x - g, y: r.y - g, w: r.width + 2 * g, h: r.height + 2 * g, radius: rad + g }, how || "key", it, 0, true)
+    }
+    Timer { id: relensSoon; interval: Tokens.slow; onTriggered: cc.relens("key") }
+    Connections {
+        target: cc.focusItem
+        ignoreUnknownSignals: true
+        function onYChanged() { cc.relens("key") }
+        function onHeightChanged() { cc.relens("key") }
+    }
+    onImplicitHeightChanged: relens("key")
 
     // ------------------------------------------------------------------ the system
     RiceShell { id: sh; onNewData: (source, data) => {
@@ -46,6 +198,11 @@ FocusScope {
         if (mod) cc.moduleDone(mod[1])
         disconnectSource(source) } }
     function run(cmd, tag) { sh.connectSource(cmd + " #" + (tag || "run")) }
+    // a toggle's action, or under Shell.debug only its name in the log (nested tests drive the real system)
+    function act(what, fn) {
+        if (Shell.debug) { console.warn("ATOM control run", what); return }
+        fn()
+    }
     // Atom Settings at a page, through Atom's settings router (by path: the session's PATH may not have its shims)
     function settings(page) { run('"$HOME/.config/plasma-rice/bin/systemsettings"' + (page ? " " + page : ""), "settings") }
 
@@ -62,11 +219,6 @@ FocusScope {
     readonly property var btDevices: Array.prototype.slice.call(bt.devices || [])     // a QML list: as an array
     readonly property var btConnected: btDevices.filter(d => d.connected)
 
-    readonly property var sink: Vol.PreferredDevice.sink
-    readonly property var source: Vol.PreferredDevice.source
-    readonly property int normal: 65536             // PulseAudio's 100 %
-
-    Bright.ScreenBrightnessControl { id: brightness; isSilent: true }
     Batt.PowerProfilesControl { id: profiles; isSilent: true }
     readonly property var profileNames: ({ "power-saver": "Power saver", "balanced": "Balanced", "performance": "Performance" })
     readonly property var profileIcons: ({ "power-saver": "eco", "balanced": "balance", "performance": "speed" })
@@ -174,6 +326,9 @@ FocusScope {
         property string sub: ""
         property bool on: false
         signal clicked()
+        readonly property bool focusStop: visible
+        readonly property string stopKind: "row"
+        function activate() { r2.clicked() }
         Layout.fillWidth: true
         implicitHeight: Math.round(52 * ui)
         radius: Math.round(16 * ui)
@@ -208,6 +363,28 @@ FocusScope {
     }
 
 
+    // a list page's caption (Output, Input)
+    component Caption: Text {
+        property var pal
+        property real ui: 1
+        Layout.topMargin: Math.round(6 * ui)
+        Layout.leftMargin: Math.round(4 * ui)
+        color: pal.muted
+        font.family: Tokens.font.ui
+        font.weight: Font.DemiBold
+        font.pixelSize: Math.round(11 * ui)
+        font.capitalization: Font.AllUppercase
+        font.letterSpacing: 0.6
+    }
+
+    SelectorLayer {             // the focus ring's glow, under the content
+        selector: sel
+        anchors.fill: parent
+        visible: cc.keyed && !!cc.focusItem
+        part: "glow"
+        glow: C.alpha(cc.pal.primary, 0.3); blur: cc.u(22); spread: cc.u(1)
+    }
+
     // ------------------------------------------------------------------ the main page
     RowLayout {
         id: main
@@ -220,6 +397,7 @@ FocusScope {
 
       // the controls
       ColumnLayout {
+        id: leftCol
         Layout.preferredWidth: cc.colW
         Layout.alignment: Qt.AlignTop
         spacing: cc.u(12)
@@ -257,6 +435,14 @@ FocusScope {
                         running: Shell.debug; interval: 1200
                         onTriggered: { const q = Shell.rectOf(hb, 0, 0, hb.width, hb.height); console.warn("ATOM control button", hb.modelData.act, "at", Math.round(q.x + q.width / 2), Math.round(q.y + q.height / 2)) }
                     }
+                    readonly property bool focusStop: visible
+                    readonly property string stopKind: "button"
+                    readonly property string stopLabel: hb.modelData.tip
+                    function activate() {
+                        if (hb.modelData.act === "settings") { Shell.close(); cc.settings("") }
+                        else if (hb.modelData.act === "gamekeeper") Shell.open("gamekeeper", cc.screenName, Shell.anchor)
+                        else Shell.open("power", cc.screenName, Shell.anchor)
+                    }
                     color: C.alpha(cc.pal.fg, hm.containsMouse ? 0.13 : 0.06)
                     Behavior on color { ColorAnimation { duration: Tokens.fast } }
                     Text {
@@ -271,11 +457,7 @@ FocusScope {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (hb.modelData.act === "settings") { Shell.close(); cc.settings("") }
-                            else if (hb.modelData.act === "gamekeeper") Shell.open("gamekeeper", cc.screenName, Shell.anchor)
-                            else Shell.open("power", cc.screenName, Shell.anchor)
-                        }
+                        onClicked: hb.activate()
                     }
                 }
             }
@@ -295,8 +477,8 @@ FocusScope {
                 sub: !radios.wirelessEnabled ? "Off" : cc.netName || "On"
                 on: radios.wirelessEnabled
                 more: true
-                onToggled: nmHandler.enableWireless(!radios.wirelessEnabled)
-                onOpened: { nmHandler.requestScan(""); cc.page = "wifi" }
+                onToggled: cc.act("wifi", () => nmHandler.enableWireless(!radios.wirelessEnabled))
+                onOpened: { if (!Shell.debug) nmHandler.requestScan(""); cc.page = "wifi" }
             }
             Tile {
                 Layout.fillWidth: true
@@ -306,7 +488,7 @@ FocusScope {
                 sub: !cc.bt.bluetoothOperational ? "Off" : cc.btConnected.length ? cc.btConnected.map(d => d.name).join(", ") : "On"
                 on: cc.bt.bluetoothOperational
                 more: true
-                onToggled: cc.bt.bluetoothBlocked = !cc.bt.bluetoothBlocked
+                onToggled: cc.act("bluetooth", () => cc.bt.bluetoothBlocked = !cc.bt.bluetoothBlocked)
                 onOpened: cc.page = "bt"
             }
             Tile {
@@ -316,7 +498,7 @@ FocusScope {
                 label: "Do Not Disturb"
                 sub: cc.dnd ? "Silenced" : "Off"
                 on: cc.dnd
-                onToggled: cc.setDnd(!cc.dnd)
+                onToggled: cc.act("dnd", () => cc.setDnd(!cc.dnd))
             }
             Tile {
                 Layout.fillWidth: true
@@ -325,7 +507,7 @@ FocusScope {
                 label: "Night light"
                 sub: night.on ? "Warm" : "Off"
                 on: night.on
-                onToggled: night.set(!night.on)
+                onToggled: cc.act("night", () => night.set(!night.on))
             }
             Tile {
                 Layout.fillWidth: true
@@ -339,7 +521,7 @@ FocusScope {
                 onToggled: {       // power saver -> balanced -> performance -> power saver
                     const order = ["power-saver", "balanced", "performance"].filter(p => (profiles.profiles || []).some(x => (x.Profile || x.profile || x) === p))
                     const next = order[(order.indexOf(prof) + 1) % order.length]
-                    if (next) profiles.setProfile(next)
+                    if (next) cc.act("profile " + next, () => profiles.setProfile(next))
                 }
             }
             Tile {
@@ -350,7 +532,7 @@ FocusScope {
                 label: "Battery saver"
                 sub: cc.saverOn ? "On" : "Off"
                 on: cc.saverOn
-                onToggled: if (cc.saverOn || cc.onBattery) cc.run('python3 "$HOME/.config/plasma-rice/bin/battery-saver.py" ' + (cc.saverOn ? "off" : "on"))
+                onToggled: if (cc.saverOn || cc.onBattery) cc.act("battery-saver", () => cc.run('python3 "$HOME/.config/plasma-rice/bin/battery-saver.py" ' + (cc.saverOn ? "off" : "on")))
             }
             Tile {
                 Layout.fillWidth: true
@@ -378,60 +560,24 @@ FocusScope {
                     sub: shown ? modelData.onSub : modelData.offSub
                     on: shown
                     busy: cc.moduleWant[modelData.id] !== undefined
-                    onToggled: cc.setModule(modelData.id, !shown)
+                    onToggled: cc.act("module " + modelData.id, () => cc.setModule(modelData.id, !shown))
                 }
             }
         }
 
-        // the levels
-        Level {
+        // the screens' brightness
+        Screens {
             Layout.fillWidth: true
-            visible: !!cc.sink
             pal: cc.pal; ui: cc.ui
-            icon: !cc.sink || cc.sink.muted ? "volume_off" : cc.sink.volume > cc.normal * 0.6 ? "volume_up" : "volume_down"
-            label: cc.sink ? (cc.sink.description || cc.sink.name) : ""
-            value: cc.sink ? cc.sink.volume / cc.normal : 0
-            dim: !!cc.sink && cc.sink.muted
-            more: true
-            onMoved: v => { if (cc.sink) { cc.sink.volume = Math.round(v * cc.normal); if (cc.sink.muted && v > 0) cc.sink.muted = false } }
-            onIconClicked: if (cc.sink) cc.sink.muted = !cc.sink.muted
-            onOpened: cc.page = "audio"
+            screenName: cc.screenName
+            dry: Shell.debug
+            focusItem: cc.focusItem
         }
-        Level {
-            Layout.fillWidth: true
-            visible: !!cc.source
-            pal: cc.pal; ui: cc.ui
-            icon: !cc.source || cc.source.muted ? "mic_off" : "mic"
-            label: cc.source ? (cc.source.description || cc.source.name) : ""
-            value: cc.source ? cc.source.volume / cc.normal : 0
-            dim: !!cc.source && cc.source.muted
-            onMoved: v => { if (cc.source) { cc.source.volume = Math.round(v * cc.normal); if (cc.source.muted && v > 0) cc.source.muted = false } }
-            onIconClicked: if (cc.source) cc.source.muted = !cc.source.muted
-        }
-        Repeater {
-            model: brightness.displays
-            delegate: Level {
-                required property var model
-                Layout.fillWidth: true
-                pal: cc.pal; ui: cc.ui
-                icon: "brightness_6"
-                // "ASUSTek COMPUTER INC VG27AQA1A" -> "VG27AQA1A": the maker's name says nothing here
-                label: String(model.label || model.displayName).replace(/^.*\b(inc|ltd|corp|co|gmbh)\b\.?\s*/i, "")
-                value: model.maxBrightness > 0 ? model.brightness / model.maxBrightness : 0
-                onMoved: v => brightness.setBrightness(model.displayName, Math.max(1, Math.round(v * model.maxBrightness)))
-            }
-        }
-
       }
 
-      Rectangle {     // between the columns
-          Layout.fillHeight: true
-          Layout.preferredWidth: 1
-          color: C.alpha(cc.pal.edge, Tokens.alpha.outline)
-      }
-
-      // what's going on: playing, the apps' volumes, the room
+      // what's going on: playing, the sound, the room
       ColumnLayout {
+        id: rightCol
         Layout.preferredWidth: cc.colW
         Layout.alignment: Qt.AlignTop
         spacing: cc.u(12)
@@ -469,6 +615,10 @@ FocusScope {
                     delegate: Rectangle {
                         id: mb
                         required property var modelData
+                        readonly property bool focusStop: visible
+                        readonly property string stopKind: "button"
+                        readonly property string stopLabel: ["Previous", "Play or pause", "Next"][mb.modelData.a]
+                        function activate() { mb.modelData.a === 0 ? music.prev() : mb.modelData.a === 1 ? music.toggle() : music.next() }
                         width: cc.u(mb.modelData.a === 1 ? 38 : 32); height: width; radius: width / 2
                         anchors.verticalCenter: parent.verticalCenter
                         color: mb.modelData.a === 1 ? C.alpha(cc.pal.primary, mbm.containsMouse ? 0.4 : 0.28) : C.alpha(cc.pal.fg, mbm.containsMouse ? 0.12 : 0)
@@ -478,126 +628,97 @@ FocusScope {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: mb.modelData.a === 0 ? music.prev() : mb.modelData.a === 1 ? music.toggle() : music.next()
+                            onClicked: mb.activate()
                         }
                     }
                 }
             }
         }
 
-        // the apps' own volumes
-        Text {
-            visible: apps.count > 0
-            text: "Apps"
-            color: cc.pal.muted
-            font.family: Tokens.font.ui
-            font.weight: Font.DemiBold
-            font.pixelSize: cc.u(11)
-            font.capitalization: Font.AllUppercase
-            font.letterSpacing: 0.6
-        }
-        Repeater {
-            id: apps
-            model: Vol.SinkInputModel {}
-            delegate: Level {
-                required property var model
-                readonly property var po: model.PulseObject
-                Layout.fillWidth: true
-                pal: cc.pal; ui: cc.ui
-                icon: po && po.muted ? "volume_off" : "graphic_eq"
-                label: po ? ((po.client && po.client.name) || po.name) : ""
-                value: po ? po.volume / cc.normal : 0
-                dim: !!po && po.muted
-                onMoved: v => { if (po) po.volume = Math.round(v * cc.normal) }
-                onIconClicked: if (po) po.muted = !po.muted
-            }
+        // the sound: the output, the apps on it, the input
+        Sound {
+            id: sound
+            Layout.fillWidth: true
+            pal: cc.pal; ui: cc.ui
+            dry: Shell.debug
+            focusItem: cc.focusItem
+            onOpenDevices: cc.page = "audio"
         }
 
         // the room's lights (when local drivers answer): levels here, everything else on the Room panel
-        RowLayout {
+        Card {
             Layout.fillWidth: true
             visible: room.present
-            Text {
-                Layout.fillWidth: true
-                text: room.roomTitle
-                color: cc.pal.muted
-                font.family: Tokens.font.ui
-                font.weight: Font.DemiBold
-                font.pixelSize: cc.u(11)
-                font.capitalization: Font.AllUppercase
-                font.letterSpacing: 0.6
-            }
-            Text {
-                text: "Colours & more"
-                color: roomMore.containsMouse ? cc.pal.fg : cc.pal.primary
-                font.family: Tokens.font.ui
-                font.weight: Font.DemiBold
-                font.pixelSize: cc.u(11)
-                MouseArea { id: roomMore; anchors.fill: parent; anchors.margins: -cc.u(6); hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: cc.openRoom() }
-            }
-        }
-        Level {
-            Layout.fillWidth: true
-            visible: room.present && room.lampReachable
             pal: cc.pal; ui: cc.ui
-            icon: room.lampOn ? room.lampIcon : room.lampOffIcon
-            label: room.lampLabel + (room.lampOn ? "" : "  ·  off")
-            value: room.lampBright / 100
-            dim: !room.lampOn
-            onMoved: v => room.setLampBright(v * 100)
-            onIconClicked: room.setLamp(!room.lampOn)
-        }
-        Level {
-            Layout.fillWidth: true
-            visible: room.present && room.screenEnabled
-            pal: cc.pal; ui: cc.ui
-            icon: room.screenTrouble ? "bluetooth_disabled" : room.displayIcon
-            label: room.displayLabel + (room.screenTrouble ? "  ·  can't reach it" : room.screenOn ? (room.screenShowing ? "  ·  " + room.screenShowing : "") : "  ·  off")
-            value: room.screenBright / 100
-            dim: !room.screenOn || room.screenTrouble
-            onMoved: v => room.setScreenBright(v * 100)
-            onIconClicked: room.setScreen(!room.screenOn)
-        }
-        Level {
-            Layout.fillWidth: true
-            visible: room.present && room.stripEnabled
-            pal: cc.pal; ui: cc.ui
-            icon: room.stripTrouble ? "bluetooth_disabled" : room.stripIcon
-            label: room.stripLabel + (room.stripTrouble ? "  ·  can't reach it" : room.stripOn ? "" : "  ·  off")
-            value: room.stripBright / 100
-            dim: !room.stripOn || room.stripTrouble
-            onMoved: v => room.setStripBright(v * 100)
-            onIconClicked: room.setStrip(!room.stripOn)
-        }
-        Repeater {      // the hub's extra lights (by id: the key changes only when the set does)
-            model: room.present ? cc.roomExtraIds : []
+            title: room.roomTitle
+            action: "Colours & more"
+            actionIcon: "palette"
+            onActionClicked: cc.openRoom()
             Level {
-                id: xl
-                required property string modelData
-                readonly property var l: room.extraLights.find(x => x.id === modelData) || ({ label: "", icon: "", offIcon: "", on: false, wantOn: false, bright: 0, unplugged: false, trouble: false, summary: "" })
+                id: lampLvl
                 Layout.fillWidth: true
+                visible: room.lampReachable
                 pal: cc.pal; ui: cc.ui
-                icon: l.unplugged ? "usb_off" : l.on ? l.icon : l.offIcon
-                label: l.label + (l.unplugged || l.trouble ? "  ·  " + l.summary.toLowerCase() : l.on ? "" : "  ·  off")
-                value: l.bright / 100
-                dim: !l.on
-                onMoved: v => room.setLightBright(modelData, v * 100)
-                onIconClicked: if (!l.unplugged) room.setLight(modelData, { on: !l.wantOn })
+                focused: cc.focusItem === lampLvl
+                icon: room.lampOn ? room.lampIcon : room.lampOffIcon
+                label: room.lampLabel
+                sub: room.lampOn ? "" : "off"
+                value: room.lampBright / 100
+                dim: !room.lampOn
+                onMoved: v => cc.act("lamp " + Math.round(v * 100), () => room.setLampBright(v * 100))
+                onIconClicked: cc.act("lamp", () => room.setLamp(!room.lampOn))
             }
-        }
-        // nothing going on
-        Column {
-            Layout.fillWidth: true
-            Layout.topMargin: cc.u(30)
-            visible: !music.present && apps.count === 0 && !room.present
-            spacing: cc.u(6)
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: "self_care"; color: C.alpha(cc.pal.fg, 0.25); font.family: Tokens.font.icons; font.pixelSize: cc.u(34) }
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: "All quiet"; color: cc.pal.muted; font.family: Tokens.font.ui; font.pixelSize: cc.u(13) }
+            Level {
+                id: screenLvl
+                Layout.fillWidth: true
+                visible: room.screenEnabled
+                pal: cc.pal; ui: cc.ui
+                focused: cc.focusItem === screenLvl
+                icon: room.screenTrouble ? "bluetooth_disabled" : room.displayIcon
+                label: room.displayLabel
+                sub: room.screenTrouble ? "can't reach it" : room.screenOn ? room.screenShowing : "off"
+                value: room.screenBright / 100
+                dim: !room.screenOn || room.screenTrouble
+                onMoved: v => cc.act("room screen " + Math.round(v * 100), () => room.setScreenBright(v * 100))
+                onIconClicked: cc.act("room screen", () => room.setScreen(!room.screenOn))
+            }
+            Level {
+                id: stripLvl
+                Layout.fillWidth: true
+                visible: room.stripEnabled
+                pal: cc.pal; ui: cc.ui
+                focused: cc.focusItem === stripLvl
+                icon: room.stripTrouble ? "bluetooth_disabled" : room.stripIcon
+                label: room.stripLabel
+                sub: room.stripTrouble ? "can't reach it" : room.stripOn ? "" : "off"
+                value: room.stripBright / 100
+                dim: !room.stripOn || room.stripTrouble
+                onMoved: v => cc.act("strip " + Math.round(v * 100), () => room.setStripBright(v * 100))
+                onIconClicked: cc.act("strip", () => room.setStrip(!room.stripOn))
+            }
+            Repeater {      // the hub's extra lights (by id: the key changes only when the set does)
+                model: room.present ? cc.roomExtraIds : []
+                Level {
+                    id: xl
+                    required property string modelData
+                    readonly property var l: room.extraLights.find(x => x.id === modelData) || ({ label: "", icon: "", offIcon: "", on: false, wantOn: false, bright: 0, unplugged: false, trouble: false, summary: "" })
+                    Layout.fillWidth: true
+                    pal: cc.pal; ui: cc.ui
+                    focused: cc.focusItem === xl
+                    icon: l.unplugged ? "usb_off" : l.on ? l.icon : l.offIcon
+                    label: l.label
+                    sub: l.unplugged || l.trouble ? l.summary.toLowerCase() : l.on ? "" : "off"
+                    value: l.bright / 100
+                    dim: !l.on
+                    onMoved: v => cc.act("light " + modelData + " " + Math.round(v * 100), () => room.setLightBright(modelData, v * 100))
+                    onIconClicked: if (!l.unplugged) cc.act("light " + modelData, () => room.setLight(modelData, { on: !l.wantOn }))
+                }
+            }
         }
       }
     }
 
-    // ------------------------------------------------------------------ the pages (Wi-Fi, Bluetooth, outputs)
+    // ------------------------------------------------------------------ the pages (Wi-Fi, Bluetooth, sound devices)
     ColumnLayout {
         id: pageCol
         x: Math.round((cc.w - width) / 2)
@@ -612,20 +733,29 @@ FocusScope {
             Layout.fillWidth: true
             spacing: cc.u(8)
             Rectangle {
+                id: backBtn
+                readonly property bool focusStop: visible
+                readonly property string stopKind: "button"
+                readonly property string stopLabel: "Back"
+                function activate() { cc.back() }
                 implicitWidth: cc.u(34); implicitHeight: implicitWidth; radius: implicitWidth / 2
                 color: C.alpha(cc.pal.fg, backM.containsMouse ? 0.13 : 0.06)
                 Text { anchors.centerIn: parent; text: "arrow_back"; color: cc.pal.fg; font.family: Tokens.font.icons; font.pixelSize: cc.u(18) }
-                MouseArea { id: backM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: cc.page = "" }
+                MouseArea { id: backM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: cc.back() }
             }
             Text {
                 Layout.fillWidth: true
-                text: cc.page === "wifi" ? "Wi-Fi" : cc.page === "bt" ? "Bluetooth" : "Sound output"
+                text: cc.page === "wifi" ? "Wi-Fi" : cc.page === "bt" ? "Bluetooth" : "Sound devices"
                 color: cc.pal.fg
                 font.family: Tokens.font.display
                 font.weight: Font.DemiBold
                 font.pixelSize: cc.u(18)
             }
             Rectangle {     // more settings for this page
+                readonly property bool focusStop: visible
+                readonly property string stopKind: "button"
+                readonly property string stopLabel: "More settings"
+                function activate() { Shell.close(); cc.settings(cc.page === "wifi" ? "kcm_networkmanagement" : cc.page === "bt" ? "kcm_bluetooth" : "kcm_pulseaudio") }
                 implicitWidth: cc.u(34); implicitHeight: implicitWidth; radius: implicitWidth / 2
                 color: C.alpha(cc.pal.fg, kcmM.containsMouse ? 0.13 : 0.06)
                 Text { anchors.centerIn: parent; text: "tune"; color: cc.pal.fg; font.family: Tokens.font.icons; font.pixelSize: cc.u(18) }
@@ -634,7 +764,7 @@ FocusScope {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: { Shell.close(); cc.settings(cc.page === "wifi" ? "kcm_networkmanagement" : cc.page === "bt" ? "kcm_bluetooth" : "kcm_pulseaudio") }
+                    onClicked: parent.activate()
                 }
             }
         }
@@ -657,8 +787,8 @@ FocusScope {
                 sub: active ? "Connected" : busy ? "Connecting…" : model.ConnectionPath ? "Saved" : (model.SecurityType > 0 ? "Secured" : "Open")
                 on: active
                 onClicked: {
-                    if (active) nmHandler.deactivateConnection(model.ConnectionPath, model.DevicePath)
-                    else if (model.ConnectionPath) nmHandler.activateConnection(model.ConnectionPath, model.DevicePath, model.SpecificPath)
+                    if (active) cc.act("wifi off " + model.Name, () => nmHandler.deactivateConnection(model.ConnectionPath, model.DevicePath))
+                    else if (model.ConnectionPath) cc.act("wifi on " + model.Name, () => nmHandler.activateConnection(model.ConnectionPath, model.DevicePath, model.SpecificPath))
                     else { Shell.close(); cc.settings("kcm_networkmanagement") }
                 }
             }
@@ -674,7 +804,7 @@ FocusScope {
                 title: modelData.name
                 sub: modelData.connected ? "Connected" + (modelData.battery ? "  ·  " + modelData.battery.percentage + "%" : "") : "Not connected"
                 on: modelData.connected
-                onClicked: modelData.connected ? modelData.disconnectFromDevice() : modelData.connectToDevice()
+                onClicked: cc.act("bt " + modelData.name, () => modelData.connected ? modelData.disconnectFromDevice() : modelData.connectToDevice())
             }
         }
         Text {
@@ -685,20 +815,52 @@ FocusScope {
             font.pixelSize: cc.u(13)
         }
 
-        // sound output: pick where it plays
+        // sound devices: pick where it plays, then where it listens
+        Caption { visible: cc.page === "audio"; pal: cc.pal; ui: cc.ui; text: "Output" }
         Repeater {
             model: cc.page === "audio" ? sinks : null
             delegate: Row2 {
                 required property var model
                 readonly property var po: model.PulseObject
+                readonly property bool real: !!po && po.name !== "auto_null"
+                visible: real
+                Layout.preferredHeight: real ? implicitHeight : 0
                 pal: cc.pal; ui: cc.ui
-                glyph: po && po.default ? "volume_up" : "speaker"
-                title: po ? (po.description || po.name) : ""
-                sub: po && po.default ? "Playing here" : ""
+                glyph: sound.formIcon(po)
+                title: sound.devName(po)
+                sub: po && po.default ? "Playing here" : sound.portName(po)
                 on: !!po && po.default
-                onClicked: if (po) po.default = true
+                onClicked: if (po) cc.act("output " + po.name, () => po.default = true)
+            }
+        }
+        Caption { visible: cc.page === "audio"; pal: cc.pal; ui: cc.ui; text: "Input" }
+        Repeater {
+            model: cc.page === "audio" ? sources : null
+            delegate: Row2 {
+                required property var model
+                readonly property var po: model.PulseObject
+                // (a monitor is an output's copy, not a microphone)
+                readonly property bool real: !!po && po.name !== "auto_null" && !/\.monitor$/.test(po.name)
+                                             && String((po.properties || {})["device.class"] || "") !== "monitor"
+                visible: real
+                Layout.preferredHeight: real ? implicitHeight : 0
+                pal: cc.pal; ui: cc.ui
+                glyph: "mic"
+                title: sound.devName(po)
+                sub: po && po.default ? "Listening here" : sound.portName(po)
+                on: !!po && po.default
+                onClicked: if (po) cc.act("input " + po.name, () => po.default = true)
             }
         }
         Vol.SinkModel { id: sinks }
+        Vol.SourceModel { id: sources }
+    }
+
+    SelectorLayer {             // the focus ring, over everything
+        selector: sel
+        anchors.fill: parent
+        visible: cc.keyed && !!cc.focusItem
+        part: "ring"
+        ink: cc.pal.fg; line: cc.u(2)
     }
 }

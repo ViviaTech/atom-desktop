@@ -34,11 +34,13 @@ Item {
     property bool more: false
     property bool expanded: false           // with `more`: the chevron points up while its rows show
     property bool compact: false            // an app's row: a little smaller
+    property bool iconActs: true            // the icon is a button (mute, on/off)
     property bool focused: false            // the panel's key focus is here
     property string valueText: Math.round(shown * 100) + "%"
     property color tint: pal.primary
     readonly property bool focusStop: visible && opacity > 0.5     // (the panel walks these with the keys)
     readonly property string stopKind: "level"
+    signal began()                          // a hold starts (a drag, a step): before its first move
     signal moved(real v)
     signal iconClicked()
     signal opened()
@@ -57,7 +59,7 @@ Item {
     property real wheelAcc: 0
 
     function hold() {
-        if (!held) { heldRange = Math.max(max, value); pos = value; held = true }
+        if (!held) { heldRange = Math.max(max, value); pos = value; held = true; lvl.began() }
         settleTimer.stop()
         waited = 0
     }
@@ -109,7 +111,7 @@ Item {
         if (Math.abs(v - base) > 1e-6) { send(v); flush() }
         letGo()
     }
-    function activate() { lvl.iconClicked() }
+    function activate() { if (lvl.iconActs) lvl.iconClicked() }
     function menu() { if (lvl.more) lvl.opened() }
 
     Accessible.role: Accessible.Slider
@@ -120,27 +122,28 @@ Item {
         id: btn
         anchors.verticalCenter: parent.verticalCenter
         width: lvl.u(lvl.compact ? 32 : 36); height: width; radius: width / 2
-        color: im.containsMouse ? C.alpha(lvl.pal.fg, 0.12) : C.alpha(lvl.pal.fg, lvl.iconSource ? 0.04 : 0.06)
+        color: im.containsMouse && lvl.iconActs ? C.alpha(lvl.pal.fg, 0.12) : C.alpha(lvl.pal.fg, appIcon.visible ? 0.04 : 0.06)
         Behavior on color { ColorAnimation { duration: Tokens.fast } }
         Text {
             anchors.centerIn: parent
-            visible: !lvl.iconSource
+            visible: !appIcon.visible
             text: lvl.icon
             color: lvl.dim ? lvl.pal.muted : lvl.pal.fg
             font.family: Tokens.font.icons
             font.pixelSize: lvl.u(lvl.compact ? 17 : 19)
         }
-        Kirigami.Icon {
+        Kirigami.Icon {         // (an app without an icon in the theme keeps the glyph: `valid` stays true then, the status says)
+            id: appIcon
             anchors.centerIn: parent
-            visible: !!lvl.iconSource
+            visible: !!lvl.iconSource && status !== Kirigami.Icon.Error
             width: lvl.u(lvl.compact ? 20 : 22); height: width
             source: lvl.iconSource
-            fallback: "audio-volume-high"
+            fallback: ""
             opacity: lvl.dim ? 0.4 : 1
             Behavior on opacity { NumberAnimation { duration: Tokens.base } }
         }
         Rectangle {     // muted, on an app's icon
-            visible: !!lvl.iconSource && lvl.dim
+            visible: appIcon.visible && lvl.dim
             anchors { right: parent.right; bottom: parent.bottom; margins: -lvl.u(2) }
             width: lvl.u(15); height: width; radius: width / 2
             color: lvl.pal.surface
@@ -148,7 +151,7 @@ Item {
             border.color: C.alpha(lvl.pal.edge, Tokens.alpha.outline)
             Text { anchors.centerIn: parent; text: "volume_off"; color: lvl.pal.fgDim; font.family: Tokens.font.icons; font.pixelSize: lvl.u(10) }
         }
-        MouseArea { id: im; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: lvl.iconClicked() }
+        MouseArea { id: im; anchors.fill: parent; enabled: lvl.iconActs; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: lvl.iconClicked() }
     }
     Row {
         id: words

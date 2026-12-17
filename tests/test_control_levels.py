@@ -10,7 +10,11 @@ DDC-slow screens flooded with one write per pointer move (throttled, the last va
 
 Apps (qml/Atom/panels/parts/audio.js, tests/qml/tst_audio.qml): one row per app with its streams, each named by
 what it plays (its own title unless generic like Zen's "AudioCallbackDriver", else the app's MPRIS track when it
-can only be that stream), sound effects left out, a stream on another output says so."""
+can only be that stream), sound effects left out, a stream on another output says so.
+
+The key walk (qml/Atom/panels/parts/walk.js, tests/qml/tst_walk.qml): Up/Down stay in their column, Left/Right cross
+the columns, Tab goes through the groups in reading order. The whole panel's keys run nested in
+tools/nested/test-control.sh."""
 import os
 import shutil
 import subprocess
@@ -38,6 +42,12 @@ class Levels(unittest.TestCase):
 
     def test_audio(self):
         out = run("tst_audio.qml")
+        text = out.stdout + out.stderr
+        self.assertIn("Totals:", text, text[-3000:])
+        self.assertEqual(out.returncode, 0, "\n".join(l for l in text.splitlines() if l.startswith(("FAIL", "   ", "Totals")))[-3000:])
+
+    def test_walk(self):
+        out = run("tst_walk.qml")
         text = out.stdout + out.stderr
         self.assertIn("Totals:", text, text[-3000:])
         self.assertEqual(out.returncode, 0, "\n".join(l for l in text.splitlines() if l.startswith(("FAIL", "   ", "Totals")))[-3000:])
