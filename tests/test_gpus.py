@@ -3,6 +3,7 @@
 A fake nvidia-smi logs its calls: a sleeping GPU must never be asked."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -184,6 +185,143 @@ class Machines(unittest.TestCase):
                              capture_output=True, text=True, timeout=30)
         self.assertIn("load 50% (from its clock)", out.stdout, out.stderr)
         self.assertIn("not readable: temperature, power", out.stdout)
+
+
+@unittest.skipUnless(shutil.which("qml6"), "needs qml6 (qt6-declarative)")
+class QmlReader(unittest.TestCase):
+    """The widget's reader (plasmoids/com.viviatech.sysstats/contents/ui/Gpus.qml) offscreen, on the same machines:
+    it must read what atom/gpus.py's sample() reads, ask nvidia-smi only about awake GPUs, leave an idle one a quiet
+    gap, and ask at once when one wakes up."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls._tmp = tempfile.TemporaryDirectory()
+        tmp = Path(cls._tmp.name)
+        plan, cls.expected = [], {}
+
+        def case(name, machine, steps, edit=None, **kw):
+            root = T.build(tmp / name, machine, **kw)
+            if edit:
+                edit(root)
+            found = gpus.find(root, cache="", smi_path=T.smi_path(root))
+            if any(s.get("dump") for s in steps) and not edit and not any(s.get("write") for s in steps):
+                twin = T.build(tmp / (name + "-py"), machine, **kw)    # its own tree: sample() runs the fake smi
+                cls.expected[name] = gpus.sample(gpus.find(twin, cache="", smi_path=T.smi_path(twin)))
+            plan.append({"name": name, "root": str(root), "found": found, "steps": steps})
+            return root, found
+
+        settle = [{"wait": 450, "dump": True}]
+        for m in T.MACHINES:
+            case(m, m, settle)
+        case("laptop-asleep", "laptop", settle, nvidia_asleep=True)
+        case("two-nvidia-asleep", "two-nvidia", settle, nvidia_asleep=True)
+
+        def idle(root):                 # the RTX idling: 0 % at 210 MHz
+            (root / "smi/0000:01:00.0.csv").write_text(
+                "00000000:01:00.0, NVIDIA GeForce RTX 4060 Laptop GPU, 0, 2048, 8188, 45, 3.10, 210, 3000\n")
+        _, found = case("idle", "laptop", [{"wait": 900}, {"mark": "eager", "eager": True, "wait": 600},
+                                           {"mark": "calm", "eager": False, "wait": 400, "dump": True}], edit=idle)
+        found["idleGap"] = 2
+        case("busy", "laptop", [{"wait": 700, "dump": True}])
+        root = tmp / "wake/laptop/sys/bus/pci/devices/0000:01:00.0/power/runtime_status"
+        case("wake", "laptop", [{"wait": 450, "dump": True},
+                                {"write": {"path": str(root), "text": "active\n"}, "mark": "woke", "wait": 450, "dump": True}],
+             nvidia_asleep=True)
+        (tmp / "plan.json").write_text(json.dumps(plan))
+        env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_FORCE_STDERR_LOGGING="1",
+                   QML_XHR_ALLOW_FILE_READ="1", QML_XHR_ALLOW_FILE_WRITE="1")
+        out = subprocess.run(["qml6", str(ROOT / "tests/qml/gpus.qml"), "--", str(tmp / "plan.json")], env=env,
+                             capture_output=True, text=True, timeout=60)
+        cls.log = out.stderr
+        cls.lines = [l[len("qml: "):] for l in out.stderr.splitlines() if l.startswith("qml: ")]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._tmp.cleanup()
+
+    def events(self, name):
+        """This case's smi asks, marks and dumps, in order."""
+        out = []
+        for l in self.lines:
+            kind, _, rest = l.partition(" ")
+            case, _, data = rest.partition(" ")
+            if case == name:
+                out.append((kind, json.loads(data) if kind == "dump" else data))
+        return out
+
+    def dumps(self, name):
+        return [d for k, d in self.events(name) if k == "dump"]
+
+    def smis(self, name):
+        return [d for k, d in self.events(name) if k == "smi"]
+
+    def test_ran(self):
+        self.assertIn("done", self.lines, self.log)
+        self.assertNotIn("TypeError", self.log)
+        self.assertNotIn("ReferenceError", self.log)
+        self.assertFalse([l for l in self.lines if l.startswith("lost")], self.log)
+
+    def test_reads_what_python_reads(self):
+        for name, rows in self.expected.items():
+            with self.subTest(name):
+                got = {e["id"]: e for e in self.dumps(name)[-1]["list"]}
+                self.assertEqual(set(got), {r["id"] for r in rows})
+                for r in rows:
+                    e = got[r["id"]]
+                    self.assertEqual(e["asleep"], r["asleep"], r["id"])
+                    for k in ("load", "mem", "memTotal", "temp", "power"):
+                        if r[k] is None:
+                            self.assertIsNone(e[k], (r["id"], k))
+                        else:
+                            self.assertAlmostEqual(e[k], r[k], places=3, msg=(r["id"], k))
+
+    def test_bar_ring(self):
+        d = self.dumps("laptop")[-1]
+        self.assertEqual((d["busiest"], round(d["load"]), d["readable"]), ("0000:01:00.0", 50, True))
+        self.assertEqual(d["summary"], "RTX 4060 50%  ·  Radeon 680M 7%")
+        d = self.dumps("laptop-asleep")[-1]
+        self.assertEqual((d["busiest"], round(d["load"])), ("0000:36:00.0", 7))
+        self.assertEqual(d["summary"], "RTX 4060 asleep  ·  Radeon 680M 7%")
+        self.assertEqual(self.dumps("amd-desktop")[-1]["summary"], "GPU 63%")
+        d = self.dumps("no-gpu")[-1]
+        self.assertEqual((d["list"], d["busiest"], d["load"], d["readable"]), ([], None, 0, False))
+
+    def test_details(self):
+        self.assertEqual(self.dumps("laptop")[-1]["details"],
+                         ["discrete  ·  VRAM 2.0 / 8.0 GB  ·  45°C  ·  19 W",
+                          "integrated  ·  memory 1.0 / 8.0 GB  ·  58°C  ·  no power reading"])
+        self.assertEqual(self.dumps("laptop-asleep")[-1]["details"][0], "discrete  ·  asleep, not woken to read it")
+        self.assertEqual(self.dumps("intel-laptop")[-1]["details"],
+                         ["integrated  ·  load from its clock  ·  no temperature or power reading"])
+
+    def test_never_asks_a_sleeping_gpu(self):
+        self.assertEqual(self.smis("laptop-asleep"), [])
+        self.assertEqual(set(self.smis("two-nvidia-asleep")), {"0000:01:00.0"})
+        self.assertEqual(self.smis("amd-desktop"), [])
+        self.assertEqual(self.smis("intel-laptop"), [])
+
+    def test_idle_gap(self):
+        """Idle: one ask, then quiet for the gap (it may fall asleep); the open popup asks every tick."""
+        ev = self.events("idle")
+        eager = ev.index(("mark", "eager"))
+        calm = ev.index(("mark", "calm"))
+        self.assertEqual(len([e for e in ev[:eager] if e[0] == "smi"]), 1, ev)
+        self.assertGreaterEqual(len([e for e in ev[eager:calm] if e[0] == "smi"]), 3, ev)
+        self.assertLessEqual(len([e for e in ev[calm:] if e[0] == "smi"]), 1, ev)
+        self.assertEqual(round(self.dumps("idle")[-1]["list"][0]["load"]), 0)
+
+    def test_busy_reads_every_tick(self):
+        self.assertGreaterEqual(len(self.smis("busy")), 3)
+
+    def test_wake(self):
+        ev = self.events("wake")
+        woke = ev.index(("mark", "woke"))
+        self.assertFalse([e for e in ev[:woke] if e[0] == "smi"])
+        self.assertTrue(ev[woke - 1][1]["list"][0]["asleep"])
+        self.assertTrue([e for e in ev[woke:] if e[0] == "smi"])
+        after = self.dumps("wake")[-1]["list"][0]
+        self.assertFalse(after["asleep"])
+        self.assertAlmostEqual(after["load"], 50)
 
 
 if __name__ == "__main__":
