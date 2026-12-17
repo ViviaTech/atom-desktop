@@ -60,6 +60,7 @@ RESERVED = {"add", "list", "remove", "set", "check", "sync", "build", "liquid", 
 KINDS = ("opaque", "wallpaper", "live")
 INPUTS = ("palette", "frost", "wallpaper", "time")
 MAX_PARAMS = 4
+MAX_STEPS = 100             # a parameter's steps, at most
 PARAM_SLOTS = "xyzw"
 MAX_GLSL = 64 * 1024
 MAX_LOOP = 64               # a loop's iterations, at most
@@ -187,9 +188,9 @@ def manifest(man, mid):
         if not lo <= default <= hi:
             raise MaterialError(f"parameter {pid}: its default lies outside {lo}..{hi}")
         step = _num(p.get("step", (hi - lo) / 20), f"{pid}.step")
-        if not 0 < step <= hi - lo or (hi - lo) / step > 400:
+        if not 0 < step <= hi - lo or (hi - lo) / step > MAX_STEPS + 1e-6:
             raise MaterialError(f"parameter {pid}: step must be above 0, at most max - min, and leave at most "
-                                "400 steps")
+                                f"{MAX_STEPS} steps (a tick each on the Theme page's slider)")
         ps.append({"id": pid, "name": str(p.get("name") or pid)[:24], "min": lo, "max": hi, "step": step,
                    "default": default})
     windows = man.get("windows", {})
@@ -286,9 +287,17 @@ def frame_text():
     return FRAME.read_text()
 
 
+_frame_cache = (None, "")
+
+
 def frame_hash():
     """What a build depends on besides the material itself: the frame and how materials go into it."""
-    return hashlib.sha1(f"kit {KIT}\n".encode() + FRAME.read_bytes()).hexdigest()[:12]
+    global _frame_cache
+    st = FRAME.stat()
+    key = (st.st_mtime_ns, st.st_size)
+    if _frame_cache[0] != key:
+        _frame_cache = (key, hashlib.sha1(f"kit {KIT}\n".encode() + FRAME.read_bytes()).hexdigest()[:12])
+    return _frame_cache[1]
 
 
 def compose(mid, man, glsl):
@@ -400,7 +409,8 @@ def check_kwin(src):
                 f.write_text(pre + text)
                 r = subprocess.run([tool, str(f)], capture_output=True, text=True, timeout=60)
                 if r.returncode != 0:
-                    raise MaterialError(f"it doesn't compile for KWin ({ver}):\n" + _errors(r.stdout + r.stderr))
+                    out = "\n".join(ln for ln in (r.stdout + r.stderr).splitlines() if ln.strip() != str(f))
+                    raise MaterialError(f"it doesn't compile for KWin ({ver}):\n" + _errors(out))
     return True
 
 
@@ -473,9 +483,28 @@ def _save_registry(mats):
     util.write_if_changed(REGISTRY, json.dumps(r, indent=2) + "\n")
 
 
+_user_cache = (None, {})
+
+
 def user_infos(current_only=True):
     """{id: info} of your materials that are built (and, current_only, built against this frame: the ones the
-    shell uses)."""
+    shell uses). Read again only when the registry changed."""
+    global _user_cache
+    if current_only:
+        try:
+            st = REGISTRY.stat()
+            key = (st.st_mtime_ns, st.st_size, frame_hash())
+        except OSError:
+            key = ("none", frame_hash())
+        if _user_cache[0] == key:
+            return dict(_user_cache[1])
+        out = _user_infos(True)
+        _user_cache = (key, out)
+        return dict(out)
+    return _user_infos(False)
+
+
+def _user_infos(current_only):
     r = registry()
     fh = frame_hash() if current_only else None
     out = {}
@@ -500,19 +529,20 @@ def _build(mat):
     mid, man = mat["id"], mat["manifest"]
     src = compose(mid, man, mat["glsl"])
     digest = hashlib.sha1(src.encode()).hexdigest()[:12]
-    d = BUILD_DIR / mid
-    d.mkdir(parents=True, exist_ok=True)
-    qsb, kw = d / f"{digest}.frag.qsb", d / f"{digest}.kwin.frag"
-    if not qsb.is_file():
-        tmp = d / f".{digest}.qsb.new"
-        try:
-            build_qsb(src, tmp)
-        except MaterialError:
-            tmp.unlink(missing_ok=True)
-            raise
-        os.replace(tmp, qsb)
     ktext = kwin(src)
-    checked = check_kwin(ktext)
+    d = BUILD_DIR / mid
+    qsb, kw = d / f"{digest}.frag.qsb", d / f"{digest}.kwin.frag"
+    # both builds checked before anything is kept
+    if qsb.is_file():
+        checked = check_kwin(ktext)
+    else:
+        with tempfile.TemporaryDirectory() as t:
+            tmp = Path(t) / "m.qsb"
+            build_qsb(src, tmp)
+            checked = check_kwin(ktext)
+            d.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(tmp, d / f".{digest}.qsb.new")
+        os.replace(d / f".{digest}.qsb.new", qsb)
     util.write_if_changed(kw, ktext)
     util.write_if_changed(d / "material.frag", src)        # (to read: what was built)
     for old in d.iterdir():                                 # earlier builds: nothing points at them any more

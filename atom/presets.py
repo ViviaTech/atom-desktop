@@ -14,7 +14,9 @@ hand-picked colours). Loaded on another set of screens, plan() maps it:
   3. screens still left over -> the main screen's wallpaper (a new screen mirrors the main one; the user
                                 changes it from there)
 A screen's materials go with its wallpaper; its own taskbar size only to the same monitor (a size fits a
-monitor, not a role). Looks saved before a part was stored leave that part as it is when loaded.
+monitor, not a role). Looks saved before a part was stored leave that part as it is when loaded. A look keeps the
+parameters of the materials it wears (`material_params`); a material of yours removed since leaves the parts that
+wore it as they are.
 """
 import json
 import sys
@@ -70,6 +72,25 @@ def look_settings(cfg):
             for sec, keys in LOOK_SETTINGS.items()}
 
 
+def look_params(worn, cfg=None):
+    """{material id: {param: value}} of the materials in `worn` (dicts of part -> id) that have parameters, as
+    they are now (defaults included: loading the look brings them back exactly)."""
+    from . import material_kit
+    ids = {m for w in worn for m in (w or {}).values()}
+    out = {}
+    for mid in sorted(ids):
+        vals = material_kit.params(mid, cfg)
+        if vals:
+            out[mid] = vals
+    return out
+
+
+def _look_materials(w):
+    """A look entry's materials that are still there: {part: id} (one of yours removed since: left out)."""
+    m = {part: materials.valid(v) for part, v in (w.get("materials") or {}).items() if part in materials.PARTS}
+    return {part: v for part, v in m.items() if v}
+
+
 def lights():
     """The keyboards' lighting as rgb.py keeps it ({} = its defaults)."""
     v = util.load_json(LIGHTS)
@@ -101,7 +122,8 @@ def preset_save(name, ss, cfg=None):
     lead_entry = next((e for e in layout if e["id"] == lead), None)
     entry = {"name": name, "format": FORMAT, "layout": layout,
              "theme": theme if any(e["image"] == theme for e in layout) else layout[0]["image"],
-             "settings": look_settings(cfg), "lights": lights()}
+             "settings": look_settings(cfg), "lights": lights(),
+             "material_params": look_params((e["materials"] for e in layout), cfg)}
     entry["lead"] = lead if lead_entry and lead_entry["image"] == entry["theme"] else \
         next(e["id"] for e in layout if e["image"] == entry["theme"])
     ps = presets()
@@ -171,7 +193,7 @@ def apply_look(p, want, cfg):
                 sized = sized or sec == "ui"
     mats = cfg.setdefault("materials", {})
     for i, w in want.items():
-        m = {part: materials.valid(v) for part, v in (w.get("materials") or {}).items() if part in materials.PARTS}
+        m = _look_materials(w)
         if m:
             mats[i] = dict(materials.of(i, cfg), **m)
         if "size" in w:
@@ -186,6 +208,12 @@ def apply_look(p, want, cfg):
         cfg.pop("materials", None)
     if "displays" in cfg:
         cfg["displays"] = {k: v for k, v in cfg["displays"].items() if v}
+    own = {mid: vals for mid, vals in (p.get("material_params") or {}).items()
+           if isinstance(vals, dict) and materials.valid(mid) == mid}
+    if own:
+        table = cfg.setdefault("material_params", {})
+        for mid, vals in own.items():
+            table[mid] = dict(table.get(mid) or {}, **vals)
     if "lights" in p and isinstance(p["lights"], dict) and p["lights"] != lights():
         util.save_json(LIGHTS, p["lights"])
     return sized
@@ -198,8 +226,15 @@ def look_matches(p, want, ss, cfg):
         if any(k in LOOK_SETTINGS.get(sec, ()) and now.get(sec, {}).get(k) != v for k, v in (vals or {}).items()):
             return False
     worn = materials.of_screens(ss, cfg)
-    return all(worn.get(i, {}).get(part) == materials.valid(v)
-               for i, w in want.items() for part, v in (w.get("materials") or {}).items() if part in materials.PARTS)
+    if not all(worn.get(i, {}).get(part) == v for i, w in want.items() for part, v in _look_materials(w).items()):
+        return False
+    from . import material_kit
+    for mid, vals in (p.get("material_params") or {}).items():
+        if isinstance(vals, dict) and materials.valid(mid) == mid:
+            now = material_kit.params(mid, cfg)
+            if any(k in now and now[k] != v for k, v in vals.items()):
+                return False
+    return True
 
 
 def current_theme(ss, ovs, cfg=None):

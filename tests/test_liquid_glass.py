@@ -83,7 +83,8 @@ class MaterialStylesTests(unittest.TestCase):
         self.assertEqual(panel.taskbar_material(dict(PAL, _materials={"taskbar": "bogus"})), panel.bar_style())
 
     def test_compiled_qsb_shaders_present_and_fresh(self):
-        for name in ("material.frag", "liquid_glass.frag", "liquid_glass.vert"):
+        # (the field materials build one .qsb each: tests/test_materials.py holds them fresh)
+        for name in ("liquid_glass.frag", "liquid_glass.vert"):
             frag = ATOM / name
             qsb = ATOM / (name + ".qsb")
             self.assertTrue(frag.exists(), f"missing {frag}")
