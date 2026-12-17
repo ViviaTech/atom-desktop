@@ -148,7 +148,8 @@ def build(tmp, machine, nvidia_asleep=False, smi_present=True):
         _w(root / "smi/pmon.txt", "# gpu         pid   type     sm    mem    enc    dec    jpg    ofa    command\n"
                                   "# Idx           #    C/G      %      %      %      %      %      %    name\n"
                                   "    0       4242     G      40      5      -      -      -      -    game bin\n"
-                                  "    0       4343     G      -      -      -      -      -      -    kwin_wayland\n")
+                                  "    0       4343     G      -      -      -      -      -      -    kwin_wayland\n"
+                                  "    0       4444     G       0      0      -      -      -      -    Xwayland\n")
     return root
 
 

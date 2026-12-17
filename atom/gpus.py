@@ -507,7 +507,7 @@ def top(found, root="/", runner=None, wait=0.5, n=3):
     awake_nv = [g for g in found["gpus"] if g["smi"] and not asleep(g)]
     if ask and awake_nv:
         rows += _pmon(ask, awake_nv, runner)
-    rows.sort(key=lambda r: -r["value"])
+    rows = sorted((r for r in rows if r["value"] >= 0.5), key=lambda r: -r["value"])   # not the idle ones
     return rows[:n]
 
 
