@@ -8,7 +8,10 @@ import Rice
 // everything, or one part; then a card per material, saying where it is worn now. Each card's picture is drawn by
 // the same material as the real surfaces (Atom Material, LiquidGlass, a blur), over the edited screen's wallpaper
 // with a window behind: whether that window shows through is the point (see-through windows were unreadable on the
-// TV). The picture shows the part chosen: the taskbar's islands, the launcher, or a window.
+// TV). The picture shows the part chosen: the taskbar's islands, the launcher, or a window. The cards come from the
+// catalog (Atom's own, then yours from `atom material add`, marked "Yours"); a material that moves runs its clock
+// on its card while the card has the focus or the pointer. Under the cards, the parameters of the materials worn
+// where a pick goes now, a slider each (a parameter is the material's own, the same everywhere it's worn).
 Column {
     id: mc
     required property Item studio
@@ -116,9 +119,11 @@ Column {
                 picW: mc.cardW; picH: mc.cardH
                 fkey: "mat:" + st
                 name: modelData.name
+                note: modelData.user ? "Yours" : ""
                 where: modelData.tag || ""
                 current: !!modelData.current
-                desc: "<b>" + modelData.name + "</b> " + modelData.desc + " " + mc.studio.actKey + (mc.studio.actKey ? " puts" : "Puts") + " it on " + mc.what + "."
+                desc: "<b>" + modelData.name + "</b> " + modelData.desc + (modelData.user && modelData.author ? " By " + modelData.author + "." : "")
+                    + " " + mc.studio.actKey + (mc.studio.actKey ? " puts" : "Puts") + " it on " + mc.what + "."
                 act: modelData.current ? "In use" : "Wear it"
                 onActivated: mc.model.apply(modelData)
                 RoundPic {
@@ -135,8 +140,19 @@ Column {
                                             : mc.part === "launcher" ? Qt.rect(0, 0, width, height)
                                             : Qt.rect(width * 0.38, height * 0.26, width * 0.56, height * 0.6)
                     readonly property real rad: mc.part === "launcher" ? -1 : mc.d(mc.part === "taskbar" ? 8 : 9)
+                    Frost {             // a live material of yours lies over the blur, as on the real surfaces
+                        visible: !!card.modelData.live && card.st !== "clear"
+                        x: pic.r.x; y: pic.r.y; width: pic.r.width; height: pic.r.height
+                        backdrop: blurSrc
+                        radius: Math.max(0, pic.rad)
+                        tintAlpha: 0
+                        rimAlpha: 0
+                        sheen: 0
+                        lift: 0
+                    }
                     Material {
                         visible: card.st !== "liquid" && card.st !== "clear"
+                        animate: card.focused || card.hovered
                         x: pic.r.x; y: pic.r.y; width: pic.r.width; height: pic.r.height
                         material: card.st
                         pal: mc.studio.targetPal
@@ -212,6 +228,49 @@ Column {
                     Rectangle {         // the card's hairline
                         anchors.fill: parent; radius: mc.d(14); color: "transparent"
                         border.width: mc.d(1); border.color: Qt.rgba(1, 1, 1, mc.lk.light ? 0.30 : 0.14)
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- the parameters of what's worn here
+    Repeater {
+        model: (mc.model.rev, mc.model.materialTuning())
+        Column {
+            id: tune
+            required property var modelData
+            Item { width: 1; height: mc.d(28) }
+            StudioCap { studio: mc.studio; text: tune.modelData.name; note: "its own, wherever it's worn" }
+            Item { width: 1; height: mc.d(12) }
+            Column {
+                spacing: mc.d(12)
+                Repeater {
+                    model: tune.modelData.params
+                    Column {
+                        id: prm
+                        required property var modelData
+                        required property int index
+                        spacing: mc.d(6)
+                        Text {
+                            text: prm.modelData.name
+                            color: mc.lk.fgDim
+                            font.family: Tokens.font.ui; font.pixelSize: mc.d(14)
+                        }
+                        StudioSlider {
+                            studio: mc.studio
+                            width: Math.min(mc.d(960), mc.width)
+                            fkey: "mp:" + tune.modelData.id + ":" + prm.modelData.id
+                            // (read live from the settings: Atom Prefs, as every surface wearing it does)
+                            value: Prefs.materialParams(tune.modelData.id)[["x", "y", "z", "w"][prm.index]]
+                            min: prm.modelData.min; max: prm.modelData.max; step: prm.modelData.step
+                            def: prm.modelData.default
+                            defLabel: "Default"
+                            fmt: function (v) { return Number(v).toFixed(prm.modelData.step < 0.1 ? 2 : prm.modelData.step < 1 ? 1 : 0) }
+                            desc: "<b>" + tune.modelData.name + " · " + prm.modelData.name + "</b> Left and right to change it, everywhere "
+                                + tune.modelData.name + " is worn."
+                            onCommit: v => mc.model.setMaterialParam(tune.modelData.id, prm.modelData.id, v)
+                        }
                     }
                 }
             }
