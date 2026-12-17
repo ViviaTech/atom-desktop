@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+**Changing the wallpaper no longer stutters under the Clear window material**
+- With the Clear material under app windows, changing the wallpaper froze the whole desktop for about 80 ms on a
+  4K screen (one long frame on every screen): KWin loaded the new picture in the middle of drawing. The pictures
+  of Clear and Sanded glass now load in the background and go up to the graphics card in small pieces between
+  frames, so no frame is held up. Windows keep the old wallpaper under them until the new one is ready, then
+  switch to it.
+- Needs a rebuild of Atom's KWin effect (`pkg/atom-glass/build.sh`) and a new login.
+
 **Tray menus no longer take the bar down**
 - Opening the menu of some tray icons froze the bar for up to 25 seconds and then crashed it, taking every
   island with it until it restarted: KDE's own icons, whose menu the shell itself serves, and apps slow to

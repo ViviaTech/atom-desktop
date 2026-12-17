@@ -2,6 +2,14 @@
     Window material underlays: reads window-materials.json (atom/materials.py) and draws each
     output's material behind translucent app windows with qml/Atom/material.frag.
 
+    The materials that show the wallpaper (Sanded glass's frost, Clear's sharp picture) draw from a
+    picture file, which never loads inside KWin's paint: the first draw that wants it asks a worker
+    thread to decode it (a 4K JPEG takes ~50 ms, which inside the paint was one long frame on every
+    screen), and the main thread then uploads it to a texture a band of rows at a time between
+    frames (see uploadStep).
+    Until it's there, the output keeps showing what it showed before (the old wallpaper, colours and
+    all), so a new wallpaper never flashes a frame of nothing under the windows.
+
     SPDX-FileCopyrightText: 2026 ViVia Technologies (Atom Desktop)
     SPDX-License-Identifier: GPL-2.0-or-later
 */
@@ -14,9 +22,12 @@
 #include <QDateTime>
 #include <QFileSystemWatcher>
 #include <QHashFunctions>
+#include <QImage>
 #include <QObject>
 #include <QSet>
+#include <QSize>
 #include <QString>
+#include <QThreadPool>
 #include <QTimer>
 #include <QVector4D>
 
@@ -27,6 +38,7 @@
 namespace KWin
 {
 class EffectWindow;
+class GLFramebuffer;
 class GLShader;
 class GLTexture;
 class LogicalOutput;
@@ -36,6 +48,8 @@ class WindowPaintData;
 
 namespace AtomGlass
 {
+
+struct PictureJob;
 
 class MaterialUnderlay : public QObject
 {
@@ -100,11 +114,25 @@ private:
         QVector4D colC{0.0f, 0.0f, 0.0f, 1.0f};
     };
 
+    // A material picture: decoding on a worker (job), then going up to its texture between frames (image),
+    // then ready to draw from.
     struct CachedPicture
     {
         std::unique_ptr<KWin::GLTexture> texture;
-        qint64 size = -1;
+        QImage image;                       // decoded, rows [uploaded, height) not in the texture yet
+        int uploaded = 0;
+        std::shared_ptr<PictureJob> job;    // the decode in flight
+        qint64 size = -1;                   // the file as it was decoded (reload drops a picture that changed)
         QDateTime modified;
+        qint64 decodeNs = 0;                // for the debug log
+        qint64 uploadNs = 0;
+        qint64 longestStepNs = 0;
+        int steps = 0;
+
+        bool ready() const
+        {
+            return texture && image.isNull();
+        }
     };
 
     void updateWatches();
@@ -114,7 +142,22 @@ private:
     void recomputeCorners();
     bool shouldPaint(KWin::EffectWindow *w) const;
     bool canWear(KWin::EffectWindow *w) const;
-    KWin::GLTexture *pictureFor(const QString &path);
+
+    // Whether a material draws from its picture (else from the 1 px dummy texture).
+    static bool usesPicture(const OutputMaterial &mat);
+    // The material to draw under windows on this output now and its texture: the contract's, or while its
+    // picture loads, what the output showed before. nullptr: nothing to draw.
+    const OutputMaterial *materialToShow(KWin::LogicalOutput *screen, double scale, KWin::GLTexture **tex);
+    // The picture's texture once it's ready; the first ask starts its decode (at most `limit` device px).
+    KWin::GLTexture *pictureFor(const QString &path, const QSize &limit);
+    // The picture's texture if it's ready (never starts a decode).
+    KWin::GLTexture *readyPicture(const QString &path) const;
+    void pictureDecoded(const std::shared_ptr<PictureJob> &job);
+    void uploadStep();
+    void warm(KWin::GLTexture *texture);
+    // Ends the holds whose new picture came (or failed), drops the pictures nothing shows, repaints.
+    void settlePictures();
+    void evictUnused();
     KWin::GLTexture *dummyTexture();
 
     QString m_contractPath;
@@ -159,6 +202,12 @@ private:
 
     std::unordered_map<QString, CachedPicture> m_pictures;
     QSet<QString> m_failedPictures;
+    // Per output (connector): what it showed before the contract changed, drawn until its new picture is ready.
+    std::unordered_map<QString, OutputMaterial> m_held;
+    QThreadPool m_decoders;
+    QTimer m_uploadTimer;
+    std::unique_ptr<KWin::GLTexture> m_warmTarget;          // 1 px, for warm()
+    std::unique_ptr<KWin::GLFramebuffer> m_warmFramebuffer;
     std::unique_ptr<KWin::GLTexture> m_dummy;
 
     bool m_cornersDirty = true;
