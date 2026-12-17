@@ -2,6 +2,32 @@
 
 Ideas parked for later. Short on purpose; flesh out when picked up.
 
+**Before changing code, check this list.** If an item here touches the same code, prepare for it
+where that's cheap (a seam, a parameter, no new obstacles), or say first that the item should come
+before the change.
+
+## atom_glass (the KWin effect)
+
+- **HDR and colour management.** The effect copies the screen into an 8-bit texture and draws its
+  colours with no colour-space conversion. When KWin composites in HDR or a wide-gamut space, the
+  tint and rim light come out at the wrong brightness and highlights clip. That matters on TVs.
+  Needs: a float or 10-bit capture, the output's colour description from KWin, and the shader working
+  in linear light with a conversion in and out.
+- **Survive KWin updates.** The effect uses KWin's C++ effect API, the one API KWin doesn't keep
+  stable between releases (a plugin loads only if built for its exact version, patch included).
+  - Rebuild the effect on login when KWin's version changed (today: `pkg/atom-glass/build.sh` by hand).
+  - A crash guard like KWin's own OpenGL one: if KWin restarts several times right after login, turn
+    atom_glass off. Today a broken effect means a desktop that won't come up, and the updater's
+    25 s check never sees it, because the effect only loads at the next login.
+
+## Performance
+
+- **Frost cost on big panes.** Each pixel of a window pane takes ~35 texture reads plus 32 shape
+  calculations, and the whole mip chain is rebuilt on every frame where something behind the glass
+  changes. Heavy on a 4K TV with an integrated GPU. A dual-Kawase blur (the downsample/upsample
+  method KWin's own blur uses), done once per capture, would cut the work a lot and stop the mip
+  shimmer when content moves behind the glass.
+
 ## Memory (plasmashell)
 
 Measure with `tools/memory.py` (PSS+swap); the hourly log is in `~/.local/state/rice/memory.log`.
@@ -14,12 +40,34 @@ Measure with `tools/memory.py` (PSS+swap); the hourly log is in `~/.local/state/
 - **Basic render loop (one render thread for all windows)** (~260 MB). Needs an A/B test by eye
   at 144/160 Hz for smoothness.
 
+## Security
+
+- **Verify releases.** The updater fetches with `--force +refs/tags/*` and checks no signatures, so
+  anyone who gets push access can ship code that gets compiled and loaded into KWin. Fix: signed tags
+  checked against an allowed-signers file kept in the repo, and refusing a tag that has moved.
+
 ## Materials
 
 - **Card or pane, per surface.** Let people pick which liquid glass each surface wears (today windows wear
   the pane, Atom's popups the card). Reference: https://liquidglass.onemorethink.dev/docs
+- **The docked bar's material.** What a docked bar wears; decide after trying it.
+
+## Shell
+
+- **An Atom lock screen.** Today the lock screen is KDE's. The Look-and-Feel package's lockscreen slot
+  (public API) could carry the desk clock, its placement and its depth effect.
+
+## Controller
+
+- **Game Keeper settings reach `pad.py` only when it starts** (Apply doesn't restart it).
+  `osk_auto` and `osk_position` are read by nothing yet.
+- **The on-screen keyboard never auto-shows in XWayland apps** (Steam's search): they have no
+  text-input, so KWin's VirtualKeyboard never goes active (Y still opens it). Idea: after an A-click in
+  an X11 window, show it if the cursor is the I-beam.
 
 ## Known test failures (they also fail on the base code)
 
 - Nested tests: tray (3 checks), cover (4) and one launcher-wheel check.
 - After Esc, keyboard focus doesn't go back to an app on another screen.
+- `tools/nested/test-portal.sh` "keyboard back to the app": the first key typed right after focusing
+  the app is lost.

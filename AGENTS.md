@@ -67,6 +67,8 @@ Until the refactoring below is complete, parts of the codebase still reflect the
    - **Controller-first UX:** Every shell surface, launcher page, and settings page stays navigable by D-pad/gamepad with visible focus and input-mode hints.
    - **Calm, uniform visual language:** Modern minimal sci-fi, wallpaper-driven palette roles (no hardcoded accent colours), critically damped springs, no ruled-line clutter.
    - **Connectivity safety:** Battery/power features must never enable Wi-Fi power save, PCIe ASPM/runtime PM on network cards, or rfkill/BT tricks.
+6. **Check [TODO.md](TODO.md) before changing code.**
+   - If a parked item touches the same code, prepare for it where that's cheap, or say first that the item should come before the change.
 
 ---
 
