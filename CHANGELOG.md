@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+**The GPU ring works with any GPUs, and lets a sleeping one sleep**
+- The bar's GPU ring no longer assumes an NVIDIA card next to an AMD integrated GPU: Atom finds your GPUs when it
+  starts, however many and whoever makes them (NVIDIA, AMD, Intel), and the ring shows the one doing the most
+  work. Without a GPU that can tell its load, there's no GPU ring.
+- On laptops with a second GPU, the GPU ring no longer keeps it awake: a GPU that sleeps is shown asleep and isn't
+  woken to be read, and an awake NVIDIA that idles is read only every 20 seconds, so it can fall asleep and save
+  battery. (Before, the meter kept `nvidia-smi` running all the time, so the NVIDIA never slept.)
+- The System popup lists every GPU: its name, load, video memory (or the shared memory an integrated one uses),
+  temperature and power, or that it's asleep. Intel's integrated graphics show a load estimated from their
+  clock (their busy time needs root), and the popup says what a GPU can't tell, such as their temperature.
+- "Most GPU" in the popup works on every GPU, not only NVIDIA, and no longer wakes a sleeping one.
+
 **TV focus in the Control Center**
 - A TV focus tile switches TV focus mode on and off: only the TV stays lit, and the desk screens and their
   windows come back as they were when you switch it off. It shows while a TV is connected and switching would

@@ -7,9 +7,13 @@ import QtQuick
 // idles at most every `idleGap` s, so these reads never keep it from falling asleep. The rules are atom/gpus.py's
 // (its docstring); tests/test_gpus.py runs this against the same fake machines as the Python.
 //
-//   Gpus { id: gpus; found: <find's JSON>; running: shown; interval: 2500; eager: popupOpen
+//   Gpus { id: gpus; found: <find's JSON>; memo: {}; running: shown; interval: 2500; eager: popupOpen
 //          onSmi: argv => run it, then gpus.takeSmi(stdout)
 //          onLost: find them again }                (a file vanished: a driver reload, a GPU unplugged)
+//   memo           what was read of each GPU, by id (nothing binds to it: `list` is what's handed out). Give
+//                  every bar's reader the same object with the same `found` (Shell.gpus), a fresh one with a new
+//                  `found`: a reader taking over picks up where the last one stopped, so moving the islands between
+//                  screens doesn't cut an idle NVIDIA's quiet gap short
 //   gpus.list      one entry per GPU: {id, name, short, vendor, integrated, asleep, estimate, missing,
 //                  load (% | null), mem, memTotal (bytes | null), temp (C | null), power (W | null)}
 //   gpus.busiest   the awake GPU doing the most work, gpus.load its load: the bar's one GPU ring
@@ -18,7 +22,8 @@ Item {
     id: gpus
     visible: false
 
-    property var found: null
+    required property var found         // bin/gpus.py find's answer (null until it has come)
+    required property var memo
     property bool running: false
     property int interval: 2500
     property bool eager: false
@@ -38,8 +43,6 @@ Item {
     }
     readonly property real load: gpus.busiest ? gpus.busiest.load : 0
 
-    // per GPU, by id: what was read (not a property: nothing binds to it, publish() hands out `list`)
-    property var states: ({})
     property int round: 0
     property bool smiPending: false
     property var smiAsked: []
@@ -47,7 +50,7 @@ Item {
     property real lostAt: 0
     readonly property var statics: ["memTotal", "freqMin", "freqMax"]     // read once per discovery
 
-    onFoundChanged: { gpus.states = ({}); gpus.smiPending = false; gpus.list = []; if (gpus.running) gpus.tick() }
+    onFoundChanged: { gpus.smiPending = false; gpus.list = []; if (gpus.running) gpus.tick() }
     onEagerChanged: if (gpus.eager && gpus.running) gpus.tick()
 
     Timer {
@@ -59,10 +62,10 @@ Item {
     }
 
     function stateOf(id) {
-        if (!gpus.states[id])
-            gpus.states[id] = { asleep: false, woke: false, raw: {}, fixed: {}, loads: [], top: 0, lastSmi: 0,
+        if (!gpus.memo[id])
+            gpus.memo[id] = { asleep: false, woke: false, raw: {}, fixed: {}, loads: [], top: 0, lastSmi: 0,
                                 busy: false, smi: {}, energy: null }
-        return gpus.states[id]
+        return gpus.memo[id]
     }
 
     function read(path, done) {

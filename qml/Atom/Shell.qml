@@ -88,6 +88,9 @@ QtObject {
     property var pins: null
     // the system stats' last three minutes (sysstats), handed from bar to bar as the islands move
     property var stats: null
+    // the GPUs the system stats found ({found, memo}: bin/gpus.py's answer and what was read of each), shared by
+    // every bar: found once, and the bar that gets the islands reads on where the last one stopped
+    property var gpus: null
     function logIsland(key, r) {
         const parts = key.split("/")
         console.warn("ATOM island", parts[1], "at", Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2), "on", parts[0])

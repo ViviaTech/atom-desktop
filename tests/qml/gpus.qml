@@ -25,6 +25,8 @@ Item {
 
     Gpus {
         id: g
+        found: null
+        memo: ({})
         interval: 100
         onSmi: argv => {
             const ids = argv[argv.indexOf("-i") + 1].split(",")
@@ -46,6 +48,7 @@ Item {
         t.step = 0
         g.running = false
         g.eager = false
+        g.memo = ({})
         g.found = t.current.found
         g.running = true
         t.runStep()
