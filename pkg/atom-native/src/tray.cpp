@@ -4,6 +4,7 @@
 #include <QBuffer>
 #include <QCoreApplication>
 #include <QDBusArgument>
+#include <QDBusInterface>
 #include <QDebug>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
@@ -17,6 +18,7 @@
 #include <QQmlEngine>
 #include <QTimer>
 #include <QtEndian>
+#include <dbusmenuexporter.h>
 #include <dbusmenuimporter.h>
 
 namespace {
@@ -354,17 +356,48 @@ TrayMenu *Tray::menu(int row)
 }
 
 // ---------------------------------------------------------------------------------------------- menus
+// Two traps in libdbusmenu-lxqt's DBusMenuImporter, both hit by a tray icon whose menu lives in this very process
+// (plasmashell's own: KStatusNotifierItem serves it from its own D-Bus connection, but on this thread):
+//  - Its constructor makes a QDBusInterface, which asks the app for its interface description and BLOCKS the
+//    thread until the answer (up to 25 s). Served by this same thread, the answer can't come: a 25 s freeze
+//    (a hung app does the same). QtDBus keeps one description per interface name for the whole connection,
+//    so primeDescription() has it read once from a menu of our own, answered on the spot: no importer asks again.
+//  - AboutToShow (updateMenu(), and a submenu's aboutToShow) waits for the app's answer in a nested event loop
+//    (up to 3 s, then up to 4 s more for the layout). Run from inside a QML handler (Tray.menu() in a panel's
+//    Component.onCompleted, submenu() in a click), anything that loop lets QML destroy (the panel, the clicked
+//    row) dies under the running handler, and Qt aborts the process ("destroyed while one of its QML signal
+//    handlers is in progress"). So it never runs on the caller's stack: askApp() is queued to the event loop.
+namespace {
+void primeDescription()
+{
+    static bool done = false;
+    if (done) {
+        return;
+    }
+    done = true;
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) {
+        return;
+    }
+    const QString path = QStringLiteral("/org/viviatech/atom/TrayMenuProbe");
+    QMenu probe;
+    new DBusMenuExporter(path, &probe, bus);        // (the menu's child: unregistered with it)
+    // a call to our own connection: QtDBus answers it in place, without the bus or the event loop
+    QDBusInterface description(bus.baseService(), path, QStringLiteral("com.canonical.dbusmenu"), bus);
+    if (kDebug) qWarning() << "atom tray: dbusmenu description" << description.isValid() << description.lastError().message();
+}
+}
+
 TrayMenu::TrayMenu(const QString &service, const QString &path, QObject *parent)
     : QAbstractListModel(parent)
-    , m_importer(new DBusMenuImporter(service, path, ASYNCHRONOUS, this))
-    , m_ownsImporter(true)
 {
+    primeDescription();
+    m_importer = new DBusMenuImporter(service, path, ASYNCHRONOUS, this);
+    m_ownsImporter = true;
     m_menu = m_importer->menu();
-    if (m_menu) {
-        m_menu->installEventFilter(this);
-    }
+    watch();
     connect(m_importer, &DBusMenuImporter::menuUpdated, this, &TrayMenu::scheduleRebuild);
-    m_importer->updateMenu();
+    QTimer::singleShot(0, this, &TrayMenu::askApp);     // empty until then: the app's entries come a moment later
 }
 
 TrayMenu::TrayMenu(DBusMenuImporter *importer, QMenu *menu, QObject *parent)
@@ -373,10 +406,36 @@ TrayMenu::TrayMenu(DBusMenuImporter *importer, QMenu *menu, QObject *parent)
     , m_menu(menu)
 {
     if (m_menu) {
-        m_menu->installEventFilter(this);
-        connect(m_importer, &DBusMenuImporter::menuUpdated, this, &TrayMenu::scheduleRebuild);
-        QMetaObject::invokeMethod(m_menu, "aboutToShow");        // the importer fetches a submenu when it's shown
-        rebuild();
+        watch();
+        rebuild();                                      // what the importer already knows of it
+        QTimer::singleShot(0, this, &TrayMenu::askApp); // the importer fetches a submenu when it's shown
+    } else {
+        answered();
+    }
+}
+
+// The app is told its menu (or this submenu) is about to show, and fills it in. From the event loop only (see
+// above). Whatever happens while the importer waits, this TrayMenu may be gone when it returns.
+void TrayMenu::askApp()
+{
+    QPointer<TrayMenu> self(this);
+    if (m_ownsImporter && m_importer) {
+        m_importer->updateMenu();
+    } else if (m_menu) {
+        QMetaObject::invokeMethod(m_menu, "aboutToShow");
+    }
+    if (self) {
+        answered();
+    }
+}
+
+// The app has answered (or the importer gave up waiting): an empty menu now means an empty menu.
+void TrayMenu::answered()
+{
+    rebuild();
+    if (!m_ready) {
+        m_ready = true;
+        Q_EMIT readyChanged();
     }
 }
 
@@ -405,13 +464,20 @@ void TrayMenu::scheduleRebuild()
     QTimer::singleShot(20, this, [this] { m_pending = false; rebuild(); });
 }
 
+// Follows the menu's entries, and the menu itself: a submenu's goes when the app's layout drops it (or with the root)
+void TrayMenu::watch()
+{
+    if (m_menu) {
+        m_menu->installEventFilter(this);
+        connect(m_menu, &QObject::destroyed, this, &TrayMenu::scheduleRebuild);
+    }
+}
+
 void TrayMenu::rebuild()
 {
-    if (!m_menu) {
-        m_menu = m_importer ? m_importer->menu() : nullptr;
-        if (m_menu) {
-            m_menu->installEventFilter(this);
-        }
+    if (!m_menu && m_ownsImporter && m_importer) {     // (a submenu never falls back to the root's entries)
+        m_menu = m_importer->menu();
+        watch();
     }
     beginResetModel();
     m_actions.clear();

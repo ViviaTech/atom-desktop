@@ -9,6 +9,8 @@ import Rice
 // rice's own look instead of a stock menu: the app's name, then its entries (checks, separators,
 // submenus that open in place with a way back). A click runs the entry and closes it.
 // args: { key } (the icon's Tray key, so a shifted row still finds it)
+// A menu (and a submenu) starts empty: Atom.Native asks the app from the event loop, never from these handlers
+// (tray.cpp), and its entries arrive a moment later. The app may quit meanwhile: the panel then closes.
 FocusScope {
     id: tm
     property RicePalette ricePalette: null
@@ -25,8 +27,27 @@ FocusScope {
     }
     readonly property string title: row >= 0 ? Tray.data(Tray.index(row, 0), Qt.UserRole + 3) : ""
     property var stack: []                      // the menus opened so far (root first)
-    readonly property var menu: stack.length ? stack[stack.length - 1] : null
-    Component.onCompleted: { const m = row >= 0 ? Tray.menu(row) : null; if (m) stack = [m] }
+    readonly property var menu: stack.length ? stack[stack.length - 1] : null    // (null once its object is gone)
+    property bool hadApp: false
+    function load() {
+        if (tm.row < 0) { if (tm.hadApp) Shell.close("traymenu"); return }     // the app quit
+        tm.hadApp = true
+        if (tm.stack.length) return
+        const m = Tray.menu(tm.row)
+        if (m) tm.stack = [m]
+    }
+    Component.onCompleted: tm.load()
+    onRowChanged: tm.load()                     // (an icon still on its way in, or gone)
+    function openSub(i) {
+        const m = tm.menu
+        const sub = m ? m.submenu(i) : null
+        if (sub) tm.stack = tm.stack.concat([sub])
+    }
+    function run(i) {
+        const m = tm.menu
+        if (m) m.trigger(i)
+        Shell.close("traymenu")
+    }
     function enter() { forceActiveFocus() }
     Keys.onEscapePressed: event => { if (stack.length > 1) { stack = stack.slice(0, -1); event.accepted = true } else event.accepted = false }
 
@@ -58,9 +79,9 @@ FocusScope {
                 font.pixelSize: tm.u(15)
             }
         }
-        Text {
-            visible: !tm.menu || (!tm.menu.ready && tm.menu.count === 0)
-            text: tm.menu ? "…" : "No menu"
+        Text {      // waiting for the app; then nothing in it
+            visible: !tm.menu || tm.menu.count === 0
+            text: !tm.menu ? "No menu" : tm.menu.ready ? "Empty" : "…"
             color: tm.pal.muted
             font.family: Tokens.font.ui
             font.pixelSize: tm.u(12)
@@ -141,18 +162,14 @@ FocusScope {
                 }
                 MouseArea {
                     id: em
+                    objectName: "trayEntry" + entry.index         // (tests/qml/traymenu.qml clicks it)
                     anchors.fill: parent
                     enabled: !entry.separator && entry.on
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        if (entry.hasSubmenu) {
-                            const sub = tm.menu.submenu(entry.index)
-                            if (sub) tm.stack = tm.stack.concat([sub])
-                        } else {
-                            tm.menu.trigger(entry.index)
-                            Shell.close()
-                        }
+                        if (entry.hasSubmenu) tm.openSub(entry.index)
+                        else tm.run(entry.index)
                     }
                 }
             }

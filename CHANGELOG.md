@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+**Tray menus no longer take the bar down**
+- Opening the menu of some tray icons froze the bar for up to 25 seconds and then crashed it, taking every
+  island with it until it restarted: KDE's own icons, whose menu the shell itself serves, and apps slow to
+  answer. A tray menu now opens at once and fills in as soon as its app answers ("…" until then, "Empty" when
+  the app has nothing in it).
+- A submenu the app drops while it's open shows nothing, instead of the top menu's entries, and the menu closes
+  by itself when its app quits.
+
 **The GPU ring works with any GPUs, and lets a sleeping one sleep**
 - The bar's GPU ring no longer assumes an NVIDIA card next to an AMD integrated GPU: Atom finds your GPUs when it
   starts, however many and whoever makes them (NVIDIA, AMD, Intel), and the ring shows the one doing the most
