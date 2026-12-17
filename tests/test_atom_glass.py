@@ -212,6 +212,15 @@ class MaterialPictureTests(unittest.TestCase):
         self.assertIn("it->second.job != job", self.body("pictureDecoded"))
         self.assertIn("cancelled = true", self.body("evictUnused"))
 
+    def test_shaders_build_between_frames(self):
+        """A material's shader compiles when the contract is read, never in a paint, and what it samples says which
+        pictures it reads (a contract may name a picture a material never reads)."""
+        self.assertNotIn("programFor(", self.body("paint"))
+        self.assertIn("programOf(", self.body("paint"))
+        self.assertIn("programFor(", self.body("reload"))
+        self.assertIn("frostTex >= 0", self.body("reload"))
+        self.assertIn("generateCustomShader", self.body("programFor"))
+
     def test_keeps_the_old_picture_until_the_new_one_is_ready(self):
         show = self.body("materialToShow")
         self.assertIn("m_held", show)

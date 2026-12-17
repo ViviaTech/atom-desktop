@@ -111,8 +111,8 @@ private:
         bool light = false;
         float veil = 0.0f;
         float grain = 0.0f;
-        bool readsFrost = false;    // the material reads the frosted wallpaper (atomFrost) ...
-        bool readsWall = false;     // ... or the sharp one (atomWallpaper): the contract names them
+        bool readsFrost = false;    // its shader samples the frosted wallpaper (atomFrost: frostTex) ...
+        bool readsWall = false;     // ... or the sharp one (atomWallpaper: wallTex); the contract names them
         QString frost;
         QString wallpaper;
         QVector4D params{0.0f, 0.0f, 0.0f, 0.0f};
@@ -184,8 +184,8 @@ private:
     bool m_hasActive = false;
     bool m_hasLiquid = false;
 
-    // one compiled material: a built-in, or a file someone added (compiled on first use, kept until the contract
-    // stops naming it; one that failed stays failed, so it's never retried each frame)
+    // one compiled material: a built-in, or a file someone added (compiled when the contract is read, between
+    // frames; kept until nothing names it; one that failed stays failed, so it's never retried each frame)
     struct Program
     {
         std::unique_ptr<KWin::GLShader> shader;
@@ -216,7 +216,9 @@ private:
         int frostTex = -1;
         int wallTex = -1;
     };
+    // Builds it (once) if it isn't built: only from reload. programOf: the built one, or nullptr (paint).
     Program *programFor(const QString &key);
+    const Program *programOf(const QString &key) const;
     std::unordered_map<QString, Program> m_programs;
 
     std::unordered_map<QString, CachedPicture> m_pictures;

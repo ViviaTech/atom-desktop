@@ -438,19 +438,12 @@ void MaterialUnderlay::reload(bool initial)
                     mat.light = o.value(QStringLiteral("light")).toBool(false);
                     mat.veil = std::clamp(parseFiniteFloat(o, u"veil", 0.0f), 0.0f, 1.0f);
                     mat.grain = std::clamp(parseFiniteFloat(o, u"grain", 0.0f), 0.0f, 1.0f);
-                    // the pictures it reads; an older contract had one, `picture` (the frost for mode 3, the
-                    // wallpaper for mode 4)
-                    mat.frost = o.value(QStringLiteral("frost")).toString();
-                    mat.wallpaper = o.value(QStringLiteral("wallpaper")).toString();
+                    // its pictures by name (which ones it reads, its shader says: below); an older contract had
+                    // one, `picture` (the frost for mode 3, the wallpaper for mode 4)
                     const QString picture = o.value(QStringLiteral("picture")).toString();
-                    mat.readsFrost = o.contains(QStringLiteral("frost"));
-                    mat.readsWall = o.contains(QStringLiteral("wallpaper"));
-                    if (!mat.readsFrost && !mat.readsWall && program.startsWith(QLatin1String("builtin:"))) {
-                        mat.readsFrost = mode == 3;
-                        mat.frost = mat.readsFrost ? picture : QString();
-                        mat.readsWall = mode == 4;
-                        mat.wallpaper = mat.readsWall ? picture : QString();
-                    }
+                    mat.frost = o.contains(QStringLiteral("frost")) ? o.value(QStringLiteral("frost")).toString() : picture;
+                    mat.wallpaper = o.contains(QStringLiteral("wallpaper")) ? o.value(QStringLiteral("wallpaper")).toString()
+                                                                            : picture;
                     mat.params = parseParams(o);
                     mat.baseColor = parseColor(o, u"surface_lowest");
                     mat.highColor = parseColor(o, u"surface_high");
@@ -463,6 +456,14 @@ void MaterialUnderlay::reload(bool initial)
                 }
             }
         }
+    }
+
+    // Each material's shader, built here between frames (never inside a paint): which pictures it samples says
+    // which it reads. One that doesn't build draws nothing (logged once, not tried again while it's named).
+    for (auto &[name, mat] : m_outputs) {
+        const Program *prog = programFor(mat.program);
+        mat.readsFrost = prog && prog->frostTex >= 0;
+        mat.readsWall = prog && prog->wallTex >= 0;
     }
 
     // Pictures whose file changed since they were decoded go (decoded again when next drawn; never checked per
@@ -952,6 +953,12 @@ void MaterialUnderlay::evictUnused()
     }
 }
 
+const MaterialUnderlay::Program *MaterialUnderlay::programOf(const QString &key) const
+{
+    const auto it = m_programs.find(key);
+    return it != m_programs.end() && !it->second.failed ? &it->second : nullptr;
+}
+
 MaterialUnderlay::Program *MaterialUnderlay::programFor(const QString &key)
 {
     if (key.isEmpty()) {
@@ -962,6 +969,7 @@ MaterialUnderlay::Program *MaterialUnderlay::programFor(const QString &key)
     }
     Program &prog = m_programs[key];
     prog.failed = true;
+    effects->makeOpenGLContextCurrent();
 
     QByteArray fragment;
     if (key.startsWith(QLatin1String("builtin:"))) {
@@ -1045,7 +1053,7 @@ void MaterialUnderlay::paint(const RenderViewport &viewport, LogicalOutput *scre
         return;
     }
 
-    Program *prog = programFor(mat.program);
+    const Program *prog = programOf(mat.program);
     if (!prog) {
         return;
     }
