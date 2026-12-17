@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "name": "Blur",
+  "description": "A live blur of whatever is behind, windows included.",
+  "author": "ViVia Technologies",
+  "kind": "live",
+  "inputs": ["palette"],
+  "windows": false
+}

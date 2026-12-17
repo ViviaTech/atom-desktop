@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "name": "Sanded glass",
+  "description": "The frosted wallpaper under fine grain: windows behind never show through.",
+  "author": "ViVia Technologies",
+  "kind": "wallpaper",
+  "inputs": ["frost"],
+  "grain": 0.05,
+  "surfaces": {"veil": 0.5},
+  "windows": {"veil": 0.34, "grain": 0.05}
+}
