@@ -26,13 +26,16 @@ add_custom_command(
     DEPENDS ${ATOM_GLASS_FRAG} ${CMAKE_CURRENT_SOURCE_DIR}/glass_shader.py
     VERBATIM)
 
-set(ATOM_MATERIAL_FRAG ${CMAKE_CURRENT_SOURCE_DIR}/../../qml/Atom/material.frag)
+# the built-in materials (qml/Atom/materials/<id>/, composed into Atom's frame by atom/material_kit.py): their
+# window underlays are compiled into the effect; the ones people add come as GLSL files at runtime
+set(ATOM_MATERIALS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../qml/Atom/materials)
+file(GLOB ATOM_MATERIAL_SOURCES CONFIGURE_DEPENDS ${ATOM_MATERIALS_DIR}/*/material.json ${ATOM_MATERIALS_DIR}/*/material.glsl)
 add_custom_command(
     OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/atom-material-shader.h
-    COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/material_shader.py ${ATOM_MATERIAL_FRAG}
+    COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/material_shader.py
             ${CMAKE_CURRENT_BINARY_DIR}/atom-material-shader.h
-    DEPENDS ${ATOM_MATERIAL_FRAG} ${CMAKE_CURRENT_SOURCE_DIR}/material_shader.py
-            ${CMAKE_CURRENT_SOURCE_DIR}/glass_shader.py
+    DEPENDS ${ATOM_MATERIAL_SOURCES} ${ATOM_MATERIALS_DIR}/frame.frag ${CMAKE_CURRENT_SOURCE_DIR}/material_shader.py
+            ${CMAKE_CURRENT_SOURCE_DIR}/../../atom/material_kit.py
     VERBATIM)
 
 set(atom_glass_SOURCES

@@ -1,9 +1,13 @@
 /*
     Window material underlays: reads window-materials.json (atom/materials.py) and draws each
-    output's material behind translucent app windows with qml/Atom/material.frag.
+    output's material behind translucent app windows. A material is a plugin (qml/Atom/materials/README.md):
+    the built-in ones are compiled in (atom-material-shader.h, generated from qml/Atom/materials/), the ones
+    people add are compiled here at runtime from the GLSL file the contract names (an output's "shader"). A
+    shader that doesn't build draws nothing (logged once); nothing else changes.
 
-    The materials that show the wallpaper (Sanded glass's frost, Clear's sharp picture) draw from a
-    picture file, which never loads inside KWin's paint: the first draw that wants it asks a worker
+    The materials that show the wallpaper (Sanded glass's frost, Clear's sharp picture; a plugin may read
+    either or both) draw from picture files, which never load inside KWin's paint: the first draw that
+    wants one asks a worker
     thread to decode it (a 4K JPEG takes ~50 ms, which inside the paint was one long frame on every
     screen), and the main thread then uploads it to a texture a band of rows at a time between
     frames (see uploadStep).
@@ -61,7 +65,7 @@ public:
 
     bool isActive() const
     {
-        return m_shader && m_hasActive;
+        return m_hasActive;
     }
 
     // Recomputes maximized/tiled corner states if windows or outputs changed since the last frame.
@@ -90,7 +94,7 @@ public:
     bool liquidCandidate(KWin::EffectWindow *w) const;
     bool hasLiquid() const
     {
-        return m_shader && m_hasLiquid;
+        return m_hasLiquid;
     }
 
 Q_SIGNALS:
@@ -100,13 +104,18 @@ Q_SIGNALS:
 private:
     struct OutputMaterial
     {
-        int mode = -1;
+        int mode = -1;          // (the contract's legacy mode: 0..4 = a built-in)
+        QString program;        // which shader: "builtin:<id>" or "file:<path>" ("" = none)
         bool liquid = false;
         bool liquidPane = true;
         bool light = false;
         float veil = 0.0f;
         float grain = 0.0f;
-        QString picture;
+        bool readsFrost = false;    // the material reads the frosted wallpaper (atomFrost) ...
+        bool readsWall = false;     // ... or the sharp one (atomWallpaper): the contract names them
+        QString frost;
+        QString wallpaper;
+        QVector4D params{0.0f, 0.0f, 0.0f, 0.0f};
         QVector4D baseColor{0.0f, 0.0f, 0.0f, 1.0f};
         QVector4D highColor{0.0f, 0.0f, 0.0f, 1.0f};
         QVector4D colA{0.0f, 0.0f, 0.0f, 1.0f};
@@ -143,11 +152,14 @@ private:
     bool shouldPaint(KWin::EffectWindow *w) const;
     bool canWear(KWin::EffectWindow *w) const;
 
-    // Whether a material draws from its picture (else from the 1 px dummy texture).
-    static bool usesPicture(const OutputMaterial &mat);
-    // The material to draw under windows on this output now and its texture: the contract's, or while its
-    // picture loads, what the output showed before. nullptr: nothing to draw.
-    const OutputMaterial *materialToShow(KWin::LogicalOutput *screen, double scale, KWin::GLTexture **tex);
+    // Whether every picture a material reads is up, and whether each has come or failed.
+    bool picturesReady(const OutputMaterial &mat) const;
+    bool picturesSettled(const OutputMaterial &mat) const;
+    // The material to draw under windows on this output now and its two pictures (frost, wallpaper; the 1 px
+    // dummy for one it doesn't read): the contract's, or while a picture loads, what the output showed before.
+    // nullptr: nothing to draw. The one place a draw's pictures are picked.
+    const OutputMaterial *materialToShow(KWin::LogicalOutput *screen, double scale, KWin::GLTexture **frost,
+                                         KWin::GLTexture **wall);
     // The picture's texture once it's ready; the first ask starts its decode (at most `limit` device px).
     KWin::GLTexture *pictureFor(const QString &path, const QSize &limit);
     // The picture's texture if it's ready (never starts a decode).
@@ -172,16 +184,18 @@ private:
     bool m_hasActive = false;
     bool m_hasLiquid = false;
 
-    std::unique_ptr<KWin::GLShader> m_shader;
-    struct
+    // one compiled material: a built-in, or a file someone added (compiled on first use, kept until the contract
+    // stops naming it; one that failed stays failed, so it's never retried each frame)
+    struct Program
     {
+        std::unique_ptr<KWin::GLShader> shader;
+        bool failed = false;
         int mvp = -1;
         int opacity = -1;
         int boxSize = -1;
         int screenPos = -1;
         int screenSize = -1;
         int dpr = -1;
-        int mode = -1;
         int isLight = -1;
         int veil = -1;
         int grain = -1;
@@ -197,8 +211,13 @@ private:
         int colC = -1;
         int rimA = -1;
         int rimB = -1;
-        int picTex = -1;
-    } m_loc;
+        int time = -1;
+        int params = -1;
+        int frostTex = -1;
+        int wallTex = -1;
+    };
+    Program *programFor(const QString &key);
+    std::unordered_map<QString, Program> m_programs;
 
     std::unordered_map<QString, CachedPicture> m_pictures;
     QSet<QString> m_failedPictures;

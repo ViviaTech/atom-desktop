@@ -21,7 +21,7 @@ REPO = Path(__file__).resolve().parent.parent
 ATOM = REPO / "qml" / "Atom"
 GLASS = REPO / "pkg" / "atom-glass"
 FRAG = ATOM / "liquid_glass.frag"
-MAT_FRAG = ATOM / "material.frag"
+MAT_FRAME = ATOM / "materials" / "frame.frag"
 
 spec = importlib.util.spec_from_file_location("glass_shader", GLASS / "glass_shader.py")
 glass_shader = importlib.util.module_from_spec(spec)
@@ -98,37 +98,42 @@ class ShaderTests(unittest.TestCase):
 
 
 class MaterialShaderTests(unittest.TestCase):
-    """Window material underlay shader (pkg/atom-glass/material_shader.py from qml/Atom/material.frag)."""
+    """Window material underlays: each built-in material (qml/Atom/materials/<id>/, in Atom's frame) compiled into
+    the effect by pkg/atom-glass/material_shader.py; the ones people add are the same GLSL, read at runtime."""
 
-    def test_keeps_every_uniform_of_material_frag(self):
-        src = MAT_FRAG.read_text()
+    def test_keeps_every_uniform_of_the_frame(self):
+        src = MAT_FRAME.read_text()
         block = re.search(r"uniform\s+buf\s*\{(.*?)\};", src, re.S).group(1)
         members = re.findall(r"^\s*(float|vec2|vec3|vec4|mat4)\s+(\w+)\s*;", block, re.M)
-        samplers = re.findall(r"layout\(binding\s*=\s*\d+\)\s*uniform\s+(sampler2D)\s+(\w+)\s*;", src)
-        self.assertEqual(samplers, [("sampler2D", "picTex")])
-
-        frag = material_shader.fragment(src)
-        self.assertNotIn("layout(", frag)
-        self.assertNotIn("uniform buf", frag)
-        for typ, name in members:
-            if name == "qt_Matrix":
-                self.assertNotIn("uniform mat4 qt_Matrix;", frag)
-            else:
-                self.assertIn(f"uniform {typ} {name};", frag)
-        for typ, name in samplers:
-            self.assertIn(f"uniform {typ} {name};", frag)
+        frags = material_shader.fragments()
+        self.assertEqual(list(frags), ["solid", "satin", "aurora", "matte", "clear", "none"])
+        for mid, frag in frags.items():
+            with self.subTest(material=mid):
+                self.assertNotIn("layout(", frag)
+                self.assertNotIn("uniform buf", frag)
+                for typ, name in members:
+                    if name == "qt_Matrix":
+                        self.assertNotIn("uniform mat4 qt_Matrix;", frag)
+                    else:
+                        self.assertIn(f"uniform {typ} {name};", frag)
+        # the pictures: only the materials reading one declare it
+        self.assertIn("uniform sampler2D frostTex;", frags["matte"])
+        self.assertNotIn("uniform sampler2D wallTex;", frags["matte"])
+        self.assertIn("uniform sampler2D wallTex;", frags["none"])
+        self.assertNotIn("sampler2D", frags["solid"])
         self.assertIn("uniform mat4 modelViewProjectionMatrix;", material_shader.VERTEX)
 
     @unittest.skipUnless(shutil.which("glslangValidator"), "needs glslangValidator (glslang)")
-    def test_kwin_material_shader_is_valid_glsl(self):
+    def test_kwin_material_shaders_are_valid_glsl(self):
         with tempfile.TemporaryDirectory() as t:
-            subprocess.run(["python3", str(GLASS / "material_shader.py"), str(MAT_FRAG), "--glsl", t], check=True)
-            for stage in ("material.vert", "material.frag"):
+            subprocess.run(["python3", str(GLASS / "material_shader.py"), "--glsl", t], check=True)
+            stages = ["material.vert"] + [f"{mid}.frag" for mid in material_shader.fragments()]
+            for stage in stages:
                 r = subprocess.run(["glslangValidator", str(Path(t) / stage)], capture_output=True, text=True)
-                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertEqual(r.returncode, 0, stage + ": " + r.stdout + r.stderr)
             # Also validate against desktop GLSL 1.40 / 3.30 core (KWin core profile)
             for ver in ("#version 140\n", "#version 330 core\n"):
-                for stage in ("material.vert", "material.frag"):
+                for stage in stages:
                     body = (Path(t) / stage).read_text().removeprefix(material_shader.KWIN_PREAMBLE)
                     out = Path(t) / f"desktop_{stage}"
                     out.write_text(ver + body)
@@ -138,16 +143,29 @@ class MaterialShaderTests(unittest.TestCase):
     def test_header_and_cmake_generate_material_shader(self):
         with tempfile.TemporaryDirectory() as t:
             out = Path(t) / "atom-material-shader.h"
-            subprocess.run(["python3", str(GLASS / "material_shader.py"), str(MAT_FRAG), str(out)], check=True)
+            subprocess.run(["python3", str(GLASS / "material_shader.py"), str(out)], check=True)
             h = out.read_text()
         self.assertIn("kMaterialVertexSource", h)
-        self.assertIn("kMaterialFragmentSource", h)
+        self.assertIn("kBuiltinMaterials", h)
+        self.assertEqual(re.findall(r'^    \{"(\w+)", R"', h, re.M), list(material_shader.fragments()))
         self.assertIn("namespace AtomGlass", h)
 
         cmake = (GLASS / "CMakeLists.txt").read_text()
         self.assertIn("material_shader.py", cmake)
-        self.assertIn("material.frag", cmake)
+        self.assertIn("qml/Atom/materials", cmake)
+        self.assertIn("frame.frag", cmake)
+        self.assertIn("material_kit.py", cmake)
         self.assertIn("atom-material-shader.h", cmake)
+
+    def test_effect_reads_what_the_contract_names(self):
+        """material.cpp takes a material someone added from the contract's `shader` (compiled at runtime, failing to
+        nothing), the built-ins by id (or an older contract's mode), and the two pictures by name."""
+        src = (GLASS / "src" / "material.cpp").read_text()
+        for key in ('"shader"', '"material"', '"frost"', '"wallpaper"', '"params"', '"picture"'):
+            self.assertIn(f"QStringLiteral({key})", src)
+        self.assertIn("generateCustomShader", src)
+        self.assertIn("kMaxShaderBytes", src)
+        self.assertIn("modelViewProjectionMatrix", src)     # (a shader that didn't link has none: dropped)
 
 
 class MaterialPictureTests(unittest.TestCase):

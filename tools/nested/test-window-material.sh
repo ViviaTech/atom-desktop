@@ -1,7 +1,8 @@
 #!/bin/bash
 # Window material underlays in a nested KWin (tools/nested/run.sh): KWin's atom_glass effect (pkg/atom-glass)
 # draws each output's chosen material from window-materials.json (ATOM_WINDOW_MATERIALS) behind translucent
-# app windows with the generated material.frag shader.
+# app windows: the built-in materials compiled into the effect (by an older contract's mode, and by id), and
+# materials people add, compiled at runtime from the GLSL file the contract names (qml/Atom/materials/README.md).
 #
 #   tools/nested/test-window-material.sh
 #
@@ -9,7 +10,9 @@
 # pkg/atom-glass/build.sh or cmake --build pkg/atom-glass/build).
 # Shots in $N/out: mode-0.png, mode-1.png, mode-2.png, mode-3.png, mode-4.png, mode-off.png, excluded.png,
 # liquid.png (Liquid glass: a liquid glass card under the window), and with the test window asking for KWin's
-# blur: off-blur.png, liquid-blur.png (the glass bends the sharp picture, not the blur).
+# blur: off-blur.png, liquid-blur.png (the glass bends the sharp picture, not the blur); by id: id-matte.png;
+# added materials: user-ember.png (docs/examples/materials/ember), user-split.png (one reading both pictures),
+# broken.png (a shader that doesn't build: nothing drawn, KWin carries on), user-after.png (and back).
 # Exit 0 = all good.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -42,6 +45,30 @@ def make(path, top_rgb, bot_rgb):
 
 make(sys.argv[1], (32, 224, 64), (224, 32, 64))    # frost: green top, crimson bottom
 make(sys.argv[2], (224, 32, 224), (32, 224, 192))  # sharp: magenta top, teal bottom
+PY
+
+# Materials people add, built for KWin as `rice.py material add` builds them: the example (Ember, opaque) and a
+# wallpaper material reading both pictures (frost on the left half, the sharp wallpaper on the right), plus one
+# that doesn't compile.
+mkdir -p "$t/split"
+cat > "$t/split/material.json" <<'J'
+{"format": 1, "name": "Split", "kind": "wallpaper", "inputs": ["frost", "wallpaper"]}
+J
+cat > "$t/split/material.glsl" <<'G'
+vec4 atomMaterial(AtomMaterial m) {
+    return vec4(m.uv.x < 0.5 ? atomFrost(m.uv) : atomWallpaper(m.uv), 1.0);
+}
+G
+REPO="$repo" python3 - "$t" <<'PY'
+import os, sys
+from pathlib import Path
+sys.path.insert(0, os.environ["REPO"])
+from atom import material_kit as kit
+t = Path(sys.argv[1])
+for name, src in (("ember", Path(os.environ["REPO"]) / "docs/examples/materials/ember"), ("split", t / "split")):
+    mat = kit.read(src)
+    (t / f"{name}.kwin.frag").write_text(kit.kwin(kit.compose(mat["id"], mat["manifest"], mat["glsl"])))
+(t / "broken.kwin.frag").write_text("void main() { this is not glsl }\n")
 PY
 
 # Full-screen opaque striped backdrop window (must be hidden under front window in modes 0..4, visible in -1).
@@ -117,8 +144,13 @@ from pathlib import Path
 
 out_path = Path(sys.argv[1])
 connector = sys.argv[2]
-liquid = sys.argv[3] == "liquid"
-mode = -1 if liquid else int(sys.argv[3])
+what = sys.argv[3]
+liquid = what == "liquid"
+# "id:NAME": a built-in by id with its pictures by name (frost, wallpaper), as rice.py writes it now;
+# "user:FILE": a material someone added (its KWin GLSL); a number: an older contract's mode
+by_id = what[3:] if what.startswith("id:") else None
+user = what[5:] if what.startswith("user:") else None
+mode = -1 if (liquid or user) else {"matte": 3, "none": 4}.get(by_id, 0) if by_id else int(what)
 picture = sys.argv[4]
 extra_exclude = sys.argv[5:]
 
@@ -151,6 +183,18 @@ contract = {
         }
     },
 }
+out = contract["outputs"][connector]
+if by_id:
+    out.pop("picture")
+    out["material"] = by_id
+    out["frost"], out["wallpaper"] = picture.split(",")
+if user:
+    out["material"] = Path(user).name.split(".")[0]
+    out["shader"] = user
+    out["veil"], out["grain"] = 0.1, 0.0
+    out["params"] = [0.9, 0.8, 0.0, 0.0]
+    if "," in picture:
+        out["frost"], out["wallpaper"] = picture.split(",")
 if liquid:
     sys.path.insert(0, os.environ["REPO"])
     from atom.materials import WINDOW_LIQUID
@@ -220,6 +264,21 @@ shot liquid-blur
 echo 0 > "$t/blur-flag"
 sleep 0.4
 
+# a built-in by id, its picture by name (no legacy "picture" key)
+set_mode id:matte "$t/frost.jpg,"
+shot id-matte
+
+# materials people add: compiled at runtime from the file the contract names
+set_mode "user:$t/ember.kwin.frag" ""
+shot user-ember
+set_mode "user:$t/split.kwin.frag" "$t/frost.jpg,$t/sharp.jpg"
+shot user-split
+set_mode "user:$t/broken.kwin.frag" ""
+shot broken
+echo "effect loaded after broken: \$(qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded atom_glass)" >> "\$N/out/probe.log"
+set_mode "user:$t/ember.kwin.frag" ""
+shot user-after
+
 # Also verify exclude list hides the underlay for the test window's resource name/class (qml).
 set_mode 0 "" qml qml6 front.qml
 shot excluded
@@ -236,7 +295,9 @@ fail=0
 check() { if grep -q -- "$2" "$3"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 check "KWin loaded atom_glass" 'effect loaded: true' "$N/out/probe.log"
 
-if grep -iE "atom\.glass" "$K" | grep -iE "warn|error|fail|didn't build|couldn't"; then
+check "KWin kept atom_glass after a broken material" 'effect loaded after broken: true' "$N/out/probe.log"
+check "the broken material said why" "broken.kwin.frag.*didn't build" "$K"
+if grep -iE "atom\.glass" "$K" | grep -v "broken.kwin.frag" | grep -iE "warn|error|fail|didn't build|couldn't"; then
     echo "FAIL atom.glass logged warnings/errors"
     fail=1
 fi
@@ -248,7 +309,8 @@ from PIL import Image
 
 out = Path(sys.argv[1])
 imgs = {}
-for name in ("mode-0", "mode-1", "mode-2", "mode-3", "mode-4", "mode-off", "excluded", "liquid", "off-blur", "liquid-blur"):
+for name in ("mode-0", "mode-1", "mode-2", "mode-3", "mode-4", "mode-off", "excluded", "liquid", "off-blur", "liquid-blur",
+             "id-matte", "user-ember", "user-split", "broken", "user-after"):
     p = out / f"{name}.png"
     assert p.exists(), f"missing screenshot {p}"
     imgs[name] = Image.open(p).convert("RGB")
@@ -354,6 +416,36 @@ c_ex = stripe_contrast(imgs["excluded"], ix0, iy0, ix1, iy1)
 print(f"info stripe contrast excluded={c_ex:.1f}")
 assert c_ex > 100.0, f"expected excluded window to skip underlay, got contrast {c_ex:.1f}"
 print("ok   exclude list skips the excluded window")
+
+# 7b. A built-in by id, its frost by name: as mode 3 by number.
+m_id = mean_rgb(imgs["id-matte"], ix0, top_y0, ix1, top_y1)
+assert stripe_contrast(imgs["id-matte"], ix0, iy0, ix1, iy1) < 25.0, "id-matte let the stripes through"
+assert abs(m_id[1] - m3_top[1]) < 6 and abs(m_id[0] - m3_top[0]) < 6, f"id-matte differs from mode 3: {m_id} vs {m3_top}"
+print("ok   a built-in by id draws as by its old mode")
+
+# 7c. Added materials, compiled at runtime: Ember (opaque) hides the stripes and glows warmer at the bottom
+# than at the top; Split shows the frost on the left and the sharp wallpaper on the right, both upright.
+c_em = stripe_contrast(imgs["user-ember"], ix0, iy0, ix1, iy1)
+print(f"info stripe contrast user-ember={c_em:.1f}")
+assert c_em < 25.0, f"Ember let the stripes through: {c_em:.1f}"
+em_top, em_bot = mean_rgb(imgs["user-ember"], ix0, top_y0, ix1, top_y1), mean_rgb(imgs["user-ember"], ix0, bot_y0, ix1, bot_y1)
+assert sum(em_bot) > sum(em_top) + 30, f"Ember's glow should rise from the bottom: top {em_top} bottom {em_bot}"
+print("ok   an added material (Ember) draws under the window, compiled at runtime")
+mx = (ix0 + ix1) // 2
+sl_top = mean_rgb(imgs["user-split"], ix0, top_y0, ix0 + 60, top_y1)
+sr_top = mean_rgb(imgs["user-split"], ix1 - 60, top_y0, ix1, top_y1)
+print(f"info user-split left top={tuple(round(v) for v in sl_top)} right top={tuple(round(v) for v in sr_top)}")
+assert sl_top[1] > sl_top[0] + 30, f"split's left (frost) top should be green: {sl_top}"
+assert sr_top[0] > sr_top[1] + 35 and sr_top[2] > sr_top[1] + 35, f"split's right (wallpaper) top should be magenta: {sr_top}"
+print("ok   an added material reads both pictures (frost and wallpaper), upright")
+
+# 7d. A material that doesn't build draws nothing (the stripes show as with no material), and the next one draws.
+c_br = stripe_contrast(imgs["broken"], ix0, iy0, ix1, iy1)
+c_af = stripe_contrast(imgs["user-after"], ix0, iy0, ix1, iy1)
+print(f"info stripe contrast broken={c_br:.1f} user-after={c_af:.1f}")
+assert c_br > 100.0, f"a broken material should draw nothing: {c_br:.1f}"
+assert c_af < 25.0, f"after a broken material, the next one should draw: {c_af:.1f}"
+print("ok   a broken material draws nothing, and the next one draws again")
 
 # 8. Liquid glass: what lies behind shows (tinted) and is bent at the rim. Per column, the mean R-B over the
 # middle rows: in the middle the glass's picture follows mode-off's stripes (a tint: k * off + c), near the
