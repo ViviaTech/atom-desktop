@@ -27,19 +27,22 @@ Item {
     property real offsetY: 0                // the window starts this far below its screen's top (the wallpaper lines up)
     property point lensCenter: Qt.point(0, 0) // liquid: a lens of clearer glass round this point (the Atom core)
     property real lensRadius: 0               // its radius (<= 0: none)
-    readonly property bool solid: style === "solid" || style === "satin"
+    readonly property var info: Prefs.materialInfo(style)
+    readonly property bool yours: !!info && !info.builtin   // a material of yours: its manifest says what it is
+    readonly property bool solid: style === "solid" || style === "satin" || (yours && info.kind === "opaque")
     readonly property bool satin: style === "satin"
     readonly property bool aurora: style === "aurora"
     readonly property bool matte: style === "matte"
-    readonly property bool glass: style === "clear"
+    readonly property bool glass: Prefs.materialBlurs(style)     // Blur, or one of yours lying over KWin's blur
     readonly property bool liquid: style === "liquid"
     readonly property bool shadered: liquid || aurora
     readonly property bool sharp: style === "none" || style === "noise"     // the wallpaper itself, unblurred
-    readonly property bool pictured: matte || sharp || solid                // hides what's behind
+                                  || (yours && info.kind === "wallpaper" && !info.frost)
+    readonly property bool pictured: matte || sharp || solid || (yours && info.kind !== "live")  // hides what's behind
     // grainy: fine tactile grain on top (under a veil it would fade)
-    property bool grainy: matte || satin || style === "noise"
+    property bool grainy: matte || satin || style === "noise" || (yours && info.grain > 0)
     readonly property url grain: Prefs.grain        // (owners that draw the grain themselves, over their scrims)
-    property real grainAlpha: satin ? 0.075 : Prefs.grainAlpha
+    property real grainAlpha: satin ? 0.075 : yours ? info.grain : Prefs.grainAlpha
     // its own grain on top (false: the surface draws it itself, over what it lays on the backdrop: the
     // launcher's scrims; it must stay the top layer, or the veil and the scrims fade it)
     property bool grained: true
