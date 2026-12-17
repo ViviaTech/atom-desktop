@@ -16,6 +16,11 @@ Rectangle {
     signal toggled()
     signal opened()
     function u(n) { return Math.round(n * ui) }
+    // the panel's keys and pad (Control.qml walks these): Enter toggles, the Menu key opens its page
+    readonly property bool focusStop: visible
+    readonly property string stopKind: "tile"
+    function activate() { tile.toggled() }
+    function menu() { if (tile.more) tile.opened() }
 
     implicitHeight: u(58)
     radius: u(18)
