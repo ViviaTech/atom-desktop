@@ -1,0 +1,190 @@
+#!/bin/bash
+# The window material's picture never holds up KWin's paint (pkg/atom-glass, material.cpp): on a 4K nested
+# output, the Clear material's screen-sized wallpaper (as ~/.cache/rice/wall-fit makes it) switches back and
+# forth under a translucent window, while a small probe window animates and logs when each of its frames comes
+# back. A picture decoded inside the paint shows as one long frame right after each switch.
+#
+#   tools/nested/test-material-decode.sh [atom_glass.so] [--bench]
+#
+# Builds nothing: takes atom_glass.so from pkg/atom-glass/build unless given one (build with
+# ATOM_PLUGIN_DEST=<scratch> pkg/atom-glass/build.sh, or cmake into a scratch build dir).
+# --bench: only measure and print (no pass/fail), e.g. for an older build.
+# Prints each switch's longest frame, the longest frame elsewhere, and the effect's decode/upload timings;
+# shots in $N/out: a.png, b.png (the window over each picture once it has switched). Exit 0 = all good.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$here/../.." && pwd)
+
+so="$repo/pkg/atom-glass/build/atom_glass.so"
+bench=0
+for a in "$@"; do
+    case "$a" in
+        --bench) bench=1 ;;
+        *) so=$(realpath "$a") ;;
+    esac
+done
+[ -f "$so" ] || { echo "no $so: build pkg/atom-glass first" >&2; exit 2; }
+
+t=$(mktemp -d)
+trap 'rm -rf "$t"' EXIT
+
+mkdir -p "$t/plugins/kwin/effects/plugins"
+ln -s "$so" "$t/plugins/kwin/effects/plugins/atom_glass.so"
+export ATOM_NESTED_PLUGINS="$t/plugins"
+export ATOM_NESTED_W=3840 ATOM_NESTED_H=2160
+export ATOM_WINDOW_MATERIALS="$t/window-materials.json"
+export QT_LOGGING_RULES="atom.glass.debug=true"
+
+# Two 4K wallpapers with a photo's detail (smooth shapes + grain: JPEG decode time follows the detail), one
+# violet and one teal, saved as wall_fit saves them (quality 92).
+python3 - "$t/a.jpg" "$t/b.jpg" <<'PY'
+import random, sys
+from PIL import Image, ImageFilter
+
+W, H = 3840, 2160
+def make(path, tint, seed):
+    rnd = random.Random(seed)
+    small = Image.new("RGB", (96, 54))
+    small.putdata([tuple(max(0, min(255, c + rnd.randint(-70, 70))) for c in tint) for _ in range(96 * 54)])
+    img = small.resize((W, H), Image.BICUBIC)
+    grain = Image.effect_noise((W, H), 28).convert("RGB")
+    img = Image.blend(img, grain, 0.18).filter(ImageFilter.SHARPEN)
+    img.save(path, "JPEG", quality=92)
+
+make(sys.argv[1], (150, 60, 190), 1)    # violet
+make(sys.argv[2], (40, 170, 160), 2)    # teal
+PY
+
+cat > "$t/front.qml" <<'Q'
+import QtQuick
+import QtQuick.Window
+Window {
+    visible: true
+    width: 2000
+    height: 1400
+    flags: Qt.FramelessWindowHint
+    title: "material-front"
+    color: "#40202030"
+}
+Q
+
+# Logs the wall-clock time of every frame it gets back (it animates, so it asks for one each refresh).
+cat > "$t/probe.qml" <<'Q'
+import QtQuick
+import QtQuick.Window
+Window {
+    id: win
+    visible: true
+    width: 320
+    height: 200
+    flags: Qt.FramelessWindowHint
+    title: "frame-probe"
+    color: "black"
+    property real last: 0
+    Rectangle {
+        width: 40; height: 40; color: "white"
+        NumberAnimation on x { from: 0; to: 280; duration: 1000; loops: Animation.Infinite }
+    }
+    onFrameSwapped: {
+        const now = Date.now()
+        if (win.last > 0)
+            console.log("FRAME " + now + " " + (now - win.last))
+        win.last = now
+    }
+}
+Q
+
+cat > "$t/contract.py" <<'PY'
+import json, os, sys
+out, connector, picture = sys.argv[1:4]
+c = {"format": 1, "radius": 14, "exclude": [], "outputs": {connector: {
+    "material": "none", "mode": 4, "light": False, "veil": 0.2, "grain": 0.0, "picture": picture,
+    "surface_lowest": "#101824", "surface_high": "#2a3448",
+    "primary": "#c6aefd", "secondary": "#9aa5ce", "tertiary": "#e79182"}}}
+tmp = out + ".tmp"
+open(tmp, "w").write(json.dumps(c, indent=2) + "\n")
+os.replace(tmp, out)
+PY
+
+cat > "$t/inner.sh" <<I
+#!/bin/bash
+set -u
+source "\$ATOM_NESTED/env.sh"
+OUT_NAME=\$(kscreen-doctor -o 2>/dev/null | sed -E 's/\x1b\[[0-9;]*m//g' | awk '/Output:/ {print \$3; exit}')
+[ -n "\$OUT_NAME" ] || OUT_NAME="Virtual-0"
+echo "effect loaded: \$(qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded atom_glass)" >> "\$N/out/probe.log"
+
+python3 "$t/contract.py" "\$ATOM_WINDOW_MATERIALS" "\$OUT_NAME" "$t/a.jpg"
+qml6 "$t/front.qml" >> "\$N/out/front.log" 2>&1 &
+FRONT_PID=\$!
+sleep 1
+qml6 "$t/probe.qml" >> "\$N/out/frames.log" 2>&1 &
+PROBE_PID=\$!
+sleep 2.5
+
+for i in 1 2 3 4 5 6 7 8; do
+    if [ \$((i % 2)) = 1 ]; then pic=b; else pic=a; fi
+    echo "SWITCH \$(date +%s%3N) \$pic" >> "\$N/out/switches.log"
+    python3 "$t/contract.py" "\$ATOM_WINDOW_MATERIALS" "\$OUT_NAME" "$t/\$pic.jpg"
+    sleep 1.3
+    [ \$i = 7 ] && shot b
+    [ \$i = 8 ] && shot a
+done
+
+kill "\$PROBE_PID" "\$FRONT_PID" 2>/dev/null || true
+wait "\$PROBE_PID" "\$FRONT_PID" 2>/dev/null || true
+I
+chmod +x "$t/inner.sh"
+
+N=$("$here/run.sh" "$t/inner.sh" 60 | tail -1)
+fail=0
+grep -q 'effect loaded: true' "$N/out/probe.log" && echo "ok   KWin loaded atom_glass" || { echo "FAIL KWin didn't load atom_glass"; fail=1; }
+
+python3 - "$N/out" "$bench" <<'PY' || fail=1
+import re, statistics, sys
+from pathlib import Path
+from PIL import Image
+
+out, bench = Path(sys.argv[1]), sys.argv[2] == "1"
+frames = [(int(m[1]), int(m[2])) for m in re.finditer(r"FRAME (\d+) (\d+)", (out / "frames.log").read_text())]
+switches = [int(l.split()[1]) for l in (out / "switches.log").read_text().splitlines()]
+assert frames and switches, "no frames or switches logged"
+# the contract is read again 20 ms after it changes; give the picture a second to load and show
+win = 1000
+per = []
+for s in switches:
+    ds = [d for t, d in frames if s < t <= s + win]
+    per.append(max(ds) if ds else 0)
+calm = [d for t, d in frames if t > switches[0] - 1500 and not any(s < t <= s + win for s in switches)]
+med = statistics.median(d for _, d in frames)
+print(f"info frames {len(frames)}, median {med} ms; longest frame after each switch: {per} ms")
+print(f"info longest frame away from switches: {max(calm) if calm else 0} ms")
+for line in (out / "kwin.log").read_text().splitlines():
+    if "atom.glass" in line and re.search(r"picture|PROBE", line):
+        print("log  " + line.split("atom.glass")[-1].strip(": "))
+
+ok = True
+if not bench:
+    # 4 refreshes at 60 Hz: room for a busy machine, far under a 4K decode inside the paint (~50+ ms)
+    worst = max(per)
+    if worst > 4 * 1000 / 60 + 3:
+        print(f"FAIL a switch held a frame for {worst} ms"); ok = False
+    else:
+        print(f"ok   no switch held a frame (longest {worst} ms)")
+
+    # the window shows each picture once it has switched (violet a, teal b), never nothing
+    def mean(img):    # the window's left part (KWin centres both windows; the probe sits in the middle)
+        px = img.convert("RGB").resize((96, 54)).load()
+        cs = [px[x, y] for x in range(25, 42) for y in range(12, 42)]
+        return tuple(sum(c[i] for c in cs) / len(cs) for i in range(3))
+    ma, mb = mean(Image.open(out / "a.png")), mean(Image.open(out / "b.png"))
+    print(f"info mean under the window: a={tuple(round(v) for v in ma)} b={tuple(round(v) for v in mb)}")
+    if ma[2] > ma[1] + 20 and mb[1] > mb[0] + 40:
+        print("ok   the window shows the new picture after each switch")
+    else:
+        print("FAIL the window doesn't show the picture it was switched to"); ok = False
+sys.exit(0 if ok else 1)
+PY
+
+echo "logs and shots: $N/out"
+exit $fail
