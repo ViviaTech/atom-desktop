@@ -11,6 +11,8 @@
 #include "effect/effect.h"
 #include "effect/effecthandler.h"
 #include "effect/effectwindow.h"
+#include "opengl/eglcontext.h"
+#include "opengl/glframebuffer.h"
 #include "opengl/glshader.h"
 #include "opengl/glshadermanager.h"
 #include "opengl/gltexture.h"
@@ -21,6 +23,7 @@
 
 #include <QColor>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
@@ -33,6 +36,7 @@
 #include <QVector2D>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <vector>
 
@@ -125,6 +129,83 @@ bool windowHasAlpha(const EffectWindow *w)
     return true;
 }
 
+// How much of a picture goes up to its texture per step (~0.3-0.8 ms of KWin's thread), and how far apart the
+// steps are (about one per frame: the GPU takes each band in before the next comes). A 4K picture: 8 steps.
+constexpr qsizetype kUploadStepBytes = 4 << 20;
+constexpr int kUploadStepMs = 8;
+
+// The one place a picture's pixels get their texture format, picked so GLTexture::update takes them as they
+// are (no conversion on KWin's thread). A float or wide-gamut path for HDR would start here, with the texture's
+// GL_RGBA8 storage in uploadStep.
+QImage::Format uploadFormat(bool alpha, bool bgra)
+{
+    if (bgra) {
+        return alpha ? QImage::Format_ARGB32_Premultiplied : QImage::Format_RGB32;
+    }
+    return alpha ? QImage::Format_RGBA8888_Premultiplied : QImage::Format_RGBX8888;
+}
+
+} // namespace
+
+// One picture decoding on a worker thread. The worker reads and writes only this, never the MaterialUnderlay;
+// the main thread reads the result once the worker has posted it back.
+struct PictureJob
+{
+    QString path;
+    QSize limit;                    // the output in device px: never decoded bigger (picTex covers the screen)
+    bool bgra = false;              // the GL context takes BGRA textures (KWin's own upload format then)
+    std::atomic_bool cancelled{false};
+    QImage image;                   // the result, in uploadFormat()
+    QString error;
+    qint64 size = -1;
+    QDateTime modified;
+    qint64 decodeNs = 0;
+};
+
+namespace
+{
+
+// Runs on a worker thread.
+void decodePicture(PictureJob &job)
+{
+    if (job.cancelled.load()) {
+        return;
+    }
+    QElapsedTimer timer;
+    timer.start();
+    const QFileInfo fi(job.path);
+    job.size = fi.size();
+    job.modified = fi.lastModified();
+
+    QImageReader reader(job.path);
+    reader.setAutoTransform(true);
+    const QSize stored = reader.size();
+    if (stored.isValid() && !job.limit.isEmpty()) {
+        QSize limit = job.limit;
+        if (reader.transformation() & QImageIOHandler::TransformationRotate90) {
+            limit.transpose();
+        }
+        // each side on its own: the shader stretches the picture over the screen anyway
+        if (stored.width() > limit.width() || stored.height() > limit.height()) {
+            reader.setScaledSize(stored.boundedTo(limit));
+        }
+    }
+    QImage img = reader.read();
+    if (img.isNull()) {
+        job.error = reader.errorString();
+        return;
+    }
+    if (job.cancelled.load()) {
+        return;
+    }
+    const QImage::Format format = uploadFormat(img.hasAlphaChannel(), job.bgra);
+    if (img.format() != format) {
+        img.convertTo(format);
+    }
+    job.image = std::move(img);
+    job.decodeNs = timer.nsecsElapsed();
+}
+
 } // namespace
 
 MaterialUnderlay::MaterialUnderlay(QObject *parent)
@@ -171,15 +252,47 @@ MaterialUnderlay::MaterialUnderlay(QObject *parent)
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, &MaterialUnderlay::scheduleReload);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, &MaterialUnderlay::scheduleReload);
 
+    // Two decoders at most (several screens' pictures at login); idle threads end after 30 s.
+    m_decoders.setMaxThreadCount(2);
+    m_decoders.setObjectName(QStringLiteral("atom-glass pictures"));
+    // Each step yields to KWin's event loop, so a frame waits for one step at most.
+    m_uploadTimer.setSingleShot(true);
+    m_uploadTimer.setInterval(kUploadStepMs);
+    connect(&m_uploadTimer, &QTimer::timeout, this, &MaterialUnderlay::uploadStep);
+
     reload(true);
 }
 
 MaterialUnderlay::~MaterialUnderlay()
 {
-    if (!m_pictures.empty() || m_dummy) {
+    // A decode in flight never touches this object, but it posts its result back here: let it end first
+    // (the ones not started yet never run). What it posts dies with this object, unread.
+    int decoding = 0;
+    int uploading = 0;
+    for (auto &[path, pic] : m_pictures) {
+        if (pic.job) {
+            pic.job->cancelled = true;
+            ++decoding;
+        }
+        uploading += pic.image.isNull() ? 0 : 1;
+    }
+    QElapsedTimer waited;
+    waited.start();
+    m_decoders.clear();
+    m_decoders.waitForDone();
+    if (decoding || uploading) {
+        qCDebug(ATOM_GLASS).noquote() << QStringLiteral("unloading with %1 picture(s) decoding and %2 going up; waited %3 ms")
+                                             .arg(decoding)
+                                             .arg(uploading)
+                                             .arg(waited.nsecsElapsed() / 1e6, 0, 'f', 1);
+    }
+
+    if (!m_pictures.empty() || m_dummy || m_warmTarget) {
         effects->makeOpenGLContextCurrent();
         m_pictures.clear();
         m_dummy.reset();
+        m_warmFramebuffer.reset();
+        m_warmTarget.reset();
     }
 }
 
@@ -246,6 +359,19 @@ void MaterialUnderlay::reload(bool initial)
     }
     m_hadFile = exists;
     m_lastRaw = raw;
+
+    // What each output shows now: drawn on while its new picture loads (never a frame of nothing under windows)
+    std::unordered_map<QString, OutputMaterial> shown;
+    for (const auto &[name, mat] : m_outputs) {
+        if (mat.mode < 0) {
+            continue;
+        }
+        if (!usesPicture(mat) || readyPicture(mat.picture)) {
+            shown.emplace(name, mat);
+        } else if (const auto held = m_held.find(name); held != m_held.end()) {
+            shown.emplace(name, held->second);
+        }
+    }
 
     clearContract();
 
@@ -321,31 +447,33 @@ void MaterialUnderlay::reload(bool initial)
         }
     }
 
-    // Evict unused or stale cached picture textures (never checked per frame).
-    QSet<QString> needed;
-    for (const auto &[name, mat] : m_outputs) {
-        if ((mat.mode == 3 || mat.mode == 4) && !mat.picture.isEmpty()) {
-            needed.insert(mat.picture);
-        }
-    }
-    std::vector<QString> evict;
-    for (const auto &[path, cached] : m_pictures) {
-        if (!needed.contains(path)) {
-            evict.push_back(path);
-        } else {
-            const QFileInfo fi(path);
-            if (!fi.exists() || fi.size() != cached.size || fi.lastModified() != cached.modified) {
-                evict.push_back(path);
+    // Pictures whose file changed since they were decoded go (decoded again when next drawn; never checked per
+    // frame). The shell names each new picture anew, so this is rare.
+    for (auto it = m_pictures.begin(); it != m_pictures.end();) {
+        const CachedPicture &cached = it->second;
+        const QFileInfo fi(it->first);
+        if (!cached.job && (!fi.exists() || fi.size() != cached.size || fi.lastModified() != cached.modified)) {
+            if (cached.texture) {
+                effects->makeOpenGLContextCurrent();
             }
-        }
-    }
-    if (!evict.empty()) {
-        effects->makeOpenGLContextCurrent();
-        for (const QString &path : evict) {
-            m_pictures.erase(path);
+            it = m_pictures.erase(it);
+        } else {
+            ++it;
         }
     }
     m_failedPictures.clear();
+
+    // An output whose new picture isn't ready yet keeps showing what it showed.
+    m_held.clear();
+    for (const auto &[name, mat] : m_outputs) {
+        if (!usesPicture(mat) || readyPicture(mat.picture)) {
+            continue;
+        }
+        if (const auto s = shown.find(name); s != shown.end()) {
+            m_held.emplace(name, std::move(s->second));
+        }
+    }
+    evictUnused();
     m_cornersDirty = true;
 
     qCDebug(ATOM_GLASS) << "window materials loaded from" << m_contractPath
@@ -566,38 +694,216 @@ GLTexture *MaterialUnderlay::dummyTexture()
     return m_dummy.get();
 }
 
-GLTexture *MaterialUnderlay::pictureFor(const QString &path)
+bool MaterialUnderlay::usesPicture(const OutputMaterial &mat)
+{
+    return mat.mode == 3 || mat.mode == 4;
+}
+
+const MaterialUnderlay::OutputMaterial *MaterialUnderlay::materialToShow(LogicalOutput *screen, double scale, GLTexture **tex)
+{
+    const auto oit = m_outputs.find(screen->name());
+    if (oit == m_outputs.end() || oit->second.mode < 0) {
+        return nullptr;
+    }
+    const OutputMaterial &want = oit->second;
+    if (!usesPicture(want)) {
+        *tex = dummyTexture();
+        return *tex ? &want : nullptr;
+    }
+    const RectF g = screen->geometryF();
+    const QSize limit(int(std::ceil(g.width() * scale)), int(std::ceil(g.height() * scale)));
+    if ((*tex = pictureFor(want.picture, limit))) {
+        return &want;
+    }
+    // its picture is on its way: what the output showed before, until it's there
+    const auto held = m_held.find(screen->name());
+    if (held == m_held.end()) {
+        return nullptr;
+    }
+    *tex = usesPicture(held->second) ? readyPicture(held->second.picture) : dummyTexture();
+    return *tex ? &held->second : nullptr;
+}
+
+GLTexture *MaterialUnderlay::readyPicture(const QString &path) const
+{
+    const auto it = m_pictures.find(path);
+    return it != m_pictures.end() && it->second.ready() ? it->second.texture.get() : nullptr;
+}
+
+GLTexture *MaterialUnderlay::pictureFor(const QString &path, const QSize &limit)
 {
     if (path.isEmpty() || m_failedPictures.contains(path)) {
         return nullptr;
     }
     if (const auto it = m_pictures.find(path); it != m_pictures.end()) {
-        return it->second.texture.get();
+        return it->second.ready() ? it->second.texture.get() : nullptr;
     }
 
-    const QFileInfo fi(path);
-    QImageReader reader(path);
-    reader.setAutoTransform(true);
-    QImage img = reader.read();
-    if (img.isNull()) {
-        qCWarning(ATOM_GLASS) << "couldn't read material picture" << path << reader.errorString();
-        m_failedPictures.insert(path);
-        return nullptr;
+    // The first ask: a worker decodes it, never this paint.
+    auto job = std::make_shared<PictureJob>();
+    job->path = path;
+    job->limit = limit;
+    if (const EglContext *context = EglContext::currentContext()) {
+        job->bgra = context->supportsARGB32Textures();
     }
-    if (img.format() != QImage::Format_RGBA8888) {
-        img = img.convertToFormat(QImage::Format_RGBA8888);
+    m_pictures[path].job = job;
+    m_decoders.start([this, job]() {
+        decodePicture(*job);
+        if (!job->cancelled.load()) {
+            // (this object outlives every decode: its destructor waits for them)
+            QMetaObject::invokeMethod(this, [this, job]() {
+                pictureDecoded(job);
+            }, Qt::QueuedConnection);
+        }
+    });
+    return nullptr;
+}
+
+void MaterialUnderlay::pictureDecoded(const std::shared_ptr<PictureJob> &job)
+{
+    const auto it = m_pictures.find(job->path);
+    if (it == m_pictures.end() || it->second.job != job) {
+        return;     // dropped since, or asked for again
     }
-    auto tex = GLTexture::upload(img);
-    if (!tex) {
-        qCWarning(ATOM_GLASS) << "couldn't upload material picture" << path;
-        m_failedPictures.insert(path);
-        return nullptr;
+    CachedPicture &pic = it->second;
+    pic.job.reset();
+    if (job->image.isNull()) {
+        qCWarning(ATOM_GLASS) << "couldn't read material picture" << job->path << job->error;
+        m_failedPictures.insert(job->path);
+        m_pictures.erase(it);
+        settlePictures();
+        return;
     }
-    tex->setFilter(GL_LINEAR);
-    tex->setWrapMode(GL_CLAMP_TO_EDGE);
-    GLTexture *raw = tex.get();
-    m_pictures.emplace(path, CachedPicture{std::move(tex), fi.size(), fi.lastModified()});
-    return raw;
+    pic.image = std::move(job->image);
+    pic.uploaded = 0;
+    pic.size = job->size;
+    pic.modified = job->modified;
+    pic.decodeNs = job->decodeNs;
+    m_uploadTimer.start();
+}
+
+// One step of one decoded picture up to its texture, between KWin's frames (on its thread, its context current).
+// Measured on a 4K picture (tools/nested/test-material-decode.sh): uploaded in one go, then drawn, the driver
+// takes the texture in at that first draw: 3-5 ms inside the paint and a dropped frame. So the empty texture is
+// drawn from once first (warm), then a band goes up per step, flushed, about one per frame: no frame comes late.
+void MaterialUnderlay::uploadStep()
+{
+    const auto it = std::find_if(m_pictures.begin(), m_pictures.end(), [](const auto &entry) {
+        return !entry.second.image.isNull();
+    });
+    if (it == m_pictures.end()) {
+        return;
+    }
+    CachedPicture &pic = it->second;
+    QElapsedTimer timer;
+    timer.start();
+    effects->makeOpenGLContextCurrent();
+    if (!pic.texture) {
+        pic.texture = GLTexture::allocate(GL_RGBA8, pic.image.size());
+        if (!pic.texture) {
+            qCWarning(ATOM_GLASS) << "couldn't upload material picture" << it->first;
+            m_failedPictures.insert(it->first);
+            m_pictures.erase(it);
+            settlePictures();
+            return;
+        }
+        pic.texture->setFilter(GL_LINEAR);
+        pic.texture->setWrapMode(GL_CLAMP_TO_EDGE);
+        warm(pic.texture.get());
+    }
+    const QImage &img = pic.image;
+    const int rows = std::clamp(int(kUploadStepBytes / std::max<qsizetype>(img.bytesPerLine(), 1)), 1,
+                                img.height() - pic.uploaded);
+    pic.texture->update(img, Region(Rect(0, pic.uploaded, img.width(), rows)));
+    pic.uploaded += rows;
+    glFlush();      // the band goes to the GPU now, not with the next frame
+
+    const qint64 ns = timer.nsecsElapsed();
+    pic.uploadNs += ns;
+    pic.longestStepNs = std::max(pic.longestStepNs, ns);
+    ++pic.steps;
+    if (pic.uploaded >= img.height()) {
+        qCDebug(ATOM_GLASS).noquote()
+            << QStringLiteral("material picture %1 (%2x%3): decoded in %4 ms on a worker, uploaded in %5 steps "
+                              "(%6 ms, the longest %7 ms)")
+                   .arg(it->first)
+                   .arg(img.width())
+                   .arg(img.height())
+                   .arg(pic.decodeNs / 1e6, 0, 'f', 1)
+                   .arg(pic.steps)
+                   .arg(pic.uploadNs / 1e6, 0, 'f', 2)
+                   .arg(pic.longestStepNs / 1e6, 0, 'f', 2);
+        pic.image = QImage();
+        settlePictures();
+    }
+    if (std::any_of(m_pictures.begin(), m_pictures.end(), [](const auto &entry) {
+            return !entry.second.image.isNull();
+        })) {
+        m_uploadTimer.start();
+    }
+}
+
+// Draws one pixel from a new texture into a 1 px framebuffer: the driver sets it up in video memory now,
+// between frames, instead of at the first paint that uses it.
+void MaterialUnderlay::warm(GLTexture *texture)
+{
+    if (!m_warmFramebuffer) {
+        m_warmTarget = GLTexture::allocate(GL_RGBA8, QSize(1, 1));
+        if (!m_warmTarget) {
+            return;
+        }
+        m_warmFramebuffer = std::make_unique<GLFramebuffer>(m_warmTarget.get());
+    }
+    if (!m_warmFramebuffer->valid()) {
+        return;
+    }
+    GLFramebuffer::pushFramebuffer(m_warmFramebuffer.get());
+    {
+        ShaderBinder binder(ShaderTrait::MapTexture);
+        QMatrix4x4 mvp;
+        mvp.ortho(0, 1, 0, 1, -1, 1);
+        binder.shader()->setUniform(GLShader::Mat4Uniform::ModelViewProjectionMatrix, mvp);
+        texture->render(QSizeF(1, 1));
+    }
+    GLFramebuffer::popFramebuffer();
+}
+
+void MaterialUnderlay::settlePictures()
+{
+    for (auto it = m_held.begin(); it != m_held.end();) {
+        const auto oit = m_outputs.find(it->first);
+        const bool settled = oit == m_outputs.end() || !usesPicture(oit->second)
+            || m_failedPictures.contains(oit->second.picture) || readyPicture(oit->second.picture);
+        it = settled ? m_held.erase(it) : std::next(it);
+    }
+    evictUnused();
+    effects->addRepaintFull();
+}
+
+// Drops every picture no output draws or holds (a decode in flight for one is ignored when it lands).
+void MaterialUnderlay::evictUnused()
+{
+    QSet<QString> needed;
+    for (const auto *materials : {&m_outputs, &m_held}) {
+        for (const auto &[name, mat] : *materials) {
+            if (usesPicture(mat) && !mat.picture.isEmpty()) {
+                needed.insert(mat.picture);
+            }
+        }
+    }
+    for (auto it = m_pictures.begin(); it != m_pictures.end();) {
+        if (needed.contains(it->first)) {
+            ++it;
+            continue;
+        }
+        if (it->second.job) {
+            it->second.job->cancelled = true;
+        }
+        if (it->second.texture) {
+            effects->makeOpenGLContextCurrent();
+        }
+        it = m_pictures.erase(it);
+    }
 }
 
 void MaterialUnderlay::paint(const RenderViewport &viewport, LogicalOutput *screen, EffectWindow *w,
@@ -606,19 +912,15 @@ void MaterialUnderlay::paint(const RenderViewport &viewport, LogicalOutput *scre
     if (!m_shader || !m_hasActive || !screen || !shouldPaint(w)) {
         return;
     }
-    const auto oit = m_outputs.find(screen->name());
-    if (oit == m_outputs.end() || oit->second.mode < 0) {
+    GLTexture *tex = nullptr;
+    const OutputMaterial *shown = materialToShow(screen, viewport.scale(), &tex);
+    if (!shown) {
         return;
     }
-    const OutputMaterial &mat = oit->second;
+    const OutputMaterial &mat = *shown;
 
     const double windowOpacity = w->opacity() * data.opacity();
     if (windowOpacity <= 0.0) {
-        return;
-    }
-
-    GLTexture *tex = (mat.mode == 3 || mat.mode == 4) ? pictureFor(mat.picture) : dummyTexture();
-    if (!tex) {
         return;
     }
 

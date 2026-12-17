@@ -150,6 +150,57 @@ class MaterialShaderTests(unittest.TestCase):
         self.assertIn("atom-material-shader.h", cmake)
 
 
+class MaterialPictureTests(unittest.TestCase):
+    """A material's picture never loads inside KWin's paint (src/material.cpp): a 4K decode and upload there held one
+    frame for ~80 ms on every screen. tools/nested/test-material-decode.sh measures it in a nested KWin; these hold
+    the shape of the code that keeps it so."""
+
+    SRC = (GLASS / "src" / "material.cpp").read_text()
+
+    def body(self, name):
+        m = re.search(rf"^[^\n]*MaterialUnderlay::{re.escape(name)}\(.*?^\}}", self.SRC, re.S | re.M)
+        self.assertIsNotNone(m, name)
+        return m.group(0)
+
+    def test_the_paint_path_never_decodes_or_uploads(self):
+        for fn in ("paint", "materialToShow", "pictureFor", "readyPicture"):
+            b = self.body(fn)
+            for bad in ("QImageReader", "GLTexture::upload", "GLTexture::allocate", "->update(", "convertTo", ".read("):
+                self.assertNotIn(bad, b, f"{fn} does {bad}")
+
+    def test_decodes_on_a_worker_and_uploads_in_steps(self):
+        self.assertIn("m_decoders.start(", self.body("pictureFor"))
+        decode = re.search(r"^void decodePicture\(.*?^\}", self.SRC, re.S | re.M).group(0)
+        self.assertIn("QImageReader", decode)
+        self.assertEqual(self.SRC.count("QImageReader reader"), 1)      # nowhere else
+        step = self.body("uploadStep")
+        self.assertIn("->update(", step)
+        self.assertIn("kUploadStepBytes", step)
+        self.assertIn("warm(", step)        # the driver takes a new texture in between frames, not at the first paint
+        self.assertIn("m_uploadTimer.setInterval(kUploadStepMs)", self.SRC)
+
+    def test_one_place_picks_the_texture_format(self):
+        # (an HDR path would start there)
+        code = re.sub(r"//[^\n]*", "", self.SRC)
+        self.assertEqual(len(re.findall(r"\buploadFormat\(", code)), 2)     # its definition and the decode's call
+        self.assertIn("uploadFormat(", re.search(r"^void decodePicture\(.*?^\}", self.SRC, re.S | re.M).group(0))
+
+    def test_teardown_waits_for_decodes_in_flight(self):
+        d = self.body("~MaterialUnderlay")
+        self.assertIn("cancelled = true", d)
+        self.assertLess(d.index("waitForDone"), d.index("m_pictures.clear()"))
+
+    def test_late_decodes_are_ignored(self):
+        self.assertIn("it->second.job != job", self.body("pictureDecoded"))
+        self.assertIn("cancelled = true", self.body("evictUnused"))
+
+    def test_keeps_the_old_picture_until_the_new_one_is_ready(self):
+        show = self.body("materialToShow")
+        self.assertIn("m_held", show)
+        self.assertIn("readyPicture(held", show)    # a held picture is drawn only when ready, never asked for again
+        self.assertIn("m_held.emplace", self.body("reload"))
+
+
 class LiveModeTests(unittest.TestCase):
     def test_live_mode_loads_atom_native_only_when_live(self):
         lg = (ATOM / "LiquidGlass.qml").read_text()

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+**Changing the wallpaper no longer stutters under the Clear window material**
+- With the Clear material under app windows, changing the wallpaper froze the whole desktop for about 80 ms on a
+  4K screen (one long frame on every screen): KWin loaded the new picture in the middle of drawing. The pictures
+  of Clear and Sanded glass now load in the background and go up to the graphics card in small pieces between
+  frames, so no frame is held up. Windows keep the old wallpaper under them until the new one is ready, then
+  switch to it.
+- Needs a rebuild of Atom's KWin effect (`pkg/atom-glass/build.sh`) and a new login.
+
 **TV focus in the Control Center**
 - A TV focus tile switches TV focus mode on and off: only the TV stays lit, and the desk screens and their
   windows come back as they were when you switch it off. It shows while a TV is connected and switching would
