@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+**The desk clock finds a calmer spot**
+- The clock reads the wallpaper the way text sees it: fine texture (foliage, grain, glitter), shapes the size of
+  its letters, what stands out (faces, figures, the moon) and the light under each line. It now keeps off faces
+  and subjects, off a horizon running through the time, and out of glare that would wash its text out, and
+  prefers open space with room around it. Dark text only where it clearly reads better than light.
+
 **TV focus in the Control Center**
 - A TV focus tile switches TV focus mode on and off: only the TV stays lit, and the desk screens and their
   windows come back as they were when you switch it off. It shows while a TV is connected and switching would

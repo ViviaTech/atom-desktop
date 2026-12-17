@@ -194,8 +194,7 @@ def desk_layout(img, s):
         return json.loads(f.read_text())
     except (OSError, ValueError):
         pass
-    L = layout.place(img, w, h)
-    L.pop("_cost", None)
+    L = {k: v for k, v in layout.place(img, w, h).items() if not k.startswith("_")}     # (_cost, _scene: the maps)
     util.write_if_changed(f, json.dumps(L))
     return L
 
