@@ -299,18 +299,16 @@ Item {
         for (const k of ["on", "mode", "style", "effect", "follow", "brightness", "colour"]) if (draft["kb:" + id + ":" + k] !== undefined) o[k] = draft["kb:" + id + ":" + k]
         return o
     }
-    // every material there is (rice.py page: atom/materials.py catalog(): Atom's own, then yours from
-    // `atom material add`), each { id, name, desc, kind, builtin, author, animated, params: [{ id, name, min, max,
-    // step, default, value }] }; Atom's own until the page has come
-    readonly property var materialCatalog: page && page.materials && page.materials.length ? page.materials : [
-        { id: "solid", name: "Solid", desc: "Fully opaque, tuned to the screen's palette: nothing behind ever shows.", builtin: true, params: [] },
-        { id: "satin", name: "Satin", desc: "Opaque, with a brighter sheen and fine grain.", builtin: true, params: [] },
-        { id: "aurora", name: "Aurora", desc: "Opaque, a soft mesh of the wallpaper's three accents.", builtin: true, params: [] },
-        { id: "matte", name: "Sanded glass", desc: "The frosted wallpaper under fine grain: windows behind never show through.", builtin: true, params: [] },
-        { id: "clear", name: "Blur", desc: "A live blur of whatever is behind, windows included.", builtin: true, params: [] },
-        { id: "liquid", name: "Liquid glass", desc: "Glass that bends what's behind it at its rim, windows included.", builtin: true, params: [] },
-        { id: "none", name: "Clear", desc: "The sharp wallpaper under a light veil: windows behind never show through.", builtin: true, params: [] },
-    ]
+    // every material there is, live from Atom Prefs (Atom's own, then yours as `atom material add` built them: one
+    // added shows up at once), each { id, name, desc, kind, builtin, author, animated, params: [{ id, name, min,
+    // max, step, default }] }. Liquid glass isn't a field material: its entry is here.
+    readonly property var materialCatalog: Prefs.materials.map(id => {
+        const i = Prefs.materialInfo(id)
+        return i ? { id: id, name: i.name, desc: i.description || "", kind: i.kind, builtin: !!i.builtin, author: i.author || "",
+                     animated: !!i.animated, params: i.params || [] }
+                 : { id: id, name: "Liquid glass", desc: "Glass that bends what's behind it at its rim, windows included.",
+                     kind: "live", builtin: true, author: "", animated: false, params: [] }
+    })
     readonly property var materialNames: {
         const o = { noise: "Grain" }
         for (const m of materialCatalog) o[m.id] = m.name
@@ -502,5 +500,5 @@ Item {
     onMaterialPartChanged: build()
     // Dropping slider:lsize does not call build() so GPU-shader cards stay instantiated while zooming
     Connections { target: tm.launcher; function onHomeSizeChanged() { tm.dropDraft("slider:lsize", tm.launcher.homeSize) } }
-    Connections { target: Prefs; function onLauncherStyleChanged() { tm.build() } function onSelectorStyleChanged() { tm.build() } }
+    Connections { target: Prefs; function onLauncherStyleChanged() { tm.build() } function onSelectorStyleChanged() { tm.build() } function onUserMaterialsChanged() { tm.build() } }
 }
