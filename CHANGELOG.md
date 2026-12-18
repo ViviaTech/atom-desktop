@@ -36,10 +36,10 @@
 - Turning it on downloads about 78 MB once: a depth model (Depth Anything V2 Small, Apache-2.0) and the runtime
   that runs it, with the progress on the Theme page. Each wallpaper is read once per screen in the background,
   and theming never waits for it.
-- Like on the iPhone, it only applies where it reads well: the foreground covers some of the time but never
-  most of it, the top of the digits stays clear, and the spot must be about as calm as the usual one. On other
-  wallpapers (abstract art, a face filling the screen, nothing standing in the clock's way) the clock stays as
-  it was.
+- Like on the iPhone, it only applies where it reads well: the foreground covers a fair part of the time (8 % or
+  more, so a beam or a branch tip clipping a digit doesn't count) but never most of it, the top of the digits
+  stays clear, and the spot must be about as calm as the usual one. On other wallpapers (abstract art, a face
+  filling the screen, nothing standing in the clock's way) the clock stays as it was.
 
 **The desk clock finds a calmer spot**
 - The clock reads the wallpaper the way text sees it: fine texture (foliage, grain, glitter), shapes the size of

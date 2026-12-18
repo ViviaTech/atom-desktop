@@ -40,7 +40,7 @@ from . import util
 from .util import CACHE, HOME, ROOT
 
 ID = "depth"
-VERSION = 1                     # bump when depth maps, planes, placement or masks change (cache keys)
+VERSION = 2                     # bump when depth maps, planes, placement or masks change (cache keys)
 INPUT = 518                     # the model's input: shorter side, in multiples of 14 (its patch)
 MODEL = {
     "name": "Depth Anything V2 Small",
@@ -71,7 +71,8 @@ TIME_W = 2.35                   # the time's width, in font sizes (HH:mm, Bold /
 INFO = (0.12, 0.46)             # the date and status line
 PAD = 0.07                      # the box's inner margin (ClockWindow's pad: max(bh x PAD, 30 px))
 
-COVER = (0.06, 0.30)            # how much of the digits the foreground may cover
+COVER = (0.08, 0.30)            # how much of the digits the foreground may cover (under 8 %: a beam or
+                                # a branch tip clipping the time, which reads as a glitch, not depth)
 TOP_CLEAR = 0.30                # the digits' top share that stays (nearly) free of it
 SLOT = 0.55                     # at most this much of any one digit
 INFO_CLEAR = 0.03               # at most this much of the date and status line
