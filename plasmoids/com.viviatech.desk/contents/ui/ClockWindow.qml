@@ -208,7 +208,9 @@ DeskWindow {
                             readonly property real x0: Math.max(bk.feather + 2, r.x - bk.gx)
                             readonly property real y0: Math.max(bk.feather + 2, r.y - bk.gy)
                             readonly property real x1: Math.min(cw.width - bk.feather - 2, r.x + r.width + bk.gx)
-                            readonly property real y1: Math.min(cw.height - bk.feather - 2, cw.bottomFrom(index) + bk.gy)
+                            // (depth: the rows above the time reach down into its line, so the haze is one)
+                            readonly property real y1: Math.min(cw.height - bk.feather - 2, bk.gy + (cw.depthMode && index > 0
+                                ? Math.max(cw.bottomFrom(index), cw.rowRect(cw.rows[0]).y + cw.timeSize * 0.3) : cw.bottomFrom(index)))
                             visible: r.width >= 1
                             opacity: row.opacity
                             x: x0; y: y0

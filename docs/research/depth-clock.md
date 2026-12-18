@@ -74,8 +74,9 @@ results are under the team's notes (`out/clock-depth/models-*.jpg`, `placement-1
    cell grid with integral images. Only spots that pass Apple's rules above count. The foreground's outline in
    the digits must also be a real step in depth, which keeps the ground or the sea's smooth slope from counting
    as an object. The spot may not be much busier than the plain clock's (`SLACK`). Out of 18 test wallpapers,
-   the effect applies on 9 and the plain clock stays on the other 9: abstract waves, faces filling the screen,
-   and subjects too low or too thin.
+   the effect applied on 9 and the plain clock stayed on the other 9: abstract waves, faces filling the screen,
+   and subjects too low or too thin. With layout v6's calmer placement (the plain spot it competes with) it
+   applies on 8 of a fresh sample of 18 (`out/clock-depth/final-*`).
 4. **The mask.** In front of the chosen plane, for the clock's box, at device pixels: a smooth step across the
    plane, a guided filter with the wallpaper as the guide (radius about 0.4 % of the screen's height), then a
    firm curve that keeps a pixel or two of soft edge.
@@ -83,6 +84,14 @@ results are under the team's notes (`out/clock-depth/models-*.jpg`, `placement-1
    shows through. The result is the same picture as drawing a cutout over the clock. Atom doesn't draw a second
    copy of the wallpaper, whose pixels would have to match Plasma's resampling exactly at fractional scales.
    Only the mask has to line up, and its edges are soft.
+
+## Where the code lives
+
+`depth` is a **native** module (`atom/modules.py` NATIVE_MODULES, `default_enabled: False`), not an optional one
+under `modules/`. It changes where Core's clock sits (`_layout`) and how Core's `ClockWindow.qml` draws, and an
+optional module can't reach into either (Core never names an optional module, and the module contract has no
+seam for moving the clock). What makes it heavy, the venv and the model, lives outside the repo and is downloaded
+only when it's on; the code in Core imports neither numpy nor onnxruntime until the job runs.
 
 ## Reuse
 

@@ -266,6 +266,57 @@ class Results(unittest.TestCase):
         self.assertNotEqual(a, depth.result_key(str(self.img), dict(self.s, display={"scale": 1.25})))
 
 
+class FakeModel:
+    """Stands in for the depth model's session: near where the picture is red (the hill), far elsewhere."""
+    class Input:
+        name = "pixel_values"
+
+    def get_inputs(self):
+        return [self.Input()]
+
+    def run(self, _, feeds):
+        x = feeds["pixel_values"]
+        return [x[:, 0] - x[:, 2]]
+
+
+class Compute(Results):
+    """depth.compute end to end on a drawn wallpaper (layout.place's own analysis, no model): a red mountain
+    whose slope rises into the bottom right of a calm sky."""
+
+    def test_the_clock_goes_behind_the_mountain(self):
+        self.settings(True)
+        img = self.tmp / "mountain.png"
+        im = Image.new("RGB", (2560, 1440), (40, 70, 130))
+        ImageDraw.Draw(im).polygon([(1500, 1440), (2150, 700), (2560, 980), (2560, 1440)], fill=(230, 80, 50))
+        im.save(img)
+        s = dict(self.s, image=str(img))
+        r = depth.compute(str(img), s, FakeModel())
+        self.assertIsNotNone(r["depth"])
+        lay = r["layout"]
+        self.assertEqual(lay["arrangement"], "depth")
+        self.assertFalse([k for k in lay if k.startswith("_")])         # (no maps: it's saved as JSON)
+        self.assertIsInstance(lay["backing"], bool)
+        self.assertIn(lay["ink"], ("light", "dark"))
+        x0, y0, x1, y1 = r["depth"]["region"]
+        m = Image.open(r["depth"]["mask"])
+        self.assertEqual((m.mode, m.size), ("LA", (x1 - x0, y1 - y0)))
+        a = np.asarray(m.getchannel("A"), float) / 255
+        self.assertTrue(0.01 < a.mean() < 0.4)                          # some of the box, never most
+        self.assertTrue(depth.COVER[0] <= r["depth"]["cover"] <= depth.COVER[1])
+        self.assertLess(a[: a.shape[0] // 2].mean(), 0.02)              # the date and status line stay clear
+        self.assertEqual(depth.lookup(str(img), s)["depth"]["mask"], r["depth"]["mask"])
+        self.assertEqual(json.loads(json.dumps(r)), depth.lookup(str(img), s))
+
+    def test_a_calm_sky_keeps_the_plain_clock(self):
+        self.settings(True)
+        img = self.tmp / "sky.png"
+        Image.new("RGB", (2560, 1440), (40, 70, 130)).save(img)
+        r = depth.compute(str(img), dict(self.s, image=str(img)), FakeModel())
+        self.assertIsNone(r["depth"])
+        self.assertNotIn("arrangement", r["layout"])
+        self.assertIsNotNone(depth.lookup(str(img), dict(self.s, image=str(img))))      # (a result: plain)
+
+
 class Module(unittest.TestCase):
     def test_native_opt_in_desk_module(self):
         m = modules.get("depth")

@@ -492,24 +492,20 @@ def compute(img, s, sess, cfg=None):
     else:
         d = estimate(sess, picture(img, pw, ph, input_size(pw, ph)))
         save_depth(d, dpath)
-    plain = layout.place(img, w, h)
-    cost = plain.pop("_cost")
+    placed = layout.place(img, w, h)
+    cost, scene = placed["_cost"], placed["_scene"]
+    plain = {k: v for k, v in placed.items() if not k.startswith("_")}     # (as screens.desk_layout keeps it)
     H, W = cost.shape
     c = plain["clock"]
     cw, ch, C = c["w"] // layout.CELL, c["h"] // layout.CELL, layout.CELL
     out = {"version": VERSION, "image": str(img), "screen": s["name"], "layout": plain, "depth": None}
     if h > w:                       # (portrait screens keep their own arrangement)
         return _save(img, s, out)
-    side, top, bottom = layout.clear(W, H)
-
-    def allowed(ys, xs):
-        Y, X = ys[:, None], xs[None, :]
-        return ((X >= side) & (X <= W - side - cw) & (Y >= top) & (Y <= H - bottom - ch)
-                & ~((X < W / 2) & (Y < H / 2)))
-    pick = choose(d, cost, (cw, ch), allowed)
+    ok = layout.allowed(W, H, cw, ch)          # (the layout's own rules: the clear area, never the upper left)
+    pick = choose(d, cost, (cw, ch), lambda ys, xs: ok)
     if not pick or pick["score"] > plain_score(cost, c["x"] // C, c["y"] // C, cw, ch, plain["align"]) + SLACK:
         return _save(img, s, out)
-    lay = place_at(img, w, h, pick["x"], pick["y"], pick["align"], plain, cost)
+    lay = place_at(scene, pick["x"], pick["y"], pick["align"], plain)
     rect = region(lay["clock"], scale)
     m = mask(img, d, pw, ph, rect, pick["t"], pick["sep"])
     mpath = DIR / f"{result_key(img, s)}-mask.png"
@@ -522,26 +518,39 @@ def compute(img, s, sess, cfg=None):
     return _save(img, s, out)
 
 
-def place_at(img, w, h, x, y, align, plain, cost):
-    """The layout with the clock at cell (x, y): the music card moves only if the clock now covers it, and
-    the ink and side follow the new spot (layout.place's own rules)."""
-    import numpy as np
+def place_at(scene, x, y, align, plain):
+    """The layout with the clock at cell (x, y) in the depth arrangement: the music card moves only if the clock
+    now covers it; the ink, the measures and the backing are the new spot's (`measure`)."""
     from . import layout
     C = layout.CELL
     c, m = plain["clock"], plain["media"]
     cw, ch, mw, mh = c["w"] // C, c["h"] // C, m["w"] // C, m["h"] // C
-    H, W = cost.shape
-    lay = {k: v for k, v in plain.items() if not k.startswith("_")}
-    lay["clock"] = dict(c, x=x * C, y=y * C)
+    lay = dict(plain, clock=dict(c, x=x * C, y=y * C), align=align, arrangement="depth")
     mx, my = m["x"] // C, m["y"] // C
     if mx < x + cw and x < mx + mw and my < y + ch and y < my + mh:
-        mx, my = layout.best_box(cost, mw, mh, taken=[(x, y, cw, ch)])
+        mx, my = layout.best_box(scene.cost, mw, mh, taken=[(x, y, cw, ch)])
         lay["media"] = dict(m, x=mx * C, y=my * C)
-    lum = np.asarray(layout.cover(img, w, h).convert("L"), float)[y:y + ch, x:x + cw].mean() / 255
-    lay["ink"] = "dark" if lum > 0.62 else "light"
-    lay["align"] = align
-    lay["arrangement"] = "depth"
+    lay.update(measure(scene, x, y, cw, ch, align))
+    lay["backing"] = layout.needs_backing(lay["busy"], lay["contrast"])
     return lay
+
+
+def measure(scene, x, y, cw, ch, align):
+    """layout.measure for the depth arrangement: what's under the date and status line and the digits."""
+    import numpy as np
+    from . import layout
+    sub = layout.Scene.__new__(layout.Scene)        # (the same maps, cut to the box)
+    for k in ("cost", "L", "Yhi", "Ylo"):
+        setattr(sub, k, getattr(scene, k)[y:y + ch, x:x + cw])
+    f = footprint(cw, ch, align)
+    d0, d1, x0, x1 = f["digits"]
+    i0, i1, ix0, ix1 = f["info"]
+    text = [(x0, d0, x1, d1, 1.0), (ix0, i0, ix1, i1, 1.0)]
+    busy = float(layout._rect_means(layout._sums(sub.cost), text + [(0, 0, cw, ch, 0.12)], 1, 1)[0, 0])
+    yhi, ylo = (float(v[0, 0]) for v in layout.light_range(sub, text))
+    cl, cd = layout.contrast(yhi, ylo, "light"), layout.contrast(yhi, ylo, "dark")
+    ink = "dark" if cd > cl * 1.35 else "light"
+    return {"ink": ink, "busy": round(busy, 3), "contrast": round(float(np.where(ink == "dark", cd, cl)), 2)}
 
 
 def _save(img, s, out):
