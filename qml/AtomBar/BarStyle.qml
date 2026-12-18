@@ -27,6 +27,8 @@ import QtQuick
 //   backdrop   one per bar, under everything (a full taskbar's strip, a docked floor); fills the bar
 //   surface    one per island that shows, under its widgets; its root has `required property string islandId`
 //   overlay    one per bar, over the widgets; fills the bar
+//   blurShapes where KWin blurs what lies behind the bar: [{x, y, width, height, radius}] in the bar's coordinates
+//              (the panel window's blur, kept on through Plasma's own resets; parts outside the window are cut)
 // Any of the three may be null. Motion stays calm: critically damped springs (Rice Spring), never sudden.
 Item {
     id: style
@@ -37,4 +39,5 @@ Item {
     property Component backdrop: null
     property Component surface: null
     property Component overlay: null
+    property var blurShapes: []
 }

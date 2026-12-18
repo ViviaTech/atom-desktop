@@ -85,6 +85,17 @@ command line past 128 KB). `new Panel("<plugin>")` creates a panel with any pane
 - Panel windows are layer-shell windows: Panel Colorizer calls `LayerShellQt::Window::get(window)` on the
   panel window to change its margins (plasma-panel-colorizer 8.3.0 `plugin/panelcolorizer.cpp`).
 
+### Blur on an Atom bar (verified nested 2026-12-18)
+
+`updateMask()` runs on every reposition/resize (`positionPanel`, `positionAndResizePanel`), `setFloating`,
+`integrateScreen`, Plasma theme changes (`Plasma::Theme::themeChanged`, connected in the constructor) and Panel.qml's
+`panelMaskChanged` (its mask follows `panelOpacity`, so it changes as Plasma's opaque/translucent state flips). With
+NoBackground each run calls `KWindowEffects::enableBlurBehind(this, false)`. KWindowSystem 6.33's Wayland
+`enableBlurBehind(window, true, region)` returns at once when that window already has that region
+(`m_blurRegions`), so re-applying it every frame costs a lookup; after Plasma's reset it installs it again. Atom
+re-applies from `QQuickWindow::afterAnimating` (Atom.Native `BlurBehind.keep`). Colorizer instead writes Panel.qml's
+`panelMask` (private QML) with Plasma's background on: not for Atom.
+
 ## Panel Settings dialog (what KDE offers; our deck must cover all of it)
 
 `/usr/share/plasma/shells/org.kde.plasma.desktop/contents/configuration/PanelConfiguration.qml`: Add New

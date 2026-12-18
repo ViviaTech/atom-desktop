@@ -1,11 +1,13 @@
 #!/bin/bash
 # The Atom Bar's container (plasmoids/com.viviatech.bar, qml/AtomBar; docs/taskbar/LEDGER.md P1.1, P1.6) in a nested
-# Plasma at the main screen's size and scale (2560x1440 @1.15), on its wallpaper and palette (palette-HDMI-A-1.json
-# copied as the virtual screen's, with the bar's colours, and removed after): a bottom bar on the Atom container
+# Plasma at the main screen's size and scale (2560x1440 @1.15), on its wallpaper and palette (the primary screen's
+# palette-<connector>.json copied as the virtual screen's, with the bar's colours, and removed after; ATOM_BAR_MATERIAL
+# forces its taskbar material): a bottom bar on the Atom container
 # in the "islands" style with islands in all three zones (Atom's widgets with the launcher's island as the jewel,
 # KDE's own digital clock beside Atom's, the test widget that turns the log on in the centre, another in the stash:
 # a stashed widget's representation is never built), then a second
-# bar made by Plasma's scripting on the top edge, then a widget removed by script. The bars log their islands under
+# bar made by Plasma's scripting on the top edge, then a widget removed by script. Between them: docked under a
+# maximized window and by Plasma's Opacity setting, and the Blur material (KWin's blur behind the islands). The bars log their islands under
 # Shell.debug ("ATOM bar ID {...}"); the checks read those lines.
 #   tools/nested/test-atombar.sh [OUT_DIR]      (copies the log and shots there too)
 set -u
@@ -15,13 +17,23 @@ repo=$(cd "$here/../.." && pwd)
 state="$HOME/.local/state/rice"
 pal="$state/palette-Virtual-0.json"
 [ -e "$pal" ] && { echo "a palette-Virtual-0.json is already there: not touching it" >&2; exit 2; }
-python3 -c "
-import json, sys; sys.path.insert(0, sys.argv[1])
-from atom import bar
-p = json.load(open(sys.argv[2])); p['_bar'] = bar.colors(p); json.dump(p, open(sys.argv[3], 'w'))" "$repo" "$state/palette-HDMI-A-1.json" "$pal"
-trap 'rm -f "$pal"' EXIT
-wall=$(python3 -c "import json; print(json.load(open('$state/palette-HDMI-A-1.json'))['_wallpaper'])")
+main=$("$repo/rice.py" displays --json 2>/dev/null | python3 -c "import json, sys; print(next((d['connector'] for d in json.load(sys.stdin)['displays'] if d.get('primary')), ''))")
+[ -n "$main" ] && [ -e "$state/palette-$main.json" ] || { echo "no palette for the primary screen (${main:-none})" >&2; exit 2; }
 t=$(mktemp -d)
+# the palette as the test starts and with the Blur material (the inner script copies them in whole: the live
+# displayd may tidy palette-Virtual-0.json away mid-run, as Virtual-0 isn't one of the live screens)
+python3 -c "
+import json, os, sys; sys.path.insert(0, sys.argv[1])
+from atom import bar
+p = json.load(open(sys.argv[2])); p['_bar'] = bar.colors(p)
+if os.environ.get('ATOM_BAR_MATERIAL'):
+    p.setdefault('_materials', {})['taskbar'] = os.environ['ATOM_BAR_MATERIAL']
+json.dump(p, open(sys.argv[3] + '/pal-base.json', 'w'))
+p.setdefault('_materials', {})['taskbar'] = 'clear'
+json.dump(p, open(sys.argv[3] + '/pal-clear.json', 'w'))" "$repo" "$state/palette-$main.json" "$t"
+cp "$t/pal-base.json" "$pal"
+trap 'rm -f "$pal"' EXIT
+wall=$(python3 -c "import json; print(json.load(open('$state/palette-$main.json'))['_wallpaper'])")
 layout='{"version":1,"zones":{"start":[{"id":"launcher","items":[2],"props":{"role":"jewel"}},{"id":"pins","items":[3],"props":{}}],"center":[{"id":"b","items":[4],"props":{}}],"end":[{"id":"meters","items":[5],"props":{}},{"id":"status","items":[6,7,8],"props":{}},{"id":"clocks","items":[9,10],"props":{}}]},"stash":[11]}'
 cat > "$t/appletsrc" <<EOF
 [Containments][1]
@@ -96,6 +108,7 @@ cat > "$t/inner.sh" <<'I'
 #!/bin/bash
 source "$ATOM_NESTED/env.sh"
 printf '[PlasmaViews][Panel 1]\nfloating=0\n\n[PlasmaViews][Panel 1][Defaults]\nthickness=52\n' > "$N/config/plasmashellrc"
+cp "$T/pal-base.json" "$PAL"
 start_plasma 12
 js() { qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$1"; }
 js "desktops().forEach(d => { d.currentConfigGroup = ['Wallpaper', 'org.kde.image', 'General']; d.writeConfig('Image', 'file://$WALL') })" >/dev/null
@@ -113,6 +126,12 @@ mark "opaque"; js 'panelById(1).opacity = "opaque"' >/dev/null; sleep 2; shot op
 mark "translucent"; js 'panelById(1).opacity = "translucent"' >/dev/null; sleep 1; maxi true; sleep 2
 js 'print("opacity " + panelById(1).opacity)' >> "$N/out/app.log"
 mark "reset"; js 'panelById(1).opacity = "adaptive"' >/dev/null; maxi false; kill $app; sleep 1.5
+# the Blur material: KWin's blur behind the islands (the palette changes under the running bar)
+mark "clear"; cp "$T/pal-clear.json" "$PAL"
+sleep 2.5; shot clear
+spectacle -b -n -m -o "$N/out/clear-native.png" >/dev/null 2>&1
+mark "material back"; cp "$T/pal-base.json" "$PAL"
+sleep 2
 js 'var p = new Panel("com.viviatech.bar"); p.location = "top"; p.height = 40; p.addWidget("com.atom.test.islandc"); p.addWidget("org.kde.plasma.digitalclock"); print("made " + p.id + " " + p.type + " " + p.location)' >> "$N/out/app.log"
 sleep 4
 mark "scripted"; shot scripted
@@ -124,7 +143,7 @@ stop_plasma
 cp "$N/config/plasma-org.kde.plasma.desktop-appletsrc" "$N/out/appletsrc.after"
 I
 chmod +x "$t/inner.sh"
-N=$(WALL="$wall" ATOM_NESTED_W=2560 ATOM_NESTED_H=1440 ATOM_NESTED_SCALE=1.15 "$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" 120 | tail -1)
+N=$(WALL="$wall" PAL="$pal" T="$t" ATOM_NESTED_W=2560 ATOM_NESTED_H=1440 ATOM_NESTED_SCALE=1.15 "$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" 120 | tail -1)
 L="$N/out/plasmashell.log"
 python3 - "$N" <<'PY'
 import json, re, sys
@@ -180,6 +199,10 @@ check("Opacity Opaque: always docked", bool(o) and o[-1]["docked"] is True, [r.g
 t = reports("translucent")
 check("Opacity Translucent: never docked, even under a maximized window", bool(t) and all(r["docked"] is False for r in t)
       and "max true" in app, [r.get("docked") for r in t])
+c = reports("clear")
+check("the Blur material blurs behind every island", bool(c) and c[-1]["blur"] == len(c[-1]["islands"]) and c[-1]["blur"] >= 5,
+      [(r["blur"], len(r["islands"])) for r in c])
+check("docked, the blur is the whole floor", bool(d) and d[-1]["blur"] == 1, [r.get("blur") for r in d])
 s = last(log, 11) or next((last(log, i) for i in range(2, 40) if i not in (1, 10) and last(log, i)), None)
 made = re.search(r"made (\d+) (\S+) (\S+)", app)
 check("scripting made a bar on the Atom container", bool(made) and made.group(2) == "com.viviatech.bar" and made.group(3) == "top", app[:300])

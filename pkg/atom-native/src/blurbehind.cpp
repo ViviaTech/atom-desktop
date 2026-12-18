@@ -30,6 +30,7 @@ void BlurBehind::setWindow(QQuickWindow *window)
     m_window = window;
     if (m_window) {
         connect(m_window, &QQuickWindow::beforeSynchronizing, this, &BlurBehind::sync, Qt::DirectConnection);
+        connect(m_window, &QQuickWindow::afterAnimating, this, &BlurBehind::reassert);
     }
     Q_EMIT windowChanged();
     schedule();
@@ -60,6 +61,36 @@ void BlurBehind::setEnabled(bool enabled)
     m_enabled = enabled;
     Q_EMIT enabledChanged();
     schedule();
+}
+
+void BlurBehind::setKeep(bool keep)
+{
+    if (m_keep == keep) {
+        return;
+    }
+    m_keep = keep;
+    Q_EMIT keepChanged();
+    schedule();
+}
+
+// keep: the GUI thread, once per frame before its sync. Puts back a blur someone else switched off (unchanged, it
+// costs KWindowEffects a lookup). A region still waiting for its frame's sync is left to the sync.
+void BlurBehind::reassert()
+{
+    if (!m_keep || !m_live || !m_window) {
+        return;
+    }
+    QRegion region;
+    {
+        QMutexLocker lock(&m_mutex);
+        if (m_dirty) {
+            return;
+        }
+        region = m_region;
+    }
+    if (!region.isEmpty()) {
+        KWindowEffects::enableBlurBehind(m_window, true, region);
+    }
 }
 
 void BlurBehind::schedule()

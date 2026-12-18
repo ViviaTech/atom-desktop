@@ -40,10 +40,13 @@ Item {
                                                                    : Qt.size(Math.max(1, bar.width), Math.max(1, bar.height))
     // the bar's (0, 0) on its screen, logical px (materials cut their piece of the screen's field from it)
     property point origin: Qt.point(0, 0)
+    property point scenePos: Qt.point(0, 0)     // ...and in its window
     function measureOrigin() {
         if (!bar.win)
             return
         const o = bar.mapToItem(null, 0, 0)
+        if (o.x !== bar.scenePos.x || o.y !== bar.scenePos.y)
+            bar.scenePos = Qt.point(o.x, o.y)
         const p = Qt.point(bar.win.x - Screen.virtualX + o.x, bar.win.y - Screen.virtualY + o.y)
         if (p.x !== bar.origin.x || p.y !== bar.origin.y)
             bar.origin = p
@@ -276,8 +279,15 @@ Item {
         bar.geo = G.place({ length: bar.length, zones: zones, metrics: bar.metrics, rtl: bar.rtl && bar.horizontal })
         bar.syncIslands()
         bar.measureOrigin()
+        bar.logReport()
+    }
+    function logReport() {
         if (Shell.debug)
             console.warn("ATOM bar", bar.applet.id, JSON.stringify(bar.report()))
+    }
+    Connections {                               // (the log: a change of blur needs no new layout)
+        target: bar.style
+        function onBlurShapesChanged() { if (Shell.debug) Qt.callLater(bar.logReport) }
     }
     onWidthChanged: bar.relayout()
     onHeightChanged: bar.relayout()
@@ -355,6 +365,7 @@ Item {
                       natural: Math.round(bar.geo.natural), background: bar.applet.backgroundHints,
                       style: bar.style ? bar.styleId : "", screen: bar.screenName,
                       docked: bar.docked, opacityMode: bar.opacityMode, plasmaOpaque: bar.plasmaOpaque,
+                      blur: bar.style ? bar.style.blurShapes.length : 0,
                       origin: [Math.round(bar.origin.x), Math.round(bar.origin.y)], islands: [] }
         for (const z of M.ZONES) {
             for (const isl of bar.model.zones[z]) {
@@ -394,6 +405,12 @@ Item {
     Loader {
         anchors.fill: parent
         sourceComponent: bar.style ? bar.style.overlay : null
+    }
+    // KWin's blur where the style asks (BarStyle.blurShapes)
+    Loader {
+        source: Qt.resolvedUrl("BarBlur.qml")
+        onLoaded: item.bar = bar
+        onStatusChanged: if (status === Loader.Error) console.warn("Atom bar: no blur (Atom.Native didn't load)")
     }
 
     // ---- drops from the widget explorer (and any widget dragged in) ----

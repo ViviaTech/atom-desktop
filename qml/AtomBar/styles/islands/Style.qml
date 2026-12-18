@@ -41,6 +41,39 @@ BarStyle {
     readonly property color jewelB: style.colors.jewelB || C.mix(style.tertiary, "#000000", 0.35)
     readonly property color jewelEdge: style.colors.jewelEdge || C.mix(style.primary, "#ffffff", 0.25)
 
+    // ---- KWin's blur: docked, the whole floor; free, the islands of a material that lets it through (Blur, user
+    // materials of the "live" kind). Each island's body runs on past the window (its rounded corners on the screen's
+    // edge, and past the bar's ends for the corner islands, are cut away with it).
+    readonly property bool islandsBlur: Prefs.materialBlurs(style.material)
+    blurShapes: {
+        const b = style.bar
+        if (!b)
+            return []
+        if (style.docked)
+            return [{ x: 0, y: 0, width: b.width, height: b.height, radius: 0 }]
+        if (!style.islandsBlur)
+            return []
+        const out = []
+        for (const id in b.islandInfo) {
+            const i = b.islandInfo[id]
+            if (!i || i.shownItems < 1 || i.w <= 0 || i.h <= 0)
+                continue
+            const r = Math.min(style.radius, Math.floor(Math.min(i.w, i.h) / 2)), e = r + 2
+            let x = i.x, y = i.y, w = i.w, h = i.h
+            if (b.horizontal) {
+                if (b.edgeAtEnd) h += e; else { y -= e; h += e }
+                if (i.atStart) { x -= e; w += e }
+                if (i.atEnd) w += e
+            } else {
+                if (b.edgeAtEnd) w += e; else { x -= e; w += e }
+                if (i.atStart) { y -= e; h += e }
+                if (i.atEnd) h += e
+            }
+            out.push({ x: x, y: y, width: w, height: h, radius: r })
+        }
+        return out
+    }
+
     // ---- Liquid glass without KWin's live glass: the strip of the screen-fitted wallpaper the glass reads (the bar
     // and as far above it as a rim's mirror looks), mipmapped: the glass reads it blurred by mip level (LiquidBar's)
     readonly property real dpr: style.bar && style.bar.win && style.bar.win.devicePixelRatio ? style.bar.win.devicePixelRatio : 1
@@ -155,7 +188,7 @@ BarStyle {
                 viewport: style.screen
             }
             // ...or the screen's field cut to the island, with a light along it and a rim running primary -> tertiary
-            // across the bar (Blur, "clear": the veil alone for now, KWin's blur under it comes with LEDGER P1.7)
+            // across the bar (Blur, "clear": the veil over KWin's blur, blurShapes)
             Material {
                 visible: !style.liquid && !isl.jewel && isl.shown > 0.002
                 opacity: isl.shown
