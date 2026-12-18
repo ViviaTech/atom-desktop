@@ -831,8 +831,11 @@ void MaterialUnderlay::retarget(const QString &name, bool initial)
             }
         } else if (stack.size() < kMaxLayers) {
             // the new one fades in from what's on screen now: a fade under it stops where it is
-            if (!stack.empty()) {
+            if (!stack.empty() && stack.back().running) {
                 freeze(stack.back(), now);
+                qCDebug(ATOM_GLASS).noquote() << QStringLiteral("material fade on %1 halted at %2: another comes over it")
+                                                     .arg(name)
+                                                     .arg(stack.back().progress, 0, 'f', 3);
             }
             Layer layer;
             if (want) {
