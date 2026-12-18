@@ -131,7 +131,70 @@ Item {
 
     // ---- the structure ----
     property var model: M.empty()
-    property var geo: ({ islands: {}, items: {}, natural: 0, fits: true })
+    property var geo: ({ islands: {}, items: {}, natural: 0, fits: true })      // where things go (the layout)
+    // ...and where they are right now: islands and widgets glide to their places on critically damped springs (as
+    // Rice Spring: calm, no overshoot, a new target mid-way keeps the speed), one clock for the whole bar. A new
+    // island or widget opens from nothing at its place. The first layouts (the bar filling at login) land at once.
+    property var live: ({ islands: {}, items: {} })
+    property var springs: ({})                  // "i:<island>:p|l", "a:<applet>:p|l" -> {x, v, to}
+    readonly property real springStiffness: 16  // ~0.15 s to 90 %
+    property bool glides: false
+    property int glideFrames: 0                 // (frames of the glide in progress or the last one: tests)
+    Timer { interval: 2000; running: true; onTriggered: bar.glides = true }
+    FrameAnimation {
+        id: glide
+        running: false
+        onTriggered: bar.glideStep(frameTime)
+    }
+    function setTargets(g) {
+        const want = {}
+        for (const id in g.islands) { want["i:" + id + ":p"] = g.islands[id].pos; want["i:" + id + ":l"] = g.islands[id].len }
+        for (const id in g.items) { want["a:" + id + ":p"] = g.items[id].pos; want["a:" + id + ":l"] = g.items[id].len }
+        const animate = bar.glides && Tokens.speed > 0 && bar.visible
+        const next = {}
+        let moving = false
+        for (const k in want) {
+            const old = bar.springs[k]
+            const s = old && animate ? old : { x: animate && k.endsWith(":l") ? 0 : want[k], v: 0 }
+            s.to = want[k]
+            if (!animate) { s.x = s.to; s.v = 0 }
+            if (Math.abs(s.x - s.to) > 0.05 || Math.abs(s.v) > 0.05)
+                moving = true
+            next[k] = s
+        }
+        bar.springs = next
+        bar.liveFromSprings()
+        if (moving && !glide.running)
+            bar.glideFrames = 0
+        glide.running = moving
+        return moving
+    }
+    function liveFromSprings() {
+        const sp = bar.springs, g = bar.geo, out = { islands: {}, items: {} }
+        for (const id in g.islands)
+            out.islands[id] = { pos: sp["i:" + id + ":p"].x, len: Math.max(0, sp["i:" + id + ":l"].x), zone: g.islands[id].zone }
+        for (const id in g.items)
+            out.items[id] = { pos: sp["a:" + id + ":p"].x, len: Math.max(0, sp["a:" + id + ":l"].x) }
+        bar.live = out
+    }
+    function glideStep(frameTime) {
+        const dt = frameTime > 0 ? Math.min(frameTime, 0.02) : 1 / 120
+        const w = bar.springStiffness / Math.max(Tokens.speed, 0.01), e = Math.exp(-w * dt)
+        let moving = false
+        for (const k in bar.springs) {
+            const s = bar.springs[k], d = s.x - s.to, c = s.v + w * d
+            const x = s.to + (d + c * dt) * e, v = (s.v - w * c * dt) * e
+            if (Math.abs(x - s.to) < 0.05 && Math.abs(v) < 0.05 * w) { s.x = s.to; s.v = 0 }
+            else { s.x = x; s.v = v; moving = true }
+        }
+        bar.liveFromSprings()
+        bar.syncIslands()
+        bar.glideFrames++
+        if (!moving) {
+            glide.running = false
+            bar.logReport()
+        }
+    }
     readonly property real naturalLength: bar.geo.natural
     // a bar with islands at its end or centre, or a widget that fills, wants its whole length
     readonly property bool fillsLength: bar.model.zones.center.length > 0 || bar.model.zones.end.length > 0 || bar.anyFill
@@ -291,8 +354,10 @@ Item {
         if (fit.step !== bar.fitStep)
             bar.fitStep = fit.step
         bar.fitNeeds = fit.needs
+        const moving = bar.setTargets(bar.geo)
         bar.syncIslands()
-        bar.logReport()
+        if (!moving)
+            bar.logReport()             // (else once it has glided there)
     }
     function logReport() {
         if (Shell.debug)
@@ -324,8 +389,8 @@ Item {
         const shown = []
         for (const z of M.ZONES)
             for (const isl of bar.model.zones[z]) {
-                const g = bar.geo.islands[isl.id]
-                if (g && g.len > 0)
+                const g = bar.live.islands[isl.id]
+                if (g && g.len > 0.5)
                     shown.push({ isl: isl, zone: z, g: g })
             }
         const n = shown.length
@@ -390,7 +455,7 @@ Item {
                       natural: Math.round(bar.geo.natural), background: bar.applet.backgroundHints,
                       style: bar.style ? bar.styleId : "", screen: bar.screenName,
                       docked: bar.docked, held: bar.holding, opacityMode: bar.opacityMode, plasmaOpaque: bar.plasmaOpaque,
-                      blur: bar.style ? bar.style.blurShapes.length : 0, fitStep: bar.fitStep,
+                      blur: bar.style ? bar.style.blurShapes.length : 0, fitStep: bar.fitStep, glideFrames: bar.glideFrames,
                       fitNeeds: bar.fitNeeds.map(n => Math.round(n)),
                       origin: [Math.round(bar.origin.x), Math.round(bar.origin.y)], islands: [] }
         for (const z of M.ZONES) {

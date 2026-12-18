@@ -247,6 +247,7 @@ if na and b:
     check("in the screen's corners the end islands are corner notches, not on a shorter bar",
           [(x["id"], x["corner"]) for x in b["islands"] if x["corner"]] == [("launcher", "s"), ("clocks", "e")]
           and not any(x["corner"] for x in na[-1]["islands"]), ([(x["id"], x["corner"]) for x in b["islands"]], [x["corner"] for x in na[-1]["islands"]]))
+check("the islands glide to their new places (springs, not jumps)", bool(na) and na[-1]["glideFrames"] >= 8, [r.get("glideFrames") for r in na])
 check("full length again, nothing given up", bool(wi) and wi[-1]["fitStep"] == 0, [(r["length"], r["fitStep"]) for r in wi])
 def st(r, i):
     return next((x["states"] for x in r["islands"] if x["id"] == i), None)

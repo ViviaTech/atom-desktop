@@ -7,7 +7,8 @@ Mark it `[~]` before starting; on finishing, `[x]` + commit + one line of notes.
 
 ## Next up
 
-P1.2 / P1.3 remainders (drops nested, springs, a vertical bar), then P1.9 (parity) and P2. P1.6's light-theme shot whenever a light palette is at hand.
+P1.2 remainder (a real drop from the widget explorer and `reorderApplets` from a layout template, nested), then
+P1.9 (parity) and P2. P1.6's light-theme shot whenever a light palette is at hand.
 
 ## P0 Plan
 
@@ -32,11 +33,15 @@ P1.2 / P1.3 remainders (drops nested, springs, a vertical bar), then P1.9 (parit
   (`atomPlaceBeforeDeletion`, like KDE's `positionBeforeDeletion`), drops call `processMimeData` and land via
   `Bar.placeAt(x, y)`. Left: a nested check of a real drop from the widget explorer and of `reorderApplets` from a
   layout template; what puts a widget in the stash (P1.5 decides for the shell host).
-- [~] P1.3 BarLayout. Done: `geometry.js` (zones, centre pushed aside by start/end, hidden items, fill items share
+- [x] P1.3 BarLayout. Done: `geometry.js` (zones, centre pushed aside by start/end, hidden items, fill items share
   the rest, short of room items shrink to their minimum, right-to-left; tests in
   `tests/qml/tst_atombar_geometry.qml`). Islands are corner notches (`cornerStart/End`) only where the bar meets
-  the screen's corner (a shorter bar's end islands round all their outer corners). Left: springs on geometry changes
-  (calm motion, Rice Spring), a vertical bar in the nested test, the Bus report if the log line isn't enough.
+  the screen's corner (a shorter bar's end islands round all their outer corners). Springs (commit "Atom Bar: islands glide"): `Bar.geo` = the layout's targets,
+  `Bar.live` = where things are, one FrameAnimation per bar steps critically damped springs (Rice Spring's
+  formula, stiffness 16, ~0.15 s) for every island and widget position and length while anything moves; new
+  ones open from nothing at their place; the bar's first 2 s land at once; Tokens.speed 0 = no glide. Slots,
+  islandInfo and blurShapes read `live`; the report is logged when a glide ends (`glideFrames`). A vertical bar
+  (scripted, left edge) checked nested. The log line stays the report (no Bus report needed so far).
 - [x] P1.4 Fitting: the `riceFit` contract read by the container (BarFit's step logic moves in; Glimpse's
   folder step keeps working). `tests/test_barfit.py` adapted. (commit "Atom Bar: fitting and BarContext")
   `geometry.js fitStep()` (BarFit's sum over the islands: riceFit widths, else natural, filling items at their

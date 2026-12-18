@@ -62,7 +62,7 @@ Item {
 
     // its place: along the bar from the layout; across it the islands' band (BarStyle insetFar / insetNear), less
     // the style's padAcross on each side for widgets that can't fill the area
-    readonly property var placed: slot.host.geo.items[slot.appletId] || null
+    readonly property var placed: slot.host.live.items[slot.appletId] || null       // (gliding there: Bar.live)
     readonly property real inset: slot.fillsArea ? 0 : slot.host.metrics.padAcross
     readonly property real along: slot.placed ? slot.placed.pos : 0
     readonly property real length: slot.placed && slot.shown ? slot.placed.len : 0
