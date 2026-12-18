@@ -108,6 +108,10 @@ Execute incrementally, one tested phase/PR at a time:
   - `pkg/atom-pad-im/build.sh` (or `rice.py install`, which rebuilds when newer)
 - **Tests (run before committing):**
   - Full Python + golden + QML lint + offscreen suite: `python3 -m unittest discover -s tests`
+  - The same as CI sees it (a Plasma session lends the shell `QML_XHR_ALLOW_FILE_*` and screens; CI has neither):
+    `env -u QML_XHR_ALLOW_FILE_READ -u QML_XHR_ALLOW_FILE_WRITE -u WAYLAND_DISPLAY python3 -m unittest discover -s tests`.
+    A test's `qml6` that reads files over XHR sets `QML_XHR_ALLOW_FILE_READ=1` in its own env; a CLI's `--json`
+    is parsed from stdout alone (warnings go to stderr).
   - QML lint only (uses Qt 6 `/usr/lib/qt6/bin/qmllint`): `python3 -m unittest tests/test_qmllint.py`
   - Nested KWin + plasmashell shell tests (always test UI changes nested before live): `tools/nested/test-*.sh`
   - Atom Settings 57-KCM conformance test: `tools/nested/test-settings-conformance.sh`
