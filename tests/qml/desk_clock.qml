@@ -6,19 +6,21 @@ import Atom
 // copies ClockWindow.qml and Weather.js beside this file with stand-ins: a plain transparent DeskWindow (the
 // real one is a layer-shell window) and an Atom module holding only Prefs (deskBacking from the arguments).
 // Saves the clock's window (the test lays it over the wallpaper) and prints "clock <json>": what it kept,
-// where the text lies, the backing.
-//   qml6 -I <folder> <folder>/desk_clock.qml -- <layout.json> <wall.png> <frost.jpg> <W> <H> <backing> <clock.png>
+// where the text lies (all of it, the time, the date), the backing, the depth effect. <depth.json>: the palette's
+// `_depth` (atom/depth.py), or "" for none.
+//   qml6 -I <folder> <folder>/desk_clock.qml -- <layout.json> <wall.png> <frost.jpg> <W> <H> <backing> <clock.png> <depth.json>
 Window {
     id: win
     readonly property var args: Qt.application.arguments.slice(Qt.application.arguments.indexOf("--") + 1)
     property var lay: null
+    property var dep: null
     width: Number(args[3]); height: Number(args[4])
     visible: false          // (the screen: only its size matters, the clock is a window of its own)
     QtObject {
         id: desk
         property var lay: win.lay
         property var pal: QtObject {
-            property var values: ({ _glassFull: win.args[2] })
+            property var values: ({ _glassFull: win.args[2], _depth: win.dep })
             property color primary: "#7aa2f7"
             property color red: "#f7768e"
             property color orange: "#ff9e64"
@@ -41,19 +43,24 @@ Window {
     }
     Component.onCompleted: {
         Prefs.deskBacking = win.args[5]
-        const xhr = new XMLHttpRequest()
-        xhr.open("GET", "file://" + win.args[0], false)
-        xhr.send()
-        win.lay = JSON.parse(xhr.responseText)
+        function read(f) {
+            const xhr = new XMLHttpRequest()
+            xhr.open("GET", "file://" + f, false)
+            xhr.send()
+            return JSON.parse(xhr.responseText)
+        }
+        if (win.args[7]) win.dep = read(win.args[7])
+        win.lay = read(win.args[0])
     }
     Timer {
         interval: 1600
         running: true
         onTriggered: {
             const c = clock.item
-            const r = c.textArea
+            function rect(r) { return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) } }
             console.log("clock " + JSON.stringify({ stacked: c.stacked, kept: c.kept, backed: c.backed, timeSize: c.timeSize,
-                                                    area: { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) },
+                                                    depth: c.depthMode, area: rect(c.textArea),
+                                                    time: rect(c.rowRect(c.rows[0])), date: rect(c.rowRect(c.rows[1])),
                                                     box: { x: c.x, y: c.y, w: c.width, h: c.height } }))
             c.contentItem.grabToImage(res => { res.saveToFile(win.args[6]); Qt.quit() })
         }

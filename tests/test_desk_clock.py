@@ -1,7 +1,8 @@
 """The desk's clock (plasmoids/com.viviatech.desk ClockWindow.qml) drawn offscreen over a wallpaper
 (tests/qml/desk_clock.qml): side by side on landscape screens, stacked on portrait ones, trimmed on tiny ones
 (the hourly strip first, then the status line, then the date), and its backing: a soft frost behind the text
-that shows where the layout asks for it (settings desk.backing auto), always, or never.
+that shows where the layout asks for it (settings desk.backing auto), always, or never. The depth effect
+(palette `_depth`, atom/depth.py): the date above the time, and the time cut out where the foreground stands.
 
 render() is also how a sheet of real clocks is made (the placement's before/after sheets)."""
 import json
@@ -40,10 +41,10 @@ Window {
 """
 
 
-def render(lay, wall, frost, w, h, backing, out):
+def render(lay, wall, frost, w, h, backing, out, depth=None):
     """The clock at `lay` (layout.place()'s dict) on a w x h screen showing `wall` (an image already fitted to
-    w x h) with the frost `frost`, desk.backing `backing`, laid over the wallpaper and saved to `out`. Returns
-    (what it printed, stderr)."""
+    w x h) with the frost `frost`, desk.backing `backing` and the palette's `_depth` `depth`, laid over the
+    wallpaper and saved to `out`. Returns (what it printed, stderr)."""
     from PIL import Image
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
@@ -56,10 +57,12 @@ def render(lay, wall, frost, w, h, backing, out):
         (d / "Atom/Prefs.qml").write_text(PREFS)
         (d / "Rice").symlink_to(ROOT / "qml/Rice")
         (d / "lay.json").write_text(json.dumps({k: v for k, v in lay.items() if not k.startswith("_")}))
+        (d / "depth.json").write_text(json.dumps(depth))
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="rhi", QSG_RHI_BACKEND="opengl",
                    QT_FORCE_STDERR_LOGGING="1")
         run = subprocess.run(["qml6", "-I", str(d), str(d / "desk_clock.qml"), "--", str(d / "lay.json"), str(wall),
-                              str(frost), str(w), str(h), backing, str(d / "clock.png")], env=env, capture_output=True, text=True,
+                              str(frost), str(w), str(h), backing, str(d / "clock.png"),
+                              str(d / "depth.json") if depth else ""], env=env, capture_output=True, text=True,
                              timeout=60)
         got = next((json.loads(ln.split("clock ", 1)[1]) for ln in run.stderr.splitlines() if "qml: clock " in ln), None)
         if got is not None:
@@ -102,7 +105,7 @@ class DeskClock(unittest.TestCase):
         return dict({"clock": {"x": x, "y": y, "w": bw, "h": bh}, "media": {"x": 0, "y": 0, "w": 10, "h": 4},
                      "ink": "light", "align": "right", "stacked": h > w, "busy": 0.5, "contrast": 3.0, "backing": True}, **kw)
 
-    def shot(self, lay, w, h, backing, name, wall=None):
+    def shot(self, lay, w, h, backing, name, wall=None, depth=None):
         from PIL import Image
         wall = wall or self.busy
         with Image.open(wall) as im:
@@ -112,7 +115,7 @@ class DeskClock(unittest.TestCase):
             Image.open(wall).convert("RGB").resize((w, h)).save(fitted)
             wall = fitted
         out = self.tmp / f"{name}.png"
-        got, err = render(lay, wall, self.frost, w, h, backing, out)
+        got, err = render(lay, wall, self.frost, w, h, backing, out, depth)
         self.assertIsNotNone(got, err)
         bad = [ln for ln in err.splitlines() if "rror" in ln or "Warning" in ln or "not defined" in ln]
         self.assertEqual(bad, [], err)
@@ -174,6 +177,41 @@ class DeskClock(unittest.TestCase):
         edge = max(np.abs(on[y0:y1, x] - off[y0:y1, x]).max() for x in (x0, x1))
         edge = max(edge, *(np.abs(on[y, x0:x1] - off[y, x0:x1]).max() for y in (y0, y1)))
         self.assertLess(edge, 6)
+
+    def test_depth_puts_the_time_behind_the_foreground(self):
+        """A hill rises into the lower part of the digits (its mask, as atom/depth.py leaves it): the date goes
+        above the time, and where the hill stands the time is cut out to the wallpaper; above it, it's drawn."""
+        import numpy as np
+        from PIL import Image, ImageDraw
+        w, h, box = 1920, 1080, {"x": 1300, "y": 560, "w": 480, "h": 216}
+        hill = 560 + round(216 * 0.80)                                   # the hill's top, through the digits
+        wall = Image.new("RGB", (w, h), (40, 70, 130))
+        ImageDraw.Draw(wall).rectangle((0, hill, w, h), fill=(70, 120, 60))
+        wall_f = self.tmp / "hill.png"
+        wall.save(wall_f)
+        m = Image.new("L", (box["w"], box["h"]), 0)
+        ImageDraw.Draw(m).rectangle((0, hill - box["y"], box["w"], box["h"]), fill=255)
+        mask = self.tmp / "hill-mask.png"
+        Image.merge("LA", (Image.new("L", m.size, 255), m)).save(mask)
+        dep = {"mask": str(mask), "box": box, "region": [box["x"], box["y"], box["x"] + box["w"], box["y"] + box["h"]],
+               "scale": 1.0}
+        lay = self.lay(w, h, box["x"], box["y"], box["w"], box["h"], backing=False, arrangement="depth")
+        got, im = self.shot(lay, w, h, "auto", "depth", wall=wall_f, depth=dep)
+        self.assertTrue(got["depth"])
+        b, t, dt = got["box"], got["time"], got["date"]
+        self.assertLess(dt["y"] + dt["h"], t["y"])                      # the date above the time
+        self.assertAlmostEqual(b["y"] + t["y"], box["y"] + 216 * 0.55 + got["timeSize"] * 0.16, delta=3)
+        a = np.asarray(im, float)
+        ref = np.asarray(wall, float)
+        x0, x1 = b["x"] + t["x"], b["x"] + t["x"] + t["w"]
+        under = np.abs(a[hill + 3:b["y"] + t["y"] + t["h"], x0:x1] - ref[hill + 3:b["y"] + t["y"] + t["h"], x0:x1])
+        above = np.abs(a[b["y"] + t["y"]:hill - 3, x0:x1] - ref[b["y"] + t["y"]:hill - 3, x0:x1])
+        self.assertGreater(above.max(), 100)                            # the digits, over the sky
+        self.assertLess(under.max(), 3)                                 # cut out: the hill shows
+        # without the layout's depth arrangement (another spot), the mask is ignored: the plain clock
+        got, im = self.shot(dict(lay, arrangement=None), w, h, "auto", "depth-plain", wall=wall_f, depth=dep)
+        self.assertFalse(got["depth"])
+        self.assertGreater(got["date"]["y"], got["time"]["y"])
 
 
 if __name__ == "__main__":

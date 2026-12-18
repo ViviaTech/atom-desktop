@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+**The desk clock can stand behind the scenery**
+- Theme › Desktop › Depth effect puts the wallpaper's foreground in front of the clock's time, as on a phone's
+  lock screen: a figure, a tree, a roof or a mountain rises into the lower part of the digits, and the date and
+  weather move above the time. It's off by default.
+- Turning it on downloads about 78 MB once: a depth model (Depth Anything V2 Small, Apache-2.0) and the runtime
+  that runs it, with the progress on the Theme page. Each wallpaper is read once per screen in the background,
+  and theming never waits for it.
+- Like on the iPhone, it only applies where it reads well: the foreground covers some of the time but never
+  most of it, the top of the digits stays clear, and the spot must be about as calm as the usual one. On other
+  wallpapers (abstract art, a face filling the screen, nothing standing in the clock's way) the clock stays as
+  it was.
+
 **The desk clock finds a calmer spot**
 - The clock reads the wallpaper the way text sees it: fine texture (foliage, grain, glitter), shapes the size of
   its letters, what stands out (faces, figures, the moon) and the light under each line. It now keeps off faces

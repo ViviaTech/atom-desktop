@@ -8,6 +8,8 @@
 #   tools/nested/showcase.sh WALLPAPER OUTDIR       -> OUTDIR/desk.png home.png game.png look.png (2560x1440; game = Home
 #                                                      with the first game focused, look = the Theme
 #                                                      page with its Look group open)
+#   ATOM_SHOWCASE_DEPTH=1: with the desk clock's depth effect on, as far as its job left results for this wallpaper
+#   at 2226x1252 @1.15 (bin/depth.py; ATOM_DEPTH_CACHE: results kept elsewhere)
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
@@ -20,7 +22,7 @@ pal="$state/palette-Virtual-0.json"
 t=$(mktemp -d)
 trap 'rm -f "$pal" "$HOME"/.cache/rice/glass/Virtual-0-* "$HOME"/.cache/rice/glass-full/Virtual-0-*; rm -rf "$t"' EXIT
 python3 - "$repo" "$wall" "$pal" <<'P' || exit 1
-import json, sys
+import json, os, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from atom import screens, util
@@ -32,7 +34,10 @@ s = next((x for x in ss if x["main"]), ss[0])
 # is in its screen's logical px (a 4K TV at 2.7 put the clock in the nested screen's upper-left quadrant)
 s = dict(s, name="Virtual-0", w=round(2560 / 1.15), h=round(1440 / 1.15),
          display=dict(s.get("display") or {}, scale=1.15, portrait=False))
-p = screens.screen_palette(s, Path(sys.argv[2]), util.settings(),
+cfg = util.settings()
+if os.environ.get("ATOM_SHOWCASE_DEPTH"):          # (the depth effect on, for this palette only)
+    cfg = dict(cfg, modules=dict(cfg.get("modules") or {}, depth={"mode": "on"}))
+p = screens.screen_palette(s, Path(sys.argv[2]), cfg,
                            desk={"media": True, "clawd": True, "theme": ""})
 Path(sys.argv[3]).write_text(json.dumps(p, indent=2) + "\n")
 print("palette", p.get("_mood"), p["primary"], p["secondary"], p["tertiary"])

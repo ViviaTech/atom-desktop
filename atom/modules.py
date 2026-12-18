@@ -3,7 +3,8 @@
 Three-tier module model:
   1. Native modules (`tier: "native"`): first-party core desktop capabilities woven into
      Atom Core (gamekeeper, tv_focus, tiling, islands, battery_saver, keyboard_lights,
-     boot_theme, login_theme, room), auto-enabled from hardware/software capabilities.
+     boot_theme, login_theme, depth, room), auto-enabled from hardware/software capabilities
+     (or, like depth, opt-in: `default_enabled: False`).
   2. Built-in optional modules (`tier: "optional"`): self-contained integrations under
      `<repo>/modules/<id>/module.json`.
   3. User drop-in modules (`tier: "user"`): standalone third-party modules under
@@ -107,6 +108,19 @@ NATIVE_MODULES = [
         "icon": "tv",
         "order": 80,
         "default_enabled": True,
+    },
+    {
+        # the desk clock's depth effect (atom/depth.py): opt-in, since turning it on downloads a model and its
+        # runtime (bin/depth.py builds them in their own venv); the Theme page's Desktop section turns it on
+        "id": "depth",
+        "name": "Depth effect",
+        "subtitle": "The wallpaper's foreground in front of the desk clock's time, as on phone lock screens",
+        "icon": "layers",
+        "order": 85,
+        "default_enabled": False,
+        "desk": True,
+        "setup": "bin/depth.py",
+        "lifecycle": ["enable", "disable", "doctor"],
     },
     {
         "id": "room",

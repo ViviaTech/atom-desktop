@@ -34,6 +34,7 @@ First-party **core desktop capabilities** that belong to Atom Desktop's identity
 - **`islands`** — Glass island bar layout via Panel Colorizer (`atom/panel.py`).
 - **`battery_saver`** — Laptop battery refresh-rate saver (`bin/battery-saver.py`, UPower sync; never touches Wi-Fi/BT radios).
 - **`keyboard_lights`** — Keyboard RGB synced to screen accents (`bin/rgb.py`, `asusd` / Razer hidraw, DPMS sleep watch).
+- **`depth`** — The desk clock's depth effect, opt-in (`default_enabled: False`): the wallpaper's foreground in front of the time (`atom/depth.py`, `bin/depth.py` with its own venv and a downloaded model; `ClockWindow.qml` cuts the time out by the mask; Theme › Desktop).
 - **`boot_theme` / `login_theme`** — Bootloader, splash, and login screen theming (`atom/boot.py`, `bin/boot.py`, Limine, Plymouth, Plasma Login Manager).
 - **`room`** — Generic Smart Room / Lighting **connector & UI shell** (`qml/Atom/RoomLight.qml`, `qml/Atom/panels/Room.qml`, Control Center room row). **Hard driver rule:** Atom ships ONLY the generic Room connector protocol/UI and stays hidden when no driver answers; **individual lamp/light hardware drivers are optional user-local plugins/services and MUST NEVER be shipped or pushed to this repository.**
 
@@ -84,7 +85,7 @@ Execute incrementally, one tested phase/PR at a time:
    - Extract `bin/update-check.py` + timers into `modules/update-check/`, publishing structured state/events rather than coupling directly to Clawd.
 3. **Phase 3 — Native Room Connector & Native Module Polish:**
    - Refactor native `room` (`qml/Atom/RoomLight.qml`, `qml/Atom/panels/Room.qml`, Control Center room section) into a clean, device-agnostic **connector** that talks to user-provided local lighting drivers (shipping zero hardware-specific lamp/strip/screen drivers in the repo).
-   - Keep `gamekeeper`, `tv_focus`, `tiling`, `islands`, `battery_saver`, `keyboard_lights`, `boot_theme`, `login_theme`, and `room` woven cleanly in Core while uniformly registered as `tier: "native"` modules.
+   - Keep `gamekeeper`, `tv_focus`, `tiling`, `islands`, `battery_saver`, `keyboard_lights`, `boot_theme`, `login_theme`, `depth`, and `room` woven cleanly in Core while uniformly registered as `tier: "native"` modules.
 4. **Phase 4 — Settings & UI Consolidation:**
    - Unify `AtomSettings` (`AtomFeaturesPage`, `AtomPadPage`, `AtomBatteryPage`) and `ThemeStudio` (`Misc Modules`) around the tiered model: Native Modules and their configuration live cleanly in `AtomSettings`; Optional/Drop-in Modules share one consistent management UX.
 5. **Phase 5 — Identity, CLI & Host Polish:**
