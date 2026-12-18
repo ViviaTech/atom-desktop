@@ -206,9 +206,18 @@ void GlassEffect::prePaintScreen(ScreenPrePaintData &data)
     m_currentView = data.view;
     m_currentScreen = data.screen ? data.screen : (data.view ? data.view->logicalOutput() : nullptr);
     if (m_material && m_material->isActive()) {
-        m_material->prepareFrame();
+        m_material->prepareFrame(m_currentScreen, data.frame);
     }
     effects->prePaintScreen(data);
+}
+
+void GlassEffect::postPaintScreen()
+{
+    // a material fading in under windows: those windows again next frame (nothing when nothing fades)
+    if (m_material && m_material->fading()) {
+        m_material->repaintFades();
+    }
+    effects->postPaintScreen();
 }
 
 bool GlassEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask,

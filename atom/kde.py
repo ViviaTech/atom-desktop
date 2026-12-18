@@ -1,5 +1,8 @@
 """KDE's own configuration: reading and writing its config files, the colour scheme the theme generates
-(RiceA/RiceB), the Plasma Style variant and the lock screen's wallpaper."""
+(RiceA/RiceB), the Plasma Style variant and the lock screen's wallpaper, and how Plasma's image wallpaper fades
+from one picture to the next (wallpaper_fade)."""
+import os
+import re
 from pathlib import Path
 
 from . import palette, util
@@ -141,3 +144,74 @@ def set_lockscreen(img):
         "--group", "org.kde.image", "--group", "General", "--key", "Image", f"file://{img}")
     util.run("kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper",
         "--group", "org.kde.image", "--group", "General", "--key", "PreviewImage", f"file://{img}")
+
+
+# ------------------------------------------------------------------------------------------- the wallpaper's fade
+# Plasma's image wallpaper fades a new picture in over the old one (the old one stays until it's covered). Atom's
+# materials fade with it, as long and along the same curve: the glass under app windows (KWin's atom_glass, from
+# window-materials.json's `fade`) and Atom's own surfaces (Atom Material, from the palette's `_wallFade`). Read
+# from Plasma's own package, so a release that changes it is followed; the fallback is what Plasma 6 does.
+WALLPAPER_QML = "plasma/wallpapers/org.kde.image/contents/ui/ImageStackView.qml"
+WALLPAPER_FADE = {"ms": 1000, "curve": "Linear"}
+# Kirigami's durations before the animation speed (kdeglobals AnimationDurationFactor) scales them
+KIRIGAMI_MS = {"veryShortDuration": 50, "shortDuration": 100, "longDuration": 200, "veryLongDuration": 400}
+
+
+def _data_dirs():
+    home = os.environ.get("XDG_DATA_HOME") or str(HOME / ".local/share")
+    rest = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+    return [Path(d) for d in [home, *rest.split(":")] if d]
+
+
+def _block(text, start):
+    """The text inside the braces opening at or after `start`, or ""."""
+    i = text.find("{", start)
+    if i < 0:
+        return ""
+    depth = 0
+    for j in range(i, len(text)):
+        depth += {"{": 1, "}": -1}.get(text[j], 0)
+        if depth == 0:
+            return text[i + 1:j]
+    return ""
+
+
+def parse_wallpaper_fade(qml):
+    """{ms, curve} of the picture fading in (the `replaceEnter` transition's opacity animation) in Plasma's
+    ImageStackView.qml, or None when it can't be read. ms: before the animation speed scales it (atom_glass:
+    KWin's animationTime; QML: Tokens.ms). curve: a QML Easing name (the same names as QEasingCurve's types)."""
+    at = re.search(r"\breplaceEnter\s*:\s*Transition\b", qml)
+    if not at:
+        return None
+    trans = _block(qml, at.end())
+    for an in re.finditer(r"\b(?:Number|Opacity)Animat(?:ion|or)\s*(?=\{)", trans):
+        body = _block(trans, an.end())
+        if "OpacityAnimator" not in an.group(0) and not re.search(r"""property\s*:\s*["']opacity["']""", body):
+            continue
+        d = re.search(r"(?<![\w.])duration\s*:\s*([^\n;}]+)", body)
+        if not d:
+            return None
+        expr = re.sub(r"\s+", "", d.group(1))
+        expr = re.sub(r"^Math\.round\((.*)\)$", r"\1", expr)
+        unit = re.fullmatch(r"(?:([\d.]+)\*)?(?:Kirigami\.)?Units\.(\w+)(?:\*([\d.]+))?", expr)
+        if re.fullmatch(r"\d+", expr):
+            ms = int(expr)
+        elif unit and unit.group(2) in KIRIGAMI_MS:
+            ms = round(KIRIGAMI_MS[unit.group(2)] * float(unit.group(1) or 1) * float(unit.group(3) or 1))
+        else:
+            return None
+        e = re.search(r"easing\.type\s*:\s*Easing\.(\w+)", body)
+        return {"ms": max(0, min(ms, 5000)), "curve": e.group(1) if e else "Linear"}
+    return None
+
+
+def wallpaper_fade():
+    """How Plasma's image wallpaper fades to a new picture: {ms (before the animation speed), curve (Easing name)}."""
+    for d in _data_dirs():
+        f = d / WALLPAPER_QML
+        try:
+            text = f.read_text()
+        except OSError:
+            continue
+        return parse_wallpaper_fade(text) or dict(WALLPAPER_FADE)
+    return dict(WALLPAPER_FADE)

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+**Materials change with the wallpaper, calmly**
+- When the wallpaper changes, the material under see-through app windows fades from the old picture and colours
+  to the new ones instead of cutting, as long and along the same curve as Plasma's own wallpaper fade, at your
+  animation speed (instant when animations are off). Your own materials fade the same way.
+- The taskbar's islands, the launcher and the sheets fade the same way when their material shows the wallpaper
+  (Sanded glass, Clear) or when you pick another material. Before, they went blank for a moment while the new
+  picture loaded.
+- Changing the wallpaper again mid-fade starts from what's on screen, with no jump.
+
 **The desk clock can stand behind the scenery**
 - Theme › Desktop › Depth effect puts the wallpaper's foreground in front of the clock's time, as on a phone's
   lock screen: a figure, a tree, a roof or a mountain rises into the lower part of the digits, and the date and

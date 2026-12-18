@@ -7,6 +7,7 @@
 #include "glasseffect.h"
 
 #include "core/output.h"
+#include "core/renderbackend.h"
 #include "core/renderviewport.h"
 #include "effect/effect.h"
 #include "effect/effecthandler.h"
@@ -33,11 +34,14 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QMatrix4x4>
+#include <QMetaEnum>
 #include <QVector2D>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
+#include <optional>
 #include <vector>
 
 namespace AtomGlass
@@ -92,6 +96,16 @@ QString resolveContractPath()
     return QFileInfo(stateHome + QStringLiteral("/rice/window-materials.json")).absoluteFilePath();
 }
 
+float parseFiniteFloat(const QJsonObject &obj, QStringView key, float fallback)
+{
+    const QJsonValue v = obj.value(key);
+    if (!v.isDouble()) {
+        return fallback;
+    }
+    const double d = v.toDouble();
+    return std::isfinite(d) ? float(d) : fallback;
+}
+
 QVector4D parseColor(const QJsonObject &obj, QStringView key)
 {
     const QJsonValue v = obj.value(key);
@@ -104,14 +118,17 @@ QVector4D parseColor(const QJsonObject &obj, QStringView key)
     return QVector4D(0.0f, 0.0f, 0.0f, 1.0f);
 }
 
-float parseFiniteFloat(const QJsonObject &obj, QStringView key, float fallback)
+
+// The contract's `fade`: {"ms": its length before KWin's animation speed, "curve": a QML Easing name (QEasingCurve's
+// types by the same names)}: how Plasma's image wallpaper fades to a new picture (atom/kde.py reads it from Plasma).
+void parseFade(const QJsonObject &root, int *ms, QEasingCurve *curve)
 {
-    const QJsonValue v = obj.value(key);
-    if (!v.isDouble()) {
-        return fallback;
-    }
-    const double d = v.toDouble();
-    return std::isfinite(d) ? float(d) : fallback;
+    const QJsonObject fade = root.value(QStringLiteral("fade")).toObject();
+    *ms = std::clamp(int(std::lround(parseFiniteFloat(fade, u"ms", 1000.0f))), 0, 5000);
+    const QByteArray name = fade.value(QStringLiteral("curve")).toString().toLatin1();
+    bool ok = false;
+    const int type = QMetaEnum::fromType<QEasingCurve::Type>().keyToValue(name.isEmpty() ? "Linear" : name.constData(), &ok);
+    *curve = QEasingCurve(ok && type >= 0 && type < QEasingCurve::Custom ? QEasingCurve::Type(type) : QEasingCurve::Linear);
 }
 
 bool isExcludedWindowType(const EffectWindow *w)
@@ -175,6 +192,19 @@ QImage::Format uploadFormat(bool alpha, bool bgra)
 }
 
 } // namespace
+
+// Where one window's underlay goes, the same for each layer drawn there (its vertices are bound).
+struct DrawGeometry
+{
+    const RenderViewport *viewport = nullptr;
+    GLVertexBuffer *vbo = nullptr;
+    int vertices = 0;
+    RectF item;             // the window as drawn, logical px
+    QPointF screenPos;      // its top-left on its screen
+    QSizeF screenSize;
+    double scale = 1.0;
+    float radius = -1.0f;
+};
 
 // One picture decoding on a worker thread. The worker reads and writes only this, never the MaterialUnderlay;
 // the main thread reads the result once the worker has posted it back.
@@ -256,6 +286,10 @@ MaterialUnderlay::MaterialUnderlay(QObject *parent)
     m_uploadTimer.setSingleShot(true);
     m_uploadTimer.setInterval(kUploadStepMs);
     connect(&m_uploadTimer, &QTimer::timeout, this, &MaterialUnderlay::uploadStep);
+    // The fades end between frames: this wakes when the next one is due.
+    m_fadeTimer.setSingleShot(true);
+    m_fadeTimer.setTimerType(Qt::PreciseTimer);
+    connect(&m_fadeTimer, &QTimer::timeout, this, &MaterialUnderlay::updateFades);
 
     reload(true);
 }
@@ -335,6 +369,8 @@ void MaterialUnderlay::scheduleReload()
 void MaterialUnderlay::clearContract()
 {
     m_radius = 14.0f;
+    m_fadeMs = 1000;
+    m_fadeCurve = QEasingCurve(QEasingCurve::Linear);
     m_exclude.clear();
     m_outputs.clear();
     m_hasActive = false;
@@ -358,19 +394,6 @@ void MaterialUnderlay::reload(bool initial)
     m_hadFile = exists;
     m_lastRaw = raw;
 
-    // What each output shows now: drawn on while its new picture loads (never a frame of nothing under windows)
-    std::unordered_map<QString, OutputMaterial> shown;
-    for (const auto &[name, mat] : m_outputs) {
-        if (mat.program.isEmpty()) {
-            continue;
-        }
-        if (picturesReady(mat)) {
-            shown.emplace(name, mat);
-        } else if (const auto held = m_held.find(name); held != m_held.end()) {
-            shown.emplace(name, held->second);
-        }
-    }
-
     clearContract();
 
     if (exists && !raw.isEmpty()) {
@@ -385,6 +408,7 @@ void MaterialUnderlay::reload(bool initial)
                 qCWarning(ATOM_GLASS) << "unsupported window-materials.json format:" << fmt;
             } else {
                 m_radius = parseFiniteFloat(root, u"radius", 14.0f);
+                parseFade(root, &m_fadeMs, &m_fadeCurve);
 
                 const QJsonArray excl = root.value(QStringLiteral("exclude")).toArray();
                 for (const QJsonValue &v : excl) {
@@ -436,6 +460,7 @@ void MaterialUnderlay::reload(bool initial)
                     }
                     m_hasLiquid |= liquid;
                     mat.light = o.value(QStringLiteral("light")).toBool(false);
+                    mat.opaque = o.value(QStringLiteral("opaque")).toBool(true);
                     mat.veil = std::clamp(parseFiniteFloat(o, u"veil", 0.0f), 0.0f, 1.0f);
                     mat.grain = std::clamp(parseFiniteFloat(o, u"grain", 0.0f), 0.0f, 1.0f);
                     // its pictures by name (which ones it reads, its shader says: below); an older contract had
@@ -482,17 +507,21 @@ void MaterialUnderlay::reload(bool initial)
     }
     m_failedPictures.clear();
 
-    // An output whose new picture isn't ready yet keeps showing what it showed.
-    m_held.clear();
+    // What each output shows moves toward what the contract wants: a new layer over what's there, unseen until
+    // its pictures are up, then fading in (or at once: the effect's first read).
+    QSet<QString> names;
     for (const auto &[name, mat] : m_outputs) {
-        if (picturesReady(mat)) {
-            continue;
-        }
-        if (const auto s = shown.find(name); s != shown.end()) {
-            m_held.emplace(name, std::move(s->second));
-        }
+        names.insert(name);
     }
+    for (const auto &[name, stack] : m_shown) {
+        names.insert(name);
+    }
+    for (const QString &name : std::as_const(names)) {
+        retarget(name, initial);
+    }
+    updateFades();
     evictUnused();
+    updateActive();
     m_cornersDirty = true;
 
     qCDebug(ATOM_GLASS) << "window materials loaded from" << m_contractPath
@@ -526,10 +555,47 @@ void MaterialUnderlay::markCornersDirty()
     m_cornersDirty = true;
 }
 
-void MaterialUnderlay::prepareFrame()
+void MaterialUnderlay::prepareFrame(LogicalOutput *screen, const OutputFrame *frame)
 {
     if (m_cornersDirty) {
         recomputeCorners();
+    }
+    // the fades' clock: when this frame shows (a frame without one, or a time gone by: now)
+    const auto now = std::chrono::steady_clock::now();
+    m_frameTime = frame ? frame->targetPageflipTime() : now;
+    if (m_frameTime < now - std::chrono::milliseconds(100)) {
+        m_frameTime = now;
+    }
+    if (m_running > 0 && screen) {
+        if (const auto it = m_shown.find(screen->name()); it != m_shown.end() && !it->second.empty() && it->second.back().running) {
+            ++it->second.back().frames;
+        }
+    }
+}
+
+// Every window on an output whose material fades is drawn again next frame (and nothing else).
+void MaterialUnderlay::repaintFades()
+{
+    Region region;
+    const QList<LogicalOutput *> screens = effects->screens();
+    for (EffectWindow *w : effects->stackingOrder()) {
+        if (!shouldPaint(w)) {
+            continue;
+        }
+        const RectF frame = w->frameGeometry().adjusted(-1, -1, 1, 1);
+        for (LogicalOutput *screen : screens) {
+            const auto it = m_shown.find(screen->name());
+            if (it == m_shown.end() || it->second.empty() || !it->second.back().running) {
+                continue;
+            }
+            const RectF part = frame.intersected(screen->geometryF());
+            if (!part.isEmpty()) {
+                region = region.united(part.roundedOut());
+            }
+        }
+    }
+    if (!region.isEmpty()) {
+        effects->addRepaint(region);
     }
 }
 
@@ -726,32 +792,202 @@ bool MaterialUnderlay::picturesSettled(const OutputMaterial &mat) const
     return settled(mat.readsFrost, mat.frost) && settled(mat.readsWall, mat.wallpaper);
 }
 
-const MaterialUnderlay::OutputMaterial *MaterialUnderlay::materialToShow(LogicalOutput *screen, double scale,
-                                                                         GLTexture **frost, GLTexture **wall)
+bool MaterialUnderlay::picturesFor(const OutputMaterial &mat, LogicalOutput *screen, double scale, GLTexture **frost,
+                                   GLTexture **wall)
 {
-    const auto oit = m_outputs.find(screen->name());
-    if (oit == m_outputs.end() || oit->second.program.isEmpty()) {
-        return nullptr;
-    }
-    const OutputMaterial &want = oit->second;
     const RectF g = screen->geometryF();
     const QSize limit(int(std::ceil(g.width() * scale)), int(std::ceil(g.height() * scale)));
     // (both asked for before either is checked: they decode side by side)
-    GLTexture *const f = want.readsFrost ? pictureFor(want.frost, limit) : dummyTexture();
-    GLTexture *const wp = want.readsWall ? pictureFor(want.wallpaper, limit) : dummyTexture();
-    if (f && wp) {
-        *frost = f;
-        *wall = wp;
-        return &want;
+    *frost = mat.readsFrost ? pictureFor(mat.frost, limit) : dummyTexture();
+    *wall = mat.readsWall ? pictureFor(mat.wallpaper, limit) : dummyTexture();
+    return *frost && *wall;
+}
+
+void MaterialUnderlay::retarget(const QString &name, bool initial)
+{
+    const auto oit = m_outputs.find(name);
+    const OutputMaterial *want = oit != m_outputs.end() && !oit->second.program.isEmpty() ? &oit->second : nullptr;
+    const auto now = std::chrono::steady_clock::now();
+    std::vector<Layer> &stack = m_shown[name];
+
+    // a layer that hasn't begun to show goes (nothing on screen changes), and the fade under it goes on
+    if (!stack.empty() && !stack.back().started) {
+        stack.pop_back();
+        if (!stack.empty()) {
+            resume(stack.back(), now);
+        }
     }
-    // a picture is on its way: what the output showed before, until it's there
-    const auto held = m_held.find(screen->name());
-    if (held == m_held.end()) {
-        return nullptr;
+    const bool same = stack.empty() ? !want : want ? !stack.back().none && stack.back().mat == *want : stack.back().none;
+    if (!same) {
+        if (initial) {
+            // the effect's first read: what the contract wants, at once (nothing to fade from)
+            stack.clear();
+            if (want) {
+                Layer layer;
+                layer.mat = *want;
+                layer.started = true;
+                layer.progress = 1.0f;
+                stack.push_back(std::move(layer));
+            }
+        } else if (stack.size() < kMaxLayers) {
+            // the new one fades in from what's on screen now: a fade under it stops where it is
+            if (!stack.empty() && stack.back().running) {
+                freeze(stack.back(), now);
+                qCDebug(ATOM_GLASS).noquote() << QStringLiteral("material fade on %1 halted at %2: another comes over it")
+                                                     .arg(name)
+                                                     .arg(stack.back().progress, 0, 'f', 3);
+            }
+            Layer layer;
+            if (want) {
+                layer.mat = *want;
+            }
+            layer.none = !want;
+            layer.empty = !want || !programOf(want->program);  // (a shader that didn't build draws nothing)
+            stack.push_back(std::move(layer));
+        }
+        // (three already: the top one fades on, and this one follows when it's done: updateFades)
     }
-    *frost = held->second.readsFrost ? readyPicture(held->second.frost) : dummyTexture();
-    *wall = held->second.readsWall ? readyPicture(held->second.wallpaper) : dummyTexture();
-    return *frost && *wall ? &held->second : nullptr;
+    if (stack.empty()) {
+        m_shown.erase(name);
+    }
+}
+
+float MaterialUnderlay::progressAt(const Layer &layer, std::chrono::steady_clock::time_point now)
+{
+    if (!layer.running) {
+        return layer.progress;
+    }
+    if (layer.duration.count() <= 0) {
+        return 1.0f;
+    }
+    const double p = std::chrono::duration<double>(now - layer.start) / std::chrono::duration<double>(layer.duration);
+    return float(std::clamp(p, 0.0, 1.0));
+}
+
+void MaterialUnderlay::freeze(Layer &layer, std::chrono::steady_clock::time_point now)
+{
+    if (layer.running) {
+        layer.progress = progressAt(layer, now);
+        layer.running = false;
+    }
+}
+
+void MaterialUnderlay::resume(Layer &layer, std::chrono::steady_clock::time_point now)
+{
+    if (layer.started && !layer.running && layer.progress < 1.0f && layer.duration.count() > 0) {
+        layer.start = now - std::chrono::duration_cast<std::chrono::steady_clock::duration>(layer.duration * double(layer.progress));
+        layer.running = true;
+    }
+}
+
+// The top layer's pictures came (or one failed: it draws nothing, and what's under it fades out): its fade begins,
+// as long as Plasma's wallpaper fade and at KWin's animation speed (instant when animations are off).
+void MaterialUnderlay::begin(Layer &layer, const QString &name, size_t under, std::chrono::steady_clock::time_point now)
+{
+    if (!layer.empty) {
+        layer.empty = !picturesReady(layer.mat);
+    }
+    layer.started = true;
+    layer.progress = 0.0f;
+    layer.frames = 0;
+    layer.curve = m_fadeCurve;
+    layer.duration = Effect::animationTime(std::chrono::milliseconds(m_fadeMs));
+    if (layer.duration.count() <= 1) {
+        layer.progress = 1.0f;
+    } else {
+        layer.start = now;
+        layer.running = true;
+    }
+    qCDebug(ATOM_GLASS).noquote() << QStringLiteral("material fade on %1: %2 over %3 layer(s), %4 ms, %5")
+                                         .arg(name, layer.empty ? QStringLiteral("nothing") : QStringLiteral("a material"))
+                                         .arg(under)
+                                         .arg(layer.duration.count())
+                                         .arg(QString::fromLatin1(QMetaEnum::fromType<QEasingCurve::Type>().valueToKey(layer.curve.type())));
+}
+
+void MaterialUnderlay::updateFades()
+{
+    const auto now = std::chrono::steady_clock::now();
+    QStringList names;
+    for (const auto &[name, stack] : m_shown) {
+        names.append(name);
+    }
+    bool ended = false;
+    for (const QString &name : std::as_const(names)) {
+        // (a fade that ends lets the next begin: the contract may have moved on while three layers were up)
+        for (int pass = 0; pass < 3; ++pass) {
+            const auto it = m_shown.find(name);
+            if (it == m_shown.end() || it->second.empty()) {
+                break;
+            }
+            std::vector<Layer> &stack = it->second;
+            Layer &top = stack.back();
+            if (!top.started) {
+                if (!top.empty && !picturesSettled(top.mat)) {
+                    break;      // its pictures are on their way
+                }
+                begin(top, name, stack.size() - 1, now);
+                effects->addRepaintFull();
+            }
+            const bool wasRunning = top.running;
+            top.progress = progressAt(top, now);
+            if (top.progress < 1.0f || (stack.size() == 1 && !top.none && !wasRunning)) {
+                break;
+            }
+            // it's done: what's under it goes
+            top.running = false;
+            const qint64 took = wasRunning ? std::chrono::duration_cast<std::chrono::milliseconds>(now - top.start).count() : 0;
+            qCDebug(ATOM_GLASS).noquote() << QStringLiteral("material fade on %1 done: %2 ms, %3 frames, %4 layer(s) dropped")
+                                                 .arg(name)
+                                                 .arg(took)
+                                                 .arg(top.frames)
+                                                 .arg(top.none ? stack.size() : stack.size() - 1);
+            if (top.none) {
+                stack.clear();
+            } else {
+                stack.erase(stack.begin(), stack.end() - 1);
+            }
+            if (stack.empty()) {
+                m_shown.erase(it);
+            }
+            ended = true;
+            retarget(name, false);
+        }
+    }
+    m_running = 0;
+    for (const auto &[name, stack] : m_shown) {
+        m_running += !stack.empty() && stack.back().running ? 1 : 0;
+    }
+    if (ended) {
+        evictUnused();
+        updateActive();
+        effects->addRepaintFull();
+    }
+    scheduleFadeEnd();
+}
+
+// Wakes when the next fade is due to end (fades are drawn from the frame's clock; this only ends them).
+void MaterialUnderlay::scheduleFadeEnd()
+{
+    const auto now = std::chrono::steady_clock::now();
+    std::optional<std::chrono::steady_clock::duration> next;
+    for (const auto &[name, stack] : m_shown) {
+        if (!stack.empty() && stack.back().running) {
+            const auto left = stack.back().start + stack.back().duration - now;
+            next = next ? std::min(*next, left) : left;
+        }
+    }
+    if (!next) {
+        m_fadeTimer.stop();
+        return;
+    }
+    const auto ms = std::chrono::ceil<std::chrono::milliseconds>(std::max(*next, std::chrono::steady_clock::duration::zero()));
+    m_fadeTimer.start(int(ms.count()) + 1);
+}
+
+void MaterialUnderlay::updateActive()
+{
+    m_hasActive = !m_outputs.empty() || !m_shown.empty();
 }
 
 GLTexture *MaterialUnderlay::readyPicture(const QString &path) const
@@ -900,11 +1136,7 @@ void MaterialUnderlay::warm(GLTexture *texture)
 
 void MaterialUnderlay::settlePictures()
 {
-    for (auto it = m_held.begin(); it != m_held.end();) {
-        const auto oit = m_outputs.find(it->first);
-        const bool settled = oit == m_outputs.end() || picturesSettled(oit->second);
-        it = settled ? m_held.erase(it) : std::next(it);
-    }
+    updateFades();
     evictUnused();
     effects->addRepaintFull();
 }
@@ -915,16 +1147,24 @@ void MaterialUnderlay::evictUnused()
 {
     QSet<QString> needed;
     QSet<QString> programs;
-    for (const auto *materials : {&m_outputs, &m_held}) {
-        for (const auto &[name, mat] : *materials) {
-            if (mat.readsFrost && !mat.frost.isEmpty()) {
-                needed.insert(mat.frost);
-            }
-            if (mat.readsWall && !mat.wallpaper.isEmpty()) {
-                needed.insert(mat.wallpaper);
-            }
-            if (!mat.program.isEmpty()) {
-                programs.insert(mat.program);
+    const auto need = [&](const OutputMaterial &mat) {
+        if (mat.readsFrost && !mat.frost.isEmpty()) {
+            needed.insert(mat.frost);
+        }
+        if (mat.readsWall && !mat.wallpaper.isEmpty()) {
+            needed.insert(mat.wallpaper);
+        }
+        if (!mat.program.isEmpty()) {
+            programs.insert(mat.program);
+        }
+    };
+    for (const auto &[name, mat] : m_outputs) {
+        need(mat);
+    }
+    for (const auto &[name, stack] : m_shown) {
+        for (const Layer &layer : stack) {
+            if (!layer.empty) {
+                need(layer.mat);
             }
         }
     }
@@ -1040,25 +1280,50 @@ void MaterialUnderlay::paint(const RenderViewport &viewport, LogicalOutput *scre
     if (!m_hasActive || !screen || !shouldPaint(w)) {
         return;
     }
-    GLTexture *frostTex = nullptr;
-    GLTexture *wallTex = nullptr;
-    const OutputMaterial *shown = materialToShow(screen, viewport.scale(), &frostTex, &wallTex);
-    if (!shown) {
+    const auto sit = m_shown.find(screen->name());
+    if (sit == m_shown.end() || sit->second.empty()) {
         return;
     }
-    const OutputMaterial &mat = *shown;
-
+    const std::vector<Layer> &stack = sit->second;
     const double windowOpacity = w->opacity() * data.opacity();
     if (windowOpacity <= 0.0) {
         return;
     }
+    const double scale = viewport.scale();
 
-    const Program *prog = programOf(mat.program);
-    if (!prog) {
+    // Each layer's share, from the top down: its own fade, times what the layers over it leave of it. One that
+    // covers (an opaque field) hides what's under it by being drawn over it, as Plasma's new wallpaper covers the
+    // old; one that doesn't (a live material, or nothing) fades what's under it out. Once a covering layer is all
+    // there, nothing under it is drawn. (The blend happens in the frame's encoding, as Plasma's own fade does; a
+    // linear-light HDR path would change it with the rest of the colour handling, in the frame.)
+    std::array<GLTexture *, kMaxLayers> frost{};
+    std::array<GLTexture *, kMaxLayers> wall{};
+    std::array<float, kMaxLayers> share{};
+    bool any = false;
+    float leave = 1.0f;
+    for (size_t i = stack.size(); i-- > 0 && leave > 0.002f;) {
+        const Layer &layer = stack[i];
+        // (pictures asked for even while it waits unseen: the first ask starts their decode)
+        const bool drawable = !layer.empty && picturesFor(layer.mat, screen, scale, &frost[i], &wall[i])
+            && programOf(layer.mat.program);
+        if (!layer.started) {
+            continue;
+        }
+        const float op = float(layer.curve.valueForProgress(progressAt(layer, m_frameTime)));
+        if (drawable && op > 0.002f) {
+            share[i] = leave * op;
+            any = true;
+        }
+        if (!drawable || !layer.mat.opaque) {
+            leave *= 1.0f - op;
+        } else if (op >= 1.0f) {
+            leave = 0.0f;
+        }
+    }
+    if (!any) {
         return;
     }
 
-    const double scale = viewport.scale();
     const RectF viewRect = viewport.renderRect();
     const RectF outRect = screen->geometryF();
     const RectF frameGeo = w->frameGeometry();
@@ -1128,23 +1393,48 @@ void MaterialUnderlay::paint(const RenderViewport &viewport, LogicalOutput *scre
     vbo->bindArrays();
 
     const bool square = m_radius < 0.0f || m_squareCorners.contains(w);
-    const float radius = square ? -1.0f : float(m_radius * std::min(sx, sy));
-    const QPointF outputOrigin = outRect.isEmpty() ? viewRect.topLeft() : outRect.topLeft();
-    const QSizeF outputSize = outRect.isEmpty() ? viewRect.size() : outRect.size();
+    DrawGeometry geo;
+    geo.viewport = &viewport;
+    geo.vbo = vbo;
+    geo.vertices = int(vertices.size());
+    geo.item = item;
+    geo.screenPos = (outRect.isEmpty() ? viewRect.topLeft() : outRect.topLeft());
+    geo.screenSize = outRect.isEmpty() ? viewRect.size() : outRect.size();
+    geo.scale = scale;
+    geo.radius = square ? -1.0f : float(m_radius * std::min(sx, sy));
 
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    for (size_t i = 0; i < stack.size(); ++i) {
+        if (share[i] > 0.002f) {
+            drawLayer(geo, stack[i].mat, frost[i], wall[i], float(windowOpacity * share[i]));
+        }
+    }
+    glDisable(GL_BLEND);
+    vbo->unbindArrays();
+}
+
+// One layer's material under the window (blending on, the vertices bound).
+void MaterialUnderlay::drawLayer(const DrawGeometry &geo, const OutputMaterial &mat, GLTexture *frostTex, GLTexture *wallTex,
+                                 float opacity)
+{
+    const Program *prog = programOf(mat.program);
+    if (!prog) {
+        return;
+    }
     GLShader *shader = prog->shader.get();
     ShaderManager::instance()->pushShader(shader);
-    shader->setUniform(prog->mvp, viewport.projectionMatrix());
-    shader->setUniform(prog->opacity, float(windowOpacity));
-    shader->setUniform(prog->boxSize, QVector2D(item.width(), item.height()));
-    shader->setUniform(prog->screenPos, QVector2D(item.x() - outputOrigin.x(), item.y() - outputOrigin.y()));
-    shader->setUniform(prog->screenSize, QVector2D(outputSize.width(), outputSize.height()));
-    shader->setUniform(prog->dpr, float(scale));
+    shader->setUniform(prog->mvp, geo.viewport->projectionMatrix());
+    shader->setUniform(prog->opacity, opacity);
+    shader->setUniform(prog->boxSize, QVector2D(geo.item.width(), geo.item.height()));
+    shader->setUniform(prog->screenPos, QVector2D(geo.item.x() - geo.screenPos.x(), geo.item.y() - geo.screenPos.y()));
+    shader->setUniform(prog->screenSize, QVector2D(geo.screenSize.width(), geo.screenSize.height()));
+    shader->setUniform(prog->dpr, float(geo.scale));
     shader->setUniform(prog->isLight, mat.light ? 1.0f : 0.0f);
     shader->setUniform(prog->veil, mat.veil);
     shader->setUniform(prog->grain, mat.grain);
     shader->setUniform(prog->sheen, 0.0f);
-    shader->setUniform(prog->radius, radius);
+    shader->setUniform(prog->radius, geo.radius);
     shader->setUniform(prog->rimAlpha, 0.0f);
     shader->setUniform(prog->circle, -1.0f);
     // (uniforms a material's shader never reads are optimised away: -1, and nothing to set)
@@ -1181,16 +1471,12 @@ void MaterialUnderlay::paint(const RenderViewport &viewport, LogicalOutput *scre
     glActiveTexture(GL_TEXTURE0);
     frostTex->bind();
 
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    vbo->draw(GL_TRIANGLES, 0, int(vertices.size()));
-    glDisable(GL_BLEND);
+    geo.vbo->draw(GL_TRIANGLES, 0, geo.vertices);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, 0);
     glActiveTexture(GL_TEXTURE0);
 
     ShaderManager::instance()->popShader();
-    vbo->unbindArrays();
 }
 
 } // namespace AtomGlass
