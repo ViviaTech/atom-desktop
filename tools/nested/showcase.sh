@@ -28,7 +28,11 @@ ss = screens.screens()
 s = next((x for x in ss if x["main"]), ss[0])
 # as the nested screen (Virtual-0): the glass/frost cache keeps ONE file per screen name, so computing it as the
 # real main screen deleted that screen's live frost and glass (its palette then pointed at nothing; 2026-11-16)
-p = screens.screen_palette(dict(s, name="Virtual-0"), Path(sys.argv[2]), util.settings(),
+# at the nested screen's size and scale (2560x1440 @1.15), whatever the real main screen is: the desk's layout
+# is in its screen's logical px (a 4K TV at 2.7 put the clock in the nested screen's upper-left quadrant)
+s = dict(s, name="Virtual-0", w=round(2560 / 1.15), h=round(1440 / 1.15),
+         display=dict(s.get("display") or {}, scale=1.15, portrait=False))
+p = screens.screen_palette(s, Path(sys.argv[2]), util.settings(),
                            desk={"media": True, "clawd": True, "theme": ""})
 Path(sys.argv[3]).write_text(json.dumps(p, indent=2) + "\n")
 print("palette", p.get("_mood"), p["primary"], p["secondary"], p["tertiary"])
