@@ -1,0 +1,260 @@
+# Atom Bar: the taskbar rework
+
+The plan for Atom's taskbar: what we are building, why, how it fits together and in which order. Read this
+first, then [LEDGER.md](LEDGER.md) (what is done, what is next, handoff notes) and [PLASMA.md](PLASMA.md)
+(facts about Plasma's panel, verified against its 6.8.4 sources). Agents: work from the ledger, keep it
+current, and never change a decision below without the user's OK (log it under "Decisions").
+
+## 1. Goal
+
+A taskbar as flexible as Plasma's panel and as bold as Atom: many bar styles (islands, notches, floating
+bubbles, full taskbar, drawer, and wild ones later), lots of options, more widgets (like the Claude and Gemini
+meters), more buttons (like the room light), lighter alternatives to the Control Center, and ONE editor on the
+bar itself where all of it is changed live, with a mouse, keys or a controller.
+
+Nothing a Plasma user can do with a panel today may be lost: any widget (KDE's, third party, Atom's), any edge,
+vertical bars, several bars, auto-hide, the widget explorer and the KDE Store, per-widget settings and
+shortcuts, keyboard focus and accessibility, scripting, layout templates.
+
+## 2. The approach in one paragraph
+
+A Plasma panel is three layers: the **window** (plasmashell's PanelView: edge, size, strut, visibility,
+floating), the **container** (`org.kde.panel`, KDE's QML that lays out the widgets and runs edit mode) and the
+**widgets** (plasmoids). Atom keeps Plasma's window and every widget, and **replaces only the container** with
+its own: `com.viviatech.bar`. Plasma lets anyone write a panel container (a QML package with
+`X-Plasma-ContainmentType: Panel`; no compiled code, so no rebuild after Plasma upgrades). The Atom container
+knows islands natively, draws them through bar *styles*, and hosts Atom's editor. Panel Colorizer goes away.
+This is the same move as Atom Settings: wrap what Plasma provides, in Atom's style, with Atom's extras.
+
+Rejected (2026-12-18): Atom drawing its own bar windows outside Plasma's panel. Full freedom, but it loses the
+whole widget ecosystem (KDE's own Task Manager, Pager, Global Menu, KDE Connect... and the Store) plus every
+panel feature listed above, which would all need rebuilding.
+
+## 3. Decisions (2026-12-18, with the user)
+
+1. **Atom container** replaces `org.kde.panel` on Atom's bars; Plasma's PanelView and any widget stay.
+2. **Panel Colorizer is removed** (presets, config, the dependency). Atom draws everything itself.
+3. **One owner per setting.** Plasma owns the window settings (edge, alignment, length, size, visibility,
+   opacity, floating, screen, focus shortcut) and each widget's own settings. Atom owns the look and the
+   structure: style, style options, islands, material, colours. Atom's editor writes Plasma's settings
+   through Plasma's own interface and never keeps a copy. Atom stops re-forcing thickness, floating and
+   widget order on every screen change: it sets Plasma's values only when it creates a bar or when the user
+   picks a style. After that, the user's changes stick.
+4. **Styles interpret Plasma's options instead of fighting them.** Each style declares which Plasma options
+   it honours (`honours` in its `style.json`) and what they mean for it; the editor shows only those. The
+   built-in mapping:
+
+   | Plasma option | Built-in meaning |
+   |---|---|
+   | Opacity: Adaptive / Opaque / Translucent | docks under a touching or maximized window (today's look) / always docked / never docked |
+   | Floating: Disabled / Applets only / Panel and applets | one surface / islands on the edge / islands lifted off the edge |
+   | Visibility: Auto hide (+ Dodge) | the base of the drawer style |
+   | Position, alignment, length, size | the layout follows them, any edge, vertical too; size nudged 1-2 px only so edges land on whole pixels |
+
+5. **Islands are explicit data**, not "widgets between spacers": a bar is `zones -> islands -> items`.
+   Zones are start / center / end along the bar (top / middle / bottom when vertical). Islands carry open
+   props that styles read (shape, behaviour, overrides), so wild ideas fit without a format change. KDE's
+   spacer widgets still work as plain spacing inside an island.
+6. **Every item on a bar is a Plasma widget** (applet). That keeps KDE's per-widget settings, "Show
+   Alternatives", the Store and scripting working. Atom's buttons are ONE generic Atom widget configured by
+   id (modules declare buttons in their manifest; no widget per button). Applets on the bar but in no island
+   sit in the **stash** (hidden: a disabled module's widget, the shell host).
+7. **One door: Atom's editor, on the bar.** Right-click "Edit Taskbar" replaces KDE's "Show Panel
+   Configuration"; Plasma's global edit mode, the Theme page and Atom Settings all open the same editor. KDE's
+   own Panel Settings dialog stays reachable from inside the editor ("Classic panel settings"), and both
+   always agree because they write the same values.
+8. **The editor takes over KDE's window settings now**, not later: the deck has the full Panel Settings
+   (edge, alignment, length, size, visibility, opacity, floating, focus shortcut, screen, clone, delete).
+9. Design of the editor goes through the Atom lab first (the user's rule: `~/.claude/notes/design-lab.md`
+   for Claude; the lab is `~/Projects/personal/atom-lab`). The user picks between variants.
+
+## 4. Architecture
+
+```
+plasmashell
+ └─ PanelView (Plasma's window: edge, size, strut, visibility)   <- read live, written via PanelBridge
+     └─ com.viviatech.bar (Atom container, plasmoids/com.viviatech.bar)
+         ├─ BarModel      zones -> islands -> items (+ stash), saved in the container's config
+         ├─ BarLayout     places islands and items from widget size hints + the style's metrics
+         ├─ BarStyle      a style plugin: metrics + the surfaces it draws (per island, whole bar, overlay)
+         │   └─ Material  the screen's taskbar material (existing system, atom/materials.py)
+         ├─ BarContext    what widgets may ask: their island, thickness, edge, docked, fit step, editing
+         ├─ Editor        canvas layer on the bar + the deck (a sheet) + PanelBridge
+         └─ widgets       any applet: Atom's, KDE's, third party
+```
+
+QML lives in a new module `qml/AtomBar/` (`import AtomBar`; `qml/` is already on plasmashell's
+QML_IMPORT_PATH). The container package `plasmoids/com.viviatech.bar/` stays thin: `main.qml` builds the bar
+from `AtomBar` types. Python lives in `atom/bar.py` (replacing most of `atom/panel.py`).
+
+### 4.1 The container (`com.viviatech.bar`)
+
+- QML-only package, `metadata.json` with `X-Plasma-ContainmentType: Panel`, `NoDisplay: true`,
+  `X-Plasma-API-Minimum-Version: 6.0`. Root item: `ContainmentItem` (public, `org.kde.plasma.plasmoid`).
+- Asks for no Plasma background (`Plasmoid.backgroundHints = NoBackground`): Plasma's Panel.qml then draws
+  no Plasma Style panel SVG, whatever Plasma Style is active.
+- Handles `Containment.onAppletAdded/Removed`, drops (`processMimeData`, the widget explorer's drags),
+  `reorderApplets(order)` (called by Plasma scripting), keeps KDE's `AppletOrder` key in sync with the flat
+  order so Plasma tools and scripts still see a sane order.
+- Hides KDE's `configure` internal action and offers "Edit Taskbar" instead; triggers the hidden action for
+  "Classic panel settings". In Plasma's global edit mode, a click on the bar opens Atom's editor.
+- KDE's own container (GPL-2.0-or-later, see PLASMA.md) is the reference; Atom is GPL-3.0, so borrowing
+  pieces is allowed with their SPDX attribution kept. Prefer writing our own.
+
+### 4.2 The model (container config, `main.xml`)
+
+- `AppletOrder` (String): KDE's flat order, kept in sync.
+- `Layout` (String, JSON):
+  ```json
+  {"version": 1,
+   "zones": {"start":  [{"id": "launcher", "items": [41], "props": {"role": "jewel"}},
+                        {"id": "pins", "items": [42], "props": {}}],
+             "center": [],
+             "end":    [{"id": "meters", "items": [44, 45, 46], "props": {}},
+                        {"id": "status", "items": [47, 48, 49], "props": {}},
+                        {"id": "clock", "items": [50], "props": {}}]},
+   "stash": [43]}
+  ```
+  Items are applet ids. Island `props` is an open dict: styles read what they know and ignore the rest.
+- `Style` (String): the style id. `StyleOptions` (String, JSON): the style's options for this bar.
+- The bar's material is the screen's taskbar material (`atom/materials.py`, per display); a per-bar
+  override can come later as a style option.
+- Live changes from outside (rice.py, the Theme page) go to the container over Atom's Bus (topic `bar`), not
+  by writing the config behind its back: Plasma scripting's writeConfig doesn't notify a running QML config.
+
+### 4.3 Styles (plugins, same pattern as materials and selectors)
+
+- Built-ins in `qml/AtomBar/styles/<id>/`, user styles in `~/.config/atom-plasma/bar-styles/<id>/`. The
+  contract will be written in `qml/AtomBar/styles/README.md` (like `qml/Atom/materials/README.md`).
+- `style.json`: `id`, `name`, `description`, `honours` (Plasma options it uses), `panel` (Plasma values it
+  sets when picked: floating, floatingApplets, lengthMode, alignment, visibility, opacity, size factor),
+  `options` (a schema the editor renders: key, type bool|enum|real|role, default, label, range), `island`
+  (island prop defaults and schema).
+- `Style.qml`: a `BarStyle` (base type in AtomBar with today's defaults, so a style overrides only what
+  differs). Inputs: the BarContext (edge, horizontal, thickness, length, floating, opacity mode, visibility,
+  docked 0..1, revealed 0..1 for drawers, editing, palette, material, the islands with their rects, items,
+  props and states hovered / attention / popup open, the options). Outputs: metrics the layout uses
+  (padding along and across an island, gap between islands and zones, edge inset: 0 = flush notch, > 0 =
+  lifted, island thickness), and components: `surface` (one per island, under its items), `backdrop` (one per
+  bar: a full taskbar, the docked floor), `overlay` (one per bar, above the items).
+- Planned built-ins: `islands` (today's look, ported first), `notches`, `bubbles`, `full`, `drawer`.
+- Motion: Rice Spring (critically damped) for every geometry change; calm and gradual (the user's taste).
+
+### 4.4 Layout
+
+- Each island's length = its items' sizes (applet Layout hints) + the style's padding; zones placed start /
+  center / end with the style's gaps; vertical bars and right-to-left handled from the start.
+- Fitting: widgets keep publishing `riceFit` (their width at steps 0..4, see `qml/Rice/BarFit.qml`); the
+  container picks the first step that fits (BarFit's job moves into the container). Later: overflow into a
+  drawer island.
+- Geometry is reported on the Bus (for nested tests) instead of screenshot diffs.
+
+### 4.5 BarContext: the API for widgets
+
+Widgets get `AtomBar.Bars.of(item)` -> the BarContext of the bar they sit in: their island (rect, index,
+first / last / only), thickness and live island height, edge, horizontal, docked, editing, fit step, the
+style's metrics. It replaces today's reach-ins into KDE's private GridLayout (`qml/Rice/BarFit.qml`,
+`qml/Atom/LiquidBar.qml`, `plasmoids/com.viviatech.shell`, the Claude widget's `islandLiveH`, the launcher's
+rect), which break whenever KDE changes its container.
+
+### 4.6 PanelBridge: Plasma's window settings
+
+- Reads live from the container's window (`Window.window` is the PanelView; its Q_PROPERTYs notify:
+  thickness, length, minimumLength, maximumLength, offset, alignment, lengthMode, visibilityMode, opacityMode,
+  floating, floatingApplets, screenToFollow, userConfiguring; edge = `Plasmoid.location`).
+- Writes through Plasma's documented scripting API (`panelById(id).<prop> = ...` over
+  `org.kde.PlasmaShell.evaluateScript`: location, alignment, offset, lengthMode, length, minimumLength,
+  maximumLength, height, hiding, floating, floatingApplets, opacity, screen). The same calls from Python in
+  `atom/bar.py`. Focus shortcut: KGlobalAccel's D-Bus. Never write PanelView properties directly and never
+  touch Plasma's private shell QML.
+
+### 4.7 The editor ("Edit Taskbar")
+
+The user's brief: one door, on the bar, "go wild and bold". The look is designed in the lab first; these are
+the parts it must have:
+
+- **Doors** (all open the same editor): right-click "Edit Taskbar"; a click on the bar in Plasma's global
+  edit mode; the Theme page's Taskbar section; Atom Settings' Taskbar door; `rice.py bar edit`.
+- **The canvas is the real bar.** In edit mode the bar lifts, islands show handles, everything changes live
+  on the real thing with springs:
+  - drag an item: reorder in its island, move to another island, drop in a gap = a new island, drag it off
+    the bar = remove (undoable);
+  - drag an island: reorder, move between zones (start / center / end);
+  - drag the bar's inner edge: thickness (snaps to the pixel-safe sizes); drag its ends: length, alignment;
+    drag the whole bar to another edge or screen (targets light up);
+  - select an item: its options (Atom widgets inline from their schema; KDE widgets open their own settings);
+    select an island: its props from the style's island schema.
+- **The deck**: an Atom sheet beside the bar (the existing Sheet system, a `panels/` page). Sections: Styles
+  (a gallery; focusing a style morphs the real bar), Material, Bar (Plasma's window settings, only those the
+  style honours, the rest marked "the style decides"), Widgets (shelf: Atom widgets, module widgets and
+  buttons, installed KDE widgets, "Get new" = KDE's Store), Islands, Bars (every bar on every screen: this bar
+  or all bars, add, clone, delete, "new screens get a taskbar", "islands follow the pointer"), History (undo,
+  redo, back to how it was when the editor opened), Save as look. "Classic panel settings" opens KDE's dialog.
+- **Controller and keys first**: the pad walks canvas and deck (LB/RB = deck sections; A grabs an item, the
+  D-pad moves it, A drops; X = inspector; Y = remove); keys likewise (arrows, Enter, Delete, Ctrl+Z). Hints
+  show only the input in use.
+
+### 4.8 Python and the rest of Atom
+
+- `atom/bar.py`: the default layout (today's islands: launcher | pins ... meters | status | clock), create a
+  bar (`new Panel("com.viviatech.bar")` + widgets + Layout), convert a KDE panel (asks first), read/write
+  layouts, Bus commands, the CLI `rice.py bar style|layout|edit|convert|new`.
+- `atom/reconcile.py`: new screens get an Atom bar from the template (unless the user turned that off or
+  deleted that screen's bar on purpose).
+- `atom/install.py`: link the container like the other plasmoids; install layout templates (Plasma's "Add
+  Panel" menu gets "Atom Taskbar", like Klassy ships its own).
+- `atom/doctor.py`: every bar is an Atom bar (or a KDE panel the user kept on purpose); the container loads.
+- `atom/migrate.py`: legacy `bar.style`, Colorizer state under `~/.local/state/rice/colorizer` and
+  `~/.cache/rice/colorizer` removed.
+- Saved looks (presets) snapshot each bar's style and layout per display and edge (later phase).
+- `kwin/rice_islands` (one set of islands, on the pointer's screen) keeps working: it fades plasmashell dock
+  windows; becomes the option "islands follow the pointer".
+
+## 5. Phases
+
+Each phase ends tested (unit + nested) and committed; the ledger has the task list with status.
+
+- **P1 Container core**: the container, model, layout, BarContext, the `islands` style reproducing today's
+  look exactly, docked state. Runs beside the current bars (nested first), nothing live changes yet.
+- **P2 Bridge and Python**: PanelBridge, `atom/bar.py`, Bus commands, reconcile, install, doctor, migrate.
+- **P3 Switch**: convert the live bars (asks first, backs up appletsrc), port every reach-in, remove Panel
+  Colorizer everywhere (code, requirements, caps, doctor, tests, tools). Release: a beta first; it migrates
+  settings, so by Atom's semver rules it is a major version.
+- **P4 Editor**: lab design, doors, canvas, deck, direct manipulation, controller walk, Theme page and Atom
+  Settings doors.
+- **P5 Styles**: notches, bubbles, full, drawer; the styles README; user styles.
+- **P6 Parts**: the generic button widget + manifest `ui.bar_buttons`; Control Center alternatives (one shared
+  provides-role so KDE's "Show Alternatives" swaps them); more meter widgets; layout templates per style;
+  Atom's global theme layout.
+
+## 6. Risks and open research
+
+Each one is a task in the ledger; record the answer in PLASMA.md.
+
+- **R1 Blur.** PanelView turns KWin's blur off for a container with no background. Plan: draw the Blur
+  material through Atom's own `atom_glass` channel (KWin effect, our protocol), which PanelView can't undo;
+  fallback: Atom.Native BlurBehind re-applied after PanelView's updates.
+- **R2 Click-through gaps.** PanelView always sets the input region to the whole bar, stretched to the screen
+  edge. Gaps between bubbles take clicks. Only matters with "windows go below" or auto-hide (an always-visible
+  bar's strip is reserved anyway). Option: re-apply an input mask after PanelView.
+- **R3 Doors.** Hiding the `configure` action and still triggering it; the global edit mode click.
+- **R4 Migration.** A containment's plugin can't be swapped in place: create the Atom bar, re-add each
+  widget, copy its config groups, remove the old panel. Applet ids change: find everything keyed by them.
+- **R5 Live config.** Plasma scripting's writeConfig doesn't reach a running container's QML: use the Bus.
+- **R6 Popups.** PanelView aligns widget popups to the panel mask; with no mask, to the whole bar. KDE
+  widgets' popups must still look right with every style.
+- **R7 Fractional scales.** `panel.bar_thickness`'s pixel-grid logic carries over (the container nudges).
+- **R8 Multi-bar screens.** The shell host (sheets, power page, game menu, floor) is one per bar today; a
+  screen with no bar, or two bars, needs a clear owner.
+
+## 7. Rules for whoever works on this
+
+- Nested session first, always (`tools/nested/`); anything that applies or acts is a dry run under
+  `Shell.debug`. Never break the live bar: the Atom container runs beside it until P3.
+- Public Plasma API only: `ContainmentItem` / `Plasmoid.*`, PanelView's properties READ-only, the scripting
+  API for writes. Never patch or override Plasma's shell QML.
+- The user's taste (AGENTS.md section 3, CLAUDE notes): obsidian-glass islands, calm critically damped
+  motion, no ruled lines, no percentages on the bar, controller-first with visible focus.
+- One commit per finished task, tests green (`python3 -m unittest discover -s tests`, plus the CI-parity run
+  from AGENTS.md section 5). Update LEDGER.md in the same commit.
+- Stopping mid-task: write a "Handoff" note under the task in LEDGER.md (state, next step, traps found).

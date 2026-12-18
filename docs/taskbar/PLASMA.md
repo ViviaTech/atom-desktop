@@ -1,0 +1,106 @@
+# Plasma's panel: verified facts
+
+What the Atom Bar builds on, checked against Plasma 6.8.4's sources (plasma-desktop, plasma-workspace,
+libplasma tags `v6.8.4`) and this machine's install. Add what you verify; give the source.
+
+## The three layers
+
+| Layer | What | Where |
+|---|---|---|
+| Window | `PanelView` (C++, plasmashell): a layer-shell dock window; edge, thickness, length, alignment, offset, visibility, opacity, floating, strut | plasma-workspace `shell/panelview.{h,cpp}`; settings in `~/.config/plasmashellrc` `[PlasmaViews][Panel <id>]` |
+| View QML | `Panel.qml` of the shell package: the background SVG, floating margins, `touchingWindow`, sets the containment's display hints | `/usr/share/plasma/shells/org.kde.plasma.desktop/contents/views/Panel.qml` |
+| Container | `org.kde.panel`: lays out the widgets in a GridLayout, edit mode overlay, drag and drop, AppletOrder | plasma-desktop `containments/panel/` (main.qml 479 lines, LayoutManager.js 173, ConfigOverlay.qml 441, AppletContainer.qml 36); compiled into `/usr/lib/qt6/plugins/plasma/applets/org.kde.panel.so` |
+
+Widgets and the container's config live in `~/.config/plasma-org.kde.plasma.desktop-appletsrc`
+(`[Containments][<id>]` with `plugin=org.kde.panel`, `formfactor=2`, `location=4` = bottom; applets under
+`[Containments][<id>][Applets][<n>]`; order in `[Containments][<id>][General] AppletOrder=`).
+
+## A container can be QML only
+
+libplasma `src/plasma/pluginloader.cpp` (6.8.4) lines 33-35 and 89-90: a package whose metadata has
+`X-Plasma-ContainmentType` is created as a `Plasma::Containment` even without a compiled plugin. So
+`com.viviatech.bar` is a plain KPackage under `~/.local/share/plasma/plasmoids/`, no rebuild after Plasma
+upgrades. KDE's own panel declares `X-Plasma-ContainmentType: Panel`, `NoDisplay: true`,
+`X-Plasma-API-Minimum-Version: 6.0`, and its QML imports only public modules: QtQuick, QtQuick.Layouts,
+org.kde.plasma.plasmoid, org.kde.plasma.core, org.kde.ksvg, org.kde.plasma.components, org.kde.draganddrop,
+org.kde.kirigami (ConfigOverlay also org.kde.plasma.extras, QtQuick.Window).
+
+## What KDE's container does (main.qml, 6.8.4)
+
+- Root `ContainmentItem`. `Containment.onAppletAdded: (applet, geometry)` -> place it, `LayoutManager.save()`
+  (writes AppletOrder). `Containment.onAppletRemoved: (applet)` -> `root.itemFor(applet)` gives its
+  PlasmoidItem; remembers `positionBeforeDeletion` (for undo).
+- `function reorderApplets(order)`: "called externally by the Plasma scripting language to setup the panel
+  layout". Ours must keep it.
+- Drops: a `DragDrop.DropArea` inserts a placeholder while dragging and on drop calls
+  `root.processMimeData(event.mimeData, x, y)` (ContainmentItem's: creates the widget from the explorer's mime).
+- Edit: `Plasmoid.onUserConfiguringChanged` creates ConfigOverlay while the Panel Settings dialog is open. In
+  global edit mode (`Containment.corona.editMode`) a MouseArea over the bar triggers
+  `Plasmoid.internalAction("configure")` (= open Panel Settings). The container itself binds that action's
+  `visible`/`enabled` to `!Plasmoid.immutable`: a container controls it.
+- "Add Widgets…" button when empty: `Plasmoid.internalAction("add widgets").trigger()`.
+- Spacers: `Layout.fillWidth` of the container is true when an `org.kde.plasma.panelspacer` applet has
+  `configuration.expanding`.
+
+## What Panel.qml tells the container
+
+- `imagePath: containment.plasmoid.backgroundHints === NoBackground ? "" : "widgets/panel-background"` (lines
+  155-180): a container asking for no background gets no Plasma Style panel SVG.
+- Lines 190-235: from `panel.floating`, `touchingWindow` (debounced, false while showing the desktop), the
+  opacity mode (Opaque / Translucent / Adaptive) and `panel.floatingApplets`, it sets the containment's
+  `containmentDisplayHints` flags `ContainmentPrefersOpaqueBackground` and `ContainmentPrefersFloatingApplets`.
+  Panels whose visibility isn't "always visible" never de-float.
+- Atom's note (2026-11-29): `touchingWindow` misses a maximized window on a non-floating bar; Atom computes
+  docked itself (Windows singleton).
+
+## PanelView (window) properties
+
+`shell/panelview.h` Q_PROPERTYs: alignment, offset, thickness, length, maximumLength, minimumLength,
+backgroundHints, enabledBorders, screenToFollow, visibilityMode, opacityMode, lengthMode,
+adaptiveOpacityEnabled, floating, minThickness, relativeConfigRect, userConfiguring, floatingApplets (all with
+NOTIFY). KDE's Panel Settings dialog reads and writes these on its `panel` object.
+
+## The scripting API (the public way to write panel settings)
+
+`shell/scripting/panel.h`: `screen`, `location` ("top"/"bottom"/"left"/"right"), `alignment`
+("left"/"center"/"right"), `offset`, `lengthMode`, `length`, `minimumLength`, `maximumLength`, `height`,
+`hiding`, `floating`, `floatingApplets`, `opacity`, `locked`, `widgetIds`, plus config access
+(`currentConfigGroup`, `readConfig`, `writeConfig`). Reached over D-Bus `org.kde.plasmashell /PlasmaShell
+org.kde.PlasmaShell.evaluateScript` (Atom: `atom/panel.py` `shell()`, dbus-python: a script can't go on a
+command line past 128 KB). `new Panel("<plugin>")` creates a panel with any panel container.
+
+## Masks, input and blur (panelview.cpp `updateMask()`, lines 1355-1415)
+
+- Blur and background contrast: `NoBackground` -> `KWindowEffects::enableBlurBehind(this, false)` (and
+  contrast off). Otherwise blur over `panelMask` (a QRegion property on Panel.qml's root, which Panel Colorizer
+  overrides from outside: we won't).
+- Input: always `setMask(screenPanelRect)`: the whole panel rect stretched to the screen edge (Fitts's law).
+  Called on many changes (lines 373, 645, 685, 1052, 1539, 1556). A container can't keep gaps click-through
+  without re-applying its own mask after these.
+- Popups "now align to the mask" (comment at the top of updateMask).
+- Panel windows are layer-shell windows: Panel Colorizer calls `LayerShellQt::Window::get(window)` on the
+  panel window to change its margins (plasma-panel-colorizer 8.3.0 `plugin/panelcolorizer.cpp`).
+
+## Panel Settings dialog (what KDE offers; our deck must cover all of it)
+
+`/usr/share/plasma/shells/org.kde.plasma.desktop/contents/configuration/PanelConfiguration.qml`: Add New
+(Spacer, Margins Separator, Widgets…), Position (Top/Right/Left/Bottom, Set Position… = move to another
+screen), Alignment, Length (Fill / Fit content / Custom) with ruler handles (offset, min, max), Visibility
+(Always visible / Auto hide / Dodge windows / Windows go below), Opacity (Adaptive / Opaque / Translucent;
+"The current Plasma style does not support opacity options" when the style lacks a solid variant), Floating
+(Disabled / Applets only / Panel and applets), Panel Width/Height, Focus shortcut, Delete Panel, Clone Panel.
+
+## Layout templates
+
+KPackage type `Plasma/LayoutTemplate` with `contents/layout.js`, in `/usr/share/plasma/layout-templates/`
+(here: KDE's defaultPanel, emptyPanel, appmenubar, and Klassy's bottomPanel and leftPanel). They appear in
+Plasma's "Add Panel" menu.
+
+## Atom today (before the rework)
+
+Bar 23 (the 1440p) holds, in order: launcher | spacer | glimpse | spacer spacer spacer | shell (host,
+0 px) | Panel Colorizer | spacer | claudeusage geminiusage sysstats | spacer | status tiling session |
+spacer | clock. Spacers split the islands, Colorizer paints them (6 % body, outline, sheen, hover/attention,
+the docked preset switch, the Blur material, the floor), `qml/Atom/LiquidBar.qml` draws every other material
+under them. Adding or reordering a widget means stopping plasmashell (`atom/panel.py main()` rewrites
+AppletOrder).

@@ -1,0 +1,96 @@
+# Atom Bar: ledger
+
+Progress and handoff for [the plan](README.md). Status: `[ ]` to do, `[~]` in progress (who, date), `[x]` done
+(commit), `[!]` blocked (why). Take the first open task of the lowest phase unless the user says otherwise.
+Mark it `[~]` before starting; on finishing, `[x]` + commit + one line of notes. Stopping mid-task: add a
+**Handoff** note under it (state, next step, traps). Record verified Plasma facts in PLASMA.md.
+
+## Next up
+
+P1.1: the container skeleton, loaded nested.
+
+## P0 Plan
+
+- [x] P0.1 Decide the approach with the user; write README.md, PLASMA.md, this ledger (2026-12-18).
+
+## P1 Container core (beside the live bars; nested only)
+
+- [ ] P1.1 Skeleton `plasmoids/com.viviatech.bar/` (metadata.json: `X-Plasma-ContainmentType: Panel`,
+  NoDisplay; `contents/config/main.xml`: AppletOrder, Layout, Style, StyleOptions; thin `main.qml`) +
+  module `qml/AtomBar/` (qmldir). Installed by `rice.py install` like the other plasmoids. Done when: in the
+  nested session `new Panel("com.viviatech.bar")` loads it, widgets added by script show in a row, no Plasma
+  Style background (NoBackground), a test script under `tools/nested/` proves it.
+- [ ] P1.2 BarModel: Layout JSON load/save, AppletOrder kept in sync, `reorderApplets(order)`, applets added
+  (to the island nearest the drop point, or a new island) and removed, the stash, drops from the widget
+  explorer (`processMimeData`). Unit-testable parts as plain JS (`qml/AtomBar/model.js`) with a test.
+- [ ] P1.3 BarLayout: zones start/center/end, islands from items' Layout hints + style metrics, horizontal,
+  vertical and right-to-left; springs on geometry; geometry posted on the Bus under Shell.debug.
+- [ ] P1.4 Fitting: the `riceFit` contract read by the container (BarFit's step logic moves in; Glimpse's
+  folder step keeps working). `tests/test_barfit.py` adapted.
+- [ ] P1.5 BarContext + `AtomBar.Bars.of(item)`; widgets ported off KDE's GridLayout (BarFit, Claude's
+  `islandLiveH`/roof, the launcher's rect, the shell host's `panelLayout`), keeping a fallback for bars
+  still on `org.kde.panel` until P3.
+- [ ] P1.6 Style host + `BarStyle` base type + `qml/AtomBar/styles/islands/` reproducing today's look
+  exactly: materials (Material / LiquidGlass, live glass), outline gradient primary -> tertiary across the
+  bar, top sheen, hover / attention / popup-open states, the launcher jewel, docked morph + floor
+  (DOCK_MS 260). Values come from `atom/panel.py` (island_style, launcher_style, island_overrides,
+  bar_looks, floor, BAR_PAD) and LiquidBar.
+- [ ] P1.7 R1 Blur: the Blur ("clear") material without Colorizer (atom_glass channel, or BlurBehind
+  re-applied). Record the answer in PLASMA.md.
+- [ ] P1.8 Docked state: Plasma's opacity mode mapping (README decision 4) + touching/maximized from the
+  Windows singleton; the shell host's Colorizer freeze around the launcher/power page becomes the
+  container's own hold.
+- [ ] P1.9 Nested parity: `tools/nested/test-atombar.sh` builds today's bar on the Atom container next to
+  the reference bar; geometry from the Bus within 1 px; shots for the user (dark + light). Golden values in
+  tests where possible.
+
+## P2 Bridge and Python
+
+- [ ] P2.1 PanelBridge (QML): read PanelView properties live; write through the scripting API (one queue,
+  coalesced); focus shortcut via KGlobalAccel.
+- [ ] P2.2 `atom/bar.py`: default layout, create a bar, read/write layouts, Bus commands (topic `bar`),
+  `rice.py bar style|layout|edit|convert|new`; tests with golden outputs.
+- [ ] P2.3 `atom/reconcile.py` new-screen bars on the Atom container (respect "new screens get a taskbar"
+  and bars the user deleted); `atom/install.py` links + layout templates ("Atom Taskbar" in Add Panel);
+  `atom/doctor.py` checks; `atom/migrate.py` entries.
+- [ ] P2.4 R4 Migration routine: KDE panel -> Atom bar (new panel, re-add widgets, copy config groups,
+  remove the old one, appletsrc backup), dry-run mode, nested test. Find everything keyed by applet ids.
+
+## P3 Switch and remove Panel Colorizer
+
+- [ ] P3.1 R8: the shell host's duties (sheets, power, game menu, floor) get a clear owner per screen.
+- [ ] P3.2 Convert the live bars (ask the user first; backup), check `kwin/rice_islands`, KRdp, TV focus.
+- [ ] P3.3 Remove Colorizer: `atom/panel.py` Colorizer code, `atom/js/{bars,bars-configure,colorizer-apply}.js`
+  parts, `atom/screens.py restyle_bars`, `caps.py` / `modules.py` / `doctor.py` / `style.py` entries,
+  `requirements.json`, `settingshost.cpp` search words, Colorizer comments in widgets,
+  `tools/nested/{test-bar.sh,bar-applets.sh,bar_looks.py}`, `tools/shots.py`, TODO.md's Colorizer item.
+- [ ] P3.4 Docs (README, ARCHITECTURE, AGENTS, CHANGELOG), release as a beta of the next major version.
+
+## P4 Editor
+
+- [ ] P4.0 Lab design: `studies/taskbar-editor.html` in the Atom lab, variants for the canvas and the deck,
+  dark + light; the user picks.
+- [ ] P4.1 Doors: "Edit Taskbar" action, KDE's configure action hidden, "Classic panel settings", global edit
+  mode click, `rice.py bar edit`.
+- [ ] P4.2 Canvas: select, drag items/islands, new island by gap drop, remove by drag-off, undo stack.
+- [ ] P4.3 Deck: Styles gallery (live morph), Material, Bar (Plasma settings via PanelBridge), Widgets shelf
+  (Atom, modules, buttons, KDE installed, Get new), Islands, Bars (screens), History, Save as look.
+- [ ] P4.4 Direct manipulation: thickness edge, length/alignment ends, edge/screen move.
+- [ ] P4.5 Controller and keys walk, hints; nested test with the uinput pad.
+- [ ] P4.6 Theme page Taskbar section + Atom Settings door.
+
+## P5 Styles
+
+- [ ] P5.1 `qml/AtomBar/styles/README.md` contract; user styles in `~/.config/atom-plasma/bar-styles/`.
+- [ ] P5.2 notches · [ ] P5.3 bubbles (R2) · [ ] P5.4 full · [ ] P5.5 drawer
+
+## P6 Parts
+
+- [ ] P6.1 Generic button widget + module manifest `ui.bar_buttons` (first user: the room light).
+- [ ] P6.2 Control Center alternatives (shared provides-role; KDE's "Show Alternatives").
+- [ ] P6.3 More meter widgets; layout templates per style; Atom global theme layout.
+
+## Decisions log
+
+- 2026-12-18: the approach, ownership, islands as data, every item an applet, one door, the editor owns
+  KDE's window settings too (README section 3).

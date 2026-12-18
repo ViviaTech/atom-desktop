@@ -1,6 +1,8 @@
 # Atom Desktop — Agent Guide
 
 > Read this before making architectural or code changes. For full internals see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); for build/test workflow see [CONTRIBUTING.md](CONTRIBUTING.md).
+>
+> **Taskbar work in progress:** the Atom Bar rework (own panel container, bar styles, the on-bar editor, Panel Colorizer removed) is planned in [docs/taskbar/README.md](docs/taskbar/README.md); pick up from [docs/taskbar/LEDGER.md](docs/taskbar/LEDGER.md). Touching the bar, `atom/panel.py` or the bar widgets? Read both first.
 
 ## 1. What This Project Is
 
@@ -91,7 +93,7 @@ Execute incrementally, one tested phase/PR at a time:
 5. **Phase 5 — Identity, CLI & Host Polish:**
    - Update public documentation (`README.md`, `docs/ARCHITECTURE.md`, `modules/README.md`) to reflect the identity: Atom Desktop, a desktop shell built on KDE Plasma (done 2026-12-07).
    - Introduce a canonical `atom` CLI entrypoint (keeping `rice.py` as a backwards-compatible shim) and plan any config/state path cleanup via `atom/migrate.py`.
-   - Evaluate whether `plasmashell` + Panel Colorizer remains the best bar host long-term or should become an adapter/be replaced by a direct layer-shell bar.
+   - The bar host: decided 2026-12-18 (Atom's own panel container inside Plasma's panel, Panel Colorizer removed). Plan and progress: [docs/taskbar/](docs/taskbar/README.md).
 
 ---
 
