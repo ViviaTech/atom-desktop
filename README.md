@@ -123,7 +123,8 @@ hands heavy coding/research jobs to T3 Code. Other audio ducks while you talk. `
   (`atom-voice aec`), trained neural wake-word models (LiveKit for "hey Jarvis", or local ONNX training on
   openWakeWord embeddings for any custom name via `atom-voice train-wake` / `atom-voice enroll`), Silero VAD,
   Pipecat Smart Turn v3, NVIDIA Parakeet TDT 0.6B v3 offline ASR (25 European languages including EN/ES/PT with
-  SentencePiece hotword biasing, ~0.35 s per utterance on CPU), and Kokoro or Supertonic 3 voices. Idle it runs
+  SentencePiece hotword biasing, ~0.35 s per utterance on CPU), a 3D-Speaker CAM++ voiceprint so follow-ups heed
+  only your voice, and Kokoro or Supertonic 3 voices. Idle it runs
   only the wake word (~2–3% of one core); the speech models load on wake and unload after ten quiet minutes.
 - **Brain:** a Claude Code session on Sonnet 5.5 (or Haiku 5.5), executing multi-step desktop, window, browser,
   media, and device tasks synchronously via first-party MCP tools (`window_control`, `open_app_or_url`,

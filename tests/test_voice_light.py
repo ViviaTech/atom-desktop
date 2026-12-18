@@ -97,7 +97,14 @@ class StripComponents(unittest.TestCase):
         self.assertTrue(ovs["voice"]["qml"].endswith("modules/voice/qml/AtomVoice/Horizon.qml"))
         self.assertTrue(Path(ovs["voice"]["qml"]).is_file())
         self.assertFalse(ovs["voice"]["default"])        # (the voice module is off by default)
-        self.assertTrue((VOICE / "qml/AtomVoice/horizon.frag.qsb").is_file())
+        frag = VOICE / "qml/AtomVoice/horizon.frag"
+        qsb = VOICE / "qml/AtomVoice/horizon.frag.qsb"
+        self.assertTrue(qsb.is_file())
+        self.assertGreaterEqual(qsb.stat().st_mtime, frag.stat().st_mtime)
+        qml_txt = (VOICE / "qml/AtomVoice/Horizon.qml").read_text()
+        self.assertIn("property bool fullscreen", qml_txt)
+        self.assertIn("property bool overlayVisible", qml_txt)
+        self.assertIn("float overlay;", frag.read_text())
 
     def test_core_never_names_the_module(self):
         for path in ("atom/screens.py", "plasmoids/com.viviatech.glimpse/contents/ui/main.qml",

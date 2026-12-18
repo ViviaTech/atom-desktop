@@ -379,6 +379,83 @@ class Stt:
         self._buf = None
         return self.transcribe(audio)
 
-    def text_after(self, t, name="Jarvis", named=False):
+    def text_after(self, t, name="Jarvis", named=False, fallback_s=0.8):
         """The last transcript without the words that began before `t` seconds (the wake phrase)."""
-        return words_after(*self.last, t, name, named=named)
+        return words_after(*self.last, t, name, named=named, fallback_s=fallback_s)
+
+
+def cosine(a, b):
+    """Cosine similarity between two L2-normalized embeddings (-1..1, or 0.0 when either is missing)."""
+    if a is None or b is None:
+        return 0.0
+    a = np.asarray(a, np.float32).reshape(-1)
+    b = np.asarray(b, np.float32).reshape(-1)
+    if len(a) == 0 or len(a) != len(b):
+        return 0.0
+    na, nb = float(np.linalg.norm(a)), float(np.linalg.norm(b))
+    if na <= 1e-9 or nb <= 1e-9:
+        return 0.0
+    return float(np.dot(a, b) / (na * nb))
+
+
+def _trim_silence(x, sr=RATE, min_s=0.40):
+    """Trim leading and trailing silence so endpoint pauses and TTS lead-in don't dilute CAM++ voiceprints."""
+    win = max(1, sr // 50)                                  # 20 ms chunks
+    n = len(x) // win
+    if n < 4:
+        return x
+    chunks = x[:n * win].reshape(n, win)
+    rms = np.sqrt(np.mean(chunks * chunks, axis=1))
+    peak = float(rms.max())
+    if peak < 1e-4:
+        return x
+    hits = np.flatnonzero(rms >= max(1e-3, peak * 0.08))
+    if not len(hits):
+        return x
+    i0 = max(0, int(hits[0]) - 2) * win
+    i1 = min(len(x), (int(hits[-1]) + 3) * win)
+    return x[i0:i1] if (i1 - i0) >= int(sr * min_s) else x
+
+
+class SpeakerID:
+    """Local neural speaker embedding extractor (3D-Speaker CAM++, ~35 ms on CPU).
+    Produces L2-normalized 512-dim voiceprints for separating the active caller from roommates and
+    rejecting acoustically leaked TTS self-echo over Bluetooth/TV speakers."""
+
+    MIN_S = 0.40
+
+    def __init__(self, model_path=None, threads=2):
+        import sherpa_onnx as so
+        p = Path(model_path) if model_path else config.model_path("speaker")
+        if not p.is_file():
+            raise FileNotFoundError(f"speaker model not found: {p}")
+        t0 = time.monotonic()
+        cfg = so.SpeakerEmbeddingExtractorConfig(model=str(p), num_threads=threads, provider="cpu")
+        self.ext = so.SpeakerEmbeddingExtractor(cfg)
+        self.dim = int(self.ext.dim)
+        log.info("speaker verifier ready in %.2fs (dim=%d)", time.monotonic() - t0, self.dim)
+
+    def embed(self, audio, rate=RATE):
+        """L2-normalized float32 voiceprint for `audio`, or None if the clip is too short or silent."""
+        x = np.asarray(audio, np.float32).reshape(-1)
+        if not len(x):
+            return None
+        sr = int(rate or RATE)
+        if sr != RATE:
+            n_out = int(round(len(x) * RATE / sr))
+            if n_out < int(RATE * self.MIN_S):
+                return None
+            xp = np.linspace(0.0, len(x) - 1, len(x), dtype=np.float64)
+            xi = np.linspace(0.0, len(x) - 1, n_out, dtype=np.float64)
+            x = np.interp(xi, xp, x).astype(np.float32)
+        if len(x) < int(RATE * self.MIN_S):
+            return None
+        x = _trim_silence(x, RATE, self.MIN_S)
+        if float(np.sqrt(np.mean(x * x))) < 1e-4:
+            return None
+        st = self.ext.create_stream()
+        st.accept_waveform(RATE, x)
+        st.input_finished()
+        v = np.asarray(self.ext.compute(st), np.float32).reshape(-1)
+        norm = float(np.linalg.norm(v))
+        return (v / norm).astype(np.float32) if norm > 1e-6 else None

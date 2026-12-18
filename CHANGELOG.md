@@ -7,6 +7,19 @@
   moves count as activity, like the keyboard and mouse do. A controller left lying on the table doesn't.
 - Pressing a button while every screen is off wakes them.
 
+**Voice Agent: follow-ups, your voice only, and a quiet stop**
+- After it answers it keeps listening for a few seconds, then stays ready for a minute, so you can go on without
+  saying its name. Talk that isn't meant for it (someone else in the room, a call) is ignored without a word.
+- New option "Stick to your voice" (on): during follow-ups and interruptions it ignores other voices and its own
+  echo unless someone calls it by name. It uses a small speaker-recognition model, downloaded at setup.
+- Its name and then "abort" ("Neutrino, abort") silences it and ends the conversation quietly. Work it started in
+  the background carries on and still reports back.
+- Longer requests spoken in several parts get a little more time before it answers, so they aren't cut in half.
+- Its light (Horizon) also shows over full-screen apps and while TV focus covers every screen. It's off the
+  screen entirely while idle, so full-screen games keep their direct path to the display.
+- Steam links start games through Steam. Moving a game to the TV suggests TV focus instead of rearranging screens.
+- Fixed: after an answer had finished, the next request was told that it had cut the agent off.
+
 **Materials change with the wallpaper, calmly**
 - When the wallpaper changes, the material under see-through app windows fades from the old picture and colours
   to the new ones instead of cutting, as long and along the same curve as Plasma's own wallpaper fade, at your

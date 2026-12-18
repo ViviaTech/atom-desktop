@@ -4,6 +4,7 @@ sentence while the model is still writing the rest.
     kokoro:<voice>     Kokoro 82M (fp32: on this CPU the int8 build runs slower), the most natural English
     supertonic:<sid>   Supertonic 3: quicker, 31 languages; sids 0-4 are female voices, 5-9 male
 """
+import collections
 import logging
 import queue
 import threading
@@ -129,11 +130,18 @@ class Mouth:
         self.gen = 0                 # bumped by stop(): sound made for older text is dropped
         self.working = False
         self.spoken = []             # what was actually handed to the speaker this turn
+        self.recent_spoken = collections.deque(maxlen=12)   # (monotonic_ts, text, tag) for self-echo filtering
+        self.on_rendered = None      # optional callback(samples, rate, tag) for TTS voiceprint enrollment
         threading.Thread(target=self._run, name="mouth", daemon=True).start()
 
-    def say(self, text, language=None):
+    def say(self, text, language=None, tag="speech"):
         if text and text.strip():
-            self.q.put((self.gen, text.strip(), language))
+            self.q.put((self.gen, text.strip(), language, tag))
+
+    def recent_texts(self, max_age_s=12.0):
+        """Recently rendered (text, tag) clips within `max_age_s` seconds (survives turn clear)."""
+        cutoff = time.monotonic() - max_age_s
+        return [(txt, tag) for ts, txt, tag in list(self.recent_spoken) if ts >= cutoff]
 
     def stop(self):
         self.gen += 1
@@ -153,7 +161,7 @@ class Mouth:
 
     def _run(self):
         while True:
-            gen, text, language = self.q.get()
+            gen, text, language, tag = self.q.get()
             if gen != self.gen:
                 continue
             self.working = True
@@ -168,7 +176,14 @@ class Mouth:
                 x, rate = voice.render(text, language)
                 if gen == self.gen and len(x):
                     self.spoken.append(text)
-                    self.speaker.play(x, rate, tag="speech")
+                    self.recent_spoken.append((time.monotonic(), text, tag))
+                    cb = self.on_rendered
+                    if cb:
+                        try:
+                            cb(x, rate, tag)
+                        except Exception:
+                            pass
+                    self.speaker.play(x, rate, tag=tag)
             except Exception as e:
                 log.warning("TTS failed on %r: %s", text[:60], e)
             finally:

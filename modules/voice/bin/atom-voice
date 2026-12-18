@@ -194,7 +194,7 @@ def fetch_model(name):
 
 def needed_models(cfg):
     named = str(cfg.get("name") or "Jarvis").strip().lower() not in ("", "jarvis")   # (any other name: neural/spotter)
-    return ["wake"] + (["oww_mel", "oww_emb", "kws"] if named else []) + ["vad", "turn", "stt", tts_model(cfg)]
+    return ["wake"] + (["oww_mel", "oww_emb", "kws"] if named else []) + ["vad", "turn", "stt", "speaker", tts_model(cfg)]
 
 
 def models_ok(cfg):

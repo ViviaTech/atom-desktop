@@ -99,7 +99,14 @@
       "label": "Keep the conversation going",
       "type": "bool",
       "default": true,
-      "desc": "After it answers, it keeps listening for a few seconds so you can reply without saying its name again."
+      "desc": "After it answers, it listens actively for a few seconds and then stays ready for a minute so you can keep talking without repeating its name."
+    },
+    {
+      "key": "speaker_lock",
+      "label": "Stick to your voice",
+      "type": "bool",
+      "default": true,
+      "desc": "During follow-ups and interruptions, ignore other voices in the room (and its own speaker echo) unless someone calls it by name."
     },
     {
       "key": "barge_in",

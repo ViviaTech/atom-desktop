@@ -291,9 +291,17 @@ def definitions(web_search):
               "Speak a reminder after a delay (for example 'take the pizza out' in 20 minutes).",
               {"minutes": {"type": "number"}, "label": {"type": "string"}}, ["minutes", "label"]),
         _tool("end_conversation",
-              "Stop listening for a reply after this answer: the user said goodbye, thanks, that's all, never mind, "
-              "or your answer needs no reply.",
+              "Stop listening for a reply ONLY when the user explicitly signs off (that's all, bye, goodnight, "
+              "never mind, stop listening, or 'no' to a follow-up). Do not call it just because an action finished "
+              "or for a polite bare 'thank you'.",
               {}, []),
+        _tool("ignore_utterance",
+              "Silently ignore an utterance caught during quiet warm-listening (tagged [Warm-listen ...]) when it was "
+              "NOT addressed to you — e.g. the user talking to someone else in the room, on voice chat/Discord, "
+              "thinking aloud, or ambient TV audio. Call this immediately with NO spoken text before or after it. "
+              "Never call this for real requests, follow-ups, or when your name was used.",
+              {"reason": {"type": "string", "description": "optional 2-5 word log note (e.g. 'talking to roommate')"}},
+              []),
     ]
     if web_search:
         tools.append({"type": "web_search_20260318", "name": "web_search", "max_uses": 3})

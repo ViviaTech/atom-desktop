@@ -26,11 +26,12 @@ RESCORE_S = 0.4                 # then again every so often while the pause grow
 UNSURE_SCORE = 0.15             # below this, Smart Turn says "not finished"
 
 PAUSES = {
-    #          a "finished" turn ends after   (if Smart Turn scores at least)   unsure   unfinished   grace
-    "snappy":  {"finish": 0.3, "finish_score": 0.5, "unsure": 1.0, "unfinished": 1.8, "grace": 0.6},
-    "normal":  {"finish": 0.45, "finish_score": 0.5, "unsure": 1.5, "unfinished": 2.4, "grace": 1.0},
-    "patient": {"finish": 0.6, "finish_score": 0.6, "unsure": 2.0, "unfinished": 3.0, "grace": 1.5},
+    #          a "finished" turn ends after (short / multi-clause)  (if Smart Turn >=)  unsure  unfinished  grace
+    "snappy":  {"finish": 0.45, "finish_long": 0.65, "finish_score": 0.5, "unsure": 1.2, "unfinished": 2.0, "grace": 0.6},
+    "normal":  {"finish": 0.70, "finish_long": 1.05, "finish_score": 0.5, "unsure": 1.7, "unfinished": 2.6, "grace": 1.0},
+    "patient": {"finish": 1.00, "finish_long": 1.50, "finish_score": 0.6, "unsure": 2.2, "unfinished": 3.2, "grace": 1.5},
 }
+LONG_SPEECH_S = 3.0             # once the user has spoken this much (or already paused & resumed), use `finish_long`
 DEFAULT = "patient"
 
 # Words a request doesn't end on (English, Portuguese, Spanish). Only clear cases: words that also close a real
@@ -62,6 +63,7 @@ class Endpoint:
         self.speaking = True
         self.soft = 0                   # quiet-but-voiced frames in a row during a pause
         self.silent = 0                 # frames since the last voiced one
+        self.voiced_frames = 0          # frames spoken so far (multi-clause commands get `finish_long` breathing room)
         self.next_score = FIRST_SCORE_S
         self.score = None               # the latest Smart Turn verdict in this pause (None: not scored yet)
         self.dangling = False           # the words so far end on "the", "and"...
@@ -73,11 +75,16 @@ class Endpoint:
     def pause(self):
         return self.silent * F
 
+    @property
+    def speech_s(self):
+        return self.voiced_frames * F
+
     def voice(self, p):
         """One frame's speech probability; True while the user is talking."""
         if self.speaking:
             if p >= VAD_OFF:
                 self.silent = 0
+                self.voiced_frames += 1
                 return True
             self.speaking = False
         else:
@@ -88,6 +95,7 @@ class Endpoint:
                 self.speaking = True
                 self.soft = 0
                 self.silent = 0
+                self.voiced_frames += 1
                 self.next_score = FIRST_SCORE_S
                 self.score = None
                 self.dangling = False
@@ -129,7 +137,8 @@ class Endpoint:
             return None
         pause = self.pause + 1e-9
         if k == "finished":
-            if pause >= self.p["finish"]:
+            limit = self.p["finish_long"] if (self.speech_s >= LONG_SPEECH_S or self.resumes >= 1) else self.p["finish"]
+            if pause >= limit:
                 return "finished"
             return None
         return k if pause >= self.p[k] else None

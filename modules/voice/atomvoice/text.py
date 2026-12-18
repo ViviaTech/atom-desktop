@@ -82,6 +82,148 @@ def is_yes(text):
     return bool(_YES.search(t)) and not _NO.search(t)
 
 
+_ABORT_LEAD = r"(?:(?:hey|ok|okay|wait|please|no|nah|uh|um|oye|vale|espera|por favor|oi|olha)\s+)*"
+_ABORT_TRAIL = r"(?:\s+(?:please|now|right now|por favor|ya|ahora|ja|agora))*"
+_ABORT_CORE = (
+    r"(?:abort|cancel|stop)(?:\s+(?:that|it|this|everything|all|what you(?:'?re| are) doing|doing that))?"
+    r"|never\s*mind|forget\s+(?:it|that)|drop\s+it|don'?t\s+do\s+(?:that|it)|do\s+not\s+do\s+(?:that|it)"
+    r"|(?:para|cancela|aborta)(?:\s+(?:eso|isso|ya|todo|tudo|com isso))?"
+    r"|detente|dejalo|olvidalo|no\s+hagas\s+eso|nada\s+olvidalo"
+    r"|esquece(?:\s+isso)?|deixa(?:\s+(?:la|para\s+la|pra\s+la))?|nao\s+(?:facas|faz)\s+isso"
+)
+_ABORT = re.compile(rf"^{_ABORT_LEAD}(?:{_ABORT_CORE}){_ABORT_TRAIL}$")
+
+
+def is_abort(text):
+    """True only for an explicit standalone abort/cancel request (EN/ES/PT), never media commands ('stop the
+    video') or redirections with a new instruction ('no, search this', 'stop and open Spotify')."""
+    folded = _fold((text or "").lower().replace("ç", "c").replace("’", "'"))
+    cleaned = re.sub(r"[^a-z0-9']+", " ", folded).strip()
+    return bool(cleaned and _ABORT.match(cleaned))
+
+
+# "Neutrino, abort": the stop word. The name right before it is what makes it one (alone, "abort" is the plain
+# abort above); a couple of the recognizer's spellings and the Spanish/Portuguese forms count too.
+_DISMISS_WORD = r"(?:abort|aborts|abord|abhort|a\s+bort|aborta|abortar|aborte)"
+_DISMISS = re.compile(rf"^{_DISMISS_WORD}(?:\s+{_DISMISS_WORD})?(?:\s+(?:now|please|ya|agora|ja))?$")
+
+
+def _dismiss_words(text):
+    folded = _fold((text or "").lower().replace("ç", "c").replace("’", "'"))
+    return re.sub(r"[^a-z0-9']+", " ", folded).strip()
+
+
+def is_dismiss(transcript, heard, name, named=False):
+    """True for the stop word, "<name> abort" back to back: `heard` (the words after the wake phrase) is just
+    "abort" and the name woke it (`named`), or the name and "abort" are the last words of `transcript` (a
+    follow-up or warm window that heard the whole phrase). Anything more after it ("abort the update") is a
+    request, not the stop word."""
+    h = _dismiss_words(heard)
+    if named and h and _DISMISS.match(h):
+        return True
+    for t in (heard, transcript):
+        words = (t or "").split()
+        span = name_span(t, name) if words and name else None
+        while span:
+            rest = _dismiss_words(" ".join(words[span[1]:]))
+            if rest and _DISMISS.match(rest):
+                return True
+            later = name_span(" ".join(words[span[1]:]), name)      # (a later mention of the name)
+            span = (span[1] + later[0], span[1] + later[1]) if later else None
+    return False
+
+
+_ABORT_REDIRECT = re.compile(
+    r"(?:"
+    r"^(?:(?:hey|ok|okay|wait|please|no|nah|uh|um|oye|vale|espera|por favor|oi|olha)\s+)*"
+    r"(?:(?:abort|cancel|stop|drop|scrap|scratch|forget|ignore)\s+"
+    r"(?:everything|all|that|it|this|what you(?:'?re| are| were) doing|doing that)"
+    r"|(?:abort|cancel)\s+and\b"
+    r"|stop\s+and\s+(?:just\s+|only\s+)?(?:do|open|activate|deactivate|focus|run|launch|switch|put|move|play)\b)"
+    r"|\b(?:revamp|abort|cancel|drop|scratch)\s+everything\s+(?:we(?:'?re| are)|you(?:'?re| are))\s+doing\b"
+    r"|\bjust\s+focus\s+on\s+my\s+commands\b"
+    r"|\bdon'?t\s+do\s+anything\s+else\b"
+    r"|^(?:(?:oye|vale|espera|por favor|no|oi|olha|nao)\s+)*"
+    r"(?:(?:para|cancela|aborta|olvida|deja|esquece|deixa)\s+(?:todo|tudo|eso|isso|lo que estas haciendo|o que estas a fazer))\b"
+    r")"
+)
+
+
+def is_abort_redirect(text):
+    """True when the user explicitly tells the agent to cancel/override what it is currently doing and switch to
+    a new command ('stop everything and activate TV focus mode', 'forget what you're doing, open YouTube').
+    Unlike `is_abort`, this carries a new request so the agent hard-interrupts any stuck/active tool and runs
+    the new command immediately instead of queuing behind the old turn."""
+    if is_abort(text):
+        return False
+    folded = _fold((text or "").lower().replace("ç", "c").replace("’", "'"))
+    cleaned = re.sub(r"[^a-z0-9']+", " ", folded).strip()
+    return bool(cleaned and _ABORT_REDIRECT.search(cleaned))
+
+
+def _ordered_overlap(needle, haystack):
+    """Fraction of words in `needle` that appear in order inside a tight window of `haystack`."""
+    if not needle or not haystack:
+        return 0.0
+    best = 0
+    win = len(needle) + 3
+    for start in range(len(haystack)):
+        if haystack[start] != needle[0]:
+            continue
+        k = 0
+        limit = min(len(haystack), start + win)
+        for j in range(start, limit):
+            if haystack[j] == needle[k]:
+                k += 1
+                if k == len(needle):
+                    return 1.0
+        if k > best:
+            best = k
+    return best / len(needle)
+
+
+def is_self_echo(heard, recent_entries, is_barge=False, name=""):
+    """True when `heard` is acoustically leaked TTS playback from `recent_entries` (strings or `(text, tag)`
+    tuples that the assistant just spoke), e.g. Bluetooth A2DP echo triggering barge-in on 'Sure.' or
+    'Opening it now.' Never drops explicit aborts, calls by name, or direct answers to a question."""
+    if not heard or not recent_entries:
+        return False
+    if name and name_span(heard, name):
+        return False
+    if is_abort(heard) or is_abort_redirect(heard):
+        return False
+    hw = [_bare(w) for w in heard.split() if _bare(w)]
+    if not hw:
+        return False
+    h_join = " ".join(hw)
+    for entry in recent_entries:
+        rtxt, rtag = entry if isinstance(entry, tuple) else (str(entry), "speech")
+        rw = [_bare(w) for w in (rtxt or "").split() if _bare(w)]
+        if not rw:
+            continue
+        is_q = "?" in rtxt or "¿" in rtxt
+        if len(hw) == 1:
+            if (is_barge or rtag == "filler") and not is_q and (rw[0] == hw[0] or rw == hw):
+                return True
+            continue
+        if is_q and not is_barge and len(hw) < 3 and len(hw) / len(rw) < 0.7:
+            continue
+        # Contiguous match or tight ordered token overlap (catches 'Opening it now.' inside a longer sentence,
+        # and minor STT drift like "Let me see what's that." vs "Let me see what's slowing it down.")
+        if _ordered_overlap(hw, rw) >= 0.78:
+            if not is_q or is_barge or len(hw) / len(rw) >= 0.7:
+                return True
+        if len(hw) <= len(rw) + 2:
+            w_min = max(1, len(hw) - 1)
+            w_max = min(len(rw), len(hw) + 1)
+            for wlen in range(w_min, w_max + 1):
+                for i in range(len(rw) - wlen + 1):
+                    ratio = difflib.SequenceMatcher(None, h_join, " ".join(rw[i:i + wlen])).ratio()
+                    if ratio >= 0.80 and (not is_q or is_barge or len(hw) / len(rw) >= 0.7):
+                        return True
+    return False
+
+
 _GREETING = {"hey", "hay", "he", "a", "hi", "ok", "okay", "oi", "ei", "oh",
              "oye", "oiga", "hola", "ola", "ey", "eh", "o", "ao"}       # (Oye, Hola, Olá, Ó as the recognizer writes)
 
@@ -223,13 +365,13 @@ def name_span(transcript: str, name: str) -> tuple[int, int] | None:
     return (best[0], best[1])
 
 
-def words_after(tokens, timestamps, t, name="Jarvis", slack=0.3, named=False):
+def words_after(tokens, timestamps, t, name="Jarvis", slack=0.3, named=False, fallback_s=0.8):
     """The transcript from the streaming recognizer's tokens (" He", "y", " Ja", "r", ...), keeping only the words
     that began at or after `t` seconds (the wake). Words just after it that sound like the wake phrase go too:
     the recognizer sometimes times a word a little late.
-    named: the keyword spotter woke it, which hears a name a moment AFTER it was said, so the request may have
-    begun before `t`: the cut goes right after the name span (name_span) starting before `t`, else 0.8 s before
-    `t`."""
+    named: the wake model fired after the name, so the request may have begun before `t`: the cut goes right
+    after the name span (name_span) starting before `t`, else `fallback_s` before `t` (0.8 s for the late
+    phone spotter; ~0.25 s for neural wake models so a misspelled wake name isn't kept as a command)."""
     words = []
     for tok, ts in zip(tokens, timestamps):
         if tok.startswith(" ") or not words:
@@ -241,7 +383,7 @@ def words_after(tokens, timestamps, t, name="Jarvis", slack=0.3, named=False):
         before = sum(1 for ts, _ in clean if ts < t)
         extra = max(3, len((name or "").split())) - 1
         span = name_span(" ".join(w for _, w in clean[:before + extra]), name)
-        kept = clean[span[1]:] if span and span[0] < before else [x for x in clean if x[0] >= t - 0.8]
+        kept = clean[span[1]:] if span and span[0] < before else [x for x in clean if x[0] >= t - fallback_s]
         return " ".join(w for _, w in kept)
     kept = [(ts, w) for ts, w in words if ts >= t and w.strip()]
     while kept and kept[0][0] < t + slack and wakeish(kept[0][1], name):

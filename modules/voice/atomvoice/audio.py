@@ -61,6 +61,22 @@ def source_muted(name):
     return False
 
 
+def default_sink():
+    """Active PipeWire/PulseAudio default output sink name, or '' if unavailable."""
+    try:
+        r = subprocess.run(["pactl", "get-default-sink"], capture_output=True, text=True, timeout=4)
+        return r.stdout.strip() if r.returncode == 0 else ""
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def sink_is_high_latency(name=None):
+    """True when audio leaves over Bluetooth A2DP or HDMI/DisplayPort (where wireless/TV acoustic delay
+    can exceed WebRTC AEC's default filter tail and leak short TTS bursts back into the mic)."""
+    s = (default_sink() if name is None else str(name or "")).lower()
+    return bool(s and (s.startswith("bluez_") or "hdmi" in s or "displayport" in s))
+
+
 def frame_db(frame):
     """RMS loudness of one float32 audio frame in dBFS (-90..0)."""
     x = np.asarray(frame, np.float32)
@@ -103,6 +119,15 @@ class Mic:
                 self.q.get_nowait()
             except queue.Empty:
                 break
+
+    def drain_list(self):
+        out = []
+        while True:
+            try:
+                out.append(self.q.get_nowait())
+            except queue.Empty:
+                break
+        return out
 
     def stop(self):
         if self.stream:
@@ -153,7 +178,10 @@ class Speaker:
         self._idle = threading.Event()
         self._idle.set()
         self.playing_since = 0.0
+        self.speech_since = 0.0
+        self.current_tag = None
         self.last_end = 0.0
+        self.last_speech_end = 0.0
         threading.Thread(target=self._run, name="speaker", daemon=True).start()
 
     def play(self, samples, rate, tag=None):
@@ -162,6 +190,10 @@ class Speaker:
 
     def stop(self):
         self._cut.set()
+        if self.current_tag in ("speech", "filler"):
+            self.last_speech_end = time.monotonic()
+        self.current_tag = None
+        self.speech_since = 0.0
         while not self.q.empty():
             try:
                 self.q.get_nowait()
@@ -170,6 +202,9 @@ class Speaker:
 
     def busy(self):
         return not self._idle.is_set()
+
+    def speaking(self):
+        return not self._idle.is_set() and self.current_tag == "speech"
 
     def _tell(self, tag, samples, rate):
         if self.on_clip:
@@ -189,7 +224,12 @@ class Speaker:
             except queue.Empty:
                 if self.q.empty():
                     if not self._idle.is_set():
-                        self.last_end = time.monotonic()
+                        now = time.monotonic()
+                        self.last_end = now
+                        if self.current_tag in ("speech", "filler"):
+                            self.last_speech_end = now
+                        self.current_tag = None
+                        self.speech_since = 0.0
                         self._idle.set()
                         self._tell(None, None, 0)
                 if stream and time.monotonic() - idle_since > 3:
@@ -207,7 +247,14 @@ class Speaker:
                     stream.start()
                     stream_rate = rate
                     stream.write(np.zeros(int(rate * 0.04), np.float32))   # (wakes a sleeping sink cleanly)
-                self.playing_since = time.monotonic()
+                now = time.monotonic()
+                self.playing_since = now
+                was_speech = self.current_tag == "speech"
+                self.current_tag = tag
+                if tag == "speech" and not was_speech:
+                    self.speech_since = now
+                elif tag != "speech":
+                    self.speech_since = 0.0
                 self._tell(tag, samples, rate)
                 step = rate // 20                    # 50 ms writes: stop() lands within one
                 for i in range(0, len(samples), step):
@@ -220,8 +267,12 @@ class Speaker:
                     stream.close()
                 stream = None
             idle_since = time.monotonic()
+            if tag in ("speech", "filler"):
+                self.last_speech_end = idle_since
             if self.q.empty():
-                self.last_end = time.monotonic()
+                self.last_end = idle_since
+                self.current_tag = None
+                self.speech_since = 0.0
                 self._idle.set()
                 self._tell(None, None, 0)
 

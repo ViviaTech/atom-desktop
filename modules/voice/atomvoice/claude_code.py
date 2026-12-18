@@ -20,6 +20,7 @@ import json
 import logging
 import os
 import queue
+import random
 import re
 import shutil
 import signal
@@ -42,16 +43,79 @@ TERMINAL = {"completed", "failed", "stopped", "killed"}
 TURN_LIMIT_S = 15 * 60
 BLOATED = 150_000                      # a conversation this big isn't kept around for long
 SLOW_S = 3.5                           # a tool starting this long into a silent turn: say "One moment." first
+BASH_TIMEOUT_MS = 30_000               # a foreground Bash call with no timeout of its own stops blocking after this
 QUICK_TOOLS = {f"mcp__{SERVER}__{t}" for t in (
-    "desktop_action", "window_control", "desktop_input", "device_control", "set_timer", "remember", "end_conversation"
+    "desktop_action", "window_control", "desktop_input", "device_control",
+    "set_timer", "remember", "end_conversation", "ignore_utterance",
 )}
-_FILLER_WAIT = {"en": "One moment.", "es": "Un momento.", "pt": "Um momento."}
-_FILLER_JOB = {"en": "On it.", "es": "En ello.", "pt": "Já trato disso."}
+WARM_NOTE = (
+    "Warm-listen (no wake word): the user may be talking to someone else in the room, on voice chat/Discord, "
+    "or thinking aloud. If this is NOT addressed to you or continuing your conversation, call ignore_utterance "
+    "immediately with NO spoken text before or after it; otherwise answer normally."
+)
+_FILLER_WAIT = {
+    "en": (
+        "Give me a sec.",
+        "Hang on.",
+        "One sec.",
+        "Checking that now.",
+        "Let me take a look.",
+        "Working on it.",
+        "Just a second.",
+        "Bear with me.",
+    ),
+    "es": (
+        "Un segundo.",
+        "Dame un momento.",
+        "Lo miro ahora.",
+        "Enseguida.",
+        "Ahora mismo.",
+        "Déjame ver.",
+    ),
+    "pt": (
+        "Um segundo.",
+        "Já vejo isso.",
+        "Só um instante.",
+        "Deixa-me ver.",
+        "Estou a tratar.",
+        "Espera só um segundo.",
+    ),
+}
+_FILLER_JOB = {
+    "en": (
+        "On it.",
+        "Got it, I'm on it.",
+        "Starting on that now.",
+        "Consider it handled.",
+        "Right away.",
+        "Getting that going.",
+    ),
+    "es": (
+        "En ello.",
+        "Marchando.",
+        "Me pongo con eso.",
+        "Ya lo lanzo.",
+        "Hecho, ya está en marcha.",
+    ),
+    "pt": (
+        "Já trato disso.",
+        "A tratar disso.",
+        "Já está a andar.",
+        "Deixa comigo.",
+        "Já vou lançar isso.",
+    ),
+}
+_FILLER_STEER = {
+    "en": ("Got it.", "Heard you.", "Noted.", "On it.", "Sure thing."),
+    "es": ("Recibido.", "Vale, oído.", "Anotado.", "En ello."),
+    "pt": ("Recebido.", "Certo, já trato.", "Anotado.", "Já vou a isso."),
+}
 # in front of every turn: concise rules the model keeps top-of-mind
-REMINDER = ("voice: reply out loud in the user's language, warm and natural, usually one sentence, no paths or offers; "
-            "do desktop/window/browser/media/device multi-step tasks yourself right here with mcp__jarvis__* tools "
-            "(skip AGENTS.md for desktop use, verify every step); heavy coding/debugging/research jobs = ask Sonnet "
-            "or Opus unless named, then {jobs}")
+REMINDER = ("voice: reply out loud in the user's language, warm, concise and varied (no repetitive stock lines, no paths "
+            "or offers); do desktop/window/browser/media/device multi-step tasks yourself with mcp__jarvis__* tools "
+            "(skip AGENTS.md for desktop use, verify every step; run delayed/wait steps in the background so you stay "
+            "free); only call end_conversation when they explicitly wrap up; heavy coding/debugging/research jobs = "
+            "ask Sonnet or Opus unless named, then {jobs}")
 T3_HOME = Path(os.environ.get("T3CODE_HOME") or config.HOME / ".t3")
 T3_MODELS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-haiku-5-5"]   # (if T3's can't be read)
 
@@ -170,8 +234,17 @@ def tool_list():
               "keep). Notes are part of your instructions in future conversations.",
               {"fact": {"type": "string"}}, ["fact"]),
         _tool("end_conversation",
-              "Stop listening for a reply after this answer: they said thanks, that's all, never mind or no, or "
-              "your answer needs no reply.", {}, []),
+              "Stop listening for a reply ONLY when the user explicitly signs off (that's all, bye, goodnight, "
+              "never mind, stop listening, 'thanks, that's everything', or 'no' to a follow-up). Never call this "
+              "merely because a task finished or for a polite bare 'thank you' — keep the conversation open so they "
+              "can verify the screen and follow up.", {}, []),
+        _tool("ignore_utterance",
+              "Silently ignore an utterance caught during quiet warm-listening (tagged [Warm-listen ...]) when it was "
+              "NOT addressed to you — e.g. the user talking to someone else in the room, on voice chat/Discord, "
+              "thinking aloud, or ambient TV audio. Call this immediately with NO spoken text before or after it. "
+              "Never call this for real requests, follow-ups, or when your name was used.",
+              {"reason": {"type": "string", "description": "optional 2-5 word log note (e.g. 'talking to roommate')"}},
+              []),
     ]
 
 
@@ -193,8 +266,12 @@ class Session:
         self.context = 0                  # tokens in the last request: how big the conversation is
         self.n = 0
         self.err = []
+        # A foreground Bash call without its own timeout gives up after BASH_TIMEOUT_MS (Claude Code moves it to the
+        # background), not Claude Code's 2 min: a hung command (`read -t 2 </dev/zero` in zsh never returns) once
+        # kept it deaf to "did you hear me?" for two minutes. Background jobs set their own timeout, so they're free.
+        env = dict(os.environ, BASH_DEFAULT_TIMEOUT_MS=str(BASH_TIMEOUT_MS))
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                     text=True, bufsize=1, cwd=str(config.HOME), start_new_session=True)
+                                     text=True, bufsize=1, cwd=str(config.HOME), start_new_session=True, env=env)
         threading.Thread(target=self._read, name="claude-out", daemon=True).start()
         threading.Thread(target=self._errors, name="claude-err", daemon=True).start()
 
@@ -364,9 +441,13 @@ class CodeBrain:
         self.agent = agent                # speak(), cfg, timer(), want_end, mouth, inbox
         self.session = None
         self.slock = threading.Lock()
+        self._turn_lock = threading.Lock()
+        self._active = None               # active foreground/background turn state for soft-interrupt & steering
         self.cut_off = ""
         self.last_said = ""
+        self._last_filler = ""
         self.spoken_this_turn = False
+        self.acted_this_turn = False
 
     # -------- the session
     def available(self):
@@ -453,6 +534,75 @@ class CodeBrain:
         s = self.session
         return bool(s and s.alive() and s.tasks)
 
+    def is_busy(self):
+        """True while a foreground/background turn is actively running in `_speak_turns`."""
+        with self._turn_lock:
+            return self._active is not None
+
+    def pending_output(self):
+        """True when Claude Code already started or queued another turn on stdout."""
+        s = self.session
+        return bool(s and s.alive() and s.pending())
+
+    def note_cut_off(self, spoken):
+        """Remember what was spoken before the user talked over it (even when cut off during `mouth.wait()`)."""
+        text = (spoken or "").strip()
+        if text:
+            self.cut_off = text[-300:]
+
+    def unmute_active(self):
+        """Unmute an active turn that was silenced by a false/empty barge-in so it finishes speaking."""
+        with self._turn_lock:
+            act = self._active
+            if not act or act["hard_cancel"].is_set():
+                return False
+            act["speech_cancel"].clear()
+            return True
+
+    def _format_user_msg(self, said, note=""):
+        head = (time.strftime("[%a %d %b, %H:%M") + "; "
+                + REMINDER.format(jobs="a T3 Code thread" if self.t3() else "a background subagent") + "]")
+        if self.cut_off:
+            head += f" [You were cut off after saying: \"{self.cut_off}\"]"
+            self.cut_off = ""
+        if note:
+            head += f" [{note}]"
+        return f"{head}\n{said}"
+
+    def steer(self, said, warm=False):
+        """Send a new user request into an actively running turn without aborting ongoing tools.
+        Returns True if delivered to the live turn, False if no turn is active."""
+        with self._turn_lock:
+            act = self._active
+            if not act or act["hard_cancel"].is_set() or not act["session"].alive():
+                return False
+            note = (
+                "Added while your previous request was still running (warm-listen, no wake word): if this was NOT "
+                "addressed to you (e.g. talking to someone else or thinking aloud), call ignore_utterance silently "
+                "and keep your current work going; otherwise handle this too without aborting earlier work."
+                if warm else
+                "Added while your previous request was still running: keep the earlier work going (do not abort it) "
+                "and handle this too — run delayed or parallel steps in the background if needed."
+            )
+            msg = self._format_user_msg(said, note)
+            entry = {"text": msg, "ts": time.monotonic(), "seen_activity": False, "acked": False, "warm": bool(warm)}
+            act["pending_msgs"].append(entry)
+            act["reset_quiet"] = True
+            self.agent.want_end = False
+            self.agent.want_ignore = False
+            self.agent._reply_lang = None
+            act["speech_cancel"].clear()
+            s = act["session"]
+        try:
+            s.send(msg)
+        except Trouble:
+            with self._turn_lock:
+                if act is self._active and entry in act["pending_msgs"]:
+                    act["pending_msgs"].remove(entry)
+            return False
+        log.info("steered active turn with follow-up request (%d chars%s)", len(said), ", warm" if warm else "")
+        return True
+
     def close(self):
         with self.slock:
             s, self.session = self.session, None
@@ -460,28 +610,34 @@ class CodeBrain:
             s.close()
 
     # -------- turns
-    def respond(self, said, cancel):
-        """Answer `said` out loud. Returns {"end": bool}: end = stop listening for a reply."""
+    def respond(self, said, cancel, hard_cancel=None, warm=False, before_speaking=None):
+        """Answer `said` out loud. `cancel` silences speech; only `hard_cancel` aborts Claude Code (`s.interrupt()`).
+        `warm=True` tags the utterance for semantic DDSD (`ignore_utterance`) and delays `before_speaking()` until
+        Claude commits to speaking or running a non-ignore tool.
+        Returns {"end": bool, "ignored": bool}."""
+        if hard_cancel is None:
+            hard_cancel = cancel
         s = self._session()
         if not s.consume.acquire(timeout=20):
             raise Trouble("Something went wrong.", "the last turn never ended")
         s.claim()
+        spoke = False
         try:
             self.agent.want_end = False
-            head = (time.strftime("[%a %d %b, %H:%M") + "; "
-                    + REMINDER.format(jobs="a T3 Code thread" if self.t3() else "a background subagent") + "]")
-            if self.cut_off:
-                head += f" [You were cut off after saying: \"{self.cut_off}\"]"
-                self.cut_off = ""
-            text = f"{head}\n{said}"
+            self.agent.want_ignore = False
+            text = self._format_user_msg(said, WARM_NOTE if warm else "")
             s.send(text)
-            self._speak_turns(s, cancel, text)
+            spoke = self._speak_turns(s, cancel, hard_cancel, text, on_action=before_speaking)
         finally:
-            self._done(s, cancel)
-        return {"end": self.agent.want_end}
+            self._done(s, hard_cancel)
+        want_ignore = bool(getattr(self.agent, "want_ignore", False))
+        ignored = bool(want_ignore or (warm and not spoke and not self.acted_this_turn and not self.agent.want_end))
+        return {"end": self.agent.want_end, "ignored": ignored}
 
-    def background_turn(self, cancel, before_speaking):
+    def background_turn(self, cancel, before_speaking, hard_cancel=None):
         """Claude Code started a turn by itself (a subagent ended): say what it says. Returns {"spoke", "end"}."""
+        if hard_cancel is None:
+            hard_cancel = cancel
         s = self.session
         if not s or not s.consume.acquire(timeout=20):
             return {"spoke": False}
@@ -490,14 +646,18 @@ class CodeBrain:
             if not s.pending():
                 return {"spoke": False}
             self.agent.want_end = False
-            spoke = self._speak_turns(s, cancel, None, before_speaking)
+            self.agent.want_ignore = False
+            spoke = self._speak_turns(s, cancel, hard_cancel, None, before_speaking)
         finally:
-            self._done(s, cancel)
+            self._done(s, hard_cancel)
         return {"spoke": spoke, "end": self.agent.want_end}
 
-    def _done(self, s, cancel):
-        if cancel.is_set() and s.alive():
-            self.cut_off = " ".join(self.agent.mouth.spoken)[-300:]
+    def _done(self, s, hard_cancel):
+        with self._turn_lock:
+            if self._active and self._active["session"] is s:
+                self._active = None
+        if hard_cancel.is_set() and s.alive():
+            self.note_cut_off(" ".join(self.agent.mouth.spoken))
             s.interrupt()
             threading.Thread(target=self._drain, args=(s,), daemon=True).start()   # (keeps `consume` until done)
             return
@@ -505,7 +665,7 @@ class CodeBrain:
         s.consume.release()
 
     def _drain(self, s):
-        """After an interruption: let the cut-off turn end unheard."""
+        """After an explicit abort: let the cut-off turn end unheard."""
         try:
             end = time.monotonic() + 20
             while time.monotonic() < end:
@@ -521,54 +681,129 @@ class CodeBrain:
             s.release()
             s.consume.release()
 
-    def _speak_turns(self, s, cancel, mine, before_speaking=None):
-        """Speak what Claude Code says until it's done: past our own message (`mine`) and every turn begun by then.
+    def _speak_turns(self, s, speech_cancel, hard_cancel, mine, before_speaking=None, on_action=None):
+        """Speak what Claude Code says until it's done: past our own message (`mine`), any mid-turn steered
+        messages, and every turn begun by then. Soft speech interruption (`speech_cancel`) mutes TTS without
+        aborting in-flight tools; only `hard_cancel` exits early to interrupt Claude Code.
         Returns True if anything was said."""
         split = Splitter()
         seen = mine is None
-        quiet = False                    # a background task began this turn: the rest of it stays unsaid
+        quiet = False                    # a background task or ignore_utterance: the rest of it stays unsaid
         spoke = False
+        activated = False
         self.spoken_this_turn = False
+        self.acted_this_turn = False
+        ignore_tool = f"mcp__{SERVER}__ignore_utterance"
         start = time.monotonic()
         end = start + TURN_LIMIT_S
+        act = {"session": s, "speech_cancel": speech_cancel, "hard_cancel": hard_cancel,
+               "pending_msgs": [], "reset_quiet": False}
+        with self._turn_lock:
+            self._active = act
 
-        def say(text):
-            nonlocal spoke
-            if quiet or cancel.is_set() or not text.strip():
+        def activate():
+            nonlocal activated
+            if activated or quiet or getattr(self.agent, "want_ignore", False):
                 return
+            activated = True
+            self.acted_this_turn = True
+            if on_action:
+                on_action()
+
+        def say(text, tag="speech"):
+            nonlocal spoke
+            if quiet or getattr(self.agent, "want_ignore", False) or speech_cancel.is_set() \
+                    or hard_cancel.is_set() or not text.strip():
+                return
+            activate()
             if not spoke and before_speaking:
                 before_speaking()
             spoke = True
-            self._say(text, cancel)
+            self._say(text, speech_cancel, tag=tag)
 
-        while not cancel.is_set():
-            if time.monotonic() > end:
+        def mark_steer_activity(now, spoke_text=False):
+            with self._turn_lock:
+                for p in act["pending_msgs"]:
+                    if now - p["ts"] >= 0.15:
+                        p["seen_activity"] = True
+                        if spoke_text:
+                            p["acked"] = True
+
+        last_result_at = 0.0
+        while not hard_cancel.is_set():
+            now = time.monotonic()
+            need_steer_ack = False
+            with self._turn_lock:
+                if act["reset_quiet"]:
+                    act["reset_quiet"] = False
+                    quiet = False
+                for p in act["pending_msgs"]:
+                    if not p["acked"] and not p["seen_activity"] and not p.get("warm") and now - p["ts"] >= 2.5:
+                        p["acked"] = True
+                        need_steer_ack = True
+                if last_result_at and not s.pending() and seen:
+                    act["pending_msgs"] = [
+                        p for p in act["pending_msgs"]
+                        if not p["seen_activity"] and now - p["ts"] < 2.5
+                    ]
+                    if not act["pending_msgs"]:
+                        self._active = None
+                        return spoke
+            if need_steer_ack:
+                say(self._filler("steer"), tag="filler")
+            if now > end:
                 raise Trouble("That took too long.", "a turn ran past its limit")
             try:
                 m = s.events.get(timeout=0.1)
             except queue.Empty:
                 continue
             t = m["type"]
+            now = time.monotonic()
             if t == "eof":
                 raise trouble_from("\n".join(s.err[-5:]) or "Claude Code exited")
-            if t == "user" and not seen:
-                seen = _text(m) == mine
+            if t == "user":
+                last_result_at = 0.0
+                txt = _text(m)
+                if not seen and txt == mine:
+                    seen = True
+                else:
+                    with self._turn_lock:
+                        hit = next((p for p in act["pending_msgs"] if p["text"] == txt), None)
+                        if hit is not None:
+                            act["pending_msgs"].remove(hit)
+                            quiet = False
+                            self.spoken_this_turn = False
+                            start = now
+                            end = start + TURN_LIMIT_S
             elif t == "stream_event":
+                last_result_at = 0.0
                 e = m.get("event") or {}
                 d = e.get("delta") or {}
                 if e.get("type") == "content_block_delta" and d.get("type") == "text_delta":
-                    for sentence in split.feed(d.get("text", "")):
+                    chunk = d.get("text", "")
+                    if chunk:
+                        mark_steer_activity(now, spoke_text=True)
+                    for sentence in split.feed(chunk):
                         say(sentence)
-                elif e.get("type") == "content_block_start" and seen and not self.spoken_this_turn:
+                elif e.get("type") == "content_block_start" and seen:
                     block = e.get("content_block") or {}
-                    slow = block.get("name") in ("Agent", "Task") or (
-                        time.monotonic() - start > SLOW_S and block.get("name") not in QUICK_TOOLS)
-                    if block.get("type") == "tool_use" and slow:
-                        say(self._filler("wait"))    # (a subagent, or a turn that's taking a while: they know it heard)
+                    if block.get("type") == "tool_use":
+                        mark_steer_activity(now)
+                        tname = block.get("name") or ""
+                        if tname == ignore_tool:
+                            quiet = True
+                        else:
+                            activate()
+                            slow = tname in ("Agent", "Task") or (
+                                now - start > SLOW_S and tname not in QUICK_TOOLS)
+                            if not self.spoken_this_turn and slow:
+                                say(self._filler("wait"), tag="filler")
                 elif e.get("type") in ("content_block_stop", "message_stop"):
                     for sentence in split.flush():
                         say(sentence)
             elif t == "assistant":
+                last_result_at = 0.0
+                mark_steer_activity(now)
                 u = (m.get("message") or {}).get("usage") or {}
                 if u:            # (per request; the turn's `result` adds up every request, which says nothing here)
                     s.context = sum(int(u.get(k) or 0) for k in
@@ -576,38 +811,57 @@ class CodeBrain:
                 for b in (m.get("message") or {}).get("content") or []:
                     if b.get("type") == "tool_use":
                         args = b.get("input") or {}
-                        log.info("tool %s %s", b.get("name"), json.dumps(args)[:200])
+                        tname = b.get("name") or ""
+                        log.info("tool %s %s", tname, json.dumps(args)[:200])
+                        if tname == ignore_tool:
+                            quiet = True
+                        else:
+                            activate()
                         if args.get("run_in_background") and not self.spoken_this_turn:
-                            say(self._filler("job" if " thread " in str(args.get("command")) else "wait"))
-                        if args.get("run_in_background") or (b.get("name") == f"mcp__{SERVER}__end_conversation"
-                                                             and spoke):
+                            say(self._filler("job" if " thread " in str(args.get("command")) else "wait"), tag="filler")
+                        if args.get("run_in_background") or (tname == f"mcp__{SERVER}__end_conversation" and spoke):
                             quiet = True     # (after "Canberra." + end_conversation, no second "Canberra.")
             elif t == "result":
                 for sentence in split.flush():
                     say(sentence)
                 quiet = False
+                last_result_at = now
                 u = m.get("usage") or {}
                 log.info("turn: %.1fs, %s in (%s cached), %s out%s", (m.get("duration_ms") or 0) / 1000,
                          u.get("input_tokens"), u.get("cache_read_input_tokens"), u.get("output_tokens"),
                          f", error: {m.get('result')!r}" if m.get("is_error") else "")
-                if m.get("is_error") and seen and not spoke:
+                if m.get("is_error") and seen and not spoke and not speech_cancel.is_set():
                     raise trouble_from(str(m.get("result") or m.get("subtype")))
-                if seen and not s.pending():
+                with self._turn_lock:
+                    # Steered messages consumed as in-turn queued_command attachments show assistant activity
+                    # without always replaying a separate type=='user' event; prune them so turns never hang.
+                    act["pending_msgs"] = [p for p in act["pending_msgs"] if not p["seen_activity"]]
+                    done = seen and not act["pending_msgs"] and not s.pending()
+                    if done:
+                        self._active = None
+                if done:
                     return spoke
         return spoke
 
     def _filler(self, kind):
         lang = getattr(self.agent, "heard_language", None) or self.agent.cfg.get("language") or "en"
-        table = _FILLER_JOB if kind == "job" else _FILLER_WAIT
-        return table.get(lang, table["en"])
+        table = _FILLER_JOB if kind == "job" else _FILLER_STEER if kind == "steer" else _FILLER_WAIT
+        choices = table.get(lang, table["en"])
+        pool = [c for c in choices if c != self._last_filler] or list(choices)
+        picked = random.choice(pool)
+        self._last_filler = picked
+        return picked
 
-    def _say(self, text, cancel):
+    def _say(self, text, cancel, tag="speech"):
         same = text.strip(" .!").lower() == self.last_said.strip(" .!").lower()
         if same and self.spoken_this_turn:
             return                                   # (no "One moment. One moment.")
         self.spoken_this_turn = True
         self.last_said = text
-        self.agent.speak(text, cancel)
+        try:
+            self.agent.speak(text, cancel, tag=tag)
+        except TypeError:
+            self.agent.speak(text, cancel)
 
     def permission(self, tool, args):
         """A permission prompt (only with permissions[1] == "host"): None allows it, else the reason it's refused."""
@@ -681,6 +935,15 @@ class CodeBrain:
                 return "ignored: background subagent cannot end the main conversation"
             ag.want_end = True
             return "ok: say nothing more"
+        if name == "ignore_utterance":
+            if self.session and self.session.tasks and not self.session.busy:
+                return "ignored: background subagent cannot ignore user utterances"
+            reason = str(a.get("reason") or "").strip()
+            log.info("utterance ignored by brain%s", f" ({reason})" if reason else "")
+            ag.want_ignore = True
+            # (a turn that ends with no text makes Claude Code ask for "a user-visible response": one more request,
+            # ~3 s, and a stray "¿Sí?" in the conversation. A lone "…" ends it; nothing after ignore is spoken.)
+            return "ok: ignored. End your turn now with exactly … and nothing else (it is never spoken)."
         raise ValueError(f"unknown tool {name}")
 
 

@@ -152,6 +152,56 @@ class Requests(unittest.TestCase):
         self.assertTrue(verdict("", "I don't think so", by_name=False).answer)
 
 
+class WarmWindow(unittest.TestCase):
+    """Quiet post-follow-up continuation window: answers genuine requests, continuations, and answers to an
+    assistant question, while staying silent on roommate / side conversation."""
+
+    def test_accepts_requests_continuations_and_question_answers(self):
+        for heard in ("open YouTube on the TV", "what's the GPU temp?", "also dim the lights",
+                      "one more thing, pause Spotify", "try again", "actually switch to the laptop",
+                      "Hey Neutrino, check the logs", "também apaga a luz", "otra vez",
+                      "it's too loud", "a bit quieter", "wrong screen", "still muted",
+                      "that didn't work", "that's all",
+                      "Your voice got cut", "Your bus got cut.", "You got cut off",
+                      "keep going", "continue", "continua", "cortou"):
+            v = guard.judge(heard, heard, "Neutrino", by_name=False, warm=True)
+            self.assertTrue(v.answer, (heard, v))
+        # Direct short replies when assistant just asked a question
+        for reply in ("Sonnet", "The second one", "Yeah, go ahead", "On the TV"):
+            v = guard.judge(reply, reply, "Neutrino", by_name=False, warm=True,
+                            last_assistant="Sure, Sonnet or Opus for that?")
+            self.assertTrue(v.answer, (reply, v))
+
+    def test_rejects_roommate_chatter_and_unrelated_remarks(self):
+        for heard in (
+            "Estamos ver a mensagem das pessoas a reclamarem do I",
+            "Okay, well that um",
+            "yeah I know, it was a long day",
+            "Hey Marco, can you pass the charger?",
+            "and then she said she would come tomorrow",
+            "The second one",  # (without a preceding question, a fragment isn't enough)
+        ):
+            v = guard.judge(heard, heard, "Neutrino", by_name=False, warm=True,
+                            last_assistant="TV focus is on, so just the TV is lit now.")
+            self.assertFalse(v.answer, (heard, v))
+
+
+    def test_a_request_after_a_remark_and_try_again(self):
+        """2026-12-08: "Okay, let's try that again ... So for now can you turn off the TV please" was side talk."""
+        for heard in ("Okay, let's try that again because I wanna make a video. So for now can you turn off "
+                      "the TV please", "Okay, let's try that again", "Let's do it from the start",
+                      "That was fun. Open YouTube.", "Hmm. What time is it", "Tenta de novo"):
+            v = guard.judge(heard, heard, "Neutrino", by_name=False, warm=True)
+            self.assertTrue(v.answer, (heard, v))
+        for heard in ("Monte de mensagens de coisas parecidas. Ah, que final de merda. Ainda não terminamos.",
+                      "I was at the shop. Then I went home.",
+                      "Tu fala com ele ainda como se fosse até o capital da puta trabalhar ainda."):
+            v = guard.judge(heard, heard, "Neutrino", by_name=False, warm=True)
+            self.assertFalse(v.answer, (heard, v))
+        self.assertTrue(guard.request_cue("so for now can you turn off the TV"))
+        self.assertFalse(guard.request_cue("Foi demasiado fun. Se tivéssemos dinheiro aquilo era easy."))
+
+
 class Wording(unittest.TestCase):
     def test_every_verdict_explains_itself(self):
         for args in (("", "", "Neutrino", True), ("x", "Hey Marco, hi", "Neutrino", True),

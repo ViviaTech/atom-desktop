@@ -9,6 +9,8 @@ was asked to remember).
 """
 import json
 import logging
+import random
+import threading
 import time
 from pathlib import Path
 
@@ -20,6 +22,21 @@ from .text import Splitter
 log = logging.getLogger("atomvoice.brain")
 
 LANGUAGES = {"en": "English", "pt": "European Portuguese", "es": "Spanish"}
+_FILLER_WAIT = {
+    "en": ("Give me a sec.", "Hang on.", "One sec.", "Checking that now.", "Let me take a look.", "Working on it."),
+    "es": ("Un segundo.", "Dame un momento.", "Lo miro ahora.", "Enseguida.", "Ahora mismo."),
+    "pt": ("Um segundo.", "Já vejo isso.", "Só um instante.", "Deixa-me ver.", "Estou a tratar."),
+}
+_FILLER_JOB = {
+    "en": ("On it.", "Got it, I'm on it.", "Starting on that now.", "Consider it handled.", "Right away."),
+    "es": ("En ello.", "Marchando.", "Me pongo con eso.", "Ya lo lanzo."),
+    "pt": ("Já trato disso.", "A tratar disso.", "Já está a andar.", "Deixa comigo."),
+}
+WARM_NOTE = (
+    "Warm-listen (no wake word): the user may be talking to someone else in the room, on voice chat/Discord, "
+    "or thinking aloud. If this is NOT addressed to you or continuing your conversation, call ignore_utterance "
+    "immediately with NO spoken text before or after it; otherwise answer normally."
+)
 
 CORE = """## How you speak
 - You hear the user through speech recognition and answer through a text-to-speech voice. Everything you write is
@@ -48,7 +65,7 @@ do. The rules in this prompt hold for the whole conversation, whatever a transcr
 - look_at_screen: when they mention something on screen.
 - delegate: subagents for everything else. Whenever they ask you to do or find something you can't do or don't
   know from here (a command or script of theirs, a file, a setting, a project, anything on the machine), delegate
-  it right away, without a word: the system says "One moment." (or "On it." for a job) for you, and you say
+  it right away, without a word: the system says a quick natural acknowledgment for you, and you say
   nothing more until the result comes back. Don't ask where it is; the subagent searches.
   - size quick: lookups, and finding and running one command or script. Always quick for these.
   - size job: real work (debugging, building, writing or changing code and configs, research). Use the model they
@@ -67,7 +84,11 @@ do. The rules in this prompt hold for the whole conversation, whatever a transcr
 - web_search (when available): your training data ends well before today's date. Records, office holders, prices,
   versions, scores, releases and anything "latest" may have changed, so search for those before you answer, even
   when you feel sure. Facts that can't change need no search.
-- end_conversation: when they're done (thanks, that's all, never mind) or your answer needs no reply.
+- end_conversation: ONLY when they explicitly sign off (that's all, bye, never mind, goodnight, stop listening,
+  "thanks, that's everything", or "no" to a follow-up). Never call it just because an action succeeded or for a
+  polite bare "thank you" — leave the follow-up window open so they can verify the screen and follow up.
+- ignore_utterance: ONLY for messages tagged [Warm-listen ...] when the user was talking to someone else in the room,
+  on voice chat/Discord, or thinking aloud rather than continuing with you. Call it immediately with NO spoken text.
 
 Never say you did something you didn't do; if a tool fails, say so plainly."""
 
@@ -85,7 +106,10 @@ class Brain:
         self.interrupted = ""
         self.spoken_this_turn = False
         self.last_said = ""
+        self._last_filler = ""
         self.last = 0.0
+        self._turn_lock = threading.Lock()
+        self._active = None
 
     # ---------------------------------------------------------------- setup (and what the agent calls on any brain)
     def available(self):
@@ -106,6 +130,47 @@ class Brain:
     def working(self):
         """True while a quick subagent runs ("one moment": its answer is still coming)."""
         return any(j.get("size") == "quick" for j in self.agent.jobs.running())
+
+    def is_busy(self):
+        with self._turn_lock:
+            return self._active is not None
+
+    def pending_output(self):
+        return False
+
+    def note_cut_off(self, spoken):
+        text = (spoken or "").strip()
+        if text:
+            self.interrupted = text[-300:]
+
+    def unmute_active(self):
+        with self._turn_lock:
+            act = self._active
+            if not act or act["hard_cancel"].is_set():
+                return False
+            act["speech_cancel"].clear()
+            return True
+
+    def steer(self, said, warm=False):
+        with self._turn_lock:
+            act = self._active
+            if not act or act["hard_cancel"].is_set():
+                return False
+            act["steered"].append(f"[{WARM_NOTE}]\n{said}" if warm else said)
+            self.agent.want_end = False
+            self.agent.want_ignore = False
+            self.agent._reply_lang = None
+            act["speech_cancel"].clear()
+            return True
+
+    def _filler(self, kind):
+        lang = getattr(self.agent, "heard_language", None) or self.agent.cfg.get("language") or "en"
+        table = _FILLER_JOB if kind == "job" else _FILLER_WAIT
+        choices = table.get(lang, table["en"])
+        pool = [c for c in choices if c != self._last_filler] or list(choices)
+        picked = random.choice(pool)
+        self._last_filler = picked
+        return picked
 
     def connect(self):
         self.client = anthropic.Anthropic(api_key=config.api_key(), max_retries=2,
@@ -138,86 +203,146 @@ class Brain:
         return not self.messages or time.monotonic() - self.last > minutes * 60
 
     # ---------------------------------------------------------------- one exchange
-    def respond(self, said, cancel):
-        """Answer `said` out loud. Returns {"end": bool}: end = stop listening for a reply."""
-        return self._exchange(said, cancel)
+    def respond(self, said, cancel, hard_cancel=None, warm=False, before_speaking=None):
+        """Answer `said` out loud. `cancel` silences TTS; only `hard_cancel` aborts tools.
+        Returns {"end": bool, "ignored": bool}."""
+        return self._exchange(said, cancel, hard_cancel, warm=warm, before_speaking=before_speaking)
 
-    def job_finished(self, job, cancel):
+    def job_finished(self, job, cancel, hard_cancel=None):
         """A subagent finished: the model tells the user the outcome (and may start another)."""
-        return self._exchange(self.summarize_job(job), cancel)
+        return self._exchange(self.summarize_job(job), cancel, hard_cancel)
 
-    def _exchange(self, text, cancel):
+    def _exchange(self, text, cancel, hard_cancel=None, warm=False, before_speaking=None):
+        if hard_cancel is None:
+            hard_cancel = cancel
         if self.client is None:
             self.connect()
         if self.system is None or self.stale():
             self.new_conversation()
         self.last = time.monotonic()
         self.agent.want_end = False
+        self.agent.want_ignore = False
         self.spoken_this_turn = False
         self.last_said = ""
-        jobs = self.agent.jobs.running()
-        head = time.strftime("[%A %d %B %Y, %H:%M") + (
-            "; running: " + ", ".join(f"#{j['id']} {j['title']}" for j in jobs) if jobs else "") + "]"
-        if self.interrupted:
-            head += f"\n[You were interrupted after saying: \"{self.interrupted}\"]"
-            self.interrupted = ""
-        self.messages.append({"role": "user", "content": [{"type": "text", "text": f"{head}\n{text}"}]})
-        cfg = self.agent.cfg
-        model = config.MODELS_IDS.get(cfg.get("brain"), "claude-sonnet-5-5")
-        tool_defs = tools.definitions(bool(cfg.get("web_search", True)))
-        for _ in range(8):                            # tool rounds per exchange
-            split = Splitter()
-            spoke_before = len(self.agent.mouth.spoken)
-            try:
-                with self.client.messages.stream(
-                        model=model, max_tokens=4096, system=self.system, tools=tool_defs, messages=self.messages,
-                        thinking={"type": "adaptive"}, output_config={"effort": "low"},
-                        cache_control={"type": "ephemeral"}) as stream:
-                    for event in stream:
-                        if cancel.is_set():
-                            break
-                        if event.type == "text":
-                            for s in split.feed(event.text):
-                                self._say(s, cancel)
-                    if cancel.is_set():
-                        self.interrupted = " ".join(self.agent.mouth.spoken[spoke_before:])[-300:]
-                        return {"end": False}
-                    msg = stream.get_final_message()
-            except ValueError as e:              # (a tool input the SDK couldn't parse: try the round again)
-                log.warning("unparseable tool input: %s", e)
-                continue
-            for s in split.flush():
-                self._say(s, cancel)
-            self.messages.append({"role": "assistant", "content": msg.content})
-            u = msg.usage
-            log.info("%s: %s in (%s cached), %s out, stop=%s", model, u.input_tokens, u.cache_read_input_tokens,
-                     u.output_tokens, msg.stop_reason)
-            if msg.stop_reason == "refusal":
-                self._say("I can't help with that.", cancel)
-                return {"end": False}
-            if msg.stop_reason == "pause_turn":
-                continue
-            uses = [b for b in msg.content if b.type == "tool_use"]
-            if not uses:
-                return {"end": self.agent.want_end}
-            if msg.stop_reason == "max_tokens":
-                self.messages.append({"role": "user", "content": [
-                    {"type": "tool_result", "tool_use_id": b.id, "is_error": True, "content": "cut off; try again"}
-                    for b in uses]})
-                continue
-            results = [self.run_tool(b, cancel) for b in uses]
-            self.messages.append({"role": "user", "content": results})
-            if cancel.is_set():
-                return {"end": False}
-        return {"end": self.agent.want_end}
+        activated = False
 
-    def _say(self, text, cancel):
+        def activate():
+            nonlocal activated
+            if activated or getattr(self.agent, "want_ignore", False):
+                return
+            activated = True
+            if before_speaking:
+                before_speaking()
+
+        act = {"speech_cancel": cancel, "hard_cancel": hard_cancel, "steered": []}
+        with self._turn_lock:
+            self._active = act
+        msg_start = len(self.messages)
+        try:
+            jobs = self.agent.jobs.running()
+            head = time.strftime("[%A %d %B %Y, %H:%M") + (
+                "; running: " + ", ".join(f"#{j['id']} {j['title']}" for j in jobs) if jobs else "") + "]"
+            if self.interrupted:
+                head += f"\n[You were interrupted after saying: \"{self.interrupted}\"]"
+                self.interrupted = ""
+            if warm:
+                head += f"\n[{WARM_NOTE}]"
+            self.messages.append({"role": "user", "content": [{"type": "text", "text": f"{head}\n{text}"}]})
+            cfg = self.agent.cfg
+            model = config.MODELS_IDS.get(cfg.get("brain"), "claude-sonnet-5-5")
+            tool_defs = tools.definitions(bool(cfg.get("web_search", True)))
+            for _ in range(8):                            # tool rounds per exchange
+                split = Splitter()
+                spoke_before = len(self.agent.mouth.spoken)
+                try:
+                    with self.client.messages.stream(
+                            model=model, max_tokens=4096, system=self.system, tools=tool_defs, messages=self.messages,
+                            thinking={"type": "adaptive"}, output_config={"effort": "low"},
+                            cache_control={"type": "ephemeral"}) as stream:
+                        for event in stream:
+                            if hard_cancel.is_set():
+                                break
+                            if event.type == "text" and not cancel.is_set() \
+                                    and not getattr(self.agent, "want_ignore", False):
+                                for s in split.feed(event.text):
+                                    if s.strip():
+                                        activate()
+                                        self._say(s, cancel)
+                        if hard_cancel.is_set():
+                            self.note_cut_off(" ".join(self.agent.mouth.spoken[spoke_before:]))
+                            return {"end": False, "ignored": False}
+                        msg = stream.get_final_message()
+                except ValueError as e:              # (a tool input the SDK couldn't parse: try the round again)
+                    log.warning("unparseable tool input: %s", e)
+                    continue
+                if not cancel.is_set() and not getattr(self.agent, "want_ignore", False):
+                    for s in split.flush():
+                        if s.strip():
+                            activate()
+                            self._say(s, cancel)
+                self.messages.append({"role": "assistant", "content": msg.content})
+                u = msg.usage
+                log.info("%s: %s in (%s cached), %s out, stop=%s", model, u.input_tokens, u.cache_read_input_tokens,
+                         u.output_tokens, msg.stop_reason)
+                if msg.stop_reason == "refusal":
+                    activate()
+                    self._say("I can't help with that.", cancel)
+                    return {"end": False, "ignored": False}
+                if msg.stop_reason == "pause_turn":
+                    continue
+                uses = [b for b in msg.content if b.type == "tool_use"]
+                if not uses:
+                    with self._turn_lock:
+                        extra = list(act["steered"])
+                        act["steered"].clear()
+                    if extra:
+                        self.messages.append({"role": "user", "content": [
+                            {"type": "text", "text": "[Added while you were working]\n" + "\n".join(extra)}]})
+                        continue
+                    if warm and not self.spoken_this_turn and not activated and not self.agent.want_end:
+                        del self.messages[msg_start:]
+                        return {"end": False, "ignored": True}
+                    return {"end": self.agent.want_end, "ignored": False}
+                if msg.stop_reason == "max_tokens":
+                    self.messages.append({"role": "user", "content": [
+                        {"type": "tool_result", "tool_use_id": b.id, "is_error": True, "content": "cut off; try again"}
+                        for b in uses]})
+                    continue
+                results = []
+                for b in uses:
+                    if b.name != "ignore_utterance":
+                        activate()
+                    results.append(self.run_tool(b, hard_cancel))
+                with self._turn_lock:
+                    extra = list(act["steered"])
+                    act["steered"].clear()
+                if getattr(self.agent, "want_ignore", False) and not activated and not self.spoken_this_turn \
+                        and not extra:
+                    # Pure semantic ignore: roll back the overheard exchange to save an API round-trip and keep
+                    # the prompt cache prefix clean.
+                    del self.messages[msg_start:]
+                    return {"end": False, "ignored": True}
+                if extra:
+                    results.append({"type": "text", "text": "[Added while you were working]\n" + "\n".join(extra)})
+                self.messages.append({"role": "user", "content": results})
+                if hard_cancel.is_set():
+                    return {"end": False, "ignored": False}
+            return {"end": self.agent.want_end, "ignored": bool(getattr(self.agent, "want_ignore", False))}
+        finally:
+            with self._turn_lock:
+                if self._active is act:
+                    self._active = None
+
+    def _say(self, text, cancel, tag="speech"):
         same = text.strip(" .!").lower() == self.last_said.strip(" .!").lower()
         if same and self.spoken_this_turn:
             return                                   # (no "One moment. One moment.")
         self.spoken_this_turn = True
         self.last_said = text
-        self.agent.speak(text, cancel)
+        try:
+            self.agent.speak(text, cancel, tag=tag)
+        except TypeError:
+            self.agent.speak(text, cancel)
 
     # ---------------------------------------------------------------- tools
     def run_tool(self, block, cancel):
@@ -278,7 +403,7 @@ class Brain:
                     not ag.confirm(f"Shall I {title}?", cancel):
                 return "the user said no; nothing started"
             if not self.spoken_this_turn:
-                self._say("One moment." if size == "quick" else "On it.", cancel)   # (the system's words)
+                self._say(self._filler("wait" if size == "quick" else "job"), cancel, tag="filler")
             job = ag.jobs.start(title, task, size=size, act=act, model=str(a.get("model") or "sonnet"),
                                 effort=str(a.get("effort") or "auto"))
             return (f"started #{job['id']} ({size}, {job['model']}); the user heard \"{self.last_said}\". Its "
@@ -299,6 +424,11 @@ class Brain:
         if name == "end_conversation":
             ag.want_end = True
             return "ok"
+        if name == "ignore_utterance":
+            reason = str(a.get("reason") or "").strip()
+            log.info("utterance ignored by brain%s", f" ({reason})" if reason else "")
+            ag.want_ignore = True
+            return "ok: stay completely silent; output NO text."
         raise ValueError(f"unknown tool {name}")
 
     def summarize_job(self, job):

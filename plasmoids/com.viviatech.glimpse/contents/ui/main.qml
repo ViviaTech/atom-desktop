@@ -94,10 +94,10 @@ PlasmoidItem {
     function px(v) { return Math.round(v * topScale) }
 
     readonly property int stripHeight: Math.round(cfg.stripHeight * topScale)
-    // Optional modules' components for the strip (manifest `ui.top_qml`, listed in the palette's `_top.overlays`):
-    // each band loads one while its module is on (Prefs: live), sized to the strip and handed its screen, the
-    // strip's height and this palette. Core never names a module: what each draws is the module's business (it
-    // hides with the resting band: under the opened shelf and fullscreen windows).
+    // Optional modules' components for the top edge (manifest `ui.top_qml`, listed in the palette's `_top.overlays`):
+    // each screen hosts them in a dedicated click-through LayerOverlay window (mapped only while an overlay has
+    // something to draw) so they float above the resting bezel on desktop AND stay visible over fullscreen apps
+    // while the black bezel stays hidden. Core never names a module.
     readonly property string topOverlaysKey: JSON.stringify(pal.values._top && pal.values._top.overlays ? pal.values._top.overlays : [])
     readonly property var topOverlays: JSON.parse(topOverlaysKey)      // (a new array only when the list changes)
     readonly property int barH: 44                     // the opened band: fixed, only its contents scale
@@ -681,24 +681,6 @@ PlasmoidItem {
                     rimB: root.cTertiary
                     rimStops: root.pal.values._rim || []
                 }
-                // optional modules' strip components (manifest `ui.top_qml`, see topOverlays), over the bezel
-                Repeater {
-                    model: root.topOverlays
-                    delegate: Loader {
-                        required property var modelData
-                        width: bandWin.width
-                        height: root.stripHeight
-                        active: !!modelData.qml && Prefs.moduleEnabled(modelData.id, modelData["default"] !== false)
-                        source: active ? "file://" + modelData.qml : ""
-                        onLoaded: {
-                            const it = item
-                            if (!it) return
-                            if ("screenObj" in it) it.screenObj = Qt.binding(() => bandWin.modelData)
-                            if ("stripH" in it) it.stripH = Qt.binding(() => root.stripHeight)
-                            if ("pal" in it) it.pal = root.pal
-                        }
-                    }
-                }
                 Row {
                     id: pillRow
                     x: root.leftPad
@@ -776,6 +758,76 @@ PlasmoidItem {
     Instantiator {
         model: root.myScreen ? [root.myScreen] : []
         delegate: ShelfWindow { g: root }
+    }
+
+    // ------------------------------------------------------------------ top-edge module overlays (always on top)
+    // Click-through LayerOverlay window hosting optional modules' `ui.top_qml` components.
+    // Unmaps completely (`visible: false`) whenever every loaded overlay is inactive so fullscreen games keep
+    // direct scanout; maps cleanly on top of desktop bezels, opened shelves, and fullscreen apps when active
+    // (with bandWin's black bezel remaining hidden in fullscreen).
+    Instantiator {
+        model: root.myScreen && root.topOverlays.length > 0 ? [root.myScreen] : []
+        delegate: Window {
+            id: overlayWin
+            required property var modelData
+            screen: modelData
+            x: modelData.virtualX
+            y: modelData.virtualY
+            onScreenChanged: if (modelData.name && screen?.name !== modelData.name) screen = modelData
+            transientParent: null
+            color: "transparent"
+            flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput
+            readonly property int bandHeight: Math.max(root.stripHeight, Math.round(8 * root.topScale))
+            width: modelData.width
+            height: root.fsMode ? bandHeight + Math.round(8 * root.topScale) : bandHeight
+            LayerShell.Window.scope: "dock"
+            LayerShell.Window.layer: LayerShell.Window.LayerOverlay
+            LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
+            LayerShell.Window.exclusionZone: -1
+            LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
+            LayerShell.Window.activateOnShow: false
+            LayerShell.Window.wantsToBeOnActiveScreen: false
+
+            property var activeIds: ({})
+            property bool anyActive: false
+            function setActive(id, on) {
+                const key = String(id || "")
+                const cur = !!activeIds[key]
+                if (cur === on) return
+                const next = Object.assign({}, activeIds)
+                if (on) next[key] = true
+                else delete next[key]
+                activeIds = next
+                anyActive = Object.keys(next).length > 0
+            }
+            visible: anyActive
+
+            Repeater {
+                model: root.topOverlays
+                delegate: Loader {
+                    id: ovLoader
+                    required property var modelData
+                    width: overlayWin.width
+                    height: overlayWin.height
+                    active: !!modelData.qml && Prefs.moduleEnabled(modelData.id, modelData["default"] !== false)
+                    source: active ? "file://" + modelData.qml : ""
+                    readonly property bool wantsVisible: active && !!item
+                        && ("overlayVisible" in item ? !!item.overlayVisible : !root.fsMode && !root.shelfShown)
+                    onWantsVisibleChanged: overlayWin.setActive(modelData.id, wantsVisible)
+                    Component.onCompleted: overlayWin.setActive(modelData.id, wantsVisible)
+                    Component.onDestruction: overlayWin.setActive(modelData.id, false)
+                    onLoaded: {
+                        const it = item
+                        if (!it) return
+                        if ("screenObj" in it) it.screenObj = Qt.binding(() => overlayWin.modelData)
+                        if ("stripH" in it) it.stripH = Qt.binding(() => overlayWin.bandHeight)
+                        if ("fullscreen" in it) it.fullscreen = Qt.binding(() => root.fsMode)
+                        if ("pal" in it) it.pal = root.pal
+                        overlayWin.setActive(modelData.id, ovLoader.wantsVisible)
+                    }
+                }
+            }
+        }
     }
 
     // ------------------------------------------------------------------ fullscreen edge

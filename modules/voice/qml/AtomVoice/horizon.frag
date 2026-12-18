@@ -39,6 +39,7 @@ layout(std140, binding = 0) uniform buf {
     vec4 colC;
     vec4 colR;
     vec4 prim;          // its own colour
+    float overlay;      // 0 = over the desktop bezel strip, 1 = super-positioned over fullscreen content
 };
 
 const float HSTEP = 0.075;
@@ -66,46 +67,70 @@ void main() {
     float V = 420.0 * wide;                                     // how fast the loudness travels (px/s)
     float eIn = rin > 0.01 ? talk(max(0.0, 1.45 * S - ad) / V) : 0.0;
     float eOut = rout > 0.01 ? talk(ad / V) : 0.0;
-    float ix = ax * (level + (0.6 * rin * eIn + 0.7 * rout * eOut) * presence);
+    float breathe = 1.0 + 0.14 * twist * sin(TAU * 0.6 * time); // gentle living pulse while thinking/working
+    float ix = ax * (level * breathe + (0.75 * rin * eIn + 0.85 * rout * eOut) * presence);
 
     // three strands: a carrier wave travelling in or out (a point source at the centre, smoothed), and a twist
     float r = sqrt(dx * dx + 400.0 * wide * wide), taper = sqrt(ax);
     float kk = TAU / (140.0 * wide), om = TAU * 1.6, kt = TAU / (150.0 * wide), ot = TAU * 0.45;
-    float aIn = 3.3 * unit * rin * eIn * taper * presence;
-    float aOut = 3.5 * unit * rout * eOut * taper * presence;
-    float aTw = 1.9 * unit * twist * taper;
-    float yc = (boxSize.y - unit) * 0.5, sig = 0.72 * unit;
+    float aIn = 3.9 * unit * rin * eIn * taper * presence;
+    float aOut = 4.1 * unit * rout * eOut * taper * presence;
+    float aTw = 2.7 * unit * twist * taper;
+    float yc = mix((boxSize.y - unit) * 0.5, 8.5 * unit, overlay);
+    float sig = 1.05 * unit;
     float y = p.y;
-    float line = 0.0, s0 = 0.0;
+    float line = 0.0;
     for (int s = 0; s < 3; s++) {
         float ph = float(s) * 2.0943951;
         float off = aIn * sin(kk * r + om * time + ph) + aOut * sin(kk * r - om * time + ph)
                   + aTw * sin(kt * dx + ot * time + ph);
         float a = (y - yc - off) / sig;
         float e = exp(-a * a);
-        if (s == 0) { s0 = e; line += 0.5 * e; } else { line += 0.42 * e; }
+        line += (s == 0 ? 0.68 : 0.55) * e;
     }
 
-    float inBezel = clamp((boxSize.y - 0.5 * unit - y) / (1.5 * unit), 0.0, 1.0);   // the glow stays in the black
-    float inner = 0.3 * exp(-abs(y - yc) / (2.1 * unit)) * inBezel;
-    float aura = exp(-abs(y - yc) / (4.5 * unit)) * inBezel;
-    float au = exp(-pow(ad / (1.9 * S), 2.0)) * (0.1 + 0.5 * energy) * presence;
-    float ey = (y - (boxSize.y - 0.6 * unit)) / (0.55 * unit);
-    float echo = 0.22 * exp(-ey * ey);                          // caught by the strip's rim below
-    float fy = (y - yc) / (0.95 * unit);
-    float grow = exp(-fy * fy) + 0.35 * inner;
+    float inBezel = mix(
+        clamp((boxSize.y - 0.5 * unit - y) / (1.5 * unit), 0.0, 1.0),
+        clamp((boxSize.y - y) / (2.4 * unit), 0.0, 1.0),
+        overlay
+    );
+    float inner = 0.52 * exp(-abs(y - yc) / (2.8 * unit)) * inBezel;
+    float aura = exp(-abs(y - yc) / (5.2 * unit)) * inBezel;
+    float au = exp(-pow(ad / (1.95 * S), 2.0)) * (0.28 + 0.62 * energy) * presence;
+    float ey = (y - (boxSize.y - 0.6 * unit)) / (0.65 * unit);
+    float echo = 0.36 * (1.0 - overlay) * exp(-ey * ey);        // caught by the desktop strip's rim below
+    float fy = (y - yc) / (1.35 * unit);
+    float grow = exp(-fy * fy) + 0.45 * inner;
 
     float g = 0.0;                                              // the wake's two sparks
     if (sparkA > 0.001) {
-        float e1 = (p.x - (cx - spark)) / (70.0 * wide), e2 = (p.x - (cx + spark)) / (70.0 * wide);
-        g = sparkA * (exp(-e1 * e1) + exp(-e2 * e2));
+        float e1 = (p.x - (cx - spark)) / (76.0 * wide), e2 = (p.x - (cx + spark)) / (76.0 * wide);
+        g = sparkA * 1.35 * (exp(-e1 * e1) + exp(-e2 * e2));
     }
 
     float l = (line + inner + echo) * ix + aura * au + grow * g;
-    float wm = min(1.0, 0.6 * line * min(1.0, ix) + 0.7 * grow * g);        // a hotter, whiter core
+    float wm = min(1.0, 0.72 * line * min(1.0, ix) + 0.85 * grow * g);      // a hotter, whiter core
     float f = clamp(dx / (0.2 * boxSize.x), -1.0, 1.0);
     vec3 c = f < 0.0 ? mix(colC.rgb, colL.rgb, -f) : mix(colC.rgb, colR.rgb, f);
-    c = mix(c, prim.rgb, 0.75 * hue);
+    c = mix(c, prim.rgb, 0.78 * hue);
     vec3 col = min(vec3(1.0), (c + (vec3(1.0) - c) * wm) * l);
-    fragColor = vec4(col, max(col.r, max(col.g, col.b))) * qt_Opacity;
+    float lightA = max(col.r, max(col.g, col.b));
+
+    // In fullscreen (overlay = 1, no black bar behind it), add a soft localized dark contrast halo ONLY
+    // directly beneath the filament and wake sparks so the light stays vivid even over bright/white video.
+    float backA = 0.0;
+    if (overlay > 0.001) {
+        float backCore = exp(-pow(ad / (1.30 * S), 2.4))
+                       * exp(-pow((y - yc) / (4.2 * unit), 2.0))
+                       * clamp(level * 1.05, 0.0, 1.0);
+        float backSpark = 0.0;
+        if (sparkA > 0.001) {
+            float b1 = (p.x - (cx - spark)) / (92.0 * wide), b2 = (p.x - (cx + spark)) / (92.0 * wide);
+            backSpark = sparkA * (exp(-b1 * b1) + exp(-b2 * b2))
+                      * exp(-pow((y - yc) / (4.0 * unit), 2.0));
+        }
+        backA = overlay * clamp(0.80 * max(backCore, backSpark), 0.0, 0.84) * inBezel;
+    }
+    float outA = lightA + backA * (1.0 - lightA);
+    fragColor = vec4(col, outA) * qt_Opacity;
 }

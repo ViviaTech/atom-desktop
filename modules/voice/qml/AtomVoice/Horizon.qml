@@ -21,14 +21,17 @@ import Rice
 // starts, so the light follows the voice on its own clock.
 Item {
     id: hz
-    // handed over by the strip (com.viviatech.glimpse), which also sizes it: the screen's width x the strip
+    // handed over by the top overlay host (com.viviatech.glimpse), which sizes it: the screen's width x overlay height
     property var screenObj: null
     property real stripH: 0
+    property bool fullscreen: false
     property var pal: null
 
     readonly property string screenName: screenObj ? screenObj.name : ""
     readonly property bool wanted: !!Prefs.moduleOpt("voice", "horizon", true)
-    readonly property bool here: !!screenObj && Shell.barShown(screenName)
+    // Show on the active desktop screen (holding the islands), on ANY fullscreen screen (super-positioned over
+    // fullscreen content with no black bezel), or when all screens are covered (`!Shell.bar.screen`, e.g. TV Focus).
+    readonly property bool here: !!screenObj && (hz.fullscreen || Shell.barShown(screenName) || !Shell.bar || !Shell.bar.screen)
     readonly property real wide: width > 0 ? width / 2226 : 1           // design px: a 2226 px wide screen,
     readonly property real unit: stripH > 0 ? stripH / 14 : 1           // a 14 px strip (the lab's)
 
@@ -44,15 +47,15 @@ Item {
         onChanged: hz.checkStale()
     }
     readonly property var v: st.value || ({})
-    // the agent rewrites the file every 2 s: a lit state that stops coming back means it died mid-sentence
+    // the agent rewrites the file every 2 s: only declare stale after 25 s so a long STT decode never drops the light
     property bool stale: false
-    function checkStale() { stale = !!v.ts && Date.now() / 1000 - v.ts > 8 }
-    Timer { interval: 3000; repeat: true; running: hz.lit; onTriggered: hz.checkStale() }
+    function checkStale() { stale = !!v.ts && Date.now() / 1000 - v.ts > 25 }
+    Timer { interval: 5000; repeat: true; running: hz.lit; onTriggered: hz.checkStale() }
 
     readonly property string phase: !hz.wanted || hz.stale ? "idle" : String(hz.v.state || "idle")
     readonly property bool lit: hz.phase !== "idle"
     readonly property var speech: hz.phase === "speaking" && hz.v.speech && hz.v.speech.env ? hz.v.speech : null
-    readonly property real micLevel: hz.phase === "listening" ? Number(hz.v.level) || 0 : 0
+    readonly property real micLevel: (hz.phase === "listening" || hz.phase === "warm") ? Number(hz.v.level) || 0 : 0
     readonly property var waiting: hz.phase === "listening" && hz.v.waiting && hz.v.waiting.follow
                                    && hz.v.waiting.until > hz.v.waiting.since ? hz.v.waiting : null
     onPhaseChanged: if (Shell.debug) console.warn("ATOM horizon", screenName, "phase", phase, "here", here, "stripH", stripH, "width", width)
@@ -61,29 +64,44 @@ Item {
     property real litAt: 0
     property bool ignited: false
     property bool flash: false
+    property bool sparkActive: false
+    Component.onCompleted: {
+        checkStale()
+        if (lit) { litAt = Date.now() / 1000; now = litAt; ignited = true }
+    }
     onLitChanged: {
-        if (lit) { litAt = Date.now() / 1000; now = litAt; ignited = false; igniteTimer.restart() }
-        else { igniteTimer.stop(); flashTimer.stop(); ignited = false; flash = false }
+        if (lit) { litAt = Date.now() / 1000; now = litAt; ignited = false; sparkActive = true; igniteTimer.restart(); sparkTimer.restart() }
+        else { igniteTimer.stop(); flashTimer.stop(); sparkTimer.stop(); ignited = false; flash = false; sparkActive = false }
     }
     Timer { id: igniteTimer; interval: 620; onTriggered: { hz.ignited = true; hz.flash = true; flashTimer.restart() } }
     Timer { id: flashTimer; interval: 420; onTriggered: hz.flash = false }
+    Timer { id: sparkTimer; interval: 820; onTriggered: hz.sparkActive = false }
 
     // where each spring heads (design px and 0..1)
     readonly property bool open: hz.lit && hz.here && hz.ignited
     readonly property bool fusing: hz.open && !!hz.waiting
     readonly property real fuseU: hz.fusing ? Math.min(1, Math.max(0, (hz.now - hz.waiting.since) / (hz.waiting.until - hz.waiting.since))) : 0
-    readonly property real wantS: !hz.open ? 0 : hz.flash ? 150
-        : hz.phase === "listening" ? (hz.fusing ? 30 + 150 * (1 - hz.fuseU) : 175 + 55 * sMic.value)
-        : hz.phase === "thinking" ? 72 : hz.phase === "speaking" ? 120 + 130 * sSay.value : 0
-    readonly property real wantL: !hz.open ? 0 : hz.flash ? 1.1
-        : hz.phase === "listening" ? (hz.fusing ? 0.78 - 0.14 * hz.fuseU : 0.8)
-        : hz.phase === "thinking" ? 0.62 : hz.phase === "speaking" ? 0.66 + 0.34 * sSay.value : 0
+    readonly property real wantS: !hz.open ? 0 : hz.flash ? 260
+        : hz.phase === "listening" ? (hz.fusing ? 65 + 215 * (1 - hz.fuseU) : 250 + 95 * sMic.value)
+        : hz.phase === "thinking" ? 155
+        : hz.phase === "working" ? 120
+        : hz.phase === "speaking" ? 190 + 185 * sSay.value
+        : hz.phase === "warm" ? 82 + 64 * sMic.value : 0
+    readonly property real wantL: !hz.open ? 0 : hz.flash ? 1.55
+        : hz.phase === "listening" ? (hz.fusing ? 1.08 - 0.22 * hz.fuseU : 1.10 + 0.30 * sMic.value)
+        : hz.phase === "thinking" ? 1.00
+        : hz.phase === "working" ? 0.86
+        : hz.phase === "speaking" ? 1.05 + 0.45 * sSay.value
+        : hz.phase === "warm" ? 0.62 + 0.28 * sMic.value : 0
+    // Tells the host LayerOverlay window when to map/unmap (0% overhead when idle; stays mapped while fading out)
+    readonly property bool overlayVisible: hz.wanted && ((hz.lit && hz.here) || sL.value > 0.002 || hz.sparkA > 0)
     Spring { id: sS; to: hz.wantS; stiffness: hz.open ? (hz.fusing ? 7 : 4) : 3.2; epsilon: 0.3 }
     Spring { id: sL; to: hz.wantL; stiffness: hz.open ? 4 : 2.4; epsilon: 0.002 }
-    Spring { id: sIn; to: hz.open && hz.phase === "listening" ? 1 : 0; stiffness: 5; epsilon: 0.005 }
+    Spring { id: sIn; to: hz.open && (hz.phase === "listening" || hz.phase === "warm") ? (hz.phase === "listening" ? 1 : 0.65) : 0; stiffness: 5; epsilon: 0.005 }
     Spring { id: sOut; to: hz.open && hz.phase === "speaking" ? 1 : 0; stiffness: 5; epsilon: 0.005 }
-    Spring { id: sTwist; to: hz.open && hz.phase === "thinking" ? 1 : 0; stiffness: 3; epsilon: 0.005 }
+    Spring { id: sTwist; to: hz.open && (hz.phase === "thinking" || hz.phase === "working") ? (hz.phase === "working" ? 0.72 : 1) : 0; stiffness: 3; epsilon: 0.005 }
     Spring { id: sHue; to: hz.open && hz.phase === "speaking" ? 1 : 0; stiffness: 2.5; epsilon: 0.005 }
+    Spring { id: sOverlay; to: hz.fullscreen ? 1 : 0; stiffness: 16; epsilon: 0.005 }
     Spring { id: sMic; to: hz.micLevel; stiffness: 14; epsilon: 0.003 }
     Spring { id: sSay; to: 0; stiffness: 14; epsilon: 0.003 }
     Spring { id: sEnergy; to: Math.max(sMic.value, sSay.value); stiffness: 3; epsilon: 0.003 }
@@ -109,10 +127,12 @@ Item {
     property vector4d h1: Qt.vector4d(0, 0, 0, 0)
     property vector4d h2: Qt.vector4d(0, 0, 0, 0)
     property vector4d h3: Qt.vector4d(0, 0, 0, 0)
-    readonly property real talkNow: hz.phase === "listening" ? sMic.value : hz.phase === "speaking" ? sSay.value : 0
+    readonly property real talkNow: hz.phase === "listening" ? sMic.value
+        : hz.phase === "warm" ? 0.65 * sMic.value
+        : hz.phase === "speaking" ? sSay.value : 0
     property real spark: 0
     property real sparkA: 0
-    readonly property bool sparking: hz.lit && hz.here && hz.now - hz.litAt < 0.8
+    readonly property bool sparking: hz.lit && hz.here && hz.sparkActive
     // (drawn at all: the band hides under the opened shelf, its window under a fullscreen one)
     readonly property bool shown: hz.visible && !!hz.Window.window && hz.Window.window.visible
     readonly property bool needClock: hz.shown && hz.wanted && (hz.sparking || !!hz.speech || hz.fusing
@@ -145,9 +165,9 @@ Item {
     }
 
     // the colours: the strip's rim (the wallpaper's top edge, left to right) around the centre, and its own,
-    // each lifted into a light (its hue, at least this bright)
+    // each lifted into a bright luminous light (its hue, at least this bright so even muted wallpapers read crisply)
     function lifted(c) {
-        const m = Math.max(c.r, c.g, c.b, 0.001), k = Math.max(m, 0.86) / m
+        const m = Math.max(c.r, c.g, c.b, 0.001), k = Math.max(m, 0.97) / m
         return Qt.rgba(Math.min(1, c.r * k), Math.min(1, c.g * k), Math.min(1, c.b * k), 1)
     }
     function rimAt(f) {                         // as Glimpse's rim: the stops spread over 8%..92% of the width
@@ -165,7 +185,7 @@ Item {
     ShaderEffect {
         id: fx
         width: hz.width
-        height: hz.stripH
+        height: hz.height > 0 ? hz.height : hz.stripH
         visible: hz.wanted && (sL.value > 0.002 || hz.sparkA > 0)
         onVisibleChanged: if (Shell.debug) console.warn("ATOM horizon", hz.screenName, "lit", visible, "stripH", hz.stripH, "width", hz.width)
         property size boxSize: Qt.size(width, height)
@@ -193,6 +213,7 @@ Item {
         property color colC: hz.colC
         property color colR: hz.colR
         property color prim: hz.prim
+        property real overlay: sOverlay.value
         fragmentShader: Qt.resolvedUrl("horizon.frag.qsb")
     }
 }

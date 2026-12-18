@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -321,10 +322,18 @@ def window_control(action, match="", window_id="", screen=""):
             return json.dumps({"ok": False, "error": f"screen {screen!r} not active; active screens: {avail}"})
         target_conn = scr["name"]
     res = _kwin(_KWIN_ACT_JS, {"action": action, "match": match, "window_id": window_id,
-                               "screen": target_conn, "maximize": True})
+                               "screen": target_conn, "maximize": True, "keep_fullscreen": True})
     if res.get("window"):
         sc = res["window"].get("screen", "")
         res["window"]["screen_label"] = by_conn.get(sc, sc)
+        app = str(res["window"].get("app") or "").lower()
+        if action == "move" and len(screens) > 1 and any(s["name"] == target_conn and s.get("is_tv") for s in screens):
+            if app.startswith("steam_app_") or "gamescope" in app:
+                res["hint"] = (
+                    "Multiple monitors are active alongside the TV. Fullscreen Steam/Proton games often snap back "
+                    "to the primary monitor or exhaust VRAM on 4 displays; prefer desktop_action('tv_focus_on') "
+                    "instead of changing primary display with kscreen-doctor while the game is running."
+                )
     return json.dumps(res, ensure_ascii=False)
 
 
@@ -388,7 +397,11 @@ def open_app_or_url(target, screen="", new_window=False):
     dest = resolve_screen(screens, screen) if screen else None
 
     url = _looks_like_url(target)
-    if url:
+    if target.lower().startswith("steam://"):
+        steam_exe = shutil.which("steam") or "steam"
+        cmd = [steam_exe, target]
+        match_hint = "steam"
+    elif url:
         zen = Path.home() / ".local/bin/zen"
         if zen.exists():
             flag = "--new-window" if (new_window or dest) else "--new-tab"
@@ -885,6 +898,17 @@ def _room_control(action, value, device):
                                                   str(d.get("header") or "X-Atom-Room"): "1"})
             with urllib.request.urlopen(req, timeout=9) as resp:
                 out.append({"driver": name, "ok": True, "status": resp.status})
+        except urllib.error.HTTPError as e:
+            try:
+                why = str(json.loads(e.read().decode() or "{}").get("error") or "")
+            except (OSError, ValueError, AttributeError):
+                why = ""
+            finally:
+                e.close()
+            if "switched off here" in why:   # (a light the user turned off in its own settings: not part of the room)
+                out.append({"driver": name, "skipped": why})
+            else:
+                out.append({"driver": name, "ok": False, "error": f"HTTP {e.code}" + (f": {why}" if why else "")})
         except Exception as e:
             out.append({"driver": name, "ok": False, "error": str(e)})
     return json.dumps({"ok": all(o.get("ok", True) for o in out), "drivers": out}, ensure_ascii=False)
