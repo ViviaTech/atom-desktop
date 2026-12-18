@@ -14,6 +14,14 @@
     Until it's there, the output keeps showing what it showed before (the old wallpaper, colours and
     all), so a new wallpaper never flashes a frame of nothing under the windows.
 
+    Then the new material fades in over the old one, as Plasma's image wallpaper fades its new picture in over
+    the old (the contract's `fade`: its length before KWin's animation speed, and its curve). Each output keeps a
+    short stack of what it shows (Layer, bottom to top), and every material, yours included, fades the same way:
+    each layer is drawn with its own shader, pictures and colours, at its share of the fade. A change during a
+    fade starts from what's on screen: the fading layer stops where it is and the new one fades in over both.
+    While a fade runs, only the windows on its output are repainted each frame; when it ends, the layers under
+    it and their pictures go. Nothing fading costs nothing.
+
     SPDX-FileCopyrightText: 2026 ViVia Technologies (Atom Desktop)
     SPDX-License-Identifier: GPL-2.0-or-later
 */
@@ -24,6 +32,7 @@
 
 #include <QByteArray>
 #include <QDateTime>
+#include <QEasingCurve>
 #include <QFileSystemWatcher>
 #include <QHashFunctions>
 #include <QImage>
@@ -35,6 +44,7 @@
 #include <QTimer>
 #include <QVector4D>
 
+#include <chrono>
 #include <memory>
 #include <unordered_map>
 #include <unordered_set>
@@ -46,6 +56,7 @@ class GLFramebuffer;
 class GLShader;
 class GLTexture;
 class LogicalOutput;
+class OutputFrame;
 class RenderViewport;
 class WindowPaintData;
 }
@@ -54,6 +65,7 @@ namespace AtomGlass
 {
 
 struct PictureJob;
+struct DrawGeometry;
 
 class MaterialUnderlay : public QObject
 {
@@ -68,8 +80,15 @@ public:
         return m_hasActive;
     }
 
-    // Recomputes maximized/tiled corner states if windows or outputs changed since the last frame.
-    void prepareFrame();
+    // Recomputes maximized/tiled corner states if windows or outputs changed since the last frame, and takes the
+    // frame's time (the fades' clock) for the output about to be painted.
+    void prepareFrame(KWin::LogicalOutput *screen, const KWin::OutputFrame *frame);
+    // Whether a material fades on some output now, and the repaint of the windows it lies under (after a frame).
+    bool fading() const
+    {
+        return m_running > 0;
+    }
+    void repaintFades();
 
     // Window / screen lifecycle notifications (keep maximized/tiled corner state in sync).
     void watchWindow(KWin::EffectWindow *w);
@@ -109,6 +128,7 @@ private:
         bool liquid = false;
         bool liquidPane = true;
         bool light = false;
+        bool opaque = true;         // it hides what's behind it (every kind but live): what fades under it stays
         float veil = 0.0f;
         float grain = 0.0f;
         bool readsFrost = false;    // its shader samples the frosted wallpaper (atomFrost: frostTex) ...
@@ -121,7 +141,25 @@ private:
         QVector4D colA{0.0f, 0.0f, 0.0f, 1.0f};
         QVector4D colB{0.0f, 0.0f, 0.0f, 1.0f};
         QVector4D colC{0.0f, 0.0f, 0.0f, 1.0f};
+
+        bool operator==(const OutputMaterial &) const = default;
     };
+
+    // One material an output shows, as a layer of a cross-fade.
+    struct Layer
+    {
+        OutputMaterial mat;
+        bool none = false;          // the contract wants no material here (fades what's under it out, then goes)
+        bool empty = false;         // draws nothing (none, or its picture or shader failed): fades what's under it out
+        bool started = false;       // it has begun to show (its pictures were up)
+        bool running = false;       // its fade runs now (only ever the top layer's)
+        float progress = 0.0f;      // how far its fade has come, 0..1 (stays where it was when another came over it)
+        std::chrono::steady_clock::time_point start;
+        std::chrono::milliseconds duration{0};
+        QEasingCurve curve;
+        int frames = 0;             // frames drawn while it faded (the debug log)
+    };
+    static constexpr size_t kMaxLayers = 3;
 
     // A material picture: decoding on a worker (job), then going up to its texture between frames (image),
     // then ready to draw from.
@@ -155,11 +193,25 @@ private:
     // Whether every picture a material reads is up, and whether each has come or failed.
     bool picturesReady(const OutputMaterial &mat) const;
     bool picturesSettled(const OutputMaterial &mat) const;
-    // The material to draw under windows on this output now and its two pictures (frost, wallpaper; the 1 px
-    // dummy for one it doesn't read): the contract's, or while a picture loads, what the output showed before.
-    // nullptr: nothing to draw. The one place a draw's pictures are picked.
-    const OutputMaterial *materialToShow(KWin::LogicalOutput *screen, double scale, KWin::GLTexture **frost,
-                                         KWin::GLTexture **wall);
+    // A material's two pictures for a draw on this output (frost, wallpaper; the 1 px dummy for one it doesn't
+    // read), asking for the ones not up yet. false: not both up. The one place a draw's pictures are picked (a live
+    // blur as the frost would come in here).
+    bool picturesFor(const OutputMaterial &mat, KWin::LogicalOutput *screen, double scale, KWin::GLTexture **frost,
+                     KWin::GLTexture **wall);
+
+    // The cross-fade, between frames. retarget: what an output shows moves toward what the contract wants (reload,
+    // and when a fade ends). updateFades: a new layer whose pictures came (or failed) begins to fade in, and a fade
+    // that has ended drops the layers under it. Painting reads the clock at the frame's time.
+    void retarget(const QString &name, bool initial);
+    void updateFades();
+    void begin(Layer &layer, const QString &name, size_t under, std::chrono::steady_clock::time_point now);
+    static float progressAt(const Layer &layer, std::chrono::steady_clock::time_point now);
+    static void freeze(Layer &layer, std::chrono::steady_clock::time_point now);
+    static void resume(Layer &layer, std::chrono::steady_clock::time_point now);
+    void scheduleFadeEnd();
+    void updateActive();
+    void drawLayer(const DrawGeometry &geo, const OutputMaterial &mat, KWin::GLTexture *frost, KWin::GLTexture *wall,
+                   float opacity);
     // The picture's texture once it's ready; the first ask starts its decode (at most `limit` device px).
     KWin::GLTexture *pictureFor(const QString &path, const QSize &limit);
     // The picture's texture if it's ready (never starts a decode).
@@ -179,6 +231,8 @@ private:
     QByteArray m_lastRaw;
 
     float m_radius = 14.0f;
+    int m_fadeMs = 1000;            // the contract's `fade` (before KWin's animation speed) ...
+    QEasingCurve m_fadeCurve{QEasingCurve::Linear};    // ... and its curve
     QSet<QString> m_exclude;
     std::unordered_map<QString, OutputMaterial> m_outputs;
     bool m_hasActive = false;
@@ -223,8 +277,12 @@ private:
 
     std::unordered_map<QString, CachedPicture> m_pictures;
     QSet<QString> m_failedPictures;
-    // Per output (connector): what it showed before the contract changed, drawn until its new picture is ready.
-    std::unordered_map<QString, OutputMaterial> m_held;
+    // Per output (connector): what it shows, bottom to top (one layer when nothing fades; a new one waits on top,
+    // unseen, until its pictures are up).
+    std::unordered_map<QString, std::vector<Layer>> m_shown;
+    int m_running = 0;              // fades running
+    QTimer m_fadeTimer;             // when the next one ends
+    std::chrono::steady_clock::time_point m_frameTime;  // the frame being painted
     QThreadPool m_decoders;
     QTimer m_uploadTimer;
     std::unique_ptr<KWin::GLTexture> m_warmTarget;          // 1 px, for warm()

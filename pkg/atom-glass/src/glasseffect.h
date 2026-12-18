@@ -64,6 +64,7 @@ public:
     static bool supported();
 
     void prePaintScreen(KWin::ScreenPrePaintData &data) override;
+    void postPaintScreen() override;
     bool paintScreen(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, int mask,
                      const KWin::Region &deviceRegion, KWin::LogicalOutput *screen) override;
     void prePaintWindow(KWin::RenderView *view, KWin::EffectWindow *w, KWin::WindowPrePaintData &data) override;

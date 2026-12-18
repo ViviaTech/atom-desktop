@@ -24,7 +24,7 @@ on that screen. A material's parameters (settings material_params.<id>) are its 
 import json
 import os
 
-from . import material_kit, tokens, util
+from . import kde, material_kit, tokens, util
 from .util import STATE
 
 # Atom's own: id -> (Theme page name, kind, the window contract's mode for effects built before materials were
@@ -187,8 +187,11 @@ def window_contract(ss, pals, cfg=None):
     (`shader`: the effect compiles it). The effect reads it again whenever the file changes.
     pals: {connector: palette}. Nothing under the windows (Blur): `mode` -1 and no shader, KWin's blur stays;
     Liquid glass has no underlay either (`mode` -1) but a `liquid` entry: the effect draws a liquid glass card
-    under each translucent window. `mode` and `picture` are for effects built before materials were plugins
-    (0..4: the built-in field materials, `picture` the one picture they read); they ignore what they don't know."""
+    under each translucent window. `opaque`: the field hides what's behind it (every kind but live). `fade`: how a
+    screen's material fades to a new one (a new wallpaper, palette or pick), as Plasma's image wallpaper fades (ms
+    before KWin's animation speed, and the QML Easing curve: kde.wallpaper_fade). `mode` and `picture` are for
+    effects built before materials were plugins (0..4: the built-in field materials, `picture` the one picture
+    they read); they ignore what they don't know."""
     cfg = util.settings() if cfg is None else cfg
     m = main_id(ss)
     infos = material_kit.infos()
@@ -203,7 +206,7 @@ def window_contract(ss, pals, cfg=None):
         legacy_mode = MATERIALS[mat][2] if look and mat in MATERIALS else None
         o = out[s["name"]] = {
             "material": mat, "mode": legacy_mode if legacy_mode is not None else -1,
-            "light": p.get("_scheme") == "light",
+            "light": p.get("_scheme") == "light", "opaque": not i or i.get("kind") != "live",
             "veil": look["veil"] if look else 0.0, "grain": look["grain"] if look else 0.0,
             "picture": frost if legacy_mode == 3 else wall if legacy_mode == 4 else "",
             **{k: p.get(k, tokens.FALLBACK.get(k, "#000000"))
@@ -220,7 +223,7 @@ def window_contract(ss, pals, cfg=None):
                 o["shader"] = i["kwin"]
         if mat == "liquid":
             o["liquid"] = dict(WINDOW_LIQUID)
-    return {"format": WINDOWS_FORMAT, "radius": tokens.TOKENS["radius"]["md"],
+    return {"format": WINDOWS_FORMAT, "radius": tokens.TOKENS["radius"]["md"], "fade": kde.wallpaper_fade(),
             "exclude": ["atom-settings", "systemsettings", "org.kde.plasmashell", "plasmashell"], "outputs": out}
 
 

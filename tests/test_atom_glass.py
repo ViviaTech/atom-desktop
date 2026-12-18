@@ -181,7 +181,7 @@ class MaterialPictureTests(unittest.TestCase):
         return m.group(0)
 
     def test_the_paint_path_never_decodes_or_uploads(self):
-        for fn in ("paint", "materialToShow", "pictureFor", "readyPicture"):
+        for fn in ("paint", "drawLayer", "picturesFor", "pictureFor", "readyPicture", "prepareFrame", "repaintFades"):
             b = self.body(fn)
             for bad in ("QImageReader", "GLTexture::upload", "GLTexture::allocate", "->update(", "convertTo", ".read("):
                 self.assertNotIn(bad, b, f"{fn} does {bad}")
@@ -222,10 +222,70 @@ class MaterialPictureTests(unittest.TestCase):
         self.assertIn("generateCustomShader", self.body("programFor"))
 
     def test_keeps_the_old_picture_until_the_new_one_is_ready(self):
-        show = self.body("materialToShow")
-        self.assertIn("m_held", show)
-        self.assertIn("readyPicture(held", show)    # a held picture is drawn only when ready, never asked for again
-        self.assertIn("m_held.emplace", self.body("reload"))
+        """A new material waits on top of what the output shows, unseen, until its pictures are up (or failed)."""
+        self.assertIn("picturesSettled(top.mat)", self.body("updateFades"))
+        self.assertLess(self.body("updateFades").index("picturesSettled"), self.body("updateFades").index("begin("))
+        self.assertIn("if (!layer.started)", self.body("paint"))
+        self.assertIn("settlePictures", self.body("uploadStep"))
+        self.assertIn("updateFades()", self.body("settlePictures"))
+
+
+class MaterialFadeTests(unittest.TestCase):
+    """A screen's material fades to a new one as Plasma's image wallpaper fades to a new picture (src/material.cpp,
+    the contract's `fade` from atom/kde.py). tools/nested/test-material-fade.sh measures it in a nested KWin; these
+    hold the shape of the code."""
+
+    SRC = (GLASS / "src" / "material.cpp").read_text()
+    HDR = (GLASS / "src" / "material.h").read_text()
+    EFFECT = (GLASS / "src" / "glasseffect.cpp").read_text()
+
+    def body(self, name, src=None):
+        src = src or self.SRC
+        m = re.search(rf"^[^\n]*::{re.escape(name)}\(.*?^\}}", src, re.S | re.M)
+        self.assertIsNotNone(m, name)
+        return m.group(0)
+
+    def test_every_material_fades_the_same_way(self):
+        """The fade is the pipeline's, not each material's: each layer is drawn with its own shader and pictures at
+        its share (no material's GLSL changes, yours included)."""
+        paint = self.body("paint")
+        self.assertIn("drawLayer(geo, stack[i].mat", paint)
+        self.assertIn("programOf(mat.program)", self.body("drawLayer"))
+        self.assertIn("setUniform(prog->opacity, opacity)", self.body("drawLayer"))
+        self.assertNotIn("fade", (REPO / "qml/Atom/materials/frame.frag").read_text().lower())
+
+    def test_duration_and_curve_come_from_the_contract_and_kwins_speed(self):
+        self.assertIn('QStringLiteral("fade")', self.SRC)
+        self.assertIn("QMetaEnum::fromType<QEasingCurve::Type>()", self.SRC)
+        self.assertIn("Effect::animationTime(std::chrono::milliseconds(m_fadeMs))", self.body("begin"))
+        self.assertNotRegex(self.body("begin"), r"milliseconds\(\d")      # never a length of its own
+
+    def test_a_change_mid_fade_starts_from_what_is_on_screen(self):
+        r = self.body("retarget")
+        self.assertIn("freeze(stack.back(), now)", r)       # the fading layer stops where it is
+        self.assertIn("kMaxLayers", r)                      # bounded: a fourth waits for the third to end
+        self.assertIn("stack.pop_back()", r)                # a layer not seen yet just goes
+        self.assertIn("resume(stack.back(), now)", r)
+        self.assertIn("retarget(name, false)", self.body("updateFades"))
+
+    def test_repaints_only_while_fading_and_only_there(self):
+        self.assertIn("m_material->fading()", self.body("postPaintScreen", self.EFFECT))
+        rf = self.body("repaintFades")
+        self.assertIn("shouldPaint(w)", rf)
+        self.assertIn(".back().running", rf)
+        self.assertNotIn("addRepaintFull", rf)
+        self.assertIn("m_running > 0", self.HDR)
+
+    def test_layers_under_a_finished_fade_and_their_pictures_go(self):
+        u = self.body("updateFades")
+        self.assertIn("stack.erase(stack.begin(), stack.end() - 1)", u)
+        self.assertIn("evictUnused()", u)
+        self.assertIn("for (const Layer &layer : stack)", self.body("evictUnused"))
+        self.assertIn("m_fadeTimer", self.body("scheduleFadeEnd"))
+
+    def test_the_fade_clock_is_the_frames(self):
+        self.assertIn("targetPageflipTime()", self.body("prepareFrame"))
+        self.assertIn("progressAt(layer, m_frameTime)", self.body("paint"))
 
 
 class LiveModeTests(unittest.TestCase):

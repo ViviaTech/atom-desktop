@@ -6,7 +6,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from . import displays, layout, migrate, palette, panel, presets, util
+from . import displays, kde, layout, migrate, palette, panel, presets, util
 from .util import CACHE, STATE
 from .walls import palette_for, with_meta
 
@@ -290,6 +290,7 @@ def screen_palette(s, img, cfg, overrides=None, fallback=None, desk=None):
     gf = glass_full(img, s)
     wf = wall_fit(img, s)
     return dict(p, _glass=g, _glassBand=GLASS_BAND, _rim=rim(g, p), _glassFull=gf, _wallFit=wf,
+                _wallFade=kde.wallpaper_fade(),                              # the materials fade to a new wallpaper as Plasma's does
                 _backdrop=palette.zone_light(gf) if gf else {},             # how bright the launcher's backdrop gets under its text
                 _backdropSharp=palette.zone_light(img, aspect=s["w"] / s["h"]) if s.get("w") and s.get("h") else {},  # (no blur: the wallpaper itself)
                 _scale=s["ui"],                                             # size of that bar's widgets
