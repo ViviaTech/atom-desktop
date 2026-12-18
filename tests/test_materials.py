@@ -78,6 +78,20 @@ class Choose(unittest.TestCase):
         self.assertEqual(tv["liquid"], materials.WINDOW_LIQUID)                              # ...a liquid card
         self.assertTrue(tv["surface_lowest"].startswith("#"))                                 # (fallback colours)
 
+    def test_window_contract_fades_as_plasmas_wallpaper(self):
+        """The contract says how a screen's material fades (Plasma's image wallpaper fade, read from Plasma) and
+        whether each one covers what's behind it (what fades under an opaque one stays until it's covered)."""
+        from atom import kde
+        self.write({"materials": {"AUS-1": {"windows": "matte"}, "XMD-2": {"windows": "clear"}}})
+        with mock.patch.object(kde, "wallpaper_fade", return_value={"ms": 700, "curve": "InOutCubic"}):
+            c = materials.window_contract(SS, {}, util.settings())
+        self.assertEqual(c["fade"], {"ms": 700, "curve": "InOutCubic"})
+        self.assertTrue(c["outputs"]["DP-3"]["opaque"])
+        self.assertFalse(c["outputs"]["HDMI-A-1"]["opaque"])         # (Blur: live, and nothing drawn anyway)
+        src = (ROOT / "pkg/atom-glass/src/material.cpp").read_text()
+        self.assertIn('QStringLiteral("opaque")', src)
+        self.assertIn('QStringLiteral("fade")', src)
+
     def test_window_contract_blur_draws_nothing(self):
         self.write({"materials": {"AUS-1": {"windows": "clear"}}})
         c = materials.window_contract(SS[:1], {}, util.settings())
@@ -91,6 +105,60 @@ class Choose(unittest.TestCase):
         src = (ROOT / "pkg/atom-glass/src/material.cpp").read_text()
         self.assertIn('QStringLiteral("glass")', src)
         self.assertIn('QStringLiteral("card")', src)
+
+
+class WallpaperFade(unittest.TestCase):
+    """atom/kde.py reads how Plasma's image wallpaper fades to a new picture, so the materials fade with it."""
+
+    def test_reads_plasmas_transition(self):
+        from atom import kde
+        qml = """
+            replaceEnter: Transition {
+                NumberAnimation {
+                    id: replaceEnterOpacityAnimator
+                    property: "opacity"
+                    from: 0
+                    to: 1
+                    // The value is to keep compatible with the old feeling (default: 1000)
+                    duration: Math.round(Kirigami.Units.veryLongDuration * 2.5)
+                }
+                enabled: !view.doesSkipAnimation
+            }
+            replaceExit: Transition { PauseAnimation { duration: 9999 } }"""
+        self.assertEqual(kde.parse_wallpaper_fade(qml), {"ms": 1000, "curve": "Linear"})
+        self.assertEqual(kde.parse_wallpaper_fade(
+            'replaceEnter: Transition { NumberAnimation { property: "opacity"; duration: 700; '
+            'easing.type: Easing.InOutCubic } }'), {"ms": 700, "curve": "InOutCubic"})
+        self.assertEqual(kde.parse_wallpaper_fade(
+            "replaceEnter: Transition { OpacityAnimator { duration: Kirigami.Units.longDuration } }"),
+            {"ms": 200, "curve": "Linear"})
+        # what it can't read: None (the caller falls back to Plasma 6's fade)
+        self.assertIsNone(kde.parse_wallpaper_fade("replaceEnter: Transition { NumberAnimation { "
+                                                   "property: 'opacity'; duration: root.mystery } }"))
+        self.assertIsNone(kde.parse_wallpaper_fade("Item {}"))
+
+    def test_finds_the_package_or_falls_back(self):
+        from atom import kde
+        with tempfile.TemporaryDirectory() as d:
+            with mock.patch.dict("os.environ", {"XDG_DATA_HOME": d, "XDG_DATA_DIRS": d}):
+                self.assertEqual(kde.wallpaper_fade(), kde.WALLPAPER_FADE)
+                f = Path(d) / kde.WALLPAPER_QML
+                f.parent.mkdir(parents=True)
+                f.write_text('replaceEnter: Transition { NumberAnimation { property: "opacity"; duration: 400 } }')
+                self.assertEqual(kde.wallpaper_fade(), {"ms": 400, "curve": "Linear"})
+
+    @unittest.skipUnless(Path("/usr/share/" + "plasma/wallpapers/org.kde.image").exists(), "needs Plasma's image wallpaper")
+    def test_reads_the_installed_plasma(self):
+        from atom import kde
+        f = Path("/usr/share") / kde.WALLPAPER_QML
+        self.assertIsNotNone(kde.parse_wallpaper_fade(f.read_text()), f"Plasma's fade moved: read {f} again")
+
+    def test_palettes_and_material_carry_it(self):
+        self.assertIn("_wallFade=kde.wallpaper_fade()", (ROOT / "atom/screens.py").read_text())
+        qml = (ROOT / "qml/Atom/Material.qml").read_text()
+        self.assertIn("m.vals._wallFade", qml)
+        self.assertIn("Tokens.ms(", qml)                # at the animation speed, as Plasma's (Kirigami's units)
+        self.assertIn("Easing[m.fadeSpec.curve]", qml)
 
 
 class Shader(unittest.TestCase):
@@ -125,7 +193,8 @@ class Shader(unittest.TestCase):
 
 def stage_materials(d, user=None, params=None):
     """Material.qml, the built-in materials and a stand-in Prefs (tests/qml/StandInPrefs.qml) in folder `d`, with
-    the materials of `user` ({id: info}) and their parameters' values (`params`) known too."""
+    the materials of `user` ({id: info}) and their parameters' values (`params`) known too, and Rice's Tokens
+    (qml6 -I d)."""
     shutil.copy(ROOT / "qml/Atom/Material.qml", d / "Material.qml")
     shutil.copytree(ROOT / "qml/Atom/materials", d / "materials", ignore=shutil.ignore_patterns("README.md"))
     shutil.copy(ROOT / "tests/qml/materials.qml", d / "materials.qml")
@@ -133,6 +202,10 @@ def stage_materials(d, user=None, params=None):
     (d / "user.js").write_text(".pragma library\nvar MATERIALS = %s;\nvar PARAMS = %s;\n"
                                % (json.dumps(user or {}), json.dumps(params or {})))
     (d / "qmldir").write_text("singleton Prefs 1.0 Prefs.qml\nMaterial 1.0 Material.qml\n")
+    # Rice's Tokens (the fade's length at the animation speed), alone: run qml6 with -I d
+    (d / "Rice").mkdir()
+    shutil.copy(ROOT / "qml/Rice/Tokens.qml", d / "Rice" / "Tokens.qml")
+    (d / "Rice" / "qmldir").write_text("module Rice\nsingleton Tokens 1.0 Tokens.qml\n")
 
 
 class Component(unittest.TestCase):
@@ -168,7 +241,7 @@ class Component(unittest.TestCase):
             out = d / "out.png"
             env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="rhi", QSG_RHI_BACKEND="opengl",
                        QT_FORCE_STDERR_LOGGING="1")
-            run = subprocess.run(["qml6", str(d / "materials.qml"), "--", str(d / "frost.png"), str(d / "wall.png"),
+            run = subprocess.run(["qml6", "-I", str(d), str(d / "materials.qml"), "--", str(d / "frost.png"), str(d / "wall.png"),
                                   str(out)], env=env, capture_output=True, text=True, timeout=60)
             self.assertTrue(out.exists(), run.stderr)
             bad = [ln for ln in run.stderr.splitlines() if "rror" in ln or "not assigned" in ln or "Warning" in ln]
@@ -190,6 +263,56 @@ class Component(unittest.TestCase):
         self.assertGreater(r, g + 60)           # the frost (red)
         r, g, b = got["none"][1]
         self.assertGreater(g, r + 60)           # the wallpaper (green)
+
+
+    @unittest.skipUnless(shutil.which("qml6"), "needs qml6 (qt6-declarative)")
+    def test_a_new_wallpaper_fades_in(self):
+        """Offscreen: Clear on a green picture, then a red one fades in over it (never a frame of nothing, the
+        mix in between), and halfway a blue one comes: the fade starts again from what's on screen (no jump), and
+        once it's all there only one layer is left."""
+        import os
+        import re
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            stage_materials(d)
+            shutil.copy(ROOT / "tests/qml/material_fade.qml", d / "material_fade.qml")
+            for name, c in (("a", (30, 200, 40)), ("b", (210, 30, 40)), ("c", (30, 40, 220))):
+                Image.new("RGB", (240, 120), c).save(d / f"{name}.png")
+            out = d / "out"
+            out.mkdir()
+            env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="rhi", QSG_RHI_BACKEND="opengl",
+                       QT_FORCE_STDERR_LOGGING="1")
+            run = subprocess.run(["qml6", "-I", str(d), str(d / "material_fade.qml"), "--",
+                                  *(str(d / f"{n}.png") for n in "abc"), str(out)],
+                                 env=env, capture_output=True, text=True, timeout=60)
+            bad = [ln for ln in run.stderr.splitlines()
+                   if any(w in ln for w in ("rror", "Warning", "timed out", "matching property"))]
+            self.assertEqual(bad, [], run.stderr)
+            shots = []
+            for f in sorted(out.iterdir()):
+                m = re.match(r"\d+-(\w+)-t([\d.x]+)-n(\d)\.png", f.name)
+                im = Image.open(f).convert("RGB")
+                px = im.getpixel((im.width // 2, im.height // 2))
+                shots.append((m[1], m[2], int(m[3]), px))
+        tags = [s[0] for s in shots]
+        self.assertEqual((tags[0], tags[-1]), ("a", "end"), tags)
+        self.assertIn("pre", tags)
+        for tag, t, n, (r, g, b) in shots:
+            self.assertGreater(r + g + b, 150, f"a frame of nothing at {tag} t={t}")         # no blink
+        r, g, b = shots[0][3]
+        self.assertGreater(g, r + 100)                                                       # a: green
+        fading = [s for s in shots if s[0] == "b" and s[2] == 2]
+        mixed = [s for s in fading if s[3][0] > 60 and s[3][1] > 60]
+        self.assertGreaterEqual(len(mixed), 2, f"no frames between green and red: {shots}")
+        reds = [s[3][0] for s in fading]
+        self.assertEqual(reds, sorted(reds), "the fade went back")
+        pre, post = (next(s[3] for s in shots if s[0] == k) for k in ("pre", "post"))
+        self.assertLess(max(abs(x - y) for x, y in zip(pre, post)), 12, f"jumped at the retarget: {pre} -> {post}")
+        self.assertEqual(max(s[2] for s in shots), 3)                   # green, red stopped halfway, blue over both
+        r, g, b = shots[-1][3]
+        self.assertGreater(b, max(r, g) + 100)                          # c: blue, and alone
+        self.assertEqual(shots[-1][2], 1)
 
 
 if __name__ == "__main__":

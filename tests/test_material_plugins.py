@@ -270,7 +270,7 @@ class Example(Home):
             out = d / "out.png"
             env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="rhi", QSG_RHI_BACKEND="opengl",
                        QT_FORCE_STDERR_LOGGING="1")
-            r = subprocess.run(["qml6", str(d / "materials.qml"), "--", str(d / "none.png"), str(d / "none.png"),
+            r = subprocess.run(["qml6", "-I", str(d), str(d / "materials.qml"), "--", str(d / "none.png"), str(d / "none.png"),
                                 str(out), "ember"], env=env, capture_output=True, text=True, timeout=60)
             self.assertTrue(out.exists(), r.stderr)
             bad = [ln for ln in r.stderr.splitlines() if "rror" in ln or "Warning" in ln or "didn't load" in ln]
