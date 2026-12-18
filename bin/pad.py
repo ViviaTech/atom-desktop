@@ -34,7 +34,9 @@ game menu over it (also on a game given the pointer); View + Menu held, desktop 
 (menu mode) grabs the controller, so the game sees none of it, and drives the menu as keys: the D-pad or the left
 stick the arrows, A Enter (held as long as A is: Force quit's ring), B Esc, Guide closes it. The shell's own
 full-screen surfaces (the launcher, the power page) read the controller themselves (Atom.Native Gamepad): while one
-is open this steps back (the shell tells it: Shell(kind)).
+is open this steps back (the shell tells it: Shell(kind)). In every mode, real controller input (buttons, D-pad,
+deliberate stick or trigger movement beyond the deadzone) notifies KWin (org.freedesktop.ScreenSaver.SimulateUserActivity,
+throttled) so the screen never dims or powers off while playing, and wakes a powered-down screen on input.
 
 How: evdev in, two uinput devices out (a pointer, a keyboard), the controller grabbed in desktop mode so
 nothing sees it twice (only once no button is down: a game would keep a button it saw go down pressed
@@ -347,6 +349,82 @@ def wants_menu(game, choice=None):
     return bool(game) or choice == "game"
 
 
+# ---------------------------------------------------------------------------- idle / screen wakeup
+ACTIVITY_S = 15.0       # how often controller input pokes KWin's idle timer (PowerDevil's shortest timeout is 60 s)
+ACTIVITY_MOVE = 0.06    # stick / trigger travel that counts as deliberate input (well above resting ADC jitter)
+WAKE_QUIET_S = 2.0      # check for powered-down screens only after a quiet spell (zero sysfs reads during play)
+
+
+def screens_off(conns=None):
+    """Every connected display is powered down (DRM sysfs keeps each connector's DPMS state current)."""
+    states = []
+    for c in (Path("/sys/class/drm").glob("card*-*") if conns is None else conns):
+        if not (c / "dpms").exists():
+            continue
+        try:
+            if (c / "status").read_text().strip() == "connected":
+                states.append((c / "dpms").read_text().strip())
+        except OSError:
+            continue
+    return bool(states) and all(st == "Off" for st in states)
+
+
+class Activity:
+    """Distinguishes deliberate controller input from resting stick drift and throttles KWin idle pokes.
+    Buttons and D-pad changes always count; sticks and triggers only once they leave the deadzone and move at
+    least `move` from where they last counted (so drift near or past the deadzone, or a controller set down on
+    its stick, never keeps a screen awake forever). `poke()` returns "wake" (all screens are off after a quiet
+    spell), "poke" (at most once every `interval` s while active), or None."""
+
+    def __init__(self, deadzone=0.14, move=ACTIVITY_MOVE, interval=ACTIVITY_S, quiet=WAKE_QUIET_S):
+        self.dz, self.move, self.interval, self.quiet = float(deadzone), float(move), float(interval), float(quiet)
+        self.stick = {}         # (pad_id, "l"|"r") -> (x, y) last active point
+        self.trig = {}          # (pad_id, "lt"|"rt") -> float last active value
+        self.last_input = None  # monotonic time of last deliberate input
+        self.last_poke = None   # monotonic time of last SimulateUserActivity
+
+    def drop(self, pad_id):
+        for side in ("l", "r"):
+            self.stick.pop((pad_id, side), None)
+        for tr in ("lt", "rt"):
+            self.trig.pop((pad_id, tr), None)
+
+    def axis(self, pad_id, role, v):
+        if role in ("lt", "rt"):
+            val = v[role]
+            key = (pad_id, role)
+            prev = self.trig.get(key, 0.0)
+            if val <= self.dz and prev <= self.dz:
+                return False
+            if abs(val - prev) >= self.move:
+                self.trig[key] = val if val > self.dz else 0.0
+                return True
+            return False
+        side = role[0]          # "l" or "r"
+        x, y = v[side + "x"], v[side + "y"]
+        key = (pad_id, side)
+        px, py = self.stick.get(key, (0.0, 0.0))
+        r = math.hypot(x, y)
+        if r <= self.dz and math.hypot(px, py) <= self.dz:
+            return False
+        if math.hypot(x - px, y - py) >= self.move:
+            self.stick[key] = (x, y) if r > self.dz else (0.0, 0.0)
+            return True
+        return False
+
+    def poke(self, now, is_off=screens_off):
+        """Real input arrived at monotonic `now`: "wake", "poke", or None."""
+        was_quiet = self.last_input is None or now - self.last_input >= self.quiet
+        self.last_input = now
+        if was_quiet and is_off():
+            self.last_poke = now
+            return "wake"
+        if self.last_poke is None or now - self.last_poke >= self.interval:
+            self.last_poke = now
+            return "poke"
+        return None
+
+
 # ---------------------------------------------------------------------------- the KWin script
 FOCUS_JS = r"""
 // Atom Pad: tell the controller daemon which window has the focus (it leaves the controller to games)
@@ -499,6 +577,7 @@ def run():
             self.choices = {}           # a window's id -> what View + Menu picked for it ("desktop" | "game")
             self.last = "keys"          # the input used last: "keys" (the D-pad) or "pointer" (the stick)
             self.last_pad_input = 0.0   # when the controller was last used (the keyboard comes up for it)
+            self.activity = Activity(deadzone=DZ)
             self.precise = False
             self.guide_long = False
             self.chordheld = {"view": False, "menu": False}
@@ -614,6 +693,7 @@ def run():
             except OSError:
                 pass
             self.pads.pop(pad.path, None)
+            self.activity.drop(pad.path)
             self.release_all()
             for t in ("chord", "guide"):        # (a chord or a Guide hold it was in the middle of)
                 self.cancel(t)
@@ -665,6 +745,25 @@ def run():
                 return False
             return True
 
+        def note_activity(self):
+            """Report real controller input to KWin so idle dim/DPMS/lock don't fire while playing."""
+            act = self.activity.poke(time.monotonic())
+            if not act:
+                return
+            call("org.freedesktop.ScreenSaver", "/ScreenSaver", "org.freedesktop.ScreenSaver", "SimulateUserActivity")
+            if act == "wake":
+                # Idle-blanked screens wake via PowerDevil's resume handler; a manually blanked screen needs DPMS on.
+                self.later("wake", 300, self.wake_screens)
+
+        def wake_screens(self):
+            if not screens_off():
+                return
+            try:
+                Gio.Subprocess.new(["kscreen-doctor", "--dpms", "on"],
+                                   Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE)
+            except Exception as err:
+                log("wake screens:", err)
+
         def event(self, pad, ev):
             m = self.mode()
             # (every mode: the launcher's search asks for the keyboard too) A or the D-pad: what puts you into a text
@@ -676,6 +775,7 @@ def run():
                     i = 0 if ev.code == e.ABS_HAT0X else 1
                     v = (ev.value > 0) - (ev.value < 0)
                     if v != pad.hat[i]:
+                        self.note_activity()
                         if pad.hat[i]:
                             self.dpad(m, i, pad.hat[i], False)
                         pad.hat[i] = v
@@ -687,6 +787,8 @@ def run():
                     return
                 role, info = ax
                 pad.v[role] = pad.norm(role, info, ev.value)
+                if self.activity.axis(pad.path, role, pad.v):
+                    self.note_activity()
                 if role in ("lt", "rt"):
                     self.trigger(m, pad, role)
                 elif m == "menu":
@@ -698,6 +800,7 @@ def run():
                 down = ev.value != 0
                 if ev.value == 2:           # (the kernel's own autorepeat on a held button)
                     return
+                self.note_activity()
                 d = {e.BTN_DPAD_UP: (1, -1), e.BTN_DPAD_DOWN: (1, 1), e.BTN_DPAD_LEFT: (0, -1), e.BTN_DPAD_RIGHT: (0, 1)}.get(ev.code)
                 if d:
                     self.dpad(m, d[0], d[1], down)

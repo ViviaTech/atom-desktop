@@ -173,5 +173,96 @@ class GameMenu(unittest.TestCase):
         self.assertIsNone(pad.choose(game=True, want="nonsense"))
 
 
+class IdleActivity(unittest.TestCase):
+    """Controller activity -> KWin idle reset & screen wakeup (bin/pad.py Activity, screens_off)."""
+
+    def _v(self, **kw):
+        v = {"lx": 0.0, "ly": 0.0, "rx": 0.0, "ry": 0.0, "lt": 0.0, "rt": 0.0}
+        v.update(kw)
+        return v
+
+    def test_resting_stick_drift_inside_deadzone_is_ignored(self):
+        a = pad.Activity(deadzone=0.14, move=0.06)
+        for lx, ly in ((0.05, -0.04), (0.11, -0.05), (-0.10, 0.06), (0.13, 0.02)):
+            self.assertFalse(a.axis("p0", "lx", self._v(lx=lx, ly=ly)))
+
+    def test_boundary_oscillation_does_not_spam(self):
+        # Stick jittering right across the deadzone edge counts at most once, never oscillates
+        a = pad.Activity(deadzone=0.14, move=0.06)
+        self.assertTrue(a.axis("p0", "lx", self._v(lx=0.141)))
+        for lx in (0.139, 0.141, 0.138, 0.142, 0.139, 0.141):
+            self.assertFalse(a.axis("p0", "lx", self._v(lx=lx)))
+
+    def test_jammed_stick_jitter_does_not_keep_screen_awake(self):
+        # Controller laid face-down with a tilted stick: counts once when dropped, then ignores ADC jitter
+        a = pad.Activity(deadzone=0.14, move=0.06)
+        self.assertTrue(a.axis("p0", "lx", self._v(lx=0.95, ly=0.10)))
+        for lx, ly in ((0.94, 0.11), (0.96, 0.09), (0.95, 0.12), (0.93, 0.10)):
+            self.assertFalse(a.axis("p0", "lx", self._v(lx=lx, ly=ly)))
+
+    def test_deliberate_stick_motion_and_release_count(self):
+        a = pad.Activity(deadzone=0.14, move=0.06)
+        self.assertTrue(a.axis("p0", "lx", self._v(lx=0.40)))
+        self.assertFalse(a.axis("p0", "lx", self._v(lx=0.43)))              # tiny nudge (< 0.06)
+        self.assertTrue(a.axis("p0", "lx", self._v(lx=0.50)))               # moved >= 0.06
+        self.assertTrue(a.axis("p0", "lx", self._v(lx=0.0)))                # returned to center
+        self.assertFalse(a.axis("p0", "lx", self._v(lx=0.08)))              # back at rest inside deadzone
+
+    def test_triggers_and_multiple_pads_are_independent(self):
+        a = pad.Activity(deadzone=0.14, move=0.06)
+        self.assertFalse(a.axis("p0", "rt", self._v(rt=0.04)))
+        self.assertTrue(a.axis("p0", "rt", self._v(rt=0.50)))
+        self.assertFalse(a.axis("p0", "rt", self._v(rt=0.52)))
+        self.assertTrue(a.axis("p0", "rt", self._v(rt=0.0)))
+        self.assertTrue(a.axis("p0", "rx", self._v(rx=0.60)))
+        self.assertTrue(a.axis("p1", "rx", self._v(rx=0.60)))
+        a.drop("p0")
+        self.assertTrue(a.axis("p0", "rx", self._v(rx=0.60)))               # p0 reset after disconnect
+        self.assertFalse(a.axis("p1", "rx", self._v(rx=0.61)))              # p1 untouched
+
+    def test_poke_throttles_and_skips_sysfs_while_playing(self):
+        a = pad.Activity(interval=15.0, quiet=2.0)
+        off_calls = []
+
+        def is_off():
+            off_calls.append(1)
+            return False
+
+        self.assertEqual(a.poke(100.0, is_off=is_off), "poke")              # first input after start
+        self.assertEqual(len(off_calls), 1)
+        for t in (100.5, 102.0, 103.5, 105.0, 106.5, 108.0, 109.5, 111.0, 112.5, 114.0, 114.9):
+            self.assertIsNone(a.poke(t, is_off=is_off))                     # active play (< 2 s gaps)
+        self.assertEqual(a.poke(115.0, is_off=is_off), "poke")              # 15 s elapsed
+        self.assertEqual(len(off_calls), 1)                                 # zero sysfs reads during play
+
+    def test_wake_fires_immediately_after_quiet_when_screens_off(self):
+        a = pad.Activity(interval=15.0, quiet=2.0)
+        dark = [False]
+        self.assertEqual(a.poke(100.0, is_off=lambda: dark[0]), "poke")
+        dark[0] = True
+        # Quiet for 3 s (< 15 s throttle, >= 2 s quiet) -> wakes immediately on button press
+        self.assertEqual(a.poke(103.0, is_off=lambda: dark[0]), "wake")
+        # Button release 50 ms later does not double-wake
+        self.assertIsNone(a.poke(103.05, is_off=lambda: dark[0]))
+
+    def test_screens_off_reads_connected_connectors(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name, status, dpms in (("card1-HDMI-A-1", "connected", "Off"),
+                                       ("card1-eDP-2", "connected", "Off"),
+                                       ("card2-Writeback-1", "unknown", "On"),
+                                       ("card2-DP-1", "disconnected", "Off")):
+                d = root / name
+                d.mkdir()
+                (d / "status").write_text(status + "\n")
+                (d / "dpms").write_text(dpms + "\n")
+            conns = list(root.glob("card*-*"))
+            self.assertTrue(pad.screens_off(conns))
+            (root / "card1-HDMI-A-1" / "dpms").write_text("On\n")
+            self.assertFalse(pad.screens_off(conns))
+            self.assertFalse(pad.screens_off([]))
+
+
 if __name__ == "__main__":
     unittest.main()

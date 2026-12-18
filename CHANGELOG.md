@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**The controller keeps the screen awake**
+- Playing with a controller no longer lets the screen dim or turn off: button presses and real stick or trigger
+  moves count as activity, like the keyboard and mouse do. A controller left lying on the table doesn't.
+- Pressing a button while every screen is off wakes them.
+
 **Materials change with the wallpaper, calmly**
 - When the wallpaper changes, the material under see-through app windows fades from the old picture and colours
   to the new ones instead of cutting, as long and along the same curve as Plasma's own wallpaper fade, at your
