@@ -73,6 +73,7 @@
   Left and Right step a slider. Enter (A) toggles or mutes, the Menu key (X) opens a tile's page or an app's
   streams, and Tab or Ctrl+Tab (LB/RB) jump between groups. Esc (B) steps back from a page to what opened it,
   then closes.
+- Wi-Fi, Bluetooth and Sound devices open as a page the sheet narrows round, with no empty glass either side.
 
 **The controller no longer moves twice in Atom Settings**
 - Each D-pad press moved two steps in Atom Settings, and the left stick walked the focus while it moved the

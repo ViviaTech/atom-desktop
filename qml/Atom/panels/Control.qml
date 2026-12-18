@@ -21,7 +21,8 @@ import "parts/walk.js" as Walk
 //   right: what's playing, the sound (parts/Sound.qml: the output and the apps on it, one row per app with its
 //          streams named by what they play, then the input), the room's lights when home (their pill: the Room
 //          panel).
-// Wi-Fi, Bluetooth and the sound devices open their own page in place (the sheet reshapes around it). Esc steps
+// Wi-Fi, Bluetooth and the sound devices open their own page in place (the sheet reshapes around it, as narrow as
+// the page's column: no empty glass either side; the main page, a full width, slides out clipped). Esc steps
 // back, then closes. Under Shell.debug (the nested tests) nothing applies: radios, toggles, volumes and
 // brightness only log ("ATOM control run ...", "ATOM control volume ..."): they are the user's REAL ones.
 FocusScope {
@@ -37,7 +38,7 @@ FocusScope {
     readonly property real colW: u(370)
     readonly property real w: 2 * colW + u(24)
     property string page: ""                    // "" (main), "wifi", "bt", "audio"
-    implicitWidth: w
+    implicitWidth: page === "" ? w : pageCol.width
     implicitHeight: page === "" ? main.implicitHeight : pageCol.implicitHeight
     Behavior on implicitHeight { enabled: false }
 
@@ -390,6 +391,7 @@ FocusScope {
     // ------------------------------------------------------------------ the main page
     RowLayout {
         id: main
+        x: Math.round((cc.width - width) / 2)       // (centred: the sheet narrows round a page as this fades out)
         width: cc.w
         spacing: cc.u(24)
         visible: opacity > 0.01
@@ -723,7 +725,7 @@ FocusScope {
     // ------------------------------------------------------------------ the pages (Wi-Fi, Bluetooth, sound devices)
     ColumnLayout {
         id: pageCol
-        x: Math.round((cc.w - width) / 2)
+        x: Math.round((cc.width - width) / 2)
         width: cc.colW + cc.u(60)
         spacing: cc.u(10)
         visible: opacity > 0.01
