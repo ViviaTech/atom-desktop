@@ -57,6 +57,11 @@ Window {
         running: true
         onTriggered: {
             const c = clock.item
+            if (!c) {               // (inputs unread or ClockWindow failed: fail now, not at the test's timeout)
+                console.warn("clock: no ClockWindow (layout read: " + (win.lay !== null) + ")")
+                Qt.exit(1)
+                return
+            }
             function rect(r) { return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) } }
             console.log("clock " + JSON.stringify({ stacked: c.stacked, kept: c.kept, backed: c.backed, timeSize: c.timeSize,
                                                     depth: c.depthMode, area: rect(c.textArea),

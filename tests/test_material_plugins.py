@@ -230,13 +230,14 @@ class Cli(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home:
             env = dict(os.environ, HOME=home, XDG_CONFIG_HOME=f"{home}/.config", XDG_STATE_HOME=f"{home}/.local/state")
 
-            def rice(*args, ok=True):
+            def rice(*args, ok=True, stdout=False):
                 r = subprocess.run(["python3", str(ROOT / "rice.py"), "material", *args], env=env, capture_output=True,
                                    text=True, timeout=120)
                 self.assertEqual(r.returncode == 0, ok, r.stdout + r.stderr)
-                return r.stdout + r.stderr
+                return r.stdout if stdout else r.stdout + r.stderr
             self.assertIn("added ember (Ember)", rice("add", str(EXAMPLE)))
-            listed = {m["id"]: m for m in json.loads(rice("list", "--json"))}
+            # (the JSON alone: with no screens, as in CI, finding the displays warns on stderr)
+            listed = {m["id"]: m for m in json.loads(rice("list", "--json", stdout=True))}
             self.assertFalse(listed["ember"]["builtin"])
             self.assertTrue(listed["solid"]["builtin"])
             self.assertIn("glow = 0.8", rice("set", "ember", "glow", "0.8"))

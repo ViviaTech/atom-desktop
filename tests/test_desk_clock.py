@@ -58,8 +58,9 @@ def render(lay, wall, frost, w, h, backing, out, depth=None):
         (d / "Rice").symlink_to(ROOT / "qml/Rice")
         (d / "lay.json").write_text(json.dumps({k: v for k, v in lay.items() if not k.startswith("_")}))
         (d / "depth.json").write_text(json.dumps(depth))
+        # (the scene reads its inputs over file:// XHR: plasmashell has it allowed, a bare qml6 like CI's doesn't)
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="rhi", QSG_RHI_BACKEND="opengl",
-                   QT_FORCE_STDERR_LOGGING="1")
+                   QT_FORCE_STDERR_LOGGING="1", QML_XHR_ALLOW_FILE_READ="1")
         run = subprocess.run(["qml6", "-I", str(d), str(d / "desk_clock.qml"), "--", str(d / "lay.json"), str(wall),
                               str(frost), str(w), str(h), backing, str(d / "clock.png"),
                               str(d / "depth.json") if depth else ""], env=env, capture_output=True, text=True,
