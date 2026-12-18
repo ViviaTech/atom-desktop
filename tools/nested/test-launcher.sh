@@ -78,6 +78,8 @@ step "to Desktop";      $F key 1 wait 600 key 15 wait 900                       
 $F key 106 wait 700                                                                         # into it, then down to the clock backing
 for k in 1 2 3 4 5; do sed -n '/ATOM ## to Desktop/,$p' "$L" | grep -q 'ATOM theme focus bk:' && break; $F key 108 wait 500; done; shot l-desk
 step "backing";         $F key 28 wait 900; shot l-backing                                 # Enter: that choice (a dry run)
+step "to depth";        for k in 1 2 3 4; do sed -n '/ATOM ## to depth/,$p' "$L" | grep -q 'ATOM theme focus tg:depth' && break; $F key 108 wait 500; done; shot l-depth
+step "depth";           $F key 28 wait 900; shot l-depth-on                                # Enter: the depth effect's switch (a dry run)
 step "theme back";      $F key 1 wait 600 key 1 wait 1200; shot l-theme-back             # Esc: to the sections, then out
 step "wheel down";      $F move 800 620 wait 300 wheel 15 wait 1000; shot l-wheel     # (the wheel scrolls the page)
 step "wheel up";        $F move 802 620 wait 300 wheel -15 wait 1000
@@ -128,6 +130,8 @@ chip=$(sed -n '/ATOM ## backing/,$p' "$L" | grep -o 'ATOM theme activate bk:[a-z
 if [ -n "$chip" ] && [ "$chip" != "$("$here/../../rice.py" desk backing)" ]; then
     after "...as a dry run of its command" "backing" "ATOM theme run .*rice.py desk backing $chip"
 fi
+after "down from the backing to the depth effect's switch" "to depth" 'ATOM theme focus tg:depth'
+after "...and Enter switched it (a dry run)" "depth" 'ATOM theme run .*rice.py modules \(enable\|disable\) depth'
 after "the slider took the keys"      "slide" 'ATOM theme slide lsize [0-9.]*$'
 after "...and applied once they paused (a dry run)" "slide" 'ATOM theme run .*rice.py launcher size [0-9.]*$'
 notbetween() { sed -n "/ATOM ## $2/,/ATOM ## $3/p" "$L" | grep -q -- "$4" && { echo "FAIL $1"; fail=1; } || echo "ok   $1"; }
