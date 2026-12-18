@@ -7,7 +7,8 @@ Mark it `[~]` before starting; on finishing, `[x]` + commit + one line of notes.
 
 ## Next up
 
-P2.1 (PanelBridge), then the rest of P2. P1 is done: what's left of it is listed under P1.9's handoff.
+P2.2 (`atom/bar.py` + the CLI over the `atombar` Bus topic), then P2.3-P2.5. P1 is done: what's left of it is
+listed under P1.9's handoff.
 
 ## P0 Plan
 
@@ -141,9 +142,20 @@ P2.1 (PanelBridge), then the rest of P2. P1 is done: what's left of it is listed
 
 ## P2 Bridge and Python
 
-- [ ] P2.1 PanelBridge (QML): read PanelView properties live; write through the scripting API (one queue,
-  coalesced); focus shortcut via KGlobalAccel.
-- [ ] P2.2 `atom/bar.py`: default layout, create a bar, read/write layouts, Bus commands (topic `bar`),
+- [x] P2.1 PanelBridge (QML): read PanelView properties live; write through the scripting API (one queue,
+  coalesced); focus shortcut via KGlobalAccel. (commit "Atom Bar: PanelBridge") `qml/AtomBar/PanelBridge.qml`,
+  one per bar (`bar.bridge`): every window setting as a value (`bridge.js`: names and values = Plasma's
+  scripting API's, `thickness` for its `height`), `state` (+ `screen` name, `configuring`, `focusShortcut`),
+  `set(values)` validates (refused keys warn and emit `refused`), coalesces changes of one moment into one
+  `evaluateScript` (async D-Bus to its own plasmashell; a change made while one is on its way waits for it), emits
+  `wrote(result, values)`; `screen` by name (the script finds Plasma's number by geometry). Focus shortcut =
+  `Plasmoid.globalShortcut` (PLASMA.md). Bus topic **`atombar`** (not `bar`: kwin/rice_islands posts that one):
+  `{bar: containment id | "all", op: "set", values}`; P2.2 adds its ops there. Reports carry `panel` (the
+  bridge's state). Pure tests `tests/qml/tst_atombar_bridge.qml`; nested: three posts at once = one script, a
+  bad key refused, top edge + 44 + translucent + shortcut, KDE's side changing `hiding` read back, all back.
+  Left for P4: what the focus shortcut does on an Atom bar (KDE's panel focuses its first widget; the bar has no
+  key walk yet).
+- [ ] P2.2 `atom/bar.py`: default layout, create a bar, read/write layouts, Bus commands (topic `atombar`),
   `rice.py bar style|layout|edit|convert|new`; tests with golden outputs.
 - [ ] P2.3 `atom/reconcile.py` new-screen bars on the Atom container (respect "new screens get a taskbar"
   and bars the user deleted); `atom/install.py` links + layout templates ("Atom Taskbar" in Add Panel);

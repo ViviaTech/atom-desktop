@@ -79,6 +79,14 @@ attached property (`Screen.name`, `virtualX/Y`, `width/height`), verified nested
 org.kde.PlasmaShell.evaluateScript` (Atom: `atom/panel.py` `shell()`, dbus-python: a script can't go on a
 command line past 128 KB). `new Panel("<plugin>")` creates a panel with any panel container.
 
+Verified (plasma-workspace 6.8.4 `shell/scripting/panel.cpp`, nested 2026-12-18): `lengthMode` "fill"/"fit"/"custom",
+`hiding` "none"/"autohide"/"dodgewindows"/"windowsgobelow", `opacity` "adaptive"/"opaque"/"translucent", `screen`
+= Plasma's screen number (not Qt's order: find it by `screenGeometry(i)`), `height` = the thickness. A
+containment has no scripting `globalShortcut` (only Widget has): a bar's focus shortcut is its own applet's
+`Plasmoid.globalShortcut`, which the container may set itself (KGlobalAccel registration is Plasma's). The
+container calling evaluateScript on its own plasmashell over D-Bus (asyncCall) works: the reply comes back
+asynchronously, the PanelView changes, and its properties notify the container.
+
 ## Masks, input and blur (panelview.cpp `updateMask()`, lines 1355-1415)
 
 - Blur and background contrast: `NoBackground` -> `KWindowEffects::enableBlurBehind(this, false)` (and

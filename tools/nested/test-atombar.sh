@@ -181,6 +181,20 @@ mark "scripted"; shot scripted
 mark "reordered"
 js 'var p = panels().filter(p => p.type === "com.viviatech.bar" && p.location === "top")[0]; var w = p.widgets("org.kde.plasma.digitalclock")[0]; w.index = 0; print("reordered " + p.id)' >> "$N/out/app.log"
 sleep 2
+# Plasma's window settings through the bar's bridge (qml/AtomBar/PanelBridge.qml), as Bus commands: three posted in a
+# moment go out in one or two scripts (one queue); a key Plasma doesn't have is refused; then KDE's side changes one
+# (scripting) and the bar reads it; then everything back
+post() { qdbus6 org.kde.plasmashell /Atom org.viviatech.Atom.Post atombar "$1" >/dev/null; }
+mark "bridge"
+post '{"bar":1,"op":"set","values":{"location":"top"}}' & p1=$!
+post '{"bar":1,"op":"set","values":{"thickness":44}}' & p2=$!
+post '{"bar":1,"op":"set","values":{"opacity":"translucent","colour":"red","focusShortcut":"Meta+Alt+B"}}' & p3=$!
+wait $p1 $p2 $p3          # (not a bare wait: plasmashell is a job of this shell too)
+sleep 3; shot bridge
+mark "bridge read"; js 'panelById(1).hiding = "dodgewindows"; print("hiding set")' >> "$N/out/app.log"; sleep 1.5
+mark "bridge back"
+post '{"bar":1,"op":"set","values":{"location":"bottom","thickness":52,"opacity":"adaptive","hiding":"none","focusShortcut":""}}'
+sleep 3
 js 'print(panels().map(p => p.id + ":" + p.type + "@" + p.location + "=" + p.widgetIds.length).join(" "))' >> "$N/out/app.log"
 js 'panelById(1).widgets().filter(w => w.type === "com.atom.test.islanda").forEach(w => w.remove()); print("removed")' >> "$N/out/app.log"
 sleep 3
@@ -189,7 +203,7 @@ stop_plasma
 cp "$N/config/plasma-org.kde.plasma.desktop-appletsrc" "$N/out/appletsrc.after"
 I
 chmod +x "$t/inner.sh"
-N=$(WALL="$wall" PAL="$pal" T="$t" ATOM_NESTED_W=2560 ATOM_NESTED_H=1440 ATOM_NESTED_SCALE=1.15 "$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" 120 | tail -1)
+N=$(WALL="$wall" PAL="$pal" T="$t" ATOM_NESTED_W=2560 ATOM_NESTED_H=1440 ATOM_NESTED_SCALE=1.15 "$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" 180 | tail -1)
 L="$N/out/plasmashell.log"
 python3 - "$N" <<'PY'
 import json, re, sys
@@ -306,6 +320,19 @@ if made:
     check("scripting's Widget.index reorders the widgets", ro is not None
           and [x[1] for i in ro["islands"] for x in i["items"]] == ["org.kde.plasma.digitalclock", "com.atom.test.islandc"],
           (ro, re.findall(r"reordered \S+", app)))
+br, brr, brb = reports("bridge"), reports("bridge read"), reports("bridge back")
+writes = re.findall(r"ATOM bar 1 wrote (\S+) (\{.*\})", phase("bridge"))
+pb = br[-1].get("panel") if br else None
+check("the bridge writes Plasma's settings in one queue", 1 <= len(writes) <= 2 and all(w[0] == "ok" for w in writes)
+      and bool(pb) and pb["location"] == "top" and pb["thickness"] == 44 and pb["opacity"] == "translucent"
+      and br[-1]["origin"][1] == 0 and br[-1]["thickness"] == 44, (writes, pb, br[-1]["origin"] if br else None))
+check("a key Plasma doesn't have is refused", "can't set colour" in phase("bridge"), "")
+check("the focus shortcut is the bar's own", bool(pb) and pb["focusShortcut"] == "Meta+Alt+B", pb and pb["focusShortcut"])
+check("the bar reads what KDE's side changed", bool(brr) and brr[-1]["panel"]["hiding"] == "dodgewindows",
+      [r["panel"]["hiding"] for r in brr])
+pk = brb[-1]["panel"] if brb else None
+check("and everything goes back", bool(pk) and pk["location"] == "bottom" and pk["thickness"] == 52 and pk["hiding"] == "none"
+      and pk["opacity"] == "adaptive" and pk["focusShortcut"] == "" and brb[-1]["origin"][1] == 1200, pk)
 vm = re.search(r"made (\d+) (\S+) (left)", app)
 v = last(log, vm.group(1)) if vm else None
 if v:

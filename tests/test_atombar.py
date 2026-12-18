@@ -34,6 +34,9 @@ class Logic(unittest.TestCase):
     def test_geometry(self):
         self.check("tst_atombar_geometry.qml")
 
+    def test_bridge(self):
+        self.check("tst_atombar_bridge.qml")
+
 
 class Container(unittest.TestCase):
     def test_is_a_qml_only_panel_container(self):

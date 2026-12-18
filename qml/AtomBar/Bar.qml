@@ -9,6 +9,7 @@ import org.kde.draganddrop as DragDrop
 import org.kde.kirigami as Kirigami
 import Rice
 import Atom
+import Atom.Native
 import "model.js" as M
 import "geometry.js" as G
 
@@ -473,7 +474,8 @@ Item {
                       docked: bar.docked, held: bar.holding, immutable: bar.applet.immutable, opacityMode: bar.opacityMode, plasmaOpaque: bar.plasmaOpaque,
                       blur: bar.style ? bar.style.blurShapes.length : 0, fitStep: bar.fitStep, glideFrames: bar.glideFrames,
                       fitNeeds: bar.fitNeeds.map(n => Math.round(n)),
-                      origin: [Math.round(bar.origin.x), Math.round(bar.origin.y)], islands: [] }
+                      origin: [Math.round(bar.origin.x), Math.round(bar.origin.y)],
+                      panel: bar.bridge ? bar.bridge.state : null, islands: [] }
         for (const z of M.ZONES) {
             for (const isl of bar.model.zones[z]) {
                 const g = bar.geo.islands[isl.id] || { pos: 0, len: 0 }
@@ -520,6 +522,37 @@ Item {
         source: Qt.resolvedUrl("BarBlur.qml")
         onLoaded: item.bar = bar
         onStatusChanged: if (status === Loader.Error) console.warn("Atom bar: no blur (Atom.Native didn't load)")
+    }
+
+    // ---- Plasma's window settings (PanelBridge.qml) and the bar's commands over the Bus ----
+    readonly property PanelBridge bridge: PanelBridge { bar: bar }
+    Connections {
+        target: bar.bridge
+        function onWrote(result, values) {
+            if (Shell.debug)
+                console.warn("ATOM bar", bar.applet.id, "wrote", result, JSON.stringify(values))
+        }
+        function onStateChanged() {
+            if (Shell.debug)
+                Qt.callLater(bar.logReport)
+        }
+    }
+    // Bus topic "atombar": {bar: containment id | "all", op, ...}. Ops: "set" {values} = Plasma's window settings
+    // (PanelBridge.set)
+    function command(d) {
+        if (!d || !(d.bar === "all" || Number(d.bar) === bar.applet.id))
+            return
+        if (d.op === "set" && bar.bridge)
+            bar.bridge.set(d.values)
+        else if (d.op !== "set")
+            console.warn("Atom bar", bar.applet.id, "doesn't know the command", JSON.stringify(d.op))
+    }
+    Connections {
+        target: Bus
+        function onMessage(topic, data) {
+            if (topic === "atombar")
+                bar.command(data)
+        }
     }
 
     // ---- drops from the widget explorer (and any widget dragged in) ----

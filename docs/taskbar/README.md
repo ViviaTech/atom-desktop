@@ -165,7 +165,8 @@ rect), which break whenever KDE changes its container.
 - Writes through Plasma's documented scripting API (`panelById(id).<prop> = ...` over
   `org.kde.PlasmaShell.evaluateScript`: location, alignment, offset, lengthMode, length, minimumLength,
   maximumLength, height, hiding, floating, floatingApplets, opacity, screen). The same calls from Python in
-  `atom/bar.py`. Focus shortcut: KGlobalAccel's D-Bus. Never write PanelView properties directly and never
+  `atom/bar.py`. Focus shortcut: the bar applet's own `Plasmoid.globalShortcut` (scripting has none for a
+  containment; PLASMA.md). Never write PanelView properties directly and never
   touch Plasma's private shell QML.
 
 ### 4.7 The editor ("Edit Taskbar")
