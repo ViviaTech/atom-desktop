@@ -1,12 +1,13 @@
 """The screens: which output each Plasma desktop is on, their wallpapers, and everything drawn per screen
-from its own palette (palette-<output>.json: the glass band and rim for Glimpse, the desk's layout, which
-screen carries the music card and Clawd, each bar's islands and clock size)."""
+from its own palette (palette-<output>.json: the glass band and rim for Glimpse, the desk's layout and the clock's
+depth effect (atom/depth.py: results its background job left in the cache), which screen carries the music card
+and Clawd, each bar's islands and clock size)."""
 import hashlib
 import json
 import subprocess
 from pathlib import Path
 
-from . import displays, layout, migrate, palette, panel, presets, util
+from . import depth, displays, layout, migrate, palette, panel, presets, util
 from .util import CACHE, STATE
 from .walls import palette_for, with_meta
 
@@ -286,6 +287,10 @@ def screen_palette(s, img, cfg, overrides=None, fallback=None, desk=None):
     plus what its widgets read (the glass and frost, the text zones' measures, its sizes, the desk's layout,
     the docked bar's floor). `desk`: {media, clawd, theme} for the desk widgets."""
     p = with_meta(palette_for(img, cfg, overrides), img) if img else fallback
+    lay, dep = desk_layout(img, s), None
+    found = depth.lookup(img, s, cfg) if img else None              # the depth effect's spot, once the job found it
+    if found and found.get("depth"):
+        lay, dep = found["layout"], found["depth"]
     g = glass(img, s)
     gf = glass_full(img, s)
     wf = wall_fit(img, s)
@@ -296,7 +301,8 @@ def screen_palette(s, img, cfg, overrides=None, fallback=None, desk=None):
                 _standard=s.get("comfort", 1.0),                            # the screen's standard size (the launcher's base)
                 _topScale=top_scale(s, cfg),                                # size of the top bar (Glimpse's band)
                 _display={k: s["display"][k] for k in ("id", "name", "label", "portrait", "sharedEdges", "scale")},
-                _layout=desk_layout(img, s),                                # the desktop widgets' places (com.viviatech.desk)
+                _layout=lay,                                                # the desktop widgets' places (com.viviatech.desk)
+                **({"_depth": dep} if dep else {}),                         # the clock's depth effect (atom/depth.py)
                 _desk=desk or {"media": False, "clawd": False, "theme": ""},
                 _floor=panel.floor(p))                                      # the docked bar's floor (Atom FloorWindow)
 
@@ -329,6 +335,7 @@ def apply_screens(ss, cfg, fallback):
         util.write_if_changed(STATE / f"palette-{s['name']}.json", json.dumps(p, indent=2) + "\n")
         pals[s["screen"]] = by_name[s["name"]] = p
     materials.write_windows(ss, by_name, cfg)          # the windows' material, for KWin (pkg/atom-glass)
+    depth.request(ss, cfg)                             # the depth effect's job, for screens without a result yet
     try:
         bars = panel.panels()
     except (subprocess.CalledProcessError, ValueError):

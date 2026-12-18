@@ -35,7 +35,9 @@
         {"name": "libdbusmenu-lxqt", "pkg": "libdbusmenu-lxqt", "what": "the tray apps' menus", "license": "LGPL-2.0-or-later", "url": "https://github.com/lxqt/libdbusmenu-lxqt"},
         {"name": "icalendar", "pkg": "python-icalendar", "what": "your calendar on the clock", "license": "BSD-2-Clause", "url": "https://github.com/collective/icalendar", "optional": true},
         {"name": "recurring-ical-events", "pkg": "python-recurring-ical-events", "what": "repeating events", "license": "LGPL-3.0-or-later", "url": "https://github.com/niccokunzmann/python-recurring-ical-events", "optional": true},
-        {"name": "jq", "pkg": "jq", "what": "Clawd's feed from Claude Code", "license": "MIT", "url": "https://jqlang.github.io/jq/", "optional": true}
+        {"name": "jq", "pkg": "jq", "what": "Clawd's feed from Claude Code", "license": "MIT", "url": "https://jqlang.github.io/jq/", "optional": true},
+        {"name": "Depth Anything V2 Small", "what": "the clock's depth effect: what stands in front of the time (downloaded when you turn it on)", "license": "Apache-2.0", "url": "https://github.com/DepthAnything/Depth-Anything-V2", "by": "Lihe Yang et al. (ONNX: onnx-community)", "optional": true},
+        {"name": "ONNX Runtime", "what": "runs the depth effect's model, in its own venv", "license": "MIT", "url": "https://onnxruntime.ai", "by": "Microsoft", "optional": true}
       ]
     },
     {

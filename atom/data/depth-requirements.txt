@@ -1,0 +1,8 @@
+# The depth effect's venv (~/.local/share/atom-plasma/depth/venv), built by bin/depth.py when the effect is turned
+# on. Pinned, wheels only: a bump is a deliberate change (bin/depth.py rebuilds the venv when this file changes).
+onnxruntime==1.32.0
+numpy==2.5.5
+pillow==13.0.0
+protobuf==7.36.2
+flatbuffers==25.12.19
+packaging==26.4

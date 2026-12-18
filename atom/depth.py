@@ -37,7 +37,7 @@ import os
 from pathlib import Path
 
 from . import util
-from .util import CACHE, HOME, ROOT, STATE
+from .util import CACHE, HOME, ROOT
 
 ID = "depth"
 VERSION = 1                     # bump when depth maps, planes, placement or masks change (cache keys)
@@ -245,7 +245,12 @@ def choose(depth, cost, box, allowed, pull=0.08):
     dimg = Image.fromarray(depth.astype(np.float32), "F")
     dc = np.asarray(dimg.resize((W, H), Image.BOX), np.float32)
     fine = np.asarray(dimg.resize((W * 4, H * 4), Image.BILINEAR), np.float32).reshape(H, 4, W, 4)
-    rng = fine.max(axis=(1, 3)) - fine.min(axis=(1, 3))         # how much the depth steps inside each cell
+    rng = fine.max(axis=(1, 3)) - fine.min(axis=(1, 3))         # how much the depth steps inside each cell,
+    dx, dy = np.abs(np.diff(dc, axis=1)), np.abs(np.diff(dc, axis=0))  # or to a neighbour (an edge on the grid)
+    rng[:, 1:] = np.maximum(rng[:, 1:], dx)
+    rng[:, :-1] = np.maximum(rng[:, :-1], dx)
+    rng[1:] = np.maximum(rng[1:], dy)
+    rng[:-1] = np.maximum(rng[:-1], dy)
     ys, xs = np.arange(H - ch + 1), np.arange(W - cw + 1)
     ok = allowed(ys, xs)
     right = (xs + cw / 2 > W * 0.62)[None, :]                    # the layout's own rule for the side
@@ -387,20 +392,52 @@ def enabled(cfg=None):
     return modules.is_enabled(ID, cfg)
 
 
-def lookup(img, s, cfg=None):
-    """The finished result for screen s showing `img`: {"layout", "depth"} for its palette, {} when the
-    effect found no spot there (the plain clock), or None while there is no result (off, or not done yet)."""
-    if not img or not s.get("w") or not s.get("h") or not enabled(cfg):
+def lookup(img, s, cfg=None, force=False):
+    """The finished result for screen s showing `img` ({"layout", "depth"}: depth None = the plain clock stays
+    there), or None while there is none (the effect is off, or the job hasn't got to it). `force`: even off."""
+    if not img or not s.get("w") or not s.get("h") or not (force or enabled(cfg)):
         return None
     try:
         r = util.load_json(DIR / f"{result_key(img, s)}.json")
     except OSError:
         return None
-    if not isinstance(r, dict):
+    if not isinstance(r, dict) or "layout" not in r:
         return None
     if r.get("depth") and not Path(r["depth"].get("mask", "")).is_file():
         return None
     return r
+
+
+def palette_entries(r):
+    """What a result puts in its screen's palette: `_layout` (the clock's spot) and `_depth` (the mask), or
+    the plain clock's layout and no `_depth`."""
+    return {"_layout": r["layout"], "_depth": r.get("depth") or None}
+
+
+def apply(results):
+    """Put finished results in the palettes of the screens that still show their wallpaper (the desk reads
+    its palette live; turned off meanwhile: nothing). results: [(screen, result)]."""
+    if not results or not enabled():
+        return 0
+    util.hold_lock()
+    changed = 0
+    for s, r in results:
+        f = util.STATE / f"palette-{s['name']}.json"
+        p = util.load_json(f)
+        if not isinstance(p, dict) or str(p.get("_wallpaper") or "") != str(r.get("image")):
+            continue
+        q = dict(p, **palette_entries(r))
+        if q.get("_depth") is None:
+            q.pop("_depth", None)
+        if q != p:
+            changed += util.write_if_changed(f, json.dumps(q, indent=2) + "\n")
+    return changed
+
+
+def info(cfg=None):
+    """For the Theme page: on or off, what turning it on downloads (MB) and whether that is here already."""
+    return {"on": enabled(cfg), "modelMB": round(MODEL["size"] / 1e6), "runtimeMB": RUNTIME_MB,
+            "installed": model_path().is_file() and (VENV / ".atom-depth").is_file()}
 
 
 def request(ss, cfg=None):
