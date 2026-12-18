@@ -161,6 +161,7 @@ spectacle -b -n -m -o "$N/out/clear-native.png" >/dev/null 2>&1
 mark "material back"; cp "$T/pal-base.json" "$PAL"
 sleep 2
 js 'var p = new Panel("com.viviatech.bar"); p.location = "top"; p.height = 40; p.addWidget("com.atom.test.islandc"); p.addWidget("org.kde.plasma.digitalclock"); print("made " + p.id + " " + p.type + " " + p.location)' >> "$N/out/app.log"
+js 'var p = new Panel("com.viviatech.bar"); p.location = "left"; p.height = 48; p.addWidget("com.viviatech.tiling"); p.addWidget("com.atom.test.islandc"); print("made " + p.id + " " + p.type + " " + p.location)' >> "$N/out/app.log"
 sleep 4
 mark "scripted"; shot scripted
 js 'print(panels().map(p => p.id + ":" + p.type + "@" + p.location + "=" + p.widgetIds.length).join(" "))' >> "$N/out/app.log"
@@ -261,11 +262,20 @@ check("the Blur material blurs behind every island", bool(c) and c[-1]["blur"] =
       [(r["blur"], len(r["islands"])) for r in c])
 check("docked, the blur is the whole floor", bool(d) and d[-1]["blur"] == 1, [r.get("blur") for r in d])
 s = last(log, 11) or next((last(log, i) for i in range(2, 40) if i not in (1, 10) and last(log, i)), None)
-made = re.search(r"made (\d+) (\S+) (\S+)", app)
+made = re.search(r"made (\d+) (\S+) (top)", app)
 check("scripting made a bar on the Atom container", bool(made) and made.group(2) == "com.viviatech.bar" and made.group(3) == "top", app[:300])
 if made:
     s = last(log, made.group(1))
     check("its widgets landed in it", s is not None and sum(len(i["items"]) for i in s["islands"]) == 2, s)
+vm = re.search(r"made (\d+) (\S+) (left)", app)
+v = last(log, vm.group(1)) if vm else None
+if v:
+    vit = [x for i in v["islands"] for x in i["items"]]
+    check("a vertical bar lays its widgets down its length, across its band", not v["horizontal"] and len(vit) == 2
+          and all(abs(x[2]) <= 1 and abs(x[4] - (v["thickness"] - 6)) <= 1 and x[5] > 0 for x in vit) and vit[1][3] > vit[0][3],
+          (v["thickness"], vit))
+else:
+    check("a vertical bar lays its widgets down its length, across its band", False, app[-400:])
 r = last(log, 1)
 check("a removed widget leaves its island", r is not None and "b" not in [i["id"] for i in r["islands"]] and "removed" in app, r)
 after = open(f"{N}/out/appletsrc.after").read() if __import__("os").path.exists(f"{N}/out/appletsrc.after") else ""
