@@ -4,7 +4,7 @@ import Rice
 
 // A full-window surface's backdrop in its screen's material (atom/materials.py; Prefs.material(pal, part)): the
 // launcher and the power page wear the screen's "launcher" material, Atom Settings its "windows" one. The field
-// materials are the same cut of the screen's field as every other surface (Material, material.frag):
+// materials are the same cut of the screen's field as every other surface (Material, qml/Atom/materials/):
 //   "solid"  Solid: the palette's tonal gradient          "satin"  Satin: the same with grain and more light
 //   "aurora" Aurora: the palette's accents as a mesh      "matte"  Sanded glass: the wallpaper blurred, grained
 //   "clear"  Blur: KWin's live blur of whatever is behind, windows included
@@ -12,6 +12,7 @@ import Rice
 //   "none"   Clear: the screen's wallpaper itself, sharp (`offsetY` lines it up with the desktop)
 //   "noise"  (legacy) Clear with Sanded glass's grain
 //   "veil"   the veil alone (the power page over the launcher, which already wears the material)
+//   yours    a material added with `atom material add`: its manifest says its kind, grain and blur
 // All under a veil of the palette's darkest surface (`veil`, 0: none), with grain over it all when grainy. It
 // fills a circle (a ripple: `origin`, `radius`) or, with radius < 0 (or past every corner), the whole window.
 Item {
@@ -27,19 +28,22 @@ Item {
     property real offsetY: 0                // the window starts this far below its screen's top (the wallpaper lines up)
     property point lensCenter: Qt.point(0, 0) // liquid: a lens of clearer glass round this point (the Atom core)
     property real lensRadius: 0               // its radius (<= 0: none)
-    readonly property bool solid: style === "solid" || style === "satin"
+    readonly property var info: Prefs.materialInfo(style)
+    readonly property bool yours: !!info && !info.builtin   // a material of yours: its manifest says what it is
+    readonly property bool solid: style === "solid" || style === "satin" || (yours && info.kind === "opaque")
     readonly property bool satin: style === "satin"
     readonly property bool aurora: style === "aurora"
     readonly property bool matte: style === "matte"
-    readonly property bool glass: style === "clear"
+    readonly property bool glass: Prefs.materialBlurs(style)     // Blur, or one of yours lying over KWin's blur
     readonly property bool liquid: style === "liquid"
     readonly property bool shadered: liquid || aurora
     readonly property bool sharp: style === "none" || style === "noise"     // the wallpaper itself, unblurred
-    readonly property bool pictured: matte || sharp || solid                // hides what's behind
+                                  || (yours && info.kind === "wallpaper" && !info.frost)
+    readonly property bool pictured: matte || sharp || solid || (yours && info.kind !== "live")  // hides what's behind
     // grainy: fine tactile grain on top (under a veil it would fade)
-    property bool grainy: matte || satin || style === "noise"
+    property bool grainy: matte || satin || style === "noise" || (yours && info.grain > 0)
     readonly property url grain: Prefs.grain        // (owners that draw the grain themselves, over their scrims)
-    property real grainAlpha: satin ? 0.075 : Prefs.grainAlpha
+    property real grainAlpha: satin ? 0.075 : yours ? info.grain : Prefs.grainAlpha
     // its own grain on top (false: the surface draws it itself, over what it lays on the backdrop: the
     // launcher's scrims; it must stay the top layer, or the veil and the scrims fade it)
     property bool grained: true
@@ -57,7 +61,7 @@ Item {
               : [{ x: bd.origin.x - bd.r, y: bd.origin.y - bd.r, width: 2 * bd.r, height: 2 * bd.r, radius: bd.r }]).concat(bd.also || [])
     }
 
-    // the field materials (and Blur's veil, and the "veil" style): one pass of material.frag, no offscreen
+    // the field materials (and Blur's veil, and the "veil" style): one pass of the material's shader, no offscreen
     // buffers; a ripple is its circle
     Material {
         anchors.fill: parent
@@ -70,6 +74,9 @@ Item {
         grain: bd.grainy && bd.grained ? bd.grainAlpha : 0
         origin: bd.origin
         circle: bd.whole ? -1 : bd.r
+        // a material that moves (one of yours asking for "time") moves on the launcher and the power page while
+        // they show, never under Atom Settings (a window: it stands still, as under every app window)
+        animate: bd.part === "launcher" && bd.shows
     }
 
     // Liquid glass: LiquidGlass's card over the wallpaper (the launcher clears the windows away, so the wallpaper

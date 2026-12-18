@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "name": "Clear",
+  "description": "The sharp wallpaper under a light veil: windows behind never show through.",
+  "author": "ViVia Technologies",
+  "kind": "wallpaper",
+  "inputs": ["wallpaper"],
+  "surfaces": {"veil": 0.5},
+  "windows": {"veil": 0.2, "grain": 0.0}
+}

@@ -2,12 +2,16 @@ pragma Singleton
 import QtQuick
 import QtCore
 import Rice
+import "materials/builtin.js" as BuiltinMaterials
 
 // The shell's own settings, read live from the rice's settings.json (~/.config/atom-plasma, written by rice.py:
 // a replaced file is one change): one object for every widget in plasmashell (Atom is one module, one engine).
 //   material(pal, part)  what a screen's surfaces are made of (atom/materials.py; the palette's _materials):
 //                  part "taskbar" | "launcher" | "windows" -> "solid" (Solid) | "satin" (Satin) | "aurora" (Aurora)
-//                  | "matte" (Sanded glass) | "clear" (Blur) | "liquid" (Liquid glass) | "none" (Clear)
+//                  | "matte" (Sanded glass) | "clear" (Blur) | "liquid" (Liquid glass) | "none" (Clear) | yours
+//   materialInfo(id)  a field material's manifest and build (qml/Atom/materials: builtin.js for Atom's own, yours
+//                  from ~/.local/state/rice/materials.json, `rice.py material add`), or null (liquid, unknown)
+//   materialParams(id)  its parameters' values as a vector4d (settings material_params.<id> over its defaults)
 //   backdropStyle, barStyle  the settings before per-screen materials (backdrop.style, bar.style): what material()
 //                  answers for a palette that has no _materials yet
 //   launcherSize   the launcher's own size on each screen's standard size (rice.py launcher size F)
@@ -32,10 +36,43 @@ Item {
         return ["solid", "satin", "aurora", "clear", "liquid", "noise", "none"].indexOf(st) >= 0 ? st : "matte"
     }
     readonly property string barStyle: value.bar && ["satin", "aurora", "matte", "clear", "liquid", "none"].indexOf(value.bar.style) >= 0 ? value.bar.style : "solid"
-    readonly property var materials: ["solid", "satin", "aurora", "matte", "clear", "liquid", "none"]
+    // your materials, as `rice.py material add/sync` built them: only the ones built against this frame
+    WatchedJson {
+        id: userMaterialsFile
+        path: String(StandardPaths.writableLocation(StandardPaths.HomeLocation)).replace(/^file:\/\//, "") + "/.local/state/rice/materials.json"
+    }
+    readonly property var userMaterials: {
+        const v = userMaterialsFile.value
+        const out = {}
+        if (v && v.materials)
+            for (const id in v.materials) {
+                const i = v.materials[id]
+                if (i && i.frame === BuiltinMaterials.FRAME && !BuiltinMaterials.MATERIALS[id] && String(i.qsb || "").startsWith("file://"))
+                    out[id] = i
+            }
+        return out
+    }
+    readonly property var materials: ["solid", "satin", "aurora", "matte", "clear", "liquid", "none"].concat(Object.keys(userMaterials))
+    function materialInfo(id) { return BuiltinMaterials.MATERIALS[id] || userMaterials[id] || null }
+    function materialParams(id) {
+        const i = materialInfo(id)
+        const own = (value.material_params || {})[id] || {}
+        const v = [0, 0, 0, 0]
+        const ps = i && i.params ? i.params : []
+        for (let k = 0; k < ps.length && k < 4; k++) {
+            const x = Number(own[ps[k].id])
+            v[k] = own[ps[k].id] !== undefined && isFinite(x) ? Math.max(ps[k].min, Math.min(ps[k].max, x)) : ps[k].default
+        }
+        return Qt.vector4d(v[0], v[1], v[2], v[3])
+    }
     // how much of the screen's darkest surface lies over a field material on a surface carrying content (the
     // bar's islands, the sheets, the keyboard): the wallpaper and the mesh stay calm behind icons and text
-    function surfaceVeil(m) { return m === "matte" || m === "none" ? 0.5 : m === "aurora" ? 0.3 : 0 }
+    // (the manifests' surfaces.veil: Sanded glass and Clear 0.5, Aurora 0.3)
+    function surfaceVeil(m) { const i = materialInfo(m); return i ? i.surfaceVeil : 0 }
+    // the grain a material wears (Sanded glass 0.05, Satin 0.075; 0: none)
+    function materialGrain(m) { const i = materialInfo(m); return i ? i.grain : 0 }
+    // whether owners keep KWin's live blur under it (Blur, and materials of the "live" kind)
+    function materialBlurs(m) { const i = materialInfo(m); return !!i && i.kind === "live" }
     function material(pal, part) {
         const m = pal && pal.values && pal.values._materials ? pal.values._materials[part] : undefined
         if (materials.indexOf(m) >= 0)

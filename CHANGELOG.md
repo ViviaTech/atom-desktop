@@ -32,6 +32,22 @@
 - With Steam running, Steam mirrors your controller as a virtual one, and Atom read both. Atom now reads only real
   controllers, as its controller service already did.
 
+**Make your own materials**
+- A material (what the taskbar, the launcher and the space under windows are made of) is now a small plugin: a
+  folder with a short description and one shader function. Add one with `atom material add <folder>`: Atom checks
+  it, builds it for the shell and for the windows, and it shows up on the Theme page next to Atom's own, marked
+  "Yours". `atom material list` shows them all, `atom material remove` takes one away (screens wearing it go back to
+  what they wore before). `docs/examples/materials/ember` is one to start from; `qml/Atom/materials/README.md` says
+  how to write one.
+- A material can have up to four settings of its own (Ember: how bright its glow is, how high it reaches): sliders
+  under the material cards on the Theme page, or `atom material set`. Saved looks keep them.
+- A material that moves (Ember drifts slowly) moves on the launcher, the power page and its card, and stands still
+  on the taskbar and under windows.
+- A material that doesn't build is refused before anything is kept, saying which line is wrong. If one fails later
+  anyway (a stricter graphics driver), it draws nothing and everything else carries on.
+- Atom's own materials are built the same way now; they look exactly as before.
+- Needs a rebuild of Atom's KWin effect (`pkg/atom-glass/build.sh`) and a new login.
+
 **Changing the wallpaper no longer stutters under the Clear window material**
 - With the Clear material under app windows, changing the wallpaper froze the whole desktop for about 80 ms on a
   4K screen (one long frame on every screen): KWin loaded the new picture in the middle of drawing. The pictures

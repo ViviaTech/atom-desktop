@@ -1,14 +1,15 @@
 import QtQuick
 import QtQuick.Window
 
-// Atom's materials (qml/Atom/Material.qml + material.frag), each field material once over a striped "window"
+// Atom's materials (qml/Atom/Material.qml + qml/Atom/materials/), each field material once over a striped "window"
 // behind, saved for tests/test_materials.py to measure. Material comes from THIS file's folder (the test copies
 // it and its .qsb beside this file, with a stand-in Prefs): `import Atom` loads every Atom singleton, and some
 // need Plasma (CI has none).
-//   qml6 <folder>/materials.qml -- <frost.png> <wall.png> <out.png>
+//   qml6 <folder>/materials.qml -- <frost.png> <wall.png> <out.png> [id,id,...: the materials, a cell each]
 Window {
     id: win
     readonly property var args: Qt.application.arguments.slice(Qt.application.arguments.indexOf("--") + 1)
+    readonly property var mats: win.args.length > 3 ? win.args[3].split(",") : ["solid", "satin", "aurora", "matte", "none", "clear"]
     width: 600; height: 200
     visible: true
     color: "black"
@@ -30,7 +31,7 @@ Window {
     }
     // one cell per material, all cut from the same 600 x 200 "screen"
     Repeater {
-        model: ["solid", "satin", "aurora", "matte", "none", "clear"]
+        model: win.mats
         Material {
             required property int index
             required property string modelData

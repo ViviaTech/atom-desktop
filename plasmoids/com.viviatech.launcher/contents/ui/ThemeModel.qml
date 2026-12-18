@@ -299,16 +299,34 @@ Item {
         for (const k of ["on", "mode", "style", "effect", "follow", "brightness", "colour"]) if (draft["kb:" + id + ":" + k] !== undefined) o[k] = draft["kb:" + id + ":" + k]
         return o
     }
-    readonly property var materialNames: ({
-        solid: "Solid",
-        satin: "Satin",
-        aurora: "Aurora",
-        matte: "Sanded glass",
-        clear: "Blur",
-        liquid: "Liquid glass",
-        none: "Clear",
-        noise: "Grain",
+    // every material there is, live from Atom Prefs (Atom's own, then yours as `atom material add` built them: one
+    // added shows up at once), each { id, name, desc, kind, builtin, author, animated, params: [{ id, name, min,
+    // max, step, default }] }. Liquid glass isn't a field material: its entry is here.
+    readonly property var materialCatalog: Prefs.materials.map(id => {
+        const i = Prefs.materialInfo(id)
+        return i ? { id: id, name: i.name, desc: i.description || "", kind: i.kind, builtin: !!i.builtin, author: i.author || "",
+                     animated: !!i.animated, params: i.params || [] }
+                 : { id: id, name: "Liquid glass", desc: "Glass that bends what's behind it at its rim, windows included.",
+                     kind: "live", builtin: true, author: "", animated: false, params: [] }
     })
+    readonly property var materialNames: {
+        const o = { noise: "Grain" }
+        for (const m of materialCatalog) o[m.id] = m.name
+        return o
+    }
+    // the materials with parameters worn where a pick goes now (the edited screens' chosen parts): the section's
+    // sliders. A parameter is the material's own, the same everywhere it's worn.
+    function materialTuning() {
+        const parts = materialPart === "all" ? materialParts : [materialPart]
+        const ids = []
+        for (const s of targets) for (const p of parts) { const id = wearing(s)[p]; if (id && ids.indexOf(id) < 0) ids.push(id) }
+        return materialCatalog.filter(m => ids.indexOf(m.id) >= 0 && (m.params || []).length > 0)
+    }
+    // a parameter let go at v: Atom Prefs reads it back from the settings (every surface and card wearing it
+    // follows), KWin gets it with the windows' file
+    function setMaterialParam(mid, pid, v) {
+        run("live:mparam:" + mid + ":" + pid, riceCmd(["material", "set", mid, pid, String(v)]), { noReload: true })
+    }
     // what a screen wears, with a pick on its way shown already
     function wearing(s) {
         const m = Object.assign({}, (s && s.materials) || {})
@@ -370,7 +388,7 @@ Item {
         // what the screen's surfaces are made of: a card per material, saying where each is worn now; current = worn
         // on every part chosen of every screen edited
         const parts = materialPart === "all" ? materialParts : [materialPart]
-        const M = (style, desc) => {
+        const M = (style, desc, m) => {
             const worn = targets.map(s => ({ s: s, p: materialParts.filter(p => wearing(s)[p] === style) })).filter(x => x.p.length)
             const tag = worn.map(x => {
                 const w = x.p.length === 3 ? "everything" : partList(x.p)
@@ -378,17 +396,10 @@ Item {
             }).join(" · ")
             return { kind: "material", key: "material:" + style, style: style, name: materialNames[style],
                      current: targets.length > 0 && targets.every(s => parts.every(p => wearing(s)[p] === style)),
-                     tag: tag, meta: [tag].filter(Boolean), desc: desc }
+                     tag: tag, meta: [tag].filter(Boolean), desc: desc, user: !m.builtin, author: m.author || "",
+                     live: m.kind === "live" }
         }
-        out.push({ id: "materials", title: "Materials", items: [
-            M("solid", "Fully opaque, tuned to the screen's palette: nothing behind ever shows."),
-            M("satin", "Opaque, with a brighter sheen and fine grain."),
-            M("aurora", "Opaque, a soft mesh of the wallpaper's three accents."),
-            M("matte", "The frosted wallpaper under fine grain: windows behind never show through."),
-            M("clear", "A live blur of whatever is behind, windows included."),
-            M("liquid", "Glass that bends what's behind it at its rim, windows included."),
-            M("none", "The sharp wallpaper under a light veil: windows behind never show through."),
-        ] })
+        out.push({ id: "materials", title: "Materials", items: materialCatalog.map(m => M(m.id, m.desc || "", m)) })
         // the sizes, each a slider in steps of 0.05 on each screen's standard size (how big a pixel looks from where
         // you sit): the launcher's, the top bar's, the taskbar's (ui: also the same size everywhere, "Automatic" off)
         const ui = page.ui || {}
@@ -489,5 +500,5 @@ Item {
     onMaterialPartChanged: build()
     // Dropping slider:lsize does not call build() so GPU-shader cards stay instantiated while zooming
     Connections { target: tm.launcher; function onHomeSizeChanged() { tm.dropDraft("slider:lsize", tm.launcher.homeSize) } }
-    Connections { target: Prefs; function onLauncherStyleChanged() { tm.build() } function onSelectorStyleChanged() { tm.build() } }
+    Connections { target: Prefs; function onLauncherStyleChanged() { tm.build() } function onSelectorStyleChanged() { tm.build() } function onUserMaterialsChanged() { tm.build() } }
 }

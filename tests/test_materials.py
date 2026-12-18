@@ -1,6 +1,6 @@
 """Surface materials per screen (atom/materials.py): what a screen wears (its own, the main screen's, the old
 settings), a pick changing only what it names, the palettes' `_materials` and the windows' file for KWin, and the
-one material shader (qml/Atom/material.frag) building for every backend."""
+built-in materials (plugins in qml/Atom/materials/, atom/material_kit.py) building for every backend."""
 import json
 import shutil
 import subprocess
@@ -97,33 +97,57 @@ class Shader(unittest.TestCase):
     QSB = Path("/usr/lib/qt6/bin/qsb")
 
     @unittest.skipUnless(QSB.exists(), "needs qsb (qt6-shadertools)")
-    def test_material_frag_builds_and_is_committed(self):
-        src = ROOT / "qml/Atom/material.frag"
-        with tempfile.TemporaryDirectory() as d:
-            out = Path(d) / "m.qsb"
-            r = subprocess.run([str(self.QSB), "--glsl", "100 es,120,150", "--hlsl", "50", "--msl", "12",
-                                "-o", str(out), str(src)], capture_output=True, text=True)
-            self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertTrue((ROOT / "qml/Atom/material.frag.qsb").exists())
-        self.assertGreaterEqual((ROOT / "qml/Atom/material.frag.qsb").stat().st_mtime, src.stat().st_mtime - 1,
-                                "material.frag changed after its .qsb: rebuild it (command in its header)")
+    def test_builtin_materials_build_and_are_committed(self):
+        """Every built-in material builds in Atom's frame, and its committed .qsb (and builtin.js) is what its
+        sources make now: else `python3 -m atom.material_kit build`."""
+        from atom import material_kit as kit
+        self.assertEqual(kit.BUILTIN_JS.read_text(), kit.builtin_js(),
+                         "a built-in material or the frame changed: python3 -m atom.material_kit build")
+        js = kit.BUILTIN_JS.stat().st_mtime
+        for mid, mat in kit.builtins().items():
+            src = kit.compose(mid, mat["manifest"], mat["glsl"])
+            with tempfile.TemporaryDirectory() as d:
+                kit.build_qsb(src, Path(d) / "m.qsb")
+            qsb = kit.BUILTIN_DIR / mid / "material.frag.qsb"
+            self.assertTrue(qsb.exists(), mid)
+            self.assertGreaterEqual(qsb.stat().st_mtime, js - 1, f"{mid}'s .qsb is older than builtin.js: rebuild")
+        self.assertFalse((ROOT / "qml/Atom/material.frag.qsb").exists(), "the one shader is per material now")
 
-    def test_modes_match_the_spec(self):
-        text = (ROOT / "qml/Atom/material.frag").read_text()
-        for mid, (name, kind, mode) in materials.MATERIALS.items():
-            if mode is not None:
-                self.assertIn(f"mode {mode} ", text, mid)
+    def test_builtins_are_the_materials(self):
+        """The built-in plugins are atom/materials.py's field materials, with the Theme page's names and kinds."""
+        from atom import material_kit as kit
+        fields = [m for m, (name, kind, mode) in materials.MATERIALS.items() if m != "liquid"]
+        self.assertEqual(sorted(fields), sorted(kit.ORDER))
+        for mid, mat in kit.builtins().items():
+            name, kind, mode = materials.MATERIALS[mid]
+            self.assertEqual((mat["manifest"]["name"], mat["manifest"]["kind"]), (name, kind), mid)
+
+
+def stage_materials(d, user=None, params=None):
+    """Material.qml, the built-in materials and a stand-in Prefs (tests/qml/StandInPrefs.qml) in folder `d`, with
+    the materials of `user` ({id: info}) and their parameters' values (`params`) known too."""
+    shutil.copy(ROOT / "qml/Atom/Material.qml", d / "Material.qml")
+    shutil.copytree(ROOT / "qml/Atom/materials", d / "materials", ignore=shutil.ignore_patterns("README.md"))
+    shutil.copy(ROOT / "tests/qml/materials.qml", d / "materials.qml")
+    shutil.copy(ROOT / "tests/qml/StandInPrefs.qml", d / "Prefs.qml")
+    (d / "user.js").write_text(".pragma library\nvar MATERIALS = %s;\nvar PARAMS = %s;\n"
+                               % (json.dumps(user or {}), json.dumps(params or {})))
+    (d / "qmldir").write_text("singleton Prefs 1.0 Prefs.qml\nMaterial 1.0 Material.qml\n")
 
 
 class Component(unittest.TestCase):
     def test_material_feeds_every_shader_input(self):
         """A uniform the component has no property for reads 0 in the shader, silently: every input of
-        material.frag's block, and its picture, must be a property of Material.qml's ShaderEffect."""
+        the frame's block, and its pictures, must be a property of Material.qml's ShaderEffect."""
         import re
-        frag = (ROOT / "qml/Atom/material.frag").read_text()
+        from atom import material_kit as kit
+        frag = kit.FRAME.read_text()
         block = re.search(r"uniform buf \{(.*?)\};", frag, re.S).group(1)
         names = re.findall(r"^\s*(?:float|vec2|vec3|vec4|mat4)\s+(\w+);", block, re.M)
-        names += re.findall(r"uniform sampler2D (\w+);", frag)
+        for mid, mat in kit.builtins().items():     # (the pictures: only the materials reading them declare them)
+            names += re.findall(r"uniform sampler2D (\w+);", kit.compose(mid, mat["manifest"], mat["glsl"]))
+        self.assertIn("frostTex", names)
+        self.assertIn("wallTex", names)
         qml = (ROOT / "qml/Atom/Material.qml").read_text()
         props = set(re.findall(r"^\s*(?:readonly\s+)?property\s+\w+\s+(\w+)", qml, re.M))
         self.assertGreater(len(names), 20)
@@ -138,11 +162,7 @@ class Component(unittest.TestCase):
         from PIL import Image
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
-            for f in ("Material.qml", "material.frag.qsb"):
-                shutil.copy(ROOT / "qml/Atom" / f, d / f)
-            shutil.copy(ROOT / "tests/qml/materials.qml", d / "materials.qml")
-            (d / "Prefs.qml").write_text("pragma Singleton\nimport QtQuick\nQtObject { readonly property real grainAlpha: 0.05 }\n")
-            (d / "qmldir").write_text("singleton Prefs 1.0 Prefs.qml\nMaterial 1.0 Material.qml\n")
+            stage_materials(d)
             Image.new("RGB", (150, 50), (200, 40, 40)).save(d / "frost.png")      # (a red frost, a green wallpaper)
             Image.new("RGB", (600, 200), (40, 200, 40)).save(d / "wall.png")
             out = d / "out.png"

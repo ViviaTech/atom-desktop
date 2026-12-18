@@ -34,7 +34,8 @@ Focusable {
     height: Math.min(studio.d(70), Math.max(44, studio.height * 0.095))
     function sd(px) { return px * sl.height / 70 }
     lensRadius: sd(18)
-    function stepValue(k) { return Math.round((min + k * step) * 100) / 100 }
+    // (rounded off float noise: a step finer than 0.01, a material's parameter, keeps its own)
+    function stepValue(k) { return Math.round((min + k * step) * 1e6) / 1e6 }
     function setStep(k, fromDrag) {
         k = Math.max(0, Math.min(n, k))
         const nextVal = stepValue(k)
@@ -45,7 +46,7 @@ Focusable {
     }
     function resetToDefault() {
         rest.stop()
-        const dVal = Math.round(Math.max(min, Math.min(max, def)) * 100) / 100
+        const dVal = Math.round(Math.max(min, Math.min(max, def)) * 1e6) / 1e6
         shown = dVal
         moving = false
         if (Math.abs(dVal - value) > step / 4) commit(dVal)

@@ -9,9 +9,10 @@ import QtQuick.Window
 // neutral shadow (`lift`).
 //   material ""       obsidian over KWin's blur (BlurBehind on the window, set by whoever owns it): `fill` at
 //            "clear"  `fillAlpha`. Blur is this: the owner keeps KWin's blur under it.
-//   field materials   solid, satin, aurora, matte (Sanded glass), none (Clear): the screen's field cut to this
-//                     shape (Atom Material) under `veil`; needs `pal`, `screenSize` and `screenPos` (where it
-//                     is on its screen). They hide what's behind: the owner drops KWin's blur (`blurs` false).
+//   field materials   solid, satin, aurora, matte (Sanded glass), none (Clear) and yours: the screen's field cut
+//                     to this shape (Atom Material) under `veil`; needs `pal`, `screenSize` and `screenPos` (where
+//                     it is on its screen). They hide what's behind: the owner drops KWin's blur (`blurs` false),
+//                     but for one of yours of the "live" kind, which lies over it.
 //   "liquid"          LiquidGlass's card over the wallpaper, aligned at `screenPos`; `live` (the owner sets it
 //                     from LiveGlass.available): drawn by KWin over what really lies behind the window, other
 //                     windows included (`liveActive` says it is: the owner's KWin blur under it must go).
@@ -35,12 +36,13 @@ Item {
     property real veil: Prefs.surfaceVeil(material)
 
     readonly property bool placed: !!pal && screenSize.width > 1 && screenSize.height > 1
-    readonly property bool fielded: placed && ["solid", "satin", "aurora", "matte", "none"].indexOf(material) >= 0
+    readonly property var info: Prefs.materialInfo(material)
+    readonly property bool fielded: placed && !!info && material !== "clear"
     readonly property bool liquidCard: placed && material === "liquid"
     readonly property bool liveActive: liquidCard && live
     readonly property bool obsidian: !fielded && !liquidCard
     // whether the owner keeps KWin's blur under it
-    readonly property bool blurs: obsidian
+    readonly property bool blurs: obsidian || (fielded && info.kind === "live")
 
     // (live: the glass casts the shadow itself, outside its body only: these would show through it)
     RectangularShadow {

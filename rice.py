@@ -18,6 +18,14 @@
                              notifications, the game menu, Atom Settings). --screen: a connector or display id
                              (default: every screen); --part: default all three. No NAME: what each screen wears.
                              Settings materials.<display id>
+    rice.py material add PATH   check a material of your own (a folder with material.json + material.glsl, or
+                             one .glsl file with its manifest; qml/Atom/materials/README.md), build it for Atom
+                             and KWin, keep it in ~/.config/atom-plasma/materials/<id> (the same id again replaces it)
+    rice.py material check PATH   the same checks and builds, keeping nothing
+    rice.py material list [--json]   every material there is (* = worn somewhere; yours marked)
+    rice.py material remove ID   forget one of yours (screens wearing it go back to what they'd wear without it)
+    rice.py material set ID PARAM VALUE|default   a material's parameter (settings material_params.<id>)
+    rice.py material sync    rebuild your materials that changed or were built for an older Atom
     rice.py bar style NAME   = material --part taskbar NAME (every screen)
     rice.py backdrop NAME    = material --part launcher NAME (every screen; legacy `noise` and `rice.py blur` too)
     rice.py selector [NAME]  the focus's highlight (launcher pages, Atom Settings): fade (default; lands in place) or
@@ -126,6 +134,73 @@ def launcher_styles():
     d = util.ROOT / "plasmoids/com.viviatech.launcher/contents/ui/styles"
     return ["simplified"] + sorted(x.name for x in d.iterdir() if (x / "Stage.qml").exists()) if d.is_dir() else ["simplified"]
 
+def material_command(cmd, rest):
+    """rice.py material add|check|list|remove|set|sync (atom/material_kit.py: materials as plugins). Returns the
+    exit status (0, or the message to exit with)."""
+    from atom import material_kit as kit, materials
+    try:
+        if cmd in ("add", "check"):
+            if len(rest) != 1:
+                return f"rice.py material {cmd} PATH  (a folder with material.json and material.glsl, or one .glsl file)"
+            if cmd == "check":
+                mat, checked = kit.check(rest[0])
+                print(f"{mat['id']} ({mat['manifest']['name']}): builds for Atom"
+                      + (" and KWin" if checked else " (KWin's build not checked: needs glslangValidator)"))
+                return 0
+            was_worn = bool(materials.worn().get(kit.read(rest[0])["id"])) if kit.REGISTRY.exists() else False
+            mid, info, checked = kit.add(rest[0])
+            print(f"added {mid} ({info['name']}): built for Atom"
+                  + (" and KWin" if checked else " (KWin's build not checked: needs glslangValidator)")
+                  + f"\n  wear it: rice.py material {mid}  (or on the Theme page)")
+            if was_worn:            # (worn already: its new build goes under the windows too)
+                materials.refresh_windows()
+            return 0
+        if cmd == "list":
+            cat = materials.catalog()
+            worn = materials.worn()
+            if rest[:1] == ["--json"]:
+                print(json.dumps([dict(m, worn=[list(w) for w in worn.get(m["id"], [])]) for m in cat], indent=2))
+                return 0
+            for m in cat:
+                w = worn.get(m["id"], [])
+                where = ", ".join(f"{part} on {conn}" for conn, part in w)
+                print(("* " if w else "  ") + f"{m['id']:<12} {m['name']:<16} {m['kind']:<9}"
+                      + ("" if m["builtin"] else " (yours)") + (f"  [{where}]" if where else ""))
+                for prm in m["params"]:
+                    print(f"      {prm['id']} = {prm['value']:g}  ({prm['min']:g}..{prm['max']:g}, default {prm['default']:g})")
+            return 0
+        if cmd == "remove":
+            if len(rest) != 1:
+                return "rice.py material remove ID"
+            mid = rest[0]
+            worn = materials.worn().get(mid)
+            changed = materials.forget(mid)
+            if not kit.remove(mid) and not changed:
+                return f"no material of yours called {mid!r}"
+            print(f"removed {mid}")
+            if worn:
+                print("  worn on " + ", ".join(f"{part} on {conn}" for conn, part in worn) + ": back to what they wore before")
+                materials.apply()
+            return 0
+        if cmd == "set":
+            if len(rest) != 3:
+                return "rice.py material set ID PARAM VALUE|default"
+            v = kit.set_param(rest[0], rest[1], rest[2])
+            print(f"{rest[0]} {rest[1]} = {v:g}")
+            if any(part == "windows" for _, part in materials.worn().get(rest[0], [])):
+                materials.refresh_windows()
+            return 0
+        if cmd == "sync":
+            errors = kit.sync()
+            for mid, e in errors.items():
+                print(f"{mid}: left out: {e}", file=sys.stderr)
+            print(f"{len(kit.user_ids())} of yours built")
+            return 1 if errors else 0
+    except kit.MaterialError as e:
+        return f"material {cmd}: {e}"
+    return 2
+
+
 def main(args):
     target = "focused"
     if "--screen" in args:
@@ -158,6 +233,8 @@ def main(args):
     elif arg == "launcher-data":     # the launcher's own data: Steam's art for the games, when apps were used
         from atom import home
         print(home.write())
+    elif arg == "material" and len(args) >= 2 and args[1] in ("add", "check", "list", "remove", "set", "sync"):
+        sys.exit(material_command(args[1], args[2:]))
     elif arg in ("material", "backdrop", "blur") or (arg == "bar" and len(args) >= 2 and args[1] == "style"):
         # what each screen's surfaces are made of (atom/materials.py; the shell reads the palettes live)
         from atom import materials
@@ -172,7 +249,8 @@ def main(args):
                 part = rest.pop(0)
             else:
                 name = a
-        usage = "rice.py material [--screen NAME|all] [--part " + ",".join(materials.PARTS) + "] " + "|".join(materials.MATERIALS)
+        usage = ("rice.py material [--screen NAME|all] [--part " + ",".join(materials.PARTS) + "] " + "|".join(materials.ids())
+                 + "\n       rice.py material add|check|list|remove|set|sync ...")
         ss = screens.screens()
         if name is None and arg == "material":
             for s in ss:

@@ -56,7 +56,8 @@ wallpaper with a window behind. With `All screens` chosen a pick goes to every s
 | **Liquid glass** | `liquid` | Clear lenses and frosted cards (`Atom.LiquidGlass`, a native port of [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass)'s material): what is behind them (windows included: KWin draws it through Atom's own effect, `pkg/atom-glass`) bends, blurs and splits into colour toward the rims. Without the effect the glass reads the wallpaper. |
 | **Clear** | `none` | The sharp wallpaper under a light veil: windows behind never show through. |
 
-Every surface shows its own cut of one screen-sized field (one shader, `qml/Atom/material.frag`), so islands,
+Every surface shows its own cut of one screen-sized field (each material a small shader plugin in
+`qml/Atom/materials/`; add your own with `atom material add`), so islands,
 launcher and windows on a screen line up. Windows: KWin's `atom_glass` effect draws the screen's material under
 translucent app windows (and see-through titlebars), so a see-through terminal or browser stays readable on a TV.
 Blur leaves windows as they are; with Liquid glass each see-through window wears a liquid glass pane of its own

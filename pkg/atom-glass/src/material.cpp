@@ -49,6 +49,35 @@ namespace
 {
 
 constexpr int kSupportedFormat = 1;
+constexpr qint64 kMaxShaderBytes = 256 * 1024;      // a material's GLSL file, at most (atom/material_kit.py: 64 KiB)
+
+// the contract's legacy modes (before materials were plugins): the built-ins by number
+const char *builtinForMode(int mode)
+{
+    static const char *const ids[] = {"solid", "satin", "aurora", "matte", "none"};
+    return mode >= 0 && mode < 5 ? ids[mode] : nullptr;
+}
+
+const char *builtinFragment(const QString &id)
+{
+    for (const BuiltinMaterial &b : kBuiltinMaterials) {
+        if (id == QLatin1String(b.id)) {
+            return b.fragment;
+        }
+    }
+    return nullptr;
+}
+
+QVector4D parseParams(const QJsonObject &obj)
+{
+    const QJsonArray a = obj.value(QStringLiteral("params")).toArray();
+    float v[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    for (int i = 0; i < 4 && i < a.size(); ++i) {
+        const double d = a.at(i).toDouble(0.0);
+        v[i] = std::isfinite(d) ? float(d) : 0.0f;
+    }
+    return QVector4D(v[0], v[1], v[2], v[3]);
+}
 
 QString resolveContractPath()
 {
@@ -212,38 +241,6 @@ MaterialUnderlay::MaterialUnderlay(QObject *parent)
     : QObject(parent)
     , m_contractPath(resolveContractPath())
 {
-    m_shader = ShaderManager::instance()->generateCustomShader(ShaderTrait::MapTexture,
-                                                               QByteArray(kMaterialVertexSource),
-                                                               QByteArray(kMaterialFragmentSource));
-    if (!m_shader) {
-        qCWarning(ATOM_GLASS) << "the material shader didn't build: no window material underlays";
-        return;
-    }
-
-    m_loc.mvp = m_shader->uniformLocation("modelViewProjectionMatrix");
-    m_loc.opacity = m_shader->uniformLocation("qt_Opacity");
-    m_loc.boxSize = m_shader->uniformLocation("boxSize");
-    m_loc.screenPos = m_shader->uniformLocation("screenPos");
-    m_loc.screenSize = m_shader->uniformLocation("screenSize");
-    m_loc.dpr = m_shader->uniformLocation("dpr");
-    m_loc.mode = m_shader->uniformLocation("mode");
-    m_loc.isLight = m_shader->uniformLocation("isLight");
-    m_loc.veil = m_shader->uniformLocation("veil");
-    m_loc.grain = m_shader->uniformLocation("grain");
-    m_loc.sheen = m_shader->uniformLocation("sheen");
-    m_loc.radius = m_shader->uniformLocation("radius");
-    m_loc.rimAlpha = m_shader->uniformLocation("rimAlpha");
-    m_loc.circle = m_shader->uniformLocation("circle");
-    m_loc.origin = m_shader->uniformLocation("origin");
-    m_loc.baseColor = m_shader->uniformLocation("baseColor");
-    m_loc.highColor = m_shader->uniformLocation("highColor");
-    m_loc.colA = m_shader->uniformLocation("colA");
-    m_loc.colB = m_shader->uniformLocation("colB");
-    m_loc.colC = m_shader->uniformLocation("colC");
-    m_loc.rimA = m_shader->uniformLocation("rimA");
-    m_loc.rimB = m_shader->uniformLocation("rimB");
-    m_loc.picTex = m_shader->uniformLocation("picTex");
-
     m_reloadTimer.setSingleShot(true);
     m_reloadTimer.setInterval(20);
     connect(&m_reloadTimer, &QTimer::timeout, this, [this]() {
@@ -287,12 +284,13 @@ MaterialUnderlay::~MaterialUnderlay()
                                              .arg(waited.nsecsElapsed() / 1e6, 0, 'f', 1);
     }
 
-    if (!m_pictures.empty() || m_dummy || m_warmTarget) {
+    if (!m_pictures.empty() || m_dummy || m_warmTarget || !m_programs.empty()) {
         effects->makeOpenGLContextCurrent();
         m_pictures.clear();
         m_dummy.reset();
         m_warmFramebuffer.reset();
         m_warmTarget.reset();
+        m_programs.clear();
     }
 }
 
@@ -363,10 +361,10 @@ void MaterialUnderlay::reload(bool initial)
     // What each output shows now: drawn on while its new picture loads (never a frame of nothing under windows)
     std::unordered_map<QString, OutputMaterial> shown;
     for (const auto &[name, mat] : m_outputs) {
-        if (mat.mode < 0) {
+        if (mat.program.isEmpty()) {
             continue;
         }
-        if (!usesPicture(mat) || readyPicture(mat.picture)) {
+        if (picturesReady(mat)) {
             shown.emplace(name, mat);
         } else if (const auto held = m_held.find(name); held != m_held.end()) {
             shown.emplace(name, held->second);
@@ -409,22 +407,29 @@ void MaterialUnderlay::reload(bool initial)
                     const bool liquid = liquidVal.isObject() || (liquidVal.isBool() && liquidVal.toBool());
                     const QJsonValue modeVal = o.value(QStringLiteral("mode"));
                     int mode = -1;
+                    if (modeVal.isDouble() && std::isfinite(modeVal.toDouble())) {
+                        mode = int(std::lround(modeVal.toDouble()));
+                    }
+                    // which shader: a material someone added (its GLSL file), else a built-in by id (or, from an
+                    // older contract, by mode); mode -1 and no shader: nothing under the windows (Blur)
+                    QString program;
                     if (!liquid) {
-                        if (!modeVal.isDouble()) {
-                            continue;
-                        }
-                        const double modeD = modeVal.toDouble();
-                        if (!std::isfinite(modeD)) {
-                            continue;
-                        }
-                        mode = int(std::lround(modeD));
-                        if (mode < 0 || mode > 4) {
+                        const QString shader = o.value(QStringLiteral("shader")).toString();
+                        const QString id = o.value(QStringLiteral("material")).toString();
+                        if (!shader.isEmpty()) {
+                            program = QStringLiteral("file:") + QFileInfo(shader).absoluteFilePath();
+                        } else if (mode >= 0 && builtinFragment(id)) {
+                            program = QStringLiteral("builtin:") + id;
+                        } else if (const char *byMode = builtinForMode(mode)) {
+                            program = QStringLiteral("builtin:") + QLatin1String(byMode);
+                        } else {
                             continue;
                         }
                     }
 
                     OutputMaterial mat;
                     mat.mode = mode;
+                    mat.program = program;
                     mat.liquid = liquid;
                     if (liquid && liquidVal.isObject()) {
                         mat.liquidPane = liquidVal.toObject().value(QStringLiteral("glass")).toString() != QStringLiteral("card");
@@ -433,7 +438,13 @@ void MaterialUnderlay::reload(bool initial)
                     mat.light = o.value(QStringLiteral("light")).toBool(false);
                     mat.veil = std::clamp(parseFiniteFloat(o, u"veil", 0.0f), 0.0f, 1.0f);
                     mat.grain = std::clamp(parseFiniteFloat(o, u"grain", 0.0f), 0.0f, 1.0f);
-                    mat.picture = o.value(QStringLiteral("picture")).toString();
+                    // its pictures by name (which ones it reads, its shader says: below); an older contract had
+                    // one, `picture` (the frost for mode 3, the wallpaper for mode 4)
+                    const QString picture = o.value(QStringLiteral("picture")).toString();
+                    mat.frost = o.contains(QStringLiteral("frost")) ? o.value(QStringLiteral("frost")).toString() : picture;
+                    mat.wallpaper = o.contains(QStringLiteral("wallpaper")) ? o.value(QStringLiteral("wallpaper")).toString()
+                                                                            : picture;
+                    mat.params = parseParams(o);
                     mat.baseColor = parseColor(o, u"surface_lowest");
                     mat.highColor = parseColor(o, u"surface_high");
                     mat.colA = parseColor(o, u"primary");
@@ -445,6 +456,14 @@ void MaterialUnderlay::reload(bool initial)
                 }
             }
         }
+    }
+
+    // Each material's shader, built here between frames (never inside a paint): which pictures it samples says
+    // which it reads. One that doesn't build draws nothing (logged once, not tried again while it's named).
+    for (auto &[name, mat] : m_outputs) {
+        const Program *prog = programFor(mat.program);
+        mat.readsFrost = prog && prog->frostTex >= 0;
+        mat.readsWall = prog && prog->wallTex >= 0;
     }
 
     // Pictures whose file changed since they were decoded go (decoded again when next drawn; never checked per
@@ -466,7 +485,7 @@ void MaterialUnderlay::reload(bool initial)
     // An output whose new picture isn't ready yet keeps showing what it showed.
     m_held.clear();
     for (const auto &[name, mat] : m_outputs) {
-        if (!usesPicture(mat) || readyPicture(mat.picture)) {
+        if (picturesReady(mat)) {
             continue;
         }
         if (const auto s = shown.find(name); s != shown.end()) {
@@ -694,34 +713,45 @@ GLTexture *MaterialUnderlay::dummyTexture()
     return m_dummy.get();
 }
 
-bool MaterialUnderlay::usesPicture(const OutputMaterial &mat)
+bool MaterialUnderlay::picturesReady(const OutputMaterial &mat) const
 {
-    return mat.mode == 3 || mat.mode == 4;
+    return (!mat.readsFrost || readyPicture(mat.frost)) && (!mat.readsWall || readyPicture(mat.wallpaper));
 }
 
-const MaterialUnderlay::OutputMaterial *MaterialUnderlay::materialToShow(LogicalOutput *screen, double scale, GLTexture **tex)
+bool MaterialUnderlay::picturesSettled(const OutputMaterial &mat) const
+{
+    const auto settled = [this](bool reads, const QString &path) {
+        return !reads || m_failedPictures.contains(path) || readyPicture(path);
+    };
+    return settled(mat.readsFrost, mat.frost) && settled(mat.readsWall, mat.wallpaper);
+}
+
+const MaterialUnderlay::OutputMaterial *MaterialUnderlay::materialToShow(LogicalOutput *screen, double scale,
+                                                                         GLTexture **frost, GLTexture **wall)
 {
     const auto oit = m_outputs.find(screen->name());
-    if (oit == m_outputs.end() || oit->second.mode < 0) {
+    if (oit == m_outputs.end() || oit->second.program.isEmpty()) {
         return nullptr;
     }
     const OutputMaterial &want = oit->second;
-    if (!usesPicture(want)) {
-        *tex = dummyTexture();
-        return *tex ? &want : nullptr;
-    }
     const RectF g = screen->geometryF();
     const QSize limit(int(std::ceil(g.width() * scale)), int(std::ceil(g.height() * scale)));
-    if ((*tex = pictureFor(want.picture, limit))) {
+    // (both asked for before either is checked: they decode side by side)
+    GLTexture *const f = want.readsFrost ? pictureFor(want.frost, limit) : dummyTexture();
+    GLTexture *const wp = want.readsWall ? pictureFor(want.wallpaper, limit) : dummyTexture();
+    if (f && wp) {
+        *frost = f;
+        *wall = wp;
         return &want;
     }
-    // its picture is on its way: what the output showed before, until it's there
+    // a picture is on its way: what the output showed before, until it's there
     const auto held = m_held.find(screen->name());
     if (held == m_held.end()) {
         return nullptr;
     }
-    *tex = usesPicture(held->second) ? readyPicture(held->second.picture) : dummyTexture();
-    return *tex ? &held->second : nullptr;
+    *frost = held->second.readsFrost ? readyPicture(held->second.frost) : dummyTexture();
+    *wall = held->second.readsWall ? readyPicture(held->second.wallpaper) : dummyTexture();
+    return *frost && *wall ? &held->second : nullptr;
 }
 
 GLTexture *MaterialUnderlay::readyPicture(const QString &path) const
@@ -872,24 +902,41 @@ void MaterialUnderlay::settlePictures()
 {
     for (auto it = m_held.begin(); it != m_held.end();) {
         const auto oit = m_outputs.find(it->first);
-        const bool settled = oit == m_outputs.end() || !usesPicture(oit->second)
-            || m_failedPictures.contains(oit->second.picture) || readyPicture(oit->second.picture);
+        const bool settled = oit == m_outputs.end() || picturesSettled(oit->second);
         it = settled ? m_held.erase(it) : std::next(it);
     }
     evictUnused();
     effects->addRepaintFull();
 }
 
-// Drops every picture no output draws or holds (a decode in flight for one is ignored when it lands).
+// Drops every picture and shader no output draws or holds (a decode in flight for a picture is ignored when it
+// lands; a shader file that failed is tried again if it comes back).
 void MaterialUnderlay::evictUnused()
 {
     QSet<QString> needed;
+    QSet<QString> programs;
     for (const auto *materials : {&m_outputs, &m_held}) {
         for (const auto &[name, mat] : *materials) {
-            if (usesPicture(mat) && !mat.picture.isEmpty()) {
-                needed.insert(mat.picture);
+            if (mat.readsFrost && !mat.frost.isEmpty()) {
+                needed.insert(mat.frost);
+            }
+            if (mat.readsWall && !mat.wallpaper.isEmpty()) {
+                needed.insert(mat.wallpaper);
+            }
+            if (!mat.program.isEmpty()) {
+                programs.insert(mat.program);
             }
         }
+    }
+    for (auto it = m_programs.begin(); it != m_programs.end();) {
+        if (programs.contains(it->first)) {
+            ++it;
+            continue;
+        }
+        if (it->second.shader) {
+            effects->makeOpenGLContextCurrent();
+        }
+        it = m_programs.erase(it);
     }
     for (auto it = m_pictures.begin(); it != m_pictures.end();) {
         if (needed.contains(it->first)) {
@@ -906,14 +953,96 @@ void MaterialUnderlay::evictUnused()
     }
 }
 
+const MaterialUnderlay::Program *MaterialUnderlay::programOf(const QString &key) const
+{
+    const auto it = m_programs.find(key);
+    return it != m_programs.end() && !it->second.failed ? &it->second : nullptr;
+}
+
+MaterialUnderlay::Program *MaterialUnderlay::programFor(const QString &key)
+{
+    if (key.isEmpty()) {
+        return nullptr;
+    }
+    if (const auto it = m_programs.find(key); it != m_programs.end()) {
+        return it->second.failed ? nullptr : &it->second;
+    }
+    Program &prog = m_programs[key];
+    prog.failed = true;
+    effects->makeOpenGLContextCurrent();
+
+    QByteArray fragment;
+    if (key.startsWith(QLatin1String("builtin:"))) {
+        if (const char *src = builtinFragment(key.mid(8))) {
+            fragment = QByteArray(src);
+        }
+    } else if (key.startsWith(QLatin1String("file:"))) {
+        QFile file(key.mid(5));
+        if (!file.open(QIODevice::ReadOnly)) {
+            qCWarning(ATOM_GLASS) << "material shader" << key.mid(5) << "can't be read:" << file.errorString()
+                                  << "- nothing drawn under windows";
+            return nullptr;
+        }
+        if (file.size() > kMaxShaderBytes) {
+            qCWarning(ATOM_GLASS) << "material shader" << key.mid(5) << "is too big - nothing drawn under windows";
+            return nullptr;
+        }
+        fragment = file.readAll();
+    }
+    if (fragment.isEmpty()) {
+        qCWarning(ATOM_GLASS) << "no material shader" << key << "- nothing drawn under windows";
+        return nullptr;
+    }
+
+    prog.shader = ShaderManager::instance()->generateCustomShader(ShaderTrait::MapTexture,
+                                                                  QByteArray(kMaterialVertexSource), fragment);
+    // (a shader that didn't compile or link has no projection to set: KWin logged why)
+    const int mvp = prog.shader ? prog.shader->uniformLocation("modelViewProjectionMatrix") : -1;
+    if (!prog.shader || mvp < 0) {
+        prog.shader.reset();
+        qCWarning(ATOM_GLASS) << "the material shader" << key << "didn't build - nothing drawn under windows";
+        return nullptr;
+    }
+    GLShader *sh = prog.shader.get();
+    prog.mvp = mvp;
+    prog.opacity = sh->uniformLocation("qt_Opacity");
+    prog.boxSize = sh->uniformLocation("boxSize");
+    prog.screenPos = sh->uniformLocation("screenPos");
+    prog.screenSize = sh->uniformLocation("screenSize");
+    prog.dpr = sh->uniformLocation("dpr");
+    prog.isLight = sh->uniformLocation("isLight");
+    prog.veil = sh->uniformLocation("veil");
+    prog.grain = sh->uniformLocation("grain");
+    prog.sheen = sh->uniformLocation("sheen");
+    prog.radius = sh->uniformLocation("radius");
+    prog.rimAlpha = sh->uniformLocation("rimAlpha");
+    prog.circle = sh->uniformLocation("circle");
+    prog.origin = sh->uniformLocation("origin");
+    prog.baseColor = sh->uniformLocation("baseColor");
+    prog.highColor = sh->uniformLocation("highColor");
+    prog.colA = sh->uniformLocation("colA");
+    prog.colB = sh->uniformLocation("colB");
+    prog.colC = sh->uniformLocation("colC");
+    prog.rimA = sh->uniformLocation("rimA");
+    prog.rimB = sh->uniformLocation("rimB");
+    prog.time = sh->uniformLocation("time");
+    prog.params = sh->uniformLocation("params");
+    prog.frostTex = sh->uniformLocation("frostTex");
+    prog.wallTex = sh->uniformLocation("wallTex");
+    prog.failed = false;
+    qCDebug(ATOM_GLASS) << "material shader built:" << key;
+    return &prog;
+}
+
 void MaterialUnderlay::paint(const RenderViewport &viewport, LogicalOutput *screen, EffectWindow *w,
                              const Region &deviceRegion, const WindowPaintData &data)
 {
-    if (!m_shader || !m_hasActive || !screen || !shouldPaint(w)) {
+    if (!m_hasActive || !screen || !shouldPaint(w)) {
         return;
     }
-    GLTexture *tex = nullptr;
-    const OutputMaterial *shown = materialToShow(screen, viewport.scale(), &tex);
+    GLTexture *frostTex = nullptr;
+    GLTexture *wallTex = nullptr;
+    const OutputMaterial *shown = materialToShow(screen, viewport.scale(), &frostTex, &wallTex);
     if (!shown) {
         return;
     }
@@ -921,6 +1050,11 @@ void MaterialUnderlay::paint(const RenderViewport &viewport, LogicalOutput *scre
 
     const double windowOpacity = w->opacity() * data.opacity();
     if (windowOpacity <= 0.0) {
+        return;
+    }
+
+    const Program *prog = programOf(mat.program);
+    if (!prog) {
         return;
     }
 
@@ -998,43 +1132,62 @@ void MaterialUnderlay::paint(const RenderViewport &viewport, LogicalOutput *scre
     const QPointF outputOrigin = outRect.isEmpty() ? viewRect.topLeft() : outRect.topLeft();
     const QSizeF outputSize = outRect.isEmpty() ? viewRect.size() : outRect.size();
 
-    ShaderManager::instance()->pushShader(m_shader.get());
-    m_shader->setUniform(m_loc.mvp, viewport.projectionMatrix());
-    m_shader->setUniform(m_loc.opacity, float(windowOpacity));
-    m_shader->setUniform(m_loc.boxSize, QVector2D(item.width(), item.height()));
-    m_shader->setUniform(m_loc.screenPos, QVector2D(item.x() - outputOrigin.x(), item.y() - outputOrigin.y()));
-    m_shader->setUniform(m_loc.screenSize, QVector2D(outputSize.width(), outputSize.height()));
-    m_shader->setUniform(m_loc.dpr, float(scale));
-    m_shader->setUniform(m_loc.mode, float(mat.mode));
-    m_shader->setUniform(m_loc.isLight, mat.light ? 1.0f : 0.0f);
-    m_shader->setUniform(m_loc.veil, mat.veil);
-    m_shader->setUniform(m_loc.grain, mat.grain);
-    m_shader->setUniform(m_loc.sheen, 0.0f);
-    m_shader->setUniform(m_loc.radius, radius);
-    m_shader->setUniform(m_loc.rimAlpha, 0.0f);
-    m_shader->setUniform(m_loc.circle, -1.0f);
-    if (m_loc.origin >= 0) {
-        m_shader->setUniform(m_loc.origin, QVector2D(0.0f, 0.0f));
+    GLShader *shader = prog->shader.get();
+    ShaderManager::instance()->pushShader(shader);
+    shader->setUniform(prog->mvp, viewport.projectionMatrix());
+    shader->setUniform(prog->opacity, float(windowOpacity));
+    shader->setUniform(prog->boxSize, QVector2D(item.width(), item.height()));
+    shader->setUniform(prog->screenPos, QVector2D(item.x() - outputOrigin.x(), item.y() - outputOrigin.y()));
+    shader->setUniform(prog->screenSize, QVector2D(outputSize.width(), outputSize.height()));
+    shader->setUniform(prog->dpr, float(scale));
+    shader->setUniform(prog->isLight, mat.light ? 1.0f : 0.0f);
+    shader->setUniform(prog->veil, mat.veil);
+    shader->setUniform(prog->grain, mat.grain);
+    shader->setUniform(prog->sheen, 0.0f);
+    shader->setUniform(prog->radius, radius);
+    shader->setUniform(prog->rimAlpha, 0.0f);
+    shader->setUniform(prog->circle, -1.0f);
+    // (uniforms a material's shader never reads are optimised away: -1, and nothing to set)
+    if (prog->origin >= 0) {
+        shader->setUniform(prog->origin, QVector2D(0.0f, 0.0f));
     }
-    m_shader->setUniform(m_loc.baseColor, mat.baseColor);
-    m_shader->setUniform(m_loc.highColor, mat.highColor);
-    m_shader->setUniform(m_loc.colA, mat.colA);
-    m_shader->setUniform(m_loc.colB, mat.colB);
-    m_shader->setUniform(m_loc.colC, mat.colC);
-    if (m_loc.rimA >= 0) {
-        m_shader->setUniform(m_loc.rimA, QVector4D(0.0f, 0.0f, 0.0f, 0.0f));
+    shader->setUniform(prog->baseColor, mat.baseColor);
+    shader->setUniform(prog->highColor, mat.highColor);
+    shader->setUniform(prog->colA, mat.colA);
+    shader->setUniform(prog->colB, mat.colB);
+    shader->setUniform(prog->colC, mat.colC);
+    if (prog->rimA >= 0) {
+        shader->setUniform(prog->rimA, QVector4D(0.0f, 0.0f, 0.0f, 0.0f));
     }
-    if (m_loc.rimB >= 0) {
-        m_shader->setUniform(m_loc.rimB, QVector4D(0.0f, 0.0f, 0.0f, 0.0f));
+    if (prog->rimB >= 0) {
+        shader->setUniform(prog->rimB, QVector4D(0.0f, 0.0f, 0.0f, 0.0f));
     }
-    m_shader->setUniform(m_loc.picTex, 0);
+    // under windows nothing moves: a moving material stands still at time 0 (a frame per refresh under every
+    // see-through window would be too dear)
+    if (prog->time >= 0) {
+        shader->setUniform(prog->time, 0.0f);
+    }
+    if (prog->params >= 0) {
+        shader->setUniform(prog->params, mat.params);
+    }
+    if (prog->frostTex >= 0) {
+        shader->setUniform(prog->frostTex, 0);
+    }
+    if (prog->wallTex >= 0) {
+        shader->setUniform(prog->wallTex, 1);
+    }
+    glActiveTexture(GL_TEXTURE1);
+    wallTex->bind();
     glActiveTexture(GL_TEXTURE0);
-    tex->bind();
+    frostTex->bind();
 
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     vbo->draw(GL_TRIANGLES, 0, int(vertices.size()));
     glDisable(GL_BLEND);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    glActiveTexture(GL_TEXTURE0);
 
     ShaderManager::instance()->popShader();
     vbo->unbindArrays();

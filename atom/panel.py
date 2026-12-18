@@ -27,7 +27,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import palette, util
+from . import material_kit, palette, util
 from .tokens import TOKENS
 from .util import HOME, ROOT
 
@@ -187,6 +187,7 @@ def argb(c, alpha):
 # each island: the same material as its launcher and sheets; Liquid glass: LiquidGlass lenses, the jewel in
 # tinted glass), so Colorizer keeps only a near-clear body over it (its outline lights up on hover, an open popup
 # and attention) and the docked look. Blur ("clear") is Colorizer's own: a light tint over KWin's live blur.
+# Materials of your own are LiquidBar's too (bar_look()).
 # (how much of its fill Colorizer keeps, whether KWin blurs behind it)
 BAR_STYLES = {
     "solid": (0.06, False),
@@ -207,9 +208,17 @@ def bar_style(cfg=None):
 
 def taskbar_material(p):
     """The material of the islands on the screen of palette `p` (atom/materials.py: its `_materials`; a palette
-    from before them: the old bar.style)."""
+    from before them: the old bar.style). One of yours that is no longer built: the old bar.style too."""
     s = (p.get("_materials") or {}).get("taskbar") if isinstance(p, dict) else None
-    return s if s in BAR_STYLES else bar_style()
+    return s if s in BAR_STYLES or (isinstance(s, str) and s in material_kit.user_ids()) else bar_style()
+
+
+def bar_look(style):
+    """BAR_STYLES' (keep, blur) for taskbar material `style`. One of yours: LiquidBar draws it like the field
+    materials, over KWin's blur when it is a live one (it lies over what's behind the bar)."""
+    if style in BAR_STYLES:
+        return BAR_STYLES[style]
+    return 0.06, (material_kit.user_infos().get(style) or {}).get("kind") == "live"
 
 
 def island_style(p, acc, states=True, fg=False, docked=False, style=None):
@@ -231,7 +240,7 @@ def island_style(p, acc, states=True, fg=False, docked=False, style=None):
     light = p.get("_scheme") == "light"
     red = p.get("red", "#f38ba8")
     style = style or bar_style()
-    keep, blur = BAR_STYLES[style]
+    keep, blur = bar_look(style)
 
     def color(c, alpha):
         return {"enabled": True, "sourceType": 0, "custom": c, "alpha": alpha}
@@ -275,7 +284,7 @@ def island_style(p, acc, states=True, fg=False, docked=False, style=None):
             out["expanded"] = look(0.08, 0.7, 0, 0, shade=0)
             out["needsAttention"] = look(0.04, 0.5, (red, 0.75), 0, shade=0)
         return out
-    if style in SHADER_BAR_STYLES:
+    if style in SHADER_BAR_STYLES or style not in BAR_STYLES:
         # Atom LiquidBar draws the material (and its rim and light) under it: Colorizer's island stays clear and
         # borderless at rest, with the drop shadow; hover, an open popup and attention lift and glow on top.
         out = {"normal": look(0, 0.76, 0.0, 0.0, shade=0.22 if light else 0.42)}

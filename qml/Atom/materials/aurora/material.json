@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "name": "Aurora",
+  "description": "Opaque, a soft mesh of the wallpaper's three accents.",
+  "author": "ViVia Technologies",
+  "kind": "opaque",
+  "inputs": ["palette"],
+  "veilScale": 0.42,
+  "surfaces": {"veil": 0.3},
+  "windows": {"veil": 0.08, "grain": 0.0}
+}
