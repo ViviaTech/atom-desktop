@@ -7,7 +7,7 @@ Mark it `[~]` before starting; on finishing, `[x]` + commit + one line of notes.
 
 ## Next up
 
-P1.1: the container skeleton, loaded nested.
+P1.2 remainder (drops nested), then P1.3 remainder (springs, vertical nested), then P1.6 (the islands style).
 
 ## P0 Plan
 
@@ -15,16 +15,25 @@ P1.1: the container skeleton, loaded nested.
 
 ## P1 Container core (beside the live bars; nested only)
 
-- [ ] P1.1 Skeleton `plasmoids/com.viviatech.bar/` (metadata.json: `X-Plasma-ContainmentType: Panel`,
-  NoDisplay; `contents/config/main.xml`: AppletOrder, Layout, Style, StyleOptions; thin `main.qml`) +
-  module `qml/AtomBar/` (qmldir). Installed by `rice.py install` like the other plasmoids. Done when: in the
-  nested session `new Panel("com.viviatech.bar")` loads it, widgets added by script show in a row, no Plasma
-  Style background (NoBackground), a test script under `tools/nested/` proves it.
-- [ ] P1.2 BarModel: Layout JSON load/save, AppletOrder kept in sync, `reorderApplets(order)`, applets added
-  (to the island nearest the drop point, or a new island) and removed, the stash, drops from the widget
-  explorer (`processMimeData`). Unit-testable parts as plain JS (`qml/AtomBar/model.js`) with a test.
-- [ ] P1.3 BarLayout: zones start/center/end, islands from items' Layout hints + style metrics, horizontal,
-  vertical and right-to-left; springs on geometry; geometry posted on the Bus under Shell.debug.
+- [x] P1.1 Skeleton (commit "Atom Bar: the panel container"). `plasmoids/com.viviatech.bar/` (metadata, main.xml:
+  AppletOrder, Layout, Style, StyleOptions; main.qml only connects Plasma to `AtomBar.Bar`), module
+  `qml/AtomBar/` (Bar.qml, AppletSlot.qml, model.js, geometry.js). `rice.py install` links it with the other
+  plasmoids (generic). `tools/nested/test-atombar.sh` (13 checks): a bottom bar with islands in all three zones
+  holding Atom widgets, KDE's digital clock and test widgets; a bar made by Plasma scripting
+  (`new Panel("com.viviatech.bar")`, top edge); a widget removed by script; Layout + AppletOrder saved; no
+  Plasma background (backgroundHints 0). Bars log `ATOM bar <containment id> {json}` under Shell.debug.
+  Notes: widgets without a Layout minimum get a square of the bar's thickness (as KDE does); widgets without
+  CanFillArea get `metrics.padAcross` (4 px) across. A widget added with a position lands in the island under it
+  (a scripted panel's widgets therefore share one island); without one, a new island at the end of the start zone.
+- [~] P1.2 BarModel. Done: `model.js` (normalize, parse, flat, locate, insert, remove, reconcile, fromOrder,
+  reorder, moveIsland, setIslandProps; pure, 17 tests in `tests/qml/tst_atombar_model.qml`), Layout/AppletOrder
+  restore + save, `reorderApplets(order)`, added/removed widgets, undo of a removal puts it back where it was
+  (`atomPlaceBeforeDeletion`, like KDE's `positionBeforeDeletion`), drops call `processMimeData` and land via
+  `Bar.placeAt(x, y)`. Left: a nested check of a real drop from the widget explorer and of `reorderApplets` from a
+  layout template; what puts a widget in the stash (P1.5 decides for the shell host).
+- [~] P1.3 BarLayout. Done: `geometry.js` (zones, centre pushed aside by start/end, hidden items, fill items share
+  the rest, right-to-left; 7 tests in `tests/qml/tst_atombar_geometry.qml`). Left: springs on geometry changes
+  (calm motion, Rice Spring), a vertical bar in the nested test, the Bus report if the log line isn't enough.
 - [ ] P1.4 Fitting: the `riceFit` contract read by the container (BarFit's step logic moves in; Glimpse's
   folder step keeps working). `tests/test_barfit.py` adapted.
 - [ ] P1.5 BarContext + `AtomBar.Bars.of(item)`; widgets ported off KDE's GridLayout (BarFit, Claude's

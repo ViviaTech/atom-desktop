@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The Atom Bar's own settings (docs/taskbar/README.md 4.2). Plasma keeps the window's (edge, size, visibility...)
+     in plasmashellrc; each widget keeps its own. -->
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+  <group name="General">
+    <!-- KDE's flat widget order, kept in step with Layout so Plasma's tools and scripts still read a sane order -->
+    <entry name="AppletOrder" type="String">
+      <label>Widget ids in bar order</label>
+    </entry>
+    <!-- zones -> islands -> items + the stash, as JSON (qml/AtomBar/model.js) -->
+    <entry name="Layout" type="String">
+      <label>The bar's islands</label>
+    </entry>
+    <!-- the bar style's id (qml/AtomBar/styles/ID, or ~/.config/atom-plasma/bar-styles/ID) -->
+    <entry name="Style" type="String">
+      <label>Bar style</label>
+      <default>islands</default>
+    </entry>
+    <!-- that style's options for this bar, as JSON -->
+    <entry name="StyleOptions" type="String">
+      <label>Bar style options</label>
+    </entry>
+  </group>
+</kcfg>

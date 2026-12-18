@@ -1,0 +1,65 @@
+import QtQuick
+import QtQuick.Layouts
+import org.kde.plasma.plasmoid
+import org.kde.plasma.core as PlasmaCore
+
+// One widget's place on an Atom Bar: it holds the widget's item, reports its size hints along the bar to the
+// layout (a change re-runs it) and takes the rect the layout gives. (KDE's AppletContainer, without margins: a
+// style decides those.)
+Item {
+    id: slot
+    required property int appletId
+    required property Item appletItem          // the widget's PlasmoidItem
+    required property Bar host                 // the bar it sits on
+
+    readonly property QtObject applet: slot.appletItem ? slot.appletItem.plasmoid : null
+    // a widget that asks to be hidden takes no room, except while the bar is being edited
+    readonly property bool shown: !!slot.applet && (slot.applet.status !== PlasmaCore.Types.HiddenStatus || slot.host.editing)
+    readonly property bool fillsArea: !!slot.applet && (slot.applet.constraintHints & Plasmoid.CanFillArea) === Plasmoid.CanFillArea
+
+    // size hints along the bar (KDE's container reads the same: a widget's Layout is its representation's)
+    readonly property bool horizontal: slot.host.horizontal
+    readonly property real hintMin: slot.appletItem ? (slot.horizontal ? slot.appletItem.Layout.minimumWidth : slot.appletItem.Layout.minimumHeight) : 0
+    readonly property real hintPref: slot.appletItem ? (slot.horizontal ? slot.appletItem.Layout.preferredWidth : slot.appletItem.Layout.preferredHeight) : 0
+    readonly property real hintMax: slot.appletItem ? (slot.horizontal ? slot.appletItem.Layout.maximumWidth : slot.appletItem.Layout.maximumHeight) : 0
+    readonly property bool hintFill: !!slot.appletItem && (slot.horizontal ? slot.appletItem.Layout.fillWidth : slot.appletItem.Layout.fillHeight)
+    onHintMinChanged: slot.host.relayout()
+    onHintPrefChanged: slot.host.relayout()
+    onHintMaxChanged: slot.host.relayout()
+    onHintFillChanged: slot.host.relayout()
+    onShownChanged: slot.host.relayout()
+
+    // the size the geometry reads: no minimum = a square of the bar's thickness, like KDE's panel does
+    function hints() {
+        const thick = slot.host.thickness
+        const min = slot.hintMin > 0 ? slot.hintMin : (slot.hintMax === 0 ? 0 : thick)
+        return {
+            id: slot.appletId,
+            min: min,
+            pref: slot.hintPref > 0 ? slot.hintPref : min,
+            max: isFinite(slot.hintMax) && slot.hintMax >= 0 ? slot.hintMax : 0,
+            fill: slot.hintFill,
+            visible: slot.shown
+        }
+    }
+
+    // its place: along the bar from the layout, across it the bar's thickness (less the style's inset for
+    // widgets that can't fill the area)
+    readonly property var placed: slot.host.geo.items[slot.appletId] || null
+    readonly property real inset: slot.fillsArea ? 0 : slot.host.metrics.padAcross
+    readonly property real along: slot.placed ? slot.placed.pos : 0
+    readonly property real length: slot.placed && slot.shown ? slot.placed.len : 0
+    x: slot.horizontal ? slot.along : slot.inset
+    y: slot.horizontal ? slot.inset : slot.along
+    width: slot.horizontal ? slot.length : Math.max(0, slot.host.thickness - 2 * slot.inset)
+    height: slot.horizontal ? Math.max(0, slot.host.thickness - 2 * slot.inset) : slot.length
+    visible: slot.shown && slot.length > 0
+
+    Component.onCompleted: {
+        slot.appletItem.parent = slot
+        slot.appletItem.anchors.fill = slot
+        slot.appletItem.visible = Qt.binding(() => slot.shown)
+        slot.host.slotReady(slot)
+    }
+    Component.onDestruction: slot.host.slotGone(slot)
+}

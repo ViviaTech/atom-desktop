@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "ViVia Technologies" }],
+        "Category": "Windows and Tasks",
+        "Description": "Atom's taskbar: lays out a panel's widgets as islands drawn by bar styles",
+        "Icon": "preferences-desktop-theme",
+        "Id": "com.viviatech.bar",
+        "License": "GPL-3.0-or-later",
+        "Name": "Atom Taskbar",
+        "NoDisplay": true,
+        "Version": "1.0",
+        "Website": "https://viviatechnologies.com/atom/"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-ContainmentType": "Panel"
+}
