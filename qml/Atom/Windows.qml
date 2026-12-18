@@ -27,6 +27,49 @@ QtObject {
         return rects.some(g => g.x < r.x + r.width && r.x < g.x + g.width && g.y < r.y + r.height && r.y < g.y + g.height)
     }
 
+    // the screens with a maximized window on their current desktop and activity (bars dock under one: AtomBar;
+    // Plasma's own touchingWindow misses it on a bar that doesn't float), screen name -> true. Its model is made
+    // for the first one who asks (watchMaximized()).
+    property var maximized: ({})
+    property TaskManager.TasksModel deskTasks: null
+    property Component deskTasksComp: Component {
+        TaskManager.TasksModel {
+            id: dt
+            property TaskManager.ActivityInfo activityInfo: TaskManager.ActivityInfo {}
+            groupMode: TaskManager.TasksModel.GroupDisabled
+            filterByScreen: false
+            filterByCurrentVirtualDesktop: true
+            filterByActivity: true
+            activity: dt.activityInfo.currentActivity
+            filterMinimized: true
+            onDataChanged: (topLeft, bottomRight, roles) => { if (w.relevantDesk(roles)) Qt.callLater(w.scanDesk) }     // qmllint disable signal-handler-parameters
+            onRowsInserted: Qt.callLater(w.scanDesk)
+            onRowsRemoved: Qt.callLater(w.scanDesk)
+            onModelReset: Qt.callLater(w.scanDesk)
+        }
+    }
+    function watchMaximized() {
+        if (deskTasks) return
+        deskTasks = deskTasksComp.createObject(w)
+        Qt.callLater(scanDesk)
+    }
+    function relevantDesk(r) {
+        const R = TaskManager.AbstractTasksModel
+        return !r || r.length === 0 || r.indexOf(R.IsMaximized) >= 0 || r.indexOf(R.ScreenGeometry) >= 0 || r.indexOf(R.IsWindow) >= 0
+    }
+    function scanDesk() {
+        if (!deskTasks) return
+        const R = TaskManager.AbstractTasksModel
+        const m = {}
+        for (let i = 0; i < deskTasks.count; i++) {
+            const idx = deskTasks.index(i, 0)
+            if (deskTasks.data(idx, R.IsWindow) !== true || deskTasks.data(idx, R.IsMaximized) !== true) continue
+            const s = screenAt(deskTasks.data(idx, R.ScreenGeometry))
+            if (s) m[s.name] = true
+        }
+        if (JSON.stringify(m) !== JSON.stringify(maximized)) maximized = m
+    }
+
     property TaskManager.TasksModel tasks: TaskManager.TasksModel {
         groupMode: TaskManager.TasksModel.GroupDisabled
         sortMode: TaskManager.TasksModel.SortLastActivated

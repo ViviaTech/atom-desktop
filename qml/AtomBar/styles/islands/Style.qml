@@ -14,10 +14,15 @@ import "look.js" as Look
 // screen's taskbar material (atom/materials.py) as LiquidBar drew it: Liquid glass lenses (the jewel in tinted
 // glass, live over windows when KWin's atom_glass is there), or the screen's field cut to the island. Over it, what
 // Panel Colorizer drew: a faint body, the outline that lights up for hover (lone widgets only), an open popup and
-// attention, the drop shadow and the glows (look.js holds the numbers).
+// attention, the drop shadow and the glows (look.js holds the numbers). Docked (Bar.docked: a window touches the bar or
+// is maximized on its screen) the islands flatten into a floor across the whole bar with one hairline along its top:
+// the material fades, corners square off, outlines, sheen and shadows go; the jewel keeps its fill; the top inset
+// goes, so the widgets get the bar's whole thickness. Everything eases on Bar.dock (260 ms).
 BarStyle {
     id: style
-    metrics: ({ padAlong: 0, padAcross: 0, itemSpacing: 6, islandGap: 16, zoneGap: 16, insetFar: 6, insetNear: 0 })
+    readonly property bool docked: !!style.bar && style.bar.docked
+    readonly property real dock: style.bar ? style.bar.dock : 0
+    metrics: ({ padAlong: 0, padAcross: 0, itemSpacing: 6, islandGap: 16, zoneGap: 16, insetFar: style.docked ? 0 : 6, insetNear: 0 })
 
     readonly property RicePalette pal: style.bar ? style.bar.pal : null
     readonly property var vals: style.pal && style.pal.values ? style.pal.values : ({})
@@ -61,6 +66,37 @@ BarStyle {
         asynchronous: true
     }
 
+    // the docked floor: the bar's whole strip in the palette's `_floor` (atom/panel.py floor(): the same glass the
+    // shell's FloorWindow keeps on a docked screen the islands left), a hairline in the accents' middle along the
+    // side away from the screen's edge and a white sheen just inside it
+    backdrop: Component {
+        Item {
+            id: floor
+            readonly property var f: style.vals._floor || ({})
+            readonly property real k: style.dock
+            readonly property bool bottomOrRight: !!style.bar && style.bar.edgeAtEnd
+            readonly property bool horiz: !style.bar || style.bar.horizontal
+            visible: floor.k > 0.002
+            Rectangle {
+                anchors.fill: parent
+                color: C.alpha(floor.f.color || C.mix(style.background, "#ffffff", 0.03), (floor.f.alpha ?? 0.86) * floor.k)
+            }
+            Repeater {
+                model: [[0, floor.f.edge || C.mix(style.primary, style.tertiary, 0.5), floor.f.edgeAlpha ?? 0.34],
+                        [1, "#ffffff", floor.f.sheen ?? 0.06]]
+                delegate: Rectangle {
+                    required property var modelData
+                    readonly property real at: floor.bottomOrRight ? modelData[0] : (floor.horiz ? floor.height : floor.width) - 1 - modelData[0]
+                    x: floor.horiz ? 0 : at
+                    y: floor.horiz ? at : 0
+                    width: floor.horiz ? floor.width : 1
+                    height: floor.horiz ? 1 : floor.height
+                    color: C.alpha(modelData[1], modelData[2] * floor.k)
+                }
+            }
+        }
+    }
+
     surface: Component {
         IslandSurface {
             id: isl
@@ -68,12 +104,14 @@ BarStyle {
 
             readonly property bool jewel: isl.props.role === "jewel"
             readonly property string st: Look.state(isl.alone, isl.jewel, isl.hovered, isl.expanded, isl.attention)
-            readonly property var g: Look.glass(style.material, isl.st)
-            readonly property var j: Look.jewel(style.material, isl.st)
+            readonly property var g: Look.glass(style.material, isl.st, style.docked)
+            readonly property var j: Look.jewel(style.material, isl.st, style.docked)
             readonly property real keep: Look.keep(style.material)
             readonly property real t: isl.info ? isl.info.t : 0
             readonly property color acc: C.mix(style.primary, style.tertiary, isl.t)
-            readonly property real r: Math.min(style.radius, Math.floor(Math.min(isl.width, isl.height) / 2))
+            // docked: square (eased)
+            readonly property real r: Math.min(style.radius, Math.floor(Math.min(isl.width, isl.height) / 2)) * (1 - style.dock)
+            readonly property real shown: 1 - style.dock         // the material's share of the look
             // a notch: its body goes on past the screen's edge (and the corner islands' past the bar's ends), so its
             // rounded corners show only where it meets the desktop
             readonly property real ext: style.liquid ? Math.round(Math.min(isl.width, isl.height) * 0.5) : isl.r + 2
@@ -100,7 +138,8 @@ BarStyle {
 
             // the material: Liquid glass lenses (the jewel tinted)...
             LiquidGlass {
-                visible: style.liquid
+                visible: style.liquid && isl.shown > 0.002
+                opacity: isl.shown
                 anchors.fill: parent
                 body: isl.nb
                 radii: Qt.vector4d(isl.r, isl.r, isl.r, isl.r)
@@ -118,7 +157,8 @@ BarStyle {
             // ...or the screen's field cut to the island, with a light along it and a rim running primary -> tertiary
             // across the bar (Blur, "clear": the veil alone for now, KWin's blur under it comes with LEDGER P1.7)
             Material {
-                visible: !style.liquid && !isl.jewel
+                visible: !style.liquid && !isl.jewel && isl.shown > 0.002
+                opacity: isl.shown
                 x: isl.nb.x
                 y: isl.nb.y
                 width: isl.nb.width
@@ -137,14 +177,14 @@ BarStyle {
 
             // the body Colorizer laid over the material: faint at rest, brighter for the states
             Rectangle {
-                visible: !isl.jewel && style.material !== "clear"
+                visible: !isl.jewel && (style.material !== "clear" || style.docked)
                 x: isl.nb.x
                 y: isl.nb.y
                 width: isl.nb.width
                 height: isl.nb.height
                 radius: isl.r
                 color: C.alpha(C.mix(C.mix(style.background, "#ffffff", 0.02 + isl.g.lift), isl.acc, 0.03),
-                               Math.min(1, isl.g.fill * isl.keep))
+                               Math.min(1, isl.g.fill * (style.docked ? 1 : isl.keep)))
                 Behavior on color { ColorAnimation { duration: Tokens.ms(220); easing.type: Easing.OutCubic } }
             }
 
@@ -158,8 +198,16 @@ BarStyle {
                 radius: isl.r
                 gradient: Gradient {
                     orientation: style.bar && !style.bar.horizontal ? Gradient.Vertical : Gradient.Horizontal
-                    GradientStop { position: 0; color: C.alpha(C.mix(style.jewelA, "#ffffff", 0.10 + isl.j.sheen * 0.2), isl.j.fill) }
-                    GradientStop { position: 1; color: C.alpha(C.mix(style.jewelB, "#000000", 0.08), isl.j.fill * 0.92) }
+                    GradientStop {
+                        position: 0
+                        color: C.alpha(C.mix(style.jewelA, "#ffffff", 0.10 + isl.j.sheen * 0.2), isl.j.fill)
+                        Behavior on color { ColorAnimation { duration: Tokens.ms(260); easing.type: Easing.OutCubic } }
+                    }
+                    GradientStop {
+                        position: 1
+                        color: C.alpha(C.mix(style.jewelB, "#000000", 0.08), isl.j.fill * 0.92)
+                        Behavior on color { ColorAnimation { duration: Tokens.ms(260); easing.type: Easing.OutCubic } }
+                    }
                 }
             }
 

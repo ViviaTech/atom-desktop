@@ -7,8 +7,9 @@ Mark it `[~]` before starting; on finishing, `[x]` + commit + one line of notes.
 
 ## Next up
 
-P1.6 remainder (states checked nested, light theme), then P1.8 (docked: it finishes the islands look), P1.7 (blur),
-then the P1.2 / P1.3 remainders (drops nested, springs, a vertical bar).
+P1.7 (blur: the Blur material and the docked floor need KWin's blur), then the P1.6 / P1.8 remainders (states and
+the launcher hold seen nested, a light-theme shot), then P1.2 / P1.3 remainders (drops nested, springs, a vertical
+bar), P1.4, P1.5.
 
 ## P0 Plan
 
@@ -57,19 +58,35 @@ then the P1.2 / P1.3 remainders (drops nested, springs, a vertical bar).
   Colorizer drew on top from `look.js` (numbers copied from panel.py island_style/launcher_style: body, outline,
   sheen, shade, glows; states only for lone widgets and the jewel), the jewel's OKLCh tones from the palette's
   `_bar` (`atom/bar.py colors()`, written by atom/screens.py; C.mix fallback until the next retheme).
-  Nested test: 22 checks at the 1440p's size and scale with its real palette and wallpaper.
+  Nested test: at the 1440p's size and scale with its real palette and wallpaper; bars report island states
+  (`states`: e popup open, a attention, h hovered). A widget showing its full representation in the bar is
+  `expanded` in Plasma: only a popup counts (compactRepresentationItem set, as Colorizer did).
   **Handoff**: left = hover / popup-open / attention looked at nested (fake input: tools/nested/run.sh's
-  pointer helpers), a light-theme shot, the Blur material (P1.7: today it shows the veil without blur), the
-  docked morph + floor (moved to P1.8). Traps: a PanelView doesn't expose QWindow's `screen` to QML (use the
+  pointer helpers), a light-theme shot, the Blur material (P1.7: today it shows the veil without blur), Atom
+  widgets whose "popup" is an Atom sheet (clock -> calendar) don't light their island yet (P1.5 BarContext: a
+  widget says its popup is open), KDE's lone digital clock wants 10 px inside its island (panel.py PADS: a
+  per-plugin pad, P1.9). Traps: a PanelView doesn't expose QWindow's `screen` to QML (use the
   `Screen` attached property); a stashed widget's representation is never built (keep Shell.debug's test
   widget out of the stash).
 - [ ] P1.7 R1 Blur: the Blur ("clear") material without Colorizer (atom_glass channel, or BlurBehind
   re-applied). Record the answer in PLASMA.md.
-- [ ] P1.8 Docked state: Plasma's opacity mode mapping (README decision 4) + touching/maximized from the
+- [~] P1.8 Docked state: Plasma's opacity mode mapping (README decision 4) + touching/maximized from the
   Windows singleton; the shell host's Colorizer freeze around the launcher/power page becomes the
   container's own hold. The islands style's docked look: islands flatten (radius 0, no outline, sheen or
   shadow; the jewel keeps its fill), the floor fades in (alpha 0 -> .86, `_floor`), one top hairline, the top
   inset goes (BAR_PAD_DOCKED), DOCK_MS 260 morph; the style gets `bar.docked` + a 0..1 `bar.dock` to ease on.
+  Done (commit "Atom Bar: docked"): Bar.docked = Opacity Opaque, or Adaptive and (Plasma's
+  PrefersOpaqueBackground hint: a touching window or the on-screen keyboard; or `Windows.maximized[screen]`,
+  a lazy TasksModel on the current desktop + activity made by `Windows.watchMaximized()`); held while
+  `Shell.holdsScreen(screen)` (launcher not search-only, power page), let go 320 ms after. `Bar.dock` eases
+  0..1 over 260 ms. The islands style: insetFar 6 -> 0, radius x (1 - dock), the material / Liquid glass fade
+  with 1 - dock, look.js DOCK + the jewel's docked JEWEL values, the floor as the style's `backdrop` (`_floor`:
+  colour at .86, the accents' hairline .34 and a white .06 sheen inside it). Nested: maximized -> docked
+  (widgets 52 high from y 0), unmaximized -> free, Opaque -> docked with no window, Translucent -> never.
+  **Handoff**: left = the hold checked nested (open the launcher over a maximized window: the bar must not
+  flip), the floor's blur (P1.7), the FloorWindow for a docked screen the islands left (shell host today:
+  P3.1). PanelView's `opacityMode` reads fine from QML through `Window.window` (0 Adaptive, 1 Opaque, 2
+  Translucent).
 - [ ] P1.9 Nested parity: `tools/nested/test-atombar.sh` builds today's bar on the Atom container next to
   the reference bar; geometry from the Bus within 1 px; shots for the user (dark + light). Golden values in
   tests where possible.

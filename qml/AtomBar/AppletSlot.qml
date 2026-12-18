@@ -45,7 +45,8 @@ Item {
 
     // its states, for the style (an island lights up for them)
     readonly property bool hovered: hover.hovered
-    readonly property bool expanded: !!slot.appletItem && !!slot.appletItem.expanded
+    // (a widget showing its full representation in the bar counts as expanded in Plasma: only a popup counts here)
+    readonly property bool expanded: !!slot.appletItem && !!slot.appletItem.compactRepresentationItem && !!slot.appletItem.expanded
     readonly property bool attention: !!slot.applet && slot.applet.status === PlasmaCore.Types.NeedsAttentionStatus
     HoverHandler { id: hover }
 

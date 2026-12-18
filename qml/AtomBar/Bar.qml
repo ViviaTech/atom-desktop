@@ -56,6 +56,33 @@ Item {
         function onHeightChanged() { bar.measureOrigin() }
     }
     onScreenNameChanged: bar.relayout()
+
+    // ---- docked (README decision 4): the bar's other look, under a window that touches it or one maximized on
+    // its screen. Plasma's Opacity setting says when: Adaptive = then (today's look), Opaque = always, Translucent
+    // = never. Plasma's own answer (Panel.qml: a touching window or the on-screen keyboard, the opacity mode) comes
+    // as the containment's PrefersOpaqueBackground hint; Atom adds the maximized window, which a bar that doesn't
+    // float never touches. While the launcher or the power page has the screen (it minimizes the screen's windows)
+    // the look holds, and lets go 320 ms after they leave.
+    readonly property int opacityMode: bar.win && bar.win.opacityMode !== undefined ? bar.win.opacityMode : 0     // PanelView: 0 Adaptive, 1 Opaque, 2 Translucent
+    readonly property bool plasmaOpaque: (bar.applet.containmentDisplayHints & PlasmaCore.Types.ContainmentPrefersOpaqueBackground) !== 0
+    readonly property bool dockedLive: bar.opacityMode === 1 || (bar.opacityMode === 0 && (bar.plasmaOpaque || Windows.maximized[bar.screenName] === true))
+    readonly property bool held: Shell.holdsScreen(bar.screenName)
+    property bool holding: false
+    Timer { id: letGo; interval: 320; onTriggered: { bar.holding = false; bar.docked = bar.dockedLive } }
+    onHeldChanged: {
+        if (bar.held) {
+            letGo.stop()
+            bar.holding = true
+        } else {
+            letGo.restart()
+        }
+    }
+    property bool docked: false
+    onDockedLiveChanged: if (!bar.holding) bar.docked = bar.dockedLive
+    onDockedChanged: bar.relayout()
+    // 0 free .. 1 docked, eased (the old Colorizer morph: DOCK_MS 260, OutCubic): styles blend their looks on it
+    property real dock: bar.docked ? 1 : 0
+    Behavior on dock { NumberAnimation { duration: Tokens.ms(260); easing.type: Easing.OutCubic } }
     RicePalette { id: barPal; output: bar.screenName }
     readonly property RicePalette pal: barPal
 
@@ -327,11 +354,13 @@ Item {
         const out = { length: Math.round(bar.length), thickness: Math.round(bar.thickness), horizontal: bar.horizontal,
                       natural: Math.round(bar.geo.natural), background: bar.applet.backgroundHints,
                       style: bar.style ? bar.styleId : "", screen: bar.screenName,
+                      docked: bar.docked, opacityMode: bar.opacityMode, plasmaOpaque: bar.plasmaOpaque,
                       origin: [Math.round(bar.origin.x), Math.round(bar.origin.y)], islands: [] }
         for (const z of M.ZONES) {
             for (const isl of bar.model.zones[z]) {
                 const g = bar.geo.islands[isl.id] || { pos: 0, len: 0 }
-                out.islands.push({ id: isl.id, zone: z, pos: Math.round(g.pos), len: Math.round(g.len),
+                const st = (bar.islandExpanded(isl.id) ? "e" : "") + (bar.islandAttention(isl.id) ? "a" : "") + (bar.islandHovered(isl.id) ? "h" : "")
+                out.islands.push({ id: isl.id, zone: z, pos: Math.round(g.pos), len: Math.round(g.len), states: st,
                                    items: isl.items.map(a => {
                                        const s = bar.slots[a]
                                        return [a, s && s.applet ? s.applet.pluginName : "?", Math.round(s ? s.x : 0), Math.round(s ? s.y : 0),
@@ -399,5 +428,9 @@ Item {
         onClicked: bar.applet.internalAction("add widgets").trigger()
     }
 
-    Component.onCompleted: Qt.callLater(bar.restore)
+    Component.onCompleted: {
+        Windows.watchMaximized()
+        bar.docked = bar.dockedLive
+        Qt.callLater(bar.restore)
+    }
 }

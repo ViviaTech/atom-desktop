@@ -11,7 +11,9 @@ import QtQuick
 //   }
 //
 // Inputs, set by the bar: `bar` (the Bar: its edge, thickness, length, palette `pal`, `origin` on the screen,
-// `islandInfo`, islandHovered / islandExpanded / islandAttention(id), `editing`...) and `options` (this bar's
+// `islandInfo`, islandHovered / islandExpanded / islandAttention(id), `editing`, `docked` (a window touches the bar or
+// is maximized on its screen, as Plasma's Opacity setting asks; it holds while the launcher has the screen) and
+// `dock` (0 free .. 1 docked, eased over 260 ms: blend looks on it)...) and `options` (this bar's
 // StyleOptions, a JSON object; the keys are the style's own).
 // Outputs:
 //   metrics    measures over the bar's defaults (Bar.defaultMetrics), in logical px:

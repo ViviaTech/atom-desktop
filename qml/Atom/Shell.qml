@@ -73,6 +73,13 @@ QtObject {
     }
     Component.onCompleted: takeBar(Bus.get("bar"))
     function barShown(screenName) { return !bar || bar.screen === screenName }
+    // the launcher (not the search-only finder) or the power page has this screen: what's under them (the bar's
+    // docked look, its floor) holds still, else it flips as the launcher minimizes the screen's windows
+    function holdsScreen(screenName) {
+        return kind === "power"
+            || (screen === screenName && ((kind === "launcher" && !(args && args.searchOnly))
+                                          || (!!under && under.kind === "launcher")))
+    }
     // the screen the shell's things open on (the launcher, the clipboard, notification cards): where the
     // islands are, else the active window's screen, else `fallback`
     function home(fallback) { return (bar && bar.screen) || Windows.activeScreen || fallback || "" }

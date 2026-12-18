@@ -102,6 +102,17 @@ js "desktops().forEach(d => { d.currentConfigGroup = ['Wallpaper', 'org.kde.imag
 sleep 4
 spectacle -b -n -m -o "$N/out/bar-native.png" >/dev/null 2>&1
 mark "loaded"; shot loaded
+# docked: a maximized window, then Plasma's Opacity setting (Opaque = always, Translucent = never)
+kw() { python3 -c "import sys; sys.path.insert(0, sys.argv[2]); from atom import kwinscript; print(kwinscript.run(sys.argv[1], answer=True))" "$1" "$REPO"; }
+maxi() { kw "workspace.windowList().filter(w => w.caption === 'user app').forEach(w => w.setMaximize($1, $1)); answer('max $1')" >> "$N/out/app.log"; }
+qml6 "$REPO/tools/nested/app.qml" >> "$N/out/app.log" 2>&1 & app=$!
+sleep 2
+mark "docking"; maxi true; sleep 2; shot docked
+mark "undocking"; maxi false; sleep 2; shot freed
+mark "opaque"; js 'panelById(1).opacity = "opaque"' >/dev/null; sleep 2; shot opaque
+mark "translucent"; js 'panelById(1).opacity = "translucent"' >/dev/null; sleep 1; maxi true; sleep 2
+js 'print("opacity " + panelById(1).opacity)' >> "$N/out/app.log"
+mark "reset"; js 'panelById(1).opacity = "adaptive"' >/dev/null; maxi false; kill $app; sleep 1.5
 js 'var p = new Panel("com.viviatech.bar"); p.location = "top"; p.height = 40; p.addWidget("com.atom.test.islandc"); p.addWidget("org.kde.plasma.digitalclock"); print("made " + p.id + " " + p.type + " " + p.location)' >> "$N/out/app.log"
 sleep 4
 mark "scripted"; shot scripted
@@ -131,7 +142,7 @@ def check(name, ok, info=""):
     global fail
     print(("ok   " if ok else "FAIL ") + name + (("   " + str(info)) if info and not ok else ""))
     fail |= not ok
-b = last(log.split("ATOM ## scripted")[0], 1)
+b = last(log.split("ATOM ## docking")[0], 1)
 check("the bottom bar laid out", b is not None)
 if b:
     isl = {i["id"]: i for i in b["islands"]}
@@ -152,8 +163,23 @@ if b:
     band = [(x[1], x[3], x[5]) for i in isl.values() for x in i["items"]]
     check("widgets fill the islands' band (y 6, 46 high)", all(abs(y - 6) <= 1 and abs(h - 46) <= 1 for _, y, h in band), band)
     check("Glimpse's pins have room", isl["pins"]["len"] >= 4 * 30, isl["pins"])
+    check("nothing hovered, open or calling at rest", all(not i["states"] for i in isl.values()), {k: i["states"] for k, i in isl.items()})
     sizes = [x[4] for x in isl["clocks"]["items"]]
     check("every widget got a size", all(w > 0 for w in sizes), sizes)
+def reports(ph, bar=1):
+    return [json.loads(x) for x in re.findall(r"ATOM bar %s (\{.*\})" % bar, phase(ph))]
+d = reports("docking")
+check("a maximized window docks the bar", bool(d) and d[-1]["docked"] is True, [r.get("docked") for r in d])
+if d:
+    band = [(x[1], x[3], x[5]) for i in d[-1]["islands"] for x in i["items"]]
+    check("docked, widgets take the bar's whole thickness", all(abs(y) <= 1 and abs(h - 52) <= 1 for _, y, h in band), band)
+u = reports("undocking")
+check("unmaximized, the bar is free again", bool(u) and u[-1]["docked"] is False, [r.get("docked") for r in u])
+o = reports("opaque")
+check("Opacity Opaque: always docked", bool(o) and o[-1]["docked"] is True, [r.get("docked") for r in o])
+t = reports("translucent")
+check("Opacity Translucent: never docked, even under a maximized window", bool(t) and all(r["docked"] is False for r in t)
+      and "max true" in app, [r.get("docked") for r in t])
 s = last(log, 11) or next((last(log, i) for i in range(2, 40) if i not in (1, 10) and last(log, i)), None)
 made = re.search(r"made (\d+) (\S+) (\S+)", app)
 check("scripting made a bar on the Atom container", bool(made) and made.group(2) == "com.viviatech.bar" and made.group(3) == "top", app[:300])
