@@ -433,17 +433,6 @@ def module_config(mod_id, cfg=None):
     return out
 
 
-def bar_modules(slot="meters", cfg=None):
-    """Enabled modules placed in `slot`, in display order."""
-    cfg = util.settings() if cfg is None else cfg
-    return [m for m in discover() if m["bar_slot"] == slot and m["plasmoid"] and is_enabled(m["id"], cfg)]
-
-
-def all_bar_plasmoids(slot="meters"):
-    """Every discovered module plasmoid targeting `slot`, in display order (enabled or not)."""
-    return [m["plasmoid"] for m in discover() if m["bar_slot"] == slot and m["plasmoid"]]
-
-
 def desk_flags(cfg=None):
     """Map of `{desk_flag: bool}` for every module participating in the desktop layer (`_desk`)."""
     cfg = util.settings() if cfg is None else cfg

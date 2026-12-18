@@ -556,13 +556,6 @@ def colorizer_apply(panel, patch, config=None):
         return False
 
 
-def colorizer_set(panel, path, value):
-    """Edit one panel's Colorizer settings live through its D-Bus service (it saves them too)."""
-    svc = f"{COLORIZER}.c{panel['panel']}.w{panel['colorizer']}"
-    return subprocess.run(["qdbus6", svc, "/preset", "property", f"{path} {json.dumps(value)}"],
-                          capture_output=True, text=True).returncode == 0
-
-
 def _pos(bar, wid):
     order = [int(i) for i in bar.get("order", "").split(";") if i.strip().isdigit()]
     return order.index(wid) if wid in order else len(order)
