@@ -79,6 +79,8 @@ Item {
         } else {
             letGo.restart()
         }
+        if (Shell.debug)
+            Qt.callLater(bar.logReport)
     }
     property bool docked: false
     onDockedLiveChanged: if (!bar.holding) bar.docked = bar.dockedLive
@@ -359,12 +361,18 @@ Item {
         return !!info && info.items.some(a => !!bar.slots[a] && bar.slots[a].attention)
     }
 
+    // (the log again when an island's state changes: nested tests hover and open them)
+    readonly property string statesKey: Shell.debug
+        ? Object.keys(bar.islandInfo).map(id => id + ":" + (bar.islandExpanded(id) ? "e" : "") + (bar.islandAttention(id) ? "a" : "")
+                                                + (bar.islandHovered(id) ? "h" : "")).join(" ") : ""
+    onStatesKeyChanged: if (Shell.debug) Qt.callLater(bar.logReport)
+
     // what nested tests read (Shell.debug): the islands and each widget's plugin and rect
     function report() {
         const out = { length: Math.round(bar.length), thickness: Math.round(bar.thickness), horizontal: bar.horizontal,
                       natural: Math.round(bar.geo.natural), background: bar.applet.backgroundHints,
                       style: bar.style ? bar.styleId : "", screen: bar.screenName,
-                      docked: bar.docked, opacityMode: bar.opacityMode, plasmaOpaque: bar.plasmaOpaque,
+                      docked: bar.docked, held: bar.holding, opacityMode: bar.opacityMode, plasmaOpaque: bar.plasmaOpaque,
                       blur: bar.style ? bar.style.blurShapes.length : 0,
                       origin: [Math.round(bar.origin.x), Math.round(bar.origin.y)], islands: [] }
         for (const z of M.ZONES) {

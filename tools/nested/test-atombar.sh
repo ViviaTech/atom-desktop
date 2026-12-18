@@ -115,6 +115,11 @@ js "desktops().forEach(d => { d.currentConfigGroup = ['Wallpaper', 'org.kde.imag
 sleep 4
 spectacle -b -n -m -o "$N/out/bar-native.png" >/dev/null 2>&1
 mark "loaded"; shot loaded
+# hover: Glimpse's island (one widget: it lights up), then the status island (three: it doesn't), then away
+# (fake input moves in KWin's logical coordinates: the screen is 2226 x 1252, the bar its last 52)
+mark "hover pins"; $F move 150 1225 wait 200 move 152 1226 wait 900; shot hover
+mark "hover status"; $F move 1830 1225 wait 200 move 1832 1226 wait 900
+mark "hover away"; $F move 1100 500 wait 200 move 1102 502 wait 900      # (nested: no leave reaches the bar, its hover sticks)
 # docked: a maximized window, then Plasma's Opacity setting (Opaque = always, Translucent = never)
 kw() { python3 -c "import sys; sys.path.insert(0, sys.argv[2]); from atom import kwinscript; print(kwinscript.run(sys.argv[1], answer=True))" "$1" "$REPO"; }
 maxi() { kw "workspace.windowList().filter(w => w.caption === 'user app').forEach(w => w.setMaximize($1, $1)); answer('max $1')" >> "$N/out/app.log"; }
@@ -125,7 +130,12 @@ mark "undocking"; maxi false; sleep 2; shot freed
 mark "opaque"; js 'panelById(1).opacity = "opaque"' >/dev/null; sleep 2; shot opaque
 mark "translucent"; js 'panelById(1).opacity = "translucent"' >/dev/null; sleep 1; maxi true; sleep 2
 js 'print("opacity " + panelById(1).opacity)' >> "$N/out/app.log"
-mark "reset"; js 'panelById(1).opacity = "adaptive"' >/dev/null; maxi false; kill $app; sleep 1.5
+mark "reset"; js 'panelById(1).opacity = "adaptive"' >/dev/null; sleep 1.5
+# the launcher over the maximized window: it minimizes it, and the bar keeps its docked look until it's gone
+mark "held"; qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu; sleep 2.5; shot launcher
+kw "answer('under the launcher, minimized: ' + workspace.windowList().filter(w => w.caption === 'user app').map(w => w.minimized).join(','))" >> "$N/out/app.log"
+qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu; sleep 2
+mark "released"; maxi false; kill $app; sleep 1.5
 # the Blur material: KWin's blur behind the islands (the palette changes under the running bar)
 mark "clear"; cp "$T/pal-clear.json" "$PAL"
 sleep 2.5; shot clear
@@ -161,7 +171,7 @@ def check(name, ok, info=""):
     global fail
     print(("ok   " if ok else "FAIL ") + name + (("   " + str(info)) if info and not ok else ""))
     fail |= not ok
-b = last(log.split("ATOM ## docking")[0], 1)
+b = last(log.split("ATOM ## hover pins")[0], 1)
 check("the bottom bar laid out", b is not None)
 if b:
     isl = {i["id"]: i for i in b["islands"]}
@@ -199,6 +209,15 @@ check("Opacity Opaque: always docked", bool(o) and o[-1]["docked"] is True, [r.g
 t = reports("translucent")
 check("Opacity Translucent: never docked, even under a maximized window", bool(t) and all(r["docked"] is False for r in t)
       and "max true" in app, [r.get("docked") for r in t])
+def st(r, i):
+    return next((x["states"] for x in r["islands"] if x["id"] == i), None)
+hp, hs, ha = reports("hover pins"), reports("hover status"), reports("hover away")
+check("hovering a widget's island marks it", bool(hp) and "h" in st(hp[-1], "pins"), [st(r, "pins") for r in hp])
+check("hovering moves on (the status island marked, pins not)", bool(hs) and "h" in st(hs[-1], "status") and not st(hs[-1], "pins"),
+      [(st(r, "pins"), st(r, "status")) for r in hs])
+h = reports("held")
+check("under the launcher the bar holds its docked look", "minimized: true" in app and any(r["held"] for r in h)
+      and all(r["docked"] for r in h), ([(r["docked"], r["held"]) for r in h], re.findall(r"minimized: \S*", app)))
 c = reports("clear")
 check("the Blur material blurs behind every island", bool(c) and c[-1]["blur"] == len(c[-1]["islands"]) and c[-1]["blur"] >= 5,
       [(r["blur"], len(r["islands"])) for r in c])
