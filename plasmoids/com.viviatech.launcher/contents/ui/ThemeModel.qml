@@ -6,7 +6,8 @@ import Rice
 // says (the collection, the screens, the saved looks, the moods, the size settings) and `rgb.py status` (the
 // keyboards), as rows of items by id (looks, walls, colours, materials, lsize, lstyle, selector, top, tsize, kb-<id>), and
 // the commands that change them (rice.py <image> / preset load / theme set / ui set / desk backing, rgb.py set). The desk
-// clock's backing is no row: `backings`, backingValue (Prefs.deskBacking, or the pick on its way) and setBacking(mode). Applying re-themes
+// clock's backing is no row: `backings`, backingValue (Prefs.deskBacking, or the pick on its way) and setBacking(mode); nor is
+// its depth effect: depthOn, depthInfo (page.depth), depthStatus (its job, bin/depth.py) and setDepth(on). Applying re-themes
 // the desktop, and the launcher with it: its palette follows. Under the nested tests (Shell.debug) nothing is run:
 // "ATOM theme run <args>" says what would have been.
 // Items: { kind: look | save | wall | colours-auto | mood | accent | material | selector | launcherstyle | kb | lsize |
@@ -195,6 +196,18 @@ Item {
         if (backingValue === mode) return
         setDraft("backing", mode, false)
         run("live:backing", riceCmd(["desk", "backing", mode]), { draftKeys: ["backing"], noReload: true })
+    }
+    // the desk clock's depth effect (native module `depth`, atom/depth.py; off by default): page.depth = { on, modelMB,
+    // runtimeMB, installed }; while it's on, its job's state ({ state: setup | working | ready | error | idle, step,
+    // progress 0..1, done, total, message }) is watched, so the page shows the download as it goes
+    readonly property var depthInfo: page && page.depth ? page.depth : null
+    readonly property bool depthOn: draft.depth !== undefined ? draft.depth : Prefs.moduleEnabled("depth", false)
+    WatchedJson { id: depthJob; path: sh.home + "/.cache/rice/depth/status.json"; active: tm.depthOn }
+    readonly property var depthStatus: depthOn ? depthJob.value : null
+    function setDepth(on) {
+        if (depthOn === on) return
+        setDraft("depth", on, false)
+        run("live:depth", riceCmd(["modules", on ? "enable" : "disable", "depth"]), { draftKeys: ["depth"], noReload: true })
     }
     function setAccent(role, hex) {
         if (role.startsWith("kb:")) {       // a keyboard's own colour (the accent editor, reused)
@@ -521,6 +534,7 @@ Item {
         function onLauncherStyleChanged() { tm.build() }
         function onSelectorStyleChanged() { tm.build() }
         function onUserMaterialsChanged() { tm.build() }
+        function onModulesChanged() { if (tm.draft.depth !== undefined && tm.draft.depth === Prefs.moduleEnabled("depth", false)) { const d = Object.assign({}, tm.draft); delete d.depth; tm.draft = d } }
         function onDeskBackingChanged() { if (tm.draft.backing === Prefs.deskBacking) { const d = Object.assign({}, tm.draft); delete d.backing; tm.draft = d } }
     }
 }

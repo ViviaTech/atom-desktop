@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import apps, displays, icons, kde, kwin, palette, presets, screens, settings_skin, terminals, tokens, util, walls
+from . import apps, depth, displays, icons, kde, kwin, palette, presets, screens, settings_skin, terminals, tokens, util, walls
 from .util import HOME, ROOT, STATE
 
 OV_KEYS = ("mood", "primary", "secondary", "tertiary", "intensity")
@@ -383,6 +383,7 @@ def page():
             "top": {"size": screens.top_size(cfg)},     # (read after screens(): it migrates settings)
             "modules": modules.state_list(cfg, tiers=modules.EXTERNAL_TIERS),
             "modulesDir": str(modules.USER_DIR),
+            "depth": depth.info(cfg),                   # the desk clock's depth effect (Desktop section)
             "selector": selectors.info(cfg),
             "missingBarModules": panel.missing_meter_plasmoids(cfg),
             "arrangement": {"problem": displays.describe(issues, ds), "fix": fix}}
