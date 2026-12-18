@@ -28,6 +28,9 @@ ContainmentItem {
         applet: root.Plasmoid
     }
 
+    // a widget that takes drops itself sets this on its containment while it does (KDE's panel has the same property)
+    property bool appletRequestsInhibitDnD: false
+
     // called by name by Plasma's scripting (a layout template's panel.widgets order)
     function reorderApplets(order) {
         bar.reorderApplets(order)

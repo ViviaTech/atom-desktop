@@ -34,6 +34,12 @@ org.kde.kirigami (ConfigOverlay also org.kde.plasma.extras, QtQuick.Window).
   layout". Ours must keep it.
 - Drops: a `DragDrop.DropArea` inserts a placeholder while dragging and on drop calls
   `root.processMimeData(event.mimeData, x, y)` (ContainmentItem's: creates the widget from the explorer's mime).
+  Verified (libplasma 6.8.4 `plasmaquick/plasmoid/containmentitem.cpp`, nested 2026-12-18): for
+  `text/x-plasmoidservicename` it splits the data on newlines and, per plugin id, queues
+  `createApplet(id, [], QRectF(x, y, -1, -1))`; that rect reaches `Containment.onAppletAdded` as the geometry hint.
+  Empty data does nothing and logs nothing (debug category `kf.plasma.quick` shows "Arrived mimeData"). An earlier
+  drop's DropMenu still open makes it ignore every later drop. `text/x-plasmoidinstanceid` ("containment:applet")
+  moves an existing widget between containments.
 - Edit: `Plasmoid.onUserConfiguringChanged` creates ConfigOverlay while the Panel Settings dialog is open. In
   global edit mode (`Containment.corona.editMode`) a MouseArea over the bar triggers
   `Plasmoid.internalAction("configure")` (= open Panel Settings). The container itself binds that action's

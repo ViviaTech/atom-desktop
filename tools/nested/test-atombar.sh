@@ -139,6 +139,14 @@ n = r['fitNeeds']; print(int(n[3]) + 2 if len(n) > 3 and n[3] < n[2] else 0)" "$
 echo "narrow $narrow" >> "$N/out/app.log"
 mark "narrow"; js "var p = panelById(1); p.lengthMode = 'custom'; p.minimumLength = $narrow; p.maximumLength = $narrow" >/dev/null; sleep 2.5; shot narrow
 mark "wide"; js "panelById(1).lengthMode = 'fill'" >/dev/null; sleep 2.5
+# a widget dropped on the bar as the widget explorer drops one (its plugin id as text/x-plasmoidservicename), into
+# the gap between Glimpse's island and the centre's: a new island there
+qml6 "$REPO/tools/nested/drag-widget.qml" -- com.atom.test.islandc >> "$N/out/app.log" 2>&1 & src=$!
+sleep 2
+at=$(kw "const w = workspace.windowList().filter(w => w.caption === 'widget source')[0]; answer(w ? Math.round(w.clientGeometry.x + 150) + ' ' + Math.round(w.clientGeometry.y + 150) : 'none')")
+echo "source chip at $at" >> "$N/out/app.log"
+mark "drop"; $F move $at wait 200 drag $at 600 1226 wait 2500
+kill $src
 # docked: a maximized window, then Plasma's Opacity setting (Opaque = always, Translucent = never)
 maxi() { kw "workspace.windowList().filter(w => w.caption === 'user app').forEach(w => w.setMaximize($1, $1)); answer('max $1')" >> "$N/out/app.log"; }
 qml6 "$REPO/tools/nested/app.qml" >> "$N/out/app.log" 2>&1 & app=$!
@@ -164,6 +172,10 @@ js 'var p = new Panel("com.viviatech.bar"); p.location = "top"; p.height = 40; p
 js 'var p = new Panel("com.viviatech.bar"); p.location = "left"; p.height = 48; p.addWidget("com.viviatech.tiling"); p.addWidget("com.atom.test.islandc"); print("made " + p.id + " " + p.type + " " + p.location)' >> "$N/out/app.log"
 sleep 4
 mark "scripted"; shot scripted
+# a layout template's widget order: scripting's Widget.index calls the container's reorderApplets()
+mark "reordered"
+js 'var p = panels().filter(p => p.type === "com.viviatech.bar" && p.location === "top")[0]; var w = p.widgets("org.kde.plasma.digitalclock")[0]; w.index = 0; print("reordered " + p.id)' >> "$N/out/app.log"
+sleep 2
 js 'print(panels().map(p => p.id + ":" + p.type + "@" + p.location + "=" + p.widgetIds.length).join(" "))' >> "$N/out/app.log"
 js 'panelById(1).widgets().filter(w => w.type === "com.atom.test.islanda").forEach(w => w.remove()); print("removed")' >> "$N/out/app.log"
 sleep 3
@@ -249,6 +261,14 @@ if na and b:
           and not any(x["corner"] for x in na[-1]["islands"]), ([(x["id"], x["corner"]) for x in b["islands"]], [x["corner"] for x in na[-1]["islands"]]))
 check("the islands glide to their new places (springs, not jumps)", bool(na) and na[-1]["glideFrames"] >= 8, [r.get("glideFrames") for r in na])
 check("full length again, nothing given up", bool(wi) and wi[-1]["fitStep"] == 0, [(r["length"], r["fitStep"]) for r in wi])
+dr = reports("drop")
+if dr:
+    ids = [x["id"] for x in dr[-1]["islands"]]
+    newi = [x for x in dr[-1]["islands"] if x["id"] not in ("launcher", "pins", "b", "meters", "status", "clocks")]
+    check("a widget dropped in a gap makes a new island there", len(newi) == 1 and newi[0]["zone"] == "start" and ids.index(newi[0]["id"]) == 2
+          and [x[1] for x in newi[0]["items"]] == ["com.atom.test.islandc"], (ids, newi, re.findall(r"source chip at [^\n]*|drag finished \S+", app + log)))
+else:
+    check("a widget dropped in a gap makes a new island there", False, re.findall(r"source chip at [^\n]*|drag finished \S+", app + log))
 def st(r, i):
     return next((x["states"] for x in r["islands"] if x["id"] == i), None)
 hp, hs, ha = reports("hover pins"), reports("hover status"), reports("hover away")
@@ -268,6 +288,10 @@ check("scripting made a bar on the Atom container", bool(made) and made.group(2)
 if made:
     s = last(log, made.group(1))
     check("its widgets landed in it", s is not None and sum(len(i["items"]) for i in s["islands"]) == 2, s)
+    ro = last(phase("reordered"), made.group(1))
+    check("scripting's Widget.index reorders the widgets", ro is not None
+          and [x[1] for i in ro["islands"] for x in i["items"]] == ["org.kde.plasma.digitalclock", "com.atom.test.islandc"],
+          (ro, re.findall(r"reordered \S+", app)))
 vm = re.search(r"made (\d+) (\S+) (left)", app)
 v = last(log, vm.group(1)) if vm else None
 if v:
@@ -281,7 +305,7 @@ r = last(log, 1)
 check("a removed widget leaves its island", r is not None and "b" not in [i["id"] for i in r["islands"]] and "removed" in app, r)
 after = open(f"{N}/out/appletsrc.after").read() if __import__("os").path.exists(f"{N}/out/appletsrc.after") else ""
 m = re.search(r"\[Containments\]\[1\]\[General\][^\[]*AppletOrder=([^\n]*)\n(?:[^\[]*\n)?Layout=([^\n]*)", after)
-check("the layout and KDE's order saved", bool(m) and m.group(1) == "2;3;12;5;6;7;8;9;10;11;13" and '"clocks"' in m.group(2), m.group(0) if m else after[-600:])
+check("the layout and KDE's order saved", bool(m) and m.group(1) == "2;3;15;12;5;6;7;8;9;10;11;13" and '"clocks"' in m.group(2), m.group(0) if m else after[-600:])
 errs = [l for l in log.splitlines() if ("AtomBar" in l or "com.viviatech.bar" in l or "com.viviatech.shell" in l or "Rice/Bar" in l)
         and ("rror" in l or "TypeError" in l or "ReferenceError" in l or "Cannot" in l)]
 check("no QML errors from the bar, its context or the stashed shell host", not errs, "\n".join(errs[:8]))

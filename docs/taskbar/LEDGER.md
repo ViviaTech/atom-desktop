@@ -7,8 +7,7 @@ Mark it `[~]` before starting; on finishing, `[x]` + commit + one line of notes.
 
 ## Next up
 
-P1.2 remainder (a real drop from the widget explorer and `reorderApplets` from a layout template, nested), then
-P1.9 (parity) and P2. P1.6's light-theme shot whenever a light palette is at hand.
+P1.9 (parity with the current bar), then P2. P1.6's light-theme shot whenever a light palette is at hand.
 
 ## P0 Plan
 
@@ -27,12 +26,16 @@ P1.9 (parity) and P2. P1.6's light-theme shot whenever a light palette is at han
   CanFillArea get `metrics.padAcross` across (4 px by default; the islands style sets 0: Atom's widgets fill
   their island as they do under Colorizer's 0 margins). A widget added with a position lands in the island under it
   (a scripted panel's widgets therefore share one island); without one, a new island at the end of the start zone.
-- [~] P1.2 BarModel. Done: `model.js` (normalize, parse, flat, locate, insert, remove, reconcile, fromOrder,
-  reorder, moveIsland, setIslandProps; pure, 17 tests in `tests/qml/tst_atombar_model.qml`), Layout/AppletOrder
-  restore + save, `reorderApplets(order)`, added/removed widgets, undo of a removal puts it back where it was
-  (`atomPlaceBeforeDeletion`, like KDE's `positionBeforeDeletion`), drops call `processMimeData` and land via
-  `Bar.placeAt(x, y)`. Left: a nested check of a real drop from the widget explorer and of `reorderApplets` from a
-  layout template; what puts a widget in the stash (P1.5 decides for the shell host).
+- [x] P1.2 BarModel (commit "Atom Bar: drops and scripted reorders checked nested"). `model.js` (normalize,
+  parse, flat, locate, insert, remove, reconcile, fromOrder, reorder, moveIsland, setIslandProps; pure, 17 tests in
+  `tests/qml/tst_atombar_model.qml`), Layout/AppletOrder restore + save, `reorderApplets(order)`, added/removed
+  widgets, undo of a removal puts it back where it was (`atomPlaceBeforeDeletion`, like KDE's
+  `positionBeforeDeletion`), drops call `processMimeData` and land via `Bar.placeAt(x, y)`; the container honours
+  KDE's `appletRequestsInhibitDnD`. Nested: a widget dragged as the widget explorer drags one
+  (`text/x-plasmoidservicename`, from `tools/nested/drag-widget.qml`) opens a new island in the gap it was dropped
+  in; scripting's `Widget.index` (what a layout template's widget order uses) reorders through `reorderApplets`.
+  Under Shell.debug the bar logs drag enter / drop / applet added. Left for P4: a drop hint while dragging (KDE's
+  container inserts a spacer); what else may go to the stash (the shell host is the first, P1.5).
 - [x] P1.3 BarLayout. Done: `geometry.js` (zones, centre pushed aside by start/end, hidden items, fill items share
   the rest, short of room items shrink to their minimum, right-to-left; tests in
   `tests/qml/tst_atombar_geometry.qml`). Islands are corner notches (`cornerStart/End`) only where the bar meets

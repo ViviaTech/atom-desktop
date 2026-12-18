@@ -291,6 +291,8 @@ Item {
 
     // ---- Plasma's events ----
     function appletAdded(a, geometry) {
+        if (Shell.debug)
+            console.warn("ATOM bar", bar.applet.id, "applet added", a.id, a.pluginName, JSON.stringify(geometry), bar.restored)
         if (!bar.restored)
             return
         if (!M.locate(bar.model, a.id)) {
@@ -454,7 +456,7 @@ Item {
         const out = { length: Math.round(bar.length), thickness: Math.round(bar.thickness), horizontal: bar.horizontal,
                       natural: Math.round(bar.geo.natural), background: bar.applet.backgroundHints,
                       style: bar.style ? bar.styleId : "", screen: bar.screenName,
-                      docked: bar.docked, held: bar.holding, opacityMode: bar.opacityMode, plasmaOpaque: bar.plasmaOpaque,
+                      docked: bar.docked, held: bar.holding, immutable: bar.applet.immutable, opacityMode: bar.opacityMode, plasmaOpaque: bar.plasmaOpaque,
                       blur: bar.style ? bar.style.blurShapes.length : 0, fitStep: bar.fitStep, glideFrames: bar.glideFrames,
                       fitNeeds: bar.fitNeeds.map(n => Math.round(n)),
                       origin: [Math.round(bar.origin.x), Math.round(bar.origin.y)], islands: [] }
@@ -510,7 +512,17 @@ Item {
     DragDrop.DropArea {
         anchors.fill: parent
         enabled: !bar.applet.immutable
+        onDragEnter: event => {
+            if (bar.container.appletRequestsInhibitDnD === true) {
+                event.ignore()
+                return
+            }
+            if (Shell.debug)
+                console.warn("ATOM bar", bar.applet.id, "drag enter", event.x, event.y)
+        }
         onDrop: event => {
+            if (Shell.debug)
+                console.warn("ATOM bar", bar.applet.id, "drop at", event.x, event.y, JSON.stringify(event.mimeData.formats), String(event.mimeData.getDataAsByteArray("text/x-plasmoidservicename")))
             bar.container.processMimeData(event.mimeData, event.x, event.y)
             event.accept(event.proposedAction)
         }
