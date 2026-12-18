@@ -23,6 +23,9 @@ function add(p, plugin, cfg) {
 }
 function spacer(p) { return add(p, ARGS.spacer, {"General": {"expanding": false, "length": ARGS.spacer_px}}); }
 panels().forEach(function (p) {
+    // Atom's own container keeps its islands in its Layout (docs/taskbar/): spacers, Colorizer and this
+    // file's order are org.kde.panel's
+    if (p.type === "com.viviatech.bar") return;
     var main = p.screen === 0;
     var have = {};
     p.widgets().forEach(function (w) { (have[w.type] = have[w.type] || []).push(w); });

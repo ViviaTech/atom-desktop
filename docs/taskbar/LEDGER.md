@@ -7,7 +7,7 @@ Mark it `[~]` before starting; on finishing, `[x]` + commit + one line of notes.
 
 ## Next up
 
-P1.9 (parity with the current bar), then P2. P1.6's light-theme shot whenever a light palette is at hand.
+P2.1 (PanelBridge), then the rest of P2. P1 is done: what's left of it is listed under P1.9's handoff.
 
 ## P0 Plan
 
@@ -65,7 +65,7 @@ P1.9 (parity with the current bar), then P2. P1.6's light-theme shot whenever a 
   stash and loads clean (a stashed widget's PlasmoidItem exists, only its representations aren't built; the
   shell host's work is in its root): its LiquidBar never mounts there (no GridLayout: the style draws), its
   Colorizer freeze finds nothing, its SheetWindow / FloorWindow stay (P3.1 gives them an owner).
-- [~] P1.6 Style host + `BarStyle` base type + `qml/AtomBar/styles/islands/` reproducing today's look
+- [x] P1.6 Style host + `BarStyle` base type + `qml/AtomBar/styles/islands/` reproducing today's look
   exactly: materials (Material / LiquidGlass, live glass), outline gradient primary -> tertiary across the
   bar, top sheen, hover / attention / popup-open states, the launcher jewel, docked morph + floor
   (DOCK_MS 260). Values come from `atom/panel.py` (island_style, launcher_style, island_overrides,
@@ -87,11 +87,11 @@ P1.9 (parity with the current bar), then P2. P1.6's light-theme shot whenever a 
   (`states`: e popup open, a attention, h hovered). A widget showing its full representation in the bar is
   `expanded` in Plasma: only a popup counts (compactRepresentationItem set, as Colorizer did).
   Hover checked nested (a lone widget's island lights, the status island's three don't; nested fake input sends
-  no leave, so the last hover sticks). **Handoff**: left = popup-open / attention seen nested, a light-theme
-  shot, Atom
-  widgets whose "popup" is an Atom sheet (clock -> calendar) don't light their island yet (P1.5 BarContext: a
-  widget says its popup is open), KDE's lone digital clock wants 10 px inside its island (panel.py PADS: a
-  per-plugin pad, P1.9). Traps: a PanelView doesn't expose QWindow's `screen` to QML (use the
+  no leave, so the last hover sticks). Finished with P1.9 (commit "Atom Bar: parity with today's bar"): an Atom
+  Island's sheet lights its widget's island like a popup (Island.qml tells its AppletSlot: `sheetOpen()`), a
+  widget asking for attention marks its island (both nested), the light theme's shot (P1.9's test with
+  `ATOM_PARITY_PALETTE`), a lone KDE clock / show-desktop gets its pad (the style's `metrics.lonePads`; any
+  island's own `props.pad` wins). Plasma's own popups (`expanded`) are not seen nested yet. Traps: a PanelView doesn't expose QWindow's `screen` to QML (use the
   `Screen` attached property); a stashed widget's representation is never built (keep Shell.debug's test
   widget out of the stash).
 - [x] P1.7 R1 Blur: the Blur ("clear") material without Colorizer (atom_glass channel, or BlurBehind
@@ -120,9 +120,24 @@ P1.9 (parity with the current bar), then P2. P1.6's light-theme shot whenever a 
   report). **Handoff**: left = the FloorWindow for a docked screen the islands left (shell host today:
   P3.1). PanelView's `opacityMode` reads fine from QML through `Window.window` (0 Adaptive, 1 Opaque, 2
   Translucent).
-- [ ] P1.9 Nested parity: `tools/nested/test-atombar.sh` builds today's bar on the Atom container next to
-  the reference bar; geometry from the Bus within 1 px; shots for the user (dark + light). Golden values in
-  tests where possible.
+- [x] P1.9 Nested parity (commit "Atom Bar: parity with today's bar"): `tools/nested/test-atombar-parity.sh`, two
+  nested screens at the main screen's size and scale: KDE's panel + Colorizer with the rice's looks (as
+  test-bar.sh) on the left, the same widgets on the Atom container on the right; the left reports through the
+  test probe plasmoid (`tools/nested/plasmoids/com.atom.test.probe`, in the stretch: every widget's rect), the
+  right through its own report. Free and docked (a maximized window on each screen) every widget is within 1 px,
+  dark and light (`ATOM_PARITY_PALETTE=FILE`; shots `parity-free.png` / `parity-docked.png`, KDE's bar above
+  Atom's). Differences kept on purpose (the test names them): KDE's row runs 2 px past both screen ends
+  (BAR_PAD -2: its corner islands lose 2 px off-screen; Atom's are whole, everything else 2 px nearer the
+  edges on KDE); KDE's widgets are the bar's whole thickness pushed 6 px under the screen's edge (compared where
+  they show); docked, KDE's first row is empty (Plasma's layout). Glimpse sized its pins off "window height - 4"
+  (= 48, KDE's BAR_PAD): on an Atom bar it reads `BarContext.restReach` (the islands' reach in the bar's resting
+  look, `metrics.insetFarRest`), 46: pins 1 px smaller, and they no longer grow when the bar docks.
+  `atom/js/bars-configure.js` skips Atom bars (it would have added spacers and a Colorizer to them, and removed
+  KDE's clock). `tools/nested/main-palette.sh` finds the main screen's palette for every nested test (they named
+  HDMI-A-1). **Handoff**: KDE's own widgets on an Atom bar draw text in the Plasma style's colours: Colorizer's
+  foreground override for stock islands (tray, clock) is gone; nested lacks the Rice colour scheme (dark text on
+  the dark island), so check live when P3 switches the bars (an Atom-side override would be the style's job).
+  The probe's stretch spot shows a faint Colorizer end piece on the reference bar (test-only).
 
 ## P2 Bridge and Python
 

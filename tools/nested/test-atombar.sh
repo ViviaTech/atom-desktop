@@ -17,8 +17,7 @@ repo=$(cd "$here/../.." && pwd)
 state="$HOME/.local/state/rice"
 pal="$state/palette-Virtual-0.json"
 [ -e "$pal" ] && { echo "a palette-Virtual-0.json is already there: not touching it" >&2; exit 2; }
-main=$("$repo/rice.py" displays --json 2>/dev/null | python3 -c "import json, sys; print(next((d['connector'] for d in json.load(sys.stdin)['displays'] if d.get('primary')), ''))")
-[ -n "$main" ] && [ -e "$state/palette-$main.json" ] || { echo "no palette for the primary screen (${main:-none})" >&2; exit 2; }
+main=$("$here/main-palette.sh") || exit 2
 t=$(mktemp -d)
 # the palette as the test starts and with the Blur material (the inner script copies them in whole: the live
 # displayd may tidy palette-Virtual-0.json away mid-run, as Virtual-0 isn't one of the live screens)
@@ -30,10 +29,10 @@ if os.environ.get('ATOM_BAR_MATERIAL'):
     p.setdefault('_materials', {})['taskbar'] = os.environ['ATOM_BAR_MATERIAL']
 json.dump(p, open(sys.argv[3] + '/pal-base.json', 'w'))
 p.setdefault('_materials', {})['taskbar'] = 'clear'
-json.dump(p, open(sys.argv[3] + '/pal-clear.json', 'w'))" "$repo" "$state/palette-$main.json" "$t"
+json.dump(p, open(sys.argv[3] + '/pal-clear.json', 'w'))" "$repo" "$main" "$t"
 cp "$t/pal-base.json" "$pal"
 trap 'rm -f "$pal"' EXIT
-wall=$(python3 -c "import json; print(json.load(open('$state/palette-$main.json'))['_wallpaper'])")
+wall=$(python3 -c "import json; print(json.load(open('$main'))['_wallpaper'])")
 layout='{"version":1,"zones":{"start":[{"id":"launcher","items":[2],"props":{"role":"jewel"}},{"id":"pins","items":[3],"props":{}}],"center":[{"id":"b","items":[4],"props":{}}],"end":[{"id":"meters","items":[12,5],"props":{}},{"id":"status","items":[6,7,8],"props":{}},{"id":"clocks","items":[9,10],"props":{}}]},"stash":[11,13]}'
 cat > "$t/appletsrc" <<EOF
 [Containments][1]
@@ -131,6 +130,12 @@ kw 'answer(JSON.stringify(workspace.stackingOrder.filter(w => String(w.resourceC
 mark "hover pins"; $F move 150 1225 wait 200 move 152 1226 wait 900; shot hover
 mark "hover status"; $F move 1830 1225 wait 200 move 1832 1226 wait 900
 mark "hover away"; $F move 1100 500 wait 200 move 1102 502 wait 900      # (nested: no leave reaches the bar, its hover sticks)
+# the test widget's Atom Island opens its panel on the shell's sheet: its island lights as a popup's would
+mark "sheet"; $F move 1113 1226 wait 200 move 1114 1227 wait 300 click wait 1500; shot sheet
+mark "sheet closed"; $F move 1113 1226 wait 200 click wait 1500      # (a move first: nested clicks can hit a stale surface)
+# the test widget asks for attention (Plasma's NeedsAttentionStatus), then stops
+mark "attention"; qdbus6 org.kde.plasmashell /Atom org.viviatech.Atom.Post test '{"attention":true}' >/dev/null; sleep 1.5; shot attention
+mark "attention off"; qdbus6 org.kde.plasmashell /Atom org.viviatech.Atom.Post test '{"attention":false}' >/dev/null; sleep 1.5
 # fitting (Rice/BarFit.qml's steps): the bar shortened to just what step 3 needs folds Glimpse's pins
 narrow=$(python3 -c "
 import json, re, sys
@@ -272,13 +277,22 @@ else:
 def st(r, i):
     return next((x["states"] for x in r["islands"] if x["id"] == i), None)
 hp, hs, ha = reports("hover pins"), reports("hover status"), reports("hover away")
+so, sc = reports("sheet"), [r for r in [last(log.split("ATOM ## attention")[0], 1)] if r]
+check("an Atom sheet open lights its widget's island", bool(so) and "e" in st(so[-1], "b") and 'shell kind "demo"' in log,
+      [st(r, "b") for r in so])
+check("closed, the island lets go", bool(sc) and "e" not in st(sc[-1], "b"), [st(r, "b") for r in sc])
+at, ao = reports("attention"), reports("attention off")
+check("a widget asking for attention marks its island", bool(at) and "a" in st(at[-1], "b"), [st(r, "b") for r in at])
+check("and stops", bool(ao) and "a" not in st(ao[-1], "b"), [st(r, "b") for r in ao])
 check("hovering a widget's island marks it", bool(hp) and "h" in st(hp[-1], "pins"), [st(r, "pins") for r in hp])
 check("hovering moves on (the status island marked, pins not)", bool(hs) and "h" in st(hs[-1], "status") and not st(hs[-1], "pins"),
       [(st(r, "pins"), st(r, "status")) for r in hs])
 h = reports("held")
 check("under the launcher the bar holds its docked look", "minimized: true" in app and any(r["held"] for r in h)
       and all(r["docked"] for r in h), ([(r["docked"], r["held"]) for r in h], re.findall(r"minimized: \S*", app)))
-c = reports("clear")
+# (the last report before the material goes back: when the palette's own material is Blur already, nothing
+# changes in the phase and the bar logs nothing new)
+c = [r for r in [last(log.split("ATOM ## material back")[0], 1)] if r]
 check("the Blur material blurs behind every island", bool(c) and c[-1]["blur"] == len(c[-1]["islands"]) and c[-1]["blur"] >= 5,
       [(r["blur"], len(r["islands"])) for r in c])
 check("docked, the blur is the whole floor", bool(d) and d[-1]["blur"] == 1, [r.get("blur") for r in d])

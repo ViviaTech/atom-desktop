@@ -125,6 +125,9 @@ Item {
     readonly property var defaultMetrics: ({ padAlong: 0, padAcross: 4, itemSpacing: 0, islandGap: 16, zoneGap: 16,
                                              insetFar: 0, insetNear: 0 })
     readonly property var metrics: Object.assign({}, bar.defaultMetrics, bar.style ? bar.style.metrics : {})
+    // how far the islands reach from the screen's edge now, and in the bar's resting (not docked) look
+    readonly property real reach: Math.max(0, bar.thickness - bar.metrics.insetFar)
+    readonly property real restReach: Math.max(0, bar.thickness - (bar.metrics.insetFarRest ?? bar.metrics.insetFar))
     // the band the islands (and their widgets) take across the bar
     readonly property real crossStart: bar.edgeAtEnd ? bar.metrics.insetFar : bar.metrics.insetNear
     readonly property real crossLength: Math.max(0, bar.thickness - bar.metrics.insetFar - bar.metrics.insetNear)
@@ -335,16 +338,16 @@ Item {
         const zones = {}
         let fill = false
         for (const z of M.ZONES) {
-            zones[z] = bar.model.zones[z].map(isl => ({
-                id: isl.id,
-                items: isl.items.map(a => {
+            zones[z] = bar.model.zones[z].map(isl => {
+                const items = isl.items.map(a => {
                     const s = bar.slots[a]
                     const h = s ? s.hints() : { id: a, min: 0, pref: 0, max: 0, fill: false, visible: false }
                     if (h.fill && h.visible)
                         fill = true
                     return h
                 })
-            }))
+                return { id: isl.id, items: items, pad: bar.padOf(isl, items) }
+            })
         }
         bar.anyFill = fill
         bar.measureOrigin()
@@ -360,6 +363,17 @@ Item {
         bar.syncIslands()
         if (!moving)
             bar.logReport()             // (else once it has glided there)
+    }
+    // an island's padding along the bar: its own (props.pad), else the style's for a widget alone in its island
+    // (metrics.lonePads: KDE's clock would touch the island's edges), else the style's padAlong (undefined)
+    function padOf(isl, hints) {
+        const own = isl.props ? Number(isl.props.pad) : NaN
+        if (isFinite(own) && own >= 0)
+            return own
+        const shown = hints.filter(h => G.itemLength(h) > 0 || (h.fill && h.visible !== false))
+        const s = shown.length === 1 ? bar.slots[shown[0].id] : null
+        const pad = s && s.applet ? Number((bar.metrics.lonePads || {})[s.applet.pluginName]) : NaN
+        return isFinite(pad) && pad >= 0 ? pad : undefined
     }
     function logReport() {
         if (Shell.debug)

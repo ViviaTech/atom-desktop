@@ -5,7 +5,8 @@
 // place(spec) with
 //   spec.length    the bar's length (px)
 //   spec.zones     {start: [island], center: [island], end: [island]}
-//                  island = {id, items: [{id, min, pref, max, fill, visible}]}   (an item's size along the bar)
+//                  island = {id, items: [{id, min, pref, max, fill, visible}], pad}   (an item's size along the bar;
+//                  pad: optional, inside the island at both ends, over metrics.padAlong)
 //   spec.metrics   {padAlong, itemSpacing, islandGap, zoneGap}                     (from the bar's style)
 //   spec.rtl       mirror everything
 // returns {islands: {id: {pos, len, zone}}, items: {id: {pos, len}}, natural, fits}
@@ -42,6 +43,11 @@ function _metrics(m) {
     }
 }
 
+function _pad(isl, m) {
+    const p = isl ? _num(isl.pad, -1) : -1
+    return p >= 0 ? p : m.padAlong
+}
+
 // one island's natural length, with each item's length (extra = what an item gets on top: a filling item's share,
 // or, negative, what it gives up)
 function _island(isl, m, extra) {
@@ -59,7 +65,7 @@ function _island(isl, m, extra) {
         sum += len
     }
     const shown = n > 0
-    const len = shown ? sum + m.padAlong * 2 + m.itemSpacing * Math.max(0, n - 1) : 0
+    const len = shown ? sum + _pad(isl, m) * 2 + m.itemSpacing * Math.max(0, n - 1) : 0
     return { len: len, lens: lens, shown: shown }
 }
 
@@ -151,7 +157,7 @@ function place(spec) {
                 continue
             }
             out.islands[isl.id] = { pos: pos, len: r.len, zone: k }
-            let p = pos + m.padAlong
+            let p = pos + _pad(isl, m)
             let first = true
             for (let j = 0; j < isl.items.length; j++) {
                 const it = isl.items[j], len = r.lens[j]
@@ -196,6 +202,7 @@ function fitStep(spec, fits, last) {
         for (const z of ZONES) {
             zones[z] = ((spec.zones && spec.zones[z]) || []).map(isl => ({
                 id: isl.id,
+                pad: isl.pad,
                 items: (isl.items || []).map(it => {
                     const f = it && it.visible !== false ? fits(it.id) : null
                     if (f && f.length !== undefined) {

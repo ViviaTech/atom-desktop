@@ -22,7 +22,9 @@ BarStyle {
     id: style
     readonly property bool docked: !!style.bar && style.bar.docked
     readonly property real dock: style.bar ? style.bar.dock : 0
-    metrics: ({ padAlong: 0, padAcross: 0, itemSpacing: 6, islandGap: 16, zoneGap: 16, insetFar: style.docked ? 0 : 6, insetNear: 0 })
+    metrics: ({ padAlong: 0, padAcross: 0, itemSpacing: 6, islandGap: 16, zoneGap: 16, insetFar: style.docked ? 0 : 6, insetFarRest: 6, insetNear: 0,
+                // (atom/panel.py PADS: these would touch their island's edges)
+                lonePads: { "org.kde.plasma.digitalclock": 10, "org.kde.plasma.showdesktop": 5 } })
 
     readonly property RicePalette pal: style.bar ? style.bar.pal : null
     readonly property var vals: style.pal && style.pal.values ? style.pal.values : ({})

@@ -1,7 +1,7 @@
 #!/bin/bash
 # The bar, free and docked (nested Plasma): the main screen's bar as panel.TEMPLATE lays it out (launcher, pins,
 # meters, status, clock), at the main screen's size and scale (2560x1440 @1.15, UI 1.4), on its wallpaper,
-# in its palette (palette-HDMI-A-1.json, copied as the virtual screen's and removed after). The islands get
+# in its palette (the primary screen's, tools/nested/main-palette.sh, copied as the virtual screen's and removed after). The islands get
 # the rice's two looks (panel.bar_looks, dock_presets); then a window is maximized and restored. Colorizer
 # must read the docked preset when the window touches the bar and the free one again after it lets go.
 # Screenshots in $N/out: free, window (floating), dock-early/-mid/-end, undock-mid/-end. The morph runs
@@ -14,10 +14,11 @@ copy_to=${1:-}
 state="$HOME/.local/state/rice"
 pal="$state/palette-Virtual-0.json"
 [ -e "$pal" ] && { echo "a palette-Virtual-0.json is already there: not touching it" >&2; exit 2; }
-cp "$state/palette-HDMI-A-1.json" "$pal"
+main=$("$here/main-palette.sh") || exit 2
+cp "$main" "$pal"
 trap 'rm -f "$pal"' EXIT
 
-wall=$(python3 -c "import json; print(json.load(open('$state/palette-HDMI-A-1.json'))['_wallpaper'])")
+wall=$(python3 -c "import json; print(json.load(open('$main'))['_wallpaper'])")
 pins="preferred://filemanager,applications:org.kde.konsole.desktop,applications:zen.desktop,applications:discord.desktop,applications:steam.desktop,applications:com.microsoft.VSCode.desktop"
 t=$(mktemp -d)
 source "$here/bar-applets.sh"
@@ -32,7 +33,7 @@ start_plasma 10
 qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "desktops().forEach(d => { d.currentConfigGroup = ['Wallpaper', 'org.kde.image', 'General']; d.writeConfig('Image', 'file://$WALL') })" >/dev/null
 kw() { python3 -c "import sys; sys.path.insert(0, sys.argv[2]); from atom import kwinscript; print(kwinscript.run(sys.argv[1], answer=True))" "$1" "$REPO"; }
 # the rice's settings and both looks, as rice.py gives them to a bar (slowed down to be seen)
-python3 "$REPO/tools/nested/bar_looks.py" "$REPO" "${DOCK_MS_TEST:-2400}" >> "$N/out/app.log" 2>&1
+python3 "$REPO/tools/nested/bar_looks.py" "$REPO" "${DOCK_MS_TEST:-2400}" "$MAINPAL" >> "$N/out/app.log" 2>&1
 sleep 4
 mark "free"; shot free; spectacle -b -n -m -o "$N/out/free-native.png" >/dev/null 2>&1
 qml6 "$REPO/tools/nested/app.qml" >> "$N/out/app.log" 2>&1 & app=$!
@@ -47,7 +48,7 @@ sleep 0.4; shot undock-mid; sleep 3; mark "freed"; shot undock-end
 kill $app; stop_plasma
 I
 chmod +x "$t/inner.sh"
-N=$(WALL="$wall" ATOM_NESTED_W=2560 ATOM_NESTED_H=1440 ATOM_NESTED_SCALE=1.15 "$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" 150 | tail -1)
+N=$(WALL="$wall" MAINPAL="$main" ATOM_NESTED_W=2560 ATOM_NESTED_H=1440 ATOM_NESTED_SCALE=1.15 "$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" 150 | tail -1)
 L="$N/out/plasmashell.log"
 fail=0
 check() { if grep -q -- "$2" "$3"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }

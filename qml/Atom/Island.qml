@@ -26,11 +26,35 @@ MouseArea {
     }
 
     function place() { if (kind && screenName && width > 0) Shell.place(kind, screenName, globalRect()) }
+
+    // on an Atom Bar, its slot (qml/AtomBar/AppletSlot.qml) lights the widget's island while the sheet is open
+    property Item openIn: null
+    function barSlot() {
+        let p = isl.parent
+        while (p && p.atomBarSlot !== true)
+            p = p.parent
+        return p
+    }
+    onOpenChanged: {
+        if (isl.open) {
+            isl.openIn = isl.barSlot()
+            if (isl.openIn)
+                isl.openIn.sheetOpen(isl, true)
+        } else if (isl.openIn) {
+            isl.openIn.sheetOpen(isl, false)
+            isl.openIn = null
+        }
+    }
     onXChanged: Qt.callLater(place)
     onWidthChanged: Qt.callLater(place)
     onHeightChanged: Qt.callLater(place)
     onVisibleChanged: if (visible) Qt.callLater(place)
     onScreenNameChanged: Qt.callLater(place)
     Component.onCompleted: Qt.callLater(place)
-    Component.onDestruction: if (kind && screenName) Shell.forget(kind, screenName)
+    Component.onDestruction: {
+        if (isl.openIn)
+            isl.openIn.sheetOpen(isl, false)
+        if (kind && screenName)
+            Shell.forget(kind, screenName)
+    }
 }

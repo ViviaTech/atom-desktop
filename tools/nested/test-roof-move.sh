@@ -14,10 +14,11 @@ state="$HOME/.local/state/rice"
 for s in 0 1 2; do
     [ -e "$state/palette-Virtual-$s.json" ] && { echo "a palette-Virtual-$s.json is already there: not touching it" >&2; exit 2; }
 done
-for s in 0 1 2; do cp "$state/palette-HDMI-A-1.json" "$state/palette-Virtual-$s.json"; done
+main=$("$here/main-palette.sh") || exit 2
+for s in 0 1 2; do cp "$main" "$state/palette-Virtual-$s.json"; done
 trap 'rm -f "$state/palette-Virtual-0.json" "$state/palette-Virtual-1.json" "$state/palette-Virtual-2.json"' EXIT
 
-wall=$(python3 -c "import json; print(json.load(open('$state/palette-HDMI-A-1.json'))['_wallpaper'])")
+wall=$(python3 -c "import json; print(json.load(open('$main'))['_wallpaper'])")
 pins="preferred://filemanager,applications:org.kde.konsole.desktop"
 t=$(mktemp -d)
 source "$here/bar-applets.sh"

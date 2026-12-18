@@ -107,4 +107,14 @@ TestCase {
         compare(r.items[1].len, 40)
         compare(r.items[2].len, 30)
     }
+
+    function test_an_island_pad_wins_over_the_style() {
+        // padAlong 4 by default; island "b" pads 10: 10 + 50 + 10
+        const zones = { start: [{ id: "a", items: [it(1, 50)] }, { id: "b", pad: 10, items: [it(2, 50)] }] }
+        const r = G.place({ length: 400, metrics: metrics, zones: zones })
+        compare(r.islands.a.len, 58)
+        compare(r.islands.b.len, 70)
+        compare(r.items[2].pos, r.islands.b.pos + 10)
+        compare(G.fitStep({ length: 400, metrics: metrics, zones: zones }, () => null).needs[0], r.natural)
+    }
 }

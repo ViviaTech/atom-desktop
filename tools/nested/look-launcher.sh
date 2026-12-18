@@ -32,7 +32,7 @@ p = screens.screen_palette(dict(s, name="Virtual-0"), Path(sys.argv[2]), util.se
 Path(sys.argv[3]).write_text(json.dumps(p, indent=2) + "\n")
 ' "$(cd "$(dirname "$0")/../.." && pwd)" "$(realpath "$ATOM_WALL")" "$pal" || exit 1
 else
-    cp "$state/palette-HDMI-A-1.json" "$pal"
+    cp "$("$here/main-palette.sh")" "$pal" || exit 2
 fi
 if [ -n "${ATOM_MATERIALS:-}" ]; then   # the screen's materials (atom/materials.py), as its palette carries them
     python3 -c '

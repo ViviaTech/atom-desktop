@@ -5,7 +5,8 @@
 //    "stash": [appletId...]}
 //   island = {"id": "launcher", "items": [appletId...], "props": {...}}
 // Items are Plasma applet ids (every item on a bar is a widget). Island props are open: styles read what they
-// know and keep the rest. Applets in the stash are on the bar but shown nowhere (a disabled module's widget, the
+// know and keep the rest. The bar itself reads `role` ("jewel": the launcher's island) and `pad` (px inside the
+// island before its first widget and after its last, over the style's). Applets in the stash are on the bar but shown nowhere (a disabled module's widget, the
 // shell host). Every function here is pure: it returns a new layout and never changes the one it was given.
 // Tested by tests/qml/tst_atombar_model.qml (tests/test_atombar.py).
 

@@ -2,8 +2,18 @@ import QtQuick
 import QtQuick.Layouts
 import QtCore
 import org.kde.plasma.plasmoid
+import org.kde.plasma.core as PlasmaCore
 import Atom
+import Atom.Native
 PlasmoidItem {
+    id: root
+    // asks for attention while the tests say so (Bus topic "test": {"attention": true})
+    property bool calling: false
+    Plasmoid.status: root.calling ? PlasmaCore.Types.NeedsAttentionStatus : PlasmaCore.Types.ActiveStatus
+    Connections {
+        target: Bus
+        function onMessage(topic, data) { if (topic === "test" && data) root.calling = data.attention === true }
+    }
     preferredRepresentation: fullRepresentation
     fullRepresentation: Rectangle {
         Layout.preferredWidth: 90; Layout.minimumWidth: 90; Layout.fillHeight: true

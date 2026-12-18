@@ -17,12 +17,16 @@ import QtQuick
 // StyleOptions, a JSON object; the keys are the style's own).
 // Outputs:
 //   metrics    measures over the bar's defaults (Bar.defaultMetrics), in logical px:
-//                padAlong     inside an island, before its first widget and after its last
+//                padAlong     inside an island, before its first widget and after its last (an island's own
+//                             `pad` prop wins)
+//                lonePads     {plugin id: padAlong} for a widget alone in its island (KDE's clock: 10)
 //                padAcross    across the bar, on each side of widgets that can't fill the area (no CanFillArea)
 //                itemSpacing  between the widgets of one island
 //                islandGap    between islands
 //                zoneGap      between the start, centre and end zones
 //                insetFar     between the islands and the bar's side away from the screen's edge
+//                insetFarRest insetFar in the bar's resting look (not docked): what widgets size their content
+//                             off, so docking only re-centres them (Rice BarContext.restReach; default insetFar)
 //                insetNear    between the islands and the screen's edge (0 = flush: a notch)
 //   backdrop   one per bar, under everything (a full taskbar's strip, a docked floor); fills the bar
 //   surface    one per island that shows, under its widgets; its root has `required property string islandId`

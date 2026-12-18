@@ -15,18 +15,19 @@ for s in 0 1; do
     [ -e "$state/palette-Virtual-$s.json" ] && { echo "a palette-Virtual-$s.json is already there: not touching it" >&2; exit 2; }
 done
 # (with the floor's colours as rice.py writes them now, in case the main screen's palette predates them)
-python3 - "$repo" "$state" <<'PY'
+main=$("$here/main-palette.sh") || exit 2
+python3 - "$repo" "$state" "$main" <<'PY'
 import json, sys
 sys.path.insert(0, sys.argv[1])
 from atom import panel
-p = json.load(open(f"{sys.argv[2]}/palette-HDMI-A-1.json"))
+p = json.load(open(sys.argv[3]))
 p.setdefault("_floor", panel.floor(p))
 for s in (0, 1):
     open(f"{sys.argv[2]}/palette-Virtual-{s}.json", "w").write(json.dumps(p, indent=2) + "\n")
 PY
 trap 'rm -f "$state/palette-Virtual-0.json" "$state/palette-Virtual-1.json"' EXIT
 
-wall=$(python3 -c "import json; print(json.load(open('$state/palette-HDMI-A-1.json'))['_wallpaper'])")
+wall=$(python3 -c "import json; print(json.load(open('$main'))['_wallpaper'])")
 pins="preferred://filemanager,applications:org.kde.konsole.desktop,applications:zen.desktop"
 t=$(mktemp -d)
 source "$here/bar-applets.sh"

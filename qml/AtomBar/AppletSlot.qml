@@ -55,8 +55,19 @@ Item {
 
     // its states, for the style (an island lights up for them)
     readonly property bool hovered: hover.hovered
-    // (a widget showing its full representation in the bar counts as expanded in Plasma: only a popup counts here)
-    readonly property bool expanded: !!slot.appletItem && !!slot.appletItem.compactRepresentationItem && !!slot.appletItem.expanded
+    // its popup is open: Plasma's (a widget showing its full representation in the bar counts as expanded in Plasma:
+    // only a popup counts here), or a panel the shell draws for it (an Atom Island's sheet: the clock's calendar)
+    readonly property bool expanded: (!!slot.appletItem && !!slot.appletItem.compactRepresentationItem && !!slot.appletItem.expanded)
+                                     || slot.sheets.length > 0
+    // the widget's Atom Islands (qml/Atom/Island.qml) whose sheet is open; they say so themselves
+    property var sheets: []
+    function sheetOpen(item, open) {
+        const l = slot.sheets.filter(x => x !== item)
+        if (open)
+            l.push(item)
+        if (l.length !== slot.sheets.length)
+            slot.sheets = l
+    }
     readonly property bool attention: !!slot.applet && slot.applet.status === PlasmaCore.Types.NeedsAttentionStatus
     HoverHandler { id: hover }
 

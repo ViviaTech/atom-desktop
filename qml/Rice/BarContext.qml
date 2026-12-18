@@ -11,6 +11,8 @@ import QtQuick.Layouts
 //   container  the item that holds the widget in the bar (its slot; in KDE's panel its cell in the layout)
 //   reach      how far the islands reach from the screen's edge, right now (where something standing on the bar's
 //              islands stands: Clawd's roof); 0 = unknown
+//   restReach  the same in the bar's resting look (not docked): what to size content off, so docking only re-centres
+//              it; 0 = unknown (KDE's panel: the widget knows its own padding)
 //   docked     the bar wears its docked look (a window touches it or is maximized on its screen)
 //   island     the id of the widget's island ("" on KDE's panel)
 //   fitStep    the bar's fit step (Rice/BarFit.qml), -1 where the bar doesn't work it out (KDE's panel: BarFit does)
@@ -64,8 +66,8 @@ QtObject {
             it = it.parent
         return it && lay && it.parent === lay ? it : null
     }
-    readonly property real reach: ctx.atom ? (ctx.bar ? Math.max(0, ctx.bar.thickness - ctx.bar.metrics.insetFar) : 0)
-                                           : (ctx.panelLayout ? ctx.panelLayout.height : 0)
+    readonly property real reach: ctx.atom ? (ctx.bar ? ctx.bar.reach : 0) : (ctx.panelLayout ? ctx.panelLayout.height : 0)
+    readonly property real restReach: ctx.atom && ctx.bar ? ctx.bar.restReach : 0
     readonly property bool docked: ctx.atom ? !!ctx.bar && ctx.bar.docked : !!(ctx.panelElement && ctx.panelElement.touchingWindow)
     readonly property string island: ctx.atom ? ctx.slot.islandId : ""
     readonly property int fitStep: ctx.atom ? (ctx.bar ? ctx.bar.fitStep : 0) : -1

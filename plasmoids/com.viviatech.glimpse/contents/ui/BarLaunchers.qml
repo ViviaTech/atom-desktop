@@ -19,8 +19,10 @@ Item {
     // ~15% of empty margin inside their box, so a box of ~78% of the height shows a glyph of ~55%, and the
     // pins sit close: their own margins already part them. Their size comes from the FREE look's island height (the
     // bar's height less its top padding, atom/panel.py BAR_PAD: 6 above, 2 past the bottom): docked, the padding
-    // goes and the island grows to the floor's top, and the pins only re-centre in it instead of growing
-    readonly property real freeH: Window.window ? Math.min(height, Window.window.height - 4) : height
+    // goes and the island grows to the floor's top, and the pins only re-centre in it instead of growing. An Atom
+    // bar says that height itself (Rice BarContext.restReach)
+    readonly property real freeH: bar.g.fit.context.restReach > 0 ? bar.g.fit.context.restReach
+                                  : Window.window ? Math.min(height, Window.window.height - 4) : height
     readonly property int iconSize: Math.max(16, Math.min(Math.round(Kirigami.Units.iconSizes.medium * g.uiScale * 1.6), Math.round(freeH * 0.78)))
     readonly property int pinW: iconSize + Math.round(iconSize * 0.08)
     readonly property int count: g.launchers.count
