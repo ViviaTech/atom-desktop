@@ -1,35 +1,103 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Window
+import QtCore
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.components as PC3
 import org.kde.draganddrop as DragDrop
 import org.kde.kirigami as Kirigami
+import Rice
 import Atom
 import "model.js" as M
 import "geometry.js" as G
 
 // One Atom Bar (docs/taskbar/README.md): a Plasma panel's widgets as islands. It owns the structure (zones ->
-// islands -> items + the stash, model.js, saved in the container's config), places every widget (geometry.js)
-// and keeps KDE's AppletOrder in step. The container package (plasmoids/com.viviatech.bar) only connects it to
-// Plasma. Styles, the editor and the bridge to Plasma's panel settings come in later phases (LEDGER.md).
+// islands -> items + the stash, model.js, saved in the container's config), places every widget (geometry.js),
+// keeps KDE's AppletOrder in step, and hosts the bar's STYLE: a plugin that gives the measures and draws the
+// islands (BarStyle.qml; built-ins in styles/<id>/, the user's in ~/.config/atom-plasma/bar-styles/<id>/). The
+// container package (plasmoids/com.viviatech.bar) only connects it to Plasma.
 Item {
     id: bar
     required property Item container           // the ContainmentItem
     required property QtObject applet           // its Plasmoid: the Plasma::Containment
 
+    // ---- where the bar is ----
     readonly property bool horizontal: bar.applet.formFactor !== PlasmaCore.Types.Vertical
     readonly property bool rtl: Qt.application.layoutDirection === Qt.RightToLeft
+    readonly property int edge: bar.applet.location             // PlasmaCore.Types.BottomEdge / TopEdge / LeftEdge / RightEdge
+    // the screen's edge is at the end of the cross axis for bottom and right bars (y = thickness, x = thickness)
+    readonly property bool edgeAtEnd: bar.edge !== PlasmaCore.Types.TopEdge && bar.edge !== PlasmaCore.Types.LeftEdge
     readonly property real thickness: bar.horizontal ? bar.height : bar.width
     readonly property real length: bar.horizontal ? bar.width : bar.height
     readonly property bool editing: !bar.applet.immutable && (bar.applet.userConfiguring
                                     || !!(bar.applet.containment && bar.applet.containment.corona && bar.applet.containment.corona.editMode))
 
-    // the style's measures (P1.6 moves them to the style): gaps between islands and zones, padding inside an
-    // island along and across the bar (across: only widgets that can't fill the area get it)
-    property var metrics: ({ padAlong: 0, padAcross: 4, itemSpacing: 0, islandGap: 16, zoneGap: 16 })
+    readonly property var win: bar.Window.window
+    // the window's screen (the Screen attached property: a PanelView doesn't expose QWindow's screen to QML)
+    readonly property string screenName: bar.win ? Screen.name : ""
+    readonly property size screenSize: bar.win && Screen.width > 0 ? Qt.size(Screen.width, Screen.height)
+                                                                   : Qt.size(Math.max(1, bar.width), Math.max(1, bar.height))
+    // the bar's (0, 0) on its screen, logical px (materials cut their piece of the screen's field from it)
+    property point origin: Qt.point(0, 0)
+    function measureOrigin() {
+        if (!bar.win)
+            return
+        const o = bar.mapToItem(null, 0, 0)
+        const p = Qt.point(bar.win.x - Screen.virtualX + o.x, bar.win.y - Screen.virtualY + o.y)
+        if (p.x !== bar.origin.x || p.y !== bar.origin.y)
+            bar.origin = p
+    }
+    Connections {
+        target: bar.win
+        function onXChanged() { bar.measureOrigin() }
+        function onYChanged() { bar.measureOrigin() }
+        function onWidthChanged() { bar.measureOrigin() }
+        function onHeightChanged() { bar.measureOrigin() }
+    }
+    onScreenNameChanged: bar.relayout()
+    RicePalette { id: barPal; output: bar.screenName }
+    readonly property RicePalette pal: barPal
 
-    property var model: M.empty()               // the structure
+    // ---- the style ----
+    readonly property var builtinStyles: ["islands"]
+    readonly property string home: String(StandardPaths.writableLocation(StandardPaths.HomeLocation)).replace(/^file:\/\//, "")
+    readonly property string styleName: String(bar.applet.configuration.Style || "islands")
+    property bool styleFailed: false
+    onStyleNameChanged: bar.styleFailed = false
+    readonly property string styleId: !bar.styleFailed && /^[a-z0-9-]+$/.test(bar.styleName) ? bar.styleName : "islands"
+    readonly property url styleUrl: bar.builtinStyles.indexOf(bar.styleId) >= 0 ? Qt.resolvedUrl("styles/" + bar.styleId + "/Style.qml")
+                                    : "file://" + bar.home + "/.config/atom-plasma/bar-styles/" + bar.styleId + "/Style.qml"
+    readonly property var styleOptions: {
+        try { return JSON.parse(String(bar.applet.configuration.StyleOptions || "{}")) || {} } catch (e) { return {} }
+    }
+    Loader {
+        id: styleLoader
+        source: bar.styleUrl
+        onStatusChanged: {
+            if (status !== Loader.Error)
+                return
+            if (bar.styleId !== "islands")
+                console.warn("Atom bar: the style \"" + bar.styleName + "\" didn't load (" + bar.styleUrl + "): using islands")
+            bar.styleFailed = true
+        }
+        onLoaded: {
+            item.bar = bar
+            item.options = Qt.binding(() => bar.styleOptions)
+        }
+    }
+    readonly property BarStyle style: styleLoader.status === Loader.Ready ? styleLoader.item as BarStyle : null
+
+    // the style's measures over the defaults (BarStyle.qml documents them)
+    readonly property var defaultMetrics: ({ padAlong: 0, padAcross: 4, itemSpacing: 0, islandGap: 16, zoneGap: 16,
+                                             insetFar: 0, insetNear: 0 })
+    readonly property var metrics: Object.assign({}, bar.defaultMetrics, bar.style ? bar.style.metrics : {})
+    // the band the islands (and their widgets) take across the bar
+    readonly property real crossStart: bar.edgeAtEnd ? bar.metrics.insetFar : bar.metrics.insetNear
+    readonly property real crossLength: Math.max(0, bar.thickness - bar.metrics.insetFar - bar.metrics.insetNear)
+
+    // ---- the structure ----
+    property var model: M.empty()
     property var geo: ({ islands: {}, items: {}, natural: 0, fits: true })
     readonly property real naturalLength: bar.geo.natural
     // a bar with islands at its end or centre, or a widget that fills, wants its whole length
@@ -38,15 +106,10 @@ Item {
 
     // ---- the widgets ----
     property var slots: ({})                    // applet id -> its AppletSlot
+    property int slotsRev: 0                    // (bumped when slots come and go: bindings over them re-read)
     ListModel { id: slotModel }                 // {appletId, appletItem}
-    Repeater {
-        model: slotModel
-        delegate: AppletSlot {
-            host: bar
-        }
-    }
-    function slotReady(s) { bar.slots[s.appletId] = s; bar.relayout() }
-    function slotGone(s) { if (bar.slots[s.appletId] === s) delete bar.slots[s.appletId]; bar.relayout() }
+    function slotReady(s) { bar.slots[s.appletId] = s; bar.slotsRev++; bar.relayout() }
+    function slotGone(s) { if (bar.slots[s.appletId] === s) delete bar.slots[s.appletId]; bar.slotsRev++; bar.relayout() }
 
     function appletIds() {
         return Array.prototype.map.call(bar.applet.applets, a => a.id)
@@ -64,7 +127,7 @@ Item {
         slotModel.append({ appletId: a.id, appletItem: item })
     }
 
-    // ---- the structure: load, keep, save ----
+    // ---- load, keep, save ----
     property bool restored: false
     function restore() {
         const ids = bar.appletIds()
@@ -75,6 +138,7 @@ Item {
         for (const a of bar.applet.applets)
             bar.addSlot(a)
         bar.restored = true
+        bar.measureOrigin()
         bar.save()
     }
     function save() {
@@ -183,22 +247,87 @@ Item {
         }
         bar.anyFill = fill
         bar.geo = G.place({ length: bar.length, zones: zones, metrics: bar.metrics, rtl: bar.rtl && bar.horizontal })
+        bar.syncIslands()
+        bar.measureOrigin()
         if (Shell.debug)
             console.warn("ATOM bar", bar.applet.id, JSON.stringify(bar.report()))
     }
     onWidthChanged: bar.relayout()
+    onHeightChanged: bar.relayout()
+    onHorizontalChanged: bar.relayout()
+    onMetricsChanged: bar.relayout()
     Connections {                               // (tests turn the log on after the bar has laid out)
         target: Shell
         function onDebugChanged() { bar.relayout() }
     }
-    onHeightChanged: bar.relayout()
-    onHorizontalChanged: bar.relayout()
-    onMetricsChanged: bar.relayout()
+
+    // ---- the islands as styles see them ----
+    // islandInfo: island id -> {id, zone, order, count, t, x, y, w, h, atStart, atEnd, items, shownItems, props}
+    //   order / count: its place among the islands that show (t = order / (count - 1): 0 at the bar's start, 1 at
+    //   its end); x, y, w, h: its rect on the bar (across: the islands' band); atStart / atEnd: it touches the bar's
+    //   start / end (a corner notch); items: its applet ids; shownItems: how many of them show.
+    property var islandInfo: ({})
+    ListModel { id: islandModel }               // {islandId}: one surface per island that shows, kept by id
+    function syncIslands() {
+        const info = {}
+        const shown = []
+        for (const z of M.ZONES)
+            for (const isl of bar.model.zones[z]) {
+                const g = bar.geo.islands[isl.id]
+                if (g && g.len > 0)
+                    shown.push({ isl: isl, zone: z, g: g })
+            }
+        const n = shown.length
+        shown.forEach((s, i) => {
+            const along = s.g.pos, len = s.g.len
+            info[s.isl.id] = {
+                id: s.isl.id, zone: s.zone, order: i, count: n, t: n > 1 ? i / (n - 1) : 0,
+                x: bar.horizontal ? along : bar.crossStart, y: bar.horizontal ? bar.crossStart : along,
+                w: bar.horizontal ? len : bar.crossLength, h: bar.horizontal ? bar.crossLength : len,
+                atStart: along <= 0.5, atEnd: along + len >= bar.length - 0.5,
+                items: s.isl.items.slice(),
+                shownItems: s.isl.items.filter(a => { const g = bar.geo.items[a]; return g && g.len > 0 }).length,
+                props: s.isl.props || {}
+            }
+        })
+        bar.islandInfo = info
+        const want = shown.map(s => s.isl.id)
+        for (let i = islandModel.count - 1; i >= 0; i--)
+            if (want.indexOf(islandModel.get(i).islandId) < 0)
+                islandModel.remove(i)
+        want.forEach((id, i) => {
+            let at = -1
+            for (let k = 0; k < islandModel.count; k++)
+                if (islandModel.get(k).islandId === id) { at = k; break }
+            if (at < 0)
+                islandModel.insert(i, { islandId: id })
+            else if (at !== i)
+                islandModel.move(at, i, 1)
+        })
+    }
+    // an island's states, from its widgets (styles decide what to show: e.g. only lone widgets react to hover)
+    function islandHovered(id) {
+        void bar.slotsRev
+        const info = bar.islandInfo[id]
+        return !!info && info.items.some(a => !!bar.slots[a] && bar.slots[a].hovered)
+    }
+    function islandExpanded(id) {
+        void bar.slotsRev
+        const info = bar.islandInfo[id]
+        return !!info && info.items.some(a => !!bar.slots[a] && bar.slots[a].expanded)
+    }
+    function islandAttention(id) {
+        void bar.slotsRev
+        const info = bar.islandInfo[id]
+        return !!info && info.items.some(a => !!bar.slots[a] && bar.slots[a].attention)
+    }
 
     // what nested tests read (Shell.debug): the islands and each widget's plugin and rect
     function report() {
         const out = { length: Math.round(bar.length), thickness: Math.round(bar.thickness), horizontal: bar.horizontal,
-                      natural: Math.round(bar.geo.natural), background: bar.applet.backgroundHints, islands: [] }
+                      natural: Math.round(bar.geo.natural), background: bar.applet.backgroundHints,
+                      style: bar.style ? bar.styleId : "", screen: bar.screenName,
+                      origin: [Math.round(bar.origin.x), Math.round(bar.origin.y)], islands: [] }
         for (const z of M.ZONES) {
             for (const isl of bar.model.zones[z]) {
                 const g = bar.geo.islands[isl.id] || { pos: 0, len: 0 }
@@ -212,6 +341,30 @@ Item {
         }
         out.stash = bar.model.stash
         return out
+    }
+
+    // ---- what draws: the style's backdrop and island surfaces under the widgets, its overlay over them ----
+    Item {
+        id: under
+        anchors.fill: parent
+        Loader {
+            anchors.fill: parent
+            sourceComponent: bar.style ? bar.style.backdrop : null
+        }
+        Repeater {
+            model: bar.style && bar.style.surface ? islandModel : 0
+            delegate: bar.style ? bar.style.surface : null
+        }
+    }
+    Repeater {
+        model: slotModel
+        delegate: AppletSlot {
+            host: bar
+        }
+    }
+    Loader {
+        anchors.fill: parent
+        sourceComponent: bar.style ? bar.style.overlay : null
     }
 
     // ---- drops from the widget explorer (and any widget dragged in) ----

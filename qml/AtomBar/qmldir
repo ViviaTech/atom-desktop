@@ -1,3 +1,5 @@
 module AtomBar
 Bar 1.0 Bar.qml
 AppletSlot 1.0 AppletSlot.qml
+BarStyle 1.0 BarStyle.qml
+IslandSurface 1.0 IslandSurface.qml

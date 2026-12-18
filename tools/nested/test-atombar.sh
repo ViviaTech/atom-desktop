@@ -1,14 +1,28 @@
 #!/bin/bash
-# The Atom Bar's container (plasmoids/com.viviatech.bar, qml/AtomBar; docs/taskbar/LEDGER.md P1.1) in a nested
-# Plasma: a bottom bar on the Atom container with islands in all three zones (Atom widgets, KDE's own digital
-# clock, test widgets), then a second bar made by Plasma's scripting on the top edge, then a widget removed by
-# script. The bars log their islands under Shell.debug ("ATOM bar ID {...}"); the checks read those lines.
+# The Atom Bar's container (plasmoids/com.viviatech.bar, qml/AtomBar; docs/taskbar/LEDGER.md P1.1, P1.6) in a nested
+# Plasma at the main screen's size and scale (2560x1440 @1.15), on its wallpaper and palette (palette-HDMI-A-1.json
+# copied as the virtual screen's, with the bar's colours, and removed after): a bottom bar on the Atom container
+# in the "islands" style with islands in all three zones (Atom's widgets with the launcher's island as the jewel,
+# KDE's own digital clock beside Atom's, the test widget that turns the log on in the centre, another in the stash:
+# a stashed widget's representation is never built), then a second
+# bar made by Plasma's scripting on the top edge, then a widget removed by script. The bars log their islands under
+# Shell.debug ("ATOM bar ID {...}"); the checks read those lines.
 #   tools/nested/test-atombar.sh [OUT_DIR]      (copies the log and shots there too)
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 copy_to=${1:-}
+repo=$(cd "$here/../.." && pwd)
+state="$HOME/.local/state/rice"
+pal="$state/palette-Virtual-0.json"
+[ -e "$pal" ] && { echo "a palette-Virtual-0.json is already there: not touching it" >&2; exit 2; }
+python3 -c "
+import json, sys; sys.path.insert(0, sys.argv[1])
+from atom import bar
+p = json.load(open(sys.argv[2])); p['_bar'] = bar.colors(p); json.dump(p, open(sys.argv[3], 'w'))" "$repo" "$state/palette-HDMI-A-1.json" "$pal"
+trap 'rm -f "$pal"' EXIT
+wall=$(python3 -c "import json; print(json.load(open('$state/palette-HDMI-A-1.json'))['_wallpaper'])")
 t=$(mktemp -d)
-layout='{"version":1,"zones":{"start":[{"id":"a","items":[2],"props":{}}],"center":[{"id":"b","items":[4],"props":{}}],"end":[{"id":"clocks","items":[3,5],"props":{}}]},"stash":[]}'
+layout='{"version":1,"zones":{"start":[{"id":"launcher","items":[2],"props":{"role":"jewel"}},{"id":"pins","items":[3],"props":{}}],"center":[{"id":"b","items":[4],"props":{}}],"end":[{"id":"meters","items":[5],"props":{}},{"id":"status","items":[6,7,8],"props":{}},{"id":"clocks","items":[9,10],"props":{}}]},"stash":[11]}'
 cat > "$t/appletsrc" <<EOF
 [Containments][1]
 activityId=
@@ -21,22 +35,49 @@ wallpaperplugin=org.kde.image
 
 [Containments][1][Applets][2]
 immutability=1
-plugin=com.atom.test.islanda
+plugin=com.viviatech.launcher
 
 [Containments][1][Applets][3]
 immutability=1
-plugin=org.kde.plasma.digitalclock
+plugin=com.viviatech.glimpse
+
+[Containments][1][Applets][3][Configuration][General]
+launchers=preferred://filemanager,applications:org.kde.konsole.desktop,applications:zen.desktop,applications:steam.desktop
 
 [Containments][1][Applets][4]
 immutability=1
-plugin=com.atom.test.islandb
+plugin=com.atom.test.islanda
 
 [Containments][1][Applets][5]
 immutability=1
+plugin=com.viviatech.sysstats
+
+[Containments][1][Applets][6]
+immutability=1
+plugin=com.viviatech.status
+
+[Containments][1][Applets][7]
+immutability=1
+plugin=com.viviatech.tiling
+
+[Containments][1][Applets][8]
+immutability=1
+plugin=com.viviatech.session
+
+[Containments][1][Applets][9]
+immutability=1
+plugin=org.kde.plasma.digitalclock
+
+[Containments][1][Applets][10]
+immutability=1
 plugin=com.viviatech.clock
 
+[Containments][1][Applets][11]
+immutability=1
+plugin=com.atom.test.islandb
+
 [Containments][1][General]
-AppletOrder=2;4;3;5
+AppletOrder=2;3;4;5;6;7;8;9;10;11
 Layout=$layout
 
 [Containments][10]
@@ -47,26 +88,32 @@ lastScreen=0
 location=0
 plugin=org.kde.plasma.folder
 wallpaperplugin=org.kde.image
+
+[Containments][10][Wallpaper][org.kde.image][General]
+Image=file://$wall
 EOF
 cat > "$t/inner.sh" <<'I'
 #!/bin/bash
 source "$ATOM_NESTED/env.sh"
-printf '[PlasmaViews][Panel 1]\nfloating=0\n\n[PlasmaViews][Panel 1][Defaults]\nthickness=48\n' > "$N/config/plasmashellrc"
+printf '[PlasmaViews][Panel 1]\nfloating=0\n\n[PlasmaViews][Panel 1][Defaults]\nthickness=52\n' > "$N/config/plasmashellrc"
 start_plasma 12
 js() { qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$1"; }
+js "desktops().forEach(d => { d.currentConfigGroup = ['Wallpaper', 'org.kde.image', 'General']; d.writeConfig('Image', 'file://$WALL') })" >/dev/null
+sleep 4
+spectacle -b -n -m -o "$N/out/bar-native.png" >/dev/null 2>&1
 mark "loaded"; shot loaded
 js 'var p = new Panel("com.viviatech.bar"); p.location = "top"; p.height = 40; p.addWidget("com.atom.test.islandc"); p.addWidget("org.kde.plasma.digitalclock"); print("made " + p.id + " " + p.type + " " + p.location)' >> "$N/out/app.log"
 sleep 4
 mark "scripted"; shot scripted
 js 'print(panels().map(p => p.id + ":" + p.type + "@" + p.location + "=" + p.widgetIds.length).join(" "))' >> "$N/out/app.log"
-js 'panelById(1).widgets().filter(w => w.type === "com.atom.test.islandb").forEach(w => w.remove()); print("removed")' >> "$N/out/app.log"
+js 'panelById(1).widgets().filter(w => w.type === "com.atom.test.islanda").forEach(w => w.remove()); print("removed")' >> "$N/out/app.log"
 sleep 3
 mark "removed"; shot removed
 stop_plasma
 cp "$N/config/plasma-org.kde.plasma.desktop-appletsrc" "$N/out/appletsrc.after"
 I
 chmod +x "$t/inner.sh"
-N=$("$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" 90 | tail -1)
+N=$(WALL="$wall" ATOM_NESTED_W=2560 ATOM_NESTED_H=1440 ATOM_NESTED_SCALE=1.15 "$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" 120 | tail -1)
 L="$N/out/plasmashell.log"
 python3 - "$N" <<'PY'
 import json, re, sys
@@ -82,7 +129,7 @@ def last(text, bar):
 fail = 0
 def check(name, ok, info=""):
     global fail
-    print(("ok   " if ok else "FAIL ") + name + (("   " + info) if info and not ok else ""))
+    print(("ok   " if ok else "FAIL ") + name + (("   " + str(info)) if info and not ok else ""))
     fail |= not ok
 b = last(log.split("ATOM ## scripted")[0], 1)
 check("the bottom bar laid out", b is not None)
@@ -90,12 +137,21 @@ if b:
     isl = {i["id"]: i for i in b["islands"]}
     plug = lambda i: [x[1] for x in isl[i]["items"]]
     check("no Plasma background", b["background"] == 0, b["background"])
-    check("horizontal, 48 thick", b["horizontal"] and b["thickness"] == 48, b)
-    check("start island at the start", isl["a"]["pos"] == 0 and isl["a"]["len"] > 0, isl["a"])
+    check("horizontal, 52 thick", b["horizontal"] and b["thickness"] == 52, b)
+    check("the islands style loaded", b["style"] == "islands", b["style"])
+    check("on its screen's bottom edge", b["screen"] == "Virtual-0" and abs(b["origin"][1] + 52 - 1252) <= 2, b["origin"])
+    check("start island at the start", isl["launcher"]["pos"] == 0 and isl["launcher"]["len"] > 0, isl["launcher"])
+    check("a widget sits in the stash", b["stash"] == [11], b["stash"])
     check("end island ends at the bar's end", abs(isl["clocks"]["pos"] + isl["clocks"]["len"] - b["length"]) <= 1, isl["clocks"])
     mid = isl["b"]["pos"] + isl["b"]["len"] / 2
     check("centre island centred", abs(mid - b["length"] / 2) <= 1, isl["b"])
     check("KDE's clock and Atom's in one island", plug("clocks") == ["org.kde.plasma.digitalclock", "com.viviatech.clock"], plug("clocks"))
+    status = [x[2] for x in isl["status"]["items"]]
+    check("widgets of one island 6 px apart", len(status) == 3 and all(abs(status[i + 1] - (isl["status"]["items"][i][2] + isl["status"]["items"][i][4]) - 6) <= 1 for i in range(2)), isl["status"]["items"])
+    check("islands 16 px apart", abs(isl["status"]["pos"] - (isl["meters"]["pos"] + isl["meters"]["len"]) - 16) <= 1, (isl["meters"], isl["status"]))
+    band = [(x[1], x[3], x[5]) for i in isl.values() for x in i["items"]]
+    check("widgets fill the islands' band (y 6, 46 high)", all(abs(y - 6) <= 1 and abs(h - 46) <= 1 for _, y, h in band), band)
+    check("Glimpse's pins have room", isl["pins"]["len"] >= 4 * 30, isl["pins"])
     sizes = [x[4] for x in isl["clocks"]["items"]]
     check("every widget got a size", all(w > 0 for w in sizes), sizes)
 s = last(log, 11) or next((last(log, i) for i in range(2, 40) if i not in (1, 10) and last(log, i)), None)
@@ -108,7 +164,7 @@ r = last(log, 1)
 check("a removed widget leaves its island", r is not None and "b" not in [i["id"] for i in r["islands"]] and "removed" in app, r)
 after = open(f"{N}/out/appletsrc.after").read() if __import__("os").path.exists(f"{N}/out/appletsrc.after") else ""
 m = re.search(r"\[Containments\]\[1\]\[General\][^\[]*AppletOrder=([^\n]*)\n(?:[^\[]*\n)?Layout=([^\n]*)", after)
-check("the layout and KDE's order saved", bool(m) and m.group(1) == "2;3;5" and '"clocks"' in m.group(2), m.group(0) if m else after[-600:])
+check("the layout and KDE's order saved", bool(m) and m.group(1) == "2;3;5;6;7;8;9;10;11" and '"clocks"' in m.group(2), m.group(0) if m else after[-600:])
 errs = [l for l in log.splitlines() if ("AtomBar" in l or "com.viviatech.bar" in l) and ("rror" in l or "TypeError" in l or "ReferenceError" in l or "Cannot" in l)]
 check("no QML errors from the bar", not errs, "\n".join(errs[:8]))
 sys.exit(fail)

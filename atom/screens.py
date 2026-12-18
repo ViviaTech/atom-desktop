@@ -7,7 +7,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from . import depth, displays, kde, layout, migrate, palette, panel, presets, util
+from . import bar, depth, displays, kde, layout, migrate, palette, panel, presets, util
 from .util import CACHE, STATE
 from .walls import palette_for, with_meta
 
@@ -305,7 +305,8 @@ def screen_palette(s, img, cfg, overrides=None, fallback=None, desk=None):
                 _layout=lay,                                                # the desktop widgets' places (com.viviatech.desk)
                 **({"_depth": dep} if dep else {}),                         # the clock's depth effect (atom/depth.py)
                 _desk=desk or {"media": False, "clawd": False, "theme": ""},
-                _floor=panel.floor(p))                                      # the docked bar's floor (Atom FloorWindow)
+                _floor=panel.floor(p),                                      # the docked bar's floor (Atom FloorWindow)
+                _bar=bar.colors(p))                                         # the Atom Bar's styles' colours (qml/AtomBar)
 
 
 def apply_screens(ss, cfg, fallback):

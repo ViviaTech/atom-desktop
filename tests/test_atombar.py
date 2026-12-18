@@ -55,3 +55,21 @@ class Container(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Colours(unittest.TestCase):
+    """atom/bar.py colors(): each screen palette's `_bar` (the islands style's launcher jewel)."""
+
+    def test_jewel_tones(self):
+        import sys
+        sys.path.insert(0, str(ROOT))
+        from atom import bar, palette
+        for pri, ter in (("#ff9ad5", "#7fb2ff"), ("#f0f0f0", "#202020"), ("#3a6b2f", "#d8c25a")):
+            c = bar.colors({"primary": pri, "tertiary": ter})
+            self.assertEqual(set(c), {"jewelA", "jewelB", "jewelEdge"})
+            for v in c.values():
+                self.assertRegex(v, r"^#[0-9a-f]{6}$")
+            self.assertLessEqual(palette.to_oklch(c["jewelA"])[0], 0.565)    # never lighter than its top
+            self.assertLessEqual(palette.to_oklch(c["jewelB"])[0], 0.485)
+        grey = bar.colors({"primary": "#f0f0f0"})
+        self.assertLess(palette.to_oklch(grey["jewelA"])[1], 0.03)            # greys stay grey

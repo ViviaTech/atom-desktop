@@ -7,7 +7,8 @@ Mark it `[~]` before starting; on finishing, `[x]` + commit + one line of notes.
 
 ## Next up
 
-P1.2 remainder (drops nested), then P1.3 remainder (springs, vertical nested), then P1.6 (the islands style).
+P1.6 remainder (states checked nested, light theme), then P1.8 (docked: it finishes the islands look), P1.7 (blur),
+then the P1.2 / P1.3 remainders (drops nested, springs, a vertical bar).
 
 ## P0 Plan
 
@@ -23,7 +24,8 @@ P1.2 remainder (drops nested), then P1.3 remainder (springs, vertical nested), t
   (`new Panel("com.viviatech.bar")`, top edge); a widget removed by script; Layout + AppletOrder saved; no
   Plasma background (backgroundHints 0). Bars log `ATOM bar <containment id> {json}` under Shell.debug.
   Notes: widgets without a Layout minimum get a square of the bar's thickness (as KDE does); widgets without
-  CanFillArea get `metrics.padAcross` (4 px) across. A widget added with a position lands in the island under it
+  CanFillArea get `metrics.padAcross` across (4 px by default; the islands style sets 0: Atom's widgets fill
+  their island as they do under Colorizer's 0 margins). A widget added with a position lands in the island under it
   (a scripted panel's widgets therefore share one island); without one, a new island at the end of the start zone.
 - [~] P1.2 BarModel. Done: `model.js` (normalize, parse, flat, locate, insert, remove, reconcile, fromOrder,
   reorder, moveIsland, setIslandProps; pure, 17 tests in `tests/qml/tst_atombar_model.qml`), Layout/AppletOrder
@@ -39,16 +41,35 @@ P1.2 remainder (drops nested), then P1.3 remainder (springs, vertical nested), t
 - [ ] P1.5 BarContext + `AtomBar.Bars.of(item)`; widgets ported off KDE's GridLayout (BarFit, Claude's
   `islandLiveH`/roof, the launcher's rect, the shell host's `panelLayout`), keeping a fallback for bars
   still on `org.kde.panel` until P3.
-- [ ] P1.6 Style host + `BarStyle` base type + `qml/AtomBar/styles/islands/` reproducing today's look
+- [~] P1.6 Style host + `BarStyle` base type + `qml/AtomBar/styles/islands/` reproducing today's look
   exactly: materials (Material / LiquidGlass, live glass), outline gradient primary -> tertiary across the
   bar, top sheen, hover / attention / popup-open states, the launcher jewel, docked morph + floor
   (DOCK_MS 260). Values come from `atom/panel.py` (island_style, launcher_style, island_overrides,
   bar_looks, floor, BAR_PAD) and LiquidBar.
+  Done (commit "Atom Bar: the islands style"): Bar.qml loads `styles/<id>/Style.qml` (built-in) or
+  `~/.config/atom-plasma/bar-styles/<id>/Style.qml` (Style config key; a failing style falls back to islands
+  with a warning); `BarStyle.qml` = the contract (bar, options, metrics, backdrop, surface, overlay; its header
+  says what each gets); `IslandSurface.qml` = one island's geometry, state and `body(ext, corners)` (the notch
+  rect run past the screen's edge and the bar's ends). Bar.qml keeps per-island info (`islandInfo`, ListModel
+  `islandModel`, t = position along the bar for the outline gradient) and the palette (`RicePalette` on the
+  bar's screen). The islands style: metrics (6 px top inset, 6 px between widgets, 16 between islands),
+  materials as LiquidBar (LiquidGlass lenses, tinted jewel, live over windows; else the Material field), what
+  Colorizer drew on top from `look.js` (numbers copied from panel.py island_style/launcher_style: body, outline,
+  sheen, shade, glows; states only for lone widgets and the jewel), the jewel's OKLCh tones from the palette's
+  `_bar` (`atom/bar.py colors()`, written by atom/screens.py; C.mix fallback until the next retheme).
+  Nested test: 22 checks at the 1440p's size and scale with its real palette and wallpaper.
+  **Handoff**: left = hover / popup-open / attention looked at nested (fake input: tools/nested/run.sh's
+  pointer helpers), a light-theme shot, the Blur material (P1.7: today it shows the veil without blur), the
+  docked morph + floor (moved to P1.8). Traps: a PanelView doesn't expose QWindow's `screen` to QML (use the
+  `Screen` attached property); a stashed widget's representation is never built (keep Shell.debug's test
+  widget out of the stash).
 - [ ] P1.7 R1 Blur: the Blur ("clear") material without Colorizer (atom_glass channel, or BlurBehind
   re-applied). Record the answer in PLASMA.md.
 - [ ] P1.8 Docked state: Plasma's opacity mode mapping (README decision 4) + touching/maximized from the
   Windows singleton; the shell host's Colorizer freeze around the launcher/power page becomes the
-  container's own hold.
+  container's own hold. The islands style's docked look: islands flatten (radius 0, no outline, sheen or
+  shadow; the jewel keeps its fill), the floor fades in (alpha 0 -> .86, `_floor`), one top hairline, the top
+  inset goes (BAR_PAD_DOCKED), DOCK_MS 260 morph; the style gets `bar.docked` + a 0..1 `bar.dock` to ease on.
 - [ ] P1.9 Nested parity: `tools/nested/test-atombar.sh` builds today's bar on the Atom container next to
   the reference bar; geometry from the Bus within 1 px; shots for the user (dark + light). Golden values in
   tests where possible.

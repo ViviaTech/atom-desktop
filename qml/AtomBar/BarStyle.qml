@@ -1,0 +1,38 @@
+import QtQuick
+
+// The root of a bar style's Style.qml (docs/taskbar/README.md 4.3; the full contract goes in styles/README.md).
+// A style gives the bar its measures and draws it; the bar does everything else (structure, widgets, layout).
+//
+//   import AtomBar
+//   BarStyle {
+//       id: style
+//       metrics: ({ islandGap: 16, insetFar: 6 })
+//       surface: Component { IslandSurface { bar: style.bar; ... } }      // one per island, under its widgets
+//   }
+//
+// Inputs, set by the bar: `bar` (the Bar: its edge, thickness, length, palette `pal`, `origin` on the screen,
+// `islandInfo`, islandHovered / islandExpanded / islandAttention(id), `editing`...) and `options` (this bar's
+// StyleOptions, a JSON object; the keys are the style's own).
+// Outputs:
+//   metrics    measures over the bar's defaults (Bar.defaultMetrics), in logical px:
+//                padAlong     inside an island, before its first widget and after its last
+//                padAcross    across the bar, on each side of widgets that can't fill the area (no CanFillArea)
+//                itemSpacing  between the widgets of one island
+//                islandGap    between islands
+//                zoneGap      between the start, centre and end zones
+//                insetFar     between the islands and the bar's side away from the screen's edge
+//                insetNear    between the islands and the screen's edge (0 = flush: a notch)
+//   backdrop   one per bar, under everything (a full taskbar's strip, a docked floor); fills the bar
+//   surface    one per island that shows, under its widgets; its root has `required property string islandId`
+//   overlay    one per bar, over the widgets; fills the bar
+// Any of the three may be null. Motion stays calm: critically damped springs (Rice Spring), never sudden.
+Item {
+    id: style
+    visible: false
+    property Bar bar: null
+    property var options: ({})
+    property var metrics: ({})
+    property Component backdrop: null
+    property Component surface: null
+    property Component overlay: null
+}

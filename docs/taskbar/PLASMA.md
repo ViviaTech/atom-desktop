@@ -60,6 +60,10 @@ backgroundHints, enabledBorders, screenToFollow, visibilityMode, opacityMode, le
 adaptiveOpacityEnabled, floating, minThickness, relativeConfigRect, userConfiguring, floatingApplets (all with
 NOTIFY). KDE's Panel Settings dialog reads and writes these on its `panel` object.
 
+`Window.window.screen` is undefined from QML in a panel (QWindow's screen is no Q_PROPERTY; only Qt Quick's own
+`Window` type exposes one, and a PanelView is a QQuickView): the container takes its screen from the `Screen`
+attached property (`Screen.name`, `virtualX/Y`, `width/height`), verified nested 2026-12-18.
+
 ## The scripting API (the public way to write panel settings)
 
 `shell/scripting/panel.h`: `screen`, `location` ("top"/"bottom"/"left"/"right"), `alignment`

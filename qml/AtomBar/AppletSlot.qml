@@ -31,7 +31,7 @@ Item {
 
     // the size the geometry reads: no minimum = a square of the bar's thickness, like KDE's panel does
     function hints() {
-        const thick = slot.host.thickness
+        const thick = slot.host.crossLength
         const min = slot.hintMin > 0 ? slot.hintMin : (slot.hintMax === 0 ? 0 : thick)
         return {
             id: slot.appletId,
@@ -43,16 +43,24 @@ Item {
         }
     }
 
-    // its place: along the bar from the layout, across it the bar's thickness (less the style's inset for
-    // widgets that can't fill the area)
+    // its states, for the style (an island lights up for them)
+    readonly property bool hovered: hover.hovered
+    readonly property bool expanded: !!slot.appletItem && !!slot.appletItem.expanded
+    readonly property bool attention: !!slot.applet && slot.applet.status === PlasmaCore.Types.NeedsAttentionStatus
+    HoverHandler { id: hover }
+
+    // its place: along the bar from the layout; across it the islands' band (BarStyle insetFar / insetNear), less
+    // the style's padAcross on each side for widgets that can't fill the area
     readonly property var placed: slot.host.geo.items[slot.appletId] || null
     readonly property real inset: slot.fillsArea ? 0 : slot.host.metrics.padAcross
     readonly property real along: slot.placed ? slot.placed.pos : 0
     readonly property real length: slot.placed && slot.shown ? slot.placed.len : 0
-    x: slot.horizontal ? slot.along : slot.inset
-    y: slot.horizontal ? slot.inset : slot.along
-    width: slot.horizontal ? slot.length : Math.max(0, slot.host.thickness - 2 * slot.inset)
-    height: slot.horizontal ? Math.max(0, slot.host.thickness - 2 * slot.inset) : slot.length
+    readonly property real across: slot.host.crossStart + slot.inset
+    readonly property real breadth: Math.max(0, slot.host.crossLength - 2 * slot.inset)
+    x: slot.horizontal ? slot.along : slot.across
+    y: slot.horizontal ? slot.across : slot.along
+    width: slot.horizontal ? slot.length : slot.breadth
+    height: slot.horizontal ? slot.breadth : slot.length
     visible: slot.shown && slot.length > 0
 
     Component.onCompleted: {

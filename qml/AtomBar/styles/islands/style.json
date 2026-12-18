@@ -1,0 +1,11 @@
+{
+    "id": "islands",
+    "name": "Islands",
+    "description": "Obsidian glass notches flush with the screen's edge; the corner islands tuck into the corners; the launcher's island is the jewel.",
+    "honours": ["position", "alignment", "length", "size", "visibility"],
+    "panel": {"floating": false, "floatingApplets": false, "lengthMode": "fill"},
+    "options": [],
+    "island": [
+        {"key": "role", "type": "enum", "values": ["", "jewel"], "default": "", "label": "Role"}
+    ]
+}
