@@ -8,5 +8,6 @@
   "launcher": {"size": 1.0},
   "backdrop": {"style": "matte"},
   "selector": {"style": "fade"},
+  "desk": {"backing": "auto"},
   "features": {}
 }

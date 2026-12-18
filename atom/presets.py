@@ -34,7 +34,8 @@ FORMAT = 2                              # presets.json entries: 1 = {screens: {c
 PRESET_LEN = 10     # names stay short: they're chips in the picker
 LIGHTS = STATE / "rgb.json"             # the keyboards' lighting (bin/rgb.py)
 # the settings a look keeps (settings.json section -> keys): the Theme page's Launcher and Desktop
-LOOK_SETTINGS = {"launcher": ("style", "size"), "selector": ("style",), "top": ("size",), "ui": ("size", "auto")}
+LOOK_SETTINGS = {"launcher": ("style", "size"), "selector": ("style",), "top": ("size",), "ui": ("size", "auto"),
+                 "desk": ("backing",)}
 
 
 def presets():

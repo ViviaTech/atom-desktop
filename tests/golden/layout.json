@@ -1,194 +1,242 @@
 {
  "graphite@1536x864": {
   "align": "right",
+  "backing": true,
+  "busy": 0.321,
   "clock": {
    "h": 176,
    "w": 384,
-   "x": 1080,
-   "y": 576
-  },
-  "ink": "light",
-  "media": {
-   "h": 72,
-   "w": 304,
    "x": 1024,
-   "y": 64
-  }
- },
- "graphite@2560x1440": {
-  "align": "right",
-  "clock": {
-   "h": 288,
-   "w": 640,
-   "x": 1800,
-   "y": 968
+   "y": 96
   },
-  "ink": "light",
-  "media": {
-   "h": 120,
-   "w": 512,
-   "x": 224,
-   "y": 1136
-  }
- },
- "light-pastel@1536x864": {
-  "align": "left",
-  "clock": {
-   "h": 176,
-   "w": 384,
-   "x": 168,
-   "y": 536
-  },
+  "contrast": 4.13,
   "ink": "dark",
   "media": {
    "h": 72,
    "w": 304,
-   "x": 72,
+   "x": 136,
+   "y": 680
+  },
+  "stacked": false
+ },
+ "graphite@2560x1440": {
+  "align": "right",
+  "backing": true,
+  "busy": 0.252,
+  "clock": {
+   "h": 288,
+   "w": 640,
+   "x": 1672,
+   "y": 160
+  },
+  "contrast": 4.17,
+  "ink": "dark",
+  "media": {
+   "h": 120,
+   "w": 512,
+   "x": 216,
+   "y": 1136
+  },
+  "stacked": false
+ },
+ "light-pastel@1536x864": {
+  "align": "left",
+  "backing": false,
+  "busy": 0.029,
+  "clock": {
+   "h": 176,
+   "w": 384,
+   "x": 56,
    "y": 432
-  }
+  },
+  "contrast": 11.07,
+  "ink": "dark",
+  "media": {
+   "h": 72,
+   "w": 304,
+   "x": 56,
+   "y": 616
+  },
+  "stacked": false
  },
  "light-pastel@2560x1440": {
   "align": "left",
+  "backing": false,
+  "busy": 0.022,
   "clock": {
    "h": 288,
    "w": 640,
    "x": 88,
-   "y": 880
+   "y": 720
   },
+  "contrast": 11.08,
   "ink": "dark",
   "media": {
    "h": 120,
    "w": 512,
-   "x": 728,
+   "x": 88,
    "y": 1016
-  }
+  },
+  "stacked": false
  },
  "light-white@1536x864": {
   "align": "right",
+  "backing": false,
+  "busy": 0.014,
   "clock": {
    "h": 176,
    "w": 384,
-   "x": 784,
+   "x": 832,
    "y": 64
   },
+  "contrast": 12.33,
   "ink": "dark",
   "media": {
    "h": 72,
    "w": 304,
-   "x": 864,
-   "y": 248
-  }
+   "x": 56,
+   "y": 680
+  },
+  "stacked": false
  },
  "light-white@2560x1440": {
   "align": "right",
+  "backing": false,
+  "busy": 0.011,
   "clock": {
    "h": 288,
    "w": 640,
-   "x": 1336,
+   "x": 1416,
    "y": 104
   },
+  "contrast": 12.33,
   "ink": "dark",
   "media": {
    "h": 120,
    "w": 512,
-   "x": 1464,
-   "y": 400
-  }
+   "x": 88,
+   "y": 1136
+  },
+  "stacked": false
  },
  "neon@1536x864": {
   "align": "right",
+  "backing": false,
+  "busy": 0.319,
   "clock": {
    "h": 176,
    "w": 384,
-   "x": 1008,
+   "x": 808,
    "y": 64
   },
+  "contrast": 5.32,
   "ink": "light",
   "media": {
    "h": 72,
    "w": 304,
-   "x": 1088,
-   "y": 248
-  }
+   "x": 864,
+   "y": 320
+  },
+  "stacked": false
  },
  "neon@2560x1440": {
   "align": "right",
+  "backing": false,
+  "busy": 0.244,
   "clock": {
    "h": 288,
    "w": 640,
-   "x": 1568,
-   "y": 104
+   "x": 1328,
+   "y": 112
   },
+  "contrast": 5.25,
   "ink": "light",
   "media": {
    "h": 120,
    "w": 512,
-   "x": 1696,
-   "y": 400
-  }
+   "x": 1432,
+   "y": 536
+  },
+  "stacked": false
  },
  "soft@1536x864": {
-  "align": "right",
+  "align": "left",
+  "backing": false,
+  "busy": 0.213,
   "clock": {
    "h": 176,
    "w": 384,
-   "x": 864,
-   "y": 64
+   "x": 200,
+   "y": 576
   },
+  "contrast": 9.5,
   "ink": "light",
   "media": {
    "h": 72,
    "w": 304,
-   "x": 944,
-   "y": 248
-  }
+   "x": 928,
+   "y": 64
+  },
+  "stacked": false
  },
  "soft@2560x1440": {
-  "align": "right",
+  "align": "left",
+  "backing": false,
+  "busy": 0.157,
   "clock": {
    "h": 288,
    "w": 640,
-   "x": 1456,
-   "y": 104
+   "x": 352,
+   "y": 968
   },
+  "contrast": 9.96,
   "ink": "light",
   "media": {
    "h": 120,
    "w": 512,
-   "x": 1584,
-   "y": 400
-  }
+   "x": 1552,
+   "y": 104
+  },
+  "stacked": false
  },
  "void@1536x864": {
   "align": "right",
+  "backing": false,
+  "busy": 0.0,
   "clock": {
    "h": 176,
    "w": 384,
-   "x": 768,
+   "x": 1096,
    "y": 64
   },
+  "contrast": 19.2,
   "ink": "light",
   "media": {
    "h": 72,
    "w": 304,
-   "x": 848,
+   "x": 1176,
    "y": 248
-  }
+  },
+  "stacked": false
  },
  "void@2560x1440": {
   "align": "right",
+  "backing": false,
+  "busy": 0.0,
   "clock": {
    "h": 288,
    "w": 640,
-   "x": 1280,
+   "x": 1832,
    "y": 104
   },
+  "contrast": 19.2,
   "ink": "light",
   "media": {
    "h": 120,
    "w": 512,
-   "x": 1408,
+   "x": 1960,
    "y": 400
-  }
+  },
+  "stacked": false
  }
 }

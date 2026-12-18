@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Window
 import org.kde.layershell as LayerShell
 import Atom
+import Atom.Native
 import Rice
 
 // One piece of the desk: a layer-shell window on the bottom layer of the host's screen (over the
@@ -17,6 +18,7 @@ Window {
     property bool shown: true
     default property alias content: body.data
     property var placed: null               // the box on screen now
+    property rect inputArea: Qt.rect(0, 0, 0, 0)    // the part that takes the pointer (empty: all of it)
 
     visible: d.ready && placed !== null && shown
     screen: modelData
@@ -39,6 +41,12 @@ Window {
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
     LayerShell.Window.activateOnShow: false
     LayerShell.Window.wantsToBeOnActiveScreen: false
+
+    InputMask {
+        window: dw
+        enabled: dw.inputArea.width > 0
+        shapes: [{ x: dw.inputArea.x, y: dw.inputArea.y, width: dw.inputArea.width, height: dw.inputArea.height, radius: 0 }]
+    }
 
     function same(a, b) { return !!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h }
     onBoxChanged: {

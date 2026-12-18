@@ -121,8 +121,7 @@ class Layout(Golden):
         out = {}
         for fix in FIXTURES:
             for w, h in ((2560, 1440), (1536, 864)):
-                L = api.place(fix, w, h)
-                L.pop("_cost", None)
+                L = {k: v for k, v in api.place(fix, w, h).items() if not k.startswith("_")}
                 out[f"{fix.stem}@{w}x{h}"] = L
         self.golden("layout", out)
 

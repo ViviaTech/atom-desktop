@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+**The desk clock finds a calmer spot**
+- The clock reads the wallpaper the way text sees it: fine texture (foliage, grain, glitter), shapes the size of
+  its letters, what stands out (faces, figures, the moon) and the light under each line. It now keeps off faces
+  and subjects, off a horizon running through the time, and out of glare that would wash its text out, and
+  prefers open space with room around it. Dark text only where it clearly reads better than light.
+- Where no calm spot exists, a soft frost fades in behind the clock: the wallpaper itself, blurred and dimmed
+  (or lightened, for dark text) in a haze that follows the text's outline, with no box or edge. Theme ›
+  Desktop › Clock backing: Off, When needed (the default) or Always. Saved looks keep the choice.
+- On a portrait screen the hours stand over the minutes, with a short date. On a small screen the clock keeps
+  a readable size and lets go of what doesn't fit, the hourly forecast first, then the status line.
+
 **Control Center: sound and screens, regrouped**
 - The panel is calmer: the sound, the screens and the room each sit on a soft card with a caption. The quick
   toggles and the screens are on the left; what's playing, the sound and the room are on the right.

@@ -5,7 +5,8 @@ import Rice
 // The Theme page's data and actions (look-free: ThemeStudio draws it, in every launcher style): what `rice.py page`
 // says (the collection, the screens, the saved looks, the moods, the size settings) and `rgb.py status` (the
 // keyboards), as rows of items by id (looks, walls, colours, materials, lsize, lstyle, selector, top, tsize, kb-<id>), and
-// the commands that change them (rice.py <image> / preset load / theme set / ui set, rgb.py set). Applying re-themes
+// the commands that change them (rice.py <image> / preset load / theme set / ui set / desk backing, rgb.py set). The desk
+// clock's backing is no row: `backings`, backingValue (Prefs.deskBacking, or the pick on its way) and setBacking(mode). Applying re-themes
 // the desktop, and the launcher with it: its palette follows. Under the nested tests (Shell.debug) nothing is run:
 // "ATOM theme run <args>" says what would have been.
 // Items: { kind: look | save | wall | colours-auto | mood | accent | material | selector | launcherstyle | kb | lsize |
@@ -180,6 +181,21 @@ Item {
         run("live:" + it.key, riceCmd(argv), { draftKeys: [dk], noReload: it.key === "lsize" })
     }
     function sizeText(v) { return Number(v).toFixed(2) + "×" }
+    // the desk clock's backing (settings desk.backing, read live by the desk through Prefs.deskBacking): a soft frost
+    // behind the clock's text, never, where the spot under it is busy (layout.py measures it), or always
+    readonly property var backings: [
+        { mode: "off", name: "Off", icon: "block", desc: "The clock stands on the wallpaper alone, wherever it sits." },
+        { mode: "auto", name: "When needed", icon: "auto_awesome",
+          desc: "A soft frost fades in behind the clock only where the wallpaper under it is too busy or too bright to read on." },
+        { mode: "always", name: "Always", icon: "blur_on", desc: "A soft frost behind the clock on every wallpaper." },
+    ]
+    readonly property string backingValue: draft.backing !== undefined ? draft.backing : Prefs.deskBacking
+    function backingName(mode) { const b = backings.find(x => x.mode === mode); return b ? b.name : "" }
+    function setBacking(mode) {
+        if (backingValue === mode) return
+        setDraft("backing", mode, false)
+        run("live:backing", riceCmd(["desk", "backing", mode]), { draftKeys: ["backing"], noReload: true })
+    }
     function setAccent(role, hex) {
         if (role.startsWith("kb:")) {       // a keyboard's own colour (the accent editor, reused)
             const id = role.slice(3)
@@ -500,5 +516,11 @@ Item {
     onMaterialPartChanged: build()
     // Dropping slider:lsize does not call build() so GPU-shader cards stay instantiated while zooming
     Connections { target: tm.launcher; function onHomeSizeChanged() { tm.dropDraft("slider:lsize", tm.launcher.homeSize) } }
-    Connections { target: Prefs; function onLauncherStyleChanged() { tm.build() } function onSelectorStyleChanged() { tm.build() } function onUserMaterialsChanged() { tm.build() } }
+    Connections {
+        target: Prefs
+        function onLauncherStyleChanged() { tm.build() }
+        function onSelectorStyleChanged() { tm.build() }
+        function onUserMaterialsChanged() { tm.build() }
+        function onDeskBackingChanged() { if (tm.draft.backing === Prefs.deskBacking) { const d = Object.assign({}, tm.draft); delete d.backing; tm.draft = d } }
+    }
 }

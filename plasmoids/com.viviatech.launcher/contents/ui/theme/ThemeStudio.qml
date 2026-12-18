@@ -222,7 +222,8 @@ Item {
             const v = model.materialParts.map(p => model.materialValue(p))       // in order: taskbar, launcher, windows
             return v.indexOf("Mixed") >= 0 ? "Mixed across the screens" : v.join(" · ") }
         if (id === "launcher") return [curName("lstyle"), model.sizeText(model.lsizeValue), curName("selector")].filter(Boolean).join(" · ")
-        if (id === "desk") return ["Top bar " + model.sizeText(model.topSizeValue), "taskbar " + model.sizeText(model.tsizeValue)].join(" · ")
+        if (id === "desk") return ["Top bar " + model.sizeText(model.topSizeValue), "taskbar " + model.sizeText(model.tsizeValue),
+                                   "clock backing " + model.backingName(model.backingValue).toLowerCase()].join(" · ")
         if (id === "lights") { const k = (model.lights && model.lights.devices) || []; model.draft
             return k.length ? k.filter(x => x.ready && Object.assign({}, x.settings || {}, model.kbDraft(x.id)).on !== false).length + " of " + k.length + " keyboards on" : "No keyboards" }
         if (id === "modules") { const m = model.modules || []; model.draft
@@ -274,7 +275,7 @@ Item {
         if (section === "looks") return { title: "Saved looks", count: String(((model.page && model.page.presets) || []).length), chip: false,
                                           sub: "Everything on this page but Misc Modules, in one step · the one in focus previews on your desk", tools: [] }
         if (section === "launcher") return { title: "Launcher", count: "", chip: false, sub: "Every screen · what it is made of lives in Materials", tools: [] }
-        if (section === "desk") return { title: "Desktop", count: "", chip: false, sub: "Every screen · the bar on top and the taskbar's size", tools: [] }
+        if (section === "desk") return { title: "Desktop", count: "", chip: false, sub: "Every screen · the bar on top, the taskbar's size and the desk's clocks", tools: [] }
         if (section === "modules") return { title: "Misc Modules", count: String((model.modules || []).length), chip: false,
                                             sub: "Optional widgets and integrations · toggle each on its own or add custom modules",
                                             tools: [["folder_open", "Modules folder", "", "modules:folder"]] }

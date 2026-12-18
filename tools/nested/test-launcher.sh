@@ -71,9 +71,13 @@ step "online back";     $F key 1 wait 900                                       
 step "theme right";     $F move 800 20 key 108 wait 600 key 106 wait 700                 # down into the grid, the next wallpaper along (previewed)
 step "theme left out";  $F key 105 wait 250 key 105 wait 250 key 105 wait 250 key 105 wait 250 key 105 wait 250 key 105 wait 250 key 105 wait 700   # out of the grid: its section
 step "down a section";  $F key 108 wait 900; shot l-colours                               # walking the sections shows them
-step "tab sections";    $F key 15 wait 700 key 15 wait 900; shot l-launcher               # Tab: the next ones (Saved looks, Launcher)
+step "tab sections";    $F key 15 wait 700 key 15 wait 700 key 15 wait 900; shot l-launcher   # Tab: the next ones (Materials, Saved looks, Launcher)
 step "into Launcher";   $F key 106 wait 700 key 108 wait 800; shot l-slider              # its style, then down: the size slider
 step "slide";           $F key 106 wait 150 key 106 wait 1500; shot l-slid              # two steps up, applied after the pause
+step "to Desktop";      $F key 1 wait 600 key 15 wait 900                                  # Esc: to the sections (on Launcher), Tab: Desktop
+$F key 106 wait 700                                                                         # into it, then down to the clock backing
+for k in 1 2 3 4 5; do sed -n '/ATOM ## to Desktop/,$p' "$L" | grep -q 'ATOM theme focus bk:' && break; $F key 108 wait 500; done; shot l-desk
+step "backing";         $F key 28 wait 900; shot l-backing                                 # Enter: that choice (a dry run)
 step "theme back";      $F key 1 wait 600 key 1 wait 1200; shot l-theme-back             # Esc: to the sections, then out
 step "wheel down";      $F move 800 620 wait 300 wheel 15 wait 1000; shot l-wheel     # (the wheel scrolls the page)
 step "wheel up";        $F move 802 620 wait 300 wheel -15 wait 1000
@@ -117,6 +121,13 @@ after "walking the sections showed them" "down a section" 'ATOM theme section co
 after "Tab walked the sections"       "tab sections" 'ATOM theme section launcher'
 after "into the section, down to its slider" "into Launcher" 'ATOM theme focus sl:lsize (key)'
 after "Esc left the Theme page"     "theme back" 'ATOM home tab 0 row'
+after "Tab reached Desktop"           "to Desktop" 'ATOM theme section desk'
+after "...the keys walked down to the clock backing" "to Desktop" 'ATOM theme focus bk:'
+after "...and Enter chose it"         "backing" 'ATOM theme activate bk:'
+chip=$(sed -n '/ATOM ## backing/,$p' "$L" | grep -o 'ATOM theme activate bk:[a-z]*' | head -1 | cut -d: -f2)
+if [ -n "$chip" ] && [ "$chip" != "$("$here/../../rice.py" desk backing)" ]; then
+    after "...as a dry run of its command" "backing" "ATOM theme run .*rice.py desk backing $chip"
+fi
 after "the slider took the keys"      "slide" 'ATOM theme slide lsize [0-9.]*$'
 after "...and applied once they paused (a dry run)" "slide" 'ATOM theme run .*rice.py launcher size [0-9.]*$'
 notbetween() { sed -n "/ATOM ## $2/,/ATOM ## $3/p" "$L" | grep -q -- "$4" && { echo "FAIL $1"; fail=1; } || echo "ok   $1"; }

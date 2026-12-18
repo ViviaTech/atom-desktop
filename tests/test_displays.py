@@ -382,20 +382,56 @@ class Themes(unittest.TestCase):
 
 
 class DeskLayout(unittest.TestCase):
-    """The desk's clock block keeps a landscape shape and stays on screen whatever the screen's shape."""
+    """The desk's clock block stays on screen whatever the screen's shape: landscape-shaped on landscape and
+    square screens, stacked (portrait-shaped) on portrait ones, never stretched, never too small to read."""
     IMG = sorted((Path(__file__).parent / "fixtures").glob("*.jpg"))[0]
 
     def test_shapes(self):
         from atom import layout
         wide = layout.place(self.IMG, 2560, 1440)["clock"]
-        for w, h in ((1440, 2560), (800, 800), (3440, 1440), (1080, 1920)):
+        for w, h in ((1440, 2560), (800, 800), (3440, 1440), (1080, 1920), (1024, 600), (800, 480)):
             L = layout.place(self.IMG, w, h)
+            self.assertEqual(L["stacked"], h > w, (w, h))
+            c = L["clock"]
+            self.assertTrue(c["h"] > c["w"] if h > w else c["w"] > c["h"], (w, h, c))
+            self.assertTrue(L["media"]["w"] > L["media"]["h"], (w, h, L["media"]))    # the music card stays wide
             for box in (L["clock"], L["media"]):
-                self.assertTrue(box["w"] > box["h"], (w, h, box))                     # landscape-shaped
                 self.assertTrue(0 <= box["x"] and box["x"] + box["w"] <= w, (w, h, box))
                 self.assertTrue(0 <= box["y"] and box["y"] + box["h"] <= h, (w, h, box))
+            self.assertGreaterEqual(c["h"], min(layout.MIN_H, h * 0.6) - layout.CELL, (w, h, c))   # tiny: still readable
         ultra = layout.place(self.IMG, 3440, 1440)["clock"]
         self.assertEqual((ultra["w"], ultra["h"]), (wide["w"], wide["h"]))           # not stretched
+
+    def test_backing_measures(self):
+        """The clock reports how busy its spot is and the contrast left for its ink; a flat picture is calm, a
+        noisy one asks for the backing."""
+        from PIL import Image
+        import numpy as np
+        from atom import layout
+        with tempfile.TemporaryDirectory() as t:
+            flat, noise = Path(t) / "flat.png", Path(t) / "noise.png"
+            Image.new("RGB", (640, 360), (20, 24, 40)).save(flat)
+            rng = np.random.default_rng(1)
+            Image.fromarray(rng.integers(0, 255, (360, 640, 3), dtype=np.uint8)).save(noise)
+            calm, busy = layout.place(flat, 1920, 1080), layout.place(noise, 1920, 1080)
+        self.assertLess(calm["busy"], 0.05)
+        self.assertGreater(calm["contrast"], 10)
+        self.assertEqual((calm["ink"], calm["backing"]), ("light", False))
+        self.assertGreater(busy["busy"], layout.BUSY)
+        self.assertTrue(busy["backing"])
+        self.assertTrue(layout.needs_backing(0.1, 2.5) and not layout.needs_backing(0.1, 9))
+
+    def test_backing_setting(self):
+        """settings desk.backing: off, auto (the default, also for anything unknown) or always; a saved look
+        keeps it (the Theme page's Desktop)."""
+        from atom import layout, presets
+        self.assertEqual(layout.backing_mode({}), "auto")
+        self.assertEqual(layout.backing_mode({"desk": {"backing": "Always"}}), "always")
+        self.assertEqual(layout.backing_mode({"desk": {"backing": "off"}}), "off")
+        self.assertEqual(layout.backing_mode({"desk": {"backing": "loud"}}), "auto")
+        repo = Path(__file__).resolve().parent.parent
+        self.assertEqual(layout.backing_mode(json.loads((repo / "settings.default.json").read_text())), "auto")
+        self.assertIn("backing", presets.LOOK_SETTINGS["desk"])
 
 
 if __name__ == "__main__":
