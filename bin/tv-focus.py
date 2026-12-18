@@ -8,7 +8,9 @@ exact multi-monitor layout and window placements when you exit.
                    [--keep-windows] [--rgb]     but off); snapshots and tucks away non-TV windows unless
                                                 --keep-windows; --rgb also darkens keyboard lighting (rgb.py)
     tv-focus.py off [--no-windows]              re-enable saved displays atomically (mode, position, scale,
-                                                rotation, priority) and put saved windows & keyboards back
+                                                rotation, priority) and put saved windows & keyboards back;
+                                                with nothing saved but the TV lit alone ("alone" in status),
+                                                light the others where KWin last had them
     tv-focus.py toggle [on/off options]         flip between on and off
     tv-focus.py sync                            safety check (displayd runs it after screen changes and at
                                                 session start): restores desk displays if the TV disconnects,
@@ -20,8 +22,9 @@ Displays are matched by EDID identity (atom/displays.py) first, falling back to 
 changes across GPU modes or docks don't break restore. A default TV can be pinned in settings.json under
 {"tv_focus": {"tv": "<display id or connector>", "rgb": false}}.
 State: ~/.local/state/rice/tv-focus.json, replaced atomically. ~/.local/state/rice/tv-present.json says whether
-there is a TV to focus on ({"tv": {id, connector, name} | null, "ready": bool}), for the Control Center's TV focus
-tile; every command but status refreshes it, and sync runs after every screen change.
+there is a TV to focus on ({"tv": {id, connector, name} | null, "ready": bool, "alone": bool}), for the Control
+Center's TV focus tile; every command but status refreshes it, and sync runs after every screen change. "alone":
+TV focus is off yet the TV is the only lit display: the tile shows it on, and `off` lights the rest.
 """
 import json
 import sys
@@ -291,7 +294,12 @@ def build_restore_args(saved, items):
 
 def sync_action(saved, items):
     """What `sync` should do while TV focus is on: 'noop', 'recover' (TV vanished while desk monitors stay
-    disabled), or 'clear' (user manually re-enabled desk monitors, or nothing left to restore). Pure."""
+    disabled), or 'clear' (the user re-enabled every desk monitor by hand). Pure.
+
+    'clear' needs EVERY saved desk monitor back and lit: with some missing it is 'noop', the snapshot kept. A power
+    blip takes the TV and the monitors away together and KWin lights the laptop panel as a fallback; clearing then
+    lost the layout, and when the power came back KWin re-applied the TV-only one with nothing left to undo it
+    (2026-12-18)."""
     if not saved.get("on"):
         return "noop"
     tv_saved = saved.get("tv") or {}
@@ -299,19 +307,19 @@ def sync_action(saved, items):
     tv_active = bool(tv_live and tv_live.enabled)
 
     disabled_ids = set(saved.get("disabled") or [])
-    disabled_live = []
+    wanted, disabled_live = 0, []
     for entry in saved.get("outputs") or []:
         if entry.get("id") in disabled_ids or (not disabled_ids and entry.get("connector") != tv_saved.get("connector")):
+            wanted += 1
             c = match_live(entry, items)
             if c:
                 disabled_live.append(c)
 
     any_still_off = any(not c.enabled for c in disabled_live)
-    if not tv_active:
-        return "recover" if any_still_off else "clear"
-    if disabled_live and not any_still_off:
-        return "clear"
-    return "noop"
+    all_back_lit = bool(disabled_live) and len(disabled_live) == wanted and not any_still_off
+    if not tv_active and any_still_off:
+        return "recover"
+    return "clear" if all_back_lit else "noop"
 
 
 # ---------------------------------------------------------------- live system helpers
@@ -394,6 +402,7 @@ def status_data(selector=None):
     others = [c for c in items if tv is None or c.connector != tv.connector]
     return {
         "on": bool(saved.get("on")),
+        "alone": not saved.get("on") and bool(left_dark(items, tv)),
         "available": tv is not None,
         "since": saved.get("since"),
         "tv": format_output(tv) if tv else saved.get("tv"),
@@ -404,17 +413,39 @@ def status_data(selector=None):
     }
 
 
+def left_dark(items, tv):
+    """The connected displays a TV-only layout keeps dark while TV focus is off (its snapshot lost, or the screens
+    switched off by hand): [] unless the TV is the only lit display. Highest priority first. Pure."""
+    if not tv or not tv.enabled or any(c.enabled and c.connector != tv.connector for c in items):
+        return []
+    return sorted((c for c in items if not c.enabled and c.connector != tv.connector),
+                  key=lambda c: (c.priority or 99, c.connector))
+
+
+def wake_args(tv, dark):
+    """kscreen-doctor arguments to light `dark` again where KWin last had them (it keeps a disabled output's mode,
+    position and scale), first in priority, the TV after them. Pure."""
+    args = []
+    for i, c in enumerate(dark, 1):
+        args += [f"output.{c.connector}.enable", f"output.{c.connector}.priority.{i}"]
+    return args + [f"output.{tv.connector}.priority.{len(dark) + 1}"]
+
+
 def presence(saved, items, selector=None):
     """What the Control Center's tile needs: the TV that `on` would stage (or the staged one while on) and
     whether switching does anything: TV focus is on, or the TV is off, or another lit display shares the desk
-    with it. Pure."""
+    with it, or the TV is lit `alone` (TV focus in all but name: the tile shows it on, and `off` lights the rest).
+    Pure."""
+    alone = False
     if saved.get("on"):
         tv = match_live(saved.get("tv") or {}, items)
         ready = True
     else:
         tv = find_tv(items, selector)
-        ready = bool(tv) and (not tv.enabled or any(c.enabled and c.connector != tv.connector for c in items))
-    return {"tv": {"id": tv.id, "connector": tv.connector, "name": tv.name} if tv else None, "ready": ready}
+        alone = bool(left_dark(items, tv))
+        ready = bool(tv) and (alone or not tv.enabled or any(c.enabled and c.connector != tv.connector for c in items))
+    return {"tv": {"id": tv.id, "connector": tv.connector, "name": tv.name} if tv else None, "ready": ready,
+            "alone": alone}
 
 
 def note_presence(items=None):
@@ -489,6 +520,7 @@ def turn_on(selector=None, keep_windows=False, dark_rgb=False):
 def turn_off(restore_wins=True, reason=""):
     saved = load()
     if not saved.get("on"):
+        wake_dark()
         return status_data()
 
     items = probe_all()
@@ -517,6 +549,25 @@ def turn_off(restore_wins=True, reason=""):
              f", rgb on: {', '.join(keyboards)}" if keyboards else "")
     note_presence()
     return status_data()
+
+
+def wake_dark(selector=None):
+    """`off` with no snapshot: if the TV is lit alone (see left_dark), light the other displays again."""
+    sel = selector or (util.settings().get("tv_focus") or {}).get("tv")
+    items = probe_all()
+    tv = find_tv(items, sel)
+    dark = left_dark(items, tv)
+    if not dark:
+        return
+    r = util.run("kscreen-doctor", *wake_args(tv, dark))
+    if r.returncode != 0:
+        msg = f"kscreen-doctor failed: {(r.stderr or r.stdout).strip()}"
+        util.warn("tv-focus: %s", msg)
+        print(msg, file=sys.stderr)
+        sys.exit(1)
+    util.log("tv-focus off (no saved layout): lit %s where KWin last had them",
+             ", ".join(c.connector for c in dark))
+    note_presence()
 
 
 def sync():
@@ -589,7 +640,10 @@ def main(argv=None):
         note_presence()
         return
     if cmd == "toggle":
-        res = turn_off(restore_wins=not no_windows) if load().get("on") else turn_on(
+        sel = selector or (util.settings().get("tv_focus") or {}).get("tv")
+        items = probe_all()
+        on = load().get("on") or bool(left_dark(items, find_tv(items, sel)))     # (the TV lit alone counts as on)
+        res = turn_off(restore_wins=not no_windows) if on else turn_on(
             selector=selector, keep_windows=keep_windows, dark_rgb=dark_rgb)
     elif cmd == "on":
         res = turn_on(selector=selector, keep_windows=keep_windows, dark_rgb=dark_rgb)

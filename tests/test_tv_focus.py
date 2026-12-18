@@ -193,6 +193,24 @@ class SyncDecisions(unittest.TestCase):
         items = tf.connected_outputs(full_setup(), EDIDS)
         self.assertEqual(tf.sync_action({"on": False}, items), "noop")
 
+    def test_power_blip_keeps_the_snapshot(self):
+        # (2026-12-18: TV and monitors gone, KWin lit the laptop as a fallback: that is no manual restore)
+        blip = full_setup(tv_connected=False, dp1_connected=False)
+        blip["outputs"] = [o for o in blip["outputs"] if o["name"] != "DP-3"]
+        items = tf.connected_outputs(blip, EDIDS)
+        self.assertEqual(tf.sync_action(self._saved(), items), "noop")
+
+    def test_noop_when_some_desk_monitors_are_back_lit_and_others_missing(self):
+        items = tf.connected_outputs(full_setup(tv_enabled=True, others_enabled=True, dp1_connected=False), EDIDS)
+        self.assertEqual(tf.sync_action(self._saved(), items), "noop")
+
+    def test_clears_when_tv_gone_and_every_desk_monitor_back_lit(self):
+        items = tf.connected_outputs(full_setup(tv_connected=False, others_enabled=True), EDIDS)
+        self.assertEqual(tf.sync_action(self._saved(), items), "clear")
+
+    def test_noop_when_nothing_is_seen(self):
+        self.assertEqual(tf.sync_action(self._saved(), []), "noop")
+
 
 class Presence(unittest.TestCase):
     """tv-present.json, for the Control Center's tile: shown while switching would do something."""
@@ -207,15 +225,48 @@ class Presence(unittest.TestCase):
         items = tf.connected_outputs(full_setup(tv_enabled=False), EDIDS)
         self.assertTrue(tf.presence({"on": False}, items)["ready"])
 
-    def test_not_ready_when_the_tv_is_already_alone(self):
+    def test_alone_when_the_tv_is_lit_alone_with_focus_off(self):
+        # (TV focus in all but name: the tile shows it on, so there is a way back to the desk screens)
         items = tf.connected_outputs(full_setup(others_enabled=False), EDIDS)
         p = tf.presence({"on": False}, items)
-        self.assertFalse(p["ready"])
+        self.assertTrue(p["ready"])
+        self.assertTrue(p["alone"])
         self.assertEqual(p["tv"]["connector"], "HDMI-A-1")
+
+    def test_not_alone_when_nothing_else_is_connected(self):
+        setup = full_setup()
+        setup["outputs"] = [o for o in setup["outputs"] if o["name"] == "HDMI-A-1"]
+        p = tf.presence({"on": False}, tf.connected_outputs(setup, EDIDS))
+        self.assertEqual((p["ready"], p["alone"]), (False, False))
+
+    def test_not_alone_while_on(self):
+        saved = {"on": True, "tv": {"id": "XMD-0030-1", "connector": "HDMI-A-1", "name": "TV"}}
+        items = tf.connected_outputs(full_setup(others_enabled=False), EDIDS)
+        self.assertFalse(tf.presence(saved, items)["alone"])
 
     def test_no_tv(self):
         items = tf.connected_outputs(full_setup(tv_connected=False), EDIDS)
-        self.assertEqual(tf.presence({"on": False}, items), {"tv": None, "ready": False})
+        self.assertEqual(tf.presence({"on": False}, items), {"tv": None, "ready": False, "alone": False})
+
+
+class WakeDark(unittest.TestCase):
+    """`off` with no snapshot while the TV is lit alone: the rest come back where KWin kept them."""
+    def test_lights_the_rest_by_priority_tv_last(self):
+        items = tf.connected_outputs(full_setup(others_enabled=False), EDIDS)
+        tv = tf.find_tv(items)
+        dark = tf.left_dark(items, tv)
+        self.assertEqual([c.connector for c in dark], ["DP-3", "eDP-2", "DP-1"])
+        self.assertEqual(tf.wake_args(tv, dark), [
+            "output.DP-3.enable", "output.DP-3.priority.1", "output.eDP-2.enable", "output.eDP-2.priority.2",
+            "output.DP-1.enable", "output.DP-1.priority.3", "output.HDMI-A-1.priority.4"])
+
+    def test_nothing_while_another_display_is_lit(self):
+        items = tf.connected_outputs(full_setup(), EDIDS)
+        self.assertEqual(tf.left_dark(items, tf.find_tv(items)), [])
+
+    def test_nothing_while_the_tv_is_off(self):
+        items = tf.connected_outputs(full_setup(tv_enabled=False, others_enabled=False), EDIDS)
+        self.assertEqual(tf.left_dark(items, tf.find_tv(items)), [])
 
     def test_while_on_the_staged_tv(self):
         before = tf.connected_outputs(full_setup(), EDIDS)

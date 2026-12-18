@@ -278,7 +278,9 @@ FocusScope {
     readonly property string stateDir: String(StandardPaths.writableLocation(StandardPaths.HomeLocation)).replace(/^file:\/\//, "") + "/.local/state/rice"
     WatchedJson { id: tvFocusFile; path: cc.stateDir + "/tv-focus.json" }
     WatchedJson { id: tvPresentFile; path: cc.stateDir + "/tv-present.json" }
-    readonly property bool tvOn: !!(tvFocusFile.value && tvFocusFile.value.on)
+    // (on = TV focus on, or the TV lit alone with it off: a power blip once lost its saved layout, and a tile hidden
+    // then left no way back to the desk screens; `off` lights them where KWin last had them)
+    readonly property bool tvOn: !!(tvFocusFile.value && tvFocusFile.value.on) || !!(tvPresentFile.value && tvPresentFile.value.alone)
     readonly property var tvSeen: tvPresentFile.value && tvPresentFile.value.tv ? tvPresentFile.value.tv : null
     readonly property bool tvReady: !!(tvPresentFile.value && tvPresentFile.value.ready)
     readonly property string tvScript: 'python3 "$HOME/.config/plasma-rice/bin/tv-focus.py" '

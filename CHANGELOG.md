@@ -131,6 +131,9 @@
   windows come back as they were when you switch it off. It shows while a TV is connected and switching would
   change something, or while the mode is on (so the way back is always there, even with the feature turned
   off in Settings). The panel closes as you switch, since the screens rearrange under it.
+- A power cut or a TV dropping off for a moment no longer makes TV focus forget the desk screens it turned off,
+  which left them dark with the tile gone. And whenever the TV is the only lit screen, the tile shows TV focus
+  on: switching it off lights the desk screens again where they were.
 
 **Window borders sit on their windows again**
 - Since KWin 6.8.4, window borders and rounded corners were drawn too low on windows with a deeper shadow below
