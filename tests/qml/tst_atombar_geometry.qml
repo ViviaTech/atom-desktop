@@ -73,4 +73,38 @@ TestCase {
         verify(!r.fits)
         compare(r.natural, 308)
     }
+
+    function test_fit_step() {
+        // 1000 long: a widget with riceFit [500, 400, 300], another at its natural 300, one that fills (at its min 100)
+        const spec = { length: 1000, metrics: metrics, zones: {
+            start: [{ id: "a", items: [it(1, 0, { min: 0 }), it(2, 300)] }],
+            end: [{ id: "b", items: [it(3, 0, { min: 100, fill: true })] }] } }
+        const fits = id => id === 1 ? [500, 400, 300] : null
+        // natural at step k: 4 + w + 2 + 300 + 4, gap 20, 4 + 100 + 4
+        let r = G.fitStep(spec, fits)
+        compare(r.needs, [938, 838, 738, 738, 738])
+        compare(r.step, 0)
+        spec.length = 900
+        compare(G.fitStep(spec, fits).step, 1)
+        spec.length = 700
+        compare(G.fitStep(spec, fits).step, 4)                                   // nothing fits: the last step
+        compare(G.fitStep(spec, id => id === 1 ? [] : null).needs[0], 4 + 300 + 4 + 20 + 108)   // an empty list: nothing
+        spec.zones.start[0].items[0].visible = false
+        spec.length = 500
+        compare(G.fitStep(spec, fits).step, 0)                                   // a hidden widget counts for nothing
+    }
+
+    function test_short_of_room_items_shrink_to_their_minimum() {
+        // 4 + 100 + 2 + 50 + 4 = 160 natural; item 1 may go down to 40 (slack 60), item 2 to 30 (slack 20)
+        const zones = { start: [{ id: "a", items: [it(1, 100, { min: 40 }), it(2, 50, { min: 30 })] }] }
+        let r = G.place({ length: 120, metrics: metrics, zones: zones })      // 40 short: 3/4 from 1, 1/4 from 2
+        compare(r.natural, 160)
+        compare(r.fits, false)
+        compare(r.items[1].len, 70)
+        compare(r.items[2].len, 40)
+        compare(r.islands.a.len, 120)
+        r = G.place({ length: 50, metrics: metrics, zones: zones })           // more than they can give: at their minimum
+        compare(r.items[1].len, 40)
+        compare(r.items[2].len, 30)
+    }
 }

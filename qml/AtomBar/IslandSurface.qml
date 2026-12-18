@@ -8,8 +8,9 @@ Item {
     required property string islandId
     property Bar bar: null
 
-    // the bar's islandInfo entry: {id, zone, order, count, t, x, y, w, h, atStart, atEnd, items, shownItems, props}
-    // (atStart / atEnd: it touches the bar's low end (x or y = 0) / its high end)
+    // the bar's islandInfo entry: {id, zone, order, count, t, x, y, w, h, atStart, atEnd, cornerStart, cornerEnd,
+    // items, shownItems, props} (atStart / atEnd: it touches the bar's low end (x or y = 0) / its high end;
+    // cornerStart / cornerEnd: and that end is in the screen's corner)
     readonly property var info: surface.bar ? (surface.bar.islandInfo[surface.islandId] || null) : null
     readonly property var props: surface.info ? surface.info.props : ({})
     readonly property bool alone: !!surface.info && surface.info.shownItems === 1
@@ -31,7 +32,7 @@ Item {
         : Qt.point(surface.bar.edgeAtEnd ? 1 : -1, 0)
 
     // The island's rect (its own coordinates) reaching `ext` px on past the screen's edge, and with `corners`, past
-    // the bar's ends where it touches them: a notch's body, whose corners there are off screen.
+    // the bar's ends where it touches them in the screen's corners: a notch's body, whose corners there are off screen.
     function body(ext, corners) {
         let x = 0, y = 0, w = surface.width, h = surface.height
         const b = surface.bar, i = surface.info
@@ -39,12 +40,12 @@ Item {
             return Qt.rect(x, y, w, h)
         if (b.horizontal) {
             if (b.edgeAtEnd) h += ext; else { y -= ext; h += ext }
-            if (corners && i.atStart) { x -= ext; w += ext }
-            if (corners && i.atEnd) w += ext
+            if (corners && i.cornerStart) { x -= ext; w += ext }
+            if (corners && i.cornerEnd) w += ext
         } else {
             if (b.edgeAtEnd) w += ext; else { x -= ext; w += ext }
-            if (corners && i.atStart) { y -= ext; h += ext }
-            if (corners && i.atEnd) h += ext
+            if (corners && i.cornerStart) { y -= ext; h += ext }
+            if (corners && i.cornerEnd) h += ext
         }
         return Qt.rect(x, y, w, h)
     }

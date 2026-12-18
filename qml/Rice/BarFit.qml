@@ -18,7 +18,8 @@ import QtQuick.Layouts
 // step without talking to each other. The widths are what each widget WOULD take at each step, not
 // what it takes now, so giving something up never makes the sum say "it fits, take it back" (no
 // flip-flopping); the room is the panel's own layout width, so it follows screens, bar lengths, tray
-// icons coming and going and pins being added, all live.
+// icons coming and going and pins being added, all live. On an Atom Bar (qml/AtomBar) the bar runs this sum
+// itself over its islands (geometry.js fitStep) and every widget reads its answer (BarContext.fitStep).
 Item {
     id: fit
     visible: false
@@ -26,15 +27,10 @@ Item {
     required property Item widget              // the widget's PlasmoidItem: the panel is looked up from it
     readonly property int last: 4
 
-    // the panel's row of widgets (org.kde.panel's GridLayout, which every applet sits in directly)
-    readonly property GridLayout panelLayout: {
-        let p = widget ? widget.parent : null
-        while (p) {
-            if (p instanceof GridLayout) return p
-            p = p.parent
-        }
-        return null
-    }
+    // where the widget sits (an Atom Bar or KDE's panel); on KDE's panel, its row of widgets (org.kde.panel's
+    // GridLayout, which every applet sits in directly)
+    readonly property BarContext context: BarContext { widget: fit.widget }
+    readonly property GridLayout panelLayout: fit.context.panelLayout
     readonly property bool horizontal: !!panelLayout && panelLayout.flow === GridLayout.LeftToRight
     readonly property real room: panelLayout ? panelLayout.width : 0
 
@@ -45,7 +41,7 @@ Item {
     Component.onCompleted: Qt.callLater(() => fit.ready = true)
     readonly property var needs: {
         const out = []
-        if (!ready || !horizontal) return out
+        if (!ready || !horizontal || fit.context.atom) return out
         const kids = panelLayout.children
         for (let k = 0; k <= last; k++) {
             let sum = 0, n = 0
@@ -73,6 +69,7 @@ Item {
         return out
     }
     readonly property int step: {
+        if (fit.context.atom) return Math.max(0, fit.context.fitStep)
         if (room <= 0 || needs.length === 0) return 0
         for (let k = 0; k < needs.length; k++)
             if (needs[k] <= room + 0.5) return k

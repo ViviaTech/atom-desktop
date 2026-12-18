@@ -21,6 +21,7 @@ NowPlaying NowPlaying.qml
 TagField TagField.qml
 AppGlow AppGlow.qml
 BarFit BarFit.qml
+BarContext BarContext.qml
 PortalHost PortalHost.qml
 ImagePalette ImagePalette.qml
 Spring Spring.qml

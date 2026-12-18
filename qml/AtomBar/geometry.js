@@ -12,6 +12,8 @@
 //   natural = the length everything wants (what a "Fit content" bar asks Plasma for); fits = natural <= length.
 // An item's length: pref when set (> 0) else min, kept within [min, max] (max <= 0 = no limit). Hidden items take
 // no room and no spacing; an island with no visible item takes no room either. Items that fill share what's left.
+// Short of room, items give up what they have over their minimum, in proportion to it (as Qt's layouts do: KDE's
+// panel let a widget such as Glimpse take "whatever room is left" between its minimum and preferred length).
 // Tested by tests/qml/tst_atombar_geometry.qml (tests/test_atombar.py).
 
 var ZONES = ["start", "center", "end"]
@@ -40,7 +42,8 @@ function _metrics(m) {
     }
 }
 
-// one island's natural length, with each item's length (extra = what filling items get on top)
+// one island's natural length, with each item's length (extra = what an item gets on top: a filling item's share,
+// or, negative, what it gives up)
 function _island(isl, m, extra) {
     const items = (isl && isl.items) || []
     const lens = []
@@ -48,8 +51,8 @@ function _island(isl, m, extra) {
     for (const it of items) {
         let len = itemLength(it)
         if (len > 0 || (it && it.visible !== false && it.fill)) {
-            if (it.fill && extra && extra[it.id])
-                len += extra[it.id]
+            if (extra && extra[it.id])
+                len = Math.max(0, len + extra[it.id])
             n++
         }
         lens.push(len)
@@ -113,6 +116,25 @@ function place(spec) {
             open = next
         }
         meas = _measure(zones, m, extra)
+    } else if (length < natural - 0.5) {
+        // short of room: each item gives up part of what it has over its minimum
+        const extra = {}
+        let slack = 0
+        for (const k of ZONES)
+            for (const isl of (zones[k] || []))
+                for (const it of (isl.items || [])) {
+                    const s = itemLength(it) - Math.max(0, _num(it && it.min, 0))
+                    if (s > 0) {
+                        extra[it.id] = -s
+                        slack += s
+                    }
+                }
+        if (slack > 0) {
+            const k = Math.min(1, (natural - length) / slack)
+            for (const id in extra)
+                extra[id] *= k
+            meas = _measure(zones, m, extra)
+        }
     }
 
     const z = meas.z
@@ -159,4 +181,39 @@ function place(spec) {
         for (const id in out.items) { const r = out.items[id]; r.pos = length - r.pos - r.len }
     }
     return out
+}
+
+// The fit step (Rice/BarFit.qml's contract): how much the widgets give up to fit the bar. `fits(id)` gives a widget's
+// riceFit, its length at each step 0..last (a short list repeats its last length), or null: then it counts at its
+// natural length (an item that fills at its least). Those lengths never depend on the step in use, so giving
+// something up never makes the sum say "take it back". Returns {step, needs}: the first step whose natural length
+// fits (else the last) and the natural length at each step.
+function fitStep(spec, fits, last) {
+    const n = last === undefined ? 4 : last
+    const needs = []
+    for (let k = 0; k <= n; k++) {
+        const zones = {}
+        for (const z of ZONES) {
+            zones[z] = ((spec.zones && spec.zones[z]) || []).map(isl => ({
+                id: isl.id,
+                items: (isl.items || []).map(it => {
+                    const f = it && it.visible !== false ? fits(it.id) : null
+                    if (f && f.length !== undefined) {
+                        const w = f.length ? _num(f[Math.min(k, f.length - 1)], 0) : 0
+                        return { id: it.id, min: w, pref: w, max: w, fill: false, visible: true }
+                    }
+                    return it && it.fill ? Object.assign({}, it, { pref: 0, max: _num(it.min, 0), fill: false }) : it
+                })
+            }))
+        }
+        needs.push(place({ length: spec.length, zones: zones, metrics: spec.metrics }).natural)
+    }
+    let step = n
+    for (let k = 0; k < needs.length; k++) {
+        if (needs[k] <= spec.length + 0.5) {
+            step = k
+            break
+        }
+    }
+    return { step: step, needs: needs }
 }

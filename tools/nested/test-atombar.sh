@@ -120,6 +120,14 @@ mark "loaded"; shot loaded
 mark "hover pins"; $F move 150 1225 wait 200 move 152 1226 wait 900; shot hover
 mark "hover status"; $F move 1830 1225 wait 200 move 1832 1226 wait 900
 mark "hover away"; $F move 1100 500 wait 200 move 1102 502 wait 900      # (nested: no leave reaches the bar, its hover sticks)
+# fitting (Rice/BarFit.qml's steps): the bar shortened between what step 2 and step 3 need folds Glimpse's pins
+narrow=$(python3 -c "
+import json, re, sys
+r = [json.loads(x) for x in re.findall(r'ATOM bar 1 (\{.*\})', open(sys.argv[1]).read())][-1]
+n = r['fitNeeds']; print(int((n[2] + n[3]) / 2) if len(n) > 3 and n[3] < n[2] else 0)" "$L")
+echo "narrow $narrow" >> "$N/out/app.log"
+mark "narrow"; js "var p = panelById(1); p.lengthMode = 'custom'; p.minimumLength = $narrow; p.maximumLength = $narrow" >/dev/null; sleep 2.5; shot narrow
+mark "wide"; js "panelById(1).lengthMode = 'fill'" >/dev/null; sleep 2.5
 # docked: a maximized window, then Plasma's Opacity setting (Opaque = always, Translucent = never)
 kw() { python3 -c "import sys; sys.path.insert(0, sys.argv[2]); from atom import kwinscript; print(kwinscript.run(sys.argv[1], answer=True))" "$1" "$REPO"; }
 maxi() { kw "workspace.windowList().filter(w => w.caption === 'user app').forEach(w => w.setMaximize($1, $1)); answer('max $1')" >> "$N/out/app.log"; }
@@ -209,6 +217,20 @@ check("Opacity Opaque: always docked", bool(o) and o[-1]["docked"] is True, [r.g
 t = reports("translucent")
 check("Opacity Translucent: never docked, even under a maximized window", bool(t) and all(r["docked"] is False for r in t)
       and "max true" in app, [r.get("docked") for r in t])
+nw = int((re.search(r"narrow (\d+)", app) or [0, 0])[1])
+na, wi = reports("narrow"), reports("wide")
+check("a bar short of room folds Glimpse's pins (fit step 3)", nw > 0 and bool(na) and na[-1]["fitStep"] == 3
+      and abs(na[-1]["length"] - nw) <= 2, (nw, [(r["length"], r["fitStep"]) for r in na]))
+if na and b:
+    pn = lambda r: next(x["len"] for x in r["islands"] if x["id"] == "pins")
+    ends = max(x["pos"] + x["len"] for x in na[-1]["islands"])
+    check("short of room, the pins give way and every island stays on the bar", pn(na[-1]) < pn(b) and ends <= na[-1]["length"] + 1,
+          (pn(b), pn(na[-1]), ends, na[-1]["length"]))
+if na and b:
+    check("in the screen's corners the end islands are corner notches, not on a shorter bar",
+          [(x["id"], x["corner"]) for x in b["islands"] if x["corner"]] == [("launcher", "s"), ("clocks", "e")]
+          and not any(x["corner"] for x in na[-1]["islands"]), ([(x["id"], x["corner"]) for x in b["islands"]], [x["corner"] for x in na[-1]["islands"]]))
+check("full length again, nothing given up", bool(wi) and wi[-1]["fitStep"] == 0, [(r["length"], r["fitStep"]) for r in wi])
 def st(r, i):
     return next((x["states"] for x in r["islands"] if x["id"] == i), None)
 hp, hs, ha = reports("hover pins"), reports("hover status"), reports("hover away")

@@ -43,10 +43,10 @@ PlasmoidItem {
     readonly property string myScreenName: myScreen ? myScreen.name : ""
     // (also under the power page opened from it: still open, beneath)
     readonly property bool shown: Shell.screen === myScreenName && (Shell.kind === "launcher" || (!!Shell.under && Shell.under.kind === "launcher"))
-    // the bar is docked (a window touches it or is maximized on its screen: its islands flatten, square):
-    // Plasma's own panel item says so (Panel.qml touchingWindow, what the bar's looks switch on)
-    readonly property var panelElement: { let c = root.parent; while (c) { if (c.hasOwnProperty("touchingWindow")) return c; c = c.parent } return null }
-    readonly property bool docked: !!(panelElement && panelElement.touchingWindow)
+    // the bar is docked (a window touches it or is maximized on its screen: its islands flatten, square): the
+    // Atom Bar says so, or on KDE's panel Plasma's own panel item (Panel.qml touchingWindow)
+    BarContext { id: barCtx; widget: root }
+    readonly property bool docked: barCtx.docked
     // the bar this jewel sits on (global logical px; Plasma places its panel windows itself, so Qt knows
     // where they are): the stage covers it with the wallpaper while open
     readonly property var panelWindow: root.Window.window

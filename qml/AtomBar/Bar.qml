@@ -59,6 +59,7 @@ Item {
         function onHeightChanged() { bar.measureOrigin() }
     }
     onScreenNameChanged: bar.relayout()
+    onOriginChanged: bar.relayout()             // (moved along its edge: is it in the screen's corners?)
 
     // ---- docked (README decision 4): the bar's other look, under a window that touches it or one maximized on
     // its screen. Plasma's Opacity setting says when: Adaptive = then (today's look), Opaque = always, Translucent
@@ -255,6 +256,9 @@ Item {
 
     // ---- layout ----
     property bool layoutQueued: false
+    // how much the widgets give up to fit (Rice/BarFit.qml: 0 everything .. 4), and the length each step needs
+    property int fitStep: 0
+    property var fitNeeds: []
     function relayout() {
         if (bar.layoutQueued)
             return
@@ -278,9 +282,16 @@ Item {
             }))
         }
         bar.anyFill = fill
-        bar.geo = G.place({ length: bar.length, zones: zones, metrics: bar.metrics, rtl: bar.rtl && bar.horizontal })
-        bar.syncIslands()
         bar.measureOrigin()
+        bar.geo = G.place({ length: bar.length, zones: zones, metrics: bar.metrics, rtl: bar.rtl && bar.horizontal })
+        // the fit step (Rice/BarFit.qml): along a horizontal bar, from the widgets' riceFit widths
+        const fit = bar.horizontal ? G.fitStep({ length: bar.length, zones: zones, metrics: bar.metrics },
+                                               id => bar.slots[id] ? bar.slots[id].fitWidths : null)
+                                   : { step: 0, needs: [] }
+        if (fit.step !== bar.fitStep)
+            bar.fitStep = fit.step
+        bar.fitNeeds = fit.needs
+        bar.syncIslands()
         bar.logReport()
     }
     function logReport() {
@@ -304,7 +315,8 @@ Item {
     // islandInfo: island id -> {id, zone, order, count, t, x, y, w, h, atStart, atEnd, items, shownItems, props}
     //   order / count: its place among the islands that show (t = order / (count - 1): 0 at the bar's start, 1 at
     //   its end); x, y, w, h: its rect on the bar (across: the islands' band); atStart / atEnd: it touches the bar's
-    //   start / end (a corner notch); items: its applet ids; shownItems: how many of them show.
+    //   start / end; cornerStart / cornerEnd: ...and that end of the bar is the screen's corner (a corner notch);
+    //   items: its applet ids; shownItems: how many of them show.
     property var islandInfo: ({})
     ListModel { id: islandModel }               // {islandId}: one surface per island that shows, kept by id
     function syncIslands() {
@@ -317,6 +329,10 @@ Item {
                     shown.push({ isl: isl, zone: z, g: g })
             }
         const n = shown.length
+        // does the bar run into the screen's corners? (a bar shorter than its screen doesn't)
+        const lo = bar.horizontal ? bar.origin.x : bar.origin.y
+        const span = bar.horizontal ? bar.screenSize.width : bar.screenSize.height
+        const touchesLo = lo <= 0.5, touchesHi = lo + bar.length >= span - 0.5
         shown.forEach((s, i) => {
             const along = s.g.pos, len = s.g.len
             info[s.isl.id] = {
@@ -324,6 +340,7 @@ Item {
                 x: bar.horizontal ? along : bar.crossStart, y: bar.horizontal ? bar.crossStart : along,
                 w: bar.horizontal ? len : bar.crossLength, h: bar.horizontal ? bar.crossLength : len,
                 atStart: along <= 0.5, atEnd: along + len >= bar.length - 0.5,
+                cornerStart: along <= 0.5 && touchesLo, cornerEnd: along + len >= bar.length - 0.5 && touchesHi,
                 items: s.isl.items.slice(),
                 shownItems: s.isl.items.filter(a => { const g = bar.geo.items[a]; return g && g.len > 0 }).length,
                 props: s.isl.props || {}
@@ -373,13 +390,16 @@ Item {
                       natural: Math.round(bar.geo.natural), background: bar.applet.backgroundHints,
                       style: bar.style ? bar.styleId : "", screen: bar.screenName,
                       docked: bar.docked, held: bar.holding, opacityMode: bar.opacityMode, plasmaOpaque: bar.plasmaOpaque,
-                      blur: bar.style ? bar.style.blurShapes.length : 0,
+                      blur: bar.style ? bar.style.blurShapes.length : 0, fitStep: bar.fitStep,
+                      fitNeeds: bar.fitNeeds.map(n => Math.round(n)),
                       origin: [Math.round(bar.origin.x), Math.round(bar.origin.y)], islands: [] }
         for (const z of M.ZONES) {
             for (const isl of bar.model.zones[z]) {
                 const g = bar.geo.islands[isl.id] || { pos: 0, len: 0 }
                 const st = (bar.islandExpanded(isl.id) ? "e" : "") + (bar.islandAttention(isl.id) ? "a" : "") + (bar.islandHovered(isl.id) ? "h" : "")
-                out.islands.push({ id: isl.id, zone: z, pos: Math.round(g.pos), len: Math.round(g.len), states: st,
+                const inf = bar.islandInfo[isl.id]
+                const corner = inf ? (inf.cornerStart ? "s" : "") + (inf.cornerEnd ? "e" : "") : ""
+                out.islands.push({ id: isl.id, zone: z, pos: Math.round(g.pos), len: Math.round(g.len), states: st, corner: corner,
                                    items: isl.items.map(a => {
                                        const s = bar.slots[a]
                                        return [a, s && s.applet ? s.applet.pluginName : "?", Math.round(s ? s.x : 0), Math.round(s ? s.y : 0),

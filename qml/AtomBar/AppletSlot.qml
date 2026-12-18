@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
+import "model.js" as M
 
 // One widget's place on an Atom Bar: it holds the widget's item, reports its size hints along the bar to the
 // layout (a change re-runs it) and takes the rect the layout gives. (KDE's AppletContainer, without margins: a
@@ -11,6 +12,12 @@ Item {
     required property int appletId
     required property Item appletItem          // the widget's PlasmoidItem
     required property Bar host                 // the bar it sits on
+    // what widgets look for up their parents (Rice/BarContext.qml): they sit on an Atom Bar, in this slot
+    readonly property bool atomBarSlot: true
+    readonly property string islandId: {
+        const l = slot.host.model, at = M.locate(l, slot.appletId)
+        return at && !at.stash ? l.zones[at.zone][at.island].id : ""
+    }
 
     readonly property QtObject applet: slot.appletItem ? slot.appletItem.plasmoid : null
     // a widget that asks to be hidden takes no room, except while the bar is being edited
@@ -28,6 +35,9 @@ Item {
     onHintMaxChanged: slot.host.relayout()
     onHintFillChanged: slot.host.relayout()
     onShownChanged: slot.host.relayout()
+    // what the widget would take at each fit step (Rice/BarFit.qml's `riceFit`), or nothing
+    readonly property var fitWidths: slot.appletItem && slot.appletItem.riceFit !== undefined ? slot.appletItem.riceFit : null
+    onFitWidthsChanged: slot.host.relayout()
 
     // the size the geometry reads: no minimum = a square of the bar's thickness, like KDE's panel does
     function hints() {

@@ -62,12 +62,12 @@ BarStyle {
             let x = i.x, y = i.y, w = i.w, h = i.h
             if (b.horizontal) {
                 if (b.edgeAtEnd) h += e; else { y -= e; h += e }
-                if (i.atStart) { x -= e; w += e }
-                if (i.atEnd) w += e
+                if (i.cornerStart) { x -= e; w += e }
+                if (i.cornerEnd) w += e
             } else {
                 if (b.edgeAtEnd) w += e; else { x -= e; w += e }
-                if (i.atStart) { y -= e; h += e }
-                if (i.atEnd) h += e
+                if (i.cornerStart) { y -= e; h += e }
+                if (i.cornerEnd) h += e
             }
             out.push({ x: x, y: y, width: w, height: h, radius: r })
         }

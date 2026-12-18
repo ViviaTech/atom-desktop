@@ -7,8 +7,8 @@ Mark it `[~]` before starting; on finishing, `[x]` + commit + one line of notes.
 
 ## Next up
 
-P1.2 / P1.3 remainders (drops nested, springs, a vertical bar), then P1.4 (fitting), P1.5 (BarContext + porting
-the widgets' reach-ins), P1.9 (parity). P1.6's light-theme shot whenever a light palette is at hand.
+P1.5 remainder (the shell host on an Atom bar; Clawd's roof checked on one), P1.2 / P1.3 remainders (drops nested,
+springs, a vertical bar), then P1.9 (parity) and P2. P1.6's light-theme shot whenever a light palette is at hand.
 
 ## P0 Plan
 
@@ -34,13 +34,30 @@ the widgets' reach-ins), P1.9 (parity). P1.6's light-theme shot whenever a light
   `Bar.placeAt(x, y)`. Left: a nested check of a real drop from the widget explorer and of `reorderApplets` from a
   layout template; what puts a widget in the stash (P1.5 decides for the shell host).
 - [~] P1.3 BarLayout. Done: `geometry.js` (zones, centre pushed aside by start/end, hidden items, fill items share
-  the rest, right-to-left; 7 tests in `tests/qml/tst_atombar_geometry.qml`). Left: springs on geometry changes
+  the rest, short of room items shrink to their minimum, right-to-left; tests in
+  `tests/qml/tst_atombar_geometry.qml`). Islands are corner notches (`cornerStart/End`) only where the bar meets
+  the screen's corner (a shorter bar's end islands round all their outer corners). Left: springs on geometry changes
   (calm motion, Rice Spring), a vertical bar in the nested test, the Bus report if the log line isn't enough.
-- [ ] P1.4 Fitting: the `riceFit` contract read by the container (BarFit's step logic moves in; Glimpse's
-  folder step keeps working). `tests/test_barfit.py` adapted.
-- [ ] P1.5 BarContext + `AtomBar.Bars.of(item)`; widgets ported off KDE's GridLayout (BarFit, Claude's
+- [x] P1.4 Fitting: the `riceFit` contract read by the container (BarFit's step logic moves in; Glimpse's
+  folder step keeps working). `tests/test_barfit.py` adapted. (commit "Atom Bar: fitting and BarContext")
+  `geometry.js fitStep()` (BarFit's sum over the islands: riceFit widths, else natural, filling items at their
+  least; tested) run in every layout -> `Bar.fitStep` / `fitNeeds`; AppletSlot passes `riceFit` up
+  (`fitWidths`). Rice BarFit reads the bar's step on an Atom bar and keeps its own sum on KDE's panel
+  (tests/test_barfit.py unchanged: it covers that path). `place()` now shrinks items toward their minimum when
+  short of room, in proportion to what they have over it (Qt's layouts did that for Glimpse's pins). Nested: a
+  bar shortened between steps 2 and 3 folds the pins, every island stays on it, full length = step 0.
+- [~] P1.5 BarContext + `AtomBar.Bars.of(item)`; widgets ported off KDE's GridLayout (BarFit, Claude's
   `islandLiveH`/roof, the launcher's rect, the shell host's `panelLayout`), keeping a fallback for bars
   still on `org.kde.panel` until P3.
+  Done: the context is `Rice/BarContext.qml` (in Rice, so widgets need no AtomBar import; it finds an Atom bar
+  by its slot's `atomBarSlot` up the parents, else KDE's GridLayout + Panel.qml): atom, container, reach (the
+  islands' far side from the screen's edge), docked, island, fitStep, bar. `AtomBar.Bars.of()` is dropped:
+  BarContext is that. Ported: BarFit (`fit.context`), Claude (islandLiveH, measure, container, reach), the
+  launcher (docked). KDE-panel paths verified nested (test-bar.sh, test-roof-move.sh). **Handoff**: left = the
+  shell host (com.viviatech.shell): on an Atom bar its LiquidBar never mounts (no GridLayout: right, the style
+  draws) and its Colorizer freeze has nothing to freeze; its SheetWindow / FloorWindow stay (P3.1 gives them an
+  owner); it goes in the stash (a stashed widget's PlasmoidItem exists, its representations aren't built, and
+  the shell host's work is in its root). Check Clawd's roof and seat on an Atom bar nested.
 - [~] P1.6 Style host + `BarStyle` base type + `qml/AtomBar/styles/islands/` reproducing today's look
   exactly: materials (Material / LiquidGlass, live glass), outline gradient primary -> tertiary across the
   bar, top sheen, hover / attention / popup-open states, the launcher jewel, docked morph + floor

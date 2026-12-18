@@ -394,7 +394,7 @@ PlasmoidItem {
     // ...as it is right now: the docked look drops the bar's top padding (BAR_PAD_DOCKED), so the island's
     // top moves by a few px as the looks morph. Clawd stands on this one (islandH sizes his window, measured
     // once things settle); on the measured one he floated above a free bar after landing on a docked one
-    readonly property real islandLiveH: fit.panelLayout && fit.panelLayout.height > 0 ? fit.panelLayout.height : islandH
+    readonly property real islandLiveH: fit.context.reach > 0 ? fit.context.reach : islandH
     property real islandR: 0                // its right edge, screen-local x (it stays put: the stretch is on its left)
     property real islandW: 0                // its width with Clawd's seat open
     property real islandB: 0                // its bottom edge's height over the screen's (0, or the panel's last px)
@@ -415,28 +415,23 @@ PlasmoidItem {
         ? { x: myScreen.virtualX + roofCx - roofClawdW / 2, y: myScreen.virtualY + myScreen.height - islandH - roofClawdH,
             width: roofClawdW, height: roofClawdH } : null
     function measure() {
-        const it = compactRepresentationItem, lay = fit.panelLayout, sc = myScreen
-        if (!it || !lay || !sc || !it.width) return
+        const it = compactRepresentationItem, reach = fit.context.reach, sc = myScreen
+        if (!it || reach <= 0 || !sc || !it.width) return
         islandR = Shell.rectOf(it, it.width, 0, 0, 0).x - sc.virtualX
         islandW = it.shown
         islandB = Math.max(0, sc.virtualY + sc.height - Shell.rectOf(it, 0, it.height, 0, 0).y)
         // last: a height is what lets the roof window map (ClawdRoof `wanted`); set first, the very first
         // measure mapped it sized for an island of width 0 (2026-11-16: a 112 px roof, Clawd outside it)
-        islandH = lay.height                // the layout runs from the island's top to the screen's edge
+        islandH = reach                     // from the island's top to the screen's edge (BarContext.reach)
     }
     // again whenever the island may have moved: the bar reflowed (its container moved), the bar itself
     // moved or resized, this widget's width changed (numbers folding), the islands came to this screen
     Timer { id: remeasure; interval: 250; onTriggered: root.measure() }
-    readonly property Item container: {
-        const lay = fit.panelLayout
-        let it = compactRepresentationItem
-        while (it && it.parent && it.parent !== lay) it = it.parent
-        return it && lay && it.parent === lay ? it : null
-    }
+    readonly property Item container: fit.context.container
     Connections { target: root.container; function onXChanged() { remeasure.restart() } function onWidthChanged() { remeasure.restart() } }
     Connections { target: root.Window.window; function onXChanged() { remeasure.restart() } function onWidthChanged() { remeasure.restart() } }
     Connections { target: root.compactRepresentationItem; function onWidthChanged() { remeasure.restart() } }
-    Connections { target: fit.panelLayout; function onHeightChanged() { remeasure.restart() } }
+    Connections { target: fit.context; function onReachChanged() { remeasure.restart() } }
     Connections { target: Shell; function onBarChanged() { remeasure.restart() } }
     onMyScreenChanged: remeasure.restart()
 
