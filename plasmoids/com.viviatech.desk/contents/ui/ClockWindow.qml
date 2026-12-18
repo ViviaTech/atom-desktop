@@ -12,8 +12,10 @@ import "Weather.js" as W
 // that spot of that wallpaper.
 //
 // Arrangements: side by side (HH:mm) on landscape screens; stacked on portrait ones (layout `stacked`:
-// the hours over the minutes, a short date). On a tiny screen what doesn't fit goes, in this order: the
-// hourly strip, the status line, the notice, the date (`kept`).
+// the hours over the minutes, a short date). The date follows settings desk.date (Prefs.deskDate): "auto" as
+// above, "short", "long" (wherever it fits, else short) or "off". On a tiny screen what doesn't fit goes, in this
+// order: the hourly strip, the status line, the notice, the date (`kept`). The notice hides while the pointer is
+// over the clock, when the hourly strip shows: the strip may take the notice's room.
 //
 // The backing: a soft frost behind the text (the screen's frosted wallpaper, `_glassFull`, cut to a
 // feathered shape round the text and tinted away from the ink) where the spot is busy (layout `backing`).
@@ -118,7 +120,7 @@ DeskWindow {
     // 0.55 of the box, the date from 0.12 down. The rows keep their places in the column and are moved by a
     // Translate, so the column's measures (and `kept`) stay those of the usual arrangement
     readonly property int timeShift: depthMode ? Math.round(bh * 0.55) - topRoom : 0
-    readonly property int infoShift: depthMode ? Math.round(bh * 0.12) - topRoom - timeRow.height - date.Layout.topMargin : 0
+    readonly property int infoShift: depthMode ? Math.round(bh * 0.12) - topRoom - timeRow.height - (date.visible ? date.Layout.topMargin : 0) : 0
     function shiftOf(it) { return it === timeRow ? timeShift : infoShift }
 
     // ---- what fits (tiny screens): the rows below the time by priority, the last ones dropped first (depth: the
@@ -127,10 +129,14 @@ DeskWindow {
     readonly property var kept: {
         const room = depthMode ? Math.round(bh * 0.34) + date.Layout.topMargin
                                : bh - topRoom - timeRow.implicitHeight - Math.round(bh * 0.03)
-        const rows = [["date", date.implicitHeight + date.Layout.topMargin],
-                      ["notice", activeNotice ? noticeText.implicitHeight + noticeText.Layout.topMargin : 0],
-                      ["status", status.implicitHeight + status.Layout.topMargin],
-                      ["hourly", hourly.implicitHeight + hourly.Layout.topMargin]].filter(r => r[1] > 0)  // (what has something to show)
+        const notice = activeNotice ? noticeText.implicitHeight + noticeText.Layout.topMargin : 0
+        const hours = hourly.implicitHeight > 0 ? hourly.implicitHeight + hourly.Layout.topMargin : 0
+        // [row, the room it takes, whether it has something to show]: the hourly strip shows only while the notice
+        // hides (hover), so it needs only what the notice's room leaves
+        const rows = [["date", date.implicitHeight + date.Layout.topMargin, Prefs.deskDate !== "off"],
+                      ["notice", notice, notice > 0],
+                      ["status", status.implicitHeight + status.Layout.topMargin, true],
+                      ["hourly", Math.max(0, hours - notice), hours > 0]].filter(r => r[2])
         let n = rows.length, sum = 0
         for (const r of rows) sum += r[1]
         while (n > 0 && sum > room) sum -= rows[--n][1]
@@ -327,8 +333,10 @@ DeskWindow {
                         visible: cw.keeps("date")
                         Layout.alignment: cw.align
                         Layout.topMargin: cw.stacked ? -Math.round(cw.timeSize * 0.04) : -Math.round(cw.timeSize * 0.1)
-                        // the short date on a stacked clock, or where the long one doesn't fit
-                        text: cw.stacked || longMetrics.advanceWidth > col.width ? short : long
+                        // desk.date: the short date on a stacked clock (auto) or always (short), and wherever the
+                        // long one doesn't fit
+                        text: Prefs.deskDate === "short" || (Prefs.deskDate === "auto" && cw.stacked)
+                              || longMetrics.advanceWidth > col.width ? short : long
                         color: cw.inkDim
                         font.family: Tokens.font.ui
                         font.weight: Font.DemiBold

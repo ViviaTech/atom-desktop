@@ -6,7 +6,8 @@ import Rice
 // says (the collection, the screens, the saved looks, the moods, the size settings) and `rgb.py status` (the
 // keyboards), as rows of items by id (looks, walls, colours, materials, lsize, lstyle, selector, top, tsize, kb-<id>), and
 // the commands that change them (rice.py <image> / preset load / theme set / ui set / desk backing, rgb.py set). The desk
-// clock's backing is no row: `backings`, backingValue (Prefs.deskBacking, or the pick on its way) and setBacking(mode); nor is
+// clock's backing is no row: `backings`, backingValue (Prefs.deskBacking, or the pick on its way) and setBacking(mode) (its
+// date and the taskbar's GPU rings alike: dates/dateValue/setDate, gpuRings/gpuRingsValue/setGpuRings); nor is
 // its depth effect: depthOn, depthInfo (page.depth), depthStatus (its job, bin/depth.py) and setDepth(on). Applying re-themes
 // the desktop, and the launcher with it: its palette follows. Under the nested tests (Shell.debug) nothing is run:
 // "ATOM theme run <args>" says what would have been.
@@ -196,6 +197,37 @@ Item {
         if (backingValue === mode) return
         setDraft("backing", mode, false)
         run("live:backing", riceCmd(["desk", "backing", mode]), { draftKeys: ["backing"], noReload: true })
+    }
+    // the desk clock's date (settings desk.date, read live through Prefs.deskDate)
+    readonly property var dates: [
+        { mode: "auto", name: "Automatic", icon: "auto_awesome",
+          desc: "The full date, and the short one on a portrait screen's stacked clock or wherever the full one doesn't fit." },
+        { mode: "short", name: "Short", icon: "short_text", desc: "The short date on every clock: FRI · 18 DEC." },
+        { mode: "long", name: "Full", icon: "notes", desc: "The full date wherever it fits, portrait screens too: FRIDAY · 18 DECEMBER." },
+        { mode: "off", name: "Hidden", icon: "block", desc: "No date under the time." },
+    ]
+    readonly property string dateValue: draft.date !== undefined ? draft.date : Prefs.deskDate
+    function dateName(mode) { const b = dates.find(x => x.mode === mode); return b ? b.name : "" }
+    function setDate(mode) {
+        if (dateValue === mode) return
+        setDraft("date", mode, false)
+        run("live:date", riceCmd(["desk", "date", mode]), { draftKeys: ["date"], noReload: true })
+    }
+    // the taskbar's GPU rings (settings bar.gpus, read live by sysstats through Prefs.barGpus): offered on machines
+    // with two or more GPUs that can tell their load (Shell.gpus: what sysstats found)
+    readonly property int gpuCount: Shell.gpus && Shell.gpus.found && Shell.gpus.found.gpus
+        ? Shell.gpus.found.gpus.filter(g => g.smi || (g.missing || []).indexOf("load") < 0).length : 0
+    readonly property var gpuRings: [
+        { mode: "busiest", name: "The busiest", icon: "stadia_controller",
+          desc: "One GPU ring on the taskbar, for whichever GPU is working hardest; the popup lists them all." },
+        { mode: "each", name: "One per GPU", icon: "view_week",
+          desc: "A ring for each GPU on the taskbar, a sleeping one's empty and dimmed." },
+    ]
+    readonly property string gpuRingsValue: draft.gpus !== undefined ? draft.gpus : Prefs.barGpus
+    function setGpuRings(mode) {
+        if (gpuRingsValue === mode) return
+        setDraft("gpus", mode, false)
+        run("live:gpus", riceCmd(["bar", "gpus", mode]), { draftKeys: ["gpus"], noReload: true })
     }
     // the desk clock's depth effect (native module `depth`, atom/depth.py; off by default): page.depth = { on, modelMB,
     // runtimeMB, installed }; while it's on, its job's state ({ state: setup | working | ready | error | idle, step,
@@ -536,5 +568,7 @@ Item {
         function onUserMaterialsChanged() { tm.build() }
         function onModulesChanged() { if (tm.draft.depth !== undefined && tm.draft.depth === Prefs.moduleEnabled("depth", false)) { const d = Object.assign({}, tm.draft); delete d.depth; tm.draft = d } }
         function onDeskBackingChanged() { if (tm.draft.backing === Prefs.deskBacking) { const d = Object.assign({}, tm.draft); delete d.backing; tm.draft = d } }
+        function onDeskDateChanged() { if (tm.draft.date === Prefs.deskDate) { const d = Object.assign({}, tm.draft); delete d.date; tm.draft = d } }
+        function onBarGpusChanged() { if (tm.draft.gpus === Prefs.barGpus) { const d = Object.assign({}, tm.draft); delete d.gpus; tm.draft = d } }
     }
 }

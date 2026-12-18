@@ -50,7 +50,10 @@
   (or lightened, for dark text) in a haze that follows the text's outline, with no box or edge. Theme ›
   Desktop › Clock backing: Off, When needed (the default) or Always. Saved looks keep the choice.
 - On a portrait screen the hours stand over the minutes, with a short date. On a small screen the clock keeps
-  a readable size and lets go of what doesn't fit, the hourly forecast first, then the status line.
+  a readable size and lets go of what doesn't fit, the hourly forecast first, then the status line. The hourly
+  forecast (on hover) takes the place of a notice, which hides meanwhile, so a notice no longer pushes it out.
+- Theme › Desktop › Clock date: Automatic (the full date, the short one on a portrait screen), Short, Full
+  (wherever it fits, portrait screens too) or Hidden. Saved looks keep the choice; `rice.py desk date`.
 
 **Control Center: sound and screens, regrouped**
 - The panel is calmer: the sound, the screens and the room each sit on a soft card with a caption. The quick
@@ -116,6 +119,8 @@
   by itself when its app quits.
 
 **The GPU ring works with any GPUs, and lets a sleeping one sleep**
+- With two GPUs or more, Theme › Desktop › GPU rings chooses between one ring for the busiest GPU (the default)
+  and a ring for each GPU, a sleeping one's empty and dimmed. Saved looks keep the choice; `rice.py bar gpus`.
 - The bar's GPU ring no longer assumes an NVIDIA card next to an AMD integrated GPU: Atom finds your GPUs when it
   starts, however many and whoever makes them (NVIDIA, AMD, Intel), and the ring shows the one doing the most
   work. Without a GPU that can tell its load, there's no GPU ring.

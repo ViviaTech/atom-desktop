@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DESK = ROOT / "plasmoids/com.viviatech.desk/contents/ui"
 PREFS = """pragma Singleton
 import QtQuick
-QtObject { property string deskBacking: "auto" }
+QtObject { property string deskBacking: "auto"; property string deskDate: "auto" }
 """
 DESK_WINDOW = """import QtQuick
 import QtQuick.Window
@@ -41,10 +41,11 @@ Window {
 """
 
 
-def render(lay, wall, frost, w, h, backing, out, depth=None):
+def render(lay, wall, frost, w, h, backing, out, depth=None, date="auto", notice=""):
     """The clock at `lay` (layout.place()'s dict) on a w x h screen showing `wall` (an image already fitted to
-    w x h) with the frost `frost`, desk.backing `backing` and the palette's `_depth` `depth`, laid over the
-    wallpaper and saved to `out`. Returns (what it printed, stderr)."""
+    w x h) with the frost `frost`, desk.backing `backing`, desk.date `date`, the palette's `_depth` `depth` and a
+    notice reading `notice` (none if empty), laid over the wallpaper and saved to `out`. Returns (what it printed,
+    stderr)."""
     from PIL import Image
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
@@ -63,7 +64,7 @@ def render(lay, wall, frost, w, h, backing, out, depth=None):
                    QT_FORCE_STDERR_LOGGING="1", QML_XHR_ALLOW_FILE_READ="1")
         run = subprocess.run(["qml6", "-I", str(d), str(d / "desk_clock.qml"), "--", str(d / "lay.json"), str(wall),
                               str(frost), str(w), str(h), backing, str(d / "clock.png"),
-                              str(d / "depth.json") if depth else ""], env=env, capture_output=True, text=True,
+                              str(d / "depth.json") if depth else "", date, notice], env=env, capture_output=True, text=True,
                              timeout=60)
         got = next((json.loads(ln.split("clock ", 1)[1]) for ln in run.stderr.splitlines() if "qml: clock " in ln), None)
         if got is not None:
@@ -106,7 +107,7 @@ class DeskClock(unittest.TestCase):
         return dict({"clock": {"x": x, "y": y, "w": bw, "h": bh}, "media": {"x": 0, "y": 0, "w": 10, "h": 4},
                      "ink": "light", "align": "right", "stacked": h > w, "busy": 0.5, "contrast": 3.0, "backing": True}, **kw)
 
-    def shot(self, lay, w, h, backing, name, wall=None, depth=None):
+    def shot(self, lay, w, h, backing, name, wall=None, depth=None, date="auto", notice=""):
         from PIL import Image
         wall = wall or self.busy
         with Image.open(wall) as im:
@@ -116,7 +117,7 @@ class DeskClock(unittest.TestCase):
             Image.open(wall).convert("RGB").resize((w, h)).save(fitted)
             wall = fitted
         out = self.tmp / f"{name}.png"
-        got, err = render(lay, wall, self.frost, w, h, backing, out, depth)
+        got, err = render(lay, wall, self.frost, w, h, backing, out, depth, date, notice)
         self.assertIsNotNone(got, err)
         bad = [ln for ln in err.splitlines() if "rror" in ln or "Warning" in ln or "not defined" in ln]
         self.assertEqual(bad, [], err)
@@ -147,6 +148,34 @@ class DeskClock(unittest.TestCase):
             self.assertEqual(b, a[:len(b)])                                     # each drops from the end
         self.assertIn("hourly", kept[0])
         self.assertNotIn("status", kept[-1])                                    # the hourly strip, then the status go
+
+    def test_date_follows_the_setting(self):
+        """desk.date: auto = full on a wide clock, short on a stacked one; short and long everywhere (long where it
+        fits); off = no date row, and the rows below it move up."""
+        wide = self.lay(1920, 1080, 1300, 600, 480, 216, backing=False)
+        tall = self.lay(1080, 1920, 600, 300, 320, 432, backing=False)
+        full, short = "THURSDAY  ·  17 DECEMBER", "THU  ·  17 DEC"
+        got = {(n, m): self.shot(lay, w, h, "off", f"date-{n}-{m}", date=m)[0]
+               for n, lay, w, h in (("wide", wide, 1920, 1080), ("tall", tall, 1080, 1920))
+               for m in ("auto", "short", "long", "off")}
+        self.assertEqual([got["wide", m]["dateText"] for m in ("auto", "short", "long", "off")], [full, short, full, ""])
+        self.assertEqual([got["tall", m]["dateText"] for m in ("auto", "short", "off")], [short, short, ""])
+        self.assertIn(got["tall", "long"]["dateText"], (full, short))        # (full only where it fits)
+        self.assertEqual(got["wide", "off"]["kept"], ["status", "hourly"])
+
+    def test_hourly_strip_takes_the_notice_room(self):
+        """The notice hides on hover, when the hourly strip shows: where only one of them fits after the date and
+        the status line, both are kept (before, the strip went whenever the notice was there)."""
+        kept = {}
+        for bh in (160, 130, 110, 100, 90):
+            lay = self.lay(800, 480, 400, 200, round(bh * 2.2), bh, backing=False)
+            kept[bh] = (self.shot(lay, 800, 480, "off", f"n{bh}", notice="Update ready")[0]["kept"],
+                        self.shot(lay, 800, 480, "off", f"nn{bh}")[0]["kept"])
+        both = [bh for bh, (k, _) in kept.items() if "notice" in k and "hourly" in k]
+        self.assertTrue(both, kept)
+        for bh, (k, bare) in kept.items():
+            if "notice" in k:
+                self.assertEqual("hourly" in k, "hourly" in bare, (bh, kept))     # the strip fits as without a notice
 
     def test_backing_follows_the_setting(self):
         from PIL import Image

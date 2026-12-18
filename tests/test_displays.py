@@ -433,6 +433,22 @@ class DeskLayout(unittest.TestCase):
         self.assertEqual(layout.backing_mode(json.loads((repo / "settings.default.json").read_text())), "auto")
         self.assertIn("backing", presets.LOOK_SETTINGS["desk"])
 
+    def test_date_and_gpu_ring_settings(self):
+        """settings desk.date (auto, short, long, off) and bar.gpus (busiest, each): anything unknown is the default;
+        a saved look keeps both."""
+        from atom import gpus, layout, presets
+        self.assertEqual(layout.date_mode({}), "auto")
+        self.assertEqual(layout.date_mode({"desk": {"date": "Long"}}), "long")
+        self.assertEqual(layout.date_mode({"desk": {"date": "weekday"}}), "auto")
+        self.assertEqual(gpus.rings_mode({}), "busiest")
+        self.assertEqual(gpus.rings_mode({"bar": {"gpus": "each", "style": "liquid"}}), "each")
+        self.assertEqual(gpus.rings_mode({"bar": {"gpus": 2}}), "busiest")
+        repo = Path(__file__).resolve().parent.parent
+        dflt = json.loads((repo / "settings.default.json").read_text())
+        self.assertEqual((layout.date_mode(dflt), gpus.rings_mode(dflt)), ("auto", "busiest"))
+        self.assertIn("date", presets.LOOK_SETTINGS["desk"])
+        self.assertIn("gpus", presets.LOOK_SETTINGS["bar"])
+
 
 if __name__ == "__main__":
     unittest.main()

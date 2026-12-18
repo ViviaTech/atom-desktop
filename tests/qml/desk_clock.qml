@@ -4,11 +4,12 @@ import Atom
 
 // The desk's clock (plasmoids/com.viviatech.desk ClockWindow.qml), offscreen. The test (tests/test_desk_clock.py)
 // copies ClockWindow.qml and Weather.js beside this file with stand-ins: a plain transparent DeskWindow (the
-// real one is a layer-shell window) and an Atom module holding only Prefs (deskBacking from the arguments).
-// Saves the clock's window (the test lays it over the wallpaper) and prints "clock <json>": what it kept,
-// where the text lies (all of it, the time, the date), the backing, the depth effect. <depth.json>: the palette's
-// `_depth` (atom/depth.py), or "" for none.
+// real one is a layer-shell window) and an Atom module holding only Prefs (deskBacking, deskDate from the
+// arguments). Saves the clock's window (the test lays it over the wallpaper) and prints "clock <json>": what it kept,
+// where the text lies (all of it, the time, the date), the date's text, the backing, the depth effect.
+// <depth.json>: the palette's `_depth` (atom/depth.py), or "" for none. <notice>: a notice's text, or "" for none.
 //   qml6 -I <folder> <folder>/desk_clock.qml -- <layout.json> <wall.png> <frost.jpg> <W> <H> <backing> <clock.png> <depth.json>
+//        <date> <notice>
 Window {
     id: win
     readonly property var args: Qt.application.arguments.slice(Qt.application.arguments.indexOf("--") + 1)
@@ -43,6 +44,7 @@ Window {
     }
     Component.onCompleted: {
         Prefs.deskBacking = win.args[5]
+        Prefs.deskDate = win.args[8] || "auto"
         function read(f) {
             const xhr = new XMLHttpRequest()
             xhr.open("GET", "file://" + f, false)
@@ -51,6 +53,7 @@ Window {
         }
         if (win.args[7]) win.dep = read(win.args[7])
         win.lay = read(win.args[0])
+        if (win.args[9]) Qt.callLater(() => { if (clock.item) clock.item.setNotice("test", { active: true, text: win.args[9], priority: 1 }) })
     }
     Timer {
         interval: 1600
@@ -66,6 +69,7 @@ Window {
             console.log("clock " + JSON.stringify({ stacked: c.stacked, kept: c.kept, backed: c.backed, timeSize: c.timeSize,
                                                     depth: c.depthMode, area: rect(c.textArea),
                                                     time: rect(c.rowRect(c.rows[0])), date: rect(c.rowRect(c.rows[1])),
+                                                    dateText: c.rows[1].visible ? c.rows[1].text : "",
                                                     box: { x: c.x, y: c.y, w: c.width, h: c.height } }))
             c.contentItem.grabToImage(res => { res.saveToFile(win.args[6]); Qt.quit() })
         }

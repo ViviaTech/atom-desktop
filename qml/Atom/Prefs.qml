@@ -19,6 +19,10 @@ import "materials/builtin.js" as BuiltinMaterials
 //                  Stage.qml ("atom"); rice.py launcher style NAME
 //   deskBacking    the desk clock's backing (com.viviatech.desk ClockWindow): "off", "auto" (where the spot is busy:
 //                  layout.py's `backing`) or "always"; rice.py desk backing MODE
+//   deskDate       the desk clock's date: "auto" (full; short on a stacked clock or where the full one doesn't fit),
+//                  "short", "long" (wherever it fits) or "off"; rice.py desk date MODE
+//   barGpus        the taskbar's GPU rings (com.viviatech.sysstats): "busiest" (one ring, the busiest awake GPU's) or
+//                  "each" (a ring per GPU); rice.py bar gpus MODE
 Item {
     id: prefs
     visible: false
@@ -95,6 +99,11 @@ Item {
         const v = value.desk ? String(value.desk.backing || "") : ""
         return ["off", "auto", "always"].indexOf(v) >= 0 ? v : "auto"
     }
+    readonly property string deskDate: {
+        const v = value.desk ? String(value.desk.date || "") : ""
+        return ["auto", "short", "long", "off"].indexOf(v) >= 0 ? v : "auto"
+    }
+    readonly property string barGpus: value.bar && String(value.bar.gpus || "") === "each" ? "each" : "busiest"
     readonly property real launcherSize: {
         const v = value.launcher ? Number(value.launcher.size) : 1
         return v > 0 ? Math.max(0.6, Math.min(2, v)) : 1

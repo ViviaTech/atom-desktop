@@ -54,6 +54,8 @@ TOP, BOTTOM, SIDE = 0.07, 0.13, 0.035    # kept clear: the top band, the bar, th
 BUSY, CONTRAST = 0.32, 4.0  # past these (busy over, contrast under) the clock asks for its backing, and
 NEAR = (0.24, 5.0)          # ... past both of these together
 BACKINGS = ("off", "auto", "always")      # settings desk.backing: never, when the spot needs it (default), always
+DATES = ("auto", "short", "long", "off")   # settings desk.date: full on a wide clock and short on a stacked one
+                                          # (default), always short, full wherever it fits, none
 INK_LIGHT, INK_DARK = 0.91, 0.012        # Tokens.neutral light / dark as relative luminance
 HI, LO = 6, 3               # the powers of the soft maximum and minimum of the light under the text
 
@@ -381,6 +383,13 @@ def backing_mode(cfg):
     """settings desk.backing: "off", "auto" (the clock's backing shows where the spot needs it) or "always"."""
     v = str(((cfg or {}).get("desk") or {}).get("backing", "auto")).lower()
     return v if v in BACKINGS else "auto"
+
+
+def date_mode(cfg):
+    """settings desk.date: "auto" (the full date, the short one on a stacked clock or where the full one doesn't
+    fit), "short", "long" (wherever it fits) or "off"."""
+    v = str(((cfg or {}).get("desk") or {}).get("date", "auto")).lower()
+    return v if v in DATES else "auto"
 
 
 def needs_backing(busy, contrast):

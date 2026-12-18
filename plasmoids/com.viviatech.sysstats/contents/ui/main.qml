@@ -11,7 +11,9 @@ import Rice
 // CPU / RAM / GPU as gradient rings, in the same style as the Claude widget, plus the battery while
 // unplugged. The popup adds each GPU, a three-minute history of each meter (tabs) and what uses the most of it
 // right now. GPUs are found at runtime, any number and vendor (Gpus.qml, atom/gpus.py): the bar's one GPU ring is
-// the busiest awake GPU's (a fixed width whatever wakes or sleeps); none without a GPU that can tell its load.
+// the busiest awake GPU's (a fixed width whatever wakes or sleeps); none without a GPU that can tell its load. With
+// settings bar.gpus "each" (Prefs.barGpus; Theme page > Desktop) the bar has a ring per such GPU instead, in the
+// order they were found, a sleeping one's empty with its glyph dimmed (still a fixed width); the popup keeps one.
 PlasmoidItem {
     id: root
 
@@ -98,6 +100,17 @@ PlasmoidItem {
         { key: "gpu", label: "GPU", icon: "stadia_controller", value: gpus.load, from: "tertiary", to: "primary",
           sub: gpuSub() },
     ] : [])
+    // the bar's rings: `stats`, or with a ring per GPU (bar.gpus "each", 2+ GPUs that can tell their load) the GPU
+    // one split, each GPU by its own load (0 asleep)
+    readonly property var ringGpus: gpus.gpuList.filter(g => g.smi || g.missing.indexOf("load") < 0)
+    readonly property bool eachGpu: Prefs.barGpus === "each" && ringGpus.length > 1
+    readonly property var barStats: !eachGpu ? stats : stats.slice(0, 2).concat(ringGpus.map(g => {
+        const e = gpus.list.find(x => x.id === g.id)
+        const asleep = !e || e.asleep
+        return { key: "gpu", label: g.short || "GPU", icon: g.integrated ? "developer_board" : "stadia_controller",
+                 value: asleep || e.load === null ? 0 : e.load, from: "tertiary", to: "primary", asleep: asleep }
+    }))
+    readonly property int barCount: eachGpu ? 2 + ringGpus.length : statCount
     // the screen's own colour family; past 70 / 90 % the (harmonized) warning colours take over
     function heat(v, base) { return v >= 90 ? pal.bad : v >= 70 ? pal.warn : pal[base] }
     // the battery the other way round: under 20 / 10 % charge
@@ -182,7 +195,7 @@ PlasmoidItem {
     BarFit { id: fit; widget: root }
     readonly property real ringW: 22 * uiScale
     readonly property real barWidth: {
-        const cells = statCount + (unplugged ? 1 : 0)
+        const cells = barCount + (unplugged ? 1 : 0)
         return 2 * Tokens.space.md * uiScale + cells * ringW + (cells - 1) * Tokens.space.sm * uiScale
     }
     readonly property var riceFit: [barWidth, barWidth, barWidth, barWidth, barWidth]
@@ -212,15 +225,15 @@ PlasmoidItem {
             anchors.centerIn: parent
             spacing: Tokens.space.sm * root.uiScale
             Repeater {
-                // fixed count: `stats` is a new array on every sensor update, and using it as the
-                // model destroyed and rebuilt (blank, then sweeping from 0) every ring each time.
+                // a count: `stats` is a new array on every sensor update, and using it as the model
+                // destroyed and rebuilt (blank, then sweeping from 0) every ring each time.
                 // After the meters (two without a GPU ring) comes the battery, hidden while plugged in
-                model: 4
+                model: root.barCount + 1
                 Item {
                     id: cell
                     required property int index
-                    readonly property var stat: index < root.statCount ? root.stats[index] : root.battery
-                    visible: index < root.statCount || (index === root.statCount && root.unplugged)
+                    readonly property var stat: index < root.barCount ? root.barStats[index] : root.battery
+                    visible: index < root.barCount || (index === root.barCount && root.unplugged)
                     implicitWidth: root.ringW; implicitHeight: implicitWidth
                     Ring {
                         anchors.fill: parent
@@ -235,7 +248,7 @@ PlasmoidItem {
                     Text {
                         anchors.centerIn: parent
                         text: cell.stat.icon
-                        color: root.tint(cell.stat, cell.stat.from)
+                        color: cell.stat.asleep ? C.alpha(root.tint(cell.stat, cell.stat.from), 0.45) : root.tint(cell.stat, cell.stat.from)
                         font.family: Tokens.font.icons
                         font.pixelSize: Math.round(12 * root.uiScale)
                     }

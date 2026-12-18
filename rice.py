@@ -42,6 +42,13 @@
                              the desk clock's backing, a soft frost behind its text: auto (default) shows it
                              only where the wallpaper under the clock is busy or too bright to read on;
                              settings desk.backing, applied live; no mode: the one in use
+    rice.py desk date [auto|short|long|off]
+                             the desk clock's date: auto (default) the full one, short on a portrait screen's
+                             stacked clock or where the full one doesn't fit; short ("FRI · 18 DEC") always; long
+                             ("FRIDAY · 18 DECEMBER") wherever it fits; off: no date. settings desk.date, live
+    rice.py bar gpus [busiest|each]
+                             the taskbar's GPU rings: busiest (default) one ring for the busiest awake GPU; each:
+                             a ring per GPU, a sleeping one's empty and dimmed. settings bar.gpus, applied live
     rice.py walls-index      every wallpaper as the theme engine sees it (mood, hue, the palette it would make), for
                              Atom's Theme page: ~/.cache/rice/walls-index.json, only new or changed files analysed
     rice.py launcher-data    the launcher's own data (~/.cache/rice/launcher.json): Steam's art for the
@@ -295,16 +302,22 @@ def main(args):
         util.save_settings(cfg)
         screens.retop()
         print(v)
-    elif arg == "desk":             # the desk clock's backing (com.viviatech.desk reads it live through Atom Prefs)
-        from atom import layout
-        if len(args) < 2 or args[1] != "backing" or (len(args) > 2 and args[2] not in layout.BACKINGS):
-            sys.exit("rice.py desk backing [" + "|".join(layout.BACKINGS) + "]")
+    elif arg == "desk" or (arg == "bar" and len(args) >= 2 and args[1] == "gpus"):
+        # the desk clock's backing and date, the taskbar's GPU rings (the widgets read them live through Atom Prefs)
+        from atom import gpus, layout
+        known = {("desk", "backing"): (layout.BACKINGS, layout.backing_mode),
+                 ("desk", "date"): (layout.DATES, layout.date_mode),
+                 ("bar", "gpus"): (gpus.RINGS, gpus.rings_mode)}
+        key = (arg, args[1] if len(args) > 1 else "")
+        if key not in known or (len(args) > 2 and args[2] not in known[key][0]):
+            sys.exit("\n".join(f"rice.py {s} {k} [{'|'.join(v[0])}]" for (s, k), v in known.items() if s == arg))
+        modes, current = known[key]
         if len(args) == 2:
-            print(layout.backing_mode(util.settings()))
+            print(current(util.settings()))
             sys.exit(0)
         util.hold_lock()
         cfg = util.user_settings()
-        cfg.setdefault("desk", {})["backing"] = args[2]
+        cfg.setdefault(arg, {})[key[1]] = args[2]
         util.save_settings(cfg)
         print(args[2])
     elif arg == "launcher" and len(args) >= 2 and args[1] == "style":   # which launcher opens (read live, at the next opening)

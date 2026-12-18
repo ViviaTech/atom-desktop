@@ -3,8 +3,9 @@ import Atom
 import Rice
 
 // The Theme page's Desktop (every screen): the top bar's size and the taskbar's (Automatic: each screen at its
-// standard size times this; off: this size on every screen), the desk clock's backing (Off, When needed,
-// Always: a soft frost behind its text) and its depth effect (the wallpaper's foreground in front of the time;
+// standard size times this; off: this size on every screen), the taskbar's GPU rings (only with two GPUs or more:
+// the busiest one's, or one per GPU), the desk clock's backing (Off, When needed, Always: a soft frost behind its
+// text), its date (Automatic, Short, Full, Hidden) and its depth effect (the wallpaper's foreground in front of the time;
 // off by default: turning it on downloads a model and its runtime once, shown here as it goes). What the islands
 // are made of lives in Materials.
 Column {
@@ -93,6 +94,31 @@ Column {
             onActivated: dc.studio.model.tool("ui:auto")
         }
     }
+    Column {            // (a machine with one GPU has nothing to choose)
+        visible: dc.studio.model.gpuCount > 1
+        width: dc.width
+        Item { width: 1; height: dc.d(30) }
+        StudioCap { studio: dc.studio; text: "GPU rings"; note: "how the taskbar's system rings show this machine's " + dc.studio.model.gpuCount + " GPUs" }
+        Item { width: 1; height: dc.d(12) }
+        Flow {
+            width: dc.width
+            spacing: dc.studio.cd(14)
+            Repeater {
+                model: dc.studio.model.gpuRings
+                StudioChip {
+                    required property var modelData
+                    studio: dc.studio
+                    fkey: "gr:" + modelData.mode
+                    icon: modelData.icon
+                    text: modelData.name
+                    chosen: dc.studio.model.gpuRingsValue === modelData.mode
+                    act: "Use this"
+                    desc: "<b>GPU rings: " + modelData.name + "</b> " + modelData.desc
+                    onActivated: dc.studio.model.setGpuRings(modelData.mode)
+                }
+            }
+        }
+    }
     Item { width: 1; height: dc.d(30) }
     StudioCap { studio: dc.studio; text: "Clock backing"; note: "a soft frost behind the desk's clocks, so they read on any wallpaper" }
     Item { width: 1; height: dc.d(12) }
@@ -111,6 +137,27 @@ Column {
                 act: "Use this"
                 desc: "<b>Clock backing: " + modelData.name + "</b> " + modelData.desc
                 onActivated: dc.studio.model.setBacking(modelData.mode)
+            }
+        }
+    }
+    Item { width: 1; height: dc.d(30) }
+    StudioCap { studio: dc.studio; text: "Clock date"; note: "the date under the desk's clocks" }
+    Item { width: 1; height: dc.d(12) }
+    Flow {
+        width: dc.width
+        spacing: dc.studio.cd(14)
+        Repeater {
+            model: dc.studio.model.dates
+            StudioChip {
+                required property var modelData
+                studio: dc.studio
+                fkey: "dt:" + modelData.mode
+                icon: modelData.icon
+                text: modelData.name
+                chosen: dc.studio.model.dateValue === modelData.mode
+                act: "Use this"
+                desc: "<b>Clock date: " + modelData.name + "</b> " + modelData.desc
+                onActivated: dc.studio.model.setDate(modelData.mode)
             }
         }
     }
