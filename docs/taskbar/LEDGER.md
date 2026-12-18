@@ -7,8 +7,7 @@ Mark it `[~]` before starting; on finishing, `[x]` + commit + one line of notes.
 
 ## Next up
 
-P1.5 remainder (the shell host on an Atom bar; Clawd's roof checked on one), P1.2 / P1.3 remainders (drops nested,
-springs, a vertical bar), then P1.9 (parity) and P2. P1.6's light-theme shot whenever a light palette is at hand.
+P1.2 / P1.3 remainders (drops nested, springs, a vertical bar), then P1.9 (parity) and P2. P1.6's light-theme shot whenever a light palette is at hand.
 
 ## P0 Plan
 
@@ -46,18 +45,18 @@ springs, a vertical bar), then P1.9 (parity) and P2. P1.6's light-theme shot whe
   (tests/test_barfit.py unchanged: it covers that path). `place()` now shrinks items toward their minimum when
   short of room, in proportion to what they have over it (Qt's layouts did that for Glimpse's pins). Nested: a
   bar shortened between steps 2 and 3 folds the pins, every island stays on it, full length = step 0.
-- [~] P1.5 BarContext + `AtomBar.Bars.of(item)`; widgets ported off KDE's GridLayout (BarFit, Claude's
+- [x] P1.5 BarContext + `AtomBar.Bars.of(item)`; widgets ported off KDE's GridLayout (BarFit, Claude's
   `islandLiveH`/roof, the launcher's rect, the shell host's `panelLayout`), keeping a fallback for bars
   still on `org.kde.panel` until P3.
   Done: the context is `Rice/BarContext.qml` (in Rice, so widgets need no AtomBar import; it finds an Atom bar
   by its slot's `atomBarSlot` up the parents, else KDE's GridLayout + Panel.qml): atom, container, reach (the
   islands' far side from the screen's edge), docked, island, fitStep, bar. `AtomBar.Bars.of()` is dropped:
   BarContext is that. Ported: BarFit (`fit.context`), Claude (islandLiveH, measure, container, reach), the
-  launcher (docked). KDE-panel paths verified nested (test-bar.sh, test-roof-move.sh). **Handoff**: left = the
-  shell host (com.viviatech.shell): on an Atom bar its LiquidBar never mounts (no GridLayout: right, the style
-  draws) and its Colorizer freeze has nothing to freeze; its SheetWindow / FloorWindow stay (P3.1 gives them an
-  owner); it goes in the stash (a stashed widget's PlasmoidItem exists, its representations aren't built, and
-  the shell host's work is in its root). Check Clawd's roof and seat on an Atom bar nested.
+  launcher (docked). KDE-panel paths verified nested (test-bar.sh, test-roof-move.sh). On an Atom bar (nested):
+  Clawd's roof stands on his island at the screen's edge; the shell host (com.viviatech.shell) sits in the
+  stash and loads clean (a stashed widget's PlasmoidItem exists, only its representations aren't built; the
+  shell host's work is in its root): its LiquidBar never mounts there (no GridLayout: the style draws), its
+  Colorizer freeze finds nothing, its SheetWindow / FloorWindow stay (P3.1 gives them an owner).
 - [~] P1.6 Style host + `BarStyle` base type + `qml/AtomBar/styles/islands/` reproducing today's look
   exactly: materials (Material / LiquidGlass, live glass), outline gradient primary -> tertiary across the
   bar, top sheen, hover / attention / popup-open states, the launcher jewel, docked morph + floor

@@ -34,7 +34,7 @@ json.dump(p, open(sys.argv[3] + '/pal-clear.json', 'w'))" "$repo" "$state/palett
 cp "$t/pal-base.json" "$pal"
 trap 'rm -f "$pal"' EXIT
 wall=$(python3 -c "import json; print(json.load(open('$state/palette-$main.json'))['_wallpaper'])")
-layout='{"version":1,"zones":{"start":[{"id":"launcher","items":[2],"props":{"role":"jewel"}},{"id":"pins","items":[3],"props":{}}],"center":[{"id":"b","items":[4],"props":{}}],"end":[{"id":"meters","items":[5],"props":{}},{"id":"status","items":[6,7,8],"props":{}},{"id":"clocks","items":[9,10],"props":{}}]},"stash":[11]}'
+layout='{"version":1,"zones":{"start":[{"id":"launcher","items":[2],"props":{"role":"jewel"}},{"id":"pins","items":[3],"props":{}}],"center":[{"id":"b","items":[4],"props":{}}],"end":[{"id":"meters","items":[12,5],"props":{}},{"id":"status","items":[6,7,8],"props":{}},{"id":"clocks","items":[9,10],"props":{}}]},"stash":[11,13]}'
 cat > "$t/appletsrc" <<EOF
 [Containments][1]
 activityId=
@@ -64,6 +64,14 @@ plugin=com.atom.test.islanda
 immutability=1
 plugin=com.viviatech.sysstats
 
+[Containments][1][Applets][12]
+immutability=1
+plugin=com.viviatech.claudeusage
+
+[Containments][1][Applets][13]
+immutability=1
+plugin=com.viviatech.shell
+
 [Containments][1][Applets][6]
 immutability=1
 plugin=com.viviatech.status
@@ -89,7 +97,7 @@ immutability=1
 plugin=com.atom.test.islandb
 
 [Containments][1][General]
-AppletOrder=2;3;4;5;6;7;8;9;10;11
+AppletOrder=2;3;4;12;5;6;7;8;9;10;11;13
 Layout=$layout
 
 [Containments][10]
@@ -115,21 +123,23 @@ js "desktops().forEach(d => { d.currentConfigGroup = ['Wallpaper', 'org.kde.imag
 sleep 4
 spectacle -b -n -m -o "$N/out/bar-native.png" >/dev/null 2>&1
 mark "loaded"; shot loaded
+kw() { python3 -c "import sys; sys.path.insert(0, sys.argv[2]); from atom import kwinscript; print(kwinscript.run(sys.argv[1], answer=True))" "$1" "$REPO"; }
+# Clawd's roof (a small plasmashell dock surface over his island), placed from BarContext on this bar
+kw 'answer(JSON.stringify(workspace.stackingOrder.filter(w => String(w.resourceClass).includes("plasmashell") && w.dock && w.width < 800 && w.height > 40).map(w => [Math.round(w.x), Math.round(w.y), Math.round(w.width), Math.round(w.height)])))' | sed 's/^/ROOFS /' >> "$N/out/app.log"
 # hover: Glimpse's island (one widget: it lights up), then the status island (three: it doesn't), then away
 # (fake input moves in KWin's logical coordinates: the screen is 2226 x 1252, the bar its last 52)
 mark "hover pins"; $F move 150 1225 wait 200 move 152 1226 wait 900; shot hover
 mark "hover status"; $F move 1830 1225 wait 200 move 1832 1226 wait 900
 mark "hover away"; $F move 1100 500 wait 200 move 1102 502 wait 900      # (nested: no leave reaches the bar, its hover sticks)
-# fitting (Rice/BarFit.qml's steps): the bar shortened between what step 2 and step 3 need folds Glimpse's pins
+# fitting (Rice/BarFit.qml's steps): the bar shortened to just what step 3 needs folds Glimpse's pins
 narrow=$(python3 -c "
 import json, re, sys
 r = [json.loads(x) for x in re.findall(r'ATOM bar 1 (\{.*\})', open(sys.argv[1]).read())][-1]
-n = r['fitNeeds']; print(int((n[2] + n[3]) / 2) if len(n) > 3 and n[3] < n[2] else 0)" "$L")
+n = r['fitNeeds']; print(int(n[3]) + 2 if len(n) > 3 and n[3] < n[2] else 0)" "$L")
 echo "narrow $narrow" >> "$N/out/app.log"
 mark "narrow"; js "var p = panelById(1); p.lengthMode = 'custom'; p.minimumLength = $narrow; p.maximumLength = $narrow" >/dev/null; sleep 2.5; shot narrow
 mark "wide"; js "panelById(1).lengthMode = 'fill'" >/dev/null; sleep 2.5
 # docked: a maximized window, then Plasma's Opacity setting (Opaque = always, Translucent = never)
-kw() { python3 -c "import sys; sys.path.insert(0, sys.argv[2]); from atom import kwinscript; print(kwinscript.run(sys.argv[1], answer=True))" "$1" "$REPO"; }
 maxi() { kw "workspace.windowList().filter(w => w.caption === 'user app').forEach(w => w.setMaximize($1, $1)); answer('max $1')" >> "$N/out/app.log"; }
 qml6 "$REPO/tools/nested/app.qml" >> "$N/out/app.log" 2>&1 & app=$!
 sleep 2
@@ -189,7 +199,7 @@ if b:
     check("the islands style loaded", b["style"] == "islands", b["style"])
     check("on its screen's bottom edge", b["screen"] == "Virtual-0" and abs(b["origin"][1] + 52 - 1252) <= 2, b["origin"])
     check("start island at the start", isl["launcher"]["pos"] == 0 and isl["launcher"]["len"] > 0, isl["launcher"])
-    check("a widget sits in the stash", b["stash"] == [11], b["stash"])
+    check("widgets sit in the stash (a test widget, the shell host)", b["stash"] == [11, 13], b["stash"])
     check("end island ends at the bar's end", abs(isl["clocks"]["pos"] + isl["clocks"]["len"] - b["length"]) <= 1, isl["clocks"])
     mid = isl["b"]["pos"] + isl["b"]["len"] / 2
     check("centre island centred", abs(mid - b["length"] / 2) <= 1, isl["b"])
@@ -217,6 +227,12 @@ check("Opacity Opaque: always docked", bool(o) and o[-1]["docked"] is True, [r.g
 t = reports("translucent")
 check("Opacity Translucent: never docked, even under a maximized window", bool(t) and all(r["docked"] is False for r in t)
       and "max true" in app, [r.get("docked") for r in t])
+rm = re.search(r"ROOFS (\[.*\])", app)
+roofs = json.loads(rm.group(1)) if rm else []
+if b:
+    mt = next(x for x in b["islands"] if x["id"] == "meters")
+    check("Clawd's roof stands on his island, on the screen's bottom edge", len(roofs) == 1 and abs(roofs[0][1] + roofs[0][3] - 1252) <= 1
+          and roofs[0][2] >= 150 and roofs[0][0] <= mt["pos"] + mt["len"] and roofs[0][0] + roofs[0][2] >= mt["pos"], (roofs, mt["pos"], mt["len"]))
 nw = int((re.search(r"narrow (\d+)", app) or [0, 0])[1])
 na, wi = reports("narrow"), reports("wide")
 check("a bar short of room folds Glimpse's pins (fit step 3)", nw > 0 and bool(na) and na[-1]["fitStep"] == 3
@@ -254,9 +270,10 @@ r = last(log, 1)
 check("a removed widget leaves its island", r is not None and "b" not in [i["id"] for i in r["islands"]] and "removed" in app, r)
 after = open(f"{N}/out/appletsrc.after").read() if __import__("os").path.exists(f"{N}/out/appletsrc.after") else ""
 m = re.search(r"\[Containments\]\[1\]\[General\][^\[]*AppletOrder=([^\n]*)\n(?:[^\[]*\n)?Layout=([^\n]*)", after)
-check("the layout and KDE's order saved", bool(m) and m.group(1) == "2;3;5;6;7;8;9;10;11" and '"clocks"' in m.group(2), m.group(0) if m else after[-600:])
-errs = [l for l in log.splitlines() if ("AtomBar" in l or "com.viviatech.bar" in l) and ("rror" in l or "TypeError" in l or "ReferenceError" in l or "Cannot" in l)]
-check("no QML errors from the bar", not errs, "\n".join(errs[:8]))
+check("the layout and KDE's order saved", bool(m) and m.group(1) == "2;3;12;5;6;7;8;9;10;11;13" and '"clocks"' in m.group(2), m.group(0) if m else after[-600:])
+errs = [l for l in log.splitlines() if ("AtomBar" in l or "com.viviatech.bar" in l or "com.viviatech.shell" in l or "Rice/Bar" in l)
+        and ("rror" in l or "TypeError" in l or "ReferenceError" in l or "Cannot" in l)]
+check("no QML errors from the bar, its context or the stashed shell host", not errs, "\n".join(errs[:8]))
 sys.exit(fail)
 PY
 rc=$?

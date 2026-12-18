@@ -28,8 +28,8 @@ QtObject {
         }
         return null
     }
+    readonly property Item bar: ctx.slot ? ctx.slot.host : null       // (null for a moment while a slot goes)
     readonly property bool atom: !!ctx.slot
-    readonly property Item bar: ctx.slot ? ctx.slot.host : null
 
     // KDE's panel: the row of widgets, and Panel.qml's item (what knows whether a window touches the panel)
     readonly property GridLayout panelLayout: {
@@ -64,9 +64,9 @@ QtObject {
             it = it.parent
         return it && lay && it.parent === lay ? it : null
     }
-    readonly property real reach: ctx.atom ? Math.max(0, ctx.bar.thickness - ctx.bar.metrics.insetFar)
+    readonly property real reach: ctx.atom ? (ctx.bar ? Math.max(0, ctx.bar.thickness - ctx.bar.metrics.insetFar) : 0)
                                            : (ctx.panelLayout ? ctx.panelLayout.height : 0)
-    readonly property bool docked: ctx.atom ? ctx.bar.docked : !!(ctx.panelElement && ctx.panelElement.touchingWindow)
+    readonly property bool docked: ctx.atom ? !!ctx.bar && ctx.bar.docked : !!(ctx.panelElement && ctx.panelElement.touchingWindow)
     readonly property string island: ctx.atom ? ctx.slot.islandId : ""
-    readonly property int fitStep: ctx.atom ? ctx.bar.fitStep : -1
+    readonly property int fitStep: ctx.atom ? (ctx.bar ? ctx.bar.fitStep : 0) : -1
 }
