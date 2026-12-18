@@ -74,9 +74,14 @@ yours go in `~/.config/atom-plasma/materials/<id>/` (`atom material add|check|li
   contract, between frames; which pictures a material reads comes from what its shader samples. A shader that
   fails draws nothing (logged once); Atom Material hides itself the same way on the shell's side.
 - Pictures: a material reads them only through `atomFrost(uv)` and `atomWallpaper(uv)`, defined in one place
-  (`material_kit.compose()`), and on KWin's side `MaterialUnderlay::materialToShow` picks a draw's pictures, so
-  where a picture comes from (a live blur instead of a pre-blurred copy, a cross-fade between two wallpapers) can
-  change without touching a material.
+  (`material_kit.compose()`), and on KWin's side `MaterialUnderlay::picturesFor` picks a draw's pictures, so
+  where a picture comes from (a live blur instead of a pre-blurred copy) can change without touching a material.
+- Fades: a new wallpaper, palette or pick fades in over the old one, as Plasma's image wallpaper fades its new
+  picture in over the old (its length and curve read from Plasma's package by `kde.wallpaper_fade()`: the window
+  contract's `fade` and each palette's `_wallFade`, scaled by the animation speed: KWin's `animationTime`,
+  `Tokens.ms`). The pipeline does it, not the material: each output (KWin) or surface (`Material.qml`) keeps up to
+  three layers, each drawn with its own shader, pictures and colours at its share of the fade, so every material
+  fades the same way.
 - Parameters are a material's own, the same on every screen: settings `material_params.<id>`, read live by Atom
   Prefs, written into the window contract, kept by saved looks.
 
@@ -122,8 +127,20 @@ inside KWin's paint (`src/material.h`): the first draw that wants one starts its
 the screen's device size; a 4K JPEG takes ~45 ms), and the main thread uploads it between frames, a 4 MB band at a
 time about one frame apart, after drawing one pixel from the still-empty texture so the driver sets it up then and
 not at the first paint that uses it. Until the new picture is there, each screen keeps drawing what it drew before
-(old picture, old colours), so a wallpaper change never shows a frame of nothing under the windows. Pictures nothing
-shows any more are dropped; a decode that lands after its picture was dropped is ignored, and the effect waits for
+(old picture, old colours), so a wallpaper change never shows a frame of nothing under the windows.
+
+Then the new material fades in over the old (`MaterialUnderlay::Layer`): each output keeps a stack of what it
+shows, bottom to top, and a draw puts each layer under the window at its share (its fade times what the layers over
+it leave: one that covers hides what's under it by being drawn over it, as Plasma's new wallpaper covers the old;
+a live material, or nothing, fades it out). A change during a fade halts the fading layer where it is and fades
+the newest in over both, so it starts from what's on screen (three layers at most; a fourth change waits for the
+third to end). While a fade runs, `postPaintScreen` repaints only the windows on its output; when it ends a timer
+drops the layers under it and their pictures. Nothing fading costs nothing: one layer, one draw, as before. The
+blend happens in the frame's encoding (non-linear sRGB), as Plasma's own fade does; an HDR path would make it
+linear with the rest of the colour handling. `tools/nested/test-material-fade.sh` measures it on two screens of
+different sizes (frames, no late frame, the mix mid-fade, a change mid-fade, an unload mid-fade).
+
+Pictures nothing shows any more are dropped; a decode that lands after its picture was dropped is ignored, and the effect waits for
 decodes in flight when it unloads. `tools/nested/test-material-decode.sh` switches a 4K picture under a window and
 fails when a switch holds up a frame (it was ~80 ms with the decode inside the paint), then unloads and loads the
 effect while pictures decode and go up, and fails if KWin doesn't live through it.

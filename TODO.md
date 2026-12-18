@@ -13,6 +13,8 @@ before the change.
   tint and rim light come out at the wrong brightness and highlights clip. That matters on TVs.
   Needs: a float or 10-bit capture, the output's colour description from KWin, and the shader working
   in linear light with a conversion in and out.
+  The window materials' cross-fade blends its layers in the same 8-bit encoding (`MaterialUnderlay::paint`,
+  `drawLayer`): it changes with the rest, there.
 - **Survive KWin updates.** The effect uses KWin's C++ effect API, the one API KWin doesn't keep
   stable between releases (a plugin loads only if built for its exact version, patch included).
   - Rebuild the effect on login when KWin's version changed (today: `pkg/atom-glass/build.sh` by hand).

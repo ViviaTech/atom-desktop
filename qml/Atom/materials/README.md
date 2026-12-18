@@ -163,8 +163,14 @@ python3 -m atom.material_kit build
 Where a material's pictures come from is Atom's alone, so it can change without touching any material: in the
 shader, `atomFrost`/`atomWallpaper` are written in one place (`atom/material_kit.py`, `compose()`: bump `KIT` when
 that changes, which rebuilds every material, yours included); on the Qt side `Material.qml`'s two Images feed them;
-in KWin `MaterialUnderlay::materialToShow` picks a draw's textures (and decides which a material reads from what its
-shader samples). A cross-fade between the old and the new wallpaper, or a live blur as the frost, goes there.
+in KWin `MaterialUnderlay::picturesFor` picks a draw's textures (and which a material reads comes from what its
+shader samples). A live blur as the frost goes there.
+
+**Fades.** A new wallpaper, palette or material fades in over the old one, as Plasma's image wallpaper fades (as
+long, along the same curve, at the animation speed: window contract `fade`, palette `_wallFade`, both from
+`atom/kde.py`). It is the pipeline's: each layer of the fade is a whole material drawn with its own pictures and
+colours (KWin `MaterialUnderlay::Layer`, Atom Material's `Layer`), so yours fades like the built-ins, with nothing to
+do. Tests: `tests/test_materials.py` (Atom Material, offscreen), `tools/nested/test-material-fade.sh` (KWin).
 
 Tests: `tests/test_materials.py` (the built-ins, offscreen), `tests/test_material_plugins.py` (adding, checking,
 removing, the example drawn), `tools/nested/test-window-material.sh` (KWin: built-ins, the example and a broken
