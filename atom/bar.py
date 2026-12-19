@@ -76,7 +76,7 @@ def style_ids():
 def default_template(cfg=None):
     """Today's bar as a template: the launcher (the jewel) and Glimpse's pins at the start; the meters (Claude,
     Gemini and other meter modules, then the system rings), the status island (status, tiling when on, power) and
-    the clock at the end; the shell's host in the stash."""
+    the clock at the end. (No shell's host: an Atom bar asks for the shell's surfaces itself.)"""
     from . import caps, panel
     cfg = util.settings() if cfg is None else cfg
     status = [panel.STATUS] + ([panel.TILING] if caps.feature("tiling", cfg) else []) + ["com.viviatech.session"]
@@ -88,7 +88,7 @@ def default_template(cfg=None):
         "end": [{"id": "meters", "widgets": meters, "props": {}},
                 {"id": "status", "widgets": status, "props": {}},
                 {"id": "clock", "widgets": [panel.CLOCK], "props": {}}]},
-        "stash": [panel.SHELL]}
+        "stash": []}
 
 
 def check_template(t):
@@ -319,11 +319,13 @@ def checks(ss=None):
     return out
 
 
-# ---- converting a KDE panel (atom/js/atombar-read.js, atombar-convert.js) ----
+# ---- converting a KDE panel (atom/js/atombar-read.js, atombar-create.js) ----
 
 SPACER = "org.kde.plasma.panelspacer"
-DROPPED = {"luisbocanegra.panel.colorizer"}          # (Panel Colorizer: Atom's styles draw the islands now)
-STASHED = {"com.viviatech.shell"}                    # (0 px, no look: the shell's host)
+# Panel Colorizer: Atom's styles draw the islands now. The shell's host: an Atom bar asks for the shell's surfaces
+# itself (Shell.host()), and the host's other parts are Colorizer's
+DROPPED = {"luisbocanegra.panel.colorizer", "com.viviatech.shell"}
+STASHED = set()                                      # widgets kept on the bar but shown nowhere
 WINDOW_ORDER = ["screen", "location", "lengthMode", "alignment", "offset", "minimumLength", "maximumLength", "length",
                 "height", "hiding", "floating", "floatingApplets", "opacity"]
 BACKUPS = util.STATE / "backups"
@@ -344,8 +346,8 @@ def plan_convert(panel):
     """A panel read by atombar-read.js as an Atom bar: {"layout": islands of its widget ids, "widgets": the ones that
     move over [{old, type, shortcut}] (ids stay), "window": its window settings, "dropped": [{id, type}]}. Its islands
     are the widget groups between spacers (as Panel Colorizer drew them); expanding spacers part the zones (one: start
-    | end; two or more: start | center | end, middle groups in the center). Spacers and Colorizer are dropped, the
-    shell's host stashed; the launcher's island is the jewel. Island ids name what's in them (launcher, pins, meters,
+    | end; two or more: start | center | end, middle groups in the center). Spacers, Colorizer and the shell's host
+    are dropped (they go with the old panel); the launcher's island is the jewel. Island ids name what's in them (launcher, pins, meters,
     status, clock), else their first widget's."""
     segments, cur, isl = [[]], [], []
     dropped, widgets, stash = [], [], []
@@ -471,12 +473,19 @@ def convert(panel_id, dry=False, style="islands", wait=20.0):
     order = [i for z in ZONES for isl in plan["layout"]["zones"][z] for i in isl["items"]] + plan["layout"]["stash"]
     set_config([new], {"Layout": json.dumps(plan["layout"]), "AppletOrder": ";".join(str(i) for i in order),
                        "Style": style})
-    _shell(f"var p = panelById({int(panel['id'])}); if (p) p.remove(); print('ok')")
+    old = int(panel["id"])
+    _shell(f"var p = panelById({old}); if (p) p.remove(); print('ok')")
+    gone = _wait(lambda: _shell(f"print(panelById({old}) ? 'here' : 'gone')").strip() == "gone", wait)
+    # Plasma lets only the thickest normal panel on a screen edge reserve its space; the two tied and the old one
+    # had it, and nothing looks again once it's gone (shellcorona.cpp shouldPanelReserveSpace, PLASMA.md): a change
+    # of visibility makes the new bar look (and windows keep clear of it)
+    _shell(f"var p = panelById({int(new)}); if (p && p.hiding == 'none') {{ p.hiding = 'windowsgobelow'; "
+           f"p.hiding = 'none' }} print('ok')")
     # moved widgets lose their window with the old panel's: each slot puts its own back (AppletSlot.rehome()); this
     # catches any the signal missed, once that window is gone
     time.sleep(REHOME_AFTER)
     post({"bar": new, "op": "rehome"})
-    r = {"id": new, "widgets": moving, "removed": True, "backup": where}
+    r = {"id": new, "widgets": moving, "removed": gone, "backup": where}
     util.log("bar: panel %s converted to Atom bar %s (backup %s)", panel_id, new, where)
     return r
 

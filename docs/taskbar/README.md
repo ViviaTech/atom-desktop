@@ -58,7 +58,7 @@ panel feature listed above, which would all need rebuilding.
 6. **Every item on a bar is a Plasma widget** (applet). That keeps KDE's per-widget settings, "Show
    Alternatives", the Store and scripting working. Atom's buttons are ONE generic Atom widget configured by
    id (modules declare buttons in their manifest; no widget per button). Applets on the bar but in no island
-   sit in the **stash** (hidden: a disabled module's widget, the shell host).
+   sit in the **stash** (hidden: a disabled module's widget).
 7. **One door: Atom's editor, on the bar.** Right-click "Edit Taskbar" replaces KDE's "Show Panel
    Configuration"; Plasma's global edit mode, the Theme page and Atom Settings all open the same editor. KDE's
    own Panel Settings dialog stays reachable from inside the editor ("Classic panel settings"), and both
@@ -246,8 +246,12 @@ Each one is a task in the ledger; record the answer in PLASMA.md.
 - **R6 Popups.** PanelView aligns widget popups to the panel mask; with no mask, to the whole bar. KDE
   widgets' popups must still look right with every style.
 - **R7 Fractional scales.** `panel.bar_thickness`'s pixel-grid logic carries over (the container nudges).
-- **R8 Multi-bar screens.** The shell host (sheets, power page, game menu, floor) is one per bar today; a
-  screen with no bar, or two bars, needs a clear owner.
+- **R8 Multi-bar screens.** Settled (P3.1): the shell's surfaces (sheet, power overlay, game menu) belong to
+  the SCREEN: `Atom.Shell` makes one set per screen (`qml/Atom/ScreenSurfaces.qml`) once a host asks
+  (`Shell.host()`: every Atom bar, and the shell's host widget on a KDE panel), so a screen with no bar or with
+  two has exactly one of each, and they live through bars coming and going. What belongs to a BAR stays with it:
+  its docked floor (KDE's panel: the host widget's FloorWindow; an Atom bar: its own, P3.2). A converted bar drops
+  the host widget (its other parts are Colorizer's).
 
 ## 7. Rules for whoever works on this
 

@@ -209,7 +209,18 @@ P1 is listed under P1.9's handoff.
 
 ## P3 Switch and remove Panel Colorizer
 
-- [ ] P3.1 R8: the shell host's duties (sheets, power, game menu, floor) get a clear owner per screen.
+- [x] P3.1 R8 (commit "Atom Bar: the shell's surfaces belong to the screen"). The shell's surfaces (sheet, power
+  overlay, game menu) are `Atom.Shell`'s: one `qml/Atom/ScreenSurfaces.qml` per screen (a ListModel of screen names:
+  a hotplug adds or removes one, the others stay), made once a host calls `Shell.host()` (every Atom bar; the shell's
+  host widget on KDE's panel) and torn down at `aboutToQuit` (left to the engine's teardown, the keyboard's keys
+  printed thousands of TypeErrors: test-sheet/power/calendar failed on them). A screen with no bar or two bars has
+  exactly one set; they live through conversions. The bar's own floor: an Atom bar on the bottom edge makes its
+  FloorWindow (Bar.qml; the host widget keeps one only on KDE's panel), so the host widget has nothing left on an
+  Atom bar: `plan_convert` and `default_template` drop it (its LiquidBar / Colorizer parts go in P3.3). Found on the
+  way: a converted bar didn't reserve its strip (PLASMA.md "Which panel reserves space"): convert() now makes it.
+  Nested: test-sheet, test-surfaces, test-power, test-gamemenu, test-calendar, test-cover, test-osk, test-atombar,
+  test-atombar-screens, test-floor (KDE's panels, and `FLOOR_BARS=atom`: both converted; the window's bottom checked),
+  test-atombar-convert (15 checks: the clock's calendar opens after the conversion).
 - [ ] P3.2 Convert the live bars (ask the user first; backup), check `kwin/rice_islands`, KRdp, TV focus.
 - [ ] P3.3 Remove Colorizer: `atom/panel.py` Colorizer code, `atom/js/{bars,bars-configure,colorizer-apply}.js`
   parts, `atom/screens.py restyle_bars`, `caps.py` / `modules.py` / `doctor.py` / `style.py` entries,

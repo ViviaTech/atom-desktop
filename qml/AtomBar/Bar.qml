@@ -669,7 +669,20 @@ Item {
         onClicked: bar.applet.internalAction("add widgets").trigger()
     }
 
+    // the bar's docked floor, kept while the islands are on another screen: KWin's rice_islands fades this whole
+    // window then, and a maximized window would sit over a bare strip. Bottom bars only (rice_islands' bars)
+    readonly property var screenObj: bar.screenName ? (Array.prototype.slice.call(Qt.application.screens).find(s => s.name === bar.screenName) ?? null) : null
+    Instantiator {
+        model: bar.screenObj && bar.edge === PlasmaCore.Types.BottomEdge ? [bar.screenObj] : []
+        delegate: FloorWindow {
+            required property var modelData
+            screenObj: modelData
+            barH: bar.win ? bar.win.height : 0
+        }
+    }
+
     Component.onCompleted: {
+        Shell.host()                            // the shell's sheet, power overlay, game menu: one set per screen
         Windows.watchMaximized()
         bar.docked = bar.dockedLive
         Qt.callLater(bar.restore)

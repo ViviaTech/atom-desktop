@@ -14,6 +14,7 @@ Material 1.0 Material.qml
 LiquidBar 1.0 LiquidBar.qml
 LiquidGlass 1.0 LiquidGlass.qml
 FloorWindow 1.0 FloorWindow.qml
+ScreenSurfaces 1.0 ScreenSurfaces.qml
 singleton RoomLight 1.0 RoomLight.qml
 singleton Notify 1.0 Notify.qml
 Toasts 1.0 Toasts.qml

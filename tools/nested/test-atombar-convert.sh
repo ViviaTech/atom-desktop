@@ -39,6 +39,9 @@ PY
 }
 mark "plan"; py plan
 mark "convert"; py convert; sleep 6; shot after; sleep 6; shot settled
+# the shell's host went with the old panel: the clock's calendar still opens on the sheet (Shell.host(), from the bar)
+mark "calendar"; $F move 2170 1228 wait 200 move 2171 1229 wait 300 click wait 1500; shot calendar
+mark "calendar closed"; $F move 2170 1228 wait 200 click wait 1000
 new=$(grep -o '"id": [0-9]*' "$N/out/app.log" | tail -1 | grep -o '[0-9]\+')
 js "print('after ' + JSON.stringify(panels().map(p => ({id: p.id, type: p.type, location: p.location, height: p.height, widgets: p.widgets().map(w => w.type)}))))" >> "$N/out/app.log"; echo >> "$N/out/app.log"
 # (one print per script: evaluateScript hands back what a script printed with no line breaks between)
@@ -77,9 +80,9 @@ plan = grab("plan")
 ids = lambda p: [i["id"] for z in ("start", "center", "end") for i in p["layout"]["zones"][z]]
 check("the dry run plans today's islands", isinstance(plan, dict) and ids(plan) == ["launcher", "pins", "probe", "meters", "status", "clock"]
       and plan["layout"]["zones"]["start"][0]["props"] == {"role": "jewel"}, plan and ids(plan))
-check("...dropping the spacers and Colorizer, stashing the shell's host", isinstance(plan, dict)
-      and sorted(d["type"] for d in plan["dropped"]) == ["luisbocanegra.panel.colorizer"] + ["org.kde.plasma.panelspacer"] * 5
-      and len(plan["layout"]["stash"]) == 1, plan and plan["dropped"])
+check("...dropping the spacers, Colorizer and the shell's host (the bar hosts the shell itself)", isinstance(plan, dict)
+      and sorted(d["type"] for d in plan["dropped"]) == ["com.viviatech.shell", "luisbocanegra.panel.colorizer"] + ["org.kde.plasma.panelspacer"] * 5
+      and plan["layout"]["stash"] == [], plan and plan["dropped"])
 check("...with the status widget's shortcut", isinstance(plan, dict)
       and any(w["shortcut"] == "Meta+Alt+V" for w in plan["widgets"] if w["type"] == "com.viviatech.status"), "")
 c = grab("converted")
@@ -91,7 +94,7 @@ check("KDE's panel is gone, one Atom bar in its place", isinstance(after, list) 
 if atom:
     ws = atom[0]["widgets"]
     check("its widgets came along, without spacers or Colorizer", "org.kde.plasma.panelspacer" not in ws
-          and "luisbocanegra.panel.colorizer" not in ws and len(ws) == 11, ws)
+          and "luisbocanegra.panel.colorizer" not in ws and "com.viviatech.shell" not in ws and len(ws) == 10, ws)
     r = [json.loads(x) for x in re.findall(r"ATOM bar %d (\{.*\})" % c["id"], log)] if isinstance(c, dict) else []
     rep = r[-1] if r else None
     check("it lays out the same islands", rep is not None and [i["id"] for i in rep["islands"]] == ids(plan)
@@ -106,6 +109,9 @@ if atom:
 check("Glimpse kept its pins (config copied)", grab("glimpse") == "preferred://filemanager,applications:org.kde.konsole.desktop,applications:zen.desktop",
       grab("glimpse"))
 check("the status widget kept its shortcut", grab("key") == "Meta+Alt+V", grab("key"))
+cal = log.split("ATOM ## calendar ", 1)[1].split("ATOM ## calendar closed")[0] if "ATOM ## calendar " in log else ""
+check("the clock's calendar opens on the sheet (the shell hosted without its old host)", 'shell kind "calendar"' in cal
+      and re.search(r"ATOM sheet window \S+ active true", cal) is not None, cal[-600:])
 und = grab("undone")
 check("putting the backup back brings KDE's panel back", isinstance(und, list) and any(p["type"] == "org.kde.panel" and p["widgets"] >= 15 for p in und)
       and not any(p["type"] == "com.viviatech.bar" for p in und), und)

@@ -149,6 +149,17 @@ null, then back) puts them in the new window (`qml/AtomBar/AppletSlot.qml` rehom
 `windowChanged(null)`; Bar.qml op "rehome" catches any it missed). Atom's conversion (`atom/bar.py convert()`,
 `rice.py bar convert`) is built on it: `tools/nested/test-atombar-convert.sh` (14 checks, one of them the window).
 
+## Which panel reserves space (plasma-workspace 6.8.4, verified nested 2026-12-19)
+
+`ShellCorona::shouldPanelReserveSpace()`: of the panels with visibility "none" (NormalPanel) on one screen edge,
+only the THICKEST reserves its strip (exclusive zone = thickness); a tie goes to the first in a hash (any of them).
+`PanelView::updateExclusiveZone()` runs on the panel's own changes (visibility, resize/move, edit mode, its screen's
+geometry), NOT when another panel on that edge goes. So a new bar beside an old one of the same thickness may never
+reserve space once the old one is removed: maximized windows then reach under the bar (and under its docked floor,
+`tools/nested/test-floor.sh` with `FLOOR_BARS=atom` caught it). `atom/bar.py convert()` waits for the old panel to
+leave `panels()`, then sets the new bar's `hiding` to "windowsgobelow" and back to "none" in one script
+(`setVisibilityMode` -> `updateExclusiveZone`; no window moves in between).
+
 ## Layout templates
 
 KPackage type `Plasma/LayoutTemplate` with `contents/layout.js`, in `/usr/share/plasma/layout-templates/`

@@ -123,6 +123,45 @@ QtObject {
         Gamepad.active = kind === "launcher" || kind === "power"
     }
 
+    // The shell's surfaces (sheet, power overlay, game menu: ScreenSurfaces), ONE set per screen, owned here and
+    // not by a bar (docs/taskbar/README.md R8: a screen with no bar or with two still has one of each). Made once a
+    // host asks (host(): the Atom bar, the shell's host widget on a KDE panel), so a widget that only reads the Shell
+    // (tests, the desk) makes no windows. Screens come and go one by one: the others keep theirs.
+    property bool hosting: false
+    function host() {
+        if (shell.hosting)
+            return
+        shell.hosting = true
+        shell.syncScreens()
+    }
+    property ListModel screenList: ListModel {}         // {name}
+    function syncScreens() {
+        if (!shell.hosting)
+            return
+        const names = Array.prototype.slice.call(Qt.application.screens).map(s => s.name).filter(n => !!n)
+        for (let i = shell.screenList.count - 1; i >= 0; i--)
+            if (names.indexOf(shell.screenList.get(i).name) < 0)
+                shell.screenList.remove(i)
+        for (const n of names) {
+            let had = false
+            for (let i = 0; i < shell.screenList.count && !had; i++)
+                had = shell.screenList.get(i).name === n
+            if (!had)
+                shell.screenList.append({ name: n })
+        }
+    }
+    property Connections screensWatch: Connections {
+        target: Qt.application
+        function onScreensChanged() { shell.syncScreens() }
+    }
+    property Instantiator surfaces: Instantiator {
+        model: shell.screenList
+        // gone as plasmashell quits, while everything they use still exists (else their bindings run on in the
+        // engine's teardown: thousands of TypeErrors from the keyboard's keys)
+        active: !shell.quitting
+        delegate: ScreenSurfaces {}
+    }
+
     // the click that closed a panel (the sheet lost focus to the bar) must not open it again
     property string closedKind: ""
     property string closedScreen: ""

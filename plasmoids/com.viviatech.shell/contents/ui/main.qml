@@ -5,11 +5,11 @@ import org.kde.plasma.plasmoid
 import Atom
 import Rice
 
-// The shell's host: one per bar, takes no space on it. It draws its screen's panels (calendar, control
-// center...) on one morphing sheet (Atom.SheetWindow), its part of the power overlay (Atom.PowerWindow), Game Keeper's
-// game menu over a game on its screen (Atom.GameMenu) and
-// the docked bar's floor while the islands are elsewhere (Atom.FloorWindow); the bar's widgets are islands that ask
-// for them through Atom.Shell. One host per screen: a second one on the same screen stays idle.
+// The shell's host on a KDE panel (org.kde.panel with Panel Colorizer): takes no space on it. It asks Atom.Shell for
+// the shell's surfaces (the sheet, the power overlay, the game menu: one set per SCREEN, Shell.host(); an Atom bar asks
+// itself) and keeps this panel's own Colorizer-era parts: the islands' material (Atom.LiquidBar), Colorizer held still
+// while the launcher covers the screen, and the docked floor while the islands are elsewhere (Atom.FloorWindow). An
+// Atom bar needs none of it (it draws its islands and floor itself): converting a panel drops this widget.
 PlasmoidItem {
     id: root
     preferredRepresentation: fullRepresentation
@@ -90,7 +90,7 @@ PlasmoidItem {
         }
     }
     onWantLiquidBarChanged: Qt.callLater(syncLiquidBar)
-    Component.onCompleted: { Qt.callLater(findColorizer); Qt.callLater(syncLiquidBar) }
+    Component.onCompleted: { Shell.host(); Qt.callLater(findColorizer); Qt.callLater(syncLiquidBar) }
     Component.onDestruction: if (liquidBar) { liquidBar.destroy(); liquidBar = null }
     Connections {
         target: root.panelLayout
@@ -136,38 +136,14 @@ PlasmoidItem {
         when: !!root.colorizer && root.liveAutoloading !== null
     }
 
-    Instantiator {
-        model: root.myScreen ? [root.myScreen] : []
-        delegate: SheetWindow {
-            required property var modelData
-            screenObj: modelData
-            panels: Shell.panels
-        }
-    }
     // a docked bar's floor, kept while the islands are on another screen (no bare strip under a maximized
-    // window); the bar's thickness is this panel window's
+    // window); the bar's thickness is this panel window's. Only on KDE's panel (panelLayout: its GridLayout)
     Instantiator {
-        model: root.myScreen ? [root.myScreen] : []
+        model: root.myScreen && root.panelLayout ? [root.myScreen] : []
         delegate: FloorWindow {
             required property var modelData
             screenObj: modelData
             barH: root.Window.window ? root.Window.window.height : 0
-        }
-    }
-    // the power overlay: every screen blurs, the actions come up on the one it was opened from
-    Instantiator {
-        model: root.myScreen ? [root.myScreen] : []
-        delegate: PowerWindow {
-            required property var modelData
-            screenObj: modelData
-        }
-    }
-    // Game Keeper's game menu, over a game on this screen (made only once the module is on)
-    Instantiator {
-        model: root.myScreen && Prefs.moduleEnabled("gamekeeper", Prefs.moduleEnabled("gamepad", true)) ? [root.myScreen] : []
-        delegate: GameMenu {
-            required property var modelData
-            screenObj: modelData
         }
     }
 }

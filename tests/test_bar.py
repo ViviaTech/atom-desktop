@@ -65,7 +65,7 @@ class Templates(unittest.TestCase):
         self.assertEqual(t["zones"]["end"][0]["widgets"][-1], "com.viviatech.sysstats")
         self.assertEqual(t["zones"]["end"][1]["widgets"], ["com.viviatech.status", "com.viviatech.tiling",
                                                            "com.viviatech.session"])
-        self.assertEqual(t["stash"], ["com.viviatech.shell"])
+        self.assertEqual(t["stash"], [])
 
     def test_tiling_off_leaves_it_out(self):
         off = {"features": {"tiling": "off"}, "modules": {"tiling": {"enabled": False}}}
@@ -435,13 +435,14 @@ class ConvertPlan(unittest.TestCase):
         plan = bar.plan_convert(read)
         self.assertEqual([(i["id"], i["props"]) for z in bar.ZONES for i in plan["layout"]["zones"][z]],
                          [("launcher", {"role": "jewel"}), ("pins", {}), ("meters", {}), ("status", {}), ("clock", {})])
-        self.assertEqual(plan["layout"]["stash"], [466])
-        self.assertEqual(sorted(d["type"].split(".")[-1] for d in plan["dropped"]), ["colorizer"] + ["panelspacer"] * 5)
+        self.assertEqual(plan["layout"]["stash"], [])
+        self.assertEqual(sorted(d["type"].split(".")[-1] for d in plan["dropped"]), ["colorizer"] + ["panelspacer"] * 5 + ["shell"])
+        self.assertNotIn("com.viviatech.shell", [w["type"] for w in plan["widgets"]])  # (an Atom bar hosts the shell itself)
         self.assertNotIn("minimumLength", plan["window"])            # (fill: the old custom lengths mean nothing)
         self.assertEqual(next(w["shortcut"] for w in plan["widgets"] if w["type"] == "com.viviatech.status"), "Meta+V")
         text = bar.describe_plan(dict(plan, id=23, type="org.kde.panel"))
         self.assertIn("start  launcher   launcher  {\"role\": \"jewel\"}", text)
-        self.assertIn("gone   panelspacer x5, colorizer", text)
+        self.assertIn("gone   panelspacer x5, shell, colorizer", text)
         self.assertIn("keys   status Meta+V", text)
 
 
@@ -505,7 +506,7 @@ class Convert(unittest.TestCase):
         self.assertEqual(sorted(w["id"] for w in new["widgets"]), sorted(r["widgets"]))       # (the same widgets, ids kept)
         t = typed(new)
         self.assertEqual([i[0] for z in bar.ZONES for i in t["zones"][z]], ["launcher", "pins", "meters", "status", "clock"])
-        self.assertEqual(t["stash"], ["com.viviatech.shell"])
+        self.assertEqual(t["stash"], [])
         self.assertEqual(new["config"]["General"]["Style"], "islands")
         self.assertEqual(bar.convert(r["id"], dry=True), {"error": f"panel {r['id']} is an Atom bar already"})
 

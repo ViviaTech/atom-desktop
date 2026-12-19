@@ -6,6 +6,8 @@
 # screen's logical size (2227x1253) in its palette (copied as the virtual screens', removed after).
 # Screenshots in $N/out: docked, away, back, freed. Exit 0 = all good.
 #   tools/nested/test-floor.sh [OUT_DIR]      (copies the shots there too)
+#   FLOOR_BARS=atom tools/nested/test-floor.sh: the same with both panels converted to Atom bars first (atom/bar.py
+#   convert(), backups in the scratch folder): the bar's own FloorWindow (qml/AtomBar/Bar.qml)
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
@@ -41,7 +43,21 @@ cp "$HOME/.cache/claude-usage.json" "$N/cache/" 2>/dev/null
 start_plasma 12
 qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "desktops().forEach(d => { d.currentConfigGroup = ['Wallpaper', 'org.kde.image', 'General']; d.writeConfig('Image', 'file://$WALL') })" >/dev/null
 kw() { python3 -c "import sys; sys.path.insert(0, sys.argv[2]); from atom import kwinscript; print(kwinscript.run(sys.argv[1], answer=True))" "$1" "$REPO"; }
-python3 "$REPO/tools/nested/bar_looks.py" "$REPO" 260 >> "$N/out/app.log" 2>&1
+if [ "${FLOOR_BARS:-}" = atom ]; then
+    python3 - "$REPO" "$N" >> "$N/out/app.log" 2>&1 <<'PY'
+import json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from atom import bar
+bar.BACKUPS, bar.CONFIG = Path(sys.argv[2]) / "backups", Path(sys.argv[2]) / "config"
+r = [bar.convert(pid) for pid in (1, 2)]
+print("converted " + json.dumps(r))
+print("applied", all(x.get("removed") for x in r))
+PY
+    sleep 3
+else
+    python3 "$REPO/tools/nested/bar_looks.py" "$REPO" 260 >> "$N/out/app.log" 2>&1
+fi
 # the islands on one screen at a time: the rice's own KWin script, from a fresh path (KWin caches by path)
 cp "$REPO/kwin/rice_islands/contents/ui/main.qml" "$N/islands.qml"
 sid=$(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.loadDeclarativeScript "$N/islands.qml" rice_islands_test)
@@ -52,7 +68,9 @@ qml6 "$REPO/tools/nested/app.qml" >> "$N/out/app.log" 2>&1 & app=$!
 sleep 2
 kw 'workspace.windowList().filter(w => w.caption === "user app").forEach(w => w.setMaximize(true, true)); answer(workspace.windowList().filter(w => w.caption === "user app").map(w => w.output.name + " " + Math.round(w.y + w.height)).join(","))' | sed 's/^/app at /' >> "$N/out/app.log"
 sleep 2; mark "docked"; shot docked
+kw 'answer(workspace.windowList().filter(w => w.caption === "user app").map(w => Math.round(w.y + w.height)).join(","))' | sed 's/^/app bottom /' >> "$N/out/app.log"
 $F move 3300 600 wait 300 move 3310 610 wait 1500; mark "away"; shot away
+[ -n "${FLOOR_DEBUG:-}" ] && { qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "print('panels ' + JSON.stringify(panels().map(p => [p.id, p.type, p.hiding, p.floating, p.height, p.location])))"; echo; } >> "$N/out/app.log"
 [ -n "${FLOOR_DEBUG:-}" ] && kw 'answer(workspace.stackingOrder.map(w => [w.resourceClass, w.caption, w.layer, w.output ? w.output.name : "?", Math.round(w.x), Math.round(w.y), Math.round(w.width), Math.round(w.height), w.opacity.toFixed(2)].join(":")).join(" | "))' | sed 's/^/stack /' >> "$N/out/app.log"
 $F move 1100 600 wait 300 move 1110 610 wait 1500; mark "back"; shot back
 $F move 3300 600 wait 300 move 3310 610 wait 1200
@@ -67,6 +85,7 @@ fail=0
 check() { if grep -q -- "$2" "$3"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 check "the rice's looks applied" 'applied True' "$N/out/app.log"
 check "the window maximized on screen 1" 'app at Virtual-0' "$N/out/app.log"
+check "...clear of the bar (its space reserved: 1253 - 69)" '^app bottom 1184$' "$N/out/app.log"
 # screen 1's strip, between the pins and the meters (the stretch: floor or wallpaper, never an island): the
 # docked shot's is the floor in the bar; away must match it, freed must not (bare wallpaper again)
 python3 - "$N/out" <<'PY' || fail=1
