@@ -1,0 +1,20 @@
+// Every panel on a present screen (atom/bar.py bars()): Atom bars (ARGS.container) with their container config
+// (Layout, Style, StyleOptions), KDE's panels as kind "kde". Panels of unplugged screens are skipped: reading a
+// config-backed property of a panel with no view crashes plasmashell.
+var out = [];
+panels().forEach(function (p) {
+    if (p.screen < 0 || p.screen >= screenCount) return;
+    var g = screenGeometry(p.screen);
+    var o = {id: p.id, kind: p.type === ARGS.container ? "atom" : "kde", type: p.type, screen: p.screen,
+             geometry: [g.x, g.y, g.width, g.height], location: p.location, height: p.height,
+             widgets: p.widgets().map(function (w) { return {id: w.id, type: w.type}; })};
+    p.currentConfigGroup = ["General"];
+    o.order = String(p.readConfig("AppletOrder") || "");
+    if (o.kind === "atom") {
+        o.layout = String(p.readConfig("Layout") || "");
+        o.style = String(p.readConfig("Style") || "");
+        o.styleOptions = String(p.readConfig("StyleOptions") || "");
+    }
+    out.push(o);
+});
+print(JSON.stringify(out));

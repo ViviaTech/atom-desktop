@@ -1,0 +1,66 @@
+import QtQml
+
+// A stand-in for plasmashell's scripting API, to run Atom's plasmashell scripts (atom/js/*.js) in tests without
+// Plasma: qml6 plasma.qml -- SCRIPT_FILE STATE_FILE. STATE: {screens: [[x, y, w, h]...], panels: [{id, type,
+// screen, location, height, floating, lengthMode, config: {"Group/Sub": {key: value}}, widgets: [{id, type,
+// config}]}]}. It runs the script against it and prints one JSON line: {printed: [...], state: STATE after,
+// error}. Only what Atom's scripts use is here (tests/test_bar.py).
+QtObject {
+    function read(path) {
+        const x = new XMLHttpRequest()
+        x.open("GET", "file://" + path, false)
+        x.send()
+        return x.responseText
+    }
+    Component.onCompleted: {
+        const args = Qt.application.arguments
+        const script = read(args[args.length - 2])
+        const state = JSON.parse(read(args[args.length - 1]))
+        let next = 1000
+        const printed = []
+        function configurable(o) {
+            o.config = o.config || {}
+            return {
+                currentConfigGroup: [],
+                readConfig(k) { const g = o.config[this.currentConfigGroup.join("/")] || {}; return g[k] === undefined ? "" : g[k] },
+                writeConfig(k, v) { const n = this.currentConfigGroup.join("/"); (o.config[n] = o.config[n] || {})[k] = v },
+                reloadConfig() { o.reloaded = (o.reloaded || 0) + 1 }
+            }
+        }
+        function widget(w) {
+            const api = configurable(w)
+            Object.defineProperty(api, "id", { get: () => w.id })
+            Object.defineProperty(api, "type", { get: () => w.type })
+            api.remove = () => { for (const p of state.panels) p.widgets = p.widgets.filter(x => x !== w) }
+            return api
+        }
+        function panel(p) {
+            p.widgets = p.widgets || []
+            const api = configurable(p)
+            for (const k of ["id", "type"])
+                Object.defineProperty(api, k, { get: () => p[k] })
+            for (const k of ["screen", "location", "height", "floating", "lengthMode", "alignment", "hiding", "opacity"])
+                Object.defineProperty(api, k, { get: () => p[k], set: v => { p[k] = v } })
+            api.widgets = type => p.widgets.filter(w => !type || w.type === type).map(widget)
+            api.addWidget = type => { const w = { id: next++, type: type }; p.widgets.push(w); return widget(w) }
+            return api
+        }
+        const env = {
+            panels: () => state.panels.map(panel),
+            panelById: id => { const p = state.panels.find(x => x.id === id); return p ? panel(p) : null },
+            Panel: function (type) { const p = { id: next++, type: type, widgets: [] }; state.panels.push(p); return panel(p) },
+            screenCount: state.screens.length,
+            screenGeometry: i => { const s = state.screens[i] || state.screens[0]; return { x: s[0], y: s[1], width: s[2], height: s[3] } },
+            print: s => printed.push(String(s))
+        }
+        let error = ""
+        try {
+            const names = Object.keys(env)
+            new Function(...names, script)(...names.map(n => env[n]))
+        } catch (e) {
+            error = String(e)
+        }
+        console.log("SCRIPTING " + JSON.stringify({ printed: printed, state: state, error: error }))
+        Qt.quit()
+    }
+}

@@ -99,12 +99,14 @@ Item {
     readonly property string styleName: String(bar.applet.configuration.Style || "islands")
     property bool styleFailed: false
     onStyleNameChanged: bar.styleFailed = false
+    function styleFallback() { if (styleLoader.status === Loader.Error) bar.styleFailed = true }
     readonly property string styleId: !bar.styleFailed && /^[a-z0-9-]+$/.test(bar.styleName) ? bar.styleName : "islands"
     readonly property url styleUrl: bar.builtinStyles.indexOf(bar.styleId) >= 0 ? Qt.resolvedUrl("styles/" + bar.styleId + "/Style.qml")
                                     : "file://" + bar.home + "/.config/atom-plasma/bar-styles/" + bar.styleId + "/Style.qml"
     readonly property var styleOptions: {
         try { return JSON.parse(String(bar.applet.configuration.StyleOptions || "{}")) || {} } catch (e) { return {} }
     }
+    onStyleOptionsChanged: if (Shell.debug) Qt.callLater(bar.logReport)
     Loader {
         id: styleLoader
         source: bar.styleUrl
@@ -113,7 +115,9 @@ Item {
                 return
             if (bar.styleId !== "islands")
                 console.warn("Atom bar: the style \"" + bar.styleName + "\" didn't load (" + bar.styleUrl + "): using islands")
-            bar.styleFailed = true
+            // (later: a missing file fails while the source binding itself is being set, and turning to islands
+            // there loops through styleId and leaves the bar with no style)
+            Qt.callLater(bar.styleFallback)
         }
         onLoaded: {
             item.bar = bar
@@ -256,6 +260,31 @@ Item {
     function setModel(l) {
         bar.model = l
         bar.save()
+    }
+    // the container's config changed under it (Plasma's scripting writes a key of main.xml and the property map
+    // reloads: atom/bar.py, a layout template): a new Layout is taken whole, else a new AppletOrder reorders
+    Connections {
+        target: bar.applet.configuration
+        function onValueChanged(key, value) {
+            if (bar.restored && (key === "Layout" || key === "AppletOrder"))
+                Qt.callLater(bar.configChanged)
+        }
+    }
+    function configChanged() {
+        const layout = String(bar.applet.configuration.Layout || "")
+        if (layout && layout !== M.stringify(bar.model)) {
+            const l = M.parse(layout)
+            if (l) {
+                bar.setModel(M.reconcile(l, bar.appletIds()).layout)
+                return
+            }
+            console.warn("Atom bar", bar.applet.id, "can't read the layout it was given:", layout.slice(0, 200))
+        }
+        const order = String(bar.applet.configuration.AppletOrder || "")
+        if (order && order !== M.flat(bar.model).join(";"))
+            bar.setModel(M.reorder(bar.model, order.split(";")))
+        else if (layout !== M.stringify(bar.model))
+            bar.save()                              // (put back what it couldn't read)
     }
 
     // where a point on the bar (bar coordinates) would put a new widget: into the island under it, or a new island
@@ -470,7 +499,7 @@ Item {
     function report() {
         const out = { length: Math.round(bar.length), thickness: Math.round(bar.thickness), horizontal: bar.horizontal,
                       natural: Math.round(bar.geo.natural), background: bar.applet.backgroundHints,
-                      style: bar.style ? bar.styleId : "", screen: bar.screenName,
+                      style: bar.style ? bar.styleId : "", options: bar.styleOptions, screen: bar.screenName,
                       docked: bar.docked, held: bar.holding, immutable: bar.applet.immutable, opacityMode: bar.opacityMode, plasmaOpaque: bar.plasmaOpaque,
                       blur: bar.style ? bar.style.blurShapes.length : 0, fitStep: bar.fitStep, glideFrames: bar.glideFrames,
                       fitNeeds: bar.fitNeeds.map(n => Math.round(n)),

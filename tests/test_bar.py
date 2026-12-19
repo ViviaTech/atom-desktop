@@ -1,0 +1,267 @@
+"""The Atom Bar's Python side (atom/bar.py): templates, and the plasmashell scripts that list, create, re-lay and
+configure Atom bars, run against a stand-in for Plasma's scripting API (tests/scripting/plasma.qml, offscreen
+qml6). Nothing here touches plasmashell."""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from atom import bar, util  # noqa: E402
+
+QML6 = shutil.which("qml6") or next((p for p in ("/usr/lib/qt6/bin/qml",) if Path(p).exists()), None)
+TILING_ON = {"features": {"tiling": "on"}, "modules": {"tiling": {"enabled": True}}}
+GLIMPSE = "com.viviatech.glimpse"
+
+
+def run(js, state):
+    """Runs a plasmashell script against `state` (tests/scripting/plasma.qml): (printed lines, state after)."""
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / "s.js").write_text(js)
+        (Path(d) / "state.json").write_text(json.dumps(state))
+        env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_FORCE_STDERR_LOGGING="1", QML_XHR_ALLOW_FILE_READ="1")
+        out = subprocess.run([QML6, str(ROOT / "tests/scripting/plasma.qml"), "--", f"{d}/s.js", f"{d}/state.json"],
+                             env=env, capture_output=True, text=True, timeout=60)
+    line = next((l for l in (out.stdout + out.stderr).splitlines() if "SCRIPTING " in l), None)
+    if line is None:
+        raise AssertionError("the stand-in printed nothing:\n" + (out.stdout + out.stderr)[-2000:])
+    r = json.loads(line.split("SCRIPTING ", 1)[1])
+    if r["error"]:
+        raise AssertionError(f"the script failed: {r['error']}")
+    return r["printed"], r["state"]
+
+
+def screens(n=1):
+    return [[i * 2226, 0, 2226, 1252] for i in range(n)]
+
+
+def kde_panel(pid=1, screen=0, pins="applications:org.kde.konsole.desktop"):
+    return {"id": pid, "type": "org.kde.panel", "screen": screen, "location": "bottom", "height": 52,
+            "widgets": [{"id": pid * 20 + 2, "type": "com.viviatech.launcher"},
+                        {"id": pid * 20 + 3, "type": GLIMPSE, "config": {"General": {"launchers": pins}}}]}
+
+
+def typed(panel):
+    """A panel's saved Layout with each id as its widget's plugin (what tests compare)."""
+    types = {w["id"]: w["type"] for w in panel["widgets"]}
+    layout = json.loads(panel["config"]["General"]["Layout"])
+    return {"zones": {z: [[isl["id"], [types[i] for i in isl["items"]], isl["props"]] for isl in islands]
+                      for z, islands in layout["zones"].items()},
+            "stash": [types[i] for i in layout["stash"]]}
+
+
+class Templates(unittest.TestCase):
+    def test_default_template_is_todays_bar(self):
+        t = bar.default_template(TILING_ON)
+        self.assertEqual(bar.check_template(t), [])
+        self.assertEqual([i["id"] for i in t["zones"]["start"]], ["launcher", "pins"])
+        self.assertEqual([i["id"] for i in t["zones"]["end"]], ["meters", "status", "clock"])
+        self.assertEqual(t["zones"]["start"][0]["props"], {"role": "jewel"})
+        self.assertEqual(t["zones"]["end"][0]["widgets"][-1], "com.viviatech.sysstats")
+        self.assertEqual(t["zones"]["end"][1]["widgets"], ["com.viviatech.status", "com.viviatech.tiling",
+                                                           "com.viviatech.session"])
+        self.assertEqual(t["stash"], ["com.viviatech.shell"])
+
+    def test_tiling_off_leaves_it_out(self):
+        off = {"features": {"tiling": "off"}, "modules": {"tiling": {"enabled": False}}}
+        t = bar.default_template(off)
+        self.assertNotIn("com.viviatech.tiling", t["zones"]["end"][1]["widgets"])
+
+    def test_check_template_names_the_problems(self):
+        bad = bar.check_template({"zones": {"middle": [], "start": [{"id": "a", "widgets": [1]},
+                                                                    {"id": "b", "widgets": ["x"], "props": []},
+                                                                    {"id": "b", "widgets": ["y"]}]}, "stash": "x"})
+        self.assertEqual(len(bad), 5, bad)
+        self.assertTrue(any("middle" in b for b in bad))
+        self.assertTrue(any("two islands" in b for b in bad))
+        self.assertEqual(bar.check_template([]), bar.check_template(None))
+
+    def test_template_of_a_listed_bar(self):
+        b = {"kind": "atom", "widgets": [{"id": 5, "type": "a.x"}, {"id": 6, "type": "a.y"}, {"id": 7, "type": "a.z"}],
+             "layout": json.dumps({"version": 1, "zones": {"start": [{"id": "i", "items": [5, 6], "props": {"k": 1}}],
+                                                          "center": [], "end": []}, "stash": [7]})}
+        self.assertEqual(bar.template_of(b), {"version": 1, "zones": {
+            "start": [{"id": "i", "widgets": ["a.x", "a.y"], "props": {"k": 1}}], "center": [], "end": []},
+            "stash": ["a.z"]})
+        self.assertIsNone(bar.template_of({"widgets": [], "layout": "no"}))
+
+    def test_styles_have_a_style_qml(self):
+        self.assertIn("islands", bar.style_ids())
+        for s in bar.styles():
+            self.assertTrue((Path(s["path"]) / "Style.qml").exists())
+
+    def test_window_values_from_words(self):
+        self.assertEqual(bar.parse_values(["location=top", "thickness=44", "floating=off", "screen=DP-2"]),
+                         {"location": "top", "thickness": 44, "floating": False, "screen": "DP-2"})
+        for words in (["colour=red"], ["thickness=wide"], ["floating=maybe"], ["location"]):
+            with self.assertRaises(ValueError):
+                bar.parse_values(words)
+
+    def test_window_keys_are_the_bridges(self):
+        # qml/AtomBar/bridge.js KEYS + what PanelBridge.set() takes besides
+        js = (ROOT / "qml/AtomBar/bridge.js").read_text()
+        start = js.index("var KEYS = [") + len("var KEYS = ")
+        keys = json.loads(js[start:js.index("]", start) + 1].replace("\n", " "))
+        self.assertEqual(set(bar.WINDOW_KEYS), set(keys) | {"focusShortcut"})
+
+
+@unittest.skipUnless(QML6, "needs qml6 (qt6-declarative)")
+class Scripts(unittest.TestCase):
+    def test_create_lays_out_a_new_bar(self):
+        state = {"screens": screens(2), "panels": [kde_panel()]}
+        t = bar.default_template(TILING_ON)
+        printed, after = run(bar.layout_script(t, create={"screen": 1, "location": "bottom", "height": 52},
+                                               style="islands"), state)
+        r = json.loads(printed[-1])
+        new = next(p for p in after["panels"] if p["id"] == r["id"])
+        self.assertEqual((new["type"], new["screen"], new["location"], new["height"], new["floating"], new["lengthMode"]),
+                         (bar.CONTAINER, 1, "bottom", 52, False, "fill"))
+        flat = [w for z in bar.ZONES for isl in t["zones"][z] for w in isl["widgets"]] + t["stash"]
+        self.assertEqual([w["type"] for w in new["widgets"]], flat)
+        self.assertEqual(r["widgets"], [w["id"] for w in new["widgets"]])
+        self.assertEqual(r["stashed"], [])
+        self.assertEqual(typed(new), {"zones": {z: [[i["id"], i["widgets"], i["props"]] for i in t["zones"][z]]
+                                                for z in bar.ZONES}, "stash": t["stash"]})
+        g = new["config"]["General"]
+        self.assertEqual(g["AppletOrder"], ";".join(str(i) for i in r["widgets"]))
+        self.assertEqual(g["Style"], "islands")
+        self.assertEqual(new["reloaded"], 1)
+        glimpse = next(w for w in new["widgets"] if w["type"] == GLIMPSE)
+        self.assertEqual(glimpse["config"]["General"]["launchers"], "applications:org.kde.konsole.desktop")
+
+    def test_apply_reuses_adds_and_stashes(self):
+        atom = {"id": 3, "type": bar.CONTAINER, "screen": 0, "location": "bottom", "height": 52,
+                "widgets": [{"id": 70, "type": "com.viviatech.clock"}, {"id": 71, "type": "org.kde.plasma.kickoff"},
+                            {"id": 72, "type": "com.viviatech.launcher"}]}
+        t = {"zones": {"start": [{"id": "launcher", "widgets": ["com.viviatech.launcher"], "props": {"role": "jewel"}}],
+                       "end": [{"id": "clock", "widgets": ["com.viviatech.clock", "org.kde.plasma.digitalclock"]}]},
+             "stash": []}
+        printed, after = run(bar.layout_script(t, bar_id=3), {"screens": screens(), "panels": [atom]})
+        r = json.loads(printed[-1])
+        self.assertEqual(r["stashed"], [71])
+        p = after["panels"][0]
+        self.assertEqual(typed(p), {"zones": {"start": [["launcher", ["com.viviatech.launcher"], {"role": "jewel"}]],
+                                              "center": [], "end": [["clock", ["com.viviatech.clock",
+                                                                               "org.kde.plasma.digitalclock"], {}]]},
+                                    "stash": ["org.kde.plasma.kickoff"]})
+        self.assertEqual(json.loads(p["config"]["General"]["Layout"])["zones"]["start"][0]["items"], [72])
+        self.assertNotIn("Style", p["config"]["General"])          # (no style asked: it keeps its own)
+        self.assertEqual(len(p["widgets"]), 4)                      # one added, none removed
+
+    def test_refusals(self):
+        state = {"screens": screens(), "panels": [kde_panel(), dict(kde_panel(2), type=bar.CONTAINER, screen=4)]}
+        t = bar.default_template(TILING_ON)
+        for kw, why in (({"bar_id": 1}, "no Atom bar 1"), ({"bar_id": 9}, "no Atom bar 9"),
+                        ({"bar_id": 2}, "its screen is unplugged"),
+                        ({"create": {"screen": 3, "location": "top", "height": 40}}, "no screen 3")):
+            printed, after = run(bar.layout_script(t, **kw), state)
+            self.assertEqual(json.loads(printed[-1]), {"error": why})
+            self.assertEqual(len(after["panels"]), 2)
+
+    def test_list_skips_unplugged_screens(self):
+        atom = {"id": 3, "type": bar.CONTAINER, "screen": 1, "location": "top", "height": 40,
+                "config": {"General": {"Layout": "{}", "Style": "islands", "AppletOrder": "61"}},
+                "widgets": [{"id": 61, "type": "com.viviatech.clock"}]}
+        gone = dict(kde_panel(5), screen=2)
+        printed, _ = run(util.script("atombar-list", container=bar.CONTAINER),
+                         {"screens": screens(2), "panels": [kde_panel(), atom, gone]})
+        out = json.loads(printed[-1])
+        self.assertEqual([(b["id"], b["kind"]) for b in out], [(1, "kde"), (3, "atom")])
+        a = out[1]
+        self.assertEqual((a["screen"], a["geometry"], a["location"], a["style"], a["order"], a["widgets"]),
+                         (1, [2226, 0, 2226, 1252], "top", "islands", "61", [{"id": 61, "type": "com.viviatech.clock"}]))
+        self.assertNotIn("layout", out[0])
+
+    def test_config_writes_atom_bars_only(self):
+        a = lambda i: {"id": i, "type": bar.CONTAINER, "screen": 0, "location": "bottom", "height": 52, "widgets": []}
+        state = {"screens": screens(), "panels": [kde_panel(), a(3), a(4)]}
+        js = util.script("atombar-config", container=bar.CONTAINER, ids=[4], values={"Style": "islands"})
+        printed, after = run(js, state)
+        self.assertEqual(json.loads(printed[-1]), [4])
+        self.assertEqual([p.get("config", {}).get("General", {}).get("Style") for p in after["panels"]],
+                         [None, None, "islands"])
+        printed, after = run(util.script("atombar-config", container=bar.CONTAINER, ids=[], values={"Style": "x"}), state)
+        self.assertEqual(json.loads(printed[-1]), [3, 4])
+
+    def test_bars_configure_leaves_atom_bars_alone(self):
+        from atom import panel
+        atom = {"id": 3, "type": bar.CONTAINER, "screen": 0, "location": "bottom", "height": 52,
+                "widgets": [{"id": 61, "type": "org.kde.plasma.digitalclock"}]}
+        js = util.script("bars-configure", settings={}, spacer=panel.SPACER, spacer_px=4, colorizer=panel.COLORIZER,
+                         clockpad=panel.CLOCK_PAD, tasks=panel.TASKS, legacy=panel.LEGACY_TASKS, launcher=panel.LAUNCHER,
+                         tiling=panel.TILING, shell=panel.SHELL, clock=panel.CLOCK, status=panel.STATUS, with_tiling=True,
+                         meters=[])
+        _, after = run(js, {"screens": screens(), "panels": [atom]})
+        self.assertEqual(after["panels"][0]["widgets"], atom["widgets"])
+
+
+class Command(unittest.TestCase):
+    """`rice.py bar ...` with bars() and the writes stood in for."""
+
+    def setUp(self):
+        self.listed = [
+            {"id": 1, "kind": "kde", "type": "org.kde.panel", "screen": 0, "location": "bottom", "widgets": [{"id": 2, "type": "x"}]},
+            {"id": 3, "kind": "atom", "type": bar.CONTAINER, "screen": 1, "location": "top", "style": "islands",
+             "widgets": [{"id": 61, "type": "com.viviatech.clock"}],
+             "layout": json.dumps({"zones": {"start": [], "center": [], "end": [{"id": "clock", "items": [61]}]}, "stash": []})}]
+        self.calls = []
+        self.saved = (bar.bars, bar.set_config, bar.post, bar.apply)
+        bar.bars = lambda: self.listed
+        bar.set_config = lambda ids, values: self.calls.append(("config", ids, values)) or ids
+        bar.post = lambda c: self.calls.append(("post", c))
+        bar.apply = lambda i, t, style=None: self.calls.append(("apply", i, t)) or {"id": i}
+
+    def tearDown(self):
+        bar.bars, bar.set_config, bar.post, bar.apply = self.saved
+
+    def cmd(self, *args):
+        out = []
+        code = bar.command(list(args), out=out.append)
+        return code, out
+
+    def test_list(self):
+        code, out = self.cmd()
+        self.assertEqual(code, 0)
+        self.assertIn("KDE's panel", out[0])
+        self.assertIn("islands", out[1])
+        self.assertIn("clock", out[1])
+
+    def test_style(self):
+        self.assertEqual(self.cmd("style", "islands")[0], 0)
+        self.assertEqual(self.calls[-1], ("config", [3], {"Style": "islands"}))
+        with self.assertRaises(ValueError):
+            self.cmd("style", "--bar", "1", "islands")              # (KDE's panel: not an Atom bar)
+        with self.assertRaises(ValueError):
+            self.cmd("style", "nope")
+
+    def test_layout(self):
+        code, out = self.cmd("layout")
+        self.assertEqual(json.loads(out[0])["zones"]["end"][0]["widgets"], ["com.viviatech.clock"])
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump({"zones": {"start": [{"id": "a", "widgets": ["x.y"]}]}, "stash": []}, f)
+        try:
+            self.assertEqual(self.cmd("layout", "--bar", "3", f.name)[0], 0)
+        finally:
+            os.unlink(f.name)
+        self.assertEqual(self.calls[-1][:2], ("apply", 3))
+
+    def test_set(self):
+        self.assertEqual(self.cmd("set", "location=left", "thickness=48")[0], 0)
+        self.assertEqual(self.calls[-1], ("post", {"bar": "all", "op": "set",
+                                                   "values": {"location": "left", "thickness": 48}}))
+        self.cmd("set", "--bar", "3", "hiding=autohide")
+        self.assertEqual(self.calls[-1][1]["bar"], 3)
+        with self.assertRaises(ValueError):
+            self.cmd("set")
+        with self.assertRaises(ValueError):
+            self.cmd("set", "--bar", "1", "hiding=none")
+
+    def test_unknown_verb_shows_the_usage(self):
+        with self.assertRaises(ValueError) as e:
+            self.cmd("fly")
+        self.assertIn("rice.py bar set", str(e.exception))

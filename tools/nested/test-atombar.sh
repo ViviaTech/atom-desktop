@@ -181,6 +181,20 @@ mark "scripted"; shot scripted
 mark "reordered"
 js 'var p = panels().filter(p => p.type === "com.viviatech.bar" && p.location === "top")[0]; var w = p.widgets("org.kde.plasma.digitalclock")[0]; w.index = 0; print("reordered " + p.id)' >> "$N/out/app.log"
 sleep 2
+# the Python side (atom/bar.py, `rice.py bar`): a template re-lays the top bar (its widgets reused, a missing one
+# added), then config writes pick a style (an unknown one: the bar falls back to islands) and its options, then back;
+# the running container takes each live (scripting writes keys of its main.xml)
+top=$(js 'print(panels().filter(p => p.type === "com.viviatech.bar" && p.location === "top")[0].id)')
+py() { python3 -c "import sys, json; sys.path.insert(0, sys.argv[1]); from atom import bar, util; $1" "$REPO" "${@:2}"; }
+mark "templated"
+js "$(py 'print(bar.layout_script(json.loads(sys.argv[3]), bar_id=int(sys.argv[2])))' "$top" '{"zones": {"start": [{"id": "tc", "widgets": ["com.atom.test.islandc"], "props": {"role": "jewel"}}], "end": [{"id": "clk", "widgets": ["org.kde.plasma.digitalclock", "com.atom.test.islandb"]}]}, "stash": []}')" | sed 's/^/templated /' >> "$N/out/app.log"
+sleep 2.5
+mark "styled"
+js "$(py 'print(util.script("atombar-config", container=bar.CONTAINER, ids=[int(sys.argv[2])], values={"Style": "nope", "StyleOptions": json.dumps({"probe": 1})}))' "$top")" | sed 's/^/styled /' >> "$N/out/app.log"
+sleep 2
+mark "styled back"
+js "$(py 'print(util.script("atombar-config", container=bar.CONTAINER, ids=[int(sys.argv[2])], values={"Style": "islands", "StyleOptions": ""}))' "$top")" >/dev/null
+sleep 2
 # Plasma's window settings through the bar's bridge (qml/AtomBar/PanelBridge.qml), as Bus commands: three posted in a
 # moment go out in one or two scripts (one queue); a key Plasma doesn't have is refused; then KDE's side changes one
 # (scripting) and the bar reads it; then everything back
@@ -203,7 +217,7 @@ stop_plasma
 cp "$N/config/plasma-org.kde.plasma.desktop-appletsrc" "$N/out/appletsrc.after"
 I
 chmod +x "$t/inner.sh"
-N=$(WALL="$wall" PAL="$pal" T="$t" ATOM_NESTED_W=2560 ATOM_NESTED_H=1440 ATOM_NESTED_SCALE=1.15 "$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" 180 | tail -1)
+N=$(WALL="$wall" PAL="$pal" T="$t" ATOM_NESTED_W=2560 ATOM_NESTED_H=1440 ATOM_NESTED_SCALE=1.15 "$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" 200 | tail -1)
 L="$N/out/plasmashell.log"
 python3 - "$N" <<'PY'
 import json, re, sys
@@ -314,12 +328,22 @@ s = last(log, 11) or next((last(log, i) for i in range(2, 40) if i not in (1, 10
 made = re.search(r"made (\d+) (\S+) (top)", app)
 check("scripting made a bar on the Atom container", bool(made) and made.group(2) == "com.viviatech.bar" and made.group(3) == "top", app[:300])
 if made:
-    s = last(log, made.group(1))
+    s = last(log.split("ATOM ## reordered")[0], made.group(1))
     check("its widgets landed in it", s is not None and sum(len(i["items"]) for i in s["islands"]) == 2, s)
     ro = last(phase("reordered"), made.group(1))
     check("scripting's Widget.index reorders the widgets", ro is not None
           and [x[1] for i in ro["islands"] for x in i["items"]] == ["org.kde.plasma.digitalclock", "com.atom.test.islandc"],
           (ro, re.findall(r"reordered \S+", app)))
+    tp = last(phase("templated"), made.group(1))
+    check("a template from atom/bar.py re-lays the running bar (widgets reused, a missing one added)", tp is not None
+          and [(i["id"], [x[1] for x in i["items"]]) for i in tp["islands"]]
+          == [("tc", ["com.atom.test.islandc"]), ("clk", ["org.kde.plasma.digitalclock", "com.atom.test.islandb"])],
+          (tp and [(i["id"], [x[1] for x in i["items"]]) for i in tp["islands"]], re.findall(r"templated .*", app)))
+    sy, sb = last(phase("styled"), made.group(1)), last(phase("styled back"), made.group(1))
+    check("a Style and StyleOptions written by script reach the running bar (an unknown style: islands)",
+          'the style "nope" didn\'t load' in phase("styled") and sy is not None and sy["style"] == "islands"
+          and sy["options"] == {"probe": 1}, (sy and sy["options"], re.findall(r"styled .*", app)))
+    check("and back", sb is not None and sb["options"] == {} and sb["style"] == "islands", sb and (sb["style"], sb["options"]))
 br, brr, brb = reports("bridge"), reports("bridge read"), reports("bridge back")
 writes = re.findall(r"ATOM bar 1 wrote (\S+) (\{.*\})", phase("bridge"))
 pb = br[-1].get("panel") if br else None

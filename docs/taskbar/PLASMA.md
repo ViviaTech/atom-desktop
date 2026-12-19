@@ -87,6 +87,14 @@ containment has no scripting `globalShortcut` (only Widget has): a bar's focus s
 container calling evaluateScript on its own plasmashell over D-Bus (asyncCall) works: the reply comes back
 asynchronously, the PanelView changes, and its properties notify the container.
 
+Live container config (verified nested 2026-12-19, `tools/nested/test-atombar.sh` "templated"/"styled"): a script's
+`writeConfig` of a key in the container's main.xml (General: Layout, AppletOrder, Style, StyleOptions), then
+`reloadConfig()`, reaches the RUNNING container: `Plasmoid.configuration` notifies (`valueChanged(key)`), and the
+bar adopts a new Layout (`Bar.qml configChanged()`), loads another style and takes new style options without a
+restart. So `atom/bar.py` writes container config by scripting and needs no Bus op for it (R5 settled). Atom's
+scripts: `atom/js/atombar-{list,layout,config}.js`; tests run them against a stand-in for the scripting API
+(`tests/scripting/plasma.qml`: only what Atom's scripts use; add to it when a script needs more).
+
 ## Masks, input and blur (panelview.cpp `updateMask()`, lines 1355-1415)
 
 - Blur and background contrast: `NoBackground` -> `KWindowEffects::enableBlurBehind(this, false)` (and

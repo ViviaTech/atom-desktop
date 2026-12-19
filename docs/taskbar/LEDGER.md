@@ -7,8 +7,8 @@ Mark it `[~]` before starting; on finishing, `[x]` + commit + one line of notes.
 
 ## Next up
 
-P2.2 (`atom/bar.py` + the CLI over the `atombar` Bus topic), then P2.3-P2.5. P1 is done: what's left of it is
-listed under P1.9's handoff.
+P2.3 (new-screen bars on the Atom container, install, doctor, migrate entries), then P2.4. P1 is done: what's
+left of it is listed under P1.9's handoff.
 
 ## P0 Plan
 
@@ -155,8 +155,23 @@ listed under P1.9's handoff.
   bad key refused, top edge + 44 + translucent + shortcut, KDE's side changing `hiding` read back, all back.
   Left for P4: what the focus shortcut does on an Atom bar (KDE's panel focuses its first widget; the bar has no
   key walk yet).
-- [ ] P2.2 `atom/bar.py`: default layout, create a bar, read/write layouts, Bus commands (topic `atombar`),
-  `rice.py bar style|layout|edit|convert|new`; tests with golden outputs.
+- [x] P2.2 `atom/bar.py` + `rice.py bar` (commit "Atom Bar: atom/bar.py and rice.py bar"). Templates = islands
+  of widget PLUGIN names (`default_template()` = today's bar: launcher jewel | pins ... meters | status (+tiling)
+  | clock, the shell host stashed; `check_template()`, `template_of(bar)`). Scripts `atom/js/atombar-list.js`
+  (every panel on a present screen, kind atom|kde, Atom bars with Layout/Style/StyleOptions),
+  `atombar-layout.js` (create on a screen/edge or re-lay bar ID: widgets reused by plugin first come, missing
+  ones added with config, a new Glimpse copies the main screen's pins, unnamed ones STASHED never removed; writes
+  Layout + AppletOrder (+ Style), reloadConfig), `atombar-config.js` (container keys on Atom bars). CLI: `rice.py
+  bar` (list), `bar style [--bar ID|all] [NAME]` (a material NAME keeps the old taskbar-material alias; bar
+  styles win a shared name; `--bar` = bar styles), `bar layout [--bar ID] [default|FILE]`, `bar set [--bar
+  ID|all] KEY=VALUE...` (window settings over the Bus to each bar's bridge), `bar new [--screen] [--edge]
+  [--thickness] [--style]`, `bar gpus` unchanged. R5 settled: scripting config writes reach the running bar
+  (PLASMA.md). Fixed on the way: an unknown style left the bar with NO style (the fallback looped through
+  styleId while the Loader's source was being set: now deferred). Reports carry the style `options` and log on
+  their change. Tests: `tests/test_bar.py` (the scripts against `tests/scripting/plasma.qml`, a stand-in for
+  the scripting API; the CLI with bars() stood in); nested: a template re-lays the running top bar, Style
+  "nope" + StyleOptions reach it (falls back to islands), back. Moved on: `bar edit` is P4's editor, `bar
+  convert` is P2.4's migration.
 - [ ] P2.3 `atom/reconcile.py` new-screen bars on the Atom container (respect "new screens get a taskbar"
   and bars the user deleted); `atom/install.py` links + layout templates ("Atom Taskbar" in Add Panel);
   `atom/doctor.py` checks; `atom/migrate.py` entries.

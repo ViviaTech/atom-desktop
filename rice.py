@@ -26,7 +26,21 @@
     rice.py material remove ID   forget one of yours (screens wearing it go back to what they'd wear without it)
     rice.py material set ID PARAM VALUE|default   a material's parameter (settings material_params.<id>)
     rice.py material sync    rebuild your materials that changed or were built for an older Atom
-    rice.py bar style NAME   = material --part taskbar NAME (every screen)
+    rice.py bar [list]       every bar: id, Plasma screen, edge, style (or KDE's panel), its islands
+    rice.py bar style [--bar ID|all] [NAME]
+                             an Atom bar's style (qml/AtomBar/styles/<id>, or one of yours in
+                             ~/.config/atom-plasma/bar-styles/<id>), applied live; a material NAME instead =
+                             material --part taskbar NAME (every screen, or --screen S); no NAME lists them
+    rice.py bar layout [--bar ID] [default|FILE]
+                             no FILE: an Atom bar's islands as a template (JSON, widget plugin names); default or
+                             a template FILE lays it out again (its widgets reused, missing ones added, others
+                             kept in its stash: nothing is removed)
+    rice.py bar set [--bar ID|all] KEY=VALUE...
+                             Plasma's window settings of Atom bars, through each bar's bridge: location,
+                             alignment, lengthMode, offset, length, minimumLength, maximumLength, thickness,
+                             hiding, opacity, floating, floatingApplets, screen (a connector), focusShortcut
+    rice.py bar new [--screen NAME] [--edge bottom|top|left|right] [--thickness PX] [--style NAME]
+                             a new Atom bar from today's template (default: the main screen's bottom edge)
     rice.py backdrop NAME    = material --part launcher NAME (every screen; legacy `noise` and `rice.py blur` too)
     rice.py selector [NAME]  the focus's highlight (launcher pages, Atom Settings): fade (default; lands in place) or
                              glide (travels), or a style of yours in ~/.config/atom-plasma/selectors/<id>; no
@@ -145,6 +159,18 @@ def launcher_styles():
     d = util.ROOT / "plasmoids/com.viviatech.launcher/contents/ui/styles"
     return ["simplified"] + sorted(x.name for x in d.iterdir() if (x / "Stage.qml").exists()) if d.is_dir() else ["simplified"]
 
+
+def bar_material(args):
+    """Is this `rice.py bar style ... NAME` the taskbar material's alias (NAME a material, or --screen given) rather
+    than an Atom bar style? Bar styles win a shared name; --bar always means bar styles."""
+    if len(args) < 3 or args[:2] != ["bar", "style"] or "--bar" in args:
+        return False
+    from atom import bar, materials
+    rest = args[2:]
+    names = [a for i, a in enumerate(rest) if a != "--screen" and (i == 0 or rest[i - 1] != "--screen")]
+    return bool(names) and names[-1] not in bar.style_ids() and ("--screen" in rest or bool(materials.valid(names[-1])))
+
+
 def material_command(cmd, rest):
     """rice.py material add|check|list|remove|set|sync (atom/material_kit.py: materials as plugins). Returns the
     exit status (0, or the message to exit with)."""
@@ -246,7 +272,7 @@ def main(args):
         print(home.write())
     elif arg == "material" and len(args) >= 2 and args[1] in ("add", "check", "list", "remove", "set", "sync"):
         sys.exit(material_command(args[1], args[2:]))
-    elif arg in ("material", "backdrop", "blur") or (arg == "bar" and len(args) >= 2 and args[1] == "style"):
+    elif arg in ("material", "backdrop", "blur") or bar_material(args):
         # what each screen's surfaces are made of (atom/materials.py; the shell reads the palettes live)
         from atom import materials
         rest = args[2:] if arg == "bar" else args[1:]
@@ -320,6 +346,12 @@ def main(args):
         cfg.setdefault(arg, {})[key[1]] = args[2]
         util.save_settings(cfg)
         print(args[2])
+    elif arg == "bar":              # Atom bars: list, style, layout, window settings, new (atom/bar.py)
+        from atom import bar
+        try:
+            sys.exit(bar.command(args[1:]))
+        except ValueError as e:
+            sys.exit(str(e))
     elif arg == "launcher" and len(args) >= 2 and args[1] == "style":   # which launcher opens (read live, at the next opening)
         styles = launcher_styles()
         if len(args) < 3 or args[2] not in styles:

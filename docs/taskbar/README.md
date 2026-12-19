@@ -241,7 +241,8 @@ Each one is a task in the ledger; record the answer in PLASMA.md.
 - **R3 Doors.** Hiding the `configure` action and still triggering it; the global edit mode click.
 - **R4 Migration.** A containment's plugin can't be swapped in place: create the Atom bar, re-add each
   widget, copy its config groups, remove the old panel. Applet ids change: find everything keyed by them.
-- **R5 Live config.** Plasma scripting's writeConfig doesn't reach a running container's QML: use the Bus.
+- **R5 Live config.** Settled (P2.2): scripting's writeConfig + reloadConfig reaches a running container's QML
+  (PLASMA.md); the Bus carries only what isn't config (window settings through the bridge, later editor ops).
 - **R6 Popups.** PanelView aligns widget popups to the panel mask; with no mask, to the whole bar. KDE
   widgets' popups must still look right with every style.
 - **R7 Fractional scales.** `panel.bar_thickness`'s pixel-grid logic carries over (the container nudges).
