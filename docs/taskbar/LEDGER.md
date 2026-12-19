@@ -279,7 +279,7 @@ nested-tested. What's left of P1 is listed under P1.9's handoff.
 ## P5 Styles
 
 - [ ] P5.1 `qml/AtomBar/styles/README.md` contract; user styles in `~/.config/atom-plasma/bar-styles/`.
-- [ ] P5.2 notches · [ ] P5.3 bubbles (R2) · [ ] P5.4 full · [ ] P5.5 drawer
+- [ ] P5.2 notches · [ ] P5.3 bubbles · [ ] P5.4 full · [ ] P5.5 drawer (the answer for room: README decision 10)
 
 ## P6 Parts
 
@@ -293,3 +293,6 @@ nested-tested. What's left of P1 is listed under P1.9's handoff.
   KDE's window settings too (README section 3).
 - 2026-12-19: the editor is the lab's Showroom (the real bar as the workbench; room of screens, Widgets shelf, deck).
   The user: apply everything to the live setup once it's built (convert, remove Colorizer, release).
+- 2026-12-19: Atom draws, KDE runs (Gemini's suggestion, the user's call; AGENTS.md section 1, README decision 10):
+  looks never touch Plasma, Plasma only through the adapters (tests/test_boundaries.py); the bar is the edge strip
+  on purpose (R2 settled: no click-through gaps; room = the drawer style; other shapes on Atom's own surfaces).

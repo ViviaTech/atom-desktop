@@ -67,6 +67,13 @@ panel feature listed above, which would all need rebuilding.
    (edge, alignment, length, size, visibility, opacity, floating, focus shortcut, screen, clone, delete).
 9. Design of the editor goes through the Atom lab first (the user's rule: `~/.claude/notes/design-lab.md`
    for Claude; the lab is `~/Projects/personal/atom-lab`). The user picks between variants.
+10. **Atom draws, KDE runs** (2026-12-19, AGENTS.md section 1). The bar's looks never touch Plasma: styles and
+    the editor read the bar's own properties and BarContext, Plasma is reached through PanelBridge and
+    `atom/panel.py` only (`tests/test_boundaries.py`). **The bar is the edge strip, on purpose:** PanelView
+    takes input across the whole strip and Atom accepts it (R2). Wanting clicks through the gaps means wanting
+    room for apps: that is the drawer style. Shapes that leave the strip are drawn on Atom's own surfaces (the
+    sheet, overlays like Clawd's roof), never by cutting the panel window. Only Plasma itself changing would
+    reopen the choice of host.
 
 ## 4. Architecture
 
@@ -252,9 +259,9 @@ Each one is a task in the ledger; record the answer in PLASMA.md.
 - **R1 Blur.** PanelView turns KWin's blur off for a container with no background. Plan: draw the Blur
   material through Atom's own `atom_glass` channel (KWin effect, our protocol), which PanelView can't undo;
   fallback: Atom.Native BlurBehind re-applied after PanelView's updates.
-- **R2 Click-through gaps.** PanelView always sets the input region to the whole bar, stretched to the screen
-  edge. Gaps between bubbles take clicks. Only matters with "windows go below" or auto-hide (an always-visible
-  bar's strip is reserved anyway). Option: re-apply an input mask after PanelView.
+- **R2 Click-through gaps.** Settled (2026-12-19, decision 10): not fought. PanelView sets the input region to
+  the whole strip and the gaps between islands belong to the bar (an always-visible bar's strip is reserved
+  anyway). With Plasma's "windows go below" or "dodge windows" the gaps catch clicks, as on every KDE panel.
 - **R3 Doors.** Hiding the `configure` action and still triggering it; the global edit mode click.
 - **R4 Migration.** A containment's plugin can't be swapped in place: create the Atom bar, re-add each
   widget, copy its config groups, remove the old panel. Applet ids change: find everything keyed by them.
@@ -275,7 +282,9 @@ Each one is a task in the ledger; record the answer in PLASMA.md.
 - Nested session first, always (`tools/nested/`); anything that applies or acts is a dry run under
   `Shell.debug`. Never break the live bar: the Atom container runs beside it until P3.
 - Public Plasma API only: `ContainmentItem` / `Plasmoid.*`, PanelView's properties READ-only, the scripting
-  API for writes. Never patch or override Plasma's shell QML.
+  API for writes. Never patch or override Plasma's shell QML. Only `Bar.qml`, `AppletSlot.qml`, `PanelBridge.qml`
+  and `atom/panel.py` talk to Plasma; styles and the editor get everything from them (decision 10, guarded by
+  `tests/test_boundaries.py`).
 - The user's taste (AGENTS.md section 3, CLAUDE notes): obsidian-glass islands, calm critically damped
   motion, no ruled lines, no percentages on the bar, controller-first with visible focus.
 - One commit per finished task, tests green (`python3 -m unittest discover -s tests`, plus the CI-parity run

@@ -28,6 +28,9 @@ Item {
     readonly property bool horizontal: bar.applet.formFactor !== PlasmaCore.Types.Vertical
     readonly property bool rtl: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property int edge: bar.applet.location             // PlasmaCore.Types.BottomEdge / TopEdge / LeftEdge / RightEdge
+    // the same as a word, for Atom's looks (the editor, styles): they never import Plasma's types (AGENTS.md)
+    readonly property string edgeName: bar.edge === PlasmaCore.Types.TopEdge ? "top" : bar.edge === PlasmaCore.Types.LeftEdge ? "left"
+                                     : bar.edge === PlasmaCore.Types.RightEdge ? "right" : "bottom"
     // the screen's edge is at the end of the cross axis for bottom and right bars (y = thickness, x = thickness)
     readonly property bool edgeAtEnd: bar.edge !== PlasmaCore.Types.TopEdge && bar.edge !== PlasmaCore.Types.LeftEdge
     readonly property real thickness: bar.horizontal ? bar.height : bar.width

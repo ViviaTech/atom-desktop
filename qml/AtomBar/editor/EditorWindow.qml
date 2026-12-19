@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Window
 import org.kde.layershell as LayerShell
-import org.kde.plasma.core as PlasmaCore
 import Rice
 import Atom
 import Atom.Native
@@ -74,11 +73,11 @@ Window {
 
     // ---- where the bar is (this window covers its screen: window px = the screen's logical px) ----
     readonly property bool horizontal: win.bar ? win.bar.horizontal : true
-    readonly property int edge: win.bar ? win.bar.edge : PlasmaCore.Types.BottomEdge
-    readonly property bool atBottom: win.edge === PlasmaCore.Types.BottomEdge
-    readonly property bool atTop: win.edge === PlasmaCore.Types.TopEdge
-    readonly property bool atLeft: win.edge === PlasmaCore.Types.LeftEdge
-    readonly property bool atRight: win.edge === PlasmaCore.Types.RightEdge
+    readonly property string edge: win.bar ? win.bar.edgeName : "bottom"
+    readonly property bool atBottom: win.edge === "bottom"
+    readonly property bool atTop: win.edge === "top"
+    readonly property bool atLeft: win.edge === "left"
+    readonly property bool atRight: win.edge === "right"
     readonly property rect barRect: win.bar ? Qt.rect(win.bar.origin.x, win.bar.origin.y, win.bar.width, win.bar.height)
                                             : Qt.rect(0, win.height - 52, win.width, 52)
     // the bar's strip, left open (the real bar shows through), and the rest, which the room covers
