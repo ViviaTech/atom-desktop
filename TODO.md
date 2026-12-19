@@ -6,6 +6,15 @@ Ideas parked for later. Short on purpose; flesh out when picked up.
 where that's cheap (a seam, a parameter, no new obstacles), or say first that the item should come
 before the change.
 
+## Install (to be reworked into a release-grade product)
+
+- **The whole install path, as a finished product** (the user's call, 2026-12-19: reworked later, all at once).
+  Today: `install.sh` + `rice.py install` / `setup` / `random`, tried only on this machine. Known gap since 2.0: a
+  fresh install keeps KDE's default panel as it is; nothing turns it into an Atom bar (doctor names
+  `rice.py bar convert --yes` + `rice.py bar layout default`), and bars made from a template get no Meta+V /
+  Meta+U shortcuts (conversion keeps them). Also: a first run with no palette yet, other distros' packages, a
+  true fresh-machine test (VM or new user).
+
 ## atom_glass (the KWin effect)
 
 - **HDR and colour management.** The effect copies the screen into an 8-bit texture and draws its
