@@ -241,8 +241,12 @@ and P3.1 are done: what's left of P1 is listed under P1.9's handoff.
 
 ## P4 Editor
 
-- [ ] P4.0 Lab design: `studies/taskbar-editor.html` in the Atom lab, variants for the canvas and the deck,
-  dark + light; the user picks.
+- [~] (Claude, 2026-12-19) P4.0 Lab design: `studies/taskbar-editor.html` in the Atom lab, variants for the canvas and the deck,
+  dark + light; the user picks. Round 1 drawn (lab commit "Taskbar editor: round 1"; the lab's NOTES.md describes
+  it): 1 Lift (the bar lifts off its edge over sanded glass, deck above it), 2 In place (handles on the bar where it
+  is, deck = a sheet like the Control Center), 3 Showroom (every screen with its bar, the chosen bar big on a
+  workbench, widgets and styles on shelves). **Handoff**: waiting on the user's pick (or a mix); then round 2 in the
+  picked direction (motion, the other deck sections, keys/pad walk) before P4.1.
 - [ ] P4.1 Doors: "Edit Taskbar" action, KDE's configure action hidden, "Classic panel settings", global edit
   mode click, `rice.py bar edit`.
 - [ ] P4.2 Canvas: select, drag items/islands, new island by gap drop, remove by drag-off, undo stack.
