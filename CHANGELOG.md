@@ -1,8 +1,16 @@
 # Changelog
 
+Atom is alpha-only for now: it changes daily, so every release is an alpha (`2.0.0-alpha.N`) and the Beta and
+Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.1 (1.0.0 to 1.2.1, and
+2.0.0-beta.1) were withdrawn on 2026-12-19: their tags are gone, their notes stay below as history.
+
 ## Unreleased
 
-## 2.0.0-beta.1 (2026-12-19)
+**Releases: alpha only, for now**
+- Atom changes every day, so every release is an alpha for now, and Alpha is the default channel. Beta and Stable
+  are still in Atom Manager, empty until Atom is polished. The earlier releases were withdrawn.
+- On an empty channel Atom Manager and Settings say so instead of "up to date". Switch to Alpha to keep getting
+  updates (`atom update channel alpha`).
 
 **A taskbar of Atom's own, and an editor for it**
 - Atom's bars are now Atom's own panel container instead of KDE's panel dressed by Panel Colorizer. They look as

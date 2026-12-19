@@ -8,6 +8,7 @@ Checks the version is a real one and newer than this build, the tree is clean an
     Critical: yes             (only with --critical: everyone below it is asked to update now)
     Summary: one line for the notification
 
+Only channels in atom/version.py OPEN take releases (alpha only, for now).
 Pushing is yours: git push origin main vVERSION (the updater only sees pushed tags)."""
 import re
 import sys
@@ -15,7 +16,7 @@ from datetime import date
 
 from . import util
 from .util import ROOT
-from .version import Version
+from .version import OPEN, Version
 
 
 def git(*a):
@@ -28,6 +29,9 @@ def main(args):
     v = Version.parse(args[0])
     if not v:
         sys.exit(f"{args[0]}: not a version (1.2.0, 1.3.0-beta.1, 1.3.0-alpha.4)")
+    if v.channel not in OPEN:
+        sys.exit(f"{v}: the {v.channel} channel is closed (atom/version.py OPEN: {', '.join(OPEN)}); "
+                 f"release an alpha like {v.major}.{v.minor}.{v.patch}-alpha.1")
     opt = lambda k: args[args.index(k) + 1] if k in args and args.index(k) + 1 < len(args) else ""
     critical, summary = opt("--critical"), opt("--summary") or opt("--critical")
     init = ROOT / "atom/__init__.py"

@@ -144,7 +144,7 @@ AtomBackend::AtomBackend(const QString &repoRoot, const QString &themeShotPath, 
     m_stagedKeeper = m_liveKeeper;
 
     ProbeData empty;
-    empty.version = QStringLiteral("1.1.5");
+    empty.version = QStringLiteral("…");
     rebuildDoors(empty);
 
     reload();
@@ -220,7 +220,7 @@ AtomBackend::ProbeData AtomBackend::probeSync(const QString &repoRoot)
     const QString cacheBase = xdgCache.isEmpty() ? QDir::home().filePath(QStringLiteral(".cache")) : xdgCache;
     data.managerStatus = readJsonObj(QDir(cacheBase).filePath(QStringLiteral("rice/manager-status.json")));
     if (data.version.isEmpty()) {
-        data.version = data.managerStatus.value(QStringLiteral("version")).toString(QStringLiteral("1.1.5"));
+        data.version = data.managerStatus.value(QStringLiteral("version")).toString(QStringLiteral("…"));
     }
 
     return data;
@@ -371,18 +371,23 @@ void AtomBackend::applyProbe(const ProbeData &data)
 
 void AtomBackend::rebuildDoors(const ProbeData &data)
 {
-    const QString ver = data.version.isEmpty() ? QStringLiteral("1.1.5") : data.version;
+    const QString ver = data.version.isEmpty() ? QStringLiteral("…") : data.version;
     const bool avail = data.managerStatus.value(QStringLiteral("available")).toBool(false);
     const bool crit = data.managerStatus.value(QStringLiteral("critical")).toBool(false);
     const QString latest = data.managerStatus.value(QStringLiteral("latest")).toString(ver);
     const QString channel = data.mergedSettings.value(QStringLiteral("updates")).toObject()
-        .value(QStringLiteral("channel")).toString(QStringLiteral("stable"));
+        .value(QStringLiteral("channel")).toString(QStringLiteral("alpha"));   // (atom/version.py default_channel())
+    // checked, and nothing at all on the channel (a closed one, while Atom is alpha-only)
+    const bool emptyChannel = data.managerStatus.value(QStringLiteral("checked")).toDouble(0) > 0
+        && data.managerStatus.value(QStringLiteral("latest")).toString().isEmpty()
+        && data.managerStatus.value(QStringLiteral("mode")).toString() != QLatin1String("developer");
     QString chanLabel = channel;
     if (!chanLabel.isEmpty()) chanLabel[0] = chanLabel[0].toUpper();
 
     const QString updateDesc = crit
         ? QStringLiteral("%1 channel · %2 · critical update %3 waiting").arg(chanLabel, ver, latest)
         : (avail ? QStringLiteral("%1 channel · %2 · update %3 available").arg(chanLabel, ver, latest)
+                 : emptyChannel ? QStringLiteral("%1 channel · %2 · nothing released on it yet").arg(chanLabel, ver)
                  : QStringLiteral("%1 channel · %2 · up to date").arg(chanLabel, ver));
 
     QStringList optionalNames;

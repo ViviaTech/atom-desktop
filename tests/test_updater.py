@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from atom.version import Version, allowed, newest
+from atom.version import CHANNELS, OPEN, Version, allowed, default_channel, newest
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -24,6 +24,19 @@ class Versions(unittest.TestCase):
         self.assertIsNone(Version.parse("1.3"))
         self.assertIsNone(Version.parse("1.3.0-rc.1"))
         self.assertEqual(Version.parse("v2.0.0-beta.3").tag, "v2.0.0-beta.3")
+
+    def test_open_channels(self):
+        """Only open channels take releases (alpha, while Atom is alpha-only); the default is the steadiest open one."""
+        self.assertTrue(OPEN and set(OPEN) <= set(CHANNELS))
+        self.assertIn(default_channel(), OPEN)
+        self.assertEqual(default_channel(), min(OPEN, key=CHANNELS.index))
+        closed = [c for c in CHANNELS if c not in OPEN]
+        if closed:
+            from atom import release
+            v = {"stable": "9.0.0", "beta": "9.0.0-beta.1", "alpha": "9.0.0-alpha.1"}[closed[0]]
+            with self.assertRaises(SystemExit) as e:
+                release.main([v])        # (refused before it looks at the tree: nothing is written)
+            self.assertIn("closed", str(e.exception))
 
 
 def git(cwd, *a):
@@ -85,6 +98,9 @@ class Updater(unittest.TestCase):
         return json.loads((self.home / ".local/state/rice/update-progress.json").read_text())
 
     def test_1_channels_and_critical(self):
+        st = self.check()       # (no channel chosen: the default, which takes every release here)
+        self.assertEqual((st["channel"], st["open"]), (default_channel(), list(OPEN)))
+        self.run_upd("channel", "stable")
         st = self.check()
         self.assertEqual((st["mode"], st["current"], st["latest"]), ("managed", "1.1.0", "1.1.1"))
         self.assertTrue(st["available"] and st["critical"])
@@ -197,6 +213,26 @@ class Updater(unittest.TestCase):
             updater.sh("sh", "-c", "echo '   ' >&2; echo boom; exit 2")
         self.assertIn("boom", str(ctx.exception))
         self.assertNotIn("['boom']", str(ctx.exception))
+
+    def test_7_withdrawn_releases_leave_managed_copies(self):
+        """A tag removed from the repo goes from a managed copy at its next check; a developer copy keeps its own."""
+        origin = self.tmp / "origin.git"
+        subprocess.run(["git", "-C", str(origin), "tag", "-a", "v1.2.0-alpha.10", "-m", "Atom Desktop 1.2.0-alpha.10",
+                        "v1.2.0-alpha.9^{}"], check=True)
+        git(self.client, "checkout", "-q", "-f", "-B", "atom-release", "v1.1.0")
+        self.check()
+        self.assertIn("v1.2.0-alpha.10", git(self.client, "tag", "-l"))
+        subprocess.run(["git", "-C", str(origin), "tag", "-d", "v1.2.0-alpha.10"], check=True, capture_output=True)
+        git(self.client, "checkout", "-q", "-f", "-B", "main", "v1.1.0")        # a developer copy: keeps it
+        self.assertEqual(self.check()["mode"], "developer")
+        self.assertIn("v1.2.0-alpha.10", git(self.client, "tag", "-l"))
+        git(self.client, "checkout", "-q", "-f", "atom-release")                # managed: drops it
+        st = self.check()
+        self.assertEqual(st["mode"], "managed")
+        tags = git(self.client, "tag", "-l").split()
+        self.assertNotIn("v1.2.0-alpha.10", tags)
+        self.assertIn("v1.1.1", tags)
+        self.assertNotIn("1.2.0-alpha.10", [r["version"] for r in st["releases"]])
 
 
 if __name__ == "__main__":

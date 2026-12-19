@@ -34,7 +34,7 @@ Item {
         ]
 
     readonly property var managerCards: [
-        { section: "updates", glyph: "update", name: "Updates", desc: doorsData.updateState || ("Stable channel · " + (doorsData.version || "1.1.5") + " · up to date") },
+        { section: "updates", glyph: "update", name: "Updates", desc: doorsData.updateState || "Version, release channel and updates" },
         { section: "health", glyph: "health_and_safety", name: "Health", desc: doorsData.healthState || "Every check passes" },
         { section: "credits", glyph: "favorite", name: "Credits", desc: "Who made Atom, what it stands on" },
         { section: "system", glyph: "memory", name: "System", desc: "This machine, ready for a bug report" }

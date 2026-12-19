@@ -6,7 +6,8 @@
                                                     unit: it restarts plasmashell at the end, which would kill it
                                                     anywhere inside the desktop); --force: over a custom build
     rice.py update apply TAG [--force]            what start runs (the steps below), in the foreground
-    rice.py update channel stable|beta|alpha      which releases you get (settings updates.channel)
+    rice.py update channel stable|beta|alpha      which releases you get (settings updates.channel; the default
+                                                    is the steadiest open one: alpha, while Atom is alpha-only)
     rice.py update fresh                          a new install (install.sh runs it after cloning)
     rice.py update rollback                       back to the build before the last update
 
@@ -44,7 +45,7 @@ from pathlib import Path
 
 from . import caps, util
 from .util import CACHE, ROOT, STATE
-from .version import CHANNELS, Version, allowed, newest
+from .version import CHANNELS, OPEN, Version, allowed, default_channel, newest
 
 STATE_FILE = STATE / "update.json"
 PROGRESS = STATE / "update-progress.json"
@@ -104,12 +105,14 @@ def remote_url():
 
 def fetch():
     """The releases (every tag) and main from the repo's home, over https (no key, never a prompt). Moves
-    tags and origin/main only: your branch and files stay as they are. '' when it worked, else why not."""
+    tags and origin/main only: your branch and files stay as they are. A managed copy also drops tags the repo
+    no longer has (withdrawn releases); a developer copy keeps its own. '' when it worked, else why not."""
     url = remote_url()
     if not url:
         return "no remote to ask"
     src = url + ".git" if url.startswith("https://") else out("remote", "get-url", "origin")     # (a local path: as is)
-    r = util.run("git", "-C", str(ROOT), "-c", "credential.helper=", "fetch", "--quiet", "--force", src,
+    prune = ["--prune"] if mode() == "managed" else []
+    r = util.run("git", "-C", str(ROOT), "-c", "credential.helper=", "fetch", "--quiet", "--force", *prune, src,
                  "+refs/tags/*:refs/tags/*", "+refs/heads/main:refs/remotes/origin/main", quiet=True, timeout=60)
     if r.returncode == 0:
         return ""
@@ -141,8 +144,8 @@ def current():
 
 def channel(cfg=None):
     cfg = util.settings() if cfg is None else cfg
-    c = str((cfg.get("updates") or {}).get("channel", "stable")).lower()
-    return c if c in CHANNELS else "stable"
+    c = str((cfg.get("updates") or {}).get("channel", "") or default_channel()).lower()
+    return c if c in CHANNELS else default_channel()
 
 
 def set_channel(c):
@@ -287,6 +290,7 @@ def check(do_fetch=True, notify=False):
         "mode": m,
         "branch": branch(),
         "channel": chan,
+        "open": list(OPEN),                      # (channels that get releases now; the others stay empty)
         "current": str(cur) if cur else "",
         "latest": str(target) if target else "",
         "latestTag": tgt["tag"] if tgt else "",

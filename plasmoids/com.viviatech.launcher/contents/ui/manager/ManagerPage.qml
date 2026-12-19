@@ -65,7 +65,12 @@ Item {
     readonly property bool developer: upd.mode === "developer"
     readonly property var blockers: upd.blockers || []
     readonly property var custom: upd.custom || []
-    readonly property string channel: upd.channel || "stable"
+    readonly property string channel: upd.channel || "alpha"
+    // channels that get releases now (rice.py update check writes them; older state files: all of them)
+    readonly property var openChannels: upd.open || ["stable", "beta", "alpha"]
+    function isOpen(c) { return mp.openChannels.indexOf(c) >= 0 }
+    // nothing at all on the channel (a closed one): say so instead of "up to date"
+    readonly property bool emptyChannel: !!upd.checked && !upd.latest && !mp.developer
     // a running update (its own unit writes this as it goes; it outlives the launcher)
     readonly property string home: String(StandardPaths.writableLocation(StandardPaths.HomeLocation)).replace(/^file:\/\//, "")
     WatchedJson { id: progW; path: mp.home + "/.local/state/rice/update-progress.json" }
@@ -136,6 +141,7 @@ Item {
         if (critical) return { icon: "gpp_maybe", text: "Critical update", tone: "bad" }
         if (available) return { icon: "system_update", text: upd.latest + " is out", tone: "accent" }
         if (!upd.checked) return { icon: "help", text: "Not checked yet", tone: "dim" }
+        if (emptyChannel) return { icon: "hourglass_empty", text: "Nothing on " + channel + " yet", tone: "dim" }
         return { icon: "check_circle", text: "Up to date", tone: "ok" }
     }
     function toneColor(t) { return t === "bad" ? look.bad : t === "ok" ? look.ok : t === "accent" ? look.primary : look.fgDim }
@@ -582,7 +588,8 @@ Item {
                             width: parent.width; wrapMode: Text.WordWrap
                             text: !mp.info ? "Looking…" : mp.updating ? "Updating to " + mp.prog.target + "…" : mp.busy === "check" ? "Asking GitHub for news…"
                                 : mp.developer ? "Developer copy" : mp.blockers.length ? "This system isn't supported"
-                                : mp.critical ? "A critical update is waiting" : mp.available ? "Atom Desktop " + mp.upd.latest + " is out" : "You're up to date"
+                                : mp.critical ? "A critical update is waiting" : mp.available ? "Atom Desktop " + mp.upd.latest + " is out"
+                                : mp.emptyChannel ? "Nothing on the " + mp.channel + " channel yet" : "You're up to date"
                             color: mp.look.fg; font.family: mp.wideFamily; font.variableAxes: mp.wideAxes(112, 600); font.pixelSize: mp.d(30)
                         }
                         Text {
@@ -595,6 +602,8 @@ Item {
                                 : mp.blockers.length ? mp.blockers.join(". ") + "."
                                 : mp.critical ? (mp.upd.summary || "It fixes a security problem: update as soon as you can.")
                                 : mp.available ? (mp.upd.summary || "A new " + mp.channel + " release is ready.")
+                                : mp.emptyChannel ? (mp.isOpen(mp.channel) ? "No release has come out on it so far."
+                                                     : "Atom is alpha-only for now: every release lands on Alpha. Switch to it below to keep getting updates.")
                                 : "Atom Desktop " + mp.version + " is the newest on the " + mp.channel + " channel."
                             color: mp.look.fg; opacity: 0.86; font.family: Tokens.font.ui; font.pixelSize: mp.d(16.5)
                         }
@@ -737,7 +746,7 @@ Item {
                         text: modelData.name
                         chosen: mp.channel === modelData.id
                         act: chosen ? "Choose" : "Switch to " + modelData.name
-                        desc: "<b>" + modelData.name + "</b> " + modelData.what
+                        desc: "<b>" + modelData.name + "</b> " + modelData.what + (mp.isOpen(modelData.id) ? "" : " Empty for now: Atom is alpha-only.")
                         onActivated: mp.setChannel(modelData.id)
                     }
                 }
@@ -745,6 +754,7 @@ Item {
             Text {
                 width: Math.min(parent.width, mp.d(940)); wrapMode: Text.WordWrap
                 text: (mp.channels.find(c => c.id === mp.channel) || mp.channels[0]).what + " A channel takes its own releases and every steadier one."
+                      + (mp.openChannels.length < mp.channels.length ? " For now Atom is alpha-only: it changes daily, so Beta and Stable stay empty until it's polished." : "")
                 color: mp.look.fgDim; font.family: Tokens.font.ui; font.pixelSize: mp.d(14.5)
             }
             // what's new: CHANGELOG.md (the waiting release's), a card per part, A opens it whole

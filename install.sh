@@ -4,7 +4,8 @@
 # Clones Atom Desktop into ~/.config/plasma-rice, then hands over to its updater (rice.py update fresh): it checks
 # this system (KDE Plasma on Wayland, the Plasma version), installs what's missing (one password prompt; AUR
 # packages in a terminal you watch), picks the newest release on your channel and puts every piece in place.
-# ATOM_CHANNEL=beta|alpha for newer builds (stable by default). Run again any time: it never overwrites a copy.
+# ATOM_CHANNEL=stable|beta|alpha picks the channel (alpha by default: Atom is alpha-only for now, the others
+# stay empty until it's polished). Run again any time: it never overwrites a copy.
 set -eu
 repo="${ATOM_REPO:-https://github.com/ViviaTech/atom-desktop}"
 dest="$HOME/.config/plasma-rice"

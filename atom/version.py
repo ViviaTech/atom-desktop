@@ -5,10 +5,15 @@
     1.3.0-alpha.5   alpha           the newest work, may break
 
 A channel takes its own releases and every steadier one: stable only stable, beta stable + beta, alpha all.
-Order is semver's: 1.3.0-alpha.5 < 1.3.0-beta.1 < 1.3.0 < 1.3.1. Releases are git tags `v<version>`."""
+Order is semver's: 1.3.0-alpha.5 < 1.3.0-beta.1 < 1.3.0 < 1.3.1. Releases are git tags `v<version>`.
+
+OPEN: the channels that get releases now. Atom is alpha-only until it's polished (the maintainers' call,
+2026-12-19: it changes daily); beta and stable still exist, empty. `rice.py release` refuses a closed channel,
+and the default channel is the steadiest open one. Opening one is a change here."""
 import re
 
 CHANNELS = ("stable", "beta", "alpha")
+OPEN = ("alpha",)
 _RX = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta)\.(\d+))?$")
 _RANK = {"alpha": 0, "beta": 1, None: 2}
 
@@ -61,3 +66,8 @@ def allowed(v, channel):
 def newest(versions, channel):
     ok = [v for v in versions if allowed(v, channel)]
     return max(ok) if ok else None
+
+
+def default_channel():
+    """The steadiest channel that gets releases (alpha while Atom is alpha-only)."""
+    return next(c for c in CHANNELS if c in OPEN)

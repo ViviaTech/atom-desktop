@@ -104,6 +104,7 @@ Execute incrementally, one tested phase/PR at a time:
 - **No process per read:** Read local files via `XMLHttpRequest`; invoke commands via `RiceShell` only for actions.
 - **QML conventions:** Declare inputs as `required property`; qualify identifiers (`root.x`, `stage.pal`) in all new code; never bind to `Bus.state` (listen to `Bus.message` instead); use `Tokens.ms(...)` and `RicePalette` rather than hardcoded values.
 - **Python conventions:** Use `util.run([...])` (no `shell=True`), atomic writes via `util.write_if_changed` / `util.save_json`, and `util.log` / `util.warn`.
+- **Releases: alpha only, for now** (2026-12-19): every release is `X.Y.Z-alpha.N`; beta and stable stay empty until Atom is polished (`atom/version.py` `OPEN`; `rice.py release` refuses a closed channel). A pushed tag is never moved or deleted: fix forward with the next alpha.
 - **Native builds:**
   - `pkg/atom-native/build.sh` (`Atom.Native` QML C++ plugin)
   - `pkg/atom-settings/build.sh` (`atom-settings` standalone C++20/Qt6/KF6 app)

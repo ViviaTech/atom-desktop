@@ -213,7 +213,7 @@ def changelog(ref=None, sections=2):
     out = [sec for sec in out if sec["groups"]]
     for sec in out:
         for g in sec["groups"]:
-            g["items"] = [re.sub(r"`([^`]*)`", r"\1", i) for i in g["items"]]
+            g["items"] = [re.sub(r"\*\*(.+?)\*\*|`([^`]*)`", lambda m: m[1] or m[2] or "", i) for i in g["items"]]   # (plain text: no ** or `)
     return out
 
 
