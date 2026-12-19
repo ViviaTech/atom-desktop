@@ -217,12 +217,11 @@ class Updater(unittest.TestCase):
     def test_7_withdrawn_releases_leave_managed_copies(self):
         """A tag removed from the repo goes from a managed copy at its next check; a developer copy keeps its own."""
         origin = self.tmp / "origin.git"
-        subprocess.run(["git", "-C", str(origin), "tag", "-a", "v1.2.0-alpha.10", "-m", "Atom Desktop 1.2.0-alpha.10",
-                        "v1.2.0-alpha.9^{}"], check=True)
+        git(origin, "tag", "-a", "v1.2.0-alpha.10", "-m", "Atom Desktop 1.2.0-alpha.10", "v1.2.0-alpha.9^{}")    # (git(): CI has no identity)
         git(self.client, "checkout", "-q", "-f", "-B", "atom-release", "v1.1.0")
         self.check()
         self.assertIn("v1.2.0-alpha.10", git(self.client, "tag", "-l"))
-        subprocess.run(["git", "-C", str(origin), "tag", "-d", "v1.2.0-alpha.10"], check=True, capture_output=True)
+        git(origin, "tag", "-d", "v1.2.0-alpha.10")
         git(self.client, "checkout", "-q", "-f", "-B", "main", "v1.1.0")        # a developer copy: keeps it
         self.assertEqual(self.check()["mode"], "developer")
         self.assertIn("v1.2.0-alpha.10", git(self.client, "tag", "-l"))
