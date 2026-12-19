@@ -115,10 +115,11 @@ Item {
     // the bar's own state on the Bus for `rice.py doctor` (atom/bar.py health(), topic "atombar:<id>"): the style it
     // runs, the one it asks for, whether that failed, how many islands show; posted when one changes
     readonly property string healthKey: bar.styleName + "|" + (bar.style ? bar.styleId : "") + "|" + bar.styleFailed + "|" + islandModel.count
+                                        + "|" + bar.screenName
     onHealthKeyChanged: Qt.callLater(bar.postHealth)
     function postHealth() {
         Bus.set("atombar:" + bar.applet.id, { style: bar.style ? bar.styleId : "", wanted: bar.styleName,
-                                              failed: bar.styleFailed, islands: islandModel.count })
+                                              failed: bar.styleFailed, islands: islandModel.count, screen: bar.screenName })
     }
     Component.onDestruction: {
         Bus.set("atombar:" + bar.applet.id, null)
@@ -603,7 +604,7 @@ Item {
         }
     }
     // Bus topic "atombar" ({bar: id | "all" | "here", op, ...}; atom/bar.py; "here" = the bar where the islands are, else
-    // the main screen's): "edit" = Atom's taskbar editor on this bar; "set" = Plasma's window settings through the
+    // the main screen's): "edit" = Atom's taskbar editor on this bar, "done" = closes it; "set" = Plasma's window settings through the
     // bridge ({values}); "adopt" = take widgets from another panel ({from: its containment id, applets: [ids]}) the way
     // Plasma's panel-to-panel drop does: each applet object moves here with its id, config and shortcut, and lands at
     // the end of the start zone (atom/bar.py convert() writes the layout once they're all here); "rehome" = every
@@ -614,13 +615,16 @@ Item {
             return
         if (d.op === "edit")
             Editor.edit(bar)
-        else if (d.op === "set" && bar.bridge)
+        else if (d.op === "done") {
+            if (Editor.bar === bar)
+                Editor.done()
+        } else if (d.op === "set" && bar.bridge)
             bar.bridge.set(d.values)
         else if (d.op === "adopt")
             bar.adopt(Number(d.from), d.applets || [])
         else if (d.op === "rehome")
             bar.rehome()
-        else if (d.op !== "set" && d.op !== "edit")
+        else if (d.op !== "set")
             console.warn("Atom bar", bar.applet.id, "doesn't know the command", JSON.stringify(d.op))
     }
     MimeData { id: moving }

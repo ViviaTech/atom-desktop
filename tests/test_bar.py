@@ -1,6 +1,7 @@
 """The Atom Bar's Python side (atom/bar.py): templates, and the plasmashell scripts that list, create, re-lay and
 configure Atom bars, run against a stand-in for Plasma's scripting API (tests/scripting/plasma.qml, offscreen
 qml6). Nothing here touches plasmashell."""
+import importlib.util
 import json
 import os
 import shutil
@@ -260,6 +261,30 @@ class Command(unittest.TestCase):
             self.cmd("set")
         with self.assertRaises(ValueError):
             self.cmd("set", "--bar", "1", "hiding=none")
+
+    def test_edit(self):
+        self.cmd("edit")
+        self.assertEqual(self.calls[-1], ("post", {"bar": "here", "op": "edit"}))   # (where the islands are)
+        self.cmd("edit", "--bar", "3")
+        self.assertEqual(self.calls[-1], ("post", {"bar": 3, "op": "edit"}))
+        self.cmd("edit", "--done")
+        self.assertEqual(self.calls[-1], ("post", {"bar": "all", "op": "done"}))
+        with self.assertRaises(ValueError):
+            self.cmd("edit", "--bar", "1")                           # (KDE's panel: not an Atom bar)
+
+    def test_rice_py_hands_screen_to_bar_verbs(self):
+        """rice.py takes --screen for itself (the wallpaper verbs); `bar new|edit --screen` must still see it."""
+        spec = importlib.util.spec_from_file_location("rice_main", Path(__file__).resolve().parent.parent / "rice.py")
+        rice = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(rice)
+        seen, saved = [], bar.command
+        bar.command = lambda args, out=print: seen.append(list(args)) or 0
+        try:
+            with self.assertRaises(SystemExit):
+                rice.main(["bar", "edit", "--screen", "HDMI-A-1"])
+        finally:
+            bar.command = saved
+        self.assertEqual(seen, [["edit", "--screen", "HDMI-A-1"]])
 
     def test_unknown_verb_shows_the_usage(self):
         with self.assertRaises(ValueError) as e:

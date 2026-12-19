@@ -239,12 +239,12 @@ def material_command(cmd, rest):
 
 
 def main(args):
-    target = "focused"
+    target, screen_given = "focused", None
     if "--screen" in args:
         i = args.index("--screen")
         if i + 1 >= len(args) or args[i + 1].startswith("--"):
             sys.exit("--screen takes all, focused or an output name")
-        target = args[i + 1]
+        target = screen_given = args[i + 1]
         del args[i:i + 2]
     arg = args[0] if args else "random"
     util.STATE.mkdir(parents=True, exist_ok=True)
@@ -349,7 +349,8 @@ def main(args):
     elif arg == "bar":              # Atom bars: list, style, layout, window settings, new (atom/bar.py)
         from atom import bar
         try:
-            sys.exit(bar.command(args[1:]))
+            # (its verbs read --screen themselves: `bar new`, `bar edit`)
+            sys.exit(bar.command(args[1:] + (["--screen", screen_given] if screen_given else [])))
         except ValueError as e:
             sys.exit(str(e))
     elif arg == "launcher" and len(args) >= 2 and args[1] == "style":   # which launcher opens (read live, at the next opening)

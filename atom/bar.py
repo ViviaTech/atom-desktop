@@ -548,6 +548,7 @@ rice.py bar convert [--bar ID] [--yes]          KDE's panel as an Atom bar: the 
                                              backup first; the widgets move over with their settings)
 rice.py bar convert --undo [DIR]              back to the newest (or DIR's) backup (restarts plasmashell)
 rice.py bar edit [--bar ID | --screen NAME]   Atom's taskbar editor on that bar (else where the islands are)
+rice.py bar edit --done                       closes it
 rice.py bar catalog [--json]                  what the editor's shelves offer: widgets, bar styles, materials
 rice.py bar gpus [busiest|each]               the GPU rings""".format(keys=", ".join(WINDOW_KEYS))
 
@@ -675,6 +676,9 @@ def command(args, out=print):
         from . import widgets
         return widgets.main(args)
     if verb == "edit":            # Atom's taskbar editor on a bar (qml/AtomBar/Editor.qml): --bar ID, else a screen's
+        if "--done" in args:
+            post({"bar": "all", "op": "done"})
+            return 0
         which, name = _take(args, "--bar"), _take(args, "--screen")
         atom = [b for b in bars() if b["kind"] == "atom"]
         if which is not None:

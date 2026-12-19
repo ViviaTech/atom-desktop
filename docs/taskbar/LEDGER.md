@@ -222,17 +222,12 @@ nested-tested. What's left of P1 is listed under P1.9's handoff.
   Nested: test-sheet, test-surfaces, test-power, test-gamemenu, test-calendar, test-cover, test-osk, test-atombar,
   test-atombar-screens, test-floor (KDE's panels, and `FLOOR_BARS=atom`: both converted; the window's bottom checked),
   test-atombar-convert (15 checks: the clock's calendar opens after the conversion).
-- [~] (Claude, 2026-12-19) P3.2 Convert the live bars (ask the user first; backup), check `kwin/rice_islands`, KRdp, TV focus.
-  Ready (commit "Atom Bar: Atom's old bars switch as their screens come back"): once the main bar is an Atom bar,
-  `bar.ensure()` (reconcile, every screen change) converts any KDE panel WITH Panel Colorizer on a present screen
-  (Atom's KDE-era bars: the laptop's and the 4K's, unplugged now, can't be read safely until they're back), in the
-  main bar's style and style options; a KDE panel without Colorizer is the user's own and stays. Nested:
-  test-atombar-screens.sh (13 checks, the last one this). Checked: `kwin/rice_islands` fades Atom bars as it did
-  KDE's (`test-floor.sh FLOOR_BARS=atom`: floor, reserved strip); TV focus and KRdp touch no panel (nothing to do).
-  **Handoff**: waiting on the user's go to run `rice.py bar convert --yes` live (bar 23 = screen 0; a backup in
-  `~/.local/state/rice/backups/`, `rice.py bar convert --undo` puts it back), then look at it live (the islands'
-  look against today's, Clawd's roof, Glimpse's pins, the launcher jewel, docking under a maximized window, the
-  calendar/control sheets, the power page), then P3.3.
+- [x] P3.2 Convert the live bars (commit "Atom Bar: the live bars converted"). Done live 2026-12-19 with the user's
+  go: panels 23 / 96 / 90 / 216 (1440p, 4K, laptop, TV) are Atom bars 233 / 234 / 235 / 236, ~3 s each, widgets kept
+  with their ids, config and shortcuts (Meta+U, Meta+V). Backups `~/.local/state/rice/backups/bars-20261219-1240*`
+  (the first, `-124027`, is the all-KDE state: `rice.py bar convert --undo DIR`). `rice.py doctor` clean (4 Atom,
+  0 KDE's). Found: rice.py took `--screen` for itself, so `bar edit|new --screen` acted on the default bar: it's
+  handed on now (tests/test_bar.py). The editor opened live on the TV (room of four screens, shelves, deck).
 - [ ] P3.3 Remove Colorizer: `atom/panel.py` Colorizer code, `atom/js/{bars,bars-configure,colorizer-apply}.js`
   parts, `atom/screens.py restyle_bars`, `caps.py` / `modules.py` / `doctor.py` / `style.py` entries,
   `requirements.json`, `settingshost.cpp` search words, Colorizer comments in widgets,
