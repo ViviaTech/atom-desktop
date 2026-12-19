@@ -220,17 +220,34 @@ def _registry():
 
 def ensure(ss, cfg=None):
     """Bars for screens `ss` (screens.screens()), when Atom's bars are in charge: every bar on a present screen
-    takes its screen's thickness, and a screen with no bar gets one like the main screen's (its islands, style
-    and style options; today's bar when the main screen has none), unless settings `bar.new_screens` is false or
-    that display's bar was deleted (a bar Atom made whose containment is gone: the user removed it, Plasma keeps
-    unplugged screens' panels). Returns the new bars' ids, or None while KDE's panel is the main bar (atom/panel.py
-    goes on as before)."""
+    takes its screen's thickness; one of Atom's KDE-era bars (KDE's panel with Panel Colorizer) on a present screen
+    is converted (convert(), in the main bar's style); a screen with no bar gets one like the main screen's (its
+    islands, style and style options; today's bar when the main screen has none), unless settings
+    `bar.new_screens` is false or that display's bar was deleted (a bar Atom made whose containment is gone: the
+    user removed it, Plasma keeps unplugged screens' panels). Returns the new bars' ids (converted ones too), or
+    None while KDE's panel is the main bar (atom/panel.py goes on as before)."""
     from .panel import bar_thickness
     cfg = util.settings() if cfg is None else cfg
     heights = {str(s["screen"]): bar_thickness(s) for s in ss}
-    found = json.loads(_shell(util.script("atombar-ensure", container=CONTAINER, heights=heights)) or "{}")
+    found = json.loads(_shell(util.script("atombar-ensure", container=CONTAINER, heights=heights,
+                                          colorizer=COLORIZER)) or "{}")
     if not found.get("atom"):
         return None
+    made, main = [], None
+    # Atom's bars from before (KDE's panel + Panel Colorizer) on screens that came back since the main bar switched:
+    # they switch too, in the main bar's style (a backup first, as for every conversion). A KDE panel without
+    # Colorizer is the user's own: left alone
+    for p in [p for p in found["panels"] if p.get("colorizer")]:
+        main = main or next((b for b in bars() if b["kind"] == "atom" and b["screen"] == 0), {})
+        r = convert(p["id"], style=main.get("style") or "islands")
+        if "error" in r:
+            util.warn("bar %s stays KDE's panel: %s", p["id"], r["error"])
+            continue
+        if main.get("styleOptions"):
+            set_config([r["id"]], {"StyleOptions": main["styleOptions"]})
+        util.log("bar: panel %s on screen %s switched to Atom bar %s", p["id"], p["screen"], r["id"])
+        made.append(r["id"])
+        found["panels"].append({"id": r["id"], "type": CONTAINER, "screen": p["screen"]})
     ids = {p["id"] for p in found["panels"]}
     taken = {p["screen"] for p in found["panels"]}
     reg = _registry()
@@ -241,7 +258,6 @@ def ensure(ss, cfg=None):
             if did not in reg["declined"]:
                 reg["declined"].append(did)
             changed = True
-    made = []
     want = [s for s in ss if s["screen"] not in taken and s["id"] not in reg["declined"]]
     if want and (cfg.get("bar") or {}).get("new_screens", True):
         main = next((b for b in bars() if b["kind"] == "atom" and b["screen"] == 0), None)
@@ -324,7 +340,8 @@ def checks(ss=None):
 SPACER = "org.kde.plasma.panelspacer"
 # Panel Colorizer: Atom's styles draw the islands now. The shell's host: an Atom bar asks for the shell's surfaces
 # itself (Shell.host()), and the host's other parts are Colorizer's
-DROPPED = {"luisbocanegra.panel.colorizer", "com.viviatech.shell"}
+COLORIZER = "luisbocanegra.panel.colorizer"
+DROPPED = {COLORIZER, "com.viviatech.shell"}
 STASHED = set()                                      # widgets kept on the bar but shown nowhere
 WINDOW_ORDER = ["screen", "location", "lengthMode", "alignment", "offset", "minimumLength", "maximumLength", "length",
                 "height", "hiding", "floating", "floatingApplets", "opacity"]

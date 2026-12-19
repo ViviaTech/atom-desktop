@@ -317,6 +317,22 @@ class Ensure(unittest.TestCase):
         self.assertEqual(sh.state["panels"][0]["height"], 52)        # (untouched: atom/panel.py does it)
         self.assertFalse(bar.REGISTRY.exists())
 
+    def test_atoms_old_bars_on_present_screens_switch_too(self):
+        old = kde_panel(5, screen=1)
+        old["widgets"].append({"id": 199, "type": bar.COLORIZER})
+        mine = kde_panel(6, screen=1)                                   # (no Colorizer: the user's own panel)
+        gone = dict(kde_panel(7, screen=2), widgets=[{"id": 299, "type": bar.COLORIZER}])   # (no such screen now)
+        self.shell([self.main_bar(), old, mine, gone])
+        calls = []
+        saved = bar.convert
+        bar.convert = lambda pid, **kw: calls.append((pid, kw)) or {"id": 100 + pid, "removed": True}
+        try:
+            made = bar.ensure([screen(0, "A"), screen(1, "B")], TILING_ON)
+        finally:
+            bar.convert = saved
+        self.assertEqual(calls, [(5, {"style": "islands"})])           # (the main bar's style)
+        self.assertEqual(made, [105])                                   # (screen 1 has a bar now: no new one)
+
     def test_new_screen_gets_a_bar_like_the_main_one(self):
         sh = self.shell([self.main_bar()])
         made = bar.ensure([screen(0, "A"), screen(1, "B", ui=1.2)], TILING_ON)

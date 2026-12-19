@@ -4,7 +4,9 @@
 # screen a bar like the main one; the user deletes it and ensure() leaves that screen alone from then on; Plasma's
 # "Add Panel > Atom Taskbar" (the layout template `rice.py install` writes, loaded here by scripting's loadTemplate,
 # the menu's own path) makes today's bar; each bar posts its health on the Bus and the doctor's checks read it (a
-# style that doesn't load included). The registry of bars Atom made goes to a scratch file, never the real one.
+# style that doesn't load included); then one of Atom's KDE-era bars (KDE's panel with Panel Colorizer) turns up on the
+# second screen and ensure() converts it like the main one. The registry of bars Atom made and the conversion's backup
+# go to scratch files, never the real ones.
 #   tools/nested/test-atombar-screens.sh [OUT_DIR]
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -83,12 +85,13 @@ start_plasma 10
 js() { qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$1"; }
 peek() { echo "health $1 $(qdbus6 org.kde.plasmashell /Atom org.viviatech.Atom.Peek "atombar:$1")" >> "$N/out/app.log"; }
 # atom/bar.py with the nested screens and a scratch registry
-py() { python3 - "$REPO" "$T" "$1" >> "$N/out/app.log" <<'PY'
+py() { python3 - "$REPO" "$T" "$1" "$N" >> "$N/out/app.log" <<'PY'
 import json, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from atom import bar
 bar.REGISTRY = Path(sys.argv[2]) / "bars.json"
+bar.BACKUPS, bar.CONFIG = Path(sys.argv[2]) / "backups", Path(sys.argv[4]) / "config"
 ss = [{"screen": i, "id": "D" + str(i), "name": "Virtual-%d" % i, "ui": 1.0, "display": {}} for i in (0, 1)]
 cfg = {"features": {"tiling": "on"}}
 if sys.argv[3] == "ensure":
@@ -118,6 +121,13 @@ js 'var p = panelById(1); p.currentConfigGroup = ["General"]; p.writeConfig("Sty
 sleep 2; peek 1; py checks
 js 'var p = panelById(1); p.currentConfigGroup = ["General"]; p.writeConfig("Style", "islands"); p.reloadConfig()' >/dev/null
 sleep 2
+mark "returning"
+js 'var p = new Panel("org.kde.panel"); p.screen = 1; p.location = "bottom"; p.height = 49; ["com.viviatech.launcher", "org.kde.plasma.panelspacer", "com.viviatech.clock", "luisbocanegra.panel.colorizer"].forEach(function (t) { p.addWidget(t) }); print("kde panel " + p.id)' >> "$N/out/app.log"
+echo >> "$N/out/app.log"
+sleep 3
+py ensure; sleep 3
+js 'print("after " + JSON.stringify(panels().map(function (p) { return [p.id, p.type, p.screen, p.location, p.widgets().map(function (w) { return w.type }).length] })))' >> "$N/out/app.log"
+echo >> "$N/out/app.log"
 shot end
 stop_plasma
 I
@@ -171,6 +181,12 @@ hb = health(1)
 check("a style that doesn't load shows in its health", len(hb) > 1 and hb[-1]["failed"] is True and hb[-1]["wanted"] == "nope"
       and hb[-1]["style"] == "islands", hb)
 check("and the doctor names it", len(ck) > 1 and any(not c[0] and "'nope' didn't load" in c[1] for c in ck[1]), ck[1:])
+kp = re.search(r"kde panel (\d+)", app)
+after = re.findall(r"^after (.*)$", app, re.M)
+after = json.loads(after[-1]) if after else []
+check("an old Atom bar (KDE's panel + Colorizer) on the second screen is converted by ensure()", bool(kp) and len(ens) > 2
+      and len(json.loads(ens[2])) == 1 and not any(p[0] == int(kp.group(1)) for p in after)
+      and any(p[1] == "com.viviatech.bar" and p[2] == 1 and p[3] == "bottom" and p[4] == 2 for p in after), (ens[2:], after))
 errs = [l for l in log.splitlines() if ("AtomBar" in l or "com.viviatech.bar" in l) and ("rror" in l or "Cannot" in l)]
 check("no QML errors from the bars", not errs, "\n".join(errs[:8]))
 sys.exit(fail)
