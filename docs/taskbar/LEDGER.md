@@ -7,8 +7,9 @@ Mark it `[~]` before starting; on finishing, `[x]` + commit + one line of notes.
 
 ## Next up
 
-P3.2 waits on the user's go to convert the live bar (see its handoff), then P3.3 (remove Panel Colorizer). P1, P2
-and P3.1 are done: what's left of P1 is listed under P1.9's handoff.
+The user picked the editor's Showroom design and gave the go to apply everything live (2026-12-19): P3.2 (convert the
+live bars), then P3.3 (remove Panel Colorizer), P3.4 (docs, beta). The editor (P4.1-P4.2 done, P4.3-P4.5 partly) is
+nested-tested. What's left of P1 is listed under P1.9's handoff.
 
 ## P0 Plan
 
@@ -241,20 +242,28 @@ and P3.1 are done: what's left of P1 is listed under P1.9's handoff.
 
 ## P4 Editor
 
-- [~] (Claude, 2026-12-19) P4.0 Lab design: `studies/taskbar-editor.html` in the Atom lab, variants for the canvas and the deck,
-  dark + light; the user picks. Round 1 drawn (lab commit "Taskbar editor: round 1"; the lab's NOTES.md describes
-  it): 1 Lift (the bar lifts off its edge over sanded glass, deck above it), 2 In place (handles on the bar where it
-  is, deck = a sheet like the Control Center), 3 Showroom (every screen with its bar, the chosen bar big on a
-  workbench, widgets and styles on shelves). **Handoff**: waiting on the user's pick (or a mix); then round 2 in the
-  picked direction (motion, the other deck sections, keys/pad walk) before P4.1.
-- [ ] P4.1 Doors: "Edit Taskbar" action, KDE's configure action hidden, "Classic panel settings", global edit
-  mode click, `rice.py bar edit`.
-- [ ] P4.2 Canvas: select, drag items/islands, new island by gap drop, remove by drag-off, undo stack.
-- [ ] P4.3 Deck: Styles gallery (live morph), Material, Bar (Plasma settings via PanelBridge), Widgets shelf
-  (Atom, modules, buttons, KDE installed, Get new), Islands, Bars (screens), History, Save as look.
-- [ ] P4.4 Direct manipulation: thickness edge, length/alignment ends, edge/screen move.
-- [ ] P4.5 Controller and keys walk, hints; nested test with the uinput pad.
+- [x] P4.0 Lab design (lab commit "Taskbar editor: round 1"): 1 Lift, 2 In place, 3 Showroom. The user picked
+  **Showroom** (2026-12-19: "by far the best... less clutter, more organized, easily expandable") and asked to
+  build it, then apply everything live. README 4.7 describes what was built.
+- [x] P4.1 Doors (commit "Atom Bar: the taskbar editor"): "Edit Taskbar…" in the bar's context menu, KDE's configure
+  action hidden (re-hidden on every immutability change: Plasma resets it), "Classic panel settings" in the deck
+  (KDE's dialog), a click on the bar in Plasma's edit mode (ends it), `rice.py bar edit`, Bus op `edit`.
+- [x] P4.2 Canvas: select, drag widgets/islands (tags), new island by gap, remove by drag-off or Delete/Y, undo stack.
+- [~] (Claude, 2026-12-19) P4.3 Deck: Styles (cards, live preview), Material, Bar (PanelBridge), the Widgets shelf
+  (atom/widgets.py catalog; Get new), the selection (widget / island props), the room (screens, edge moves), history.
+  Left: Save as look; module buttons on the shelf (P6.1); "this bar or all bars", clone, "new screens get a taskbar",
+  "islands follow the pointer" switches.
+- [~] (Claude, 2026-12-19) P4.4 Direct manipulation: edge/screen moves on the room's cards done. Left: the bar's inner
+  edge for thickness, its ends for length/alignment (the deck's stepper/chips do it now).
+- [~] (Claude, 2026-12-19) P4.5 Keys walk + hints done (nested). Left: a nested run with the uinput pad
+  (tools/nested/pad.py; Atom.Native Gamepad sends keys, `north` = remove).
 - [ ] P4.6 Theme page Taskbar section + Atom Settings door.
+  **Handoff (P4)**: code `qml/AtomBar/Editor.qml` (session, catalog, history, finish), `qml/AtomBar/editor/`
+  (EditorWindow = stage, focus, keys, holding, bringing; Bench, Room, WidgetShelf, Deck, DeckRow, Hints; edit.js pure
+  moves), `atom/widgets.py`, `rice.py bar edit|catalog`. Traps: parts take the window as `host` (never `win: win`, a
+  self-binding); Rice exports `M` (Motion), so model.js is `L` here; ids vs properties (the room part is `roomView`,
+  the window has a `room` rect); a delegate role named `enabled`/`scale` shadows Item's (renamed `live`, `fit`);
+  MouseAreas, not TapHandlers, where a click could land twice. Nested: tools/nested/test-atombar-editor.sh.
 
 ## P5 Styles
 
@@ -271,3 +280,5 @@ and P3.1 are done: what's left of P1 is listed under P1.9's handoff.
 
 - 2026-12-18: the approach, ownership, islands as data, every item an applet, one door, the editor owns
   KDE's window settings too (README section 3).
+- 2026-12-19: the editor is the lab's Showroom (the real bar as the workbench; room of screens, Widgets shelf, deck).
+  The user: apply everything to the live setup once it's built (convert, remove Colorizer, release).

@@ -105,13 +105,15 @@ QtObject {
     onDebugChanged: if (debug) for (const key in islands) logIsland(key, islands[key])
     // The screens the shell's own full-screen surfaces cover: the launcher's (not its search-only finder, which
     // leaves the screen be). KWin's rice_islands script reads it (Bus Peek "cover") as it does a fullscreen
-    // window: the bar's islands get out of the way, to another screen, as they do for a game.
+    // window: the bar's islands get out of the way, to another screen, as they do for a game. And the one screen
+    // whose bar must show wherever the pointer goes (`pin`): the taskbar editor's (its bar is its workbench).
     function updateCover() {
         const home = kind === "launcher" ? { screen: screen, args: args } : under && under.kind === "launcher" ? under : null
         const on = home && home.screen && !(home.args && home.args.searchOnly)
-        const next = on ? [home.screen] : []
+        const next = { screens: on ? [home.screen] : [], pin: kind === "bareditor" ? screen : "" }
         const now = Bus.get("cover")
-        if (JSON.stringify(now ? now.screens : []) !== JSON.stringify(next)) Bus.set("cover", { screens: next })
+        if (JSON.stringify({ screens: now && now.screens ? now.screens : [], pin: now && now.pin ? now.pin : "" }) !== JSON.stringify(next))
+            Bus.set("cover", next)
     }
     onScreenChanged: updateCover()
     onArgsChanged: updateCover()
@@ -120,7 +122,7 @@ QtObject {
         if (debug) console.warn("ATOM shell kind", JSON.stringify(kind), "screen", screen, Date.now() % 100000)
         // a game controller drives the full-screen ones as the keyboard does (Atom.Native Gamepad: read only
         // while one of them is open, never while a game is)
-        Gamepad.active = kind === "launcher" || kind === "power"
+        Gamepad.active = kind === "launcher" || kind === "power" || kind === "bareditor"
     }
 
     // The shell's surfaces (sheet, power overlay, game menu: ScreenSurfaces), ONE set per screen, owned here and
@@ -235,7 +237,7 @@ QtObject {
         }
     }
     // kinds that never follow the pointer (and never open by it): their own surfaces, not the sheet
-    readonly property var solo: ({ launcher: true, power: true, gamemenu: true })
+    readonly property var solo: ({ launcher: true, power: true, gamemenu: true, bareditor: true })
 
     // portals: a bar widget whose popup content is its own (its data lives there) registers it here, per
     // screen; panels/Portal.qml makes it on the sheet, in the widget's own context

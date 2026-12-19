@@ -241,10 +241,10 @@ QtObject {
             }
         }
         // the one used most recently gets the keyboard back (it had it before): a window brought back after
-        // the shell's surface is gone isn't activated by KWin on its own. Not while the launcher or the power page is
-        // still open elsewhere (it moved to another screen with the pointer), nor under Game Keeper's game menu (the power
-        // page or the launcher opened from it hands back to it): it would take their keyboard
-        if (last && Shell.kind !== "launcher" && Shell.kind !== "power" && Shell.kind !== "gamemenu") tasks.requestActivate(last)
+        // the shell's surface is gone isn't activated by KWin on its own. Not while the launcher, the power page or the
+        // taskbar editor is still open elsewhere (it moved to another screen with the pointer), nor under Game Keeper's
+        // game menu (the power page or the launcher opened from it hands back to it): it would take their keyboard
+        if (last && !(Shell.kind in Shell.solo)) tasks.requestActivate(last)
     }
     // ------------------------------------------------------------------ an app's window, from its tray icon
     // A tray icon knows its app's process; the app's window has the same one (else it goes by app id).

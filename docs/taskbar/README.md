@@ -171,29 +171,46 @@ rect), which break whenever KDE changes its container.
 
 ### 4.7 The editor ("Edit Taskbar")
 
-The user's brief: one door, on the bar, "go wild and bold". The look is designed in the lab first; these are
-the parts it must have:
+The user's brief: one door, on the bar, "go wild and bold". Designed in the lab (`studies/taskbar-editor.html`,
+round 1); the user picked **Showroom** (2026-12-19: "by far the best... less clutter, more organized, easily
+expandable"). Built: `qml/AtomBar/Editor.qml` (the session, singleton) + `qml/AtomBar/editor/`.
 
-- **Doors** (all open the same editor): right-click "Edit Taskbar"; a click on the bar in Plasma's global
-  edit mode; the Theme page's Taskbar section; Atom Settings' Taskbar door; `rice.py bar edit`.
-- **The canvas is the real bar.** In edit mode the bar lifts, islands show handles, everything changes live
-  on the real thing with springs:
-  - drag an item: reorder in its island, move to another island, drop in a gap = a new island, drag it off
-    the bar = remove (undoable);
-  - drag an island: reorder, move between zones (start / center / end);
-  - drag the bar's inner edge: thickness (snaps to the pixel-safe sizes); drag its ends: length, alignment;
-    drag the whole bar to another edge or screen (targets light up);
-  - select an item: its options (Atom widgets inline from their schema; KDE widgets open their own settings);
-    select an island: its props from the style's island schema.
-- **The deck**: an Atom sheet beside the bar (the existing Sheet system, a `panels/` page). Sections: Styles
-  (a gallery; focusing a style morphs the real bar), Material, Bar (Plasma's window settings, only those the
-  style honours, the rest marked "the style decides"), Widgets (shelf: Atom widgets, module widgets and
-  buttons, installed KDE widgets, "Get new" = KDE's Store), Islands, Bars (every bar on every screen: this bar
-  or all bars, add, clone, delete, "new screens get a taskbar", "islands follow the pointer"), History (undo,
-  redo, back to how it was when the editor opened), Save as look. "Classic panel settings" opens KDE's dialog.
-- **Controller and keys first**: the pad walks canvas and deck (LB/RB = deck sections; A grabs an item, the
-  D-pad moves it, A drops; X = inspector; Y = remove); keys likewise (arrows, Enter, Delete, Ctrl+Z). Hints
-  show only the input in use.
+- **Doors** (all open the same editor): the bar's right-click "Edit Taskbar…" (KDE's configure action is hidden on
+  Atom bars); a click on the bar in Plasma's global edit mode (ends the edit mode); `rice.py bar edit [--bar ID |
+  --screen NAME]` (Bus `atombar` op `edit`; no bar named = where the islands are). Still to come: the Theme page's
+  Taskbar section and Atom Settings' Taskbar door (P4.6). Locked widgets: the editor refuses.
+- **The stage.** Shell kind `bareditor` (solo, like the power page): the screen's windows step back
+  (`Windows.clear/restore`), the islands stay on that screen (`rice_islands` reads Bus "cover" `{screens, pin}`), and
+  one layer-shell overlay (`editor/EditorWindow.qml`) covers everything but the bar's strip with the screen's
+  launcher material. It takes all input, including over the bar: real widgets get no clicks while editing.
+- **The workbench is the real bar.** It shows through live; the editor draws over it (`Bench.qml`): the caption
+  ("The 1440p's taskbar · N islands · style · material", Undo / Redo / Done), the zones' names, a tag per island
+  (named by role or its widgets; drag a tag to move the island), rings for the pointer, the keys' focus and the
+  selection, an empty centre's "+" slot, the dragged thing. Moves are computed on the layout without the moved
+  thing (`editor/edit.js`, pure, `tests/qml/tst_atombar_edit.qml`): drag a widget along the bar (in a gap = a new
+  island, over an island = joins it, far off the bar = removed), drag an island between zones.
+- **Around it** (each part takes the window as `host`):
+  - the room (`Room.qml`): every screen as a card with its wallpaper and its bars drawn small; a click switches the
+    editor to that screen's bar; lit edges move the bar there (PanelBridge `location` / `screen`).
+  - the Widgets shelf (`WidgetShelf.qml`, `rice.py bar catalog` = `atom/widgets.py`: Atom's widgets, the modules'
+    (an off module's widget turns the module on), KDE's and others' (Qt plugin metadata read from the ELF note for
+    compiled ones), "Get new widgets…" = KDE's store). Click or drag a widget onto the bar: Plasma makes it as the
+    widget explorer's drop does (`processMimeData`), `Bar.placeNext` puts it where it was asked, and it's held.
+  - the deck (`Deck.qml` + `DeckRow.qml`): tabs Style (style cards with a live preview on the bar, Material),
+    Bar (Plasma's window settings, only those the style honours; "Classic panel settings" opens KDE's dialog; back
+    to how it was; delete the bar with a second press), and the selection (a widget: its settings, alternatives, an
+    island of its own, remove; an island: its role chips from the style's island schema, its zone, its widgets,
+    remove).
+- **History**: every change is a snapshot (layout, style, options); undo/redo (Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y, the
+  buttons). Removed widgets wait in the stash while editing (instant undo) and leave at Done through Plasma's own
+  "remove" (KDE's notification still offers Undo); one brought in and removed again is destroyed.
+- **Controller and keys first**: arrows walk the bar (Up: a widget -> its island -> the shelf, room or deck above
+  it), Enter/A grabs, arrows move it, Enter/A drops, Esc/B puts it back; Menu/X = options in the deck; Delete/Y
+  removes; Tab/LB/RB the deck's tabs; Esc/B steps back, then Done. Hints (`Hints.qml`) show only the input in use.
+- Nested: `tools/nested/test-atombar-editor.sh` (37 checks). Logs under Shell.debug: "ATOM editor {state}",
+  "ATOM editor open|done|bring|catalog|run".
+- Not yet: dragging the bar's inner edge for thickness and its ends for length (the deck's stepper and chips do it
+  now), Save as look, bars on vertical edges get only simple treatment, RTL.
 
 ### 4.8 Python and the rest of Atom
 

@@ -160,6 +160,23 @@ reserve space once the old one is removed: maximized windows then reach under th
 leave `panels()`, then sets the new bar's `hiding` to "windowsgobelow" and back to "none" in one script
 (`setVisibilityMode` -> `updateExclusiveZone`; no window moves in between).
 
+## Removing, adding and configuring widgets from QML (verified nested 2026-12-19)
+
+- `Containment::createApplet` is not invokable from QML. A container adds a widget the way the widget explorer's
+  drop does: `containment.processMimeData(mime, x, y)` with `text/x-plasmoidservicename` = the plugin id (Atom.Native
+  `MimeData`); the new applet arrives through the container's `appletAdded` (Atom's Bar puts it where `placeNext` says).
+- `applet.internalAction("remove").trigger()` = Plasma's own removal: `askDestroy()`, a notification with Undo
+  (`setDestroyed(false)`), then gone from the appletsrc. `Applet.destroy()` (a public slot) removes at once with no
+  undo. A panel's "Delete Panel" is the containment's `internalAction("remove")`.
+- `internalAction("configure")` still triggers when hidden (`visible = false`); Plasma re-shows it on every
+  immutability change, so hiding it means re-hiding on `onImmutabilityChanged`.
+- The global edit mode: plasmashell's D-Bus property `org.kde.PlasmaShell.editMode` (read/write; set it through
+  `org.freedesktop.DBus.Properties.Set` with a real boolean), `containment.corona.editMode` in QML. Scripting's
+  global `locked` = "Lock Widgets".
+- Installed widgets: packages carry `metadata.json` (`KPlugin.Id`); compiled ones (`plasma/applets/*.so`) carry their
+  metadata in the ELF note `qt-project!\0` (4 header bytes, then a CBOR map; key 4 = MetaData) and often no `Id`:
+  the id is the file stem (atom/widgets.py).
+
 ## Layout templates
 
 KPackage type `Plasma/LayoutTemplate` with `contents/layout.js`, in `/usr/share/plasma/layout-templates/`

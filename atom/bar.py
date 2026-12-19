@@ -547,6 +547,8 @@ rice.py bar new [--screen NAME] [--edge EDGE] [--thickness PX] [--style NAME]
 rice.py bar convert [--bar ID] [--yes]          KDE's panel as an Atom bar: the plan, or with --yes done (a
                                              backup first; the widgets move over with their settings)
 rice.py bar convert --undo [DIR]              back to the newest (or DIR's) backup (restarts plasmashell)
+rice.py bar edit [--bar ID | --screen NAME]   Atom's taskbar editor on that bar (else where the islands are)
+rice.py bar catalog [--json]                  what the editor's shelves offer: widgets, bar styles, materials
 rice.py bar gpus [busiest|each]               the GPU rings""".format(keys=", ".join(WINDOW_KEYS))
 
 
@@ -669,6 +671,26 @@ def command(args, out=print):
         r = convert(which)
         out(json.dumps(r))
         return 1 if "error" in r else 0
+    if verb == "catalog":         # what the editor's shelves offer (atom/widgets.py)
+        from . import widgets
+        return widgets.main(args)
+    if verb == "edit":            # Atom's taskbar editor on a bar (qml/AtomBar/Editor.qml): --bar ID, else a screen's
+        which, name = _take(args, "--bar"), _take(args, "--screen")
+        atom = [b for b in bars() if b["kind"] == "atom"]
+        if which is not None:
+            atom = [b for b in atom if str(b["id"]) == str(which)]
+        elif name is not None:
+            from . import screens
+            s = next((x for x in screens.screens() if name in (x["name"], x["id"])), None)
+            if s is None:
+                raise ValueError(f"no screen {name}")
+            atom = [b for b in atom if b["screen"] == s["screen"]]
+        if not atom:
+            raise ValueError("no Atom bar" + (f" {which}" if which is not None else f" on {name}" if name else "")
+                             + " (rice.py bar convert makes one of KDE's panel)")
+        # (no bar named: the editor opens where the islands are, else on the main screen's bar)
+        post({"bar": atom[0]["id"] if (which is not None or name is not None) else "here", "op": "edit"})
+        return 0
     if verb == "new":
         from . import screens
         name, edge = _take(args, "--screen"), _take(args, "--edge") or "bottom"

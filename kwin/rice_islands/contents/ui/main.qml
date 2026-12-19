@@ -50,6 +50,8 @@ Item {
     function bars() { return Workspace.stackingOrder.filter(isBar) }
 
     property var shellCover: []                 // the screens the shell's launcher covers (Bus "cover")
+    property string pin: ""                     // ...and the screen the islands stay on whatever the pointer does (the
+                                                // taskbar editor's: its bar is its workbench)
     function taken(name) { return covered[name] || shellCover.indexOf(name) >= 0 }
     function coveredNow() {
         const c = {}
@@ -61,6 +63,7 @@ Item {
         return Math.round(o.geometry.width * o.devicePixelRatio) * Math.round(o.geometry.height * o.devicePixelRatio)
     }
     function choose() {
+        if (pin && !taken(pin) && Array.from(Workspace.screens).some(o => o.name === pin)) return pin
         if (pointer && !taken(pointer)) return pointer
         const outs = Array.from(Workspace.screens)
         const free = outs.filter(o => !taken(o.name))
@@ -135,10 +138,15 @@ Item {
         service: "org.kde.plasmashell"; path: "/Atom"; dbusInterface: "org.viviatech.Atom"; method: "Peek"
         arguments: ["cover"]
         onFinished: returnValue => {
-            let screens = []
-            try { const v = JSON.parse(String(returnValue[0])); screens = v && v.screens ? v.screens : [] } catch (e) {}
-            if (JSON.stringify(screens) === JSON.stringify(root.shellCover)) return
+            let screens = [], pin = ""
+            try {
+                const v = JSON.parse(String(returnValue[0]))
+                screens = v && v.screens ? v.screens : []
+                pin = v && v.pin ? String(v.pin) : ""
+            } catch (e) {}
+            if (JSON.stringify(screens) === JSON.stringify(root.shellCover) && pin === root.pin) return
             root.shellCover = screens
+            root.pin = pin
             recheck.restart()
         }
     }
@@ -183,7 +191,7 @@ Item {
         }
         function onWindowRemoved(w) { if (root.shellWindow(w)) peekCall.call(); recheck.restart() }
         function onWindowActivated(w) {
-            if (root.shellWindow(w) || root.shellCover.length > 0) peekCall.call()
+            if (root.shellWindow(w) || root.shellCover.length > 0 || root.pin) peekCall.call()
             recheck.restart()
         }
         function onScreensChanged() { root.pointerRect = null; root.pointer = ""; root.locate(); recheck.restart() }
@@ -199,7 +207,7 @@ Item {
         id: recheck
         interval: 50        // activation, layers and fullscreen settle together
         onTriggered: {
-            if (root.shellCover.length > 0) peekCall.call()
+            if (root.shellCover.length > 0 || root.pin) peekCall.call()
             root.covered = root.coveredNow()
             // the pointer on its way to another screen: only a newly covered bar can't wait for it
             if (settleTimer.running && root.target !== "?" && !root.taken(root.target)) { root.post(); return }

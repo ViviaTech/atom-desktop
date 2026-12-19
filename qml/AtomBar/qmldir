@@ -4,3 +4,5 @@ AppletSlot 1.0 AppletSlot.qml
 BarStyle 1.0 BarStyle.qml
 IslandSurface 1.0 IslandSurface.qml
 PanelBridge 1.0 PanelBridge.qml
+singleton Bars 1.0 Bars.qml
+singleton Editor 1.0 Editor.qml

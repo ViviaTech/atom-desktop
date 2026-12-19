@@ -25,6 +25,7 @@ Item {
     property real radius: -1
     property real veil: 0.5
     property var also: []                   // more blur for the same window (its own glass): one blur region per window
+    property rect blurArea: Qt.rect(0, 0, 0, 0)    // whole: KWin's blur only there (window px; empty = the whole window)
     property real offsetY: 0                // the window starts this far below its screen's top (the wallpaper lines up)
     property point lensCenter: Qt.point(0, 0) // liquid: a lens of clearer glass round this point (the Atom core)
     property real lensRadius: 0               // its radius (<= 0: none)
@@ -57,7 +58,9 @@ Item {
     BlurBehind {
         window: bd.window
         shapes: (!bd.glass || !bd.shows ? []
-              : bd.whole ? [{ x: 0, y: 0, width: bd.width, height: bd.height, radius: 0 }]
+              : bd.whole ? [bd.blurArea.width > 0 && bd.blurArea.height > 0
+                            ? { x: bd.blurArea.x, y: bd.blurArea.y, width: bd.blurArea.width, height: bd.blurArea.height, radius: 0 }
+                            : { x: 0, y: 0, width: bd.width, height: bd.height, radius: 0 }]
               : [{ x: bd.origin.x - bd.r, y: bd.origin.y - bd.r, width: 2 * bd.r, height: 2 * bd.r, radius: bd.r }]).concat(bd.also || [])
     }
 
