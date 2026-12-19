@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+**A taskbar of Atom's own, and an editor for it**
+- Atom's bars are now Atom's own panel container instead of KDE's panel dressed by Panel Colorizer. They look as
+  before, and Plasma still gives them everything a panel has: any edge, auto-hide, every screen, any Plasma widget.
+- Right-click the bar, **Edit Taskbar…**: the screen turns into a showroom around your bar. Drag widgets and
+  islands along it, drag one off to put it away, bring new ones in from the Widgets shelf, pick the bar's style and
+  material, undo and redo (`Ctrl+Z`), then Done. Keys and a controller work everywhere in it. KDE's panel settings
+  are inside it too (*Classic panel settings*), and a click on the bar in Plasma's edit mode opens it.
+- Bar styles are plugins: Islands is the built-in one, and your own go in `~/.config/atom-plasma/bar-styles/`.
+- Your bars switch over by themselves after the update, each keeping its widgets with their settings and shortcuts
+  (a backup first: `atom bar convert --undo` goes back). Panels you made yourself stay KDE's; `atom bar convert`
+  turns one into an Atom bar if you want it.
+- Panel Colorizer is no longer needed: you can uninstall it (`plasma6-applets-panel-colorizer`). The "Bar islands"
+  feature is gone with it: the bar always has its islands.
+- `atom bar` lists, edits, lays out, creates and converts bars from the command line (see the README).
+- Fixed: `atom bar new --screen NAME` made the bar on the main screen.
+
 **The controller keeps the screen awake**
 - Playing with a controller no longer lets the screen dim or turn off: button presses and real stick or trigger
   moves count as activity, like the keyboard and mouse do. A controller left lying on the table doesn't.

@@ -212,7 +212,7 @@ Column {
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width - mm.d(36)
                 wrapMode: Text.Wrap
-                text: "New bar widget(s) ready (" + mm.missingBar.join(", ") + "). Run <b>python3 panel/build.py</b> once to place them in the taskbar's meters island — toggling after that is instant."
+                text: "Not on your taskbar yet: " + mm.missingBar.join(", ") + ". Right-click the bar, <b>Edit Taskbar…</b>, and bring them in from the Widgets shelf."
                 textFormat: Text.StyledText
                 color: mm.lk.fg
                 font.family: Tokens.font.ui; font.pixelSize: mm.d(13.5)

@@ -6,7 +6,7 @@
 RiceShell.exec() writes the file (in $XDG_RUNTIME_DIR, from a short rotation of names) and runs this
 under a fixed command name. Commands whose arguments change every time (a colour, a wallpaper, a
 window id) would otherwise each be a new name for Plasma's executable engine, and every long-lived
-DataSource in plasmashell (Panel Colorizer keeps one) grows by one property per name it sees.
+DataSource in plasmashell (Panel Colorizer kept one) grows by one property per name it sees.
 """
 import json
 import os

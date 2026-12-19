@@ -1,6 +1,6 @@
 """`rice.py doctor`: is the rice whole on this machine? What it has (atom/caps.py), the displays
 (atom/displays.py), and the pieces installed outside the repo: the plasmoids, the look-and-feel, the KWin
-effects, the user units, plasmashell's environment, one Colorizer per bar, the saved state's version.
+effects, the user units, plasmashell's environment, the bars, the saved state's version.
 Each check is one line: ok, or what's wrong and what to run."""
 import json
 import os
@@ -8,7 +8,7 @@ import subprocess
 
 from pathlib import Path
 
-from . import bar, caps, displays, install, kwin, migrate, modules, panel, settings_skin, util
+from . import bar, caps, displays, install, kwin, migrate, modules, settings_skin, util
 from .util import HOME, ROOT
 
 PLASMOIDS = HOME / ".local/share/plasma/plasmoids"
@@ -158,14 +158,6 @@ def checks():
                     + ("" if linked and install.SHIM_ENV.exists() else ": the stand-ins aren't installed")
                     + (": not on the session's PATH yet (it's set at login)" if live is False else ""),
                     "rice.py install, then log out and back in"))
-    try:
-        bars = panel.panels()
-        services = util.run("qdbus6", quiet=True).stdout
-        missing = [b["panel"] for b in bars if f"{panel.COLORIZER}.c{b['panel']}.w{b['colorizer']}" not in services]
-        out.append((not missing, f"Colorizer on every bar ({len(bars)} bars)"
-                    + (f": not running on {missing}" if missing else ""), "systemctl --user restart plasma-plasmashell"))
-    except (subprocess.CalledProcessError, ValueError, AttributeError):
-        out.append((False, "plasmashell answers scripting", "is plasmashell running?"))
     out.extend(bar.checks())             # (a bar on every screen; Atom's bars run, in their style)
     tpl = bar.TEMPLATES / bar.TEMPLATE_ID / "contents/layout.js"
     out.append((tpl.exists(), "Add Panel offers the Atom Taskbar (layout template)", "rice.py install"))

@@ -12,7 +12,7 @@ MouseArea {
     id: isl
     property string kind: ""
     property var args: ({})
-    // how far the island's glass reaches past this item (Panel Colorizer's island padding)
+    // how far the island's glass reaches past this item (the bar style's island padding)
     property real reach: 0
     readonly property string screenName: Window.window ? Screen.name : ""
     readonly property bool open: Shell.kind === kind && Shell.screen === screenName

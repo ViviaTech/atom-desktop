@@ -119,7 +119,7 @@
 
 Each screen keeps its own wallpaper. The last one picked drives the global theme
 (colour scheme, terminals, window borders); each bar's islands and the widgets on
-it follow their own screen's wallpaper (palette-<output>.json + Colorizer over D-Bus).
+it follow their own screen's wallpaper (palette-<output>.json, read live).
 The work is done by the atom package (atom/__init__.py lists its parts); what goes wrong is logged to
 ~/.local/state/rice/rice.log, and a re-theme that couldn't apply a step exits non-zero naming it.
 

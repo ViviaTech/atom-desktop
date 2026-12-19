@@ -38,8 +38,6 @@ Measure with `tools/memory.py` (PSS+swap); the hourly log is in `~/.local/state/
   To compare, run one day with `ATOM_KEEP_THP=1`.
 - **Merge the Glimpse band and strip into one window** (~48 MB). Wait until the voice work on
   `plasmoids/com.viviatech.glimpse/contents/ui/main.qml` has landed.
-- **Replace Panel Colorizer with Atom's own glass** (~100 MB, its helper processes): now part of the Atom Bar
-  rework, [docs/taskbar/](docs/taskbar/README.md) (phase P3).
 - **Basic render loop (one render thread for all windows)** (~260 MB). Needs an A/B test by eye
   at 144/160 Hz for smoothness.
 

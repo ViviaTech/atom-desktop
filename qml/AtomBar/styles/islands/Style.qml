@@ -11,9 +11,8 @@ import "look.js" as Look
 // "Islands": Atom's taskbar as it has been (docs/taskbar/README.md; LEDGER P1.6). Obsidian glass notches flush with
 // the screen's edge, rounded only where they meet the desktop; the islands that touch the bar's ends tuck into the
 // screen's corners; the island whose role is "jewel" (the launcher's) is the bar's one jewel. Each island wears the
-// screen's taskbar material (atom/materials.py) as LiquidBar drew it: Liquid glass lenses (the jewel in tinted
-// glass, live over windows when KWin's atom_glass is there), or the screen's field cut to the island. Over it, what
-// Panel Colorizer drew: a faint body, the outline that lights up for hover (lone widgets only), an open popup and
+// screen's taskbar material (atom/materials.py): Liquid glass lenses (the jewel in tinted glass, live over windows
+// when KWin's atom_glass is there), or the screen's field cut to the island. Over it: a faint body, the outline that lights up for hover (lone widgets only), an open popup and
 // attention, the drop shadow and the glows (look.js holds the numbers). Docked (Bar.docked: a window touches the bar or
 // is maximized on its screen) the islands flatten into a floor across the whole bar with one hairline along its top:
 // the material fades, corners square off, outlines, sheen and shadows go; the jewel keeps its fill; the top inset
@@ -77,7 +76,7 @@ BarStyle {
     }
 
     // ---- Liquid glass without KWin's live glass: the strip of the screen-fitted wallpaper the glass reads (the bar
-    // and as far above it as a rim's mirror looks), mipmapped: the glass reads it blurred by mip level (LiquidBar's)
+    // and as far above it as a rim's mirror looks), mipmapped: the glass reads it blurred by mip level
     readonly property real dpr: style.bar && style.bar.win && style.bar.win.devicePixelRatio ? style.bar.win.devicePixelRatio : 1
     readonly property size screen: style.bar ? style.bar.screenSize : Qt.size(1, 1)
     readonly property bool hasWallFit: !!style.vals._wallFit
@@ -210,7 +209,7 @@ BarStyle {
                 rimAlpha: style.material === "clear" ? isl.g.edge : 0.26
             }
 
-            // the body Colorizer laid over the material: faint at rest, brighter for the states
+            // the body over the material: faint at rest, brighter for the states
             Rectangle {
                 visible: !isl.jewel && (style.material !== "clear" || style.docked)
                 x: isl.nb.x

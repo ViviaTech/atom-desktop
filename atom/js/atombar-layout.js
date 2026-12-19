@@ -5,13 +5,15 @@
 // container, ARGS.container; each one left out = Plasma's choice, as in a layout template, where Plasma has picked
 // the screen and a free edge; thickness from Plasma's grid unit); else ARGS.id names it. ARGS.style, when set, becomes its Style. The running
 // container takes Layout, AppletOrder and Style live (scripting writes keys of its main.xml and the property map
-// reloads). Prints {id, widgets: [ids in AppletOrder], stashed: [ids the template didn't name]} or {error}.
+// reloads). Prints {id, widgets: [ids in AppletOrder], stashed: [ids the template didn't name]} or {error}; a new
+// bar's also has born: the screen Plasma made it on, before it moved (atom/bar.py settle_screen()).
 function main() {
-    var p = null;
+    var p = null, born = null;
     if (ARGS.create) {
         var c = ARGS.create, mine = c.screen !== undefined && c.screen !== null;
         if (mine && (c.screen < 0 || c.screen >= screenCount)) return {error: "no screen " + c.screen};
         p = new Panel(ARGS.container);
+        born = p.screen;                                    // (Plasma's choice: the active screen)
         if (mine) p.screen = c.screen;
         if (c.location) p.location = c.location;
         p.height = c.height || Math.round(gridUnit * 2.9);     // (today's bar at the default font: 52)
@@ -63,6 +65,8 @@ function main() {
     p.writeConfig("AppletOrder", order.join(";"));
     if (ARGS.style) p.writeConfig("Style", ARGS.style);
     p.reloadConfig();
-    return {id: p.id, widgets: order, stashed: stashed};
+    var out = {id: p.id, widgets: order, stashed: stashed};
+    if (born !== null) out.born = born;
+    return out;
 }
 print(JSON.stringify(main()));

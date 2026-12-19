@@ -8,8 +8,7 @@
         {"pkg": "python"}, {"pkg": "python-pillow"}, {"pkg": "python-numpy"}, {"pkg": "python-dbus"}, {"pkg": "python-gobject"},
         {"pkg": "imagemagick"}, {"pkg": "libnotify"}, {"pkg": "kinfocenter"},
         {"pkg": "layer-shell-qt"}, {"pkg": "qt6-declarative"}, {"pkg": "libdbusmenu-lxqt"},
-        {"pkg": "inter-font"}, {"pkg": "ttf-material-symbols-variable"}, {"pkg": "ttf-jetbrains-mono-nerd"},
-        {"pkg": "plasma6-applets-panel-colorizer", "aur": true}
+        {"pkg": "inter-font"}, {"pkg": "ttf-material-symbols-variable"}, {"pkg": "ttf-jetbrains-mono-nerd"}
       ],
       "build": [
         {"pkg": "base-devel"}, {"pkg": "git"}, {"pkg": "cmake"}, {"pkg": "ninja"}, {"pkg": "extra-cmake-modules"}, {"pkg": "vulkan-headers"}

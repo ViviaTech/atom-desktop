@@ -274,7 +274,7 @@ def clock_pt(s, cfg):
 def size_clocks(bars, by_screen, cfg):
     """Each bar's clock in its screen's size (ui.clock_pt x that screen's UI size): a bar moves to another
     screen when screens are unplugged (the main bar always sits on screen 0)."""
-    want = {str(b["panel"]): clock_pt(by_screen[b["screen"]], cfg) for b in bars if b["screen"] in by_screen}
+    want = {str(b["id"]): clock_pt(by_screen[b["screen"]], cfg) for b in bars if b["screen"] in by_screen}
     if want:
         try:
             panel.shell(util.script("clock-sizes", want=want))
@@ -339,49 +339,7 @@ def apply_screens(ss, cfg, fallback):
     materials.write_windows(ss, by_name, cfg)          # the windows' material, for KWin (pkg/atom-glass)
     depth.request(ss, cfg)                             # the depth effect's job, for screens without a result yet
     try:
-        bars = panel.panels()
+        bars = bar.bars()
     except (subprocess.CalledProcessError, ValueError):
         return
     size_clocks(bars, {s["screen"]: s for s in ss}, cfg)
-    restyle_bars(bars, pals)
-
-
-def restyle_bars(bars=None, pals=None):
-    """Every bar's islands in their screen's palette (pals: Plasma screen index -> palette; default: the
-    palettes already written), applied where they changed. `rice.py bar style` runs only this."""
-    if bars is None:
-        try:
-            bars = panel.panels()
-        except (subprocess.CalledProcessError, ValueError):
-            return
-    if pals is None:
-        pals = {}
-        for s in screens():
-            p = util.load_json(STATE / f"palette-{s['name']}.json")
-            if p:
-                pals[s["screen"]] = p
-    for bar in bars:
-        if bar["screen"] not in pals:
-            continue
-        p = pals[bar["screen"]]
-        try:    # one bar that can't be styled (Colorizer changed, say) must not stop the rest of the theme
-            looks = panel.bar_looks(p, bar)     # (free, docked)
-        except Exception as e:
-            util.warn("bar %s: islands not restyled: %s", bar["panel"], e)
-            continue
-        # only bars whose islands change: each apply runs in plasmashell and restyles the whole bar
-        # (a pick on one screen leaves the other two bars as they are)
-        seen = CACHE / "colorizer" / f"{bar['panel']}-{bar['colorizer']}.sha1"
-        key = hashlib.sha1(json.dumps([looks, panel.DOCK_MS], sort_keys=True).encode()).hexdigest()
-        try:
-            if seen.read_text() == key:
-                continue
-        except OSError:
-            pass
-        # the free look now, and both as presets Colorizer switches between when a window touches the bar
-        config = {"presetAutoloading": panel.dock_presets(bar, looks, key),
-                  "animatePropertyChanges": True, "animationDuration": panel.DOCK_MS}
-        if panel.colorizer_apply(bar, looks[0], config):
-            util.write_if_changed(seen, key)
-        else:
-            util.warn("bar %s: Colorizer didn't take the new islands", bar["panel"])

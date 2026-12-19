@@ -1,7 +1,8 @@
-# Sourced by the bar tests: bar_applets SCREEN PANEL DESK WALL PINS [EXTRA] prints one screen's rice bar
-# (panel.TEMPLATE's order, applet ids PANEL*20+2..) and its desktop (wallpaper WALL; set it again by script after
-# start, Plasma keys it by activity), for an appletsrc. EXTRA: plugin ids put in the stretch beside the shell's host
-# (e.g. the test probe).
+# Sourced by the bar tests: bar_applets SCREEN PANEL DESK WALL PINS [EXTRA] prints one screen's bar as Atom laid it
+# out before 2.0 (KDE's panel, Panel Colorizer, spacers between the islands; applet ids PANEL*20+2..: the input
+# atom/bar.py convert() takes; tools/nested/atom_bars.py turns it into today's bar) and its desktop (wallpaper WALL;
+# set it again by script after start, Plasma keys it by activity), for an appletsrc. EXTRA: plugin ids put in the
+# stretch beside the shell's host (e.g. the test probe).
 bar_applets() {
     local scr=$1 c=$2 d=$3 wall=$4 pins=$5 extra=${6:-} n=$(( $2 * 20 + 2 )) first=$(( $2 * 20 + 2 )) ids=""
     printf '[Containments][%s]\nactivityId=\nformfactor=2\nimmutability=1\nlastScreen=%s\nlocation=4\nplugin=org.kde.panel\nwallpaperplugin=org.kde.image\n\n' $c $scr

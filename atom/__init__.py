@@ -15,7 +15,8 @@ are the entry points the widgets, units, shortcuts and hooks run; the work happe
     apps       btop, MangoHud, Zen, fastfetch; Dolphin and Darkly setup
     icons      the icon theme (Papirus-Rice folder colours when that's the theme)
     layout     where the desk's clock and music card sit on a wallpaper
-    panel      the bar islands (Panel Colorizer), and rebuilding the bars
+    panel      plasmashell scripting, the bars' widgets and thickness
+    bar        Atom's bars (com.viviatech.bar): templates, conversion, the editor's catalog
     style      the Plasma Style "Rice" / "Rice-Light" generator
     boot       Limine, Plymouth and the login screen
 """

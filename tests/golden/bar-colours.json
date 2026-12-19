@@ -1,0 +1,26 @@
+{
+ "graphite": {
+  "bar": "d620d49930340e3ce7bc753775a9a76ae370abab85b7a493be58d72be9f1147d",
+  "floor": "4ce58aedaa084830e5ae22854eb657f43447dd5a56586688f27ceb8ba135522e"
+ },
+ "light-pastel": {
+  "bar": "e546424890e8bc1b4d7bde2bca90cd2fbdbf95e92ced0178714d63ae26ca71f9",
+  "floor": "c0b9be1e3f62427430ef0b14d1ed77e5ccce40ace790d7f30392b0b9fe4ad147"
+ },
+ "light-white": {
+  "bar": "e4e631152a10973f06b722ba91b096d136c3ef65033437b453fa2a1e60771f15",
+  "floor": "8b9a35002564412dfb8fad13017e3e341f211e8d3269fa095a5207bb35843fe5"
+ },
+ "neon": {
+  "bar": "4df306351794e8cacd32dba77548e22e7a79b5057569c92db89ca94b6aef9dc2",
+  "floor": "b6f7a96877b873e97beb8e65529e0480b6f2be3defb7a93dc2901ba022eba5b8"
+ },
+ "soft": {
+  "bar": "0bb1769b4679f8e5f31ed6b55916a2849f744ac574948c5918090f63de0aa0b1",
+  "floor": "ae703fb5a6eec60933b79101bb1d7043427bc7168a10bb81e5030f58a05e0f20"
+ },
+ "void": {
+  "bar": "cd2d65af13a3a53336ee5c6073eafaf5a7b41e44e73ac5d49bde3dfe66ce1f25",
+  "floor": "6216dfcb297ddcf97cd4f94b4c49b71f8b89538b9cfa21003f83db5c89d9557c"
+ }
+}

@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 HOME = Path.home()
 STYLES_BUILTIN = ROOT / "qml" / "AtomBar" / "styles"
 STYLES_USER = HOME / ".config" / "atom-plasma" / "bar-styles"
-# (Atom's hosts; Panel Colorizer only paints KDE's panel: on an Atom bar it does nothing)
+# (Atom's hosts, and Panel Colorizer, which Atom's bars don't use)
 HIDDEN = {"com.viviatech.bar", "com.viviatech.desk", "com.viviatech.shell", "luisbocanegra.panel.colorizer"}
 NOTE = b"qt-project!\x00"
 

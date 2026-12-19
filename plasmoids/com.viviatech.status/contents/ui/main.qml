@@ -65,7 +65,7 @@ PlasmoidItem {
         return g
     }
 
-    // its global shortcut (Meta+V, set by panel/build.py) opens the clipboard's history where the islands are;
+    // its global shortcut (Meta+V, kept when a bar is converted) opens the clipboard's history where the islands are;
     // Plasma also expands the applet on activation: there's no popup, so it folds straight back
     Connections {
         target: Plasmoid

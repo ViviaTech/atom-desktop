@@ -33,8 +33,6 @@ def found():
         "razer": any(Path(p).read_text().strip().lower() == "1532" for p in glob.glob("/sys/bus/usb/devices/*/idVendor")),
         "krohnkite": (HOME / ".local/share/kwin/scripts/krohnkite").is_dir()
                      or Path("/usr/share/kwin/scripts/krohnkite").is_dir(),
-        "colorizer": Path("/usr/share/plasma/plasmoids/luisbocanegra.panel.colorizer").is_dir()
-                     or (HOME / ".local/share/plasma/plasmoids/luisbocanegra.panel.colorizer").is_dir(),
         "claude": bool(shutil.which("claude")) or (HOME / ".claude").is_dir(),
         "gemini": (HOME / ".t3/caches/antigravity.json").exists()
                   or (HOME / ".gemini").is_dir()
@@ -60,7 +58,6 @@ FEATURES = {
     "claude": (["claude"], "Clawd and Claude usage on the bar, desk and popups (Claude Code)"),
     "gemini": (["gemini"], "Gemini horizon usage meter and Antigravity gravity waves on the bar and popup"),
     "tiling": (["krohnkite"], "per-screen auto-tiling (Krohnkite), its bar toggle and Meta+Alt+T"),
-    "islands": (["colorizer"], "the bar's glass islands (Panel Colorizer)"),
     "keyboard_lights": ([], "keyboard RGB in the screen's accents (ASUS laptops through asusd, Razer keyboards)"),
     "battery_saver": (["battery"], "the battery saver card on the launcher (laptops)"),
     "update_check": (["arch", "claude"], "the daily check for important updates (Arch/CachyOS + Claude Code)"),

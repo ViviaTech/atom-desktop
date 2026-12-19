@@ -331,7 +331,7 @@ class Style:
             write(rel, frame("", 0, 0, sm, **glass(op, wash=0.03), margins=(SP["sm"], SP["md"], SP["sm"], SP["md"]),
                              mask=True, shadow=(16, 0.35, 3)))
 
-        # Panel (Panel Colorizer paints the islands on top; this is the base and the blur mask)
+        # Panel (KDE's panels; Atom's bars draw their own islands)
         for rel, op in (("widgets/panel-background", 0.92), ("translucent/widgets/panel-background", 0.62),
                         ("solid/widgets/panel-background", 1.0), ("opaque/widgets/panel-background", 1.0)):
             write(rel, frame("", 0, 0, md, **glass(op, outline=(0.14, 0.09, 0.06)), margins=(5, 6, 5, 6),

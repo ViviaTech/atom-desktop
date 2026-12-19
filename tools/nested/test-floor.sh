@@ -6,8 +6,8 @@
 # screen's logical size (2227x1253) in its palette (copied as the virtual screens', removed after).
 # Screenshots in $N/out: docked, away, back, freed. Exit 0 = all good.
 #   tools/nested/test-floor.sh [OUT_DIR]      (copies the shots there too)
-#   FLOOR_BARS=atom tools/nested/test-floor.sh: the same with both panels converted to Atom bars first (atom/bar.py
-#   convert(), backups in the scratch folder): the bar's own FloorWindow (qml/AtomBar/Bar.qml)
+# Both bars are Atom bars (tools/nested/atom_bars.py converts the old-style ones bar-applets.sh writes): the bar's own
+# FloorWindow (qml/AtomBar/Bar.qml).
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
@@ -43,21 +43,8 @@ cp "$HOME/.cache/claude-usage.json" "$N/cache/" 2>/dev/null
 start_plasma 12
 qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "desktops().forEach(d => { d.currentConfigGroup = ['Wallpaper', 'org.kde.image', 'General']; d.writeConfig('Image', 'file://$WALL') })" >/dev/null
 kw() { python3 -c "import sys; sys.path.insert(0, sys.argv[2]); from atom import kwinscript; print(kwinscript.run(sys.argv[1], answer=True))" "$1" "$REPO"; }
-if [ "${FLOOR_BARS:-}" = atom ]; then
-    python3 - "$REPO" "$N" >> "$N/out/app.log" 2>&1 <<'PY'
-import json, sys
-from pathlib import Path
-sys.path.insert(0, sys.argv[1])
-from atom import bar
-bar.BACKUPS, bar.CONFIG = Path(sys.argv[2]) / "backups", Path(sys.argv[2]) / "config"
-r = [bar.convert(pid) for pid in (1, 2)]
-print("converted " + json.dumps(r))
-print("applied", all(x.get("removed") for x in r))
-PY
-    sleep 3
-else
-    python3 "$REPO/tools/nested/bar_looks.py" "$REPO" 260 >> "$N/out/app.log" 2>&1
-fi
+python3 "$REPO/tools/nested/atom_bars.py" "$REPO" "$N" >> "$N/out/app.log" 2>&1
+sleep 3
 # the islands on one screen at a time: the rice's own KWin script, from a fresh path (KWin caches by path)
 cp "$REPO/kwin/rice_islands/contents/ui/main.qml" "$N/islands.qml"
 sid=$(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.loadDeclarativeScript "$N/islands.qml" rice_islands_test)

@@ -189,17 +189,6 @@ class Scripts(unittest.TestCase):
         printed, after = run(util.script("atombar-config", container=bar.CONTAINER, ids=[], values={"Style": "x"}), state)
         self.assertEqual(json.loads(printed[-1]), [3, 4])
 
-    def test_bars_configure_leaves_atom_bars_alone(self):
-        from atom import panel
-        atom = {"id": 3, "type": bar.CONTAINER, "screen": 0, "location": "bottom", "height": 52,
-                "widgets": [{"id": 61, "type": "org.kde.plasma.digitalclock"}]}
-        js = util.script("bars-configure", settings={}, spacer=panel.SPACER, spacer_px=4, colorizer=panel.COLORIZER,
-                         clockpad=panel.CLOCK_PAD, tasks=panel.TASKS, legacy=panel.LEGACY_TASKS, launcher=panel.LAUNCHER,
-                         tiling=panel.TILING, shell=panel.SHELL, clock=panel.CLOCK, status=panel.STATUS, with_tiling=True,
-                         meters=[])
-        _, after = run(js, {"screens": screens(), "panels": [atom]})
-        self.assertEqual(after["panels"][0]["widgets"], atom["widgets"])
-
 
 class Command(unittest.TestCase):
     """`rice.py bar ...` with bars() and the writes stood in for."""
@@ -296,12 +285,13 @@ class FakeShell:
     """plasmashell for atom/bar.py: every script runs against one state (the stand-in), which carries over."""
 
     def __init__(self, state):
-        self.state, self.scripts = state, []
+        self.state, self.scripts, self.answers = state, [], []
 
     def __call__(self, js):
         self.scripts.append(js)
         printed, self.state = run(js, self.state)
-        return printed[-1] if printed else ""
+        self.answers.append(printed[-1] if printed else "")
+        return self.answers[-1]
 
 
 def screen(i, did, ui=1.0):
@@ -314,12 +304,30 @@ class Ensure(unittest.TestCase):
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.saved = (bar._shell, bar.REGISTRY)
+        self.saved = (bar._shell, bar.REGISTRY, bar.SETTLE_WAIT, bar.health)
         bar.REGISTRY = Path(self.tmp.name) / "bars.json"
+        bar.SETTLE_WAIT = 0
+        bar.health = lambda i: None                     # (no bar runs here: settle_screen() lets it be)
 
     def tearDown(self):
-        bar._shell, bar.REGISTRY = self.saved
+        bar._shell, bar.REGISTRY, bar.SETTLE_WAIT, bar.health = self.saved
         self.tmp.cleanup()
+
+    def test_a_new_bar_goes_through_another_screen_once_it_runs(self):
+        # a new panel's window can map on another output than Plasma's screen for it, and stays there: once the bar
+        # runs it moves to another screen and back (settle_screen)
+        sh = self.shell([])
+        bar.health = lambda i: {"style": "islands"}
+        r = bar.create(1, height=40)
+        self.assertNotIn("born", r)
+        self.assertEqual(sh.answers[-1], "moved 0")
+        self.assertEqual(next(p for p in sh.state["panels"] if p["id"] == r["id"])["screen"], 1)
+        r = bar.create(0, height=40)                    # (made on its screen: through the other one all the same)
+        self.assertEqual(sh.answers[-1], "moved 1")
+        self.assertEqual(next(p for p in sh.state["panels"] if p["id"] == r["id"])["screen"], 0)
+        sh = self.shell([], n=1)
+        bar.create(0, height=40)                        # (one screen: nothing to do)
+        self.assertEqual(sh.answers[-1], "stays")
 
     def shell(self, panels, n=2):
         bar._shell = FakeShell({"screens": screens(n), "panels": panels})
@@ -335,12 +343,29 @@ class Ensure(unittest.TestCase):
                 "widgets": [{"id": 61, "type": "com.viviatech.launcher"}, {"id": 62, "type": "com.viviatech.clock"},
                             {"id": 63, "type": "org.kde.plasma.digitalclock"}]}
 
-    def test_kde_main_bar_keeps_the_old_way(self):
-        sh = self.shell([kde_panel()])
-        self.assertIsNone(bar.ensure([screen(0, "A"), screen(1, "B")], TILING_ON))
-        self.assertEqual(len(sh.state["panels"]), 1)
-        self.assertEqual(sh.state["panels"][0]["height"], 52)        # (untouched: atom/panel.py does it)
-        self.assertFalse(bar.REGISTRY.exists())
+    def test_kdes_own_panel_stays_and_other_screens_get_atom_bars(self):
+        sh = self.shell([kde_panel()])                                  # (no Colorizer: the user's own panel)
+        made = bar.ensure([screen(0, "A"), screen(1, "B")], TILING_ON)
+        self.assertEqual(len(made), 1)
+        kde, new = sh.state["panels"]
+        self.assertEqual((kde["type"], kde["height"]), ("org.kde.panel", 52))      # (untouched)
+        self.assertEqual((new["type"], new["screen"]), (bar.CONTAINER, 1))
+
+    def test_atoms_bars_from_before_switch_main_first(self):
+        main = dict(kde_panel(4, screen=0))
+        main["widgets"] = main["widgets"] + [{"id": 198, "type": bar.COLORIZER}]
+        other = dict(kde_panel(5, screen=1))
+        other["widgets"] = other["widgets"] + [{"id": 199, "type": bar.COLORIZER}]
+        self.shell([other, main])
+        calls = []
+        saved = bar.convert
+        bar.convert = lambda pid, **kw: calls.append(pid) or {"id": 100 + pid, "removed": True}
+        try:
+            made = bar.ensure([screen(0, "A"), screen(1, "B")], TILING_ON)
+        finally:
+            bar.convert = saved
+        self.assertEqual(calls, [4, 5])                                   # (the main screen's first)
+        self.assertEqual(made, [104, 105])
 
     def test_atoms_old_bars_on_present_screens_switch_too(self):
         old = kde_panel(5, screen=1)

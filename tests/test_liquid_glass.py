@@ -1,4 +1,4 @@
-"""The shader materials: panel.py's Colorizer looks, the compiled shaders, and Atom's Liquid Glass
+"""The shader materials: the compiled shaders, and Atom's Liquid Glass
 (qml/Atom/LiquidGlass.qml + liquid_glass.frag) drawn offscreen and held against its golden image
 (tests/golden/liquid_glass.png; RICE_UPDATE=1 accepts a change, after looking at it)."""
 import os
@@ -9,79 +9,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from atom import panel, util
+from atom import util
 
-PAL = {
-    "background": "#12131a",
-    "surface_lowest": "#0b0c12",
-    "on_surface": "#e6e8f4",
-    "primary": "#7aa2f7",
-    "secondary": "#bb9af7",
-    "tertiary": "#7dcfff",
-    "red": "#f7768e",
-    "_scheme": "dark",
-}
 ATOM = util.ROOT / "qml/Atom"
 GOLDEN = Path(__file__).parent / "golden" / "liquid_glass.png"
 UPDATE = os.environ.get("RICE_UPDATE") == "1"
 
 
 class MaterialStylesTests(unittest.TestCase):
-    def test_all_seven_bar_styles_registered(self):
-        expected = ("solid", "satin", "aurora", "matte", "clear", "liquid", "none")
-        for st in expected:
-            self.assertIn(st, panel.BAR_STYLES)
-            self.assertEqual(panel.bar_style({"bar": {"style": st}}), st)
-        self.assertEqual(panel.bar_style({"bar": {"style": "unknown"}}), "solid")
-        self.assertNotIn("fluted", panel.BAR_STYLES)
-
-    def test_liquidbar_styles_free_and_docked(self):
-        """Every material but Blur is drawn by Atom LiquidBar under the islands: Colorizer's island stays clear at
-        rest (no KWin blur: the material hides what's behind, or is the wallpaper), lights up on hover, an open
-        popup and attention, and docks the same as any other."""
-        self.assertEqual(set(panel.SHADER_BAR_STYLES), set(panel.BAR_STYLES) - {"clear"})
-        for st in panel.SHADER_BAR_STYLES:
-            keep, blur = panel.BAR_STYLES[st]
-            self.assertLess(keep, 0.15)
-            self.assertFalse(blur)
-            free = panel.island_style(PAL, PAL["primary"], states=True, docked=False, style=st)
-            normal = free["normal"]
-            self.assertFalse(normal["blurBehind"])
-            self.assertLess(normal["backgroundColor"]["alpha"], 0.08)
-            self.assertEqual(normal["backgroundColor"]["sourceType"], 0)        # (no grain tile any more)
-            self.assertEqual(normal["border"]["color"]["alpha"], 0.0)
-            self.assertEqual(normal["borderSecondary"]["color"]["alpha"], 0.0)
-            self.assertGreater(free["hovered"]["borderSecondary"]["color"]["alpha"], 0.4)
-            self.assertGreater(free["expanded"]["borderSecondary"]["color"]["alpha"], 0.7)
-            self.assertGreater(free["needsAttention"]["borderSecondary"]["color"]["alpha"], 0.6)
-
-            docked = panel.island_style(PAL, PAL["primary"], states=True, docked=True, style=st)
-            docked_solid = panel.island_style(PAL, PAL["primary"], states=True, docked=True, style="clear")
-            self.assertEqual(docked, docked_solid)
-
-            # the jewel: LiquidBar's tinted glass under liquid; Colorizer's accent fill (over KWin's blur) otherwise
-            free_launcher = panel.launcher_style(PAL, docked=False, style=st)
-            self.assertEqual(free_launcher["normal"]["blurBehind"], st != "liquid")
-            self.assertTrue(panel.launcher_style(PAL, docked=True, style=st)["normal"]["blurBehind"])
-            if st == "liquid":
-                self.assertEqual(free_launcher["normal"]["border"]["color"]["alpha"], 0.0)
-                self.assertGreater(free_launcher["hovered"]["border"]["color"]["alpha"], 0.5)
-            self.assertEqual(
-                panel.launcher_style(PAL, docked=True, style=st),
-                panel.launcher_style(PAL, docked=True, style="clear"),
-            )
-
-    def test_blur_islands_are_colorizers(self):
-        keep, blur = panel.BAR_STYLES["clear"]
-        self.assertTrue(blur)
-        free = panel.island_style(PAL, PAL["primary"], states=True, docked=False, style="clear")
-        self.assertTrue(free["normal"]["blurBehind"])
-        self.assertGreater(free["normal"]["backgroundColor"]["alpha"], 0.2)
-
-    def test_islands_follow_their_screens_material(self):
-        self.assertEqual(panel.taskbar_material(dict(PAL, _materials={"taskbar": "aurora"})), "aurora")
-        self.assertEqual(panel.taskbar_material(dict(PAL, _materials={"taskbar": "bogus"})), panel.bar_style())
-
     def test_compiled_qsb_shaders_present_and_fresh(self):
         # (the field materials build one .qsb each: tests/test_materials.py holds them fresh)
         for name in ("liquid_glass.frag", "liquid_glass.vert"):

@@ -34,7 +34,7 @@ It checks the system first (KDE Plasma on Wayland, a Plasma version this release
 
 By hand (developers): clone anywhere, then `./rice.py install --dry-run`, `./rice.py install`, relog, `./rice.py setup`, `./rice.py random`, `./rice.py doctor`. `install` is safe to re-run and never overwrites files it didn't create; anything needing root is printed for you to run.
 
-**Needs:** Plasma 6.8 on Wayland, Python 3 with Pillow, numpy, dbus-python and PyGObject, plus ImageMagick and Panel Colorizer; to build the shell's native module, CMake, Ninja, a C++20 compiler, `qt6-declarative` and `libdbusmenu-lxqt`. Optional: Darkly, Klassy, KWin better-blur-dx, Krohnkite (tiling), Claude Code and `jq` (Clawd & Claude usage module), Gemini CLI / T3 Code (Gemini usage & gravity waves module), `python-icalendar` and `python-recurring-ical-events` (Google Calendar), Limine and Plymouth (boot theming), Plasma Login Manager (login screen). *(Pre-compiled `.qsb` GPU shaders ship in the repo; `qt6-shadertools` is only needed if editing `.frag` sources.)*
+**Needs:** Plasma 6.8 on Wayland, Python 3 with Pillow, numpy, dbus-python and PyGObject, plus ImageMagick; to build the shell's native module, CMake, Ninja, a C++20 compiler, `qt6-declarative` and `libdbusmenu-lxqt`. Optional: Darkly, Klassy, KWin better-blur-dx, Krohnkite (tiling), Claude Code and `jq` (Clawd & Claude usage module), Gemini CLI / T3 Code (Gemini usage & gravity waves module), `python-icalendar` and `python-recurring-ical-events` (Google Calendar), Limine and Plymouth (boot theming), Plasma Login Manager (login screen). *(Pre-compiled `.qsb` GPU shaders ship in the repo; `qt6-shadertools` is only needed if editing `.frag` sources.)*
 
 ---
 
@@ -88,10 +88,10 @@ rice.py material [--screen NAME|all] [--part taskbar,launcher,windows] solid|sat
 Atom is organized into three explicit tiers behind one unified registry (`atom/modules.py`):
 
 1. **Atom Core (Tier 1)** — Always-on desktop shell, pure design system (`qml/Rice/`), morphing sheets & GPU glass shaders (`qml/Atom/`, `pkg/atom-native/`), adaptive OKLab theme engine & EDID display reconciler (`atom/`, `bin/displayd.py`), standalone System Settings host (`pkg/atom-settings/`, `qml/AtomSettings/`), and release/rollback updater (`atom/updater.py`).
-2. **Native Modules (Tier 2)** — First-party desktop capabilities woven into Core and managed in **Settings → Atom → Features** (`auto | on | off`): `tiling`, `islands`, `keyboard_lights`, `battery_saver`, `boot_theme`, `login_theme`, `gamekeeper`, `tv_focus`, and `room` (a device-agnostic Smart Room Lighting connector driven by user-local drivers in `~/.config/atom-plasma/room.json`).
+2. **Native Modules (Tier 2)** — First-party desktop capabilities woven into Core and managed in **Settings → Atom → Features** (`auto | on | off`): `tiling`, `keyboard_lights`, `battery_saver`, `boot_theme`, `login_theme`, `gamekeeper`, `tv_focus`, and `room` (a device-agnostic Smart Room Lighting connector driven by user-local drivers in `~/.config/atom-plasma/room.json`).
 3. **Optional & Drop-In Modules (Tier 3)** — Self-contained integrations under `modules/<id>/` (`claude`, `gemini`, `voice`, `update_check`) plus user drop-in modules in `~/.config/atom-plasma/modules/<id>/`, managed in **Theme → Misc Modules** or via `atom modules` (`rice.py modules`). Atom Core never hardcodes or branches on optional module IDs.
 
-Underneath, the rest is KDE's: KWin (the compositor), the session and login manager, KDE Frameworks, the KDE apps, and plasmashell, which hosts Atom's bar widgets.
+Underneath, the rest is KDE's: KWin (the compositor), the session and login manager, KDE Frameworks, the KDE apps, and plasmashell, whose panels hold Atom's bars.
 
 ---
 
@@ -141,6 +141,33 @@ hands heavy coding/research jobs to T3 Code. Other audio ducks while you talk. `
 
 ---
 
+## The Taskbar
+
+Atom's bar is a panel container of its own (`com.viviatech.bar`, `qml/AtomBar/`) inside Plasma's panel window, so
+Plasma still gives it everything a panel has (edges, auto-hide, struts, every screen) and any Plasma widget fits on
+it, while Atom draws the rest.
+
+- **Islands, zones and a stash.** A bar is three zones (start, centre, end) of islands, each island a group of
+  widgets; widgets you take off stay in the bar's stash with their settings, ready to come back.
+- **Bar styles are plugins.** A style draws the islands and their states (free, docked, hovered); `islands` is the
+  built-in one. Your own go in `~/.config/atom-plasma/bar-styles/<id>/` (a `Style.qml` and a `style.json`).
+- **The taskbar editor.** Right-click a bar, **Edit Taskbar…** (or `atom bar edit`): the screen becomes a
+  showroom around the bar. Drag widgets and islands along it, off it to remove them, or bring new ones in from the
+  Widgets shelf; pick the bar style and material from the deck; Undo/Redo (`Ctrl+Z`), Done. Keys and a controller
+  work everywhere in it. KDE's own panel settings stay a click away inside it (*Classic panel settings*).
+- **Your own panels stay yours.** Atom never touches a KDE panel you made; Atom's widgets work on those too.
+  `atom bar convert` turns one into an Atom bar if you want (a backup first; `--undo` brings it back). Bars from
+  Atom before 2.0 (KDE's panel with Panel Colorizer) switch on their own.
+
+```
+atom bar                                     every bar: id, screen, edge, style, islands
+atom bar edit [--screen NAME] | --done       the taskbar editor
+atom bar style [--bar ID|all] NAME           a bar style, or the taskbar's material
+atom bar layout [--bar ID] [default|FILE]    a bar's islands as a template, or laid out again from one
+atom bar new [--screen NAME] [--edge EDGE]   a new Atom bar
+atom bar convert [--bar ID] [--yes|--undo]   KDE's panel as an Atom bar (and back)
+```
+
 ## The Shell
 
 The bar's widgets are islands, and their panels all open on one morphing sheet per screen: it grows out of the island you clicked, glides smoothly to another island while you move along the bar, and folds back when it closes (`qml/Atom`; the shell keeps one sheet per screen, whatever bars it has).
@@ -162,7 +189,6 @@ Each native module supports `auto` (on when the machine has what it needs), `on`
 | Module | What it provides | Auto-enables when |
 | --- | --- | --- |
 | `tiling` | Per-screen auto-tiling, bar toggle, `Meta+Alt+T` | Krohnkite installed |
-| `islands` | Glass island bar layout | Panel Colorizer installed |
 | `keyboard_lights` | Keyboard RGB synced to screen accents | ASUS (`asusd`) or Razer keyboard |
 | `battery_saver` | Laptop battery refresh-rate & power saver (never degrades Wi-Fi/BT) | Battery present |
 | `boot_theme` | Boot menu & splash in the active theme | Limine + Plymouth |
@@ -202,13 +228,14 @@ Shortcuts: `Meta` opens the launcher; `Meta+V` clipboard history; `Meta+Alt+N` /
 | Path | What |
 | --- | --- |
 | `bin/atom`, `rice.py` | Canonical `atom` CLI entrypoint (symlinked to `~/.local/bin/atom`) and backwards-compatible `rice.py` implementation |
-| `atom/` | Python engine: unified tiered module registry (`modules.py`), capabilities (`caps.py`), displays & reconciler, OKLab palettes & presets, KDE/KWin/apps theming, bar islands (`panel.py`), updater, install, doctor |
+| `atom/` | Python engine: unified tiered module registry (`modules.py`), capabilities (`caps.py`), displays & reconciler, OKLab palettes & presets, KDE/KWin/apps theming, the bars (`bar.py`, `panel.py`), updater, install, doctor |
 | `modules/` | Self-contained built-in Optional Modules (`claude/`, `gemini/`, `voice/`, `update-check/`), each with its own `module.json`, `setup.py`, and optional `plasmoid/`, `qml/`, `bin/`, `systemd/` plus [modules/README.md](modules/README.md) |
 | `bin/` | Core helper scripts for units, widgets, and shortcuts: `atom`, `displayd.py`, `rgb.py`, `pad.py`, `tv-focus.py`, `weather.py`, `agenda.py`, `wallhaven.py`, `battery-saver.py`, `settings-route` (KDE's `systemsettings`/`kcmshell6` calls -> Atom Settings) |
 | `qml/Rice/` | Pure Design System & generic primitives (`import Rice`): generated `Tokens`, per-screen `RicePalette`, `WatchedJson`, `PortalHost`, `RiceShell`, `BarFit`, colour/motion helpers (`C`, `M`) |
-| `qml/Atom/` | Desktop Shell (`import Atom`): switchboard (`Shell`), morphing sheets & the surfaces' materials (`Material`, `LiquidGlass`, in `Backdrop`, `LiquidBar`, `Glass`), panels (`Control`, `Calendar`, `Clipboard`, `Room`, …), generic `RoomLight` connector, toasts, power overlay, on-screen keyboard |
+| `qml/Atom/` | Desktop Shell (`import Atom`): switchboard (`Shell`), morphing sheets & the surfaces' materials (`Material`, `LiquidGlass`, in `Backdrop`, `Glass`), panels (`Control`, `Calendar`, `Clipboard`, `Room`, …), generic `RoomLight` connector, toasts, power overlay, on-screen keyboard |
+| `qml/AtomBar/` | Atom's bar (`import AtomBar`): the panel container's QML (`Bar`, the island model, geometry), bar styles (`styles/<id>/`), the taskbar editor (`Editor`, `editor/`) |
 | `qml/AtomSettings/` | Standalone System Settings UI, custom `DisplayPage`, Atom native module pages (`AtomFeaturesPage`, `AtomBatteryPage`, `AtomPadPage`), and Kirigami/Union skin components |
-| `plasmoids/` | Core Plasma 6 widgets (`com.viviatech.{launcher,glimpse,desk,clock,status,sysstats,session,tiling,shell}`) |
+| `plasmoids/` | Core Plasma 6 widgets (`com.viviatech.{bar,launcher,glimpse,desk,clock,status,sysstats,session,tiling,shell}`; `bar` is the panel container) |
 | `lnf/` | Look-and-feel package (`com.viviatech.rice`): splash and logout screens |
 | `plasma-style/`, `kwin/`, `templates/`, `shell/` | Plasma Style generator, KWin effects & `rice_islands` script, config templates, shell rice |
 | `systemd/` | Core & native module user units (display watcher, updater, keyboard RGB, pad daemon) |

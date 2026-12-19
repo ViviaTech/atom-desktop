@@ -250,8 +250,8 @@ def refresh_windows(ss=None, cfg=None):
 
 # ------------------------------------------------------------------------------------------- applying
 def apply(ss=None, cfg=None):
-    """After a pick: each palette's `_materials` (the shell reads them live), the windows' file for KWin, and the
-    bars whose islands changed (Colorizer: blur only under Blur islands). Returns how many palettes changed."""
+    """After a pick: each palette's `_materials` (the shell and the bars read them live) and the windows' file for
+    KWin. Returns how many palettes changed."""
     from . import screens
     cfg = util.settings() if cfg is None else cfg
     ss = screens.screens(cfg) if ss is None else ss
@@ -267,5 +267,4 @@ def apply(ss=None, cfg=None):
             changed += util.write_if_changed(f, json.dumps(p, indent=2) + "\n")
         pals[s["name"]] = p
     write_windows(ss, pals, cfg)
-    screens.restyle_bars()
     return changed

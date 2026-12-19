@@ -12,7 +12,7 @@ import Rice
 //   "none"   Clear: the wallpaper itself (_wallFit) "clear"  Blur: the veil alone (the owner puts KWin's blur
 //                                                            under it: `blurs`)
 // and yours (~/.config/atom-plasma/materials, `rice.py material add`), all found through Prefs.materialInfo().
-// "liquid" (Liquid glass) isn't a field: owners draw LiquidGlass for it (Glass, Backdrop, LiquidBar), and this
+// "liquid" (Liquid glass) isn't a field: owners draw LiquidGlass for it (Glass, Backdrop, the bar's islands style), and this
 // draws nothing; nor does it for an unknown material, or one whose shader fails to load (logged).
 // Place it where the surface is and say where that is on its screen (`screenPos`, logical px; `screenSize`).
 // The surface's own edge comes with it: corners (`radius`, < 0: square), a light along the top (`sheen`), a

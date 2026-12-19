@@ -1,15 +1,12 @@
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Window
 import org.kde.plasma.plasmoid
 import Atom
-import Rice
 
-// The shell's host on a KDE panel (org.kde.panel with Panel Colorizer): takes no space on it. It asks Atom.Shell for
-// the shell's surfaces (the sheet, the power overlay, the game menu: one set per SCREEN, Shell.host(); an Atom bar asks
-// itself) and keeps this panel's own Colorizer-era parts: the islands' material (Atom.LiquidBar), Colorizer held still
-// while the launcher covers the screen, and the docked floor while the islands are elsewhere (Atom.FloorWindow). An
-// Atom bar needs none of it (it draws its islands and floor itself): converting a panel drops this widget.
+// The shell's host on a KDE panel: takes no space on it and asks Atom.Shell for the shell's surfaces (the sheet, the
+// power overlay, the game menu: one set per SCREEN, Shell.host()), so Atom's widgets on a panel of your own still
+// open their panels. An Atom bar asks for them itself: converting a panel drops this widget. (Before 2.0 it also kept
+// Panel Colorizer's parts: the islands' material, Colorizer held still under the launcher, the docked floor.)
 PlasmoidItem {
     id: root
     preferredRepresentation: fullRepresentation
@@ -21,129 +18,5 @@ PlasmoidItem {
         Layout.preferredHeight: 0
     }
     toolTipMainText: "Atom shell"
-
-    readonly property var screens: Array.prototype.slice.call(Qt.application.screens)
-    // until the item sits in its panel window, Screen.name reports the primary screen
-    readonly property var myScreen: root.Window.window ? (screens.find(s => s.name === Screen.name) ?? null) : null
-
-    // Pause Panel Colorizer's preset auto-loading while the launcher or power overlay covers this screen,
-    // preventing synchronous 67 KB JSON reads & writeConfig() GUI stalls when windows minimize/restore.
-    readonly property GridLayout panelLayout: {
-        let p = root.parent
-        while (p) {
-            if (p instanceof GridLayout) return p
-            p = p.parent
-        }
-        return null
-    }
-    property QtObject colorizer: null
-    function findColorizer() {
-        const lay = panelLayout
-        if (!lay) return
-        const kids = lay.children
-        for (let i = 0; i < kids.length; i++) {
-            const c = kids[i]
-            const a = c && c.applet ? c.applet : null
-            if (a && a.plasmoid && a.plasmoid.pluginName === "luisbocanegra.panel.colorizer" && "presetAutoloading" in a) {
-                colorizer = a
-                return
-            }
-        }
-    }
-    readonly property var panelElement: {
-        let c = root.parent
-        while (c) {
-            if (c.hasOwnProperty("touchingWindow")) return c
-            c = c.parent
-        }
-        return null
-    }
-    // docked = the look Colorizer has applied (its preset auto-loading: a window touching the bar OR one
-    // maximized on its screen). Plasma's touchingWindow alone misses the maximized case on this
-    // non-floating bar: the liquid glass stayed up over the docked floor (2026-11-29)
-    readonly property bool docked: colorizer && colorizer.lastPreset !== undefined
-        ? /-docked\/?$/.test(String(colorizer.lastPreset))
-        : !!(panelElement && panelElement.touchingWindow)
-    RicePalette { id: barPal; output: root.myScreen ? root.myScreen.name : "" }
-
-    // Atom LiquidBar behind panelLayout: the islands in this screen's taskbar material (all but Blur, which is
-    // Colorizer's own tint over KWin's blur)
-    property Item liquidBar: null
-    readonly property bool wantLiquidBar: Prefs.material(barPal, "taskbar") !== "clear" && !!root.panelLayout
-                                          && !!root.panelLayout.parent && !!root.myScreen
-    Component {
-        id: liquidBarComp
-        LiquidBar {
-            panelLayout: root.panelLayout
-            screenObj: root.myScreen
-            pal: barPal
-            docked: root.docked
-        }
-    }
-    function syncLiquidBar() {
-        if (wantLiquidBar) {
-            if (!liquidBar) liquidBar = liquidBarComp.createObject(root.panelLayout.parent)
-            else if (liquidBar.parent !== root.panelLayout.parent) liquidBar.parent = root.panelLayout.parent
-        } else if (liquidBar) {
-            liquidBar.destroy()
-            liquidBar = null
-        }
-    }
-    onWantLiquidBarChanged: Qt.callLater(syncLiquidBar)
-    Component.onCompleted: { Shell.host(); Qt.callLater(findColorizer); Qt.callLater(syncLiquidBar) }
-    Component.onDestruction: if (liquidBar) { liquidBar.destroy(); liquidBar = null }
-    Connections {
-        target: root.panelLayout
-        function onChildrenChanged() { root.findColorizer() }
-    }
-    readonly property bool barCovered: !!myScreen && (
-        Shell.kind === "power"
-        || (Shell.kind === "launcher" && Shell.screen === myScreen.name && !(Shell.args && Shell.args.searchOnly))
-        || (!!Shell.under && Shell.under.kind === "launcher" && Shell.under.screen === myScreen.name)
-    )
-    property bool freezeColorizer: false
-    Timer { id: unfreezeColorizer; interval: 320; onTriggered: root.freezeColorizer = false }
-    onBarCoveredChanged: {
-        if (barCovered) {
-            if (!colorizer) findColorizer()
-            unfreezeColorizer.stop()
-            freezeColorizer = true
-        } else {
-            unfreezeColorizer.restart()
-        }
-    }
-    // Keep the Binding active once Colorizer is found: in Qt 6, Binding with RestoreBindingOrValue does
-    // not restore a JS expression binding on a `property var`, leaving Colorizer's presetAutoloading stuck
-    // at { enabled: false } forever after the first launcher open.
-    readonly property var colorizerCfg: root.colorizer && root.colorizer.plasmoid ? root.colorizer.plasmoid.configuration : null
-    property int colorizerCfgRev: 0
-    Connections {
-        target: root.colorizerCfg
-        function onValueChanged(key) { if (key === "presetAutoloading") root.colorizerCfgRev++ }     // qmllint disable signal-handler-parameters
-    }
-    readonly property var liveAutoloading: {
-        colorizerCfgRev
-        const raw = root.colorizerCfg ? root.colorizerCfg.presetAutoloading : ""
-        if (!raw) return null
-        try { return JSON.parse(String(raw)) } catch (e) { return null }
-    }
-    Binding {
-        target: root.colorizer
-        property: "presetAutoloading"
-        value: root.freezeColorizer
-            ? Object.assign({}, root.liveAutoloading, { enabled: false })
-            : root.liveAutoloading
-        when: !!root.colorizer && root.liveAutoloading !== null
-    }
-
-    // a docked bar's floor, kept while the islands are on another screen (no bare strip under a maximized
-    // window); the bar's thickness is this panel window's. Only on KDE's panel (panelLayout: its GridLayout)
-    Instantiator {
-        model: root.myScreen && root.panelLayout ? [root.myScreen] : []
-        delegate: FloorWindow {
-            required property var modelData
-            screenObj: modelData
-            barH: root.Window.window ? root.Window.window.height : 0
-        }
-    }
+    Component.onCompleted: Shell.host()
 }

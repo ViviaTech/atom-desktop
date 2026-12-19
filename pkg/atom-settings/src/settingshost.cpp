@@ -265,7 +265,7 @@ void SettingsHost::discoverMetadata()
                      true, false, 20, QStringLiteral("updates,update,doctor,health,credits,system,version,channel,rollback")),
         makeAtomPage(QStringLiteral("atom_features"), QStringLiteral("Features"), QStringLiteral("toggle_on"),
                      QStringLiteral("Native desktop modules on this machine, each on its own"),
-                     false, true, 30, QStringLiteral("features,native,modules,tiling,krohnkite,islands,colorizer,keyboard lights,boot,login,game keeper,gamekeeper,gamepad,tv focus,room,lights,capabilities")),
+                     false, true, 30, QStringLiteral("features,native,modules,tiling,krohnkite,keyboard lights,boot,login,game keeper,gamekeeper,gamepad,tv focus,room,lights,capabilities")),
         makeAtomPage(QStringLiteral("atom_battery"), QStringLiteral("Battery saver"), QStringLiteral("battery_saver"),
                      QStringLiteral("What changes while the laptop saves its battery"),
                      false, true, 40, QStringLiteral("battery,saver,power,refresh rate,60hz,laptop,unplug")),
@@ -518,7 +518,6 @@ void SettingsHost::buildSearchIndex()
     addEntry(QStringLiteral("atom_manager"), QStringLiteral("Atom Manager"), QStringLiteral("Updates & release channel"), QStringLiteral("stable beta alpha rollback changelog"));
     addEntry(QStringLiteral("atom_manager"), QStringLiteral("Atom Manager"), QStringLiteral("System health (doctor)"), QStringLiteral("checks diagnostics bug report"));
     addEntry(QStringLiteral("atom_features"), QStringLiteral("This machine"), QStringLiteral("Tiling (Krohnkite)"), QStringLiteral("auto tiling window layout"));
-    addEntry(QStringLiteral("atom_features"), QStringLiteral("This machine"), QStringLiteral("Bar islands"), QStringLiteral("panel colorizer glass notch"));
     addEntry(QStringLiteral("atom_features"), QStringLiteral("This machine"), QStringLiteral("Boot & login theme"), QStringLiteral("limine plymouth splash plasmalogin"));
     addEntry(QStringLiteral("atom_features"), QStringLiteral("This machine"), QStringLiteral("TV Focus & Room lights"), QStringLiteral("tv display switch room smart lights connector"));
     addEntry(QStringLiteral("atom_battery"), QStringLiteral("While it's on"), QStringLiteral("Battery saver actions"), QStringLiteral("60hz keyboard lights power save unplug"));

@@ -7,8 +7,9 @@ Mark it `[~]` before starting; on finishing, `[x]` + commit + one line of notes.
 
 ## Next up
 
-The user picked the editor's Showroom design and gave the go to apply everything live (2026-12-19): P3.2 (convert the
-live bars), then P3.3 (remove Panel Colorizer), P3.4 (docs, beta). The editor (P4.1-P4.2 done, P4.3-P4.5 partly) is
+The user picked the editor's Showroom design and gave the go to apply everything live (2026-12-19): P3.2 and P3.3
+are done (the live bars are Atom bars, Panel Colorizer is gone from the code); next P3.4 (CHANGELOG, a 2.0.0 beta),
+then P4.6 (the Theme page's Taskbar section, Atom Settings' door). The editor (P4.1-P4.2 done, P4.3-P4.5 partly) is
 nested-tested. What's left of P1 is listed under P1.9's handoff.
 
 ## P0 Plan
@@ -228,11 +229,24 @@ nested-tested. What's left of P1 is listed under P1.9's handoff.
   (the first, `-124027`, is the all-KDE state: `rice.py bar convert --undo DIR`). `rice.py doctor` clean (4 Atom,
   0 KDE's). Found: rice.py took `--screen` for itself, so `bar edit|new --screen` acted on the default bar: it's
   handed on now (tests/test_bar.py). The editor opened live on the TV (room of four screens, shelves, deck).
-- [ ] P3.3 Remove Colorizer: `atom/panel.py` Colorizer code, `atom/js/{bars,bars-configure,colorizer-apply}.js`
-  parts, `atom/screens.py restyle_bars`, `caps.py` / `modules.py` / `doctor.py` / `style.py` entries,
-  `requirements.json`, `settingshost.cpp` search words, Colorizer comments in widgets,
-  `tools/nested/{test-bar.sh,bar-applets.sh,bar_looks.py}`, `tools/shots.py`, TODO.md's Colorizer item; `atom/migrate.py`
-  entries (legacy `bar.style`, `~/.local/state/rice/colorizer`, `~/.cache/rice/colorizer` removed).
+- [x] P3.3 Remove Colorizer (commit "Atom Bar: Panel Colorizer removed"). `bar.ensure()` is always in charge: it
+  converts KDE panels carrying Colorizer (Atom's bars from before 2.0; the main screen's first, the main bar's style
+  and options carried over), leaves KDE's own panels alone and gives screens without a bar an Atom bar
+  (`atombar-ensure.js` reports each KDE panel's `colorizer`). `atom/panel.py` slimmed to the scripting helper, the
+  widget ids, the meters' widgets (`bar.add_meters()` puts a turned-on module's meters onto every Atom bar), the
+  thickness and the floor. Gone: `panel/build.py`, `atom/js/{bars,bars-configure,bars-new,colorizer-apply}.js`,
+  `atom/data/colorizer-preset.json`, `qml/Atom/LiquidBar.qml` (the islands style draws the materials),
+  `screens.restyle_bars`, the `colorizer` capability and the `islands` native module (caps, modules, doctor, Atom
+  Settings), Colorizer in `requirements.json` (kept in credits.json, without a package). The shell's host widget is
+  `Shell.host()` only (for Atom's widgets on a KDE panel of the user's). `migrate.py` state 5 removes
+  `state/colorizer` and `cache/colorizer`. Tests: tests/test_bar.py (ensure: KDE's own panel stays, old bars switch
+  main first), golden `bar-colours` (replaces `islands`). Nested: `tools/nested/atom_bars.py` converts the old-style
+  bars `bar-applets.sh` writes (test-floor, test-horizon, test-roof-move, showcase); `test-bar.sh`, `bar_looks.py`
+  and `test-atombar-parity.sh` (KDE + Colorizer vs Atom) deleted, their job done.
+  Found on the way: a new bar's window can map on another output than its screen (three nested screens: the main
+  screen's converted bar drew on the first output): `bar.settle_screen()` moves every new bar through another screen
+  and back once it runs (PLASMA.md "A new panel's window"); test-roof-move passes again. `rice.py doctor` hints at
+  `bar convert` when the main screen's bar is KDE's (a fresh install keeps KDE's default panel until then).
 - [ ] P3.4 Docs (README, ARCHITECTURE, AGENTS, CHANGELOG), release as a beta of the next major version.
 
 ## P4 Editor

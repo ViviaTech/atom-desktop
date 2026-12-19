@@ -45,7 +45,7 @@ P
 pins="preferred://filemanager,applications:org.kde.konsole.desktop,applications:zen.desktop,applications:discord.desktop,applications:steam.desktop,applications:com.microsoft.VSCode.desktop"
 source "$here/bar-applets.sh"
 bar_applets 0 1 30 "$wall" "$pins" > "$t/appletsrc"
-thick=$(kreadconfig6 --file plasmashellrc --group PlasmaViews --group "Panel 23" --group Defaults --key thickness)
+thick=$(python3 -c "import sys; sys.path.insert(0, sys.argv[1]); from atom import bar; print(next((b['height'] for b in bar.bars() if b['screen'] == 0), ''))" "$repo" 2>/dev/null)
 cat > "$t/inner.sh" <<'I'
 #!/bin/bash
 source "$ATOM_NESTED/env.sh"
@@ -64,7 +64,7 @@ start_plasma 10
 qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "desktops().forEach(d => { d.wallpaperPlugin = 'org.kde.image'; d.currentConfigGroup = ['Wallpaper', 'org.kde.image', 'General']; d.writeConfig('Image', 'file://$WALL') })" >/dev/null
 # the desk, as the rice adds it (atom/js/desks.js: a 1 px applet; its windows are layer-shell)
 qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "desktops().forEach(d => { const g = screenGeometry(d.screen); if (!d.widgets('com.viviatech.desk').length) d.addWidget('com.viviatech.desk', g.width - 31, g.height - 31, 1, 1) })" >/dev/null
-python3 "$REPO/tools/nested/bar_looks.py" "$REPO" 260 "$PAL" >> "$N/out/app.log" 2>&1
+python3 "$REPO/tools/nested/atom_bars.py" "$REPO" "$N" >> "$N/out/app.log" 2>&1; sleep 3
 $F move 2200 700 wait 6000
 shot desk
 qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu

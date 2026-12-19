@@ -37,7 +37,7 @@ kscreen-doctor output.Virtual-0.scale.1.6 output.Virtual-1.scale.1.15 output.Vir
 sleep 1
 start_plasma 12
 kw() { python3 -c "import sys; sys.path.insert(0, sys.argv[2]); from atom import kwinscript; print(kwinscript.run(sys.argv[1], answer=True))" "$1" "$REPO"; }
-python3 "$REPO/tools/nested/bar_looks.py" "$REPO" 260 >> "$N/out/app.log" 2>&1
+python3 "$REPO/tools/nested/atom_bars.py" "$REPO" "$N" >> "$N/out/app.log" 2>&1; sleep 3
 cp "$REPO/kwin/rice_islands/contents/ui/main.qml" "$N/islands.qml"
 sid=$(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.loadDeclarativeScript "$N/islands.qml" rice_islands_test)
 qdbus6 org.kde.KWin /Scripting/Script$sid org.kde.kwin.Script.run

@@ -1,6 +1,5 @@
 .pragma library
-// The islands style's states, the same numbers atom/panel.py gave Panel Colorizer (island_style, launcher_style):
-// keep them in step until P3 removes Colorizer, then this is the only copy.
+// The islands style's states (the numbers Atom gave Panel Colorizer before 2.0; this is their only copy now).
 //   glass islands  [lift, fill, edge, sheen, glow]  body = background lifted to white by .02 + lift and 3 % of the
 //                  island's accent, at fill x keep (keep: how much body a material leaves: .06 over Atom's materials,
 //                  .42 for Blur); edge = outline alpha (the accent; attention: red); sheen = the white top line; glow

@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 
 from . import palette, util
-from .panel import mix
+mix = palette.mix_srgb       # (the bar's colours have always blended in sRGB)
 
 CONTAINER = "com.viviatech.bar"
 TOPIC = "atombar"                       # the bars' Bus topic (qml/AtomBar/Bar.qml command())
@@ -45,7 +45,7 @@ def deep(c, top):
 
 def colors(p):
     """A screen palette's `_bar`: the launcher jewel's gradient (primary to tertiary as jewel tones) and its edge
-    (the same values atom/panel.py launcher_style gives Panel Colorizer)."""
+    (the values Atom gave Panel Colorizer's launcher island before 2.0)."""
     pri = p["primary"]
     ter = p.get("tertiary", pri)
     return {"jewelA": deep(pri, 0.56), "jewelB": deep(ter, 0.48), "jewelEdge": mix(pri, "#ffffff", 0.25)}
@@ -165,7 +165,10 @@ def create(screen, location="bottom", height=None, template=None, style="islands
     if bad := check_template(t):
         raise ValueError("; ".join(bad))
     js = layout_script(t, create={"screen": int(screen), "location": location, "height": height}, style=style)
-    return json.loads(_shell(js) or "{}")
+    r = json.loads(_shell(js) or "{}")
+    if "error" not in r:
+        settle_screen(r["id"], r.pop("born", None), int(screen))
+    return r
 
 
 def apply(bar_id, template, style=None):
@@ -174,6 +177,30 @@ def apply(bar_id, template, style=None):
     if bad := check_template(template):
         raise ValueError("; ".join(bad))
     return json.loads(_shell(layout_script(template, bar_id=int(bar_id), style=style)) or "{}")
+
+
+def add_meters(plugins):
+    """Meter widgets `plugins` (a module turned on) onto every Atom bar lacking them: into the island holding the
+    system rings, ahead of them, else a new "meters" island at the start of the end zone. A widget the user put in
+    the stash counts as there. Returns the ids of the bars changed."""
+    changed = []
+    for b in [b for b in bars() if b["kind"] == "atom"]:
+        t = template_of(b)
+        if not t or any(w.startswith("?") for z in ZONES for isl in t["zones"][z] for w in isl["widgets"]):
+            continue
+        have = {w for z in ZONES for isl in t["zones"][z] for w in isl["widgets"]} | set(t["stash"])
+        need = [p for p in plugins if p not in have]
+        if not need:
+            continue
+        isl = next((i for z in ZONES for i in t["zones"][z] if "com.viviatech.sysstats" in i["widgets"]), None)
+        if isl:
+            at = isl["widgets"].index("com.viviatech.sysstats")
+            isl["widgets"][at:at] = need
+        else:
+            t["zones"]["end"].insert(0, {"id": "meters", "widgets": need, "props": {}})
+        if "error" not in apply(b["id"], t):
+            changed.append(b["id"])
+    return changed
 
 
 def set_config(ids, values):
@@ -219,26 +246,25 @@ def _registry():
 
 
 def ensure(ss, cfg=None):
-    """Bars for screens `ss` (screens.screens()), when Atom's bars are in charge: every bar on a present screen
-    takes its screen's thickness; one of Atom's KDE-era bars (KDE's panel with Panel Colorizer) on a present screen
-    is converted (convert(), in the main bar's style); a screen with no bar gets one like the main screen's (its
+    """Bars for screens `ss` (screens.screens()): every Atom bar on a present screen takes its screen's thickness;
+    one of Atom's bars from before 2.0 (KDE's panel with Panel Colorizer) on a present screen is converted (convert(),
+    the main screen's first, the others in its style); a screen with no bar gets one like the main screen's (its
     islands, style and style options; today's bar when the main screen has none), unless settings
     `bar.new_screens` is false or that display's bar was deleted (a bar Atom made whose containment is gone: the
-    user removed it, Plasma keeps unplugged screens' panels). Returns the new bars' ids (converted ones too), or
-    None while KDE's panel is the main bar (atom/panel.py goes on as before)."""
+    user removed it, Plasma keeps unplugged screens' panels). KDE's other panels are the user's own: left alone.
+    Returns the new bars' ids (converted ones too)."""
     from .panel import bar_thickness
     cfg = util.settings() if cfg is None else cfg
     heights = {str(s["screen"]): bar_thickness(s) for s in ss}
-    found = json.loads(_shell(util.script("atombar-ensure", container=CONTAINER, heights=heights,
-                                          colorizer=COLORIZER)) or "{}")
-    if not found.get("atom"):
-        return None
+    ask = lambda: json.loads(_shell(util.script("atombar-ensure", container=CONTAINER, heights=heights,
+                                                colorizer=COLORIZER)) or "{}")
+    found = ask()
     made, main = [], None
-    # Atom's bars from before (KDE's panel + Panel Colorizer) on screens that came back since the main bar switched:
-    # they switch too, in the main bar's style (a backup first, as for every conversion). A KDE panel without
-    # Colorizer is the user's own: left alone
-    for p in [p for p in found["panels"] if p.get("colorizer")]:
-        main = main or next((b for b in bars() if b["kind"] == "atom" and b["screen"] == 0), {})
+    # Atom's bars from before (KDE's panel + Panel Colorizer, which Atom no longer drives): they switch, the main
+    # screen's first (a backup first, as for every conversion)
+    old = sorted([p for p in found.get("panels", []) if p.get("colorizer")], key=lambda p: p["screen"] != 0)
+    for p in old:
+        main = next((b for b in bars() if b["kind"] == "atom" and b["screen"] == 0), {})
         r = convert(p["id"], style=main.get("style") or "islands")
         if "error" in r:
             util.warn("bar %s stays KDE's panel: %s", p["id"], r["error"])
@@ -247,7 +273,9 @@ def ensure(ss, cfg=None):
             set_config([r["id"]], {"StyleOptions": main["styleOptions"]})
         util.log("bar: panel %s on screen %s switched to Atom bar %s", p["id"], p["screen"], r["id"])
         made.append(r["id"])
-        found["panels"].append({"id": r["id"], "type": CONTAINER, "screen": p["screen"]})
+    if made:
+        found = ask()            # (the converted bars, at their screens' thickness)
+    found.setdefault("panels", [])
     ids = {p["id"] for p in found["panels"]}
     taken = {p["screen"] for p in found["panels"]}
     reg = _registry()
@@ -271,6 +299,7 @@ def ensure(ss, cfg=None):
                 continue
             if main and main.get("styleOptions"):
                 set_config([r["id"]], {"StyleOptions": main["styleOptions"]})
+            settle_screen(r["id"], r.get("born"), s["screen"])
             reg["made"][s["id"]] = r["id"]
             made.append(r["id"])
             changed = True
@@ -315,6 +344,8 @@ def checks(ss=None):
     out = []
     atom = [b for b in listed if b["kind"] == "atom"]
     kinds = f"{len(atom)} Atom, {len(listed) - len(atom)} KDE's"
+    if any(b["screen"] == 0 for b in listed) and not any(b["screen"] == 0 for b in atom):
+        kinds += " (the main screen's is KDE's: `rice.py bar convert --yes`, then `rice.py bar layout default`, makes it Atom's)"
     out.append((True, f"bars: {kinds}", ""))
     reg, cfg = _registry(), util.settings()
     on = {b["screen"] for b in listed}
@@ -338,8 +369,8 @@ def checks(ss=None):
 # ---- converting a KDE panel (atom/js/atombar-read.js, atombar-create.js) ----
 
 SPACER = "org.kde.plasma.panelspacer"
-# Panel Colorizer: Atom's styles draw the islands now. The shell's host: an Atom bar asks for the shell's surfaces
-# itself (Shell.host()), and the host's other parts are Colorizer's
+# Dropped on conversion: Panel Colorizer (Atom's styles draw the islands now) and the shell's host (an Atom bar asks
+# for the shell's surfaces itself: Shell.host())
 COLORIZER = "luisbocanegra.panel.colorizer"
 DROPPED = {COLORIZER, "com.viviatech.shell"}
 STASHED = set()                                      # widgets kept on the bar but shown nowhere
@@ -411,6 +442,27 @@ def plan_convert(panel):
     return {"layout": layout, "widgets": widgets, "window": window, "dropped": dropped}
 
 
+SETTLE_WAIT = 20.0      # seconds a new bar has to start before settle_screen() gives up (tests: 0)
+
+
+def settle_screen(bar_id, born, wanted):
+    """A new bar's window onto the screen Plasma counts it on. Plasma makes a new panel on the active screen (KWin's
+    activeOutputName, shellcorona.cpp addPanel); its window can map on another output all the same and stay there
+    (layer surfaces never change outputs: Plasma hides and shows the window only when the panel MOVES), while Plasma
+    counts it on the wanted screen (seen nested on three screens: PLASMA.md "A new panel's window"). So once the bar
+    runs it moves to another screen and back, which maps it where it belongs. One screen: nothing to do."""
+    if wanted is None or not _wait(lambda: health(bar_id) is not None, SETTLE_WAIT):
+        return
+    w = int(wanted)
+    away = int(born) if born is not None and int(born) != w else None
+    r = _shell(f"var p = panelById({int(bar_id)}), away = {'null' if away is None else away};"
+               f" if (away === null) away = ({w} + 1) % screenCount;"
+               f" if (p && screenCount > 1 && away !== {w}) {{ p.screen = away; p.screen = {w}; print('moved ' + away) }}"
+               f" else print('stays')")
+    if r.startswith("moved"):
+        util.log("bar %s: through screen %s back to %s (its window onto its output)", bar_id, r.split()[-1], w)
+
+
 def read_panel(panel_id):
     return json.loads(_shell(util.script("atombar-read", id=int(panel_id), spacer=SPACER)) or "{}")
 
@@ -480,6 +532,7 @@ def convert(panel_id, dry=False, style="islands", wait=20.0):
     new, moving = made["id"], [w["old"] for w in plan["widgets"]]
     if not _wait(lambda: health(new) is not None, wait):
         return {"error": f"the new Atom bar {new} didn't start", "id": new, "backup": where}
+    settle_screen(new, made.get("born"), plan["window"].get("screen"))
     post({"bar": new, "op": "adopt", "from": panel["id"], "applets": moving})
 
     def arrived():

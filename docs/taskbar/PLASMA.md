@@ -156,7 +156,7 @@ only the THICKEST reserves its strip (exclusive zone = thickness); a tie goes to
 `PanelView::updateExclusiveZone()` runs on the panel's own changes (visibility, resize/move, edit mode, its screen's
 geometry), NOT when another panel on that edge goes. So a new bar beside an old one of the same thickness may never
 reserve space once the old one is removed: maximized windows then reach under the bar (and under its docked floor,
-`tools/nested/test-floor.sh` with `FLOOR_BARS=atom` caught it). `atom/bar.py convert()` waits for the old panel to
+`tools/nested/test-floor.sh` caught it). `atom/bar.py convert()` waits for the old panel to
 leave `panels()`, then sets the new bar's `hiding` to "windowsgobelow" and back to "none" in one script
 (`setVisibilityMode` -> `updateExclusiveZone`; no window moves in between).
 
@@ -196,7 +196,19 @@ A panel removed by scripting (`panelById(id).remove()`) is out of `panels()` wit
 script's remove), and its containment never comes back: `atom/bar.py` ensure() takes a bar it made that's gone
 from every listing (unplugged screens' panels stay listed) as deleted on purpose.
 
-## Atom today (before the rework)
+## A new panel's window (plasma-workspace 6.8.4, verified nested 2026-12-19)
+
+`ShellCorona::addPanel()` (what scripting's `new Panel()` calls) puts the panel on the screen of KWin's
+`activeOutputName` and makes its view at once; `ShellCorona::setScreenForContainment()` moves it on, and
+`PanelView::setScreenToFollow()` hides and shows the window around a move ("layer surfaces can't be moved between
+outputs"). But a new panel's window can still map on another output than its screen and stay there: on three nested
+screens (`tools/nested/test-roof-move.sh`, Plasma screen 0 = the second output, the pointer on the first) the bar
+converted for screen 0 drew on the FIRST output while Plasma counted it on screen 0, with no move involved; the bars
+that moved landed right. A screen change (any) maps it right. `atom/bar.py settle_screen()`: once a new bar runs
+(its health on the Bus), it moves to another screen and back in one script, for every bar `create()`, `ensure()` or
+`convert()` makes; with one screen there's nothing to do.
+
+## Atom before 2.0 (Panel Colorizer)
 
 Bar 23 (the 1440p) holds, in order: launcher | spacer | glimpse | spacer spacer spacer | shell (host,
 0 px) | Panel Colorizer | spacer | claudeusage geminiusage sysstats | spacer | status tiling session |

@@ -15,7 +15,7 @@ import QtQuick
 // froze plasmashell for ~10 s (2026-10-16). Here each command gets its own DataSource, destroyed once
 // it has answered, so nothing piles up here.
 //
-// Each Panel Colorizer still keeps a long-lived DataSource, which gains one property per distinct
+// A widget may still keep a long-lived DataSource (Panel Colorizer did), which gains one property per distinct
 // command NAME. So: give repeating commands (polls) a fixed name, and run commands whose arguments
 // change every time (a colour, a wallpaper, a window id) with exec(): it writes the arguments to a file
 // ($XDG_RUNTIME_DIR, a rotation of 8 names per tag; plasmashell runs with QML_XHR_ALLOW_FILE_WRITE=1)

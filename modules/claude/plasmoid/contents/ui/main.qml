@@ -65,7 +65,7 @@ PlasmoidItem {
     readonly property var ask: checkIn.ask
     readonly property bool asking: checkIn.asking
     // the island turns red for a check-in, or while Claude Code waits on a permission / a question form;
-    // HiddenStatus collapses it cleanly inside Panel Colorizer when the module is disabled
+    // HiddenStatus collapses it cleanly in the bar when the module is disabled
     Plasmoid.status: !barOn ? PlasmaCore.Types.HiddenStatus
                    : asking || activity === "attention" ? PlasmaCore.Types.NeedsAttentionStatus
                    : PlasmaCore.Types.ActiveStatus
@@ -254,7 +254,7 @@ PlasmoidItem {
             else root.togglePanel();
         }
 
-        // the island around it lights up on hover (Panel Colorizer); Clawd says hi and its eyes follow
+        // the island around it lights up on hover (the bar's style); Clawd says hi and its eyes follow
         // the pointer. A click on Clawd itself plays one of its acts, anywhere else opens the popup.
         // (whichever Clawd is out: the island's, or the one on its roof)
         // (unbound, the island's Clawd is drawn by the roof's layer, right where `mini` sits: where the pointer
@@ -267,7 +267,7 @@ PlasmoidItem {
         }
 
         // the hairline between this and the system rings, halfway across the gap (its own right padding,
-        // Colorizer's 6 px between widgets, the system rings' left padding)
+        // the islands style's 6 px between widgets, the system rings' left padding)
         Rectangle {
             x: compact.width - compact.padR + Math.round((compact.padR + 6 + Tokens.space.md * root.uiScale) / 2)
             visible: compact.width > 0.5

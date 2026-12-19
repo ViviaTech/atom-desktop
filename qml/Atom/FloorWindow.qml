@@ -8,7 +8,7 @@ import Rice
 // screen (or touching its bar) sits on the docked bar's glass floor; when the pointer takes the islands to
 // another screen, KWin fades that whole bar out (kwin/rice_islands), floor included, and the strip the bar
 // keeps for itself (so windows never resize) would show bare wallpaper under the window. This surface is the
-// same floor (the palette's `_floor`, the very values Colorizer draws the docked bar's with: atom/panel.py
+// same floor (the palette's `_floor`, the very values the bar's styles fill a docked bar with: atom/panel.py
 // floor()) on the layer below the bar and above the wallpaper, so the islands lift off a floor that stays.
 //   - the islands leave a docked screen: it shows at once, under the bar fading out on top of it
 //   - they come back: it waits under the arriving bar until that's opaque, then goes

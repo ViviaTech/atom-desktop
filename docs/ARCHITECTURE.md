@@ -28,13 +28,14 @@ It splits cleanly into three halves that communicate through watched JSON state,
 | Path | What it is |
 | --- | --- |
 | `bin/atom`, `rice.py` | Canonical `atom` CLI entrypoint (linked to `~/.local/bin/atom`) and backwards-compatible `rice.py` implementation. |
-| `atom/` | Python engine: tiered module registry (`modules.py`), capability probes (`caps.py`), OKLab palettes & tokens (`palette.py`, `theme.py`, `tokens.py`), EDID displays & reconciler (`displays.py`, `screens.py`, `reconcile.py`), bar islands (`panel.py`), Union settings skin (`settings_skin.py`), updater/install/doctor/migrate, KWin scripting (`kwin.py`, `kwinscript.py`, `js/`). |
+| `atom/` | Python engine: tiered module registry (`modules.py`), capability probes (`caps.py`), OKLab palettes & tokens (`palette.py`, `theme.py`, `tokens.py`), EDID displays & reconciler (`displays.py`, `screens.py`, `reconcile.py`), the bars (`bar.py`, `panel.py`, `widgets.py`), Union settings skin (`settings_skin.py`), updater/install/doctor/migrate, KWin scripting (`kwin.py`, `kwinscript.py`, `js/`). |
 | `modules/` | Built-in Optional Modules (`claude/`, `gemini/`, `voice/`, `update-check/`), each self-contained with its own `module.json`, `setup.py`, and optional `plasmoid/`, `qml/`, `bin/`, `systemd/`. See [modules/README.md](../modules/README.md). |
 | `qml/Rice/` | Pure Design System & generic runtime primitives (`import Rice`): generated `Tokens`, per-screen `RicePalette`, `WatchedJson`, `PortalHost`, `RiceShell`, `BarFit`, `PopupIn`, `PopupHeader`, `Selector` (the focus highlight; its styles in `qml/Rice/selectors/`, user styles in `~/.config/atom-plasma/selectors/`), and JS helpers (`C`, `M`, `Session`, `WatchSupport`). Contains zero module-specific widgets. |
-| `qml/Atom/` | Desktop Shell (`import Atom`): `Shell` switchboard (dynamic panel/portal registry), `Windows`, `Notify`, `Prefs`, `RoomLight` generic connector, `SheetWindow` + the surfaces' materials (`Material`: a plugin per material in `qml/Atom/materials/`, `LiquidGlass`; used by `Backdrop`, `LiquidBar`, `Glass`), panels (`qml/Atom/panels/`), `Power`, `Toasts`, `Pad` + `Keyboard`, `GameMenu` (Game Keeper's in-game menu). |
+| `qml/Atom/` | Desktop Shell (`import Atom`): `Shell` switchboard (dynamic panel/portal registry), `Windows`, `Notify`, `Prefs`, `RoomLight` generic connector, `SheetWindow` + the surfaces' materials (`Material`: a plugin per material in `qml/Atom/materials/`, `LiquidGlass`; used by `Backdrop`, `Glass` and the bar styles), panels (`qml/Atom/panels/`), `Power`, `Toasts`, `Pad` + `Keyboard`, `GameMenu` (Game Keeper's in-game menu). |
 | `qml/AtomSettings/` | Standalone Atom Settings UI, custom `DisplayPage`, native module pages (`AtomFeaturesPage`, `AtomBatteryPage`, `AtomPadPage`), and Union/Kirigami skin overrides. |
 | `pkg/` | Native builds: `atom-native` (`Atom.Native` QML C++ plugin: `BlurBehind`, `InputMask`, `Bus`, `FileWatch`, `Tray`, `KRunner`, `Gamepad`, `WindowRest`, `LiveGlass`), `atom-glass` (the KWin effect `atom_glass` + its Wayland protocol `atom_glass_v1`: Liquid Glass drawn over the live screen, see below), `atom-settings` (C++20/Qt6/KF6 settings host), `atom-pad-im` (Wayland text input method), plus optional PKGBUILDs. |
-| `plasmoids/` | Core Plasma 6 bar & desk widgets (`com.viviatech.{launcher,glimpse,desk,clock,status,sysstats,session,tiling,shell}`). |
+| `plasmoids/` | Core Plasma 6 widgets (`com.viviatech.{bar,launcher,glimpse,desk,clock,status,sysstats,session,tiling,shell}`; `bar` is the panel container). |
+| `qml/AtomBar/` | Atom's bar (`import AtomBar`): the container's QML (`Bar`, `model.js`, `geometry.js`), bar styles (`styles/<id>/`), the taskbar editor (`Editor`, `editor/`). See "The bar" below. |
 | `kwin/` | `rice_islands` KWin script (tracks pointer/fullscreen to show islands on one screen at a time) plus `rice_window` and `rice_popups` motion effects. |
 | `lnf/` | Look-and-feel package (`com.viviatech.rice`): splash and logout screens. |
 | `plasma-style/`, `templates/` | Plasma Style SVG/color generator and app/terminal/editor templates. |
@@ -99,9 +100,40 @@ yours go in `~/.config/atom-plasma/materials/<id>/` (`atom material add|check|li
 
 ---
 
-## Bar Host Architecture Evaluation (`plasmashell` + Panel Colorizer vs. Direct Layer-Shell Bar)
+## The bar (`com.viviatech.bar`, `qml/AtomBar/`)
 
-### Live glass (`pkg/atom-glass`)
+Atom's bar is a Plasma panel containment of its own. Plasma's panel window (`PanelView`: edge, length, thickness,
+auto-hide, strut, opacity, one per screen) holds `com.viviatech.bar` instead of KDE's `org.kde.panel`; the
+container lays its widgets out itself (`qml/AtomBar/Bar.qml`, `geometry.js`) from a model of zones -> islands ->
+items plus a stash (`model.js`, saved in the containment's config) and keeps Plasma's `AppletOrder` in step. A
+**bar style** draws the islands (`BarStyle.qml`; built-ins in `qml/AtomBar/styles/<id>/`, the user's in
+`~/.config/atom-plasma/bar-styles/<id>/`: a `Style.qml` and a `style.json` naming the panel settings it honours and
+the options it offers): their measures, their free and docked looks (docked under a maximized or touching window,
+or as Plasma's Opacity setting says; eased over 260 ms) and the floor under a docked bar (`FloorWindow`). Any Plasma
+widget fits on it: widgets come in through `processMimeData` as on KDE's panel and keep their ids, config and
+global shortcuts.
+
+- **Python side.** `atom/bar.py`: templates (today's bar), `ensure()` (run by the reconciler: a bar for every
+  screen, from the main screen's), `convert()` (KDE's panel -> Atom bar through Plasma's own panel-to-panel move,
+  a backup first in `~/.local/state/rice/backups/`), `add_meters()` (a module's meters onto every bar), and
+  `rice.py bar ...`. `atom/panel.py` keeps the plasmashell scripting helper, the thickness and the meters' widgets.
+- **One door: the taskbar editor** (`qml/AtomBar/Editor.qml` + `editor/`, Shell kind `bareditor`). Opened by the
+  bar's "Edit Taskbar…", `rice.py bar edit`, or a click on the bar in Plasma's edit mode. A full-screen layer-shell
+  overlay on the bar's screen (its windows minimized meanwhile, the islands pinned there through Bus `cover`); the
+  bar stays live and is edited in place; the widget shelf comes from runtime metadata (`atom/widgets.py`); changes
+  go to the bar over the Bus topic `atombar` (`edit`, `set`, `done`, `adopt`, `rehome`), with undo. KDE's panel
+  settings stay reachable inside it ("Classic panel settings").
+- **The user's own panels stay theirs.** Atom never changes a KDE panel it didn't make; Atom's widgets work there
+  too (the 0 px `com.viviatech.shell` host gives them the shell's surfaces).
+- **Why inside Plasma's panel** (decided 2026-12-18): Atom drawing its own layer-shell bar windows would lose the
+  widget ecosystem and the panel features (edges, auto-hide, struts, screens, shortcuts) for every user. Inside
+  Plasma's panel, Atom owns the layout and the looks and keeps all of that. Until 2.0, Atom's islands were KDE's
+  panel dressed by Panel Colorizer; those bars switch on their own (`bar.ensure()`, the main screen's first).
+- Plan, progress and the Plasma facts it rests on: [docs/taskbar/](taskbar/README.md).
+
+---
+
+## Live glass (`pkg/atom-glass`)
 
 `LiquidGlass` (`qml/Atom/LiquidGlass.qml` + `liquid_glass.frag`) reads a picture of the wallpaper. Glass over live
 content (windows behind a popup) can only be drawn by the compositor, so with `live: true` the item draws nothing
@@ -145,23 +177,6 @@ Pictures nothing shows any more are dropped; a decode that lands after its pictu
 decodes in flight when it unloads. `tools/nested/test-material-decode.sh` switches a 4K picture under a window and
 fails when a switch holds up a frame (it was ~80 ms with the decode inside the paint), then unloads and loads the
 effect while pictures decode and go up, and fails if KWin doesn't live through it.
-
-Currently, Atom hosts its bar inside `plasmashell` using Plasma panel containments + **Panel Colorizer** (`luisbocanegra.panel.colorizer`) for per-island geometry, docked/free preset switching, and KWin panel strut management, while Atom owns all widgets, popups (`SheetWindow`), GPU shaders (`LiquidBar`), tray (`Atom.Native Tray`), notifications, and launcher.
-
-### Trade-offs
-- **Strengths of `plasmashell` + Panel Colorizer (current adapter):**
-  - Free integration with Plasma's multi-monitor containment lifecycle, desktop wallpaper engine (`org.kde.image`), `kglobalaccel` applet shortcuts, and Panel Colorizer's maximized-window dodge/docking state machine.
-  - Zero extra resident compositor-client process alongside `plasmashell` (widgets share one Qt Quick engine, one `Atom.Shell` singleton, one `FileWatch`, and one `WindowRest` pool).
-  - Third-party Plasma applets remain drop-in compatible if a user ever adds one.
-- **Pain points of `plasmashell` + Panel Colorizer:**
-  - External dependency on a third-party plasmoid (`luisbocanegra.panel.colorizer`) whose preset JSON schema and D-Bus object paths (`*.c<panel>.w<widget>`) are an external contract Atom has to reconcile (`atom/panel.py`).
-  - Fighting `plasmashell` panel containment quirks: fractional-pixel hairline gaps, Plasma's implicit `fullRepresentation` activation bounce, KWin panel-strut vs. hidden-bar opacity workarounds, and Panel Colorizer D-Bus preset switching latency (~150–260 ms).
-  - Requires `plasma-org.kde.plasma.desktop-appletsrc` scripting/rebuilds whenever bar widget ordering changes (`panel/build.py`).
-
-### Architectural Verdict & Incremental Path
-- **Keep `plasmashell` + Panel Colorizer as the default host today**, because the desk wallpaper layer, `Atom.Shell` in-process sharing, and multi-monitor containment stability are already battle-tested across 20+ monitor topologies and nested KWin suites.
-- **Treat Panel Colorizer strictly as an adapter behind `atom/panel.py`:** keep island layout logic, dynamic `bar_slot` ordering, and docked/free state inside `atom/panel.py` and `kwin/rice_islands` rather than leaking Colorizer internals into widgets.
-- **Long-term evolution:** Because Atom already owns `Atom.Native` (`LayerShellQt` surfaces via `SheetWindow`, `Tray`, `Bus`, `BlurBehind`, `InputMask`, `KRunner`) and `qml/Atom/LiquidBar.qml`, transitioning to a dedicated **first-party Wayland layer-shell bar** (`atom-bar` or an embedded `LayerShellQt` surface inside a slim Qt6 shell host) is completely feasible once desired: it would eliminate the Panel Colorizer dependency, give pixel-exact 120/144 Hz docked↔island spring morphing directly in QML/GLSL, and make dynamic `bar_slot` module hot-plugging instantaneous without `appletsrc` edits. Do not rush that migration until the modular platform and `atom-settings` stabilize first.
 
 ---
 

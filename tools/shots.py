@@ -18,7 +18,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))     # a tool one folder down
 from pointer import Pointer, outputs  # noqa: E402
-from atom import panel, screens as rice_screens  # noqa: E402
+from atom import bar as atom_bar, screens as rice_screens  # noqa: E402
 
 HOME = Path.home()
 OUT = {o["name"]: o for o in outputs()}
@@ -29,9 +29,9 @@ PLUGINS = [("launcher", "com.viviatech.launcher"), ("claude", "com.viviatech.cla
 
 def main_bar():
     """(the main bar's output name, [(popup name, applet id)]): the bar on Plasma screen 0, wherever it is now."""
-    bar = next((b for b in panel.panels() if b["screen"] == 0), None)
+    bar = next((b for b in atom_bar.bars() if b["screen"] == 0), None)
     if not bar:
-        sys.exit("no main bar (a panel with Panel Colorizer on screen 0)")
+        sys.exit("no main bar (a panel on screen 0)")
     output = next((s["name"] for s in rice_screens.screens() if s["screen"] == 0), next(iter(OUT)))
     ids = {w["type"]: w["id"] for w in bar["widgets"]}
     return output, [(name, ids[plugin]) for name, plugin in PLUGINS if plugin in ids]

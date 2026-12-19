@@ -75,7 +75,7 @@ talk() {    # the user's voice: the agent's 80 ms frames, as levels in tenths
 say idle
 start_plasma 12
 qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "desktops().forEach(d => { d.currentConfigGroup = ['Wallpaper', 'org.kde.image', 'General']; d.writeConfig('Image', 'file://$WALL') })" >/dev/null
-python3 "$REPO/tools/nested/bar_looks.py" "$REPO" 260 >> "$N/out/app.log" 2>&1
+python3 "$REPO/tools/nested/atom_bars.py" "$REPO" "$N" >> "$N/out/app.log" 2>&1; sleep 3
 $F move 800 400 wait 300 move 810 410 wait 1500
 mark "idle"; shot idle
 say listening; sleep 0.3; shot wake; sleep 1.3; mark "listening"; shot listening

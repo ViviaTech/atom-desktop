@@ -722,7 +722,7 @@ QString readAtomFeaturesValue(const QString &repoRoot)
     const QJsonObject mods = userCfg.value(QStringLiteral("modules")).toObject();
 
     static const QStringList nativeIds{
-        QStringLiteral("tiling"), QStringLiteral("islands"), QStringLiteral("keyboard_lights"),
+        QStringLiteral("tiling"), QStringLiteral("keyboard_lights"),
         QStringLiteral("battery_saver"), QStringLiteral("boot_theme"), QStringLiteral("login_theme"),
         QStringLiteral("gamekeeper"), QStringLiteral("tv_focus"), QStringLiteral("room"),
     };

@@ -50,7 +50,7 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
     def test_builtin_modules_discovered(self):
         mods = {m["id"]: m for m in modules.discover()}
         # Native modules woven into Core
-        for nid in ("tiling", "islands", "keyboard_lights", "battery_saver",
+        for nid in ("tiling", "keyboard_lights", "battery_saver",
                     "boot_theme", "login_theme", "gamekeeper", "tv_focus", "room"):
             self.assertIn(nid, mods)
             self.assertEqual(mods[nid]["tier"], "native")
@@ -118,19 +118,9 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
 
         meters = panel.meter_plasmoids(include_disabled=True)
         self.assertEqual(meters, ["com.viviatech.claudeusage", "com.viviatech.geminiusage", "com.user.chatgpt"])
-        tmpl = panel.bar_template(include_disabled=True)
-        self.assertIn("com.user.chatgpt", tmpl)
-        self.assertLess(tmpl.index("com.user.chatgpt"), tmpl.index("com.viviatech.sysstats"))
-
-        ids = {
-            panel.LAUNCHER: 1, panel.TASKS: 2, panel.SHELL: 3, panel.COLORIZER: 4,
-            "com.viviatech.claudeusage": 5, "com.viviatech.geminiusage": 6, "com.user.chatgpt": 7,
-            "com.viviatech.sysstats": 8, panel.STATUS: 9, panel.TILING: 10,
-            "com.viviatech.session": 11, panel.CLOCK: 12,
-            "expanding": 20, "small": [21, 22, 23, 24],
-        }
-        order = panel.order_for(ids)
-        self.assertEqual(order[order.index(5):order.index(8) + 1], [5, 6, 7, 8])
+        from atom import bar
+        meters_isl = next(i for i in bar.default_template()["zones"]["end"] if i["id"] == "meters")
+        self.assertEqual(meters_isl["widgets"][-2:], ["com.user.chatgpt", "com.viviatech.sysstats"])
 
     def test_toggle_mode_and_options_persist_and_sync_with_caps(self):
         self.assertFalse(modules.set_enabled("claude", False, apply_live=False))
@@ -447,7 +437,7 @@ class NamespaceMigrationAndBranding(unittest.TestCase):
             kwinrc = cfg / "kwinrc"
             kwinrc.write_text("[Wayland]\nInputMethod=/home/user/.local/share/applications/org.legacy.atom-pad-im.desktop\n")
 
-            self.assertEqual(migrate.VERSION, 4)
+            self.assertGreaterEqual(migrate.VERSION, 4)
             migrate.namespace_v4(config_dir=cfg)
 
             applets_after = applets.read_text()
@@ -468,7 +458,7 @@ class NamespaceMigrationAndBranding(unittest.TestCase):
             migrate.namespace_v4(config_dir=cfg)
             self.assertEqual(applets.read_text(), applets_after)
 
-            # Full upgrade() advances state-version from 3 to 4
+            # Full upgrade() advances state-version from 3 to the latest
             state_dir = tmp / "state"
             state_dir.mkdir()
             vfile = state_dir / "state-version"
@@ -478,9 +468,24 @@ class NamespaceMigrationAndBranding(unittest.TestCase):
                 migrate.VERSION_FILE = vfile
                 util.HOME = tmp
                 migrate.upgrade([], [])
-                self.assertEqual(vfile.read_text().strip(), "4")
+                self.assertEqual(vfile.read_text().strip(), str(migrate.VERSION))
             finally:
                 migrate.VERSION_FILE, util.HOME = orig_vfile, orig_home
+
+    def test_migrate_drops_colorizer_leftovers(self):
+        from atom import migrate
+        with tempfile.TemporaryDirectory() as tmp:
+            state, cache = Path(tmp) / "state", Path(tmp) / "cache"
+            (state / "colorizer/23-abc-free").mkdir(parents=True)
+            (state / "colorizer/23-abc-free/settings.json").write_text("{}")
+            (cache / "colorizer").mkdir(parents=True)
+            (cache / "colorizer/23.sha1").write_text("x")
+            (state / "palette.json").write_text("{}")
+            migrate.colorizer_v5(state=state, cache=cache)
+            self.assertFalse((state / "colorizer").exists())
+            self.assertFalse((cache / "colorizer").exists())
+            self.assertTrue((state / "palette.json").exists())
+            migrate.colorizer_v5(state=state, cache=cache)          # (nothing left: still fine)
 
     def test_install_unlinks_stale_repo_symlinks_only(self):
         with tempfile.TemporaryDirectory() as td:

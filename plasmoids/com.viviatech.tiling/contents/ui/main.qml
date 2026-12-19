@@ -62,7 +62,7 @@ PlasmoidItem {
         Layout.preferredWidth: Layout.minimumWidth
         Layout.fillHeight: true
         onClicked: root.toggle()
-        // it shares the status island: a hairline from the system's glyphs, in the 6 px Colorizer leaves
+        // it shares the status island: a hairline from the system's glyphs, in the 6 px the islands style leaves
         // between widgets (as the status island's own divider)
         Rectangle {
             x: -3

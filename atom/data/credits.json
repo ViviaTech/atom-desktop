@@ -13,7 +13,7 @@
     {
       "name": "Desktop parts",
       "items": [
-        {"name": "Panel Colorizer", "pkg": "plasma6-applets-panel-colorizer", "what": "the bar's glass islands", "license": "GPL-3.0-or-later", "url": "https://github.com/luisbocanegra/plasma-panel-colorizer", "by": "Luis Bocanegra"},
+        {"name": "Panel Colorizer", "what": "Atom's bar islands until 2.0 (the islands style grew from its looks)", "license": "GPL-3.0-or-later", "url": "https://github.com/luisbocanegra/plasma-panel-colorizer", "by": "Luis Bocanegra"},
         {"name": "KDE Rounded Corners", "pkg": "kwin-effect-rounded-corners-rice", "what": "window corners and borders (patched per screen)", "license": "GPL-3.0-only", "url": "https://github.com/matinlotfali/KDE-Rounded-Corners", "by": "Matin Lotfaliei"},
         {"name": "Darkly", "pkg": "darkly", "what": "the application style", "license": "GPL-2.0-or-later", "url": "https://github.com/Bali10050/darkly", "optional": true},
         {"name": "Klassy", "pkg": "klassy", "what": "window titlebars and shadows", "license": "GPL-2.0-only", "url": "https://github.com/paulmcauley/klassy", "by": "Paul McAuley", "optional": true},

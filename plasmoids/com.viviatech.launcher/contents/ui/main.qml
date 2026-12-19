@@ -417,7 +417,7 @@ PlasmoidItem {
         id: compact
         kind: "launcher"
         args: ({ input: "pointer" })        // (opened by a click: in the pointer's look, no key hints)
-        // a pill, not a square: the bar's one wide, accent-filled island (panel/build.py launcher_style)
+        // a pill, not a square: the bar's one wide, accent-filled island (the bar's islands style: qml/AtomBar/styles/islands)
         Layout.minimumWidth: Math.round(emblem.implicitWidth * 1.8 * root.s)
         Layout.preferredWidth: Layout.minimumWidth
         Layout.fillHeight: true
@@ -441,7 +441,7 @@ PlasmoidItem {
         // as it is: a corner notch (atom/panel.py notch + corner), flush with the screen's left and bottom
         // edges, so it runs along the top and the right side only, round only at the top right; square when
         // the bar is docked under a window (its looks flatten the islands: radius 0). The island's glass is
-        // this item's rect (Colorizer moves the applet by its margins).
+        // this item's rect.
         Shape {
             id: ring
             anchors.fill: parent

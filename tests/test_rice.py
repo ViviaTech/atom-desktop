@@ -200,19 +200,14 @@ class Chrome(Golden):
     def test_tokens_qml(self):
         self.golden("tokens-qml", api.tokens_qml())
 
-    def test_bar_islands(self):
-        # (the solid style, whatever the user picked: the goldens are the default islands)
+    def test_bar_colours(self):
+        # the Atom bar's colours (palette `_bar`, the styles read them) and the docked floor (`_floor`)
         out = {}
         for fix in FIXTURES:
             p = palettes(fix)["auto"]
-            out[fix.stem] = {"island": sha(json.dumps(api.island_style(p, p["primary"], states=True, fg=True, style="solid"), sort_keys=True)),
-                             "quiet": sha(json.dumps(api.island_style(p, p["tertiary"], states=False, style="solid"), sort_keys=True)),
-                             "launcher": sha(json.dumps(api.launcher_style(p), sort_keys=True)),
-                             # the docked look (a window touches the bar): the same islands flattened, the floor
-                             "docked": sha(json.dumps(api.island_style(p, p["primary"], states=True, docked=True, style="solid"), sort_keys=True)),
-                             "launcher-docked": sha(json.dumps(api.launcher_style(p, docked=True), sort_keys=True)),
-                             "floor": sha(json.dumps([api.panel_settings(p), api.panel_settings(p, docked=True)], sort_keys=True))}
-        self.golden("islands", out)
+            out[fix.stem] = {"bar": sha(json.dumps(api.bar_colors(p), sort_keys=True)),
+                             "floor": sha(json.dumps(api.floor(p), sort_keys=True))}
+        self.golden("bar-colours", out)
 
     def test_plasma_style(self):
         out = {}

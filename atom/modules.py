@@ -2,7 +2,7 @@
 
 Three-tier module model:
   1. Native modules (`tier: "native"`): first-party core desktop capabilities woven into
-     Atom Core (gamekeeper, tv_focus, tiling, islands, battery_saver, keyboard_lights,
+     Atom Core (gamekeeper, tv_focus, tiling, battery_saver, keyboard_lights,
      boot_theme, login_theme, depth, room), auto-enabled from hardware/software capabilities
      (or, like depth, opt-in: `default_enabled: False`).
   2. Built-in optional modules (`tier: "optional"`): self-contained integrations under
@@ -40,14 +40,6 @@ NATIVE_MODULES = [
         "order": 10,
         "plasmoid": "com.viviatech.tiling",
         "capabilities": ["krohnkite"],
-    },
-    {
-        "id": "islands",
-        "name": "Bar islands",
-        "subtitle": "The bar's glass islands (Panel Colorizer)",
-        "icon": "view_week",
-        "order": 20,
-        "capabilities": ["colorizer"],
     },
     {
         "id": "keyboard_lights",
@@ -321,7 +313,6 @@ def detected(mod):
 
 CAP_LABELS = {
     "krohnkite": "Krohnkite",
-    "colorizer": "Panel Colorizer",
     "asus_keyboard": "ASUS keyboard",
     "razer": "Razer keyboard",
     "battery": "Battery",
@@ -359,7 +350,7 @@ def found_text(mod):
     miss = missing_capabilities(mod)
     if len(miss) == 1 and miss[0] == "battery":
         return "No battery on this machine"
-    if len(miss) == 1 and miss[0] in ("krohnkite", "colorizer", "plasma_login"):
+    if len(miss) == 1 and miss[0] in ("krohnkite", "plasma_login"):
         return f"{CAP_LABELS[miss[0]]} not found"
     pretty = [CAP_LABELS.get(c, c) for c in miss]
     return "Needs " + " + ".join(pretty)

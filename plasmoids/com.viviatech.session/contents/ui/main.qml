@@ -26,7 +26,7 @@ PlasmoidItem {
         Layout.minimumWidth: Math.ceil(power.implicitWidth + 2 * Tokens.space.md * root.uiScale)
         Layout.preferredWidth: Layout.minimumWidth
         Layout.fillHeight: true
-        // it shares the status island: a hairline from what's before it, in the 6 px Colorizer leaves
+        // it shares the status island: a hairline from what's before it, in the 6 px the islands style leaves
         // between widgets (as the status island's own divider)
         Rectangle {
             x: -3
@@ -35,7 +35,7 @@ PlasmoidItem {
             height: Math.round(16 * root.uiScale)
             color: C.alpha(pal.fg, 0.18)
         }
-        Text {      // the island around it lights up on hover (Panel Colorizer); the icon turns and warms
+        Text {      // the island around it lights up on hover (the bar's style); the icon turns and warms
             id: power
             anchors.centerIn: parent
             text: "power_settings_new"

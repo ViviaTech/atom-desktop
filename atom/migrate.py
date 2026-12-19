@@ -9,15 +9,18 @@
   blur.style is now backdrop.style.
 4 (2026-12-06): migrate legacy personal com.<ns>.* / org.<ns>.* plasmoid, Look-and-Feel, and
   atom-pad-im identifiers in KDE/Plasma config files to com.viviatech.* / org.viviatech.*.
+5 (2026-12-19, 2.0): Atom's bars no longer use Panel Colorizer: its presets (state/colorizer) and apply hashes
+  (cache/colorizer) go. The bars themselves are converted by atom/bar.py ensure(), screen by screen as they show up.
 """
 from pathlib import Path
 import re
+import shutil
 
 from . import displays, presets, util
 from .util import STATE
 
 VERSION_FILE = STATE / "state-version"
-VERSION = 4
+VERSION = 5
 
 
 def version():
@@ -41,6 +44,8 @@ def upgrade(ss, ds):
         settings_v3(ss)
     if v < 4:
         namespace_v4()
+    if v < 5:
+        colorizer_v5(VERSION_FILE.parent, util.HOME / ".cache/rice")
     util.write_if_changed(VERSION_FILE, f"{VERSION}\n")
     util.log("state upgraded to version %d", VERSION)
 
@@ -124,3 +129,9 @@ def namespace_v4(config_dir=None):
     for name in ("kdeglobals", "ksplashrc"):
         _rewrite_regex(cfg / name, _LNF_RE, "com.viviatech.rice")
     _rewrite_regex(cfg / "kwinrc", _PAD_IM_RE, "org.viviatech.atom-pad-im.desktop")
+
+
+def colorizer_v5(state=None, cache=None):
+    """Panel Colorizer's leftovers from Atom before 2.0: the looks written as its presets and the apply hashes."""
+    for d in ((state or STATE) / "colorizer", (cache or util.CACHE) / "colorizer"):
+        shutil.rmtree(d, ignore_errors=True)
