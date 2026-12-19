@@ -48,7 +48,10 @@ QtObject {
         const env = {
             panels: () => state.panels.map(panel),
             panelById: id => { const p = state.panels.find(x => x.id === id); return p ? panel(p) : null },
-            Panel: function (type) { const p = { id: next++, type: type, widgets: [] }; state.panels.push(p); return panel(p) },
+            // (Plasma picks a new panel's screen and a free edge itself: here screen 0, the bottom)
+            Panel: function (type) { const p = { id: next++, type: type || "org.kde.panel", screen: 0, location: "bottom", widgets: [] }; state.panels.push(p); return panel(p) },
+            gridUnit: 18,
+            languageId: "en",
             screenCount: state.screens.length,
             screenGeometry: i => { const s = state.screens[i] || state.screens[0]; return { x: s[0], y: s[1], width: s[2], height: s[3] } },
             print: s => printed.push(String(s))

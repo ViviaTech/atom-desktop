@@ -107,6 +107,15 @@ Item {
         try { return JSON.parse(String(bar.applet.configuration.StyleOptions || "{}")) || {} } catch (e) { return {} }
     }
     onStyleOptionsChanged: if (Shell.debug) Qt.callLater(bar.logReport)
+    // the bar's own state on the Bus for `rice.py doctor` (atom/bar.py health(), topic "atombar:<id>"): the style it
+    // runs, the one it asks for, whether that failed, how many islands show; posted when one changes
+    readonly property string healthKey: bar.styleName + "|" + (bar.style ? bar.styleId : "") + "|" + bar.styleFailed + "|" + islandModel.count
+    onHealthKeyChanged: Qt.callLater(bar.postHealth)
+    function postHealth() {
+        Bus.set("atombar:" + bar.applet.id, { style: bar.style ? bar.styleId : "", wanted: bar.styleName,
+                                              failed: bar.styleFailed, islands: islandModel.count })
+    }
+    Component.onDestruction: Bus.set("atombar:" + bar.applet.id, null)
     Loader {
         id: styleLoader
         source: bar.styleUrl

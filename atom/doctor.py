@@ -8,7 +8,7 @@ import subprocess
 
 from pathlib import Path
 
-from . import caps, displays, install, kwin, migrate, modules, panel, settings_skin, util
+from . import bar, caps, displays, install, kwin, migrate, modules, panel, settings_skin, util
 from .util import HOME, ROOT
 
 PLASMOIDS = HOME / ".local/share/plasma/plasmoids"
@@ -166,6 +166,9 @@ def checks():
                     + (f": not running on {missing}" if missing else ""), "systemctl --user restart plasma-plasmashell"))
     except (subprocess.CalledProcessError, ValueError, AttributeError):
         out.append((False, "plasmashell answers scripting", "is plasmashell running?"))
+    out.extend(bar.checks())             # (a bar on every screen; Atom's bars run, in their style)
+    tpl = bar.TEMPLATES / bar.TEMPLATE_ID / "contents/layout.js"
+    out.append((tpl.exists(), "Add Panel offers the Atom Taskbar (layout template)", "rice.py install"))
     # KRunner is the launcher's finder: plasmashell holds KRunner's bus name, KRunner's own daemon never starts
     r = util.run("systemctl", "--user", "is-enabled", "plasma-krunner.service", quiet=True)
     masked = r is not None and r.stdout.strip() == "masked"

@@ -2,17 +2,19 @@
 // PLUGIN names; each takes a widget of that plugin already on the bar (first come), else a new one (with
 // ARGS.config[plugin]: {"Group/Sub": {key: value}}; a new Glimpse, ARGS.tasks, copies the main screen's pins). Widgets on the bar the template doesn't name go to the stash:
 // nothing the user added is removed. ARGS.create {screen, location, height} makes the bar first (Atom's
-// container, ARGS.container); else ARGS.id names it. ARGS.style, when set, becomes its Style. The running
+// container, ARGS.container; each one left out = Plasma's choice, as in a layout template, where Plasma has picked
+// the screen and a free edge; thickness from Plasma's grid unit); else ARGS.id names it. ARGS.style, when set, becomes its Style. The running
 // container takes Layout, AppletOrder and Style live (scripting writes keys of its main.xml and the property map
 // reloads). Prints {id, widgets: [ids in AppletOrder], stashed: [ids the template didn't name]} or {error}.
 function main() {
     var p = null;
     if (ARGS.create) {
-        if (ARGS.create.screen < 0 || ARGS.create.screen >= screenCount) return {error: "no screen " + ARGS.create.screen};
+        var c = ARGS.create, mine = c.screen !== undefined && c.screen !== null;
+        if (mine && (c.screen < 0 || c.screen >= screenCount)) return {error: "no screen " + c.screen};
         p = new Panel(ARGS.container);
-        p.screen = ARGS.create.screen;
-        p.location = ARGS.create.location;
-        if (ARGS.create.height) p.height = ARGS.create.height;
+        if (mine) p.screen = c.screen;
+        if (c.location) p.location = c.location;
+        p.height = c.height || Math.round(gridUnit * 2.9);     // (today's bar at the default font: 52)
         p.floating = false;
         p.lengthMode = "fill";
     } else {

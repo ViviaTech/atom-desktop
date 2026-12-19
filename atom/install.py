@@ -15,6 +15,7 @@ something it didn't make (a file in the way is reported, not replaced).
              ~/.local/bin/gamekeeper to bin/gamekeeper (Steam launch options call it) and Game Keeper's
              path unit (it watches each Steam user's localconfig.vdf)
   modules    optional & user drop-in module plasmoids, QML modules, systemd units and `install` hooks
+  templates  Plasma's "Add Panel" entry "Atom Taskbar" (a layout template, atom/bar.py)
   checks     the commands and Python modules the rice needs
 
 What needs root (login screen copier, the Razer udev rule, boot theming) is printed for the user to run.
@@ -402,6 +403,10 @@ def install(dry=False):
         for u in m["systemd_paths"]:
             up = Path(u)
             p.link(UNITS / up.name, up)
+    # Plasma's "Add Panel" menu offers an Atom bar: a layout template, written (it holds today's template), not linked
+    from . import bar
+    for rel, text in bar.layout_template(cfg).items():
+        p.write(bar.TEMPLATES / bar.TEMPLATE_ID / rel, text, ours_marker=bar.CONTAINER)
     core_lnf = ROOT / "lnf"
     p.unlink_stale(HOME / ".local/share/plasma/look-and-feel", core_lnf)
     for d in sorted(x for x in core_lnf.iterdir() if x.is_dir()):

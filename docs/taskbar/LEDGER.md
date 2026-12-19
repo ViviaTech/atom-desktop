@@ -7,8 +7,8 @@ Mark it `[~]` before starting; on finishing, `[x]` + commit + one line of notes.
 
 ## Next up
 
-P2.3 (new-screen bars on the Atom container, install, doctor, migrate entries), then P2.4. P1 is done: what's
-left of it is listed under P1.9's handoff.
+P2.4 (migration: a KDE panel -> an Atom bar, dry run first), then P3. P1 is done: what's left of it is listed
+under P1.9's handoff.
 
 ## P0 Plan
 
@@ -172,9 +172,24 @@ left of it is listed under P1.9's handoff.
   the scripting API; the CLI with bars() stood in); nested: a template re-lays the running top bar, Style
   "nope" + StyleOptions reach it (falls back to islands), back. Moved on: `bar edit` is P4's editor, `bar
   convert` is P2.4's migration.
-- [ ] P2.3 `atom/reconcile.py` new-screen bars on the Atom container (respect "new screens get a taskbar"
-  and bars the user deleted); `atom/install.py` links + layout templates ("Atom Taskbar" in Add Panel);
-  `atom/doctor.py` checks; `atom/migrate.py` entries.
+- [x] P2.3 Screens, install, doctor (commit "Atom Bar: screens, Add Panel, doctor"). `atom/bar.py` ensure()
+  (reconcile, via `panel.ensure_bars`): Atom's bars are in charge once the MAIN screen's bar (Plasma screen 0) is
+  one (no setting: P3's conversion flips it; until then KDE's path runs as before); then bars on present screens
+  take their screen's thickness and a screen with no bar gets one LIKE THE MAIN ONE (its islands, style, style
+  options; today's template when the main has no layout). Settings `bar.new_screens` (default true) turns that off;
+  registry `~/.local/state/rice/bars.json` {made: {display id: containment}, declined: [display id]}: a bar Atom
+  made whose containment is gone was deleted on purpose, that display gets none again (to undo: delete it from
+  declined, or Add Panel). `layout_template()` -> `~/.local/share/plasma/layout-templates/com.viviatech.bar.taskbar`
+  ("Atom Taskbar" in Add Panel; `rice.py install` writes it; installed live 2026-12-19 with the container link).
+  Each bar posts its health on the Bus (`atombar:<id>` {style, wanted, failed, islands}); doctor: bar counts, a
+  screen without a bar, an Atom bar not running, a style that didn't load, the template. Fixed on the way
+  (Atom.Native Bus): values set from QML stayed QJSValues, so every `Peek` of them read "" (rice_islands never knew
+  which screens the launcher covered: test-cover.sh's 4 failures; pad.py's startup read): now plain values, scalars
+  Peek too (`tests/test_bus.py`, skipped in CI: no Atom.Native build there). Tests: tests/test_bar.py (Ensure,
+  AddPanel); nested `tools/nested/test-atombar-screens.sh` (12 checks). Moved to P3.3: migrate.py entries (legacy
+  `bar.style`, Colorizer state) can only go once Colorizer does. Left for P4: an Atom bar's own thickness (today
+  every bar follows its screen's UI size, as KDE's do here); copying a widget's config to the new screen's bar (only
+  Glimpse's pins are copied; P2.4 needs a config-group copy anyway).
 - [ ] P2.4 R4 Migration routine: KDE panel -> Atom bar (new panel, re-add widgets, copy config groups,
   remove the old one, appletsrc backup), dry-run mode, nested test. Find everything keyed by applet ids.
 
@@ -185,7 +200,8 @@ left of it is listed under P1.9's handoff.
 - [ ] P3.3 Remove Colorizer: `atom/panel.py` Colorizer code, `atom/js/{bars,bars-configure,colorizer-apply}.js`
   parts, `atom/screens.py restyle_bars`, `caps.py` / `modules.py` / `doctor.py` / `style.py` entries,
   `requirements.json`, `settingshost.cpp` search words, Colorizer comments in widgets,
-  `tools/nested/{test-bar.sh,bar-applets.sh,bar_looks.py}`, `tools/shots.py`, TODO.md's Colorizer item.
+  `tools/nested/{test-bar.sh,bar-applets.sh,bar_looks.py}`, `tools/shots.py`, TODO.md's Colorizer item; `atom/migrate.py`
+  entries (legacy `bar.style`, `~/.local/state/rice/colorizer`, `~/.cache/rice/colorizer` removed).
 - [ ] P3.4 Docs (README, ARCHITECTURE, AGENTS, CHANGELOG), release as a beta of the next major version.
 
 ## P4 Editor

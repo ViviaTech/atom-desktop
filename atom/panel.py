@@ -710,8 +710,12 @@ def bar_thickness(s):
 
 def ensure_bars(ss, cfg):
     """One rice bar on every screen: a screen without a panel gets one from the module-aware template, and
-    every bar's thickness follows its screen's UI size. Returns the new panels' ids."""
-    from . import caps
+    every bar's thickness follows its screen's UI size. Returns the new panels' ids. Once the main screen's bar is
+    an Atom bar, atom/bar.py ensure() does it (Atom bars like the main one)."""
+    from . import bar, caps
+    made = bar.ensure(ss, cfg)
+    if made is not None:
+        return made
     t = bar_template(cfg, include_disabled=True)
     off = {TILING} if not caps.feature("tiling", cfg) else set()
 

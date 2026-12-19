@@ -133,6 +133,19 @@ KPackage type `Plasma/LayoutTemplate` with `contents/layout.js`, in `/usr/share/
 (here: KDE's defaultPanel, emptyPanel, appmenubar, and Klassy's bottomPanel and leftPanel). They appear in
 Plasma's "Add Panel" menu.
 
+Verified nested 2026-12-19 (`tools/nested/test-atombar-screens.sh`): a user's template in
+`~/.local/share/plasma/layout-templates/<id>/` (metadata.json: `KPackageStructure` "Plasma/LayoutTemplate",
+`X-Plasma-ContainmentCategories` ["panel"], `X-Plasma-Shell` "plasmashell") is found without a restart; scripting's
+`loadTemplate("<id>")` runs it the way the Add Panel menu does (Breeze's look-and-feel layouts call it too). Its
+layout.js has the whole scripting API (`panels()`, `gridUnit`, `languageId`). `new Panel("<plugin>")` without a
+screen or location takes Plasma's choice: the screen and a FREE edge (the top of screen 0 when its bottom was
+taken). Atom's: `com.viviatech.bar.taskbar` "Atom Taskbar" = atombar-layout.js with today's template, written by
+`rice.py install` (atom/bar.py layout_template()).
+
+A panel removed by scripting (`panelById(id).remove()`) is out of `panels()` within 3 s (no undo window for a
+script's remove), and its containment never comes back: `atom/bar.py` ensure() takes a bar it made that's gone
+from every listing (unplugged screens' panels stay listed) as deleted on purpose.
+
 ## Atom today (before the rework)
 
 Bar 23 (the 1440p) holds, in order: launcher | spacer | glimpse | spacer spacer spacer | shell (host,

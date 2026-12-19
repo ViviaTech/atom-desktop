@@ -265,3 +265,118 @@ class Command(unittest.TestCase):
         with self.assertRaises(ValueError) as e:
             self.cmd("fly")
         self.assertIn("rice.py bar set", str(e.exception))
+
+
+class FakeShell:
+    """plasmashell for atom/bar.py: every script runs against one state (the stand-in), which carries over."""
+
+    def __init__(self, state):
+        self.state, self.scripts = state, []
+
+    def __call__(self, js):
+        self.scripts.append(js)
+        printed, self.state = run(js, self.state)
+        return printed[-1] if printed else ""
+
+
+def screen(i, did, ui=1.0):
+    return {"screen": i, "id": did, "name": f"DP-{i}", "ui": ui, "display": {}}
+
+
+@unittest.skipUnless(QML6, "needs qml6 (qt6-declarative)")
+class Ensure(unittest.TestCase):
+    """reconcile's bars (bar.ensure): Atom's bars in charge once the main screen's bar is one."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = (bar._shell, bar.REGISTRY)
+        bar.REGISTRY = Path(self.tmp.name) / "bars.json"
+
+    def tearDown(self):
+        bar._shell, bar.REGISTRY = self.saved
+        self.tmp.cleanup()
+
+    def shell(self, panels, n=2):
+        bar._shell = FakeShell({"screens": screens(n), "panels": panels})
+        return bar._shell
+
+    def main_bar(self):
+        layout = {"version": 1, "zones": {"start": [{"id": "go", "items": [61], "props": {"role": "jewel"}}],
+                                          "center": [], "end": [{"id": "time", "items": [62, 63], "props": {}}]},
+                  "stash": []}
+        return {"id": 3, "type": bar.CONTAINER, "screen": 0, "location": "bottom", "height": 40,
+                "config": {"General": {"Layout": json.dumps(layout), "Style": "islands",
+                                       "StyleOptions": json.dumps({"glow": 2})}},
+                "widgets": [{"id": 61, "type": "com.viviatech.launcher"}, {"id": 62, "type": "com.viviatech.clock"},
+                            {"id": 63, "type": "org.kde.plasma.digitalclock"}]}
+
+    def test_kde_main_bar_keeps_the_old_way(self):
+        sh = self.shell([kde_panel()])
+        self.assertIsNone(bar.ensure([screen(0, "A"), screen(1, "B")], TILING_ON))
+        self.assertEqual(len(sh.state["panels"]), 1)
+        self.assertEqual(sh.state["panels"][0]["height"], 52)        # (untouched: atom/panel.py does it)
+        self.assertFalse(bar.REGISTRY.exists())
+
+    def test_new_screen_gets_a_bar_like_the_main_one(self):
+        sh = self.shell([self.main_bar()])
+        made = bar.ensure([screen(0, "A"), screen(1, "B", ui=1.2)], TILING_ON)
+        self.assertEqual(len(made), 1)
+        main, new = sh.state["panels"]
+        self.assertEqual(main["height"], 49)                          # (each bar takes its screen's thickness)
+        self.assertEqual((new["type"], new["screen"], new["location"], new["height"]), (bar.CONTAINER, 1, "bottom", 59))
+        self.assertEqual(typed(new), typed(main))
+        self.assertEqual(new["config"]["General"]["Style"], "islands")
+        self.assertEqual(json.loads(new["config"]["General"]["StyleOptions"]), {"glow": 2})
+        self.assertEqual(json.loads(bar.REGISTRY.read_text()), {"made": {"B": new["id"]}, "declined": []})
+        # nothing to do the second time
+        self.assertEqual(bar.ensure([screen(0, "A"), screen(1, "B", ui=1.2)], TILING_ON), [])
+        self.assertEqual(len(bar._shell.state["panels"]), 2)
+
+    def test_a_deleted_bar_stays_deleted(self):
+        sh = self.shell([self.main_bar()])
+        ss = [screen(0, "A"), screen(1, "B")]
+        new = bar.ensure(ss, TILING_ON)[0]
+        sh.state["panels"] = [p for p in sh.state["panels"] if p["id"] != new]    # (the user removes it)
+        self.assertEqual(bar.ensure(ss, TILING_ON), [])
+        self.assertEqual(len(sh.state["panels"]), 1)
+        self.assertEqual(json.loads(bar.REGISTRY.read_text()), {"made": {}, "declined": ["B"]})
+
+    def test_unplugged_bars_dont_count_and_new_screens_can_be_off(self):
+        gone = dict(kde_panel(5), screen=1)              # (a panel Plasma keeps for screen 1, which is unplugged)
+        sh = self.shell([self.main_bar(), gone], n=1)
+        self.assertEqual(bar.ensure([screen(0, "A")], TILING_ON), [])
+        sh.state["screens"] = screens(3)
+        sh.state["panels"] = [self.main_bar()]
+        off = dict(TILING_ON, bar={"new_screens": False})
+        self.assertEqual(bar.ensure([screen(0, "A"), screen(1, "B"), screen(2, "C")], off), [])
+        self.assertEqual(len(sh.state["panels"]), 1)
+
+    def test_no_main_layout_means_todays_bar(self):
+        m = self.main_bar()
+        del m["config"]
+        sh = self.shell([m])
+        made = bar.ensure([screen(0, "A"), screen(1, "B")], TILING_ON)
+        new = next(p for p in sh.state["panels"] if p["id"] == made[0])
+        t = bar.default_template(TILING_ON)
+        self.assertEqual([w["type"] for w in new["widgets"]],
+                         [w for z in bar.ZONES for i in t["zones"][z] for w in i["widgets"]] + t["stash"])
+        self.assertNotIn("StyleOptions", new["config"]["General"])
+
+
+@unittest.skipUnless(QML6, "needs qml6 (qt6-declarative)")
+class AddPanel(unittest.TestCase):
+    def test_layout_template_makes_todays_bar_where_plasma_says(self):
+        files = bar.layout_template(TILING_ON)
+        meta = json.loads(files["metadata.json"])
+        self.assertEqual((meta["KPackageStructure"], meta["KPlugin"]["Id"], meta["KPlugin"]["Name"],
+                          meta["X-Plasma-ContainmentCategories"]),
+                         ("Plasma/LayoutTemplate", bar.TEMPLATE_ID, "Atom Taskbar", ["panel"]))
+        self.assertIn(bar.CONTAINER, files["contents/layout.js"])          # (install's "ours" marker)
+        _, after = run(files["contents/layout.js"], {"screens": screens(), "panels": [kde_panel()]})
+        new = after["panels"][1]
+        self.assertEqual((new["type"], new["screen"], new["location"], new["height"], new["floating"]),
+                         (bar.CONTAINER, 0, "bottom", 52, False))
+        t = bar.default_template(TILING_ON)
+        self.assertEqual(typed(new)["zones"]["end"][1][1], t["zones"]["end"][1]["widgets"])
+        glimpse = next(w for w in new["widgets"] if w["type"] == GLIMPSE)
+        self.assertEqual(glimpse["config"]["General"]["launchers"], "applications:org.kde.konsole.desktop")

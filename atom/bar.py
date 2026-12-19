@@ -8,6 +8,9 @@ which replaces KDE's org.kde.panel container on Atom's bars. Its Python side:
   template, `apply()` re-lays one (widgets it has are reused, missing ones added, unnamed ones stashed, never
   removed), `set_style()` picks its style, `window()` changes Plasma's window settings through the bar's
   PanelBridge (Bus topic `atombar`, op "set");
+- screens: `ensure()` (reconcile, on every screen change) gives a new screen a bar like the main screen's, once
+  Atom's bars are in charge (the main screen's bar is one); `layout_template()` is Plasma's "Add Panel" entry
+  "Atom Taskbar" (`rice.py install` writes it); `checks()` are the doctor's;
 - the colours the bar styles need that QML can't work out itself (they need OKLCh): each screen palette's `_bar`.
 
 Plasma owns the window settings and Atom writes them only through Plasma's scripting API (the bar's bridge does);
@@ -22,6 +25,10 @@ from .panel import mix
 
 CONTAINER = "com.viviatech.bar"
 TOPIC = "atombar"                       # the bars' Bus topic (qml/AtomBar/Bar.qml command())
+HEALTH = "atombar:"                     # + containment id: each running bar's own Bus state (Bar.qml postHealth())
+REGISTRY = util.STATE / "bars.json"     # {"made": {display id: containment id}, "declined": [display id]}
+TEMPLATE_ID = "com.viviatech.bar.taskbar"
+TEMPLATES = Path.home() / ".local/share/plasma/layout-templates"
 STYLES = util.ROOT / "qml" / "AtomBar" / "styles"
 USER_STYLES = Path.home() / ".config" / "atom-plasma" / "bar-styles"
 ZONES = ("start", "center", "end")
@@ -200,6 +207,114 @@ def window(bar, values):
     names the values: location, alignment, lengthMode, offset, length, minimumLength, maximumLength, thickness,
     hiding, opacity, floating, floatingApplets, screen (a name), focusShortcut)."""
     post({"bar": bar if bar == "all" else int(bar), "op": "set", "values": values})
+
+
+# ---- screens: a bar for each, the "Add Panel" template, the doctor's checks ----
+
+def _registry():
+    r = util.load_json(REGISTRY, {}) or {}
+    return {"made": dict(r.get("made") or {}), "declined": list(r.get("declined") or [])}
+
+
+def ensure(ss, cfg=None):
+    """Bars for screens `ss` (screens.screens()), when Atom's bars are in charge: every bar on a present screen
+    takes its screen's thickness, and a screen with no bar gets one like the main screen's (its islands, style
+    and style options; today's bar when the main screen has none), unless settings `bar.new_screens` is false or
+    that display's bar was deleted (a bar Atom made whose containment is gone: the user removed it, Plasma keeps
+    unplugged screens' panels). Returns the new bars' ids, or None while KDE's panel is the main bar (atom/panel.py
+    goes on as before)."""
+    from .panel import bar_thickness
+    cfg = util.settings() if cfg is None else cfg
+    heights = {str(s["screen"]): bar_thickness(s) for s in ss}
+    found = json.loads(_shell(util.script("atombar-ensure", container=CONTAINER, heights=heights)) or "{}")
+    if not found.get("atom"):
+        return None
+    ids = {p["id"] for p in found["panels"]}
+    taken = {p["screen"] for p in found["panels"]}
+    reg = _registry()
+    changed = False
+    for did, cid in list(reg["made"].items()):         # (bars Atom made that are gone: the user deleted them)
+        if cid not in ids:
+            del reg["made"][did]
+            if did not in reg["declined"]:
+                reg["declined"].append(did)
+            changed = True
+    made = []
+    want = [s for s in ss if s["screen"] not in taken and s["id"] not in reg["declined"]]
+    if want and (cfg.get("bar") or {}).get("new_screens", True):
+        main = next((b for b in bars() if b["kind"] == "atom" and b["screen"] == 0), None)
+        t = (template_of(main) if main else None) or default_template(cfg)
+        style = (main or {}).get("style") or "islands"
+        for s in want:
+            r = json.loads(_shell(layout_script(t, create={"screen": s["screen"], "location": "bottom",
+                                                           "height": bar_thickness(s)}, style=style)) or "{}")
+            if "error" in r:
+                util.warn("bar for %s: %s", s["name"], r["error"])
+                continue
+            if main and main.get("styleOptions"):
+                set_config([r["id"]], {"StyleOptions": main["styleOptions"]})
+            reg["made"][s["id"]] = r["id"]
+            made.append(r["id"])
+            changed = True
+    if changed:
+        util.write_if_changed(REGISTRY, json.dumps(reg, indent=1) + "\n")
+    return made
+
+
+def layout_template(cfg=None):
+    """Plasma's "Add Panel" entry for an Atom bar: {relative path: text} of a layout template package (its
+    layout.js = atom/js/atombar-layout.js with today's template; Plasma picks the screen and a free edge)."""
+    meta = {"KPackageStructure": "Plasma/LayoutTemplate",
+            "KPlugin": {"Authors": [{"Name": "ViVia Technologies"}], "Category": "",
+                        "Description": "Atom's taskbar: the launcher, pinned apps, meters, status and clock as islands",
+                        "EnabledByDefault": True, "Id": TEMPLATE_ID, "License": "GPL-3.0-or-later",
+                        "Name": "Atom Taskbar", "Website": "https://viviatechnologies.com/atom/"},
+            "X-Plasma-ContainmentCategories": ["panel"], "X-Plasma-Shell": "plasmashell"}
+    js = ("// Atom Taskbar (written by `rice.py install` from atom/bar.py: edits here are replaced)\n"
+          + layout_script(default_template(cfg), create={}, style="islands"))
+    return {"metadata.json": json.dumps(meta, indent=4) + "\n", "contents/layout.js": js}
+
+
+def health(bar_id):
+    """A running bar's own report on the Bus ({style, wanted, failed, islands}), None when it isn't running."""
+    r = util.run("qdbus6", "org.kde.plasmashell", "/Atom", "org.viviatech.Atom.Peek", HEALTH + str(bar_id), quiet=True)
+    try:
+        return json.loads(r.stdout) if r is not None and r.stdout.strip() else None
+    except ValueError:
+        return None
+
+
+def checks(ss=None):
+    """The doctor's: [(ok, what, fix)]. Every present screen has a bar (unless new screens get none, or its bar was
+    deleted on purpose); every Atom bar runs, in the style it asks for. KDE's panels are fine (kept on purpose,
+    or not converted yet)."""
+    from . import screens
+    try:
+        listed = bars()
+    except Exception as e:                   # (no plasmashell: the doctor says so elsewhere)
+        return [(False, f"bars: can't list them ({type(e).__name__})", "is plasmashell running?")]
+    ss = screens.screens() if ss is None else ss
+    out = []
+    atom = [b for b in listed if b["kind"] == "atom"]
+    kinds = f"{len(atom)} Atom, {len(listed) - len(atom)} KDE's"
+    out.append((True, f"bars: {kinds}", ""))
+    reg, cfg = _registry(), util.settings()
+    on = {b["screen"] for b in listed}
+    for s in ss:
+        if s["screen"] in on:
+            continue
+        meant = s["id"] in reg["declined"] or not (cfg.get("bar") or {}).get("new_screens", True)
+        out.append((meant, f"screen {s['name']} has no bar" + (" (on purpose)" if meant else ""),
+                    "rice.py screens-changed (or Add Panel > Atom Taskbar)"))
+    for b in atom:
+        h = health(b["id"])
+        if h is None:
+            out.append((False, f"Atom bar {b['id']} isn't running (its QML failed to load?)",
+                        "journalctl --user -u plasma-plasmashell | grep -i atombar"))
+        elif h.get("failed"):
+            out.append((False, f"Atom bar {b['id']}: the style {h.get('wanted')!r} didn't load (using {h.get('style')})",
+                        f"rice.py bar style --bar {b['id']} islands"))
+    return out
 
 
 # ---- `rice.py bar ...` ----
