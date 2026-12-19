@@ -6,6 +6,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 
 ## Unreleased
 
+## 2.0.0-alpha.2 (2026-12-19)
+
 **Housekeeping**
 - Unused code and an old screenshot tool removed, and the updater's test fixed for CI. Nothing changes on your
   desktop.
