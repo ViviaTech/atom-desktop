@@ -127,6 +127,28 @@ screen), Alignment, Length (Fill / Fit content / Custom) with ruler handles (off
 "The current Plasma style does not support opacity options" when the style lacks a solid variant), Floating
 (Disabled / Applets only / Panel and applets), Panel Width/Height, Focus shortcut, Delete Panel, Clone Panel.
 
+Writing a widget's config by scripting (plasma-workspace 6.8.4 `shell/scripting/applet.cpp`, read 2026-12-19,
+nested): `writeConfig(key, v)` first sets the widget's LIVE config-schema item (`item->setProperty(v.toVariant())`,
+then saves the loader's KConfig), THEN writes v's raw text to the scripting's own KConfigGroup, a different KConfig
+object. So a JS string written to a StringList key becomes ONE item in the running widget (Glimpse drew no pins),
+while the file ends with the right text; a JS array works. `readConfig(key)` is a raw `readEntry` (lists come as
+KConfig text with `\,` escapes); `readConfig(key, [])` parses a list. `reloadConfig()` = `restore()` (not for
+containments) + `configChanged()`. Also there: `configKeys`, `configGroups`, Widget `globalShortcut`, `locked`. So
+copying a widget's config through scripting is lossy: move the widget instead (next).
+
+## Moving a widget between panels (verified nested 2026-12-19)
+
+libplasma `ContainmentItem::processMimeData` with `text/x-plasmoidinstanceid` = "<containment id>:<applet id>" is
+Plasma's own panel-to-panel drop: the applet OBJECT moves (`appletItem->setParentItem(nullptr)`, then
+`Containment::addApplet` reparents its config group), so it keeps its id, all its config and its global shortcut.
+Refused when the target containment isn't Mutable. Its QML overload takes a QObject (a QMimeData, or an object with
+a `mimeData` property): Atom.Native `MimeData` (`pkg/atom-native/src/mimedata.h`, `set(format, text)`) feeds it
+without a drag. Trap: the moved PlasmoidItems keep their new parent but LOSE their window when the old panel's
+window goes (`Window.window` null; they lay out and draw nothing, even seconds later): re-parenting them (parent =
+null, then back) puts them in the new window (`qml/AtomBar/AppletSlot.qml` rehome(), on the item's
+`windowChanged(null)`; Bar.qml op "rehome" catches any it missed). Atom's conversion (`atom/bar.py convert()`,
+`rice.py bar convert`) is built on it: `tools/nested/test-atombar-convert.sh` (14 checks, one of them the window).
+
 ## Layout templates
 
 KPackage type `Plasma/LayoutTemplate` with `contents/layout.js`, in `/usr/share/plasma/layout-templates/`

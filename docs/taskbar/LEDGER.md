@@ -7,8 +7,8 @@ Mark it `[~]` before starting; on finishing, `[x]` + commit + one line of notes.
 
 ## Next up
 
-P2.4 (migration: a KDE panel -> an Atom bar, dry run first), then P3. P1 is done: what's left of it is listed
-under P1.9's handoff.
+P3 (switch the live bars and remove Panel Colorizer; P3.2 asks the user first). P1 and P2 are done: what's left of
+P1 is listed under P1.9's handoff.
 
 ## P0 Plan
 
@@ -190,8 +190,22 @@ under P1.9's handoff.
   `bar.style`, Colorizer state) can only go once Colorizer does. Left for P4: an Atom bar's own thickness (today
   every bar follows its screen's UI size, as KDE's do here); copying a widget's config to the new screen's bar (only
   Glimpse's pins are copied; P2.4 needs a config-group copy anyway).
-- [ ] P2.4 R4 Migration routine: KDE panel -> Atom bar (new panel, re-add widgets, copy config groups,
-  remove the old one, appletsrc backup), dry-run mode, nested test. Find everything keyed by applet ids.
+- [x] P2.4 R4 Migration routine (commit "Atom Bar: converting KDE's panel"). `atom/bar.py` plan_convert() (islands =
+  widget groups between spacers; expanding spacers part the zones: one group -> start, two -> start/end, three or
+  more -> the middle ones centre; islands named by content: launcher, pins, meters, status, clock, else the first
+  widget's name; a lone launcher = `{"role": "jewel"}`; Colorizer and spacers go, the shell's host goes to the
+  stash; min/max lengths only with lengthMode custom), convert() (backup of appletsrc + plasmashellrc to
+  `~/.local/state/rice/backups/bars-<time>/`; atombar-create.js = a new Atom bar with the panel's window settings;
+  once its health is on the Bus, Bus op "adopt" makes the BAR take the widgets with Plasma's own panel-to-panel move,
+  so ids, config and shortcuts stay; then its Layout/AppletOrder/Style; the old panel removed; op "rehome"), undo()
+  (plasmashell stopped, the backup copied back, started). CLI `rice.py bar convert [--bar ID]` prints the plan,
+  `--yes` does it, `--undo [DIR]`. Copying config by scripting was tried first and dropped: writeConfig of a string
+  to a StringList key gives ONE item live (Glimpse lost its pins; PLASMA.md). Moved widgets lose their window with
+  the old panel's: AppletSlot re-parents them (PLASMA.md "Moving a widget"); the report's `lost` lists any that
+  didn't. Atom.Native `MimeData` (new). Tests: tests/test_bar.py (ConvertPlan, Convert); nested
+  `tools/nested/test-atombar-convert.sh` (14 checks: plan, conversion, ids/config/shortcut kept, the window, undo).
+  Live dry run of bar 23 reads right (launcher jewel | pins ... meters | status | clock; keys Meta+U, Meta+V).
+  Not covered: applet ids used outside Plasma's files (none found in Atom's state; a user's own scripts may).
 
 ## P3 Switch and remove Panel Colorizer
 

@@ -31,6 +31,7 @@ qt_add_qml_module(atomnative
         src/blurbehind.h src/blurbehind.cpp
         src/inputmask.h src/inputmask.cpp
         src/bus.h src/bus.cpp
+        src/mimedata.h
         src/krunner.h src/krunner.cpp
         src/regions.h src/regions.cpp
         src/tray.h src/tray.cpp

@@ -380,3 +380,152 @@ class AddPanel(unittest.TestCase):
         self.assertEqual(typed(new)["zones"]["end"][1][1], t["zones"]["end"][1]["widgets"])
         glimpse = next(w for w in new["widgets"] if w["type"] == GLIMPSE)
         self.assertEqual(glimpse["config"]["General"]["launchers"], "applications:org.kde.konsole.desktop")
+
+
+def kde_bar(pid=23, screen=0):
+    """A KDE panel as Atom's bars are today (tools/nested/bar-applets.sh's order), widget ids pid*20+2.."""
+    order = ["com.viviatech.launcher", "S", GLIMPSE, "E", "com.viviatech.shell", "luisbocanegra.panel.colorizer", "S",
+             "com.viviatech.claudeusage", "com.viviatech.sysstats", "S", "com.viviatech.status", "com.viviatech.tiling",
+             "com.viviatech.session", "S", "com.viviatech.clock"]
+    widgets = []
+    for n, t in enumerate(order):
+        w = {"id": pid * 20 + 2 + n, "type": "org.kde.plasma.panelspacer" if t in "SE" else t}
+        if t in "SE":
+            w["config"] = {"General": {"expanding": "true" if t == "E" else "false", "length": 4}}
+        if t == GLIMPSE:
+            w["config"] = {"General": {"launchers": "applications:org.kde.konsole.desktop"}, "": {"popupWidth": 300}}
+        if t == "com.viviatech.status":
+            w["shortcut"] = "Meta+V"
+        widgets.append(w)
+    ids = [w["id"] for w in widgets]
+    return {"id": pid, "type": "org.kde.panel", "screen": screen, "location": "bottom", "height": 48,
+            "lengthMode": "fill", "alignment": "center", "offset": 0, "minimumLength": 1200, "maximumLength": 1200,
+            "hiding": "none", "floating": False, "floatingApplets": False, "opacity": "adaptive",
+            "config": {"General": {"AppletOrder": ";".join(str(i) for i in ids)}}, "widgets": widgets}
+
+
+class ConvertPlan(unittest.TestCase):
+    def read(self, types, config=None):
+        return {"id": 1, "type": "org.kde.panel", "window": {"screen": 0, "location": "top", "lengthMode": "custom", "length": 900},
+                "widgets": [{"id": 10 + i, "type": "org.kde.plasma.panelspacer" if t in "SE" else t,
+                             "config": ({"General": {"expanding": "false"}} if t == "S" else
+                                        {} if t == "E" else (config or {}).get(t, {}))} for i, t in enumerate(types)]}
+
+    def zones(self, plan):
+        return {z: [(i["id"], i["items"]) for i in plan["layout"]["zones"][z]] for z in bar.ZONES}
+
+    def test_islands_between_spacers_zones_between_expanding_ones(self):
+        plan = bar.plan_convert(self.read(["a.x", "S", "a.y", "a.z", "E", "a.w"]))
+        self.assertEqual(self.zones(plan), {"start": [("x", [10]), ("y", [12, 13])], "center": [], "end": [("w", [15])]})
+        plan = bar.plan_convert(self.read(["a.x", "E", "a.y", "S", "a.y", "E", "a.v", "E", "a.w"]))
+        self.assertEqual(self.zones(plan), {"start": [("x", [10])], "center": [("y", [12]), ("y-2", [14]), ("v", [16])],
+                                            "end": [("w", [18])]})
+        self.assertEqual(self.zones(bar.plan_convert(self.read(["a.x", "S", "a.y"]))),
+                         {"start": [("x", [10]), ("y", [12])], "center": [], "end": []})
+
+    def test_a_spacer_expands_unless_told_not_to(self):
+        r = self.read(["a.x", "E", "a.y"])
+        r["widgets"][1]["config"] = {}
+        self.assertEqual(self.zones(bar.plan_convert(r))["end"], [("y", [12])])
+
+    def test_todays_bar(self):
+        b = kde_bar()
+        read = {"id": 23, "type": b["type"], "window": {k: b[k] for k in bar.WINDOW_ORDER if k in b},
+                "widgets": [dict(w, config=w.get("config", {}), shortcut=w.get("shortcut", "")) for w in b["widgets"]]}
+        plan = bar.plan_convert(read)
+        self.assertEqual([(i["id"], i["props"]) for z in bar.ZONES for i in plan["layout"]["zones"][z]],
+                         [("launcher", {"role": "jewel"}), ("pins", {}), ("meters", {}), ("status", {}), ("clock", {})])
+        self.assertEqual(plan["layout"]["stash"], [466])
+        self.assertEqual(sorted(d["type"].split(".")[-1] for d in plan["dropped"]), ["colorizer"] + ["panelspacer"] * 5)
+        self.assertNotIn("minimumLength", plan["window"])            # (fill: the old custom lengths mean nothing)
+        self.assertEqual(next(w["shortcut"] for w in plan["widgets"] if w["type"] == "com.viviatech.status"), "Meta+V")
+        text = bar.describe_plan(dict(plan, id=23, type="org.kde.panel"))
+        self.assertIn("start  launcher   launcher  {\"role\": \"jewel\"}", text)
+        self.assertIn("gone   panelspacer x5, colorizer", text)
+        self.assertIn("keys   status Meta+V", text)
+
+
+@unittest.skipUnless(QML6, "needs qml6 (qt6-declarative)")
+class Convert(unittest.TestCase):
+    """convert() with the stand-in for scripting, and the bar's side stood in: it runs at once and its "adopt" moves
+    the widgets over (as Plasma's panel-to-panel move does: same ids, config and shortcut)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        t = Path(self.tmp.name)
+        self.saved = (bar._shell, bar.BACKUPS, bar.CONFIG, bar.post, bar.health, bar.REHOME_AFTER)
+        bar.BACKUPS, bar.CONFIG, bar.REHOME_AFTER = t / "backups", t / "config", 0
+        bar.CONFIG.mkdir()
+        (bar.CONFIG / "plasma-org.kde.plasma.desktop-appletsrc").write_text("[Containments][23]\n")
+        self.posts = []
+        bar.health = lambda i: {"style": "islands"}
+
+        def post(c):
+            self.posts.append(c)
+            if c["op"] == "adopt" and getattr(self, "moves", True):
+                st = bar._shell.state
+                old = next(p for p in st["panels"] if p["id"] == c["from"])
+                new = next(p for p in st["panels"] if p["id"] == c["bar"])
+                taken = [w for w in old["widgets"] if w["id"] in c["applets"]]
+                old["widgets"] = [w for w in old["widgets"] if w not in taken]
+                new.setdefault("widgets", []).extend(taken)
+        bar.post = post
+
+    def tearDown(self):
+        bar._shell, bar.BACKUPS, bar.CONFIG, bar.post, bar.health, bar.REHOME_AFTER = self.saved
+        self.tmp.cleanup()
+
+    def test_read_gives_the_order_spacers_and_shortcuts(self):
+        b = kde_bar()
+        ids = [w["id"] for w in b["widgets"]]
+        b["config"]["General"]["AppletOrder"] = ";".join(str(i) for i in ids[2:])      # (two it doesn't list: after)
+        printed, _ = run(util.script("atombar-read", id=23, spacer=bar.SPACER), {"screens": screens(), "panels": [b]})
+        r = json.loads(printed[-1])
+        self.assertEqual([w["id"] for w in r["widgets"]], ids[2:] + ids[:2])
+        self.assertEqual(next(w for w in r["widgets"] if w["id"] == ids[3])["config"], {"General": {"expanding": "true"}})
+        self.assertEqual(next(w["shortcut"] for w in r["widgets"] if w["type"] == "com.viviatech.status"), "Meta+V")
+        self.assertEqual((r["window"]["location"], r["window"]["height"], r["window"]["lengthMode"]), ("bottom", 48, "fill"))
+
+    def test_convert_moves_the_widgets_to_a_new_atom_bar(self):
+        sh = FakeShell({"screens": screens(), "panels": [kde_bar(), kde_panel(1, screen=0)]})
+        bar._shell = sh
+        dry = bar.convert(23, dry=True)
+        self.assertEqual((len(sh.state["panels"]), self.posts), (2, []))
+        self.assertFalse(bar.BACKUPS.exists())
+        r = bar.convert(23, wait=2)
+        self.assertTrue(r["removed"], r)
+        self.assertTrue((Path(r["backup"]) / "plasma-org.kde.plasma.desktop-appletsrc").exists())
+        self.assertEqual([p["id"] for p in sh.state["panels"]], [1, r["id"]])          # (23 is gone)
+        new = sh.state["panels"][1]
+        self.assertEqual((new["type"], new["screen"], new["location"], new["height"], new["alignment"], new["floating"]),
+                         (bar.CONTAINER, 0, "bottom", 48, "center", False))
+        self.assertNotIn("minimumLength", new)
+        self.assertEqual(self.posts, [{"bar": r["id"], "op": "adopt", "from": 23, "applets": [w["old"] for w in dry["widgets"]]},
+                                      {"bar": r["id"], "op": "rehome"}])           # (after the old panel went)
+        self.assertEqual(sorted(w["id"] for w in new["widgets"]), sorted(r["widgets"]))       # (the same widgets, ids kept)
+        t = typed(new)
+        self.assertEqual([i[0] for z in bar.ZONES for i in t["zones"][z]], ["launcher", "pins", "meters", "status", "clock"])
+        self.assertEqual(t["stash"], ["com.viviatech.shell"])
+        self.assertEqual(new["config"]["General"]["Style"], "islands")
+        self.assertEqual(bar.convert(r["id"], dry=True), {"error": f"panel {r['id']} is an Atom bar already"})
+
+    def test_widgets_that_dont_arrive_leave_the_old_panel(self):
+        self.moves = False
+        sh = FakeShell({"screens": screens(), "panels": [kde_bar()]})
+        bar._shell = sh
+        r = bar.convert(23, wait=0.6)
+        self.assertIn("not every widget moved", r["error"])
+        self.assertIn(23, [p["id"] for p in sh.state["panels"]])
+        self.assertIn("backup", r)
+
+    def test_refusals_and_undo_without_a_backup(self):
+        bar._shell = FakeShell({"screens": screens(), "panels": [dict(kde_bar(), screen=3)]})
+        self.assertEqual(bar.convert(23), {"error": "its screen is unplugged"})
+        self.assertEqual(bar.convert(9), {"error": "no panel 9"})
+        self.assertFalse(bar.BACKUPS.exists())
+        bar._shell = FakeShell({"screens": screens(), "panels": [kde_bar()], "locked": True})
+        r = bar.convert(23)
+        self.assertIn("locked", r["error"])
+        self.assertEqual(len(bar._shell.state["panels"]), 1)
+        with self.assertRaises(ValueError):
+            bar.undo(Path(self.tmp.name) / "nothing")

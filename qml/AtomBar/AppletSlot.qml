@@ -91,5 +91,24 @@ Item {
         slot.appletItem.visible = Qt.binding(() => slot.shown)
         slot.host.slotReady(slot)
     }
+    // A widget moved here from another panel (Bar.qml adopt()) loses its window when that panel's window goes, though
+    // it sits in this slot (seen nested 2026-12-19: it laid out and drew nothing): put it back in this one.
+    Connections {
+        target: slot.appletItem
+        function onWindowChanged(w) {
+            if (!w)
+                Qt.callLater(slot.rehome)
+        }
+    }
+    function rehome() {
+        const it = slot.appletItem
+        if (!it || it.parent !== slot || !slot.Window.window || it.Window.window === slot.Window.window)
+            return
+        it.parent = null
+        it.parent = slot
+        it.anchors.fill = slot
+        Qt.callLater(slot.host.logReport)
+        return true
+    }
     Component.onDestruction: slot.host.slotGone(slot)
 }

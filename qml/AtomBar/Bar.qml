@@ -529,6 +529,11 @@ Item {
             }
         }
         out.stash = bar.model.stash
+        // widgets whose item isn't in this bar's window (they'd lay out and draw nothing: AppletSlot.rehome())
+        out.lost = Object.keys(bar.slots).filter(id => {
+            const it = bar.slots[id].appletItem
+            return !!it && it.Window.window !== bar.Window.window
+        }).map(Number)
         return out
     }
 
@@ -575,15 +580,44 @@ Item {
                 Qt.callLater(bar.logReport)
         }
     }
-    // Bus topic "atombar": {bar: containment id | "all", op, ...}. Ops: "set" {values} = Plasma's window settings
-    // (PanelBridge.set)
+    // Bus topic "atombar" ({bar: id | "all", op, ...}; atom/bar.py): "set" = Plasma's window settings through the
+    // bridge ({values}); "adopt" = take widgets from another panel ({from: its containment id, applets: [ids]}) the way
+    // Plasma's panel-to-panel drop does: each applet object moves here with its id, config and shortcut, and lands at
+    // the end of the start zone (atom/bar.py convert() writes the layout once they're all here); "rehome" = every
+    // widget back in this bar's window (convert() sends it once the old panel is gone)
     function command(d) {
         if (!d || !(d.bar === "all" || Number(d.bar) === bar.applet.id))
             return
         if (d.op === "set" && bar.bridge)
             bar.bridge.set(d.values)
+        else if (d.op === "adopt")
+            bar.adopt(Number(d.from), d.applets || [])
+        else if (d.op === "rehome")
+            bar.rehome()
         else if (d.op !== "set")
             console.warn("Atom bar", bar.applet.id, "doesn't know the command", JSON.stringify(d.op))
+    }
+    MimeData { id: moving }
+    // every widget back in this bar's window (after the panel they came from is gone: AppletSlot.rehome())
+    function rehome() {
+        let n = 0
+        for (const id in bar.slots)
+            if (bar.slots[id].rehome())
+                n++
+        if (Shell.debug)
+            console.warn("ATOM bar", bar.applet.id, "rehomed", n)
+    }
+    function adopt(from, applets) {
+        if (bar.applet.immutable) {
+            console.warn("Atom bar", bar.applet.id, "can't take widgets: its widgets are locked")
+            return
+        }
+        for (const a of applets) {
+            moving.set("text/x-plasmoidinstanceid", from + ":" + Math.round(Number(a)))
+            bar.container.processMimeData(moving, -1, -1)
+        }
+        if (Shell.debug)
+            console.warn("ATOM bar", bar.applet.id, "adopted", JSON.stringify(applets), "from", from)
     }
     Connections {
         target: Bus

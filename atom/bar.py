@@ -18,6 +18,7 @@ the container config (Layout, AppletOrder, Style, StyleOptions) is written by sc
 takes it live (docs/taskbar/PLASMA.md). Nothing here runs plasmashell scripts at import."""
 import json
 import re
+import time
 from pathlib import Path
 
 from . import palette, util
@@ -32,6 +33,7 @@ TEMPLATES = Path.home() / ".local/share/plasma/layout-templates"
 STYLES = util.ROOT / "qml" / "AtomBar" / "styles"
 USER_STYLES = Path.home() / ".config" / "atom-plasma" / "bar-styles"
 ZONES = ("start", "center", "end")
+REHOME_AFTER = 1.0                      # s after convert() removes the old panel: Bar.qml op "rehome"
 EDGES = ("bottom", "top", "left", "right")
 
 
@@ -317,6 +319,192 @@ def checks(ss=None):
     return out
 
 
+# ---- converting a KDE panel (atom/js/atombar-read.js, atombar-convert.js) ----
+
+SPACER = "org.kde.plasma.panelspacer"
+DROPPED = {"luisbocanegra.panel.colorizer"}          # (Panel Colorizer: Atom's styles draw the islands now)
+STASHED = {"com.viviatech.shell"}                    # (0 px, no look: the shell's host)
+WINDOW_ORDER = ["screen", "location", "lengthMode", "alignment", "offset", "minimumLength", "maximumLength", "length",
+                "height", "hiding", "floating", "floatingApplets", "opacity"]
+BACKUPS = util.STATE / "backups"
+CONFIG = Path.home() / ".config"
+ISLAND_NAMES = [("com.viviatech.launcher", "launcher"), ("com.viviatech.glimpse", "pins"),
+                ("com.viviatech.status", "status"), ("com.viviatech.clock", "clock"), ("com.viviatech.sysstats", "meters"),
+                ("com.viviatech.claudeusage", "meters"), ("com.viviatech.geminiusage", "meters"),
+                ("com.viviatech.tiling", "status"), ("com.viviatech.session", "status")]
+
+
+def _truthy(v, default):
+    if v in (None, ""):
+        return default
+    return v is True or str(v).lower() in ("true", "1")
+
+
+def plan_convert(panel):
+    """A panel read by atombar-read.js as an Atom bar: {"layout": islands of its widget ids, "widgets": the ones that
+    move over [{old, type, shortcut}] (ids stay), "window": its window settings, "dropped": [{id, type}]}. Its islands
+    are the widget groups between spacers (as Panel Colorizer drew them); expanding spacers part the zones (one: start
+    | end; two or more: start | center | end, middle groups in the center). Spacers and Colorizer are dropped, the
+    shell's host stashed; the launcher's island is the jewel. Island ids name what's in them (launcher, pins, meters,
+    status, clock), else their first widget's."""
+    segments, cur, isl = [[]], [], []
+    dropped, widgets, stash = [], [], []
+    for w in panel["widgets"]:
+        t = w["type"]
+        if t == SPACER:
+            if isl:
+                segments[-1].append(isl)
+                isl = []
+            if _truthy((w["config"].get("General") or {}).get("expanding"), True):
+                segments.append([])
+            dropped.append({"id": w["id"], "type": t})
+            continue
+        if t in DROPPED:
+            dropped.append({"id": w["id"], "type": t})
+            continue
+        widgets.append({"old": w["id"], "type": t, "shortcut": w.get("shortcut") or ""})
+        (stash if t in STASHED else isl).append(w)
+    if isl:
+        segments[-1].append(isl)
+    segments = [g for g in segments if g] or [[]]
+    if len(segments) == 1:
+        zones = {"start": segments[0], "center": [], "end": []}
+    elif len(segments) == 2:
+        zones = {"start": segments[0], "center": [], "end": segments[1]}
+    else:
+        zones = {"start": segments[0], "center": [i for g in segments[1:-1] for i in g], "end": segments[-1]}
+    used, layout = set(), {"version": 1, "zones": {}, "stash": [w["id"] for w in stash]}
+    for z in ZONES:
+        layout["zones"][z] = []
+        for group in zones[z]:
+            types = [w["type"] for w in group]
+            name = next((n for plugin, n in ISLAND_NAMES if plugin in types), types[0].split(".")[-1])
+            base, k = name, 2
+            while name in used:
+                name, k = f"{base}-{k}", k + 1
+            used.add(name)
+            props = {"role": "jewel"} if types == ["com.viviatech.launcher"] else {}
+            layout["zones"][z].append({"id": name, "items": [w["id"] for w in group], "props": props})
+    window = dict(panel.get("window") or {})
+    if window.get("lengthMode") != "custom":         # (lengths left over from a custom length mean nothing)
+        for k in ("minimumLength", "maximumLength", "length"):
+            window.pop(k, None)
+    return {"layout": layout, "widgets": widgets, "window": window, "dropped": dropped}
+
+
+def read_panel(panel_id):
+    return json.loads(_shell(util.script("atombar-read", id=int(panel_id), spacer=SPACER)) or "{}")
+
+
+def _wait(ok, seconds, step=0.5):
+    end = time.monotonic() + seconds
+    while True:
+        if ok():
+            return True
+        if time.monotonic() >= end:
+            return False
+        time.sleep(step)
+
+
+def backup():
+    """Copies the files a conversion changes (Plasma's applets and panel views) to a new folder under BACKUPS;
+    returns it. `undo()` puts them back."""
+    import shutil
+    d = BACKUPS / time.strftime("bars-%Y%m%d-%H%M%S")
+    d.mkdir(parents=True, exist_ok=True)
+    for name in ("plasma-org.kde.plasma.desktop-appletsrc", "plasmashellrc"):
+        f = CONFIG / name
+        if f.exists():
+            shutil.copy2(f, d / name)
+    return d
+
+
+def last_backup():
+    found = sorted(BACKUPS.glob("bars-*")) if BACKUPS.is_dir() else []
+    return found[-1] if found else None
+
+
+def undo(d=None):
+    """Puts a backup (default: the newest) back: plasmashell stops, the files go back, it starts again."""
+    import shutil
+    import subprocess
+    d = Path(d) if d else last_backup()
+    if d is None or not d.is_dir():
+        raise ValueError("no backup of the bars to go back to" + (f" ({d})" if d else ""))
+    subprocess.run(["systemctl", "--user", "stop", "plasma-plasmashell.service"], check=True)
+    time.sleep(1)
+    for f in d.iterdir():
+        shutil.copy2(f, CONFIG / f.name)
+    subprocess.run(["systemctl", "--user", "start", "plasma-plasmashell.service"], check=True)
+    return d
+
+
+def convert(panel_id, dry=False, style="islands", wait=20.0):
+    """KDE's panel `panel_id` as an Atom bar (asks nothing: callers ask). Dry: the plan only (plan_convert(), plus the
+    panel's id and type). Else: a backup; a new Atom bar with the panel's window settings (atombar-create.js); once it
+    runs (its health on the Bus), it takes the widgets over itself (Bus op "adopt": Plasma's panel-to-panel move, so
+    each keeps its id, config and shortcut); then its layout is written and the old panel (spacers and Colorizer
+    left) removed. Returns the plan, or {id, widgets, removed, backup} or {error, backup[, id]}."""
+    panel = read_panel(panel_id)
+    if "error" in panel:
+        return panel
+    if panel["type"] == CONTAINER:
+        return {"error": f"panel {panel_id} is an Atom bar already"}
+    plan = plan_convert(panel)
+    if dry:
+        return dict(plan, id=panel["id"], type=panel["type"])
+    where = str(backup())
+    made = json.loads(_shell(util.script("atombar-create", container=CONTAINER, window=plan["window"],
+                                         order=WINDOW_ORDER, style=style)) or "{}")
+    if "error" in made:
+        return dict(made, backup=where)
+    new, moving = made["id"], [w["old"] for w in plan["widgets"]]
+    if not _wait(lambda: health(new) is not None, wait):
+        return {"error": f"the new Atom bar {new} didn't start", "id": new, "backup": where}
+    post({"bar": new, "op": "adopt", "from": panel["id"], "applets": moving})
+
+    def arrived():
+        b = next((b for b in bars() if b["id"] == new), None)
+        return b is not None and set(moving) <= {w["id"] for w in b["widgets"]}
+    if not _wait(arrived, wait):
+        return {"error": "not every widget moved to the new bar (the old panel stays)", "id": new, "backup": where}
+    order = [i for z in ZONES for isl in plan["layout"]["zones"][z] for i in isl["items"]] + plan["layout"]["stash"]
+    set_config([new], {"Layout": json.dumps(plan["layout"]), "AppletOrder": ";".join(str(i) for i in order),
+                       "Style": style})
+    _shell(f"var p = panelById({int(panel['id'])}); if (p) p.remove(); print('ok')")
+    # moved widgets lose their window with the old panel's: each slot puts its own back (AppletSlot.rehome()); this
+    # catches any the signal missed, once that window is gone
+    time.sleep(REHOME_AFTER)
+    post({"bar": new, "op": "rehome"})
+    r = {"id": new, "widgets": moving, "removed": True, "backup": where}
+    util.log("bar: panel %s converted to Atom bar %s (backup %s)", panel_id, new, where)
+    return r
+
+
+def describe_plan(plan):
+    """A conversion plan in words (`rice.py bar convert` without --yes)."""
+    types = {w["old"]: w["type"].split(".")[-1] for w in plan["widgets"]}
+    lines = [f"panel {plan['id']} ({plan['type']}) would become an Atom bar:"]
+    for z in ZONES:
+        for isl in plan["layout"]["zones"][z]:
+            props = f"  {json.dumps(isl['props'])}" if isl["props"] else ""
+            lines.append(f"  {z:<6} {isl['id']:<10} " + ", ".join(types[i] for i in isl["items"]) + props)
+    if plan["layout"]["stash"]:
+        lines.append("  stash  " + ", ".join(types[i] for i in plan["layout"]["stash"]))
+    if plan["dropped"]:
+        counts = {}
+        for d in plan["dropped"]:
+            counts[d["type"]] = counts.get(d["type"], 0) + 1
+        lines.append("  gone   " + ", ".join(f"{t.split('.')[-1]} x{n}" if n > 1 else t.split(".")[-1]
+                                             for t, n in counts.items()))
+    w = plan["window"]
+    lines.append("  window " + ", ".join(f"{k} {w[k]}" for k in WINDOW_ORDER if k in w))
+    sc = [f"{types[x['old']]} {x['shortcut']}" for x in plan["widgets"] if x["shortcut"]]
+    if sc:
+        lines.append("  keys   " + ", ".join(sc))
+    return "\n".join(lines)
+
+
 # ---- `rice.py bar ...` ----
 
 WINDOW_KEYS = {"location": str, "alignment": str, "lengthMode": str, "offset": int, "length": int,
@@ -330,6 +518,9 @@ rice.py bar layout [--bar ID|all] default|FILE  lays it out again from today's t
 rice.py bar set [--bar ID|all] KEY=VALUE...   Plasma's window settings ({keys})
 rice.py bar new [--screen NAME] [--edge EDGE] [--thickness PX] [--style NAME]
                                              a new Atom bar from today's template
+rice.py bar convert [--bar ID] [--yes]          KDE's panel as an Atom bar: the plan, or with --yes done (a
+                                             backup first; the widgets move over with their settings)
+rice.py bar convert --undo [DIR]              back to the newest (or DIR's) backup (restarts plasmashell)
 rice.py bar gpus [busiest|each]               the GPU rings""".format(keys=", ".join(WINDOW_KEYS))
 
 
@@ -431,6 +622,27 @@ def command(args, out=print):
         window(which, values)
         out(json.dumps(values))
         return 0
+    if verb == "convert":
+        if "--undo" in args:
+            args.remove("--undo")
+            out(f"back to {undo(args[0] if args else None)}")
+            return 0
+        which, yes = _take(args, "--bar"), "--yes" in args
+        kde = [b for b in bars() if b["kind"] == "kde"]
+        if which is None:
+            if len(kde) != 1:
+                raise ValueError("which panel? --bar " + "|".join(str(b["id"]) for b in kde) if kde else "no KDE panel to convert")
+            which = kde[0]["id"]
+        if not yes:
+            plan = convert(which, dry=True)
+            if "error" in plan:
+                raise ValueError(plan["error"])
+            out(describe_plan(plan))
+            out("(rice.py bar convert --bar %s --yes does it; a backup of the panels goes first)" % plan["id"])
+            return 0
+        r = convert(which)
+        out(json.dumps(r))
+        return 1 if "error" in r else 0
     if verb == "new":
         from . import screens
         name, edge = _take(args, "--screen"), _take(args, "--edge") or "bottom"

@@ -24,13 +24,25 @@ QtObject {
                 currentConfigGroup: [],
                 readConfig(k) { const g = o.config[this.currentConfigGroup.join("/")] || {}; return g[k] === undefined ? "" : g[k] },
                 writeConfig(k, v) { const n = this.currentConfigGroup.join("/"); (o.config[n] = o.config[n] || {})[k] = v },
-                reloadConfig() { o.reloaded = (o.reloaded || 0) + 1 }
+                reloadConfig() { o.reloaded = (o.reloaded || 0) + 1 },
+                // the current group's keys, and the names of the groups right under it ("" = the root)
+                get configKeys() { return Object.keys(o.config[this.currentConfigGroup.join("/")] || {}) },
+                get configGroups() {
+                    const here = this.currentConfigGroup.join("/"), out = []
+                    for (const n of Object.keys(o.config)) {
+                        if (!n || (here && !n.startsWith(here + "/"))) continue
+                        const sub = (here ? n.slice(here.length + 1) : n).split("/")[0]
+                        if (sub && out.indexOf(sub) < 0) out.push(sub)
+                    }
+                    return out
+                }
             }
         }
         function widget(w) {
             const api = configurable(w)
             Object.defineProperty(api, "id", { get: () => w.id })
             Object.defineProperty(api, "type", { get: () => w.type })
+            Object.defineProperty(api, "globalShortcut", { get: () => w.shortcut || "", set: v => { w.shortcut = v } })
             api.remove = () => { for (const p of state.panels) p.widgets = p.widgets.filter(x => x !== w) }
             return api
         }
@@ -39,10 +51,12 @@ QtObject {
             const api = configurable(p)
             for (const k of ["id", "type"])
                 Object.defineProperty(api, k, { get: () => p[k] })
-            for (const k of ["screen", "location", "height", "floating", "lengthMode", "alignment", "hiding", "opacity"])
+            for (const k of ["screen", "location", "height", "floating", "floatingApplets", "lengthMode", "alignment", "hiding",
+                             "opacity", "offset", "length", "minimumLength", "maximumLength"])
                 Object.defineProperty(api, k, { get: () => p[k], set: v => { p[k] = v } })
             api.widgets = type => p.widgets.filter(w => !type || w.type === type).map(widget)
             api.addWidget = type => { const w = { id: next++, type: type }; p.widgets.push(w); return widget(w) }
+            api.remove = () => { state.panels = state.panels.filter(x => x !== p) }
             return api
         }
         const env = {
@@ -51,6 +65,7 @@ QtObject {
             // (Plasma picks a new panel's screen and a free edge itself: here screen 0, the bottom)
             Panel: function (type) { const p = { id: next++, type: type || "org.kde.panel", screen: 0, location: "bottom", widgets: [] }; state.panels.push(p); return panel(p) },
             gridUnit: 18,
+            locked: !!state.locked,
             languageId: "en",
             screenCount: state.screens.length,
             screenGeometry: i => { const s = state.screens[i] || state.screens[0]; return { x: s[0], y: s[1], width: s[2], height: s[3] } },
