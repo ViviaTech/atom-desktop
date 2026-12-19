@@ -21,4 +21,4 @@ are the entry points the widgets, units, shortcuts and hooks run; the work happe
     boot       Limine, Plymouth and the login screen
 """
 
-__version__ = "2.0.0-alpha.0"
+__version__ = "2.0.0-alpha.1"

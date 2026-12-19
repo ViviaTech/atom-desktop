@@ -6,6 +6,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 
 ## Unreleased
 
+## 2.0.0-alpha.1 (2026-12-19)
+
 **Releases: alpha only, for now**
 - Atom changes every day, so every release is an alpha for now, and Alpha is the default channel. Beta and Stable
   are still in Atom Manager, empty until Atom is polished. The earlier releases were withdrawn.
