@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.0.0-beta.1 (2026-12-19)
+
 **A taskbar of Atom's own, and an editor for it**
 - Atom's bars are now Atom's own panel container instead of KDE's panel dressed by Panel Colorizer. They look as
   before, and Plasma still gives them everything a panel has: any edge, auto-hide, every screen, any Plasma widget.
