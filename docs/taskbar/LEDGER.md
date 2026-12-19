@@ -7,9 +7,9 @@ Mark it `[~]` before starting; on finishing, `[x]` + commit + one line of notes.
 
 ## Next up
 
-The user picked the editor's Showroom design and gave the go to apply everything live (2026-12-19): P3.2 and P3.3
-are done (the live bars are Atom bars, Panel Colorizer is gone from the code); next P3.4 (CHANGELOG, a 2.0.0 beta),
-then P4.6 (the Theme page's Taskbar section, Atom Settings' door). The editor (P4.1-P4.2 done, P4.3-P4.5 partly) is
+The user picked the editor's Showroom design and gave the go to apply everything live (2026-12-19): P3 is done (the
+live bars are Atom bars, Panel Colorizer is gone, released as 2.0.0-beta.1). Next: P4.6 (the Theme page's Taskbar
+section, Atom Settings' door: design them in the lab first), then the rest of P4.3-P4.5. The editor (P4.1-P4.2 done, P4.3-P4.5 partly) is
 nested-tested. What's left of P1 is listed under P1.9's handoff.
 
 ## P0 Plan
@@ -247,7 +247,9 @@ nested-tested. What's left of P1 is listed under P1.9's handoff.
   screen's converted bar drew on the first output): `bar.settle_screen()` moves every new bar through another screen
   and back once it runs (PLASMA.md "A new panel's window"); test-roof-move passes again. `rice.py doctor` hints at
   `bar convert` when the main screen's bar is KDE's (a fresh install keeps KDE's default panel until then).
-- [ ] P3.4 Docs (README, ARCHITECTURE, AGENTS, CHANGELOG), release as a beta of the next major version.
+- [x] P3.4 Docs (README "The Taskbar", ARCHITECTURE "The bar", AGENTS, CHANGELOG) in P3.3's commit; released as
+  v2.0.0-beta.1 (2026-12-19). Updates convert old bars after the restart: the updater restarts displayd, whose
+  first reconcile runs `bar.ensure()`.
 
 ## P4 Editor
 
