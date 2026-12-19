@@ -68,7 +68,7 @@ class RouterTests(unittest.TestCase):
 
     def test_args_reach_the_page(self):
         self.assertRoute(["systemsettings", HOSTED, "--args", "Uuid=1 x"], "atom", HOSTED, "--args", "Uuid=1 x")
-        self.assertRoute(["systemsettings", f"--args=dev=1", HOSTED], "atom", HOSTED, "--args", "dev=1")
+        self.assertRoute(["systemsettings", "--args=dev=1", HOSTED], "atom", HOSTED, "--args", "dev=1")
         # KWin's window menu: kcmshell6 kcm_kwinrules --args "uuid=... whole-app"; caption/icon are KDE's dressing
         self.assertRoute(["kcmshell6", HOSTED, "--args", "uuid=abc whole-app"], "atom", HOSTED, "--args",
                          "uuid=abc whole-app")

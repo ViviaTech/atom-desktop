@@ -92,14 +92,6 @@ def sync_meter_modules(cfg=None):
     return missing
 
 
-def free_clipboard_key():
-    """Meta+V belonged to plasmashell's clipboard applet (Klipper's "show-on-mouse-pos"); the status island
-    takes it over (its panel shows the clipboard's history), so the old binding lets go of it first."""
-    action = ["plasmashell", "show-on-mouse-pos", "plasmashell", "Show Clipboard Items at Mouse Position"]
-    subprocess.run(["busctl", "--user", "call", "org.kde.kglobalaccel", "/kglobalaccel", "org.kde.KGlobalAccel",
-                    "setForeignShortcutKeys", "asa(ai)", "4", *action, "0"], capture_output=True)
-
-
 def _qround(x):
     return math.floor(x + 0.5)
 

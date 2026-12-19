@@ -28,7 +28,6 @@ SESSIONS = STATE_DIR / "sessions"
 FPS_LOGS = STATE_DIR / "fps"
 ENV_FILE = HOME / ".config/environment.d/gaming.conf"
 NVIDIA_HOME_CACHE = HOME / ".cache/nvidia"
-MANGOHUD_CONF = HOME / ".config/MangoHud/MangoHud.conf"
 PACKAGE = Path(__file__).resolve().parent
 BIN = PACKAGE.parent.parent / "bin/gamekeeper"     # (the repo's; Steam launch options use ~/.local/bin's link)
 

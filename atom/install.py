@@ -25,7 +25,6 @@ import importlib.util
 import os
 from pathlib import Path
 import shutil
-import subprocess
 
 from . import caps, kde, kwin, modules, util
 from .util import HOME, ROOT

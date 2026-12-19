@@ -193,7 +193,6 @@ def otsu(d, classes=2, bins=64):
 
 def planes(d):
     """The planes the clock can stand on: depth thresholds, each with how far its two sides lie apart."""
-    import numpy as np
     out = []
     for t in sorted(set(otsu(d, 2) + otsu(d, 3))):
         near, far = d[d > t], d[d <= t]
@@ -302,7 +301,6 @@ def choose(depth, cost, box, allowed, pull=0.08):
 def plain_score(cost, x, y, cw, ch, align, pull=0.08):
     """The plain clock's spot scored like `choose` scores its own: how busy it is under the time and the date
     and status line below it (ClockWindow's usual arrangement), plus the pull upward."""
-    import numpy as np
     H = cost.shape[0]
     f = footprint(cw, ch, align)
     _, _, x0, x1 = f["digits"]
@@ -481,7 +479,6 @@ def set_status(**kv):
 def compute(img, s, sess, cfg=None):
     """Screen s's result for `img` (runs the model if its depth isn't cached): {"layout", "depth"} or
     {"layout", "depth": None} when the plain clock stays. Saves it under DIR."""
-    import numpy as np
     from PIL import Image
     from . import layout
     w, h = s["w"], s["h"]

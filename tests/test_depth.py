@@ -16,7 +16,7 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from atom import depth, layout, modules, util  # noqa: E402
+from atom import depth, modules, util  # noqa: E402
 
 
 def allowed_all(cw, ch, W, H):

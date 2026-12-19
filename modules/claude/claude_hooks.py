@@ -87,11 +87,3 @@ def missing():
     except (OSError, ValueError):
         return ["~/.claude/settings.json can't be read as JSON"]
     return done
-
-
-def status_line_is_ours():
-    try:
-        line = json.loads(SETTINGS.read_text()).get("statusLine") or {}
-    except (OSError, ValueError, AttributeError):
-        return False
-    return "claude-statusline.sh" in str(line.get("command", ""))

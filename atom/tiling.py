@@ -16,7 +16,6 @@ State: ~/.local/state/rice/tiling.json {"tile": [display ids], "available": bool
 "tile"|"float"}} (`screens` is for the bar toggles, which know their screen by connector).
 """
 import xml.etree.ElementTree as ET
-from pathlib import Path
 
 from . import displays, kwinscript, util
 from .util import HOME, RUNTIME, STATE

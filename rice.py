@@ -337,7 +337,7 @@ def main(args):
         key = (arg, args[1] if len(args) > 1 else "")
         if key not in known or (len(args) > 2 and args[2] not in known[key][0]):
             sys.exit("\n".join(f"rice.py {s} {k} [{'|'.join(v[0])}]" for (s, k), v in known.items() if s == arg))
-        modes, current = known[key]
+        current = known[key][1]
         if len(args) == 2:
             print(current(util.settings()))
             sys.exit(0)

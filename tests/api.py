@@ -9,8 +9,8 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "bin"))      # (rgb.py, the scripts)
 
 import rgb  # noqa: E402
-from atom import (apps, bar, boot, kde, layout, migrate, palette, panel, presets, screens, style,  # noqa: E402
-                  terminals, theme, tokens, util, vscode, walls)
+from atom import (apps, bar, boot, kde, layout, migrate, palette, panel, presets, screens, style,  # noqa: E402, F401
+                  terminals, theme, tokens, util, vscode, walls)   # (presets: re-exported, tests read api.presets)
 
 
 def _script(name, rel):

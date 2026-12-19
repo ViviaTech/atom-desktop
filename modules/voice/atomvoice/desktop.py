@@ -15,7 +15,6 @@ import concurrent.futures
 import io
 import json
 import logging
-import os
 import re
 import shutil
 import subprocess

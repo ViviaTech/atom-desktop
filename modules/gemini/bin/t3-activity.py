@@ -12,7 +12,7 @@ import json
 import sqlite3
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
 DB = Path.home() / ".t3/userdata/statev2.sqlite"

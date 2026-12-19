@@ -74,17 +74,6 @@ def render(lay, wall, frost, w, h, backing, out, depth=None, date="auto", notice
     return got, run.stderr
 
 
-def frosted(img, w, h, out):
-    """The screen's frost as atom/screens.py glass_full() makes it (a quarter of the screen, blurred)."""
-    from PIL import Image, ImageFilter
-    im = Image.open(img).convert("RGB")
-    sw, sh = round(w / 4), round(h / 4)
-    s = max(sw / im.width, sh / im.height)
-    im = im.resize((max(sw, round(im.width * s)), max(sh, round(im.height * s))), Image.LANCZOS)
-    x, y = (im.width - sw) // 2, (im.height - sh) // 2
-    im.crop((x, y, x + sw, y + sh)).filter(ImageFilter.GaussianBlur(9)).save(out, quality=92)
-
-
 @unittest.skipUnless(shutil.which("qml6"), "needs qml6 (qt6-declarative)")
 class DeskClock(unittest.TestCase):
     @classmethod

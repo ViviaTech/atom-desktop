@@ -1,7 +1,6 @@
 """Unit tests for Atom Settings' Python pieces: skin generator (`atom/settings_skin.py`) and `atom/install.py`
 dry-run masking (the settings router itself: tests/test_settings_route.py)."""
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path

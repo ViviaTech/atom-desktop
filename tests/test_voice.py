@@ -990,7 +990,6 @@ class ReworkInvariants(unittest.TestCase):
 
     def test_sentencepiece_hotword_encoding(self):
         # stdlib-only check without requiring onnxruntime
-        import importlib.util
         import types
         with tempfile.TemporaryDirectory() as d:
             tok = Path(d) / "tokens.txt"

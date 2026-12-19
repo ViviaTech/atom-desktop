@@ -397,7 +397,7 @@ def plan_convert(panel):
     | end; two or more: start | center | end, middle groups in the center). Spacers, Colorizer and the shell's host
     are dropped (they go with the old panel); the launcher's island is the jewel. Island ids name what's in them (launcher, pins, meters,
     status, clock), else their first widget's."""
-    segments, cur, isl = [[]], [], []
+    segments, isl = [[]], []
     dropped, widgets, stash = [], [], []
     for w in panel["widgets"]:
         t = w["type"]

@@ -2,7 +2,6 @@
 (atom/displays.py), and the pieces installed outside the repo: the plasmoids, the look-and-feel, the KWin
 effects, the user units, plasmashell's environment, the bars, the saved state's version.
 Each check is one line: ok, or what's wrong and what to run."""
-import json
 import os
 import subprocess
 

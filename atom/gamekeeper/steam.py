@@ -139,22 +139,6 @@ def dir_bytes(path):
     return total
 
 
-def shadercache_usage():
-    """[(appid, total_bytes, video_bytes)] for every game's shader cache."""
-    rows = []
-    for lib in libraries():
-        base = lib / "steamapps/shadercache"
-        if not base.is_dir():
-            continue
-        for app in base.iterdir():
-            video = 0
-            v = app / "transcoded_video.foz"
-            if v.exists():
-                video = v.stat().st_blocks * 512
-            rows.append((app.name, dir_bytes(app), video))
-    return sorted(rows, key=lambda r: -r[1])
-
-
 RE_TS = re.compile(r"^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\]")
 RE_APPPATH = re.compile(r"/shadercache/(\d+)/")
 RE_START = re.compile(r"Starting processing job for app (\d+)")

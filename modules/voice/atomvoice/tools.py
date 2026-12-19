@@ -1,8 +1,6 @@
 """What the voice agent can do itself: read-only system checks, a few quick desktop controls, a look at the screen,
 notes it keeps, timers. Every command here is fixed: the model picks from enums and never writes a command
 line. Anything bigger goes to Claude Code (jobs.py)."""
-import base64
-import io
 import json
 import logging
 import re
@@ -10,7 +8,6 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import config
 
 log = logging.getLogger("atomvoice.tools")
 RICE = Path.home() / ".config/plasma-rice/rice.py"

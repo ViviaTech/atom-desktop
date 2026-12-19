@@ -15,7 +15,7 @@ import shutil
 import time
 from pathlib import Path
 
-from . import caps, util
+from . import util
 from .util import ROOT
 
 CREDITS = ROOT / "atom/data/credits.json"

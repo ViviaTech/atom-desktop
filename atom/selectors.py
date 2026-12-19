@@ -5,7 +5,6 @@ A style is a folder with a Motion.qml (the contract: qml/Rice/selectors/README.m
 ({"name": ..., "description": ...}). Built in under qml/Rice/selectors/<id>/ (fade, the default; glide), your own
 under ~/.config/atom-plasma/selectors/<id>/ (a built-in id always means the built-in one). settings selector.style
 picks one (`rice.py selector NAME`); Prefs.selectorStyle reads it live, so nothing restarts."""
-import json
 import re
 
 from . import util

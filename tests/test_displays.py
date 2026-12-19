@@ -12,7 +12,6 @@ from unittest import mock
 import api  # noqa: F401  (puts the repo on sys.path)
 from atom import displays as D
 from atom import screens as S
-from atom import util
 
 ASUS4K = {"maker": "AUS", "product": "2755", "serial": "SBLMQS095780", "model": "VG27UQ1A", "mm_w": 600, "mm_h": 340}
 ASUS2K = {"maker": "AUS", "product": "27fa", "serial": "S1LMQS102173", "model": "VG27AQA1A", "mm_w": 600, "mm_h": 340}

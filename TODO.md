@@ -12,7 +12,8 @@ before the change.
   Today: `install.sh` + `rice.py install` / `setup` / `random`, tried only on this machine. Known gap since 2.0: a
   fresh install keeps KDE's default panel as it is; nothing turns it into an Atom bar (doctor names
   `rice.py bar convert --yes` + `rice.py bar layout default`), and bars made from a template get no Meta+V /
-  Meta+U shortcuts (conversion keeps them). Also: a first run with no palette yet, other distros' packages, a
+  Meta+U shortcuts (conversion keeps them; giving Meta+V means freeing Klipper's binding first: kglobalaccel
+  `setForeignShortcutKeys` on plasmashell's `show-on-mouse-pos`, as panel.free_clipboard_key did before 2.0). Also: a first run with no palette yet, other distros' packages, a
   true fresh-machine test (VM or new user).
 
 ## atom_glass (the KWin effect)
@@ -78,7 +79,7 @@ Measure with `tools/memory.py` (PSS+swap); the hourly log is in `~/.local/state/
 
 ## Known test failures (they also fail on the base code)
 
-- Nested tests: cover (4) and one launcher-wheel check.
+- Nested tests: one launcher-wheel check.
 - `tools/nested/test-tray.sh` is flaky: now and then its first click on the stack island never reaches the
   shell, and the 5 checks after it fail (1 run of 4 on 2026-12-17, base and fixed tray code alike; it never
   opens a tray menu, so the menu crash wasn't it).
