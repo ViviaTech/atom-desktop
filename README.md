@@ -44,25 +44,26 @@ By hand (developers): clone anywhere, then `./rice.py install --dry-run`, `./ric
 
 ## Surfaces & Materials
 
-Every screen wears three materials of its own: one for its **taskbar** (the islands and their popup sheets), one
-for its **launcher** (and the power page), one for its **windows** (apps, Atom Settings, notifications, the game
-menu, the on-screen keyboard). Pick them on the Theme page under `Editing [screen] → Materials`: "Wear it on"
-says where a pick goes (everything, or one part) and each card is drawn by the material itself, over that screen's
-wallpaper with a window behind. With `All screens` chosen a pick goes to every screen. Saved looks keep them.
+Every screen has five places, each wearing a material of its own: the **taskbar**, the **launcher** (and the power page),
+the **panels** (the sheets that grow out of the bar), the **windows** (apps, Atom Settings, notifications, the game menu)
+and the **on-screen keyboard**. The Theme page's *Materials* shows them on pictures of the real thing: pick the place, then
+the material, then its options there (its colour and how much of it, the frost, the brightness, text kept readable). A
+material with its options can be kept under a name, a **mix**, and worn on any place of any screen. With `All screens`
+chosen a pick goes to every screen. Saved looks keep them.
 
 | Material | Key | Description |
 | :--- | :--- | :--- |
 | **Solid** | `solid` | Clean architectural obsidian or sunlit alabaster tonal gradient matched to your screen's palette. Nothing behind ever shows. |
 | **Satin** | `satin` | Bead-blasted anodized solid with a soft directional top sheen and fine tactile micro-grain (opaque, zero blur cost). |
 | **Aurora** | `aurora` | Velvety multi-lobe ambient silk mesh woven smoothly from your wallpaper's `primary`, `secondary`, and `tertiary` accents (opaque, dithered: zero 8-bit banding). |
-| **Sanded glass** | `matte` | Softly frosted wallpaper under fine sandblasted grain: the wallpaper only, windows behind never show through. |
-| **Blur** | `clear` | Real-time KWin blur of whatever sits behind, open windows included, lightly tinted. |
+| **Sanded glass** | `matte` | A live blur of whatever sits behind, under a fine frosted grain. |
+| **Blur** | `clear` | A pure live blur of whatever sits behind, open windows included. |
 | **Liquid glass** | `liquid` | Clear lenses and frosted cards (`Atom.LiquidGlass`, a native port of [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass)'s material): what is behind them (windows included: KWin draws it through Atom's own effect, `pkg/atom-glass`) bends, blurs and splits into colour toward the rims. Without the effect the glass reads the wallpaper. |
-| **Clear** | `none` | The sharp wallpaper under a light veil: windows behind never show through. |
+| **Clear** | `none` | True transparency: whatever lies behind shows straight through. |
 
 Every surface shows its own cut of one screen-sized field (each material a small shader plugin in
 `qml/Atom/materials/`; add your own with `atom material add`), so islands,
-launcher and windows on a screen line up. Windows: KWin's `atom_glass` effect draws the screen's material under
+launcher and windows on a screen line up. Text stays readable on all of them: Atom adds just the shade it takes. Windows: KWin's `atom_glass` effect draws the screen's material under
 translucent app windows (and see-through titlebars), so a see-through terminal or browser stays readable on a TV.
 Blur leaves windows as they are; with Liquid glass each see-through window wears a liquid glass pane of its own
 (Liquid Glass UI's glass for dialogs and popups, same values), frosted and bent towards the centre at its rim, over
@@ -70,7 +71,8 @@ what really lies behind it.
 
 ```sh
 rice.py material                                      what each screen wears
-rice.py material [--screen NAME|all] [--part taskbar,launcher,windows] solid|satin|aurora|matte|clear|liquid|none
+rice.py material [--screen NAME|all] [--part taskbar,launcher,sheets,windows,keyboard] solid|satin|aurora|matte|clear|liquid|none
+rice.py material mix save NAME PLACE | wear ID PLACE | remove ID
 ```
 
 ---
@@ -183,12 +185,13 @@ atom bar convert [--bar ID] [--yes|--undo]   KDE's panel as an Atom bar (and bac
 
 The bar's widgets are islands, and their panels all open on one morphing sheet per screen: it grows out of the island you clicked, glides smoothly to another island while you move along the bar, and folds back when it closes (`qml/Atom`; the shell keeps one sheet per screen, whatever bars it has).
 
-- **Launcher** (*Atom's* & *Simplified*, opened via the jewel or `Meta`): minimizes the current screen's windows into their pins and opens under the top band. **Atom's** arranges your apps as orbital rings around a glass core (up/down turns a ring, left/right steps rings, wheel turns, games as banners); **Simplified** presents rows of tiles under a hero banner. Typing searches immediately. The shared **Theme page** puts your live desk map, Wallpapers (sorted by accent hue with mood filters + built-in Wallhaven search), Colours, Saved looks, Launcher, Desktop, Lighting, and Modules all on one screen.
+- **Launcher** (*Atom's* & *Simplified*, opened via the jewel or `Meta`): minimizes the current screen's windows into their pins and opens under the top band. **Atom's** arranges your apps as orbital rings around a glass core (up/down turns a ring, left/right steps rings, wheel turns, games as banners); **Simplified** presents rows of tiles under a hero banner. Typing searches immediately. The shared **Theme page** puts your live desk map, Wallpapers (sorted by accent hue with mood filters + built-in Wallhaven search), Colours, Materials, Saved looks, Launcher, Taskbar, Desktop, Lock screen, Lighting, and Modules all on one screen.
 - **Finder** (KRunner replacement): `Alt+Space`, `Alt+F2`, Search key, or typing on the bare desktop opens search on a floating frosted plate over your windows (`Alt+Shift+F2` searches the clipboard).
 - **Atom Manager** (bottom-right gear, `F1`, or controller `View`): version & channel updater, `rice.py doctor` health checks with fixes, credits, and machine diagnostics.
 - **Power** (power button on the status island or launcher): a circular backdrop ripple (with curved optical meniscus in Liquid glass) spreads across every monitor and presents session actions.
 - **Game controller & On-Screen Keyboard** (`bin/pad.py`, `atom-plasma-pad` service): full couch/TV desktop control with D-pad/stick navigation, automatic pause while a game has focus, and a themed on-screen keyboard (`pkg/atom-pad-im` input method supporting full layouts & accents).
 - **Atom Settings** (`pkg/atom-settings/`, `qml/AtomSettings/`): standalone C++20/Qt6/KF6 System Settings host that discovers and hosts KDE QML KCMs at runtime via `KQuickConfigModuleLoader`, applies Atom's glass skin (`UrlInterceptor` + generated Union CSS + per-process color scheme), provides explicit Apply/Discard semantics, a custom `DisplayPage`, and Atom's native module pages (`Features`, `Battery saver`, `Controller`).
+- **Lock screen** (`atom lockscreen monument|still|orbit|plasma`): the wallpaper with the time as part of it, behind what's near in the picture if you like. Three faces, and your own ([qml/AtomLock/README.md](qml/AtomLock/README.md)). The password prompt stays Plasma's own, and Atom's part is tried in Plasma's lock screen before it's switched on.
 - **Status island, Notifications & Calendar**: replaces Plasma's system tray with stacked quiet icons, notification beads, a unified Control Center (Wi-Fi, Bluetooth, DND, night light, power profile, battery saver, per-app volume, per-screen brightness, media controls, and the optional user-configured Room connector), toast cards growing out of the status island, your country's public holidays + Google Calendar (`bin/agenda.py`), and clipboard history on `Meta+V`.
 
 ---
