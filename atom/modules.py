@@ -15,6 +15,9 @@ declarative config `schema`, `systemd` units (each may need its own capabilities
 {unit: [capability, ...]}, a unit whose needs this machine lacks is never enabled), lifecycle `setup` hooks (`enable`, `disable`,
 `install`, `doctor`), and UI extension metadata (`bar_slot`, `portal_kind`, `desk`, `ui`).
 Atom Core never hardcodes or branches on optional module IDs.
+
+A module whose manifest can't be used, and an entry of settings.json `modules` that isn't an object, are left out:
+everything else goes on without them, and problems() names them (`rice.py doctor` shows it).
 """
 import json
 import subprocess
@@ -148,6 +151,28 @@ def _alias_keys(mod_id):
     return tuple(out)
 
 
+LISTS = ("capabilities", "capabilities_any", "systemd", "systemd_inactive", "lifecycle", "config")
+OBJECTS = ("unit_needs", "ui")
+
+
+def _check_manifest(raw):
+    """Raises ValueError for a field of the wrong kind (its reader would break, or take a word for its letters)."""
+    for keys, kind, name in ((LISTS, list, "a list"), (OBJECTS, dict, "an object")):
+        for k in keys:
+            if raw.get(k) is not None and not isinstance(raw[k], kind):
+                raise ValueError(f"\"{k}\" should be {name}")
+    for u, needs in (raw.get("unit_needs") or {}).items():
+        if not isinstance(needs, list):
+            raise ValueError(f"\"unit_needs\" of {u} should be a list")
+    for k in ("desk_clock_qml", "top_qml"):
+        if not isinstance((raw.get("ui") or {}).get(k, ""), str):
+            raise ValueError(f"\"ui.{k}\" should be a path")
+    try:
+        int(raw.get("order", 100))
+    except (TypeError, ValueError):
+        raise ValueError("\"order\" should be a number") from None
+
+
 def _normalize_schema(raw_config):
     schema = []
     for opt in raw_config or []:
@@ -175,9 +200,11 @@ def _normalize_schema(raw_config):
 
 
 def _normalize_entry(raw, tier, builtin, mdir):
+    """A manifest with its defaults filled in. Raises ValueError when it can't be used."""
+    _check_manifest(raw)
     mid = str(raw.get("id") or mdir.name).strip().lower()
     if not mid or not all(c.isalnum() or c in "-_" for c in mid):
-        return None
+        raise ValueError(f"the id {mid!r} should be letters, digits, - and _")
     plasmoid = str(raw.get("plasmoid") or "").strip()
     plasmoid_path = None
     if plasmoid:
@@ -226,7 +253,7 @@ def _normalize_entry(raw, tier, builtin, mdir):
         "systemd": systemd_units,
         "systemd_inactive": systemd_inactive,
         "unit_needs": {str(u): [str(c) for c in (n or []) if isinstance(c, str)]
-                       for u, n in (raw.get("unit_needs") or {}).items() if isinstance(n, list)},
+                       for u, n in (raw.get("unit_needs") or {}).items()},
         "setup": setup,
         "lifecycle": lifecycle,
         "ui": ui,
@@ -240,18 +267,24 @@ def _normalize_entry(raw, tier, builtin, mdir):
 
 
 def _load_manifest(path, builtin):
+    """The module of a module.json. Raises ValueError, saying why, when it can't be used."""
     try:
         raw = json.loads(path.read_text())
-    except (OSError, ValueError):
-        return None
+    except OSError as e:
+        raise ValueError(f"it can't be read: {e.strerror}") from None
+    except ValueError as e:
+        raise ValueError(f"it isn't JSON: {e}") from None
     if not isinstance(raw, dict):
-        return None
+        raise ValueError("it should be an object")
     raw_tier = str(raw.get("tier") or "").strip().lower()
     if builtin:
         tier = raw_tier if raw_tier in ("native", "optional") else "optional"
     else:
         tier = "user"
-    return _normalize_entry(raw, tier=tier, builtin=builtin, mdir=path.parent)
+    try:
+        return _normalize_entry(raw, tier=tier, builtin=builtin, mdir=path.parent)
+    except (TypeError, AttributeError, KeyError, OSError) as e:       # (whatever _check_manifest doesn't know of)
+        raise ValueError(str(e)) from e
 
 
 def _want_tiers(tiers):
@@ -262,27 +295,58 @@ def _want_tiers(tiers):
     return set(tiers)
 
 
+def _manifests(root):
+    """The module.json files in a modules folder."""
+    try:
+        return [d / "module.json" for d in sorted(root.iterdir()) if (d / "module.json").is_file()]
+    except OSError:
+        return []
+
+
 def discover(tiers=None):
-    """All discovered modules across requested tiers (`native`, `optional`, `user`), ordered cleanly."""
+    """All discovered modules across requested tiers (`native`, `optional`, `user`), ordered cleanly. One whose
+    manifest can't be used is left out (problems() names it)."""
     want = _want_tiers(tiers)
     by_id = {}
     if "native" in want:
         for raw in NATIVE_MODULES:
             mod = _normalize_entry(raw, tier="native", builtin=True, mdir=ROOT)
-            if mod:
-                by_id[mod["id"]] = mod
+            by_id[mod["id"]] = mod
     for root, builtin, default_tier in ((BUILTIN_DIR, True, "optional"), (USER_DIR, False, "user")):
         if default_tier not in want and not (builtin and "native" in want):
             continue
-        if not root.is_dir():
-            continue
-        for child in sorted(root.iterdir()):
-            mf = child / "module.json"
-            if child.is_dir() and mf.is_file():
+        for mf in _manifests(root):
+            try:
                 mod = _load_manifest(mf, builtin)
-                if mod and mod["tier"] in want:
-                    by_id[mod["id"]] = mod
+            except ValueError:
+                continue
+            if mod["tier"] in want:
+                by_id[mod["id"]] = mod
     return sorted(by_id.values(), key=lambda m: (0 if m["tier"] == "native" else 1, m["order"], m["id"]))
+
+
+def problems(cfg=None):
+    """What is left out, as [(what is wrong, what to do)]: manifests that can't be used, settings that aren't objects."""
+    cfg = util.settings() if cfg is None else cfg
+    out = []
+    for root, builtin in ((BUILTIN_DIR, True), (USER_DIR, False)):
+        for mf in _manifests(root):
+            try:
+                _load_manifest(mf, builtin)
+            except ValueError as e:
+                out.append((f"module {mf.parent.name} is left out: {e}", f"put {mf} right, or take its folder away"))
+    entries = cfg.get("modules")
+    if not isinstance(entries or {}, dict):
+        entries = {}
+        out.append(("\"modules\" in the settings is ignored: it should be an object", f"put it right in {util.SETTINGS}"))
+    for mid, entry in (entries or {}).items():
+        bad = "" if isinstance(entry, dict) else mid
+        if not bad and not isinstance(entry.get("config") or {}, dict):
+            bad = f"{mid}.config"
+        if bad:
+            out.append((f"\"modules.{bad}\" in the settings is ignored: it should be an object",
+                        f"rice.py modules mode {mid} auto|on|off, or put it right in {util.SETTINGS}"))
+    return out
 
 
 def get(mod_id, tiers=None):
@@ -371,11 +435,24 @@ def _normalize_mode(val):
     return None
 
 
+def _section(cfg, name):
+    """An object in the settings; {} when it isn't there or isn't one."""
+    v = cfg.get(name)
+    return v if isinstance(v, dict) else {}
+
+
+def _own_entry(cfg, cid):
+    """modules.<id> of the user's settings, to write in: made when it isn't there or isn't an object."""
+    cfg["modules"] = _section(cfg, "modules")
+    cfg["modules"][cid] = _section(cfg["modules"], cid)
+    return cfg["modules"][cid]
+
+
 def mode(mod_id, cfg=None):
     """Configured mode for `mod_id`: `'auto' | 'on' | 'off'` (`modules.<id>` overrides `features.<id>`)."""
     cfg = util.settings() if cfg is None else cfg
     aliases = _alias_keys(mod_id)
-    mods_cfg = cfg.get("modules") or {}
+    mods_cfg = _section(cfg, "modules")
     for k in aliases:
         entry = mods_cfg.get(k)
         if isinstance(entry, dict):
@@ -384,7 +461,7 @@ def mode(mod_id, cfg=None):
                 return m
             if isinstance(entry.get("enabled"), bool):
                 return "on" if entry["enabled"] else "off"
-    feats_cfg = cfg.get("features") or {}
+    feats_cfg = _section(cfg, "features")
     for k in aliases:
         if k in feats_cfg:
             m = _normalize_mode(feats_cfg.get(k))
@@ -416,9 +493,9 @@ def module_config(mod_id, cfg=None):
     mod = get(mod_id)
     cid = mod["id"] if mod else str(mod_id)
     out = {opt["key"]: opt["default"] for opt in (mod["schema"] if mod else [])}
-    mods_cfg = cfg.get("modules") or {}
+    mods_cfg = _section(cfg, "modules")
     for k in _alias_keys(cid):
-        stored = (mods_cfg.get(k) or {}).get("config")
+        stored = _section(mods_cfg, k).get("config")
         if isinstance(stored, dict):
             for ck, cv in stored.items():
                 out[ck] = cv
@@ -689,16 +766,19 @@ def run_install_hooks(plan, cfg=None):
 
 
 def doctor_checks(cfg=None):
-    """Run declared `doctor` lifecycle hooks for every enabled module.
+    """What is left out (problems()), then the declared `doctor` lifecycle hook of every enabled module.
     Returns `[(ok: bool, what: str, fix: str)]`."""
     cfg = util.settings() if cfg is None else cfg
-    out = []
+    out = [(False, what, fix) for what, fix in problems(cfg)] or [(True, "every module and its settings can be read", "")]
     for m in discover():
         if not is_enabled(m["id"], cfg) or not m["setup"] or "doctor" not in m["lifecycle"]:
             continue
         res = _run_setup(m, "doctor")
         data = _parse_json_stdout(res)
         if not isinstance(data, list):
+            out.append((False, f"module {m['id']} can't check itself: "
+                        + (why(res) if res.returncode else "its doctor hook doesn't answer with a JSON list"),
+                        f"look at {Path(m['dir']) / m['setup']}"))
             continue
         for item in data:
             if isinstance(item, dict) and "ok" in item and "what" in item:
@@ -761,14 +841,14 @@ def set_mode(mod_id, raw_mode, apply_live=True):
     cid = mod["id"]
     util.hold_lock()
     cfg = util.user_settings()
-    entry = cfg.setdefault("modules", {}).setdefault(cid, {})
+    entry = _own_entry(cfg, cid)
     entry["mode"] = norm
     if norm == "auto":
         entry.pop("enabled", None)
     else:
         entry["enabled"] = (norm == "on")
-    if mod["tier"] == "native" or cid in (cfg.get("features") or {}):
-        cfg.setdefault("features", {})[cid] = norm
+    if mod["tier"] == "native" or cid in _section(cfg, "features"):
+        cfg["features"] = _section(cfg, "features") | {cid: norm}
     util.save_settings(cfg)
     full = util.settings()
     on = is_enabled(cid, full)
@@ -803,8 +883,8 @@ def set_option(mod_id, key, raw_value, apply_live=True):
     cid = mod["id"]
     util.hold_lock()
     cfg = util.user_settings()
-    entry = cfg.setdefault("modules", {}).setdefault(cid, {})
-    entry.setdefault("config", {})[key] = val
+    entry = _own_entry(cfg, cid)
+    entry["config"] = _section(entry, "config") | {key: val}
     util.save_settings(cfg)
     if apply_live and mod["desk"]:
         _refresh_desk(util.settings())

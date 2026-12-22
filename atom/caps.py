@@ -78,7 +78,7 @@ def feature(name, cfg=None):
     if modules.get(name) is not None:
         return modules.is_enabled(name, cfg)
     # Fallback for any ad-hoc capability name not registered as a module
-    want = str(((cfg.get("features") or {}).get(name, "auto"))).lower()
+    want = str(modules._section(cfg, "features").get(name, "auto")).lower()
     if want in ("on", "true", "1"):
         return True
     if want in ("off", "false", "0"):

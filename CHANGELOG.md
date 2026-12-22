@@ -66,6 +66,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   keyboard lights or another built-in one off and on again starts its services again.
 - Atom rebuilds its compiled parts whenever something that goes into them changed (a glass or material shader was
   missed before), and after a new Qt version too.
+- A module of yours with a mistake in its `module.json`, or a module's settings written wrong, no longer stops theming,
+  installing or `atom doctor`: it is left out, and the doctor says which and why.
 
 ## 2.0.0-alpha.2 (2026-12-19)
 

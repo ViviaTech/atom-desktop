@@ -17,6 +17,10 @@ atom modules set <id> <key> <value>
 
 (`rice.py modules ...` remains 100% compatible.)
 
+A module whose `module.json` can't be used (not JSON, a list where an object goes...) is left out, and everything else
+goes on without it: `atom doctor` names it and says why. The same goes for a `modules.<id>` in `settings.json` that isn't
+an object.
+
 ## Writing a Standalone Optional / Drop-In Module
 
 Create `~/.config/atom-plasma/modules/<id>/` with:

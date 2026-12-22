@@ -213,6 +213,49 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
                                                         "gemini": {"enabled": False}}})
         self.assertIn((True, "acme healthy", ""), checks)
 
+    def test_a_bad_drop_in_is_left_out_and_named(self):
+        """Nothing that reads the modules breaks on one whose manifest can't be used; problems() (the doctor) names it."""
+        bad = {"abc-order": '{"order": "abc"}', "needs-list": '{"unit_needs": ["x"]}', "needs-word": '{"unit_needs": {"a": "x"}}',
+               "units-number": '{"systemd": 5}', "units-word": '{"systemd": "a.service"}', "config-true": '{"config": true}',
+               "ui-word": '{"ui": "x"}', "overlay-number": '{"desk": true, "ui": {"desk_clock_qml": 5}}',
+               "bad-id": '{"id": "a b/c"}', "not-json": "{", "a-list": "[1]", "not-text": b"\xff\xfe"}
+        for name, text in bad.items():
+            (modules.USER_DIR / name).mkdir(parents=True)
+            (modules.USER_DIR / name / "module.json").write_bytes(text if isinstance(text, bytes) else text.encode())
+        (modules.USER_DIR / "good").mkdir()
+        (modules.USER_DIR / "good/module.json").write_text('{"order": "7", "subtitle": "still here"}')
+        cfg = {"features": {}}
+        self.assertEqual([m["id"] for m in modules.discover(tiers="user")], ["good"])
+        for read in (modules.state_list, modules.desk_flags, modules.desk_overlays, modules.module_units, caps.report):
+            read(cfg)
+        modules.top_overlays(), modules.control_tiles(), modules.all_module_units(), modules.inactive_units()
+        named = [what for what, fix in modules.problems(cfg)]
+        self.assertEqual(sorted(n.split(" is left out: ")[0] for n in named), sorted(f"module {b}" for b in bad))
+        self.assertIn('module abc-order is left out: "order" should be a number', named)
+        self.assertIn('module units-word is left out: "systemd" should be a list', named)
+        self.assertTrue(all((False, what, fix) in modules.doctor_checks({"features": {m: "off" for m in ("claude", "gemini", "update_check")}})
+                            for what, fix in modules.problems(cfg)))
+
+    def test_settings_that_are_not_objects_are_ignored_and_named(self):
+        """`"modules": {"claude": true}`: read as if it weren't there, named by the doctor, replaced when you set it."""
+        for cfg in ({"modules": {"claude": True}}, {"modules": {"claude": "on", "gemini": 3}}, {"modules": True},
+                    {"modules": {"claude": {"config": [1]}}}, {"modules": ["claude"], "features": True}):
+            self.assertEqual(modules.mode("claude", cfg), "auto")
+            self.assertTrue(modules.module_config("claude", cfg)["clawd_seat"])
+            modules.state_list(cfg), modules.desk_flags(cfg), modules.desk_overlays(cfg), modules.module_units(cfg)
+            self.assertTrue(modules.problems(cfg), cfg)
+            util.save_settings(cfg)
+            modules.set_mode("claude", "off", apply_live=False)
+            modules.set_option("claude", "alerts", "false", apply_live=False)
+            self.assertEqual(util.user_settings()["modules"]["claude"],
+                             {"mode": "off", "enabled": False, "config": {"alerts": False}})
+        self.assertEqual(modules.problems({"modules": {"claude": {"mode": "off", "config": {}}, "voice": {}}}), [])
+        self.assertEqual([w for w, _ in modules.problems({"modules": {"claude": True}})],
+                         ['"modules.claude" in the settings is ignored: it should be an object'])
+
+    def test_every_built_in_manifest_can_be_used(self):
+        self.assertEqual([what for what, _ in modules.problems({})], [])
+
     def test_core_has_no_hardcoded_optional_module_branches(self):
         """Architectural boundary: Core must not hardcode optional module IDs or contain extracted optional assets."""
         forbidden = {
