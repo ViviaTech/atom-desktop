@@ -71,7 +71,7 @@ Notes read()
     Notes notes;
     notes.off = o.value(QLatin1String("off")).toInteger();
     const qint64 now = QDateTime::currentSecsSinceEpoch();
-    for (const QJsonValue &v : o.value(QLatin1String("starts")).toArray()) {
+    for (const auto values = o.value(QLatin1String("starts")).toArray(); const QJsonValue &v : values) {
         if (const qint64 at = v.toInteger(); at <= now && now - at < s_window) {
             notes.starts << at;
         }
