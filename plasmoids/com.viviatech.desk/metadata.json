@@ -7,7 +7,7 @@
             }
         ],
         "Category": "Date and Time",
-        "Description": "The desktop's information layer: clock, status line, weather, music and Clawd, placed in each wallpaper's quiet zone",
+        "Description": "The desktop's information layer: clock, status line, weather, music and the modules' own, placed in each wallpaper's quiet zone",
         "Icon": "preferences-desktop-wallpaper",
         "Id": "com.viviatech.desk",
         "License": "GPL-3.0-or-later",

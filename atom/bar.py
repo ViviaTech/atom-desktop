@@ -74,9 +74,9 @@ def style_ids():
 # ---- templates ----
 
 def default_template(cfg=None):
-    """Today's bar as a template: the launcher (the jewel) and Glimpse's pins at the start; the meters (Claude,
-    Gemini and other meter modules, then the system rings), the status island (status, tiling when on, power) and
-    the clock at the end. (No shell's host: an Atom bar asks for the shell's surfaces itself.)"""
+    """Today's bar as a template: the launcher (the jewel) and Glimpse's pins at the start; the meters (the modules'
+    that have one, then the system rings), the status island (status, tiling when on, power) and the clock at the end.
+    (No shell's host: an Atom bar asks for the shell's surfaces itself.)"""
     from . import caps, panel
     cfg = util.settings() if cfg is None else cfg
     status = [panel.STATUS] + ([panel.TILING] if caps.feature("tiling", cfg) else []) + ["com.viviatech.session"]
@@ -407,8 +407,7 @@ BACKUPS = util.STATE / "backups"
 CONFIG = Path.home() / ".config"
 ISLAND_NAMES = [("com.viviatech.launcher", "launcher"), ("com.viviatech.glimpse", "pins"),
                 ("com.viviatech.status", "status"), ("com.viviatech.clock", "clock"), ("com.viviatech.sysstats", "meters"),
-                ("com.viviatech.claudeusage", "meters"), ("com.viviatech.geminiusage", "meters"),
-                ("com.viviatech.tiling", "status"), ("com.viviatech.session", "status")]
+                ("com.viviatech.tiling", "status"), ("com.viviatech.session", "status")]     # (a module's: its bar_slot)
 
 
 def _truthy(v, default):
@@ -450,12 +449,14 @@ def plan_convert(panel):
         zones = {"start": segments[0], "center": [], "end": segments[1]}
     else:
         zones = {"start": segments[0], "center": [i for g in segments[1:-1] for i in g], "end": segments[-1]}
+    from . import modules
+    names = ISLAND_NAMES + [(m["plasmoid"], m["bar_slot"]) for m in modules.discover() if m["plasmoid"] and m["bar_slot"]]
     used, layout = set(), {"version": 1, "zones": {}, "stash": [w["id"] for w in stash]}
     for z in ZONES:
         layout["zones"][z] = []
         for group in zones[z]:
             types = [w["type"] for w in group]
-            name = next((n for plugin, n in ISLAND_NAMES if plugin in types), types[0].split(".")[-1])
+            name = next((n for plugin, n in names if plugin in types), types[0].split(".")[-1])
             base, k = name, 2
             while name in used:
                 name, k = f"{base}-{k}", k + 1

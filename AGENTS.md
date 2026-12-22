@@ -54,12 +54,12 @@ Personal, AI, voice, or distro-specific integrations outside the core desktop sh
 
 ## 3. Going-Forward Rules (Active Immediately)
 
-Until the refactoring below is complete, parts of the codebase still reflect the legacy layout (`caps.py` vs `modules.py`, `Room` inside `qml/Atom/`, `Clawd`/`Gemini` inside `qml/Rice/`, hardcoded IDs in `atom/modules.py` and `atom/panel.py`). Follow these rules on **every** change starting now:
+Follow these rules on **every** change:
 
 1. **Stop deepening Core ↔ Module coupling.**
    - Do **not** add new optional-module QML to `qml/Rice/` or `qml/Atom/`.
    - Do **not** add new optional-module Python to `atom/`.
-   - Do **not** add new `if mod["id"] == ...` branches in `atom/modules.py`, `atom/panel.py`, or `qml/Atom/Shell.qml`.
+   - Do **not** name an optional module anywhere in Core, in code or in a comment: `tests/test_modules.py` reads everything that ships. What Core needs to know of one goes in its manifest (`probes`, `colours`, `packages`, `bar_slot`...: [modules/README.md](modules/README.md)).
 2. **Design new capabilities against the module contract.**
    - New native desktop features (like `tv-focus` or future hardware/workflow modules) should expose a clean capability check, toggleable `auto | on | off` state, units/hooks, and declarative config rather than scattering one-off checks across Core.
 3. **Keep `qml/Rice/` purely design-system & generic primitives.**
@@ -79,7 +79,6 @@ Until the refactoring below is complete, parts of the codebase still reflect the
 
 The move to the three tiers is done: one module registry (`atom/modules.py`), Claude, Gemini and the update check in `modules/`, `room` as a driver-free connector, the `atom` CLI (`rice.py` stays as its compatible entry point), and Atom's own bar container ([docs/taskbar/](docs/taskbar/README.md)). What's left, in [TODO.md](TODO.md)'s batches:
 
-- **Core still names optional modules** in `atom/bar.py`, `atom/caps.py`, `atom/tokens.py` and `atom/palette.py`: they move to the modules' manifests (batch 4). Don't add more.
 - **Settings:** the Theme page keeps only options that change what you see; every other module option goes to Atom Settings (batch 8).
 
 ---

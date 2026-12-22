@@ -3,7 +3,7 @@ import Atom
 import Rice
 
 // A bar widget's own popup on the shell's sheet: the widget registered its content (Shell.portal) and it
-// is made here, in the widget's context, so it keeps reading the widget's data (system stats, Claude's
+// is made here, in the widget's context, so it keeps reading the widget's data (system stats, a module's
 // usage). Sized by the content's implicit size; gone with the panel.
 FocusScope {
     id: portal

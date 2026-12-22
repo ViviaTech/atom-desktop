@@ -26,7 +26,7 @@ PlasmoidItem {
     function hoverPanel() { portal.hover() }
     Component.onCompleted: Qt.callLater(moveClawd)
 
-    RicePalette { id: pal; output: Screen.name }
+    ClaudePalette { id: pal; output: Screen.name }
     readonly property var palValues: pal.values     // Clawd takes the raw palette (it has its own `pal`)
     readonly property real uiScale: pal.uiScale
 

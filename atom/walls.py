@@ -109,7 +109,9 @@ def palette_for(img, cfg, ov=None):
 
 
 def with_meta(p, img):
-    return dict(p, _wallpaper=str(img), _thumb=str(thumb(img)))
+    """A palette as it's written: with the modules' own colours (the palette's own names win) and its wallpaper."""
+    from . import modules
+    return dict(modules.colours() | p, _wallpaper=str(img), _thumb=str(thumb(img)))
 
 
 def dark_twin(p, img, cfg, ov=None):

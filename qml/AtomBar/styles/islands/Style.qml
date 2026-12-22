@@ -11,7 +11,7 @@ import "look.js" as Look
 // "Islands": Atom's taskbar (docs/taskbar/README.md; LEDGER P1.6). Notches flush with the screen's edge, rounded
 // only where they meet the desktop; corner islands tuck into the screen's corners; the island with role "jewel"
 // (launcher) is the bar's one jewel. Free and docked share the exact same strip height (insetFar: 0) so visuals
-// and Clawd never jump. Every island AND the docked whole-bar backdrop wear the exact same chosen taskbar material
+// and what stands on the islands never jump. Every island AND the docked whole-bar backdrop wear the exact same chosen taskbar material
 // (single shader source of truth: Atom Material / unified LiquidGlass), with local modifications applied strictly
 // as composable layers from Prefs.surfaceModifiers("taskbar" / "taskbar_docked").
 BarStyle {

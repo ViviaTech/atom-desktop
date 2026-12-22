@@ -73,6 +73,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - The desktop's shell no longer takes a little more memory at every change of a tray icon that brings its own icon folder.
 - The faintest text (captions, times, hints) reads clearly on every panel and card, and the text on a coloured button does
   whatever the accent, in dark and in light. Colours keep their hue, and what read well already stays as it was.
+- A module of your own can say how what it needs is found and bring its own colours to every palette (`probes` and
+  `colours` in its `module.json`; modules/README.md).
 
 ## 2.0.0-alpha.2 (2026-12-19)
 

@@ -248,7 +248,29 @@ def custom_reasons(target=None):
 
 
 # ---------------------------------------------------------------- the system and what it needs
+def _manifests(ref=None):
+    """The module.json files a version ships (without a ref: this copy's), as text."""
+    if not ref:
+        return [f.read_text() for f in sorted((ROOT / "modules").glob("*/module.json"))]
+    paths = out("ls-tree", "-r", "--name-only", ref, "modules/").splitlines()
+    return [out("show", f"{ref}:{p}") for p in paths if re.fullmatch(r"modules/[^/]+/module\.json", p)]
+
+
 def requirements(ref=None):
+    """What a version needs: its requirements.json, with its modules' own packages (manifest `packages`) as features."""
+    reqs = _requirements(ref)
+    for text in _manifests(ref):
+        try:
+            mod = json.loads(text)
+            for family, pkgs in (mod.get("packages") or {}).items():
+                feats = reqs["families"][family].setdefault("features", {})
+                feats[mod["id"]] = feats.get(mod["id"], []) + [p for p in pkgs if p["pkg"]]
+        except (ValueError, KeyError, TypeError, AttributeError):       # (a manifest or a family it can't use)
+            continue
+    return reqs
+
+
+def _requirements(ref=None):
     text = out("show", f"{ref}:{REQS}") if ref else ""
     if not text:
         try:
@@ -307,9 +329,8 @@ def wanted_packages(reqs, cfg=None, fresh=False, family="arch"):
     cfg = util.settings() if cfg is None else cfg
     fam = (reqs.get("families") or {}).get(family) or {}
     want = list(fam.get("required", [])) + list(fam.get("build", []))
-    feats = cfg.get("features") or {}
     for name, pkgs in (fam.get("features") or {}).items():
-        if str(feats.get(name, "auto")).lower() in ("on", "true", "1") or (fresh and caps.feature(name, cfg)):
+        if modules.mode(name, cfg) == "on" or (fresh and caps.feature(name, cfg)):
             want += pkgs
     if fresh:
         want += fam.get("recommended", [])

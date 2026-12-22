@@ -18,7 +18,7 @@ Rectangle {
     property int stage
     property string output: Screen.name         // which screen's wallpaper (a render can set it)
     readonly property real progress: Math.min(1, Math.max(0, stage) / 6)
-    // boot.py's unit (device height / 1080) in logical px, so Clawd and the ring keep their device size
+    // boot.py's unit (device height / 1080) in logical px, so the mark and the ring keep their device size
     readonly property real unit: height / 1080
 
     onStageChanged: if (stage == 5) { mark.open = true; outro.start() }

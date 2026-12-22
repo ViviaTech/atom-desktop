@@ -10,7 +10,8 @@ Three-tier module model:
   3. User drop-in modules (`tier: "user"`): standalone third-party modules under
      `~/.config/atom-plasma/modules/<id>/module.json`.
 
-Every module shares one contract: tri-state `mode` (`auto | on | off`), capability probes,
+Every module shares one contract: tri-state `mode` (`auto | on | off`), capabilities (the machine's, which caps.py
+probes, and the module's own: `probes`), colours of its own in every palette (`colours`), the packages it needs (`packages`),
 declarative config `schema`, `systemd` units (each may need its own capabilities: `unit_needs`
 {unit: [capability, ...]}, a unit whose needs this machine lacks is never enabled), lifecycle `setup` hooks (`enable`, `disable`,
 `install`, `doctor`), and UI extension metadata (`bar_slot`, `portal_kind`, `desk`, `ui`).
@@ -20,6 +21,7 @@ A module whose manifest can't be used, and an entry of settings.json `modules` t
 everything else goes on without them, and problems() names them (`rice.py doctor` shows it).
 """
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -152,7 +154,7 @@ def _alias_keys(mod_id):
 
 
 LISTS = ("capabilities", "capabilities_any", "systemd", "systemd_inactive", "lifecycle", "config")
-OBJECTS = ("unit_needs", "ui")
+OBJECTS = ("unit_needs", "ui", "probes", "colours", "packages")
 
 
 def _check_manifest(raw):
@@ -164,6 +166,12 @@ def _check_manifest(raw):
     for u, needs in (raw.get("unit_needs") or {}).items():
         if not isinstance(needs, list):
             raise ValueError(f"\"unit_needs\" of {u} should be a list")
+    for name, probe in (raw.get("probes") or {}).items():
+        if not isinstance(probe, dict) or not all(isinstance(probe.get(k, []), list) for k in ("commands", "paths")):
+            raise ValueError(f"the probe {name!r} should be {{\"commands\": [...], \"paths\": [...]}}")
+    for name, colour in (raw.get("colours") or {}).items():
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(colour)):
+            raise ValueError(f"the colour {name!r} should be a \"#rrggbb\"")
     for k in ("desk_clock_qml", "top_qml"):
         if not isinstance((raw.get("ui") or {}).get(k, ""), str):
             raise ValueError(f"\"ui.{k}\" should be a path")
@@ -249,6 +257,9 @@ def _normalize_entry(raw, tier, builtin, mdir):
         "capabilities": [str(c) for c in (raw.get("capabilities") or []) if isinstance(c, str)],
         "capabilities_any": [str(c) for c in (raw.get("capabilities_any") or []) if isinstance(c, str)],
         "capability_missing": str(raw.get("capability_missing") or ""),
+        "probes": {str(n): {k: [str(v) for v in p.get(k) or []] for k in ("commands", "paths")}
+                   for n, p in (raw.get("probes") or {}).items()},
+        "colours": {str(n): str(c) for n, c in (raw.get("colours") or {}).items()},
         "default_enabled": raw.get("default_enabled") if isinstance(raw.get("default_enabled"), bool) else None,
         "systemd": systemd_units,
         "systemd_inactive": systemd_inactive,
@@ -360,6 +371,22 @@ def get(mod_id, tiers=None):
             if m["id"] == key:
                 return m
     return None
+
+
+def probes():
+    """The capabilities modules bring their own probe for: {name: [{"commands": [...], "paths": [...]}, ...]} (two
+    modules may need the same program: each says how it's found)."""
+    out = {}
+    for m in discover():
+        for name, probe in m["probes"].items():
+            out.setdefault(name, []).append(probe)
+    return out
+
+
+def colours():
+    """The colours modules bring, {name: "#rrggbb"}, for the palettes (walls.with_meta), whether the module is on or not:
+    switching one on needs no new theme run."""
+    return {name: c for m in discover() for name, c in m["colours"].items()}
 
 
 def detected(mod):

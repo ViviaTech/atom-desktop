@@ -11,7 +11,7 @@ import "WatchSupport.js" as WatchSupport
 // FolderListModel on the folder: a thread and an inotify instance each, and the folder listed again on every
 // change in it (with 90 of them, plasmashell had 91 threads and 94 inotify instances; 2026-11-15).
 //
-//   WatchedJson { id: f; path: "/home/me/.cache/claude-usage.json"; onChanged: ... }    f.value, f.raw
+//   WatchedJson { id: f; path: "/home/me/.cache/usage.json"; onChanged: ... }    f.value, f.raw
 Item {
     id: wj
     visible: false

@@ -148,9 +148,9 @@ terminals and apps keep a dark twin palette), ui {auto (default true: each scree
 for its pixel density and viewing distance, atom/displays.py), size (the overall preference: x that with
 auto, the size itself without), top (the Glimpse band next to the bar widgets), clock_pt (the bar clock's
 points at size 1)}, displays {<display id>: {size}} (one screen's own size), icon_theme, desk_media (the
-display id whose desktop clock carries the music card and Clawd; by default the only screen, else one beside
-the main bar's), weather {"city": ...} (weather.py), terminal {font, size, opacity, padding}, wallpaper_dir,
-wallhaven_* (wallhaven.py), update_check (update-check.py). Display ids: `rice.py displays`. The current-wallpaper symlink is ~/.local/state/rice/wallpaper.
+display id whose desktop clock carries the music card and the modules' overlays; by default the only
+screen, else one beside the main bar's), weather {"city": ...} (weather.py), terminal {font, size, opacity, padding}, wallpaper_dir,
+wallhaven_* (wallhaven.py); what a module reads is in its folder. Display ids: `rice.py displays`. The current-wallpaper symlink is ~/.local/state/rice/wallpaper.
 """
 import difflib
 import json

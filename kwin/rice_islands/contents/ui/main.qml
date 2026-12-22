@@ -17,7 +17,7 @@
 // reserved, so no window ever resizes when the islands move) and are fully transparent.
 //
 // plasmashell is told over D-Bus (Atom.Native Bus, /Atom Post "bar"): which screen holds the islands, which
-// screens are covered and the pointer's screen, so the widgets on hidden bars can rest and Clawd stays one.
+// screens are covered and the pointer's screen, so the widgets on hidden bars can rest (and what stands on the islands is drawn once).
 // Settings: kwinrc [Script-rice_islands] settle, fadeIn, fadeOut, gap (ms).
 import QtQuick
 import org.kde.kwin

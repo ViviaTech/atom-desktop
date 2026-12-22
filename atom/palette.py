@@ -392,7 +392,6 @@ def build_v2(a, settings=None, ov=None):
         L, C, h = to_oklch(p[name])
         p[key] = oklch(0.50, max(C, 0.12), h) if light else p[name]
     p["error"] = p["red"]
-    p["claude"] = "#d97757"
     p["shadow"] = "#000000"
 
     # ---- meta

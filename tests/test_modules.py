@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -256,32 +257,86 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
     def test_every_built_in_manifest_can_be_used(self):
         self.assertEqual([what for what, _ in modules.problems({})], [])
 
-    def test_core_has_no_hardcoded_optional_module_branches(self):
-        """Architectural boundary: Core must not hardcode optional module IDs or contain extracted optional assets."""
-        forbidden = {
-            ROOT / "atom/modules.py": ("claude", "gemini"),
-            ROOT / "atom/panel.py": ("com.viviatech.claudeusage", "com.viviatech.geminiusage"),
-            ROOT / "atom/install.py": ("cfg_claude", "cfg_gemini", "claude.SETTINGS"),
-            ROOT / "atom/doctor.py": ("claude.missing", "gemini.missing", "atom-plasma-claude-usage"),
-            ROOT / "atom/screens.py": ("clawd_desk", '"claude"'),
-            ROOT / "qml/Atom/Shell.qml": ("claude:", "gemini:"),
-            ROOT / "plasmoids/com.viviatech.desk/contents/ui/main.qml": ("ClaudeUsage", "ClaudeActivity", "ClaudeAsk", "Clawd", "update-check"),
-            ROOT / "plasmoids/com.viviatech.desk/contents/ui/ClockWindow.qml": ("Clawd", "cachy-update", "clawdOn"),
-            # Phase 3: Native Room connector must ship zero personal ports, headers, device names or Clawd presets
-            ROOT / "qml/Atom/RoomLight.qml": ("48723", "48724", "X-Lamp", "X-Roomlight", "Bedside lamp", "Pixel screen", "LED strip", "roomlight"),
-            ROOT / "qml/Atom/panels/Room.qml": ("48723", "48724", "Bedside lamp", "Pixel screen", "LED strip", "Clawd"),
-            ROOT / "qml/Atom/panels/Control.qml": ("Bedside lamp", "Pixel screen", "LED strip"),
-            ROOT / "plasmoids/com.viviatech.status/contents/ui/main.qml": ("Bedside lamp", "Pixel screen", "LED strip"),
-            # Phase 4: AtomSettings must not hardcode optional module names
-            ROOT / "qml/AtomSettings/AtomFeaturesPage.qml": ("Claude", "Gemini", "Clawd"),
-            ROOT / "qml/AtomSettings/AtomDoorPage.qml": ("Claude", "Gemini", "Clawd"),
-        }
-        for path, needles in forbidden.items():
-            text = path.read_text()
-            for needle in needles:
-                self.assertNotIn(needle, text, f"{path.relative_to(ROOT)} must not hardcode {needle!r}")
+    # where Core may say a module's name, and why
+    MAY_NAME = {
+        "atom/migrate.py": "the names things had in older versions",
+        "atom/data/credits.json": "whose work the product is made with, its modules' parts included",
+        "atom/manager.py": "who wrote the commits, by the names in them",
+        "plasmoids/com.viviatech.launcher/contents/ui/manager/ManagerPage.qml": "the pages of who wrote the commits",
+        "atom/install.py": "the files of the user's that may call Atom's scripts",
+        "qml/Atom/panels/parts/audio.js": "what a browser calls a call's audio stream",
+    }
 
-        # Phase 2 extraction invariants: optional modules live strictly under modules/<id>/
+    def test_core_never_names_an_optional_module(self):
+        """Atom Core (everything that ships but modules/) doesn't name a module of modules/, in code or in words: what
+        it needs to know of one is in the module's manifest (modules/README.md)."""
+        core = ("atom", "bin", "qml", "plasmoids", "kwin", "lnf", "pkg", "templates", "shell", "systemd", "plasma-style",
+                "rice.py", "install.sh", "settings.default.json")
+        names = set()
+        for m in modules.discover(("optional",)):
+            d = Path(m["dir"])
+            names |= {m["id"], m["id"].replace("_", "-"), d.name, m["plasmoid"], m["portal_kind"], m["desk_flag"], m["desk_opt"],
+                      *m["systemd"], *m["systemd_inactive"], *(Path(q).name for q in m["qml_paths"]),
+                      *(o["key"] for o in m["schema"] if "_" in o["key"])}         # (a one-word key is anybody's)
+        names -= {""}
+        self.assertGreaterEqual(names, {"claude", "clawd", "gemini", "voice", "update-check", "AtomClaude"})
+        named = {}
+        files = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-co", "--exclude-standard", "--", *core], capture_output=True,
+                               text=True, check=True).stdout.splitlines()
+        for f in files:
+            try:
+                text = (ROOT / f).read_text().lower()
+            except (UnicodeDecodeError, OSError):       # (a picture, a built shader; a link to a folder; one just deleted)
+                continue
+            for n in names:
+                if n.lower() in text:
+                    named.setdefault(f, set()).add(n)
+        self.assertGreater(len(files), 300)
+        self.assertEqual({f: sorted(n) for f, n in named.items() if f not in self.MAY_NAME}, {})
+        self.assertEqual(sorted(set(self.MAY_NAME) - set(named)), [], "these don't name a module any more: take them off MAY_NAME")
+
+    def test_the_room_connector_knows_no_device(self):
+        """The Room connector and its controls ship no port, header or name of anybody's own lights."""
+        devices = ("48723", "48724", "X-Lamp", "X-Roomlight", "Bedside lamp", "Pixel screen", "LED strip")
+        for f in ("qml/Atom/RoomLight.qml", "qml/Atom/panels/Room.qml", "qml/Atom/panels/Control.qml",
+                  "plasmoids/com.viviatech.status/contents/ui/main.qml"):
+            text = (ROOT / f).read_text()
+            self.assertEqual([d for d in devices if d in text], [], f)
+
+    def test_what_a_module_brings_itself(self):
+        """Its own capability probe, its own colour in every palette, the packages it needs: all from its manifest."""
+        from atom import updater, walls
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            mod = d / "modules/orbit"
+            mod.mkdir(parents=True)
+            manifest = {"id": "orbit", "capabilities": ["orbit_cli"], "colours": {"orbit": "#10a37f", "primary": "#ff0000"},
+                        "probes": {"orbit_cli": {"commands": ["no-such-orbit"], "paths": ["~/.orbit"]}}}
+            (mod / "module.json").write_text(json.dumps(manifest))
+            with mock.patch.object(modules, "USER_DIR", d / "modules"), mock.patch.object(caps, "HOME", d):
+                found = caps.found.__wrapped__
+                self.assertIs(found()["orbit_cli"], False)
+                (d / ".orbit").mkdir()
+                self.assertIs(found()["orbit_cli"], True)
+                with mock.patch.object(walls, "thumb", lambda img: "thumb"):
+                    p = walls.with_meta({"primary": "#7aa2f7"}, "wall.jpg")
+                self.assertEqual((p["orbit"], p["primary"]), ("#10a37f", "#7aa2f7"))      # (the palette's own names win)
+                for bad in ({"probes": {"x": ["orbit"]}}, {"probes": {"x": {"paths": "~/.orbit"}}}, {"colours": {"x": "red"}},
+                            {"colours": ["#10a37f"]}):
+                    (mod / "module.json").write_text(json.dumps(manifest | bad))
+                    self.assertIsNone(modules.get("orbit"), bad)
+                    self.assertIn("orbit is left out", " ".join(w for w, _ in modules.problems({})))
+        feats = updater.requirements()["families"]["arch"]["features"]
+        self.assertEqual(feats["claude"], [{"pkg": "jq"}])
+        wanted = lambda cfg: [p["pkg"] for p in updater.wanted_packages(updater.requirements(), cfg)]
+        self.assertIn("jq", wanted({"modules": {"claude": {"mode": "on"}}}))
+        self.assertNotIn("jq", wanted({"modules": {"claude": {"mode": "off"}}, "features": True}))
+
+    def test_a_module_colour_has_the_same_fallback_in_its_qml(self):
+        text = (ROOT / "modules/claude/qml/AtomClaude/ClaudePalette.qml").read_text()
+        self.assertIn(f'values.claude ?? "{modules.get("claude")["colours"]["claude"]}"', text)
+
+    def test_optional_modules_live_in_their_own_folder(self):
         self.assertFalse((ROOT / "atom/claude.py").exists())
         self.assertFalse((ROOT / "atom/gemini.py").exists())
         self.assertFalse((ROOT / "plasmoids/com.viviatech.claudeusage").exists())

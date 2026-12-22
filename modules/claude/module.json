@@ -18,6 +18,15 @@
   "capabilities": [
     "claude"
   ],
+  "probes": {
+    "claude": {"commands": ["claude"], "paths": ["~/.claude"]}
+  },
+  "colours": {
+    "claude": "#d97757"
+  },
+  "packages": {
+    "arch": [{"pkg": "jq"}]
+  },
   "systemd": [
     "atom-plasma-claude-usage.timer"
   ],

@@ -6,8 +6,8 @@ import QtQuick.Layouts
 // things up in this order, the least useful first, and take them back as soon as there's room:
 //   0  everything
 //   1  the system rings dropped their numbers here     } nothing since 2026-11-14: the meters show
-//   2  the Claude rings dropped theirs                  } no numbers on the bar at all (the popups and
-//   4  the battery dropped its %                        } tooltips have them); the steps stay for others
+//   2  the modules' meters dropped theirs              } no numbers on the bar at all (the popups and
+//   4  the battery dropped its %                       } tooltips have them); the steps stay for others
 //   3  pinned apps that don't fit fold into a folder tile; Glimpse takes whatever room is left
 //
 //   BarFit { id: fit; widget: root }      then fit.step (0..4), fit.animate
