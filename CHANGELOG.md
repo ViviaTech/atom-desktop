@@ -38,7 +38,20 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - Searching with a controller brings the on-screen keyboard up, in both styles, and takes it away again; Y shows or
   hides it while you search.
 
+**Your settings are safe**
+- A `settings.json` with a mistake in it is never written over anymore: Atom goes on with the last one that worked and
+  says what's wrong. The same goes for saved looks, hand-picked colours and the keyboards' lighting.
+- Changes made at the same time from different places (Atom Settings, the Theme page, a controller, an update) all
+  stay. Atom Settings saves only what you changed, tells you when something couldn't be saved, and no longer keeps the
+  controller's "hold for now" mode for good.
+- TV focus and the battery saver note how things were before they change anything, so a switch that's interrupted can
+  still be undone. TV focus keeps the desk's layout while the other displays are unplugged.
+- A screen change that gets stuck no longer blocks every later wallpaper change.
+- `settings.json` can be a link into your dotfiles: it stays one.
+
 **Games**
+- Game Keeper leaves names in Steam's file that aren't plain UTF-8 as they are, and no longer forgets a game you hand
+  over while a Proton build downloads.
 - Your own art for any game or app: `~/.config/atom-plasma/game-art/<app>/header.png` (also `hero`, `logo`,
   `portrait`). It wins over Steam's.
 - Game art behind the launcher is always sharp.

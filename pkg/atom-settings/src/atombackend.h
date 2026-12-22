@@ -7,6 +7,7 @@
 #include <QVariant>
 #include <QVariantList>
 #include <QVariantMap>
+#include <functional>
 
 class AtomBackend : public QObject
 {
@@ -18,6 +19,7 @@ class AtomBackend : public QObject
     Q_PROPERTY(QVariantMap keeper READ keeper NOTIFY keeperChanged)
     Q_PROPERTY(QVariantMap doors READ doors NOTIFY doorsChanged)
     Q_PROPERTY(bool dirty READ dirty NOTIFY dirtyChanged)
+    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
 
 public:
     AtomBackend(const QString &repoRoot, const QString &themeShotPath, QObject *parent = nullptr);
@@ -28,6 +30,7 @@ public:
     QVariantMap keeper() const { return m_stagedKeeper; }
     QVariantMap doors() const { return m_doors; }
     bool dirty() const { return m_dirty; }
+    bool busy() const { return m_busy; }
 
     Q_INVOKABLE void reload();
     Q_INVOKABLE void setFeatureMode(const QString &id, const QString &mode);
@@ -46,7 +49,9 @@ Q_SIGNALS:
     void keeperChanged();
     void doorsChanged();
     void dirtyChanged();
-    void applied();
+    void busyChanged();
+    void applied();                             // everything asked for is saved
+    void applyFailed(const QString &message);   // some of it isn't: that part stays staged
 
 private:
     struct FeatureSpec {
@@ -78,7 +83,14 @@ private:
     void applyProbe(const ProbeData &data);
     void rebuildDoors(const ProbeData &data);
     void recomputeDirty();
-    static QString settingsFilePath();
+    // One rice.py call of an Apply; `done` runs when it succeeded.
+    struct Step {
+        QStringList args;
+        QByteArray input;
+        std::function<void()> done;
+    };
+    void runSteps(QList<Step> steps);
+    void endApply(const QString &error);
 
     QString m_repoRoot;
     QString m_themeShotPath;
@@ -92,4 +104,6 @@ private:
     QVariantMap m_stagedKeeper;
     QVariantMap m_doors;
     bool m_dirty = false;
+    bool m_busy = false;
+    int m_probe = 0;               // the newest reload(): an older answer is dropped
 };

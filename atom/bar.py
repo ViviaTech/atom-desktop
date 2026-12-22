@@ -244,13 +244,13 @@ def _registry():
     """made: {display id: the bar Atom made for it}; declined: the displays whose bar the user deleted; sizes:
     {bar: the thickness Atom gave it last} (a bar with another one was resized by hand); seen: every panel's id at the
     last look."""
-    r = util.load_json(REGISTRY, {}) or {}
+    r = util.load_own(REGISTRY, {})
     return {"made": dict(r.get("made") or {}), "declined": list(r.get("declined") or []),
             "sizes": dict(r.get("sizes") or {}), "seen": list(r.get("seen") or [])}
 
 
 def _save_registry(reg):
-    util.write_if_changed(REGISTRY, json.dumps(reg, indent=1) + "\n")
+    util.save_json(REGISTRY, reg)
 
 
 def _replaced(ids, seen):

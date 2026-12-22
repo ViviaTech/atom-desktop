@@ -1,0 +1,60 @@
+#!/bin/bash
+# Atom Settings' Apply (nested KWin, a throwaway home): it saves only what was changed on the page, over what another
+# part of Atom saved meanwhile; a settings.json that can't be read is never written over and the page says so, its
+# changes still there; leaving or closing with "Apply" waits until it's saved.
+# ATOM_SETTINGS_BIN: another build than ~/.local/bin's. Exit 0 = all good.
+set -u
+here=$(cd "$(dirname "$0")" && pwd)
+t=$(mktemp -d)
+export ATOM_SETTINGS_BIN=${ATOM_SETTINGS_BIN:-$HOME/.local/bin/atom-settings}
+cat > "$t/inner.sh" <<'I'
+#!/bin/bash
+source "$ATOM_NESTED/env.sh"
+pal=$("$REPO/tools/nested/main-palette.sh" 2>/dev/null)
+real=$HOME
+export HOME="$N/home" ATOM_RICE_ROOT="$REPO"
+C="$HOME/.config/atom-plasma/settings.json"
+mkdir -p "$(dirname "$C")" "$HOME/.local/state/rice" "$HOME/.local/share"
+ln -s "$real/.local/share/fonts" "$HOME/.local/share/fonts"
+[ -n "$pal" ] && cp "$pal" "$HOME/.local/state/rice/palette.json" && cp "$pal" "$HOME/.local/state/rice/palette-Virtual-0.json"
+echo '{"pad": {"speed": 1500}, "mine": 1}' > "$C"
+save() { cp "$C" "$N/out/$1.json"; }
+"$ATOM_SETTINGS_BIN" --width 1500 --height 860 atom_battery > "$N/out/settings.log" 2>&1 & app=$!
+sleep 5
+$F key 28 wait 400                                              # the keyboard lights' switch
+echo '{"launcher": {"size": 1.2}}' | python3 "$REPO/rice.py" settings patch
+$F keydown 29 key 31 keyup 29 wait 1500; shot applied; save applied
+$F key 28 wait 300; echo '{"pad": {"speed": 15' > "$C"          # a hand edit gone wrong
+$F keydown 29 key 31 keyup 29 wait 1500; shot refused; save refused
+cp "$N/out/applied.json" "$C"; $F key 28 wait 700; shot back
+$F move 280 312 click wait 700; shot guard                      # Features: unsaved changes first
+$F key 28 wait 2500; shot features; save left
+$F move 1406 502 click wait 500                                 # Battery saver: On (it has no unit to start)
+$F move 1511 64 click wait 700; shot closing                    # the window's x
+$F key 28 wait 2500; save closed
+kill -0 $app 2>/dev/null && { echo "still running" >> "$N/out/settings.log"; kill $app; }
+I
+chmod +x "$t/inner.sh"
+N=$("$here/run.sh" "$t/inner.sh" 90 | tail -1)
+rm -r "$t"
+python3 - "$N/out" <<'P'
+import json, sys
+from pathlib import Path
+out, bad = Path(sys.argv[1]), 0
+def check(what, got, want):
+    global bad
+    ok = got == want
+    bad += not ok
+    print("ok  " if ok else "FAIL", what, "" if ok else f"{got} != {want}")
+base = {"pad": {"speed": 1500}, "mine": 1, "launcher": {"size": 1.2}}
+applied = json.loads((out / "applied.json").read_text())
+check("only what changed was saved, over the other change", applied, {**base, "battery_saver": {"keyboard_lights": False}})
+check("a broken settings.json stays as it was", (out / "refused.json").read_text().strip(), '{"pad": {"speed": 15')
+check("leaving with Apply saved the page's change", json.loads((out / "left.json").read_text()),
+      {**base, "battery_saver": {"keyboard_lights": True}})
+closed = json.loads((out / "closed.json").read_text())
+check("closing with Apply saved the Features page", closed.get("modules"), {"battery_saver": {"mode": "on", "enabled": True}})
+check("and it closed", "still running" in (out / "settings.log").read_text(), False)
+print("shots:", out)
+sys.exit(bool(bad))
+P

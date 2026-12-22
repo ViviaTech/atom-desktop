@@ -26,9 +26,8 @@ def walls():
 def thumb(img):
     out = THUMBS / (img.stem + ".jpg")
     if not out.exists() or out.stat().st_mtime < img.stat().st_mtime:
-        THUMBS.mkdir(parents=True, exist_ok=True)
-        util.run("magick", str(img) + "[0]", "-resize", "480x270^", "-gravity", "center",
-                 "-extent", "480x270", "-quality", "88", str(out))
+        util.make(out, "magick", str(img) + "[0]", "-resize", "480x270^", "-gravity", "center",
+                  "-extent", "480x270", "-quality", "88")
     return out
 
 

@@ -191,9 +191,8 @@ def preset_prepare(name, ss):
              next((s["id"] for s in ss if s["main"] and s["id"] in want), next(iter(want))))
     presets.save_overrides({i: w["overrides"] for i, w in want.items() if w["overrides"]})
     # the rest of the look: its settings, the screens' materials and own taskbar sizes, the keyboards' lighting
-    cfg = util.user_settings()
-    sized = presets.apply_look(p, want, cfg)
-    util.save_settings(cfg)
+    with util.edit_settings() as cfg:
+        sized = presets.apply_look(p, want, cfg)
     for i, w in want.items():
         if i != lead and by_id[i]["image"] != w["image"]:
             screens.set_images([by_id[i]], Path(w["image"]))
@@ -291,32 +290,31 @@ def ui_set(args, screen=None):
         return args[i + 1] if i + 1 < len(args) else ""
 
     util.hold_lock()
-    cfg = util.user_settings()
-    ui = cfg.setdefault("ui", {})
-    if "--auto" in args:
-        ui["auto"] = val("--auto").lower() in ("1", "true", "on", "yes")
-    if "--size" in args:
-        try:
-            ui["size"] = round(max(0.5, min(2.5, float(val("--size")))), 2)
-        except ValueError:
-            sys.exit("--size is a number (1 = the standard size)")
-    if "--own" in args:
-        ds = displays.probe()
-        key = screen or focused_output()
-        d = next((d for d in ds if key in (d.connector, d.id)), None)
-        if not d:
-            sys.exit(f"no screen {key!r}")
-        own = cfg.setdefault("displays", {}).setdefault(d.id, {})
-        v = val("--own")
-        if v in ("auto", ""):
-            own.pop("size", None)
-        else:
+    with util.edit_settings() as cfg:
+        ui = cfg.setdefault("ui", {})
+        if "--auto" in args:
+            ui["auto"] = val("--auto").lower() in ("1", "true", "on", "yes")
+        if "--size" in args:
             try:
-                own["size"] = round(max(0.6, min(3.5, float(v))), 2)
+                ui["size"] = round(max(0.5, min(2.5, float(val("--size")))), 2)
             except ValueError:
-                sys.exit("--own is a number or auto")
-        cfg["displays"] = {k: v for k, v in cfg["displays"].items() if v}
-    util.save_settings(cfg)
+                sys.exit("--size is a number (1 = the standard size)")
+        if "--own" in args:
+            ds = displays.probe()
+            key = screen or focused_output()
+            d = next((d for d in ds if key in (d.connector, d.id)), None)
+            if not d:
+                sys.exit(f"no screen {key!r}")
+            own = cfg.setdefault("displays", {}).setdefault(d.id, {})
+            v = val("--own")
+            if v in ("auto", ""):
+                own.pop("size", None)
+            else:
+                try:
+                    own["size"] = round(max(0.6, min(3.5, float(v))), 2)
+                except ValueError:
+                    sys.exit("--own is a number or auto")
+            cfg["displays"] = {k: v for k, v in cfg["displays"].items() if v}
     from . import reconcile
     reconcile.run()
 

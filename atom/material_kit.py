@@ -701,13 +701,9 @@ def set_param(mid, pid, value):
         v = min(p["max"], max(p["min"], v))
         v = round(p["min"] + round((v - p["min"]) / p["step"]) * p["step"], 6)
         v = min(p["max"], max(p["min"], v))
-    util.hold_lock()
-    cfg = util.user_settings()
-    table = cfg.get("material_params") if isinstance(cfg.get("material_params"), dict) else {}
-    table = dict(table)
-    table[mid] = dict(table.get(mid) or {}, **{pid: v})
-    cfg["material_params"] = table
-    util.save_settings(cfg)
+    with util.edit_settings() as cfg:
+        table = cfg.get("material_params") if isinstance(cfg.get("material_params"), dict) else {}
+        cfg["material_params"] = dict(table, **{mid: dict(table.get(mid) or {}, **{pid: v})})
     return v
 
 

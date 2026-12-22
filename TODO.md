@@ -12,7 +12,7 @@ before the change.
 |---|---|---|---|
 | 1 | Finish the taskbar and materials work | - | done 2026-12-22 |
 | 2 | Bugs seen every day | 1 | done 2026-12-22 |
-| 3 | Nothing gets lost: settings and saved state | 1 | large |
+| 3 | Nothing gets lost: settings and saved state | 1 | done 2026-12-22 |
 | 4 | Failures show up: install steps, builds, CI, tests | 1 | medium |
 | 5 | Updates that can't break the desktop (left: the KWin effect) | 4 | medium |
 | 6 | Windows, virtual desktops and keyboard focus | 1 | medium |
@@ -27,33 +27,6 @@ before the change.
 
 The numbers stay when a batch is done. Do 1 to 5 in order (3 and 4 can swap). Between them, or whenever a change of subject helps: 6 and 10 after 2, 7 at any
 time. "Lab first" means the design is settled in the Atom lab before any QML is written.
-
-## 3. Nothing gets lost: settings and saved state
-
-One safe way to read and change a file, then everything that writes moves onto it. Batches 5, 8, 9 and 11 all
-save settings, so this comes first.
-
-The helper, and settings.json:
-
-- [ ] **A broken settings.json wipes every setting.** `util.load_json` answers "empty" for a file it can't parse, and
-  the next save overwrites it. Tell missing from broken: keep a copy of the broken file, say so, refuse to save over
-  it. Same for the saved looks, hand-picked colours and the materials index.
-- [ ] **One lock, and only the keys that changed.** `updater.set_channel`, `pad.py mode --save`, the state upgrades,
-  Atom Settings (C++) and `rgb.py` read or write without it. Atom Settings' Apply also writes back everything it
-  loaded, can save the pad's temporary mode for good, and reports a failed write as applied.
-- [ ] **The lock can wait forever.** `util.hold_lock` has no timeout, nor has displayd's `screens-changed`: one hung
-  command blocks every later re-theme.
-- [ ] **Commands that only read shouldn't upgrade saved state** (`screens.screens()` does). A fresh install shouldn't
-  run the old upgrades at all.
-- [ ] `util.write_if_changed`: a unique temp name, keep the file's mode, write through symlinks (dotfile managers).
-
-Everything else that saves:
-
-- [ ] **Save the way back before changing anything.** `tv-focus.py` and `battery-saver.py` write their restore state
-  after switching; tv-focus also clears it when nothing matched.
-- [ ] **Half-written pictures count as finished** (frost, wall-fit, thumbnails): write beside, then rename.
-- [ ] Game Keeper: `set_launch_options` damages non-UTF-8 text in Steam's file; `check.py` can overwrite state saved
-  during a long download.
 
 ## 4. Failures show up: install steps, builds, CI, tests
 

@@ -70,10 +70,10 @@ def screens(cfg=None):
         if not s["image"] and img and Path(img).is_file():
             s["image"] = img
     out = sorted(found.values(), key=lambda s: (s["x"], s["y"]))
-    if ds:
+    if ds and util.has_lock():      # (a command that only reads saves nothing)
         for i, conn in displays.remember(ds).items():
             util.log("display %s moved from %s to %s", i, conn, next(d.connector for d in ds if d.id == i))
-        migrate.upgrade(out, ds)
+        migrate.upgrade()
     return out
 
 
@@ -95,10 +95,9 @@ def glass(img, s):
     key = hashlib.sha1(f"{img}:{img.stat().st_mtime}:{w}x{h}".encode()).hexdigest()[:10]
     out = d / f"{s['name']}-{key}.jpg"
     if not out.exists():
-        d.mkdir(parents=True, exist_ok=True)
-        util.run("magick", str(img) + "[0]", "-resize", f"{w}x{h}^", "-gravity", "center", "-extent", f"{w}x{h}",
-                 "-gravity", "north", "-crop", f"{w}x{GLASS_BAND}+0+0", "+repage",
-                 "-blur", "0x14", "-modulate", "104,150", "-quality", "90", str(out))
+        util.make(out, "magick", str(img) + "[0]", "-resize", f"{w}x{h}^", "-gravity", "center", "-extent", f"{w}x{h}",
+                  "-gravity", "north", "-crop", f"{w}x{GLASS_BAND}+0+0", "+repage",
+                  "-blur", "0x14", "-modulate", "104,150", "-quality", "90")
         for old in d.glob(f"{s['name']}-*.jpg"):
             if old != out and old.stem.rsplit("-", 1)[0] == s["name"]:
                 old.unlink(missing_ok=True)
@@ -119,10 +118,9 @@ def glass_full(img, s):
     key = hashlib.sha1(f"{img}:{img.stat().st_mtime}:{w}x{h}".encode()).hexdigest()[:10]
     out = d / f"{s['name']}-{key}.jpg"
     if not out.exists():
-        d.mkdir(parents=True, exist_ok=True)
         sw, sh = max(1, round(w / FULL_DIV)), max(1, round(h / FULL_DIV))
-        util.run("magick", str(img) + "[0]", "-resize", f"{sw}x{sh}^", "-gravity", "center", "-extent", f"{sw}x{sh}",
-                 "+repage", "-blur", "0x9", "-modulate", "100,135", "-quality", "92", str(out))
+        util.make(out, "magick", str(img) + "[0]", "-resize", f"{sw}x{sh}^", "-gravity", "center", "-extent", f"{sw}x{sh}",
+                  "+repage", "-blur", "0x9", "-modulate", "100,135", "-quality", "92")
         for old in d.glob(f"{s['name']}-*.jpg"):
             if old != out and old.stem.rsplit("-", 1)[0] == s["name"]:
                 old.unlink(missing_ok=True)
@@ -142,9 +140,8 @@ def wall_fit(img, s):
     key = hashlib.sha1(f"{img}:{img.stat().st_mtime}:{pw}x{ph}".encode()).hexdigest()[:10]
     out = d / f"{s['name']}-{key}.jpg"
     if not out.exists():
-        d.mkdir(parents=True, exist_ok=True)
-        util.run("magick", str(img) + "[0]", "-resize", f"{pw}x{ph}^", "-gravity", "center", "-extent", f"{pw}x{ph}",
-                 "+repage", "-strip", "-quality", "92", str(out))
+        util.make(out, "magick", str(img) + "[0]", "-resize", f"{pw}x{ph}^", "-gravity", "center", "-extent", f"{pw}x{ph}",
+                  "+repage", "-strip", "-quality", "92")
         for old in d.glob(f"{s['name']}-*.jpg"):
             if old != out and old.stem.rsplit("-", 1)[0] == s["name"]:
                 old.unlink(missing_ok=True)

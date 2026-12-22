@@ -16,6 +16,8 @@ displays if the TV disconnects during TV focus mode) and at the session start.
 
 Unit: systemd/atom-plasma-displayd.service. Log: journalctl --user -u atom-plasma-displayd.
 """
+import os
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -26,12 +28,14 @@ ROOT = Path(__file__).resolve().parent.parent      # (bin/..)
 CONFIG = Path.home() / ".config/kwinoutputconfig.json"
 SETTLE = 2.5            # seconds of quiet before reconciling
 START_WAIT = 90         # seconds to wait for plasmashell at the start
+STUCK = 240             # seconds a reconcile may take: it holds the lock every re-theme waits for
 
 
 class Watcher:
     def __init__(self):
         self.timer = 0
         self.running = None
+        self.stuck = 0
         self.again = False
         self.loop = GLib.MainLoop()
 
@@ -43,15 +47,32 @@ class Watcher:
 
     def fire(self):
         self.timer = 0
-        if self.running and self.running.poll() is None:
+        if self.running:            # (cleared by done(): polling it here would take its end from GLib)
             self.again = True
             return False
         print("reconciling", flush=True)
-        self.running = subprocess.Popen([sys.executable, str(ROOT / "rice.py"), "screens-changed"])
+        self.running = subprocess.Popen([sys.executable, str(ROOT / "rice.py"), "screens-changed"],
+                                        start_new_session=True)
         GLib.child_watch_add(GLib.PRIORITY_DEFAULT, self.running.pid, self.done)
+        self.stuck = GLib.timeout_add_seconds(STUCK, self.give_up, self.running.pid)
+        return False
+
+    def give_up(self, pid):
+        """Still running after STUCK seconds: something it asked never answered. End it and what it started, so the
+        lock is free again; done() goes on from there."""
+        self.stuck = 0
+        print(f"reconcile still busy after {STUCK} s: ended", flush=True)
+        try:
+            os.killpg(pid, signal.SIGKILL)      # (its own session: the group is the reconcile's, never this one's)
+        except ProcessLookupError:
+            pass
         return False
 
     def done(self, pid, status):
+        self.running = None
+        if self.stuck:
+            GLib.source_remove(self.stuck)
+            self.stuck = 0
         print("reconciled" if status == 0 else f"reconcile failed ({status})", flush=True)
         self.saver("after reconcile")
         self.tv_focus("after reconcile")

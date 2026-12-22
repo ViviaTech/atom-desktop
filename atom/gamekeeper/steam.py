@@ -275,6 +275,11 @@ def set_launch_options_text(text, appid, value):
     return text[:b["open"]] + f'\n{indent}"LaunchOptions"\t\t{quoted}' + after
 
 
+def _read_vdf(f):
+    """Byte for byte: a name Steam wrote in another encoding must come back out the way it went in."""
+    return f.read_bytes().decode("utf-8", "surrogateescape")
+
+
 def localconfigs():
     return sorted((paths.steam_root() / "userdata").glob("*/config/localconfig.vdf"))
 
@@ -284,7 +289,7 @@ def get_launch_options(appid):
     out = {}
     for f in localconfigs():
         try:
-            b = find_app_block(f.read_text(errors="replace"), appid)
+            b = find_app_block(_read_vdf(f), appid)
         except (OSError, ValueError):
             continue
         if b:
@@ -298,15 +303,13 @@ def set_launch_options(appid, value):
         raise RuntimeError("Steam is running: it rewrites localconfig.vdf on exit. Close Steam first.")
     changed = []
     for f in localconfigs():
-        text = f.read_text(errors="replace")
+        text = _read_vdf(f)
         new = set_launch_options_text(text, appid, value)
         if new is None or new == text:
             continue
         bak = f.with_name(f"localconfig.vdf.gamekeeper-{time.strftime('%Y%m%d-%H%M%S')}.bak")
         shutil.copy2(f, bak)
-        tmp = f.with_suffix(".vdf.gk-tmp")
-        tmp.write_text(new)
-        os.replace(tmp, f)
+        paths.write_file(f, new)
         changed.append(str(f))
         paths.log(f"launch options for {appid} in {f}: {value!r} (backup {bak.name})")
     return changed

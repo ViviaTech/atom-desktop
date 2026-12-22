@@ -39,14 +39,11 @@ LOOK_SETTINGS = {"launcher": ("style", "size"), "selector": ("style",), "top": (
 
 
 def presets():
-    try:
-        return json.loads(PRESETS.read_text())
-    except (OSError, ValueError):
-        return []
+    return util.load_json(PRESETS, []) or []
 
 
 def save_presets(ps):
-    util.write_if_changed(PRESETS, json.dumps(ps, indent=2) + "\n")
+    util.save_choices(PRESETS, ps)
 
 
 def preset_name(name):
@@ -216,7 +213,8 @@ def apply_look(p, want, cfg):
         for mid, vals in own.items():
             table[mid] = dict(table.get(mid) or {}, **vals)
     if "lights" in p and isinstance(p["lights"], dict) and p["lights"] != lights():
-        util.save_json(LIGHTS, p["lights"])
+        with util.locked("rgb"):        # (rgb.py's own lock: its watcher and the tab write the same file)
+            util.save_choices(LIGHTS, p["lights"])
     return sized
 
 
@@ -253,14 +251,11 @@ def current_theme(ss, ovs, cfg=None):
 
 
 def overrides():
-    try:
-        return json.loads(OVERRIDES.read_text())
-    except (OSError, ValueError):
-        return {}
+    return util.load_json(OVERRIDES, {}) or {}
 
 
 def save_overrides(ovs):
-    util.write_if_changed(OVERRIDES, json.dumps({o: v for o, v in ovs.items() if v}, indent=2) + "\n")
+    util.save_choices(OVERRIDES, {o: v for o, v in ovs.items() if v})
 
 
 def set_lead(display_id):
@@ -280,54 +275,3 @@ def lead_screen(ss):
     cur = current_wallpaper()
     showing = next((s["id"] for s in ss if s["image"] and str(Path(s["image"]).resolve()) == cur), "")
     return showing or next((s["id"] for s in ss if s.get("main")), ids[0] if ids else "")
-
-
-# ---------------------------------------------------------------------------------------------- migration
-def migrate(ss, ds, reg=None):
-    """Connector-keyed state from before display ids (2026-10-28) -> display ids: overrides, the lead screen,
-    presets (format 1 -> 2). A connector nothing knows any more becomes "conn:<name>". Safe to re-run."""
-    reg = displays.registry() if reg is None else reg
-    ids = {s["id"] for s in ss} | set(reg)
-
-    def to_id(key):
-        if key in ids or key.startswith("conn:"):
-            return key
-        return displays.id_for(key, ds, reg) or "conn:" + key
-
-    ovs = overrides()
-    new = {to_id(k): v for k, v in ovs.items()}
-    if new != ovs:
-        save_overrides(new)
-    try:
-        lead = LEAD.read_text().strip()
-    except OSError:
-        lead = ""
-    if lead and to_id(lead) != lead:
-        set_lead(to_id(lead))
-
-    ps, changed = presets(), False
-    here = {s["id"]: s for s in ss}
-    for n, p in enumerate(ps):
-        if p.get("format", 1) >= FORMAT:
-            continue
-        layout = []
-        for conn, img in (p.get("screens") or {}).items():
-            i = to_id(conn)
-            s, r = here.get(i, {}), reg.get(i) or {}
-            e = {"id": i, "name": r.get("name") or s.get("display", {}).get("name") or conn,
-                 "label": r.get("label") or s.get("label") or conn,
-                 "x": s.get("x", len(layout) * 2000), "y": s.get("y", 0), "w": s.get("w", 1920), "h": s.get("h", 1080),
-                 "main": bool(s.get("main")), "image": img}
-            if (p.get("overrides") or {}).get(conn):
-                e["overrides"] = p["overrides"][conn]
-            layout.append(e)
-        if not layout:
-            continue
-        if not any(e["main"] for e in layout):
-            layout[0]["main"] = True
-        lead = to_id(p["lead"]) if p.get("lead") else next((e["id"] for e in layout if e["image"] == p.get("theme")), "")
-        theme = next((e["image"] for e in layout if e["id"] == lead), layout[0]["image"])
-        ps[n] = {"name": p["name"], "format": FORMAT, "layout": layout, "lead": lead or layout[0]["id"], "theme": theme}
-        changed = True
-    if changed:
-        save_presets(ps)

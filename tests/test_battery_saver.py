@@ -1,9 +1,12 @@
 """bin/battery-saver.py: the pure parts (which screen, which rate, when to restore). Nothing here touches the
 real screens, profile or keyboards."""
 import importlib.util
+import json
 import re
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("battery_saver", ROOT / "bin/battery-saver.py")
@@ -77,6 +80,26 @@ class State(unittest.TestCase):
         self.assertEqual(bs.powerdevil_ac_profile("[AC][Performance]\nPowerProfile=performance\n"
                                                   "[Battery][Performance]\nPowerProfile=power-saver\n"), "performance")
         self.assertEqual(bs.powerdevil_ac_profile("[Battery][Performance]\nPowerProfile=power-saver\n"), "")
+
+
+class WayBack(unittest.TestCase):
+    def test_saved_before_the_first_change(self):
+        """Whatever stops it halfway, `off` (or the charger) can put everything back."""
+        f, seen = Path(self.enterContext(tempfile.TemporaryDirectory())) / "saver.json", []
+
+        def step(name):
+            return lambda *a: seen.append((name, a, json.loads(f.read_text()) if f.exists() else {}))
+        for k, v in {"FILE": f, "on_battery": lambda: True, "profile": lambda: "balanced",
+                     "lit_keyboards": lambda: ["laptop"], "kscreen": lambda: {"outputs": [output("eDP-1", 2, LAPTOP)]},
+                     "set_profile": step("profile"), "lights": step("lights"), "set_mode": step("mode")}.items():
+            self.enterContext(mock.patch.object(bs, k, v))
+        bs.turn_on()
+        self.assertEqual([(n, a) for n, a, _ in seen], [("profile", ("power-saver",)), ("lights", (["laptop"], False)),
+                                                        ("mode", ("eDP-1", "1"))])
+        for _, _, saved in seen:
+            self.assertEqual({k: saved[k] for k in ("on", "profile", "keyboards", "panel")},
+                             {"on": True, "profile": "balanced", "keyboards": ["laptop"],
+                              "panel": {"size": [1920, 1080], "was": 144, "set": 60.0, "connector": "eDP-1"}})
 
 
 class LeavesTheRadiosAlone(unittest.TestCase):

@@ -35,6 +35,9 @@ def adopt(appid, dry=False):
     cur = next(iter(los.values())) or ""
     if "gamekeeper" in cur:
         print(f"already adopted: {cur}")
+        if not dry and (paths.load_state().get("pending_adopt") or {}).get(str(appid)):
+            with paths.edit_state() as st:
+                st["pending_adopt"].pop(str(appid), None)
         return 0
     env, perf, rest = split_launch_options(cur)
     data = profiles.load()
@@ -54,18 +57,22 @@ def adopt(appid, dry=False):
     if dry:
         return 0
     if steam.steam_running():
-        st = paths.load_state()
-        st.setdefault("pending_adopt", {})[str(appid)] = time.strftime("%Y-%m-%d %H:%M")
-        paths.save_state(st)
+        with paths.edit_state() as st:
+            st.setdefault("pending_adopt", {})[str(appid)] = time.strftime("%Y-%m-%d %H:%M")
         print("  Steam is running (it rewrites localconfig.vdf when it exits), so this is queued:\n"
               "  it is applied automatically right after Steam closes.")
         return 0
-    steam.set_launch_options(appid, new)
-    st = paths.load_state()
-    (st.get("pending_adopt") or {}).pop(str(appid), None)
-    st.setdefault("adopted", {})[str(appid)] = {"original": cur, "new": new,
-                                                "when": time.strftime("%Y-%m-%d %H:%M")}
-    paths.save_state(st)
+    with paths.edit_state() as st:      # (the way back first)
+        st.setdefault("adopted", {})[str(appid)] = {"original": cur, "new": new,
+                                                    "when": time.strftime("%Y-%m-%d %H:%M")}
+    try:
+        steam.set_launch_options(appid, new)
+    except BaseException:
+        with paths.edit_state() as st:
+            (st.get("adopted") or {}).pop(str(appid), None)
+        raise
+    with paths.edit_state() as st:
+        (st.get("pending_adopt") or {}).pop(str(appid), None)
     return 0
 
 
@@ -87,9 +94,8 @@ def apply_pending(wait=0):
             paths.notify("Game Keeper", f"{steam.app_name(appid)} now launches through Game Keeper.")
         except (SystemExit, Exception) as e:
             paths.log(f"pending adopt {appid} failed: {e}")
-            st = paths.load_state()
-            st.setdefault("pending_adopt", {}).pop(appid, None)
-            paths.save_state(st)
+            with paths.edit_state() as st:
+                st.setdefault("pending_adopt", {}).pop(appid, None)
     return 0
 
 
@@ -99,8 +105,8 @@ def unadopt(appid):
     if not a:
         raise SystemExit(f"app {appid} was not adopted by gamekeeper")
     steam.set_launch_options(appid, a["original"])
-    st["adopted"].pop(str(appid))
-    paths.save_state(st)
+    with paths.edit_state() as st:
+        (st.get("adopted") or {}).pop(str(appid), None)
     print(f"restored launch options: {a['original'] or '(empty)'}")
     return 0
 
@@ -109,6 +115,8 @@ def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] == "run":  # no argparse: %command% args may look like flags
         return launch.run(argv[1:])
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")      # (Steam's file can hold any bytes)
     ap = argparse.ArgumentParser(prog="gamekeeper", description="Keeps Steam/Proton games tuned.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("run", help="Steam launch options: gamekeeper run %%command%%")
@@ -166,21 +174,19 @@ def main(argv=None):
         with paths.lock() as ok:
             if not ok:
                 raise SystemExit("a gamekeeper check is running; try again in a minute")
-            st = paths.load_state()
-            bad, good = proton.rollback(st)
-            paths.save_state(st)
+            with paths.edit_state() as st:
+                bad, good = proton.rollback(st)
         print(f"DW-Proton Latest is now {good} again ({bad} kept as Previous and skipped "
               "until a newer release comes out)")
         return 0
     if ns.cmd == "cache":
-        st = paths.load_state()
-        pcache = st.setdefault("private_cache", {})
-        if ns.mode == "on":
-            pcache[ns.appid] = {"since": time.strftime("%Y-%m-%d %H:%M"), "reason": "set by hand"}
-        else:
-            pcache.pop(ns.appid, None)
-            st.setdefault("cache_warned", {})[ns.appid] = time.strftime("%Y-%m-%d %H:%M")
-        paths.save_state(st)
+        with paths.edit_state() as st:
+            pcache = st.setdefault("private_cache", {})
+            if ns.mode == "on":
+                pcache[ns.appid] = {"since": time.strftime("%Y-%m-%d %H:%M"), "reason": "set by hand"}
+            else:
+                pcache.pop(ns.appid, None)
+                st.setdefault("cache_warned", {})[ns.appid] = time.strftime("%Y-%m-%d %H:%M")
         print(f"private NVIDIA cache for {ns.appid}: {ns.mode} (from the next launch)")
         return 0
     if ns.cmd == "_sample":

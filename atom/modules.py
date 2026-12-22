@@ -722,17 +722,15 @@ def set_mode(mod_id, raw_mode, apply_live=True):
     if norm is None:
         raise SystemExit(f"mode must be auto, on or off (got {raw_mode!r})")
     cid = mod["id"]
-    util.hold_lock()
-    cfg = util.user_settings()
-    entry = cfg.setdefault("modules", {}).setdefault(cid, {})
-    entry["mode"] = norm
-    if norm == "auto":
-        entry.pop("enabled", None)
-    else:
-        entry["enabled"] = (norm == "on")
-    if mod["tier"] == "native" or cid in (cfg.get("features") or {}):
-        cfg.setdefault("features", {})[cid] = norm
-    util.save_settings(cfg)
+    with util.edit_settings() as cfg:
+        entry = cfg.setdefault("modules", {}).setdefault(cid, {})
+        entry["mode"] = norm
+        if norm == "auto":
+            entry.pop("enabled", None)
+        else:
+            entry["enabled"] = (norm == "on")
+        if mod["tier"] == "native" or cid in (cfg.get("features") or {}):
+            cfg.setdefault("features", {})[cid] = norm
     full = util.settings()
     on = is_enabled(cid, full)
     if apply_live:
@@ -763,11 +761,8 @@ def set_option(mod_id, key, raw_value, apply_live=True):
     except (ValueError, TypeError) as e:
         raise SystemExit(str(e))
     cid = mod["id"]
-    util.hold_lock()
-    cfg = util.user_settings()
-    entry = cfg.setdefault("modules", {}).setdefault(cid, {})
-    entry.setdefault("config", {})[key] = val
-    util.save_settings(cfg)
+    with util.edit_settings() as cfg:
+        cfg.setdefault("modules", {}).setdefault(cid, {}).setdefault("config", {})[key] = val
     if apply_live and mod["desk"]:
         _refresh_desk(util.settings())
     return val

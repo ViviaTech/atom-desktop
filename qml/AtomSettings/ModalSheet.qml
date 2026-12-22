@@ -3,6 +3,7 @@
 // - Modes:
 //   * "unsaved":     Unsaved changes confirmation (Cancel, Discard, Apply)
 //   * "keepDisplay": 15-second live countdown ("Keep these display settings?", Go back + Keep; focus starts on Keep)
+//   * "failed":      What couldn't be saved and why; the changes stay on the page
 //   * "picker":      Scrollable radio option list (focus starts on currentIndex)
 import QtQuick
 import QtQuick.Layouts
@@ -16,11 +17,14 @@ Item {
 
     required property var nav
     property bool open: false
-    property string mode: ""                // "unsaved" | "keepDisplay" | "picker"
+    property string mode: ""                // "unsaved" | "keepDisplay" | "failed" | "picker"
     property bool instantMotion: false
 
     // "unsaved" payload
     property string unsavedPageName: ""
+
+    // "failed" payload
+    property string failedReason: ""
 
     // "keepDisplay" payload
     property string keepSummary: ""
@@ -36,6 +40,7 @@ Item {
     signal unsavedApply()
     signal keepConfirmed()
     signal keepReverted()
+    signal failedDismissed()
     signal pickerChosen(int index)
     signal pickerDismissed()
 
@@ -46,6 +51,7 @@ Item {
     function preferredFocusKey() {
         if (mode === "keepDisplay") return "m:keep"
         if (mode === "unsaved") return "m:apply"
+        if (mode === "failed") return "m:back"
         if (mode === "picker") {
             const idx = Math.max(0, Math.min((pickerOptions || []).length - 1, pickerCurrentIndex))
             return "m:opt:" + idx
@@ -70,6 +76,7 @@ Item {
     function cancelCurrent() {
         if (mode === "unsaved") unsavedCancel()
         else if (mode === "keepDisplay") keepReverted()
+        else if (mode === "failed") failedDismissed()
         else if (mode === "picker") pickerDismissed()
     }
 
@@ -154,7 +161,9 @@ Item {
                     ? "Keep these display settings?"
                     : modal.mode === "unsaved"
                         ? "Unsaved changes"
-                        : modal.pickerTitle
+                        : modal.mode === "failed"
+                            ? "Not everything was saved"
+                            : modal.pickerTitle
                 color: Skin.ink ?? "#e6e8f0"
                 font.family: Skin.wideFont || "Hubot Sans"
                 font.pixelSize: 32
@@ -173,7 +182,7 @@ Item {
                 font.family: Skin.uiFont || "Inter"
                 font.pixelSize: 15
                 lineHeight: 1.4
-                wrapMode: Text.WordWrap
+                wrapMode: Text.WrapAtWordBoundaryOrAnywhere     // (a reason can name a long path)
                 text: {
                     if (modal.mode === "keepDisplay") {
                         const prefix = modal.keepSummary ? (modal.keepSummary + ". ") : ""
@@ -183,6 +192,8 @@ Item {
                         const pgName = modal.unsavedPageName || "this page"
                         return "You have unsaved changes on " + pgName + ". Apply them before leaving?"
                     }
+                    if (modal.mode === "failed")
+                        return modal.failedReason + "\n\nWhat wasn't saved is still on the page."
                     return "Pick one option from the list below."
                 }
             }
@@ -254,6 +265,24 @@ Item {
                     help: "Keep the new display settings."
                     primaryStyle: true
                     onTriggered: modal.keepConfirmed()
+                }
+            }
+
+            // Mode: what couldn't be saved
+            Row {
+                visible: modal.mode === "failed"
+                Layout.alignment: Qt.AlignRight
+                Layout.topMargin: 6
+
+                AtomPill {
+                    nav: modal.nav
+                    fkey: "m:back"
+                    zone: "modal"
+                    text: "Back to the page"
+                    tip: "Back to the page"
+                    help: "Your changes are still there to apply again."
+                    primaryStyle: true
+                    onTriggered: modal.failedDismissed()
                 }
             }
 

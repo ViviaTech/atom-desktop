@@ -180,7 +180,7 @@ def checks():
             out.append((not on, f"Wi-Fi {i} at full speed (power save off; the battery saver never touches it)"
                         + (": power save is ON (seconds-long stalls on hotspots)" if on else ""),
                         WIFI_FIX.replace("IFACE", i)))
-    out.append((migrate.version() >= migrate.VERSION, f"saved state version {migrate.version()}", "rice.py screens"))
+    out.append(((migrate.version() or 0) >= migrate.VERSION, f"saved state version {migrate.version() or 'none yet'}", "rice.py restore"))
     return out
 
 

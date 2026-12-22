@@ -11,9 +11,9 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QProcess>
-#include <QSaveFile>
 #include <QtConcurrent/QtConcurrentRun>
 #include <cmath>
+#include <utility>
 
 namespace {
 
@@ -150,30 +150,16 @@ AtomBackend::AtomBackend(const QString &repoRoot, const QString &themeShotPath, 
     reload();
 }
 
-QString AtomBackend::settingsFilePath()
-{
-    const QString xdg = qEnvironmentVariable("XDG_CONFIG_HOME");
-    const QString base = xdg.isEmpty() ? QDir::home().filePath(QStringLiteral(".config")) : xdg;
-    return QDir(base).filePath(QStringLiteral("atom-plasma/settings.json"));
-}
-
 AtomBackend::ProbeData AtomBackend::probeSync(const QString &repoRoot)
 {
     ProbeData data;
 
-    // 1. Settings merged over settings.default.json
-    const QJsonObject defaults = readJsonObj(QDir(repoRoot).filePath(QStringLiteral("settings.default.json")));
-    const QJsonObject user = readJsonObj(settingsFilePath());
-    data.mergedSettings = defaults;
-    for (auto it = user.begin(); it != user.end(); ++it) {
-        data.mergedSettings.insert(it.key(), it.value());
-    }
-
-    // 2. Unified tiered module registry + capabilities + version from atom.modules / atom.caps
+    // 1. The settings as Atom reads them, the tiered module registry, capabilities and version
     const QString pyCode = QStringLiteral(
         "import json, sys; sys.path.insert(0, sys.argv[1]); "
-        "import atom; from atom import caps, modules; "
+        "import atom; from atom import caps, modules, util; "
         "print(json.dumps({"
+        "'settings': util.settings(), "
         "'version': getattr(atom, '__version__', ''), "
         "'found': caps.found(), "
         "'native': modules.state_list(tiers=('native',)), "
@@ -182,13 +168,14 @@ AtomBackend::ProbeData AtomBackend::probeSync(const QString &repoRoot)
     const QString capsOut = runPython({QStringLiteral("-c"), pyCode, repoRoot}, 4000);
     if (!capsOut.isEmpty()) {
         const QJsonObject obj = QJsonDocument::fromJson(capsOut.toUtf8()).object();
+        data.mergedSettings = obj.value(QStringLiteral("settings")).toObject();
         data.version = obj.value(QStringLiteral("version")).toString();
         data.capsFound = obj.value(QStringLiteral("found")).toObject().toVariantMap();
         data.nativeModules = obj.value(QStringLiteral("native")).toArray();
         data.optionalModules = obj.value(QStringLiteral("optional")).toArray();
     }
 
-    // 3. Battery saver status
+    // 2. Battery saver status
     const QString battScript = QDir(repoRoot).filePath(QStringLiteral("bin/battery-saver.py"));
     if (QFileInfo::exists(battScript)) {
         const QString out = runPython({battScript, QStringLiteral("status")}, 2000);
@@ -197,7 +184,7 @@ AtomBackend::ProbeData AtomBackend::probeSync(const QString &repoRoot)
         }
     }
 
-    // 4. Pad daemon status
+    // 3. Pad daemon status
     const QString padScript = QDir(repoRoot).filePath(QStringLiteral("bin/pad.py"));
     if (QFileInfo::exists(padScript)) {
         const QString out = runPython({padScript, QStringLiteral("status")}, 1500);
@@ -206,7 +193,7 @@ AtomBackend::ProbeData AtomBackend::probeSync(const QString &repoRoot)
         }
     }
 
-    // 5. Game Keeper's status (Proton builds, games handed over, last sessions)
+    // 4. Game Keeper's status (Proton builds, games handed over, last sessions)
     const QString keeperBin = QDir(repoRoot).filePath(QStringLiteral("bin/gamekeeper"));
     if (QFileInfo::exists(keeperBin)) {
         const QString out = runPython({keeperBin, QStringLiteral("status"), QStringLiteral("--json")}, 4000);
@@ -215,7 +202,7 @@ AtomBackend::ProbeData AtomBackend::probeSync(const QString &repoRoot)
         }
     }
 
-    // 6. Manager status cache
+    // 5. Manager status cache
     const QString xdgCache = qEnvironmentVariable("XDG_CACHE_HOME");
     const QString cacheBase = xdgCache.isEmpty() ? QDir::home().filePath(QStringLiteral(".cache")) : xdgCache;
     data.managerStatus = readJsonObj(QDir(cacheBase).filePath(QStringLiteral("rice/manager-status.json")));
@@ -229,11 +216,14 @@ AtomBackend::ProbeData AtomBackend::probeSync(const QString &repoRoot)
 void AtomBackend::reload()
 {
     const QString root = m_repoRoot;
+    const int probe = ++m_probe;
     auto *watcher = new QFutureWatcher<ProbeData>(this);
-    connect(watcher, &QFutureWatcher<ProbeData>::finished, this, [this, watcher]() {
+    connect(watcher, &QFutureWatcher<ProbeData>::finished, this, [this, watcher, probe]() {
         const ProbeData res = watcher->result();
         watcher->deleteLater();
-        applyProbe(res);
+        if (probe == m_probe && !m_busy && !m_dirty) {      // (edits made meanwhile aren't thrown away)
+            applyProbe(res);
+        }
     });
     watcher->setFuture(QtConcurrent::run([root]() {
         return probeSync(root);
@@ -664,126 +654,143 @@ void AtomBackend::recomputeDirty()
     }
 }
 
+// Saved by rice.py, the one place that writes settings.json: under its lock, over the file as it is at that moment, and
+// only the keys that changed here. The others are not this page's business (what is shown may not even be the saved
+// value: the controller's mode held for now, for one). One command after the other; the first that fails ends it.
 void AtomBackend::applyChanges()
 {
-    if (!m_dirty) {
+    if (!m_dirty || m_busy) {
         return;
     }
 
-    const QString path = settingsFilePath();
-    QJsonObject userCfg = readJsonObj(path);
-
-    // 1. Update native modules in both `modules.<id>` and legacy `features.<id>` (preserving unknown keys)
-    QJsonObject featsObj = userCfg.value(QStringLiteral("features")).toObject();
-    QJsonObject modsObj = userCfg.value(QStringLiteral("modules")).toObject();
-    QList<QPair<QString, QString>> changedModes;
-    for (FeatureSpec &f : m_features) {
-        if (f.stagedMode != f.liveMode) {
-            changedModes.append({f.id, f.stagedMode});
+    const auto keep = [](const QVariant &v) { return QJsonValue::fromVariant(v); };
+    const auto changed = [&keep](const QVariantMap &live, const QVariantMap &staged,
+                                 std::initializer_list<std::pair<const char *, const char *>> keys) {
+        QJsonObject out;
+        for (const auto &[qml, key] : keys) {
+            const QString k = QString::fromLatin1(qml);
+            if (staged.value(k) != live.value(k)) {
+                out.insert(QString::fromLatin1(key), keep(staged.value(k)));
+            }
         }
-        if (f.stagedMode == QLatin1String("auto")) {
-            featsObj.remove(f.id);
-        } else {
-            featsObj.insert(f.id, f.stagedMode);
+        return out;
+    };
+
+    QJsonObject patch;
+    const auto section = [&patch](const char *name, const QJsonObject &o) {
+        if (!o.isEmpty()) {
+            patch.insert(QString::fromLatin1(name), o);
         }
-        QJsonObject entry = modsObj.value(f.id).toObject();
-        entry.insert(QStringLiteral("mode"), f.stagedMode);
-        if (f.stagedMode == QLatin1String("auto")) {
-            entry.remove(QStringLiteral("enabled"));
-        } else {
-            entry.insert(QStringLiteral("enabled"), f.stagedMode == QLatin1String("on"));
-        }
-        modsObj.insert(f.id, entry);
-        f.liveMode = f.stagedMode;
-    }
-    userCfg.insert(QStringLiteral("features"), featsObj);
-    userCfg.insert(QStringLiteral("modules"), modsObj);
-
-    // 2. Update battery_saver options
-    QJsonObject battObj = userCfg.value(QStringLiteral("battery_saver")).toObject();
-    battObj.insert(QStringLiteral("power_profile"), m_stagedBattery.value(QStringLiteral("powerProfile"), true).toBool());
-    battObj.insert(QStringLiteral("keyboard_lights"), m_stagedBattery.value(QStringLiteral("keyboardLights"), true).toBool());
-    battObj.insert(QStringLiteral("laptop_screen"), m_stagedBattery.value(QStringLiteral("laptopScreen"), true).toBool());
-    battObj.insert(QStringLiteral("auto_start"), m_stagedBattery.value(QStringLiteral("autoStart"), false).toBool());
-    userCfg.insert(QStringLiteral("battery_saver"), battObj);
-
-    // 3. Update pad options
-    const bool padModeChanged = m_stagedPad.value(QStringLiteral("mode")) != m_livePad.value(QStringLiteral("mode"));
-    QJsonObject padObj = userCfg.value(QStringLiteral("pad")).toObject();
-    padObj.insert(QStringLiteral("mode"), m_stagedPad.value(QStringLiteral("mode"), QStringLiteral("auto")).toString());
-    padObj.insert(QStringLiteral("speed"), m_stagedPad.value(QStringLiteral("speed"), 1700).toInt());
-    padObj.insert(QStringLiteral("scroll"), m_stagedPad.value(QStringLiteral("scroll"), 18).toInt());
-    padObj.insert(QStringLiteral("deadzone"), m_stagedPad.value(QStringLiteral("deadzone"), 0.14).toDouble());
-    padObj.insert(QStringLiteral("osk_auto"), m_stagedPad.value(QStringLiteral("oskAuto"), true).toBool());
-    padObj.insert(QStringLiteral("osk_position"), m_stagedPad.value(QStringLiteral("oskPosition"), QStringLiteral("bottom")).toString());
-    userCfg.insert(QStringLiteral("pad"), padObj);
-
-    // 4. Game Keeper's options: only what differs from the defaults is written (a default changed later
-    // still reaches everyone who never touched that option)
-    bool keeperChangedNow = false;
-    QJsonObject keeperObj = userCfg.value(QStringLiteral("gamekeeper")).toObject();
+    };
+    section("battery_saver", changed(m_liveBattery, m_stagedBattery,
+                                     {{"powerProfile", "power_profile"}, {"keyboardLights", "keyboard_lights"},
+                                      {"laptopScreen", "laptop_screen"}, {"autoStart", "auto_start"}}));
+    const QJsonObject pad = changed(m_livePad, m_stagedPad,
+                                    {{"mode", "mode"}, {"speed", "speed"}, {"scroll", "scroll"}, {"deadzone", "deadzone"},
+                                     {"oskAuto", "osk_auto"}, {"oskPosition", "osk_position"}});
+    section("pad", pad);
+    // Game Keeper: an option back at its default leaves the file (null), so a default changed later reaches everyone
+    // who never touched it
+    QJsonObject keeper;
     for (const KeeperOpt &o : kKeeperOpts) {
         const QString k = QString::fromLatin1(o.qml);
         const bool v = m_stagedKeeper.value(k, o.def).toBool();
-        keeperChangedNow = keeperChangedNow || v != m_liveKeeper.value(k, o.def).toBool();
-        if (v == o.def) {
-            keeperObj.remove(QString::fromLatin1(o.key));
-        } else {
-            keeperObj.insert(QString::fromLatin1(o.key), v);
+        if (v != m_liveKeeper.value(k, o.def).toBool()) {
+            keeper.insert(QString::fromLatin1(o.key), v == o.def ? QJsonValue(QJsonValue::Null) : QJsonValue(v));
         }
     }
-    if (keeperObj.isEmpty()) {
-        userCfg.remove(QStringLiteral("gamekeeper"));
-    } else {
-        userCfg.insert(QStringLiteral("gamekeeper"), keeperObj);
-    }
+    section("gamekeeper", keeper);
 
-    // Atomic write to ~/.config/atom-plasma/settings.json
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QSaveFile out(path);
-    if (out.open(QIODevice::WriteOnly)) {
-        out.write(QJsonDocument(userCfg).toJson(QJsonDocument::Indented));
-        out.commit();
+    QList<Step> steps;
+    if (!patch.isEmpty()) {
+        const QVariantMap battery = m_stagedBattery, padNow = m_stagedPad, keeperNow = m_stagedKeeper;
+        const QString mode = pad.value(QStringLiteral("mode")).toString();
+        const bool runKeeper = !keeper.isEmpty() && m_stagedKeeper.value(QStringLiteral("steam")).toBool();
+        steps.append({{QStringLiteral("settings"), QStringLiteral("patch")},
+                      QJsonDocument(patch).toJson(QJsonDocument::Compact),
+                      [this, battery, padNow, keeperNow, mode, runKeeper]() {
+            m_liveBattery = battery;
+            m_livePad = padNow;
+            m_liveKeeper = keeperNow;
+            if (!mode.isEmpty()) {      // (the running daemon: it reads the setting only when it starts)
+                QDBusMessage msg = QDBusMessage::createMethodCall(
+                    QStringLiteral("org.viviatech.AtomPad"), QStringLiteral("/Pad"),
+                    QStringLiteral("org.viviatech.AtomPad"), QStringLiteral("Mode"));
+                msg << mode;
+                QDBusConnection::sessionBus().asyncCall(msg);
+            }
+            if (runKeeper) {            // (it acts on its options when its watcher runs: run it now)
+                QProcess::startDetached(QStringLiteral("systemctl"),
+                                        {QStringLiteral("--user"), QStringLiteral("start"), QStringLiteral("--no-block"),
+                                         QStringLiteral("atom-plasma-gamekeeper.service")});
+            }
+        }});
     }
-
-    // Sync live units/hooks for any native module whose mode changed
-    const QString ricePy = QDir(m_repoRoot).filePath(QStringLiteral("rice.py"));
-    if (!changedModes.isEmpty() && QFileInfo::exists(ricePy)) {
-        for (const auto &pair : changedModes) {
-            QProcess::startDetached(QStringLiteral("python3"),
-                                    {ricePy, QStringLiteral("modules"), QStringLiteral("mode"), pair.first, pair.second});
+    for (const FeatureSpec &f : std::as_const(m_features)) {
+        if (f.stagedMode == f.liveMode) {
+            continue;
         }
+        const QString id = f.id, mode = f.stagedMode;
+        steps.append({{QStringLiteral("modules"), QStringLiteral("mode"), id, mode}, {}, [this, id, mode]() {
+            for (FeatureSpec &g : m_features) {
+                if (g.id == id) {
+                    g.liveMode = mode;
+                }
+            }
+        }});
     }
 
-    // Push live pad mode change to running daemon if reachable
-    if (padModeChanged) {
-        QDBusMessage msg = QDBusMessage::createMethodCall(
-            QStringLiteral("org.viviatech.AtomPad"),
-            QStringLiteral("/Pad"),
-            QStringLiteral("org.viviatech.AtomPad"),
-            QStringLiteral("Mode"));
-        msg << m_stagedPad.value(QStringLiteral("mode"), QStringLiteral("auto")).toString();
-        QDBusConnection::sessionBus().asyncCall(msg);
-    }
+    ++m_probe;                          // (what a reload read before this is old now)
+    m_busy = true;
+    Q_EMIT busyChanged();
+    runSteps(steps);
+}
 
-    // Game Keeper acts on its options when its watcher runs: run it now (an opt-in switched off takes its
-    // change back, one switched on starts)
-    if (keeperChangedNow && m_stagedKeeper.value(QStringLiteral("steam")).toBool()) {
-        QProcess::startDetached(QStringLiteral("systemctl"),
-                                {QStringLiteral("--user"), QStringLiteral("start"), QStringLiteral("--no-block"),
-                                 QStringLiteral("atom-plasma-gamekeeper.service")});
+void AtomBackend::runSteps(QList<Step> steps)
+{
+    if (steps.isEmpty()) {
+        endApply({});
+        return;
     }
+    const Step step = steps.takeFirst();
+    auto *proc = new QProcess(this);
+    connect(proc, &QProcess::errorOccurred, this, [this, proc](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart) {     // (every other error also ends in finished())
+            proc->deleteLater();
+            endApply(proc->errorString());
+        }
+    });
+    connect(proc, &QProcess::finished, this, [this, proc, step, steps](int code, QProcess::ExitStatus status) {
+        proc->deleteLater();
+        if (status != QProcess::NormalExit || code != 0) {
+            const QStringList said = QString::fromUtf8(proc->readAllStandardError()).trimmed().split(QLatin1Char('\n'));
+            endApply(said.last().isEmpty() ? QStringLiteral("rice.py %1 failed").arg(step.args.join(QLatin1Char(' ')))
+                                           : said.last());
+            return;
+        }
+        step.done();
+        runSteps(steps);
+    });
+    proc->start(QStringLiteral("python3"),
+                QStringList{QDir(m_repoRoot).filePath(QStringLiteral("rice.py"))} + step.args);
+    proc->write(step.input);
+    proc->closeWriteChannel();
+}
 
-    m_liveBattery = m_stagedBattery;
-    m_livePad = m_stagedPad;
-    m_liveKeeper = m_stagedKeeper;
+void AtomBackend::endApply(const QString &error)
+{
+    m_busy = false;
     recomputeDirty();
-
+    Q_EMIT busyChanged();
     Q_EMIT featuresChanged();
     Q_EMIT batteryChanged();
     Q_EMIT padChanged();
     Q_EMIT keeperChanged();
-    Q_EMIT applied();
+    if (error.isEmpty()) {
+        Q_EMIT applied();
+    } else {
+        Q_EMIT applyFailed(error);
+    }
 }
 
 void AtomBackend::discardChanges()

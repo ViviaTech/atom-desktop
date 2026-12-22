@@ -213,9 +213,8 @@ def channel(cfg=None):
 def set_channel(c):
     if c not in CHANNELS:
         raise SystemExit(f"channel: one of {', '.join(CHANNELS)}")
-    cfg = util.user_settings()
-    cfg.setdefault("updates", {})["channel"] = c
-    util.save_settings(cfg)
+    with util.edit_settings() as cfg:
+        cfg.setdefault("updates", {})["channel"] = c
 
 
 def in_the_way(target):

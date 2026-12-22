@@ -130,4 +130,4 @@ def append_game_section(appid, name, env):
     text += f'\n\n[games.{appid}]\nname = "{name.replace(chr(34), "")}"\n'
     text += f"env = {{ {pairs} }}\n" if pairs else "env = {}\n"
     tomllib.loads(text)  # refuse to write something unreadable
-    paths.PROFILES.write_text(text)
+    paths.write_file(paths.PROFILES, text)

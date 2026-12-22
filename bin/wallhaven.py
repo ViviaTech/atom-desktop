@@ -188,9 +188,12 @@ def previews(picks):
     def one(it):
         dest = THUMBS / f"{it['id']}.jpg"
         if not dest.exists():
+            tmp = dest.with_suffix(".part")
             try:
-                dest.write_bytes(get(it["thumbs"].get("large") or it["thumbs"]["small"]))
+                tmp.write_bytes(get(it["thumbs"].get("large") or it["thumbs"]["small"]))
+                tmp.replace(dest)
             except (OSError, KeyError):
+                tmp.unlink(missing_ok=True)
                 return ""
         return str(dest)
 

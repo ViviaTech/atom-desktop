@@ -467,7 +467,7 @@ class NamespaceMigrationAndBranding(unittest.TestCase):
             try:
                 migrate.VERSION_FILE = vfile
                 util.HOME = tmp
-                migrate.upgrade([], [])
+                migrate.upgrade()
                 self.assertEqual(vfile.read_text().strip(), str(migrate.VERSION))
             finally:
                 migrate.VERSION_FILE, util.HOME = orig_vfile, orig_home

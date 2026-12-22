@@ -1,5 +1,10 @@
 """What every part of Atom shares: its folders, settings.json, writing files safely, running
-commands (failures go to the log), the log itself, template filling and finding font files."""
+commands (failures go to the log), the log itself, template filling and finding font files.
+
+What the user chose (settings.json, saved looks, colours...) is never lost: it's changed under one lock
+(edit_settings, hold_lock) and saved with save_choices(), which refuses to write over a file it can't read."""
+import contextlib
+import copy
 import fcntl
 import functools
 import json
@@ -9,6 +14,8 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
+import time
 from pathlib import Path
 
 HOME = Path.home()
@@ -25,23 +32,64 @@ SETTINGS = CONFIG / "settings.json"                     # the user's (not in the
 DEFAULTS = ROOT / "settings.default.json"               # the repo's: what a fresh install starts from
 
 
-def settings():
-    """The repo's defaults with the user's settings over them (~/.config/atom-plasma/settings.json; a
-    settings.json in the repo from before 2026-10-28 counts until it's moved)."""
+def _good():
+    return SETTINGS.with_name("settings.last-good.json")
+
+
+def _user():
+    """The user's settings.json as it is. While it can't be read (a slip in a hand edit), the last one that
+    could: Atom goes on as it was instead of falling back to the defaults, and says what's wrong."""
+    good, why = _good(), unreadable(SETTINGS, dict)
+    if why:
+        warn("%s can't be read (%s): using the last one that could", SETTINGS, why)
+        return load_json(good, {}) or {}
     user = load_json(SETTINGS)
     if user is None:
-        user = load_json(ROOT / "settings.json", {})
-    return {**(load_json(DEFAULTS, {}) or {}), **(user or {})}
+        return load_json(ROOT / "settings.json", {}) or {}
+    try:
+        write_if_changed(good, SETTINGS.read_text())
+    except OSError:
+        pass
+    return user
 
 
-def user_settings():
-    """Only what the user set (for editing and saving back with save_settings)."""
-    user = load_json(SETTINGS)
-    return user if user is not None else (load_json(ROOT / "settings.json", {}) or {})
+def settings():
+    """The repo's defaults with the user's settings over them, option by option in each section
+    (~/.config/atom-plasma/settings.json; a settings.json in the repo from before 2026-10-28 counts until it's moved)."""
+    cfg = load_json(DEFAULTS, {}) or {}
+    for k, v in _user().items():
+        cfg[k] = {**cfg[k], **v} if isinstance(v, dict) and isinstance(cfg.get(k), dict) else v
+    return cfg
 
 
-def save_settings(cfg):
-    return save_json(SETTINGS, cfg)
+@contextlib.contextmanager
+def edit_settings():
+    """The user's own settings (without the defaults), to change: `with util.edit_settings() as cfg: cfg["x"] = 1`.
+    Read under the lock, as they are at that moment, and saved at the end if they changed; an exception saves nothing."""
+    with locked():
+        if why := unreadable(SETTINGS, dict):
+            raise Refused(_wont_save(SETTINGS, why))
+        cfg = _user()
+        before = copy.deepcopy(cfg)
+        yield cfg
+        if cfg != before:
+            save_choices(SETTINGS, cfg)
+
+
+def patch_settings(patch):
+    """Change only the keys a JSON object names, at any depth; null takes a key out (RFC 7386, a JSON merge patch)."""
+    def merge(old, new):
+        old = dict(old) if isinstance(old, dict) else {}
+        for k, v in new.items():
+            if v is None:
+                old.pop(k, None)
+            else:
+                old[k] = merge(old.get(k), v) if isinstance(v, dict) else v
+        return old
+    with edit_settings() as cfg:
+        new = merge(cfg, patch)
+        cfg.clear()
+        cfg.update(new)
 
 
 def wallpaper_dir(cfg=None):
@@ -72,36 +120,146 @@ def load_json(path, default=None):
         return default
 
 
-def write_if_changed(path, text):
-    """Write `text` atomically (temp file, then rename), only if the file differs. True if it changed."""
+class Refused(Exception):
+    """Something wasn't done, to keep what's there; the message says what and why (rice.py prints it and exits 1)."""
+
+
+def unreadable(path, kind=(dict, list)):
+    """Why a JSON file that's there can't be used, "" if it can. Missing or empty is fine: there's nothing in it."""
+    try:
+        text = Path(path).read_text()
+        if text.strip() and not isinstance(json.loads(text), kind):
+            return "it isn't the JSON it should be"
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError) as e:
+        return str(e)
+    return ""
+
+
+def _wont_save(path, why):
+    path = str(path).replace(str(HOME), "~", 1)
+    return f"{path} can't be read ({why}). Nothing was saved over it: fix it, or move it away to start over."
+
+
+_UMASK = os.umask(0)
+os.umask(_UMASK)
+
+
+def write_if_changed(path, text, sync=False):
+    """Write `text` atomically (a file beside it, then a rename), only if the file differs. True if it changed. The
+    file keeps its mode, and a link stays a link (dotfile managers) unless it points into Atom's own folder.
+    `sync`: on the disk before the old one goes."""
     path = Path(path)
+    if path.is_symlink() and not (to := path.resolve()).is_relative_to(ROOT):
+        path = to
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
         if path.read_text() == text:
             return False
     except (OSError, ValueError):
         pass
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(text)
-    tmp.replace(path)
+    try:
+        mode = path.stat().st_mode & 0o777
+    except OSError:
+        mode = 0o666 & ~_UMASK
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with open(fd, "w") as f:
+            f.write(text)
+            os.fchmod(fd, mode)
+            if sync:
+                f.flush()
+                os.fsync(fd)
+        os.replace(tmp, path)
+    except BaseException:
+        os.unlink(tmp)
+        raise
     return True
 
 
-def save_json(path, data, indent=2):
-    return write_if_changed(path, json.dumps(data, indent=indent, ensure_ascii=False) + "\n")
+def save_json(path, data, indent=2, sync=False):
+    return write_if_changed(path, json.dumps(data, indent=indent, ensure_ascii=False) + "\n", sync)
+
+
+def save_choices(path, data, indent=2):
+    """save_json() for what the user chose: never over a file that's there but can't be read (Refused)."""
+    if why := unreadable(path):
+        raise Refused(_wont_save(path, why))
+    return save_json(path, data, indent, sync=True)
+
+
+def load_own(path, default):
+    """load_json() for what Atom notes for itself and can do without (which monitors it has seen, which bars it made):
+    one that can't be read is moved aside as <name>.broken and it starts over."""
+    if why := unreadable(path, type(default)):
+        warn("%s can't be read (%s): moved to %s.broken, starting over", path, why, Path(path).name)
+        os.replace(path, f"{path}.broken")
+    return load_json(path, default) or default
+
+
+def make(out, *cmd, timeout=60):
+    """Run a command that writes the file named by its last argument, which is `out` (added here). It's written beside
+    `out` and renamed once it's whole, so an interrupted run never leaves half a picture that counts as made."""
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(f".{os.getpid()}-{out.name}")       # (the name's end stays: magick goes by it)
+    try:
+        done = run(*cmd, str(tmp), timeout=timeout).returncode == 0 and tmp.exists()
+        if done:
+            tmp.replace(out)
+        return done
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 _locks = {}
+LOCK_WAIT = 120         # seconds for the lock: a few re-themes in a row, not a hung one
 
 
-def hold_lock(name="rice"):
+def hold_lock(name="rice", wait=LOCK_WAIT):
     """One writer at a time for `name` (~/.local/state/rice/<name>.lock), held until the process ends.
-    Taken once per process: a second flock on a new open of the same file would wait for the first."""
-    if name not in _locks:
-        STATE.mkdir(parents=True, exist_ok=True)
-        f = open(STATE / f"{name}.lock", "w")
-        fcntl.flock(f, fcntl.LOCK_EX)
-        _locks[name] = f
+    Taken once per process: a second flock on a new open of the same file would wait for the first. Refused after
+    `wait` seconds, naming the process that has it."""
+    if name in _locks:
+        return
+    STATE.mkdir(parents=True, exist_ok=True)
+    f = open(STATE / f"{name}.lock", "a+")
+    end = time.monotonic() + wait
+    while True:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except BlockingIOError:
+            if time.monotonic() > end:
+                f.seek(0)
+                who = f.read().strip()
+                f.close()
+                raise Refused(f"another command has been busy for {wait:g} s" + (f" (process {who})" if who else "") + ": try again") from None
+            time.sleep(0.05)
+    f.seek(0)
+    f.truncate()
+    f.write(f"{os.getpid()} {' '.join([Path(sys.argv[0] or 'python').name, *sys.argv[1:]])[:120]}")
+    f.flush()
+    _locks[name] = f
+
+
+def has_lock(name="rice"):
+    return name in _locks
+
+
+@contextlib.contextmanager
+def locked(name="rice"):
+    """hold_lock() for a block; a lock this process already had stays its own."""
+    had = has_lock(name)
+    hold_lock(name)
+    try:
+        yield
+    finally:
+        if not had:
+            f = _locks.pop(name, None)
+            if f:
+                f.close()
 
 
 # ---------------------------------------------------------------- log
