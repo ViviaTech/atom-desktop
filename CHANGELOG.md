@@ -68,6 +68,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   missed before), and after a new Qt version too.
 - A module of yours with a mistake in its `module.json`, or a module's settings written wrong, no longer stops theming,
   installing or `atom doctor`: it is left out, and the doctor says which and why.
+- `atom` without a command, or with a mistyped one, lists the commands (and the one you probably meant) instead of
+  changing the wallpaper.
 
 ## 2.0.0-alpha.2 (2026-12-19)
 

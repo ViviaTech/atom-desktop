@@ -77,6 +77,10 @@
                              step failed, naming it (atom/install.py)
     rice.py doctor           is the rice whole here? the machine's capabilities and features (settings
                              `features` {name: auto|on|off}), the displays, and every installed piece
+    rice.py modules [list [--tier native|optional|user|all]]
+                             JSON: every module, whether it's on and its options (modules/README.md)
+    rice.py modules enable|disable|toggle ID, modules mode ID auto|on|off, modules set ID KEY VALUE
+                             switch a module, or one of its options; exits non-zero naming what didn't start
     rice.py version          Atom's version
     rice.py manager [check|doctor]
                              JSON for Atom Manager (the launcher's settings page): version, updates, the
@@ -148,11 +152,33 @@ display id whose desktop clock carries the music card and Clawd; by default the 
 the main bar's), weather {"city": ...} (weather.py), terminal {font, size, opacity, padding}, wallpaper_dir,
 wallhaven_* (wallhaven.py), update_check (update-check.py). Display ids: `rice.py displays`. The current-wallpaper symlink is ~/.local/state/rice/wallpaper.
 """
+import difflib
 import json
+import re
 import sys
 from pathlib import Path
 
 from atom import displays, presets, screens, theme, tiling, util, walls
+
+
+def commands():
+    """Every command, as the usage above names them."""
+    words = [w for first in re.findall(r"^    rice\.py ([a-z][a-z|-]*)", __doc__, re.M) for w in first.split("|")]
+    return list(dict.fromkeys(words))
+
+
+def no_command(arg=""):
+    """What to say to no command, or to one there isn't: the commands, and last the one that was probably meant."""
+    near = difflib.get_close_matches(arg, commands(), 1)
+    return ("rice.py COMMAND ..., or an image to make it the wallpaper. The commands (rice.py --help explains them):\n  "
+            + " ".join(commands())
+            + (f"\nno command {arg!r}" + (f": did you mean {near[0]}?" if near else "") if arg else ""))
+
+
+def is_image(arg):
+    """Does `arg` say a file (one that's there, or a path or picture's name that isn't) rather than a command?"""
+    p = Path(arg).expanduser()
+    return "/" in arg or p.suffix.lower() in walls.EXTS or p.is_file()
 
 
 def launcher_styles():
@@ -268,7 +294,10 @@ def main(args):
             sys.exit("--screen takes all, focused or an output name")
         target = screen_given = args[i + 1]
         del args[i:i + 2]
-    arg = args[0] if args else "random"
+    arg = args[0] if args else ""
+    if arg in ("-h", "--help", "help"):
+        print(__doc__)
+        return
     util.STATE.mkdir(parents=True, exist_ok=True)
 
     if arg == "thumbs":
@@ -478,10 +507,10 @@ def main(args):
     elif arg in ("version", "--version"):
         import atom
         print(f"Atom Desktop {atom.__version__}")
-    elif arg.startswith("-"):
-        sys.exit(__doc__)
-    else:       # next | prev | random | restore | an image
+    elif arg in ("next", "prev", "random", "restore") or is_image(arg):
         theme.pick(arg, target)
+    else:
+        sys.exit(no_command(arg))
 
 
 if __name__ == "__main__":
