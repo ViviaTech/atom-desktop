@@ -67,7 +67,7 @@ def some(names, most=4):
 def ours(target):
     """Does a link that points there point into Atom (this copy, ~/.config/plasma-rice, your modules)?"""
     t = Path(os.path.normpath(target))
-    return any(t.is_relative_to(d) for d in (ROOT, install.CANONICAL, install.CANONICAL.resolve(), modules.USER_DIR))
+    return any(t.is_relative_to(p) for d in (ROOT, install.CANONICAL, modules.USER_DIR) for p in (d, d.resolve()))
 
 
 def links():

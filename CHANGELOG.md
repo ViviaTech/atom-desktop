@@ -169,6 +169,7 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   are never touched, and what needs your password is listed for you to paste. It works on copies installed before this too.
 - A new taskbar no longer shows your pinned apps as one unknown icon until the next login.
 - A Konsole profile of yours called "Tokyo Night" is no longer deleted.
+- A home folder behind a link (`/home` on Fedora's atomic desktops) works like any other.
 - Meters of modules this machine has no use for no longer sit empty on a new taskbar.
 
 **Updates**

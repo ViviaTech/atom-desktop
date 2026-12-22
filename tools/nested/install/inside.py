@@ -163,8 +163,8 @@ def is_atoms(when):
     check(f"{when}: the display watcher runs", unit("atom-plasma-displayd.service", "is-active") == "active")
     check(f"{when}: KRunner's own daemon is out of the way", unit("plasma-krunner.service", "is-enabled") == "masked")
     owner = run("busctl", "--user", "call", "org.freedesktop.DBus", "/", "org.freedesktop.DBus", "GetConnectionUnixProcessID", "s", "org.freedesktop.Notifications").stdout
-    mine = run("pgrep", "-x", "plasmashell").stdout.strip()
-    check(f"{when}: notifications go to the shell", owner.split()[-1:] == [mine], (owner, mine))
+    mine = run("pgrep", "-x", "--runstates", "R,S,D", "plasmashell").stdout.split()     # (a container keeps the ended ones: Z)
+    check(f"{when}: notifications go to the shell", owner.split()[-1:] == mine, (owner, mine))
 
 
 def install():
@@ -291,6 +291,7 @@ def look():
 # (KDE's programs write these: GTK's copy of KDE's look, the shortcuts Plasma registers as it runs, Klassy's and Breeze's own notes)
 EXPECTED = [r"^dolphinrc \+ (\[IconsMode\]|IconSize=80)$", r"^spectaclerc ", r"^(gtk-[34]\.0|xsettingsd|dconf)/", r"^breezerc \+ ",
             r"^kdeglobals \+ (\[WM\]|FakeEntryToKeepThisGroup=true)$", r"^klassy/klassyrc \+ (\[Global\]|Migrated\w+=true)$",
+            r"^KDE/UserFeedback\.conf \+ ",             # (KDE's own count of how often its apps were started)
             r"^kglobalshortcutsrc [+-] _k_friendly_name=", r"^kglobalshortcutsrc \+ [A-Z ]+=(none|Meta\+[\w+]+),(?i:.*)$"]
 KDE_PANEL = []
 

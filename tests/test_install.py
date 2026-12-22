@@ -70,6 +70,16 @@ class Install(unittest.TestCase):
         self.assertTrue((self.home / ".local/bin/atom-settings").exists())
         self.assertIn("enable --now atom-plasma-displayd.service", (self.home / "systemctl.log").read_text())
 
+    def test_a_home_behind_a_link(self):
+        """/home is a link to /var/home on Fedora's atomic desktops: the copy in the installer's place is still that one."""
+        copy = self.home / ".config/plasma-rice"
+        shutil.copytree(self.repo / "atom", copy / "atom")
+        link = self.home.with_name(f"{self.home.name}-link")
+        link.symlink_to(self.home)
+        say = "from atom import install, uninstall, util; print(util.ROOT == install.CANONICAL, uninstall.ours(util.ROOT.resolve() / 'x'))"
+        r = subprocess.run([sys.executable, "-c", say], cwd=copy, env=dict(os.environ, HOME=str(link)), capture_output=True, text=True)
+        self.assertEqual(r.stdout.split(), ["True", "True"], r.stderr)
+
     def test_a_failed_build_fails_the_install_and_the_rest_is_done(self):
         r = self.run_install(fail="atom-glass")
         self.assertEqual(r.returncode, 1)

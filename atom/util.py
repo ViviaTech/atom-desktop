@@ -20,6 +20,8 @@ from pathlib import Path
 
 HOME = Path.home()
 ROOT = Path(__file__).resolve().parent.parent        # ~/.config/plasma-rice
+if ROOT.is_relative_to(HOME.resolve()):              # (a home behind a link, as /home is on Fedora's atomic desktops:
+    ROOT = HOME / ROOT.relative_to(HOME.resolve())   #  Atom's folder is under the name everything else goes by)
 STATE = HOME / ".local/state/rice"
 CACHE = HOME / ".cache/rice"
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")      # cleared at logout/reboot
@@ -159,7 +161,7 @@ def write_if_changed(path, text, sync=False):
     file keeps its mode, and a link stays a link (dotfile managers) unless it points into Atom's own folder.
     `sync`: on the disk before the old one goes."""
     path = Path(path)
-    if path.is_symlink() and not (to := path.resolve()).is_relative_to(ROOT):
+    if path.is_symlink() and not (to := path.resolve()).is_relative_to(ROOT.resolve()):
         path = to
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
