@@ -87,7 +87,7 @@ def files(top):
             rel = str(p.relative_to(top))
             if p.is_symlink():
                 out[rel] = f"-> {os.readlink(p)}"
-            elif rel.startswith("plasma-rice/"):
+            elif "plasma-rice/" in rel or "kactivitymanagerd" in rel:
                 continue
             else:
                 out[rel] = p.read_text(errors="replace")
@@ -121,6 +121,7 @@ def before():
     shell("start")
     p = panels()
     check("Plasma starts with KDE's own panel", [x["type"] for x in p] == ["org.kde.panel"], p)
+    KDE_PANEL[:] = p[0]["widgets"]
     check("Meta+V is KDE's clipboard list", key(0x10000056) == [("plasmashell", "show-on-mouse-pos")], key(0x10000056))
     shot("1-before")
     sys.path.insert(0, "/work/src")
@@ -198,13 +199,81 @@ def update():
     is_atoms("rolled back")
 
 
+def uninstall():
+    """Back to KDE's desktop: what it says first, a change of theirs that stays, killed halfway, then done."""
+    run("kwriteconfig6", "--file", "dolphinrc", "--group", "IconsMode", "--key", "IconSize", "80")
+    rice = str(DEST / "rice.py")
+    was = files(HOME)
+    r = run(rice, "uninstall", "--dry-run")
+    (OUT / "dry-run.txt").write_text(r.stdout + r.stderr)
+    check("--dry-run says what it would do", r.returncode == 0 and "KDE's panel as it was" in r.stdout and "IconSize (changed since)" in r.stdout, r.stdout + r.stderr)
+    r = run(rice, "uninstall", stdin=subprocess.DEVNULL, start_new_session=True)
+    check("without an answer nothing happens", r.returncode == 1 and "Nothing was changed" in r.stdout, r.stdout + r.stderr)
+    now = files(HOME)
+    changed = sorted(k for k in {**was, **now} if was.get(k) != now.get(k) and not k.endswith((".log", ".lock")) and not k.startswith(".cache/"))
+    check("and neither changed anything", changed == [], changed)
+    p = subprocess.Popen([rice, "uninstall", "--yes"], stdout=subprocess.PIPE, text=True)
+    for line in p.stdout:
+        if line.startswith("  KDE's settings: "):
+            p.kill()
+            break
+    p.wait()
+    r = run(rice, "uninstall", "--yes")
+    (OUT / "uninstall.txt").write_text(r.stdout + r.stderr)
+    check("killed halfway and run again, it ends well", r.returncode == 0 and "Atom is off" in r.stdout, r.stdout + r.stderr)
+    wait(lambda: script("print(panels().length)") != "0")
+    time.sleep(8)
+    p = panels()
+    check("KDE's panel is back, as it was", [(x["type"], x["widgets"]) for x in p] == [("org.kde.panel", KDE_PANEL)], p)
+    check("Meta+V is KDE's clipboard list again", key(0x10000056) == [("plasmashell", "show-on-mouse-pos")], key(0x10000056))
+    check("KRunner may start again", run("systemctl", "--user", "is-enabled", "plasma-krunner.service").stdout.strip() == "static")
+    check("what they changed since stays, and is named", "IconSize=80" in (CONFIG / "dolphinrc").read_text() and "IconSize" in r.stdout, r.stdout)
+    check("their file is still theirs", (CONFIG / "MangoHud/MangoHud.conf").read_text() == "fps_limit=60\n")
+    shot("3-uninstalled")
+    shell("stop")
+    had, now = files(OUT / "config-before"), files(CONFIG)
+    left = []
+    for name in sorted({**had, **now}):
+        a, b = had.get(name, "").splitlines(), now.get(name, "").splitlines()
+        left += [f"{name} - {x}" for x in a if x not in b] + [f"{name} + {x}" for x in b if x not in a]
+    left = [x for x in left if not any(re.search(e, x, re.I) for e in EXPECTED) or "activate widget" in x]
+    check("~/.config is as it was before Atom", left == [], "\n".join(left[:60]))
+    ours = [k for k in files(HOME) if re.search(r"rice|atom|viviatech", k, re.I) and not k.startswith((".local/state/rice/", ".config/atom-plasma/", ".cache/"))]
+    check("nothing of Atom's is left but its settings and state", ours == [] and not DEST.exists(), ours[:40])
+    shell("start")
+
+
+def again():
+    """Installed once more over what the uninstall left, then taken off with everything of its own (--purge)."""
+    code, text = installer()
+    check("it installs again", code == 0 and "ready" in text, text[-2500:])
+    time.sleep(8)
+    is_atoms("installed again")
+    r = run(str(DEST / "rice.py"), "uninstall", "--yes", "--purge")
+    check("and goes again", r.returncode == 0 and "Atom is off" in r.stdout, r.stdout + r.stderr)
+    wait(lambda: script("print(panels().length)") != "0")
+    time.sleep(8)
+    p = panels()
+    check("KDE's panel is back again", [(x["type"], x["widgets"]) for x in p] == [("org.kde.panel", KDE_PANEL)], p)
+    ours = [k for k in files(HOME) if re.search(r"rice|atom|viviatech|clawd", k, re.I) and not k.startswith(".cache/plasmashell/qmlcache/")]
+    check("--purge leaves nothing of Atom's", ours == [] and not DEST.exists(), ours[:40])
+
+
 def look():
     """ATOM_TEST_TRY=FILE.py: a script of yours, run in there at this point (its output: $OUT/look.log)."""
     with open(OUT / "look.log", "a") as f:
         subprocess.run([sys.executable, "/work/bin/try.py"], stdout=f, stderr=f)
 
 
-STEPS = {f.__name__: f for f in (before, install, update, look)}
+# what differs in ~/.config after all of it, and isn't Atom's to put back
+# (KDE's programs write these: GTK's copy of KDE's look, the shortcuts Plasma registers as it runs, Klassy's and Breeze's own notes)
+EXPECTED = [r"^dolphinrc \+ (\[IconsMode\]|IconSize=80)$", r"^spectaclerc ", r"^(gtk-[34]\.0|xsettingsd|dconf)/", r"^breezerc \+ ",
+            r"^kdeglobals \+ (\[WM\]|FakeEntryToKeepThisGroup=true)$", r"^klassy/klassyrc \+ (\[Global\]|Migrated\w+=true)$",
+            r"^kglobalshortcutsrc [+-] _k_friendly_name=", r"^kglobalshortcutsrc \+ [A-Z ]+=(none|Meta\+[\w+]+),(?i:.*)$"]
+KDE_PANEL = []
+
+
+STEPS = {f.__name__: f for f in (before, install, update, uninstall, again, look)}
 
 
 def main():

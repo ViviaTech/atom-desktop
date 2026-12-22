@@ -31,6 +31,8 @@ STATUS_LINE = {"type": "command", "command": BASE + MOD_BIN + "claude-statusline
 # Migrate scripts from pre-bin root or legacy bin/ into modules/claude/bin/
 _OLD = re.compile(r"(plasma-rice/)(?:bin/)?(clawd-hook\.sh|clawd-intent\.py|ask\.sh|claude-statusline\.sh)\b")
 
+_OURS = re.compile(r"plasma-rice/(?:bin/|modules/claude/bin/)?(clawd-hook\.sh|clawd-intent\.py|ask\.sh|claude-statusline\.sh)\b")
+
 
 def wanted():
     return list(HOOKS)
@@ -78,6 +80,37 @@ def plan(text):
     if not done:
         return None, []
     return json.dumps(settings, indent=2, ensure_ascii=False) + "\n", done
+
+
+def without(text):
+    """Claude Code's settings.json TEXT without this module's hooks and status line, wherever they pointed
+    (`uninstall`): `(new_text_or_None, [descriptions])`. Raises ValueError if not a JSON object."""
+    settings = json.loads(text) if text.strip() else {}
+    if not isinstance(settings, dict):
+        raise ValueError("not a JSON object")
+
+    def ours(command):
+        return isinstance(command, str) and bool(_OURS.search(command))
+    done, hooks = [], settings.get("hooks") if isinstance(settings.get("hooks"), dict) else {}
+    for event, groups in list(hooks.items()):
+        kept = []
+        for g in groups:
+            mine = [h for h in g.get("hooks", []) if ours(h.get("command"))]
+            if not mine:
+                kept.append(g)
+            elif len(mine) < len(g["hooks"]):
+                kept.append(g | {"hooks": [h for h in g["hooks"] if h not in mine]})
+            done += [f"removed hook {event}: {_OURS.search(h['command'])[1]}" for h in mine]
+        if kept:
+            hooks[event] = kept
+        else:
+            del hooks[event]
+    if done and not hooks:
+        del settings["hooks"]
+    if ours((settings.get("statusLine") or {}).get("command")):
+        del settings["statusLine"]
+        done.append("removed the status line")
+    return (json.dumps(settings, indent=2, ensure_ascii=False) + "\n", done) if done else (None, [])
 
 
 def missing():

@@ -15,7 +15,6 @@ can put it back: ~/.local/state/rice/changes.json. Each change is written there 
 A copy that was installed before there was a record starts with what is known to be Atom's (adopt()): its keys as if
 they had been KDE's defaults. Paths in the home start with ~/; what's outside it isn't recorded."""
 import contextlib
-import copy
 import hashlib
 from pathlib import Path
 
@@ -48,9 +47,8 @@ def digest(text):
 
 
 def _older_install():
-    """Is Atom here from before it kept a record?"""
-    return (util.STATE / "state-version").exists() \
-        or (util.HOME / ".config/systemd/user/plasma-plasmashell.service.d/rice.conf").exists()
+    """Is Atom here from before it kept a record? (An uninstall leaves the saved state, and takes the drop-in.)"""
+    return (util.HOME / ".config/systemd/user/plasma-plasmashell.service.d/rice.conf").exists()
 
 
 def load():
@@ -63,16 +61,21 @@ def load():
     return d
 
 
+def whole():
+    """The record with everything in it: an older copy's adopted, what was pending finished. Saves nothing."""
+    d = load()
+    if not path().exists() and _older_install():
+        adopt(d)
+    _finish_pending(d)
+    return d
+
+
 @contextlib.contextmanager
 def edit():
     """The record, to add to: read under its lock, saved at the end if it changed."""
     with util.locked("changes"):
-        new = not path().exists()
-        d = load()
-        before = copy.deepcopy(d)
-        if new and _older_install():
-            adopt(d)
-        _finish_pending(d)
+        new, before = not path().exists(), load()
+        d = whole()
         yield d
         if new or d != before:
             util.save_json(path(), d, indent=1, sync=True)
@@ -198,8 +201,9 @@ def panel(screen, data):
 
 
 def packages(names):
-    with edit() as d:
-        d["packages"] += [n for n in names if n not in d["packages"]]
+    if names:
+        with edit() as d:
+            d["packages"] += [n for n in names if n not in d["packages"]]
 
 
 # ---------------------------------------------------------------- installs from before there was a record

@@ -141,8 +141,7 @@ class Files(Home):
 
 class Older(Home):
     def test_a_copy_from_before_the_record(self):
-        (self.state).mkdir(parents=True)
-        (self.state / "state-version").write_text("5\n")
+        self.config("systemd/user/plasma-plasmashell.service.d/rice.conf", "# Atom Plasma\n")
         self.config("kwinrc", "[Plugins]\nkwin4_effect_shapecornersEnabled=true\nmineEnabled=true\n\n"
                               "[org.kde.kdecoration2]\nButtonsOnLeft=M\nButtonsOnRight=HIAX\n\n[Tiling]\npadding=4\n")
         self.config("kdeglobals", "[General]\nColorScheme=RiceAbc\nfont=Inter\n\n[Colors:Window]\nx=1\n\n[Icons]\nTheme=Papirus-Rice\n")

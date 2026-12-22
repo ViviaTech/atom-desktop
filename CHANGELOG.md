@@ -99,7 +99,12 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   Atom names them at the end.
 - A step that can't be done says what to do about it; run the installer again and it goes on from there, saying what was
   done already.
+- New: `atom uninstall`. KDE's own desktop comes back as it was before Atom: its panel, its colours, icons and splash,
+  its shortcuts and window effects. It says what it will do and asks first, `--dry-run` lists every change without
+  making any, and what you changed yourself since stays. Your Atom settings are kept unless you say `--purge`; wallpapers
+  are never touched, and what needs your password is listed for you to paste. It works on copies installed before this too.
 - A new taskbar no longer shows your pinned apps as one unknown icon until the next login.
+- A Konsole profile of yours called "Tokyo Night" is no longer deleted.
 - Meters of modules this machine has no use for no longer sit empty on a new taskbar.
 
 **Updates**

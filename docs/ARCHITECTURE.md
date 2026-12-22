@@ -210,6 +210,13 @@ Releases are git tags `vVERSION`, made by `rice.py release` and signed with Atom
   change is made. A new writer of KDE's files goes through `kde.kde_set()`, or runs inside `changes.tracked()`; a file
   a person may have of their own is written with `changes.write()`, which leaves theirs alone. A rollback doesn't put
   an older record back.
+- **The way out reads that record** (`atom/uninstall.py`, `rice.py uninstall`): a value that is still what Atom wrote last
+  gets the one from before, any other was changed by the person and stays, named at the end (a colour scheme goes or
+  stays whole). Plasma's shell is stopped while its layout is edited in its files: Atom's bars and widgets out, KDE's
+  recorded panel back in, with new ids where its own are taken, or the default panel template's when there's no record.
+  It works from a text console too, and a run that was cut off goes on when it's started again. A copy older than the
+  record is adopted first (`changes.adopt()`): what holds Atom's own values goes back to KDE's defaults. A new file or
+  folder Atom makes outside its own goes through `changes`, or in `MADE` there. Modules clean up in their `uninstall` hook.
 - **A published release never changes.** The fetch adds tags and never moves one this copy has; a release that is
   something else on the server is refused and reported.
 - **One version per process.** `updater.py` imports everything an update needs before it starts. After the checkout

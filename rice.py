@@ -86,6 +86,10 @@
                              step failed, naming it (atom/install.py)
     rice.py first-run        the end of a new install: the running desktop becomes Atom's (taskbar, colours from the
                              wallpaper that's there, shortcuts). What's done isn't done again (atom/first.py)
+    rice.py uninstall [--dry-run] [--purge] [--yes]
+                             Atom goes and KDE's own desktop comes back as it was: it says what it will do and asks
+                             first; what you changed since stays. --dry-run: every change it would make, making none;
+                             --purge: your settings, saved looks and caches of Atom go too (atom/uninstall.py)
     rice.py doctor           is the rice whole here? the machine's capabilities and features (settings
                              `features` {name: auto|on|off}), the displays, and every installed piece
     rice.py builds [tend [--wait] | glass on]
@@ -453,6 +457,9 @@ def main(args):
     elif arg == "first-run":
         from atom import first
         sys.exit(first.main())
+    elif arg == "uninstall":
+        from atom import uninstall
+        sys.exit(uninstall.main(args[1:]))
     elif arg == "install":
         from atom import install
         text, failed = install.install(dry="--dry-run" in args)

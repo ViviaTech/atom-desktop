@@ -154,13 +154,11 @@ def apply_konsole(p):
         for path in k.sessions:
             if str(k.call(path, "org.kde.konsole.Session", "profile") or "").startswith("Rice"):
                 k.call(path, "org.kde.konsole.Session", "setProfile", f"ColorScheme={name}")
-    # keep the current and previous generation only (and drop the pre-rice Tokyo Night profile)
+    # keep the current and previous generation only
     gens = sorted(d.glob("Rice-*.profile"), key=lambda f: f.stat().st_mtime, reverse=True)
     for old in gens[2:]:
         old.unlink(missing_ok=True)
         (d / (old.stem + ".colorscheme")).unlink(missing_ok=True)
-    for stale in ("Tokyo Night.profile", "TokyoNight.colorscheme"):
-        (d / stale).unlink(missing_ok=True)
 
 
 def alacritty(p, lk=None):

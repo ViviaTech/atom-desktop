@@ -55,7 +55,7 @@ from pathlib import Path
 
 # Everything an update uses is imported here, before it starts: once the code has moved, an import would bring the new
 # version's module into this process, next to the old ones it already runs.
-from . import caps, kwin, manager, modules, util
+from . import caps, changes, kwin, manager, modules, util
 from .util import CACHE, HOME, ROOT, STATE
 from .version import CHANNELS, OPEN, Version, allowed, default_channel, newest
 
@@ -643,6 +643,7 @@ def install_packages(p, need, family):
         else:
             sh(helper, "-S", "--needed", "--noconfirm", *aur, timeout=7200)
     left = missing_packages(need)
+    changes.packages([x["pkg"] for x in need if x not in left])
     if left:
         raise UpdateError("still missing: " + ", ".join(x["pkg"] for x in left))
 
@@ -704,6 +705,7 @@ def build_plugins(p, reqs):
             raise UpdateError(f"makepkg made no package for {pl['name']}")
         p.say(f"installing {pl['name']} (asks for your password)")
         sh("pkexec", "pacman", "-U", "--noconfirm", str(pkgs[-1]))
+        changes.packages([pl["name"]])
         built[pl["name"]] = plugin_stamp(pl)
         util.save_json(BUILT, built)
 

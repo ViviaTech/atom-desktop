@@ -39,6 +39,7 @@
     "enable",
     "disable",
     "install",
+    "uninstall",
     "doctor"
   ],
   "config": [
