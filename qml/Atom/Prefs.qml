@@ -101,7 +101,7 @@ Item {
         return out
     }
     function adds(area, pal) {
-        const v = (pal && pal.values) || ({}), t = v._places || places, d = v._display ? v._display.id : ""     // (_places: tools/nested only)
+        const v = (pal && pal.values) || ({}), t = v._places || places, d = v._display ? v._display.id : ""     // (_places: a mix's picture, tools/nested)
         const raw = Object.assign({}, t[area] || {}, d && t[d] && t[d][area] ? t[d][area] : {})
         const num = (v, hi) => typeof v === "number" && isFinite(v) ? Math.max(0, Math.min(hi, v)) : null
         const s = String(raw.tint || ""), m = raw.material ? materialInfo(raw.material) : null
@@ -111,6 +111,26 @@ Item {
             amount: num(raw.amount, 1), frost: num(raw.frost, 24), outline: num(raw.outline, 1),
             material: m && (m.kind === "opaque" || m.kind === "wallpaper") ? raw.material : ""
         }
+    }
+    // The mixes: a material and what a place adds to it, under a name (settings material_mixes; atom/materials.py mixes()).
+    // [{ id, name, material, adds }]
+    readonly property var mixes: {
+        const t = value.material_mixes || {}, out = []
+        for (const id in t) {
+            const m = t[id]
+            if (m && typeof m === "object" && materials.indexOf(m.material) >= 0) out.push({ id: id, name: String(m.name || id), material: m.material, adds: m.adds || {} })
+        }
+        return out
+    }
+    // the values of a palette whose `area` has a mix's choices instead of its own (to draw one)
+    function valuesWith(pal, area, mix) {
+        const v = (pal && pal.values) || {}, d = v._display ? v._display.id : "", t = Object.assign({}, v._places || places)
+        t[area] = mix.adds
+        if (t[d]) { t[d] = Object.assign({}, t[d]); delete t[d][area] }
+        return Object.assign({}, v, { _places: t })
+    }
+    function wearsMix(mix, area, pal, mat) {
+        return mat === mix.material && JSON.stringify(adds(area, pal)) === JSON.stringify(adds(area, { values: valuesWith(pal, area, mix) }))
     }
     // it's anything but the material as it comes
     function isModified(area, pal) {

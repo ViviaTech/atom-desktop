@@ -40,6 +40,48 @@ class Choose(unittest.TestCase):
         self.assertEqual(materials.of("NEW-9", util.settings(), "AUS-1"),
                          {"taskbar": "satin", "launcher": "aurora", "sheets": "satin", "windows": "solid", "keyboard": "solid"})
 
+    def test_a_mix_kept_and_worn_elsewhere(self):
+        """A material and its options under a name: worn, it writes plain values; saved over or deleted, nothing changes."""
+        self.write({"materials": {"AUS-1": {"taskbar": "liquid", "windows": "clear"}, "XMD-2": {"windows": "solid"}},
+                    "material_places": {"sheets": {"readable": False}, "windows": {"tint": "primary"},
+                                        "AUS-1": {"taskbar_docked": {"tint": "#102030", "amount": 0.4, "frost": 9}}}})
+        m = materials.save_mix("  Night   glass ", "taskbar_docked", "AUS-1", SS)
+        self.assertEqual(m, {"id": "night-glass", "name": "Night glass", "material": "liquid",
+                             "adds": {"tint": "#102030", "amount": 0.4, "frost": 9.0}})
+        self.assertEqual(materials.mixes(), [m])
+
+        materials.wear_mix("night-glass", "windows", "XMD-2", SS)               # one screen
+        cfg = util.settings()
+        self.assertEqual(materials.of("XMD-2", cfg, "AUS-1")["windows"], "liquid")
+        self.assertEqual(materials.of("AUS-1", cfg, "AUS-1")["windows"], "clear")
+        self.assertEqual(materials.chosen("XMD-2")["windows"], m["adds"])
+        self.assertEqual(materials.chosen("AUS-1")["windows"], {"tint": "primary"})
+
+        materials.wear_mix("night-glass", "sheets", None, SS)                   # every one
+        for s in SS:
+            self.assertEqual(materials.of(s["id"], util.settings(), "AUS-1")["sheets"], "liquid")
+            self.assertEqual(materials.chosen(s["id"])["sheets"], m["adds"])    # (only the mix's: text isn't left as it is)
+
+        materials.set_modifier("taskbar_docked", "frost", "3", "AUS-1")
+        again = materials.save_mix("NIGHT GLASS", "taskbar_docked", "AUS-1", SS)
+        self.assertEqual([x["id"] for x in materials.mixes()], ["night-glass"])
+        self.assertEqual(again["adds"]["frost"], 3.0)
+        self.assertEqual(materials.chosen("XMD-2")["windows"]["frost"], 9.0)
+        self.assertEqual(materials.save_mix("Night-glass", "windows", "XMD-2", SS)["id"], "night-glass-2")
+        self.assertTrue(materials.remove_mix("night-glass"))
+        self.assertFalse(materials.remove_mix("night-glass"))
+        self.assertEqual(materials.of("XMD-2", util.settings(), "AUS-1")["windows"], "liquid")
+
+    def test_a_mix_that_cant_be(self):
+        self.write({"material_mixes": {"gone": {"name": "Gone", "material": "no-such"}, "odd": 3,
+                                       "ok": {"material": "satin", "adds": {"tint": "red", "outline": 1, "readable": False}}}})
+        self.assertEqual(materials.mixes(), [{"id": "ok", "name": "ok", "material": "satin", "adds": {"readable": False}}])
+        for name, area in (("", "windows"), ("x", "keys"), ("x", "nowhere")):
+            with self.assertRaises(ValueError):
+                materials.save_mix(name, area, "AUS-1", SS)
+        with self.assertRaises(ValueError):
+            materials.wear_mix("gone", "windows", None, SS)
+
     def test_the_panels_and_the_keyboard_have_their_own(self):
         """An entry from before they did: they go on wearing its taskbar's and its windows' until one is picked."""
         self.write({"materials": {"AUS-1": {"taskbar": "satin", "launcher": "matte", "windows": "liquid"}}})

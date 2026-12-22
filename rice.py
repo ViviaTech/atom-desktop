@@ -27,6 +27,10 @@
                              on|off (keep text readable), tint surface|accent|primary|tertiary|#rrggbb, amount 0..1,
                              frost 0..24 (Liquid glass, px), outline 0..1 and material NAME (the keys); PLACE reset;
                              nothing: as they are. Settings material_places
+    rice.py material mix [--screen NAME] [save NAME PLACE | wear ID PLACE | remove ID]
+                             a material and what a place adds to it, kept under a name to wear on any place (without
+                             --screen: saved from the main screen, worn on every one); nothing: the ones there are.
+                             Settings material_mixes
     rice.py material add PATH   check a material of your own (a folder with material.json + material.glsl, or
                              one .glsl file with its manifest; qml/Atom/materials/README.md), build it for Atom
                              and KWin, keep it in ~/.config/atom-plasma/materials/<id> (the same id again replaces it)
@@ -224,8 +228,8 @@ def bar_material(args, screen=None):
 
 
 def material_command(cmd, rest, screen=None):
-    """rice.py material add|check|list|remove|set|sync (atom/material_kit.py: materials as plugins) and modifier (what a
-    place adds to its material, on `screen` or on every one). Returns the exit status (0, or the message to exit with)."""
+    """rice.py material add|check|list|remove|set|sync (atom/material_kit.py: materials as plugins) modifier (what a
+    place adds to its material, on `screen` or on every one) and mix (both under a name). Returns the exit status (0, or the message to exit with)."""
     from atom import material_kit as kit, materials
     try:
         if cmd in ("add", "check"):
@@ -279,12 +283,33 @@ def material_command(cmd, rest, screen=None):
             if any(part == "windows" for _, part in materials.worn().get(rest[0], [])):
                 materials.refresh_windows()
             return 0
+        ss, display = [], None
+        if cmd in ("modifier", "mix") and (cmd == "mix" or screen not in (None, "all")):
+            ss = screens.screens()
+            display = next((s["id"] for s in ss if screen in (s["name"], s["id"])), None)
+            if screen not in (None, "all") and not display:
+                return f"no screen {screen}"
+        if cmd == "mix":
+            if not rest or rest == ["--json"]:
+                found = materials.mixes()
+                if rest:
+                    print(json.dumps(found, indent=2))
+                for m in () if rest else found:
+                    print(f"{m['id']:<16} {m['name']:<20} {m['material']:<10} " + "  ".join(f"{k} {v}" for k, v in m["adds"].items()))
+                return 0
+            util.hold_lock()        # (wearing one changes the palettes)
+            if len(rest) == 3 and rest[0] == "save":
+                print(json.dumps(materials.save_mix(rest[1], rest[2], display or materials.main_id(ss), ss)))
+                return 0
+            if len(rest) == 3 and rest[0] == "wear":
+                print(json.dumps(materials.wear_mix(rest[1], rest[2], display, ss)))
+                materials.apply()
+                return 0
+            if len(rest) == 2 and rest[0] == "remove":
+                return 0 if materials.remove_mix(rest[1]) else f"no mix {rest[1]!r}"
+            return ("rice.py material mix [--screen NAME] [--json | save NAME PLACE | wear ID PLACE | remove ID]\n"
+                    f"       places: {', '.join(a for a in materials.AREAS if a != 'keys')}")
         if cmd == "modifier":
-            display = None
-            if screen not in (None, "all"):
-                display = next((s["id"] for s in screens.screens() if screen in (s["name"], s["id"])), None)
-                if not display:
-                    return f"no screen {screen}"
             if not rest or rest == ["--json"]:
                 found = materials.all_modifiers(None, display)
                 if rest:
@@ -350,7 +375,7 @@ def main(args):
     elif arg == "launcher-data":     # the launcher's own data: Steam's art for the games, when apps were used
         from atom import home
         print(home.write())
-    elif arg == "material" and len(args) >= 2 and args[1] in ("add", "check", "list", "remove", "set", "sync", "modifier"):
+    elif arg == "material" and len(args) >= 2 and args[1] in ("add", "check", "list", "remove", "set", "sync", "modifier", "mix"):
         sys.exit(material_command(args[1], args[2:], screen_given))
     elif arg in ("material", "backdrop", "blur") or bar_material(args, screen_given):
         # what each screen's surfaces are made of (atom/materials.py; the shell reads the palettes live)
@@ -367,7 +392,7 @@ def main(args):
             else:
                 name = a
         usage = ("rice.py material [--screen NAME|all] [--part " + ",".join(materials.PARTS) + "] " + "|".join(materials.ids())
-                 + "\n       rice.py material add|check|list|remove|set|sync ...")
+                 + "\n       rice.py material add|check|list|remove|set|sync|modifier|mix ...")
         ss = screens.screens()
         if name is None and arg == "material":
             for s in ss:

@@ -6,8 +6,8 @@ import Rice
 // The Theme page's Materials, for the screen being edited (or all of them), read from the top down: where (the screen's
 // five places, each a small live picture of what it wears now), which material (a card each: that place wearing it),
 // and its options there (its colour, how much of it, Liquid glass's frost, text kept readable; the docked taskbar and
-// the keyboard's keys have their own; the material's parameters are the same wherever it's worn). atom/materials.py has
-// the model; Prefs.adds() reads it back live, so every picture here follows a change as the desktop does.
+// the keyboard's keys have their own; the material's parameters are the same wherever it's worn). After the materials, the
+// mixes: a material and such options kept under a name, to wear on any place in one press. atom/materials.py has the model; Prefs.adds() reads it back live, so every picture here follows a change as the desktop does.
 Column {
     id: mc
     required property Item studio
@@ -33,6 +33,12 @@ Column {
     // whether text there needs help at all (KWin's blur under apps: their own fills are heavy there)
     readonly property bool helps: !keys && Prefs.materialSeeThrough(mat) && !(place.id === "windows" && Prefs.materialBlurs(mat))
     readonly property string on: all ? "on every screen" : "on the " + studio.targetName
+    // a mix in words
+    function told(mix) {
+        const a = mix.adds, name = model.materialNames[mix.material] || "", colour = { surface: "surface", accent: "accent", primary: "primary", tertiary: "tertiary" }[a.tint]
+        return [name, a.tint ? (colour ? "the " + colour + " colour" : a.tint) : "", a.amount !== undefined ? Math.round(a.amount * 100) + "% of it" : "",
+                a.frost !== undefined ? "frost " + Math.round(a.frost) + " px" : "", a.readable === false ? "text left as it is" : ""].filter(Boolean).join(", ")
+    }
 
     Scenes {
         id: scenes
@@ -159,6 +165,48 @@ Column {
             }
         }
     }
+    Item { width: 1; height: mc.d(22); visible: mixes.visible }
+    StudioCap { studio: mc.studio; visible: mixes.visible; text: "Your mixes"; note: "a material with its options, to wear on any place" }
+    Item { width: 1; height: mc.d(12); visible: mixes.visible }
+    Grid {
+        id: mixes
+        visible: Prefs.mixes.length > 0
+        columns: cards.columns
+        columnSpacing: cards.columnSpacing
+        rowSpacing: cards.rowSpacing
+        Repeater {
+            model: Prefs.mixes
+            StudioCard {
+                id: mix
+                required property var modelData
+                readonly property string on: mc.keys ? mc.place.id : mc.area        // (the keys lie over it)
+                studio: mc.studio
+                picW: Math.min(mc.d(240), cards.picW); picH: Math.round(picW * 158 / 280)
+                fkey: "mix:" + modelData.id
+                name: modelData.name
+                current: Prefs.wearsMix(modelData, on, mc.tp, mc.mat)
+                desc: "<b>" + modelData.name + "</b> Your mix: " + mc.told(modelData) + "." + (mc.studio.moreKey ? " " + mc.studio.moreKey + " for more." : "")
+                act: current ? "In use" : "Wear it"
+                onActivated: if (!current || mc.all) mc.model.wearMix(modelData, on)
+                onMenu: mc.studio.mixMenu(modelData, on, mix)
+                RicePalette { id: mixPal; given: true; values: Prefs.valuesWith(mc.tp, mix.on, mix.modelData) }
+                RoundPic {
+                    studio: mc.studio
+                    anchors.fill: parent
+                    PlacePicture {
+                        anchors.fill: parent
+                        studio: mc.studio
+                        scenes: scenes
+                        area: mix.on
+                        material: mix.modelData.material
+                        pal: mixPal
+                        animate: mix.focused || mix.hovered
+                    }
+                    Rectangle { anchors.fill: parent; radius: mc.d(14); color: "transparent"; border.width: mc.d(1); border.color: Qt.rgba(1, 1, 1, mc.lk.light ? 0.30 : 0.14) }
+                }
+            }
+        }
+    }
     Item { width: 1; height: mc.d(26) }
 
     // ---------------------------------------------------------------- its options there
@@ -211,16 +259,30 @@ Column {
                 }
             }
         }
-        StudioChip {
+        Row {
             anchors.right: parent.right
             visible: mc.modified
-            studio: mc.studio
-            fkey: "mo:reset"
-            icon: "restart_alt"
-            text: "Reset"
-            act: "Reset"
-            desc: "<b>Reset</b> " + (mc.keys ? "The keys as they come" : mc.info.name + " as it comes") + ", " + mc.on + "."
-            onActivated: mc.model.resetPlace(mc.area)
+            spacing: mc.d(10)
+            StudioChip {
+                id: keep
+                visible: !mc.keys && !Prefs.mixes.some(m => Prefs.wearsMix(m, mc.area, mc.tp, mc.mat))
+                studio: mc.studio
+                fkey: "mix:save"
+                icon: "bookmark_add"
+                text: "Keep as a mix"
+                act: "Name it"
+                desc: "<b>Keep as a mix</b> " + mc.info.name + " with these options, under a name: a card below the materials, to wear on any place."
+                onActivated: mc.studio.saveMix(keep, mc.mat, mc.area)
+            }
+            StudioChip {
+                studio: mc.studio
+                fkey: "mo:reset"
+                icon: "restart_alt"
+                text: "Reset"
+                act: "Reset"
+                desc: "<b>Reset</b> " + (mc.keys ? "The keys as they come" : mc.info.name + " as it comes") + ", " + mc.on + "."
+                onActivated: mc.model.resetPlace(mc.area)
+            }
         }
     }
     Item { width: 1; height: mc.d(14) }

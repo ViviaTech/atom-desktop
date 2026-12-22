@@ -2,20 +2,21 @@ import QtQuick
 import QtQuick.Effects
 import Rice
 
-// "Save this look", named where it sits: a card at the tile with a short name already in the field (the
-// day's date: a controller can save it as it is), selected so typing replaces it. Enter saves, Esc doesn't.
-// Names stay short (10 characters, rice.py's rule).
+// Something to save (a look, a mix), named where it sits: a card at the tile with a short name already in the field (a
+// controller can save it as it is), selected so typing replaces it. Enter saves, Esc doesn't.
 FocusScope {
     id: nc
     required property RicePalette rice
-    required property var model             // ThemeModel
+    property var what: ({})                 // { title, note, most: characters, save: name => ... }
+    readonly property int most: what.most || 10
     property real unit: 1
     function u(n) { return Math.round(n * unit) }
     property Item anchorItem: null
     property bool open: false
     signal closed()
 
-    function openAt(tile, suggestion) {
+    function openAt(tile, suggestion, about) {
+        what = about
         field.text = suggestion || ""
         anchorItem = tile
         open = true
@@ -23,7 +24,7 @@ FocusScope {
         field.forceActiveFocus()
         field.selectAll()
     }
-    function save() { if (!open) return; const n = field.text.trim(); open = false; if (n) model.savePreset(n); closed() }
+    function save() { if (!open) return; const n = field.text.trim(); open = false; if (n) what.save(n); closed() }
     function cancel() { if (!open) return; open = false; closed() }
     function place() {
         if (!anchorItem) return
@@ -58,11 +59,11 @@ FocusScope {
             x: nc.u(22); y: nc.u(22)
             width: card.width - 2 * nc.u(22)
             spacing: nc.u(14)
-            Text { text: "Save this look"; color: nc.rice.fg; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: nc.u(18) }
+            Text { text: nc.what.title || ""; color: nc.rice.fg; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: nc.u(18) }
             Text {
                 width: parent.width
                 wrapMode: Text.WordWrap
-                text: "Every screen's wallpaper and colours, under a short name."
+                text: nc.what.note || ""
                 color: nc.rice.fgDim; font.family: Tokens.font.ui; font.pixelSize: nc.u(14)
             }
             Rectangle {
@@ -76,7 +77,7 @@ FocusScope {
                     id: field
                     anchors { fill: parent; leftMargin: nc.u(20); rightMargin: nc.u(20) }
                     verticalAlignment: TextInput.AlignVCenter
-                    maximumLength: 10
+                    maximumLength: nc.most
                     color: nc.rice.fg
                     selectionColor: nc.rice.primary
                     selectedTextColor: nc.rice.primaryInk
@@ -90,7 +91,7 @@ FocusScope {
                     }
                 }
                 Text { anchors { right: parent.right; rightMargin: nc.u(18); verticalCenter: parent.verticalCenter }
-                       text: field.text.length + "/10"; color: nc.rice.muted; font.family: Tokens.font.ui; font.pixelSize: nc.u(13) }
+                       text: field.text.length + "/" + nc.most; color: nc.rice.muted; font.family: Tokens.font.ui; font.pixelSize: nc.u(13) }
             }
             Row {
                 anchors.right: parent.right

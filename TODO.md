@@ -23,7 +23,7 @@ before the change.
 | 11 | Install, as a finished product | 3, 4, 5 | large |
 | 12 | Glass: HDR and frost cost | 4, 5, 8 | done 2026-12-22, to see on a real HDR screen |
 | 13 | Memory | 4, 6 | medium |
-| 14 | New features | see each | large |
+| 14 | New features | see each | done 2026-12-22, but for one idea |
 
 The numbers stay when a batch is done. Do 1 to 5 in order (3 and 4 can swap). Between them, or whenever a change of subject helps: 10 after 2, 7 at any
 time. "Lab first" means the design is settled in the Atom lab before any QML is written.
@@ -75,6 +75,6 @@ Measure with `tools/memory.py` (PSS+swap); the hourly log is in `~/.local/state/
 
 ## 14. New features
 
-- [ ] **Stacked effect presets.** Batch 8 gives
-  each area one tint, scrim and frost, with a free colour; this would let several effects be stacked and saved as a
-  preset. Base: `surface_modifiers.<area>` in `atom/materials.py`, `Prefs.qml`, the Theme page and the taskbar editor.
+- [ ] **More layers in a mix.** A mix (2026-12-22) is a material with a colour, its amount, Liquid glass's frost and
+  readable text. Two of the materials' own effects could go over any of them: Sanded glass's grain and Aurora's glow.
+  Lab first, and only if the user wants them: both cost a pass on every surface, and KWin's windows need them too.

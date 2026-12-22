@@ -13,6 +13,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - The options, per screen or on all of them: its colour (the palette's or any you pick), how much of it, how frosted
   Liquid glass is, and whether text is kept readable. The docked taskbar and the keyboard's keys have their own. Saved
   looks keep them. `atom material modifier` does the same.
+- Mixes: keep a material with its options under a name and wear it on any place, on any screen, in one press ("Keep as a
+  mix" beside the options, or `atom material mix`).
 - Text reads on every material, over any window behind it: Atom works out how little shade that takes. It can be
   turned off per place.
 - Liquid glass follows its reference: what carries text is a frosted card that bends at its rim, and only the taskbar

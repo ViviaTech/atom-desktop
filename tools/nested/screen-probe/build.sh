@@ -4,7 +4,7 @@
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 dest="$1/kwin/effects/plugins"
-work="${XDG_CACHE_HOME:-$HOME/.cache}/rice/nested/screen-probe"
+work="$here/build"
 cmake -S "$here" -B "$work" -G Ninja -Wno-dev -DCMAKE_BUILD_TYPE=Release >/dev/null
 cmake --build "$work" >/dev/null
 mkdir -p "$dest"

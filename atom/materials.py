@@ -25,10 +25,15 @@ also goes to KWin (WINDOWS, window-materials.json): pkg/atom-glass draws it unde
 What can be adjusted: a material's own parameters (settings material_params.<id>), the same wherever it's worn; and
 per place (AREAS), on every screen or on one, its colour, how much of it, the frost of Liquid glass, and whether text
 is kept readable there (settings material_places.<area>, and material_places.<display id>.<area> over it).
+
+A mix is a material with those choices under a name (settings material_mixes.<id> = {name, material, adds}), to wear on
+any place. Wearing one writes the same plain values as picking them one by one: changing or deleting it later changes
+nothing that wears it.
 """
 import contextlib
 import json
 import os
+import re
 
 from . import kde, material_kit, palette, tokens, util
 from .util import STATE
@@ -301,15 +306,18 @@ def wear_chosen(cfg, display, saved):
     """`saved` (chosen()) back on screen `display`, in the user's settings `cfg`: every place it doesn't name is as its
     material comes there."""
     table = dict(_places(cfg))
-    own = {}
-    for a in AREAS:
-        e = saved.get(a) if isinstance(saved.get(a), dict) else {}
-        want = {k: _READ[k](e[k]) if k in e else v for k, v in MODIFIERS.items()}
-        shared = {k: _READ[k](v) for k, v in _entry(table, a).items() if k in MODIFIERS}
-        own[a] = {k: v for k, v in want.items() if v != shared.get(k, MODIFIERS[k])}
+    own = {a: _own(table, a, saved.get(a)) for a in AREAS}
     table[display] = {a: e for a, e in own.items() if e}
     cfg.pop("surface_modifiers", None)
     cfg["material_places"] = {k: e for k, e in table.items() if e}
+
+
+def _own(table, area, saved):
+    """What a screen must say for `area` to be just as `saved` has it, whatever holds on every screen."""
+    e = saved if isinstance(saved, dict) else {}
+    want = {k: _READ[k](e[k]) if k in e else v for k, v in MODIFIERS.items()}
+    shared = {k: _READ[k](v) for k, v in _entry(table, area).items() if k in MODIFIERS}
+    return {k: v for k, v in want.items() if v != shared.get(k, MODIFIERS[k])}
 
 
 def _parse(key, value):
@@ -371,6 +379,76 @@ def reset_modifiers(area, display=None):
     if area == "windows":
         refresh_windows()
     return modifiers(area, None, display)
+
+
+# ------------------------------------------------------------------------------------------- mixes
+MIX_NAME = 20           # characters
+MIXABLE = ("readable", "tint", "amount", "frost")       # (the rest is the keys')
+
+
+def _part(area):
+    """The part whose material `area` shows; the keyboard's keys aren't one: they lie over its."""
+    part = "taskbar" if _area(area) == "taskbar_docked" else area
+    if part not in PARTS:
+        raise ValueError("a mix is for a place, not for the keys on it")
+    return part
+
+
+def mixes(cfg=None):
+    """[{id, name, material, adds}], in the order they were saved; one whose material is gone is left out."""
+    table = (util.settings() if cfg is None else cfg).get("material_mixes")
+    out = []
+    for i, m in (table.items() if isinstance(table, dict) else ()):
+        mat = valid(str(m.get("material") or "")) if isinstance(m, dict) else None
+        if mat:
+            adds = m.get("adds") if isinstance(m.get("adds"), dict) else {}
+            adds = {k: _READ[k](adds[k]) for k in MIXABLE if k in adds}
+            out.append({"id": i, "name": str(m.get("name") or i), "material": mat,
+                        "adds": {k: v for k, v in adds.items() if v != MODIFIERS[k]}})
+    return out
+
+
+def save_mix(name, area, display, ss):
+    """What `area` wears on screen `display`, under `name` (one of that name is saved over). Returns the mix."""
+    name = " ".join(str(name).split())[:MIX_NAME].strip()
+    if not name:
+        raise ValueError("a mix needs a name")
+    cfg = util.settings()
+    adds = {k: v for k, v in chosen(display, cfg).get(area, {}).items() if k in MIXABLE}
+    mix = {"name": name, "material": of(display, cfg, main_id(ss))[_part(area)], "adds": adds}
+    with util.edit_settings() as mine:
+        table = mine.get("material_mixes") if isinstance(mine.get("material_mixes"), dict) else {}
+        mid = next((i for i, m in table.items() if isinstance(m, dict) and str(m.get("name")).lower() == name.lower()), None)
+        if not mid:
+            base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "mix"
+            mid = next(i for i in [base] + [f"{base}-{n}" for n in range(2, len(table) + 3)] if i not in table)
+        mine["material_mixes"] = dict(table, **{mid: mix})
+    return dict(mix, id=mid)
+
+
+def wear_mix(mid, area, display, ss):
+    """Mix `mid` on `area` of screen `display`, or of every one (None): its material, and only its choices."""
+    mix = next((m for m in mixes() if m["id"] == mid), None)
+    if not mix:
+        raise ValueError(f"no mix {mid!r}")
+    choose(mix["material"], [_part(area)], [display] if display else [s["id"] for s in ss], ss)
+    with _edit_places() as table:
+        if display:
+            table[display] = {a: e for a, e in dict(_entry(table, display), **{area: _own(table, area, mix["adds"])}).items() if e}
+        else:
+            for i in [k for k in table if k not in AREAS]:
+                table[i] = {a: e for a, e in _entry(table, i).items() if a != area}
+            table[area] = mix["adds"]
+    return mix
+
+
+def remove_mix(mid):
+    with util.edit_settings() as cfg:
+        table = cfg.get("material_mixes")
+        if not isinstance(table, dict) or mid not in table:
+            return False
+        cfg["material_mixes"] = {i: m for i, m in table.items() if i != mid}
+    return True
 
 
 def tint_color(tint, p):

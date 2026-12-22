@@ -346,8 +346,15 @@ LensPage {
 
     // ---------------------------------------------------------------- the editors and menus it opens
     function editAccent(it, at) { if (it && at) accentEd.openFor(it, at) }
-    function saveLook(at) { naming.openAt(at, model.suggestName()) }
+    function saveLook(at) {     // (its name stays short: 10 characters, rice.py's rule)
+        naming.openAt(at, model.suggestName(), { title: "Save this look", note: "Every screen's wallpaper and colours, under a short name.", save: n => model.savePreset(n) })
+    }
     function lookMenu(it, at) { lookMenuObj.it = it; lookMenuObj.visualParent = at; lookMenuObj.open(0, at.height + d(10)) }
+    function saveMix(at, mat, area) {
+        naming.openAt(at, model.suggestMix(mat), { title: "Keep this mix", note: "The material and its options here, to wear on any place.", most: 20,
+                                                   save: n => model.saveMix(n, area) })
+    }
+    function mixMenu(it, area, at) { mixMenuObj.it = it; mixMenuObj.area = area; mixMenuObj.visualParent = at; mixMenuObj.open(0, at.height + d(10)) }
 
     Connections { target: ts.model; function onStatusChanged() { if (ts.model.status) ts.say(ts.model.status) } }
 
@@ -522,7 +529,6 @@ LensPage {
         anchors.fill: parent
         z: 60
         rice: ts.look
-        model: ts.model
         unit: ts.unit
         onClosed: { focus = false; ts.giveKeys() }
     }
@@ -533,6 +539,15 @@ LensPage {
         PlasmaExtras.MenuItem { text: "Save the current look over it"; icon: "document-save"; onClicked: if (lookMenuObj.it) ts.model.savePreset(lookMenuObj.it.name) }
         PlasmaExtras.MenuItem { separator: true }
         PlasmaExtras.MenuItem { text: "Delete"; icon: "edit-delete"; onClicked: if (lookMenuObj.it) ts.model.deletePreset(lookMenuObj.it.name) }
+    }
+    PlasmaExtras.Menu {
+        id: mixMenuObj
+        property var it: null
+        property string area: ""
+        PlasmaExtras.MenuItem { text: "Wear it"; icon: "view-refresh"; onClicked: if (mixMenuObj.it) ts.model.wearMix(mixMenuObj.it, mixMenuObj.area) }
+        PlasmaExtras.MenuItem { text: "Save what's here over it"; icon: "document-save"; onClicked: if (mixMenuObj.it) ts.model.saveMix(mixMenuObj.it.name, mixMenuObj.area) }
+        PlasmaExtras.MenuItem { separator: true }
+        PlasmaExtras.MenuItem { text: "Delete"; icon: "edit-delete"; onClicked: if (mixMenuObj.it) ts.model.removeMix(mixMenuObj.it.id) }
     }
 
     RiceShell {

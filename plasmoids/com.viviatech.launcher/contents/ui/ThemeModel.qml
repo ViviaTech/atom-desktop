@@ -83,7 +83,7 @@ Item {
                         tm.page = JSON.parse(out)
                         tm.pageRaw = out
                         // (a material on its way is in the page now)
-                        if (tm.draft.material !== undefined && !String(tm.busy).startsWith("material:")) {
+                        if (tm.draft.material !== undefined && !/^(material|mix):/.test(tm.busy)) {
                             const d = Object.assign({}, tm.draft); delete d.material; tm.draft = d
                         }
                         const scrs = (tm.page && tm.page.screens) || []
@@ -482,6 +482,23 @@ Item {
     function placeCmd(area, rest) { return riceCmd(["material", "modifier"].concat(target === "all" ? [] : ["--screen", target], [area], rest)) }
     function setPlace(area, key, v) { run("live:place:" + area + ":" + key, placeCmd(area, [key, String(v)]), { noReload: true }) }
     function resetPlace(area) { run("live:place:" + area + ":reset", placeCmd(area, ["reset"]), { noReload: true }) }
+    // the mixes (Prefs.mixes: live, no reload needed but for what the screens wear)
+    function wearMix(m, area) {
+        if (busy) return
+        setDraft("material", { target: target, parts: [materialPlace], style: m.material })
+        run("mix:" + m.id, riceCmd(["material", "mix"].concat(target === "all" ? [] : ["--screen", target], ["wear", m.id, area])), { draftKeys: ["material"] })
+    }
+    function saveMix(name, area) {
+        const n = String(name || "").trim()
+        if (n) run("live:mix", riceCmd(["material", "mix", "--screen", target === "all" ? screenName : target, "save", n, area]), { noReload: true })
+    }
+    function removeMix(id) { run("live:mix", riceCmd(["material", "mix", "remove", id]), { noReload: true }) }
+    function suggestMix(mat) {
+        const base = materialNames[mat] || "Mix", used = Prefs.mixes.map(m => m.name.toLowerCase())
+        let i = 1
+        while (used.indexOf((base + " " + i).toLowerCase()) >= 0) i++
+        return base + " " + i
+    }
     // what a screen wears, with a pick on its way shown already
     function wearing(s) {
         const m = Object.assign({}, (s && s.materials) || {})
