@@ -258,12 +258,12 @@ def widgets():
 
 
 def styles():
-    """[{id, name, description, honours, panel, options, island, builtin}]: the built-ins, then the user's."""
+    """[{id, name, description, honours, panel, options, preview, island, builtin}]: the built-ins, then the user's."""
     out = []
     for root, builtin in ((STYLES_BUILTIN, True), (STYLES_USER, False)):
         if not root.is_dir():
             continue
-        for sj in sorted(root.glob("*/style.json")):
+        for sj in sorted(root.glob("*/style.json"), key=lambda f: (f.parent.name != "islands", f.parent.name)):     # (Atom's own first)
             if not (sj.parent / "Style.qml").is_file():
                 continue
             d = util.load_json(sj)
@@ -274,7 +274,7 @@ def styles():
                 continue
             out.append({"id": sid, "name": str(d.get("name") or sid), "description": str(d.get("description") or ""),
                         "honours": list(d.get("honours") or []), "panel": d.get("panel") or {},
-                        "options": list(d.get("options") or []), "island": list(d.get("island") or []),
+                        "options": list(d.get("options") or []), "preview": d.get("preview") or {}, "island": list(d.get("island") or []),
                         "builtin": builtin})
     return out
 

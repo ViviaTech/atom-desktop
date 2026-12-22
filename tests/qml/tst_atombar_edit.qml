@@ -147,6 +147,13 @@ TestCase {
         compare(E.lengthAt(left, 0, 600, 1000, "end", 20).values.length, 200)
     }
 
+    function test_a_change_of_style() {
+        const drawer = { lengthMode: "fit", hiding: "dodgewindows" }, full = { lengthMode: "fill", opacity: "opaque" }
+        compare(E.styleWindow({}, drawer), drawer)
+        compare(E.styleWindow(drawer, full), { lengthMode: "fill", hiding: "none", opacity: "opaque" })
+        compare(E.styleWindow(full, undefined), { lengthMode: "fill", opacity: "adaptive" })
+    }
+
     function test_names() {
         const l = bar()
         compare(E.islandName(l.zones.start[0], {}), "Launcher")

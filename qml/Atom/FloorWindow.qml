@@ -12,6 +12,9 @@ Window {
     id: fw
     required property var screenObj
     property real barH: 0                       // the bar's thickness: the strip it keeps
+    property real barAt: 0                      // ...from this far along the screen's edge
+    property real barLen: 0                     // ...this long (0 = the whole edge)
+    property bool docks: true                   // the bar's style has a docked look
     property int opacityMode: 0                 // PanelView: 0 Adaptive, 1 Opaque, 2 Translucent
     readonly property string screenName: screenObj ? screenObj.name : ""
 
@@ -44,18 +47,20 @@ Window {
     readonly property bool live: fw.liquid && LiveGlass.available
     readonly property bool blurs: Prefs.materialBlurs(fw.mat)
     readonly property size scrSize: fw.screenObj ? Qt.size(fw.screenObj.width, fw.screenObj.height) : Qt.size(Math.max(1, fw.width), Math.max(1, fw.height))
-    readonly property point scrPos: Qt.point(0, Math.max(0, fw.scrSize.height - fw.height))
+    readonly property bool wholeEdge: fw.barLen <= 0 || fw.barLen >= fw.scrSize.width - 1
+    readonly property rect piece: fw.wholeEdge ? Qt.rect(0, 0, fw.width, fw.height) : Qt.rect(fw.barAt, 0, fw.barLen, fw.height)
+    readonly property point scrPos: Qt.point(fw.piece.x, Math.max(0, fw.scrSize.height - fw.height))
     readonly property var stripInfo: (fw.vals._barStrip && fw.vals._barStrip.bottom)
         || ({ busy: 0.25, lum: fwPal.light ? 0.75 : 0.12, spread: 0.08 })
 
     // Identical docking trigger to Bar.qml: maximized, tiling with ≥1 window, or strict overflow under the bar
     readonly property var strip: screenObj && barH > 0
-        ? { x: screenObj.virtualX, y: screenObj.virtualY + screenObj.height - barH, width: screenObj.width, height: barH }
+        ? { x: screenObj.virtualX + piece.x, y: screenObj.virtualY + screenObj.height - barH, width: piece.width, height: barH }
         : null
     readonly property bool overflowing: !!fw.strip && Windows.overflowsBar(fw.strip, "bottom", 2)
-    readonly property bool docked: fw.opacityMode === 1
+    readonly property bool docked: fw.docks && (fw.opacityMode === 1
         || (fw.opacityMode === 0 && !!fw.strip
-            && (Windows.maximized[fw.screenName] === true || Windows.tiled[fw.screenName] === true || fw.overflowing))
+            && (Windows.maximized[fw.screenName] === true || Windows.tiled[fw.screenName] === true || fw.overflowing)))
     readonly property var dockLayer: Prefs.dockedLayer(fw.mat, fwPal, fw.stripInfo, fw.overflowing, 1)
     readonly property var dockGlass: Prefs.glass("taskbar_docked", fwPal, true)
 
@@ -101,7 +106,7 @@ Window {
 
     BlurBehind {
         window: fw
-        shapes: fw.blurs && fw.level > 0.05 ? [{ x: 0, y: 0, width: fw.width, height: fw.height, radius: 0 }] : []
+        shapes: fw.blurs && fw.level > 0.05 ? [{ x: fw.piece.x, y: 0, width: fw.piece.width, height: fw.height, radius: 0 }] : []
     }
 
     // Fallback wallpaper texture when Liquid Glass runs without KWin live glass
@@ -118,7 +123,9 @@ Window {
     }
 
     Item {
-        anchors.fill: parent
+        x: fw.piece.x
+        width: fw.piece.width
+        height: fw.piece.height
         opacity: fw.level
         clip: true
 
@@ -127,7 +134,7 @@ Window {
             visible: fw.liquid && fw.visible
             anchors.fill: parent
             readonly property real ext: Math.round(Math.min(Math.max(1, fw.width), Math.max(1, fw.height)) * 0.5)
-            body: Qt.rect(-fwGlass.ext, 0, fw.width + 2 * fwGlass.ext, fw.height + fwGlass.ext)
+            body: Qt.rect(-fwGlass.ext, 0, fw.piece.width + 2 * fwGlass.ext, fw.height + fwGlass.ext)
             radii: Qt.vector4d(0, 0, 0, 0)
             restHeight: fw.height
             material: "glass"
@@ -158,7 +165,7 @@ Window {
             tintAlpha: fw.dockLayer.alpha
         }
 
-        // Crisp 1 px primary -> tertiary hairline matching islands/Style.qml
+        // Crisp 1 px primary -> tertiary hairline matching the bar's plate (qml/AtomBar/GlassStyle.qml)
         Rectangle {
             width: parent.width; height: 1
             gradient: Gradient {

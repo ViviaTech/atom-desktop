@@ -8,6 +8,7 @@ import "bridge.js" as B
 // The values are bridge.js's. The focus shortcut is the bar's own applet's (Plasmoid.globalShortcut).
 //
 //   bar.bridge.set({ location: "top", thickness: 44 })
+//   bar.bridge.removeWidgets([12])
 //   bar.bridge.state          every value now, plus `screen` (its name) and `configuring` (KDE's panel settings open)
 //
 // Made by Bar.qml, one per bar (`bar.bridge`).
@@ -68,6 +69,12 @@ QtObject {
             return
         bridge.pending = Object.assign({}, bridge.pending, c.ok)
         Qt.callLater(bridge.flush)
+    }
+    // widgets off this bar for good, nothing to undo (bridge.js removeScript())
+    function removeWidgets(ids) {
+        if (ids && ids.length)
+            DBus.SessionBus.asyncCall({ service: "org.kde.plasmashell", path: "/PlasmaShell", iface: "org.kde.PlasmaShell",
+                                        member: "evaluateScript", arguments: [B.removeScript(bridge.panelId, ids)] })
     }
     function flush() {
         if (bridge.busy || !Object.keys(bridge.pending).length)

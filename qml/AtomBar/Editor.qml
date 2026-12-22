@@ -61,6 +61,9 @@ QtObject {
     onWantedChanged: if (!ed.wanted && ed.bar && ed.open) ed.finish()
     property bool open: false                   // a session runs (begun, not finished)
 
+    // (this copy of Atom's own command: a nested test runs its checkout's, not the installed one's)
+    readonly property string riceCmd: decodeURIComponent(String(Qt.resolvedUrl("../../rice.py")).replace(/^file:\/\//, ""))
+
     // ---- the catalog: what the shelves offer ----
     property var catalog: ({ widgets: [], styles: [], materials: [] })
     property bool catalogReady: false
@@ -82,7 +85,7 @@ QtObject {
         }
     }
     function fetchCatalog() {
-        ed.sh.exec("barcatalog", ["python3", ed.sh.home + "/.config/plasma-rice/rice.py", "bar", "catalog", "--json"])
+        ed.sh.exec("barcatalog", ["python3", ed.riceCmd, "bar", "catalog", "--json"])
     }
     // a command the editor runs (a material, a setting); under the nested tests only logged
     function run(tag, argv) {
@@ -93,7 +96,7 @@ QtObject {
         ed.sh.exec(tag, argv)
     }
     function rice(tag, args) {
-        ed.run(tag, ["python3", ed.sh.home + "/.config/plasma-rice/rice.py"].concat(args))
+        ed.run(tag, ["python3", ed.riceCmd].concat(args))
     }
 
     // ---- history ----
@@ -234,12 +237,24 @@ QtObject {
         if (String(c.Style || "islands") === id)
             return
         // a style sets the Plasma values it needs when picked (README decision 3), and only then
-        const s = (ed.catalog.styles || []).find(x => x.id === id)
+        // (and the old one's go with it)
+        const of = x => ((ed.catalog.styles || []).find(s => s.id === x) || {}).panel
+        const win = E.styleWindow(of(String(c.Style || "islands")), of(id))
         ed.change(() => {
             c.Style = id
             c.writeConfig()
-            if (s && s.panel && Object.keys(s.panel).length && ed.bar.bridge)
-                ed.bar.bridge.set(s.panel)
+            if (Object.keys(win).length && ed.bar.bridge)
+                ed.bar.bridge.set(win)
+        })
+    }
+    // one of the style's options (style.json `options`)
+    function setOption(key, value) {
+        const c = ed.bar.applet.configuration
+        const o = Object.assign({}, ed.bar.styleOptions)
+        o[key] = value
+        ed.change(() => {
+            c.StyleOptions = JSON.stringify(o)
+            c.writeConfig()
         })
     }
 
@@ -249,7 +264,7 @@ QtObject {
             return
         ed.open = false
         const b = ed.bar
-        const gone = []
+        const gone = [], fresh = []
         for (const a of ed.removed) {
             const where = L.locate(b.model, a)
             if (!where || !where.stash)
@@ -259,13 +274,15 @@ QtObject {
                 continue
             gone.push(a)
             if (ed.added.indexOf(a) >= 0) {
-                s.applet.destroy()                  // (brought in and taken out again: nothing to undo)
+                fresh.push(a)                       // (brought in and taken out again: nothing to undo)
             } else {
                 const act = s.applet.internalAction("remove")
                 if (act)
                     act.trigger()
             }
         }
+        if (fresh.length && b.bridge)
+            b.bridge.removeWidgets(fresh)
         if (Shell.debug)
             console.warn("ATOM editor done", b.applet.id, JSON.stringify({ removed: gone, changes: ed.history.length }))
     }

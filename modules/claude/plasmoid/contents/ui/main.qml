@@ -42,8 +42,9 @@ PlasmoidItem {
     readonly property bool seatOn: moduleOn && !!Prefs.moduleOpt("claude", "clawd_seat", true)
     readonly property bool usageOn: moduleOn && !!Prefs.moduleOpt("claude", "usage_bar", true)
     readonly property bool barOn: seatOn || usageOn         // (neither: nothing of it on the bar)
-    readonly property bool roofAllowed: barOn && !!Prefs.moduleOpt("claude", "clawd_roof", true)
-    readonly property bool overlayOn: seatOn && !!Prefs.moduleOpt("claude", "clawd_overlay", true)
+    // (a bar that slides away takes him with it: he sits in it, never on it nor drawn over it)
+    readonly property bool roofAllowed: barOn && !fit.context.hides && !!Prefs.moduleOpt("claude", "clawd_roof", true)
+    readonly property bool overlayOn: seatOn && !fit.context.hides && !!Prefs.moduleOpt("claude", "clawd_overlay", true)
     // ...and drawn there right now (the roof's window is up; while it isn't, the island draws him itself)
     readonly property bool overlaid: overlayOn && roof.visible
     onModuleOnChanged: if (!moduleOn && panelOpen) closePanel()

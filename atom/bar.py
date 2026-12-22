@@ -71,6 +71,24 @@ def style_ids():
     return [s["id"] for s in styles()]
 
 
+# Plasma's own values for the window settings a style may bring (qml/AtomBar/editor/edit.js PLASMA)
+WINDOW_PLAIN = {"floating": False, "floatingApplets": False, "lengthMode": "fill", "alignment": "center",
+                "hiding": "none", "opacity": "adaptive"}
+
+
+def style_panel(sid):
+    """The Plasma window settings a style brings when it's picked (its style.json `panel`)."""
+    d = next((util.load_json(Path(s["path"]) / "style.json") for s in styles() if s["id"] == sid), None)
+    panel = d.get("panel") if isinstance(d, dict) else None
+    return panel if isinstance(panel, dict) else {}
+
+
+def style_window(old, new):
+    """What a change of style sets on the bar's window: the new one's settings, and Plasma's own back for those only
+    the old one had set (edit.js styleWindow() is the same)."""
+    return {**{k: WINDOW_PLAIN[k] for k in style_panel(old) if k in WINDOW_PLAIN}, **style_panel(new)}
+
+
 # ---- templates ----
 
 def default_template(cfg=None):
@@ -147,7 +165,8 @@ def layout_script(template, *, create=None, bar_id=None, style=None, config=None
     pins, as bars-configure.js gives KDE's bars; `config` = {plugin: {"Group/Sub": {key: value}}} for new widgets."""
     from .panel import TASKS
     return util.script("atombar-layout", container=CONTAINER, template=template, create=create, id=bar_id,
-                       style=style, config=config or {}, tasks=TASKS)
+                       style=style, window=style_panel(style) if create is not None and style else {},
+                       config=config or {}, tasks=TASKS)
 
 
 def bars():
@@ -211,7 +230,8 @@ def set_config(ids, values):
 
 
 def set_style(ids, style, options=None):
-    """Bar style `style` (and its options, an object) on Atom bars `ids` ([] = all); returns the ids written."""
+    """Bar style `style` (and its options, an object) on Atom bars `ids` ([] = all), with the window settings it brings
+    where it's a change; returns the ids written."""
     if style not in style_ids():
         from . import materials
         raise ValueError(f"no bar style or material {style!r} (bar styles: {', '.join(style_ids())}; "
@@ -219,7 +239,12 @@ def set_style(ids, style, options=None):
     values = {"Style": style}
     if options is not None:
         values["StyleOptions"] = json.dumps(options)
-    return set_config(ids, values)
+    was = {b["id"]: b.get("style") or "islands" for b in bars() if b["kind"] == "atom"}
+    done = set_config(ids, values)
+    for i in done:
+        if was.get(i, style) != style and (win := style_window(was[i], style)):
+            window(i, win)
+    return done
 
 
 def post(command):

@@ -132,7 +132,7 @@ from `AtomBar` types. Python lives in `atom/bar.py` (replacing most of `atom/pan
 ### 4.3 Styles (plugins, same pattern as materials and selectors)
 
 - Built-ins in `qml/AtomBar/styles/<id>/`, user styles in `~/.config/atom-plasma/bar-styles/<id>/`. The
-  contract will be written in `qml/AtomBar/styles/README.md` (like `qml/Atom/materials/README.md`).
+  contract: `qml/AtomBar/styles/README.md`.
 - `style.json`: `id`, `name`, `description`, `honours` (Plasma options it uses), `panel` (Plasma values it
   sets when picked: floating, floatingApplets, lengthMode, alignment, visibility, opacity, size factor),
   `options` (a schema the editor renders: key, type bool|enum|real|role, default, label, range), `island`
@@ -144,7 +144,9 @@ from `AtomBar` types. Python lives in `atom/bar.py` (replacing most of `atom/pan
   (padding along and across an island, gap between islands and zones, edge inset: 0 = flush notch, > 0 =
   lifted, island thickness), and components: `surface` (one per island, under its items), `backdrop` (one per
   bar: a full taskbar, the docked floor), `overlay` (one per bar, above the items).
-- Planned built-ins: `islands` (today's look, ported first), `notches`, `bubbles`, `full`, `drawer`.
+- Built-ins (2026-12-22): `islands`, `bubbles`, `full`, `drawer`, all on `GlassStyle.qml` (materials, jewel, states,
+  docking plate, blur); each only says its shapes and options. `notches` was dropped: the islands are notches already; a
+  version with flared feet needs materials that can take any outline.
 - Motion: Rice Spring (critically damped) for every geometry change; calm and gradual (the user's taste).
 
 ### 4.4 Layout

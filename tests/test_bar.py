@@ -224,6 +224,14 @@ class Command(unittest.TestCase):
     def test_style(self):
         self.assertEqual(self.cmd("style", "islands")[0], 0)
         self.assertEqual(self.calls[-1], ("config", [3], {"Style": "islands"}))
+        # another style brings its window settings, and takes them away again
+        self.assertEqual(self.cmd("style", "drawer")[0], 0)
+        self.assertEqual(self.calls[-2], ("config", [3], {"Style": "drawer"}))
+        self.assertEqual(self.calls[-1][1]["values"], {"floating": False, "floatingApplets": False, "lengthMode": "fit",
+                                                       "alignment": "center", "hiding": "dodgewindows"})
+        self.assertEqual(bar.style_window("drawer", "islands"), {"floating": False, "floatingApplets": False,
+                                                                 "lengthMode": "fill", "alignment": "center", "hiding": "none"})
+        self.assertEqual(bar.style_window("islands", "full")["opacity"], "opaque")
         with self.assertRaises(ValueError):
             self.cmd("style", "--bar", "1", "islands")              # (KDE's panel: not an Atom bar)
         with self.assertRaises(ValueError):

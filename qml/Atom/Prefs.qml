@@ -177,7 +177,7 @@ Item {
         const s = strip || ({}), y = pal && pal.light ? s.lo : s.hi
         return y !== undefined ? C.grey(y) : s.lum !== undefined ? C.grey(s.lum) : undefined
     }
-    // The docked taskbar's layer (the islands style's backdrop and FloorWindow), `k` 0..1 as it docks. Over a material
+    // The docked taskbar's layer (the bar's plate, qml/AtomBar/GlassStyle.qml, and FloorWindow), `k` 0..1 as it docks. Over a material
     // that shows what's behind it follows how busy the wallpaper is there, and more once a window goes under the bar.
     function dockedLayer(mat, pal, strip, overflowing, k) {
         const a = adds("taskbar_docked", pal), none = { color: "transparent", alpha: 0, frost: 0 }

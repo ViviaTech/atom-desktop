@@ -282,8 +282,17 @@ nested-tested. What's left of P1 is listed under P1.9's handoff.
 
 ## P5 Styles
 
-- [ ] P5.1 `qml/AtomBar/styles/README.md` contract; user styles in `~/.config/atom-plasma/bar-styles/`.
-- [ ] P5.2 notches · [ ] P5.3 bubbles · [ ] P5.4 full · [ ] P5.5 drawer (the answer for room: README decision 10)
+- [x] P5.1 `qml/AtomBar/styles/README.md` contract; user styles in `~/.config/atom-plasma/bar-styles/` (2026-12-22).
+  `GlassStyle.qml` = what the islands style drew, with its shapes as properties (`corner`, `flush`, `whole`,
+  `plateCorner`, `plateInset`). A style's `options` show in the deck (`Editor.setOption`, StyleOptions; a key two styles
+  share keeps its choice). A style's Plasma settings come with it and go with it (`edit.js styleWindow()`,
+  `atom/bar.py style_window()`; a new bar gets them at creation).
+- [x] P5.3 bubbles, P5.4 full, P5.5 drawer (2026-12-22, nested `test-bar-styles.sh`; the user hasn't seen them live).
+  P5.2 notches dropped (README 4.3). What a widget draws along its island's outline asks BarContext (`radius`, `notch`,
+  `inset`, `cornerStart/End`: the launcher's ring); what stands on a bar in a window of its own asks `hides` (Clawd
+  leaves the roof of a bar that slides away). `rice_islands` counts short bars too (wider than twice their height);
+  FloorWindow keeps to the bar's own stretch and to styles that dock. Not checked: that a hidden drawer comes back for
+  a pointer at the edge (KWin's, not reachable with the fake pointer), a drawer on vertical edges.
 
 ## P6 Parts
 

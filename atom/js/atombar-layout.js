@@ -2,7 +2,7 @@
 // PLUGIN names; each takes a widget of that plugin already on the bar (first come), else a new one (with
 // ARGS.config[plugin]: {"Group/Sub": {key: value}}; a new Glimpse, ARGS.tasks, copies the main screen's pins). Widgets on the bar the template doesn't name go to the stash:
 // nothing the user added is removed. ARGS.create {screen, location, height} makes the bar first (Atom's
-// container, ARGS.container; each one left out = Plasma's choice, as in a layout template, where Plasma has picked
+// container, ARGS.container, with the style's window settings, ARGS.window; each one left out = Plasma's choice, as in a layout template, where Plasma has picked
 // the screen and a free edge; thickness from Plasma's grid unit); else ARGS.id names it. ARGS.style, when set, becomes its Style. The running
 // container takes Layout, AppletOrder and Style live (scripting writes keys of its main.xml and the property map
 // reloads). Prints {id, widgets: [ids in AppletOrder], stashed: [ids the template didn't name]} or {error}; a new
@@ -19,6 +19,7 @@ function main() {
         p.height = c.height || Math.round(gridUnit * 2.9);     // (today's bar at the default font: 52)
         p.floating = false;
         p.lengthMode = "fill";
+        for (var key in (ARGS.window || {})) p[key] = ARGS.window[key];      // (the style's: atom/bar.py style_panel())
     } else {
         p = panelById(ARGS.id);
         if (!p || p.type !== ARGS.container) return {error: "no Atom bar " + ARGS.id};

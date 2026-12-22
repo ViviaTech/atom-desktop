@@ -79,6 +79,14 @@ function script(panelId, changes) {
     return lines.join("\n")
 }
 
+// The script that takes widgets off panel `panelId` for good, with nothing left to undo (Plasma's "remove" action asks and
+// keeps the widget a while: right for one the user had, not for one that only just came).
+function removeScript(panelId, ids) {
+    const list = JSON.stringify((ids || []).map(i => Math.round(Number(i))).filter(i => i > 0))
+    return "var p = panelById(" + Math.round(Number(panelId)) + ");\n"
+        + "if (p) p.widgets().forEach(function (w) { if (" + list + ".indexOf(w.id) >= 0) w.remove(); });\nprint('ok');"
+}
+
 // Plasma's enums as the values above (PanelView's and Plasma::Types::Location's numbers)
 function locationName(loc) {
     return { 3: "top", 4: "bottom", 5: "left", 6: "right" }[loc] || "bottom"

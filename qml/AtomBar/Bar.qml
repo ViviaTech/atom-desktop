@@ -68,6 +68,9 @@ Item {
     onScreenNameChanged: bar.relayout()
     onOriginChanged: bar.relayout()             // (moved along its edge: is it in the screen's corners?)
 
+    // it leaves when a window needs its place, or whenever the pointer isn't on it (Plasma's visibility)
+    readonly property bool hides: !!bar.bridge && (bar.bridge.hiding === "autohide" || bar.bridge.hiding === "dodgewindows")
+
     // ---- docked (README decision 4): the bar turns whole ONLY when a window overflows under it, an app is
     // maximized on its screen, or Krohnkite tiling is active with at least one non-minimized window on its screen
     // (never merely when a window touches the bar's edge). Plasma's Opacity setting overrides: Adaptive = those
@@ -80,8 +83,9 @@ Item {
         : null
     readonly property bool overflowing: !!bar.globalRect && Windows.overflowsBar(bar.globalRect, bar.edgeName, 2)
     readonly property bool tiled: Windows.tiled[bar.screenName] === true
-    readonly property bool dockedLive: bar.opacityMode === 1
-        || (bar.opacityMode === 0 && (bar.overflowing || Windows.maximized[bar.screenName] === true || bar.tiled))
+    readonly property bool docks: !bar.style || bar.style.docks
+    readonly property bool dockedLive: bar.docks && (bar.opacityMode === 1
+        || (bar.opacityMode === 0 && (bar.overflowing || Windows.maximized[bar.screenName] === true || bar.tiled)))
     readonly property var stripInfo: (bar.pal && bar.pal.values && bar.pal.values._barStrip && bar.pal.values._barStrip[bar.edgeName])
         || ({ busy: 0.25, lum: bar.pal && bar.pal.light ? 0.75 : 0.12, spread: 0.08 })
     readonly property bool held: Shell.holdsScreen(bar.screenName)
@@ -107,7 +111,7 @@ Item {
     readonly property RicePalette pal: barPal
 
     // ---- the style ----
-    readonly property var builtinStyles: ["islands"]
+    readonly property var builtinStyles: ["islands", "bubbles", "full", "drawer"]     // (tests/test_atombar.py: the folders)
     readonly property string home: String(StandardPaths.writableLocation(StandardPaths.HomeLocation)).replace(/^file:\/\//, "")
     // (the editor shows a style on the bar while it's focused, before it's picked: styleOverride)
     property string styleOverride: ""
@@ -232,8 +236,9 @@ Item {
         }
     }
     readonly property real naturalLength: bar.geo.natural
-    // a bar with islands at its end or centre, or a widget that fills, wants its whole length
-    readonly property bool fillsLength: bar.model.zones.center.length > 0 || bar.model.zones.end.length > 0 || bar.anyFill
+    // a bar with islands at its end or centre, or a widget that fills, wants its whole length (a packed style's doesn't)
+    readonly property bool fillsLength: !(bar.style && bar.style.packed)
+        && (bar.model.zones.center.length > 0 || bar.model.zones.end.length > 0 || bar.anyFill)
     property bool anyFill: false
 
     // ---- the widgets ----
@@ -738,6 +743,9 @@ Item {
             required property var modelData
             screenObj: modelData
             barH: bar.win ? bar.win.height : 0
+            barAt: bar.origin.x
+            barLen: bar.width
+            docks: bar.docks
             opacityMode: bar.opacityMode
         }
     }

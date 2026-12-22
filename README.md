@@ -149,8 +149,10 @@ it, while Atom draws the rest.
 
 - **Islands, zones and a stash.** A bar is three zones (start, centre, end) of islands, each island a group of
   widgets; widgets you take off stay in the bar's stash with their settings, ready to come back.
-- **Bar styles are plugins.** A style draws the islands and their states (free, docked, hovered); `islands` is the
-  built-in one. Your own go in `~/.config/atom-plasma/bar-styles/<id>/` (a `Style.qml` and a `style.json`).
+- **Bar styles are plugins.** A style draws the islands and their states (free, docked, hovered); built in are
+  `islands` (notches in the screen's edge), `bubbles`, `full` and `drawer` (slides away when a window needs the room),
+  each with a few options. Your own go in `~/.config/atom-plasma/bar-styles/<id>/`: see
+  [qml/AtomBar/styles/README.md](qml/AtomBar/styles/README.md).
 - **The taskbar editor.** Right-click a bar, **Edit Taskbar…** (or `atom bar edit`): the screen becomes a
   showroom around the bar. Drag widgets and islands along it, off it to remove them, or bring new ones in from the
   Widgets shelf; pick the bar style and material from the deck; Undo/Redo (`Ctrl+Z`), Done. Keys and a controller

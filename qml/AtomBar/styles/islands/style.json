@@ -1,10 +1,14 @@
 {
     "id": "islands",
     "name": "Islands",
-    "description": "Obsidian glass notches flush with the screen's edge; the corner islands tuck into the corners; the launcher's island is the jewel.",
+    "description": "Notches in the screen's edge, the outer ones tucked into its corners.",
+    "preview": {"island": 4},
     "honours": ["position", "alignment", "length", "size", "visibility"],
     "panel": {"floating": false, "floatingApplets": false, "lengthMode": "fill"},
-    "options": [],
+    "options": [
+        {"key": "corner", "type": "enum", "values": ["square", "soft", "round"], "default": "soft", "label": "Corners"},
+        {"key": "gap", "type": "enum", "values": ["tight", "normal", "wide"], "default": "normal", "label": "Between islands"}
+    ],
     "island": [
         {"key": "role", "type": "enum", "values": ["", "jewel"], "default": "", "label": "Role"}
     ]

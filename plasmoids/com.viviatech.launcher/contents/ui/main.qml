@@ -437,33 +437,35 @@ PlasmoidItem {
             glow: "#ffffff"
         }
         // under the pointer it speaks the launcher's focus language: the white ring its tiles wear (the
-        // island's own glow brightens with it: panel launcher_style "hovered"). The ring traces the island
-        // as it is: a corner notch (atom/panel.py notch + corner), flush with the screen's left and bottom
-        // edges, so it runs along the top and the right side only, round only at the top right; square when
-        // the bar is docked under a window (its looks flatten the islands: radius 0). The island's glass is
-        // this item's rect.
-        Shape {
+        // island's own glow brightens with it). It traces the island as the bar's style draws it (BarContext): a
+        // corner notch has only its desktop sides, round only between them; a bubble goes all the way round; docked it
+        // squares off with the bar. The island's glass is this item's rect.
+        Item {
             id: ring
             anchors.fill: parent
-            preferredRendererType: Shape.CurveRenderer
+            anchors.margins: barCtx.inset
+            clip: true
             readonly property real sw: Math.max(2, Math.round(2.5 * root.s))
-            readonly property real r: Math.max(0, cornerR - sw / 2)       // concentric with the island's corner
-            property real cornerR: root.docked ? 0 : Tokens.radius.md
-            Behavior on cornerR { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }    // (the bar's morph: panel DOCK_MS)
+            readonly property bool vertical: !!barCtx.bar && !barCtx.bar.horizontal
+            readonly property bool far: !barCtx.bar || barCtx.bar.edgeAtEnd         // (the screen's edge is below / to the right)
+            // on past the edges the island is flush with, where the clip hides it
+            readonly property real past: barCtx.notch ? ringEdge.radius + ring.sw + 1 : 0
+            readonly property real start: barCtx.notch && (barCtx.cornerStart || !barCtx.atom) ? ring.past : 0
+            readonly property real end: barCtx.notch && barCtx.cornerEnd ? ring.past : 0
+            Rectangle {
+                id: ringEdge
+                x: ring.vertical ? (ring.far ? 0 : -ring.past) : -ring.start
+                y: ring.vertical ? -ring.start : (ring.far ? 0 : -ring.past)
+                width: ring.width + (ring.vertical ? ring.past : ring.start + ring.end)
+                height: ring.height + (ring.vertical ? ring.start + ring.end : ring.past)
+                radius: barCtx.radius >= 0 ? barCtx.radius : root.docked ? 0 : Tokens.radius.md
+                color: "transparent"
+                border.width: ring.sw
+                border.color: C.alpha(pal.light ? pal.fg : "#ffffff", 0.95)
+            }
             opacity: compact.containsMouse && !root.shown ? 1 : 0
             visible: opacity > 0
             Behavior on opacity { NumberAnimation { duration: Tokens.ms(compact.containsMouse ? 240 : 380); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn } }
-            ShapePath {
-                strokeColor: C.alpha(pal.light ? pal.fg : "#ffffff", 0.95)
-                strokeWidth: ring.sw
-                fillColor: "transparent"
-                capStyle: ShapePath.FlatCap
-                joinStyle: ShapePath.MiterJoin
-                startX: 0; startY: ring.sw / 2
-                PathLine { x: ring.width - ring.sw / 2 - ring.r; y: ring.sw / 2 }
-                PathArc { x: ring.width - ring.sw / 2; y: ring.sw / 2 + ring.r; radiusX: ring.r; radiusY: ring.r }
-                PathLine { x: ring.width - ring.sw / 2; y: ring.height }
-            }
         }
     }
 

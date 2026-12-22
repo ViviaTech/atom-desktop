@@ -1,0 +1,15 @@
+{
+    "id": "drawer",
+    "name": "Drawer",
+    "description": "One plate in the middle. It slides away when a window needs the room.",
+    "preview": {"plate": true, "packed": true, "corner": 5, "island": 4},
+    "honours": ["position", "alignment", "length", "size", "visibility"],
+    "panel": {"floating": false, "floatingApplets": false, "lengthMode": "fit", "alignment": "center", "hiding": "dodgewindows"},
+    "options": [
+        {"key": "corner", "type": "enum", "values": ["square", "soft", "round"], "default": "soft", "label": "Corners"},
+        {"key": "gap", "type": "enum", "values": ["tight", "normal", "wide"], "default": "normal", "label": "Between islands"}
+    ],
+    "island": [
+        {"key": "role", "type": "enum", "values": ["", "jewel"], "default": "", "label": "Role"}
+    ]
+}

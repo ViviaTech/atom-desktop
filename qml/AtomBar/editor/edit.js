@@ -252,6 +252,18 @@ function lengthAt(state, start, end, span, which, pos) {
     return { start: a, end: b, values: v }
 }
 
+// ---- a change of style ----
+// The window settings Plasma gets with it: the new style's own (style.json `panel`), and Plasma's own values back for
+// those only the old one had set (atom/bar.py style_window() is the same).
+var PLASMA = { floating: false, floatingApplets: false, lengthMode: "fill", alignment: "center", hiding: "none", opacity: "adaptive" }
+function styleWindow(from, to) {
+    const out = {}
+    for (const k in (from || {}))
+        if (k in PLASMA)
+            out[k] = PLASMA[k]
+    return Object.assign(out, to || {})
+}
+
 // ---- names ----
 // what an island is called on its tag: its role, its id when it's one of the template's names, else its first
 // widget's name (`names`: applet id -> a widget's name)

@@ -152,6 +152,11 @@ mark "brought"; K key 28
 mark "tab style"; K key 15
 mark "tab bar"; K key 15; shot deck-bar
 mark "tab back"; K key 1
+# a style from the deck: three rows down is Full (after Islands, Bubbles and Drawer; the bar tries each on), Enter picks it with
+# its window settings, one undo takes both back
+mark "to styles"; K key 15 key 15; sleep 0.3; for _ in 1 2 3; do K key 108; done; sleep 1; shot style-tried
+mark "style picked"; K key 28; sleep 1.5; shot style-picked
+mark "style undone"; K keydown 29 key 44 keyup 29; sleep 1.5; K key 1
 # Done (Esc from the bench): the window comes back, the clock leaves for good
 mark "done"; K key 1; sleep 2; shot done
 kw "answer('after, minimized: ' + workspace.windowList().filter(w => w.caption === 'user app').map(w => w.minimized).join(','))" >> "$N/out/app.log"
@@ -261,6 +266,12 @@ check("dropped, it has an island of its own", br is not None and any(x[1] == "co
 ts, tb = ed("tab style"), ed("tab bar")
 check("Tab walks the deck's tabs", ts is not None and tb is not None and ts["zone"] == "deck" and tb["tab"] != ts["tab"] and tb["deck"] > 0,
       (ts and ts["tab"], tb and tb["tab"]))
+tr, sp, su = ed("to styles"), bar("style picked"), bar("style undone")
+check("the bar tries the focused style on", tr is not None and tr["tab"] == "style" and bool(tr["override"]), tr and (tr["tab"], tr["row"], tr["override"]))
+check("Enter picks it, with its window settings", sp is not None and sp["style"] == tr["override"] != "islands"
+      and (sp["style"] != "full" or sp["panel"]["opacity"] == "opaque"), sp and (sp["style"], sp["panel"]))
+check("Ctrl+Z takes both back", su is not None and su["style"] == "islands" and su["panel"]["opacity"] == "adaptive"
+      and su["panel"]["hiding"] == "none", su and (su["style"], su["panel"]))
 dn = phase("done")
 gone = re.search(r"ATOM editor done 1 (\{.*\})", log)
 check("Done ends the session, the put-away widget leaves for good", gone is not None and 9 in json.loads(gone.group(1))["removed"], gone and gone.group(0))

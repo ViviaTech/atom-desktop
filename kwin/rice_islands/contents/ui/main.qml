@@ -45,7 +45,7 @@ Item {
     function isBar(w) {
         if (!w || w.deleted || !w.dock || w.resourceClass !== "plasmashell" || !w.output) return false
         const g = w.frameGeometry, o = w.output.geometry
-        return Math.abs(g.y + g.height - (o.y + o.height)) < 2 && g.height < o.height / 4 && g.width > o.width / 2
+        return Math.abs(g.y + g.height - (o.y + o.height)) < 2 && g.height < o.height / 4 && g.width > 2 * g.height
     }
     function bars() { return Workspace.stackingOrder.filter(isBar) }
 

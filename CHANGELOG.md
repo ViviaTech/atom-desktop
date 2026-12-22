@@ -31,6 +31,9 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - Free and docked taskbars have the same height, so nothing jumps when it changes (Clawd included).
 - A size you pick in the taskbar editor stays: it no longer goes back at the next login or screen change. Set it to its
   screen's own size and it follows the UI size again.
+- Three new bar styles beside Islands, in the taskbar editor: Bubbles (round islands floating off the edge), Full (one
+  plate from end to end) and Drawer (as long as its widgets, and it slides away when a window needs the room). Each has
+  its options, corners and spacing; so does Islands. Making your own takes a few lines now.
 - In the taskbar editor, drag the bar's inner edge for its size and its ends for its length. Undo now covers everything
   there: size, position, length, visibility too.
 - A screen no longer stays without a taskbar after Plasma's layout was reset or put back from a backup, and a taskbar

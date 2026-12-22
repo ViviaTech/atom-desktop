@@ -68,4 +68,10 @@ TestCase {
         compare(B.hidingName(3), "windowsgobelow")
         compare(B.opacityName(1), "opaque")
     }
+
+    function test_widgets_off_for_good() {
+        const s = B.removeScript(3, [12, "14", 0, -2, "x"])
+        verify(s.indexOf("panelById(3)") >= 0)
+        verify(s.indexOf("[12,14]") >= 0)
+    }
 }

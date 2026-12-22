@@ -119,21 +119,44 @@ Item {
                 verticalAlignment: Image.AlignBottom
                 asynchronous: true
             }
-            // the style in small: notches along the bottom, the jewel at the start
-            Row {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                spacing: row.w.d(4)
-                Repeater {
-                    model: [[12, true], [30, false], [0, false], [34, false], [24, false], [16, false]]
-                    delegate: Rectangle {
-                        required property var modelData
-                        width: modelData[0] > 0 ? row.w.d(modelData[0]) : pv.width - row.w.d(12 + 30 + 34 + 24 + 16) - 5 * row.w.d(4)
-                        height: row.w.d(11)
-                        radius: row.w.d(4)
-                        visible: modelData[0] > 0
-                        color: modelData[1] ? row.w.primary : C.alpha(row.w.pal.surfaceLowest, 0.78)
+            // the style in small (style.json `preview`): islands along the bottom, the jewel at the start, on a plate
+            Item {
+                id: mini
+                readonly property var p: row.r.preview || {}
+                readonly property bool plate: mini.p.plate === true
+                readonly property bool short: mini.p.packed === true
+                readonly property real lift: row.w.d(mini.p.lift ?? 0)
+                readonly property real gap: row.w.d(4)
+                readonly property color body: C.mix(row.w.pal.surfaceLowest, row.w.ink, 0.34)      // (it has to show on any wallpaper)
+                readonly property var sizes: [12, 30, 0, 34, 24, 16]
+                readonly property real used: mini.sizes.reduce((s, n) => s + (n ? row.w.d(n) : 0), 0) + (mini.short ? 4 : 5) * mini.gap
+                width: mini.short ? mini.used + row.w.d(6) : pv.width
+                height: row.w.d(13)
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: pv.height - height - mini.lift
+                Rectangle {
+                    visible: mini.plate
+                    width: parent.width
+                    height: parent.height + radius
+                    radius: row.w.d(mini.p.corner ?? 0)
+                    color: mini.body
+                }
+                Row {
+                    x: mini.short ? row.w.d(3) : 0
+                    spacing: mini.gap
+                    Repeater {
+                        model: mini.sizes
+                        delegate: Rectangle {
+                            required property int modelData
+                            required property int index
+                            visible: modelData > 0 || !mini.short
+                            width: modelData > 0 ? row.w.d(modelData) : pv.width - mini.used
+                            height: row.w.d(mini.plate ? 9 : 11)
+                            y: mini.height - height - (mini.plate ? row.w.d(2) : 0)
+                            radius: Math.min(height / 2, row.w.d(mini.p.island ?? 4))
+                            color: modelData === 0 ? "transparent" : index === 0 ? row.w.primary
+                                 : mini.plate ? C.alpha(row.w.ink, 0.28) : mini.body
+                        }
                     }
                 }
             }
@@ -272,7 +295,8 @@ Item {
                     }
                     Text {
                         anchors.centerIn: parent
-                        text: part.modelData === 0 ? Math.round(row.r.value || 0) + " px" : part.modelData < 0 ? "−" : "+"
+                        text: part.modelData === 0 ? row.r.unit !== undefined ? (Math.round((row.r.value || 0) * 100) / 100) + (row.r.unit ? " " + row.r.unit : "")
+                                                                        : Math.round(row.r.value || 0) + " px" : part.modelData < 0 ? "−" : "+"
                         font.family: row.w.sans
                         font.pixelSize: part.modelData === 0 ? row.w.d(16) : row.w.d(20)
                         font.weight: Font.DemiBold

@@ -3,6 +3,7 @@
 package's shape (plasmoids/com.viviatech.bar)."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import unittest
@@ -39,6 +40,42 @@ class Logic(unittest.TestCase):
 
     def test_editor_moves(self):
         self.check("tst_atombar_edit.qml")
+
+
+class Styles(unittest.TestCase):
+    """The built-in bar styles (qml/AtomBar/styles/README.md)."""
+    ROOT = ROOT / "qml/AtomBar/styles"
+    HONOURS = {"position", "alignment", "length", "size", "visibility", "opacity", "floating"}
+
+    def test_the_bar_knows_every_one(self):
+        named = re.search(r"builtinStyles: (\[[^\]]*\])", (ROOT / "qml/AtomBar/Bar.qml").read_text()).group(1)
+        self.assertEqual(sorted(json.loads(named)), sorted(f.parent.name for f in self.ROOT.glob("*/Style.qml")))
+
+    def test_their_manifests(self):
+        from atom import bar
+        for f in sorted(self.ROOT.glob("*/style.json")):
+            with self.subTest(f.parent.name):
+                d = json.loads(f.read_text())
+                self.assertEqual(d["id"], f.parent.name)
+                self.assertTrue(d["name"] and d["description"])
+                self.assertLessEqual(set(d["honours"]), self.HONOURS)
+                # (what it brings can be taken back)
+                self.assertLessEqual(set(d["panel"]), set(bar.WINDOW_PLAIN))
+                for o in d["options"] + d["island"]:
+                    self.assertIn(o["type"], ("enum", "bool", "number"))
+                    if o["type"] == "enum":
+                        self.assertIn(o["default"], o["values"])
+                # every value of an option it picks by name is one it knows, and the other way round
+                qml = (f.parent / "Style.qml").read_text()
+                for key, names in re.findall(r'pick\("(\w+)", \{([^}]*)\}', qml):
+                    o = next(o for o in d["options"] if o["key"] == key)
+                    self.assertEqual(set(re.findall(r"(\w+):", names)), set(o["values"]))
+
+    def test_plasmas_own_values_are_the_same_in_the_editor(self):
+        from atom import bar
+        js = (ROOT / "qml/AtomBar/editor/edit.js").read_text()
+        plain = re.search(r"var PLASMA = (\{.*?\})", js).group(1)
+        self.assertEqual(json.loads(re.sub(r"(\w+):", r'"\1":', plain)), bar.WINDOW_PLAIN)
 
 
 class Container(unittest.TestCase):

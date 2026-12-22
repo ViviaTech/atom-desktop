@@ -106,7 +106,8 @@ Atom's bar is a Plasma panel containment of its own. Plasma's panel window (`Pan
 auto-hide, strut, opacity, one per screen) holds `com.viviatech.bar` instead of KDE's `org.kde.panel`; the
 container lays its widgets out itself (`qml/AtomBar/Bar.qml`, `geometry.js`) from a model of zones -> islands ->
 items plus a stash (`model.js`, saved in the containment's config) and keeps Plasma's `AppletOrder` in step. A
-**bar style** draws the islands (`BarStyle.qml`; built-ins in `qml/AtomBar/styles/<id>/`, the user's in
+**bar style** draws the islands (`BarStyle.qml`, or `GlassStyle.qml` with the drawing done in the
+screen's material; built-ins in `qml/AtomBar/styles/<id>/`, their contract in its README.md, the user's in
 `~/.config/atom-plasma/bar-styles/<id>/`: a `Style.qml` and a `style.json` naming the panel settings it honours and
 the options it offers): their measures, their free and docked looks (docked under a maximized or touching window,
 or as Plasma's Opacity setting says; eased over 260 ms) and the floor under a docked bar (`FloorWindow`). Any Plasma

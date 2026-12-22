@@ -14,6 +14,12 @@ import QtQuick.Layouts
 //   restReach  the same in the bar's resting look (not docked): what to size content off, so docking only re-centres
 //              it; 0 = unknown (KDE's panel: the widget knows its own padding)
 //   docked     the bar wears its docked look (a window touches it or is maximized on its screen)
+//   hides      the bar slides away at times (auto hide, dodge): nothing of the widget's may stay standing on it in a
+//              window of its own
+//   radius     its island's corner radius right now (eased as the bar docks); -1 = unknown (KDE's panel)
+//   notch      its island is a notch: flush with the screen's edge, and with the corner where it's the bar's first or last
+//              there (`cornerStart`, `cornerEnd`), so only the corners toward the desktop are round
+//   inset      its island's look is drawn this far inside its rect (a tile on a plate)
 //   island     the id of the widget's island ("" on KDE's panel)
 //   fitStep    the bar's fit step (Rice/BarFit.qml), -1 where the bar doesn't work it out (KDE's panel: BarFit does)
 //   bar        the Atom Bar itself (null on KDE's panel), for what isn't here yet
@@ -69,6 +75,14 @@ QtObject {
     readonly property real reach: ctx.atom ? (ctx.bar ? ctx.bar.reach : 0) : (ctx.panelLayout ? ctx.panelLayout.height : 0)
     readonly property real restReach: ctx.atom && ctx.bar ? ctx.bar.restReach : 0
     readonly property bool docked: ctx.atom ? !!ctx.bar && ctx.bar.docked : !!(ctx.panelElement && ctx.panelElement.touchingWindow)
+    readonly property bool hides: ctx.atom && ctx.bar ? ctx.bar.hides : false
+    readonly property Item barStyle: ctx.atom && ctx.bar ? ctx.bar.style : null
+    readonly property var islandInfo: ctx.atom && ctx.bar ? (ctx.bar.islandInfo[ctx.slot.islandId] || null) : null
+    readonly property real radius: ctx.barStyle ? ctx.barStyle.islandRadius : -1
+    readonly property bool notch: !ctx.barStyle || ctx.barStyle.islandFlush
+    readonly property real inset: ctx.barStyle ? ctx.barStyle.islandInset : 0
+    readonly property bool cornerStart: !!ctx.islandInfo && ctx.islandInfo.cornerStart
+    readonly property bool cornerEnd: !!ctx.islandInfo && ctx.islandInfo.cornerEnd
     readonly property string island: ctx.atom ? ctx.slot.islandId : ""
     readonly property int fitStep: ctx.atom ? (ctx.bar ? ctx.bar.fitStep : 0) : -1
 }

@@ -610,10 +610,8 @@ Window {
         win.held = null
         win.undimAll()
         win.bar.setModel(h.start)
-        if (h.fresh) {
-            const ap = win.appletOf(h.id)
-            if (ap) ap.destroy()                    // (it only just came: nothing to keep)
-        }
+        if (h.fresh && win.bridge)
+            win.bridge.removeWidgets([h.id])        // (it only just came: nothing to keep)
         win.settle()
     }
 

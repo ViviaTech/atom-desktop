@@ -51,10 +51,24 @@ Item {
         if (!b)
             return out
         if (t === "style") {
+            const own = String(b.applet.configuration.Style || "islands")     // (not the one being tried on)
             for (const s of deck.styles)
-                out.push({ type: "style", key: s.id, label: s.name, sub: s.description, current: s.id === b.styleId })
+                out.push({ type: "style", key: s.id, label: s.name, sub: s.description, current: s.id === own, preview: s.preview || {} })
             if (!deck.styles.length)
                 out.push({ type: "info", label: "Looking for styles…", value: "" })
+            const opts = (deck.style && deck.style.options) || []
+            if (opts.length)
+                out.push({ type: "header", label: deck.style.name })
+            for (const o of opts) {
+                const now = (b.styleOptions || {})[o.key] ?? o.default
+                if (o.type === "enum" || o.type === "bool")
+                    out.push({ type: "chips", key: "option:" + o.key, label: o.label || o.key, honoured: true, value: now,
+                               options: o.type === "bool" ? [{ value: true, label: "On" }, { value: false, label: "Off" }]
+                                      : (o.values || []).map(v => ({ value: v, label: String(v).charAt(0).toUpperCase() + String(v).slice(1) })) })
+                else if (o.type === "number")
+                    out.push({ type: "stepper", key: "option:" + o.key, label: o.label || o.key, honoured: true, value: Number(now) || 0,
+                               min: o.min ?? 0, max: o.max ?? 100, step: o.step ?? 1, unit: o.unit ?? "" })
+            }
             out.push({ type: "header", label: "Material" })
             out.push({ type: "chips", key: "material", label: "", value: deck.material,
                        options: (Editor.catalog.materials || []).map(m => ({ value: m.id, label: m.name })) })
@@ -200,7 +214,11 @@ Item {
     // ---- what the rows do ----
     function step(r, dir) {
         const v = Math.max(r.min, Math.min(r.max, Number(r.value) + dir * r.step))
-        if (v !== r.value)
+        if (v === r.value)
+            return
+        if (r.key.indexOf("option:") === 0)
+            Editor.setOption(r.key.slice(7), v)
+        else
             Editor.setWindow(r.key === "length" ? { minimumLength: v, maximumLength: v, length: v } : { thickness: v })
     }
     function pick(r, value) {
@@ -209,6 +227,8 @@ Item {
             return
         if (r.key === "material") {
             Editor.rice("barmaterial", ["material", "--screen", deck.w.screenName, "--part", "taskbar", value])
+        } else if (r.key.indexOf("option:") === 0) {
+            Editor.setOption(r.key.slice(7), value)
         } else if (r.key.indexOf("readable:") === 0) {
             Editor.rice("barlayer", ["material", "modifier", "--screen", deck.w.screenName, r.key.slice(9), "readable", value])
         } else if (r.key === "floating") {

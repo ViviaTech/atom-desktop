@@ -1,6 +1,7 @@
 import QtQuick
 
-// The root of a bar style's Style.qml (docs/taskbar/README.md 4.3; the full contract goes in styles/README.md).
+// The root of a bar style's Style.qml (the contract: styles/README.md). Atom's own styles start from GlassStyle.qml
+// instead: this with the drawing done, in the screen's taskbar material.
 // A style gives the bar its measures and draws it; the bar does everything else (structure, widgets, layout).
 //
 //   import AtomBar
@@ -33,7 +34,12 @@ import QtQuick
 //   overlay    one per bar, over the widgets; fills the bar
 //   blurShapes where KWin blurs what lies behind the bar: [{x, y, width, height, radius}] in the bar's coordinates
 //              (the panel window's blur, kept on through Plasma's own resets; parts outside the window are cut)
-// Any of the three may be null. Motion stays calm: critically damped springs (Rice Spring), never sudden.
+//   islandRadius  an island's corner radius right now, and islandFlush: it's a notch (what a widget draws along its
+//                 island's outline follows them: Rice BarContext.radius, flush)
+//   islandInset   how far inside its island's rect its look is drawn (a tile on a plate)
+//   docks      false = the bar never turns into its docked look (`docked`, `dock` stay off)
+//   packed     true = on a "Fit content" bar the zones sit side by side, as long as their widgets need
+// Any of the three components may be null. Motion stays calm: critically damped springs (Rice Spring), never sudden.
 Item {
     id: style
     visible: false
@@ -44,4 +50,9 @@ Item {
     property Component surface: null
     property Component overlay: null
     property var blurShapes: []
+    property real islandRadius: 0
+    property bool islandFlush: true
+    property real islandInset: 0
+    property bool docks: true
+    property bool packed: false
 }
