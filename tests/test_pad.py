@@ -54,6 +54,50 @@ class Options(unittest.TestCase):
         self.assertLess(pad.options({"deadzone": 1})["deadzone"], 1)        # (1 would divide by zero)
 
 
+def drawn(picture):
+    """A cursor drawn as text, as is_ibeam() takes one: each line's first and last solid pixel."""
+    lines = picture.split()
+    return [(s.index("#"), s.rindex("#")) if "#" in s else None for s in lines]
+
+
+class Keyboard(unittest.TestCase):
+    """When the on-screen keyboard comes and goes by itself."""
+
+    def test_one_place_decides(self):
+        def move(field, up=False, itself=False, recent=True, auto=True):
+            return pad.osk_move(field, up, itself, recent, auto)
+        self.assertIs(move(True), True)
+        self.assertIsNone(move(True, auto=False))               # (switched off: only Y brings it)
+        self.assertIsNone(move(True, recent=False))             # (the mouse's click, not the controller's)
+        self.assertIsNone(move(True, up=True))
+        self.assertIs(move(False, up=True, itself=True), False)
+        self.assertIs(move(False, up=True, itself=True, auto=False), False)
+        self.assertIsNone(move(False, up=True))                 # (Y brought it: B takes it away)
+        self.assertIsNone(move(False))
+
+    def test_the_ibeam_by_name(self):
+        for name in ("text", "xterm", "XTerm", "ibeam"):
+            self.assertTrue(pad.is_ibeam(name, [], (0, 0)), name)
+        self.assertFalse(pad.is_ibeam("left_ptr", [], (0, 0)))
+
+    def test_the_ibeam_by_shape(self):
+        ibeam = drawn("""....... .#####. .#####. ...#... ...#... ...#... ...#... ...#... ...#... ...#... ...#... .#####. .#####.""")
+        self.assertTrue(pad.is_ibeam("", ibeam, (3, 6)))
+        self.assertFalse(pad.is_ibeam("", ibeam, (0, 1)))       # (held by its corner)
+        others = {
+            "arrow": "#...... ##..... ###.... ####... #####.. ######. ####... #..##.. ....#..",
+            "resize": "...#... ..###.. .#####. ...#... ...#... ...#... ...#... ...#... ...#... .#####. ..###.. ...#...",
+            "across": "..#...#.. .##...##. ######### .##...##. ..#...#..",
+            "cross": "...#... ...#... ...#... ...#... ####### ...#... ...#... ...#... ...#...",
+            "split": "...#... ...#... ...#... ....... ....... ....... ...#... ...#... ...#...",
+            "empty": "....... .......",
+        }
+        for name, picture in others.items():
+            rows = drawn(picture)
+            self.assertFalse(pad.is_ibeam("", rows, (3, len(rows) // 2)), name)
+        self.assertFalse(pad.is_ibeam("", [], (0, 0)))
+
+
 class Modifiers(unittest.TestCase):
     """The on-screen keyboard's sticky Shift, Ctrl, Alt and Super (bin/pad.py Mods): the key events they make."""
     CTRL, ALT, META, SHIFT, C, TAB = 29, 56, 125, 42, 46, 15

@@ -126,6 +126,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 **Game controller**
 - Game Keeper's pointer speed, scroll speed, deadzone and mode apply the moment you change them, with the controller
   in your hands. "Keyboard comes up by itself" switched off now does what it says: it only comes up with Y.
+- The on-screen keyboard comes up in Steam and other apps running through XWayland too: click a text field with A, and
+  it's there; click elsewhere, and it goes.
 
 ## 2.0.0-alpha.2 (2026-12-19)
 

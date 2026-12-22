@@ -8,6 +8,7 @@
                                     --save keeps it in settings.json (Game Keeper's panel)
     pad.py layout                   the keyboard layout as the on-screen keyboard draws it (JSON)
     pad.py menu                     the game menu for the game in front (Meta+Esc; nothing when no game has the focus)
+    pad.py cursor                   is the X11 pointer the text I-beam? (exit code 0: yes; the daemon asks, see below)
 
 Desktop mode (Xbox names; another pad's face buttons by their place: X is the left one, Y the top one):
     left stick   the pointer (click it: slow and precise; again: back)     right stick  scrolling, both ways
@@ -27,7 +28,8 @@ Enter (the pointer drags it by any bare part). It has a whole keyboard's keys (E
 End, PgUp, PgDn, the arrows) and sticky Shift, Ctrl, Alt and Super, as Windows' On-Screen Keyboard does: tapped
 once, on for the next key; twice, locked (see Mods: Ctrl, Alt and Shift stay down on the keyboard device, so the
 stick's clicks get them too, and X, Y, LB, RB, Menu type with them). It comes up on its own when a text field
-takes the focus right after the controller was used (KWin's input method state, VirtualKeyboard.active).
+takes the focus right after the controller was used (KWin's input method state, VirtualKeyboard.active). An app
+in XWayland (Steam) never says it has a text field: there, a click with the I-beam as the pointer is one.
 Game mode: the controller is left to the game (not grabbed, nothing sent) while a game has the focus: a
 Steam game, Wine or Proton, a Lutris or Heroic game, gamescope, Steam's Big Picture. Guide held opens Game Keeper's
 game menu over it (also on a game given the pointer); View + Menu held, desktop mode for that window. The game menu
@@ -313,6 +315,53 @@ def options(cfg):
             "osk_auto": cfg.get("osk_auto") is not False}
 
 
+# ---------------------------------------------------------------------------- the pointer over an X11 window
+def is_ibeam(name, rows, hot):
+    """Is an X11 cursor the one of text fields? name: "" when the app gave it none (most: Qt, Chromium); then the
+    picture says it. rows: each line's first and last solid pixel (None: empty); hot: the hotspot (x, y)."""
+    if name:
+        return name.lower() in ("text", "xterm", "ibeam")
+    ys = [y for y, r in enumerate(rows) if r]
+    box = rows[ys[0]:ys[-1] + 1] if ys else []
+    h = len(box)
+    if h < 8 or None in box:
+        return False
+    left, right = min(a for a, _ in box), max(b for _, b in box)
+    width = [b - a + 1 for a, b in box]
+    stem = width[h // 4:h - h // 4]
+    slack, end = max(1, h * 0.06), max(1, round(h * 0.12))
+    # tall; a thin straight stem; widest right at an end (a resize arrow's ends are points); held by its middle
+    return ((right - left + 1) * 3 <= h * 2
+            and max(stem) <= max(2, h * 0.3) and max(stem) - min(stem) <= slack
+            and max(width[:end] + width[-end:]) >= max(width) - slack
+            and abs(hot[0] - (left + right) / 2) <= max(2, (right - left + 1) / 4)
+            and h / 4 <= hot[1] - ys[0] <= h * 3 / 4)
+
+
+def x11_cursor():
+    """The X11 pointer as is_ibeam() takes it (XFixes). For a process of its own: Xlib ends it on an error."""
+    class Image(ctypes.Structure):
+        _fields_ = [("x", ctypes.c_short), ("y", ctypes.c_short), ("w", ctypes.c_ushort), ("h", ctypes.c_ushort),
+                    ("xhot", ctypes.c_ushort), ("yhot", ctypes.c_ushort), ("serial", ctypes.c_ulong),
+                    ("pixels", ctypes.POINTER(ctypes.c_ulong)), ("atom", ctypes.c_ulong), ("name", ctypes.c_char_p)]
+    x, fixes = ctypes.CDLL("libX11.so.6"), ctypes.CDLL("libXfixes.so.3")
+    x.XOpenDisplay.restype = ctypes.c_void_p
+    fixes.XFixesQueryExtension.argtypes = [ctypes.c_void_p] * 3
+    fixes.XFixesGetCursorImage.argtypes = [ctypes.c_void_p]
+    fixes.XFixesGetCursorImage.restype = ctypes.POINTER(Image)
+    display, n = x.XOpenDisplay(None), ctypes.c_int()
+    if not display or not fixes.XFixesQueryExtension(display, ctypes.addressof(n), ctypes.addressof(n)):
+        sys.exit("pad.py: no X11 display")
+    found = fixes.XFixesGetCursorImage(display)
+    if not found:
+        sys.exit("pad.py: no X11 cursor")
+    im, rows = found.contents, []
+    for y in range(im.h):
+        solid = [i for i in range(im.w) if im.pixels[y * im.w + i] >> 24 & 255 > 100]      # (ARGB)
+        rows.append((solid[0], solid[-1]) if solid else None)
+    return (im.name or b"").decode(errors="replace"), rows, (im.xhot, im.yhot)
+
+
 # ---------------------------------------------------------------------------- modes
 HOLDS = ("desktop", "game")
 MENUS = ("gamemenu",)       # shell surfaces over a game that this drives itself, the game seeing nothing (grabbed)
@@ -328,6 +377,15 @@ PAD_BUTTONS = frozenset(range(0x100, 0x13f)) | frozenset(range(0x220, 0x224)) | 
 def buttons_down(keys):
     """Is a controller button among these keys held down (the device's EVIOCGKEY state)?"""
     return any(k in PAD_BUTTONS for k in keys)
+
+
+def osk_move(field, up, itself, recent, auto):
+    """Does the on-screen keyboard come (True), go (False) or stay as it is (None)? field: a text field has the
+    focus; up: the keyboard shows, itself: because it came by itself; recent: the controller was just used; auto:
+    Settings lets it come by itself. One brought up with Y only goes with B."""
+    if field:
+        return True if recent and auto and not up else None
+    return False if up and itself else None
 
 
 def pick(game, hold=None, choice=None, osk=False, shell=""):
@@ -476,6 +534,20 @@ function where() {
 workspace.cursorPosChanged.connect(where);
 workspace.windowActivated.connect(where);
 where();
+// and whether the pointer is over an X11 app that has the focus (its text fields are told by the pointer's shape;
+// KWin has no property for "X11", its class name says it)
+const x11 = w => !!w && String(w).startsWith("KWin::X11Window");
+let active = false, over = false;
+function look() {
+    const now = active && x11(workspace.windowAt(workspace.cursorPos, 1)[0]);
+    if (now === over) return;
+    over = now;
+    callDBus("org.viviatech.AtomPad", "/Pad", "org.viviatech.AtomPad", "OverX11", over);
+}
+function activated() { active = x11(workspace.activeWindow); look(); }
+workspace.cursorPosChanged.connect(look);
+workspace.windowActivated.connect(activated);
+activated();
 """
 SCRIPT_NAME = "atom-pad-focus"
 
@@ -580,6 +652,7 @@ def run():
             self.shell = ""             # the shell's open surface (launcher, power...: they read the pad)
             self.osk = False            # the on-screen keyboard shows
             self.osk_auto = False       # ...because a text field took the focus (it goes with it)
+            self.over_x11 = False       # the pointer is over an X11 app that has the focus
             self.mods = Mods()          # its Shift, Ctrl, Alt, Super (sticky; some held down on the keyboard device)
             self.osk_down = False       # A is down on one of its keys
             self.osk_uses = set()       # buttons whose press typed or clicked with them: they're spent on release
@@ -1028,8 +1101,11 @@ def run():
             self.held[name] = actions
 
         def undo(self, name):
-            for kind, code in reversed(self.held.pop(name, [])):
+            actions = self.held.pop(name, [])
+            for kind, code in reversed(actions):
                 (self.button if kind == "btn" else self.key)(code, False)
+            if ("btn", e.BTN_LEFT) in actions and self.over_x11 and self.opt["osk_auto"]:
+                self.later("cursor", 250, self.look_at_cursor)
 
         def desktop_press(self, name):
             pointer = self.last == "pointer"
@@ -1224,16 +1300,26 @@ def run():
             self.osk_auto = auto and on
 
         def text_input(self, active):
-            """KWin says a text field has (or lost) the focus: the keyboard comes for the controller."""
+            """A text field has (or lost) the focus, says KWin or an X11 app's pointer: the keyboard comes for the
+            controller, or goes."""
             if self.mode() == "game":
                 return
             recent = time.monotonic() - self.last_pad_input < 3.25    # (the controller just put it there)
-            if active and recent and not self.osk and self.opt["osk_auto"]:
-                log("a text field took the focus: the keyboard comes up")
-                self.show_keyboard(True, auto=True)
-            elif not active and self.osk and self.osk_auto:
-                log("the text field let go: the keyboard goes")
-                self.show_keyboard(False)
+            move = osk_move(active, self.osk, self.osk_auto, recent, self.opt["osk_auto"])
+            if move is not None:
+                log("a text field took the focus: the keyboard comes up" if move
+                    else "the text field let go: the keyboard goes")
+                self.show_keyboard(move, auto=True)
+
+        def look_at_cursor(self):
+            """A click in an X11 app: with the I-beam, it was in a text field."""
+            def done(proc, result):
+                proc.wait_finish(result)
+                if self.over_x11:
+                    self.text_input(proc.get_if_exited() and proc.get_exit_status() == 0)
+            if self.over_x11:
+                Gio.Subprocess.new([sys.executable, __file__, "cursor"],
+                                   Gio.SubprocessFlags.STDERR_SILENCE).wait_async(None, done)
 
         # ---- typing (the on-screen keyboard)
         def load_layout(self):
@@ -1347,10 +1433,13 @@ def run():
 
         @dbus.service.method(IFACE, in_signature="s")
         def Focus(self, info):
+            wid = d.wid()
             try:
                 d.focus = json.loads(str(info)) or {}
             except ValueError:
                 d.focus = {}
+            if d.osk and d.osk_auto and d.wid() != wid:
+                vk_changed()                    # (an X11 app's field: nothing else says it lost the focus)
             game = is_game(d.focus)
             choice = d.choices.get(d.wid())
             if (game, choice) != (d.game, getattr(d, "_choice", None)):
@@ -1362,6 +1451,10 @@ def run():
         @dbus.service.method(IFACE, in_signature="s")
         def Screen(self, name):         # KWin's active screen changed (the KWin script)
             d.screen = str(name)
+
+        @dbus.service.method(IFACE, in_signature="b")
+        def OverX11(self, over):        # the pointer is over an X11 app that has the focus (the KWin script)
+            d.over_x11 = bool(over)
 
         @dbus.service.method(IFACE, in_signature="s")
         def Mods(self, state):          # the keyboard's modifiers: {"shift"|"ctrl"|"alt"|"meta": 0 off | 1 next key | 2 locked}
@@ -1548,6 +1641,8 @@ def main(argv):
         print(argv[2])
     elif cmd == "menu":
         menu()
+    elif cmd == "cursor":
+        sys.exit(0 if is_ibeam(*x11_cursor()) else 1)
     elif cmd == "layout":
         lay, var = active_layout()
         print(json.dumps(Keymap(lay, var).json(), ensure_ascii=False, indent=1))
