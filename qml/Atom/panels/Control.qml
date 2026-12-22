@@ -21,6 +21,8 @@ import "parts/walk.js" as Walk
 //   right: what's playing, the sound (parts/Sound.qml: the output and the apps on it, one row per app with its
 //          streams named by what they play, then the input), the room's lights when home (their pill: the Room
 //          panel).
+// The light one (kind "quick": Quick settings, or the status island's own setting) is one column of the same: four
+// switches, this screen's brightness, the output's volume, and "All controls", which grows it into the whole.
 // Wi-Fi, Bluetooth and the sound devices open their own page in place (the sheet reshapes around it, as narrow as
 // the page's column: no empty glass either side; the main page, a full width, slides out clipped). Esc steps
 // back, then closes. Under Shell.debug (the nested tests) nothing applies: radios, toggles, volumes and
@@ -36,13 +38,14 @@ FocusScope {
     function u(n) { return Math.round(n * ui) }
 
     readonly property real colW: u(370)
-    readonly property real w: 2 * colW + u(24)
+    readonly property bool light: kind === "quick"
+    readonly property real w: light ? colW : 2 * colW + u(24)
     property string page: ""                    // "" (main), "wifi", "bt", "audio"
     implicitWidth: page === "" ? w : pageCol.width
     implicitHeight: page === "" ? main.implicitHeight : pageCol.implicitHeight
     Behavior on implicitHeight { enabled: false }
 
-    function enter() { page = ""; keyed = false; focusItem = null; room.refresh(); night.read(); tvProbe(); forceActiveFocus() }
+    function enter() { page = ""; keyed = false; focusItem = null; night.read(); if (!light) { room.refresh(); tvProbe() } forceActiveFocus() }
     function back() { page = "" }
 
     // ------------------------------------------------------------------ the keys (and a game pad: D-pad, A, B, X, LB/RB)
@@ -84,7 +87,7 @@ FocusScope {
         let c = it
         while (c.parent && c.parent !== cc.stopRoot && c.parent.parent !== cc.stopRoot) c = c.parent
         if (cc.page !== "") return { col: 0, group: c.parent === cc.stopRoot ? cc.stopRoot : c }     // (a page's rows: one group)
-        return { col: c.parent === rightCol ? 1 : 0, group: c }
+        return { col: !cc.light && c.parent === rightCol ? 1 : 0, group: c }
     }
     function home() {
         const ss = stopsIn(stopRoot)
@@ -300,6 +303,7 @@ FocusScope {
     onVisibleChanged: RoomLight.watch("control/" + screenName, visible)
     Component.onDestruction: RoomLight.watch("control/" + screenName, false)
     function openRoom() { Shell.open("room", cc.screenName, Shell.anchor) }
+    function openAll() { Shell.open("control", cc.screenName, Shell.anchor, { from: "quick" }) }
     // modules' quick toggles, from the palette (`_control.tiles`, written by rice.py from the manifests); the
     // key string keeps the Repeater's tiles across palette rewrites that don't change them
     readonly property string moduleTilesKey: JSON.stringify(pal && pal.values._control && pal.values._control.tiles ? pal.values._control.tiles : [])
@@ -389,11 +393,13 @@ FocusScope {
     }
 
     // ------------------------------------------------------------------ the main page
-    RowLayout {
+    GridLayout {
         id: main
         x: Math.round((cc.width - width) / 2)       // (centred: the sheet narrows round a page as this fades out)
         width: cc.w
-        spacing: cc.u(24)
+        columns: cc.light ? 1 : 2
+        columnSpacing: cc.u(24)
+        rowSpacing: cc.u(12)
         visible: opacity > 0.01
         opacity: cc.page === "" ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Tokens.base; easing.type: Tokens.move } }
@@ -429,7 +435,7 @@ FocusScope {
             }
             Repeater {
                 // (Game Keeper's panel: here until the taskbar rework gives it its own place)
-                model: (Prefs.moduleEnabled("gamekeeper", Prefs.moduleEnabled("gamepad", true)) ? [{ glyph: "sports_esports", tip: "Game Keeper", act: "gamekeeper" }] : [])
+                model: (!cc.light && Prefs.moduleEnabled("gamekeeper", Prefs.moduleEnabled("gamepad", true)) ? [{ glyph: "sports_esports", tip: "Game Keeper", act: "gamekeeper" }] : [])
                        .concat([{ glyph: "settings", tip: "System Settings", act: "settings" }, { glyph: "power_settings_new", tip: "Power", act: "power" }])
                 delegate: Rectangle {
                     id: hb
@@ -515,7 +521,7 @@ FocusScope {
             }
             Tile {
                 Layout.fillWidth: true
-                visible: (profiles.profiles || []).length > 0
+                visible: !cc.light && (profiles.profiles || []).length > 0
                 pal: cc.pal; ui: cc.ui
                 readonly property string prof: profiles.activeProfile || "balanced"
                 icon: cc.profileIcons[prof] || "balance"
@@ -530,7 +536,7 @@ FocusScope {
             }
             Tile {
                 Layout.fillWidth: true
-                visible: cc.unplugged || cc.saverOn
+                visible: !cc.light && (cc.unplugged || cc.saverOn)
                 pal: cc.pal; ui: cc.ui
                 icon: "eco"
                 label: "Battery saver"
@@ -541,7 +547,7 @@ FocusScope {
             Tile {
                 Layout.fillWidth: true
                 // (while on it always shows, even with the feature switched off since: the way back)
-                visible: cc.tvOn || (cc.tvReady && Prefs.moduleEnabled("tv_focus", true))
+                visible: !cc.light && (cc.tvOn || (cc.tvReady && Prefs.moduleEnabled("tv_focus", true)))
                 pal: cc.pal; ui: cc.ui
                 icon: "tv"
                 label: "TV focus"
@@ -550,7 +556,7 @@ FocusScope {
                 onToggled: cc.tvFocus(!cc.tvOn)
             }
             Repeater {      // modules' own quick toggles (manifest ui.control_tile): the whole module on or off
-                model: cc.moduleTiles
+                model: cc.light ? [] : cc.moduleTiles
                 Tile {
                     id: mt
                     required property var modelData
@@ -574,6 +580,7 @@ FocusScope {
             Layout.fillWidth: true
             pal: cc.pal; ui: cc.ui
             screenName: cc.screenName
+            only: cc.light
             dry: Shell.debug
             focusItem: cc.focusItem
         }
@@ -589,7 +596,7 @@ FocusScope {
         // what's playing
         Rectangle {
             Layout.fillWidth: true
-            visible: music.present
+            visible: !cc.light && music.present
             implicitHeight: cc.u(72)
             radius: cc.u(18)
             color: C.alpha(cc.pal.fg, 0.055)
@@ -644,6 +651,7 @@ FocusScope {
             id: sound
             Layout.fillWidth: true
             pal: cc.pal; ui: cc.ui
+            only: cc.light
             dry: Shell.debug
             focusItem: cc.focusItem
             onOpenDevices: cc.page = "audio"
@@ -652,7 +660,7 @@ FocusScope {
         // the room's lights (when local drivers answer): levels here, everything else on the Room panel
         Card {
             Layout.fillWidth: true
-            visible: room.present
+            visible: !cc.light && room.present
             pal: cc.pal; ui: cc.ui
             title: room.roomTitle
             action: "Colours & more"
@@ -717,6 +725,32 @@ FocusScope {
                     onMoved: v => cc.act("light " + modelData + " " + Math.round(v * 100), () => room.setLightBright(modelData, v * 100))
                     onIconClicked: if (!l.unplugged) cc.act("light " + modelData, () => room.setLight(modelData, { on: !l.wantOn }))
                 }
+            }
+        }
+
+        // the light one's way on: the same sheet grows into the whole control center
+        Rectangle {
+            id: all
+            visible: cc.light
+            readonly property bool focusStop: visible
+            readonly property string stopKind: "button"
+            readonly property string stopLabel: "All controls"
+            function activate() { cc.openAll() }
+            Layout.fillWidth: true
+            implicitHeight: cc.u(38)
+            radius: height / 2
+            color: C.alpha(cc.pal.fg, allM.pressed ? 0.13 : allM.containsMouse ? 0.1 : 0.05)
+            Behavior on color { ColorAnimation { duration: Tokens.fast } }
+            Row {
+                anchors.centerIn: parent
+                spacing: cc.u(6)
+                Text { anchors.verticalCenter: parent.verticalCenter; text: "All controls"; color: cc.pal.fg; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: cc.u(12) }
+                Text { anchors.verticalCenter: parent.verticalCenter; text: "open_in_full"; color: cc.pal.fgDim; font.family: Tokens.font.icons; font.pixelSize: cc.u(15) }
+            }
+            MouseArea { id: allM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: all.activate() }
+            Timer {     // (the nested tests click it: where it sits once the sheet has settled)
+                running: Shell.debug && cc.light; interval: 1200
+                onTriggered: { const q = Shell.rectOf(all, 0, 0, all.width, all.height); console.warn("ATOM control button all at", Math.round(q.x + q.width / 2), Math.round(q.y + q.height / 2)) }
             }
         }
       }

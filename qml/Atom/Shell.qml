@@ -19,6 +19,7 @@ QtObject {
     property var panels: ({
         calendar: Qt.resolvedUrl("panels/Calendar.qml"),
         control: Qt.resolvedUrl("panels/Control.qml"),
+        quick: Qt.resolvedUrl("panels/Control.qml"),    // its light version (it goes by its kind)
         traymenu: Qt.resolvedUrl("panels/TrayMenu.qml"),
         clipboard: Qt.resolvedUrl("panels/Clipboard.qml"),
         room: Qt.resolvedUrl("panels/Room.qml"),
@@ -288,6 +289,8 @@ QtObject {
         islands = next
     }
     function island(k, scr) { return islands[scr + "/" + k] ?? null }
+    // where the system's glyphs are on a screen, whichever panel they open (SystemIsland)
+    function statusIsland(scr) { return island("control", scr) ?? island("quick", scr) }
 
     // Panels a bar button of their own opens on a screen (com.viviatech.button), as "kind@screen" -> how many buttons:
     // the status island then leaves out its own way there (the room's bulb), so there's one, and one island to grow from.

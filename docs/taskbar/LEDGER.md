@@ -307,7 +307,15 @@ nested-tested. What's left of P1 is listed under P1.9's handoff.
   (`qml/Atom/buttons/`: the room's lights, TV focus). Templates and the shelf name one `com.viviatech.button#module/id`
   (`buttons.named()`), so a new screen's bar gets the same ones. A button opening a panel claims it on its screen
   (`Shell.take/taken`): the status island drops its bulb there. Opt-in: the default bar is as it was.
-- [ ] P6.2 Control Center alternatives (shared provides-role; KDE's "Show Alternatives").
+- [x] P6.2 Control Center alternatives (2026-12-22, nested `test-quick.sh`). `Control.qml` has a light version (kind
+  `quick`: one column of the same parts; "All controls" opens kind `control` with `args.from: "quick"`, and an Island counts
+  a panel that came from its own as its own: lit, and a click closes it). Two ways to it: the widget
+  `com.viviatech.quick` (glyphs, no tray; wheel = volume) and the status island's setting `panel`. Both draw
+  `qml/Atom/SystemIsland.qml`; `Shell.statusIsland(screen)` finds whichever a screen has. Roles (`X-Plasma-Provides`):
+  `com.viviatech.systemcontrols` for those two, KDE's own for the clock (`org.kde.plasma.time`/`.date`) and the rings
+  (`org.kde.plasma.systemmonitor`). Plasma's swap keeps the place, the island and the shortcut (hence Quick's own
+  Meta+V handler). The `alternatives` action is only made visible as a widget's menu is about to show:
+  `AppletSlot.alternatives()` asks for it, and the deck lists it only then.
 - [ ] P6.3 More meter widgets; layout templates per style; Atom global theme layout.
 
 ## Decisions log

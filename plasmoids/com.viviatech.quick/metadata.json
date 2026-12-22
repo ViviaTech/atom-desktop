@@ -1,0 +1,16 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "ViVia Technologies" }],
+        "Category": "System Information",
+        "Description": "The system's state, and a small panel for the sound, the brightness, Wi-Fi and Bluetooth: Status without your apps' icons",
+        "Icon": "preferences-system",
+        "Id": "com.viviatech.quick",
+        "License": "GPL-3.0-or-later",
+        "Name": "Quick settings",
+        "Version": "1.0",
+        "Website": "https://viviatechnologies.com/atom/"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": ["com.viviatech.systemcontrols"]
+}

@@ -56,6 +56,20 @@ def typed(panel):
             "stash": [types[i] for i in layout["stash"]]}
 
 
+class Roles(unittest.TestCase):
+    """Plasma's "Show Alternatives" swaps widgets that say they play the same role (X-Plasma-Provides)."""
+    def provides(self, name):
+        return json.loads((ROOT / "plasmoids" / name / "metadata.json").read_text()).get("X-Plasma-Provides")
+
+    def test_status_and_quick_settings_swap(self):
+        self.assertTrue(self.provides("com.viviatech.status"))
+        self.assertEqual(self.provides("com.viviatech.status"), self.provides("com.viviatech.quick"))
+
+    def test_the_others_play_plasmas_roles(self):
+        self.assertIn("org.kde.plasma.time", self.provides("com.viviatech.clock"))
+        self.assertIn("org.kde.plasma.systemmonitor", self.provides("com.viviatech.sysstats"))
+
+
 class Templates(unittest.TestCase):
     def test_default_template_is_todays_bar(self):
         t = bar.default_template(TILING_ON)

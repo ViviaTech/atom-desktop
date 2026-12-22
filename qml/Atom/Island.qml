@@ -17,14 +17,20 @@ MouseArea {
     // how far the island's glass reaches past this item (the bar style's island padding)
     property real reach: 0
     readonly property string screenName: Window.window ? Screen.name : ""
-    readonly property bool open: kind !== "" && Shell.kind === kind && Shell.screen === screenName
+    // (a panel its own panel went on to, `args.from`, is still its: the light control center's "All controls")
+    readonly property bool own: kind !== "" && Shell.kind === kind
+    readonly property bool open: kind !== "" && Shell.screen === screenName && (own || (Shell.kind !== "" && !!Shell.args && Shell.args.from === kind))
 
     hoverEnabled: true
     function globalRect() { return Shell.rectOf(isl, -reach, -reach, width + 2 * reach, height + 2 * reach) }
-    onClicked: if (kind) Shell.toggle(kind, screenName, globalRect(), args)
+    onClicked: {
+        if (!kind) return
+        if (open && !own) Shell.close()
+        else Shell.toggle(kind, screenName, globalRect(), args)
+    }
     onContainsMouseChanged: {
         if (!kind) return
-        if (containsMouse) { place(); Shell.hover(kind, screenName, globalRect(), args) }
+        if (containsMouse) { place(); if (!open) Shell.hover(kind, screenName, globalRect(), args) }
         else Shell.unhover(kind, screenName)
     }
 

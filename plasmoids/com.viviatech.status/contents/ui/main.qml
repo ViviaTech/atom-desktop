@@ -4,11 +4,6 @@ import QtQuick.Window
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
-import org.kde.plasma.plasma5support as P5Support
-import org.kde.plasma.private.volume as Vol
-import org.kde.plasma.networkmanagement as PlasmaNM
-import org.kde.bluezqt as BluezQt
-import org.kde.notificationmanager as NM
 import Atom
 import Atom.Native
 import Rice
@@ -27,42 +22,8 @@ PlasmoidItem {
     readonly property real ui: pal.uiScale
     function u(n) { return Math.round(n * ui) }
 
-    PlasmaNM.ConnectionIcon { id: net }
-    readonly property string netGlyph: {
-        const n = String(net.connectionIcon || "")
-        if (n.indexOf("wired") >= 0) return "lan"
-        if (n.indexOf("offline") >= 0 || n.indexOf("disconnected") >= 0 || n === "") return "signal_disconnected"
-        if (n.indexOf("excellent") >= 0 || n.indexOf("100") >= 0) return "wifi"
-        if (n.indexOf("good") >= 0 || n.indexOf("75") >= 0) return "network_wifi_3_bar"
-        if (n.indexOf("ok") >= 0 || n.indexOf("50") >= 0) return "network_wifi_2_bar"
-        if (n.indexOf("weak") >= 0 || n.indexOf("25") >= 0 || n.indexOf("none") >= 0 || n.indexOf("00") >= 0) return "network_wifi_1_bar"
-        if (n.indexOf("wireless") >= 0) return "wifi"
-        return "lan"
-    }
-    readonly property var bt: BluezQt.Manager
-    readonly property bool btConnected: Array.prototype.slice.call(bt.devices || []).some(d => d.connected)
-    readonly property var sink: Vol.PreferredDevice.sink
-    Vol.SourceOutputModel { id: recording }
-    P5Support.DataSource { engine: "powermanagement"; connectedSources: ["Battery"]; onNewData: (s, d) => root.batt = d }
-    property var batt: ({})
-    readonly property bool hasBattery: batt["Has Battery"] === true
-    readonly property int charge: Number(batt["Percent"]) || 0
-    readonly property bool charging: batt["State"] === "Charging" || batt["State"] === "FullyCharged"
-    NM.Settings { id: notifySettings }
-    readonly property bool dnd: { const t = notifySettings.notificationsInhibitedUntil; return !!t && !isNaN(t) && t > new Date() }
-
-    // the glyphs, left to right
-    readonly property var glyphs: {
-        const g = []
-        if (dnd) g.push({ g: "do_not_disturb_on", c: pal.tertiary })
-        if (recording.count > 0) g.push({ g: "mic", c: pal.warn })
-        g.push({ g: netGlyph, c: pal.fg })
-        if (bt.bluetoothOperational && btConnected) g.push({ g: "bluetooth_connected", c: pal.fg })
-        g.push({ g: !sink || sink.muted ? "volume_off" : sink.volume > 65536 * 0.6 ? "volume_up" : sink.volume > 0 ? "volume_down" : "volume_mute", c: !sink || sink.muted ? pal.muted : pal.fg })
-        if (hasBattery) g.push({ g: charging ? "battery_charging_full" : charge <= 10 ? "battery_alert" : "battery_" + Math.min(6, Math.round(charge / 100 * 6)) + "_bar",
-                                 c: !charging && charge <= 15 ? pal.bad : pal.fg })
-        return g
-    }
+    // what a click on the system's glyphs opens: the control center, or its light version (its settings)
+    readonly property string systemPanel: Plasmoid.configuration.panel === "quick" ? "quick" : "control"
 
     // its global shortcut (Meta+V, kept when a bar is converted) opens the clipboard's history where the islands are;
     // Plasma also expands the applet on activation: there's no popup, so it folds straight back
@@ -71,7 +32,7 @@ PlasmoidItem {
         function onActivated() {
             if (Shell.kind === "clipboard") { Shell.close("clipboard"); return }
             const scr = Shell.home(Screen.name)
-            Shell.open("clipboard", scr, Shell.island("control", scr))
+            Shell.open("clipboard", scr, Shell.statusIsland(scr))
         }
     }
     onExpandedChanged: if (expanded) Qt.callLater(() => { root.expanded = false })
@@ -728,37 +689,14 @@ PlasmoidItem {
             color: C.alpha(pal.fg, 0.18)
         }
 
-        // the system: one island, opens the control center
-        Island {
+        // the system: one island, opens the control center (or its light version)
+        SystemIsland {
             id: sys
-            kind: "control"
+            ricePalette: pal
+            ui: root.ui
+            kind: root.systemPanel
             Layout.fillHeight: true
-            Layout.preferredWidth: glyphRow.implicitWidth + root.u(12)
-            Rectangle {
-                anchors.fill: parent
-                anchors.topMargin: root.u(5)
-                anchors.bottomMargin: root.u(5)
-                radius: height / 2
-                color: C.alpha(sys.open ? pal.primary : pal.fg, sys.open ? 0.22 : sys.containsMouse ? 0.08 : 0)
-                Behavior on color { ColorAnimation { duration: Tokens.fast } }
-            }
-            Row {
-                id: glyphRow
-                anchors.centerIn: parent
-                spacing: root.u(7)
-                Repeater {
-                    model: root.glyphs
-                    Text {
-                        required property var modelData
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: modelData.g
-                        color: sys.open ? pal.primary : modelData.c
-                        font.family: Tokens.font.icons
-                        font.pixelSize: root.u(22)
-                        Behavior on color { ColorAnimation { duration: Tokens.fast } }
-                    }
-                }
-            }
+            Layout.preferredWidth: implicitWidth
         }
         Item { implicitWidth: root.u(Tokens.space.xs) }
     }

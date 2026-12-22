@@ -669,8 +669,9 @@ WINDOW_ORDER = ["screen", "location", "lengthMode", "alignment", "offset", "mini
 BACKUPS = util.STATE / "backups"
 CONFIG = Path.home() / ".config"
 ISLAND_NAMES = [("com.viviatech.launcher", "launcher"), ("com.viviatech.glimpse", "pins"),
-                ("com.viviatech.status", "status"), ("com.viviatech.clock", "clock"), ("com.viviatech.sysstats", "meters"),
-                ("com.viviatech.tiling", "status"), ("com.viviatech.session", "status")]     # (a module's: its bar_slot)
+                ("com.viviatech.status", "status"), ("com.viviatech.quick", "status"), ("com.viviatech.clock", "clock"),
+                ("com.viviatech.sysstats", "meters"), ("com.viviatech.tiling", "status"),
+                ("com.viviatech.session", "status")]                                         # (a module's: its bar_slot)
 
 
 def _truthy(v, default):

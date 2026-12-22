@@ -15,9 +15,10 @@ import Rice
 Card {
     id: scr
     property string screenName: ""
+    property bool only: false               // this screen's alone (the first there is when it has none), no caption
     property bool dry: false
     property Item focusItem: null
-    title: rep.shown > 1 ? "Screens" : "Screen"
+    title: only ? "" : rep.shown > 1 ? "Screens" : "Screen"
     visible: bright.isBrightnessAvailable && rep.shown > 0
 
     Bright.ScreenBrightnessControl { id: bright; isSilent: true }
@@ -48,7 +49,19 @@ Card {
             id: rep
             model: bright.displays
             property int shown: 0
-            function recount() { let n = 0; for (let i = 0; i < count; i++) { const it = itemAt(i); if (it && it.usable) n++ } shown = n }
+            property int one: -1            // the one `only` shows
+            function recount() {
+                let n = 0, first = -1, mine = -1
+                for (let i = 0; i < count; i++) {
+                    const it = itemAt(i)
+                    if (!it || !it.usable) continue
+                    n++
+                    if (first < 0) first = i
+                    if (mine < 0 && it.mine) mine = i
+                }
+                shown = n
+                one = mine >= 0 ? mine : first
+            }
             onCountChanged: Qt.callLater(recount)
             delegate: Level {
                 id: dl
@@ -58,7 +71,8 @@ Card {
                 readonly property bool mine: scr.isHere(model.label, model.isInternal)
                 readonly property bool slow: !model.isInternal
                 onUsableChanged: Qt.callLater(rep.recount)
-                visible: usable
+                onMineChanged: Qt.callLater(rep.recount)
+                visible: usable && (!scr.only || index === rep.one)
                 Layout.row: mine ? 0 : index + 1
                 Layout.fillWidth: true
                 pal: scr.pal; ui: scr.ui
@@ -66,7 +80,7 @@ Card {
                 icon: scr.kindIcon(model.label, model.isInternal)
                 iconActs: false
                 label: scr.shortName(model.label || model.displayName)
-                sub: mine && rep.shown > 1 ? "this screen" : ""
+                sub: mine && rep.shown > 1 && !scr.only ? "this screen" : ""
                 value: model.maxBrightness > 0 ? model.brightness / model.maxBrightness : 0
                 floor: 0.01
                 throttle: slow ? 150 : 0

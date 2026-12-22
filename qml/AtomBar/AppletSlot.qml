@@ -53,6 +53,16 @@ Item {
         }
     }
 
+    // Plasma's "Show Alternatives…" for this widget, or null when no other widget plays its role (Plasma works that out
+    // only as the widget's menu is about to show)
+    function alternatives() {
+        if (!slot.applet)
+            return null
+        slot.applet.contextualActionsAboutToShow()
+        const a = slot.applet.internalAction("alternatives")
+        return a && a.visible ? a : null
+    }
+
     // its states, for the style (an island lights up for them)
     readonly property bool hovered: hover.hovered
     // its popup is open: Plasma's (a widget showing its full representation in the bar counts as expanded in Plasma:

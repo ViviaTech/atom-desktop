@@ -36,6 +36,11 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   its options, corners and spacing; so does Islands. Making your own takes a few lines now.
 - New on the editor's shelf: Buttons. The clipboard, the Theme page, Settings, the Overview, the room's lights, TV focus,
   Game Keeper and the voice agent can each have a button on the bar, and any module can bring its own.
+- Quick settings, a lighter control center: this screen's brightness, the sound and four switches in a small panel, with
+  "All controls" growing it into the whole. It's a widget on the editor's shelf (no app icons, the wheel over it is the
+  volume), or what the status island opens (its settings, "Click the system's icons for").
+- Widgets know their role now, so "Alternatives…" swaps them in place: Status and Quick settings, Atom's clock and
+  Plasma's, the system rings and Plasma's monitors. The editor offers it only where there is one.
 - The Theme page has a Taskbar section: each screen's style, its options and its size, a way into the taskbar editor, and
   "Copy to every screen". Atom Settings leads there too.
 - The islands can stay on every screen instead of following the pointer, and new screens can come without a taskbar (Theme

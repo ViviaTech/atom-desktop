@@ -65,7 +65,7 @@ Window {
     // the island it grows from, in this window's coordinates; given none, or an empty one (its widget isn't laid
     // out: it would drag the sheet to the screen's edge), the status island, else the bottom centre
     function local(r) {
-        if (!r || !(r.width > 0) || !(r.height > 0)) r = Shell.island("control", screenName)
+        if (!r || !(r.width > 0) || !(r.height > 0)) r = Shell.statusIsland(screenName)
         if (!r || !screenObj) return Qt.rect(width / 2 - 24, height - 56, 48, 40)
         return Qt.rect(r.x - screenObj.virtualX, r.y - screenObj.virtualY, r.width, r.height)
     }
@@ -125,7 +125,7 @@ Window {
         screenName: win.screenName
         pal: pal
         ui: win.ui
-        readonly property var statusIsland: Shell.island("control", win.screenName)
+        readonly property var statusIsland: Shell.statusIsland(win.screenName)
         island: statusIsland ? win.local(statusIsland) : Qt.rect(win.width - Math.round(64 * win.ui), win.height - Math.round(52 * win.ui), Math.round(48 * win.ui), Math.round(36 * win.ui))
         blocked: sheet.shown && sheet.kind === "apps"
         material: Prefs.material(pal, "windows")     // (notifications are windows: their material on this screen)

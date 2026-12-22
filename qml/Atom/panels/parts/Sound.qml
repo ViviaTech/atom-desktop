@@ -16,11 +16,12 @@ import "audio.js" as Audio
 // `dry` (tests, Shell.debug): nothing is set, each change is logged ("ATOM control volume ...").
 Card {
     id: snd
+    property bool only: false               // the output's volume alone, no caption
     property bool dry: false
     property Item focusItem: null           // the panel's key focus (a Level shows it on its knob)
     signal openDevices()
-    title: "Sound"
-    action: "Devices"
+    title: only ? "" : "Sound"
+    action: only ? "" : "Devices"
     actionIcon: snd.formIcon(snd.sink)
     onActionClicked: snd.openDevices()
 
@@ -255,7 +256,7 @@ Card {
     }
 
     Repeater {
-        model: rowsModel
+        model: snd.only ? null : rowsModel
         delegate: Level {
             id: row
             required property string rid
@@ -299,7 +300,7 @@ Card {
 
     Level {
         id: mic
-        visible: !!snd.source
+        visible: !!snd.source && !snd.only
         Layout.fillWidth: true
         Layout.topMargin: snd.u(4)
         pal: snd.pal; ui: snd.ui
