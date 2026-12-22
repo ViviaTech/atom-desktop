@@ -4,7 +4,7 @@ import QtCore
 import Atom
 import Atom.Native
 import Rice
-import "../theme"       // the Theme page's parts: Focusable (the lens walks them), StudioChip
+import "../theme"       // the Theme page's parts: LensPage (the focus that walks a page), Focusable, StudioChip
 
 // Atom Manager: the launcher's settings page (the gear at the bottom right; F1, a pad's View), the same in every
 // launcher style, built like the Theme page: on the left who it is (the emblem, the version, whether it's up to
@@ -18,37 +18,20 @@ import "../theme"       // the Theme page's parts: Focusable (the lens walks the
 // Its data: `rice.py manager [check|doctor]` (atom/manager.py). One lens walks it all as on the Theme page: the keys
 // and a pad's D-pad spatially, the pointer where it rests; A does, B goes back to the sections and then out (key()
 // returns false), LB/RB (Tab) the section. Under Shell.debug what acts (opening a page, copying, updating) is logged.
-Item {
+LensPage {
     id: mp
     required property var launcher
     required property RicePalette rice
-    required property RicePalette look
     required property string screenName
-    required property real unit
-    property real topInset: d(140)
-    property bool active: true              // the keys are here (not on the host's top bar)
-    property string inputMode: Gamepad.inUse ? "pad" : "keys"   // pointer | keys | pad (hints show only the input in use)
-    property bool padHints: inputMode === "pad"                 // frozen while pointer fades hints out (no glyph flash)
-    onInputModeChanged: if (inputMode !== "pointer") padHints = inputMode === "pad"
+    logName: "manager"
+    inputMode: Gamepad.inUse ? "pad" : "keys"
     readonly property string actKey: inputMode === "pad" ? "A" : inputMode === "keys" ? "Enter" : ""
     property real veil: 0.5
-    property point origin: Qt.point(0, 0)
     property string wideFamily: wideFont.status === FontLoader.Ready ? wideFont.name : Tokens.font.display
     signal leave()                          // up past the top: the host's top bar
+    onPast: (dx, dy) => { if (dy < 0) leave() }
     signal giveKeys()
     FontLoader { id: wideFont; source: Qt.resolvedUrl("../../fonts/HubotSans.ttf") }
-    readonly property real dScale: unit / 0.836
-    readonly property real maxChromeScale: Math.max(0.55, Math.min(height * 0.105 / 94, width * 0.90 / 1180))
-    readonly property real chromeScale: Math.min(dScale, maxChromeScale)
-    function d(px) { return px * dScale }
-    function cd(px) { return px * chromeScale }
-    function wideAxes(w, wt) { return { "wdth": w, "wght": wt } }
-    readonly property real effTopInset: Math.min(topInset, Math.max(cd(112), height * 0.125))
-    readonly property real maxTopInset: Math.min(132 * maxChromeScale, height * 0.125)
-    readonly property real footerReserve: Math.min(cd(90), height * 0.09)
-    readonly property real maxFooterReserve: Math.min(90 * maxChromeScale, height * 0.09)
-    readonly property real sideMargin: Math.min(cd(72), width * 0.042)
-    readonly property real sideGap: Math.min(cd(52), width * 0.03)
     readonly property real mainX: sideCol.x + sideCol.width * sideCol.scale + sideGap
     readonly property real mainWidth: Math.max(320, width - mainX - sideMargin)
 
@@ -113,14 +96,14 @@ Item {
             const first = !mp.info
             mp.info = v
             mp.checkError = (v.update && v.update.error) || ""
-            if (first && (!mp.focused || !mp.focused.inSide)) { mp.lastKey = ({}); mp.enterTimer.restart() }
+            if (first && (!mp.focused || !mp.focused.inSide)) { mp.lastKey = ({}); mp.enterSoon() }
             if (kind === "mcheck") {
                 mp.checkError = v.update.error || ""
                 mp.say(mp.checkError ? "Couldn't reach GitHub" : v.update.available ? "Atom Desktop " + v.update.latest + " is out"
                        : v.update.mode === "developer" ? "Checked: your developer copy stays as it is" : "You're up to date")
             }
             mp.relensSoon()
-            if (!mp.focused) mp.refocusTimer.restart()
+            if (!mp.focused) mp.refocusSoon()
         }
     }
     function ago(t) {
@@ -203,8 +186,7 @@ Item {
         { id: "credits", icon: "favorite", name: "Credits" },
         { id: "system", icon: "computer", name: "This machine" },
     ]
-    property string section: "updates"
-    property var lastKey: ({})
+    section: "updates"
     function summary(id) {
         if (!info) return "…"
         if (id === "updates") return status.text + " · " + channel + " · checked " + ago(upd.checked)
@@ -217,133 +199,32 @@ Item {
         if (id !== "updates") confirming = false
         if (id !== section) {
             section = id
-            flick.contentY = 0
             if (Shell.debug) console.warn("ATOM manager section", id)
             if (id === "health" && !health && busy !== "doctor") runDoctor()
         }
-        if (enter) enterTimer.restart()
+        if (enter) enterSoon()
         relensSoon()
     }
     function openSection(id) { setSection(id || "updates", true) }
-    readonly property Timer enterTimer: Timer { interval: 0; onTriggered: mp.focusKey(mp.entryKey(), "key") }
+    onRailed: (id, enter) => setSection(id, enter)
     function stepSection(dir) {
         const i = sections.findIndex(s => s.id === section), n = sections[(i + dir + sections.length) % sections.length]
         const inSide = !!(focused && focused.inSide)
         setSection(n.id, !inSide)
         if (inSide) focusKey("sec:" + n.id, "key")
     }
-    function entryKey() {
-        const l = lastKey[section]
-        if (l && findKey(l)) return l
-        if (section === "updates") return confirming ? "up:cancel" : developer ? "up:switch" : available && !blockers.length ? "up:update" : "up:check"
-        let best = null
-        for (const f of regs) if (!f.inSide && f.visible) { const p = f.mapToItem(mp, 0, 0); if (!best || p.y < best.y - 1 || (Math.abs(p.y - best.y) <= 1 && p.x < best.x)) best = { f: f, x: p.x, y: p.y } }
-        return best ? best.f.fkey : "sec:" + section
+    firstKey: function () {
+        return section !== "updates" ? "" : confirming ? "up:cancel" : developer ? "up:switch" : available && !blockers.length ? "up:update" : "up:check"
     }
+    body: sectionBody
+    sideScale: sideCol.scale
+    function wheel(dy) { sectionBody.wheel(dy) }
     readonly property var head: {
         if (section === "updates") return { title: "Updates", sub: "Atom Desktop" + (version ? " " + version : "") + " · the " + channel + " channel" + (repo.url ? " · from " + repo.url.replace(/^https:\/\//, "") : "") }
         if (section === "health") return { title: "Health", sub: "Is every piece in place? The same checks as rice.py doctor" + (health ? " · run " + ago(health.now) : "") }
         if (section === "credits") return { title: "Credits", sub: "The people who made it and the projects it stands on" }
         return { title: "This machine", sub: "What a bug report needs · made for Plasma " + (sys.supportedPlasma || "") + " on Wayland" }
     }
-
-    // ---------------------------------------------------------------- the focus: registered parts, one lens (as the Theme page)
-    property var regs: []
-    property Item focused: null
-    function reg(f) { regs.push(f) }
-    function unreg(f) { const i = regs.indexOf(f); if (i >= 0) regs.splice(i, 1); if (focused === f) { focused = null; refocusTimer.restart() } }
-    function findKey(k) { return regs.find(f => f.fkey === k && f.visible) || null }
-    function focusKey(k, from) { const f = findKey(k); if (f) focusItem(f, from) }
-    readonly property Timer refocusTimer: Timer { interval: 0; onTriggered: if (!mp.focused) mp.focusKey(mp.entryKey(), "jump") }
-    Timer { id: relensTimer; interval: 0; onTriggered: mp.relens(false) }      // (the same part moved: the lens stays on it)
-    function relensSoon() { relensTimer.restart() }
-    function focusItem(f, from) {
-        if (!f) return
-        const was = focused
-        focused = f
-        if (!f.inSide && f.fkey) { const l = Object.assign({}, lastKey); l[section] = f.fkey; lastKey = l }
-        if (from === "key" && f.rail && f.fkey.slice(4) !== section) setSection(f.fkey.slice(4), false)
-        if (from === "key") { quietUntil = Date.now() + 450; ensureVisible(f) }
-        relens(!was || from === "jump")
-        if (Shell.debug && f !== was) console.warn("ATOM manager focus", f.fkey, "(" + from + ")")
-    }
-    function inBody(f) { let p = f; while (p) { if (p === flick.contentItem) return true; p = p.parent } return false }
-    // the keys keep the focus in view: the body scrolls so it shows whole (a margin round it)
-    function ensureVisible(f) {
-        if (!inBody(f)) return
-        const p = f.mapToItem(flick.contentItem, 0, 0), m = d(36)
-        const now = scrollAnim.running ? scrollAnim.to : flick.contentY
-        let to = now
-        if (p.y - m < now) to = p.y - m
-        else if (p.y + f.height + m > now + flick.height) to = p.y + f.height + m - flick.height
-        to = Math.max(0, Math.min(Math.max(0, flick.contentHeight - flick.height), to))
-        if (Math.abs(to - flick.contentY) < 1) return
-        scrollAnim.stop(); scrollAnim.from = flick.contentY; scrollAnim.to = to; scrollAnim.start()
-    }
-    NumberAnimation { id: scrollAnim; target: flick; property: "contentY"; duration: Tokens.ms(300); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn }
-    function rectOf(f) {
-        const t = f.lensItem || f
-        const r = t.mapToItem(mp, 0, 0, t.width, t.height)
-        if (scrollAnim.running && inBody(f)) r.y += flick.contentY - scrollAnim.to        // (where it will be)
-        return r
-    }
-    function move(dx, dy) {
-        const cur = focused
-        if (!cur) { focusKey(entryKey(), "jump"); return }
-        if (dx > 0 && cur.rail) { focusKey(entryKey(), "key"); return }
-        const c = rectOf(cur), ccx = c.x + c.width / 2, ccy = c.y + c.height / 2
-        let best = null, bs = 1e9
-        for (const el of regs) {
-            if (el === cur || !el.visible || el.opacity <= 0) continue
-            if (dy && el.inSide !== cur.inSide) continue
-            const r = rectOf(el), rcx = r.x + r.width / 2, rcy = r.y + r.height / 2
-            if (!(dx ? (dx > 0 ? rcx > ccx + 2 : rcx < ccx - 2) : (dy > 0 ? rcy > ccy + 2 : rcy < ccy - 2))) continue
-            const p = dx ? (dx > 0 ? r.x - (c.x + c.width) : c.x - (r.x + r.width)) : (dy > 0 ? r.y - (c.y + c.height) : c.y - (r.y + r.height))
-            const ov = dx ? Math.min(c.y + c.height, r.y + r.height) - Math.max(c.y, r.y) : Math.min(c.x + c.width, r.x + r.width) - Math.max(c.x, r.x)
-            const s = Math.max(p, 0) + (ov > 0 ? 0 : -ov * 3) + (dx ? Math.abs(rcy - ccy) : Math.abs(rcx - ccx)) * 0.05
-            if (s < bs) { bs = s; best = el }
-        }
-        if (!best) { if (dy < 0) leave(); return }
-        if (dx < 0 && best.inSide && !cur.inSide) best = findKey("sec:" + section) || best
-        focusItem(best, "key")
-    }
-    function activate() {
-        const f = focused
-        if (!f) return
-        if (Shell.debug) console.warn("ATOM manager activate", f.fkey)
-        if (f.rail) setSection(f.fkey.slice(4), true)
-        else f.activated()
-    }
-    property double movedAt: 0
-    property double quietUntil: 0
-    HoverHandler { id: pointer }
-    readonly property point pointerAt: pointer.point.scenePosition
-    onPointerAtChanged: movedAt = Date.now()
-    function pointerFresh() { const t = Date.now(); return t - movedAt < 150 && t > quietUntil }
-    function pointed(f) { if (f !== focused && pointerFresh()) focusItem(f, "mouse") }
-    function clicked(f, focusOnly) {
-        focusItem(f, "mouse")
-        if (focusOnly) return
-        if (f.rail) setSection(f.fkey.slice(4), false)
-        else f.activated()
-    }
-    function wheel(dy) { flick.flick(0, dy * 6) }
-
-    // the lens: Rice Selector (its style says how it moves: Prefs.selectorStyle)
-    Selector { id: sel; style: Prefs.selectorStyle; unit: mp.d(1) }
-    function relens(jump) {
-        const f = focused
-        if (!f) { sel.hide(); return }
-        const t = f.lensItem || f
-        const r = t.mapToItem(mp, 0, 0, t.width, t.height)          // (as it is now: rectOf looks where a scroll will end)
-        if (!r || r.width <= 0 || r.height <= 0) return
-        const sc = f.inSide ? sideCol.scale : 1
-        const gap = f.lensGap * sc, rad = f.lensRadius * sc
-        sel.place({ x: r.x - gap, y: r.y - gap, w: r.width + 2 * gap, h: r.height + 2 * gap, radius: rad + gap }, jump ? "jump" : "key", f, 0, true)
-    }
-    onWidthChanged: relensSoon()
-    onHeightChanged: relensSoon()
-    onUnitChanged: relensSoon()
 
     // ---------------------------------------------------------------- the keys (the host forwards them)
     function key(event) {
@@ -364,19 +245,9 @@ Item {
         return true
     }
 
-    property string news: ""
-    function say(t) { news = t; newsTimer.restart() }
-    Timer { id: newsTimer; interval: 2600; onTriggered: mp.news = "" }
-
     // ================================================================ the page
     Rectangle { anchors.fill: parent; color: C.alpha(mp.look.surfaceLowest, mp.look.light ? Math.max(mp.veil, 0.62) : mp.veil) }
-    SelectorLayer {             // the lens's glow, under the content
-        selector: sel
-        anchors.fill: parent
-        visible: mp.active && !!mp.focused
-        part: "glow"
-        glow: C.alpha(mp.look.primary, 0.55); blur: mp.d(30); spread: mp.d(2)
-    }
+    LensLayer { page: mp; part: "glow" }
 
     // ---------------------------------------------------------------- left: who it is, then the sections
     Column {
@@ -388,7 +259,6 @@ Item {
         transformOrigin: Item.TopLeft
         readonly property real availH: Math.max(200, mp.height - (mp.maxTopInset + 10 * mp.maxChromeScale) - mp.maxFooterReserve - 12 * mp.maxChromeScale)
         scale: Math.min(1, availH / Math.max(1, implicitHeight), (mp.width * 0.285) / Math.max(1, width))
-        onScaleChanged: mp.relensSoon()
         Item {          // the identity panel: accent glass, as the Theme page's screen panel
             id: ident
             x: -mp.d(16)
@@ -469,25 +339,14 @@ Item {
                 Text { width: header.width; elide: Text.ElideRight; text: mp.head.sub; color: mp.look.fgDim; font.family: Tokens.font.ui; font.pixelSize: header.hs * 17 }
             }
         }
-        Flickable {
-            id: flick
+        LensBody {
+            id: sectionBody
+            page: mp
             y: header.height + mp.cd(24)
-            width: parent.width + mp.d(40)          // (room for the lens's glow at the right edge)
-            x: -mp.d(20)
+            x: -pad
             height: parent.height - y
-            clip: true
-            contentWidth: width
-            contentHeight: bodyLoader.item ? bodyLoader.item.height + mp.d(40) : 0
-            boundsBehavior: Flickable.StopAtBounds
-            onContentYChanged: if (mp.focused && mp.inBody(mp.focused)) mp.relens()      // (in the same frame: it rides with the body)
-            onContentHeightChanged: mp.relensSoon()         // (the layout moved under the focus: text came in)
-            Loader {
-                id: bodyLoader
-                x: mp.d(20); y: mp.d(14)
-                width: mainCol.width
-                sourceComponent: mp.section === "updates" ? updatesC : mp.section === "health" ? healthC : mp.section === "credits" ? creditsC : systemC
-                onLoaded: mp.relensSoon()
-            }
+            contentRoom: parent.width
+            sourceComponent: mp.section === "updates" ? updatesC : mp.section === "health" ? healthC : mp.section === "credits" ? creditsC : systemC
             NumberAnimation on opacity { id: bodyIn; from: 0; to: 1; duration: Tokens.ms(420); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn }
         }
     }
@@ -558,7 +417,7 @@ Item {
     Component {
         id: updatesC
         Column {
-            width: bodyLoader.width
+            width: mainCol.width
             spacing: mp.d(18)
             Item {          // where it stands, and what to do about it
                 id: upCard
@@ -780,7 +639,7 @@ Item {
                     required property int index
                     property bool whole: false
                     studio: mp
-                    width: Math.min(bodyLoader.width, mp.d(940))
+                    width: Math.min(mainCol.width, mp.d(940))
                     fkey: "chg:" + index
                     act: whole ? "Show less" : "Read all"
                     desc: "<b>" + modelData.title + "</b> " + modelData.items.length + (modelData.items.length === 1 ? " change" : " changes") + " · " + (modelData.version === "Unreleased" ? "not in a release yet" : "in " + modelData.version)
@@ -814,7 +673,7 @@ Item {
     Component {
         id: healthC
         Column {
-            width: bodyLoader.width
+            width: mainCol.width
             spacing: mp.d(18)
             readonly property var fails: mp.health ? mp.health.checks.filter(c => !c.ok) : []
             readonly property var passes: mp.health ? mp.health.checks.filter(c => c.ok) : []
@@ -852,7 +711,7 @@ Item {
                     required property var modelData
                     required property int index
                     studio: mp
-                    width: Math.min(bodyLoader.width, mp.d(940))
+                    width: Math.min(mainCol.width, mp.d(940))
                     fkey: "fix:" + index
                     act: "Copy the fix"
                     desc: "<b>Copy the fix</b> Paste it in a terminal."
@@ -907,7 +766,7 @@ Item {
         id: creditsC
         Column {
             id: cr
-            width: bodyLoader.width
+            width: mainCol.width
             spacing: mp.d(16)
             readonly property real cardW: Math.floor((width - 2 * mp.d(16)) / 3)
             Heading { studio: mp; text: "BUILT BY"; topPadding: 0 }
@@ -1031,7 +890,7 @@ Item {
     Component {
         id: systemC
         Column {
-            width: bodyLoader.width
+            width: mainCol.width
             spacing: mp.d(18)
             Row {
                 spacing: mp.d(12)
@@ -1123,77 +982,17 @@ Item {
         }
     }
 
-    // the lens's ring (over everything)
-    SelectorLayer {
-        selector: sel
-        anchors.fill: parent
-        visible: mp.active && !!mp.focused
-        part: "ring"
-        ink: mp.look.fg; line: mp.d(2.5)
-    }
-
-    // the footer: what the focus is, and the keys (a pad's buttons when it's the one in use)
-    Item {
-        opacity: mp.active ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Tokens.ms(250) } }
-        x: mp.d(72)
-        width: mp.width - 2 * mp.d(72)
-        y: mp.height - mp.d(34) - height
-        height: mp.d(40)
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            width: parent.width - (hintsRow.visible ? hintsRow.width + mp.d(40) : 0)
-            elide: Text.ElideRight
-            text: mp.focused ? mp.focused.desc : ""
-            textFormat: Text.StyledText
-            color: mp.look.fgDim
-            font.family: Tokens.font.ui; font.pixelSize: mp.d(15.5)
-        }
-        Row {
-            id: hintsRow
-            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-            spacing: mp.d(26)
-            opacity: mp.inputMode === "pointer" ? 0 : 1
-            visible: opacity > 0.01
-            Behavior on opacity { NumberAnimation { duration: Tokens.ms(260) } }
-            Repeater {
-                model: {
-                    const f = mp.focused, pad = mp.padHints
-                    return [[pad ? ["A"] : ["Enter"], f ? f.act : "Choose"], [pad ? ["LB", "RB"] : ["Tab"], "Section"], [pad ? ["B"] : ["Esc"], f && !f.inSide ? "Back" : "Close"]]
-                }
-                Row {
-                    required property var modelData
-                    spacing: mp.d(9)
-                    Repeater {
-                        model: modelData[0]
-                        Rectangle {
-                            required property var modelData
-                            anchors.verticalCenter: parent.verticalCenter
-                            readonly property bool face: modelData.length === 1
-                            width: Math.max(mp.d(28), kt.implicitWidth + mp.d(14)); height: mp.d(28)
-                            radius: face ? height / 2 : mp.d(8)
-                            color: "transparent"
-                            border.width: mp.d(1.5); border.color: C.alpha(mp.look.fg, 0.38)
-                            Text { id: kt; anchors.centerIn: parent; text: modelData; color: mp.look.fg; font.family: Tokens.font.ui; font.weight: Font.Bold; font.pixelSize: mp.d(12.5) }
-                        }
-                    }
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: modelData[1]; color: mp.look.fgDim; font.family: Tokens.font.ui; font.weight: Font.Medium; font.pixelSize: mp.d(15) }
-                }
-            }
+    LensLayer { page: mp }
+    LensFooter {
+        page: mp
+        x: mp.sideMargin
+        width: mp.width - 2 * mp.sideMargin
+        hints: {
+            const f = mp.focused, pad = mp.padHints
+            return [[pad ? ["A"] : ["Enter"], f ? f.act : "Choose"], [pad ? ["LB", "RB"] : ["Tab"], "Section"], [pad ? ["B"] : ["Esc"], f && !f.inSide ? "Back" : "Close"]]
         }
     }
-
-    // news (checked, copied, ...)
-    Rectangle {
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: mp.height - mp.d(100) - height - (mp.news ? 0 : mp.d(16))
-        width: newsT.width + mp.d(44); height: mp.d(46); radius: mp.d(16)
-        color: mp.look.fg
-        opacity: mp.news ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Tokens.ms(300) } }
-        Behavior on y { NumberAnimation { duration: Tokens.ms(400); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn } }
-        Text { id: newsT; anchors.centerIn: parent; text: mp.news || " "; color: mp.look.surfaceLowest; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: mp.d(16) }
-    }
+    LensNews { page: mp }
 
     Component.onCompleted: load()
 }

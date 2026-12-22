@@ -42,6 +42,9 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   it was always black.
 
 **The launcher**
+- Atom's Games page looks and moves like the Theme page's wallpapers: the store filters with their counts, the
+  library's tools beside them, and one grid that scrolls under the focus. The game in focus is never cut.
+- Atom Manager moves like the Theme page too: its text fades out where there's more, and the focus never sticks out of it.
 - Simplified: no more openings without any apps (it happened wherever Home is taller than the screen).
 - The power page over the launcher only dims it: the material (and Sanded glass's grain) is no longer drawn twice.
 - Searching with a controller brings the on-screen keyboard up, in both styles, and takes it away again; Y shows or

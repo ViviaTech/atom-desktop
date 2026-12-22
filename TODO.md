@@ -45,14 +45,11 @@ time. "Lab first" means the design is settled in the Atom lab before any QML is 
 
 ## 10. The launcher's look
 
-Atom's style, lab first. The Games page doesn't wait for the rest.
+Atom's style, lab first.
 
 - [ ] **Rework the atom's look**, then give Home and Apps the same one. Today they're set up apart: Home magnifies the
   icon in focus and makes room around it, Apps doesn't, and their rings and icon sizes differ (`HomePage.qml`,
   `AppsPage.qml`). One set of sizes and motions that both read, so they can't drift apart again.
-- [ ] **The Games page should look like the Theme page's wallpaper grid**, and never cut the game in focus: the grid
-  clips at its edge, and the enlarged tile with its shadow and glow needs more room than it leaves. Build both on the
-  same grid (`theme/StudioGrid.qml`).
 
 ## 11. Install, as a finished product
 

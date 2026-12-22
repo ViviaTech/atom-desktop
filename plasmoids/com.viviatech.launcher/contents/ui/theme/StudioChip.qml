@@ -48,6 +48,7 @@ Focusable {
             }
         }
         Text {
+            visible: chip.text !== ""
             anchors.verticalCenter: parent.verticalCenter
             text: chip.text
             color: chip.chosen ? chip.lk.surfaceLowest : chip.lk.fg

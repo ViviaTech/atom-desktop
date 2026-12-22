@@ -654,7 +654,7 @@ Window {
             onLeave: stage.enterTop()
             onGiveKeys: stage.takeKeys()
             Component.onCompleted: {
-                stage.pageApi = { key: e => mgr.key(e), wheel: dy => mgr.wheel(dy), openSection: s => mgr.openSection(s),
+                stage.pageApi = { key: e => mgr.key(e), wheel: dy => mgr.wheel(dy / 120 * mgr.d(320)), openSection: s => mgr.openSection(s),
                                   save: () => ({ section: mgr.section }), restore: f => { if (f.section) mgr.setSection(f.section, true) },
                                   enter: () => mgr.setSection(mgr.section, true) }
                 stage.hints = { pad: [], keys: [] }

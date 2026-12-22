@@ -3,9 +3,10 @@ import QtQuick.Effects
 import Atom
 import Rice
 
-// A grid of pictures on the Theme page (your wallpapers; what wallhaven found): rounded tiles that fade out at the
-// bottom (and at the top once scrolled), each with its badges (the screens it's on), a colour dot (the accent it
-// gives) and a state ("Adding…", "Added"). The grid is ONE place for the focus that walks itself (a Focusable
+// A grid of pictures on a LensPage (your wallpapers, what wallhaven found, the Games page's library): rounded tiles that
+// fade out at the bottom (and at the top once scrolled), each with its badges (the screens it's on), a colour dot (the
+// accent it gives) and a state ("Adding…", "Added"); one without a picture draws `plain` (it reads its item as
+// parent.it). The grid is ONE place for the focus that walks itself (a Focusable
 // region): the keys move a tile at a time and it scrolls to keep it in sight; the pointer picks the tile it rests
 // on (nothing scrolls under it). Its owner keeps the index (index, moved(i)) and says what a tile shows.
 Item {
@@ -23,19 +24,26 @@ Item {
     property var descOf: function (it) { return "" }
     signal moved(int i)
     signal activated(var it)
+    signal menu(var it, Item at)            // a right click on a tile
+    property real base: 244                 // about how wide a tile is (design px): as many as fit, two at least
+    property real aspect: 9 / 16
+    property int pixels: 360                // how wide its pictures are decoded
+    property Component plain: null
     readonly property var lk: studio.look
     readonly property alias focusRegion: region
     function d(px) { return studio.d(px) }
 
     readonly property real gap: d(18)
-    readonly property int cols: Math.max(2, Math.round((width + gap) / (d(244) + gap)))
+    readonly property int cols: Math.max(2, Math.round((width + gap) / (d(base) + gap)))
     readonly property real tileW: (width - gap * (cols - 1)) / cols
-    readonly property real tileH: tileW * 9 / 16
+    readonly property real tileH: tileW * aspect
     readonly property real cellH: tileH + gap
     property int hoverIdx: -1
     property string scrollMode: "idle"      // "idle" | "reveal" | "wheel" | "drag"
     property bool syncingScroll: false
     property bool clampingScroll: false
+    function urlOf(p) { return !p ? "" : /^[a-z]+:\//.test(p) ? p : "file://" + p }
+    function tileItem(i) { return grid.itemAtIndex(i) }
     function rowOf(i) { return Math.floor(i / sg.cols) }
     function maxScrollY() { return Math.max(0, grid.contentHeight - grid.height) }
     function isTileSafe(i) {
@@ -122,7 +130,14 @@ Item {
                     mask: tileMask
                     fill: C.alpha(sg.lk.surfaceHigh, 0.5)
                     shadowBlur: sg.d(14)
-                    source: tile.it && sg.thumbOf(tile.it) ? "file://" + sg.thumbOf(tile.it) : ""
+                    sourceWidth: sg.pixels
+                    source: tile.it ? sg.urlOf(sg.thumbOf(tile.it)) : ""
+                }
+                Loader {
+                    readonly property var it: tile.it
+                    width: sg.tileW; height: sg.tileH
+                    active: !!sg.plain && !!tile.it && !sg.thumbOf(tile.it)
+                    sourceComponent: sg.plain
                 }
                 Row {       // its badges (the screens it's on)
                     x: sg.d(8); y: sg.d(8)
@@ -165,11 +180,11 @@ Item {
                     hoverEnabled: false
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     onClicked: m => {
-                        if (m.button !== Qt.LeftButton) return
                         const p = mapToItem(grid, m.x, m.y)
-                        if (p.y < 0 || p.y >= grid.height) return
+                        if (p.y < 0 || p.y >= grid.height || !tile.it) return
                         sg.studio.pointedTile(region, tile.index, true)
-                        if (tile.it) sg.activated(tile.it)
+                        if (m.button === Qt.LeftButton) sg.activated(tile.it)
+                        else sg.menu(tile.it, tile)
                     }
                 }
             }
@@ -363,6 +378,8 @@ Item {
     }
     // the list arrives after the page (or a new one replaces it): the grid goes to the focused one
     Timer { id: revealSoon; interval: 0; onTriggered: { region.reveal(sg.index, false); if (sg.studio.focused === region) sg.studio.relens(true) } }
+    onTileWChanged: revealSoon.restart()
+    onIndexChanged: sg.studio.tileMoved(region)
     property int lastCount: 0
     onListChanged: if (list.length !== lastCount) { lastCount = list.length; revealSoon.restart() }
     function toTop() {

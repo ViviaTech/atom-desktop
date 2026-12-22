@@ -1,260 +1,217 @@
 import QtQuick
+import QtQuick.Window
 import org.kde.kirigami as Kirigami
 import Atom
 import Rice
+import "../../theme"    // LensPage, StudioGrid, StudioChip: the Theme page's focus, grid and chips
 
-// Atom's Games (the user, 2026-11-16: banners like the Epic launcher, more when the launcher is small; 2026-11-23:
-// columns and rows by the room there is, the banners' size by the launcher's size, on every screen): the
-// focused game's art fills the scene; the caption (its logo, play time, last session, Play / Options and the library's
-// tools: Scan for games, Add a game, Open Steam); the library as a grid of banners on the right (Steam's library header;
-// a game without one gets a card in its icon's colour), as many columns as fit, scrolling by rows; store chips (LT/RT).
-// Keys/pad: the arrows walk the grid, left from its first column goes to the caption's buttons, right comes back.
-Item {
-    id: page
+// Atom's Games: the library as the Theme page shows the wallpapers (the user, 2026-12-22: "it needs to look like the
+// wallpaper selection for cohesion"): store chips with their counts, the library's tools (Scan for games, Add a game,
+// Open Steam), and under them one grid of banners (Steam's library header; a game without one gets a card in its icon's
+// colour), as many columns as fit, scrolling under the lens. The focused game's art fills the scene and the caption on
+// the left has its logo, play time, last session, Play and Options.
+// Keys and pad: LensPage's walk; left from the first column goes to the caption's buttons, right comes back; PgUp/PgDn
+// (LT/RT) the store.
+LensPage {
+    id: gp
     required property var stage
     anchors.fill: parent
+    logName: "games"
+    unit: stage.unit
+    chromeScale: stage.layout.chromeScale
+    look: stage.look
+    inputMode: stage.input
+    active: stage.zone !== "top" && zone === "grid"
+    origin: Qt.point(stage.screenObj ? stage.screenObj.virtualX : 0, (stage.screenObj ? stage.screenObj.virtualY : 0) + stage.topGap)
     readonly property var all: {
-        page.stage.home.rev
-        const rows = ((page.stage.home.pages.find(p => p.id === "games") || {}).rows) || []
+        gp.stage.home.rev
+        const rows = ((gp.stage.home.pages.find(p => p.id === "games") || {}).rows) || []
         const out = []
         for (const r of rows) for (const a of r.items) if (!out.some(x => x.key === a.key)) out.push(a)
         return out.map(a => ({ key: a.key, name: a.name, desc: a.desc, icon: a.icon, model: a.model, row: a.row, roles: a.roles,
                                banner: a.art ? a.art.header : "", hero: a.art ? a.art.hero : "", logo: a.art ? a.art.logo : "",
                                steam: a.steam !== undefined ? !!a.steam : !!a.art, played: a.played || 0, lastPlayed: a.lastPlayed || a.last || 0 }))
     }
-    readonly property var stores: ["All", "Steam", "Other"]
+    readonly property var stores: [
+        { id: "all", name: "All", desc: "Every game, the last played first." },
+        { id: "steam", name: "Steam", desc: "The games Steam has." },
+        { id: "other", name: "Other", desc: "Games from anywhere else, and the launchers." },
+    ]
+    function inStore(i) { return i === 0 ? all : all.filter(g => (i === 1) === g.steam) }
     property int store: 0
-    readonly property var games: all.filter(g => store === 0 || (store === 1) === g.steam)
+    readonly property var games: inStore(store)
     property int cur: 0
-    property string zone: "grid"            // grid | cap (the caption's buttons)
+    readonly property int at: Math.max(0, Math.min(cur, games.length - 1))
+    readonly property var game: games[at] || null
+    readonly property var tools: [["refresh", "Scan for games", "Look for games added or removed since."],
+                                  ["add", "Add a game", "Opens Steam's library, where games from elsewhere are added."],
+                                  ["open_in_new", "Open Steam", "Opens Steam's own window."]]
+    property string zone: "grid"            // grid (LensPage's focus) | cap (the caption's buttons: Play, Options)
     property int btn: 0
-    readonly property var game: games[Math.min(cur, games.length - 1)] || null
-    readonly property var tools: [["refresh", "Scan for games"], ["add", "Add a game"], ["open_in_new", "Open Steam"]]
+    firstKey: function () { return games.length ? "games:grid" : "st:all" }
+    onPast: (dx, dy) => { if (dy < 0) stage.enterTop(); else if (dx < 0) toCaption() }
+    function toCaption() { if (!game) return; btn = 0; zone = "cap" }
 
-    // the grid: right of the caption, banners d(360) wide (the unit carries the launcher's size), as many columns as
-    // fit (2 at least: narrower banners, down to d(260), before one column; 5 at most) and as many whole rows
-    readonly property real gap: page.stage.cd(22)
-    readonly property real room: Math.max(0, page.stage.width - lib.x - page.stage.side)
-    readonly property real cwBase: page.stage.d(360)
-    readonly property int fits: Math.floor((room + gap) / (cwBase + gap))
-    readonly property real cw: Math.min(room, fits >= 2 ? cwBase : Math.max(page.stage.d(260), (room - gap) / 2))
-    readonly property int cols: Math.max(1, Math.min(5, Math.floor((room + gap) / Math.max(1, cw + gap) + 0.001)))   // (2 narrowed banners fit exactly)
-    readonly property real ch: cw * 215 / 460
-    // the banners come in one after another as the page opens (atomT 0..1); the stagger stops at the 11th so every
-    // banner ends whole (past it they stayed see-through: Lutris read as disabled)
-    function introOf(i) { return M.clamp((page.stage.atomT - 0.25 - Math.min(i, 10) * 0.04) * 3) }
+    LensLayer { page: gp; part: "glow"; opacity: lib.opacity }
     Item {
         id: lib
-        x: page.stage.side + page.stage.capWidth + page.stage.gamesGap
-        y: Math.max(page.stage.cd(112), page.stage.topBarBottom + page.stage.cd(20))
-        width: Math.max(0, page.stage.width - x - page.stage.side)
-        height: Math.max(0, page.stage.height - y - page.stage.hintsReserve - page.stage.cd(16))
-        Rectangle {
+        x: gp.stage.side + gp.stage.capWidth + gp.stage.gamesGap
+        y: gp.stage.topBarBottom + gp.cd(28)
+        width: Math.max(0, gp.width - x - gp.stage.side)
+        height: Math.max(0, gp.height - y - gp.stage.hintsReserve)
+        opacity: M.clamp((gp.stage.atomT - 0.2) * 1.8)          // (comes in with the caption as the page opens)
+        onXChanged: gp.relensSoon()
+        readonly property bool tight: width < gp.d(880)         // (no room for the tools' names)
+        Row {
             id: chips
+            spacing: gp.d(10)
+            Repeater {
+                model: gp.stores
+                StudioChip {
+                    required property var modelData
+                    required property int index
+                    studio: gp
+                    fkey: "st:" + modelData.id
+                    text: modelData.name
+                    count: String(gp.inStore(index).length)
+                    chosen: gp.store === index
+                    act: "Show"
+                    onActivated: gp.setStore(index)
+                }
+            }
+        }
+        Row {
             anchors.right: parent.right
-            width: chipsRow.implicitWidth + (page.stage.look.light ? page.stage.d(28) : 0)
-            height: page.stage.d(38)
-            radius: height / 2
-            color: page.stage.look.light ? C.alpha(page.stage.look.surfaceLowest, 0.62) : "transparent"
-            Row {
-                id: chipsRow
-                anchors.centerIn: parent
-                spacing: page.stage.d(8)
-                Text { text: "Library"; color: page.stage.look.fg; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: page.stage.d(16); anchors.verticalCenter: parent.verticalCenter }
-                Repeater {
-                    model: page.stores
-                    Rectangle { required property string modelData; required property int index
-                        width: ct.implicitWidth + page.stage.d(24); height: page.stage.d(34); radius: height / 2
-                        color: page.store === index ? C.alpha(page.stage.look.fg, 0.14) : "transparent"
-                        Text { id: ct; anchors.centerIn: parent; text: modelData; color: page.store === index ? page.stage.look.fg : page.stage.look.fgDim
-                               font.family: Tokens.font.ui; font.weight: Font.Medium; font.pixelSize: page.stage.d(15) }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: page.setStore(index) } }
+            spacing: gp.d(10)
+            Repeater {
+                model: gp.tools
+                StudioChip {
+                    required property var modelData
+                    required property int index
+                    studio: gp
+                    fkey: "tool:" + index
+                    icon: modelData[0]
+                    text: lib.tight ? "" : modelData[1]
+                    act: modelData[1]
+                    onActivated: gp.tool(index)
                 }
             }
         }
-        GridView {          // whole rows only (as many as fit), scrolled a row at a time; a margin inside for the focus's glow
+        StudioGrid {
             id: grid
-            readonly property real pad: page.stage.d(16)
-            anchors.top: chips.bottom; anchors.topMargin: page.stage.d(18) - pad
-            readonly property int cols: page.cols
-            readonly property int rows: Math.max(1, Math.floor((lib.height - chips.height - page.stage.d(18) + page.gap) / (page.ch + page.gap)))
-            width: cols * cellWidth + 2 * pad + 1          // (+1: GridView floors its own columns: 3 x w / w = 2.999)
-            height: rows * cellHeight + 2 * pad - page.gap
-            anchors.right: parent.right; anchors.rightMargin: -page.gap - pad
-            leftMargin: pad; rightMargin: pad; topMargin: pad; bottomMargin: pad
-            cellWidth: page.cw + page.gap; cellHeight: page.ch + page.gap
-            model: page.games.length
-            interactive: false
-            clip: true
-            Behavior on contentY { NumberAnimation { duration: Tokens.ms(420); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn } }
-            delegate: Item {
-                id: card
-                required property int index
-                readonly property var g: page.games[index] || null
-                readonly property bool on: page.zone === "grid" && page.cur === index
-                width: page.cw; height: page.ch
-                scale: on ? 1.03 : 1
-                Behavior on scale { NumberAnimation { duration: Tokens.ms(gsel.settle); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn } }
-                onScaleChanged: if (on) page.relens()          // (the selector stays round it as it grows)
-                Component.onCompleted: if (on) page.relensSoon()
-                opacity: page.introOf(index)
-                Kirigami.ShadowedRectangle {        // a game without a banner: its icon's colour
-                    anchors.fill: parent; radius: page.stage.d(18)
-                    visible: !card.g || !card.g.banner
-                    color: C.mix(C.appTint(colours, page.stage.look.primary), "#000000", 0.45)
-                    shadow.size: page.stage.d(30); shadow.yOffset: page.stage.d(12); shadow.color: Qt.rgba(0, 0, 0, 0.4)
-                    ImagePalette { id: colours; source: card.g && !card.g.banner ? card.g.icon : "" }
-                    Row { anchors.verticalCenter: parent.verticalCenter; x: page.stage.d(26); spacing: page.stage.d(18)
-                        Kirigami.Icon { width: page.ch * 0.42; height: width; roundToIconSize: false; source: card.g ? card.g.icon : ""; anchors.verticalCenter: parent.verticalCenter }
-                        Text { width: page.cw - page.ch * 0.42 - page.stage.d(80); text: card.g ? card.g.name : ""; color: "#ffffff"; wrapMode: Text.WordWrap; maximumLineCount: 2
-                               anchors.verticalCenter: parent.verticalCenter
-                               font.family: page.stage.wideFamily; font.pixelSize: page.ch * 0.13; font.variableAxes: page.stage.wide(112, 680) } }
-                }
-                Kirigami.ShadowedImage {
-                    anchors.fill: parent; radius: page.stage.d(18)
-                    visible: !!(card.g && card.g.banner)
-                    source: visible ? card.g.banner : ""
-                    asynchronous: true
-                    fillMode: Image.PreserveAspectCrop
-                    color: "transparent"
-                    border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.1)
-                    shadow.size: page.stage.d(30); shadow.yOffset: page.stage.d(12); shadow.color: Qt.rgba(0, 0, 0, 0.4)
-                }
-                Rectangle {     // under a pointer that hasn't taken the focus: a faint ring (the focus's is the selector)
-                    anchors.fill: parent; anchors.margins: -page.stage.d(2); radius: page.stage.d(20)
-                    color: "transparent"; border.width: Math.max(2, page.stage.d(2)); border.color: page.stage.look.fg
-                    opacity: !card.on && hm.containsMouse ? 0.45 : 0
-                    Behavior on opacity { NumberAnimation { duration: Tokens.ms(200) } }
-                }
-                MouseArea { id: hm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                    acceptedButtons: Qt.LeftButton | Qt.RightButton
-                    onContainsMouseChanged: if (containsMouse && page.pointerMoved()) { page.zone = "grid"; page.cur = card.index }
-                    onClicked: mouse => { page.cur = card.index; page.zone = "grid"
-                        if (mouse.button === Qt.RightButton) page.options(card); else page.play() } }
-            }
-            // the focus (Rice Selector) in the grid's content (it scrolls with the banners, clipped as they are; a
-            // GridView keeps children declared in it for itself, hence `parent`): its glow under the banners (they sit
-            // at z 1), its ring over them; it comes in with the focused banner when the page opens
-            SelectorLayer {
-                parent: grid.contentItem
-                selector: gsel
-                z: 0.5
-                opacity: page.introOf(page.cur)
-                part: "glow"
-                glow: C.alpha(page.stage.look.primary, 0.5); blur: page.stage.d(14); spread: page.stage.d(2)
-            }
-            SelectorLayer {
-                parent: grid.contentItem
-                selector: gsel
-                z: 5
-                opacity: page.introOf(page.cur)
-                part: "ring"
-                ink: page.stage.look.fg; line: Math.max(2, page.stage.d(2))
+            studio: gp
+            y: chips.height + gp.d(20)
+            width: parent.width
+            height: parent.height - y
+            fkey: "games:grid"
+            base: 380
+            aspect: 215 / 460
+            pixels: Math.ceil(tileW * (Window.window ? Window.window.devicePixelRatio : 1))
+            list: gp.games
+            index: gp.at
+            act: "Play"
+            thumbOf: function (g) { return g.banner }
+            tagOf: function (g) { return "" }           // (the caption names it)
+            plain: noBanner
+            onMoved: i => gp.cur = i
+            onActivated: gp.play()
+            onMenu: (g, at) => gp.options(at)
+        }
+    }
+    Component {
+        id: noBanner
+        Rectangle {
+            id: card
+            readonly property var g: parent ? parent.it : null
+            radius: gp.d(14)
+            color: C.mix(C.appTint(colours, gp.look.primary), "#000000", 0.45)
+            ImagePalette { id: colours; source: card.g ? card.g.icon : "" }
+            Row {
+                anchors.verticalCenter: parent.verticalCenter
+                x: gp.d(26); spacing: gp.d(18)
+                Kirigami.Icon { width: card.height * 0.42; height: width; roundToIconSize: false; source: card.g ? card.g.icon : ""; anchors.verticalCenter: parent.verticalCenter }
+                Text { width: card.width - card.height * 0.42 - gp.d(80); text: card.g ? card.g.name : ""; color: "#ffffff"; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
+                       anchors.verticalCenter: parent.verticalCenter
+                       font.family: gp.stage.wideFamily; font.pixelSize: card.height * 0.13; font.variableAxes: gp.stage.wide(112, 680) }
             }
         }
     }
-    // the pointer: only real moves count, not cards sliding under a still pointer
-    property double lastMove: 0
-    property double quietUntil: 0
-    property point pointerLast: Qt.point(-1, -1)        // (its first place, as the page appears under it, isn't a move)
-    Connections { target: page.stage; function onPhaseChanged() { if (page.stage.phase === "opening") { page.pointerLast = Qt.point(-1, -1); page.lastMove = 0 } } }
-    HoverHandler {
-        onPointChanged: {
-            const p = point.position, was = page.pointerLast
-            if (was.x >= 0 && Math.abs(p.x - was.x) + Math.abs(p.y - was.y) > 1) page.lastMove = Date.now()
-            page.pointerLast = p
-        }
-    }
-    function pointerMoved() { return Date.now() - lastMove < 120 && Date.now() > quietUntil }
+    LensLayer { page: gp; opacity: lib.opacity }
 
-    function setStore(i) { store = (i + stores.length) % stores.length; cur = 0 }
-    onCurChanged: { grid.positionViewAtIndex(cur, GridView.Contain); relens() }     // (the row comes into view, eased)
-    onCwChanged: relensSoon()
-    onChChanged: relensSoon()
-    Connections { target: grid; function onCountChanged() { page.relensSoon() } }
-    // the focus's selector: on the focused banner while the focus is in the grid (a banner not made yet calls when it is)
-    Selector { id: gsel; style: Prefs.selectorStyle; unit: page.stage.d(1) }
-    Timer { id: relensTimer; interval: 0; onTriggered: page.relens() }
-    function relensSoon() { relensTimer.restart() }
-    function relens(how) {
-        const it = page.visible && page.zone === "grid" ? grid.itemAtIndex(page.cur) : null
-        if (!it) { gsel.hide(); return }
-        const m = page.stage.d(2) * it.scale
-        const r = it.mapToItem(grid.contentItem, 0, 0, it.width, it.height)
-        gsel.place({ x: r.x - m, y: r.y - m, w: r.width + 2 * m, h: r.height + 2 * m, radius: page.stage.d(20) * it.scale }, how || "key", grid, page.cur, true)
+    function setStore(i) {
+        store = (i + stores.length) % stores.length
+        cur = 0
+        grid.toTop()
+        if (Shell.debug) console.warn("ATOM games store", stores[store].id, games.length)
     }
-    function play() { if (game) page.stage.launch(game) }
-    function options(card) { if (game && game.model) page.stage.launcher.menu.openFor(card || grid.currentItem, game.model, game.row) }
+    function play() { if (game) gp.stage.launch(game) }
+    function options(card) { if (game && game.model) gp.stage.launcher.menu.openFor(card || grid.tileItem(at), game.model, game.row) }
     function tool(i) {
-        if (i === 0) { page.stage.shell('python3 "$HOME/.config/plasma-rice/rice.py" launcher-data #scan'); page.stage.say("Looking for games…"); return }
+        if (Shell.debug) { console.warn("ATOM games tool", i); return }
+        if (i === 0) { gp.stage.shell('python3 "$HOME/.config/plasma-rice/rice.py" launcher-data #scan'); gp.stage.say("Looking for games…"); return }
         Qt.openUrlExternally(i === 1 ? "steam://open/games" : "steam://open/main")          // (Steam's "Add a game" lives in its library)
-        page.stage.launcher.close(true)
+        gp.stage.launcher.close(true)
     }
 
+    // ---------------------------------------------------------------- what the stage shows of it: the caption, the hints, the scene
     readonly property var caption: {
-        const g = game
-        if (!g) return { where: ["Games"], name: "No games yet", desc: "Install some in Steam, or add one", tools: page.tools }
+        const g = game, name = stores[store].name
+        if (!g) return { where: ["Games"], name: store ? "Nothing here" : "No games yet", desc: "Install some in Steam, or add one" }
         const hrs = g.played >= 90 ? (Math.round(g.played / 6) / 10) + " h" : g.played > 0 ? g.played + " min" : ""
         const facts = []
         if (hrs) facts.push([hrs, "played"])
         if (g.lastPlayed) facts.push([Qt.formatDate(new Date(g.lastPlayed * 1000), "MMM d"), "last session"])
         facts.push([g.steam ? "Steam" : "Other", "store"])
-        return { where: [page.stores[page.store] === "All" ? "All games" : page.stores[page.store], (cur + 1) + " of " + games.length],
-                 name: g.name, logo: g.logo || "", facts: facts, acts: [["A", "Play"], ["X", "Options"]], tools: page.tools }
+        return { where: [store ? name : "All games", (at + 1) + " of " + games.length], name: g.name, logo: g.logo || "", facts: facts, acts: [["A", "Play"], ["X", "Options"]] }
     }
+    readonly property string does: zone === "cap" ? (btn ? "Options" : "Play") : focused ? focused.act : "Play"
+    readonly property var hints: ({ pad: [["✥", "Move"], ["A", does], ["X", "Options"], ["LT RT", "Store"], ["LB RB", "Pages"], ["Y", "Theme"], ["B", "Close"]],
+                                    keys: [["← ↑ ↓ →", "Move"], ["Enter", does], ["Menu", "Options"], ["PgUp PgDn", "Store"], ["Tab", "Pages"], ["Esc", "Close"]] })
     function publish() {
-        if (!page.visible || !page.stage) return
-        page.stage.caption = page.caption
-        page.stage.focusItem = game ? { hero: game.hero || "" } : null
-        page.stage.capFocus = zone === "cap" ? btn : -1
+        if (!gp.visible || !gp.stage) return
+        gp.stage.caption = gp.caption
+        gp.stage.hints = gp.hints
+        gp.stage.focusItem = game ? { hero: game.hero || "" } : null
+        gp.stage.capFocus = zone === "cap" ? btn : -1
     }
     onCaptionChanged: publish()
-    onZoneChanged: { publish(); relens() }
+    onHintsChanged: publish()
+    onZoneChanged: publish()
     onBtnChanged: publish()
-    function install() {
-        if (!page.stage) return
-        page.stage.pageApi = { act: i => i === 0 ? page.play() : page.options(null), tool: i => page.tool(i),
-                               save: () => ({ cur: page.cur, store: page.store }),
-                               restore: f => { page.store = f.store || 0; page.cur = Math.min(f.cur || 0, Math.max(0, page.games.length - 1)) },
-                               wheel: dy => { page.zone = "grid"; page.cur = Math.max(0, Math.min(page.games.length - 1, page.cur + (dy > 0 ? -grid.cols : grid.cols))); page.quietUntil = Date.now() + 300 } }
-        page.stage.hints = { pad: [["✥", "Move"], ["A", "Play"], ["X", "Options"], ["LT RT", "Store"], ["LB RB", "Pages"], ["Y", "Theme"], ["B", "Close"]],
-                             keys: [["← ↑ ↓ →", "Move"], ["Enter", "Play"], ["Menu", "Options"], ["PgUp PgDn", "Store"], ["Tab", "Pages"], ["Esc", "Close"]] }
+    function show() {
+        gp.stage.pageApi = { act: i => i === 0 ? gp.play() : gp.options(null),
+                             save: () => ({ cur: gp.at, store: gp.store }),
+                             restore: f => { gp.store = f.store || 0; gp.cur = f.cur || 0 },
+                             wheel: dy => { gp.zone = "grid"; grid.wheel(dy / 120 * gp.d(320)) } }
+        zone = "grid"
+        publish()
+        quiet(300)          // (the page comes up under a still pointer)
+        focusKey(firstKey(), "jump")
     }
-    onVisibleChanged: {
-        relens("jump")
-        if (visible) { install(); publish() }
-        else if (page.stage) page.stage.capFocus = -1
-    }
-    Component.onCompleted: { if (visible) { install(); publish() } }
-    Component.onDestruction: if (page.stage) page.stage.capFocus = -1
+    onVisibleChanged: if (visible) show(); else if (gp.stage) gp.stage.capFocus = -1
+    Component.onCompleted: if (visible) Qt.callLater(show)
+    Component.onDestruction: if (gp.stage) gp.stage.capFocus = -1
     Connections {
-        target: page.stage
-        enabled: page.visible
+        target: gp.stage
+        enabled: gp.visible
         function onPageKey(event) {
-            const k = event.key, n = page.games.length, cols = grid.cols, acts = 2, nt = page.tools.length
-            page.quietUntil = Date.now() + 500
-            if (k === Qt.Key_PageDown || k === Qt.Key_PageUp) page.setStore(page.store + (k === Qt.Key_PageDown ? 1 : -1))
-            else if (page.zone === "grid") {
-                if (k === Qt.Key_Up && page.cur - cols < 0) return              // (the top bar's: the stage takes it)
-                else if (k === Qt.Key_Up) page.cur -= cols
-                else if (k === Qt.Key_Down && page.cur + cols < n) page.cur += cols
-                else if (k === Qt.Key_Right && page.cur % cols < cols - 1 && page.cur + 1 < n) page.cur++
-                else if (k === Qt.Key_Left && page.cur % cols > 0) page.cur--
-                else if (k === Qt.Key_Left) { page.zone = "cap"; page.btn = 0 }
-                else if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Space) page.play()
-                else if (k === Qt.Key_Menu) page.options(null)
-                else if (k !== Qt.Key_Up && k !== Qt.Key_Down && k !== Qt.Key_Right) return
-            } else {            // the caption's buttons: Play, Options, then the tools under them
-                const row = page.btn < acts ? 0 : 1, col = row ? page.btn - acts : page.btn, len = row ? nt : acts
-                if (k === Qt.Key_Right && col === len - 1) page.zone = "grid"
-                else if (k === Qt.Key_Right) page.btn++
-                else if (k === Qt.Key_Left && col > 0) page.btn--
-                else if (k === Qt.Key_Down && row === 0) page.btn = acts + Math.min(col, nt - 1)
-                else if (k === Qt.Key_Up && row === 1) page.btn = Math.min(col, acts - 1)
-                else if (k === Qt.Key_Up) return                                    // (the top bar's)
-                else if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Space) { if (page.btn < acts) page.stage.act(page.btn); else page.tool(page.btn - acts) }
-                else if (k !== Qt.Key_Left && k !== Qt.Key_Up && k !== Qt.Key_Down) return
+            const k = event.key, enter = k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Space
+            if (k === Qt.Key_PageDown || k === Qt.Key_PageUp) gp.setStore(gp.store + (k === Qt.Key_PageDown ? 1 : -1))
+            else if (k === Qt.Key_Menu) gp.options(null)
+            else if (gp.zone === "cap") {
+                if (k === Qt.Key_Right && gp.btn === 1) gp.zone = "grid"
+                else if (k === Qt.Key_Right) gp.btn = 1
+                else if (k === Qt.Key_Left) gp.btn = 0
+                else if (enter) gp.stage.act(gp.btn)
+                else if (k !== Qt.Key_Down) return              // (up: the top bar's)
             }
+            else if (k === Qt.Key_Left && gp.focused === grid.focusRegion && gp.at % grid.cols === 0) gp.toCaption()
+            else if (k === Qt.Key_Left) gp.move(-1, 0)
+            else if (k === Qt.Key_Right) gp.move(1, 0)
+            else if (k === Qt.Key_Up) gp.move(0, -1)
+            else if (k === Qt.Key_Down) gp.move(0, 1)
+            else if (enter) gp.activate()
+            else return
             event.accepted = true
         }
     }

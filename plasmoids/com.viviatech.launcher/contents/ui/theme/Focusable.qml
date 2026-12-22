@@ -1,8 +1,8 @@
 import QtQuick
 
-// A part of the Theme page the focus can rest on: it registers with the page (ThemeStudio walks every registered
-// part spatially with the keys and a pad's D-pad) and the page's one lens goes round it, or round lensItem. The
-// pointer takes the focus where it rests (only when it really moved: ThemeStudio.pointed) and a click activates.
+// A part of a LensPage the focus can rest on: it registers with the page (LensPage walks every registered part
+// spatially with the keys and a pad's D-pad) and the page's one lens goes round it, or round lensItem. The pointer
+// takes the focus where it rests (only when it really moved: LensPage.pointed) and a click activates.
 //   region   a part that walks itself (the wallpaper grid): step(dx, dy), enterFrom(rect), lensRect(), current()
 //   slider   left and right nudge it instead of moving the focus
 Item {

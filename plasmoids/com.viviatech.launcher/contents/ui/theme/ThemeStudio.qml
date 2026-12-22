@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Effects
 import QtCore
 import org.kde.plasma.extras as PlasmaExtras
 import Atom
@@ -15,56 +14,39 @@ import ".."             // ThemeModel (what it shows, the commands that apply it
 //   right  the section, whole (Studio*.qml): wallpapers as a grid sorted by the accent each gives (rice.py
 //          walls-index), filtered by mood; every choice as a picture of what it does; sizes as tick sliders
 // The wallpaper (or saved look) in focus previews: on the desk map and on the whole page (the host wears its
-// picture and palette: preview()). One lens walks it all: the keys and a pad's D-pad spatially (each part
-// registers: Focusable), the pointer where it rests. A applies (ThemeModel: rice.py, rgb.py; dry runs under
-// Shell.debug), B goes back to the sections and then out (key() returns false), LB/RB (Tab) the section, PgUp/PgDn
-// the screen, Y shuffles (north()), X (Menu) a look's menu or an accent's editor.
+// picture and palette: preview()). One lens walks it all: LensPage has the keys', the pad's and the pointer's walk.
+// A applies (ThemeModel: rice.py, rgb.py; dry runs under Shell.debug), B goes back to the sections and then out
+// (key() returns false), LB/RB (Tab) the section, PgUp/PgDn the screen, Y shuffles (north()), X (Menu) a look's menu
+// or an accent's editor.
 // The host gives: the launcher, the ThemeModel, the screen's palette (rice), the palette to draw with (look: the host
 // previews through it), its unit and where its content starts; it forwards its keys, the wheel and the pad's Y, and
 // takes the keys back when an editor closes (giveKeys) or the focus goes up past the top (leave).
-Item {
+LensPage {
     id: ts
     required property var launcher
     required property var model
     required property RicePalette rice
-    required property RicePalette look
     required property string screenName
-    required property real unit
-    property real topInset: d(140)
-    property bool active: true              // the keys are here (not on the host's top bar)
-    property string inputMode: Gamepad.inUse ? "pad" : "keys"   // pointer | keys | pad (hints show only the input in use)
-    property bool padHints: inputMode === "pad"                 // frozen while pointer fades hints out (no glyph flash)
-    onInputModeChanged: if (inputMode !== "pointer") padHints = inputMode === "pad"
+    logName: "theme"
+    inputMode: Gamepad.inUse ? "pad" : "keys"
     readonly property string actKey: inputMode === "pad" ? "A" : inputMode === "keys" ? "Enter" : ""
     readonly property string moreKey: inputMode === "pad" ? "X" : inputMode === "keys" ? "Menu" : ""
     property real veil: 0.5                 // the uniform shade over the backdrop (the text's contrast)
-    property point origin: Qt.point(0, 0)   // the window's place on the desktop (the tests' logged positions)
     property string wideFamily: wideFont.status === FontLoader.Ready ? wideFont.name : Tokens.font.display
     signal preview(var values, string image, string thumb)
     signal leave()
     signal giveKeys()
     FontLoader { id: wideFont; source: Qt.resolvedUrl("../../fonts/HubotSans.ttf") }
-    // the lab's pixels: drawn on the 1440p with the launcher at unit 0.836
-    // Freeze heldUnit while dragging the Launcher size slider so an async commit can never yank the track under the cursor
+    // the page's size holds still while the Launcher size slider is dragged: a commit mid-drag can't pull the track away
     property bool sliderDragging: false
     function setSliderDragging(on) { sliderDragging = !!on }
     property real heldUnit: unit
-    onSliderDraggingChanged: if (!sliderDragging && heldUnit !== unit) { heldUnit = unit; relensSoon() }
-    readonly property real dScale: heldUnit / 0.836
-    readonly property real maxChromeScale: Math.max(0.55, Math.min(height * 0.105 / 94, width * 0.90 / 1180))
-    readonly property real chromeScale: Math.min(dScale, maxChromeScale)
-    function d(px) { return px * dScale }
-    function cd(px) { return px * chromeScale }
-    function wideAxes(w, wt) { return { "wdth": w, "wght": wt } }
+    onSliderDraggingChanged: if (!sliderDragging && heldUnit !== unit) heldUnit = unit
+    onUnitChanged: if (!sliderDragging) heldUnit = unit
+    dScale: heldUnit / 0.836
     function cap1(s) { return s ? s[0].toUpperCase() + s.slice(1) : "" }
     function fileName(p) { return p ? String(p).split("/").pop() : "" }
     readonly property string home: String(StandardPaths.writableLocation(StandardPaths.HomeLocation)).replace(/^file:\/\//, "")
-    readonly property real effTopInset: Math.min(topInset, Math.max(cd(112), height * 0.125))
-    readonly property real maxTopInset: Math.min(132 * maxChromeScale, height * 0.125)
-    readonly property real footerReserve: Math.min(cd(90), height * 0.09)
-    readonly property real maxFooterReserve: Math.min(90 * maxChromeScale, height * 0.09)
-    readonly property real sideMargin: Math.min(cd(72), width * 0.042)
-    readonly property real sideGap: Math.min(cd(52), width * 0.03)
     readonly property real mainX: sideCol.x + sideCol.width * sideCol.scale + sideGap
     readonly property real mainWidth: Math.max(320, width - mainX - sideMargin)
 
@@ -122,7 +104,7 @@ Item {
     readonly property int wallIndex: Math.max(0, shownWalls.findIndex(w => w.file === wallFile))
     onAllWallsChanged: if (!wallFile && targetScreen) wallFile = fileName(targetScreen.image)
     onTargetScreenChanged: if (!wallFile && targetScreen) wallFile = fileName(targetScreen.image)
-    function setWallIndex(i) { const w = shownWalls[i]; if (w && w.file !== wallFile) { wallFile = w.file; const off = lensOffscreen(); relens(off, off); schedulePreview() } }
+    function setWallIndex(i) { const w = shownWalls[i]; if (w && w.file !== wallFile) wallFile = w.file }
     function setFilter(m) {
         if (m === filter) return
         filter = m
@@ -143,7 +125,7 @@ Item {
     property string onlineQuery: ""
     property var onlineResults: []          // [{ id, url, thumb (a local copy), res, fav }]
     property int onlineIndex: 0
-    function setOnlineIndex(i) { if (i >= 0 && i < onlineResults.length && i !== onlineIndex) { onlineIndex = i; const off = lensOffscreen(); relens(off, off); schedulePreview() } }
+    function setOnlineIndex(i) { if (i >= 0 && i < onlineResults.length && i !== onlineIndex) onlineIndex = i }
     property string onlineState: ""         // "" | "busy" | "empty" | "error"
     property var adding: ({})               // id -> "busy" | the path it was saved to
     signal onlineFresh()
@@ -156,7 +138,7 @@ Item {
     function openOnline() {
         online = true
         if (Shell.debug) console.warn("ATOM theme online")
-        enterTimer.restart()
+        enterSoon()
     }
     function closeOnline() {
         online = false
@@ -208,8 +190,7 @@ Item {
         { id: "lights", icon: "keyboard", name: "Lighting", scope: "every" },
         { id: "modules", icon: "extension", name: "Modules", scope: "every" },
     ]
-    property string section: "walls"
-    property var lastKey: ({})              // per section: where the focus was in it
+    section: "walls"
     function row(id) { return (model.rows || []).find(r => r.id === id) || null }
     function curName(id) { const r = row(id); const it = r ? r.items.find(x => x.current) : null; return it ? it.name : "" }
     function summary(id) {
@@ -236,10 +217,10 @@ Item {
             section = id
             if (Shell.debug) console.warn("ATOM theme section", id)
         }
-        if (enter) enterTimer.restart()
+        if (enter) enterSoon()
         relensSoon()
     }
-    Timer { id: enterTimer; interval: 0; onTriggered: ts.focusKey(ts.entryKey(), "key") }
+    onRailed: (id, enter) => setSection(id, enter)
     function stepSection(dir) {
         const i = sections.findIndex(s => s.id === section), n = sections[(i + dir + sections.length) % sections.length]
         const inSide = !!(focused && focused.inSide)
@@ -250,15 +231,8 @@ Item {
         setSection({ walls: "walls", colours: "colours", materials: "materials", looks: "looks", launcher: "launcher",
                      desktop: "desk", desk: "desk", lights: "lights", modules: "modules" }[rowId] || "walls", true)
     }
-    // where the focus lands in a section: where it was, else the wallpaper in use, else its first part
-    function entryKey() {
-        const l = lastKey[section]
-        if (l && findKey(l)) return l
-        if (section === "walls") return online ? (onlineResults.length ? "on:grid" : "on:field") : "walls:grid"
-        let best = null
-        for (const f of regs) if (!f.inSide && f.visible) { const p = f.mapToItem(ts, 0, 0); if (!best || p.y < best.y - 1 || (Math.abs(p.y - best.y) <= 1 && p.x < best.x)) best = { f: f, x: p.x, y: p.y } }
-        return best ? best.f.fkey : "sec:" + section
-    }
+    // the focus lands in the wallpapers on the grid (in Find more online: its results, else the search field)
+    firstKey: function () { return section !== "walls" ? "" : !online ? "walls:grid" : onlineResults.length ? "on:grid" : "on:field" }
     readonly property var head: {
         const n = targetScreen ? "<b>" + wallName(fileName(targetScreen.image)) + "</b>" : ""
         if (section === "walls" && online) return { title: "Find more online", count: onlineResults.length ? String(onlineResults.length) : "", chip: true,
@@ -293,177 +267,18 @@ Item {
         model.slide(it, v)
     }
 
-    // ---------------------------------------------------------------- the focus: registered parts, one lens
-    property var regs: []
-    property Item focused: null
-    function reg(f) { regs.push(f) }
-    function unreg(f) { const i = regs.indexOf(f); if (i >= 0) regs.splice(i, 1); if (focused === f) { focused = null; refocusTimer.restart() } }
-    function findKey(k) { return regs.find(f => f.fkey === k && f.visible) || null }
-    function focusKey(k, from) { const f = findKey(k); if (f) focusItem(f, from) }
-    // (timers, not Qt.callLater: they die with the page, a late call on a gone page threw)
-    Timer { id: refocusTimer; interval: 0; onTriggered: ts.refocus() }
-    Timer { id: relensTimer; interval: 0; onTriggered: ts.relens() }
-    function relensSoon() { relensTimer.restart() }
-    property string pendingKey: ""
-    Timer { id: focusTimer; interval: 0; onTriggered: { const k = ts.pendingKey; ts.pendingKey = ""; ts.focusKey(k, "key") } }
-    function focusLater(k) { pendingKey = k; focusTimer.restart() }
-    function refocus() { if (!focused) focusKey(entryKey(), "jump") }
-    function focusItem(f, from) {
-        if (!f) return
-        const was = focused
-        if (typingField && f.fkey !== "on:field") stopTyping()
-        focused = f
-        if (was && was !== f) lensFromOutside = true
-        if (!f.inSide && f.fkey) { const l = Object.assign({}, lastKey); l[section] = f.fkey; lastKey = l }
-        if (from === "key" && f.rail && f.fkey.slice(4) !== section) setSection(f.fkey.slice(4), false)     // walking the sections shows them
-        if (from === "key") { quiet(450); ensureOtherVisible(f) }
-        relens(!was || from === "jump")
+    // ---------------------------------------------------------------- what follows the focus (LensPage)
+    body: otherBody
+    sideScale: sideCol.scale
+    onFocusMoved: {
+        if (typingField && focused.fkey !== "on:field") stopTyping()
         schedulePreview()
-        if (Shell.debug && f !== was) { console.warn("ATOM theme focus", f.fkey, "(" + from + ")"); partsLog.restart() }
     }
-    function inOtherBody(f) { let p = f; while (p) { if (p === otherFlick.contentItem) return true; p = p.parent } return false }
-    function ensureOtherVisible(f) {
-        if (!inOtherBody(f) || otherFlick.height <= 0) return
-        const p = f.mapToItem(otherFlick.contentItem, 0, 0), m = cd(32)
-        const now = otherScrollAnim.running ? otherScrollAnim.to : otherFlick.contentY
-        let to = now
-        if (p.y - m < now) to = p.y - m
-        else if (p.y + f.height + m > now + otherFlick.height) to = p.y + f.height + m - otherFlick.height
-        to = Math.max(0, Math.min(Math.max(0, otherFlick.contentHeight - otherFlick.height), to))
-        if (Math.abs(to - otherFlick.contentY) < 1) return
-        otherScrollAnim.stop(); otherScrollAnim.from = otherFlick.contentY; otherScrollAnim.to = to; otherScrollAnim.start()
-    }
-    function rectOf(f) {
-        if (f.region) return f.lensRect()
-        const t = f.lensItem || f
-        const r = t.mapToItem(ts, 0, 0, t.width, t.height)
-        if (otherScrollAnim.running && inOtherBody(f)) r.y += otherFlick.contentY - otherScrollAnim.to
-        return r
-    }
-    // the keys and the D-pad: the nearest part that way (a slider takes left and right; a region walks itself first)
-    function move(dx, dy) {
-        quiet(450)
-        const cur = focused
-        if (!cur) { refocus(); return }
-        if (cur.slider && dx) { cur.nudged(dx); return }
-        if (cur.region && cur.step(dx, dy)) return
-        if (dx > 0 && cur.rail) { focusKey(entryKey(), "key"); return }
-        const c = rectOf(cur)
-        if (!c) { refocus(); return }
-        const ccx = c.x + c.width / 2, ccy = c.y + c.height / 2
-        let best = null, bs = 1e9
-        for (const el of regs) {
-            if (el === cur || !el.visible || el.opacity <= 0) continue
-            if (dy && el.inSide !== cur.inSide) continue        // (up and down stay in their column: past its top is the top bar)
-            const r = el.region ? el.mapToItem(ts, 0, 0, el.width, el.height) : rectOf(el)
-            const rcx = r.x + r.width / 2, rcy = r.y + r.height / 2
-            if (!(dx ? (dx > 0 ? rcx > ccx + 2 : rcx < ccx - 2) : (dy > 0 ? rcy > ccy + 2 : rcy < ccy - 2))) continue
-            const p = dx ? (dx > 0 ? r.x - (c.x + c.width) : c.x - (r.x + r.width)) : (dy > 0 ? r.y - (c.y + c.height) : c.y - (r.y + r.height))
-            const ov = dx ? Math.min(c.y + c.height, r.y + r.height) - Math.max(c.y, r.y) : Math.min(c.x + c.width, r.x + r.width) - Math.max(c.x, r.x)
-            const s = Math.max(p, 0) + (ov > 0 ? 0 : -ov * 3) + (dx ? Math.abs(rcy - ccy) : Math.abs(rcx - ccx)) * 0.05
-            if (s < bs) { bs = s; best = el }
-        }
-        if (!best) { if (dy < 0) leave(); return }
-        if (dx < 0 && best.inSide && !cur.inSide) best = findKey("sec:" + section) || best      // back to the section it came from
-        if (best.region) best.enterFrom(c, dx, dy)
-        focusItem(best, "key")
-    }
-    function activate() {
-        const f = focused
-        if (!f) return
-        if (Shell.debug) console.warn("ATOM theme activate", f.fkey)
-        if (f.rail) setSection(f.fkey.slice(4), true)
-        else f.activated()
-    }
-    // the pointer: it takes the focus where it rests, only when it really moved (a grid scrolling under a still
-    // pointer, or a section changing under it, isn't the pointer)
-    property double movedAt: 0
-    property double quietUntil: 0
-    property point lastPointerAt: Qt.point(-999, -999)
-    function quiet(ms) { quietUntil = Math.max(quietUntil, Date.now() + (ms || 200)) }
-    HoverHandler { id: pointer }
-    readonly property point pointerAt: pointer.point.scenePosition     // (in the window: the page sliding under a still pointer isn't a move)
-    function notePointer(pt) {
-        if (Math.hypot(pt.x - lastPointerAt.x, pt.y - lastPointerAt.y) < 3) return
-        lastPointerAt = pt
-        movedAt = Date.now()
-    }
-    onPointerAtChanged: notePointer(pointerAt)
-    function pointerFresh() { const t = Date.now(); return t - movedAt < 150 && t > quietUntil }
-    function pointed(f) { if (f !== focused && pointerFresh()) focusItem(f, "mouse") }
-    // a grid's tile under the pointer: the grid picks it (its owner keeps the index), then the focus is there
-    function pointedTile(region, i, click) {
-        if (!click && !pointerFresh()) return
-        region.pick(i, !!click)
-        if (focused !== region) focusItem(region, "mouse"); else { relens(); schedulePreview() }
-    }
-    function clicked(f, focusOnly) {
-        focusItem(f, "mouse")
-        if (focusOnly) return
-        if (f.rail) setSection(f.fkey.slice(4), false)
-        else f.activated()
-    }
+    onPast: (dx, dy) => { if (dy < 0) leave() }             // (up past the top: the host's top bar)
     function wheel(dy) {
-        if (section === "walls" && wallsLoader.item) { wallsLoader.item.wheel(dy); return }
-        if (section !== "walls" && otherFlick.contentHeight > otherFlick.height) {
-            const maxY = Math.max(0, otherFlick.contentHeight - otherFlick.height)
-            const base = otherScrollAnim.running ? otherScrollAnim.to : otherFlick.contentY
-            const to = Math.max(0, Math.min(maxY, base - dy))
-            otherScrollAnim.stop(); otherScrollAnim.from = otherFlick.contentY; otherScrollAnim.to = to; otherScrollAnim.start()
-            relensSoon()
-        }
+        if (section !== "walls") otherBody.wheel(dy)
+        else if (wallsLoader.item) wallsLoader.item.wheel(dy)
     }
-
-    // the lens: Rice Selector (its style says how it moves: Prefs.selectorStyle), clipped to a grid's viewport while
-    // inside one; a part's own parts (a grid's tiles) are other places for it (Focusable.at)
-    Selector { id: sel; style: Prefs.selectorStyle; unit: ts.d(1) }
-    property bool lensValid: false
-    property bool lensFromOutside: false        // (just came into a clipped grid from outside: not clipped till it settles)
-    property real lensClipY: 0
-    property real lensClipH: 0
-    readonly property bool lensClipActive: !!(focused && (focused.region || inOtherBody(focused)) && !lensFromOutside && lensClipH > 0)
-    Connections { target: sel; function onMovingChanged() { if (!sel.moving) ts.lensFromOutside = false } }
-    function updateLensClip(f) {
-        if (f && f.region && f.lensClipRect) {
-            const cr = f.lensClipRect()
-            if (cr && cr.height > 0) { lensClipY = cr.y; lensClipH = cr.height; return }
-        }
-        if (f && inOtherBody(f) && otherFlick.height > 0) {
-            const cr = otherFlick.mapToItem(ts, 0, 0, otherFlick.width, otherFlick.height)
-            if (cr && cr.height > 0) { lensClipY = cr.y; lensClipH = cr.height; return }
-        }
-        lensClipH = 0
-    }
-    function lensOffscreen() {
-        const c = sel.current
-        return lensClipActive && !!c && (c.y + c.h <= lensClipY + 4 || c.y >= lensClipY + lensClipH - 4)
-    }
-    // where the lens goes: the part as it is NOW (rectOf, for the keys' walk, looks where a scrolling body will be)
-    function lensRectOf(f) {
-        if (f.region) return f.lensRect()
-        const t = f.lensItem || f
-        return t.mapToItem(ts, 0, 0, t.width, t.height)
-    }
-    // jump: just be there; fadeIn: show up there (it was out of sight); else the style moves it there, or, the same
-    // part moved (a scroll, a layout), it stays on it (carrying the rest along unless it's still coming in from outside)
-    function relens(jump, fadeIn) {
-        const f = focused
-        if (!f) { lensValid = false; lensClipH = 0; sel.hide(); return }
-        updateLensClip(f)
-        const r = lensRectOf(f)
-        if (!r || r.width <= 0 || r.height <= 0) { lensValid = false; return }
-        const sc = f.inSide ? sideCol.scale : 1
-        const gap = f.lensGap * sc, rad = f.lensRadius * sc
-        const how = fadeIn ? "appear" : (jump || !lensValid) ? "jump" : "key"
-        if (how !== "key") lensFromOutside = false
-        sel.place({ x: r.x - gap, y: r.y - gap, w: r.width + 2 * gap, h: r.height + 2 * gap, radius: rad + gap }, how, f, f.at, !lensFromOutside)
-        lensValid = true
-    }
-    // a focused grid scrolling: the lens stays on its tile, in the same frame (no lag behind the tiles)
-    function followScroll(region) { if (focused === region) relens() }
-    onWidthChanged: relensSoon()
-    onUnitChanged: { if (!sliderDragging) heldUnit = unit; relensSoon() }             // (the launcher's own size changed: everything moved)
-    onHeightChanged: relensSoon()
 
     // ---------------------------------------------------------------- the preview: what the focus would give
     property var deskPv: null               // {connector: thumb} for the desk map
@@ -523,31 +338,12 @@ Item {
     function saveLook(at) { naming.openAt(at, model.suggestName()) }
     function lookMenu(it, at) { lookMenuObj.it = it; lookMenuObj.visualParent = at; lookMenuObj.open(0, at.height + d(10)) }
 
-    // ---------------------------------------------------------------- news
-    property string news: ""
-    function say(t) { news = t; newsTimer.restart() }
-    Timer { id: newsTimer; interval: 2200; onTriggered: ts.news = "" }
     Connections { target: ts.model; function onStatusChanged() { if (ts.model.status) ts.say(ts.model.status) } }
 
     // ================================================================ the page
     // uniform: no edge anywhere (stronger for a light palette: a light wallpaper previewed over the room's dark scrims)
     Rectangle { anchors.fill: parent; color: C.alpha(ts.look.surfaceLowest, ts.look.light ? Math.max(ts.veil, 0.62) : ts.veil) }
-    Item {                      // the lens's glow, under the content (clipped to the grid when inside one)
-        x: 0
-        y: ts.lensClipActive ? ts.lensClipY : 0
-        width: ts.width
-        height: ts.lensClipActive ? ts.lensClipH : ts.height
-        clip: ts.lensClipActive
-        SelectorLayer {
-            selector: sel
-            visible: ts.active && !!ts.focused && ts.lensValid
-            y: -parent.y
-            width: ts.width; height: ts.height
-            part: "glow"
-            glow: C.alpha(ts.look.primary, 0.55); blur: ts.d(30); spread: ts.d(2)
-        }
-    }
-
+    LensLayer { page: ts; part: "glow" }
 
     StudioSide {
         id: sideCol
@@ -557,7 +353,6 @@ Item {
         transformOrigin: Item.TopLeft
         readonly property real availH: Math.max(200, ts.height - (ts.maxTopInset + 10 * ts.maxChromeScale) - ts.maxFooterReserve - 12 * ts.maxChromeScale)
         scale: Math.min(1, availH / Math.max(1, implicitHeight), (ts.width * 0.285) / Math.max(1, width))
-        onScaleChanged: ts.relensSoon()
     }
 
     Item {
@@ -638,57 +433,17 @@ Item {
                 sourceComponent: ts.online ? onlineC : wallsC
                 onLoaded: ts.relensSoon()
             }
-            Item {
-                id: otherWrap
+            LensBody {
+                id: otherBody
+                page: ts
                 visible: ts.section !== "walls"
-                x: -ts.cd(20)
-                y: 0
-                width: parent.width + ts.cd(40)
+                x: -pad
                 height: parent.height
-                clip: true
-                readonly property bool overflows: otherFlick.contentHeight > otherFlick.height + 1
-                // The fade's layers switch one event-loop turn AFTER the overflow does. `overflows` flips inside a
-                // geometry notification (a section's Loader completing); toggling layer.enabled right there deletes
-                // the layer's ShaderEffectSource while Qt still walks its copy of the item's listeners -> SEGV.
-                property bool fade: false
-                function syncFade() { if (fade !== overflows) fade = overflows }
-                onOverflowsChanged: Qt.callLater(syncFade)
-                Component.onCompleted: Qt.callLater(syncFade)
-                layer.enabled: fade
-                layer.effect: MultiEffect { maskEnabled: true; maskSource: otherFade; maskThresholdMin: 0.5; maskSpreadAtMin: 1.0 }
-                Rectangle {
-                    id: otherFade
-                    anchors.fill: parent
-                    visible: false
-                    layer.enabled: otherWrap.fade
-                    gradient: Gradient {
-                        GradientStop { position: 0; color: otherFlick.contentY > 1 ? "transparent" : "black" }
-                        GradientStop { position: Math.min(0.15, ts.cd(18) / Math.max(1, otherWrap.height)); color: "black" }
-                        GradientStop { position: Math.max(0.82, 1 - ts.cd(44) / Math.max(1, otherWrap.height)); color: "black" }
-                        GradientStop { position: 1; color: otherFlick.contentY + otherFlick.height < otherFlick.contentHeight - 1 ? "transparent" : "black" }
-                    }
-                }
-                Flickable {
-                    id: otherFlick
-                    anchors.fill: parent
-                    clip: true
-                    contentWidth: width
-                    contentHeight: otherLoader.item ? otherLoader.item.implicitHeight + ts.cd(40) : 0
-                    boundsBehavior: Flickable.StopAtBounds
-                    onContentYChanged: if (ts.focused && ts.inOtherBody(ts.focused)) ts.relens()     // (in the same frame: it rides with the body)
-                    onContentHeightChanged: ts.relensSoon()
-                    Loader {
-                        id: otherLoader
-                        x: ts.cd(20)
-                        y: ts.cd(10)
-                        active: ts.section !== "walls"
-                        sourceComponent: ts.section === "colours" ? coloursC : ts.section === "materials" ? materialsC : ts.section === "looks" ? looksC : ts.section === "launcher" ? launcherC
-                                       : ts.section === "desk" ? deskC : ts.section === "modules" ? modulesC : lightsC
-                        onLoaded: { otherFlick.contentY = 0; ts.relensSoon() }
-                    }
-                }
+                contentRoom: parent.width
+                loaded: ts.section !== "walls"
+                sourceComponent: ts.section === "colours" ? coloursC : ts.section === "materials" ? materialsC : ts.section === "looks" ? looksC : ts.section === "launcher" ? launcherC
+                               : ts.section === "desk" ? deskC : ts.section === "modules" ? modulesC : lightsC
             }
-            NumberAnimation { id: otherScrollAnim; target: otherFlick; property: "contentY"; duration: Tokens.ms(300); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn }
             NumberAnimation on opacity { id: bodyIn; from: 0; to: 1; duration: Tokens.ms(420); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn }
         }
     }
@@ -704,77 +459,23 @@ Item {
     Component { id: lightsC; StudioLights { studio: ts } }
     Component { id: modulesC; StudioModules { studio: ts } }
 
-    // the lens's ring (over everything, clipped to the grid's viewport while inside one), and a wallpaper's name in it
-    Item {
-        x: 0
-        y: ts.lensClipActive ? ts.lensClipY : 0
-        width: ts.width
-        height: ts.lensClipActive ? ts.lensClipH : ts.height
-        clip: ts.lensClipActive
-        SelectorLayer {
-            selector: sel
-            visible: ts.active && !!ts.focused && ts.lensValid
-            y: -parent.y
-            width: ts.width; height: ts.height
-            part: "ring"
-            ink: ts.look.fg; line: ts.d(2.5)
-            Rectangle {         // (on the focused tile's ring)
-                visible: !!(ts.focused && ts.focused.tag)
-                x: ts.d(12) + (ts.focused ? ts.focused.lensGap : 0); y: parent.height - height - ts.d(12) - (ts.focused ? ts.focused.lensGap : 0)
-                width: tagT.width + ts.d(22); height: ts.d(28); radius: ts.d(9)
-                color: C.alpha(ts.look.surfaceLowest, 0.82)
-                Text { id: tagT; anchors.centerIn: parent; text: ts.focused ? ts.focused.tag : ""; color: ts.look.fg; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: ts.d(14) }
-            }
+    // the lens's ring, over everything, with the wallpaper's name on it
+    LensLayer {
+        page: ts
+        Rectangle {
+            visible: !!(ts.focused && ts.focused.tag)
+            x: ts.d(12) + (ts.focused ? ts.focused.lensGap : 0); y: parent.height - height - ts.d(12) - (ts.focused ? ts.focused.lensGap : 0)
+            width: tagT.width + ts.d(22); height: ts.d(28); radius: ts.d(9)
+            color: C.alpha(ts.look.surfaceLowest, 0.82)
+            Text { id: tagT; anchors.centerIn: parent; text: ts.focused ? ts.focused.tag : ""; color: ts.look.fg; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: ts.d(14) }
         }
     }
 
-    // the footer: what the focus is, and the keys (a pad's buttons when it's the one in use); not while the keys are on
-    // the host's top bar (it has its own)
-    Item {
-        opacity: ts.active ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Tokens.ms(250) } }
+    LensFooter {
+        page: ts
+        hints: ts.hints
         x: ts.sideMargin
         width: ts.width - 2 * ts.sideMargin
-        y: ts.height - ts.cd(30) - height
-        height: ts.cd(40)
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            width: parent.width - (hintsRow.visible ? hintsRow.width + ts.cd(40) : 0)
-            elide: Text.ElideRight
-            text: ts.focused ? ts.focused.desc : ""
-            textFormat: Text.StyledText
-            color: ts.look.fgDim
-            font.family: Tokens.font.ui; font.pixelSize: ts.cd(15.5)
-        }
-        Row {
-            id: hintsRow
-            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-            spacing: ts.cd(24)
-            opacity: ts.inputMode === "pointer" ? 0 : 1
-            visible: opacity > 0.01
-            Behavior on opacity { NumberAnimation { duration: Tokens.ms(260) } }
-            Repeater {
-                model: ts.hints
-                Row {
-                    required property var modelData
-                    spacing: ts.cd(9)
-                    Repeater {
-                        model: modelData[0]
-                        Rectangle {
-                            required property var modelData
-                            anchors.verticalCenter: parent.verticalCenter
-                            readonly property bool face: modelData.length === 1
-                            width: Math.max(ts.cd(28), kt.implicitWidth + ts.cd(14)); height: ts.cd(28)
-                            radius: face ? height / 2 : ts.cd(8)
-                            color: "transparent"
-                            border.width: ts.cd(1.5); border.color: C.alpha(ts.look.fg, 0.38)
-                            Text { id: kt; anchors.centerIn: parent; text: modelData; color: ts.look.fg; font.family: Tokens.font.ui; font.weight: Font.Bold; font.pixelSize: ts.cd(12.5) }
-                        }
-                    }
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: modelData[1]; color: ts.look.fgDim; font.family: Tokens.font.ui; font.weight: Font.Medium; font.pixelSize: ts.cd(15) }
-                }
-            }
-        }
     }
     readonly property var hints: {
         const f = focused, a = f ? f.act : "Choose", pad = padHints, walls = section === "walls"
@@ -789,17 +490,7 @@ Item {
         return out
     }
 
-    // news (applied, editing another screen, an error)
-    Rectangle {
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: ts.height - ts.d(100) - height - (ts.news ? 0 : ts.d(16))
-        width: newsT.width + ts.d(44); height: ts.d(46); radius: ts.d(16)
-        color: ts.look.fg
-        opacity: ts.news ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Tokens.ms(300) } }
-        Behavior on y { NumberAnimation { duration: Tokens.ms(400); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn } }
-        Text { id: newsT; anchors.centerIn: parent; text: ts.news || " "; color: ts.look.surfaceLowest; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: ts.d(16) }
-    }
+    LensNews { page: ts }
 
     // ---------------------------------------------------------------- the editors (an accent's colour; naming a look)
     AccentEditor {
@@ -827,20 +518,6 @@ Item {
         PlasmaExtras.MenuItem { text: "Save the current look over it"; icon: "document-save"; onClicked: if (lookMenuObj.it) ts.model.savePreset(lookMenuObj.it.name) }
         PlasmaExtras.MenuItem { separator: true }
         PlasmaExtras.MenuItem { text: "Delete"; icon: "edit-delete"; onClicked: if (lookMenuObj.it) ts.model.deletePreset(lookMenuObj.it.name) }
-    }
-
-    // ---------------------------------------------------------------- the tests: where the parts sit
-    Timer {
-        id: partsLog
-        interval: Tokens.ms(520)
-        onTriggered: {
-            for (const f of ts.regs) {
-                if (!f.visible || !f.fkey) continue
-                const r = ts.rectOf(f)
-                if (!r) continue
-                console.warn("ATOM theme part", f.fkey, "at", Math.round(ts.origin.x + r.x + r.width / 2), Math.round(ts.origin.y + r.y + r.height / 2))
-            }
-        }
     }
 
     RiceShell {
