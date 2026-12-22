@@ -1,5 +1,5 @@
 {
-  "_about": "What this version of Atom needs. The updater reads the TARGET version's copy (git show <tag>:atom/data/requirements.json) before it updates: a system outside these stays on the version it has. plasma: the oldest and newest Plasma minor versions it runs on. Packages per distro family (arch: Arch, CachyOS, EndeavourOS, Manjaro...): required always; build to compile its parts; features[name] only while that feature is set to on (a module in modules/ names its own: module.json packages); recommended on a fresh install. aur: true = from the AUR (an AUR helper, paru or yay, in a terminal you watch).",
+  "_about": "What this version of Atom needs. The updater reads the TARGET version's copy (git show <tag>:atom/data/requirements.json) before it updates: a system outside these stays on the version it has. plasma: the oldest and newest Plasma minor versions it runs on (install.sh has the oldest too). Packages per distro family (arch: Arch, CachyOS, EndeavourOS, Manjaro...): required always; build to compile its parts; features[name] only while that feature is set to on (a module in modules/ names its own: module.json packages); recommended on a fresh install. aur: true = from the AUR (an AUR helper, paru or yay, in a terminal you watch). Only on Arch are they installed for you; elsewhere the command is shown (install). A key named like a distro (os-release ID) is that distro's own name for the package, empty when it has none. by_hand: what the distro doesn't package, there once the command, the font or the Python module is; without: what's left out there. The names were checked in Fedora 44, openSUSE Tumbleweed, Debian sid, Ubuntu 26.04 and KDE neon on 2026-12-22.",
   "plasma": {"min": "6.8", "max": "6.8"},
   "session": "wayland",
   "families": {
@@ -18,7 +18,98 @@
       },
       "recommended": [
         {"pkg": "klassy", "aur": true}, {"pkg": "darkly", "aur": true}, {"pkg": "kwin-effects-better-blur-dx", "aur": true},
-        {"pkg": "python-icalendar"}, {"pkg": "python-recurring-ical-events"}
+        {"pkg": "papirus-icon-theme"}, {"pkg": "python-icalendar"}, {"pkg": "python-recurring-ical-events"}
+      ]
+    },
+    "fedora": {
+      "install": "sudo dnf install",
+      "required": [
+        {"pkg": "python3"}, {"pkg": "python3-pillow"}, {"pkg": "python3-numpy"}, {"pkg": "python3-dbus"}, {"pkg": "python3-gobject"},
+        {"pkg": "ImageMagick"}, {"pkg": "libnotify"}, {"pkg": "kinfocenter"}, {"pkg": "openssh"}, {"pkg": "layer-shell-qt"},
+        {"pkg": "qt6-qttools"}, {"pkg": "fontconfig"}, {"pkg": "rsms-inter-fonts"}
+      ],
+      "build": [
+        {"pkg": "gcc-c++"}, {"pkg": "git"}, {"pkg": "cmake"}, {"pkg": "ninja-build"}, {"pkg": "extra-cmake-modules"},
+        {"pkg": "pkgconf-pkg-config"}, {"pkg": "vulkan-headers"}, {"pkg": "vulkan-loader-devel"}, {"pkg": "qt6-qtbase-devel"}, {"pkg": "qt6-qtbase-private-devel"},
+        {"pkg": "qt6-qtdeclarative-devel"}, {"pkg": "qt6-qtwayland-devel"}, {"pkg": "kf6-kcmutils-devel"}, {"pkg": "kf6-kcoreaddons-devel"}, {"pkg": "kf6-kconfig-devel"},
+        {"pkg": "kf6-kcolorscheme-devel"}, {"pkg": "kf6-ki18n-devel"}, {"pkg": "kf6-kwindowsystem-devel"}, {"pkg": "kf6-kholidays-devel"}, {"pkg": "kwin-devel"},
+        {"pkg": "libdbusmenu-lxqt-devel"}, {"pkg": "libdrm-devel"}, {"pkg": "libepoxy-devel"}, {"pkg": "wayland-devel"}, {"pkg": "wayland-protocols-devel"},
+        {"pkg": "systemd-devel"}
+      ],
+      "features": {
+        "gamekeeper": [{"pkg": "python3-evdev"}]
+      },
+      "recommended": [
+        {"pkg": "papirus-icon-theme"}, {"pkg": "python3-icalendar"}
+      ],
+      "by_hand": [
+        {"command": "qdbus6", "run": "mkdir -p ~/.local/bin && ln -sf /usr/bin/qdbus-qt6 ~/.local/bin/qdbus6"},
+        {"command": "qml6", "run": "mkdir -p ~/.local/bin && ln -sf /usr/bin/qml-qt6 ~/.local/bin/qml6"},
+        {"font": "Material Symbols Rounded", "run": "mkdir -p ~/.local/share/fonts && curl -fLo ~/.local/share/fonts/MaterialSymbolsRounded.ttf \"https://github.com/google/material-design-icons/raw/master/variablefont/MaterialSymbolsRounded%5BFILL,GRAD,opsz,wght%5D.ttf\""},
+        {"font": "JetBrainsMono Nerd Font", "run": "mkdir -p ~/.local/share/fonts && curl -fL https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.tar.xz | tar -xJC ~/.local/share/fonts"}
+      ],
+      "without": "Klassy (window borders), Darkly (the apps' style), KWin's better blur and Atom's rounded corners, and Google Calendar's events (python-recurring-ical-events)"
+    },
+    "suse": {
+      "install": "sudo zypper install",
+      "required": [
+        {"pkg": "python3"}, {"pkg": "python3-Pillow"}, {"pkg": "python3-numpy"}, {"pkg": "python3-dbus-python"}, {"pkg": "python3-gobject"},
+        {"pkg": "ImageMagick"}, {"pkg": "libnotify-tools"}, {"pkg": "kinfocenter6"}, {"pkg": "openssh-common"}, {"pkg": "layer-shell-qt6-imports"},
+        {"pkg": "qt6-tools-qdbus"}, {"pkg": "qt6-declarative-tools"}, {"pkg": "fontconfig"}, {"pkg": "inter-fonts"}
+      ],
+      "build": [
+        {"pkg": "gcc-c++"}, {"pkg": "git"}, {"pkg": "cmake"}, {"pkg": "ninja"}, {"pkg": "kf6-extra-cmake-modules"},
+        {"pkg": "pkgconf-pkg-config"}, {"pkg": "vulkan-headers"}, {"pkg": "vulkan-devel"}, {"pkg": "qt6-base-devel"}, {"pkg": "qt6-gui-private-devel"},
+        {"pkg": "qt6-declarative-devel"}, {"pkg": "qt6-quickcontrols2-devel"}, {"pkg": "qt6-waylandclient-devel"}, {"pkg": "qt6-wayland-devel"}, {"pkg": "kf6-kcmutils-devel"},
+        {"pkg": "kf6-kcoreaddons-devel"}, {"pkg": "kf6-kconfig-devel"}, {"pkg": "kf6-kcolorscheme-devel"}, {"pkg": "kf6-ki18n-devel"}, {"pkg": "kf6-kwindowsystem-devel"},
+        {"pkg": "kf6-kholidays-devel"}, {"pkg": "kwin6-devel"}, {"pkg": "libdbusmenu-lxqt-devel"}, {"pkg": "wayland-devel"}, {"pkg": "wayland-protocols-devel"},
+        {"pkg": "systemd-devel"}
+      ],
+      "features": {
+        "gamekeeper": [{"pkg": "python3-evdev"}]
+      },
+      "recommended": [
+        {"pkg": "papirus-icon-theme"}, {"pkg": "python3-icalendar"}, {"pkg": "python3-recurring-ical-events"}
+      ],
+      "by_hand": [
+        {"font": "Material Symbols Rounded", "run": "mkdir -p ~/.local/share/fonts && curl -fLo ~/.local/share/fonts/MaterialSymbolsRounded.ttf \"https://github.com/google/material-design-icons/raw/master/variablefont/MaterialSymbolsRounded%5BFILL,GRAD,opsz,wght%5D.ttf\""},
+        {"font": "JetBrainsMono Nerd Font", "run": "mkdir -p ~/.local/share/fonts && curl -fL https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.tar.xz | tar -xJC ~/.local/share/fonts"}
+      ],
+      "without": "Klassy (window borders), Darkly (the apps' style), KWin's better blur and Atom's rounded corners"
+    },
+    "debian": {
+      "install": "sudo apt install",
+      "required": [
+        {"pkg": "python3"}, {"pkg": "python3-pil"}, {"pkg": "python3-numpy"}, {"pkg": "python3-dbus"}, {"pkg": "python3-gi"},
+        {"pkg": "imagemagick", "neon": ""}, {"pkg": "libnotify-bin"}, {"pkg": "kinfocenter"}, {"pkg": "openssh-client"}, {"pkg": "qml6-module-org-kde-layershell", "neon": "layer-shell-qt"},
+        {"pkg": "qdbus-qt6"}, {"pkg": "qml-qt6"}, {"pkg": "fontconfig"}, {"pkg": "fonts-inter"}
+      ],
+      "build": [
+        {"pkg": "build-essential"}, {"pkg": "git"}, {"pkg": "cmake"}, {"pkg": "ninja-build"}, {"pkg": "extra-cmake-modules"},
+        {"pkg": "pkgconf"}, {"pkg": "libvulkan-dev"}, {"pkg": "qt6-base-dev"}, {"pkg": "qt6-base-private-dev"}, {"pkg": "qt6-declarative-dev"},
+        {"pkg": "qt6-wayland-dev"}, {"pkg": "libkf6kcmutils-dev"}, {"pkg": "libkf6coreaddons-dev"}, {"pkg": "libkf6config-dev"}, {"pkg": "libkf6colorscheme-dev"},
+        {"pkg": "libkf6i18n-dev"}, {"pkg": "libkf6windowsystem-dev"}, {"pkg": "libkf6holidays-dev"}, {"pkg": "kwin-dev"}, {"pkg": "libdbusmenu-lxqt-dev", "neon": "", "ubuntu": "libdbusmenu-lxqt0-dev"},
+        {"pkg": "libdrm-dev"}, {"pkg": "libepoxy-dev"}, {"pkg": "libwayland-dev"}, {"pkg": "wayland-protocols"}, {"pkg": "libsystemd-dev"}
+      ],
+      "features": {
+        "gamekeeper": [{"pkg": "python3-evdev"}]
+      },
+      "recommended": [
+        {"pkg": "papirus-icon-theme"}, {"pkg": "python3-icalendar"}, {"pkg": "python3-recurring-ical-events"}
+      ],
+      "by_hand": [
+        {"font": "Material Symbols Rounded", "run": "mkdir -p ~/.local/share/fonts && curl -fLo ~/.local/share/fonts/MaterialSymbolsRounded.ttf \"https://github.com/google/material-design-icons/raw/master/variablefont/MaterialSymbolsRounded%5BFILL,GRAD,opsz,wght%5D.ttf\""},
+        {"font": "JetBrainsMono Nerd Font", "run": "mkdir -p ~/.local/share/fonts && curl -fL https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.tar.xz | tar -xJC ~/.local/share/fonts"}
+      ],
+      "without": "Klassy (window borders), Darkly (the apps' style), KWin's better blur and Atom's rounded corners"
+    },
+    "other": {
+      "by_hand": [
+        {"command": "git"}, {"command": "c++"}, {"command": "cmake"}, {"command": "ninja"}, {"command": "pkg-config"},
+        {"command": "wayland-scanner"}, {"command": "qdbus6"}, {"command": "qml6"}, {"command": "magick"},
+        {"command": "notify-send"}, {"command": "kscreen-doctor"}, {"command": "kinfo"},
+        {"python": "PIL"}, {"python": "numpy"}, {"python": "dbus"}, {"python": "gi"},
+        {"font": "Inter"}, {"font": "Material Symbols Rounded"}, {"font": "JetBrainsMono Nerd Font"}
       ]
     }
   },

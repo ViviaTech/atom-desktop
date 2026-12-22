@@ -200,6 +200,11 @@ Releases are git tags `vVERSION`, made by `rice.py release` and signed with Atom
 - **The first install checks too.** `install.sh` carries the key, picks the newest signed release and checks it out;
   only then does that release's own code run (`rice.py update fresh`). `main` never runs. A mark in the copy
   (`.git/atom-installing`) says an install isn't finished: running `install.sh` again goes on from there.
+- **Packages are installed only on Arch's family.** `atom/data/requirements.json` has each distro family's own names; away
+  from Arch `updater.to_do_first()` compares them with what `rpm` or `dpkg` has and gives the command to paste, plus
+  what isn't packaged there (`by_hand`: fonts, commands under another name). The same check holds an update back. A
+  distro it doesn't know is asked for the commands and fonts themselves. A Plasma that's too old is said by
+  `install.sh` before it downloads anything.
 - **It ends with the desktop done** (`atom/first.py`, `rice.py first-run`): plasmashell restarts once with Atom's
   environment, everything is themed from the wallpaper that's there, Atom's bar takes the place of KDE's panel, the keys
   are given where they're free. Each step is on record in `~/.local/state/rice/first-run.json` once it's done. A panel counts as nobody's

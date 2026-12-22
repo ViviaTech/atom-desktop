@@ -4,7 +4,8 @@
 # Gets Atom Desktop into ~/.config/plasma-rice: the newest release on your channel that is signed with Atom's release
 # key (checked here, before anything of it runs). Then that release goes on by itself (rice.py update fresh): it
 # checks this system (KDE Plasma on Wayland, the Plasma version), installs what's missing (one password prompt; AUR
-# packages in a terminal you watch) and puts every piece in place.
+# packages in a terminal you watch; on a distro that isn't Arch's family you get the command to paste, and this goes on
+# when you run it again) and puts every piece in place.
 # ATOM_CHANNEL=stable|beta|alpha picks the channel (alpha by default: Atom is alpha-only for now, the others
 # stay empty until it's polished). Run it again any time: an install that stopped halfway goes on, a finished one
 # is left alone.
@@ -15,17 +16,32 @@ set -eu
 key='releases@atom-desktop namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKKrXTJ09gIlEqMmsqixGldpungiNc4hUFt9OzsKmAMb'
 repo="${ATOM_REPO:-https://github.com/ViviaTech/atom-desktop}"
 channel="${ATOM_CHANNEL:-alpha}"
+plasma=6.8      # the oldest Plasma a release runs on (atom/data/requirements.json)
 dest="$HOME/.config/plasma-rice"
 tmp=
 
 say() { printf '%s\n' "$*"; }
 stop() { say "$@" >&2; exit 1; }
+# need COMMAND PACKAGE [ON-ARCH] [ON-DEBIAN]
 need() {
     command -v "$1" >/dev/null 2>&1 && return 0
-    if command -v pacman >/dev/null 2>&1; then
-        stop "Atom Desktop needs $2 first:  sudo pacman -S --needed $2"
+    how="install $2 with your distro's package manager"
+    if command -v pacman >/dev/null 2>&1; then how="sudo pacman -S --needed ${3:-$2}"
+    elif command -v dnf >/dev/null 2>&1; then how="sudo dnf install $2"
+    elif command -v zypper >/dev/null 2>&1; then how="sudo zypper install $2"
+    elif command -v apt >/dev/null 2>&1; then how="sudo apt install ${4:-$2}"
     fi
-    stop "Atom Desktop needs $2 first (install it with your distro's package manager)."
+    stop "Atom Desktop needs $1 first:  $how"
+}
+
+# Said before anything is downloaded or installed; the release checks the rest itself.
+check_plasma() {
+    command -v plasmashell >/dev/null 2>&1 ||
+        stop "KDE Plasma isn't installed here: Atom Desktop runs on Plasma 6 (Wayland session)."
+    have=$(QT_QPA_PLATFORM=offscreen plasmashell --version 2>/dev/null | sed -n 's/^plasmashell \([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p')
+    [ -z "$have" ] || [ "$(printf '%s\n' "$plasma" "$have" | sort -V | head -n 1)" = "$plasma" ] ||
+        stop "Atom Desktop needs Plasma $plasma or newer, and this is Plasma $have. Your distro brings the newer one" \
+             "with its own updates: come back when it's there. Nothing was changed."
 }
 
 # git in the copy, the same whatever your own git setup says
@@ -79,11 +95,10 @@ take_release() {
 finished() { [ ! -e "$dest/.git/atom-installing" ] && [ -e "$HOME/.local/bin/atom" ]; }
 
 main() {
+    check_plasma
     need git git
-    need ssh-keygen openssh
-    need python3 python
-    command -v plasmashell >/dev/null 2>&1 ||
-        stop "KDE Plasma isn't installed here: Atom Desktop runs on Plasma 6 (Wayland session)."
+    need ssh-keygen openssh openssh openssh-client
+    need python3 python3 python
     case $channel in stable|beta|alpha) ;; *) stop "ATOM_CHANNEL is stable, beta or alpha, not '$channel'." ;; esac
 
     mkdir -p "${dest%/*}"
