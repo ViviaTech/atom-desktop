@@ -75,8 +75,9 @@ SNAPSHOTS = STATE / "update-snapshots"          # the settings, state and layout
 LAYOUT = ("plasma-org.kde.plasma.desktop-appletsrc", "plasmashellrc")          # (in ~/.config: Plasma's panels and widgets)
 # What a snapshot leaves out of ~/.local/state/rice, besides its folders (caches, logs, other backups): logs, locks,
 # the updater's own files and update notices, and what says how something outside is right now (TV focus, the battery
-# saver, dark keyboards), where an old answer would be wrong.
-NOT_KEPT = ("*.log*", "*.lock", "*.tmp", "*update*", "tv-focus.json", "tv-present.json", "battery-saver.json", "rgb-dark.json")
+# saver, dark keyboards, the windows put away under the launcher), where an old answer would be wrong.
+NOT_KEPT = ("*.log*", "*.lock", "*.tmp", "*update*", "tv-focus.json", "tv-present.json", "battery-saver.json", "rgb-dark.json",
+            "cleared-windows.json")
 DRY = os.environ.get("ATOM_UPDATE_DRY") == "1"
 STEPS = ["check", "backup", "packages", "code", "build", "install", "restart", "verify"]
 

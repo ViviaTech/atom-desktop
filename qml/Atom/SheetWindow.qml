@@ -102,7 +102,10 @@ Window {
         props: ({ ricePalette: pal, screenName: win.screenName, ui: win.ui })
         onPhaseChanged: {
             if (phase === "opening") { win.wantsKeys = true; win.activatePending = true }
-            else if (phase === "closing" || phase === "closed") { win.wantsKeys = false; win.activatePending = false }
+            else if (phase === "closing" || phase === "closed") {
+                if (phase === "closing" && win.active) Windows.giveBack()
+                win.wantsKeys = false; win.activatePending = false
+            }
             if (phase === "closed" && win.active) win.handBack()
             if (phase === "open" && Shell.debug) console.warn("ATOM sheet live glass", glassLive)
         }

@@ -76,7 +76,6 @@ Window {
     property bool seenHere: true
     onWantChanged: Qt.callLater(sync)
     onHereChanged: Qt.callLater(sync)
-    Component.onCompleted: Windows.watchMaximized()
     function sync() {
         const left = seenHere && !here, came = !seenHere && here
         seenHere = here

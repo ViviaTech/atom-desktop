@@ -15,7 +15,7 @@ before the change.
 | 3 | Nothing gets lost: settings and saved state | 1 | done 2026-12-22 |
 | 4 | Failures show up: install steps, builds, CI, tests | 1 | medium |
 | 5 | Updates that can't break the desktop (left: the KWin effect) | 4 | medium |
-| 6 | Windows, virtual desktops and keyboard focus | 1 | medium |
+| 6 | Windows, virtual desktops and keyboard focus | 1 | done 2026-12-22 |
 | 7 | Agents and privacy | - | small |
 | 8 | Materials, liquid glass and the Theme page | 1, 3, 4 | large |
 | 9 | Controller and on-screen keyboard | 3, 8 | medium |
@@ -25,7 +25,7 @@ before the change.
 | 13 | Memory | 4, 6 | medium |
 | 14 | New features | see each | large |
 
-The numbers stay when a batch is done. Do 1 to 5 in order (3 and 4 can swap). Between them, or whenever a change of subject helps: 6 and 10 after 2, 7 at any
+The numbers stay when a batch is done. Do 1 to 5 in order (3 and 4 can swap). Between them, or whenever a change of subject helps: 10 after 2, 7 at any
 time. "Lab first" means the design is settled in the Atom lab before any QML is written.
 
 ## 4. Failures show up: install steps, builds, CI, tests
@@ -63,22 +63,6 @@ Batch 5 rebuilds and rolls back on its own, so it has to be able to trust these 
   - A crash guard like KWin's own OpenGL one: if KWin restarts several times right after login, turn
     atom_glass off. Today a broken effect means a desktop that won't come up, and the updater's
     25 s check never sees it, because the effect only loads at the next login.
-
-## 6. Windows, virtual desktops and keyboard focus
-
-All one question: which windows Atom puts away, and who gets the keyboard back (`qml/Atom/Windows.qml`).
-
-- [ ] **The launcher and the power page minimize the windows of every virtual desktop**, and closing them can switch
-  desktop. Only the current desktop and activity.
-- [ ] **Windows stay minimized if plasmashell restarts while the launcher is open**: the list is only in memory.
-- [ ] After Esc, keyboard focus doesn't go back to an app on another screen.
-- [ ] `tools/nested/test-portal.sh` "keyboard back to the app": the first key typed right after focusing
-  the app is lost.
-- [ ] `Windows.qml` keeps two window models and reads every window again on each move or resize. Measure while
-  dragging, then trim.
-- [ ] The nested test that guards this, `tools/nested/test-tray.sh`, is flaky: now
-  and then its first click on the stack island never reaches the shell, and the 5 checks after it fail (1 run of 4 on
-  2026-12-17, base and fixed tray code alike; it never opens a tray menu, so the menu crash wasn't it).
 
 ## 7. Agents and privacy
 

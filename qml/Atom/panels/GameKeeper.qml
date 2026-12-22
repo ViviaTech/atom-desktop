@@ -79,7 +79,7 @@ FocusScope {
             for (let i = 0; i < t.count; i++) {
                 const idx = t.index(i, 0)
                 if (t.data(idx, R.IsWindow) === true && String(t.data(idx, R.AppId) || "").toLowerCase() === "steam_app_" + g.appid) {
-                    t.requestActivate(idx)
+                    Windows.bringUp(idx)
                     return
                 }
             }

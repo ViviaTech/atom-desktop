@@ -38,6 +38,13 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - Searching with a controller brings the on-screen keyboard up, in both styles, and takes it away again; Y shows or
   hides it while you search.
 
+**Windows and the keyboard**
+- The launcher and the power page put away only the windows of the virtual desktop you're on, and closing them never
+  takes you to another one.
+- Closing the launcher, a panel or the search gives the keyboard back to the app that had it, on another screen too.
+- If the desktop shell restarts while the launcher is open, the windows it had put away come back.
+- Dragging a window makes the shell do much less work.
+
 **Your settings are safe**
 - A `settings.json` with a mistake in it is never written over anymore: Atom goes on with the last one that worked and
   says what's wrong. The same goes for saved looks, hand-picked colours and the keyboards' lighting.
