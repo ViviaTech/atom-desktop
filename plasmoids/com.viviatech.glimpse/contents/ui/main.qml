@@ -7,6 +7,7 @@ import org.kde.taskmanager as TaskManager
 import org.kde.kitemmodels as KItemModels
 import org.kde.layershell as LayerShell
 import Atom
+import Atom.Native
 import Rice
 
 // Glimpse: the bar keeps only launchers (lit when the app runs anywhere); every open window,
@@ -539,7 +540,10 @@ PlasmoidItem {
         if (shelfHovered) closeTimer.stop()
         else if (!menuOpen) closeIn(20)     // just enough for a hand-off to the strip in the same frame
     }
-    function openNow() { closeTimer.stop(); shelfOpen = true }
+    function openNow() {
+        if (Shell.debug && !shelfOpen) console.warn("ATOM glimpse opens", screenName)
+        closeTimer.stop(); shelfOpen = true
+    }
 
     // ------------------------------------------------------------------ hover: lens, tab, thumbnails
     property IconTile hoverTile: null    // the icon under the pointer (object-typed: a destroyed tile nulls it)
@@ -641,9 +645,9 @@ PlasmoidItem {
     }
 
     // ------------------------------------------------------------------ the resting band (always there)
-    // Two windows per screen: the band, drawn click-through and as tall as its rounded corners, and an
-    // invisible strip over it that reserves the space, catches the pointer and opens the band.
-    // Both step aside while a fullscreen window covers the screen.
+    // One window per screen, as tall as its rounded corners: only the strip along the edge takes the pointer (it opens
+    // the band) and keeps its space free of windows; the corners under it let everything through. (It was two windows
+    // until 2026-12-22, ~13 MB each.) It steps aside while a fullscreen window covers the screen.
     Instantiator {
         model: root.myScreen && root.cfg.showStrip ? [root.myScreen] : []
         delegate: Window {
@@ -656,13 +660,15 @@ PlasmoidItem {
             transientParent: null
             visible: !root.fsMode
             color: "transparent"
-            flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput
+            // the opened band is mapped after it (so it is stacked above) and takes the pointer while open
+            flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
             width: modelData.width
             height: root.stripHeight + root.fillet
+            InputMask { window: bandWin; shapes: [{ x: 0, y: 0, width: bandWin.width, height: root.stripHeight }] }
             LayerShell.Window.scope: "dock"
             LayerShell.Window.layer: LayerShell.Window.LayerTop
             LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
-            LayerShell.Window.exclusionZone: -1
+            LayerShell.Window.exclusionZone: root.stripHeight
             LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
             LayerShell.Window.activateOnShow: false
             LayerShell.Window.wantsToBeOnActiveScreen: false
@@ -706,38 +712,13 @@ PlasmoidItem {
                     }
                 }
             }
-        }
-    }
-    Instantiator {
-        model: root.myScreen && root.cfg.showStrip ? [root.myScreen] : []
-        delegate: Window {
-            id: stripWin
-            required property var modelData
-            screen: modelData
-            x: modelData.virtualX
-            y: modelData.virtualY
-            onScreenChanged: if (modelData.name && screen?.name !== modelData.name) screen = modelData
-            transientParent: null
-            visible: !root.fsMode
-            color: "transparent"
-            // the opened band is mapped after it (so it is stacked above) and takes the pointer while open
-            flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
-            width: modelData.width
-            height: root.stripHeight
-            LayerShell.Window.scope: "dock"
-            LayerShell.Window.layer: LayerShell.Window.LayerTop
-            LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
-            LayerShell.Window.exclusionZone: root.stripHeight
-            LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
-            LayerShell.Window.activateOnShow: false
-            LayerShell.Window.wantsToBeOnActiveScreen: false
 
             // a hidden or destroyed window gets no leave event
             onVisibleChanged: if (!visible && root.stripHovered) root.stripHover(false)
             Component.onDestruction: if (root.stripHovered) root.stripHover(false)
             // a MouseArea, not a HoverHandler: it reports every move, including the one that ends on the edge
             MouseArea {
-                anchors.fill: parent
+                width: parent.width; height: root.stripHeight
                 hoverEnabled: true
                 onContainsMouseChanged: {
                     root.stripHover(containsMouse)
