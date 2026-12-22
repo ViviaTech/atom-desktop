@@ -59,19 +59,10 @@ Item {
         interval: 60
         running: true
         onTriggered: {
-            const homeShells = [
-                { name: "Pinned", radius: 236, size: 66, items: [{ name: "A" }] },
-                { name: "Play", radius: 384, size: 62, items: [{ name: "B", big: 104 }] },
-                { name: "Recent", radius: 530, size: 58, items: [{ name: "C" }] },
-            ]
-            const appsShells = [
-                { name: "Actions", radius: 236, size: 52, items: [{ name: "Open", label: "Open" }] },
-                { name: "All", radius: 384, size: 62, items: [{ name: "Alacritty" }] },
-                { name: "Categories", radius: 540, size: 64, items: [{ name: "Development", label: "Development" }] },
-            ]
-            const searchShells = [
-                { name: "Results", radius: 325, size: 78, items: [{ name: "Result" }] },
-            ]
+            const homeShells = [L.shell(0, "Pinned", [{ name: "A" }]), L.shell(1, "Play", [{ name: "B", big: L.GAME }]), L.shell(2, "Recent", [{ name: "C" }])]
+            const appsShells = [L.shell(0, "Actions", [{ name: "Open", label: "Open" }]), L.shell(1, "All", [{ name: "Alacritty" }]),
+                                L.shell(2, "Categories", [{ name: "Development", label: "Development" }])]
+            const searchShells = [L.lone("Results", [{ name: "Result" }])]
             const cases = [
                 { tag: "tv-65",        w: 1707, h: 960,  std: 1.15, hs: 1.45 },
                 { tag: "tv-65-max",    w: 1707, h: 960,  std: 1.25, hs: 2.00 },
@@ -124,12 +115,12 @@ Item {
                 const capBoxRight = lay.side + lay.capWidth
 
                 // Verify outerReach fits strictly inside atomRadius for Home, Apps, Search
-                for (const [pname, shells, dock, minR] of [
-                    ["home", homeShells, true, L.ATOM_DESIGN_REACH],
-                    ["apps", appsShells, false, L.ATOM_DESIGN_REACH],
-                    ["search", searchShells, true, 430],
+                for (const [pname, shells, minR] of [
+                    ["home", homeShells, L.ATOM_DESIGN_REACH],
+                    ["apps", appsShells, L.ATOM_DESIGN_REACH],
+                    ["search", searchShells, L.LONE.reach],
                 ]) {
-                    const outer = L.atomOuterReach(shells, dock, 22, 1.6, 116, minR, lay.atomItemBoost)
+                    const outer = L.atomOuterReach(shells, minR, lay.atomItemBoost)
                     const k = lay.atomRadius / Math.max(1, fakeStage.d(Math.max(L.ATOM_DESIGN_REACH, outer)))
                     const actualR = fakeStage.d(outer) * k
                     if (actualR > lay.atomRadius + 0.5) {
@@ -187,7 +178,7 @@ Item {
                 let iconAt115 = 0, iconAt180 = 0, unitAt115 = 0, unitAt180 = 0
                 for (const hs of steps) {
                     const lay = L.stageLayout(s.w, s.h, s.std, hs, "home", false)
-                    const outer = L.atomOuterReach(homeShells, true, 22, 1.6, 116, L.ATOM_DESIGN_REACH, lay.atomItemBoost)
+                    const outer = L.atomOuterReach(homeShells, L.ATOM_DESIGN_REACH, lay.atomItemBoost)
                     const kRing = lay.atomRadius / Math.max(1, Math.max(L.ATOM_DESIGN_REACH, outer))
                     const coreDia = 300 * kRing * lay.atomCoreBoost
                     const iconPx = 66 * kRing * lay.atomItemBoost

@@ -2,11 +2,12 @@ import QtQuick
 import org.kde.kirigami as Kirigami
 import Atom
 import Rice
+import "Layout.js" as L
 
 // Atom's Apps: every app. The outer ring is the categories (All, then the menu's: a glyph and a name each), the middle
 // one that category's apps (16 at a time: the rest come round through the gap), the inner one what the app in focus can
 // do (Open, its own actions from its .desktop file, Pin or Unpin). Turning the categories changes the apps once it
-// rests (the old ones fall into the core, the new ones spiral out); in All, LT/RT (PageUp/PageDown) jump a letter.
+// rests (the new ones come out from the core); in All, LT/RT (PageUp/PageDown) jump a letter.
 Item {
     id: page
     required property var stage
@@ -46,15 +47,23 @@ Item {
         if (fav) out.push({ name: pinned ? "Unpin from Home" : "Pin to Home", glyph: "push_pin", label: pinned ? "Unpin" : "Pin", fav: fav })
         return out
     }
-    Timer { id: actSettle; interval: 220; onTriggered: if (page.visible) page.actions = page.actionsOf(page.app) }    // the inner ring follows the app, quietly
+    Timer {                 // the inner ring follows the app, quietly, from its first action
+        id: actSettle
+        interval: 220
+        onTriggered: {
+            if (!page.visible) return
+            page.actions = page.actionsOf(page.app)
+            const r = atom.ringAt(0)
+            if (r && atom.at !== 0) r.resetTurn()
+        }
+    }
     onAppChanged: if (page.visible) actSettle.restart()
 
     AtomView {
         id: atom
         stage: page.stage
-        shells: [{ name: "Actions", items: page.actions, radius: 236, size: 52, window: 16 },
-                 { name: page.cats[page.cat] ? page.cats[page.cat].label : "Apps", items: page.apps, radius: 384, size: 62, window: 16 },
-                 { name: "Categories", items: page.cats, radius: 540, size: 64, window: 16 }]
+        shells: [L.shell(0, "Actions", page.actions), L.shell(1, page.catLabel || "Apps", page.apps, { unnamed: true }),
+                 L.shell(2, "Categories", page.cats, { marked: page.cat })]
         tint: page.tint
         Component.onCompleted: at = 1
         onLaunched: it => page.activate(it)
@@ -66,7 +75,7 @@ Item {
         if (atom.at === 2) {        // a category: its apps, the focus on them
             const i = page.catIndex(it)
             if (i >= 0) page.cat = i
-            atom.at = 1; atom.mode = "slot"
+            atom.stepTo(1)
             return
         }
         if (atom.at === 1) { page.stage.launch(it); return }
@@ -84,7 +93,9 @@ Item {
             const r = atom.ringAt(2), st = page.stage
             if (!r) return
             for (let i = 0; i < r.items.length; i++) {
-                const c = r.centreOf(i), g = r.mapToItem(null, c.x, c.y)
+                const n = r.delegateOf(i)
+                if (!n || !n.visible) continue
+                const g = n.mapToItem(null, n.width / 2, n.height / 2)
                 console.warn("ATOM atom cat", i, r.items[i].label, "at", Math.round(st.screenObj.virtualX + g.x), Math.round(st.screenObj.virtualY + st.topGap + g.y))
             }
         }
@@ -92,7 +103,7 @@ Item {
     Timer { id: catSettle; interval: 220; onTriggered: { if (!page.visible || atom.at !== 2) return; const i = page.catIndex(atom.focusItem); if (i >= 0) page.cat = i } }
     onCatChanged: {
         const r1 = atom.ringAt(1)
-        if (r1) { r1.picked = -1; r1.current = 0 }         // a new category: its first app at the slot
+        if (r1) { r1.resetTurn(); r1.arrive() }            // a new category: its first app at the slot
         if (Shell.debug) console.warn("ATOM atom apps", page.apps.length, "for", page.catLabel || "-", "0 ms")
     }
 
@@ -103,7 +114,7 @@ Item {
         const it = atom.focusItem, r = atom.ring
         if (!it || !r) return { where: ["Apps"], name: "Apps" }
         if (atom.at === 2) return { where: ["Categories", (r.focusIndex + 1) + " of " + r.items.length], name: it.name,
-            desc: (it.model ? it.model.count : 0) + " apps", acts: [["A", "Show"]] }
+            desc: it.model && it.model.count === 1 ? "1 app" : (it.model ? it.model.count : 0) + " apps", acts: [["A", "Show"]] }
         if (atom.at === 0) return { where: [page.app ? page.app.name : "", (r.focusIndex + 1) + " of " + r.items.length], name: it.name, acts: [["A", it.open ? "Open" : it.fav ? (it.label) : "Run"]] }
         const letter = page.cat === 0 ? [it.name.charAt(0).toUpperCase()] : []
         return { where: [r.name === "All" ? "All apps" : r.name, (r.focusIndex + 1) + " of " + r.items.length].concat(letter), name: it.name, desc: it.desc,
@@ -129,7 +140,7 @@ Item {
         let j = r.focusIndex; const here = Lt(j)
         do j = (j + dd + n) % n; while (Lt(j) === here && j !== r.focusIndex)
         if (dd < 0) while (Lt((j - 1 + n) % n) === Lt(j) && (j - 1 + n) % n !== r.focusIndex) j = (j - 1 + n) % n
-        r.picked = -1; atom.mode = "slot"; r.current = j
+        atom.mode = "slot"; r.goTo(j)
     }
     Connections {
         target: page.stage

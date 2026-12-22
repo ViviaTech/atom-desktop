@@ -1,5 +1,6 @@
 import QtQuick
 import Rice
+import "Layout.js" as L
 
 // The atom's haze (the Atom lab's round 7, the user's pick): no hard ring lines, a soft continuous band of light per
 // ring that apps rest on directly, brighter on the lens's side; the active ring wider, in the accent, with a hot core
@@ -11,15 +12,14 @@ Item {
     readonly property real k: view.k
     function d(px) { return view.d(px) * view.k }
     // the box: the outermost ring at its widest, plus the blur
-    readonly property real reach: d(Math.max(300, ...view.shells.map(s => s.radius || 300)) + view.dockLift + 44)
+    readonly property real reach: d(Math.max(300, ...view.shells.map(s => s.radius || 300)) + L.DOCK.lift + 44)
     x: view.cx - reach
     y: view.cy - reach
     width: 2 * reach
     height: width
     property real blurK: 0.42
 
-    function ringOf(i) { const o = haze.view.ringAt(i); return o && !o.gauge ? o : null }
-    readonly property var rings: { haze.view.ringCount; return [ringOf(0), ringOf(1), ringOf(2), ringOf(3)] }
+    readonly property var rings: { haze.view.ringCount; return [0, 1, 2, 3].map(i => haze.view.ringAt(i)) }
     function rad(o) { return o && o.r > 1 ? o.r : 0 }
 
     readonly property color fg: view.rice.fg

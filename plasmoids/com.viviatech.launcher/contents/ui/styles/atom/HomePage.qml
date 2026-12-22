@@ -1,10 +1,11 @@
 import QtQuick
 import org.kde.kirigami as Kirigami
 import Rice
+import "Layout.js" as L
 
 // Atom's Home: the atom of what you use. Pinned (your pins) inside, Play (games with their art, the launchers) in the
 // middle, Recent (what you used lately, then the most used) outside; the focus's caption on the left. HomeModel (the
-// launcher's shared data) feeds it. Its rings are docks (AtomView.dock: the focus big, its neighbours making room).
+// launcher's shared data) feeds it.
 Item {
     id: page
     required property var stage
@@ -14,7 +15,7 @@ Item {
     function asItem(a) {
         const art = a.art && a.art.portrait ? a.art : null
         return { key: a.key, name: a.name, desc: a.desc, icon: a.icon, art: art ? art.portrait : "", hero: art ? art.hero : "",
-                 logo: art ? art.logo : "", big: art ? 104 : 0, model: a.model, row: a.row, roles: a.roles, last: a.last, game: a.game }
+                 logo: art ? art.logo : "", big: art ? L.GAME : 0, model: a.model, row: a.row, roles: a.roles, last: a.last, game: a.game }
     }
     readonly property var shells: {
         page.stage.home.rev
@@ -27,10 +28,10 @@ Item {
         const seen = new Set()
         const uniq = list => list.filter(a => !seen.has(a.key) && seen.add(a.key))
         const out = []
-        const add = (name, list, radius, size) => { const items = uniq(list).map(page.asItem); if (items.length) out.push({ name, items, radius, size, window: 16 }) }
-        add("Pinned", pins, 236, 66)
-        add("Play", (games ? games.items : []).concat(tools ? tools.items : []), 384, 62)
-        add("Recent", recent.concat(most ? most.items : []), 530, 58)
+        const add = (at, name, list) => { const items = uniq(list).map(page.asItem); if (items.length) out.push(L.shell(at, name, items)) }
+        add(0, "Pinned", pins)
+        add(1, "Play", (games ? games.items : []).concat(tools ? tools.items : []))
+        add(2, "Recent", recent.concat(most ? most.items : []))
         return out
     }
 
@@ -38,7 +39,6 @@ Item {
         id: atom
         stage: page.stage
         shells: page.shells
-        dock: true
         tint: page.tint
         onLaunched: it => page.stage.launch(it)
         onOptions: (it, dl) => { if (it && it.model && dl) page.stage.launcher.menu.openFor(dl, it.model, it.row) }

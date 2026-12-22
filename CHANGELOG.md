@@ -44,6 +44,10 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 **The launcher**
 - Atom's Games page looks and moves like the Theme page's wallpapers: the store filters with their counts, the
   library's tools beside them, and one grid that scrolls under the focus. The game in focus is never cut.
+- Atom's Home, Apps and search are one and the same atom: same ring sizes, same growth in focus, same motion. The
+  category you're in stays lit on its ring.
+- Atom's Apps: the actions next to an app you point at are that app's, all the way; they used to switch to another app's
+  once the pointer left it. Keys pick up from where the pointer was, on every ring.
 - Atom Manager moves like the Theme page too: its text fades out where there's more, and the focus never sticks out of it.
 - Simplified: no more openings without any apps (it happened wherever Home is taller than the screen).
 - The power page over the launcher only dims it: the material (and Sanded glass's grain) is no longer drawn twice.

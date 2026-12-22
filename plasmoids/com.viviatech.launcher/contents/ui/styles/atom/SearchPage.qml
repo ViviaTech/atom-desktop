@@ -1,6 +1,7 @@
 import QtQuick
 import org.kde.kirigami as Kirigami
 import Rice
+import "Layout.js" as L
 
 // Atom's search: KRunner's matches (the launcher's runner: apps, settings, files, maths, units...) on one ring round the
 // core, the best in the slot (up/down turn it, Enter or a click opens), and "Search the web" always last (KDE's default
@@ -56,9 +57,8 @@ Item {
     AtomView {
         id: atom
         stage: page.stage
-        dock: true
-        reach: 430
-        shells: page.results.length ? [{ name: "Results", items: page.results, radius: 325, size: 78, window: 12 }] : []
+        reach: L.LONE.reach
+        shells: page.results.length ? [L.lone("Results", page.results)] : []
         tint: page.tint
         onLaunched: it => page.open(it)
         onOptions: (it, dl) => { if (it && it.model && !it.web && dl) page.stage.launcher.menu.openFor(dl, it.model, it.row) }

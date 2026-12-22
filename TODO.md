@@ -47,9 +47,9 @@ time. "Lab first" means the design is settled in the Atom lab before any QML is 
 
 Atom's style, lab first.
 
-- [ ] **Rework the atom's look**, then give Home and Apps the same one. Today they're set up apart: Home magnifies the
-  icon in focus and makes room around it, Apps doesn't, and their rings and icon sizes differ (`HomePage.qml`,
-  `AppsPage.qml`). One set of sizes and motions that both read, so they can't drift apart again.
+- [ ] **Rework the atom's look.** Studies in the lab, the user picks. Home, Apps and the search already share one set of
+  measures and motions (`Layout.js` SHELLS and DOCK, `Orbit.qml`, `Node.qml`, `Haze.qml`), so the pick lands in one
+  place.
 
 ## 11. Install, as a finished product
 

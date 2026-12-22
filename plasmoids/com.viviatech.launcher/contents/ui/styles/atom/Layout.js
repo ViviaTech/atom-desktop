@@ -9,30 +9,30 @@ const ATOM_DESIGN_REACH = 632      // outer ring + active dock lift + focused le
 const TOP_BAR_BOTTOM = 94          // TopBar y (30) + height (64) in design px
 const HINTS_RESERVE = 74           // bottom Hints band (34 + 26) + breathing gap (14) in design px
 
-function atomOuterReach(shells, dock, dockLift, dockFocus, dockMax, minReach, itemBoost) {
+// The atom's own measures (design px), the same on every page: three shells from the core out, or one ring alone (the
+// search). In focus the ring lifts out and its item grows (never past `max`); the other rings rest a little smaller.
+const SHELLS = [{ radius: 236, size: 66 }, { radius: 384, size: 62 }, { radius: 530, size: 58 }]
+const LONE = { radius: 325, size: 78, window: 12, reach: 430 }
+const DOCK = { focus: 1.6, max: 116, rest: 0.86, lift: 22 }
+const WINDOW = 16           // how many of a long ring's items show at once
+const GAME = 104            // a game's round art
+
+// `marked` = the item that rules another ring (the category whose apps show): it stays lit. `unnamed` = nothing says the
+// ring's name on it (the marked item does).
+function shell(at, name, items, extra) { return Object.assign({ name: name, items: items, radius: SHELLS[at].radius, size: SHELLS[at].size, window: WINDOW }, extra) }
+function lone(name, items) { return { name: name, items: items, radius: LONE.radius, size: LONE.size, window: LONE.window } }
+
+// How far out the atom's drawing gets: the ring in focus with its biggest item, lens and labels.
+function atomOuterReach(shells, minReach, itemBoost) {
     const boost = Math.max(1, Number(itemBoost) || 1)
     let best = minReach || 0
-    if (!shells || !shells.length) return best
-    for (let i = 0; i < shells.length; i++) {
-        const sh = shells[i] || {}
-        const r = Number(sh.radius) || 300
-        const baseSize = Number(sh.size) || 66
+    for (const sh of shells || []) {
         const items = sh.items || []
-        let maxSize = baseSize
-        let hasLabels = false
-        for (let j = 0; j < items.length; j++) {
-            const it = items[j]
-            if (!it) continue
-            if (it.big && it.big > maxSize) maxSize = Number(it.big)
-            if (it.label) hasLabels = true
-        }
-        const focusedSize = dock ? Math.min(dockMax || 116, maxSize * (dockFocus || 1.6)) : maxSize
-        // Focused lens radius = (focusedSize * boost * 1.16 + 26) / 2, plus lens glow & orbiting electron halo (+12)
-        const lensHalf = (focusedSize * boost * 1.16 + 26) / 2 + 12
-        // Below-node category/action labels extend ~30 design px beneath the node edge
-        const labelExtra = hasLabels ? Math.max(lensHalf, maxSize * boost / 2 + 30) : lensHalf
-        const outer = r + (dock ? (dockLift || 22) : 0) + labelExtra
-        if (outer > best) best = outer
+        const biggest = Math.max(sh.size, ...items.map(it => it.big || 0))
+        // the lens = (the focused item x 1.16 + 26) / 2, and its glow and orbiting electron 12 more; a label under an item: 30
+        const lens = (Math.min(DOCK.max, biggest * DOCK.focus) * boost * 1.16 + 26) / 2 + 12
+        const label = items.some(it => it.label) ? biggest * boost / 2 + 30 : 0
+        best = Math.max(best, sh.radius + DOCK.lift + Math.max(lens, label))
     }
     return best
 }

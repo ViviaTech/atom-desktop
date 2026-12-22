@@ -8,27 +8,22 @@ import "Layout.js" as L
 // The pointer picks an item where it is (mode "pointer": the lens travels to it along the ring, nothing turns) AT ONCE
 // (the user, 2026-11-23: "it should be snappy"), unless it's flung across the atom (faster than 1.6 px/ms over the
 // last 80 ms: then the item it slows down on), and only on a real move (not items sliding under a still pointer, nor
-// right after a turn); items take the pointer 16 px round themselves. The wheel turns the
-// ring UNDER the pointer, and the item that lands under it takes the focus. The first key after the pointer turns its
-// pick to the slot. The lens's angle lights every ring from its side; a dot orbits the lens slowly, breathing.
-// `dock` (Home; the lab's round 6): the rings lay their items out as a dock (Orbit), the active ring lifts out, and a
-// fine beam runs from the core to the focus.
+// right after a turn); items take the pointer 16 px round themselves. The wheel turns the ring UNDER the pointer, and
+// the item that lands under it takes the focus. The first key after the pointer turns its pick to the slot. A ring you
+// leave keeps its item (Apps' actions are for the app you left).
+// The lens's angle lights every ring from its side; a dot orbits the lens slowly, breathing; a fine beam runs from the
+// core to the focus. Home, Apps and the search are this same view: its measures are Layout.js's (SHELLS, DOCK), never a
+// page's own.
 Item {
     id: av      // (not `view`: the rings have a `view` property, and `view: view` in a delegate binds it to itself)
     required property var stage
-    property var shells: []                 // [{ name, items, radius, size, window }]
+    property var shells: []                 // from the core out: Layout.js shell() or lone()
     property color tint: rice.primary       // the focus's colour (the page reads it off its icon)
-    property bool dock: false
     property real reach: L.ATOM_DESIGN_REACH // minimum outer radius + margin (design px)
-    // the dock (design px): the focus x1.6 (never past 116 px), the other rings at rest x0.86, the active one 22 px further out
-    readonly property real dockFocus: 1.6
-    readonly property real dockMax: 116
-    readonly property real dockRest: 0.86
-    readonly property real dockLift: 22
     readonly property var rice: stage.look
     readonly property real itemBoost: av.stage.atomItemBoost || 1
     readonly property real coreBoost: av.stage.atomCoreBoost || 1
-    readonly property real outerReach: L.atomOuterReach(av.shells, av.dock, av.dockLift, av.dockFocus, av.dockMax, av.reach, av.itemBoost)
+    readonly property real outerReach: L.atomOuterReach(av.shells, av.reach, av.itemBoost)
     readonly property real k: av.stage.atomRadius / Math.max(1, av.stage.d(Math.max(L.ATOM_DESIGN_REACH, av.outerReach)))
     function d(px) { return stage.d(px) }
     readonly property real cx: stage.atomAt.x
@@ -44,15 +39,8 @@ Item {
     signal options(var item, Item delegate)
 
     // the lens: an angle (deg, clockwise from 3 o'clock) and a radius, so it glides along the rings; on springs, heading
-    // where its item WILL be (a docked ring's rest angle), so a moving dock never drags it behind
-    readonly property real lensTarget: {
-        if (!ring) return 180
-        if (ring.placed) return ring.angleOf(ring.focusIndex)        // a placed ring: the lens goes to the item
-        if (mode !== "pointer" || ring.picked < 0) return 180
-        if (ring.docked) return ring.restAngle(ring.picked)
-        const p = ring.centreOf(ring.picked)
-        return Math.atan2(p.y - cy, p.x - cx) * 180 / Math.PI
-    }
+    // where its item WILL be, so a turning ring never drags it behind
+    readonly property real lensTarget: ring && mode === "pointer" && ring.picked >= 0 ? ring.restAngle(ring.picked) : 180
     Spring { id: lensA; to: av.lensTarget; angle: true; stiffness: 20 }
     readonly property real lensAngle: lensA.value
     Spring { id: lensRS; to: av.ring ? av.ring.restR : 0; stiffness: 20; epsilon: 0.1 }
@@ -114,7 +102,6 @@ Item {
     function pick(ri, i) {
         const r = rep.itemAt(ri)
         if (!r || (ri === at && r.picked === i && mode === "pointer")) return
-        if (ri !== at && ring) ring.picked = -1
         at = ri; r.picked = i; mode = "pointer"
     }
     function turn(dd) {
@@ -126,7 +113,7 @@ Item {
         ring.turn(dd)
     }
     // the wheel: turns the ring under the pointer (p, in the view), and what lands under it takes the focus; away from
-    // the rings (or on a placed one) it turns the ring you're on
+    // the rings it turns the ring you're on
     function wheelAt(dd, p) {
         if (!p) return turn(dd)
         const dist = Math.hypot(p.x - cx, p.y - cy)
@@ -138,8 +125,7 @@ Item {
             if (g < r.d(r.size) / 2 + d(34) * k && g < best) { best = g; hit = i }
         }
         const r = hit >= 0 ? rep.itemAt(hit) : null
-        if (!r || r.placed) return turn(dd)
-        if (hit !== at && ring) ring.picked = -1
+        if (!r) return turn(dd)
         at = hit
         r.picked = -1
         r.turn(dd)
@@ -151,21 +137,14 @@ Item {
     }
     function hop(dd) {
         const t = Math.max(0, Math.min(rep.count - 1, at + dd))
-        if (t === at) return
-        if (ring) ring.picked = -1
-        const to = rep.itemAt(t)
-        const nowAt = to && to.gauge ? to.items.findIndex(x => x.now) : -1
-        if (nowAt >= 0) { to.placedCur = nowAt; to.current = nowAt }   // onto a gauge: its value now
-        else if (to && to.placed && to.items.length) {        // onto a placed ring: the item nearest the lens's angle
-            let best = 0, bd = 1e9
-            for (let i = 0; i < to.items.length; i++) {
-                const dd = Math.abs(((to.angleOf(i) - av.lensAngle) % 360 + 540) % 360 - 180)
-                if (dd < bd) { bd = dd; best = i }
-            }
-            to.placedCur = best; to.current = best
-        }
-        at = t; mode = "slot"
-        aim = null
+        if (t !== at) stepTo(t)
+    }
+    // onto a ring as the keys do: what the pointer had picked, there and on the ring left behind, turns to the slot
+    function stepTo(t) {
+        if (ring) ring.bring()
+        at = t
+        if (ring) ring.bring()
+        mode = "slot"; aim = null
         quietUntil = Date.now() + 250
     }
     function ringAt(i) { rep.count; return rep.itemAt(i) }
@@ -179,7 +158,7 @@ Item {
         if (!f || !f.idx) return
         for (let i = 0; i < rep.count && i < f.idx.length; i++) {
             const r = rep.itemAt(i)
-            if (r && r.count && !r.placed) { r.picked = -1; r.current = Math.min(f.idx[i], r.count - 1) }
+            if (r && r.count) r.goTo(Math.min(f.idx[i], r.count - 1))
         }
         at = Math.max(0, Math.min(rep.count - 1, f.at))
         mode = "slot"
@@ -189,10 +168,10 @@ Item {
 
     Core { id: core; view: av; item: av.focusItem; tint: av.tint }
 
-    // the beam (dock): a fine line of light from the core's arcs to the focus, along the lens's angle, under the rings
+    // the beam: a fine line of light from the core's arcs to the focus, along the lens's angle, under the rings
     Item {
         id: beam
-        visible: av.dock && !!av.focusItem && len > 1
+        visible: !!av.focusItem && len > 1
         x: av.cx; y: av.cy
         rotation: av.lensAngle
         opacity: M.clamp((av.stage.atomT - 0.55) / 0.3)
@@ -230,10 +209,9 @@ Item {
             items: sh.items || []
             radius: sh.radius || 300
             size: sh.size || 66
-            window: sh.window || 16
-            placed: !!sh.placed
-            gauge: !!sh.gauge
+            window: sh.window || L.WINDOW
             name: sh.name || ""
+            marked: sh.marked ?? -1
             reveal: M.enter(M.clamp((av.stage.atomT - index * 0.09) / 0.82))
             onHovered: i => av.pointed(index, i)
             onUnhovered: i => av.unpointed(index, i)
@@ -288,43 +266,27 @@ Item {
         Connections { target: av; function onFocusItemChanged() { if (av.focusItem) run.restart() } }
     }
 
-    // each ring's name, over its slot (a docked ring: over its slot item as the dock shows it, the active one's over
-    // its lens)
+    // each ring's name, over its slot item as it shows, the active one's over its lens
     Repeater {
         model: av.shells.length
         delegate: Text {
             required property int index
             readonly property Item r: (rep.count, rep.itemAt(index))
-            readonly property real big: r ? Math.max(r.size, ...(r.items || []).map(it => it.big || 0)) : 66
-            // rings close together (the colour wheel's) take turns above and below their slot; rings whose items carry their
-            // own names keep theirs above
-            readonly property var sh: av.shells[index] || ({})
-            readonly property bool tight: av.shells.some((o, j) => j !== index && Math.abs((o.radius || 300) - (sh.radius || 300)) < 110)
-            readonly property bool below: tight && index % 2 === 1 && !((sh.items || [])[0] && sh.items[0].label)
             // clear of whatever is under the label (the slot's item, a neighbour the dock moved there, and the lens +
             // its orbiting electron so the dot never clips the ring's name at 12 o'clock)
             readonly property real clear: {
                 if (!r || !av.visible || opacity <= 0.01) return 0
                 const lx = av.cx - r.r, half = width / 2 + av.d(6) * av.k
                 const lensReach = lens.dia / 2 + av.d(10) * av.k
-                if (!r.docked) {
-                    let reach = big * av.itemBoost * 0.58 * av.d(1) * av.k + av.d(14) * av.k
-                    if (av.at === index && lens.opacity > 0.01 && Math.abs(av.lensX - lx) < half + lensReach && av.lensY - lensReach < av.cy)
-                        reach = Math.max(reach, av.cy - (av.lensY - lensReach))
-                    return reach + av.d(10) * av.k
-                }
                 let reach = 0
                 const take = (x, y, h) => { if (Math.abs(x - lx) < half + h && y - h < av.cy) reach = Math.max(reach, av.cy - (y - h)) }
-                for (let i = 0; i < r.count; i++) {
-                    const a = r.angleAt(i) * Math.PI / 180, it = r.items[i] || {}
-                    take(av.cx + r.r * Math.cos(a), av.cy + r.r * Math.sin(a), r.d(it.big || r.size) * av.itemBoost * r.shownScale(i) / 2)
-                }
+                for (const n of r.shown()) take(n.x + n.width / 2, n.y + n.height / 2, n.width * n.shownScale / 2)
                 if (av.at === index && lens.opacity > 0.01) take(av.lensX, av.lensY, lensReach)
                 return reach + av.d(10) * av.k
             }
             x: Math.max(av.cx - av.stage.atomRadius, av.cx - (r ? r.r : 0) - width / 2)
-            y: below ? av.cy + big * av.itemBoost * 0.58 * av.d(1) * av.k + av.d(14) * av.k
-                     : av.cy - clear - height
+            y: av.cy - clear - height
+            visible: !av.shells[index]?.unnamed
             text: r ? r.name : ""
             color: av.at === index ? av.rice.fg : av.rice.fgDim
             style: Text.Raised
