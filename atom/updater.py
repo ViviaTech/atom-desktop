@@ -656,7 +656,8 @@ def backup(p, cur, to):
     return b
 
 
-def install_packages(p, need):
+def install_packages(p, need, optional=()):
+    """`optional`: names Atom works without. One that can't be had is said, and the rest goes on."""
     if not need:
         p.say("nothing to install")
         return
@@ -668,10 +669,13 @@ def install_packages(p, need):
     if repo:
         p.say("installing " + ", ".join(repo) + " (asks for your password)")
         sh("pkexec", "pacman", "-S", "--needed", "--noconfirm", *repo, timeout=3600)
-    if aur:
-        helper = shutil.which("paru") or shutil.which("yay")
-        if not helper:
+    helper = shutil.which("paru") or shutil.which("yay")
+    if aur and not helper:
+        if set(aur) - set(optional):
             raise UpdateError("needs an AUR helper (paru or yay) for " + ", ".join(aur))
+        p.say(f"left out: {', '.join(aur)}. They come from the AUR, which takes paru or yay; Atom works without them")
+        need = [x for x in need if not x["aur"]]
+    elif aur:
         p.say("building " + ", ".join(aur) + " from the AUR in a terminal")
         term = shutil.which("konsole")
         cmd = shlex.join([helper, "-S", "--needed", *aur])
@@ -681,10 +685,12 @@ def install_packages(p, need):
             sh(term, "--nofork", "-e", "sh", "-c", script, timeout=7200)
         else:
             sh(helper, "-S", "--needed", "--noconfirm", *aur, timeout=7200)
-    left = missing_packages(need)
-    changes.packages([x["pkg"] for x in need if x not in left])
+    left = [x["pkg"] for x in missing_packages(need)]
+    changes.packages([x["pkg"] for x in need if x["pkg"] not in left])
+    if must := [x for x in left if x not in optional]:
+        raise UpdateError("still missing: " + ", ".join(must))
     if left:
-        raise UpdateError("still missing: " + ", ".join(x["pkg"] for x in left))
+        p.say(f"not installed: {', '.join(left)}. Atom works without them")
 
 
 def plugin_stamp(plugin):
@@ -1014,9 +1020,9 @@ def fresh():
     if env_chan in CHANNELS:
         set_channel(env_chan)
     if sysc["family"] == "arch":
-        need = missing_packages(wanted_packages(reqs, fresh=True))
+        need, must = missing_packages(wanted_packages(reqs, fresh=True)), [x["pkg"] for x in wanted_packages(reqs)]
     else:
-        need, fam = [], (reqs.get("families") or {}).get(sysc["family"]) or {}
+        need, must, fam = [], [], (reqs.get("families") or {}).get(sysc["family"]) or {}
         first = to_do_first(reqs, sysc)
         if first:
             print("\n".join(first))
@@ -1034,7 +1040,7 @@ def fresh():
         def say(self, m): print("  " + m); log(m)
 
     try:
-        install_packages(Say(), need)
+        install_packages(Say(), need, [x["pkg"] for x in need if x["pkg"] not in must])
         build_plugins(Say(), reqs)
     except UpdateError as e:
         print(f"Atom Desktop isn't installed yet: {e}\n{again}")

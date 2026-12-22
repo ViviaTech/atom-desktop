@@ -7,7 +7,8 @@
 # display and no network. KWin runs there on a virtual screen. systemctl, pacman, makepkg and
 # pkexec are stand-ins that write down what they're asked.
 # ATOM_TEST_BUILDS=DIR keeps the compiled parts between runs (they take minutes), or takes them from there.
-# ATOM_TEST_HERE=1: no bwrap, for a container that is thrown away anyway (.github/workflows/install.yml).
+# ATOM_TEST_NO_GPU=1: without the graphics card, as on a build server (KWin draws with Mesa's llvmpipe through /dev/udmabuf).
+# ATOM_TEST_HERE=1: no bwrap, for a container that is thrown away anyway (.github/workflows/install.yml), run as its root.
 # Logs, screenshots and the home as it was left: the folder it names at the end.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -27,13 +28,17 @@ env=(HOME=/home/atom USER=atom LOGNAME=atom SHELL=/bin/sh LANG=C.UTF-8 TERM=dumb
 session=(dbus-run-session -- kwin_wayland --virtual --no-lockscreen --socket atom-install --width 1920 --height 1080
          --exit-with-session "/work/bin/inside.py $*")
 if [ -n "${ATOM_TEST_HERE:-}" ]; then
-    # (the same paths as in the sandbox: the container's own)
+    # (the same paths as in the sandbox: the container's own; as somebody without root, who gets an account here)
     ln -sfn "$W" /work; ln -sfn "$builds" /builds; ln -sfn "$W/home" /home/atom
-    env -i "${env[@]}" "${session[@]}" > "$W/out/kwin.log" 2>&1 || true
+    id atom >/dev/null 2>&1 || useradd --no-create-home --shell /bin/sh atom
+    chown -R atom: "$W" "$builds"
+    env -i "${env[@]}" setpriv --reuid atom --regid atom --clear-groups "${session[@]}" > "$W/out/kwin.log" 2>&1 || true
 else
     ro=()
     for d in /sys /var/lib/pacman /var/cache/fontconfig /opt; do [ -e "$d" ] && ro+=(--ro-bind "$d" "$d"); done
-    [ -e /dev/dri ] && ro+=(--dev-bind /dev/dri /dev/dri)
+    gpu=/dev/dri
+    [ -z "${ATOM_TEST_NO_GPU:-}" ] || gpu=/dev/udmabuf
+    [ -e "$gpu" ] && ro+=(--dev-bind "$gpu" "$gpu")
     bwrap --unshare-all --die-with-parent --new-session --hostname atom-test \
         --dev /dev --ro-bind /usr /usr --ro-bind /etc /etc "${ro[@]}" \
         --symlink usr/bin /bin --symlink usr/bin /sbin --symlink usr/lib /lib --symlink usr/lib /lib64 \

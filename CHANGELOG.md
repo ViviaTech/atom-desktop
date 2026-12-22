@@ -89,6 +89,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - Game art behind the launcher is always sharp.
 
 **Installing**
+- An Arch system without paru or yay installs too: the parts from the AUR (Klassy's borders, the Darkly style, the
+  better blur) are left out and named, instead of stopping it. So is one whose build fails.
 - On Fedora, openSUSE, Debian and Ubuntu the installer now gives the exact commands to paste, with that distro's
   package names and only what's missing, and goes on when you run it again. It says what isn't packaged there. If Plasma
   is too old it says so first, before anything is downloaded.

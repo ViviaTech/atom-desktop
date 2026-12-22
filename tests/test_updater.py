@@ -990,5 +990,46 @@ class Distros(unittest.TestCase):
         self.assertEqual(fresh()[0], 0)
 
 
+class Packages(unittest.TestCase):
+    """What's installed for you on Arch: the parts Atom works without never stop an install."""
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.dir, self.said, self.kept = Path(d.name), [], []
+        (self.dir / "have").write_text("")
+        # pacman -T prints what's missing; "pacman -S" (through pkexec) and yay install all but what's in "gone"
+        self.stub("pacman", f"""[ "$1" = -T ] || exit 1; shift; for p; do grep -qxF -- "$p" {self.dir}/have || echo "$p"; done\n""")
+        self.stub("pkexec", f'for p; do echo "$p" >> {self.dir}/have; done\n')
+        os.symlink(shutil.which("grep"), self.dir / "grep")
+        os.symlink(shutil.which("sh"), self.dir / "sh")
+        for p in (mock.patch.dict(os.environ, PATH=str(self.dir)), mock.patch.object(updater, "DRY", False),
+                  mock.patch.object(updater.changes, "packages", self.kept.extend), mock.patch.object(updater, "log", lambda m: None)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def stub(self, name, text):
+        (self.dir / name).write_text("#!/bin/sh\n" + text)
+        (self.dir / name).chmod(0o755)
+
+    def install(self, optional):
+        need = [{"pkg": "cmake", "aur": False}, {"pkg": "klassy", "aur": True}]
+        updater.install_packages(mock.Mock(say=self.said.append), need, optional)
+
+    def test_without_an_aur_helper(self):
+        self.install(["klassy"])
+        self.assertIn("left out: klassy", self.said[-1])
+        self.assertEqual(self.kept, ["cmake"])
+        with self.assertRaisesRegex(updater.UpdateError, "AUR helper"):
+            self.install([])
+
+    def test_a_build_that_failed(self):
+        self.stub("yay", "")
+        self.install(["klassy"])
+        self.assertIn("not installed: klassy", self.said[-1])
+        with self.assertRaisesRegex(updater.UpdateError, "still missing: klassy"):
+            self.install([])
+
+
 if __name__ == "__main__":
     unittest.main()
