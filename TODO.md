@@ -99,16 +99,10 @@ can only be laid out once the options are settled. After batch 4's contrast floo
 
 ## 9. Controller and on-screen keyboard
 
-Settings need batch 3, the keyboard's materials need batch 8; all of it needs a try with the real pad.
+All of it needs a try with the real pad. The keyboard's size, materials and key presses are done.
 
 The keyboard (`qml/Atom/Keyboard.qml`):
 
-- [ ] **Resizable, and it remembers**: size and position per screen, kept after a restart. Today the width is fixed and
-  the position is forgotten when plasmashell restarts.
-- [ ] **Its own material**, as one more area of batch 8 (today it wears the windows' one, and on Clear it's close to
-  unusable), and a separate one for the keys: material, tint, opacity, outline. The defaults must be readable on Clear.
-- [ ] **A press you can see** (lab first). Today a key shrinks by 7% for 60 ms. It must read from the couch, and hold
-  while the button is held.
 - [ ] **The on-screen keyboard never auto-shows in XWayland apps** (Steam's search): they have no
   text-input, so KWin's VirtualKeyboard never goes active (Y still opens it). Idea: after an A-click in
   an X11 window, show it if the cursor is the I-beam. Do it with `osk_auto` below: the same decision, when to show it.
@@ -116,7 +110,7 @@ The keyboard (`qml/Atom/Keyboard.qml`):
 The controller:
 
 - [ ] **Game Keeper settings reach `pad.py` only when it starts** (Apply doesn't restart it).
-  `osk_auto` and `osk_position` are read by nothing yet.
+  `osk_auto` is read by nothing yet.
 - [ ] `pad.py`: who may send keys over its D-Bus service, a paste that doesn't block it (up to 3 s today), and events
   dropped by the kernel.
 

@@ -3,7 +3,8 @@
 # ATOM_NESTED_OUTPUTS=2): it comes up on the screen the daemon names (KWin's active screen, which follows
 # the pointer), except while the launcher is open, when it comes up on the launcher's screen. Also checks that
 # KWin's workspace.activeScreen follows the pointer (what bin/pad.py's KWin script reports), and walks its keys
-# with the D-pad (an F key; Ctrl tapped once, then locked; Ctrl+A; Super, spent by the controller's own key).
+# with the D-pad (an F key; Ctrl tapped once, then locked; Ctrl+A; Super, spent by the controller's own key; a key
+# held repeats), then sizes it by its tools and a corner (only logged: nothing is saved).
 # Shell.debug: keys and modifiers are only logged. Exit 0 = all good.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -87,6 +88,13 @@ step "Ctrl twice";         press; sleep 0.4; shot k-locked
 step "letter A";           mv 0 -2; mv 1 0; press
 step "Super once";         mv 0 2; press
 step "Super spent";        post '{"osk":"used"}'; sleep 0.4
+step "held";               mv 0 -2; post '{"osk":"press","held":true}'; sleep 0.15; shot k-held; sleep 0.85; post '{"osk":"release"}'; sleep 0.4
+step "after";              sleep 0.6
+rect() { qdbus6 org.kde.plasmashell /Atom org.viviatech.Atom.Peek padKeyboard; }
+step "smaller";            mv 0 -9; press; press; sleep 1; shot k-small
+step "a corner";           K=\$(rect | python3 -c 'import json,sys; r = json.load(sys.stdin); x = 1600 + r["x"] + 12; y = r["y"] + 12; print(x, y, x + 200, y + 60)')
+                           \$F drag \$K; sleep 1.5; shot k-corner
+step "its own place";      mv -1 0; press; sleep 1.2; shot k-home
 step "hide";               post '{"osk":"hide"}'; sleep 1
 step "show, no screen";    post '{"osk":"show"}'; sleep 1
 step "hide again";         post '{"osk":"hide"}'; sleep 1
@@ -113,6 +121,12 @@ between "Ctrl again: locked"                           "Ctrl twice" "letter A" '
 between "Ctrl+A goes out with Ctrl"                    "letter A" "Super once" 'ATOM pad key 30 4$'
 between "Super on, Ctrl still locked"                  "Super once" "Super spent" 'ATOM pad mods \{"shift":0,"ctrl":2,"alt":0,"meta":1\}'
 between "the controller's own key spends Super"        "Super spent" "hide" 'ATOM pad mods \{"shift":0,"ctrl":2,"alt":0,"meta":0\}'
+[ "$(sed -n "/ATOM ## held/,/ATOM ## after/p" "$L" | grep -c 'ATOM pad key 30 4')" -ge 4 ] && echo "ok   a key held repeats" || { echo "FAIL a key held repeats"; fail=1; }
+sed -n "/ATOM ## after/,/ATOM ## smaller/p" "$L" | grep -q 'ATOM pad key' && { echo "FAIL ...until it's let go"; fail=1; } || echo "ok   ...until it's let go"
+between "the tools make it smaller, and it's kept"     "smaller" "a corner" 'ATOM pad keyboard kept \{"osk":\{"[^"]+":\{"size":0\.8,"x":null'
+between "a corner sizes it"                            "a corner" "its own place" 'ATOM pad keyboard sized to'
+between "...kept with its place"                       "a corner" "its own place" 'ATOM pad keyboard kept \{"osk":\{"[^"]+":\{"size":0\.[0-9]+,"x":0\.[0-9]+,"y":'
+between "and back to its own size and place"           "its own place" "hide" 'ATOM pad keyboard kept \{"osk":\{"[^"]+":null'
 between "hiding lets every modifier go"                "hide" "show, no screen" 'ATOM pad mods \{"shift":0,"ctrl":0,"alt":0,"meta":0\}'
 between "with none named, on the active window's"      "show, no screen" "hide again" 'pad keyboard shown on Virtual-0'
 between "over the launcher, on the launcher's screen"  "show over launcher" "hide over launcher" 'pad keyboard shown on Virtual-0'

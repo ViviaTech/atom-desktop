@@ -456,10 +456,10 @@ def main(args):
         else:
             theme.pick("", target, preset=name)
     elif arg == "settings":     # Atom Settings' Apply: only the keys it names change, null takes one out
-        if args[1:] != ["patch"]:
-            sys.exit("rice.py settings patch   (a JSON object on stdin, merged into settings.json)")
+        if args[1:2] != ["patch"] or len(args) > 3:
+            sys.exit("rice.py settings patch [JSON]   (a JSON object, here or on stdin, merged into settings.json)")
         try:
-            patch = json.load(sys.stdin)
+            patch = json.loads(args[2]) if len(args) > 2 else json.load(sys.stdin)
         except ValueError as e:
             sys.exit(f"settings patch: not JSON: {e}")
         if not isinstance(patch, dict):

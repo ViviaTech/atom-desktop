@@ -52,6 +52,15 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - If the desktop shell restarts while the launcher is open, the windows it had put away come back.
 - Dragging a window makes the shell do much less work.
 
+**The on-screen keyboard**
+- Any size: drag a corner, or use - and + above the keys (the D-pad reaches them too). Its size and place are
+  remembered for each screen; the round arrow puts it back.
+- Its own material, and another for its keys, with colour, strength and outline (Theme page, Materials). The keys now
+  read on Clear.
+- A press shows: the key lights up in the accent and a ring leaves it, and it stays lit while you hold it. Held, a key
+  types again and again.
+- "Keyboard position: top" in Game Keeper's settings works.
+
 **Your settings are safe**
 - A `settings.json` with a mistake in it is never written over anymore: Atom goes on with the last one that worked and
   says what's wrong. The same goes for saved looks, hand-picked colours and the keyboards' lighting.

@@ -7,7 +7,7 @@ import Atom.Native
 // with it). It tells the daemon what the shell has open (the launcher and the power page read the
 // controller themselves: Shell(kind)) and holds the on-screen keyboard's state, which Keyboard (on each
 // screen's sheet window) draws. The daemon talks back on the Bus, topic "pad":
-//   { osk: "show" | "hide" | "toggle" | "move" (dx, dy) | "press" | "shift" | "layer" | "flip" | "used" }   { action: "power" }
+//   { osk: "show" | "hide" | "toggle" | "move" (dx, dy) | "press" (held) | "release" | "shift" | "layer" | "flip" | "used" }   { action: "power" }
 //   { action: "gamemenu", window: { id, pid, cls, caption, screen }, pointer, pad, input }   { action: "gamemenu", close: true }
 // and types what the keyboard's keys say: Key({code, mods}) a key with its modifiers, Text(s) anything. The
 // keyboard's sticky modifiers (Shift, Ctrl, Alt, Super: off, the next key, locked) go to it as Mods(): it holds
@@ -26,7 +26,8 @@ QtObject {
     property int meta: 0                    // (Super)
     signal used()                           // the controller typed or clicked with them (the keyboard checks it wasn't on it)
     signal move(int dx, int dy)             // the D-pad, while the keyboard shows (its focus moves)
-    signal press()                          // A on the focused key
+    signal press(bool held)                 // A down on the focused key (held: its coming up is told too)
+    signal release()                        // ...and up
     signal flip()                           // View: the keyboard to the top of the screen, or back down
 
     function call(member, args) {
@@ -115,7 +116,8 @@ QtObject {
         case "hide": hide(); break
         case "toggle": oskShown ? hide() : show(d.screen); break
         case "move": move(d.dx || 0, d.dy || 0); break
-        case "press": press(); break
+        case "press": press(!!d.held); break
+        case "release": release(); break
         case "shift": shift = (shift + 1) % 3; break
         case "used": used(); break
         case "layer": layer = layer === "letters" ? "accents" : "letters"; break

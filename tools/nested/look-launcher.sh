@@ -5,13 +5,16 @@
 #
 #   tools/nested/look-launcher.sh OUTDIR step...   (env: ATOM_STYLE=atom a launcher style; ATOM_MYAPPS=1 your apps; ATOM_WALL=FILE its palette;
 #                                                   ATOM_MATERIALS=TASKBAR,LAUNCHER,PANELS,WINDOWS,KEYBOARD the screen's materials,
-#                                                   e.g. matte,matte,solid,liquid,clear)
+#                                                   e.g. matte,matte,solid,liquid,clear;
+#                                                   ATOM_PLACES=JSON what each place adds, as settings material_places:
+#                                                   '{"keys":{"material":"satin","tint":"accent"}}')
 #     open | meta            open it (the jewel; meta = the launcher shortcut)
 #     key:CODE               a key (evdev codes: 108 down, 103 up, 105 left, 106 right, 28 enter, 1 esc, 15 tab)
 #     type:TEXT  wait:MS  move:X,Y  click  clickat:X,Y (a move, then the click: fresh surface)  rclick  wheel:N  drag:X1,Y1,X2,Y2  glide:X1,Y1,X2,Y2,MS (no button)
 #     power                  click the power button (the power page over the launcher)
 #     theme                  click the palette (Theme page);  shot:NAME   a screenshot (OUTDIR/NAME.png)
 #     pad:BUTTONS            a pretend gamepad (tools/nested/pad.py: south east dpad-down ...), if built
+#     osk:JSON               the on-screen keyboard, as the controller's daemon talks to it ({"osk":"show"}, {"osk":"press","held":true} ...)
 #     fullscreen:MS          a fullscreen app comes up for so long, then goes (the closed launcher gives its graphics back)
 #     log:WORDS              a mark in the log
 # Coordinates are logical, on the nested screen. OUTDIR also gets plasmashell.log.
@@ -44,6 +47,13 @@ p = json.load(open(sys.argv[1]))
 p["_materials"] = dict(zip(("taskbar", "launcher", "sheets", "windows", "keyboard"), sys.argv[2].split(",")))
 json.dump(p, open(sys.argv[1], "w"), indent=2)
 ' "$pal" "$ATOM_MATERIALS" || exit 1
+fi
+if [ -n "${ATOM_PLACES:-}" ]; then
+    python3 -c '
+import json, sys
+p = dict(json.load(open(sys.argv[1])), _places=json.loads(sys.argv[2]))
+json.dump(p, open(sys.argv[1], "w"), indent=2)
+' "$pal" "$ATOM_PLACES" || exit 1
 fi
 wall=$(python3 -c "import json; print(json.load(open('$pal'))['_wallpaper'])")
 t=$(mktemp -d)
@@ -125,6 +135,7 @@ while read -r s; do
         glide:*) $F glide $(echo "${s#glide:}" | tr ',' ' ') ;;
         pad:*)   python3 "$REPO/tools/nested/pad.py" ${s#pad:} ;;
         shot:*)  shot "${s#shot:}" ;;
+        osk:*)   qdbus6 org.kde.plasmashell /Atom org.viviatech.Atom.Post pad "${s#osk:}" >/dev/null ;;
         fullscreen:*) printf 'import QtQuick\nWindow { visibility: Window.FullScreen; visible: true; color: "black" }\n' > "$N/full.qml"
                  qml6 "$N/full.qml" >/dev/null 2>&1 & fs=$!; $F wait "${s#fullscreen:}"; kill $fs; $F wait 700 ;;
         log:*)   ;;

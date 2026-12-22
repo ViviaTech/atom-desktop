@@ -100,7 +100,7 @@ Item {
         return out
     }
     function adds(area, pal) {
-        const t = places, d = pal && pal.values && pal.values._display ? pal.values._display.id : ""
+        const v = (pal && pal.values) || ({}), t = v._places || places, d = v._display ? v._display.id : ""     // (_places: tools/nested only)
         const raw = Object.assign({}, t[area] || {}, d && t[d] && t[d][area] ? t[d][area] : {})
         const num = (v, hi) => typeof v === "number" && isFinite(v) ? Math.max(0, Math.min(hi, v)) : null
         const s = String(raw.tint || ""), m = raw.material ? materialInfo(raw.material) : null

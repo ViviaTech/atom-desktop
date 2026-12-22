@@ -568,6 +568,7 @@ def run():
             self.osk = False            # the on-screen keyboard shows
             self.osk_auto = False       # ...because a text field took the focus (it goes with it)
             self.mods = Mods()          # its Shift, Ctrl, Alt, Super (sticky; some held down on the keyboard device)
+            self.osk_down = False       # A is down on one of its keys
             self.osk_uses = set()       # buttons whose press typed or clicked with them: they're spent on release
             self.focus = {}
             self.screen = ""            # KWin's active screen (the pointer's / the focused window's): the keyboard's
@@ -702,6 +703,7 @@ def run():
             self.chord_done = False
 
         def release_all(self):
+            self.osk_up()
             for name in list(self.held):
                 self.undo(name)
 
@@ -952,6 +954,8 @@ def run():
                 return
             if not down and name in self.held:
                 self.undo(name)
+            if not down and name == "a":
+                self.osk_up()
             if not down and name in self.osk_uses:
                 self.osk_uses.discard(name)
                 self.osk_used()
@@ -1018,6 +1022,12 @@ def run():
             elif name == "rb":
                 self.do(name, [("key", e.KEY_TAB)])
 
+        def osk_up(self):
+            """A no longer holds a key of the keyboard (let go, or the controller went away)."""
+            if self.osk_down:
+                self.osk_down = False
+                post({"osk": "release"})
+
         def osk_press(self, name):
             keys = {"x": e.KEY_BACKSPACE, "y": e.KEY_SPACE, "lb": e.KEY_LEFT, "rb": e.KEY_RIGHT}
             if name == "a":
@@ -1025,7 +1035,8 @@ def run():
                     self.do(name, [("btn", e.BTN_LEFT)])        # (with what the keyboard holds down: Ctrl+click)
                     self.osk_uses.add(name)
                 else:
-                    post({"osk": "press"})
+                    post({"osk": "press", "held": True})        # (the key stays lit, and repeats, until A is up)
+                    self.osk_down = True
             elif name == "b":
                 self.show_keyboard(False)
             elif name in keys:          # (with the keyboard's modifiers: Ctrl+Backspace, Shift+arrows, Super+Left)

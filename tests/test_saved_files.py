@@ -91,6 +91,10 @@ class Settings(Folder):
                                   capture_output=True, env={**os.environ, "HOME": str(self.t / "home")}, timeout=60)
         self.assertEqual(patch('{"pad": {"mode": null}}').returncode, 0)
         self.assertEqual(json.loads((home / "settings.json").read_text()), {"pad": {"speed": 1500}})
+        r = subprocess.run([sys.executable, str(ROOT / "rice.py"), "settings", "patch", '{"osk": {"AUS-1": {"size": 0.8}}}'],
+                           stdin=subprocess.DEVNULL, env={**os.environ, "HOME": str(self.t / "home")}, timeout=60)     # (the keyboard's)
+        self.assertEqual(r.returncode, 0)
+        self.assertEqual(json.loads((home / "settings.json").read_text()), {"pad": {"speed": 1500}, "osk": {"AUS-1": {"size": 0.8}}})
         for wrong in ("[1]", "{", ""):
             self.assertNotEqual(patch(wrong).returncode, 0)
         (home / "settings.json").write_text(BROKEN)

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Effects
+import QtQuick.Shapes
 import QtCore
 import Atom.Native
 import Rice
@@ -9,13 +10,14 @@ import Rice
 // ~/.cache/rice/pad-keyboard.json), shifted and AltGr labels as the layout has them, a set of accented letters,
 // and the rest of a laptop keyboard (Esc and F1-F12 in a short row on top; PrtSc, Del; Home, End, PgUp, PgDn
 // down the right; the arrows). Shift, Ctrl, Alt and Super are sticky, as on Windows' On-Screen Keyboard: tapped
-// once, on for the next key; again, locked (a dot) until tapped off. It lives on its screen's sheet window (that surface never takes the keyboard while no panel is
-// open, so the text field being typed into keeps the focus): Glass in the screen's palette, KWin's blur
-// behind it, sized by the screen's UI size (a TV across the room gets big keys). The D-pad moves the focus
-// (a ring that glides from key to key), A types the focused one, the pointer clicks any; typing goes through
-// the daemon as key presses. It moves out of the way: dragged by any bare part of it (its edge and grip, the
-// gaps, the hints; never from a key), or flipped between the bottom and the top of the screen (the
-// controller's View). The window puts `shapes` in its input mask and blur.
+// once, on for the next key; again, locked (a dot) until tapped off. It lives on its screen's sheet window (that
+// surface never takes the keyboard while no panel is open, so the text field being typed into keeps the focus):
+// Glass in the screen's palette and its own material (the Theme page's Materials: the plate, and the keys on it).
+// The D-pad moves the focus (a ring that glides from key to key), A types the focused one, the pointer clicks any;
+// held, a key stays lit and repeats. Typing goes through the daemon as key presses. It moves out of the way: dragged
+// by any bare part of it (its edge and grip, the gaps, the hints; never from a key), or flipped between the bottom
+// and the top of the screen (the controller's View); and it's any size: by its corners, or the tools above the keys.
+// Each screen remembers both (settings osk.<display id>). The window puts `shapes` in its input mask and blur.
 Item {
     id: kb
     required property RicePalette pal
@@ -116,68 +118,125 @@ Item {
         else if (t === "hide") Pad.hide()
     }
 
-    // ---- the D-pad's focus: a row and a key in it; up and down land on the key nearest across
+    // ---- the D-pad's focus: a row and a key in it (row -1: the tools above the keys); up and down land on the one
+    // nearest across
     property int fr: 3
     property int fc: 6
-    function centre(ri, ci) { let x = 0; const row = rows[ri] || []; for (let i = 0; i < ci; i++) x += row[i].w; return x + (row[ci] ? row[ci].w / 2 : 0) }
+    function countIn(ri) { return ri < 0 ? tools.length : (rows[ri] || []).length }
+    function across(it) { return it ? it.mapToItem(plate, it.width / 2, 0).x : 0 }
     Connections {
         target: Pad
         enabled: kb.wanted
         function onMove(dx, dy) {
-            if (dx) { const n = (kb.rows[kb.fr] || []).length; kb.fc = (kb.fc + dx + n) % n; return }
-            const nr = Math.max(0, Math.min(kb.rows.length - 1, kb.fr + dy))
+            if (dx) { const n = kb.countIn(kb.fr); kb.fc = (kb.fc + dx + n) % n; return }
+            const nr = Math.max(-1, Math.min(kb.rows.length - 1, kb.fr + dy))
             if (nr === kb.fr) return
-            const x = kb.centre(kb.fr, kb.fc), row = kb.rows[nr]
+            const x = kb.across(kb.keyAt(kb.fr, kb.fc))
             let best = 0, bd = Infinity
-            for (let i = 0, at = 0; i < row.length; at += row[i].w, i++) { const d = Math.abs(at + row[i].w / 2 - x); if (d < bd) { bd = d; best = i } }
+            for (let i = 0; i < kb.countIn(nr); i++) { const d = Math.abs(kb.across(kb.keyAt(nr, i)) - x); if (d < bd) { bd = d; best = i } }
             kb.fr = nr
             kb.fc = best
         }
-        function onPress() {
-            const key = (kb.rows[kb.fr] || [])[kb.fc]
-            if (!key) return
-            const it = keyAt(kb.fr, kb.fc)
-            if (it) it.flash()
-            kb.act(key)
+        // A goes down on it (and stays down: `held`, else it's a tap), and comes up
+        function onPress(held) {
+            const it = kb.keyAt(kb.fr, kb.fc)
+            if (!it) return
+            if (kb.padKey) kb.padKey.up()
+            kb.padKey = held ? it : null
+            it.down()
+            it.use()
+            if (!held) it.up()
         }
+        function onRelease() { if (kb.padKey) kb.padKey.up(); kb.padKey = null }
         // the controller typed (X, Y, LB, RB, Menu) or clicked with the modifiers: the one-key ones are spent,
         // unless the click was on one of these keys (its own act() decides: a click on Ctrl turns it on)
         function onUsed() { if (Date.now() - kb.touched > 400) Pad.spend() }
     }
+    property Item padKey: null              // the key the controller holds down
     property real touched: 0                // (a key last pressed or let go by a pointer)
     Connections {
         target: Pad
         enabled: kb.wanted
         function onFlip() { kb.flip() }
     }
-    onRowsChanged: { fr = Math.min(fr, rows.length - 1); fc = Math.min(fc, (rows[fr] || [1]).length - 1) }
+    onRowsChanged: { fr = Math.min(fr, rows.length - 1); fc = Math.min(fc, Math.max(1, countIn(fr)) - 1) }
     onWantedChanged: if (wanted) {
         fr = 3
         fc = Math.floor(((rows[3] || []).length) / 2)
         report.restart()
         if (Shell.debug) console.warn("ATOM pad keyboard rows", rows.map(r => r.reduce((a, k) => a + k.w, 0)).join(","))   // (each cols wide)
     }
-    function keyAt(ri, ci) { const r = rowRep.itemAt(ri); return r ? r.keyAt(ci) : null }
+    onShownChanged: if (!shown && padKey) { padKey.up(); padKey = null }
+    function keyAt(ri, ci) { if (ri < 0) return toolRep.itemAt(ci); const r = rowRep.itemAt(ri); return r ? r.keyAt(ci) : null }
+    property int hot: -1                    // the row of the last key pressed (its ring goes over the rows around it)
     property int built: 0                   // (keys made: itemAt() doesn't notify, the ring reads this)
 
-    // ---- where it sits: its own place, as an offset from the default one (low over the bar, centred), kept
-    // whole on the screen; it stays where it was put while plasmashell runs
-    property real offX: 0
-    property real offY: 0
-    readonly property real baseX: (width - plate.width) / 2
-    readonly property real baseY: height - plate.height - u(78)       // (above the bar's islands)
-    readonly property real edge: u(12)
-    function clampX(o) { return Math.max(edge - baseX, Math.min(width - plate.width - edge - baseX, o)) }
-    function clampY(o) { return Math.max(edge - baseY, Math.min(height - plate.height - edge - baseY, o)) }
-    readonly property bool high: baseY + offY < (height - plate.height) / 2
-    // the controller's View: to the top of the screen, or back down to its default place
-    function flip() {
-        offX = 0
-        offY = high ? 0 : clampY(u(48) - baseY)
-        if (Shell.debug) console.warn("ATOM pad keyboard", high ? "up" : "down")
+    // ---- where it sits and how big it is, on this screen: its default place (low over the bar, or up at the top: Game
+    // Keeper's setting) at its own size, or where it was last dragged and sized to (settings osk.<display id> = { size, x, y }:
+    // x and y are shares of the room around it, so they fit any size of it)
+    readonly property string display: pal.values && pal.values._display && pal.values._display.id ? pal.values._display.id : screenName
+    readonly property var saved: (Prefs.value.osk || {})[display] || ({})
+    readonly property string savedText: JSON.stringify(saved)
+    property real size: 1
+    property var put: null                  // { x, y }, or null: its default place
+    readonly property var sizes: [0.6, 1.5]
+    function take() {
+        const s = JSON.parse(savedText), n = v => typeof v === "number" && isFinite(v)
+        size = n(s.size) ? Math.max(sizes[0], Math.min(sizes[1], s.size)) : 1
+        put = n(s.x) && n(s.y) ? { x: Math.max(0, Math.min(1, s.x)), y: Math.max(0, Math.min(1, s.y)) } : null
     }
-    onWidthChanged: offX = clampX(offX)
-    onHeightChanged: offY = clampY(offY)
+    onSavedTextChanged: if (!drag.active && !corner && !keepSoon.running) take()
+    Component.onCompleted: take()
+    readonly property bool moved: put !== null || Math.abs(size - 1) > 0.001
+    function keep() { keepSoon.restart() }
+    Timer {
+        id: keepSoon
+        interval: 700
+        onTriggered: {
+            const r = v => Math.round(v * 1000) / 1000
+            const now = kb.moved ? Object.assign({ size: r(kb.size) }, kb.put ? { x: r(kb.put.x), y: r(kb.put.y) } : { x: null, y: null }) : null
+            const patch = JSON.stringify({ osk: { [kb.display]: now } })
+            if (Shell.debug) { console.warn("ATOM pad keyboard kept", patch); return }       // (the nested tests: never for real)
+            sh.exec("osk", ["python3", kb.home + "/.config/plasma-rice/rice.py", "settings", "patch", patch])
+        }
+    }
+    RiceShell { id: sh }
+
+    readonly property real edge: u(12)
+    readonly property real roomX: Math.max(0, width - plate.width - 2 * edge)
+    readonly property real roomY: Math.max(0, height - plate.height - 2 * edge)
+    readonly property bool startsHigh: (Prefs.value.pad || {}).osk_position === "top"
+    readonly property real lowY: height - plate.height - u(78)        // (above the bar's islands)
+    readonly property real topY: u(48)
+    readonly property real homeY: startsHigh ? topY : lowY
+    readonly property bool high: plate.y < (height - plate.height) / 2
+    function shares(x, y) { return { x: roomX > 0 ? Math.max(0, Math.min(1, (x - edge) / roomX)) : 0.5, y: roomY > 0 ? Math.max(0, Math.min(1, (y - edge) / roomY)) : 1 } }
+    // the controller's View: to the other end of the screen
+    function flip() {
+        const up = !high
+        put = up === startsHigh ? null : shares((width - plate.width) / 2, up ? topY : lowY)
+        keep()
+        if (Shell.debug) console.warn("ATOM pad keyboard", up ? "up" : "down")
+    }
+    // bigger, smaller (the tools): about its middle, along the edge of the screen it's nearest to
+    function resize(by) {
+        const cx = plate.x + plate.width / 2, foot = plate.y + plate.height, up = high, was = put, y = plate.y
+        size = Math.max(sizes[0], Math.min(sizes[1], Math.round((Math.min(size, fits) + by) * 20) / 20))
+        if (was) put = shares(cx - plate.width / 2, up ? y : foot - plate.height)
+        keep()
+    }
+    // the tools above the keys: { t, glyph, tip, can }
+    readonly property var tools: [
+        { t: "smaller", glyph: "remove", can: size > sizes[0] + 0.001 },
+        { t: "bigger", glyph: "add", can: size < Math.min(sizes[1], fits) - 0.001 },
+        { t: "home", glyph: "restart_alt", can: moved },
+    ]
+    function tool(t) {
+        if (t === "smaller") resize(-0.1)
+        else if (t === "bigger") resize(0.1)
+        else if (t === "home") { size = 1; put = null; keep() }
+    }
+    property string corner: ""              // the corner it's being sized by
     // where it is once it has settled, for whoever asks (Bus Peek "padKeyboard": the tests), in its screen's
     // logical coordinates
     Timer {
@@ -186,23 +245,39 @@ Item {
         onTriggered: if (kb.wanted) Bus.set("padKeyboard", { screen: kb.screenName, x: Math.round(plate.x), y: Math.round(plate.y),
                                                              width: Math.round(plate.width), height: Math.round(plate.height) })
     }
-    Behavior on offX { enabled: !drag.active; NumberAnimation { duration: Tokens.ms(360); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmMove } }
-    Behavior on offY { enabled: !drag.active; NumberAnimation { duration: Tokens.ms(360); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmMove } }
 
-    // ---- the plate: the sheet's glass, low over the bar, as wide as the screen allows
-    readonly property real gap: u(7)
-    readonly property real unit: Math.floor((plate.width - 2 * plate.pad + gap) / cols)
+    // ---- the plate: the sheet's glass; as big as asked, and as the screen allows (whole pixels a key)
+    readonly property real gap: Math.max(3, Math.round(u(7) * Math.min(1, size)))
+    readonly property real most: Math.min((width - 2 * u(24) - 2 * plate.pad + gap) / cols,      // (across; and at most 72% of its height)
+                                          (0.72 * height - plate.head - plate.pad - u(14) - hints.height - 5 * gap) / (0.86 * 5.64))
+    readonly property real fits: Math.max(sizes[0], most / u(68))                                 // the biggest size there's room for
+    readonly property real unit: Math.max(16, Math.floor(Math.min(most, u(68) * size)))
     readonly property real keyH: Math.round(unit * 0.86)
     readonly property real fnH: Math.round(keyH * 0.64)           // (the top row's keys: short, as a laptop's)
+    readonly property var keyLook: Prefs.keys(pal)                // what the keys are made of (the Theme page's Materials)
+    readonly property var keyRects: {
+        const out = []
+        let y = 0
+        rows.forEach((r, i) => {
+            const h = i === 0 ? fnH : keyH
+            let x = 0
+            for (const k of r) { const w = Math.round(unit * k.w - gap); out.push({ x: x, y: y, width: w, height: h, radius: u(i === 0 ? 8 : 10) }); x += w + gap }
+            y += h + gap
+        })
+        return out
+    }
     Item {
         id: plate
         readonly property real pad: kb.u(16)
-        readonly property real head: kb.u(26)              // (room for the grip; not "top": FINAL on Item)
+        readonly property real head: kb.u(42)              // (room for the grip and the tools; not "top": FINAL on Item)
         readonly property real radius: Math.round(Tokens.radius.xl * kb.ui)
-        width: Math.min(kb.width - 2 * kb.u(24), kb.u(68 * kb.cols))
+        width: 2 * pad + kb.cols * kb.unit - kb.gap
         height: head + kb.fnH + 5 * (kb.keyH + kb.gap) + kb.u(14) + hints.height + pad
-        x: Math.round(kb.baseX + kb.offX)
-        y: Math.round(kb.baseY + kb.offY)
+        x: Math.round(kb.put ? kb.edge + kb.put.x * kb.roomX : (kb.width - width) / 2)
+        y: Math.round(kb.put ? kb.edge + kb.put.y * kb.roomY : Math.max(kb.edge, kb.homeY))
+        readonly property bool glides: kb.shown && kb.p > 0.5 && !drag.active && !kb.corner
+        Behavior on x { enabled: plate.glides; NumberAnimation { duration: Tokens.ms(360); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmMove } }
+        Behavior on y { enabled: plate.glides; NumberAnimation { duration: Tokens.ms(360); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmMove } }
         onXChanged: report.restart()
         onYChanged: report.restart()
         visible: kb.shown
@@ -237,18 +312,67 @@ Item {
                 grabPermissions: PointerHandler.TakeOverForbidden
                 property point from
                 onActiveChanged: {
-                    if (active) from = Qt.point(kb.offX, kb.offY)
+                    if (active) from = Qt.point(plate.x, plate.y)
+                    else kb.keep()
                     if (Shell.debug && !active) console.warn("ATOM pad keyboard dragged to", Math.round(plate.x), Math.round(plate.y))
                 }
-                onCentroidChanged: if (active) {
-                    kb.offX = kb.clampX(from.x + centroid.scenePosition.x - centroid.scenePressPosition.x)
-                    kb.offY = kb.clampY(from.y + centroid.scenePosition.y - centroid.scenePressPosition.y)
+                onCentroidChanged: if (active) kb.put = kb.shares(from.x + centroid.scenePosition.x - centroid.scenePressPosition.x,
+                                                                  from.y + centroid.scenePosition.y - centroid.scenePressPosition.y)
+            }
+        }
+        // its corners size it, the opposite one staying where it is
+        Repeater {
+            model: [["left", "top"], ["right", "top"], ["left", "bottom"], ["right", "bottom"]]
+            Item {
+                id: cn
+                required property var modelData
+                readonly property bool atLeft: modelData[0] === "left"
+                readonly property bool atTop: modelData[1] === "top"
+                readonly property bool busy: kb.corner === modelData.join(" ")
+                width: kb.u(30); height: width
+                x: atLeft ? -kb.u(4) : plate.width - width + kb.u(4)
+                y: atTop ? -kb.u(4) : plate.height - height + kb.u(4)
+                HoverHandler { id: cnHover; cursorShape: cn.atLeft === cn.atTop ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor }
+                DragHandler {
+                    target: null
+                    grabPermissions: PointerHandler.TakeOverForbidden
+                    property point pin                  // the corner that stays, and how far the pointer is from this one
+                    property real slack: 0
+                    onActiveChanged: {
+                        if (active) {
+                            pin = Qt.point(cn.atLeft ? plate.x + plate.width : plate.x, cn.atTop ? plate.y + plate.height : plate.y)
+                            slack = plate.width - Math.abs(centroid.scenePressPosition.x - pin.x)
+                            kb.corner = cn.modelData.join(" ")
+                        } else { kb.corner = ""; kb.keep(); if (Shell.debug) console.warn("ATOM pad keyboard sized to", Math.round(plate.width), Math.round(plate.height)) }
+                    }
+                    onCentroidChanged: if (active) {
+                        const want = Math.abs(centroid.scenePosition.x - pin.x) + slack
+                        kb.size = Math.max(kb.sizes[0], Math.min(kb.sizes[1], kb.fits, (want - 2 * plate.pad + kb.gap) / kb.cols / kb.u(68)))
+                        kb.put = kb.shares(cn.atLeft ? pin.x - plate.width : pin.x, cn.atTop ? pin.y - plate.height : pin.y)
+                    }
+                }
+                Shape {             // a stroke along the corner, while the pointer is by it
+                    anchors.fill: parent
+                    opacity: cn.busy ? 0.9 : cnHover.hovered ? 0.6 : 0
+                    Behavior on opacity { NumberAnimation { duration: Tokens.fast } }
+                    preferredRendererType: Shape.CurveRenderer
+                    ShapePath {
+                        readonly property real r: plate.radius - kb.u(6)
+                        strokeWidth: kb.u(3); strokeColor: kb.pal.fg; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                        PathAngleArc {
+                            centerX: cn.atLeft ? kb.u(4) + plate.radius : cn.width - kb.u(4) - plate.radius
+                            centerY: cn.atTop ? kb.u(4) + plate.radius : cn.height - kb.u(4) - plate.radius
+                            radiusX: plate.radius - kb.u(6); radiusY: radiusX
+                            startAngle: (cn.atTop ? (cn.atLeft ? 180 : 270) : (cn.atLeft ? 90 : 0)) + 18
+                            sweepAngle: 54
+                        }
+                    }
                 }
             }
         }
         Rectangle {     // the grip
             anchors.horizontalCenter: parent.horizontalCenter
-            y: kb.u(10)
+            y: kb.u(14)
             width: kb.u(46)
             height: kb.u(5)
             radius: height / 2
@@ -256,6 +380,67 @@ Item {
             Behavior on color { ColorAnimation { duration: Tokens.fast } }
         }
 
+        Row {           // the tools, at the right end
+            anchors.right: parent.right; anchors.rightMargin: plate.pad
+            y: (plate.head - height) / 2
+            spacing: kb.u(6)
+            Repeater {
+                id: toolRep
+                model: kb.tools.length
+                delegate: Item {
+                    id: tl
+                    required property int index
+                    readonly property var tool: kb.tools[index]
+                    readonly property real radius: height / 2
+                    property real lit: 0
+                    width: kb.u(38); height: kb.u(28)
+                    function down() { fade.stop(); lit = 1 }
+                    function up() { fade.restart() }
+                    function use() { kb.tool(tool.t) }
+                    NumberAnimation { id: fade; target: tl; property: "lit"; to: 0; duration: Tokens.ms(320); easing.type: Easing.OutCubic }
+                    Rectangle {
+                        anchors.fill: parent; radius: height / 2
+                        color: C.mix(C.alpha(kb.keyLook.color, tlMa.containsMouse ? 0.7 : kb.keyLook.alpha), kb.pal.primary, tl.lit)
+                    }
+                    Text {
+                        anchors.centerIn: parent
+                        text: tl.tool.glyph
+                        opacity: tl.tool.can ? 1 : 0.35
+                        color: C.mix(kb.pal.fg, kb.pal.primaryInk, tl.lit)
+                        font.family: Tokens.font.icons; font.pixelSize: kb.u(18)
+                    }
+                    MouseArea {
+                        id: tlMa
+                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onPressed: { kb.touched = Date.now(); tl.down() }
+                        onReleased: tl.up()
+                        onCanceled: tl.up()
+                        onClicked: { kb.fr = -1; kb.fc = tl.index; tl.use() }
+                    }
+                }
+            }
+        }
+
+        RectangularShadow {     // the glow of the D-pad's focus (`ring`), in the accent: under the keys, so it never dims a label
+            visible: ring.visible
+            x: ring.x; y: ring.y; width: ring.width; height: ring.height
+            radius: ring.radius
+            blur: kb.u(18)
+            spread: -kb.u(4)
+            color: C.alpha(kb.pal.primary, 0.45 * Math.max(0.4, kb.pal.glow))
+        }
+        Loader {        // the keys' own material, one field under them all
+            x: plate.pad; y: plate.head
+            width: grid.width; height: grid.height
+            active: kb.shown && kb.keyLook.material !== ""
+            sourceComponent: KeyField {
+                rects: kb.keyRects
+                material: kb.keyLook.material
+                pal: kb.pal
+                screenPos: Qt.point(plate.x + plate.pad, plate.y + kb.rise + plate.head)
+                screenSize: Qt.size(kb.width, kb.height)
+            }
+        }
         Column {
             id: grid
             x: plate.pad
@@ -268,6 +453,7 @@ Item {
                     id: rowItem
                     required property int index
                     readonly property var row: kb.rows[index] || []
+                    z: index === kb.hot ? 1 : 0
                     spacing: kb.gap
                     function keyAt(i) { return keyRep.itemAt(i) }
                     Repeater {
@@ -289,16 +475,17 @@ Item {
         // the D-pad's focus: a white ring outside the key with a gap (the launcher's), gliding between keys
         Rectangle {
             id: ring
-            readonly property Item found: (kb.rows, kb.built, kb.fr, kb.fc, rowRep.count, kb.keyAt(kb.fr, kb.fc))
+            readonly property Item found: (kb.rows, kb.built, kb.fr, kb.fc, rowRep.count, toolRep.count, kb.keyAt(kb.fr, kb.fc))
             readonly property Item target: found && found.parent ? found : null
+            readonly property Item line: target ? target.parent : null            // its row (the grid's, or the tools')
             readonly property real g: Math.max(2, kb.u(3))
             readonly property real w: Math.max(2, kb.u(2.5))
             visible: !!target && kb.shown
-            x: target ? grid.x + target.x - g - w : 0
-            y: target ? grid.y + target.parent.y + target.y - g - w : 0
+            x: target ? (kb.fr < 0 ? line.x : grid.x) + target.x - g - w : 0
+            y: target ? (kb.fr < 0 ? line.y : grid.y + line.y) + target.y - g - w : 0
             width: target ? target.width + 2 * (g + w) : 0
             height: target ? target.height + 2 * (g + w) : 0
-            radius: kb.u(10) + g + w
+            radius: (target ? target.radius : kb.u(10)) + g + w
             color: "transparent"
             border.width: w
             border.color: kb.pal.light ? kb.pal.fg : "#ffffff"
@@ -306,14 +493,6 @@ Item {
             Behavior on y { NumberAnimation { duration: Tokens.ms(140); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmMove } }
             Behavior on width { NumberAnimation { duration: Tokens.ms(140); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmMove } }
             Behavior on height { NumberAnimation { duration: Tokens.ms(140); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmMove } }
-            RectangularShadow {     // its glow, in the accent
-                z: -1
-                anchors.fill: parent
-                radius: parent.radius
-                blur: kb.u(18)
-                spread: -kb.u(4)
-                color: C.alpha(kb.pal.primary, 0.45 * Math.max(0.4, kb.pal.glow))
-            }
         }
 
         // the controller's buttons, quietly (the launcher's hints)
@@ -322,6 +501,7 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             y: grid.y + grid.height + kb.u(14)
             spacing: kb.u(18)
+            scale: Math.min(1, (plate.width - 2 * plate.pad) / Math.max(1, implicitWidth))       // (a small keyboard: they shrink to fit)
             Repeater {
                 model: [["A", "Type"], ["X", "Delete"], ["Y", "Space"], ["LT", "Shift"], ["RT", "áé"], ["LB  RB", "Cursor"], ["☰", "Enter"],
                         ["View", "Move"], ["B", "Close"]]
@@ -338,14 +518,15 @@ Item {
                         border.color: C.alpha(kb.pal.fg, 0.24)
                         Text { id: ht; anchors.centerIn: parent; text: modelData[0]; color: kb.pal.fgDim; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: kb.u(11.5) }
                     }
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: modelData[1]; color: kb.pal.muted; font.family: Tokens.font.ui; font.weight: Font.Medium; font.pixelSize: kb.u(12.5) }
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: modelData[1]; color: kb.pal.fgDim; font.family: Tokens.font.ui; font.weight: Font.Medium; font.pixelSize: kb.u(12.5) }
                 }
             }
         }
     }
 
-    // ---- one key: candy glass, its label (the shifted and AltGr ones small in its corners on a symbol key). A
-    // modifier that's on is lit in the accent; locked, it also has a dot
+    // ---- one key: a light fill over the keyboard (Prefs.keys: its colour, how solid, its outline), its label (the shifted and
+    // AltGr ones small in its corners on a symbol key). A modifier that's on is lit in the accent; locked, it also has a dot.
+    // A press fills it with the accent and lets a ring go from its edge; held, it stays lit, and types again and again
     component Key: Item {
         id: k
         property var board: null           // (an inline component sees no ids of its file: the keyboard, passed in)
@@ -358,25 +539,60 @@ Item {
         readonly property bool on: mod > 0 || (key.t === "altgr" && Pad.altgr) || (key.t === "layer" && Pad.layer === "accents")
         readonly property bool dead: key.t === "char" && !!key.k.dead && !!key.k.dead[k.board.level(key.k)]
         readonly property var face: k.board.face(key)
+        readonly property var look: k.board.keyLook
+        readonly property real radius: k.board.u(k.ri === 0 ? 8 : 10)
+        readonly property bool again: k.key.t === "char" || k.key.t === "text"      // (held, it repeats)
+                                      || ["bksp", "del", "space", "enter", "left", "right", "up", "down", "pgup", "pgdn"].indexOf(k.key.t) >= 0
         width: Math.round(k.board.unit * key.w - k.board.gap)
         height: ri === 0 ? k.board.fnH : k.board.keyH
-        function flash() { bump.restart() }
-        scale: ma.pressed ? 0.93 : 1
-        Behavior on scale { NumberAnimation { duration: Tokens.fast; easing.type: Easing.OutBack } }
-        SequentialAnimation {
-            id: bump
-            NumberAnimation { target: k; property: "scale"; to: 0.92; duration: Tokens.ms(60) }
-            NumberAnimation { target: k; property: "scale"; to: 1; duration: Tokens.ms(180); easing.type: Easing.OutBack }
+        z: pop < 0.999 ? 1 : 0
+        property bool pressed: false
+        property bool repeated: false
+        property real lit: 0
+        property real pop: 1               // the ring on its way out (0..1)
+        readonly property color accent: k.jewel ? k.board.pal.fg : k.board.pal.primary
+        readonly property color accentInk: k.jewel ? k.board.pal.surfaceLowest : k.board.pal.primaryInk
+        function use() { k.board.act(k.key) }
+        function down() {
+            settle.stop()
+            repeated = false
+            pressed = true
+            lit = 1
+            k.board.hot = ri
+            burst.restart()
+            if (again) rep.wait(420)
         }
+        function up() { rep.stop(); if (!pressed) return; pressed = false; settle.restart() }
+        Timer {
+            id: rep
+            repeat: true
+            function wait(ms) { interval = ms; restart() }
+            onTriggered: { interval = 55; k.repeated = true; k.use() }
+        }
+        SequentialAnimation {
+            id: settle
+            PauseAnimation { duration: Tokens.ms(110) }        // (a quick tap is seen too)
+            NumberAnimation { target: k; property: "lit"; to: 0; duration: Tokens.ms(360); easing.type: Easing.OutCubic }
+        }
+        NumberAnimation { id: burst; target: k; property: "pop"; from: 0; to: 1; duration: Tokens.ms(420); easing.type: Easing.OutCubic }
+        Rectangle {         // the ring
+            readonly property real out: k.board.u(12) * k.pop
+            visible: k.pop < 0.999
+            anchors.fill: parent; anchors.margins: -out
+            radius: k.radius + out
+            color: "transparent"
+            border.width: k.board.u(3) * (1 - 0.5 * k.pop); border.color: C.alpha(k.accent, 0.85 * (1 - k.pop))
+        }
+        transform: Scale { origin.x: k.width / 2; origin.y: k.height / 2; xScale: 1 - 0.05 * k.lit; yScale: xScale }
         Rectangle {
-            anchors.fill: parent
-            radius: k.board.u(k.ri === 0 ? 8 : 10)
-            color: k.jewel ? k.board.pal.primary
+            readonly property color rest: k.jewel ? k.board.pal.primary
                  : k.on ? C.alpha(k.board.pal.primary, k.mod === 2 ? 0.5 : 0.34)
-                 : C.alpha(k.board.pal.fg, (k.special ? 0.045 : 0.085) + (ma.containsMouse ? 0.05 : 0))
+                 : C.alpha(k.look.color, Math.min(1, k.look.alpha * (k.special ? 0.75 : 1) + (ma.containsMouse ? 0.18 : 0)))
+            anchors.fill: parent
+            radius: k.radius
+            color: C.mix(rest, k.accent, k.lit)
             border.width: 1
-            border.color: k.on ? C.alpha(k.board.pal.primary, 0.8) : C.alpha(k.board.pal.edge, k.jewel ? 0 : 0.1)
-            Behavior on color { ColorAnimation { duration: Tokens.fast } }
+            border.color: k.on ? C.alpha(k.board.pal.primary, 0.8) : C.alpha(k.board.pal.edge, k.jewel ? 0 : k.look.outline)
             Rectangle {     // a breath of light at the top (the glass's sheen)
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 1 }
                 height: parent.height * 0.45
@@ -392,8 +608,8 @@ Item {
             anchors.centerIn: parent
             readonly property bool named: k.special && !k.face.glyph          // (Esc, F5, Ctrl, PgUp...)
             text: k.face.glyph || k.face.word || ""
-            color: k.jewel ? k.board.pal.primaryInk : k.dead ? k.board.pal.primary : k.on ? k.board.pal.fg
-                 : k.special ? k.board.pal.fgDim : k.board.pal.fg
+            color: C.mix(k.jewel ? k.board.pal.primaryInk : k.dead ? k.board.pal.primary : k.on ? k.board.pal.fg
+                         : C.alpha(k.look.ink, k.special ? 0.88 : 1), k.accentInk, k.lit)
             font.family: k.face.glyph ? Tokens.font.icons : Tokens.font.ui
             font.weight: k.special ? Font.Medium : Font.DemiBold
             font.pixelSize: Math.round(k.board.keyH * (k.face.glyph ? 0.36 : named ? 0.23 : 0.34))
@@ -408,21 +624,21 @@ Item {
             visible: k.key.t === "char" && !k.board.letter(k.key.k) && k.board.level(k.key.k) === 0 && !!k.key.k.l[1]
             x: k.board.u(7); y: k.board.u(4)
             text: visible ? k.key.k.l[1] : ""
-            color: k.board.pal.muted
+            color: C.mix(k.look.inkDim, k.accentInk, k.lit)
             font.family: Tokens.font.ui; font.pixelSize: Math.round(k.board.keyH * 0.2)
         }
         Text {          // its AltGr character, small at the bottom right
             visible: k.key.t === "char" && !Pad.altgr && !!k.key.k.l[2]
             anchors { right: parent.right; bottom: parent.bottom; rightMargin: k.board.u(7); bottomMargin: k.board.u(4) }
             text: visible ? k.key.k.l[2] : ""
-            color: C.alpha(k.board.pal.primary, 0.9)
+            color: C.mix(k.board.pal.primary, k.accentInk, k.lit)
             font.family: Tokens.font.ui; font.pixelSize: Math.round(k.board.keyH * 0.2)
         }
         Text {          // the space bar says the layout
             visible: k.key.t === "space"
             anchors.centerIn: parent
             text: String(k.board.lay.layout || "").toUpperCase() + (k.board.lay.variant ? " · " + k.board.lay.variant : "")
-            color: k.board.pal.muted
+            color: k.look.inkDim
             font.family: Tokens.font.ui; font.weight: Font.Medium; font.pixelSize: Math.round(k.board.keyH * 0.2); font.letterSpacing: k.board.u(1.5)
         }
         MouseArea {
@@ -431,9 +647,11 @@ Item {
             hoverEnabled: true
             preventStealing: true           // (a press that starts on a key types: it never moves the keyboard)
             cursorShape: Qt.PointingHandCursor
-            onPressed: k.board.touched = Date.now()
-            onReleased: k.board.touched = Date.now()
-            onClicked: { k.board.fr = k.ri; k.board.fc = k.ci; k.board.act(k.key) }
+            onPressed: { k.board.touched = Date.now(); k.down() }
+            onReleased: { k.board.touched = Date.now(); k.up() }
+            onCanceled: k.up()
+            onExited: if (pressed) rep.stop()
+            onClicked: { k.board.fr = k.ri; k.board.fc = k.ci; if (!k.repeated) k.use() }
         }
     }
 }
