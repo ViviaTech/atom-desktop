@@ -277,10 +277,11 @@ def _logger():
     log.setLevel(logging.INFO)
     who = Path(sys.argv[0]).name if sys.argv and sys.argv[0] else "python"
     try:
-        STATE.mkdir(parents=True, exist_ok=True)
-        fh = logging.handlers.RotatingFileHandler(LOG_FILE, maxBytes=256 * 1024, backupCount=1)
-        fh.setFormatter(logging.Formatter(f"%(asctime)s {who}[{os.getpid()}] %(levelname)s %(message)s", "%Y-%m-%d %H:%M:%S"))
-        log.addHandler(fh)
+        if "unittest" not in who:           # (the tests' pretend switches would push the real ones out of it)
+            STATE.mkdir(parents=True, exist_ok=True)
+            fh = logging.handlers.RotatingFileHandler(LOG_FILE, maxBytes=256 * 1024, backupCount=1)
+            fh.setFormatter(logging.Formatter(f"%(asctime)s {who}[{os.getpid()}] %(levelname)s %(message)s", "%Y-%m-%d %H:%M:%S"))
+            log.addHandler(fh)
     except OSError:
         pass
     err = logging.StreamHandler(sys.stderr)         # warnings also on stderr: the Theme page shows the last line
