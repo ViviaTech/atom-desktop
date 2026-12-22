@@ -7,7 +7,7 @@ import subprocess
 
 from pathlib import Path
 
-from . import bar, caps, displays, install, kwin, migrate, modules, settings_skin, util
+from . import bar, builds, caps, displays, install, kwin, migrate, modules, settings_skin, util
 from .util import HOME, ROOT
 
 PLASMOIDS = HOME / ".local/share/plasma/plasmoids"
@@ -135,6 +135,9 @@ def checks():
                     "rice.py install && systemctl --user daemon-reload, then relog"))
         out.append((not install.glass_stale(), "the live glass effect is built for this KWin, from the current sources",
                     f"{ROOT / 'pkg/atom-glass/build.sh'}, then relog"))
+        off = builds.glass_off()
+        out.append((not off, "the live glass isn't held back" + (": KWin went down three times in a row with it, so it keeps "
+                    "itself off until its next build" if off else ""), "rice.py builds glass on (to try it again)"))
         r = util.run("qdbus6", "org.kde.KWin", "/Effects", "org.kde.kwin.Effects.isEffectLoaded", "atom_glass",
                      quiet=True)
         if r is not None and r.stdout.strip() in ("true", "false"):

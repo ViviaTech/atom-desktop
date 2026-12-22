@@ -14,7 +14,7 @@ before the change.
 | 2 | Bugs seen every day | 1 | done 2026-12-22 |
 | 3 | Nothing gets lost: settings and saved state | 1 | done 2026-12-22 |
 | 4 | Failures show up: install steps, builds, CI, tests | 1 | done 2026-12-22 |
-| 5 | Updates that can't break the desktop (left: the KWin effect) | 4 | medium |
+| 5 | Updates that can't break the desktop | 4 | done 2026-12-22 |
 | 6 | Windows, virtual desktops and keyboard focus | 1 | done 2026-12-22 |
 | 7 | Agents and privacy | - | small |
 | 8 | Materials, liquid glass and the Theme page | 1, 3, 4 | done 2026-12-22 |
@@ -37,16 +37,6 @@ time. "Lab first" means the design is settled in the Atom lab before any QML is 
   let `tools/lint-cpp.sh` read it with clazy too (`clazy_later`).
 - [ ] Tray: an icon in a flat private folder is never found, and one redrawn under the same name stays the old one.
 - [ ] `atom/kde.py`: the alternate selection colour isn't under the contrast floor in light palettes.
-
-## 5. Updates that can't break the desktop
-
-- [ ] **atom_glass survives KWin updates.** It uses KWin's C++ effect API, the one API KWin doesn't keep
-  stable between releases (a plugin loads only if built for its exact version, patch included).
-  - Rebuild the effect on login when KWin's version changed (today: `pkg/atom-glass/build.sh` by hand). Needs batch
-    4's rebuild checks.
-  - A crash guard like KWin's own OpenGL one: if KWin restarts several times right after login, turn
-    atom_glass off. Today a broken effect means a desktop that won't come up, and the updater's
-    25 s check never sees it, because the effect only loads at the next login.
 
 ## 7. Agents and privacy
 

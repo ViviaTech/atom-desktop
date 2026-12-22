@@ -14,9 +14,14 @@ it watches UPower's OnBattery, so the saver ends the moment the charger comes ba
 each reconcile (a refresh-rate restore that waited for the laptop screen, lid closed, or recovering desk
 displays if the TV disconnects during TV focus mode) and at the session start.
 
+And it has Atom's compiled parts built again when a system update outgrew them (rice.py builds tend, atom/builds.py): at
+the session's start and when KWin's program changes on disk, or when the live glass kept itself off after crashes.
+
 Unit: systemd/atom-plasma-displayd.service. Log: journalctl --user -u atom-plasma-displayd.
 """
+import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -26,6 +31,9 @@ from gi.repository import Gio, GLib
 
 ROOT = Path(__file__).resolve().parent.parent      # (bin/..)
 CONFIG = Path.home() / ".config/kwinoutputconfig.json"
+GLASS_GUARD = Path.home() / ".local/state/rice/glass-guard.json"     # (pkg/atom-glass/src/guard.h)
+WROTE = (Gio.FileMonitorEvent.CHANGES_DONE_HINT, Gio.FileMonitorEvent.RENAMED, Gio.FileMonitorEvent.MOVED_IN,
+         Gio.FileMonitorEvent.CREATED)
 SETTLE = 2.5            # seconds of quiet before reconciling
 START_WAIT = 90         # seconds to wait for plasmashell at the start
 STUCK = 240             # seconds a reconcile may take: it holds the lock every re-theme waits for
@@ -83,9 +91,7 @@ class Watcher:
     # ------------------------------------------------------------ sources
     def watch_config(self):
         self.monitor = Gio.File.new_for_path(str(CONFIG)).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
-        self.monitor.connect("changed", lambda m, f, o, ev: ev in (
-            Gio.FileMonitorEvent.CHANGES_DONE_HINT, Gio.FileMonitorEvent.RENAMED,
-            Gio.FileMonitorEvent.MOVED_IN, Gio.FileMonitorEvent.CREATED) and self.poke("kwinoutputconfig.json"))
+        self.monitor.connect("changed", lambda m, f, o, ev: ev in WROTE and self.poke("kwinoutputconfig.json"))
 
     def watch_udev(self):
         self.udev = subprocess.Popen(["udevadm", "monitor", "--udev", "--subsystem-match=drm"],
@@ -101,6 +107,38 @@ class Watcher:
         if " change " in line or " add " in line or " remove " in line:
             self.poke("udev " + line.split()[-2] if len(line.split()) > 1 else "udev")
         return True
+
+    # ------------------------------------------------------------ Atom's compiled parts
+    def watch_builds(self):
+        """A system update put another KWin there; the live glass kept itself off."""
+        self.kwin = shutil.which("kwin_wayland")
+        self.build_timer = 0
+        self.build_monitors = []
+        for path, changed in ((self.kwin, self.kwin_changed), (GLASS_GUARD, self.guard_changed)):
+            if path:
+                m = Gio.File.new_for_path(str(path)).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
+                m.connect("changed", lambda m, f, o, ev, changed=changed: ev in WROTE and changed())
+                self.build_monitors.append(m)
+
+    def kwin_changed(self):
+        if not self.build_timer:            # (a package replaces it in several steps)
+            self.build_timer = GLib.timeout_add_seconds(5, self.builds, "KWin changed", "--wait")
+
+    def guard_changed(self):
+        try:
+            off = json.loads(GLASS_GUARD.read_text()).get("off")
+        except (OSError, ValueError, AttributeError):
+            off = 0
+        if off:
+            self.builds("the live glass kept itself off")
+
+    def builds(self, why, *args):
+        """rice.py builds tend, in the background (one at a time: it has its own lock)."""
+        self.build_timer = 0
+        print("builds:", why, flush=True)
+        p = subprocess.Popen([sys.executable, str(ROOT / "rice.py"), "builds", "tend", *args])
+        GLib.child_watch_add(GLib.PRIORITY_DEFAULT, p.pid, lambda pid, status: None)     # (reaped, no zombie)
+        return False
 
     # ------------------------------------------------------------ the battery saver & TV focus
     def saver(self, why):
@@ -135,6 +173,7 @@ class Watcher:
         r = subprocess.run(["qdbus6", "org.kde.plasmashell", "/PlasmaShell"], capture_output=True)
         if r.returncode == 0 or waited >= START_WAIT:
             self.poke("session start")
+            self.builds("session start")
             return False
         GLib.timeout_add_seconds(3, self.at_start, waited + 3)
         return False
@@ -143,6 +182,7 @@ class Watcher:
         self.watch_config()
         self.watch_udev()
         self.watch_power()
+        self.watch_builds()
         self.at_start()
         self.loop.run()
         if self.udev.poll() is None:

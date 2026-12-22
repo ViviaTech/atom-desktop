@@ -86,6 +86,11 @@
                              step failed, naming it (atom/install.py)
     rice.py doctor           is the rice whole here? the machine's capabilities and features (settings
                              `features` {name: auto|on|off}), the displays, and every installed piece
+    rice.py builds [tend [--wait] | glass on]
+                             Atom's compiled parts after a system update: what each was built for; tend builds again
+                             what another KWin or Qt outgrew (displayd runs it at login and when KWin is updated;
+                             --wait: once the update is over); glass on: the live glass again, after it kept itself
+                             off because KWin crashed three times in a row with it (atom/builds.py)
     rice.py modules [list [--tier native|optional|user|all]]
                              JSON: every module, whether it's on and its options (modules/README.md)
     rice.py modules enable|disable|toggle ID, modules mode ID auto|on|off, modules set ID KEY VALUE
@@ -454,6 +459,9 @@ def main(args):
         text, bad = doctor.report()
         print(text)
         sys.exit(1 if bad else 0)
+    elif arg == "builds":           # what a system update left behind (atom/builds.py)
+        from atom import builds
+        builds.main(args[1:])
     elif arg == "ui":
         sub = args[1] if len(args) > 1 else "show"
         if sub == "show":

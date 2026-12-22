@@ -41,6 +41,7 @@ add_custom_command(
 set(atom_glass_SOURCES
     src/main.cpp
     src/glasseffect.h src/glasseffect.cpp
+    src/guard.h src/guard.cpp
     src/material.h src/material.cpp
     src/protocol.h src/protocol.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/atom-glass-shader.h
@@ -51,4 +52,4 @@ ecm_add_qtwayland_server_protocol(atom_glass_SOURCES PROTOCOL atom-glass-v1.xml 
 add_library(atom_glass MODULE ${atom_glass_SOURCES})
 set_target_properties(atom_glass PROPERTIES PREFIX "")
 target_include_directories(atom_glass PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(atom_glass PRIVATE KWin::kwin Qt6::Core Qt6::Gui)
+target_link_libraries(atom_glass PRIVATE KWin::kwin Qt6::Core Qt6::Gui ${CMAKE_DL_LIBS})

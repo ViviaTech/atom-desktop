@@ -102,6 +102,10 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - Going back after an update that failed, or by hand, now brings back your settings, saved looks and the desktop's
   layout of before the update too, not only Atom's code. What you had until then is kept beside it.
 - An update notices a desktop that crashes in the first moments after the restart, and goes back.
+- A system update that brings another KWin no longer leaves Atom's live glass off until you build it again by hand. Atom
+  does that in the background, so it's there at the next login (`atom builds` shows how its parts stand).
+- The live glass can't keep you out of your desktop: a build that crashes KWin is caught before it's installed, and if
+  KWin still goes down three times in a row with it, it stays off and Atom tells you.
 
 **Failures show up**
 - `atom install` finishes what it can when a step fails, names what didn't work and exits with an error, so an update

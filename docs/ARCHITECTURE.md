@@ -147,12 +147,18 @@ per user (`pkg/atom-glass/build.sh`, `~/.local/lib/qt6/plugins`, found through `
 `plasma-kwin_wayland.service.d/atom.conf`); KWin loads it only when it was built for the running KWin version, and
 `LiveGlass.available` (the protocol's global) falls back to the wallpaper glass when it isn't there.
 
+KWin's effect API changes with every release, so the effect is looked after: `displayd` has `atom/builds.py` build it
+again when KWin's program on disk or the session's KWin isn't the one it was made for (Atom's other builds when Qt
+moved on), and the running KWin takes it in when it can. `try.sh` runs each new build in a headless KWin of its own
+before it's installed. And because KWin starts again after a crash, with its effects, the effect notes each of its
+starts (`src/guard.h`): after three in a row that never ended, it stays off until its next build.
+
 The same effect draws the windows' materials: from `window-materials.json` it puts each screen's material under
 translucent app windows (each material's shader: built in by `material_shader.py`, or compiled at runtime for
 one you added; see "Materials are plugins"), and for Liquid glass a liquid glass
-pane the size of each window's frame (`src/card.h`: LiquidGlass's card and pane materials, worked out per window;
-a test holds it to the QML's numbers; the pane is Liquid Glass UI's glass for dialogs and popups). A window's picture of what lies behind it is copied in `paintWindow`, before any blur effect
-draws under the window in `drawWindow`, so the glass bends the sharp picture and then covers the blur.
+card the size of each window's frame (`src/card.h`: LiquidGlass's card and pane materials, worked out per window; a test holds it to the QML's numbers).
+A window's picture of what lies behind it is copied in `paintWindow`, before any blur effect draws under the window in
+`drawWindow`, so the glass bends the sharp picture and then covers the blur.
 
 The materials that show the wallpaper (Sanded glass's frost, Clear's screen-sized picture, or both for one of
 yours) never load their picture

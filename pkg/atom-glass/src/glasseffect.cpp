@@ -5,6 +5,7 @@
 #include "glasseffect.h"
 #include "atom-glass-shader.h"
 #include "card.h"
+#include "guard.h"
 #include "material.h"
 #include "protocol.h"
 
@@ -49,6 +50,10 @@ static Rect grown(const Rect &r, int by)
 
 GlassEffect::GlassEffect()
 {
+    Guard::started();
+#ifdef ATOM_GLASS_CRASH // (a build that takes KWin down: tools/nested/test-glass-guard.sh)
+    abort();
+#endif
     m_shader = ShaderManager::instance()->generateCustomShader(ShaderTrait::MapTexture,
                                                                QByteArray(kVertexSource), QByteArray(kFragmentSource));
     if (!m_shader) {
@@ -157,10 +162,14 @@ GlassEffect::~GlassEffect()
     m_windows.clear();
     m_liquid.clear();
     m_manager.reset();
+    Guard::ended();
 }
 
 bool GlassEffect::supported()
 {
+    if (!Guard::allows()) {
+        return false;
+    }
     // the shader is GLSL ES 3.00 (textureLod, textureSize, fwidth)
     return effects->isOpenGLCompositing() && effects->openglContext()
         && effects->openglContext()->glslVersion() >= Version(3, 0);
