@@ -1,0 +1,9 @@
+{
+    "KPlugin": {
+        "Category": "Tools",
+        "Description": "Tests only: gives a nested KWin's screens another colour description, saves its frames and times them",
+        "EnabledByDefault": true,
+        "License": "GPL",
+        "Name": "Atom screen probe"
+    }
+}

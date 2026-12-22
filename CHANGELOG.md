@@ -25,6 +25,12 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - A material picked for one screen from the command line no longer goes to all of them.
 - Clawd is back on the desk's clock (a Qt update had made him disappear).
 
+**HDR and dimmed screens**
+- Liquid glass and the windows' materials have the right colours there. On an HDR screen light glass was glaring white
+  and every tint too bright; so it was, less so, on a screen whose brightness KWin turns down in software. Ordinary
+  screens look exactly as before. Log out and in to get it.
+- On an HDR screen, what shows through glass keeps the screen's full colours, and through clear glass its highlights too.
+
 **The taskbar**
 - It turns whole only when a window really goes under it, an app is maximized, or tiling is on with a window open;
   not anymore when a window just touches it.

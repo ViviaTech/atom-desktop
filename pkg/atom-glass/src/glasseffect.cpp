@@ -68,11 +68,17 @@ GlassEffect::GlassEffect()
         m_loc.aroundRect = m_shader->uniformLocation("aroundRect");
         m_loc.backTex = m_shader->uniformLocation("backTex");
         m_loc.aroundTex = m_shader->uniformLocation("aroundTex");
+        m_loc.page = m_shader->uniformLocation("atomPage");
+        m_loc.screen.find(m_shader.get());
         int at = 0;
         for (const Field &field : kFields) {
             m_loc.fields.push_back(m_shader->uniformLocation(field.name));
             if (qstrcmp(field.name, "unit") == 0) {
                 m_unitField = at;
+            } else if (qstrcmp(field.name, "tint") == 0) {
+                m_tintField = at;
+            } else if (qstrcmp(field.name, "surface") == 0) {
+                m_surfaceField = at;
             }
             at += field.floats;
         }
@@ -337,10 +343,10 @@ bool GlassEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewp
                         uniforms.insert(uniforms.end(), size_t(field.floats), 0.0f);
                     }
                 }
-                drawGlass(viewport, *view, {Draw{item, float(opacity), uniforms.data(), 1.0f}}, deviceRegion);
+                drawGlass(viewport, ScreenColours(*renderTarget.colorDescription()), *view, {Draw{item, float(opacity), uniforms.data(), 1.0f}}, deviceRegion);
             }
         } else {
-            m_material->paint(viewport, screen, w, deviceRegion, data);
+            m_material->paint(renderTarget, viewport, screen, w, deviceRegion, data);
         }
     }
     paint(renderTarget, viewport, w, deviceRegion, data);
@@ -447,7 +453,7 @@ void GlassEffect::paint(const RenderTarget &renderTarget, const RenderViewport &
             draws.push_back(Draw{item, float(s.opacity * windowOpacity), s.uniforms.data(), float(sx)});
         }
     }
-    drawGlass(viewport, *view, draws, deviceRegion);
+    drawGlass(viewport, ScreenColours(*renderTarget.colorDescription()), *view, draws, deviceRegion);
 }
 
 GlassEffect::ViewData *GlassEffect::capture(WindowData &window, const RenderTarget &renderTarget, const RenderViewport &viewport,
@@ -458,10 +464,12 @@ GlassEffect::ViewData *GlassEffect::capture(WindowData &window, const RenderTarg
     }
     const double scale = viewport.scale();
 
-    // The texture: made again when the scale changes, the glass outgrows it, or it is far too big;
-    // moved along (kept, cleared) when only its place changes.
+    // The texture: made again when the scale or the frame's format changes, the glass outgrows it, or it is far
+    // too big; moved along (kept, cleared) when only its place changes.
     ViewData &view = window.views[m_currentView];
-    const bool fits = view.texture && view.scale == scale && view.logical.contains(need)
+    const GLenum format = pictureFormat(renderTarget);
+    const bool same = view.texture && view.scale == scale && view.texture->internalFormat() == format;
+    const bool fits = same && view.logical.contains(need)
         && grown(need, 2 * s_slack).contains(view.logical);
     if (!fits) {
         const Rect logical = grown(need, s_slack).intersected(clip);
@@ -469,14 +477,14 @@ GlassEffect::ViewData *GlassEffect::capture(WindowData &window, const RenderTarg
         if (device.isEmpty()) {
             return nullptr;
         }
-        if (view.texture && view.scale == scale && view.device.size() == device.size()) {
+        if (same && view.device.size() == device.size()) {
             view.logical = logical;
             view.device = device;
             view.valid = Region();
             view.asked = Region();
         } else {
             const int levels = 1 + int(std::floor(std::log2(std::max(device.width(), device.height()))));
-            auto texture = GLTexture::allocate(GL_RGBA8, device.size(), levels);
+            auto texture = makePicture(format, device.size(), levels);
             if (!texture) {
                 qCWarning(ATOM_GLASS) << "couldn't allocate the glass's texture" << device.size();
                 return nullptr;
@@ -519,8 +527,8 @@ GlassEffect::ViewData *GlassEffect::capture(WindowData &window, const RenderTarg
     return &view;
 }
 
-void GlassEffect::drawGlass(const RenderViewport &viewport, const ViewData &view, const std::vector<Draw> &draws,
-                            const Region &deviceRegion)
+void GlassEffect::drawGlass(const RenderViewport &viewport, const ScreenColours &colours, const ViewData &view,
+                            const std::vector<Draw> &draws, const Region &deviceRegion)
 {
     const double scale = viewport.scale();
     const RectF output = viewport.renderRect();
@@ -604,6 +612,10 @@ void GlassEffect::drawGlass(const RenderViewport &viewport, const ViewData &view
         m_shader->setUniform(m_loc.itemSize, QVector2D(d.item.width(), d.item.height()));
         m_shader->setUniform(m_loc.itemPos, QVector2D(d.item.x(), d.item.y()));
         const float *u = d.uniforms;
+        const float *surface = u + m_surfaceField;
+        m_shader->setUniform(m_loc.page, colours.stored(QVector3D(surface[0], surface[1], surface[2])));
+        // (text stands on tinted glass: nothing behind it shines through brighter than white)
+        m_loc.screen.set(m_shader.get(), colours, u[m_tintField + 3] <= 0.0f);
         int at = 0;
         for (size_t i = 0; i < m_loc.fields.size(); ++i) {
             const int loc = m_loc.fields[i];

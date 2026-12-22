@@ -24,6 +24,8 @@
 */
 #pragma once
 
+#include "screen.h"
+
 #include "core/rect.h"
 #include "core/region.h"
 #include "effect/effect.h"
@@ -118,7 +120,7 @@ private:
     ViewData *capture(WindowData &window, const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
                       const KWin::Rect &need, const KWin::Rect &clip, const KWin::Region &deviceRegion);
     // Draws glasses from a picture, cut to this frame's repaint region.
-    void drawGlass(const KWin::RenderViewport &viewport, const ViewData &view, const std::vector<Draw> &draws,
+    void drawGlass(const KWin::RenderViewport &viewport, const ScreenColours &colours, const ViewData &view, const std::vector<Draw> &draws,
                    const KWin::Region &deviceRegion);
 
     // Liquid glass windows (see above).
@@ -143,9 +145,13 @@ private:
         int aroundRect = -1;
         int backTex = -1;
         int aroundTex = -1;
+        int page = -1;
+        ScreenUniforms screen;
         std::vector<int> fields;  // kFields' locations
     } m_loc;
     int m_unitField = -1;       // where `unit` is in a shape's uniforms (a scaled window scales it)
+    int m_tintField = -1;       // ... `tint`, and `surface`
+    int m_surfaceField = -1;
     KWin::RenderView *m_currentView = nullptr;
     KWin::LogicalOutput *m_currentScreen = nullptr;
     std::unordered_map<KWin::EffectWindow *, WindowData> m_windows;

@@ -101,6 +101,13 @@ layout(binding = 2) uniform sampler2D aroundTex;
 
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 
+// What the pictures hold -> the sRGB the glass is worked out in, and back: the same thing here. KWin draws the glass
+// on screens stored another way too (HDR, dimmed): pkg/atom-glass/screen.glsl stands in for this part there.
+// @screen
+vec3 fromScreen(vec3 c) { return c; }
+vec3 toScreen(vec3 c) { return clamp(c, 0.0, 1.0); }
+// @end
+
 // A point of the item (u) -> the backdrop picture's uv.
 vec2 toUv(vec2 d) {
     vec2 s = itemPos + d * unit;
@@ -242,6 +249,7 @@ void main() {
         } else {
             glass = bent(center + local, radialBend(local, dist), dispersion * 0.35, sharpLod);
         }
+        glass = fromScreen(glass);
     } else {
         // Lens: the middle as it is (or magnified), bent inwards at the rim. Square corners bend
         // as deep as a pill would, following rounder corners so the bend has no diagonal seams.
@@ -263,6 +271,7 @@ void main() {
         } else {
             glass = bent(at, bend, split, lod);
         }
+        glass = fromScreen(glass);
     }
     if (saturation != 1.0 && bendMode < 1.5) glass = max(mix(vec3(dot(glass, LUMA)), glass, saturation), 0.0);
 
@@ -324,6 +333,8 @@ void main() {
                 under += (around(below, mirrorSoft) * 0.4 + around(below + across, mirrorSoft) * 0.3 + around(below - across, mirrorSoft) * 0.3) * w;
             }
         }
+        seenCol = fromScreen(seenCol);
+        if (mirrors) under = fromScreen(under);
     }
     vec3 lies = abs(under - surface.rgb);
     under = mix(surface.rgb, under, smoothstep(underCount.x, underCount.y, max(max(lies.r, lies.g), lies.b)));
@@ -353,6 +364,6 @@ void main() {
     glass = mix(glass, line.rgb, smoothstep(-lineSize - aa, -lineSize + aa, dist) * lineAlpha);
     if (outlineSize > 0.0) glass = mix(glass, outline.rgb, smoothstep(-outlineSize - aa, -outlineSize + aa, dist) * outline.a);
 
-    vec4 col = mix(outsideCol, vec4(clamp(glass, 0.0, 1.0), 1.0), mask);
+    vec4 col = mix(outsideCol, vec4(toScreen(glass), 1.0), mask);
     fragColor = col * qt_Opacity;
 }

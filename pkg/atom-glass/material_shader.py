@@ -7,6 +7,8 @@ composed by atom/material_kit.py, which also builds the .qsb Qt Quick loads. The
 window underlay with the same composed shader in KWin's dialect, so the two never drift apart:
 
   - the built-in materials, each one's fragment stage compiled into the effect here (no file at runtime)
+  - what goes around a fragment stage (kMaterialLead, kMaterialTail; around the materials people add too, when the
+    effect compiles them): its colours, sRGB, turned into the screen's own (screen.glsl) as the last thing
   - a vertex stage taking KWin's `position` / `texcoord` attributes, which the effect also pairs with the GLSL of
     the materials people add (`rice.py material add` writes it; the effect compiles it at runtime)
 
@@ -26,6 +28,16 @@ from atom import material_kit  # noqa: E402
 
 KWIN_PREAMBLE = material_kit.KWIN_PREAMBLE
 VERTEX = material_kit.KWIN_VERTEX
+LEAD = "#define main atomMaterialMain\n"
+TAIL = """
+#undef main
+""" + (Path(__file__).resolve().parent / "screen.glsl").read_text() + """
+void main() {
+    atomMaterialMain();
+    vec4 c = fragColor;
+    if (c.a > 0.0 && (atomWide > 0.5 || atomWhite != 1.0)) fragColor = vec4(toScreen(c.rgb / c.a) * c.a, c.a);
+}
+"""
 
 
 def fragments():
@@ -38,7 +50,7 @@ def fragments():
 
 def header():
     frags = fragments()
-    for s in (VERTEX, *frags.values()):
+    for s in (VERTEX, TAIL, *frags.values()):
         if ')"' in s:
             raise SystemExit("material_shader: a shader contains the raw string's terminator")
     rows = "\n".join(f'    {{"{mid}", R"({frag})"}},' for mid, frag in frags.items())
@@ -49,6 +61,10 @@ namespace AtomGlass
 {{
 
 inline constexpr const char kMaterialVertexSource[] = R"({VERTEX})";
+
+// Before and after every material's fragment stage.
+inline constexpr const char kMaterialLead[] = R"({LEAD})";
+inline constexpr const char kMaterialTail[] = R"({TAIL})";
 
 struct BuiltinMaterial
 {{
@@ -72,7 +88,7 @@ def main(argv):
         out.mkdir(parents=True, exist_ok=True)
         (out / "material.vert").write_text(KWIN_PREAMBLE + VERTEX)
         for mid, frag in fragments().items():
-            (out / f"{mid}.frag").write_text(KWIN_PREAMBLE + frag)
+            (out / f"{mid}.frag").write_text(KWIN_PREAMBLE + LEAD + frag + TAIL)
         return 0
     if len(argv) != 2:
         print(__doc__, file=sys.stderr)

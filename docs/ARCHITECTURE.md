@@ -142,7 +142,7 @@ itself and describes its glass to KWin instead: `Atom.Native`'s `GlassShape` col
 at the frame's sync and sends them on its `wl_surface` through `atom_glass_v1` (`pkg/atom-glass/atom-glass-v1.xml`:
 per shape its rect, the rect it samples and the shader's uniforms, double-buffered on commit). KWin's `atom_glass`
 effect copies what is already composited under those rects (after KWin's blur, before the window itself) into a
-mipmapped texture and runs the same fragment shader there: `glass_shader.py` generates the effect's GLSL and the
+mipmapped texture (in the frame's own format: 10 bits or floats on an HDR screen) and runs the same fragment shader there: `glass_shader.py` generates the effect's GLSL and the
 record layout from `liquid_glass.frag` at build time, so the two can't drift apart. The effect is built and installed
 per user (`pkg/atom-glass/build.sh`, `~/.local/lib/qt6/plugins`, found through `QT_PLUGIN_PATH` set by
 `plasma-kwin_wayland.service.d/atom.conf`); KWin loads it only when it was built for the running KWin version, and
@@ -161,6 +161,15 @@ card the size of each window's frame (`src/card.h`: LiquidGlass's card and pane 
 A window's picture of what lies behind it is copied in `paintWindow`, before any blur effect draws under the window in
 `drawWindow`, so the glass bends the sharp picture and then covers the blur.
 
+The glass and the materials are worked out in sRGB on every screen. KWin's frames aren't always: an HDR one is BT.2020
+with sRGB's white well under its peak, a screen KWin dims has its white lower, a wide-gamut one its own primaries. So
+the effect takes the frame's colour description from KWin (`src/screen.h`) and `screen.glsl`, which the generators put
+into the glass's shader and after each material's (yours too), turns the picture behind into sRGB and the result into
+the frame's colours, the way KWin converts the windows it draws. On an ordinary screen nothing is converted. Colours
+past sRGB and highlights brighter than white show through untinted glass; under tinted glass, which carries text, white
+is the most there is. `tools/nested/test-glass-colours.sh` draws a nested KWin's scene as such screens
+(`tools/nested/screen-probe`) and holds it against the ordinary one.
+
 The materials that show the wallpaper (Sanded glass's frost, Clear's screen-sized picture, or both for one of
 yours) never load their picture
 inside KWin's paint (`src/material.h`): the first draw that wants one starts its decode on a worker thread (at most
@@ -176,8 +185,8 @@ a live material, or nothing, fades it out). A change during a fade halts the fad
 the newest in over both, so it starts from what's on screen (three layers at most; a fourth change waits for the
 third to end). While a fade runs, `postPaintScreen` repaints only the windows on its output; when it ends a timer
 drops the layers under it and their pictures. Nothing fading costs nothing: one layer, one draw, as before. The
-blend happens in the frame's encoding (non-linear sRGB), as Plasma's own fade does; an HDR path would make it
-linear with the rest of the colour handling. `tools/nested/test-material-fade.sh` measures it on two screens of
+blend happens in the frame's encoding, as Plasma's own fade does (KWin keeps it gamma 2.2 on every screen, HDR too).
+`tools/nested/test-material-fade.sh` measures it on two screens of
 different sizes (frames, no late frame, the mix mid-fade, a change mid-fade, an unload mid-fade).
 
 Pictures nothing shows any more are dropped; a decode that lands after its picture was dropped is ignored, and the effect waits for

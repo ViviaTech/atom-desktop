@@ -97,6 +97,38 @@ class ShaderTests(unittest.TestCase):
         self.assertNotIn("uniform buf", frag)
 
 
+class ScreenColourTests(unittest.TestCase):
+    """The glass and the materials are sRGB inside; the screen's own colours (HDR, dimmed, wide) come in and go out
+    through pkg/atom-glass/screen.glsl. tools/nested/test-glass-colours.sh looks at the result."""
+
+    def test_the_glass_converts_every_picture_and_its_result(self):
+        frag = glass_shader.fragment(FRAG.read_text())
+        self.assertIn((GLASS / "screen.glsl").read_text(), frag)
+        self.assertNotIn("vec3 fromScreen(vec3 c) { return c; }", frag)
+        main = frag[frag.index("void main()"):]
+        self.assertEqual(main.count("glass = fromScreen(glass);"), 2)       # the two bends; tinted glass reads nothing
+        self.assertIn("seenCol = fromScreen(seenCol);", main)
+        self.assertIn("under = fromScreen(under);", main)
+        self.assertIn("vec4(toScreen(glass), 1.0)", main)
+        # where a picture is empty, the page's colour fills it as the screen stores it
+        self.assertEqual(frag.count("(1.0 - c.a) * atomPage"), 2)
+
+    def test_every_material_converts_its_result(self):
+        self.assertIn((GLASS / "screen.glsl").read_text(), material_shader.TAIL)
+        self.assertIn("toScreen(", material_shader.TAIL[material_shader.TAIL.index("void main()"):])
+        src = (GLASS / "src" / "material.cpp").read_text()
+        # the ones people add too: they go through the same place
+        self.assertIn("QByteArray(kMaterialLead) + fragment + kMaterialTail", src)
+        self.assertIn("prog->screen.set(", src)
+
+    def test_the_picture_behind_holds_what_the_frame_does(self):
+        """KWin's GLTexture::allocate makes 8-bit textures whatever it's asked for."""
+        src = (GLASS / "src" / "glasseffect.cpp").read_text()
+        self.assertIn("pictureFormat(renderTarget)", src)
+        self.assertNotIn("GLTexture::allocate", src)
+        self.assertIn("glTexStorage2D(GL_TEXTURE_2D, levels, format,", (GLASS / "src" / "screen.cpp").read_text())
+
+
 class MaterialShaderTests(unittest.TestCase):
     """Window material underlays: each built-in material (qml/Atom/materials/<id>/, in Atom's frame) compiled into
     the effect by pkg/atom-glass/material_shader.py; the ones people add are the same GLSL, read at runtime."""
