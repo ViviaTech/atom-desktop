@@ -75,7 +75,7 @@ chmod +x "$t/inner.sh"
 fail=0
 for kind in sdr "${@:-hdr hdr16 wide dim}"; do for k in $kind; do
     N=$(ATOM_PROBE_COLOR=$k "$here/run.sh" "$t/inner.sh" 60 | tail -1)
-    if grep -iE "atom\.glass|kwin_opengl" "$N/out/kwin.log" | grep -iE "warn|error|fail|didn't build|couldn't"; then echo "FAIL $k: errors in KWin's log"; fail=1; fi
+    if grep -iE "atom\.glass|kwin_opengl|screen-probe" "$N/out/kwin.log" | grep -iE "warn|error|fail|didn't build|couldn't"; then echo "FAIL $k: errors in KWin's log"; fail=1; fi
     python3 - "$here/screen-probe" "$t" "$N/out" "$k" $looks <<'P' || fail=1
 import sys
 from pathlib import Path

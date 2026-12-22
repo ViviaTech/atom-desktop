@@ -142,8 +142,9 @@ itself and describes its glass to KWin instead: `Atom.Native`'s `GlassShape` col
 at the frame's sync and sends them on its `wl_surface` through `atom_glass_v1` (`pkg/atom-glass/atom-glass-v1.xml`:
 per shape its rect, the rect it samples and the shader's uniforms, double-buffered on commit). KWin's `atom_glass`
 effect copies what is already composited under those rects (after KWin's blur, before the window itself) into a
-mipmapped texture (in the frame's own format: 10 bits or floats on an HDR screen) and runs the same fragment shader there: `glass_shader.py` generates the effect's GLSL and the
-record layout from `liquid_glass.frag` at build time, so the two can't drift apart. The effect is built and installed
+mipmapped texture (in the frame's own format: 10 bits or floats on an HDR screen) and runs the same fragment shader
+there: `glass_shader.py` generates the effect's GLSL and the record layout from `liquid_glass.frag` at build time, so
+the two can't drift apart. The effect is built and installed
 per user (`pkg/atom-glass/build.sh`, `~/.local/lib/qt6/plugins`, found through `QT_PLUGIN_PATH` set by
 `plasma-kwin_wayland.service.d/atom.conf`); KWin loads it only when it was built for the running KWin version, and
 `LiveGlass.available` (the protocol's global) falls back to the wallpaper glass when it isn't there.
@@ -160,6 +161,14 @@ one you added; see "Materials are plugins"), and for Liquid glass a liquid glass
 card the size of each window's frame (`src/card.h`: LiquidGlass's card and pane materials, worked out per window; a test holds it to the QML's numbers).
 A window's picture of what lies behind it is copied in `paintWindow`, before any blur effect draws under the window in
 `drawWindow`, so the glass bends the sharp picture and then covers the blur.
+
+Frost is 32 reads of the picture per pixel in `liquid_glass.frag`, too much for a window-sized glass. So there the effect
+draws it ahead (`src/painter.h`, `src/frost.h`, `frost.glsl`): what lies behind, bent as the glass bends it, is gathered
+on a grid of 1, 2, 4... px, blurred across and down, and read once per pixel. `frost.h` picks the coarsest grid the
+frost hides and the blur that comes out as soft as the 32 reads; glass under 256 x 256 px still takes those. Everything
+is made for the part a frame repaints, with only as many mip levels as a glass reads, and nothing of the frost is kept
+between frames. `tools/nested/test-glass-frost.sh` holds a glass drawn in pieces against one drawn whole, and looks for
+flicker while things move behind it. When something behind a glass changes, KWin still repaints the whole glass.
 
 The glass and the materials are worked out in sRGB on every screen. KWin's frames aren't always: an HDR one is BT.2020
 with sRGB's white well under its peak, a screen KWin dims has its white lower, a wide-gamut one its own primaries. So

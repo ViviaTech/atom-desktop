@@ -8,8 +8,9 @@
       ATOM_PROBE_COLOR  hdr (10 bits), hdr16 (floats), wide (BT.2020), dim (a screen dimmed by KWin), sdr; not set: the
                         screen's own description
       ATOM_PROBE_GRAB   a file: once FILE.go exists, the next frame is saved there ("width height\n", then its raw floats,
-                        RGBA, the top row first)
+                        RGBA, the top row first). "as it is" in FILE.go: without painting all of it anew
       ATOM_PROBE_TIMES  a file: a line per frame, "milliseconds since the epoch, GPU microseconds, pixels repainted"
+    OpenGL errors go into KWin's log (KWin itself only hears of them in a debug context).
 */
 #include <core/colorspace.h>
 #include <core/output.h>
@@ -59,9 +60,16 @@ public:
     {
         connect(&m_poll, &QTimer::timeout, this, [this] {
             if (!m_grab.isEmpty() && QFile::exists(m_grab + QStringLiteral(".go"))) {
-                QFile::remove(m_grab + QStringLiteral(".go"));
+                // ("as it is" in it: what KWin drew piece by piece, not all of it anew)
+                QFile go(m_grab + QStringLiteral(".go"));
+                const bool asItIs = go.open(QIODevice::ReadOnly) && go.readAll().startsWith("as it is");
+                go.remove();
                 m_wanted = true;
-                effects->addRepaintFull();
+                if (asItIs) {
+                    effects->addRepaint(Rect(0, 0, 1, 1));
+                } else {
+                    effects->addRepaintFull();
+                }
             }
         });
         m_poll.start(50);
@@ -99,7 +107,11 @@ public:
             glGenQueries(2, stamps);
             glQueryCounter(stamps[0], GL_TIMESTAMP);
         }
+        while (glGetError() != GL_NO_ERROR) { }
         const bool painted = effects->paintScreen(own, ownViewport, mask, region, screen);
+        while (const GLenum error = glGetError()) {
+            qWarning("screen-probe: OpenGL error %#x while painting the scene", error);
+        }
         if (stamps[0]) {
             glQueryCounter(stamps[1], GL_TIMESTAMP);
             qint64 area = 0;

@@ -145,6 +145,7 @@ vec3 frosted(vec2 p, float sigma) {
 }
 // The sharp bend: the backdrop at p pushed by bend, its colours split slightly.
 vec3 bent(vec2 p, vec2 bend, float split, float lod) {
+    if (split == 0.0) return backdrop(toUv(p + bend), lod);
     return vec3(
         backdrop(toUv(p + bend * (1.0 + split)), lod).r,
         backdrop(toUv(p + bend), lod).g,
@@ -194,6 +195,13 @@ vec3 frostedRadial(vec2 q, float dq, float sigma) {
     return total > 1e-4 ? sum / total : backdrop(toUv(center + q + radialBend(q, dq)), lod);
 }
 
+// The two frosts as the glass takes them. KWin draws a big glass's ahead, smaller, and reads it here once:
+// pkg/atom-glass/frost.glsl stands in for this part there.
+// @frost
+vec3 lensFrost(vec2 p, float sigma) { return frosted(p, sigma); }
+vec3 radialFrost(vec2 q, float dq, float sigma) { return frostedRadial(q, dq, sigma); }
+// @end
+
 void main() {
     vec2 px = qt_TexCoord0 * itemSize;
     vec2 local = px / unit - center;
@@ -224,14 +232,18 @@ void main() {
         return;
     }
 
-    // Surface normal from the bevel's height field.
+    // Well inside a big glass there's only what shows through and the tint: no bevel, light, mirror or lines.
     float e = 1.25;
-    float h = height(local);
-    vec2 grad = vec2(height(local + vec2(e, 0.0)) - h, height(local + vec2(0.0, e)) - h) / e;
+    float rimW = max(devicePx * 1.1, 1.0) * rimWidth;
+    bool deep = -dist > max(max(bevel * 1.5 + e, rimW * 3.4), max(mirror.z, max(lineSize, outlineSize) + aa));
+
+    // Surface normal from the bevel's height field.
+    float h = deep ? 1.0 : height(local);
+    vec2 grad = deep ? vec2(0.0) : vec2(height(local + vec2(e, 0.0)) - h, height(local + vec2(0.0, e)) - h) / e;
     vec3 normal = normalize(vec3(-grad * 42.0, 1.0));
     float depth = clamp(1.0 - h, 0.0, 1.0);
     float edge = 1.0 - smoothstep(0.0, bevel * edgeBand, -dist);
-    vec2 dir = normalize(vec2(shape(local + vec2(e, 0.0)) - dist, shape(local + vec2(0.0, e)) - dist) + 1e-6);
+    vec2 dir = deep ? vec2(0.0) : normalize(vec2(shape(local + vec2(e, 0.0)) - dist, shape(local + vec2(0.0, e)) - dist) + 1e-6);
     // Blur follows screen density (the reference: 2.27 device px per u).
     float blurShift = log2(max(unit * dpr / 2.27, 1e-3));
 
@@ -244,7 +256,7 @@ void main() {
         float ratio = radialRatio(dist);
         float sharpLod = max(blurShift, 0.0);
         if (frostBlur > 0.0 && dist < 1.0) {
-            vec3 frost = frostedRadial(local, dist, frostBlur * mix(1.0, frostEdge, pow(ratio, 1.3)));
+            vec3 frost = radialFrost(local, dist, frostBlur * mix(1.0, frostEdge, pow(ratio, 1.3)));
             glass = frostMix < 1.0 ? mix(bent(center + local, radialBend(local, dist), dispersion * 0.35, sharpLod), frost, frostMix) : frost;
         } else {
             glass = bent(center + local, radialBend(local, dist), dispersion * 0.35, sharpLod);
@@ -266,7 +278,7 @@ void main() {
         float lod = max(mix(blurCenter, blurEdge, pow(bendEdge, 1.3)) + blurShift, 0.0);
         vec2 at = center + magnified;
         if (frostBlur > 0.0 && dist < 1.0) {
-            vec3 frost = frosted(at + bend, frostBlur * mix(1.0, frostEdge, pow(bendEdge, 1.3)));
+            vec3 frost = lensFrost(at + bend, frostBlur * mix(1.0, frostEdge, pow(bendEdge, 1.3)));
             glass = frostMix < 1.0 ? mix(bent(at, bend, split, lod), frost, frostMix) : frost;
         } else {
             glass = bent(at, bend, split, lod);
@@ -280,6 +292,10 @@ void main() {
     glass *= dim(1.0 - vec3(1.0, 1.0, 0.72) * top);
     // The tint (clear glass: tinted glass is its colour already).
     if (bendMode < 1.5) glass = mix(glass, tint.rgb, tint.a);
+    if (deep) {
+        fragColor = vec4(toScreen(glass), 1.0) * qt_Opacity;
+        return;
+    }
 
     // Inner shading: just inside the rim, a wide band on the left, a deep ring.
     float up = clamp(-dir.y, 0.0, 1.0);
@@ -296,7 +312,6 @@ void main() {
 
     // Rim light + fresnel: a studio light on the ends, leaning towards lightDir by lightMix.
     float fres = pow(clamp(1.0 - normal.z, 0.0, 1.0), 6.0);
-    float rimW = max(devicePx * 1.1, 1.0) * rimWidth;
     float rimLine = 1.0 - smoothstep(0.0, rimW * 1.6, abs(dist + rimW * 1.8));
     float fall = exp(-(ly / 30.0) * (ly / 30.0));
     float studio = right * right * fall * 0.9 + down * down * 0.2 + left * left * 0.55;
