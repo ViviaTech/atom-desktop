@@ -102,6 +102,7 @@ The move to the three tiers is done: one module registry (`atom/modules.py`), Cl
     A test's `qml6` that reads files over XHR sets `QML_XHR_ALLOW_FILE_READ=1` in its own env; a CLI's `--json`
     is parsed from stdout alone (warnings go to stderr).
   - QML lint only (uses Qt 6 `/usr/lib/qt6/bin/qmllint`): `python3 -m unittest tests/test_qmllint.py`
+  - C++ lint (clang-tidy and clazy; build the part first): `tools/lint-cpp.sh [atom-glass ...]`
   - Nested KWin + plasmashell shell tests (always test UI changes nested before live): `tools/nested/test-*.sh`
   - Atom Settings 57-KCM conformance test: `tools/nested/test-settings-conformance.sh`
   - System health check: `./rice.py doctor`

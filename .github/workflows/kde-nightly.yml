@@ -1,0 +1,56 @@
+# Does Atom still build against the KDE that comes next? Every night, and by hand (Actions > kde-nightly > Run
+# workflow): Atom's C++ against KWin's git master, as KDE builds it each night for KDE Linux: one tarball of all
+# its software on Arch's packages, headers included, and the list of the packages it wants. (Arch's own
+# [kde-unstable] has a KWin only around Plasma's betas.) atom-pad-im isn't here: nothing in it is KDE's.
+# A warning, never a red mark: what breaks here breaks for people at Plasma's next release, not today. The run's
+# summary page says what builds.
+name: kde-nightly
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install KDE's nightly build
+        id: kde
+        continue-on-error: true
+        shell: bash
+        env:
+          KDE: https://kde-linux-packages.s3.kde.org/testing/artifacts
+        run: |
+          pacman -Syu --noconfirm --needed base-devel cmake ninja python vulkan-headers libdbusmenu-lxqt
+          curl -fsS --retry 3 "$KDE/packages.txt" -o /tmp/packages.txt
+          pacman -S --noconfirm --needed - < /tmp/packages.txt
+          curl -fsS --retry 3 "$KDE/install.tar.zst" | tar --zstd -x -C / ./usr
+      - name: Build
+        continue-on-error: true
+        shell: bash
+        env:
+          ATOM_QML_DEST: /tmp/atom/qml
+          ATOM_PLUGIN_DEST: /tmp/atom/plugins
+          ATOM_SETTINGS_DEST: /tmp/atom/bin
+        run: |
+          if [ "${{ steps.kde.outcome }}" != success ]; then
+            echo "::warning::KDE's nightly build could not be installed: nothing was tried"
+            exit 0
+          fi
+          kwin=$(sed -n 's/^set(PACKAGE_VERSION "\(.*\)")$/\1/p' /usr/lib/cmake/KWin/KWinConfigVersion.cmake)
+          echo "Against KWin $kwin, KDE's nightly build:" >> "$GITHUB_STEP_SUMMARY"
+          for part in atom-native atom-glass atom-settings; do
+            if pkg/$part/build.sh > /tmp/$part.log 2>&1; then
+              echo "- $part builds" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::warning::$part doesn't build against KWin $kwin"
+              { echo "- **$part doesn't build:**"; echo '```'; grep -m 20 -E "error|Error" /tmp/$part.log || tail -n 20 /tmp/$part.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            echo "::group::$part"; cat /tmp/$part.log; echo "::endgroup::"
+          done

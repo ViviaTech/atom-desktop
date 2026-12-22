@@ -42,7 +42,7 @@ It splits cleanly into three halves that communicate through watched JSON state,
 | `systemd/` | Core & native module user units (`atom-plasma-displayd`, `atom-plasma-updater`, `atom-plasma-rgb*`, `atom-plasma-pad`). |
 | `bin/` | Core helper commands run by units, widgets, and shortcuts (`atom`, `displayd.py`, `rgb.py`, `pad.py`, `gamekeeper`, `gamemenu.sh`, `tv-focus.py`, `gpus.py`, `weather.py`, `agenda.py`, `wallhaven.py`, `battery-saver.py`, `settings-route` (KDE's `systemsettings`/`kcmshell6` calls -> Atom Settings)). |
 | `tests/` | `python3 -m unittest discover -s tests`: engine golden tests, 20+ display topologies, module boundary guards, shader & offscreen QML suites, and Qt 6 `qmllint` over Core + `modules/`. |
-| `tools/` | Isolated nested KWin + plasmashell test harness (`tools/nested/`), uinput test pointer, and screenshot sheets. |
+| `tools/` | Isolated nested KWin + plasmashell test harness (`tools/nested/`), uinput test pointer, the C++ linter (`tools/lint-cpp.sh`), and screenshot sheets. |
 
 ---
 

@@ -62,6 +62,7 @@ Manager::~Manager()
 {
     // the clients' glass objects stay (their requests are ignored from now on)
     const auto glasses = m_glasses;
+    // NOLINTNEXTLINE(bugprone-nondeterministic-pointer-iteration-order): they go in any order
     for (const auto &[surface, glass] : glasses) {
         delete glass;
     }

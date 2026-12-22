@@ -492,7 +492,8 @@ void TrayMenu::rebuild()
     beginResetModel();
     m_actions.clear();
     if (m_menu) {
-        for (QAction *a : m_menu->actions()) {
+        const QList<QAction *> actions = m_menu->actions();
+        for (QAction *a : actions) {
             if (a->isVisible()) {
                 m_actions.append(a);
             }

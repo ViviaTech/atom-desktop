@@ -73,7 +73,7 @@ public:
         GlassWindow *&w = windows[window];
         if (!w) {
             w = new GlassWindow(window);
-            connect(w, &QObject::destroyed, [window] { windows.remove(window); });
+            connect(w, &QObject::destroyed, w, [window] { windows.remove(window); }, Qt::DirectConnection);
         }
         return w;
     }

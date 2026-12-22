@@ -53,7 +53,7 @@ namespace
 {
 
 constexpr int kSupportedFormat = 1;
-constexpr qint64 kMaxShaderBytes = 256 * 1024;      // a material's GLSL file, at most (atom/material_kit.py: 64 KiB)
+constexpr qint64 kMaxShaderBytes = 256LL * 1024;    // a material's GLSL file, at most (atom/material_kit.py: 64 KiB)
 
 // the contract's legacy modes (before materials were plugins): the built-ins by number
 const char *builtinForMode(int mode)
@@ -595,7 +595,8 @@ void MaterialUnderlay::repaintFades()
 {
     Region region;
     const QList<LogicalOutput *> screens = effects->screens();
-    for (EffectWindow *w : effects->stackingOrder()) {
+    const QList<EffectWindow *> windows = effects->stackingOrder();
+    for (EffectWindow *w : windows) {
         if (!shouldPaint(w)) {
             continue;
         }
@@ -655,7 +656,8 @@ void MaterialUnderlay::recomputeCorners()
     constexpr int maxDepth = 5;
     constexpr qreal maxGap = 40.0;
 
-    for (const LogicalOutput *screen : effects->screens()) {
+    const QList<LogicalOutput *> screens = effects->screens();
+    for (const LogicalOutput *screen : screens) {
         const RectF area = effects->clientArea(MaximizeArea, screen);
         if (area.isEmpty()) {
             continue;

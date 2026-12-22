@@ -4,6 +4,7 @@
 # another input method, fcitx or Maliit, is never replaced; the on-screen keyboard then falls back to the
 # clipboard for characters the layout can't type). Needs wayland-protocols, wayland-scanner, a C compiler.
 #   ~/.config/plasma-rice/pkg/atom-pad-im/build.sh
+# ATOM_PAD_IM_DEST=/path/to/dir (tests): only the program, there; nothing of KWin's is set up.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 out="$here/build"
@@ -14,11 +15,15 @@ wayland-scanner private-code "$xml" "$out/input-method-unstable-v1-protocol.c"
 # shellcheck disable=SC2046
 cc -O2 -Wall -Wextra -Wno-unused-parameter -I"$out" -o "$out/atom-pad-im" "$here/atom-pad-im.c" \
     "$out/input-method-unstable-v1-protocol.c" $(pkg-config --cflags --libs wayland-client libsystemd)
-bin="$HOME/.local/bin"
+bin="${ATOM_PAD_IM_DEST:-$HOME/.local/bin}"
 mkdir -p "$bin"
 # replace, not overwrite in place: KWin may be running the old one
 cp "$out/atom-pad-im" "$bin/.atom-pad-im.new"
 mv -f "$bin/.atom-pad-im.new" "$bin/atom-pad-im"
+if [ -n "${ATOM_PAD_IM_DEST:-}" ]; then
+    echo "installed: $bin/atom-pad-im"
+    exit 0
+fi
 desktop="$HOME/.local/share/applications/org.viviatech.atom-pad-im.desktop"
 mkdir -p "$(dirname "$desktop")"
 for old in "$HOME/.local/share/applications"/org.*.atom-pad-im.desktop; do

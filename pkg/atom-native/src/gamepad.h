@@ -34,7 +34,7 @@ class Gamepad : public QObject
     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
     Q_PROPERTY(bool present READ present NOTIFY presentChanged)
     Q_PROPERTY(bool inUse READ inUse WRITE setInUse NOTIFY inUseChanged)
-    Q_PROPERTY(bool sending READ sending)       // inside a key event the pad sent (read from a key handler)
+    Q_PROPERTY(bool sending READ sending)       // inside a key event the pad sent (read from a key handler) clazy:exclude=qproperty-without-notify
     Q_PROPERTY(QString name READ name NOTIFY presentChanged)
 
 public:

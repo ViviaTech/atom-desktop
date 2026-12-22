@@ -92,10 +92,8 @@ private:
             }
         }
         QSet<QString> have;
-        for (const QString &p : m_fsw.files()) {
-            have.insert(p);
-        }
-        for (const QString &p : m_fsw.directories()) {
+        const QStringList watched = m_fsw.files() + m_fsw.directories();
+        for (const QString &p : watched) {
             have.insert(p);
         }
         const QSet<QString> gone = have - want;
