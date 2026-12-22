@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from atom import materials, util
+from atom import apps, kde, materials, util
 
 ROOT = Path(__file__).resolve().parent.parent
 SS = [{"id": "AUS-1", "name": "DP-3", "main": True, "screen": 0},
@@ -489,6 +489,46 @@ class Component(unittest.TestCase):
         room = (ROOT / "plasmoids/com.viviatech.launcher/contents/ui/StageRoom.qml").read_text()
         for forbidden in ("room.style.sharp", "room.style.matte", "room.style.frostSource"):
             self.assertNotIn(forbidden, room, f"StageRoom.qml re-introduced material-specific backdrop branch: {forbidden}")
+
+
+class AppFills(unittest.TestCase):
+    """Over a glass that shows what's behind, the apps' own fills are thinner, and what was there comes back after."""
+    def setUp(self):
+        self.home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.home)
+        (self.home / ".config").mkdir()
+        self.rc = self.home / ".config/darklyrc"
+        for obj, k, v in ((apps, "HOME", self.home), (kde, "HOME", self.home), (apps, "DARKLY_BEFORE", self.home / "before.json")):
+            p = mock.patch.object(obj, k, v)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def style(self):
+        return kde.kde_read(self.rc).get(("Style",), {})
+
+    @unittest.skipUnless(shutil.which("kwriteconfig6"), "needs kwriteconfig6 (kconfig)")
+    def test_thin_over_glass_and_back(self):
+        self.rc.write_text("[Style]\nDolphinSidebarOpacity=20\nDolphinViewOpacity=72\nToolBarOpacity=70\n")
+        apps.darkly_fills(True)
+        self.assertEqual(self.style(), {"DolphinSidebarOpacity": "20", "DolphinViewOpacity": "45", "ToolBarOpacity": "45", "TabBarOpacity": "45"})
+        apps.darkly_fills(True)                                                 # (again: what was before stays known)
+        kde.kde_set("darklyrc", {"Style": {"DolphinViewOpacity": 60}})          # yours, in between
+        apps.darkly_fills(False)
+        self.assertEqual(self.style(), {"DolphinSidebarOpacity": "20", "DolphinViewOpacity": "60", "ToolBarOpacity": "70"})
+        apps.darkly_fills(False)
+        self.assertEqual(self.style()["ToolBarOpacity"], "70")
+
+    def test_without_darkly_nothing_is_written(self):
+        apps.darkly_fills(True)
+        self.assertEqual(list(self.home.iterdir()), [self.home / ".config"])
+        self.assertFalse(self.rc.exists())
+
+    def test_the_main_screens_windows_decide_and_never_in_a_light_theme(self):
+        cfg = {"materials": {"AUS-1": {"windows": "liquid"}, "XMD-2": {"windows": "satin"}}}
+        self.assertTrue(materials.under_apps(SS, cfg, {}))
+        self.assertFalse(materials.under_apps(SS, cfg, {"_scheme": "light"}))
+        self.assertFalse(materials.under_apps(list(reversed([dict(s, main=not s["main"]) for s in SS])), cfg, {}))
+        self.assertGreaterEqual(min(*apps.ZEN_FILL[True], *(v / 100 for v in apps.DARKLY_GLASS_FILL.values())), materials.APP_FILL)
 
 
 if __name__ == "__main__":

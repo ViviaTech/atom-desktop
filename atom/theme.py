@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import apps, depth, displays, icons, kde, kwin, palette, presets, screens, settings_skin, terminals, tokens, util, walls
+from . import apps, depth, displays, icons, kde, kwin, materials, palette, presets, screens, settings_skin, terminals, tokens, util, walls
 from .util import HOME, ROOT, STATE
 
 OV_KEYS = ("mood", "primary", "secondary", "tertiary", "intensity")
@@ -158,7 +158,7 @@ def retheme(ss, img, cfg):
         ("window borders", kwin.apply_kwin, p),
         ("Konsole", terminals.apply_konsole, tp),
         ("icons", icons.apply, tp["primary"], cfg.get("icon_theme", "Papirus-Rice")),
-        ("apps", apps.apply, tp),
+        ("apps", apps.apply, tp, materials.under_apps(ss, cfg, p)),
         ("keyboards", apply_rgb),
     ]
     failed = []

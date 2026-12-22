@@ -181,6 +181,15 @@ def of_screens(ss, cfg=None):
     return {s["id"]: of(s["id"], cfg, m) for s in ss}
 
 
+def under_apps(ss, cfg=None, theme=None):
+    """Do the apps' windows wear a glass that shows what's behind (Liquid glass, Clear)? The main screen's say: an app's
+    own colours are the same on every screen. No in a light theme: there the glass is light, and the apps that keep their
+    dark colours need their own fill."""
+    theme = util.load_json(STATE / "palette.json", {}) if theme is None else theme
+    mats = of_screens(ss, cfg).get(main_id(ss)) or {}
+    return mats.get("windows") in ("liquid", "none") and theme.get("_scheme") != "light"
+
+
 def choose(name, parts, ids, ss):
     """Wear `name` on `parts` of the screens `ids` (display ids). Every screen plugged in gets an entry of its
     own first (what it wears now), so this pick changes only what it names. Returns the new table."""
@@ -518,4 +527,9 @@ def apply(ss=None, cfg=None):
             changed += util.write_if_changed(f, json.dumps(p, indent=2) + "\n")
         pals[s["name"]] = p
     write_windows(ss, pals, cfg)
+    from . import apps
+    try:
+        apps.windows_changed(under_apps(ss, cfg))
+    except Exception as e:      # (no Zen, no theme yet: the pick stands)
+        util.warn("materials: the apps' fills: %s", e)
     return changed
