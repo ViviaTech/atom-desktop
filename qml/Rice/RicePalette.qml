@@ -32,7 +32,7 @@ Item {
     // the first load: widgets start in their screen's colours). primaryInk (text on the primary) snaps with them. It's
     // not named onPrimary: beside `primary`, QML takes that for a signal handler and it stays black (until 2026-12-22).
     property bool glide: false
-    onLoadedChanged: if (loaded) Qt.callLater(() => rp.glide = true)
+    onLoadedChanged: if (loaded) Qt.callLater(() => { if (rp) rp.glide = true })      // (gone by then: a screen unplugged)
     property color surfaceLowest: col("surface_lowest")
     property color surface: col("surface")
     property color surfaceLow: col("surface_low")

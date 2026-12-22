@@ -256,8 +256,9 @@ Item {
         z: f.level
         opacity: m.share(f)
         visible: f.level >= 0 && f.started && f.pictures && !f.failed && f.opacity > 0.002 && m.width > 0.5 && m.height > 0.5
-        // (an unused layer keeps the material's shader: an empty one is Qt's default, which wants a `source`)
-        fragmentShader: f.look ? f.look.qsb : m.field ? Qt.resolvedUrl(m.info.qsb) : ""
+        // (an unused layer keeps a material's shader, Solid's when this one isn't a field (Liquid glass): an empty one is
+        // Qt's default, which wants a `source` and says so in the log for each)
+        fragmentShader: f.look ? f.look.qsb : Qt.resolvedUrl(m.field ? m.info.qsb : "materials/solid/material.frag.qsb")
 
         Image {
             id: fp

@@ -38,7 +38,7 @@ Item {
     // the widgets, reading a neighbour's widths can make it build its representation right then, which
     // would ask for this step before it exists
     property bool ready: false
-    Component.onCompleted: Qt.callLater(() => fit.ready = true)
+    Component.onCompleted: Qt.callLater(() => { if (fit) fit.ready = true })
     readonly property var needs: {
         const out = []
         if (!ready || !horizontal || fit.context.atom) return out
