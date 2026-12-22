@@ -43,7 +43,7 @@ Create `~/.config/atom-plasma/modules/<id>/` with:
     "systemd": ["my-chatgpt-usage.timer"],
     "systemd_inactive": ["my-chatgpt-usage.service"],
     "setup": "setup.py",
-    "lifecycle": ["enable", "disable", "install", "doctor"],
+    "lifecycle": ["enable", "disable", "install", "uninstall", "doctor"],
     "ui": {
       "desk_clock_qml": "qml/MyModule/DeskOverlay.qml"
     },
@@ -60,11 +60,13 @@ Create `~/.config/atom-plasma/modules/<id>/` with:
 - **Optional `colours`** — named colours of your own (`"#rrggbb"`), put in every palette at the next theme run: `{{chatgpt}}` in the templates, `pal.values.chatgpt` in QML. For `pal.chatgpt`, give your QML module a palette type of its own: `RicePalette { readonly property color chatgpt: values.chatgpt ?? "#10a37f" }` (example: `modules/claude/qml/AtomClaude/ClaudePalette.qml`). A name the palette has already stays the palette's.
 - **Optional `packages`** (modules in this repository only) — `{"arch": [{"pkg": "jq"}]}`: what the updater installs with an update while the module is set to on, and on a fresh install when it's detected.
 - **Optional `plasmoid/` folder** (`metadata.json` + `contents/ui/main.qml`) — symlinked automatically by `atom install` to `~/.local/share/plasma/plasmoids/<plasmoid>`.
+- **Optional `shortcut`** — `"Meta+U"` (Meta and a letter): the key that opens the module's widget. A new install gives it, if nobody has it.
 - **Optional `qml/<ModuleUri>/` folder** (containing a `qmldir` file) — symlinked automatically by `atom install` to `~/.local/lib/qt6/qml/<ModuleUri>` so your plasmoid or desk overlay can `import <ModuleUri>`.
 - **Optional `systemd/` folder** (`*.service`, `*.timer`) — symlinked automatically to `~/.config/systemd/user/`. Units listed in `systemd_inactive` are timer/udev-triggered units that `atom doctor` checks as linked without requiring them to stay continuously active.
-- **Optional `setup` script** (`lifecycle` defaults to `["enable", "disable"]`; opt into `"install"` and `"doctor"` to integrate with `atom install [--dry-run]` and `atom doctor`):
+- **Optional `setup` script** (`lifecycle` defaults to `["enable", "disable"]`; opt into `"install"`, `"uninstall"` and `"doctor"` to integrate with `atom install [--dry-run]`, `atom uninstall` and `atom doctor`):
   - `enable` / `disable` — apply or remove external hooks/shortcuts idempotently.
   - `install [--dry]` — print JSON `{"done": [...], "blocked": [...], "notes": [...], "rewritten": [...]}`.
+  - `uninstall [--dry] [--purge]` — Atom is being taken off: remove what the module put in other programs' files, whether it's on or not (`--purge`: its caches too), and print the same JSON; `blocked` says what stays. Without it, a module that's on gets `disable`.
   - `doctor` — print JSON `[{"ok": true, "what": "...", "fix": "..."}]`.
 - **Optional `ui.desk_clock_qml`** — relative path to a QML component loaded dynamically on the desk clock (`com.viviatech.desk` `ClockWindow.qml`). Receives `clockWindow`, `pal`, `ui`, `scale`, `deskMode`, `screenName`, and `moduleId` bindings; may register transient desk notices via `clockWindow.setNotice(id, { text, color, onClick })` / `clockWindow.clearNotice(id)`.
 - **Optional `ui.control_tile`** — `{label, icon, off_icon, on_sub, off_sub}`: a quick toggle in the Control Center (the status island's panel) that turns the whole module on or off, as `rice.py modules enable|disable <id>` does (its units start and stop with it, so switching it off frees what it holds). Listed in each screen palette's `_control.tiles` (rewritten on the next theme run); the tile reads the live mode through `Atom.Prefs`. Example: the voice module.

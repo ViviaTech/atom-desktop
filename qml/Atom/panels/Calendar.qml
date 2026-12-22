@@ -7,7 +7,7 @@ import Rice
 // The calendar panel (the clock island): the month on the left (today a filled circle, holidays in the
 // tertiary colour, events as dots under their day; months slide when you change them) and the chosen
 // day's agenda on the right (its holiday, its events, and, on today, what's next). Data: agenda.py
-// (~/.cache/rice/calendar.json: Portuguese holidays + the Google Calendar of the secret iCal address).
+// (~/.cache/rice/calendar.json: the holidays where you are + the Google Calendar of the secret iCal address).
 // Keys: arrows move the day, Page Up/Down the month, Home goes back to today, Esc closes.
 FocusScope {
     id: cal

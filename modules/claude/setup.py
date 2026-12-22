@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Lifecycle hook for the optional `claude` module (enable | disable | install [--dry] | doctor)."""
+"""Lifecycle hook for the optional `claude` module (enable | disable | install [--dry] | uninstall [--dry] [--purge] | doctor)."""
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -14,13 +15,16 @@ import claude_hooks  # noqa: E402
 from atom import util  # noqa: E402
 
 
-def _apply(dry=False):
+CACHES = [Path.home() / ".cache" / n for n in ("clawd", "claude-usage.json", "claude-usage-poll.json")]
+
+
+def _apply(dry=False, plan=claude_hooks.plan):
     path = claude_hooks.SETTINGS.resolve()
     done, blocked, notes = [], [], []
     try:
-        new, what = claude_hooks.plan(path.read_text() if path.exists() else "")
+        new, what = plan(path.read_text() if path.exists() else "")
     except (OSError, ValueError):
-        blocked.append(f"{claude_hooks.SETTINGS} isn't a JSON object: Clawd's hooks weren't added")
+        blocked.append(f"{claude_hooks.SETTINGS} isn't a JSON object: Clawd's hooks in it stay as they are")
         return {"done": done, "blocked": blocked, "notes": notes, "rewritten": [str(claude_hooks.SETTINGS)]}
     if new:
         done = [f"Claude Code: {w}" for w in what]
@@ -30,6 +34,15 @@ def _apply(dry=False):
             path.chmod(mode)
         notes.append("Claude Code reads its hooks when a session starts: restart open sessions (or review them in /hooks)")
     return {"done": done, "blocked": blocked, "notes": notes, "rewritten": [str(claude_hooks.SETTINGS)]}
+
+
+def _uninstall(dry=False, purge=False):
+    said = _apply(dry, claude_hooks.without)
+    for c in [c for c in CACHES if purge and c.exists()]:
+        said["done"].append(f"deleted {c}")
+        if not dry:
+            shutil.rmtree(c) if c.is_dir() else c.unlink()
+    return said
 
 
 def _doctor():
@@ -51,10 +64,12 @@ def main(argv):
         print(json.dumps({"done": [], "blocked": [], "notes": []}))
     elif cmd == "install":
         print(json.dumps(_apply(dry=dry)))
+    elif cmd == "uninstall":
+        print(json.dumps(_uninstall(dry, "--purge" in argv)))
     elif cmd == "doctor":
         print(json.dumps(_doctor()))
     else:
-        raise SystemExit(f"usage: {Path(__file__).name} enable|disable|install [--dry]|doctor")
+        raise SystemExit(f"usage: {Path(__file__).name} enable|disable|install [--dry]|uninstall [--dry] [--purge]|doctor")
 
 
 if __name__ == "__main__":

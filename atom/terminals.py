@@ -154,13 +154,11 @@ def apply_konsole(p):
         for path in k.sessions:
             if str(k.call(path, "org.kde.konsole.Session", "profile") or "").startswith("Rice"):
                 k.call(path, "org.kde.konsole.Session", "setProfile", f"ColorScheme={name}")
-    # keep the current and previous generation only (and drop the pre-rice Tokyo Night profile)
+    # keep the current and previous generation only
     gens = sorted(d.glob("Rice-*.profile"), key=lambda f: f.stat().st_mtime, reverse=True)
     for old in gens[2:]:
         old.unlink(missing_ok=True)
         (d / (old.stem + ".colorscheme")).unlink(missing_ok=True)
-    for stale in ("Tokyo Night.profile", "TokyoNight.colorscheme"):
-        (d / stale).unlink(missing_ok=True)
 
 
 def alacritty(p, lk=None):
@@ -188,13 +186,9 @@ def alacritty(p, lk=None):
     return "\n".join(out)
 
 
-def konsole_chrome(live=True):
-    """Konsole's window chrome: no menu bar or toolbars, tabs only when needed, styled by rice-tabs.css
-    (written by rice.py). A Konsole started before a change writes its old settings and window state
-    back when it closes, so rice.py runs this every time and `apps.py konsole-chrome` fits login.
-    Toolbar visibility lives in the saved window state, which every window rewrites on close.
-    live: also hide the toolbars of the windows open now (apply_konsole does that in its own pass)."""
-    kde.kde_set("konsolerc", {
+def chrome_keys():
+    """The settings konsole_chrome() writes: [(file, {group: {key: value}})]."""
+    return [("konsolerc", {
         "MainWindow": {"MenuBar": "Disabled", "ToolBarsMovable": "Disabled"},
         "TabBar": {"TabBarVisibility": "ShowTabBarWhenNeeded", "TabBarUseUserStyleSheet": True,
                    "TabBarUserStyleSheetFile": (HOME / ".local/share/konsole/rice-tabs.css").as_uri(),
@@ -202,7 +196,17 @@ def konsole_chrome(live=True):
                    # no Search Tabs bolt in the corner
                    "CloseTabOnMiddleMouseButton": True, "CloseTabButton": "None",
                    "SearchTabsButton": "HideSearchTabsButton", "ExpandTabWidth": False},
-    })
+    })]
+
+
+def konsole_chrome(live=True):
+    """Konsole's window chrome: no menu bar or toolbars, tabs only when needed, styled by rice-tabs.css
+    (written by rice.py). A Konsole started before a change writes its old settings and window state
+    back when it closes, so rice.py runs this every time and `apps.py konsole-chrome` fits login.
+    Toolbar visibility lives in the saved window state, which every window rewrites on close.
+    live: also hide the toolbars of the windows open now (apply_konsole does that in its own pass)."""
+    for name, groups in chrome_keys():
+        kde.kde_set(name, groups)
     staterc = HOME / ".local/state/konsolestaterc"
     state = kde.kde_read(staterc).get(("MainWindow",), {}).get("State")
     if state:

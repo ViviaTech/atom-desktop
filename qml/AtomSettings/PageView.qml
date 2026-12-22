@@ -1,7 +1,7 @@
 // Active settings page container:
 // - Draws the Page Hero (Hubot Sans 56px title — or Host.subTitle + parent page name when subDepth > 0 —
 //   lede, top-right action pills: max 2 + "N more" sheet + "Defaults" when Host.canDefaults && !Host.representsDefaults)
-// - Routes to DisplayPage, AtomDoorPage, AtomFeaturesPage, AtomBatteryPage, AtomPadPage, ModulePage, WidgetsPage, or KcmHostView.
+// - Routes to DisplayPage, AtomDoorPage, AtomFeaturesPage, AtomBatteryPage, AtomPadPage, AtomPlacePage, ModulePage, WidgetsPage, or KcmHostView.
 import QtQuick
 import QtQuick.Layouts
 import AtomSkin 1.0
@@ -21,9 +21,10 @@ Item {
     readonly property bool isFeatures: pid === "atom_features"
     readonly property bool isBattery: pid === "atom_battery"
     readonly property bool isPad: pid === "atom_pad"
+    readonly property bool isPlace: pid === "atom_place"
     readonly property bool isModule: pid.startsWith("atom_module_")
     readonly property bool isWidgets: !!(pageData && pageData.ext)
-    readonly property bool isKcm: pid.length > 0 && !isDisplay && !isDoor && !isFeatures && !isBattery && !isPad && !isModule && !isWidgets
+    readonly property bool isKcm: pid.length > 0 && !isDisplay && !isDoor && !isFeatures && !isBattery && !isPad && !isPlace && !isModule && !isWidgets
     readonly property bool inSubPage: isKcm && Host.subDepth > 0
 
     readonly property string heroTitleText: inSubPage
@@ -222,6 +223,15 @@ Item {
             active: pageView.isPad
             visible: active
             sourceComponent: AtomPadPage {
+                nav: pageView.nav
+            }
+        }
+
+        Loader {
+            Layout.fillWidth: true
+            active: pageView.isPlace
+            visible: active
+            sourceComponent: AtomPlacePage {
                 nav: pageView.nav
             }
         }

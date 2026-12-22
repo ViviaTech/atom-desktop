@@ -18,7 +18,7 @@ something it didn't make (a file in the way is reported, not replaced).
   templates  Plasma's "Add Panel" entry "Atom Taskbar" (a layout template, atom/bar.py)
   checks     the commands and Python modules the rice needs
 
-What needs root (login screen copier, the Razer udev rule, boot theming) is printed for the user to run.
+What needs root (login screen copier, the Razer udev rule, boot theming) is printed for the user to run (root_steps()).
 `rice.py doctor` checks the result.
 
 A step that fails doesn't stop the others, but it's named at the end and `rice.py install` exits non-zero: an update
@@ -26,6 +26,7 @@ goes back to the build before it. Not failures, only said: a file of yours in th
 names, and what goes wrong in a module you added yourself. Not tried at all: what this machine has no use for (a module
 that's off, a unit whose `unit_needs` it lacks).
 """
+import contextlib
 import ctypes
 import glob
 import importlib.util
@@ -34,7 +35,7 @@ from pathlib import Path
 import re
 import shutil
 
-from . import caps, kde, kwin, modules, util
+from . import caps, changes, kde, kwin, modules, util
 from .util import HOME, ROOT
 
 APPS = HOME / ".local/share/applications"
@@ -276,6 +277,8 @@ class Plan:
             return
         if not self.dry:
             try:
+                if link.is_symlink() and "plasma-rice" not in (to := os.readlink(link)) and not to.startswith(str(ROOT)):
+                    changes.link(link, to)
                 link.parent.mkdir(parents=True, exist_ok=True)
                 link.unlink(missing_ok=True)
                 link.symlink_to(target)
@@ -298,6 +301,7 @@ class Plan:
             return
         if not self.dry:
             try:
+                changes.wrote(path, text)
                 util.write_if_changed(path, text)
             except OSError as e:
                 return self.fail(f"write {path}", e.strerror or e)
@@ -312,6 +316,12 @@ class Plan:
                 return False
         self.done.append("run " + " ".join(cmd))
         return True
+
+    def set(self, file, group, key, value):
+        """One of KDE's settings, on record (atom/changes.py)."""
+        if not self.dry and kde.kde_read(HOME / ".config" / file).get(group, {}).get(key) is None:
+            changes.keys(HOME / ".config" / file, {group: {key: (None, kde.raw(value))}})
+        self.run("kwriteconfig6", "--file", file, *(x for g in group for x in ("--group", g)), "--key", key, value)
 
     def build(self, pkg):
         """Run pkg/<pkg>/build.sh (it replaces the installed one only once the new one is built). True when it worked."""
@@ -444,6 +454,19 @@ def missing():
     return cmds, mods
 
 
+def root_steps(cfg):
+    """What's outside your home, so it's yours to run if you want it: [(command, what for)]."""
+    at = f"~/{ROOT.relative_to(HOME)}" if ROOT.is_relative_to(HOME) else ROOT
+    out = []
+    if caps.feature("login_theme", cfg):
+        out.append((f"{at}/bin/boot.py login", "the login screen follows your wallpaper"))
+    if caps.feature("boot_theme", cfg):
+        out += [(f"{at}/bin/boot.py plymouth", "Atom's boot splash"), (f"{at}/bin/boot.py limine", "Atom's boot menu")]
+    if caps.found()["razer"]:
+        out.append((f"{at}/bin/rgb.py status", "the rule a Razer keyboard's lights need, if it's missing"))
+    return out
+
+
 def install(dry=False):
     """Every step (module doc). Returns (the report, the steps that failed)."""
     p = Plan(dry)
@@ -495,7 +518,8 @@ def install(dry=False):
         if not dry:
             kwin.start_scripts(reload=True)
     if caps.feature("gamekeeper", cfg) and caps.found().get("uinput") and pad_im_stale():     # (also sets it as KWin's input method, if none is)
-        p.build("atom-pad-im")
+        with contextlib.nullcontext() if dry else changes.tracked("kwinrc"):
+            p.build("atom-pad-im")
     if settings_stale():                # Atom Settings C++ host
         p.build("atom-settings")
     if (ROOT / "bin/atom").exists():
@@ -520,8 +544,7 @@ def install(dry=False):
     have = kde.kde_read(HOME / ".config/kglobalshortcutsrc")
     for i, (_, _, _, keys) in LAUNCHERS.items():
         if not have.get(("services", f"{i}.desktop"), {}).get("_launch"):
-            p.run("kwriteconfig6", "--file", "kglobalshortcutsrc", "--group", "services", "--group", f"{i}.desktop",
-                  "--key", "_launch", keys)
+            p.set("kglobalshortcutsrc", ("services", f"{i}.desktop"), "_launch", keys)
 
     want = ["atom-plasma-displayd.service"]
     if (ROOT / ".git").exists():
@@ -533,6 +556,8 @@ def install(dry=False):
     # shortcut and typing on the desktop open the finder): its own daemon must never start
     r = util.run("systemctl", "--user", "is-enabled", "plasma-krunner.service", quiet=True)
     if r.stdout.strip() != "masked":        # (--now stops it, and fails on a unit that doesn't exist)
+        if not dry:
+            changes.unit("plasma-krunner.service", r.stdout.strip() or "static")
         p.run("systemctl", "--user", "mask", *(["--now"] if r.stdout.strip() != "not-found" else []), "plasma-krunner.service")
     if not dry and (p.done or p.failed):
         p.run("systemctl", "--user", "daemon-reload")
@@ -563,16 +588,11 @@ def install(dry=False):
             out.append(f"still calls a script's old place (it's in bin/ now): {f}:{n}: {line}")
     if cmds or mods:
         out.append("missing: " + ", ".join(cmds + [f"python module {m}" for m in mods]))
-    out.append("")
-    out.append("needs root (run these yourself, once):")
-    if caps.feature("login_theme", cfg):
-        out.append(f"  {ROOT / 'bin/boot.py'} login        # the login screen follows the theme")
-    if caps.found()["razer"]:
-        out.append(f"  {ROOT / 'bin/rgb.py'} status        # prints the Razer udev rule to install, if it's missing")
-    if caps.feature("boot_theme", cfg):
-        out.append(f"  {ROOT / 'bin/boot.py'} plymouth / limine   # boot splash and menu (optional)")
+    if steps := root_steps(cfg):
+        out += ["", "if you want them (these ask for your password):"] + [f"  {cmd:<44} # {what}" for cmd, what in steps]
     if p.failed:
         out += ["", "didn't work (put it right, then run rice.py install again):"] + [f"  {x}" for x in p.failed]
     else:
-        out.append("then: log out and in once (plasmashell's environment, shortcuts), and run rice.py setup + rice.py random")
+        out.append("then: log out and in once (plasmashell's environment, shortcuts). On a new copy, `rice.py first-run` puts the "
+                   "taskbar, the colours and the keys in place, now")
     return "\n".join(out), p.failed

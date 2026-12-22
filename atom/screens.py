@@ -4,11 +4,13 @@ depth effect (atom/depth.py: results its background job left in the cache), whic
 and the modules' desk overlays, each bar's islands and clock size)."""
 import hashlib
 import json
+import os
+import re
 import subprocess
 from pathlib import Path
 
-from . import bar, depth, displays, kde, layout, migrate, palette, panel, presets, util
-from .util import CACHE, STATE
+from . import bar, depth, displays, kde, layout, migrate, palette, panel, presets, util, walls
+from .util import CACHE, HOME, STATE
 from .walls import palette_for, with_meta
 
 
@@ -66,15 +68,57 @@ def screens(cfg=None):
             ui=displays.ui_scale(o, cfg), comfort=displays.comfort(o),
             display=dict(o.to_json(), sharedEdges=sorted(displays.shared_edges(o, ds)))))
         s["desktops"].append(d["id"])
-        img = d["image"].removeprefix("file://")
-        if not s["image"] and img and Path(img).is_file():
-            s["image"] = img
+        if not s["image"] and (d["image"] or d.get("wallpaper") == "org.kde.image"):
+            s["image"] = picture(d["image"], s["w"], s["h"])
     out = sorted(found.values(), key=lambda s: (s["x"], s["y"]))
     if ds and util.has_lock():      # (a command that only reads saves nothing)
         for i, conn in displays.remember(ds).items():
             util.log("display %s moved from %s to %s", i, conn, next(d.connector for d in ds if d.id == i))
         migrate.upgrade()
     return out
+
+
+def _data_file(rel):
+    for d in (HOME / ".local/share", *map(Path, (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":"))):
+        if (d / rel).exists():
+            return d / rel
+    return None
+
+
+def default_wallpaper(look=None):
+    """The wallpaper package (a folder) Plasma shows where none was picked: the one the look-and-feel package names
+    (`look`: another one than today's), Plasma's own when it names none."""
+    look = look or kde.kde_read(HOME / ".config/kdeglobals").get(("KDE",), {}).get("LookAndFeelPackage")
+    for name in (look, "org.kde.breeze.desktop"):
+        f = name and _data_file(f"plasma/look-and-feel/{name}/contents/defaults")
+        image = f and kde.kde_read(f).get(("Wallpaper",), {}).get("Image")
+        if image and (d := _data_file(f"wallpapers/{image}")):
+            return d
+    return _data_file("wallpapers/Next")
+
+
+def _dark_scheme():
+    """Are KDE's colours dark now? (Plasma shows a wallpaper package's dark pictures then, where it has them.)"""
+    rgb = re.findall(r"\d+", kde.kde_read(HOME / ".config/kdeglobals").get(("Colors:Window",), {}).get("BackgroundNormal", ""))
+    return len(rgb) >= 3 and sum(map(int, rgb[:3])) < 384
+
+
+def picture(value, w=0, h=0, dark=None):
+    """The picture file behind a desktop's wallpaper setting: a file, or a wallpaper package (a folder; "" = Plasma's
+    default), whose picture for a screen of w x h it is, its dark one with `dark` colours (None: as KDE's are now).
+    "" when there's none Atom can read."""
+    where = Path(value.removeprefix("file://")) if value else default_wallpaper()
+    if where is None or not where.is_dir():
+        return str(where) if where and where.is_file() else ""
+
+    def off(f):
+        m = re.fullmatch(r"(\d+)x(\d+)", f.stem)
+        fw, fh = (int(m[1]), int(m[2])) if m else (1, 1)
+        return abs(fw / fh - (w or 16) / (h or 9)), abs(fw - w)
+    for d in ("images_dark", "images") if (_dark_scheme() if dark is None else dark) else ("images",):
+        if found := [f for f in (where / "contents" / d).glob("*") if f.suffix.lower() in walls.EXTS]:
+            return str(min(found, key=off))
+    return ""
 
 
 def set_images(targets, img):
@@ -269,9 +313,9 @@ def clock_pt(s, cfg):
 
 
 def size_clocks(bars, by_screen, cfg):
-    """Each bar's clock in its screen's size (ui.clock_pt x that screen's UI size): a bar moves to another
-    screen when screens are unplugged (the main bar always sits on screen 0)."""
-    want = {str(b["id"]): clock_pt(by_screen[b["screen"]], cfg) for b in bars if b["screen"] in by_screen}
+    """KDE's clock, on Atom's bars that have it, in its screen's size (ui.clock_pt x that screen's UI size): a bar moves
+    to another screen when screens are unplugged (the main bar always sits on screen 0)."""
+    want = {str(b["id"]): clock_pt(by_screen[b["screen"]], cfg) for b in bars if b["kind"] == "atom" and b["screen"] in by_screen}
     if want:
         try:
             panel.shell(util.script("clock-sizes", want=want))

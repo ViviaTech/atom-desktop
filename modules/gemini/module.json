@@ -16,7 +16,7 @@
   },
   "systemd": [],
   "setup": "setup.py",
-  "lifecycle": ["enable", "disable", "install", "doctor"],
+  "lifecycle": ["enable", "disable", "install", "uninstall", "doctor"],
   "config": [
     {
       "key": "star_style",

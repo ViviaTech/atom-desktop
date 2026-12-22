@@ -307,6 +307,9 @@ void SettingsHost::discoverMetadata()
         makeAtomPage(QStringLiteral("atom_pad"), QStringLiteral("Game Keeper"), QStringLiteral("sports_esports"),
                      QStringLiteral("The controller, and Steam games kept tuned"),
                      false, true, 50, QStringLiteral("game keeper,gamekeeper,games,controller,gamepad,xbox,pad,pointer,scroll,deadzone,osk,keyboard,couch,steam,proton,shader,cache")),
+        makeAtomPage(QStringLiteral("atom_place"), QStringLiteral("Weather & calendar"), QStringLiteral("partly_cloudy_day"),
+                     QStringLiteral("Your city for the weather, your country for the holidays"),
+                     false, true, 60, QStringLiteral("weather,city,town,place,location,forecast,calendar,holidays,country,region,bank holiday")),
     };
     atomPages += modulePages();
 
@@ -594,6 +597,8 @@ void SettingsHost::buildSearchIndex()
     addEntry(QStringLiteral("atom_features"), QStringLiteral("This machine"), QStringLiteral("Boot & login theme"), QStringLiteral("limine plymouth splash plasmalogin"));
     addEntry(QStringLiteral("atom_features"), QStringLiteral("This machine"), QStringLiteral("TV Focus & Room lights"), QStringLiteral("tv display switch room smart lights connector"));
     addEntry(QStringLiteral("atom_battery"), QStringLiteral("While it's on"), QStringLiteral("Battery saver actions"), QStringLiteral("60hz keyboard lights power save unplug"));
+    addEntry(QStringLiteral("atom_place"), QStringLiteral("Weather"), QStringLiteral("The weather's city"), QStringLiteral("place location town forecast temperature"));
+    addEntry(QStringLiteral("atom_place"), QStringLiteral("Holidays"), QStringLiteral("Whose public holidays the calendar shows"), QStringLiteral("country region bank holiday day off"));
     addEntry(QStringLiteral("atom_pad"), QStringLiteral("Game and desktop"), QStringLiteral("Switch between the game and the desktop"), QStringLiteral("view menu hold game mode desktop pointer mouse launcher frozen stuck exit escape quit"));
     addEntry(QStringLiteral("atom_pad"), QStringLiteral("Mode"), QStringLiteral("Controller mode"), QStringLiteral("automatic desktop game mode xbox"));
     addEntry(QStringLiteral("atom_pad"), QStringLiteral("Buttons"), QStringLiteral("What each controller button does"), QStringLiteral("buttons help how guide share map xbox gamepad launcher shortcuts"));

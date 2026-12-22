@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import apps, depth, displays, icons, kde, kwin, materials, palette, presets, screens, settings_skin, terminals, tokens, util, walls
+from . import apps, changes, depth, displays, icons, kde, kwin, materials, palette, presets, screens, settings_skin, terminals, tokens, util, walls
 from .util import HOME, ROOT, STATE
 
 OV_KEYS = ("mood", "primary", "secondary", "tertiary", "intensity")
@@ -108,7 +108,7 @@ def render_templates(p):
     for name, out in TEMPLATES.items():
         src = ROOT / "templates" / name
         if src.exists():
-            util.write_if_changed(out, util.fill(src.read_text(), p, name))
+            changes.write(out, util.fill(src.read_text(), p, name), ours=(changes.OURS,))
 
 
 def apply_rgb():

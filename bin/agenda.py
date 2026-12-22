@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The agenda for the bar's clock (com.viviatech.clock): Portuguese holidays (offline, with Lisbon's 13 June)
-and the events of a Google Calendar read from its secret iCal address, recurring ones expanded. Cached in
+"""The agenda for the bar's clock (com.viviatech.clock): the public holidays where you are (offline) and the
+events of a Google Calendar read from its secret iCal address, recurring ones expanded. Cached in
 ~/.cache/rice/calendar.json (replaced whole, so widgets watching it see the change) and refreshed at most
 every 15 minutes. (Not "calendar.py": that would shadow Python's calendar module for every script here.)
 
@@ -10,14 +10,17 @@ every 15 minutes. (Not "calendar.py": that would shadow Python's calendar module
                                 readable by you only: it's a password to the calendar); "" forgets it
     agenda.py status            where things stand, without the address
 
-Events: a week back to 60 days ahead; holidays: last year to next year. Settings (settings.json "calendar"): {"holidays": "pt",
-"municipal": "lisbon"} (municipal: "" for none). Needs python-icalendar and
-python-recurring-ical-events for the events; holidays work without them.
+Events: a week back to 60 days ahead; holidays: last year to next year. Settings (settings.json "calendar"):
+"holidays": a country ("de") or one of KHolidays' regions ("de-by_de"), "none" for none; without it the country the
+system is set to (atom/place.py). "municipal": "lisbon" or "porto" for that city's own day in Portugal, "" for none;
+without it the weather's city has a say. Needs python-icalendar and python-recurring-ical-events for the events;
+holidays work without them.
 """
 import datetime as dt
 import fcntl
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -25,13 +28,14 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # (bin/..: the atom package)
-from atom import util  # noqa: E402
+from atom import place, util  # noqa: E402
 
 CACHE = util.CACHE
 OUT = CACHE / "calendar.json"
 SECRETS = Path.home() / ".config/atom-plasma/secrets.json"
 MAX_AGE = 15 * 60
 BACK, AHEAD = 7, 60
+READER = Path.home() / ".local/bin/atom-settings"      # (it's linked with KDE's KHolidays: pkg/atom-settings/src/holidays.cpp)
 
 
 # ------------------------------------------------------------------ holidays
@@ -51,6 +55,7 @@ def easter(year):
 
 
 MUNICIPAL = {"lisbon": ((6, 13), "Santo António"), "porto": ((6, 24), "São João")}
+CITIES = {"lisbon": "lisbon", "lisboa": "lisbon", "porto": "porto", "oporto": "porto"}
 
 
 def holidays(year, municipal="lisbon"):
@@ -75,6 +80,42 @@ def holidays(year, municipal="lisbon"):
         (mo, d), name = MUNICIPAL[municipal]
         out.setdefault(dt.date(year, mo, d), name)
     return out
+
+
+def region(cfg):
+    """Whose holidays: a country or region code, "" for nobody's."""
+    chosen = str((cfg.get("calendar") or {}).get("holidays") or "auto").lower()
+    return {"auto": place.here()["country"].lower(), "none": ""}.get(chosen, chosen)
+
+
+def municipal(cfg):
+    """The city in Portugal whose own holiday counts, "" for none."""
+    chosen = (cfg.get("calendar") or {}).get("municipal")
+    if chosen is not None:
+        return chosen
+    city = str((cfg.get("weather") or {}).get("city") or "") or place.here()["city"]
+    return CITIES.get(city.partition(",")[0].strip().lower(), "")
+
+
+def all_holidays(cfg, first, last, old):
+    """{"region", "years", "holidays"} for whole years (the month grid goes back and forth). Portugal's are the table
+    above, everybody else's KDE's own plan files; what `old` (the last calendar) has of the same ones is used again."""
+    code, years = region(cfg), [first, last]
+    if code in ("pt", "pt_pt"):
+        city = municipal(cfg)
+        days = {d.isoformat(): n for y in range(first, last + 1) for d, n in holidays(y, city).items()}
+    elif not code:
+        days = {}
+    elif old.get("region") == code and old.get("years") == years and old.get("holidays"):
+        days = old["holidays"]
+    else:
+        try:
+            days = json.loads(subprocess.run([READER, "--holidays", code, str(first), str(last)], check=True,
+                                             capture_output=True, text=True, timeout=20).stdout)
+        except (OSError, ValueError, subprocess.SubprocessError) as e:
+            util.warn("calendar: no holidays for %s: %s", code, e)
+            days = {}
+    return {"region": code, "years": years, "holidays": days}
 
 
 # ------------------------------------------------------------------ events
@@ -138,17 +179,13 @@ def events_from_ics(data, start, end):
     return out
 
 
-def fetch():
-    cfg = util.settings().get("calendar") or {}
+def fetch(force=False):
     today = dt.date.today()
     start, end = today - dt.timedelta(days=BACK), today + dt.timedelta(days=AHEAD)
-    hol = {}
-    if (cfg.get("holidays") or "pt") == "pt":       # whole years: the month grid can go back and forth
-        for y in range(today.year - 1, today.year + 2):
-            for d, n in holidays(y, cfg.get("municipal", "lisbon")).items():
-                hol[d.isoformat()] = n
+    old = util.load_json(OUT, {}) or {}
     out = {"updated": int(time.time()), "from": start.isoformat(), "to": end.isoformat(),
-           "holidays": hol, "events": [], "source": "none", "error": ""}
+           **all_holidays(util.settings(), today.year - 1, today.year + 1, {} if force else old),
+           "events": [], "source": "none", "error": ""}
     url = secret_url()
     if url:
         out["source"] = "ical"
@@ -160,11 +197,7 @@ def fetch():
             out["error"] = "python-icalendar / python-recurring-ical-events are missing"
         except Exception as e:      # a bad address or a network hiccup: keep the last good events
             out["error"] = f"{type(e).__name__}: {e}"[:200]
-            try:
-                old = json.loads(OUT.read_text())
-                out["events"] = old.get("events", [])
-            except (OSError, ValueError):
-                pass
+            out["events"] = old.get("events", [])
     return out
 
 
@@ -187,7 +220,7 @@ def main():
         except (OSError, ValueError):
             d = {}
         print(json.dumps({"address": "set" if secret_url() else "none", "events": len(d.get("events", [])),
-                          "holidays": len(d.get("holidays", {})), "updated": d.get("updated"),
+                          "holidays": len(d.get("holidays", {})), "region": d.get("region"), "updated": d.get("updated"),
                           "error": d.get("error", "")}))
         return
     force = "--force" in args
@@ -199,7 +232,7 @@ def main():
         except (OSError, ValueError):
             fresh = False
         if force or not fresh:
-            write(fetch())
+            write(fetch(force))
     print(OUT.read_text())
 
 

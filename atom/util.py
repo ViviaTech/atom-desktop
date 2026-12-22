@@ -146,6 +146,14 @@ _UMASK = os.umask(0)
 os.umask(_UMASK)
 
 
+def text(path):
+    """What a text file holds ("" when it isn't there or can't be read)."""
+    try:
+        return Path(path).read_text()
+    except (OSError, ValueError):
+        return ""
+
+
 def write_if_changed(path, text, sync=False):
     """Write `text` atomically (a file beside it, then a rename), only if the file differs. True if it changed. The
     file keeps its mode, and a link stays a link (dotfile managers) unless it points into Atom's own folder.

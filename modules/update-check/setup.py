@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lifecycle hook for the optional `update_check` module (enable | disable | install [--dry] | doctor).
+"""Lifecycle hook for the optional `update_check` module (enable | disable | install [--dry] | uninstall [--dry] | doctor).
 
 Manages only this module's reminder hook (`modules/update-check/bin/update-check.py --remind`) in
 ~/.claude/settings.json when Claude Code is installed, migrating legacy `bin/update-check.py` or
@@ -74,6 +74,8 @@ def plan(text, enabled=True):
                 settings["hooks"]["UserPromptSubmit"] = kept_groups
             elif "UserPromptSubmit" in hooks:
                 del settings["hooks"]["UserPromptSubmit"]
+                if not settings["hooks"]:
+                    del settings["hooks"]
             done.append(f"removed hook UserPromptSubmit: {HOOK_CMD}")
 
     if not done:
@@ -123,10 +125,12 @@ def main(argv):
         print(json.dumps(_apply(enabled=False, dry=False)))
     elif cmd == "install":
         print(json.dumps(_apply(enabled=True, dry=dry)))
+    elif cmd == "uninstall":
+        print(json.dumps(_apply(enabled=False, dry=dry)))
     elif cmd == "doctor":
         print(json.dumps(_doctor()))
     else:
-        raise SystemExit(f"usage: {Path(__file__).name} enable|disable|install [--dry]|doctor")
+        raise SystemExit(f"usage: {Path(__file__).name} enable|disable|install [--dry]|uninstall [--dry]|doctor")
 
 
 if __name__ == "__main__":

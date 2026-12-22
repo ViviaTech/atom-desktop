@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lifecycle hook for the optional `gemini` module (enable | disable | install [--dry] | doctor)."""
+"""Lifecycle hook for the optional `gemini` module (enable | disable | install [--dry] | uninstall [--dry] [--purge] | doctor)."""
 import json
 import sys
 from pathlib import Path
@@ -12,6 +12,9 @@ for p in (str(MOD_DIR), str(ROOT)):
 
 import gemini_hooks  # noqa: E402
 from atom import util  # noqa: E402
+
+
+CACHES = [Path.home() / ".cache" / n for n in ("gemini-usage.json", "gemini/activity.json")]
 
 
 def _apply(enabled=True, dry=False):
@@ -28,6 +31,15 @@ def _apply(enabled=True, dry=False):
         if not dry:
             util.write_if_changed(path, new)
     return {"done": done, "blocked": blocked, "notes": []}
+
+
+def _uninstall(dry=False, purge=False):
+    said = _apply(enabled=False, dry=dry)
+    for c in [c for c in CACHES if purge and c.exists()]:
+        said["done"].append(f"deleted {c}")
+        if not dry:
+            c.unlink()
+    return said
 
 
 def _doctor():
@@ -49,10 +61,12 @@ def main(argv):
         print(json.dumps(_apply(enabled=False, dry=False)))
     elif cmd == "install":
         print(json.dumps(_apply(enabled=True, dry=dry)))
+    elif cmd == "uninstall":
+        print(json.dumps(_uninstall(dry, "--purge" in argv)))
     elif cmd == "doctor":
         print(json.dumps(_doctor()))
     else:
-        raise SystemExit(f"usage: {Path(__file__).name} enable|disable|install [--dry]|doctor")
+        raise SystemExit(f"usage: {Path(__file__).name} enable|disable|install [--dry]|uninstall [--dry] [--purge]|doctor")
 
 
 if __name__ == "__main__":

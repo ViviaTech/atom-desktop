@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""A stand-in for `systemctl --user` in tools/nested/test-install.sh, where no systemd runs: it writes down what it's
+asked (calls.log), keeps what a real one keeps on disk (the wants/ links of enabled units, a masked unit's link to
+/dev/null) and really runs the services Atom and Plasma have in a session, with the Environment= of their unit and its
+drop-ins. Timers and paths are only marked active."""
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HOME = Path.home()
+UNITS = HOME / ".config/systemd/user"
+SYSTEM = Path("/usr/lib/systemd/user")
+RUN = Path(os.environ["XDG_RUNTIME_DIR"]) / "units"
+RUN.mkdir(exist_ok=True)
+args = [a for a in sys.argv[1:] if a not in ("--user", "--no-block", "--quiet", "-q", "--value")]
+now = "--now" in args
+args = [a for a in args if a != "--now"]
+with open(os.environ["OUT"] + "/calls.log", "a") as f:
+    f.write("systemctl " + " ".join(sys.argv[1:]) + "\n")
+verb, names = (args or [""])[0], [a for a in args[1:] if not a.startswith("-")]
+
+
+def unit(name):
+    return next((d / name for d in (UNITS, SYSTEM) if (d / name).exists()), None)
+
+
+def masked(name):
+    return (UNITS / name).is_symlink() and os.readlink(UNITS / name) == "/dev/null"
+
+
+def pid(name):
+    try:
+        p = int((RUN / name).read_text())
+        if p:
+            stat = Path(f"/proc/{p}/stat").read_text().rsplit(")", 1)[1].split()[0]
+            return p if stat != "Z" else None
+        return 0
+    except (OSError, ValueError):
+        return None
+
+
+def lines(name, key):
+    """The values of a key in a unit and its drop-ins, %h spelled out."""
+    texts = [unit(name).read_text()] + [f.read_text() for f in sorted((UNITS / f"{name}.d").glob("*.conf"))]
+    return [m.replace("%h", str(HOME)).replace("%t", os.environ["XDG_RUNTIME_DIR"]) for t in texts for m in re.findall(rf"^{key}=(.+)$", t, re.M)]
+
+
+def start(name):
+    if masked(name) or not unit(name):
+        sys.exit(f"Failed to start {name}: Unit is masked or not found.")
+    if pid(name) is not None:
+        return
+    if not name.endswith(".service"):
+        (RUN / name).write_text("0")
+        return
+    cmd = lines(name, "ExecStart")[-1].lstrip("-").split()
+    if name == "plasma-plasmashell.service":
+        cmd = ["plasmashell", "--no-respawn"]
+    env = dict(os.environ) | dict(e.strip('"').split("=", 1) for e in lines(name, "Environment"))
+    out = open(f"{os.environ['OUT']}/{name}.log", "a")
+    p = subprocess.Popen(cmd, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
+    if "oneshot" in lines(name, "Type"):
+        p.wait(120)
+    else:
+        (RUN / name).write_text(str(p.pid))
+
+
+def stop(name):
+    p = pid(name)
+    if p:
+        try:
+            os.kill(p, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        end = time.time() + 15
+        while pid(name) and time.time() < end:
+            time.sleep(0.1)
+        if pid(name):
+            os.kill(p, signal.SIGKILL)
+    (RUN / name).unlink(missing_ok=True)
+
+
+def wants(name):
+    return [UNITS / f"{t}.wants" / name for v in lines(name, "WantedBy") for t in v.split()]
+
+
+if verb == "is-enabled":
+    for n in names:
+        if masked(n):
+            print("masked")
+        elif not unit(n):
+            print("not-found")
+            sys.exit(4)
+        elif any(w.is_symlink() for w in wants(n)):
+            print("enabled")
+            sys.exit(0)
+        else:
+            print("disabled" if wants(n) else "static")
+            sys.exit(0 if not wants(n) else 1)
+    sys.exit(1)
+elif verb == "is-active":
+    ok = all(pid(n) is not None for n in names)
+    print("active" if ok else "inactive")
+    sys.exit(0 if ok else 3)
+elif verb in ("enable", "disable", "mask", "unmask", "start", "stop", "restart", "try-restart"):
+    for n in names:
+        if verb == "enable":
+            if not unit(n):
+                sys.exit(f"Failed to enable unit: Unit {n} does not exist")
+            for w in wants(n):
+                w.parent.mkdir(parents=True, exist_ok=True)
+                w.unlink(missing_ok=True)
+                w.symlink_to(unit(n))
+        elif verb == "disable":
+            for w in UNITS.glob(f"*.wants/{n}"):
+                w.unlink()
+                if not any(w.parent.iterdir()):
+                    w.parent.rmdir()
+        elif verb == "mask":
+            UNITS.mkdir(parents=True, exist_ok=True)
+            (UNITS / n).symlink_to("/dev/null")
+        elif verb == "unmask" and masked(n):
+            (UNITS / n).unlink()
+        if verb in ("stop", "restart") or (now and verb in ("disable", "mask")) or (verb == "try-restart" and pid(n) is not None):
+            was = pid(n) is not None
+            stop(n)
+            if verb == "try-restart" and was:
+                start(n)
+        if verb in ("start", "restart") or (now and verb == "enable"):
+            start(n)
+elif verb == "show":
+    print(0)
+elif verb in ("daemon-reload", "reset-failed", "list-units", "import-environment", "set-environment"):
+    pass
+else:
+    sys.exit(f"systemctl stand-in: {' '.join(sys.argv[1:])}")

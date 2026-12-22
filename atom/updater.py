@@ -41,6 +41,7 @@ below it on a channel that takes it sees the banner, and the notification stays 
 ATOM_UPDATE_DRY=1 (the tests): the git work and the saved files only; nothing installed, built, restarted or notified."""
 import fnmatch
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -55,7 +56,7 @@ from pathlib import Path
 
 # Everything an update uses is imported here, before it starts: once the code has moved, an import would bring the new
 # version's module into this process, next to the old ones it already runs.
-from . import caps, kwin, manager, modules, util
+from . import caps, changes, kwin, manager, modules, util
 from .util import CACHE, HOME, ROOT, STATE
 from .version import CHANNELS, OPEN, Version, allowed, default_channel, newest
 
@@ -77,7 +78,7 @@ LAYOUT = ("plasma-org.kde.plasma.desktop-appletsrc", "plasmashellrc")          #
 # the updater's own files and update notices, and what says how something outside is right now (TV focus, the battery
 # saver, dark keyboards, the windows put away under the launcher), where an old answer would be wrong.
 NOT_KEPT = ("*.log*", "*.lock", "*.tmp", "*update*", "tv-focus.json", "tv-present.json", "battery-saver.json", "rgb-dark.json",
-            "cleared-windows.json", "darkly-fills.json", "glass-guard.json", "builds.json")
+            "cleared-windows.json", "darkly-fills.json", "glass-guard.json", "builds.json", "changes.json")
 DRY = os.environ.get("ATOM_UPDATE_DRY") == "1"
 STEPS = ["check", "backup", "packages", "code", "build", "install", "restart", "verify"]
 
@@ -283,18 +284,24 @@ def _requirements(ref=None):
         return {}
 
 
+# The families in requirements.json and what os-release calls them (ID, ID_LIKE). Any other system is "other": Atom
+# doesn't know its packages' names, only which commands it needs.
+FAMILIES = {"arch": {"arch", "archlinux"}, "fedora": {"fedora"}, "suse": {"suse", "opensuse"}, "debian": {"debian", "ubuntu"}}
+OS_RELEASE = Path("/etc/os-release")
+
+
 def distro():
     osr = {}
     try:
-        for line in Path("/etc/os-release").read_text().splitlines():
+        for line in OS_RELEASE.read_text().splitlines():
             if "=" in line:
                 k, v = line.split("=", 1)
                 osr[k] = v.strip().strip('"')
     except OSError:
         pass
-    ids = {osr.get("ID", "")} | set(osr.get("ID_LIKE", "").split())
-    family = "arch" if ids & {"arch", "archlinux"} or shutil.which("pacman") else ""
-    return {"name": osr.get("PRETTY_NAME", "") or osr.get("NAME", "Linux"), "family": family}
+    ids = [osr.get("ID", ""), *osr.get("ID_LIKE", "").split()]
+    family = next((f for f, names in FAMILIES.items() if names & set(ids)), "arch" if shutil.which("pacman") else "other")
+    return {"name": osr.get("PRETTY_NAME", "") or osr.get("NAME", "Linux"), "family": family, "ids": ids}
 
 
 def _minor(v):
@@ -319,13 +326,14 @@ def system_check(reqs, sysinfo=None):
     if not shutil.which("ssh-keygen"):
         blockers.append(NO_KEYGEN)
     d = distro()
-    if not d["family"]:
-        warnings.append(f"packages can't be installed for you on {d['name']} yet: the list shows what to install")
-    return {"blockers": blockers, "warnings": warnings, "family": d["family"], "distro": d["name"]}
+    if d["family"] != "arch":
+        warnings.append(f"packages aren't installed for you on {d['name']}: you get the command")
+    return {"blockers": blockers, "warnings": warnings, "family": d["family"], "distro": d["name"], "ids": d["ids"]}
 
 
-def wanted_packages(reqs, cfg=None, fresh=False, family="arch"):
-    """[{pkg, aur}] the version needs here: required, build, the features set to on (and, fresh, recommended)."""
+def wanted_packages(reqs, cfg=None, fresh=False, family="arch", ids=()):
+    """[{pkg, aur}] the version needs here: required, build, the features set to on (and, fresh, recommended). By the
+    name this distro (`ids`: os-release's) has for it; `none`: it has no such package."""
     cfg = util.settings() if cfg is None else cfg
     fam = (reqs.get("families") or {}).get(family) or {}
     want = list(fam.get("required", [])) + list(fam.get("build", []))
@@ -338,12 +346,22 @@ def wanted_packages(reqs, cfg=None, fresh=False, family="arch"):
     for p in want:
         if p["pkg"] not in seen:
             seen.add(p["pkg"])
-            uniq.append({"pkg": p["pkg"], "aur": bool(p.get("aur"))})
+            name = next((p[i] for i in ids if i in p), p["pkg"])
+            uniq.append({"pkg": name or p["pkg"], "aur": bool(p.get("aur"))} | ({} if name else {"none": True}))
     return uniq
 
 
-def missing_packages(pkgs):
-    """The ones pacman doesn't have installed (provides count: pacman -T)."""
+def _installed(pkg, family):
+    """Does rpm or dpkg have it? (With rpm what provides it counts: python3-numpy is python313-numpy on openSUSE.)"""
+    if family == "debian":
+        return util.run("dpkg-query", "-W", "-f", "${db:Status-Status}", pkg, quiet=True, timeout=30).stdout.startswith("installed")
+    return util.run("rpm", "-q", "--whatprovides", pkg, quiet=True, timeout=30).returncode == 0
+
+
+def missing_packages(pkgs, family="arch"):
+    """The ones that aren't installed (with pacman what provides them counts too: pacman -T)."""
+    if family != "arch":
+        return [p for p in pkgs if not _installed(p["pkg"], family)]
     if not pkgs or not shutil.which("pacman"):
         return list(pkgs)
     r = util.run("pacman", "-T", *[p["pkg"] for p in pkgs], quiet=True, timeout=30)
@@ -353,6 +371,29 @@ def missing_packages(pkgs):
         if p["pkg"] in gone and util.run("pacman", "-Qg", p["pkg"], quiet=True).returncode == 0:
             gone.discard(p["pkg"])
     return [p for p in pkgs if p["pkg"] in gone]
+
+
+def by_hand(reqs, family):
+    """What the distro doesn't package and isn't here yet: [{"command", "font" or "python": its name, "run": how to get it}]."""
+    fonts = {f.strip() for l in util.run("fc-list", ":", "family", quiet=True).stdout.splitlines() for f in l.split(",")}
+    here = {"command": shutil.which, "font": fonts.__contains__, "python": importlib.util.find_spec}
+    return [h for h in ((reqs.get("families") or {}).get(family) or {}).get("by_hand", [])
+            if not all(is_here(h[kind]) for kind, is_here in here.items() if kind in h)]
+
+
+def to_do_first(reqs, sysc, cfg=None):
+    """On a system where Atom doesn't install packages itself: the lines that say what to do before it can go on, []
+    when all it needs is there."""
+    family, name = sysc["family"], sysc["distro"]
+    need, hand = missing_packages(wanted_packages(reqs, cfg, family=family, ids=sysc["ids"]), family), by_hand(reqs, family)
+    if none := [p["pkg"] for p in need if p.get("none")]:
+        return [f"{name} has no package of {' and '.join(none)}, and Atom Desktop can't do without: it doesn't run there yet."]
+    if family == "other" and hand:
+        return [f"Atom Desktop doesn't know the package names of {name}. It needs these, and they aren't here yet:",
+                *("  " + " ".join(f"{kind} {what}" for kind, what in h.items()) for h in hand)]
+    how = [f"{reqs['families'][family]['install']} {' '.join(p['pkg'] for p in need)}"] if need else []
+    how += [h["run"] for h in hand]
+    return ["These come first. Paste them in a terminal:", *(f"  {x}" for x in how)] if how else []
 
 
 # ---------------------------------------------------------------- check
@@ -387,7 +428,7 @@ def check(do_fetch=True, notify=False):
     top = newest([v for v in refused if v.tag not in moved], chan)
     said = [f"Atom Desktop {top} isn't offered: {refused[top]}"] if top and cur and top > max(cur, target or cur) else []
     said += [f"Atom Desktop {t.removeprefix('v')} isn't offered: {MOVED}" for t in moved]
-    need = missing_packages(wanted_packages(reqs, cfg)) if sysc["family"] == "arch" else wanted_packages(reqs, cfg, family=sysc["family"] or "arch")
+    need = missing_packages(wanted_packages(reqs, cfg, family=sysc["family"], ids=sysc["ids"]), sysc["family"])
     st = {
         "checked": int(time.time()) if not err else int(old.get("checked", 0) or 0),
         "error": err,
@@ -615,12 +656,11 @@ def backup(p, cur, to):
     return b
 
 
-def install_packages(p, need, family):
+def install_packages(p, need, optional=()):
+    """`optional`: names Atom works without. One that can't be had is said, and the rest goes on."""
     if not need:
         p.say("nothing to install")
         return
-    if family != "arch":
-        raise UpdateError("install these first: " + ", ".join(x["pkg"] for x in need))
     repo = [x["pkg"] for x in need if not x["aur"]]
     aur = [x["pkg"] for x in need if x["aur"]]
     if DRY:
@@ -629,10 +669,13 @@ def install_packages(p, need, family):
     if repo:
         p.say("installing " + ", ".join(repo) + " (asks for your password)")
         sh("pkexec", "pacman", "-S", "--needed", "--noconfirm", *repo, timeout=3600)
-    if aur:
-        helper = shutil.which("paru") or shutil.which("yay")
-        if not helper:
+    helper = shutil.which("paru") or shutil.which("yay")
+    if aur and not helper:
+        if set(aur) - set(optional):
             raise UpdateError("needs an AUR helper (paru or yay) for " + ", ".join(aur))
+        p.say(f"left out: {', '.join(aur)}. They come from the AUR, which takes paru or yay; Atom works without them")
+        need = [x for x in need if not x["aur"]]
+    elif aur:
         p.say("building " + ", ".join(aur) + " from the AUR in a terminal")
         term = shutil.which("konsole")
         cmd = shlex.join([helper, "-S", "--needed", *aur])
@@ -642,9 +685,12 @@ def install_packages(p, need, family):
             sh(term, "--nofork", "-e", "sh", "-c", script, timeout=7200)
         else:
             sh(helper, "-S", "--needed", "--noconfirm", *aur, timeout=7200)
-    left = missing_packages(need)
+    left = [x["pkg"] for x in missing_packages(need)]
+    changes.packages([x["pkg"] for x in need if x["pkg"] not in left])
+    if must := [x for x in left if x not in optional]:
+        raise UpdateError("still missing: " + ", ".join(must))
     if left:
-        raise UpdateError("still missing: " + ", ".join(x["pkg"] for x in left))
+        p.say(f"not installed: {', '.join(left)}. Atom works without them")
 
 
 def plugin_stamp(plugin):
@@ -704,6 +750,7 @@ def build_plugins(p, reqs):
             raise UpdateError(f"makepkg made no package for {pl['name']}")
         p.say(f"installing {pl['name']} (asks for your password)")
         sh("pkexec", "pacman", "-U", "--noconfirm", str(pkgs[-1]))
+        changes.packages([pl["name"]])
         built[pl["name"]] = plugin_stamp(pl)
         util.save_json(BUILT, built)
 
@@ -801,13 +848,15 @@ def apply(tag, force=False):
         if sysc["blockers"]:
             raise UpdateError("; ".join(sysc["blockers"]))
         cur = current()
-        need = missing_packages(wanted_packages(reqs)) if sysc["family"] == "arch" else wanted_packages(reqs)
+        if sysc["family"] != "arch" and (first := to_do_first(reqs, sysc)):
+            raise UpdateError("\n".join(first))
+        need = missing_packages(wanted_packages(reqs)) if sysc["family"] == "arch" else []
 
         p.step("backup", "keeping your build")
         b = backup(p, cur, commit)
 
         p.step("packages", "what the new version needs")
-        install_packages(p, need, sysc["family"])
+        install_packages(p, need)
 
         p.step("code", f"moving to {tag}")
         git("checkout", "-f", "-B", BRANCH, commit, check=True)
@@ -949,8 +998,9 @@ def rollback():
 # ---------------------------------------------------------------- a fresh install (install.sh)
 def fresh():
     """The rest of a new install, from the release install.sh checked out: this system against what it needs, its
-    packages, its compiled parts, then rice.py install. Talks to a terminal. When it stops before the end, running
-    install.sh again goes on from there (it leaves INSTALLING, dropped here once everything is in place)."""
+    packages, its compiled parts, rice.py install, then the running desktop (atom/first.py). Talks to a terminal. When
+    it stops before the end, running install.sh again goes on from there (it leaves INSTALLING, dropped here once
+    everything is in place)."""
     again = "Run the installer again to go on from here."
     if mode() != "managed":
         print("This copy isn't on a release: the installer (install.sh) checks one out first. In a developer copy, run "
@@ -969,29 +1019,53 @@ def fresh():
     env_chan = (os.environ.get("ATOM_CHANNEL") or "").strip().lower()
     if env_chan in CHANNELS:
         set_channel(env_chan)
-    need = missing_packages(wanted_packages(reqs, fresh=True)) if sysc["family"] == "arch" else wanted_packages(reqs, fresh=True)
-    if need and sysc["family"] != "arch":
-        print("Install these first, then run this again:\n  " + " ".join(x["pkg"] for x in need))
-        return 1
+    if sysc["family"] == "arch":
+        need, must = missing_packages(wanted_packages(reqs, fresh=True)), [x["pkg"] for x in wanted_packages(reqs)]
+    else:
+        need, must, fam = [], [], (reqs.get("families") or {}).get(sysc["family"]) or {}
+        first = to_do_first(reqs, sysc)
+        if first:
+            print("\n".join(first))
+        more = missing_packages(wanted_packages(reqs, fresh=True, family=sysc["family"], ids=sysc["ids"]), sysc["family"])
+        more = [x["pkg"] for x in more if not x.get("none") and x["pkg"] not in "\n".join(first).split()]
+        if more:
+            print(f"Nice to have:\n  {fam['install']} {' '.join(more)}")
+        if fam.get("without"):
+            print(f"Not packaged for {sysc['distro']}, so left out: {fam['without']}.")
+        if first:
+            print(again)
+            return 1
 
     class Say:
         def say(self, m): print("  " + m); log(m)
 
     try:
-        install_packages(Say(), need, sysc["family"])
+        install_packages(Say(), need, [x["pkg"] for x in need if x["pkg"] not in must])
         build_plugins(Say(), reqs)
     except UpdateError as e:
         print(f"Atom Desktop isn't installed yet: {e}\n{again}")
         return 1
     if not DRY:
-        r = subprocess.run([sys.executable, str(ROOT / "rice.py"), "install"])
+        print("Putting every piece in place (the first time it compiles some: a few minutes)", flush=True)
+        r = subprocess.run([sys.executable, str(ROOT / "rice.py"), "install"], stdout=subprocess.PIPE, text=True)
+        log(r.stdout)
+        # (the whole list is in the log: here only what somebody should know)
+        for line in r.stdout.splitlines():
+            if line.startswith(("skipped: ", "missing: ")):
+                print("  " + line)
         if r.returncode:
-            print(f"Atom Desktop isn't installed yet: a step above failed.\n{again}")
+            print("\n".join(["Atom Desktop isn't installed yet. This didn't work:",
+                             *r.stdout.partition("didn't work")[2].splitlines()[1:], f"{again} ({LOG} has the details)"]))
+            return r.returncode
+        print("Your desktop", flush=True)
+        r = subprocess.run([sys.executable, str(ROOT / "rice.py"), "first-run"])
+        if r.returncode:
+            print(f"Atom Desktop isn't installed yet.\n{again}")
             return r.returncode
     INSTALLING.unlink(missing_ok=True)
     check(do_fetch=False)
-    print("\nDone. Log out and back in, then:\n  ~/.config/plasma-rice/rice.py setup    (window chrome, once)\n"
-          "  ~/.config/plasma-rice/rice.py random   (a wallpaper: everything themes from it)")
+    if DRY:
+        print("Done.")
     return 0
 
 

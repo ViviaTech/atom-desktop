@@ -102,6 +102,35 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   `portrait`). It wins over Steam's.
 - Game art behind the launcher is always sharp.
 
+**Installing**
+- An Arch system without paru or yay installs too: the parts from the AUR (Klassy's borders, the Darkly style, the
+  better blur) are left out and named, instead of stopping it. So is one whose build fails.
+- On Fedora, openSUSE, Debian and Ubuntu the installer now gives the exact commands to paste, with that distro's
+  package names and only what's missing, and goes on when you run it again. It says what isn't packaged there. If Plasma
+  is too old it says so first, before anything is downloaded.
+- The weather and the holidays are yours: the city of your time zone and your country's public holidays, instead of
+  Lisbon's and Portugal's for everybody. The installer asks once (Enter takes its guess), and Atom Settings has a new
+  page for it, Weather & calendar: type a city and it says which one it found; pick another country or a region
+  (Bavaria, Scotland), or turn the holidays off. Every country's holidays come from KDE's own files, without a
+  connection.
+- One line does all of it now: when the installer ends, the desktop you're looking at is Atom's, with its taskbar on every
+  screen, the launcher, the notifications, the shortcuts, and the colours of the wallpaper you already have. Nothing is
+  downloaded to look at. What waits for your next login is said once, and why.
+- KDE's own panel makes way for Atom's taskbar, with the apps you had pinned. A panel you changed stays, unless you say
+  otherwise.
+- Meta+V opens the clipboard's history on a new install too. A key you gave to something else stays yours.
+- Files you wrote yourself (Starship, MangoHud, fastfetch, Zen's stylesheets, Dolphin's toolbar) are never written over:
+  Atom names them at the end.
+- A step that can't be done says what to do about it; run the installer again and it goes on from there, saying what was
+  done already.
+- New: `atom uninstall`. KDE's own desktop comes back as it was before Atom: its panel, its colours, icons and splash,
+  its shortcuts and window effects. It says what it will do and asks first, `--dry-run` lists every change without
+  making any, and what you changed yourself since stays. Your Atom settings are kept unless you say `--purge`; wallpapers
+  are never touched, and what needs your password is listed for you to paste. It works on copies installed before this too.
+- A new taskbar no longer shows your pinned apps as one unknown icon until the next login.
+- A Konsole profile of yours called "Tokyo Night" is no longer deleted.
+- Meters of modules this machine has no use for no longer sit empty on a new taskbar.
+
 **Updates**
 - Releases are signed from now on. Atom checks the signature before it looks at anything else in a release, and only
   offers and installs the ones signed with the key your copy already has. It needs `openssh` for that, and says so

@@ -84,6 +84,12 @@
                              put every piece where Plasma, KWin and systemd look for it (links into this repo,
                              units, plasmashell's environment, shortcuts); safe to re-run; exits non-zero when a
                              step failed, naming it (atom/install.py)
+    rice.py first-run        the end of a new install: the running desktop becomes Atom's (taskbar, colours from the
+                             wallpaper that's there, shortcuts). What's done isn't done again (atom/first.py)
+    rice.py uninstall [--dry-run] [--purge] [--yes]
+                             Atom goes and KDE's own desktop comes back as it was: it says what it will do and asks
+                             first; what you changed since stays. --dry-run: every change it would make, making none;
+                             --purge: your settings, saved looks and caches of Atom go too (atom/uninstall.py)
     rice.py doctor           is the rice whole here? the machine's capabilities and features (settings
                              `features` {name: auto|on|off}), the displays, and every installed piece
     rice.py builds [tend [--wait] | glass on]
@@ -163,7 +169,8 @@ for its pixel density and viewing distance, atom/displays.py), size (the overall
 auto, the size itself without), top (the Glimpse band next to the bar widgets), clock_pt (the bar clock's
 points at size 1)}, displays {<display id>: {size}} (one screen's own size), icon_theme, desk_media (the
 display id whose desktop clock carries the music card and the modules' overlays; by default the only
-screen, else one beside the main bar's), weather {"city": ...} (weather.py), terminal {font, size, opacity, padding}, wallpaper_dir,
+screen, else one beside the main bar's), weather {"city": ...} and calendar {"holidays": a country or region code, "none"} (without them the time zone's and the
+system's: atom/place.py), terminal {font, size, opacity, padding}, wallpaper_dir,
 wallhaven_* (wallhaven.py); what a module reads is in its folder. Display ids: `rice.py displays`. The current-wallpaper symlink is ~/.local/state/rice/wallpaper.
 """
 import difflib
@@ -448,6 +455,12 @@ def main(args):
         import subprocess
         r = subprocess.run([sys.executable, str(util.ROOT / "bin/tv-focus.py"), *args[1:]])
         sys.exit(r.returncode)
+    elif arg == "first-run":
+        from atom import first
+        sys.exit(first.main())
+    elif arg == "uninstall":
+        from atom import uninstall
+        sys.exit(uninstall.main(args[1:]))
     elif arg == "install":
         from atom import install
         text, failed = install.install(dry="--dry-run" in args)

@@ -261,6 +261,7 @@ def _normalize_entry(raw, tier, builtin, mdir):
         "bar_slot": str(raw.get("bar_slot") or ""),
         "order": int(raw.get("order", 100)),
         "plasmoid": plasmoid,
+        "shortcut": str(raw.get("shortcut") or "") if re.fullmatch(r"Meta\+[A-Z]", str(raw.get("shortcut") or "")) else "",
         "portal_kind": str(raw.get("portal_kind") or ""),
         "desk": bool(raw.get("desk", False)),
         "desk_flag": str(raw.get("desk_flag") or ""),

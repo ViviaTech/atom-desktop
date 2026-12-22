@@ -1,0 +1,5 @@
+#!/bin/sh
+# a stand-in (tools/nested/test-install.sh): an empty package
+echo "makepkg $*" >> "$OUT/calls.log"
+f=$OUT/kwin-effect-rounded-corners-rice-1-1-any.pkg.tar.zst
+case "$*" in --packagelist) echo "$f" ;; *) : > "$f" ;; esac

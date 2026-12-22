@@ -1,0 +1,14 @@
+#!/bin/sh
+# a stand-in (tools/nested/test-install.sh): everything Atom asks for is installed, except its own border plugin until
+# "pacman -U" was asked to put it in
+echo "pacman $*" >> "$OUT/calls.log"
+case "$1" in
+    -T|-Qg) ;;
+    -Q) case "$2" in
+            kwin) echo "kwin $(kwin_wayland --version | cut -d' ' -f2)-1" ;;
+            kwin-effect-rounded-corners-rice) [ -e "$OUT/borders" ] && echo "$2 1-1" ;;
+            *) exit 1 ;;
+        esac ;;
+    -U) : > "$OUT/borders" ;;
+    *) exit 1 ;;
+esac

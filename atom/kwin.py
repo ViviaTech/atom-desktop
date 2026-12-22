@@ -193,31 +193,37 @@ def apply_kwin(p):
         effects("reconfigureEffect", CORNERS)
 
 
+def chrome_keys():
+    """The settings setup_chrome() writes: [(file, {group: {key: value}})]."""
+    r = tokens.TOKENS["radius"]["md"]
+    return [
+        ("kwinrc", {"Round-Corners": {
+            "Size": r, "InactiveCornerRadius": r, "UseSquircleShape": False, "UseNativeDecorationShadows": True}}),
+        ("kwinrc", {"Effect-better-blur-dx": {
+            "BlurStrength": 8, "NoiseStrength": 0, "Saturation": 100, "BlurDocks": False,
+            "WindowClasses": "\n".join(BLUR_CLASSES)}}),
+        ("kwinrc", {"org.kde.kdecoration2": {"ButtonsOnLeft": "M", "ButtonsOnRight": "IAX"}}),
+        ("klassy/klassyrc", {
+            "Windeco": {"WindowCornerRadius": r},
+            "ShadowStyle": {"ShadowSizeActive": "ShadowLarge", "ShadowStrengthActive": 230,
+                            "ShadowColorActive": "0,0,0",
+                            "ShadowSizeInactive": "ShadowMedium", "ShadowStrengthInactive": 150,
+                            "ShadowColorInactive": "0,0,0"}}),
+        ("kwinrc", {"Plugins": {f"{e}Enabled": on for e, on in {**KWIN_EFFECTS, **KWIN_SCRIPTS}.items()}}),
+    ]
+
+
 def setup_chrome():
     """Window chrome, once. ShapeCorners clips every window to the windows radius (tokens md); Klassy draws
     the titlebar and a neutral shadow with the same round corner (a squircle clip would leave Klassy's
     round shadow peeking out at the corners; a tinted shadow can't follow the screen). The rice's window
     motion effects on, the blur settings, and the rice effects linked where KWin finds them."""
-    r = tokens.TOKENS["radius"]["md"]
-    corners = kde.kde_set("kwinrc", {"Round-Corners": {
-        "Size": r, "InactiveCornerRadius": r, "UseSquircleShape": False, "UseNativeDecorationShadows": True}})
-    blur = kde.kde_set("kwinrc", {"Effect-better-blur-dx": {
-        "BlurStrength": 8, "NoiseStrength": 0, "Saturation": 100, "BlurDocks": False,
-        "WindowClasses": "\n".join(BLUR_CLASSES),
-    }})
-    deco = kde.kde_set("kwinrc", {"org.kde.kdecoration2": {"ButtonsOnLeft": "M", "ButtonsOnRight": "IAX"}})
-    deco |= kde.kde_set("klassy/klassyrc", {
-        "Windeco": {"WindowCornerRadius": r},
-        "ShadowStyle": {"ShadowSizeActive": "ShadowLarge", "ShadowStrengthActive": 230,
-                        "ShadowColorActive": "0,0,0",
-                        "ShadowSizeInactive": "ShadowMedium", "ShadowStrengthInactive": 150,
-                        "ShadowColorInactive": "0,0,0"}})
-    kde.kde_set("kwinrc", {"Plugins": {f"{e}Enabled": on for e, on in KWIN_EFFECTS.items()}})
+    corners, blur, deco, klassy, _ = [kde.kde_set(name, groups) for name, groups in chrome_keys()]
     if corners:
         effects("reconfigureEffect", CORNERS)
     if blur:
         effects("reconfigureEffect", "better_blur_dx")
-    if deco:    # decorations only re-read their settings on a KWin reconfigure (scripts stay as they are)
+    if deco or klassy:    # decorations only re-read their settings on a KWin reconfigure (scripts stay as they are)
         util.run("qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure")
     for src, link in packages():
         if link.is_symlink() or link.exists():

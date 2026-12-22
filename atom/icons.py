@@ -7,7 +7,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from . import palette, util
+from . import changes, palette, util
 
 CHANGE_ICONS = Path("/usr/lib/plasma-changeicons")    # Plasma's own tool: switches the theme and tells running apps
 
@@ -70,11 +70,12 @@ def use_theme(theme):
     now = util.run("kreadconfig6", "--file", "kdeglobals", "--group", "Icons", "--key", "Theme").stdout.strip()
     if now == theme:
         return
-    if CHANGE_ICONS.exists():
-        util.run(str(CHANGE_ICONS), theme)
-    else:       # moved by a Plasma update: set it in kdeglobals (apps pick it up when they restart)
-        util.warn("%s is gone: setting the icon theme in kdeglobals only", CHANGE_ICONS)
-        util.run("kwriteconfig6", "--file", "kdeglobals", "--group", "Icons", "--key", "Theme", theme)
+    with changes.tracked("kdeglobals"):
+        if CHANGE_ICONS.exists():
+            util.run(str(CHANGE_ICONS), theme)
+        else:       # moved by a Plasma update: set it in kdeglobals (apps pick it up when they restart)
+            util.warn("%s is gone: setting the icon theme in kdeglobals only", CHANGE_ICONS)
+            util.run("kwriteconfig6", "--file", "kdeglobals", "--group", "Icons", "--key", "Theme", theme)
 
 
 def apply(accent, theme="Papirus-Rice"):
@@ -82,6 +83,9 @@ def apply(accent, theme="Papirus-Rice"):
     Any other theme (settings icon_theme) has fixed folder colours, so it is only made active."""
     if theme != "Papirus-Rice":
         use_theme(theme)
+        return None, False
+    if not (SRC / "index.theme").exists():
+        util.log("icons: %s isn't installed (papirus-icon-theme): the icon theme stays as it is", SRC.name)
         return None, False
     use_theme(theme)
     color = nearest(accent)

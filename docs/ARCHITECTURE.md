@@ -201,6 +201,33 @@ Releases are git tags `vVERSION`, made by `rice.py release` and signed with Atom
 - **The first install checks too.** `install.sh` carries the key, picks the newest signed release and checks it out;
   only then does that release's own code run (`rice.py update fresh`). `main` never runs. A mark in the copy
   (`.git/atom-installing`) says an install isn't finished: running `install.sh` again goes on from there.
+- **Packages are installed only on Arch's family.** `atom/data/requirements.json` has each distro family's own names; away
+  from Arch `updater.to_do_first()` compares them with what `rpm` or `dpkg` has and gives the command to paste, plus
+  what isn't packaged there (`by_hand`: fonts, commands under another name). The same check holds an update back. A
+  distro it doesn't know is asked for the commands and fonts themselves. A Plasma that's too old is said by
+  `install.sh` before it downloads anything.
+- **It ends with the desktop done** (`atom/first.py`, `rice.py first-run`): plasmashell restarts once with Atom's
+  environment, everything is themed from the wallpaper that's there, Atom's bar takes the place of KDE's panel, the keys
+  are given where they're free. Each step is on record in `~/.local/state/rice/first-run.json` once it's done. A panel counts as nobody's
+  when it's as one of the installed look-and-feel packages lays it out: their layout scripts run in plasmashell with a
+  `Panel` that only takes notes (`atom/js/panels-as-laid-out.js`).
+- **The weather's city and the holidays' country come from the system** (`atom/place.py`): the time zone's city, with its
+  coordinates from the zone table, and the country of the region settings, else the zone's. Nothing is asked of a
+  location service. A choice of one's own (`weather.city`, `calendar.holidays`; asked once at the first run, then Atom
+  Settings › Weather & calendar) comes before it. Holidays are read from KHolidays' plan files by a mode of
+  `atom-settings` that opens no window (`--holidays CODE FROM TO`); `bin/agenda.py` has Portugal's own table.
+- **What Atom changes outside its own folders is on record** (`atom/changes.py`, `~/.local/state/rice/changes.json`):
+  KDE's keys with the value before Atom's first change, files, links, masked units, the panel. It's written before the
+  change is made. A new writer of KDE's files goes through `kde.kde_set()`, or runs inside `changes.tracked()`; a file
+  a person may have of their own is written with `changes.write()`, which leaves theirs alone. A rollback doesn't put
+  an older record back.
+- **The way out reads that record** (`atom/uninstall.py`, `rice.py uninstall`): a value that is still what Atom wrote last
+  gets the one from before, any other was changed by the person and stays, named at the end (a colour scheme goes or
+  stays whole). Plasma's shell is stopped while its layout is edited in its files: Atom's bars and widgets out, KDE's
+  recorded panel back in, with new ids where its own are taken, or the default panel template's when there's no record.
+  It works from a text console too, and a run that was cut off goes on when it's started again. A copy older than the
+  record is adopted first (`changes.adopt()`): what holds Atom's own values goes back to KDE's defaults. A new file or
+  folder Atom makes outside its own goes through `changes`, or in `MADE` there. Modules clean up in their `uninstall` hook.
 - **A published release never changes.** The fetch adds tags and never moves one this copy has; a release that is
   something else on the server is refused and reported.
 - **One version per process.** `updater.py` imports everything an update needs before it starts. After the checkout

@@ -1,4 +1,4 @@
-"""agenda.py: Portuguese holidays (Easter-based ones included) and iCal events (recurrence, all-day,
+"""agenda.py: Portugal's holidays (Easter-based ones included; other countries': test_place.py) and iCal events (recurrence, all-day,
 time zones) as the clock's calendar reads them."""
 import datetime as dt
 import os

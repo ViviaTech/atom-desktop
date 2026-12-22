@@ -76,7 +76,9 @@ Item {
             deselect()
             if (field.nav && field.nav.typingField === field) field.nav.typingField = null
             text = text.trim()
-            if (text !== field.value) field.edited(text)
+            if (text === field.value) return
+            field.edited(text)
+            text = field.value          // (what became of it: "bavaria" is "Germany, Bavaria" now)
         }
     }
 

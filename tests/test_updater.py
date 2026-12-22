@@ -1,6 +1,8 @@
 """The updater against a pretend GitHub: a local repo of this code with release tags signed by a throwaway key, a
 managed copy cloned from it, every run in dry mode (git work only) under a throwaway HOME (the real state is never
 touched)."""
+import contextlib
+import io
 import json
 import os
 import re
@@ -12,6 +14,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from atom import updater, util
 from atom.version import CHANNELS, OPEN, Version, allowed, default_channel, newest
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -58,11 +61,7 @@ class Releases(unittest.TestCase):
         for k in ("key", "other"):
             subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", k, "-f", str(cls.tmp / k)], check=True)
         src = cls.tmp / "src"
-        files = subprocess.run(["git", "ls-files", "-co", "--exclude-standard"], cwd=ROOT, capture_output=True, text=True).stdout.split()
-        for f in files:
-            if (ROOT / f).is_file() and not f.startswith("pkg/kwin-effect-rounded-corners-rice/kde"):
-                (src / f).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(ROOT / f, src / f)
+        cls.copy_tree(src)
         git(src, "init", "-q", "-b", "main")
         cls.trust(src, "key")
         cls.release(src, "1.1.0")
@@ -87,6 +86,15 @@ class Releases(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    @staticmethod
+    def copy_tree(to):
+        """This checkout's files, saved or not."""
+        files = subprocess.run(["git", "ls-files", "-co", "--exclude-standard"], cwd=ROOT, capture_output=True, text=True).stdout.split()
+        for f in files:
+            if (ROOT / f).is_file() and not f.startswith("pkg/kwin-effect-rounded-corners-rice/kde"):
+                (to / f).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(ROOT / f, to / f)
 
     @classmethod
     def trust(cls, repo, *keys):
@@ -704,6 +712,8 @@ echo "$2 $3: $(cat {applets})" >> {self.case}/calls
             self.assertEqual(self.progress()["state"], state, r.stderr)
             files = self.files()
             files.pop(".config/kwinrc", None)
+            for f in ("json", "lock"):          # (what Atom changed: still true after going back)
+                files.pop(f".local/state/rice/changes.{f}", None)
             self.assertEqual(files, was)
             calls = [c for c in (self.case / "calls").read_text().splitlines() if "stop" in c or "restart" in c]
             self.assertEqual(calls, ["stop atom-plasma-displayd.service: bars", "stop plasma-plasmashell.service: bars",
@@ -866,11 +876,159 @@ class Installer(Releases):
         self.install()
         self.assertTrue((self.case / "ran").exists())
 
+    def test_too_old_a_plasma_is_said_first(self):
+        self.stub("plasmashell", "echo 'plasmashell 5.27.11'\n")
+        for tool in ("git", "mktemp", "mkdir"):
+            self.stub(tool, f"echo {tool} >> {self.case / 'ran'}\n")
+        r = self.install()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("this is Plasma 5.27", r.stderr)
+        self.assertFalse((self.case / "ran").exists())
+
     def test_it_carries_our_key_and_channel(self):
         text = (ROOT / "install.sh").read_text()
         signers = [l for l in (ROOT / "atom/data/allowed_signers").read_text().splitlines() if l and not l.startswith("#")]
         self.assertIn(re.search(r"^key='(.+)'$", text, re.M)[1], signers)
         self.assertIn(f'channel="${{ATOM_CHANNEL:-{default_channel()}}}"', text)
+        self.assertEqual(re.search(r"^plasma=(\S+)", text, re.M)[1],
+                         json.loads((ROOT / "atom/data/requirements.json").read_text())["plasma"]["min"])
+
+
+class Distros(unittest.TestCase):
+    """Away from Arch nothing is installed for you: what's missing is said as commands to paste, by that distro's names."""
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.dir = Path(d.name)
+        self.reqs = json.loads((ROOT / "atom/data/requirements.json").read_text())
+        (self.dir / "installed").write_text("")
+        # rpm and dpkg-query that have what's in the file; a few commands; no fonts
+        look = f"""grep -qxF -- "$last" {self.dir}/installed"""
+        self.stub("rpm", f'for last; do :; done; {look}\n')
+        self.stub("dpkg-query", f'for last; do :; done; if {look}; then printf installed; else exit 1; fi\n')
+        self.fonts()
+        for tool in ("grep", "sh", "cat"):
+            os.symlink(shutil.which(tool), self.dir / tool)
+        for p in (mock.patch.object(updater, "OS_RELEASE", self.dir / "os-release"), mock.patch.dict(os.environ, PATH=str(self.dir))):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def stub(self, name, text):
+        (self.dir / name).write_text("#!/bin/sh\n" + text)
+        (self.dir / name).chmod(0o755)
+
+    def fonts(self, *names):
+        self.stub("fc-list", "cat <<'E'\n" + "\n".join(names) + "\nE\n")
+
+    def on(self, *ids):
+        (self.dir / "os-release").write_text(f'PRETTY_NAME="Some Linux"\nID={ids[0]}\nID_LIKE="{" ".join(ids[1:])}"\n')
+        d = updater.distro()
+        return {"family": d["family"], "distro": d["name"], "ids": d["ids"]}
+
+    def first(self, sysc):
+        return updater.to_do_first(self.reqs, sysc, {})
+
+    def test_which_family(self):
+        for ids, family in {("arch",): "arch", ("cachyos", "arch"): "arch", ("fedora",): "fedora", ("nobara", "rhel", "centos", "fedora"): "fedora",
+                            ("opensuse-tumbleweed", "opensuse", "suse"): "suse", ("debian",): "debian", ("neon", "ubuntu", "debian"): "debian",
+                            ("void",): "other"}.items():
+            with self.subTest(ids):
+                self.assertEqual(self.on(*ids)["family"], family)
+
+    def test_only_whats_missing_until_its_all_there(self):
+        for ids, command in {("fedora",): "sudo dnf install ", ("opensuse-tumbleweed", "suse"): "sudo zypper install ",
+                             ("debian",): "sudo apt install "}.items():
+            with self.subTest(ids):
+                sysc = self.on(*ids)
+                names = [p["pkg"] for p in updater.wanted_packages(self.reqs, {}, family=sysc["family"], ids=sysc["ids"])]
+                self.assertEqual(len(names), len(set(names)))
+                (self.dir / "installed").write_text("\n".join(names[2:]))
+                self.fonts("Inter", "Material Symbols Rounded,Material Symbols Rounded Thin")
+                said = self.first(sysc)
+                self.assertEqual(said[1], f"  {command}{names[0]} {names[1]}")
+                self.assertIn("JetBrainsMono", said[-1])
+                self.assertNotIn("MaterialSymbols", "".join(said))
+                (self.dir / "installed").write_text("\n".join(names))
+                self.fonts("Material Symbols Rounded", "JetBrainsMono Nerd Font")
+                for tool in ("qdbus6", "qml6"):
+                    self.stub(tool, "")
+                self.assertEqual(self.first(sysc), [])
+                for tool in ("qdbus6", "qml6"):
+                    (self.dir / tool).unlink()
+
+    def test_a_distros_own_name(self):
+        self.assertIn("libdbusmenu-lxqt0-dev", self.first(self.on("ubuntu", "debian"))[1])
+        self.assertIn(" libdbusmenu-lxqt-dev", self.first(self.on("debian"))[1])
+        said, = self.first(self.on("neon", "ubuntu", "debian"))
+        self.assertIn("Some Linux has no package of imagemagick and libdbusmenu-lxqt-dev", said)
+
+    def test_a_distro_atom_doesnt_know(self):
+        said = self.first(self.on("void"))
+        self.assertIn("  command cmake", said)
+        self.assertIn("  font Material Symbols Rounded", said)
+
+    def test_the_installer_stops_with_the_commands_then_goes_on(self):
+        sysc = self.on("fedora") | {"blockers": [], "warnings": []}
+        names = [p["pkg"] for p in updater.wanted_packages(self.reqs, {}, family="fedora")]
+
+        def fresh():
+            out = io.StringIO()
+            with mock.patch.multiple(updater, mode=lambda: "managed", system_check=lambda reqs: sysc, requirements=lambda: self.reqs, DRY=True,
+                                     build_plugins=lambda p, reqs: None, check=lambda do_fetch: None, INSTALLING=self.dir / "mark", log=lambda m: None), \
+                    mock.patch.object(util, "settings", dict), contextlib.redirect_stdout(out):
+                return updater.fresh(), out.getvalue()
+        code, said = fresh()
+        self.assertEqual(code, 1)
+        self.assertIn(f"sudo dnf install {' '.join(names)}\n", said)
+        self.assertIn(" papirus-icon-theme python3-icalendar\n", said.partition("Nice to have:\n  sudo dnf install ")[2])
+        self.assertIn("left out: Klassy", said)
+        (self.dir / "installed").write_text("\n".join(names))
+        self.fonts("Material Symbols Rounded", "JetBrainsMono Nerd Font")
+        self.stub("qdbus6", "")
+        self.stub("qml6", "")
+        self.assertEqual(fresh()[0], 0)
+
+
+class Packages(unittest.TestCase):
+    """What's installed for you on Arch: the parts Atom works without never stop an install."""
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.dir, self.said, self.kept = Path(d.name), [], []
+        (self.dir / "have").write_text("")
+        # pacman -T prints what's missing; "pacman -S" (through pkexec) and yay install all but what's in "gone"
+        self.stub("pacman", f"""[ "$1" = -T ] || exit 1; shift; for p; do grep -qxF -- "$p" {self.dir}/have || echo "$p"; done\n""")
+        self.stub("pkexec", f'for p; do echo "$p" >> {self.dir}/have; done\n')
+        os.symlink(shutil.which("grep"), self.dir / "grep")
+        os.symlink(shutil.which("sh"), self.dir / "sh")
+        for p in (mock.patch.dict(os.environ, PATH=str(self.dir)), mock.patch.object(updater, "DRY", False),
+                  mock.patch.object(updater.changes, "packages", self.kept.extend), mock.patch.object(updater, "log", lambda m: None)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def stub(self, name, text):
+        (self.dir / name).write_text("#!/bin/sh\n" + text)
+        (self.dir / name).chmod(0o755)
+
+    def install(self, optional):
+        need = [{"pkg": "cmake", "aur": False}, {"pkg": "klassy", "aur": True}]
+        updater.install_packages(mock.Mock(say=self.said.append), need, optional)
+
+    def test_without_an_aur_helper(self):
+        self.install(["klassy"])
+        self.assertIn("left out: klassy", self.said[-1])
+        self.assertEqual(self.kept, ["cmake"])
+        with self.assertRaisesRegex(updater.UpdateError, "AUR helper"):
+            self.install([])
+
+    def test_a_build_that_failed(self):
+        self.stub("yay", "")
+        self.install(["klassy"])
+        self.assertIn("not installed: klassy", self.said[-1])
+        with self.assertRaisesRegex(updater.UpdateError, "still missing: klassy"):
+            self.install([])
 
 
 if __name__ == "__main__":

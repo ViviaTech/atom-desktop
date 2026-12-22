@@ -1,0 +1,52 @@
+# A new machine, start to end: install.sh on a Plasma nobody has touched, an update, a rollback, the uninstall and all
+# of it once more (tools/nested/test-install.sh), as somebody without root. In Arch Linux with the packages archinstall
+# picks for Plasma and only what Atom's own list (atom/data/requirements.json) adds, so a name missing there shows here.
+# On release tags and by hand (Actions > install > Run workflow): it compiles all of Atom and takes a while.
+# There's no graphics card on a runner: KWin draws with Mesa's llvmpipe, for which it needs /dev/udmabuf.
+# Its log, the screenshots and the installer's own output are kept with the run.
+name: install
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    container:
+      image: archlinux:latest
+      options: --device /dev/udmabuf
+    steps:
+      - name: Plasma as it comes
+        run: pacman -Syu --noconfirm --needed git python plasma-meta konsole dolphin spectacle
+      - uses: actions/checkout@v4
+      - name: What Atom's installer adds from Arch's packages
+        shell: bash
+        # (the test's pacman only pretends to; the AUR's stay out, as for somebody without paru or yay)
+        run: |
+          python - > /tmp/packages.txt <<'P'
+          import json
+          arch = json.load(open("atom/data/requirements.json"))["families"]["arch"]
+          lists = [arch["required"], arch["build"], arch["recommended"], *arch["features"].values()]
+          print(*(p["pkg"] for l in lists for p in l if not p.get("aur")), sep="\n")
+          P
+          pacman -S --noconfirm --needed - < /tmp/packages.txt
+      - name: Install, update, go back, uninstall, install again
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          chmod 666 /dev/udmabuf
+          mkdir -p /tmp/install
+          ATOM_TEST_HERE=1 ATOM_NESTED_DIR=/tmp/install tools/nested/test-install.sh
+      - name: Keep what it left
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: install
+          path: /tmp/install/*/out
+          if-no-files-found: ignore

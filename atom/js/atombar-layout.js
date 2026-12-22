@@ -32,7 +32,8 @@ function main() {
         q.widgets(ARGS.tasks).forEach(function (w) {
             w.currentConfigGroup = ["General"];
             var l = w.readConfig("launchers");
-            if (pins === null && l && String(l).length) pins = String(l);
+            if (pins === null && l && String(l).length) pins = String(l).split(",");       // (a list, or the running
+                                                                    // Glimpse takes it for one app with a long name)
         });
     });
     var free = {};
