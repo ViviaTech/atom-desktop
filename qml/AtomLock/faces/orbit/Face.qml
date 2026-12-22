@@ -51,6 +51,7 @@ LockFace {
         width: r * 1.7; height: f * 1.6
         opacity: up * (1 - Math.min(1, face.going * 2.5))
         layer.enabled: true
+        layer.mipmap: face.small
         layer.effect: MultiEffect {
             shadowEnabled: true
             shadowColor: face.light ? "#02080c" : "#ffffff"

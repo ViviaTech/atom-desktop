@@ -83,6 +83,11 @@ class Places(unittest.TestCase):
             self.assertFalse(b["x"] < x + w and x < b["x"] + b["w"] and b["y"] < y + h and y < b["y"] + b["h"], b)
 
 
+def unqml(path):
+    """The values in a file lock._qml() wrote."""
+    return json.loads(re.search(r"readonly property var values: \((.*)\)\n", Path(path).read_text()).group(1))
+
+
 def lock_scene(img):
     from atom import layout
     return layout.analyse(img, 1600, 900)
@@ -95,7 +100,7 @@ class Written(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         t = Path(self.tmp.name)
         self.img = t / "a wall #1 “x”.png"
-        for obj, kv in ((lock, {"CACHE": t / "cache", "OUT": t / "lock", "DATA": t / "lock/Data.qml", "WEATHER": t / "lock/Weather.qml",
+        for obj, kv in ((lock, {"CACHE": t / "cache", "OUT": t / "lock", "DATA": t / "lock/Data.qml", "LAST": t / "lock/data.json", "WEATHER": t / "lock/Weather.qml",
                                 "WORKS": t / "lock/works.json", "HOME": t, "STATE": t, "USER_FACES": t / "faces"}),
                         (kde, {"HOME": t}), (util, {"HOME": t, "STATE": t, "SETTINGS": t / "settings.json"}),
                         (depth, {"DIR": t / "depth", "QUEUE": t / "depth/queue.json", "start": lambda: self.started.append(1)})):
@@ -114,16 +119,15 @@ class Written(unittest.TestCase):
 
     def test_the_data_comes_back_as_it_was(self):
         for d in ({"a": 'quotes " and \\ and )', "b": "line sep", "c": [1.5, None, True]}, {}):
-            self.assertEqual(json.loads(re.search(r"\((.*)\)", lock._qml(d)).group(1)), d)
+            f = self.t / "d.qml"
+            f.write_text(lock._qml(d))
+            self.assertEqual(unqml(f), d)
             self.assertTrue(lock._qml(d).isascii())
-        lock.DATA.parent.mkdir()
-        lock.DATA.write_text(lock._qml({"x": "é)"}))
-        self.assertEqual(lock._unqml(lock.DATA), {"x": "é)"})
-        self.assertEqual(lock._unqml(self.t / "none"), {})
 
     def test_published(self):
         self.assertTrue(lock.publish([self.s], self.pal, self.cfg()))
-        d = lock._unqml(lock.DATA)
+        d = unqml(lock.DATA)
+        self.assertEqual(util.load_json(lock.LAST), d)               # (what the Theme page's cards draw)
         self.assertEqual((d["face"], d["main"]), ("monument", "DP-1"))
         s = d["screens"]["DP-1"]
         self.assertEqual(s["fallback"], self.img.as_uri())           # (a name with # and quotes is still that file)
@@ -145,12 +149,12 @@ class Written(unittest.TestCase):
         self.assertGreater(a[700, 800], 250)                          # them
         self.assertLess(a[200, 200], 5)                               # the sky
         self.assertTrue(lock.refresh(self.cfg(depth=True)))
-        s = lock._unqml(lock.DATA)["screens"]["DP-1"]
+        s = unqml(lock.DATA)["screens"]["DP-1"]
         self.assertTrue(s["masks"]["monument"].startswith("file://"))
         self.assertIsNotNone(s["places"]["monument"]["plane"])
         self.assertFalse(lock.ask_depth(self.cfg(depth=True)))        # (nothing left to do)
         lock.refresh(self.cfg())                                      # turned off: in front again
-        self.assertEqual(lock._unqml(lock.DATA)["screens"]["DP-1"]["masks"], {})
+        self.assertEqual(unqml(lock.DATA)["screens"]["DP-1"]["masks"], {})
 
     def test_two_requests_dont_lose_each_other(self):
         """The desk clock's request and the lock screen's go to one job."""
@@ -161,10 +165,10 @@ class Written(unittest.TestCase):
 
     def test_weather(self):
         lock.write_weather({"now": {"temp": 16, "code": 2}, "updated": 5})
-        self.assertEqual(lock._unqml(lock.WEATHER), {"temp": 16, "sky": "Partly cloudy", "at": 5})
+        self.assertEqual(unqml(lock.WEATHER), {"temp": 16, "sky": "Partly cloudy", "at": 5})
         for none in ({}, [], None, {"now": {}}):
             lock.write_weather(none)
-            self.assertEqual(lock._unqml(lock.WEATHER), {})
+            self.assertEqual(unqml(lock.WEATHER), {})
 
     def rc(self):
         return kde.kde_read(self.t / ".config/kscreenlockerrc")

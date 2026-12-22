@@ -32,6 +32,7 @@ LockFace {
             x: face.block.x; y: face.block.y; width: face.block.width; height: face.block.height
             visible: false
             layer.enabled: true
+            layer.mipmap: face.small
             layer.smooth: true
             Repeater {
                 model: face.cells.length

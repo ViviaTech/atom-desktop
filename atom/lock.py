@@ -27,6 +27,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -44,6 +45,7 @@ PLASMA = "plasma"                       # Plasma's own lock screen picture and c
 ID = re.compile(r"^[a-z0-9-]+$")
 OUT = STATE / "lock"
 DATA, WEATHER = OUT / "Data.qml", OUT / "Weather.qml"
+LAST = OUT / "data.json"                # the same for Atom itself: to redo it, and for the Theme page's cards
 WORKS = OUT / "works.json"              # the greeter it was tried with, and how that went
 VERSION = 1                             # bump when places change (caches go by it)
 GREETERS = ("/usr/lib/kscreenlocker_greet", "/usr/libexec/kscreenlocker_greet", "/usr/lib64/libexec/kscreenlocker_greet",
@@ -468,16 +470,6 @@ def _qml(d):
             "import QtQml\nQtObject {\n    readonly property var values: (" + json.dumps(d, ensure_ascii=True) + ")\n}\n")
 
 
-def _unqml(path):
-    """The values in a file _qml() wrote ({} when there's none)."""
-    m = re.search(r"readonly property var values: \((.*)\)\n", util.text(path) or "")
-    try:
-        d = json.loads(m.group(1)) if m else {}
-    except ValueError:
-        d = {}
-    return d if isinstance(d, dict) else {}
-
-
 def write_weather(w=None):
     """The weather for the lock screen, from the desk's (bin/weather.py calls this when it's new)."""
     w = util.load_json(CACHE / "weather.json", {}) if w is None else w
@@ -516,7 +508,14 @@ def write_data(screens, main="", cfg=None):
     if not f or not screens:
         return False
     d = {"face": f["id"], "url": Path(f["path"]).as_uri(), "main": main, "screens": screens}
+    util.save_json(LAST, d)
     return util.write_if_changed(DATA, _qml(d))
+
+
+def _last():
+    """What the lock screen was last given ({}: nothing yet)."""
+    d = util.load_json(LAST, {})
+    return d if isinstance(d, dict) else {}
 
 
 def publish(ss, pals, cfg=None):
@@ -534,7 +533,7 @@ def refresh(cfg=None):
     """The same from what's on file, with the places the depth job just found."""
     cfg = util.settings() if cfg is None else cfg
     with util.locked("lockscreen"):
-        old = _unqml(DATA)
+        old = _last()
         if not on(cfg) or not old.get("screens"):
             return False
         now = {n: _placed(d, cfg) if Path(d["original"]).is_file() else d for n, d in old["screens"].items()}
@@ -666,7 +665,7 @@ def start(cfg=None):
 def ask_depth(cfg=None):
     """Start the depth job for the lock screen's pictures that have none yet."""
     from . import depth
-    return depth.request([_screen(d, n) for n, d in (_unqml(DATA).get("screens") or {}).items()], cfg)
+    return depth.request([_screen(d, n) for n, d in (_last().get("screens") or {}).items()], cfg)
 
 
 def choose(face):
@@ -686,16 +685,13 @@ def set_depth(v):
     sync()
 
 
-def info(cfg=None, screen=None):
-    """For the Theme page: the faces, what's in use, and `screen`'s data to draw them with."""
+def info(cfg=None):
+    """For the Theme page: the faces, what's in use, what the depth effect costs (its cards draw what's in LAST)."""
     from . import depth
     cfg = util.settings() if cfg is None else cfg
-    v = _mine(cfg).get("depth", "auto")
-    ss = _unqml(DATA).get("screens") or {}
     was = util.load_json(WORKS, {}) or {}
-    return {"faces": faces(), "current": current(cfg), "depth": depth_on(cfg), "depthAuto": not isinstance(v, bool),
-            "installed": depth.info(cfg)["installed"], "downloadMB": round(depth.MODEL["size"] / 1e6) + depth.RUNTIME_MB,
-            "refused": on(cfg) and was.get("ok") is False, "data": ss.get(screen) or next(iter(ss.values()), None)}
+    return {"faces": faces(), "current": current(cfg), "depth": depth_on(cfg), "installed": depth.info(cfg)["installed"],
+            "refused": on(cfg) and was.get("ok") is False, "last": str(LAST)}
 
 
 def doctor():
@@ -729,7 +725,7 @@ def main(args):
         return 0
     if len(args) == 1 and choose(args[0]):
         if on() and not (util.load_json(WORKS, {}) or {}).get("ok"):
-            print("Plasma's lock screen didn't open it on a try, so Plasma's own stays (see ~/.local/state/rice/rice.log)")
+            print("Plasma's lock screen didn't open Atom's on a try, so Plasma's own stays (see ~/.local/state/rice/rice.log)", file=sys.stderr)
             return 1
         return 0
     print("rice.py lockscreen [" + "|".join([*(f["id"] for f in faces()), PLASMA]) + "] | depth on|off|auto")

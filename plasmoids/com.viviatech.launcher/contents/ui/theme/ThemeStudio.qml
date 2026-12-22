@@ -188,6 +188,7 @@ LensPage {
         { id: "looks", icon: "bookmarks", name: "Saved looks", scope: "every" },
         { id: "launcher", icon: "apps", name: "Launcher", scope: "every" },
         { id: "desk", icon: "desktop_windows", name: "Desktop", scope: "every" },
+        { id: "lock", icon: "lock", name: "Lock screen", scope: "every" },
         { id: "lights", icon: "keyboard", name: "Lighting", scope: "every" },
         { id: "modules", icon: "extension", name: "Modules", scope: "every" },
     ]
@@ -206,6 +207,7 @@ LensPage {
                                      : [model.barStyle ? model.barStyle.name : model.barNow.style, model.sizeText(model.tsizeValue)].join(" · ")
         if (id === "desk") return ["Top bar " + model.sizeText(model.topSizeValue), "date " + model.dateName(model.dateValue).toLowerCase(),
                                    "clock backing " + model.backingName(model.backingValue).toLowerCase()].join(" · ")
+        if (id === "lock") return [model.lockName(model.lockFace), model.lockDepth ? "behind the scenery" : ""].filter(Boolean).join(" · ")
         if (id === "lights") { const k = (model.lights && model.lights.devices) || []; model.draft
             return k.length ? k.filter(x => x.ready && Object.assign({}, x.settings || {}, model.kbDraft(x.id)).on !== false).length + " of " + k.length + " keyboards on" : "No keyboards" }
         if (id === "modules") { const m = model.lookModules; model.draft
@@ -232,11 +234,11 @@ LensPage {
     }
     function openSection(rowId) {
         setSection({ walls: "walls", colours: "colours", materials: "materials", taskbar: "taskbar", looks: "looks", launcher: "launcher",
-                     desktop: "desk", desk: "desk", lights: "lights", modules: "modules" }[rowId] || "walls", true)
+                     desktop: "desk", desk: "desk", lock: "lock", lights: "lights", modules: "modules" }[rowId] || "walls", true)
     }
     // the focus lands in the wallpapers on the grid (in Find more online: its results, else the search field), in the
-    // taskbar on the style in use
-    firstKey: function () { return section === "taskbar" && model.barNow ? "bar:" + model.barNow.style : section !== "walls" ? "" : !online ? "walls:grid" : onlineResults.length ? "on:grid" : "on:field" }
+    // taskbar and the lock screen on what's in use
+    firstKey: function () { return section === "taskbar" && model.barNow ? "bar:" + model.barNow.style : section === "lock" ? "lk:" + model.lockFace : section !== "walls" ? "" : !online ? "walls:grid" : onlineResults.length ? "on:grid" : "on:field" }
     readonly property var head: {
         const n = targetScreen ? "<b>" + wallName(fileName(targetScreen.image)) + "</b>" : ""
         if (section === "walls" && online) return { title: "Find more online", count: onlineResults.length ? String(onlineResults.length) : "", chip: true,
@@ -255,6 +257,8 @@ LensPage {
                                           sub: "Everything on this page but Modules, in one step · the one in focus previews on your desk", tools: [] }
         if (section === "launcher") return { title: "Launcher", count: "", chip: false, sub: "Every screen · what it is made of lives in Materials", tools: [] }
         if (section === "desk") return { title: "Desktop", count: "", chip: false, sub: "Every screen · the bar on top and the desk's clocks", tools: [] }
+        if (section === "lock") return { title: "Lock screen", count: "", chip: false, sub: "Every screen · the picture and the time on it, before Plasma asks for the password",
+                                         tools: [["lock", "Lock now", "", "lock:now"]] }
         if (section === "modules") return { title: "Modules", count: String(model.lookModules.length), chip: false,
                                             sub: "What you see of the optional modules · their other options, and the modules you don't see, are in Settings",
                                             tools: [["tune", "All modules", "", "modules:settings"]] }
@@ -420,6 +424,7 @@ LensPage {
                         desc: "<b>" + modelData[1] + "</b> " + ({ "walls:random": "A random wallpaper for " + ts.targetLabel + ".", "walls:folder": "Open the wallpapers' folder.",
                                                                   "walls:discover": "Look on wallhaven for more, shaped for this screen.", "online:back": "Back to the wallpapers you have.",
                                                                   "online:more": "The next ones it found.",
+                                                                  "lock:now": "Locks the screen, to see it for real.",
                                                                   "bar:edit": "Opens the taskbar editor on that screen: add, move and remove what's on the bar.",
                                                                   "modules:settings": "Opens Settings on Features: every module, Atom's own and yours, on or off." })[modelData[3]]
                         act: modelData[1]
@@ -450,7 +455,7 @@ LensPage {
                 contentRoom: parent.width
                 loaded: ts.section !== "walls"
                 sourceComponent: ts.section === "colours" ? coloursC : ts.section === "materials" ? materialsC : ts.section === "looks" ? looksC : ts.section === "launcher" ? launcherC
-                               : ts.section === "desk" ? deskC : ts.section === "taskbar" ? taskbarC : ts.section === "modules" ? modulesC : lightsC
+                               : ts.section === "desk" ? deskC : ts.section === "lock" ? lockC : ts.section === "taskbar" ? taskbarC : ts.section === "modules" ? modulesC : lightsC
             }
             NumberAnimation on opacity { id: bodyIn; from: 0; to: 1; duration: Tokens.ms(420); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn }
         }
@@ -464,6 +469,7 @@ LensPage {
     Component { id: looksC; StudioLooks { studio: ts } }
     Component { id: launcherC; StudioLauncher { studio: ts } }
     Component { id: deskC; StudioDesktop { studio: ts } }
+    Component { id: lockC; StudioLock { studio: ts } }
     Component { id: taskbarC; StudioTaskbar { studio: ts } }
     Component { id: lightsC; StudioLights { studio: ts } }
     Component { id: modulesC; StudioModules { studio: ts } }

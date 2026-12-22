@@ -35,6 +35,7 @@ LockFace {
         opacity: face.away ? 1 : 0
         Behavior on opacity { enabled: !face.still; NumberAnimation { duration: face.away ? 900 : 400; easing.type: Easing.InOutSine } }
         layer.enabled: true
+        layer.mipmap: face.small
         layer.effect: MultiEffect {
             shadowEnabled: true
             shadowColor: face.light ? "#02080c" : "#ffffff"

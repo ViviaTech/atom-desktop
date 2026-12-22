@@ -59,7 +59,7 @@ It fills its screen and is given:
 | `now`     | the time, every second |
 | `away`    | nobody's at it: the time shows. `false`: Plasma's prompt is over the picture, which it blurs |
 | `still`   | no motion, everything in its place at once (the Theme page's cards) |
-| `small`   | drawn as a small card |
+| `small`   | drawn as a small card (give a layer `layer.mipmap: face.small`, or its small text falls apart) |
 
 and works out from those: `place` (its own place, `null` without one), `near` (the foreground's mask, a picture for the
 whole screen whose alpha is what stands in front; `parts/cut.frag` cuts with it), `ink`, `accent`, `hh`, `mm`, `date`,

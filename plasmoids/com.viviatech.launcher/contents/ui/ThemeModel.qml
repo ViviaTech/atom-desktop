@@ -9,7 +9,7 @@ import Rice
 // clock's backing is no row: `backings`, backingValue (Prefs.deskBacking, or the pick on its way) and setBacking(mode) (its
 // date and the taskbar's GPU rings alike: dates/dateValue/setDate, gpuRings/gpuRingsValue/setGpuRings); nor is
 // its depth effect: depthOn, depthInfo (page.depth), depthStatus (its job, bin/depth.py) and setDepth(on); nor the
-// taskbars: barInfo (page.bar), barNow, barStyles, setBarStyle, setBarOption, copyBar, editBar, setBarFollow, setBarNewScreens. Applying re-themes
+// lock screen: lockInfo (page.lock), lockFaces, lockFace, setLockFace, lockDepth, setLockDepth, lockNow; nor the taskbars: barInfo (page.bar), barNow, barStyles, setBarStyle, setBarOption, copyBar, editBar, setBarFollow, setBarNewScreens. Applying re-themes
 // the desktop, and the launcher with it: its palette follows. Under the nested tests (Shell.debug) nothing is run:
 // "ATOM theme run <args>" says what would have been.
 // Items: { kind: look | save | wall | colours-auto | mood | accent | material | selector | launcherstyle | kb | lsize |
@@ -292,12 +292,37 @@ Item {
     // progress 0..1, done, total, message }) is watched, so the page shows the download as it goes
     readonly property var depthInfo: page && page.depth ? page.depth : null
     readonly property bool depthOn: draft.depth !== undefined ? draft.depth : Prefs.moduleEnabled("depth", false)
-    WatchedJson { id: depthJob; path: sh.home + "/.cache/rice/depth/status.json"; active: tm.depthOn }
-    readonly property var depthStatus: depthOn ? depthJob.value : null
+    WatchedJson { id: depthJob; path: sh.home + "/.cache/rice/depth/status.json"; active: tm.depthOn || tm.lockDepth }
+    readonly property var depthStatus: depthOn || lockDepth ? depthJob.value : null
     function setDepth(on) {
         if (depthOn === on) return
         setDraft("depth", on, false)
         run("live:depth", riceCmd(["modules", on ? "enable" : "disable", "depth"]), { draftKeys: ["depth"], noReload: true })
+    }
+    // the lock screen (page.lock: atom/lock.py): Atom's face on it or "plasma", its own depth effect's switch, and what it
+    // was last given per screen (lockData), which the cards draw
+    readonly property var lockInfo: page && page.lock ? page.lock : null
+    readonly property var lockFaces: lockInfo ? lockInfo.faces : []
+    readonly property string lockFace: draft.lockFace !== undefined ? draft.lockFace : lockInfo ? lockInfo.current : ""
+    readonly property bool lockDepth: lockFace !== "plasma" && (draft.lockDepth !== undefined ? draft.lockDepth : !!(lockInfo && lockInfo.depth))
+    WatchedJson { id: lockLast; path: tm.lockInfo ? tm.lockInfo.last : "" }
+    readonly property var lockData: lockLast.value
+    function lockName(id) { const f = lockFaces.find(x => x.id === id); return f ? f.name : id === "plasma" ? "Plasma's own" : "" }
+    function setLockFace(id) {
+        if (lockFace === id) return
+        setDraft("lockFace", id, false)
+        run("live:lockface", riceCmd(["lockscreen", id]), { draftKeys: ["lockFace"] })
+    }
+    function setLockDepth(on) {
+        if (lockDepth === on) return
+        setDraft("lockDepth", on, false)
+        run("live:lockdepth", riceCmd(["lockscreen", "depth", on ? "on" : "off"]), { draftKeys: ["lockDepth"] })
+    }
+    // the launcher goes, then the screen locks
+    function lockNow() {
+        if (Shell.debug) { console.warn("ATOM theme run loginctl lock-session"); return }
+        launcher.close(true)
+        sh.exec("lock", ["loginctl", "lock-session"])
     }
     function setAccent(role, hex) {
         if (role.startsWith("place:")) { setPlace(role.slice(6), "tint", hex); return }     // a material's colour (the same editor)
@@ -386,6 +411,7 @@ Item {
         else if (id === "walls:folder") { if (page && page.dir) Qt.openUrlExternally("file://" + page.dir) }
         else if (id === "modules:settings") openSettings("atom_features")
         else if (id === "bar:edit") editBar()
+        else if (id === "lock:now") lockNow()
         else if (id === "ui:auto") {        // the taskbar's size on each screen's standard size, or the same everywhere
             const ui = page && page.ui || {}
             const on = !(draft["ui:auto"] ?? !!ui.auto)

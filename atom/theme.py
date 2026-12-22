@@ -368,7 +368,7 @@ def presets_info(ss=None):
 
 def page():
     """Everything the Theme page shows, in one go (one process instead of three)."""
-    from . import bar, modules, panel, selectors
+    from . import bar, lock, modules, panel, selectors
     cfg = util.settings()
     ss = screens.screens()
     ds = displays.probe()
@@ -386,6 +386,7 @@ def page():
             "top": {"size": screens.top_size(cfg)},     # (read after screens(): it migrates settings)
             "modules": modules.state_list(cfg, tiers=modules.EXTERNAL_TIERS),
             "depth": depth.info(cfg),                   # the desk clock's depth effect (Desktop section)
+            "lock": lock.info(cfg),
             "selector": selectors.info(cfg),
             "missingBarModules": panel.missing_meter_plasmoids(cfg),
             "arrangement": {"problem": displays.describe(issues, ds), "fix": fix}}
