@@ -58,6 +58,13 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   layout of before the update too, not only Atom's code. What you had until then is kept beside it.
 - An update notices a desktop that crashes in the first moments after the restart, and goes back.
 
+**Failures show up**
+- `atom install` finishes what it can when a step fails, names what didn't work and exits with an error, so an update
+  with a part that doesn't build goes back by itself instead of looking fine. A file of yours in the way or a problem in
+  a module you added is only mentioned.
+- Switching a module on says so when one of its services didn't start, instead of "enabled". Switching Game Keeper, the
+  keyboard lights or another built-in one off and on again starts its services again.
+
 ## 2.0.0-alpha.2 (2026-12-19)
 
 **Housekeeping**

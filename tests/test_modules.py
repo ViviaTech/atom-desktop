@@ -86,7 +86,7 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
     def test_a_unit_needs_its_own_capabilities(self):
         from unittest import mock
         gk = modules.get("gamekeeper")
-        with mock.patch.object(caps, "found", return_value={"uinput": False, "steam": True}):
+        with mock.patch.object(caps, "found", return_value={"uinput": False, "steam": True, "steam_user": True}):
             self.assertTrue(modules.detected(gk))           # (Steam alone is enough for the module)
             self.assertFalse(modules.unit_wanted(gk, "atom-plasma-pad.service"))
             self.assertTrue(modules.unit_wanted(gk, "atom-plasma-gamekeeper.timer"))

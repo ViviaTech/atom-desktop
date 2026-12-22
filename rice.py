@@ -73,7 +73,8 @@
     rice.py screens          JSON list of screens and their wallpapers (for the picker)
     rice.py install [--dry-run]
                              put every piece where Plasma, KWin and systemd look for it (links into this repo,
-                             units, plasmashell's environment, shortcuts); safe to re-run (atom/install.py)
+                             units, plasmashell's environment, shortcuts); safe to re-run; exits non-zero when a
+                             step failed, naming it (atom/install.py)
     rice.py doctor           is the rice whole here? the machine's capabilities and features (settings
                              `features` {name: auto|on|off}), the displays, and every installed piece
     rice.py version          Atom's version
@@ -416,7 +417,10 @@ def main(args):
         sys.exit(r.returncode)
     elif arg == "install":
         from atom import install
-        print(install.install(dry="--dry-run" in args))
+        text, failed = install.install(dry="--dry-run" in args)
+        print(text, flush=True)
+        if failed:                   # (one line: the updater shows the last one)
+            sys.exit(f"{len(failed)} step{'s' * (len(failed) > 1)} of the install failed: " + "; ".join(failed))
     elif arg == "doctor":
         from atom import doctor
         text, bad = doctor.report()

@@ -17,6 +17,7 @@ declarative config `schema`, `systemd` units (each may need its own capabilities
 Atom Core never hardcodes or branches on optional module IDs.
 """
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -90,7 +91,7 @@ NATIVE_MODULES = [
         "systemd_inactive": ["atom-plasma-gamekeeper.service", "atom-plasma-gamekeeper-pending.service"],
         "unit_needs": {"atom-plasma-pad.service": ["uinput"],
                        "atom-plasma-gamekeeper.timer": ["steam"],
-                       "atom-plasma-gamekeeper-steam.path": ["steam"]},
+                       "atom-plasma-gamekeeper-steam.path": ["steam_user"]},
         "ui": {"settings_page": "pad"},
     },
     {
@@ -321,6 +322,7 @@ CAP_LABELS = {
     "plasma_login": "Plasma Login Manager",
     "uinput": "/dev/uinput + evdev",
     "steam": "Steam",
+    "steam_user": "a Steam login",
     "room_drivers": "Local drivers (room.json)",
     "arch": "Arch/CachyOS",
 }
@@ -583,12 +585,26 @@ def _coerce_value(opt, raw):
     return str(raw)
 
 
+class Incomplete(Exception):
+    """A module's new mode is saved, but part of it didn't follow: `on` (is it on now) and `failed` (in words)."""
+
+    def __init__(self, on, failed):
+        super().__init__("; ".join(failed))
+        self.on, self.failed = on, failed
+
+
+def why(res):
+    """The line of a failed command's output that says what went wrong (a compiler's first error, else its last word)."""
+    lines = [x.strip() for x in f"{res.stderr or ''}\n{res.stdout or ''}".splitlines() if x.strip()]
+    return next((x for x in lines if "error" in x.lower()), lines[-1] if lines else f"exit status {res.returncode}")[:200]
+
+
 def _run_setup(mod, *args, timeout=20):
     if not mod.get("setup"):
         return None
     script = Path(mod["dir"]) / mod["setup"]
     if not script.is_file():
-        return None
+        return subprocess.CompletedProcess([str(script)], 127, "", f"{script} is missing")
     cmd = (sys.executable, str(script), *args) if script.suffix == ".py" else (str(script), *args)
     return util.run(*cmd, quiet=True, timeout=timeout)
 
@@ -605,14 +621,24 @@ def _parse_json_stdout(res):
         return None
 
 
+def _unit_files(mod):
+    """The unit files a module brings: the ones in its own systemd/, a native module's in the repo's."""
+    if mod["tier"] != "native":
+        return [Path(p) for p in mod["systemd_paths"]]
+    return [f for u in mod["systemd"] + mod["systemd_inactive"] if (f := ROOT / "systemd" / u).is_file()]
+
+
 def _sync_units(mod, on):
+    """Start or stop a module's units. Returns what didn't work, in words (a unit this machine lacks the needs of
+    (`unit_needs`) isn't wanted, so it's no failure)."""
     # `systemctl disable` on a linked unit removes the link itself, so switching a module back on links
     # its unit files again (as `rice.py install` does), else the enable below would find nothing
     units_dir = HOME / ".config/systemd/user"
+    failed = []
     if on:
         relinked = False
-        for src in mod.get("systemd_paths") or ():
-            dst = units_dir / Path(src).name
+        for src in _unit_files(mod):
+            dst = units_dir / src.name
             if not dst.exists() and not dst.is_symlink():
                 units_dir.mkdir(parents=True, exist_ok=True)
                 dst.symlink_to(src)
@@ -620,21 +646,26 @@ def _sync_units(mod, on):
         if relinked:
             util.run("systemctl", "--user", "daemon-reload", quiet=True, timeout=15)
     for u in mod["systemd"]:
-        unit_file = units_dir / u
-        if not unit_file.exists():
-            continue
         want = on and unit_wanted(mod, u)
-        util.run("systemctl", "--user", "enable" if want else "disable", "--now", u, quiet=True, timeout=15)
+        if not want and not (units_dir / u).exists():
+            continue
+        r = util.run("systemctl", "--user", "enable" if want else "disable", "--now", u, quiet=True, timeout=15)
+        if r.returncode:
+            failed.append(f"{u} didn't {'start' if want else 'stop'}: {why(r)}")
+    return failed
 
 
-def _sync_hooks(mod, on, cfg):
+def _sync_hooks(mod, on):
+    """A module's own enable or disable hook. Returns what didn't work, in words."""
     action = "enable" if on else "disable"
-    if mod.get("setup") and action in mod.get("lifecycle", ()):
-        _run_setup(mod, action)
+    if not mod.get("setup") or action not in mod.get("lifecycle", ()):
+        return []
+    r = _run_setup(mod, action)
+    return [f"its {action} hook failed: {why(r)}"] if r.returncode else []
 
 
 def run_install_hooks(plan, cfg=None):
-    """Run declared `install` lifecycle hooks for every enabled module.
+    """Run declared `install` lifecycle hooks for every enabled module; one that fails is a failed step of `plan`.
     Returns `(notes: list[str], rewritten: set[Path])`."""
     cfg = util.settings() if cfg is None else cfg
     notes = []
@@ -645,6 +676,8 @@ def run_install_hooks(plan, cfg=None):
         res = _run_setup(m, "install", *(["--dry"] if plan.dry else []))
         data = _parse_json_stdout(res)
         if not isinstance(data, dict):
+            plan.fail(f"the install hook of {m['id']}", why(res) if res.returncode else "it doesn't answer with a JSON object",
+                      ours=m["tier"] != "user")
             continue
         plan.done += [str(x) for x in (data.get("done") or [])]
         plan.blocked += [str(x) for x in (data.get("blocked") or [])]
@@ -685,6 +718,8 @@ def _refresh_desk(cfg):
 
 
 def _ensure_bar_widget(mod, cfg):
+    """A module's QML and, for a meter, its widget on every bar. Returns what didn't work, in words."""
+    failed = []
     qml_dest = HOME / ".local/lib/qt6/qml"
     for qp_str in mod.get("qml_paths") or ():
         qp = Path(qp_str)
@@ -693,28 +728,30 @@ def _ensure_bar_widget(mod, cfg):
             try:
                 link.parent.mkdir(parents=True, exist_ok=True)
                 link.symlink_to(qp)
-            except OSError:
-                pass
+            except OSError as e:
+                failed.append(f"its QML isn't linked: {e}")
     if not mod["plasmoid"] or mod["bar_slot"] != "meters":
-        return
+        return failed
     if mod["plasmoid_path"]:
         link = HOME / ".local/share/plasma/plasmoids" / mod["plasmoid"]
         if not link.exists():
             try:
                 link.parent.mkdir(parents=True, exist_ok=True)
                 link.symlink_to(Path(mod["plasmoid_path"]))
-            except OSError:
-                pass
+            except OSError as e:
+                failed.append(f"its widget isn't linked: {e}")
     try:
         from . import panel
-        panel.sync_meter_modules(cfg)
+        if mod["plasmoid"] in panel.sync_meter_modules(cfg):
+            failed.append("its widget isn't on every bar")
     except Exception as e:
-        util.warn("modules: bar sync skipped: %s", e)
+        failed.append(f"its widget isn't on the bar: {e}")
+    return failed
 
 
 def set_mode(mod_id, raw_mode, apply_live=True):
     """Set `mod_id` to `'auto' | 'on' | 'off'`, persist settings, and sync units/hooks/desk/bar.
-    Returns effective enabled bool."""
+    Returns effective enabled bool; Incomplete when a part of it didn't follow (the setting stays as asked)."""
     mod = get(mod_id)
     if not mod:
         raise SystemExit(f"unknown module {mod_id!r}")
@@ -736,12 +773,13 @@ def set_mode(mod_id, raw_mode, apply_live=True):
     full = util.settings()
     on = is_enabled(cid, full)
     if apply_live:
-        _sync_units(mod, on)
-        _sync_hooks(mod, on, full)
+        failed = _sync_units(mod, on) + _sync_hooks(mod, on)
         if mod["desk"]:
             _refresh_desk(full)
         if on:
-            _ensure_bar_widget(mod, full)
+            failed += _ensure_bar_widget(mod, full)
+        if failed:
+            raise Incomplete(on, failed)
     return on
 
 
@@ -773,6 +811,19 @@ def set_option(mod_id, key, raw_value, apply_live=True):
     return val
 
 
+def _switch(mod_id, raw_mode):
+    """`modules enable|disable|toggle|mode`: what it came to as JSON. A part that didn't follow is named there, on
+    stderr (the Theme page shows its last line) and by the exit status."""
+    failed = []
+    try:
+        on = set_mode(mod_id, raw_mode)
+    except Incomplete as e:
+        on, failed = e.on, e.failed
+    print(json.dumps({"id": mod_id, "enabled": on, "mode": mode(mod_id)} | ({"failed": failed} if failed else {})))
+    if failed:
+        raise SystemExit(f"{mod_id} is {'on' if on else 'off'}, but " + "; ".join(failed))
+
+
 def main(args):
     sub = args[0] if args else "list"
     if sub == "list":
@@ -786,14 +837,11 @@ def main(args):
             raise SystemExit(f"rice.py modules {sub} <id>")
         mid = args[1]
         on = True if sub == "enable" else False if sub == "disable" else not is_enabled(mid)
-        res = set_enabled(mid, on)
-        print(json.dumps({"id": mid, "enabled": res, "mode": mode(mid)}))
+        _switch(mid, "on" if on else "off")
     elif sub == "mode":
         if len(args) < 3:
             raise SystemExit("rice.py modules mode <id> auto|on|off")
-        mid = args[1]
-        res = set_mode(mid, args[2])
-        print(json.dumps({"id": mid, "enabled": res, "mode": mode(mid)}))
+        _switch(args[1], args[2])
     elif sub == "set":
         if len(args) < 4:
             raise SystemExit("rice.py modules set <id> <key> <value>")
