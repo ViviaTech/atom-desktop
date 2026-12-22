@@ -11,9 +11,11 @@ ROOT = Path(__file__).resolve().parent.parent
 SHIPPED = ["atom", "bin", "qml", "plasmoids", "modules", "kwin", "lnf", "rice.py"]
 CODE = {".py", ".qml", ".js", ".sh"}
 
-# Atom's looks: they see Plasma only through what the bar or the shell hands them
-LOOKS = ["qml/AtomBar/styles", "qml/AtomBar/editor", "qml/AtomBar/Editor.qml", "qml/Atom/materials",
-         "qml/Rice/selectors"]
+# Atom's looks: they see Plasma only through what the bar or the shell hands them. A folder of looks is one whose
+# folders each carry a manifest (styles/<id>/style.json, materials/<id>/material.json, selectors/<id>/selector.json); an
+# editor of them is an Editor.qml and the editor/ beside it.
+LOOKS = sorted({str(f.parent.parent.relative_to(ROOT)) for f in (ROOT / "qml").rglob("*/*/*.json")}
+               | {str(f.relative_to(ROOT)) for d in ("Editor.qml", "editor") for f in (ROOT / "qml").rglob(d)})
 PLASMA_IN_LOOKS = re.compile(r"^\s*import\s+org\.kde\.plasma|\bPlasmoid\b|\bPlasmaCore\b|\bPanelView\b|evaluateScript", re.M)
 
 # the adapters allowed to script plasmashell, and to know PanelView by name
@@ -61,6 +63,8 @@ class Boundaries(unittest.TestCase):
 
     def test_the_guard_sees_what_it_guards(self):
         """(the folders exist and hold code: a rename would otherwise pass every check above silently)"""
+        self.assertGreaterEqual(set(LOOKS), {"qml/AtomBar/styles", "qml/AtomBar/editor", "qml/AtomBar/Editor.qml",
+                                             "qml/Atom/materials", "qml/Rice/selectors"})
         for r in LOOKS:
             self.assertTrue(any(files(r)), r)
         for r in SCRIPTING | PANELVIEW:

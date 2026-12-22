@@ -96,7 +96,7 @@ def palette_for(img, cfg, ov=None):
     image, palette settings and overrides (a pick touches up to three screens)."""
     ov = ov or {}
     cfg = {k: cfg[k] for k in PALETTE_SETTINGS if k in cfg}     # a bar or clock size change keeps the cache
-    key = hashlib.sha1(json.dumps(["v2", str(img), img.stat().st_mtime, cfg, ov], sort_keys=True).encode()).hexdigest()[:16]
+    key = hashlib.sha1(json.dumps(["v2", palette.REVISION, str(img), img.stat().st_mtime, cfg, ov], sort_keys=True).encode()).hexdigest()[:16]
     f = CACHE / "palettes" / f"{key}.json"
     try:
         return json.loads(f.read_text())
@@ -108,7 +108,9 @@ def palette_for(img, cfg, ov=None):
 
 
 def with_meta(p, img):
-    return dict(p, _wallpaper=str(img), _thumb=str(thumb(img)))
+    """A palette as it's written: with the modules' own colours (the palette's own names win) and its wallpaper."""
+    from . import modules
+    return dict(modules.colours() | p, _wallpaper=str(img), _thumb=str(thumb(img)))
 
 
 def dark_twin(p, img, cfg, ov=None):

@@ -4,7 +4,8 @@ analyse() reads the wallpaper itself in OKLab: mean lightness and chroma, how mu
 hue and k colour clusters. mood_of() names its character (neon / soft / light / void / graphite) and
 build_v2() draws the rice palette from it: accents from the wallpaper's own hues at the mood's
 lightness, a surface ladder, Tokyo Night's terminal colours nudged toward the accent. Everything is
-done in OKLCH so lightness steps look even.
+done in OKLCH so lightness steps look even. Text reads on what it's drawn on, whatever the wallpaper: at
+least TEXT_CONTRAST (reach()).
 """
 import math
 
@@ -14,6 +15,11 @@ TOKYO = {
     "teal": "#73daca", "cyan": "#7dcfff", "blue": "#7aa2f7", "magenta": "#bb9af7",
 }
 TOKYO_HUE = 277.0          # hue of Tokyo Night's backgrounds
+REVISION = 1               # one more whenever build_v2 makes other colours of the same wallpaper: the saved ones
+                           # (walls.palette_for, wallindex) are then drawn again
+TEXT_CONTRAST = 4.5        # WCAG AA for text
+# the surfaces text is drawn on: the panels' glass and cards (up to surface_high), the apps' views, buttons, tooltips
+TEXT_SURFACES = ("surface_lowest", "background", "surface", "surface_low", "surface_container", "surface_high")
 
 
 # ---------------------------------------------------------------- colour maths
@@ -80,6 +86,18 @@ def contrast(a, b):
     """The WCAG contrast ratio of two colours, 1..21."""
     lo, hi = sorted((luminance(a), luminance(b)))
     return (hi + 0.05) / (lo + 0.05)
+
+
+def reach(col, against, up, ratio=TEXT_CONTRAST):
+    """col, lighter (up) or darker by as little as it takes to stand `ratio` off every colour of `against`: the
+    hue stays, and so does a colour that already does. None if even white (or black) doesn't."""
+    L, C, H = to_oklch(col)
+    while any(contrast(col, b) < ratio for b in against):
+        if not 0.0 < L < 1.0:
+            return None
+        L = min(1.0, L + 0.005) if up else max(0.0, L - 0.005)
+        col = oklch(L, C, H)
+    return col
 
 
 def mix(a, b, t):
@@ -305,9 +323,16 @@ def build_v2(a, settings=None, ov=None):
         h, c = hues[i]
         col = ov.get(role) or accent(role, i, h, c)
         L, C, H = to_oklch(col)
-        p[role] = col
-        on_dark = L > 0.6                    # light accents carry dark text
-        p[f"on_{role}"] = oklch(0.17, min(C, 0.05), H) if on_dark else oklch(0.97, min(C, 0.02), H)
+        inks = [(oklch(0.97, min(C, 0.02), H), True), (oklch(0.17, min(C, 0.05), H), False)]
+        if L > 0.6:                         # light accents carry dark text
+            inks.reverse()
+        ink = reach(inks[0][0], [col], inks[0][1])
+        if not ink and not ov.get(role):    # not even white reads on it: the accent gives way, a hair
+            ink = "#ffffff" if inks[0][1] else "#000000"
+            col = reach(col, [ink], not inks[0][1])
+            L, C, H = to_oklch(col)
+        # (a colour somebody picked stays as it is: the other ink reads on it then)
+        p[role], p[f"on_{role}"] = col, ink or reach(inks[1][0], [col], inks[1][1])
         if light:
             p[f"{role}_container"] = oklch(0.90, min(C * 0.4, 0.05), H)
             p[f"on_{role}_container"] = oklch(0.26, min(C, 0.08), H)
@@ -350,6 +375,8 @@ def build_v2(a, settings=None, ov=None):
     p["on_surface"] = oklch(fg[0], min(sc, 0.03) if not light else 0.012, sh)
     p["on_surface_variant"] = oklch(fg[1], min(sc * 1.3, 0.04) if not light else 0.015, sh)
     p["muted"] = oklch(fg[2], min(sc * 1.6, 0.05) if not light else 0.018, sh)
+    for name in ("on_surface", "on_surface_variant", "muted"):
+        p[name] = reach(p[name], [p[s] for s in TEXT_SURFACES], not light) or p[name]
 
     # ---- status and terminal colours: Tokyo Night's, nudged toward the accent. Terminals stay
     # dark in every mood, so these are dark-background colours; ok/warn/bad follow the scheme.
@@ -365,7 +392,6 @@ def build_v2(a, settings=None, ov=None):
         L, C, h = to_oklch(p[name])
         p[key] = oklch(0.50, max(C, 0.12), h) if light else p[name]
     p["error"] = p["red"]
-    p["claude"] = "#d97757"
     p["shadow"] = "#000000"
 
     # ---- meta

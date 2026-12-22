@@ -2,7 +2,7 @@
 
 Built by [ViVia Technologies](https://viviatechnologies.com/atom/) ([GitHub](https://github.com/ViviaTech/atom-desktop)).
 
-**Atom Desktop** is **a desktop shell built on KDE Plasma**. Rather than forking KDE or patching Plasma applications, Atom layers first-party QML, Python, C++20, C, and GLSL surfaces strictly over public, stable APIs (KWin on Wayland, Qt 6, KDE Frameworks 6, Wayland protocols, D-Bus, and standard config files).
+**Atom Desktop** is **a desktop shell built on KDE Plasma**. Rather than forking KDE or patching Plasma applications, Atom layers first-party QML, Python, C++, C, and GLSL surfaces strictly over public, stable APIs (KWin on Wayland, Qt 6, KDE Frameworks 6, Wayland protocols, D-Bus, and standard config files).
 
 It splits cleanly into three halves that communicate through watched JSON state, D-Bus, and CLI commands:
 
@@ -19,7 +19,7 @@ It splits cleanly into three halves that communicate through watched JSON state,
 2. **Tier 2 — Native Modules (`tier: "native"`):**
    First-party core desktop capabilities woven cleanly into Core and registered uniformly in `atom/modules.py` (`auto | on | off`, capability probes, systemd units, Atom Settings integration): `tiling`, `keyboard_lights`, `battery_saver`, `boot_theme`, `login_theme`, `gamekeeper`, `tv_focus`, `depth`, and the device-agnostic `room` lighting connector (user-local drivers in `~/.config/atom-plasma/room.json`; zero hardware drivers in-repo).
 3. **Tier 3 — Optional & User Drop-In Modules (`tier: "optional"` / `"user"`):**
-   Self-contained integrations under `modules/<id>/` (`claude`, `gemini`, `voice`, `update-check`) and `~/.config/atom-plasma/modules/<id>/`. Each owns its own `module.json`, `setup.py`, and optional `plasmoid/`, `qml/<Uri>/`, `bin/`, and `systemd/`. Core never hardcodes, imports, or branches on optional module IDs (enforced by unit tests in `tests/test_modules.py`).
+   Self-contained integrations under `modules/<id>/` (`claude`, `gemini`, `voice`, `update-check`) and `~/.config/atom-plasma/modules/<id>/`. Each owns its own `module.json`, `setup.py`, and optional `plasmoid/`, `qml/<Uri>/`, `bin/`, and `systemd/`. Core never names one, in code or in words (`tests/test_modules.py` reads everything that ships): how a module is detected, the colours it adds to the palettes and the packages it needs are in its manifest (`probes`, `colours`, `packages`).
 
 ---
 
@@ -42,7 +42,7 @@ It splits cleanly into three halves that communicate through watched JSON state,
 | `systemd/` | Core & native module user units (`atom-plasma-displayd`, `atom-plasma-updater`, `atom-plasma-rgb*`, `atom-plasma-pad`). |
 | `bin/` | Core helper commands run by units, widgets, and shortcuts (`atom`, `displayd.py`, `rgb.py`, `pad.py`, `gamekeeper`, `gamemenu.sh`, `tv-focus.py`, `gpus.py`, `weather.py`, `agenda.py`, `wallhaven.py`, `battery-saver.py`, `settings-route` (KDE's `systemsettings`/`kcmshell6` calls -> Atom Settings)). |
 | `tests/` | `python3 -m unittest discover -s tests`: engine golden tests, 20+ display topologies, module boundary guards, shader & offscreen QML suites, and Qt 6 `qmllint` over Core + `modules/`. |
-| `tools/` | Isolated nested KWin + plasmashell test harness (`tools/nested/`), uinput test pointer, and screenshot sheets. |
+| `tools/` | Isolated nested KWin + plasmashell test harness (`tools/nested/`), uinput test pointer, the C++ linter (`tools/lint-cpp.sh`), and screenshot sheets. |
 
 ---
 
@@ -198,6 +198,11 @@ Releases are git tags `vVERSION`, made by `rice.py release` and signed with Atom
   something else on the server is refused and reported.
 - **One version per process.** `updater.py` imports everything an update needs before it starts. After the checkout
   the new version's code only runs in processes of its own (`rice.py install`, `rice.py update selftest`).
+- **An install says when it failed.** A step of `rice.py install` that didn't work (a build, a link, a unit, a module's
+  setup) makes it exit with an error whose last line names the steps, and the updater goes back. The other steps still
+  run. What a user's own module couldn't do is said too, and fails nothing.
+- **What's compiled is built again when it's stale** (`native_stale()` and its siblings in `atom/install.py`): any file
+  that goes into it is newer (`build_inputs()` reads them from its `CMakeLists.txt`), or Qt's minor version is another.
 - **An update can be undone, once.** Your build is kept as `backup/<date>-<version>` and your uncommitted changes as
   `...-changes` before the code moves (`keep()`). `rice.py update rollback` goes back to it while the copy is still on
   what that update installed, after keeping what changed since the same way. It never moves a branch of yours that has
@@ -224,6 +229,8 @@ Releases are git tags `vVERSION`, made by `rice.py release` and signed with Atom
   after two minutes names the process that has it, and `displayd` ends a reconcile that hangs.
 - **The way back is saved first.** TV focus and the battery saver write what they're about to change before changing
   it, so an interrupted switch can still be undone.
+- **Text reads on what it's drawn on.** `build_v2()` keeps every text colour at 4.5:1 or more on the panels' surfaces and on
+  the accents, in every mood and with any accent somebody picks (`reach()` in `atom/palette.py`).
 - **Never bind to `Bus.state`.** Listen to `Bus.message` and cache locally.
 - **Zero Core ↔ Optional coupling.** Optional modules live strictly under `modules/<id>/`; hardware-specific Room light drivers stay outside the repository in user-local services configured via `~/.config/atom-plasma/room.json`.
 - **Components declare inputs as `required property`** (except dynamically `Loader.source`-instantiated overlays) and pass `python3 -m unittest tests/test_qmllint.py` cleanly.

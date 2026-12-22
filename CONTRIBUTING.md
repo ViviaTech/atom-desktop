@@ -7,8 +7,8 @@ how they talk to each other.
 
 - KDE Plasma 6.8 on Wayland (the shell runs inside `plasmashell` and talks to KWin).
 - Python 3 with Pillow, numpy, dbus-python and PyGObject.
-- Qt 6 tools: `qt6-declarative` (for `qml6` and `qmllint`), and CMake, Ninja and a C++20 compiler for
-  `Atom.Native`.
+- Qt 6 tools: `qt6-declarative` (for `qml6` and `qmllint`), and CMake, Ninja, extra-cmake-modules, vulkan-headers and a
+  C++20 compiler for `Atom.Native` (C++23 for the KWin effect, `pkg/atom-glass`).
 
 ## Setting up
 
@@ -56,8 +56,17 @@ python3 -m unittest discover -s tests
   `RICE_DEVICE_TESTS=1` (and write access to `/dev/uinput`). Run it when you touch `Atom.Native`'s `Gamepad`.
   To catch memory errors, build a copy with `-fsanitize=address` and run it with that copy's `libasan.so`
   preloaded (`ATOM_NATIVE_QML=<its qml folder>`).
+- Some tests run what `pkg/atom-native/build.sh` built in the checkout, and are skipped without it. To build
+  without installing, give it a folder: `ATOM_QML_DEST`, `ATOM_PLUGIN_DEST` (`pkg/atom-glass`),
+  `ATOM_SETTINGS_DEST`, `ATOM_PAD_IM_DEST`.
 
-Run the tests before every commit.
+Changed C++? `tools/lint-cpp.sh atom-glass` (or another part, built first) reads it with clang-tidy and clazy.
+Fix what it finds; a check that is wrong about one line is silenced on that line, with the reason. `.clang-tidy`
+says which checks are off, and why.
+
+Run the tests before every commit. GitHub builds the C++, runs the tests and the linter on every push
+(`.github/workflows/tests.yml`), and builds against KDE's own nightly build every night
+(`.github/workflows/kde-nightly.yml`): that one only warns, about what Plasma's next release will break.
 
 ## Conventions
 

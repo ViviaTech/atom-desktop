@@ -48,7 +48,6 @@ Item {
     property color primaryInk: col("on_primary")
     property color secondary: col("secondary")
     property color tertiary: col("tertiary")
-    property color claude: col("claude")
     // Status hues (and the candy accents) are pulled a little toward this screen's primary, so a
     // green "on track" or a red warning still reads as itself but belongs to the wallpaper. col()
     // still answers with the raw palette.
@@ -84,7 +83,6 @@ Item {
     Behavior on primary { enabled: rp.glide; ColorAnimation { duration: Tokens.ms(700); easing.type: Tokens.move } }
     Behavior on secondary { enabled: rp.glide; ColorAnimation { duration: Tokens.ms(700); easing.type: Tokens.move } }
     Behavior on tertiary { enabled: rp.glide; ColorAnimation { duration: Tokens.ms(700); easing.type: Tokens.move } }
-    Behavior on claude { enabled: rp.glide; ColorAnimation { duration: Tokens.ms(700); easing.type: Tokens.move } }
     Behavior on red { enabled: rp.glide; ColorAnimation { duration: Tokens.ms(700); easing.type: Tokens.move } }
     Behavior on orange { enabled: rp.glide; ColorAnimation { duration: Tokens.ms(700); easing.type: Tokens.move } }
     Behavior on yellow { enabled: rp.glide; ColorAnimation { duration: Tokens.ms(700); easing.type: Tokens.move } }
@@ -99,7 +97,7 @@ Item {
     // its screen at once. Without that variable (the logout screen, the splash) a read never answers, so
     // after a short wait `cat` reads it through RiceShell (the screen's file, else the global palette.json).
     // An unchanged file leaves `values` alone: a new object re-runs every binding on the raw palette (the desk
-    // layout, the rim stops, Clawd), and every palette re-reads at each colour scheme switch.
+    // layout, the rim stops, a module's art), and every palette re-reads at each colour scheme switch.
     property string raw: ""                     // the file as last taken
     function take(t) {
         if (!t || t === raw) return;

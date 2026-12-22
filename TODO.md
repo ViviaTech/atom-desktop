@@ -13,7 +13,7 @@ before the change.
 | 1 | Finish the taskbar and materials work | - | done 2026-12-22 |
 | 2 | Bugs seen every day | 1 | done 2026-12-22 |
 | 3 | Nothing gets lost: settings and saved state | 1 | done 2026-12-22 |
-| 4 | Failures show up: install steps, builds, CI, tests | 1 | medium |
+| 4 | Failures show up: install steps, builds, CI, tests | 1 | done 2026-12-22 |
 | 5 | Updates that can't break the desktop (left: the KWin effect) | 4 | medium |
 | 6 | Windows, virtual desktops and keyboard focus | 1 | done 2026-12-22 |
 | 7 | Agents and privacy | - | small |
@@ -28,31 +28,15 @@ before the change.
 The numbers stay when a batch is done. Do 1 to 5 in order (3 and 4 can swap). Between them, or whenever a change of subject helps: 10 after 2, 7 at any
 time. "Lab first" means the design is settled in the Atom lab before any QML is written.
 
-## 4. Failures show up: install steps, builds, CI, tests
+## Small leftovers
 
-Batch 5 rebuilds and rolls back on its own, so it has to be able to trust these answers.
-
-- [ ] **A failed install step counts as done** (`install.Plan.run` ignores the exit code). `rice.py install` must fail,
-  so the updater sees it. Same for `modules.set_mode`, which says "enabled" when the unit didn't start.
-- [ ] **Changed shaders don't trigger a rebuild.** `glass_stale()` misses `frame.frag`, `material.glsl/json` and
-  `material_shader.py`; `native_stale()` misses `atom-glass-v1.xml`, `liquid_glass.frag` and `glass_shader.py`. Neither
-  notices a Qt upgrade.
-- [ ] **CI builds the C++**: atom-native, atom-glass, atom-settings and atom-pad-im, plus a linter. Today it builds none
-  of it. Before any C++ below. Add a nightly build against the Plasma beta or kwin-git, so a KWin change shows up
-  before it reaches anyone's desktop.
-- [ ] **A test that Core never names an optional module**, over all of Core: today's (`tests/test_modules.py`) checks a
-  few files listed by hand, so it misses `atom/bar.py` (the meters), `atom/caps.py` (the Claude and Gemini checks) and
-  the `claude` colour in `atom/tokens.py` and `atom/palette.py`. Move those into the modules' manifests.
-  `atom/migrate.py` may keep its old names. `tests/test_boundaries.py` lists the folders of looks by hand too.
-- [ ] **A test that the docs match the code**: module names, C++ versions, the paths they mention.
-- [ ] **A contrast floor in `palette.build_v2`**, and a golden test that fails below 4.5:1 for text pairs. Body text
-  passes everywhere; the dim text colour `muted` never does (3.5 to 3.8), and text on the accent colours misses it in a
-  few palettes (4.1 to 4.5), the main screen's of 2026-12-22 among them. Before batch 8, which builds on it.
-- [ ] **Tray icons grow a list without limit**: `tray.cpp` adds the same icon folder at every refresh. The first C++
-  fix, and early on purpose: batch 13 measures memory over days.
-- [ ] **One bad drop-in module breaks theming, install and the doctor** (`modules._normalize_entry`), as does
-  `"modules": {"claude": true}` in the settings. Skip the bad one and name it in the doctor.
-- [ ] `rice.py` with no arguments, or with a mistyped command, shouldn't change the wallpaper.
+- [ ] **atom-glass doesn't build against KWin's next version** (6.8.80, git master, 2026-12-22): `drawWindow`'s
+  signature changed; `setEffectBoundingRect`, `makeOpenGLContextCurrent`, `isOpenGLCompositing` and `openglContext`
+  are gone. The `kde-nightly` workflow's summary page says what breaks. Needed before Plasma 6.9.
+- [ ] `pkg/atom-settings`: 38 clazy finds (35 loops that copy the list they walk, `main.cpp`, `valuereaders.cpp`), then
+  let `tools/lint-cpp.sh` read it with clazy too (`clazy_later`).
+- [ ] Tray: an icon in a flat private folder is never found, and one redrawn under the same name stays the old one.
+- [ ] `atom/kde.py`: the alternate selection colour isn't under the contrast floor in light palettes.
 
 ## 5. Updates that can't break the desktop
 

@@ -15,6 +15,9 @@
     "arch",
     "claude"
   ],
+  "probes": {
+    "claude": {"commands": ["claude"], "paths": ["~/.claude"]}
+  },
   "systemd": [
     "atom-plasma-update-check.timer",
     "atom-plasma-update-tidy.timer"

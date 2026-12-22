@@ -20,10 +20,18 @@ something it didn't make (a file in the way is reported, not replaced).
 
 What needs root (login screen copier, the Razer udev rule, boot theming) is printed for the user to run.
 `rice.py doctor` checks the result.
+
+A step that fails doesn't stop the others, but it's named at the end and `rice.py install` exits non-zero: an update
+goes back to the build before it. Not failures, only said: a file of yours in the way ("skipped"), a program missing()
+names, and what goes wrong in a module you added yourself. Not tried at all: what this machine has no use for (a module
+that's off, a unit whose `unit_needs` it lacks).
 """
+import ctypes
+import glob
 import importlib.util
 import os
 from pathlib import Path
+import re
 import shutil
 
 from . import caps, kde, kwin, modules, util
@@ -97,7 +105,6 @@ CALLERS = [".zshrc", ".bashrc", ".profile", ".config/fish/config.fish", ".config
 
 def old_paths():
     """[(file, line number, line)] of the user's files that still call a script at the root, not in bin/."""
-    import re
     pat = re.compile(r"plasma-rice/(" + "|".join(re.escape(n) for n in MOVED_TO_BIN) + r")\b")
     out = []
     for glob in CALLERS:
@@ -110,15 +117,60 @@ def old_paths():
     return out
 
 
+def build_inputs(pkg):
+    """The repo's files that go into pkg/<pkg>'s build: its build.sh, its src/ (the sources name the headers beside
+    them) and every file its CMakeLists.txt names, wherever it is: generators, shaders, protocols (a pattern: the files
+    it matches now)."""
+    here = ROOT / "pkg" / pkg
+    text = re.sub(r"#.*", "", (here / "CMakeLists.txt").read_text())
+    names = {"CMAKE_CURRENT_SOURCE_DIR": str(here)}
+    expand = lambda s: re.sub(r"\$\{(\w+)\}", lambda m: names.get(m[1], m[0]), s)
+    for name, value in re.findall(r"\bset\((\w+)\s+([^\s()]+)\)", text):
+        names[name] = expand(value)
+    found = {here / "CMakeLists.txt", here / "build.sh", *(here / "src").rglob("*")}
+    for word in re.findall(r'[^\s()"]+', expand(text)):
+        found.update(Path(os.path.normpath(f)) for f in glob.glob(os.path.join(here, word)))
+    return sorted(f for f in found if f.is_file())
+
+
+def _newer_sources(pkg, built):
+    at = built.stat().st_mtime
+    return any(f.stat().st_mtime > at for f in build_inputs(pkg))
+
+
+def qt_version():
+    """The installed Qt's version ("6.12.1"), or None."""
+    try:
+        lib = ctypes.CDLL("libQt6Core.so.6")
+        lib.qVersion.restype = ctypes.c_char_p
+        return lib.qVersion().decode()
+    except (OSError, AttributeError):
+        return None
+
+
+def built_for_qt(binary):
+    """The Qt minor version ("6.12") a library was built against (Qt stamps it with a symbol of that version), or None."""
+    try:
+        m = re.search(rb"Qt_(\d+\.\d+)\0", binary.read_bytes())
+    except OSError:
+        return None
+    return m.group(1).decode() if m else None
+
+
+def _other_qt(binary):
+    """Was it built for another Qt minor version than the one here? (Within one, Qt keeps built things working;
+    the one private header Atom.Native includes, qplatformnativeinterface.h, only calls through a vtable.)"""
+    here, built = qt_version(), built_for_qt(binary)
+    return bool(here and built) and here.split(".")[:2] != built.split(".")
+
+
 def native_stale():
-    """Atom.Native is missing, or older than its sources (a pull brought new C++: the QML that uses it won't
-    load until it's rebuilt)."""
+    """Atom.Native is missing, built for another Qt, or older than its sources (a pull brought new C++: the QML that
+    uses it won't load until it's rebuilt)."""
     lib = NATIVE / "libatomnative.so"
     if not (NATIVE / "qmldir").exists() or not lib.exists():
         return True
-    src = ROOT / "pkg/atom-native"
-    newest = max(f.stat().st_mtime for f in [src / "CMakeLists.txt", *(src / "src").iterdir()] if f.is_file())
-    return newest > lib.stat().st_mtime
+    return _other_qt(lib) or _newer_sources("atom-native", lib)
 
 
 def kwin_version():
@@ -131,7 +183,6 @@ def kwin_version():
 def glass_built_for(so=None):
     """The KWin version an atom_glass.so was built for (KWin's plugin IID carries it, and KWin loads a plugin only
     when it matches its own, patch level included), or None."""
-    import re
     try:
         m = re.search(rb"org\.kde\.kwin\.EffectPluginFactory([0-9][0-9.]*)", (so or GLASS).read_bytes())
     except OSError:
@@ -140,19 +191,16 @@ def glass_built_for(so=None):
 
 
 def glass_stale():
-    """Atom's live glass effect is missing, built for another KWin (an upgrade: KWin refuses it), or older than its
-    sources (the effect's C++, its protocol, or the Liquid Glass shader it's generated from)."""
-    src = ROOT / "pkg/atom-glass"
-    if not (src / "CMakeLists.txt").exists():
+    """Atom's live glass effect is missing, built for another KWin (an upgrade: KWin refuses it) or another Qt, or older
+    than its sources (the effect's C++, its protocol, or what its shaders are generated from)."""
+    if not (ROOT / "pkg/atom-glass/CMakeLists.txt").exists():
         return False
     if not GLASS.exists():
         return True
     kv = kwin_version()
     if kv and glass_built_for() != kv:
         return True
-    files = [src / "CMakeLists.txt", src / "atom-glass-v1.xml", src / "glass_shader.py",
-             ROOT / "qml/Atom/liquid_glass.frag", *(src / "src").iterdir()]
-    return max(f.stat().st_mtime for f in files if f.is_file()) > GLASS.stat().st_mtime
+    return _other_qt(GLASS) or _newer_sources("atom-glass", GLASS)
 
 
 PAD_IM = HOME / ".local/bin/atom-pad-im"
@@ -200,22 +248,22 @@ def pad_im_stale():
 
 def settings_stale():
     """Atom Settings is missing or older than its C++ sources."""
-    src = ROOT / "pkg/atom-settings"
-    if not (src / "CMakeLists.txt").exists():
+    if not (ROOT / "pkg/atom-settings/CMakeLists.txt").exists():
         return False
-    if not SETTINGS_BIN.exists():
-        return True
-    files = [src / "CMakeLists.txt", src / "build.sh"]
-    src_dir = src / "src"
-    if src_dir.is_dir():
-        files += [f for f in src_dir.iterdir() if f.is_file()]
-    newest = max(f.stat().st_mtime for f in files if f.is_file())
-    return newest > SETTINGS_BIN.stat().st_mtime
+    return not SETTINGS_BIN.exists() or _newer_sources("atom-settings", SETTINGS_BIN)
 
 
 class Plan:
+    """The steps of an install: `done` (or, in a dry run, what would be), `blocked` (left as it is: something of yours),
+    `failed` (what makes the install fail)."""
+
     def __init__(self, dry):
-        self.dry, self.done, self.blocked = dry, [], []
+        self.dry, self.done, self.blocked, self.failed = dry, [], [], []
+
+    def fail(self, what, why, ours=True):
+        """A step that didn't work. `ours`: one of Atom's; otherwise it's a module you added, which is only said (an
+        update must not go back because of it)."""
+        (self.failed if ours else self.blocked).append(f"{what}: {why}" + ("" if ours else " (a module you added)"))
 
     def link(self, link, target):
         try:
@@ -226,31 +274,48 @@ class Plan:
         if link.exists() and not link.is_symlink():
             self.blocked.append(f"{link} is in the way (a real file or folder, not ours)")
             return
-        self.done.append(f"link {link} -> {target}")
         if not self.dry:
-            link.parent.mkdir(parents=True, exist_ok=True)
-            link.unlink(missing_ok=True)
-            link.symlink_to(target)
+            try:
+                link.parent.mkdir(parents=True, exist_ok=True)
+                link.unlink(missing_ok=True)
+                link.symlink_to(target)
+            except OSError as e:
+                return self.fail(f"link {link}", e.strerror or e)
+        self.done.append(f"link {link} -> {target}")
 
     def write(self, path, text, ours_marker=None):
         try:
             cur = path.read_text()
         except OSError:
             cur = None
+        except ValueError:          # (not text: not ours)
+            cur = ""
         if cur == text:
             return
         marks = (ours_marker,) if isinstance(ours_marker, str) else ours_marker or ()
         if cur is not None and marks and not any(m in cur for m in marks):   # (a tuple: older names count too)
             self.blocked.append(f"{path} exists and isn't ours")
             return
+        if not self.dry:
+            try:
+                util.write_if_changed(path, text)
+            except OSError as e:
+                return self.fail(f"write {path}", e.strerror or e)
         self.done.append(f"write {path}")
-        if not self.dry:
-            util.write_if_changed(path, text)
 
-    def run(self, *cmd):
-        self.done.append("run " + " ".join(cmd))
+    def run(self, *cmd, ours=True, timeout=60):
+        """Run a command. True when it worked (in a dry run: it would)."""
         if not self.dry:
-            util.run(*cmd)
+            r = util.run(*cmd, timeout=timeout)
+            if r.returncode:
+                self.fail("run " + " ".join(cmd), modules.why(r), ours)
+                return False
+        self.done.append("run " + " ".join(cmd))
+        return True
+
+    def build(self, pkg):
+        """Run pkg/<pkg>/build.sh (it replaces the installed one only once the new one is built). True when it worked."""
+        return self.run(str(ROOT / "pkg" / pkg / "build.sh"), timeout=1200)
 
     def unlink_stale(self, directory, inside_root):
         if not directory.is_dir():
@@ -282,9 +347,13 @@ class Plan:
             except OSError:
                 pass
             if any(r == parent_resolved or r == norm or r in norm.parents for r in roots):
-                self.done.append(f"unlink stale {entry}")
                 if not self.dry:
-                    entry.unlink(missing_ok=True)
+                    try:
+                        entry.unlink(missing_ok=True)
+                    except OSError as e:
+                        self.fail(f"unlink stale {entry}", e.strerror or e)
+                        continue
+                self.done.append(f"unlink stale {entry}")
 
 
 def launcher(name, icon, command):
@@ -376,6 +445,7 @@ def missing():
 
 
 def install(dry=False):
+    """Every step (module doc). Returns (the report, the steps that failed)."""
     p = Plan(dry)
     cfg = util.settings()
     # the units and the widgets call ~/.config/plasma-rice/...: a clone kept elsewhere is reached through it
@@ -417,20 +487,17 @@ def install(dry=False):
     p.write(DROPIN, DROPIN_TEXT, ours_marker=("Atom Desktop", "Atom Plasma"))
     p.write(KSPLASH_DROPIN, KSPLASH_DROPIN_TEXT, ours_marker=("Atom Desktop", "Atom Plasma"))
     p.write(KWIN_DROPIN, KWIN_DROPIN_TEXT, ours_marker="Atom Desktop")
-    rebuilt_native = False
-    if native_stale():                  # (missing, or a pull brought new sources)
-        p.run(str(ROOT / "pkg/atom-native/build.sh"))
-        rebuilt_native = True
+    rebuilt_native = native_stale() and p.build("atom-native")
     if glass_stale():                   # the live glass's KWin effect (loads at the next login)
-        p.run(str(ROOT / "pkg/atom-glass/build.sh"))
+        p.build("atom-glass")
     if kwin.scripts_need_reload(force=rebuilt_native):
         p.done.append("reload KWin scripts")
         if not dry:
             kwin.start_scripts(reload=True)
     if caps.feature("gamekeeper", cfg) and caps.found().get("uinput") and pad_im_stale():     # (also sets it as KWin's input method, if none is)
-        p.run(str(ROOT / "pkg/atom-pad-im/build.sh"))
+        p.build("atom-pad-im")
     if settings_stale():                # Atom Settings C++ host
-        p.run(str(ROOT / "pkg/atom-settings/build.sh"))
+        p.build("atom-settings")
     if (ROOT / "bin/atom").exists():
         p.link(ATOM_BIN, ROOT / "bin/atom")
     if (ROOT / "bin/settings-route").exists():    # every way into KDE's settings opens Atom's (live at the next login)
@@ -465,14 +532,16 @@ def install(dry=False):
     # KRunner is replaced by the launcher's search (Atom.Native's KRunner holds its place on the bus, so its
     # shortcut and typing on the desktop open the finder): its own daemon must never start
     r = util.run("systemctl", "--user", "is-enabled", "plasma-krunner.service", quiet=True)
-    if r is None or r.stdout.strip() != "masked":
-        p.run("systemctl", "--user", "mask", "--now", "plasma-krunner.service")
-    if not dry and p.done:
-        util.run("systemctl", "--user", "daemon-reload")
+    if r.stdout.strip() != "masked":        # (--now stops it, and fails on a unit that doesn't exist)
+        p.run("systemctl", "--user", "mask", *(["--now"] if r.stdout.strip() != "not-found" else []), "plasma-krunner.service")
+    if not dry and (p.done or p.failed):
+        p.run("systemctl", "--user", "daemon-reload")
+    owner = modules.all_module_units()
     for u in want:
         r = util.run("systemctl", "--user", "is-enabled", u, quiet=True)
-        if r is None or r.stdout.strip() != "enabled":
-            p.run("systemctl", "--user", "enable", "--now", u)
+        if r.stdout.strip() != "enabled":
+            mod = modules.get(owner.get(u))
+            p.run("systemctl", "--user", "enable", "--now", u, ours=not mod or mod["tier"] != "user")
 
     if not dry and (SERVICEMENUS / "rice.desktop").exists():
         (SERVICEMENUS / "rice.desktop").chmod(0o755)        # Dolphin only runs executable service menus
@@ -502,5 +571,8 @@ def install(dry=False):
         out.append(f"  {ROOT / 'bin/rgb.py'} status        # prints the Razer udev rule to install, if it's missing")
     if caps.feature("boot_theme", cfg):
         out.append(f"  {ROOT / 'bin/boot.py'} plymouth / limine   # boot splash and menu (optional)")
-    out.append("then: log out and in once (plasmashell's environment, shortcuts), and run rice.py setup + rice.py random")
-    return "\n".join(out)
+    if p.failed:
+        out += ["", "didn't work (put it right, then run rice.py install again):"] + [f"  {x}" for x in p.failed]
+    else:
+        out.append("then: log out and in once (plasmashell's environment, shortcuts), and run rice.py setup + rice.py random")
+    return "\n".join(out), p.failed

@@ -2,7 +2,7 @@
 
 **A desktop shell built on KDE Plasma**, by [ViVia Technologies](https://viviatechnologies.com/atom/) ([GitHub](https://github.com/ViviaTech/atom-desktop)).
 
-Atom replaces everything you touch on a KDE Plasma desktop, from the bar and launcher to notifications and System Settings, and themes all of it from each screen's wallpaper. KWin and KDE Frameworks stay underneath, untouched: Atom is a layer on their public APIs, never a fork or a patch. Its surfaces (bar islands, morphing sheets, launcher, finder, window switcher, tray, notifications, Control Center, calendar, clipboard, power, splash and logout, and System Settings) are first-party QML, Python, C++20, C and GLSL, driven by a per-screen adaptive wallpaper engine. It's built to hold up on whatever is plugged in: one laptop panel, seven monitors, a portrait 4K next to an 8K and an 800×800 panel.
+Atom replaces everything you touch on a KDE Plasma desktop, from the bar and launcher to notifications and System Settings, and themes all of it from each screen's wallpaper. KWin and KDE Frameworks stay underneath, untouched: Atom is a layer on their public APIs, never a fork or a patch. Its surfaces (bar islands, morphing sheets, launcher, finder, window switcher, tray, notifications, Control Center, calendar, clipboard, power, splash and logout, and System Settings) are first-party QML, Python, C++, C and GLSL, driven by a per-screen adaptive wallpaper engine. It's built to hold up on whatever is plugged in: one laptop panel, seven monitors, a portrait 4K next to an 8K and an 800×800 panel.
 
 ## Showcase
 
@@ -32,9 +32,9 @@ It takes the newest release on your channel and checks its signature before anyt
 
 **Updates** come through Atom Manager (the gear at the launcher's bottom right). Releases are stable (`1.2.0`, fixes `1.2.1`), beta (`1.3.0-beta.1`) or alpha (`1.3.0-alpha.4`); a channel takes its own and every steadier one. **For now Atom is alpha-only:** it changes daily (refactors, fixes and polish land every day), so every release is an alpha and Beta and Stable stay empty until it's polished. Releases are signed, and your copy only takes the ones signed with the key it already has. An update keeps your build as a backup branch, installs what the new version needs, rebuilds what's compiled, restarts the shell, and goes back by itself, settings and desktop layout included, if the desktop doesn't come back (`rice.py update rollback` does the same by hand). A build with changes of your own asks first. A clone on any branch but `atom-release` is a developer copy: the updater reports releases but never touches it (`rice.py update` has the commands).
 
-By hand (developers): clone anywhere, then `./rice.py install --dry-run`, `./rice.py install`, relog, `./rice.py setup`, `./rice.py random`, `./rice.py doctor`. `install` is safe to re-run and never overwrites files it didn't create; anything needing root is printed for you to run.
+By hand (developers): clone anywhere, then `./rice.py install --dry-run`, `./rice.py install`, relog, `./rice.py setup`, `./rice.py random`, `./rice.py doctor`. `install` is safe to re-run and never overwrites files it didn't create; a step that fails is named and makes it exit with an error; anything needing root is printed for you to run.
 
-**Needs:** Plasma 6.8 on Wayland, Python 3 with Pillow, numpy, dbus-python and PyGObject, plus ImageMagick, git and OpenSSH (it checks the releases' signatures); to build the shell's native module, CMake, Ninja, a C++20 compiler (C++23 for the KWin effect, `pkg/atom-glass`), `qt6-declarative` and `libdbusmenu-lxqt`. Optional: Darkly, Klassy, KWin better-blur-dx, Krohnkite (tiling), Claude Code and `jq` (Clawd & Claude usage module), Gemini CLI / T3 Code (Gemini usage & gravity waves module), `python-icalendar` and `python-recurring-ical-events` (Google Calendar), Limine and Plymouth (boot theming), Plasma Login Manager (login screen). *(Pre-compiled `.qsb` GPU shaders ship in the repo; `qt6-shadertools` is only needed if editing `.frag` sources.)*
+**Needs:** Plasma 6.8 on Wayland, Python 3 with Pillow, numpy, dbus-python and PyGObject, plus ImageMagick, git and OpenSSH (it checks the releases' signatures); to build the shell's native parts, CMake, Ninja, extra-cmake-modules, vulkan-headers, a C++20 compiler (C++23 for the KWin effect, `pkg/atom-glass`), `qt6-declarative` and `libdbusmenu-lxqt`. Optional: Darkly, Klassy, KWin better-blur-dx, Krohnkite (tiling), Claude Code and `jq` (Clawd & Claude usage module), Gemini CLI / T3 Code (Gemini usage & gravity waves module), `python-icalendar` and `python-recurring-ical-events` (Google Calendar), Limine and Plymouth (boot theming), Plasma Login Manager (login screen). *(Pre-compiled `.qsb` GPU shaders ship in the repo; `qt6-shadertools` is only needed if editing `.frag` sources.)*
 
 ---
 
@@ -88,8 +88,8 @@ rice.py material [--screen NAME|all] [--part taskbar,launcher,windows] solid|sat
 Atom is organized into three explicit tiers behind one unified registry (`atom/modules.py`):
 
 1. **Atom Core (Tier 1)** — Always-on desktop shell, pure design system (`qml/Rice/`), morphing sheets & GPU glass shaders (`qml/Atom/`, `pkg/atom-native/`), adaptive OKLab theme engine & EDID display reconciler (`atom/`, `bin/displayd.py`), standalone System Settings host (`pkg/atom-settings/`, `qml/AtomSettings/`), and release/rollback updater (`atom/updater.py`).
-2. **Native Modules (Tier 2)** — First-party desktop capabilities woven into Core and managed in **Settings → Atom → Features** (`auto | on | off`): `tiling`, `keyboard_lights`, `battery_saver`, `boot_theme`, `login_theme`, `gamekeeper`, `tv_focus`, and `room` (a device-agnostic Smart Room Lighting connector driven by user-local drivers in `~/.config/atom-plasma/room.json`).
-3. **Optional & Drop-In Modules (Tier 3)** — Self-contained integrations under `modules/<id>/` (`claude`, `gemini`, `voice`, `update_check`) plus user drop-in modules in `~/.config/atom-plasma/modules/<id>/`, managed in **Theme → Misc Modules** or via `atom modules` (`rice.py modules`). Atom Core never hardcodes or branches on optional module IDs.
+2. **Native Modules (Tier 2)** — First-party desktop capabilities woven into Core and managed in **Settings → Atom → Features** (`auto | on | off`): `tiling`, `keyboard_lights`, `battery_saver`, `boot_theme`, `login_theme`, `gamekeeper`, `tv_focus`, `depth`, and `room` (a device-agnostic Smart Room Lighting connector driven by user-local drivers in `~/.config/atom-plasma/room.json`).
+3. **Optional & Drop-In Modules (Tier 3)** — Self-contained integrations under `modules/<id>/` (`claude`, `gemini`, `voice`, `update_check`) plus user drop-in modules in `~/.config/atom-plasma/modules/<id>/`, managed in **Theme → Misc Modules** or via `atom modules` (`rice.py modules`). Atom Core never names one.
 
 Underneath, the rest is KDE's: KWin (the compositor), the session and login manager, KDE Frameworks, the KDE apps, and plasmashell, whose panels hold Atom's bars.
 
@@ -195,6 +195,7 @@ Each native module supports `auto` (on when the machine has what it needs), `on`
 | `login_theme` | Login screen synced to the active theme | Plasma Login Manager |
 | `gamekeeper` | Game Keeper: couch/TV controller navigation + themed OSK; an in-game menu (Guide held / Meta+Esc) and a games panel; Steam games kept tuned (Proton builds, shader caches, per-game profiles; specific changes opt-in) | Writable `/dev/uinput` + `evdev`, or Steam (each part needs its own) |
 | `tv_focus` | Single-TV display switch with EDID layout & window snapshot/restore | Always available |
+| `depth` | The desk clock behind what stands in front in the wallpaper | Never: turn it on (it downloads a model) |
 | `room` | Generic Smart Room Lighting connector & UI shell | Local drivers in `~/.config/atom-plasma/room.json` |
 
 ---

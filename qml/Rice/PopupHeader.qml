@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 
-// The header every rice popup opens with: optional leading art (an avatar, Clawd's card), the
+// The header every rice popup opens with: optional leading art (an avatar, a module's card), the
 // title in the display face with an optional badge beside it, a dim subtitle under it, and
 // trailing controls on the right.
 //

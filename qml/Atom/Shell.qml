@@ -286,7 +286,7 @@ QtObject {
     // an item's rect in global logical px (x, y: a point of the item's own; width, height: passed through).
     // Not mapToGlobal: that adds Qt's idea of the window's global position, which can go stale for a bar
     // (2026-11-16, a monitor coming back after a power cut moved the 1440p from x 0 to 2400 and its bar's items
-    // still mapped as if at 0: the roof Clawd stood on the 4K). The item's place in its window plus the
+    // still mapped as if at 0: what stands on an island's roof stood on the 4K). The item's place in its window plus the
     // window's offset in its own screen, clamped to that screen (a bar filling the width sits at 0).
     function rectOf(item, x, y, width, height) {
         const win = item.Window.window, s = win ? win.screen : null

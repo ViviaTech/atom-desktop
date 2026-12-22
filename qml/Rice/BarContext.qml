@@ -10,7 +10,7 @@ import QtQuick.Layouts
 //   atom       on an Atom Bar
 //   container  the item that holds the widget in the bar (its slot; in KDE's panel its cell in the layout)
 //   reach      how far the islands reach from the screen's edge, right now (where something standing on the bar's
-//              islands stands: Clawd's roof); 0 = unknown
+//              islands stands); 0 = unknown
 //   restReach  the same in the bar's resting look (not docked): what to size content off, so docking only re-centres
 //              it; 0 = unknown (KDE's panel: the widget knows its own padding)
 //   docked     the bar wears its docked look (a window touches it or is maximized on its screen)

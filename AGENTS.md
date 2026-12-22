@@ -8,7 +8,7 @@
 
 **Atom Desktop** (Atom for short) by [ViVia Technologies](https://viviatechnologies.com/atom/) ([`ViviaTech/atom-desktop`](https://github.com/ViviaTech/atom-desktop) / `~/.config/plasma-rice`) is **a desktop shell built on KDE Plasma**. It started as a KDE Plasma 6 rice called Atom Plasma; the internal names from that time stay for compatibility (see Naming).
 
-- **Not a rice / dotfile pack:** Atom replaces nearly every user-facing Plasma surface (bar/islands, morphing sheets, launcher, finder/KRunner, window switcher, tray, notifications, control center, calendar, clipboard, power/splash/logout, and System Settings) with first-party QML, Python, C++20, C, and GLSL components, plus its own release/channel/rollback updater.
+- **Not a rice / dotfile pack:** Atom replaces nearly every user-facing Plasma surface (bar/islands, morphing sheets, launcher, finder/KRunner, window switcher, tray, notifications, control center, calendar, clipboard, power/splash/logout, and System Settings) with first-party QML, Python, C++, C, and GLSL components, plus its own release/channel/rollback updater.
 - **Not a fork of KDE or KWin:** **Atom is a non-invasive layer on top of KWin (Wayland) and KDE Frameworks 6.** KWin, Qt 6, KF6 (Kirigami, KCMUtils, KIO, TaskManager, Runner, Solid, PowerDevil, NetworkManager/BlueZ/KScreen backends) are the stable chassis; Atom owns the desktop UX, adaptive theming engine, settings host, and module ecosystem.
 - **Not a desktop environment, distro or fork (yet):** KWin, the session and login manager, KDE Frameworks, the KDE apps and plasmashell (which hosts Atom's bar widgets) are KDE's. Describe Atom as "a desktop shell built on KDE Plasma".
 - **Naming:** user-facing text says "Atom Desktop", or "Atom" where that's clear; never "Atom Plasma" (it puts KDE's product name in ours and reads like an official KDE edition) or "rice". Internal ids stay as they are, because installs and the updater depend on them: `~/.config/plasma-rice`, `rice.py` (the `atom` command is the public face), `~/.config/atom-plasma/`, `~/.local/state/rice/`, `atom-plasma-*` units, `qml/Rice`, `com.viviatech.rice`, `X-AtomPlasma` markers, and the root-installed boot/login files (renaming those would force a sudo reinstall).
@@ -54,12 +54,12 @@ Personal, AI, voice, or distro-specific integrations outside the core desktop sh
 
 ## 3. Going-Forward Rules (Active Immediately)
 
-Until the refactoring below is complete, parts of the codebase still reflect the legacy layout (`caps.py` vs `modules.py`, `Room` inside `qml/Atom/`, `Clawd`/`Gemini` inside `qml/Rice/`, hardcoded IDs in `atom/modules.py` and `atom/panel.py`). Follow these rules on **every** change starting now:
+Follow these rules on **every** change:
 
 1. **Stop deepening Core ↔ Module coupling.**
    - Do **not** add new optional-module QML to `qml/Rice/` or `qml/Atom/`.
    - Do **not** add new optional-module Python to `atom/`.
-   - Do **not** add new `if mod["id"] == ...` branches in `atom/modules.py`, `atom/panel.py`, or `qml/Atom/Shell.qml`.
+   - Do **not** name an optional module anywhere in Core, in code or in a comment: `tests/test_modules.py` reads everything that ships. What Core needs to know of one goes in its manifest (`probes`, `colours`, `packages`, `bar_slot`...: [modules/README.md](modules/README.md)).
 2. **Design new capabilities against the module contract.**
    - New native desktop features (like `tv-focus` or future hardware/workflow modules) should expose a clean capability check, toggleable `auto | on | off` state, units/hooks, and declarative config rather than scattering one-off checks across Core.
 3. **Keep `qml/Rice/` purely design-system & generic primitives.**
@@ -79,7 +79,6 @@ Until the refactoring below is complete, parts of the codebase still reflect the
 
 The move to the three tiers is done: one module registry (`atom/modules.py`), Claude, Gemini and the update check in `modules/`, `room` as a driver-free connector, the `atom` CLI (`rice.py` stays as its compatible entry point), and Atom's own bar container ([docs/taskbar/](docs/taskbar/README.md)). What's left, in [TODO.md](TODO.md)'s batches:
 
-- **Core still names optional modules** in `atom/bar.py`, `atom/caps.py`, `atom/tokens.py` and `atom/palette.py`: they move to the modules' manifests (batch 4). Don't add more.
 - **Settings:** the Theme page keeps only options that change what you see; every other module option goes to Atom Settings (batch 8).
 
 ---
@@ -104,6 +103,7 @@ The move to the three tiers is done: one module registry (`atom/modules.py`), Cl
     A test's `qml6` that reads files over XHR sets `QML_XHR_ALLOW_FILE_READ=1` in its own env; a CLI's `--json`
     is parsed from stdout alone (warnings go to stderr).
   - QML lint only (uses Qt 6 `/usr/lib/qt6/bin/qmllint`): `python3 -m unittest tests/test_qmllint.py`
+  - C++ lint (clang-tidy and clazy; build the part first): `tools/lint-cpp.sh [atom-glass ...]`
   - Nested KWin + plasmashell shell tests (always test UI changes nested before live): `tools/nested/test-*.sh`
   - Atom Settings 57-KCM conformance test: `tools/nested/test-settings-conformance.sh`
   - System health check: `./rice.py doctor`

@@ -1,0 +1,23 @@
+# What tools/lint-cpp.sh asks clang-tidy about Atom's C++: the bugprone checks, all of them but these, which
+# only find style or Qt's own habits here:
+#   easily-swappable-parameters     every (x, y, width, height)
+#   narrowing-conversions           Qt counts in qsizetype and qreal, its models and the shaders take int and float
+#   signed-bitwise                  flags and bytes held in an int (EDIDs, colours)
+#   suspicious-include              Qt's moc_*.cpp and *.moc, included on purpose
+#   switch-missing-default-case,    the switches on a model's role return what's left after the switch
+#   unhandled-code-paths
+#   throwing-static-initialization  QString constants (QStringLiteral allocates nothing)
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  -bugprone-signed-bitwise,
+  -bugprone-suspicious-include,
+  -bugprone-switch-missing-default-case,
+  -bugprone-unhandled-code-paths,
+  -bugprone-throwing-static-initialization
+WarningsAsErrors: '*'
+HeaderFilterRegex: 'pkg/atom-[a-z-]+/src/'
+CheckOptions:
+  bugprone-reserved-identifier.AllowedIdentifiers: _GNU_SOURCE

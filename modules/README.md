@@ -3,7 +3,7 @@
 Atom organizes desktop capabilities into three tiers behind one unified registry ([atom/modules.py](../atom/modules.py)):
 
 1. **Native modules (`tier: "native"`)** — first-party core desktop capabilities woven into Atom Core (`tiling`, `keyboard_lights`, `battery_saver`, `boot_theme`, `login_theme`, `gamekeeper`, `tv_focus`, `depth`, and the generic `room` lighting connector). Managed in **Settings → Atom → Features** (`auto | on | off`).
-2. **Built-in optional modules (`tier: "optional"`)** — self-contained extensions in `<repo>/modules/<id>/module.json` (`claude`, `gemini`, `voice`, `update_check`). Atom Core never hardcodes or branches on optional module IDs.
+2. **Built-in optional modules (`tier: "optional"`)** — self-contained extensions in `<repo>/modules/<id>/module.json` (`claude`, `gemini`, `voice`, `update_check`). Atom Core never names one, in code or in words (`tests/test_modules.py` checks everything that ships): what it needs to know is in the manifest.
 3. **User drop-in modules (`tier: "user"`)** — standalone third-party modules in `~/.config/atom-plasma/modules/<id>/module.json` (ChatGPT, Grok, Codex, custom widgets, etc.), managed alongside built-in optional modules in **Theme → Misc Modules**.
 
 ## CLI
@@ -16,6 +16,10 @@ atom modules set <id> <key> <value>
 ```
 
 (`rice.py modules ...` remains 100% compatible.)
+
+A module whose `module.json` can't be used (not JSON, a list where an object goes...) is left out, and everything else
+goes on without it: `atom doctor` names it and says why. The same goes for a `modules.<id>` in `settings.json` that isn't
+an object.
 
 ## Writing a Standalone Optional / Drop-In Module
 
@@ -33,7 +37,9 @@ Create `~/.config/atom-plasma/modules/<id>/` with:
     "order": 30,
     "plasmoid": "com.user.chatgptusage",
     "portal_kind": "chatgpt",
-    "capabilities": [],
+    "capabilities": ["codex"],
+    "probes": { "codex": { "commands": ["codex"], "paths": ["~/.codex"] } },
+    "colours": { "chatgpt": "#10a37f" },
     "systemd": ["my-chatgpt-usage.timer"],
     "systemd_inactive": ["my-chatgpt-usage.service"],
     "setup": "setup.py",
@@ -46,6 +52,9 @@ Create `~/.config/atom-plasma/modules/<id>/` with:
     ]
   }
   ```
+- **`capabilities` and `probes`** — what the module needs to be on by itself (`auto`). `capabilities` names them: the ones Atom probes (`battery`, `steam`, `nvidia`, `arch`...: `found()` in [atom/caps.py](../atom/caps.py)) or your own, each with a probe that says how it's found: any of the `commands` on the PATH, or any of the `paths` there (`~/` is the home). A name Atom probes keeps Atom's answer.
+- **Optional `colours`** — named colours of your own (`"#rrggbb"`), put in every palette at the next theme run: `{{chatgpt}}` in the templates, `pal.values.chatgpt` in QML. For `pal.chatgpt`, give your QML module a palette type of its own: `RicePalette { readonly property color chatgpt: values.chatgpt ?? "#10a37f" }` (example: `modules/claude/qml/AtomClaude/ClaudePalette.qml`). A name the palette has already stays the palette's.
+- **Optional `packages`** (modules in this repository only) — `{"arch": [{"pkg": "jq"}]}`: what the updater installs with an update while the module is set to on, and on a fresh install when it's detected.
 - **Optional `plasmoid/` folder** (`metadata.json` + `contents/ui/main.qml`) — symlinked automatically by `atom install` to `~/.local/share/plasma/plasmoids/<plasmoid>`.
 - **Optional `qml/<ModuleUri>/` folder** (containing a `qmldir` file) — symlinked automatically by `atom install` to `~/.local/lib/qt6/qml/<ModuleUri>` so your plasmoid or desk overlay can `import <ModuleUri>`.
 - **Optional `systemd/` folder** (`*.service`, `*.timer`) — symlinked automatically to `~/.config/systemd/user/`. Units listed in `systemd_inactive` are timer/udev-triggered units that `atom doctor` checks as linked without requiring them to stay continuously active.

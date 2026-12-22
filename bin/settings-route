@@ -16,8 +16,8 @@ session's PATH (~/.config/plasma-workspace/env/atom-shims.sh, read at login), so
   - --kde, several modules, flags we don't know, modules nobody has -> KDE's own tool, unchanged
 Atom Settings is single-instance: a second launch switches the open window to the page and raises it.
 
-bin/systemsettings is this file under KDE's name, for Atom's own callers (the Control Center, Game Keeper, the
-voice agent call it by path: the session's PATH only gets the shims at login). Under any other name it takes the
+bin/systemsettings is this file under KDE's name, for Atom's own callers (the Control Center, Game Keeper,
+modules call it by path: the session's PATH only gets the shims at login). Under any other name it takes the
 tool as its first argument: `settings-route systemsettings|kcmshell6 ARGS...`.
 ATOM_SETTINGS_ROUTE_DRY=1 prints the decision as JSON instead of running it (tests/test_settings_route.py).
 """

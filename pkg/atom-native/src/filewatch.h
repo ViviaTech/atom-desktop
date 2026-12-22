@@ -5,7 +5,7 @@
 // contents changed (inode, size, modification time), so a busy folder costs a stat per event, not a re-listing.
 // A folder that doesn't exist yet is waited for on its nearest existing parent.
 //
-//   FileWatch { path: "/home/me/.cache/claude-usage.json"; onChanged: reread() }
+//   FileWatch { path: "/home/me/.cache/usage.json"; onChanged: reread() }
 #include <QObject>
 #include <QString>
 #include <QtQml/qqmlregistration.h>

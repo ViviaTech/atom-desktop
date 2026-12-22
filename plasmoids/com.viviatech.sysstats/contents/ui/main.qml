@@ -8,7 +8,7 @@ import org.kde.plasma.plasma5support as P5Support
 import Atom
 import Rice
 
-// CPU / RAM / GPU as gradient rings, in the same style as the Claude widget, plus the battery while
+// CPU / RAM / GPU as gradient rings, in the same style as the modules' meters, plus the battery while
 // unplugged. The popup adds each GPU, a three-minute history of each meter (tabs) and what uses the most of it
 // right now. GPUs are found at runtime, any number and vendor (Gpus.qml, atom/gpus.py): the bar's one GPU ring is
 // the busiest awake GPU's (a fixed width whatever wakes or sleeps); none without a GPU that can tell its load. With

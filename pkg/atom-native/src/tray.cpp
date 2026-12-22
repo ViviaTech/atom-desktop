@@ -39,7 +39,7 @@ QImage readPixmaps(const QDBusArgument &arg)
         arg.beginStructure();
         arg >> w >> h >> bytes;
         arg.endStructure();
-        if (w <= 0 || h <= 0 || bytes.size() < w * h * 4) {
+        if (w <= 0 || h <= 0 || bytes.size() < qint64(w) * h * 4) {
             continue;
         }
         const auto score = [](int s) { return s >= 22 ? std::abs(s - 64) : 1000 + (64 - s); };
@@ -63,6 +63,16 @@ QImage readPixmaps(const QDBusArgument &arg)
 QImage pixmapsOf(const QVariant &v)
 {
     return v.canConvert<QDBusArgument>() ? readPixmaps(qvariant_cast<QDBusArgument>(v)) : QImage();
+}
+
+// An app's own icon folder among the ones icons are looked up in: once, the list is the whole process's and every
+// change of it makes Qt look all its icons up again.
+void addIconFolder(const QString &folder)
+{
+    const QStringList folders = QIcon::themeSearchPaths();
+    if (!folders.contains(folder)) {
+        QIcon::setThemeSearchPaths(folders + QStringList{folder});
+    }
 }
 
 QString dataUrl(const QImage &img)
@@ -188,7 +198,7 @@ private:
             // a name in a private icon folder: load it from there (QML's theme lookup can't see it)
             QImage img = pixmapsOf(p.value(QStringLiteral("IconPixmap")));
             if (!iconName.isEmpty() && !iconThemePath.isEmpty() && img.isNull()) {
-                QIcon::setThemeSearchPaths(QIcon::themeSearchPaths() << iconThemePath);
+                addIconFolder(iconThemePath);
                 const QIcon icon = QIcon::fromTheme(iconName);
                 if (!icon.isNull()) {
                     img = icon.pixmap(64).toImage();
@@ -482,7 +492,8 @@ void TrayMenu::rebuild()
     beginResetModel();
     m_actions.clear();
     if (m_menu) {
-        for (QAction *a : m_menu->actions()) {
+        const QList<QAction *> actions = m_menu->actions();
+        for (QAction *a : actions) {
             if (a->isVisible()) {
                 m_actions.append(a);
             }

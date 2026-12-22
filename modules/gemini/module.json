@@ -11,6 +11,9 @@
   "portal_kind": "gemini",
   "desk": false,
   "capabilities": ["gemini"],
+  "probes": {
+    "gemini": {"commands": ["gemini", "agy"], "paths": ["~/.gemini", "~/.t3/caches/antigravity.json"]}
+  },
   "systemd": [],
   "setup": "setup.py",
   "lifecycle": ["enable", "disable", "install", "doctor"],

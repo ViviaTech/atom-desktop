@@ -1,4 +1,6 @@
-# The test suite on every push and pull request, in Arch Linux (the distribution the rice targets).
+# Atom's C++, the test suite and the linter on every push and pull request, in Arch Linux (the distribution Atom
+# targets). The C++ comes first: some tests run what it built. Nothing is installed: every build.sh gets a
+# destination of its own.
 # The QML tests render offscreen through Mesa on a virtual X display (xvfb-run); Rice needs Kirigami and
 # Plasma5Support (Tokens, RiceShell) to load. qmllint needs libplasma's modules (org.kde.plasma.core...): a
 # type it can't resolve hides that an object is a delegate, and its required properties then read as missing.
@@ -15,13 +17,30 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux:latest
     steps:
-      - name: Install dependencies
+      - name: Install what the tests need
         run: |
           pacman -Syu --noconfirm --needed git openssh python python-pillow python-numpy python-dbus python-gobject \
             python-icalendar python-recurring-ical-events qt6-declarative kirigami libplasma plasma5support \
-            xorg-server-xvfb mesa fontconfig inter-font ttf-jetbrains-mono-nerd
+            xorg-server-xvfb mesa fontconfig inter-font ttf-jetbrains-mono-nerd \
+            qt6-shadertools glslang python-pyqt6 plasma-integration plasma-workspace dbus hicolor-icon-theme
+      - name: Install what the C++ and its linters need
+        run: |
+          pacman -S --noconfirm --needed base-devel cmake ninja extra-cmake-modules kwin kcmutils kcolorscheme \
+            libdbusmenu-lxqt vulkan-headers wayland-protocols clang clazy
       - uses: actions/checkout@v4
       - name: Trust the checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Build the C++
+        run: |
+          ATOM_QML_DEST=/tmp/atom/qml pkg/atom-native/build.sh
+          ATOM_PLUGIN_DEST=/tmp/atom/plugins pkg/atom-glass/build.sh
+          ATOM_SETTINGS_DEST=/tmp/atom/bin pkg/atom-settings/build.sh
+          ATOM_PAD_IM_DEST=/tmp/atom/bin pkg/atom-pad-im/build.sh
       - name: Tests
-        run: xvfb-run -a python -m unittest discover -s tests -v
+        shell: bash
+        run: xvfb-run -a python -m unittest discover -s tests -v 2>&1 | tee /tmp/tests.log
+      - name: No test was skipped for a missing package or build
+        run: |
+          if grep " skipped " /tmp/tests.log | grep -v RICE_DEVICE_TESTS; then exit 1; fi
+      - name: Lint the C++
+        run: tools/lint-cpp.sh

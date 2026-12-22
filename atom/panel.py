@@ -7,7 +7,7 @@ whenever its screen is present (a backup first), so nothing here drives Colorize
 
 Every screen's bar (the same islands everywhere: they show on ONE screen at a time, the pointer's unless a fullscreen
 window covers it; kwin/rice_islands fades the bars in and out):
-  [launcher]  [pins] ........ [Claude | system rings] [status | tiling | power] [clock]
+  [launcher]  [pins] ........ [modules' meters | system rings] [status | tiling | power] [clock]
 """
 import math
 import subprocess

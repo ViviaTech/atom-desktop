@@ -94,6 +94,24 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   layout of before the update too, not only Atom's code. What you had until then is kept beside it.
 - An update notices a desktop that crashes in the first moments after the restart, and goes back.
 
+**Failures show up**
+- `atom install` finishes what it can when a step fails, names what didn't work and exits with an error, so an update
+  with a part that doesn't build goes back by itself instead of looking fine. A file of yours in the way or a problem in
+  a module you added is only mentioned.
+- Switching a module on says so when one of its services didn't start, instead of "enabled". Switching Game Keeper, the
+  keyboard lights or another built-in one off and on again starts its services again.
+- Atom rebuilds its compiled parts whenever something that goes into them changed (a glass or material shader was
+  missed before), and after a new Qt version too.
+- A module of yours with a mistake in its `module.json`, or a module's settings written wrong, no longer stops theming,
+  installing or `atom doctor`: it is left out, and the doctor says which and why.
+- `atom` without a command, or with a mistyped one, lists the commands (and the one you probably meant) instead of
+  changing the wallpaper.
+- The desktop's shell no longer takes a little more memory at every change of a tray icon that brings its own icon folder.
+- The faintest text (captions, times, hints) reads clearly on every panel and card, and the text on a coloured button does
+  whatever the accent, in dark and in light. Colours keep their hue, and what read well already stays as it was.
+- A module of your own can say how what it needs is found and bring its own colours to every palette (`probes` and
+  `colours` in its `module.json`; modules/README.md).
+
 ## 2.0.0-alpha.2 (2026-12-19)
 
 **Housekeeping**

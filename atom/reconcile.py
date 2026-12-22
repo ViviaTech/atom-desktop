@@ -3,7 +3,7 @@
 Run after any change of screens (atom-displayd, `rice.py screens-changed`), safe to run any time:
   1. wallpapers  a screen showing no wallpaper of ours (Plasma's default, or none) mirrors the main screen's
                  (the user's rule: a new screen starts as a copy of the main one)
-  2. desks       one com.viviatech.desk applet on every screen's desktop (clock, status, music, Clawd)
+  2. desks       one com.viviatech.desk applet on every screen's desktop (clock, status, music, modules' overlays)
   3. bars        a rice bar on every screen (main template on Plasma screen 0, secondary elsewhere), each as
                  thick as its screen's UI size asks (atom/panel.py ensure_bars)
   4. tiling      a screen Krohnkite hasn't had this session gets its layout (floating unless set to tile)

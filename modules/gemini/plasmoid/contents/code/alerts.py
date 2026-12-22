@@ -37,13 +37,10 @@ def _epoch(v):
 
 def _alerts_enabled():
     try:
-        cfg = json.loads(SETTINGS.read_text())
-    except (OSError, ValueError):
+        mod = json.loads(SETTINGS.read_text())["modules"]["gemini"]
+        return mod.get("enabled") is not False and bool((mod.get("config") or {}).get("alerts", True))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):       # (nothing set, or not an object)
         return True
-    mod = (cfg.get("modules") or {}).get("gemini") or {}
-    if mod.get("enabled") is False:
-        return False
-    return bool((mod.get("config") or {}).get("alerts", True))
 
 
 def parse_windows(data):

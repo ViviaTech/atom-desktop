@@ -1,7 +1,7 @@
 """The screens: which output each Plasma desktop is on, their wallpapers, and everything drawn per screen
 from its own palette (palette-<output>.json: the glass band and rim for Glimpse, the desk's layout and the clock's
 depth effect (atom/depth.py: results its background job left in the cache), which screen carries the music card
-and Clawd, each bar's islands and clock size)."""
+and the modules' desk overlays, each bar's islands and clock size)."""
 import hashlib
 import json
 import subprocess
@@ -198,8 +198,8 @@ def desk_layout(img, s):
 
 
 def media_screen(ss, cfg):
-    """The screen whose clock carries the music card and Clawd (its connector): settings desk_media (a display
-    id, or a connector) while it's plugged in;
+    """The screen whose clock carries the music card and the modules' overlays (its connector): settings desk_media
+    (a display id, or a connector) while it's plugged in;
     else the only screen; else one beside the main bar's screen (with two, the other one; with more, the
     biggest of those touching it)."""
     want = cfg.get("desk_media")
@@ -282,7 +282,7 @@ def size_clocks(bars, by_screen, cfg):
 def screen_palette(s, img, cfg, overrides=None, fallback=None, desk=None):
     """Screen s's palette with its wallpaper `img` (a Path, or None: `fallback`): the theme engine's colours
     plus what its widgets read (the glass and frost, the text zones' measures, its sizes, the desk's layout,
-    the docked bar's floor). `desk`: {media, clawd, theme} for the desk widgets."""
+    the docked bar's floor). `desk`: {media, theme, the modules' flags and overlays} for the desk widgets."""
     p = with_meta(palette_for(img, cfg, overrides), img) if img else fallback
     lay, dep = desk_layout(img, s), None
     found = depth.lookup(img, s, cfg) if img else None              # the depth effect's spot, once the job found it
@@ -302,7 +302,7 @@ def screen_palette(s, img, cfg, overrides=None, fallback=None, desk=None):
                 _layout=lay,                                                # the desktop widgets' places (com.viviatech.desk)
                 _barStrip=(lay or {}).get("barStrips") or {},               # per-edge wallpaper busyness/luminance for docked bars
                 **({"_depth": dep} if dep else {}),                         # the clock's depth effect (atom/depth.py)
-                _desk=desk or {"media": False, "clawd": False, "theme": ""},
+                _desk=desk or {"media": False, "theme": ""},
                 _floor=panel.floor(p),                                      # the docked bar's floor (Atom FloorWindow)
                 _bar=bar.colors(p))                                         # the Atom Bar's styles' colours (qml/AtomBar)
 

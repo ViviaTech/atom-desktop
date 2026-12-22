@@ -135,7 +135,7 @@ Column {
 
                     Rectangle { width: parent.width; height: 1; color: C.alpha(mm.lk.fg, 0.10) }
 
-                    // Choice options (each its own labelled chip group, e.g. Gemini star colours)
+                    // Choice options (each its own labelled chip group, e.g. a meter's colours)
                     Repeater {
                         model: (card.mod.schema || []).filter(o => o.type === "choice")
                         Column {

@@ -48,7 +48,7 @@ FALLBACK = {
     "primary_dim": "#5d7ec4", "secondary": "#9aa5ce", "secondary_container": "#363d5a", "on_secondary": "#16161e",
     "tertiary": "#bb9af7", "tertiary_container": "#4a3a6b", "on_tertiary": "#16161e",
     "red": "#f7768e", "orange": "#ff9e64", "yellow": "#e0af68", "green": "#9ece6a", "teal": "#73daca",
-    "cyan": "#7dcfff", "blue": "#7aa2f7", "magenta": "#bb9af7", "error": "#f7768e", "claude": "#d97757",
+    "cyan": "#7dcfff", "blue": "#7aa2f7", "magenta": "#bb9af7", "error": "#f7768e",
     "shadow": "#000000",
 }
 

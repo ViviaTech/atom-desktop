@@ -3,7 +3,7 @@ import Atom
 
 // A bar widget whose popup is its own content drawn on the shell's sheet (Atom panels/Portal.qml, made there
 // in the widget's context), grown out of its island: the island's place, opening / toggling / hovering /
-// closing the panel, and the portal's registration. One for every such widget (sysstats, claudeusage).
+// closing the panel, and the portal's registration. One for every such widget (sysstats, the modules' meters).
 //
 //   PortalHost { id: portal; widget: root; kind: "stats"; screenName: root.myScreenName; popup: root.popup }
 //   then portal.open, portal.toggle(), portal.rect(); onPlaced: once the bar's layout has settled
