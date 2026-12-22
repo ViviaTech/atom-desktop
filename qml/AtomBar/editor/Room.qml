@@ -216,7 +216,7 @@ Item {
                     font.family: room.w.sans
                     font.pixelSize: Math.max(9, room.w.d(12.5))
                     font.weight: Font.DemiBold
-                    color: card.here ? cardPal.onPrimary : room.w.ink
+                    color: card.here ? cardPal.primaryInk : room.w.ink
                 }
             }
             Text {                        // a screen without an Atom bar

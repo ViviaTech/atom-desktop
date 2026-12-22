@@ -12,7 +12,7 @@ Rectangle {
     property string glyph: "sell"           // Material Symbols icon at the start
     property string placeholder: ""
     property color accent: palette.tertiary
-    property color onAccent: palette.col("on_tertiary")    // text on the accent (selection)
+    property color accentText: palette.col("on_tertiary")    // text on the accent (selection)
     property bool busy: false
     signal accepted()
     signal escaped()
@@ -55,7 +55,7 @@ Rectangle {
                 verticalAlignment: TextInput.AlignVCenter
                 color: field.palette.fg
                 selectionColor: field.accent
-                selectedTextColor: field.onAccent
+                selectedTextColor: field.accentText
                 font.family: Tokens.font.ui
                 font.pixelSize: Tokens.size.body
                 clip: true

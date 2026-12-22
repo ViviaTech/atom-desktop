@@ -31,7 +31,7 @@ Item {
     }
     readonly property var groupNames: ({ atom: "Atom", module: "Modules", kde: "KDE and others", store: " " })
     // plugins on the edited bar (a row says "on the bar")
-    readonly property var onBar: {
+    readonly property var inBar: {
         void Editor.rev
         const b = shelf.w.bar, out = {}
         if (b) {
@@ -220,7 +220,7 @@ Item {
                 anchors.right: parent.right
                 anchors.rightMargin: shelf.w.d(12)
                 anchors.verticalCenter: parent.verticalCenter
-                text: row.off ? (row.focused ? "turn on" : "off") : shelf.onBar[row.wid] ? "on the bar" : ""
+                text: row.off ? (row.focused ? "turn on" : "off") : shelf.inBar[row.wid] ? "on the bar" : ""
                 font.family: shelf.w.sans
                 font.pixelSize: shelf.w.d(13)
                 color: shelf.w.ink2

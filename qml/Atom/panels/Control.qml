@@ -264,7 +264,7 @@ FocusScope {
     property var batt: ({})
     property var ac: ({})
     readonly property bool hasBattery: batt["Has Battery"] === true
-    readonly property bool onBattery: hasBattery && ac["Plugged in"] === false
+    readonly property bool unplugged: hasBattery && ac["Plugged in"] === false
     readonly property int charge: Number(batt["Percent"]) || 0
     readonly property bool charging: batt["State"] === "Charging" || batt["State"] === "FullyCharged"
     WatchedJson {
@@ -530,13 +530,13 @@ FocusScope {
             }
             Tile {
                 Layout.fillWidth: true
-                visible: cc.onBattery || cc.saverOn
+                visible: cc.unplugged || cc.saverOn
                 pal: cc.pal; ui: cc.ui
                 icon: "eco"
                 label: "Battery saver"
                 sub: cc.saverOn ? "On" : "Off"
                 on: cc.saverOn
-                onToggled: if (cc.saverOn || cc.onBattery) cc.act("battery-saver", () => cc.run('python3 "$HOME/.config/plasma-rice/bin/battery-saver.py" ' + (cc.saverOn ? "off" : "on")))
+                onToggled: if (cc.saverOn || cc.unplugged) cc.act("battery-saver", () => cc.run('python3 "$HOME/.config/plasma-rice/bin/battery-saver.py" ' + (cc.saverOn ? "off" : "on")))
             }
             Tile {
                 Layout.fillWidth: true

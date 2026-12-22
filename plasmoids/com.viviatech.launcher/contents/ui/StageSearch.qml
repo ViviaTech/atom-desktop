@@ -80,7 +80,7 @@ Item {
             opacity: M.clamp((searchLayer.stage.searchP - 0.45) / 0.55)
             color: searchLayer.stage.rice.fg
             selectionColor: searchLayer.stage.rice.primary
-            selectedTextColor: searchLayer.stage.rice.onPrimary
+            selectedTextColor: searchLayer.stage.rice.primaryInk
             font.family: Tokens.font.ui
             font.pixelSize: searchLayer.stage.u(21)
             clip: true

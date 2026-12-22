@@ -583,7 +583,7 @@ PlasmoidItem {
                                 palette: pal
                                 text: "Done"
                                 accent: pal.red
-                                onAccent: pal.surfaceLowest
+                                accentText: pal.surfaceLowest
                                 onClicked: root.ackAsk()
                             }
                         }
@@ -662,7 +662,7 @@ PlasmoidItem {
                                         palette: pal
                                         text: "Got it"
                                         accent: updateCard.tone
-                                        onAccent: pal.surfaceLowest
+                                        accentText: pal.surfaceLowest
                                         size: 28
                                         onClicked: root.updateDone()
                                     }

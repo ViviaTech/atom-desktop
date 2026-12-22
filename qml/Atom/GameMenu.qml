@@ -689,7 +689,7 @@ Window {
                                     anchors.centerIn: parent
                                     anchors.horizontalCenterOffset: tile.danger ? 0 : -gm.u(3)
                                     text: tile.modelData.icon || ""
-                                    color: tile.primary ? C.alpha(pal.onPrimary, 0.8)
+                                    color: tile.primary ? C.alpha(pal.primaryInk, 0.8)
                                          : tile.danger && tile.lit ? pal.red
                                          : tile.lit ? pal.fg : pal.fgDim
                                     font.family: Tokens.font.icons
@@ -706,7 +706,7 @@ Window {
                                 Text {
                                     width: parent.width
                                     text: tile.ringing ? (gm.holdP >= 1 ? "Closing it…" : "Keep holding") : tile.modelData.label || tile.modelData.title || ""
-                                    color: tile.primary ? pal.onPrimary : tile.danger && tile.lit ? pal.red : pal.fg
+                                    color: tile.primary ? pal.primaryInk : tile.danger && tile.lit ? pal.red : pal.fg
                                     elide: Text.ElideRight
                                     font.family: Tokens.font.ui
                                     font.weight: Font.DemiBold
@@ -715,7 +715,7 @@ Window {
                                 Text {
                                     width: parent.width
                                     text: tile.modelData.sub || ""
-                                    color: tile.primary ? C.alpha(pal.onPrimary, 0.75) : pal.fgDim
+                                    color: tile.primary ? C.alpha(pal.primaryInk, 0.75) : pal.fgDim
                                     elide: Text.ElideRight
                                     font.family: Tokens.font.ui
                                     font.pixelSize: tile.row ? gm.u(13) : gm.u(13.5)

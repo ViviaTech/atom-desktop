@@ -29,8 +29,8 @@ Item {
     function col(name) { return values[name] ?? Tokens.fallback[name] ?? "#ff00ff" }
 
     // The usual roles, as colours. They glide to a new wallpaper's colours instead of snapping (not at
-    // the first load: widgets start in their screen's colours). onPrimary doesn't: QML reads a name
-    // starting with "on" as a signal handler, and `Behavior on onPrimary` crashes the engine.
+    // the first load: widgets start in their screen's colours). primaryInk (text on the primary) snaps with them. It's
+    // not named onPrimary: beside `primary`, QML takes that for a signal handler and it stays black (until 2026-12-22).
     property bool glide: false
     onLoadedChanged: if (loaded) Qt.callLater(() => rp.glide = true)
     property color surfaceLowest: col("surface_lowest")
@@ -45,7 +45,7 @@ Item {
     property color fg: col("on_surface")
     property color fgDim: col("on_surface_variant")
     property color primary: col("primary")
-    property color onPrimary: col("on_primary")
+    property color primaryInk: col("on_primary")
     property color secondary: col("secondary")
     property color tertiary: col("tertiary")
     property color claude: col("claude")

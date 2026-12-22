@@ -173,7 +173,7 @@ Item {
                     Text {
                         anchors.centerIn: parent
                         text: me.initial
-                        color: pal.onPrimary
+                        color: pal.primaryInk
                         font.family: Tokens.font.display
                         font.weight: Font.Black
                         font.pixelSize: 44
@@ -259,7 +259,7 @@ Item {
                         icon: "close"
                         text: "Cancel"
                         accent: pal.fgDim
-                        onAccent: pal.surfaceLowest
+                        accentText: pal.surfaceLowest
                         size: 34
                         onClicked: root.cancelRequested()
                     }

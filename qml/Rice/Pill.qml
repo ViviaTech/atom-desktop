@@ -14,7 +14,7 @@ Item {
     property string text: ""
     property string tooltip: ""
     property color accent: palette.primary
-    property color onAccent: palette.onPrimary
+    property color accentText: palette.primaryInk
     property bool busy: false
     property bool iconLast: false       // the glyph after the label (external links: open_in_new)
     property real size: 30
@@ -56,7 +56,7 @@ Item {
                     id: glyph
                     visible: !pill.busy
                     text: pill.icon || "progress_activity"
-                    color: pill.hot || mouse.pressed ? pill.onAccent : pill.accent
+                    color: pill.hot || mouse.pressed ? pill.accentText : pill.accent
                     font.family: Tokens.font.icons
                     font.pixelSize: Math.round(pill.size * 0.58)
                     Behavior on color { ColorAnimation { duration: Tokens.fast } }
@@ -73,7 +73,7 @@ Item {
                 visible: pill.text !== ""
                 anchors.verticalCenter: parent.verticalCenter
                 text: pill.text
-                color: pill.hot || mouse.pressed ? pill.onAccent : pill.palette.fg
+                color: pill.hot || mouse.pressed ? pill.accentText : pill.palette.fg
                 font.family: Tokens.font.ui
                 font.weight: Font.DemiBold
                 font.pixelSize: Tokens.size.label

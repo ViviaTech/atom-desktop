@@ -72,7 +72,7 @@ FocusScope {
     }
     function step(days) { const d = new Date(selected); d.setDate(d.getDate() + days); pick(d) }
     function today() { now = new Date(); pick(new Date(now)) }
-    readonly property bool onToday: key(selected) === key(now)
+    readonly property bool todayPicked: key(selected) === key(now)
 
     // the sheet calls this as the panel comes in: back to today, fresh data
     function enter() {
@@ -207,7 +207,7 @@ FocusScope {
                             anchors.centerIn: parent
                             anchors.verticalCenterOffset: day.evs.length || day.holiday ? -cal.u(3) : 0
                             text: day.date.getDate()
-                            color: day.isToday ? cal.pal.onPrimary
+                            color: day.isToday ? cal.pal.primaryInk
                                  : day.holiday ? cal.pal.tertiary
                                  : day.inMonth ? cal.pal.fg : cal.pal.muted
                             opacity: day.inMonth ? 1 : 0.45
@@ -225,13 +225,13 @@ FocusScope {
                                 width: cal.u(5); height: width; radius: width / 2
                                 color: "transparent"
                                 border.width: 1.2
-                                border.color: day.isToday ? cal.pal.onPrimary : cal.pal.tertiary
+                                border.color: day.isToday ? cal.pal.primaryInk : cal.pal.tertiary
                             }
                             Repeater {
                                 model: Math.min(3, day.evs.length)
                                 Rectangle {
                                     width: cal.u(5); height: width; radius: width / 2
-                                    color: day.isToday ? cal.pal.onPrimary : cal.pal.primary
+                                    color: day.isToday ? cal.pal.primaryInk : cal.pal.primary
                                 }
                             }
                         }
@@ -268,7 +268,7 @@ FocusScope {
         spacing: cal.u(10)
 
         Text {
-            text: cal.onToday ? "Today" : Qt.formatDate(cal.selected, "dddd")
+            text: cal.todayPicked ? "Today" : Qt.formatDate(cal.selected, "dddd")
             color: cal.pal.primary
             font.family: Tokens.font.ui
             font.weight: Font.DemiBold
@@ -420,7 +420,7 @@ FocusScope {
                 if (cal.key(s) === cal.key(tm)) return "Tomorrow " + Qt.formatTime(s, "HH:mm")
                 return Qt.formatDate(s, "ddd d") + ", " + Qt.formatTime(s, "HH:mm")
             }
-            visible: cal.onToday && next !== null
+            visible: cal.todayPicked && next !== null
             Layout.fillWidth: true
             implicitHeight: cal.u(40)
             radius: height / 2

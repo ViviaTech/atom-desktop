@@ -179,7 +179,7 @@ Item {
                         clip: true
                         color: Skin.ink ?? "#e6e8f0"
                         selectionColor: Skin.primary ?? "#7aa2f7"
-                        selectedTextColor: Skin.onPrimary ?? "#12131a"
+                        selectedTextColor: Skin.primaryInk ?? "#12131a"
                         font.family: Skin.uiFont || "Inter"
                         font.pixelSize: 15
                         font.weight: Font.Medium

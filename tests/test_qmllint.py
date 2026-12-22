@@ -56,6 +56,18 @@ class QmlTraps(unittest.TestCase):
                         bad.append(f"{f.relative_to(ROOT)}:{n}: {line.strip()}")
         self.assertEqual(bad, [], "\n" + "\n".join(bad))
 
+    def test_no_property_named_like_a_handler(self):
+        """A property named on + capital is a signal handler's name: beside a property or signal of the rest of it, its
+        value is silently ignored. RicePalette.onPrimary was black on every palette that way until 2026-12-22 (with
+        others it only works by luck)."""
+        bad = []
+        for top in ("qml", "plasmoids", "modules", "lnf", "kwin"):
+            for f in sorted((ROOT / top).rglob("*.qml")):
+                for n, line in enumerate(f.read_text(errors="replace").splitlines(), 1):
+                    if re.search(r"\bproperty\s+[\w<>.]+\s+on[A-Z]", line):
+                        bad.append(f"{f.relative_to(ROOT)}:{n}: {line.strip()}")
+        self.assertEqual(bad, [], "\n" + "\n".join(bad))
+
     def test_gridview_width_has_slack(self):
         """GridView counts its columns as floor(width / cellWidth): sized to exactly N cells, the float division can
         land on N - 0.0001 and it lays out one column fewer than the page's own maths (the Theme page's wallpapers on

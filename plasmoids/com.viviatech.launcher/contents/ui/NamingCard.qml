@@ -79,7 +79,7 @@ FocusScope {
                     maximumLength: 10
                     color: nc.rice.fg
                     selectionColor: nc.rice.primary
-                    selectedTextColor: nc.rice.onPrimary
+                    selectedTextColor: nc.rice.primaryInk
                     font.family: Tokens.font.ui
                     font.weight: Font.DemiBold
                     font.pixelSize: nc.u(18)

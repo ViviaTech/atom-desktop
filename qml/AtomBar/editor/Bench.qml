@@ -108,7 +108,7 @@ Item {
                             height: width
                             source: btn.modelData.icon
                             isMask: true
-                            color: btn.main ? bench.w.pal.onPrimary : bench.w.ink
+                            color: btn.main ? bench.w.pal.primaryInk : bench.w.ink
                         }
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
@@ -116,7 +116,7 @@ Item {
                             font.family: bench.w.sans
                             font.pixelSize: bench.w.d(14.5)
                             font.weight: Font.DemiBold
-                            color: btn.main ? bench.w.pal.onPrimary : bench.w.ink
+                            color: btn.main ? bench.w.pal.primaryInk : bench.w.ink
                         }
                     }
                     MouseArea {
@@ -219,7 +219,7 @@ Item {
                 font.family: bench.w.sans
                 font.pixelSize: Math.max(9, bench.w.d(12.5))
                 font.weight: Font.DemiBold
-                color: tag.picked || tag.moving ? bench.w.pal.onPrimary : bench.w.ink
+                color: tag.picked || tag.moving ? bench.w.pal.primaryInk : bench.w.ink
             }
         }
     }

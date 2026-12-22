@@ -392,7 +392,7 @@ Item {
             anchors.centerIn: parent
             readonly property bool named: k.special && !k.face.glyph          // (Esc, F5, Ctrl, PgUp...)
             text: k.face.glyph || k.face.word || ""
-            color: k.jewel ? k.board.pal.onPrimary : k.dead ? k.board.pal.primary : k.on ? k.board.pal.fg
+            color: k.jewel ? k.board.pal.primaryInk : k.dead ? k.board.pal.primary : k.on ? k.board.pal.fg
                  : k.special ? k.board.pal.fgDim : k.board.pal.fg
             font.family: k.face.glyph ? Tokens.font.icons : Tokens.font.ui
             font.weight: k.special ? Font.Medium : Font.DemiBold

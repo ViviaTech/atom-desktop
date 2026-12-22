@@ -43,7 +43,7 @@ Rectangle {
         Text {
             anchors.centerIn: parent
             text: tile.icon
-            color: tile.on ? tile.pal.onPrimary : tile.pal.fg
+            color: tile.on ? tile.pal.primaryInk : tile.pal.fg
             opacity: tile.busy ? 0.5 : 1
             font.family: Tokens.font.icons
             font.pixelSize: tile.u(20)

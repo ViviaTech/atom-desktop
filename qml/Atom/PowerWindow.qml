@@ -272,7 +272,7 @@ Window {
                         anchors.centerIn: parent
                         visible: face.status !== Image.Ready
                         text: me.initial
-                        color: pal.onPrimary
+                        color: pal.primaryInk
                         font.family: Tokens.font.display
                         font.weight: Font.Bold
                         font.pixelSize: pw.u(46)

@@ -120,7 +120,7 @@ PlasmoidItem {
     readonly property color cFg: pal.fg
     readonly property color cFgDim: pal.fgDim
     readonly property color cPrimary: pal.primary
-    readonly property color cOnPrimary: pal.onPrimary
+    readonly property color cOnPrimary: pal.primaryInk
     readonly property color cTertiary: pal.tertiary
     readonly property color cRed: pal.red
     readonly property url glassUrl: pal.values._glass ? "file://" + pal.values._glass : ""

@@ -956,7 +956,7 @@ Window {
                                 id: mainBadgeTxt
                                 anchors.centerIn: parent
                                 text: "main"
-                                color: Skin.onPrimary ?? "#111218"
+                                color: Skin.primaryInk ?? "#111218"
                                 font.family: Skin.uiFont || "Inter"
                                 font.pixelSize: 12
                                 font.weight: Font.DemiBold

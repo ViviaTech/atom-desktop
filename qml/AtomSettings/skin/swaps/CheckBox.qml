@@ -91,7 +91,7 @@ T.CheckBox {
                 anchors.centerIn: parent
                 visible: control.isCheckedOn
                 text: control.checkState === Qt.PartiallyChecked ? "remove" : "check"
-                color: Skin.onPrimary ?? "#12131a"
+                color: Skin.primaryInk ?? "#12131a"
                 font.family: Skin.iconFont || "Material Symbols Rounded"
                 font.pixelSize: 16
                 font.variableAxes: ({ "opsz": 20, "wght": 600 })
