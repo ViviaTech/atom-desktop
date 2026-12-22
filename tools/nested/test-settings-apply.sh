@@ -2,7 +2,8 @@
 # Atom Settings' Apply (nested KWin, a throwaway home): it saves only what was changed on the page, over what another
 # part of Atom saved meanwhile; a settings.json that can't be read is never written over and the page says so, its
 # changes still there; leaving or closing with "Apply" waits until it's saved. A module's page is drawn from its
-# module.json (here one in the throwaway home): a line typed in, a switch, a number, saved together.
+# module.json (here one in the throwaway home): a line typed in, a switch, a number, saved together. The weather's city is
+# looked up (in a stand-in for the place search) before it's kept, and the holidays' region goes by its name.
 # ATOM_SETTINGS_BIN: another build than ~/.local/bin's. Exit 0 = all good.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -53,9 +54,32 @@ $F keydown 29 key 31 keyup 29 wait 2500; shot saved; save module
 $F key 103 wait 400 key 103 wait 400 key 28 wait 300 key 30 wait 200 key 1 wait 400     # typed over, then Esc
 $F keydown 29 key 31 keyup 29 wait 1200; save module2
 kill $app
+
+mkdir -p "$N/py"
+cat > "$N/py/sitecustomize.py" <<'P'
+import io, json, urllib.parse, urllib.request
+def urlopen(url, timeout=None):
+    if "geocoding" not in str(url):
+        raise OSError("no network in this test")
+    name = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))["name"]
+    braga = {"id": 1, "name": "Braga", "admin1": "Braga District", "country": "Portugal", "country_code": "PT",
+             "feature_code": "PPLA", "population": 193324, "latitude": 41.55, "longitude": -8.42}
+    return io.BytesIO(json.dumps({"results": [braga] if name == "braga" else []}).encode())
+urllib.request.urlopen = urlopen
+P
+export PYTHONPATH="$N/py"
+"$ATOM_SETTINGS_BIN" --width 1500 --height 860 atom_place >> "$N/out/settings.log" 2>&1 & app=$!
+sleep 5
+$F key 106 wait 400 key 28 wait 300 key 45 key 21 key 45 key 28 wait 1500; shot place-unknown      # "xyx": no such city
+$F keydown 29 key 31 keyup 29 wait 1200; save place-unknown
+$F key 28 wait 300 key 48 key 19 key 30 key 34 key 30 key 28 wait 1500; shot place-found           # "braga"
+$F key 108 wait 300 key 108 wait 300 key 28 wait 300 key 48 key 30 key 47 key 30 key 19 key 23 key 30 key 28 wait 500     # "bavaria"
+$F keydown 29 key 31 keyup 29 wait 2500; shot place-saved; save place
+$F key 103 wait 300 key 28 wait 300 keydown 29 key 31 keyup 29 wait 2500; shot place-none; save place-none
+kill $app
 I
 chmod +x "$t/inner.sh"
-N=$("$here/run.sh" "$t/inner.sh" 120 | tail -1)
+N=$("$here/run.sh" "$t/inner.sh" 160 | tail -1)
 rm -r "$t"
 python3 - "$N/out" <<'P'
 import json, sys
@@ -78,6 +102,12 @@ check("and it closed", "still running" in (out / "settings.log").read_text(), Fa
 module = json.loads((out / "module.json").read_text())["modules"].get("probe")
 check("a module's options are saved together, its look left alone", module, {"config": {"name": "nino", "loud": True, "level": 0.6}})
 check("Esc puts back what was typed over", json.loads((out / "module2.json").read_text())["modules"].get("probe"), module)
+def place(name):
+    c = json.loads((out / f"{name}.json").read_text())
+    return c.get("weather"), c.get("calendar")
+check("a city nobody finds isn't kept", place("place-unknown"), (None, None))
+check("a city and a region are, by name", place("place"), ({"city": "braga"}, {"holidays": "de-by_de"}))
+check("no holidays at all", place("place-none"), ({"city": "braga"}, {"holidays": "none"}))
 print("shots:", out)
 sys.exit(bool(bad))
 P

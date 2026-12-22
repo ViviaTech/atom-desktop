@@ -3,7 +3,7 @@
     "KPlugin": {
         "Authors": [{ "Name": "ViVia Technologies" }],
         "Category": "Date and Time",
-        "Description": "The date and time; opens the calendar (holidays, your Google Calendar)",
+        "Description": "The date and time; opens the calendar (your country's holidays, your Google Calendar)",
         "Icon": "preferences-system-time",
         "Id": "com.viviatech.clock",
         "License": "GPL-3.0-or-later",

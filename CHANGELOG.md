@@ -89,6 +89,11 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - Game art behind the launcher is always sharp.
 
 **Installing**
+- The weather and the holidays are yours: the city of your time zone and your country's public holidays, instead of
+  Lisbon's and Portugal's for everybody. The installer asks once (Enter takes its guess), and Atom Settings has a new
+  page for it, Weather & calendar: type a city and it says which one it found; pick another country or a region
+  (Bavaria, Scotland), or turn the holidays off. Every country's holidays come from KDE's own files, without a
+  connection.
 - One line does all of it now: when the installer ends, the desktop you're looking at is Atom's, with its taskbar on every
   screen, the launcher, the notifications, the shortcuts, and the colours of the wallpaper you already have. Nothing is
   downloaded to look at. What waits for your next login is said once, and why.

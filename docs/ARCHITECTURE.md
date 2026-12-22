@@ -205,6 +205,11 @@ Releases are git tags `vVERSION`, made by `rice.py release` and signed with Atom
   are given where they're free. Each step is on record in `~/.local/state/rice/first-run.json` once it's done. A panel counts as nobody's
   when it's as one of the installed look-and-feel packages lays it out: their layout scripts run in plasmashell with a
   `Panel` that only takes notes (`atom/js/panels-as-laid-out.js`).
+- **The weather's city and the holidays' country come from the system** (`atom/place.py`): the time zone's city, with its
+  coordinates from the zone table, and the country of the region settings, else the zone's. Nothing is asked of a
+  location service. A choice of one's own (`weather.city`, `calendar.holidays`; asked once at the first run, then Atom
+  Settings › Weather & calendar) comes before it. Holidays are read from KHolidays' plan files by a mode of
+  `atom-settings` that opens no window (`--holidays CODE FROM TO`); `bin/agenda.py` has Portugal's own table.
 - **What Atom changes outside its own folders is on record** (`atom/changes.py`, `~/.local/state/rice/changes.json`):
   KDE's keys with the value before Atom's first change, files, links, masked units, the panel. It's written before the
   change is made. A new writer of KDE's files goes through `kde.kde_set()`, or runs inside `changes.tracked()`; a file

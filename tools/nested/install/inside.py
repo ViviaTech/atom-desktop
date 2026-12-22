@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """tools/nested/test-install.sh, inside the sandbox: a new machine's Plasma, `curl | sh`, an update, a rollback and the
 uninstall. Each step checks what a person would see (and what's on disk); one line per check in $OUT/result.txt."""
+import fcntl
 import json
 import os
+import pty
 import re
 import shutil
 import signal
 import subprocess
 import sys
+import termios
 import time
 import traceback
 from pathlib import Path
@@ -63,6 +66,14 @@ def shot(name):
     run("spectacle", "-b", "-n", "-f", "-o", str(OUT / f"{name}.png"), timeout=60)
 
 
+def settings():
+    """What somebody chose, as Atom saved it."""
+    try:
+        return json.loads((CONFIG / "atom-plasma/settings.json").read_text())
+    except OSError:
+        return {}
+
+
 def key(code):
     """[(component, action)] on a global shortcut."""
     import dbus
@@ -94,9 +105,13 @@ def files(top):
     return out
 
 
-def installer(until=None, tty=None):
-    """`curl ... | sh`. `until`: killed as soon as it prints this. (exit status, what it printed)."""
-    p = subprocess.Popen("cat /work/install.sh | sh", shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+def installer(until=None, typed=""):
+    """`curl ... | sh`. `until`: killed as soon as it prints this. `typed`: in a terminal, with this typed in it.
+    (exit status, what it printed)."""
+    keys, tty = pty.openpty()
+    os.write(keys, typed.encode())
+    p = subprocess.Popen("cat /work/install.sh | sh", shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True,
+                         preexec_fn=(lambda: fcntl.ioctl(tty, termios.TIOCSCTTY, 0)) if typed else None)
     said = []
     for line in p.stdout:
         said.append(line)
@@ -104,6 +119,8 @@ def installer(until=None, tty=None):
             os.killpg(p.pid, signal.SIGKILL)
             break
     p.wait(1800)
+    os.close(keys)
+    os.close(tty)
     text = "".join(said)
     with open(OUT / "installer.log", "a") as f:
         f.write(text + f"--- {p.returncode}\n")
@@ -163,6 +180,7 @@ def install():
     check("KDE's panel was still there then", "org.kde.panel" in [x["type"] for x in panels()])
     code, text = installer()
     check("run again, it goes on and ends well", code == 0 and "Going on" in text and "ready" in text, text[-2500:])
+    check("without a terminal the weather's city is the system's", "Weather and holidays: " in text and "weather" not in settings(), text[-2500:])
     check("and says what was done already", "Plasma's shell with Atom in it: done already" in text, text[-2500:])
     if not (BUILDS / ".local").exists():
         for b in BUILT:
@@ -172,6 +190,8 @@ def install():
     time.sleep(8)
     is_atoms("installed")
     check("Meta+V opens the clipboard's history on the bar", [k[1].startswith("activate widget") for k in key(0x10000056)] == [True], key(0x10000056))
+    r = run(str(HOME / ".local/bin/atom-settings"), "--holidays", "de", "2026", "2026")
+    check("any country's holidays are there", r.returncode == 0 and json.loads(r.stdout).get("2026-10-03") == "Tag der Deutschen Einheit", r.stdout + r.stderr)
     check("a file of theirs stayed", (CONFIG / "MangoHud/MangoHud.conf").read_text() == "fps_limit=60\n")
     check("and is named at the end", "MangoHud.conf" in text, text[-1500:])
     calls = (OUT / "calls.log").read_text()
@@ -244,9 +264,11 @@ def uninstall():
 
 
 def again():
-    """Installed once more over what the uninstall left, then taken off with everything of its own (--purge)."""
-    code, text = installer()
+    """Installed once more over what the uninstall left, this time with somebody at the terminal, then taken off with
+    everything of its own (--purge)."""
+    code, text = installer(typed="Braga\n")
     check("it installs again", code == 0 and "ready" in text, text[-2500:])
+    check("the city typed in the terminal is the weather's", "Weather and holidays: Braga" in text and settings().get("weather") == {"city": "Braga"}, text[-2500:])
     time.sleep(8)
     is_atoms("installed again")
     r = run(str(DEST / "rice.py"), "uninstall", "--yes", "--purge")

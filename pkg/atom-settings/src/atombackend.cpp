@@ -1,4 +1,5 @@
 #include "atombackend.h"
+#include "holidays.h"
 
 #include <QDateTime>
 #include <QDBusConnection>
@@ -144,6 +145,9 @@ AtomBackend::AtomBackend(const QString &repoRoot, const QString &themeShotPath, 
     }
     m_stagedKeeper = m_liveKeeper;
 
+    m_livePlace = QVariantMap{{QStringLiteral("city"), QString()}, {QStringLiteral("holidays"), QString()}};
+    m_stagedPlace = m_livePlace;
+
     ProbeData empty;
     empty.version = QStringLiteral("…");
     rebuildDoors(empty);
@@ -158,11 +162,12 @@ AtomBackend::ProbeData AtomBackend::probeSync(const QString &repoRoot)
     // 1. The settings as Atom reads them, the tiered module registry, capabilities and version
     const QString pyCode = QStringLiteral(
         "import json, sys; sys.path.insert(0, sys.argv[1]); "
-        "import atom; from atom import caps, modules, util; "
+        "import atom; from atom import caps, modules, place, util; "
         "print(json.dumps({"
         "'settings': util.settings(), "
         "'version': getattr(atom, '__version__', ''), "
         "'found': caps.found(), "
+        "'place': place.here(), "
         "'native': modules.state_list(tiers=('native',)), "
         "'optional': modules.state_list(tiers=modules.EXTERNAL_TIERS)"
         "}))");
@@ -172,6 +177,7 @@ AtomBackend::ProbeData AtomBackend::probeSync(const QString &repoRoot)
         data.mergedSettings = obj.value(QStringLiteral("settings")).toObject();
         data.version = obj.value(QStringLiteral("version")).toString();
         data.capsFound = obj.value(QStringLiteral("found")).toObject().toVariantMap();
+        data.place = obj.value(QStringLiteral("place")).toObject();
         data.nativeModules = obj.value(QStringLiteral("native")).toArray();
         data.optionalModules = obj.value(QStringLiteral("optional")).toArray();
     }
@@ -409,6 +415,23 @@ void AtomBackend::applyProbe(const ProbeData &data)
     m_liveKeeper.insert(QStringLiteral("nearLimit"), ks.value(QStringLiteral("nearLimit")).toArray().toVariantList());
     m_stagedKeeper = m_liveKeeper;
 
+    // The weather's city and whose holidays
+    QString holidays = data.mergedSettings.value(QStringLiteral("calendar")).toObject().value(QStringLiteral("holidays")).toString().toLower();
+    if (holidays == QLatin1String("auto")) {
+        holidays.clear();
+    } else if (holidays != QLatin1String("none")) {
+        holidays = Holidays::regionOf(holidays);
+    }
+    m_livePlace = QVariantMap{
+        {QStringLiteral("city"), data.mergedSettings.value(QStringLiteral("weather")).toObject().value(QStringLiteral("city")).toString()},
+        {QStringLiteral("holidays"), holidays},
+    };
+    m_stagedPlace = m_livePlace;
+    m_placeInfo = QVariantMap{
+        {QStringLiteral("systemCity"), data.place.value(QStringLiteral("city")).toString()},
+        {QStringLiteral("systemRegion"), Holidays::nameOf(Holidays::regionOf(data.place.value(QStringLiteral("country")).toString()))},
+    };
+
     rebuildDoors(data);
     recomputeDirty();
 
@@ -416,6 +439,7 @@ void AtomBackend::applyProbe(const ProbeData &data)
     Q_EMIT batteryChanged();
     Q_EMIT padChanged();
     Q_EMIT keeperChanged();
+    Q_EMIT placeChanged();
     Q_EMIT modulesChanged();
     Q_EMIT doorsChanged();
 }
@@ -645,6 +669,85 @@ void AtomBackend::setKeeperOption(const QString &key, bool value)
     Q_EMIT keeperChanged();
 }
 
+// {city (staged), showHolidays, systemCity, systemRegion}, what the two fields hold (cityField, regionField), and about the
+// last text typed: cityState ("looking", "found", "unknown", "offline") with cityText (what was found, or asked for), and
+// regionUnknown (the text no region goes by).
+QVariantMap AtomBackend::place() const
+{
+    QVariantMap out = m_placeInfo;
+    const QVariant city = m_stagedPlace.value(QStringLiteral("city"));
+    const QString holidays = m_stagedPlace.value(QStringLiteral("holidays")).toString();
+    const bool show = holidays != QLatin1String("none");
+    const QString state = m_placeInfo.value(QStringLiteral("cityState")).toString();
+    const bool open = state == QLatin1String("looking") || state == QLatin1String("unknown");
+    out.insert(QStringLiteral("city"), city);
+    out.insert(QStringLiteral("cityField"), open ? m_placeInfo.value(QStringLiteral("cityText")) : city);
+    out.insert(QStringLiteral("showHolidays"), show);
+    out.insert(QStringLiteral("regionField"), m_placeInfo.value(QStringLiteral("regionUnknown"), show ? Holidays::nameOf(holidays) : QString()));
+    return out;
+}
+
+void AtomBackend::setCity(const QString &text)
+{
+    const int lookup = ++m_cityLookup;
+    const auto say = [this](const QString &state, const QString &about) {
+        m_placeInfo.insert(QStringLiteral("cityState"), state);
+        m_placeInfo.insert(QStringLiteral("cityText"), about);
+        Q_EMIT placeChanged();
+    };
+    const auto stage = [this, say](const QString &city, const QString &state, const QString &about) {
+        m_stagedPlace.insert(QStringLiteral("city"), city);
+        recomputeDirty();
+        say(state, about);
+    };
+    if (text.isEmpty()) {
+        stage({}, {}, {});
+        return;
+    }
+    say(QStringLiteral("looking"), text);
+    auto *proc = new QProcess(this);
+    const auto offline = [stage, text]() { stage(text, QStringLiteral("offline"), text); };
+    connect(proc, &QProcess::errorOccurred, this, [this, proc, lookup, offline](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart) {
+            proc->deleteLater();
+            if (lookup == m_cityLookup) {
+                offline();
+            }
+        }
+    });
+    connect(proc, &QProcess::finished, this, [this, proc, lookup, text, say, stage, offline](int code, QProcess::ExitStatus status) {
+        proc->deleteLater();
+        if (lookup != m_cityLookup) {
+            return;
+        }
+        if (status != QProcess::NormalExit || code != 0) {
+            offline();
+            return;
+        }
+        const QJsonObject hit = QJsonDocument::fromJson(proc->readAllStandardOutput()).object();
+        if (hit.isEmpty()) {
+            say(QStringLiteral("unknown"), text);
+        } else {
+            stage(text, QStringLiteral("found"), hit.value(QStringLiteral("label")).toString());
+        }
+    });
+    proc->start(QStringLiteral("python3"), {QDir(m_repoRoot).filePath(QStringLiteral("bin/weather.py")), QStringLiteral("find"), text});
+}
+
+void AtomBackend::setHolidays(const QString &text)
+{
+    const bool none = text == QLatin1String("none");
+    const QString region = none ? text : Holidays::find(text);
+    if (region.isEmpty() && !text.isEmpty()) {
+        m_placeInfo.insert(QStringLiteral("regionUnknown"), text);
+    } else {
+        m_placeInfo.remove(QStringLiteral("regionUnknown"));
+        m_stagedPlace.insert(QStringLiteral("holidays"), region);
+        recomputeDirty();
+    }
+    Q_EMIT placeChanged();
+}
+
 void AtomBackend::recomputeDirty()
 {
     bool isDirty = false;
@@ -686,6 +789,9 @@ void AtomBackend::recomputeDirty()
         }
     }
 
+    if (!isDirty) {
+        isDirty = m_stagedPlace != m_livePlace;
+    }
     if (!isDirty) {
         isDirty = std::any_of(m_modules.cbegin(), m_modules.cend(), [](const ModuleOptions &m) { return m.staged != m.live; });
     }
@@ -742,15 +848,33 @@ void AtomBackend::applyChanges()
         }
     }
     section("gamekeeper", keeper);
+    // The place: nothing of one's own leaves the file too (null), so it follows the system
+    const auto placeSection = [&](const char *name, const QString &key) {
+        const QString v = m_stagedPlace.value(key).toString();
+        if (v != m_livePlace.value(key).toString()) {
+            section(name, {{key, v.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(v)}});
+        }
+    };
+    placeSection("weather", QStringLiteral("city"));
+    placeSection("calendar", QStringLiteral("holidays"));
 
     QList<Step> steps;
     if (!patch.isEmpty()) {
-        const QVariantMap battery = m_stagedBattery, padNow = m_stagedPad, keeperNow = m_stagedKeeper;
+        const QVariantMap battery = m_stagedBattery, padNow = m_stagedPad, keeperNow = m_stagedKeeper, placeNow = m_stagedPlace;
         const QString mode = pad.value(QStringLiteral("mode")).toString();
         const bool runKeeper = !keeper.isEmpty() && m_stagedKeeper.value(QStringLiteral("steam")).toBool();
         steps.append({{QStringLiteral("settings"), QStringLiteral("patch")},
                       QJsonDocument(patch).toJson(QJsonDocument::Compact),
-                      [this, battery, padNow, keeperNow, mode, runKeeper]() {
+                      [this, battery, padNow, keeperNow, placeNow, mode, runKeeper]() {
+            // (the desk and the calendar show what these write, as soon as it's there)
+            const bool moved = placeNow.value(QStringLiteral("city")) != m_livePlace.value(QStringLiteral("city"));
+            if (moved) {
+                refresh(QStringLiteral("bin/weather.py"));
+            }
+            if (placeNow != m_livePlace) {      // (the city counts too: Lisbon has a holiday of its own)
+                refresh(QStringLiteral("bin/agenda.py"));
+            }
+            m_livePlace = placeNow;
             m_liveBattery = battery;
             m_livePad = padNow;
             m_liveKeeper = keeperNow;
@@ -806,6 +930,15 @@ void AtomBackend::applyChanges()
     runSteps(steps);
 }
 
+void AtomBackend::refresh(const QString &script) const
+{
+    QProcess proc;
+    proc.setProgram(QStringLiteral("python3"));
+    proc.setArguments({QDir(m_repoRoot).filePath(script), QStringLiteral("--force")});
+    proc.setStandardOutputFile(QProcess::nullDevice());
+    proc.startDetached();
+}
+
 void AtomBackend::runSteps(QList<Step> steps)
 {
     if (steps.isEmpty()) {
@@ -846,6 +979,7 @@ void AtomBackend::endApply(const QString &error)
     Q_EMIT batteryChanged();
     Q_EMIT padChanged();
     Q_EMIT keeperChanged();
+    Q_EMIT placeChanged();
     Q_EMIT modulesChanged();
     if (error.isEmpty()) {
         Q_EMIT applied();
@@ -862,6 +996,11 @@ void AtomBackend::discardChanges()
     m_stagedBattery = m_liveBattery;
     m_stagedPad = m_livePad;
     m_stagedKeeper = m_liveKeeper;
+    ++m_cityLookup;
+    m_stagedPlace = m_livePlace;
+    for (const QString &k : {QStringLiteral("cityState"), QStringLiteral("cityText"), QStringLiteral("regionUnknown")}) {
+        m_placeInfo.remove(k);
+    }
     for (ModuleOptions &m : m_modules) {
         m.staged = m.live;
     }
@@ -870,6 +1009,7 @@ void AtomBackend::discardChanges()
     Q_EMIT batteryChanged();
     Q_EMIT padChanged();
     Q_EMIT keeperChanged();
+    Q_EMIT placeChanged();
     Q_EMIT modulesChanged();
 }
 

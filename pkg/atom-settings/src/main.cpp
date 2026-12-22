@@ -1,5 +1,6 @@
 #include "atombackend.h"
 #include "displaybackend.h"
+#include "holidays.h"
 #include "settingshost.h"
 #include "singleinstance.h"
 #include "skintheme.h"
@@ -72,6 +73,11 @@ QString loadHubotFont(const QString &repoRoot)
 
 int main(int argc, char **argv)
 {
+    if (argc > 1 && qstrcmp(argv[1], "--holidays") == 0) {
+        const QCoreApplication app(argc, argv);
+        return Holidays::print(QCoreApplication::arguments().mid(2));
+    }
+
     const bool preNoSkin = hasArg(argc, argv, "--no-skin");
 
     // Must be set before creating QApplication / first QQuickWindow
@@ -186,6 +192,7 @@ int main(int argc, char **argv)
         host.refreshValues(QStringLiteral("atom_features"));
         host.refreshValues(QStringLiteral("atom_battery"));
         host.refreshValues(QStringLiteral("atom_pad"));
+        host.refreshValues(QStringLiteral("atom_place"));
     });
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &host, &SettingsHost::prepareQuit);
 

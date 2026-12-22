@@ -747,6 +747,15 @@ QString readAtomBatteryValue()
     return QStringLiteral("On battery only · off now");
 }
 
+// The chosen city, or the one the last forecast is for
+QString readAtomPlaceValue()
+{
+    const QString city = readJsonFile(configFile(QStringLiteral("atom-plasma/settings.json")))
+                             .value(QStringLiteral("weather")).toObject().value(QStringLiteral("city")).toString();
+    return city.isEmpty() ? readJsonFile(QDir(cacheDir()).filePath(QStringLiteral("weather.json"))).value(QStringLiteral("place")).toString()
+                          : city;
+}
+
 QString readAtomPadValue(const QString &repoRoot)
 {
     const QString out = runCmd(QStringLiteral("python3"),
@@ -820,6 +829,7 @@ QVariantMap readValues(const QString &repoRoot, const QString &onlyPageId)
     }
     maybeRead(QStringLiteral("atom_battery"), readAtomBatteryValue);
     maybeRead(QStringLiteral("atom_pad"), [&] { return readAtomPadValue(repoRoot); });
+    maybeRead(QStringLiteral("atom_place"), readAtomPlaceValue);
 
     return out;
 }

@@ -4,9 +4,10 @@
 
     weather.py              print the weather (fetching first when the cache is stale)
     weather.py --force      fetch now
+    weather.py find CITY    the place that name finds ("Porto", "Portland, Maine"), as JSON; null when there's none
 
-Place: settings.json "weather": {"city": "Lisbon"} (default Lisbon, the system timezone's city),
-geocoded once through Open-Meteo and remembered with its coordinates.
+Place: settings.json "weather": {"city": ...}, looked up once and remembered with its coordinates; without one the time
+zone's city (atom/place.py). Atom Settings › Weather & calendar changes it.
 """
 import fcntl
 import json
@@ -17,7 +18,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # (bin/..: the atom package)
-from atom import util  # noqa: E402
+from atom import place, util  # noqa: E402
 
 CACHE = util.CACHE
 OUT = CACHE / "weather.json"
@@ -31,25 +32,31 @@ def get(url):
         return json.loads(r.read().decode())
 
 
-def place(city):
+def where(city):
+    """The coordinates of the chosen city, or of the time zone's when none is."""
+    here = {} if city else place.here()
+    city = city or here["city"]
+    if not city:        # a ValueError, not an exit: main() keeps the last forecast
+        raise ValueError("this computer's time zone says no city: choose one in Atom Settings, Weather & calendar")
     try:
         p = json.loads(PLACE.read_text())
         if p.get("query") == city:
             return p
     except (OSError, ValueError):
         pass
-    r = get("https://geocoding-api.open-meteo.com/v1/search?" + urllib.parse.urlencode({"name": city, "count": 1}))
-    hit = (r.get("results") or [None])[0]
-    if not hit:     # a ValueError, not an exit: main() keeps the last forecast
+    if here.get("lat") is not None:
+        return {"name": city, "lat": here["lat"], "lon": here["lon"]}
+    hit = place.find(city)
+    if not hit:
         raise ValueError(f"no place called {city!r}")
-    p = {"query": city, "name": hit["name"], "lat": hit["latitude"], "lon": hit["longitude"]}
+    p = {"query": city, "name": hit["name"], "lat": hit["lat"], "lon": hit["lon"]}
     PLACE.write_text(json.dumps(p))
     return p
 
 
 def fetch():
     cfg = util.settings()
-    p = place((cfg.get("weather") or {}).get("city", "Lisbon"))
+    p = where(str((cfg.get("weather") or {}).get("city") or "").strip())
     q = {"latitude": p["lat"], "longitude": p["lon"], "timezone": "auto", "forecast_days": 2,
          "current": "temperature_2m,apparent_temperature,weather_code,is_day",
          "hourly": "temperature_2m,weather_code,precipitation_probability,is_day",
@@ -70,6 +77,12 @@ def fetch():
 
 
 def main():
+    if sys.argv[1:2] == ["find"]:
+        try:
+            print(json.dumps(place.find(" ".join(sys.argv[2:]))))
+        except (OSError, ValueError) as e:
+            sys.exit(f"weather: {e}")
+        return
     CACHE.mkdir(parents=True, exist_ok=True)
     force = "--force" in sys.argv
     with open(CACHE / "weather.lock", "w") as lock:      # three desktops ask at once: one fetch

@@ -1,6 +1,7 @@
 """The end of a new install (`rice.py first-run`; install.sh gets here through `rice.py update fresh`): the running desktop
 becomes Atom's, without a new login. In this order, each one said in a line:
 
+  place      whose weather and holidays: the system's own answer (atom/place.py), unless a city is typed
   look       window borders and effects, Dolphin, the splash and power screens (theme.setup(), look())
   shell      plasmashell with Atom's environment (its drop-in from `rice.py install`): restarted once if it has none
   colours    everything themed from the wallpaper that's there: none is changed, none is downloaded
@@ -19,7 +20,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import bar, changes, kde, kwin, panel, presets, screens, style, theme, util, walls
+from . import bar, changes, kde, kwin, panel, place, presets, screens, style, theme, util, walls
 from .util import HOME, STATE
 
 STEPS = STATE / "first-run.json"
@@ -53,6 +54,29 @@ def _plugin(rel):
 
 
 # ---------------------------------------------------------------- the steps
+def where():
+    """The weather's city and the holidays' country. The guess isn't saved: it follows the system."""
+    here, chosen = place.here(), (util.settings().get("weather") or {}).get("city")
+    guess = ", ".join(p for p in (here["city"], place.country_name(here["country"])) if p)
+    if chosen:
+        return chosen
+    typed = answer(f"Whose weather and holidays should the desktop show? Enter for {guess}, or type your city: " if here["city"]
+                   else "Which city is the weather for? Type it, or Enter for no weather: ")
+    while typed:
+        try:
+            hit = place.find(typed)
+        except (OSError, ValueError):
+            util.patch_settings({"weather": {"city": typed}})
+            return f"{typed} (looked up once there's a connection)"
+        if hit:
+            abroad = hit["country"] and hit["country"] != here["country"]
+            util.patch_settings({"weather": {"city": typed}} | ({"calendar": {"holidays": hit["country"].lower()}} if abroad else {}))
+            return hit["label"]
+        typed = answer(f"There's no place called {typed}. Another way to write it, or a bigger town nearby (Enter for "
+                       + (f"{guess}): " if here["city"] else "no weather): "))
+    return f"{guess or 'nowhere yet'} (Atom Settings, Weather & calendar changes it)"
+
+
 def look():
     """The settings that don't follow the wallpaper. The decoration and the app style only when they're installed."""
     had = kde.kde_read(HOME / ".config/kdeglobals").get(("KDE",), {}).get("LookAndFeelPackage")
@@ -185,7 +209,8 @@ def all_screens():
     reconcile.run()
 
 
-NAMES = [("look", "Windows, Dolphin, splash and power screens", look),
+NAMES = [("place", "Weather and holidays", where),
+         ("look", "Windows, Dolphin, splash and power screens", look),
          ("shell", "Plasma's shell with Atom in it", shell),
          ("colours", "Colours from your wallpaper", colours),
          ("taskbar", "Atom's taskbar", taskbar),

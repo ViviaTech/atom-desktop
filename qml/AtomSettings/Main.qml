@@ -88,7 +88,7 @@ Window {
     }
 
     readonly property bool atomPage: currentPageId === "atom_features" || currentPageId === "atom_battery"
-        || currentPageId === "atom_pad" || currentPageId.startsWith("atom_module_")
+        || currentPageId === "atom_pad" || currentPageId === "atom_place" || currentPageId.startsWith("atom_module_")
 
     readonly property bool isDirty: {
         if (!inPage) return false
