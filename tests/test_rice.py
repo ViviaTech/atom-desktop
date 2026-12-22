@@ -86,6 +86,41 @@ class Palette(Golden):
                 if name != "analysis":
                     self.assertLessEqual(need, set(p), f"{fix.stem}/{name}")
 
+    def readable(self, p, what):
+        """Every text colour stands 4.5:1 off everything it's drawn on."""
+        surfaces = ("surface_lowest", "background", "surface", "surface_low", "surface_container", "surface_high")
+        pairs = [(t, s) for t in ("on_surface", "on_surface_variant", "muted") for s in surfaces]
+        pairs += [(f"on_{r}{c}", f"{r}{c}") for r in ("primary", "secondary", "tertiary") for c in ("", "_container")]
+        for text, under in pairs:
+            ratio = api.contrast(p[text], p[under])
+            self.assertGreaterEqual(ratio, 4.5, f"{what}: {text} {p[text]} on {under} {p[under]} is {ratio:.2f}:1")
+
+    def test_text_reads_in_every_mood(self):
+        for fix in FIXTURES:
+            a = palettes(fix)["analysis"]
+            for mood in (None, *api.MOODS):
+                for cfg in (CFG, dict(CFG, light_ui=False), dict(CFG, depth=0.04)):
+                    p = api.build_v2(a, cfg, {"mood": mood} if mood else None)
+                    self.readable(p, f"{fix.stem} as {mood or 'itself'}, light_ui {cfg['light_ui']}, depth {cfg['depth']}")
+
+    def test_text_reads_on_any_accent_somebody_picks(self):
+        a = palettes(FIXTURES[0])["analysis"]
+        for mood in ("neon", "light"):
+            for pick in [f"#{r:02x}{g:02x}{b:02x}" for r in range(0, 256, 51) for g in range(0, 256, 51)
+                         for b in range(0, 256, 51)]:
+                p = api.build_v2(a, CFG, {"mood": mood, "primary": pick, "tertiary": pick})
+                self.assertEqual((p["primary"], p["tertiary"]), (pick, pick))      # their colour stays theirs
+                self.readable(p, f"{mood}, the accent {pick}")
+
+    def test_only_what_did_not_read_moved(self):
+        """A colour that reads already stays as it is; one that didn't keeps its hue."""
+        from atom import palette
+        self.assertEqual(palette.reach("#c0caf5", ["#1a1b26"], True), "#c0caf5")
+        moved = palette.reach("#565f89", ["#1a1b26"], True)
+        self.assertLess(palette.hue_dist(palette.to_oklch(moved)[2], palette.to_oklch("#565f89")[2]), 3)
+        self.assertTrue(4.5 <= api.contrast(moved, "#1a1b26") < 4.8, moved)
+        self.assertIsNone(palette.reach("#808080", ["#777777"], True))             # not even white
+
 
 class Apps(Golden):
     def test_terminals_and_apps(self):

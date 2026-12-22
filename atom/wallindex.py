@@ -9,10 +9,10 @@ import os
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from . import util, walls
+from . import palette, util, walls
 
 OUT = util.CACHE / "walls-index.json"
-VERSION = 1
+VERSION = [1, palette.REVISION]
 
 
 def _palette_keys(p):
@@ -21,7 +21,6 @@ def _palette_keys(p):
 
 
 def analyse(path, settings):
-    from . import palette
     a = palette.analyse(str(path))
     p = palette.build_v2(a, settings)
     return {"mood": palette.mood_of(a), "hue": round(a["hue"], 1), "L": round(a["L"], 3), "C": round(a["C"], 3),

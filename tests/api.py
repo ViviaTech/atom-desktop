@@ -28,6 +28,7 @@ analyse = palette.analyse
 mood_of = palette.mood_of
 build_v2 = palette.build_v2
 MOODS = palette.MOODS
+contrast = palette.contrast
 # apps and terminals (the terminal look as designed, not as settings.json has it today)
 ansi = terminals.ansi
 vscode = vscode.vscode

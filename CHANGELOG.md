@@ -71,6 +71,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - `atom` without a command, or with a mistyped one, lists the commands (and the one you probably meant) instead of
   changing the wallpaper.
 - The desktop's shell no longer takes a little more memory at every change of a tray icon that brings its own icon folder.
+- The faintest text (captions, times, hints) reads clearly on every panel and card, and the text on a coloured button does
+  whatever the accent, in dark and in light. Colours keep their hue, and what read well already stays as it was.
 
 ## 2.0.0-alpha.2 (2026-12-19)
 
