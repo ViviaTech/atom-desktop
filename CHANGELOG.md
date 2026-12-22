@@ -116,6 +116,9 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - The voice agent types only into apps on a list: browsers, media players, plain text and office apps. It looks at
   which window has the focus before each step and stops if that changes. The list is yours to change: `atom modules
   set voice type_into "zen, firefox, mpv"`.
+- Restarting the desktop, TV focus mode, closing a window or starting a job that changes things: the voice agent does
+  it right away when your own words asked for it, in English, Spanish or Portuguese, and otherwise asks and waits for
+  a yes. That's checked against what it heard, no longer left to the model.
 
 ## 2.0.0-alpha.2 (2026-12-19)
 

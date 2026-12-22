@@ -89,7 +89,7 @@ class Speech(unittest.TestCase):
         self.assertEqual(text.speakable("```\nrm -rf /\n```\nok"), "ok")
 
     def test_yes_and_no(self):
-        for yes in ("yes", "Yeah, go ahead.", "sure", "do it", "okay", "Sim, pode.", "Sí, dale"):
+        for yes in ("yes", "Yeah, go ahead.", "sure", "do it", "okay", "Sim, pode.", "Sí, dale", "Podes, sim.", "Adelante"):
             self.assertTrue(text.is_yes(yes), yes)
         for no in ("no", "nope", "yes, wait, no", "don't", "hmm", "", "what?", "não", "maybe later"):
             self.assertFalse(text.is_yes(no), no)
@@ -234,13 +234,12 @@ class Subagents(unittest.TestCase):
             self.assertEqual(len(list((Path(d) / "jobs").glob("1-*.json"))), 1)
 
     def test_tool_schemas(self):
+        from atomvoice import claude_code
         defs = {t["name"]: t for t in self.tools.definitions(False)}
         delegate = defs["delegate"]["input_schema"]
-        self.assertEqual(set(delegate["required"]), {"title", "task", "size", "act", "model", "effort", "user_asked"})
+        self.assertEqual(set(delegate["required"]), {"title", "task", "size", "act", "model", "effort"})
         self.assertEqual(delegate["properties"]["model"]["enum"], ["haiku", "sonnet", "opus", "fable"])
-        self.assertIn("user_asked", defs["desktop_action"]["input_schema"]["required"])
-        self.assertEqual(self.tools.question(self.tools.ACTIONS["restart_shell"][0]),
-                         "Shall I restart the desktop shell?")
+        self.assertNotIn("user_asked", json.dumps([defs, claude_code.tool_list()]))    # (the model can't say yes)
 
 
 # a stand-in for `claude -p` in stream-json mode, scripted by what the user says
@@ -527,11 +526,73 @@ class ClaudeCodeBrain(unittest.TestCase):
     def test_voice_tools(self):
         out = self.brain.respond("Thanks, bye.", self.threading.Event())
         self.assertEqual((self.agent.mouth.spoken, out["end"]), (["Sure."], True))
-        bad = self.brain._tool("desktop_action", {"action": "pause media", "user_asked": True})
+        bad = self.brain._tool("desktop_action", {"action": "pause media"})
         self.assertTrue(bad["isError"])
         self.assertIn("media_play_pause", bad["content"][0]["text"])
-        ask = self.brain._tool("desktop_action", {"action": "restart_shell", "user_asked": False})
-        self.assertIn("Shall I restart the desktop shell?", ask["content"][0]["text"])
+
+    def test_risky_actions_need_the_users_words(self):
+        """What was heard decides (an old `user_asked` from the model changes nothing); otherwise a spoken yes."""
+        from unittest import mock
+        from atomvoice import desktop, tools
+        done, asked = [], []
+        self.agent.last_assistant = ""
+
+        def confirm(question, cancel):
+            asked.append(question)
+            return self.agent.yes
+        self.agent.confirm = confirm
+
+        def act(heard, name="desktop_action", yes=False, **args):
+            done.clear(), asked.clear()
+            self.agent.yes = yes
+            if heard is None:
+                self.brain.exchange.nobody()
+            else:
+                self.brain.exchange.start(heard)
+            return self.brain._tool(name, args or {"action": "restart_shell", "user_asked": True})["content"][0]["text"]
+        fakes = {k: (v[0], lambda k=k: done.append(k) or "ok", v[2]) for k, v in tools.ACTIONS.items()}
+        turn = {"out_loud": lambda: None, "speech_cancel": self.threading.Event()}
+        window = {"id": "w1", "app": "org.kde.konsole", "title": "~ : zsh"}
+        with mock.patch.object(tools, "ACTIONS", fakes), mock.patch.object(self.brain, "_active", turn), \
+                mock.patch.object(desktop, "find_window", lambda *a: window), \
+                mock.patch.object(desktop, "window_control", lambda action, window_id: done.append(window_id) or "ok"):
+            act("Restart the shell, please.")
+            self.assertEqual((done, asked), (["restart_shell"], []))
+            self.assertIn("nothing was done", act("Why is the shell slow?"))
+            self.assertEqual((done, asked), ([], ["Shall I restart the desktop shell?"]))
+            self.brain._tool("desktop_action", {"action": "restart_shell"})       # (once: a no stands)
+            self.assertEqual((done, len(asked)), ([], 1))
+            act("Why is the shell slow?", yes=True)
+            self.assertEqual((done, len(asked)), (["restart_shell"], 1))
+            act(None)                                                              # (a background job's own turn)
+            self.assertEqual((done, len(asked)), ([], 1))
+            act("Pause the music", action="media_play_pause")
+            self.assertEqual((done, asked), (["media_play_pause"], []))
+            act("Close the terminal", "window_control", action="close", match="konsole")
+            self.assertEqual((done, asked), (["w1"], []))
+            act("Open YouTube", "window_control", action="close", match="konsole")
+            self.assertEqual((done, asked), ([], ["Shall I close konsole?"]))
+            self.agent.heard_language = "pt"
+            act("Abre o YouTube", action="tv_focus_on")
+            self.assertEqual((done, asked), ([], ["Ligo o modo TV?"]))
+            self.agent.cfg["confirm"] = False                                      # (the user turned questions off)
+            act(None)
+            self.assertEqual((done, asked), (["restart_shell"], []))
+            self.agent.cfg["confirm"] = True
+            with mock.patch.object(self.brain, "_active", None):                   # (a subagent, nobody talking)
+                self.assertIn("nothing was done", act(None, yes=True))
+                self.assertEqual((done, asked), ([], []))
+
+    def test_what_was_heard_comes_from_the_turns(self):
+        self.brain.respond("What's the capital of Australia?", self.threading.Event())
+        self.assertEqual(self.brain.exchange.heard, ["What's the capital of Australia?"])
+        self.agent.last_assistant = "Canberra. Shall I turn on TV focus?"
+        self.brain.respond("Yes, and the capital of Peru.", self.threading.Event())
+        self.assertTrue(self.brain.exchange.asked_action("tv_focus_on"))
+        self.agent.last_assistant = "Canberra."
+        self.brain.respond("What's the capital of Peru?", self.threading.Event())
+        self.assertFalse(self.brain.exchange.asked_action("tv_focus_on"))
+        self.assertEqual(len(self.brain.exchange.heard), 1)
 
     def test_nothing_after_ending(self):
         """Once it has spoken and ended the conversation, a second goodbye in the same turn stays unsaid."""
@@ -2239,6 +2300,114 @@ class Typing(unittest.TestCase):
         self.assertFalse(self.type("zen", action="key", keys="f")["ok"])
         self.focus[:] = []                                               # (KWin doesn't answer)
         self.assertFalse(json.loads(self.desktop.desktop_input("key", "f"))["ok"])
+
+
+class Consent(unittest.TestCase):
+    """consent.Exchange: which words, really heard, ask for a risky action."""
+
+    def heard(self, *said, reply=""):
+        from atomvoice import consent
+        ex = consent.Exchange()
+        ex.start(said[0], reply)
+        for s in said[1:]:
+            ex.add(s)
+        return ex
+
+    ASKED = {
+        "restart_shell": (
+            "Restart the shell.", "Can you please restart the desktop shell?", "My desktop's frozen. Restart it, please.",
+            "Okay, so could you just go ahead and restart plasma", "No, restart the shell.", "Restart Atom's shell",
+            "I want you to restart the taskbar", "Reinicia el escritorio por favor", "¿Puedes reiniciar la barra?",
+            "Sí, reinicia el escritorio.", "Reinicia o ambiente de trabalho.", "Podes reiniciar o painel?"),
+        "tv_focus_on": (
+            "Turn on TV focus mode and open YouTube on the TV", "TV focus mode, please.", "Activate T.V. focus",
+            "turn the TV focus mode on", "Put it in TV focus mode", "Open YouTube, then enable TV focus",
+            "turn off the other screens", "Leave only the TV on", "Activa el modo de enfoque de la tele.",
+            "Apaga las otras pantallas", "Liga o modo TV", "Ativa o modo foco na TV", "Desliga os outros ecrãs")}
+    NOT_ASKED = {
+        "restart_shell": (
+            "Why did the shell restart?", "How do I restart the shell?", "Don't restart the shell.", "Restart Spotify",
+            "What happens if I restart the shell", "If it freezes, restart the shell.", "Restart Discord on the desktop",
+            "Restart the shell. No, wait.", "Marco said the shell needs a restart", "Did you restart the shell?",
+            "restart the desktop computer", "no reinicies el escritorio", "não reinicies a barra", "yes", ""),
+        "tv_focus_on": (
+            "Turn off TV focus.", "Is TV focus on?", "turn the TV focus mode off", "Turn on the TV. Focus Zen",
+            "Focus Zen on the TV", "play the trailer on the TV", "turn off the screens", "just watch TV",
+            "Turn off the other lights", "Don't turn on TV focus", "Desactiva el modo TV", "desliga o modo tv")}
+
+    def test_actions(self):
+        for table, want in ((self.ASKED, True), (self.NOT_ASKED, False)):
+            for action, lines in table.items():
+                for line in lines:
+                    self.assertIs(self.heard(line).asked_action(action), want, (action, line))
+
+    def test_closing(self):
+        for want, said, app, title in (
+                (True, "Close YouTube", "zen", "Trailer - YouTube — Zen Browser"), (True, "close it", "zen", ""),
+                (True, "Can you close the browser?", "zen", "x"), (True, "Close Spotify and Discord", "discord", "#dev"),
+                (True, "cierra la terminal", "org.kde.konsole", "~ : zsh"), (True, "Fecha o Zen", "zen", "x"),
+                (True, "ciérralo por favor", "mpv", "a"), (True, "Fecha isso", "mpv", "a"),
+                (False, "Close Spotify", "zen", "Mail"), (False, "Close Spotify and open Zen", "zen", "Mail"),
+                (False, "open YouTube", "zen", "YouTube"), (False, "Don't close Zen", "zen", "Mail"),
+                (False, "move it to the TV", "zen", "x")):
+            self.assertIs(self.heard(said).asked_close(app, title), want, said)
+
+    def test_jobs(self):
+        for want, said, title in (
+                (True, "Run command 477", "run command 477"), (True, "Arregla el audio que cruje", "arreglar el audio"),
+                (True, "Can you fix the audio crackle, it's back", "fix the audio crackle"),
+                (False, "what time is it", "update the system"), (False, "the audio is nice today", "fix the audio"),
+                (False, "clean up my downloads. No, forget it.", "clean downloads")):
+            self.assertIs(self.heard(said).asked_job(title), want, said)
+
+    def test_the_api_brain_asks_too(self):
+        import threading
+        import types
+        from unittest import mock
+        asked, started = [], []
+
+        class Agent:
+            cfg, heard_language, last_assistant = {"confirm": True}, "en", ""
+            mouth = types.SimpleNamespace(spoken=[])
+            jobs = types.SimpleNamespace(start=lambda title, task, **k: started.append(title) or {
+                "id": 1, "model": "haiku"}, running=lambda: [])
+
+            def confirm(self, question, cancel):
+                asked.append(question)
+                return False
+
+            def speak(self, text, cancel, tag=""):
+                pass
+        with mock.patch.dict(sys.modules, {"anthropic": types.SimpleNamespace()}):
+            sys.modules.pop("atomvoice.brain", None)
+            from atomvoice import brain
+            b = brain.Brain(Agent())
+            job = {"title": "clean the downloads folder", "task": "x", "size": "quick", "act": True}
+            b.exchange.start("Clean up my downloads folder")
+            self.assertIn("started #1", b._tool("delegate", job, threading.Event()))
+            b.exchange.nobody()                                             # (another job's report)
+            self.assertIn("nothing was done", b._tool("delegate", job, threading.Event()))
+            self.assertIn("nothing was done", b._tool("desktop_action", {"action": "restart_shell"}, threading.Event()))
+            self.assertIn("started #1", b._tool("delegate", job | {"act": False}, threading.Event()))   # (only looks)
+        sys.modules.pop("atomvoice.brain", None)
+        self.assertEqual(started, ["clean the downloads folder"] * 2)
+        self.assertEqual(asked, ["Shall I clean the downloads folder?", "Shall I restart the desktop shell?"])
+
+    def test_answers_belong_to_the_question(self):
+        ex = self.heard("fix the audio crackle")
+        ex.start("Opus.", "Sure, Sonnet or Opus for that?")
+        self.assertTrue(ex.asked_job("fix the audio crackle"))
+        ex.start("What time is it?", "It's done.")
+        self.assertFalse(ex.asked_job("fix the audio crackle"))
+        for said, reply, want in (("Yes.", "It looks stuck. Shall I restart the shell?", True),
+                                  ("Sí", "¿Quieres que reinicie el escritorio?", True),
+                                  ("No.", "Shall I restart the shell?", False),
+                                  ("Yes.", "Shall I restart the shell? Okay, I left it. Anything else?", False)):
+            self.assertIs(self.heard(said, reply=reply).asked_action("restart_shell"), want, (said, reply))
+        ex = self.heard("Restart the shell")
+        ex.start("no", "Are you sure?")
+        self.assertFalse(ex.asked_action("restart_shell"))
+        self.assertFalse(self.heard("Restart the shell", "no wait, don't").asked_action("restart_shell"))
 
 
 if __name__ == "__main__":

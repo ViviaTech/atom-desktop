@@ -72,7 +72,8 @@ class Splitter:
 
 
 _YES = re.compile(r"^\W*(yes|yeah|yep|yup|sure|ok(ay)?|go( ahead)?|do it|please do|confirm(ed)?|affirmative|"
-                  r"absolutely|of course|alright|all right|sim|pode|claro|vai|s[ií]|dale|venga|vale)\b", re.I)
+                  r"absolutely|of course|alright|all right|sim|podes?|claro|vai|avan[cç]a|for[cç]a|s[ií]|dale|venga|vale|"
+                  r"adelante|hazlo)\b", re.I)
 _NO = re.compile(r"\b(no|nope|don'?t|do not|stop|cancel|wait|hold on|never ?mind|n[aã]o|para)\b", re.I)
 
 

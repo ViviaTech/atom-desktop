@@ -282,6 +282,8 @@ if (!target) {
             target.minimized = true;
         } else if (act === "close") {
             target.closeWindow();
+        } else if (act === "find") {
+            // (only which window it would be)
         } else {
             err = "unknown action: " + act;
         }
@@ -303,6 +305,11 @@ if (!target) {
     }));
 }
 """
+
+
+def find_window(match="", window_id=""):
+    """The window window_control would act on, {id, app, title, ...}, or None."""
+    return _kwin(_KWIN_ACT_JS, {"action": "find", "match": match, "window_id": window_id}).get("window")
 
 
 def window_control(action, match="", window_id="", screen=""):

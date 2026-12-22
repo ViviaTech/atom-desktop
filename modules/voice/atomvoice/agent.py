@@ -1299,7 +1299,11 @@ class Agent:
 
     # ---------------------------------------------------------------- confirmations, timers, jobs
     def confirm(self, question, cancel):
-        """Ask out loud and wait for a spoken answer; True only for a clear yes."""
+        """Ask out loud and wait for a spoken answer; True only for a clear yes (none while they're saying something
+        else: what they say goes to the brain, not to this question)."""
+        with self.lock:
+            if self.mode == "capture":
+                return False
         self.speak(question, cancel)
         self.mouth.wait()
         if cancel.is_set():

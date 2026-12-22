@@ -29,7 +29,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import config, tools
+from . import config, consent, tools
 from .text import Splitter
 
 log = logging.getLogger("atomvoice.claude")
@@ -177,12 +177,9 @@ def tool_list():
               {"area": {"type": "string", "enum": list(tools.AREAS)}}, ["area"]),
         _tool("desktop_action",
               "Quick desktop controls: " + "; ".join(f"{k} = {v[0]}" for k, v in tools.ACTIONS.items())
-              + f". {', '.join(risky)}: only when the user plainly asked, or after they said yes to your question.",
-              {"action": {"type": "string", "enum": list(tools.ACTIONS)},
-               "user_asked": {"type": "boolean",
-                              "description": "true when the user's own words asked for this, or they said yes to "
-                                             "your question about it"}},
-              ["action", "user_asked"]),
+              + f". {', '.join(risky)}: just call it. When the user didn't plainly ask for it, the system asks them for "
+              "a spoken yes by itself.",
+              {"action": {"type": "string", "enum": list(tools.ACTIONS)}}, ["action"]),
         _tool("look_at_screen",
               "A screenshot of the active monitor, all monitors, or a named monitor ('tv', 'main', 'left', 'laptop'). "
               "Use when they mention something on screen or to verify playback/fullscreen.",
@@ -192,7 +189,7 @@ def tool_list():
         _tool("window_control",
               "Inspect or control desktop windows via KWin 6: list (active screens + windows), focus, move (to a named "
               "screen like 'tv', 'main', 'left', 'laptop', '4k', '1440p'), fullscreen, unfullscreen, maximize, "
-              "minimize, close.",
+              "minimize, close (the system asks the user first when they didn't ask for it).",
               {"action": {"type": "string",
                           "enum": ["list", "focus", "move", "fullscreen", "unfullscreen", "maximize", "minimize", "close"]},
                "match": {"type": "string", "description": "substring of app class or window title ('zen', 'youtube')"},
@@ -449,6 +446,7 @@ class CodeBrain:
         self._last_filler = ""
         self.spoken_this_turn = False
         self.acted_this_turn = False
+        self.exchange = consent.Exchange()   # what was really heard: decides what needs a yes first
 
     # -------- the session
     def available(self):
@@ -588,6 +586,7 @@ class CodeBrain:
             msg = self._format_user_msg(said, note)
             entry = {"text": msg, "ts": time.monotonic(), "seen_activity": False, "acked": False, "warm": bool(warm)}
             act["pending_msgs"].append(entry)
+            self.exchange.add(said)
             act["reset_quiet"] = True
             self.agent.want_end = False
             self.agent.want_ignore = False
@@ -626,6 +625,7 @@ class CodeBrain:
         try:
             self.agent.want_end = False
             self.agent.want_ignore = False
+            self.exchange.start(said, "" if self.cut_off else getattr(self.agent, "last_assistant", ""))
             text = self._format_user_msg(said, WARM_NOTE if warm else "")
             s.send(text)
             spoke = self._speak_turns(s, cancel, hard_cancel, text, on_action=before_speaking)
@@ -648,6 +648,7 @@ class CodeBrain:
                 return {"spoke": False}
             self.agent.want_end = False
             self.agent.want_ignore = False
+            self.exchange.nobody()
             spoke = self._speak_turns(s, cancel, hard_cancel, None, before_speaking)
         finally:
             self._done(s, hard_cancel)
@@ -711,15 +712,19 @@ class CodeBrain:
             if on_action:
                 on_action()
 
-        def say(text, tag="speech"):
+        def out_loud():
             nonlocal spoke
-            if quiet or getattr(self.agent, "want_ignore", False) or speech_cancel.is_set() \
-                    or hard_cancel.is_set() or not text.strip():
-                return
             activate()
             if not spoke and before_speaking:
                 before_speaking()
             spoke = True
+        act["out_loud"] = out_loud           # (a tool's yes or no question is spoken too: _allowed)
+
+        def say(text, tag="speech"):
+            if quiet or getattr(self.agent, "want_ignore", False) or speech_cancel.is_set() \
+                    or hard_cancel.is_set() or not text.strip():
+                return
+            out_loud()
             self._say(text, speech_cancel, tag=tag)
 
         def mark_steer_activity(now, spoke_text=False):
@@ -869,6 +874,23 @@ class CodeBrain:
         return "Nobody is at the keyboard to approve this."
 
     # -------- the voice tools
+    def _allowed(self, key, asked, kind, what=""):
+        """True when the user asked for this, or says yes to it now. The question needs a turn to be asked in: a
+        subagent working on its own, with nobody talking, gets no yes."""
+        if asked(self.exchange) or not self.agent.cfg.get("confirm", True):
+            return True
+        with self._turn_lock:
+            act = self._active
+        if not act:
+            log.info("%s: not asked for, and no turn to ask in", key)
+            return False
+        ask = consent.question(kind, getattr(self.agent, "heard_language", "en"), what)
+
+        def confirm():
+            act["out_loud"]()
+            return self.agent.confirm(ask, act["speech_cancel"])
+        return self.exchange.ask(key, confirm)
+
     def _unprompted(self):
         self.agent.inbox.put(("brain",))
 
@@ -892,14 +914,15 @@ class CodeBrain:
             if action not in tools.ACTIONS:
                 raise ValueError(f"unknown action {action!r}; use one of these names exactly: "
                                  f"{', '.join(tools.ACTIONS)}")
-            what, fn, risky = tools.ACTIONS[action]
-            if risky and ag.cfg.get("confirm", True) and not a.get("user_asked"):
-                return (f"Not done. Ask first, in a few words (\"{tools.question(what)}\"), and call again with "
-                        "user_asked true if they say yes.")
+            _, fn, risky = tools.ACTIONS[action]
+            if risky and not self._allowed(action, lambda heard: heard.asked_action(action), action):
+                return tools.NO
             return fn()
         if name == "look_at_screen":
             return [{"type": "image", "data": tools.look_at_screen(str(a.get("screen") or "")), "mimeType": "image/jpeg"},
                     {"type": "text", "text": f"The user's screen. Look for: {a.get('question', '')}"}]
+        if name == "window_control" and a.get("action") == "close":
+            return tools.close_window(self._allowed, str(a.get("match") or ""), str(a.get("window_id") or ""))
         if name == "window_control":
             from . import desktop
             return desktop.window_control(str(a.get("action") or ""), str(a.get("match") or ""),

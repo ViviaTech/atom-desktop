@@ -127,7 +127,7 @@
       "label": "Ask before acting",
       "type": "bool",
       "default": true,
-      "desc": "Before a risky step that was its own idea (restarting the shell, darkening screens), it asks first. Things you plainly asked for just happen."
+      "desc": "Before a risky step you didn't ask for in so many words (restarting the shell, darkening screens, closing a window), it asks and waits for a yes. Things you plainly asked for just happen."
     },
     {
       "key": "web_search",
