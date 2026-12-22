@@ -6,6 +6,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 
 ## Unreleased
 
+## 2.0.0-alpha.3 (2026-12-22)
+
 **Materials**
 - Each screen now has five places, each with its own material: taskbar, launcher, panels, windows and, new, the
   on-screen keyboard. The Theme page's Materials section is redone around them: pick the place, then the material,
