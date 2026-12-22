@@ -49,7 +49,8 @@ from a small KWin script this loads (Focus over D-Bus). Typing: a key of the act
 says which key makes which character), anything else through Atom Pad's input method (pkg/atom-pad-im: KWin
 starts it and lets it commit text into the focused field), or, where that can't (an app without text-input
 support), the clipboard, which gets its own back.
-D-Bus: org.viviatech.AtomPad /Pad: Shell, Osk, Focus, Mods, Key, Text, Layout, Status, Mode, Menu, Choose, Tap.
+D-Bus: org.viviatech.AtomPad /Pad: Layout, Status, Mode, Menu for anyone; Shell, Osk, Mods, Key, Text, Choose, Tap
+only from the shell (whoever owns org.kde.plasmashell); Focus, Screen, OverX11 only from KWin.
 Settings (settings.json "pad", all optional, applied as soon as the file changes): speed (pointer px/s at full tilt,
 1700), scroll (wheel notches/s, 18), deadzone (0.14), mode (auto | desktop | game: held from the start), osk_auto
 (true: the keyboard comes up by itself for a text field; false: only with Y). Atom Settings' Game Keeper page
@@ -360,6 +361,17 @@ def x11_cursor():
         solid = [i for i in range(im.w) if im.pixels[y * im.w + i] >> 24 & 255 > 100]      # (ARGB)
         rows.append((solid[0], solid[-1]) if solid else None)
     return (im.name or b"").decode(errors="replace"), rows, (im.xhot, im.yhot)
+
+
+# ---------------------------------------------------------------------------- who may call
+SHELL, KWIN = "org.kde.plasmashell", "org.kde.KWin"
+
+
+def is_owner(sender, name, owner_of, pid_of):
+    """Does the caller (its unique name on the bus) belong to the process that owns a well-known name? owner_of: that
+    name's owner; pid_of: a connection's process (one process can have several connections)."""
+    owner = owner_of(name)
+    return sender == owner or pid_of(sender) == pid_of(owner)
 
 
 # ---------------------------------------------------------------------------- modes
@@ -1413,14 +1425,31 @@ def run():
 
     d = Daemon()
 
+    def only(name, sender):
+        """Refuse a caller that isn't the owner of `name`: what types and clicks is for the shell's keyboard and game
+        menu, what says where the focus is for KWin. It keeps other apps on the session bus (a sandboxed one that may
+        talk to it, a script with the wrong name) from working the controller's keyboard. It's no wall against a
+        program that runs as the user outside a sandbox: that one can do what the user can."""
+        try:
+            if is_owner(sender, name, bus.get_name_owner, lambda n: bus.call_blocking(
+                    dbus.BUS_DAEMON_NAME, dbus.BUS_DAEMON_PATH, dbus.BUS_DAEMON_IFACE, "GetConnectionUnixProcessID",
+                    "s", (n,))):
+                return
+        except dbus.DBusException:
+            pass                                # (nobody owns the name, or the caller is gone)
+        raise dbus.DBusException(f"only {name} may call this", name="org.freedesktop.DBus.Error.AccessDenied")
+
     class Service(dbus.service.Object):
-        @dbus.service.method(IFACE, in_signature="s")
-        def Shell(self, kind):
+        @dbus.service.method(IFACE, in_signature="s", sender_keyword="sender")
+        def Shell(self, kind, sender=None):
+            only(SHELL, sender)
             d.shell = str(kind)
             d.apply_mode()
 
-        @dbus.service.method(IFACE, in_signature="s")
-        def Osk(self, state):           # {"shown": bool, "screen": name} (JSON: QML's D-Bus sends numbers as doubles)
+        @dbus.service.method(IFACE, in_signature="s", sender_keyword="sender")
+        def Osk(self, state, sender=None):      # {"shown": bool, "screen": name}
+            only(SHELL, sender)
+            # (JSON: QML's D-Bus sends numbers as doubles)
             try:
                 d.osk = bool(json.loads(str(state)).get("shown"))
             except (ValueError, AttributeError):
@@ -1431,8 +1460,9 @@ def run():
                 d.send(d.mods.set(on={}, live=False))     # (it starts with none on next time)
             d.apply_mode()
 
-        @dbus.service.method(IFACE, in_signature="s")
-        def Focus(self, info):
+        @dbus.service.method(IFACE, in_signature="s", sender_keyword="sender")
+        def Focus(self, info, sender=None):
+            only(KWIN, sender)
             wid = d.wid()
             try:
                 d.focus = json.loads(str(info)) or {}
@@ -1448,32 +1478,38 @@ def run():
             d.game, d._choice = game, choice
             d.apply_mode()
 
-        @dbus.service.method(IFACE, in_signature="s")
-        def Screen(self, name):         # KWin's active screen changed (the KWin script)
+        @dbus.service.method(IFACE, in_signature="s", sender_keyword="sender")
+        def Screen(self, name, sender=None):   # KWin's active screen changed (the KWin script)
+            only(KWIN, sender)
             d.screen = str(name)
 
-        @dbus.service.method(IFACE, in_signature="b")
-        def OverX11(self, over):        # the pointer is over an X11 app that has the focus (the KWin script)
+        @dbus.service.method(IFACE, in_signature="b", sender_keyword="sender")
+        def OverX11(self, over, sender=None):   # the pointer is over an X11 app that has the focus (the KWin script)
+            only(KWIN, sender)
             d.over_x11 = bool(over)
 
-        @dbus.service.method(IFACE, in_signature="s")
-        def Mods(self, state):          # the keyboard's modifiers: {"shift"|"ctrl"|"alt"|"meta": 0 off | 1 next key | 2 locked}
+        @dbus.service.method(IFACE, in_signature="s", sender_keyword="sender")
+        def Mods(self, state, sender=None):
+            only(SHELL, sender)
+            # the keyboard's modifiers: {"shift"|"ctrl"|"alt"|"meta": 0 off | 1 next key | 2 locked}
             try:
                 on = json.loads(str(state))
                 d.set_mods(on if isinstance(on, dict) else {})
             except ValueError as err:
                 log("Mods:", err)
 
-        @dbus.service.method(IFACE, in_signature="s")
-        def Key(self, key):             # {"code": evdev code, "mods": 1 Shift | 2 AltGr | 4 Ctrl | 8 Alt | 16 Super}
+        @dbus.service.method(IFACE, in_signature="s", sender_keyword="sender")
+        def Key(self, key, sender=None):   # {"code": evdev code, "mods": 1 Shift | 2 AltGr | 4 Ctrl | 8 Alt | 16 Super}
+            only(SHELL, sender)
             try:
                 k = json.loads(str(key))
                 d.type_key(int(k["code"]), int(k.get("mods", 0)))
             except (ValueError, KeyError, TypeError) as err:
                 log("Key:", err)
 
-        @dbus.service.method(IFACE, in_signature="s")
-        def Text(self, text):
+        @dbus.service.method(IFACE, in_signature="s", sender_keyword="sender")
+        def Text(self, text, sender=None):
+            only(SHELL, sender)
             d.type_text(str(text))
 
         @dbus.service.method(IFACE, out_signature="s")
@@ -1488,15 +1524,18 @@ def run():
         def Menu(self):                 # Meta+Esc (pad.py menu): the game menu, if a game has the focus
             return d.open_menu("keys")
 
-        @dbus.service.method(IFACE, in_signature="s")
-        def Tap(self, codes):           # keys pressed together then let go (JSON evdev codes): the game menu's tools
+        @dbus.service.method(IFACE, in_signature="s", sender_keyword="sender")
+        def Tap(self, codes, sender=None):
+            only(SHELL, sender)
+            # keys pressed together then let go (JSON evdev codes): the game menu's tools
             try:
                 d.tap(*[int(c) for c in json.loads(str(codes))][:4])
             except (ValueError, TypeError) as err:
                 log("Tap:", err)
 
-        @dbus.service.method(IFACE, in_signature="ss")
-        def Choose(self, wid, want):    # the game menu's "Use the pointer" / "Give the game the controller"
+        @dbus.service.method(IFACE, in_signature="ss", sender_keyword="sender")
+        def Choose(self, wid, want, sender=None):   # the game menu's "Use the pointer" / "Give the game the controller"
+            only(SHELL, sender)
             d.choose(str(wid), str(want) or None)
 
         @dbus.service.method(IFACE, in_signature="s")

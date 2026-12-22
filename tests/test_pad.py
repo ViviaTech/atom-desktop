@@ -3,6 +3,7 @@ layouts the on-screen keyboard draws (libxkbcommon), the characters it can type 
 through the clipboard, and which focused windows count as games. The daemon itself is tested live
 (it drives the real pointer and keys): see its docstring."""
 import importlib.util
+import re
 import unittest
 from pathlib import Path
 
@@ -52,6 +53,29 @@ class Options(unittest.TestCase):
         self.assertEqual(pad.options({"speed": 2400, "scroll": 30, "deadzone": 0.2, "mode": "game", "osk_auto": False}),
                          {"speed": 2400.0, "scroll": 30.0, "deadzone": 0.2, "mode": "game", "osk_auto": False})
         self.assertLess(pad.options({"deadzone": 1})["deadzone"], 1)        # (1 would divide by zero)
+
+
+class Callers(unittest.TestCase):
+    """Who the daemon types for."""
+    OWNERS = {pad.SHELL: ":1.20", pad.KWIN: ":1.5"}
+    PIDS = {":1.20": 900, ":1.21": 900, ":1.5": 400, ":1.77": 5000}
+
+    def test_only_the_owner_of_the_name(self):
+        def ok(sender, name):
+            return pad.is_owner(sender, name, self.OWNERS.__getitem__, self.PIDS.__getitem__)
+        self.assertTrue(ok(":1.20", pad.SHELL))
+        self.assertTrue(ok(":1.21", pad.SHELL))         # (another connection of the same process)
+        self.assertFalse(ok(":1.77", pad.SHELL))
+        self.assertFalse(ok(":1.5", pad.SHELL))
+        self.assertTrue(ok(":1.5", pad.KWIN))
+
+    def test_what_types_is_the_shells(self):
+        """Every method of the service says whom it's for, or is on the list for anyone."""
+        source = (ROOT / "bin/pad.py").read_text()
+        service = source[source.index("class Service(dbus.service.Object)"):source.index("dbus.service.BusName(")]
+        guard = dict(re.findall(r"def (\w+)\(self[^)]*\):[^\n]*\n\s+(only\(\w+|)", service))
+        self.assertEqual({n for n, g in guard.items() if not g}, {"Layout", "Status", "Mode", "Menu"})
+        self.assertEqual({n for n, g in guard.items() if g == "only(KWIN"}, {"Focus", "Screen", "OverX11"})
 
 
 def drawn(picture):

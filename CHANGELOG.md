@@ -128,6 +128,7 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   in your hands. "Keyboard comes up by itself" switched off now does what it says: it only comes up with Y.
 - The on-screen keyboard comes up in Steam and other apps running through XWayland too: click a text field with A, and
   it's there; click elsewhere, and it goes.
+- The controller's keyboard types only for Atom's own shell: other apps that ask it to are told no.
 
 ## 2.0.0-alpha.2 (2026-12-19)
 
