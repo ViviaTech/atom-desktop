@@ -11,10 +11,10 @@ before the change.
 | # | Batch | Needs | Size |
 |---|---|---|---|
 | 1 | Finish the taskbar and materials work | - | done 2026-12-22 |
-| 2 | Bugs seen every day | 1 | small |
+| 2 | Bugs seen every day | 1 | done 2026-12-22 |
 | 3 | Nothing gets lost: settings and saved state | 1 | large |
 | 4 | Failures show up: install steps, builds, CI, tests | 1 | medium |
-| 5 | Updates that can't break the desktop | 3, 4 | large |
+| 5 | Updates that can't break the desktop (left: the KWin effect) | 4 | medium |
 | 6 | Windows, virtual desktops and keyboard focus | 1 | medium |
 | 7 | Agents and privacy | - | small |
 | 8 | Materials, liquid glass and the Theme page | 1, 3, 4 | large |
@@ -49,8 +49,6 @@ The helper, and settings.json:
 
 Everything else that saves:
 
-- [ ] **`rice.py update rollback` throws away uncommitted edits** and can move `main` back with an old backup. Save the
-  edits first, and drop the backup once it's used or too old.
 - [ ] **Save the way back before changing anything.** `tv-focus.py` and `battery-saver.py` write their restore state
   after switching; tv-focus also clears it when nothing matched.
 - [ ] **Half-written pictures count as finished** (frost, wall-fit, thumbnails): write beside, then rename.
@@ -81,20 +79,10 @@ Batch 5 rebuilds and rolls back on its own, so it has to be able to trust these 
   fix, and early on purpose: batch 13 measures memory over days.
 - [ ] **One bad drop-in module breaks theming, install and the doctor** (`modules._normalize_entry`), as does
   `"modules": {"claude": true}` in the settings. Skip the bad one and name it in the doctor.
-- [ ] **An interrupted first install can't be finished**: `install.sh` run again stops at "already in ...". Let it
-  resume (the rest of the install path is batch 11).
 - [ ] `rice.py` with no arguments, or with a mistyped command, shouldn't change the wallpaper.
 
 ## 5. Updates that can't break the desktop
 
-- [ ] **Verify releases, before anything in them is read.** The updater fetches with `--force +refs/tags/*` and checks
-  no signatures, so anyone who gets push access can ship code that gets compiled and loaded into KWin. The list of
-  packages to install comes from the new release too, and is used before the code even changes. Fix: signed tags,
-  checked against an allowed-signers file kept in the repo as the first step after the fetch, and refusing a tag that
-  has moved. The same check in `install.sh`. Needs nothing from batches 3 and 4, so it can be done sooner, and has to be
-  done before Atom is offered to anyone else.
-- [ ] **Rollback restores everything it says it does**: settings, `~/.local/state/rice` and Plasma's layout, not only
-  the code (needs batch 3's safe files).
 - [ ] **atom_glass survives KWin updates.** It uses KWin's C++ effect API, the one API KWin doesn't keep
   stable between releases (a plugin loads only if built for its exact version, patch included).
   - Rebuild the effect on login when KWin's version changed (today: `pkg/atom-glass/build.sh` by hand). Needs batch
@@ -102,8 +90,6 @@ Batch 5 rebuilds and rolls back on its own, so it has to be able to trust these 
   - A crash guard like KWin's own OpenGL one: if KWin restarts several times right after login, turn
     atom_glass off. Today a broken effect means a desktop that won't come up, and the updater's
     25 s check never sees it, because the effect only loads at the next login.
-- [ ] The updater's checks: untracked files count as your own edits; a crash between the restart and the first
-  reading is noticed; no old and new code mixed after the checkout (not confirmed).
 
 ## 6. Windows, virtual desktops and keyboard focus
 

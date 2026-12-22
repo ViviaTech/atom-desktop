@@ -8,8 +8,9 @@
     rice.py update apply TAG [--force]            what start runs (the steps below), in the foreground
     rice.py update channel stable|beta|alpha      which releases you get (settings updates.channel; the default
                                                     is the steadiest open one: alpha, while Atom is alpha-only)
-    rice.py update fresh                          a new install (install.sh runs it after cloning)
-    rice.py update rollback                       back to the build before the last update
+    rice.py update fresh                          a new install (install.sh runs it once a release is checked out)
+    rice.py update rollback                       back to the build before the last update, with the settings and the
+                                                    desktop layout of then (what changed since is kept first)
 
 Who it manages: a copy on its own branch `atom-release` (install.sh makes one). Any other branch is a
 developer copy (yours, a contributor's): the updater reports what's out but never touches it, unless you ask
@@ -18,7 +19,8 @@ it to switch to releases (that counts as custom: it asks first, and keeps your w
 An update, step by step (~/.local/state/rice/update-progress.json, read live by Atom Manager; the log in
 update.log beside it):
     check     the target's own requirements (Plasma range, Wayland, packages) against this system
-    backup    your build as a branch backup/<date>-<version> (and your changes, stashed and kept as a branch)
+    backup    your build as a branch backup/<date>-<version> (and your changes, stashed and kept as a branch); a copy
+              of the settings, the saved state and Plasma's layout (snapshot())
     packages  what the target needs and you lack: the distro's through one polkit prompt, the AUR's through
               your AUR helper in a terminal you watch (Arch family only for now; elsewhere it lists them)
     code      atom-release moves to the target's tag
@@ -28,9 +30,16 @@ update.log beside it):
     restart   plasmashell
     verify    plasmashell stays up and the shell loads; if not, everything goes back to the backup (rollback)
 
+Whose releases: every release tag is signed with Atom's release key (rice.py release), and nothing in a tag, its
+version, its notes, its package list or its code, is used before this copy has checked that signature against its
+OWN atom/data/allowed_signers (release() below). So the key can change: a release signed with the old key brings
+the new one, and only copies that have it take what the new key signs. A tag that isn't signed, isn't what its name
+says, or changed after this copy saw it isn't offered, and apply refuses it.
+
 Critical updates: a release's annotated tag message carries `Critical: yes` (and `Summary: ...`); everyone
 below it on a channel that takes it sees the banner, and the notification stays until it's answered.
-ATOM_UPDATE_DRY=1 (the tests): the git work only; nothing installed, built, restarted or notified."""
+ATOM_UPDATE_DRY=1 (the tests): the git work and the saved files only; nothing installed, built, restarted or notified."""
+import fnmatch
 import hashlib
 import json
 import os
@@ -39,12 +48,15 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
 
-from . import caps, util
-from .util import CACHE, ROOT, STATE
+# Everything an update uses is imported here, before it starts: once the code has moved, an import would bring the new
+# version's module into this process, next to the old ones it already runs.
+from . import caps, kwin, manager, modules, util
+from .util import CACHE, HOME, ROOT, STATE
 from .version import CHANNELS, OPEN, Version, allowed, default_channel, newest
 
 STATE_FILE = STATE / "update.json"
@@ -54,15 +66,24 @@ BUILT = STATE / "update-built.json"           # what the compiled plugins were l
 LOG = STATE / "update.log"
 STATUS = CACHE / "manager-status.json"          # the launcher's gear: a dot, the critical banner
 BRANCH = "atom-release"
+INSTALLING = ROOT / ".git/atom-installing"      # a first install that isn't finished (install.sh leaves it)
 REQS = "atom/data/requirements.json"
+SIGNERS = ROOT / "atom/data/allowed_signers"    # whose releases this copy takes (ssh-keygen's format)
 UNIT = "atom-plasma-updating"
+UNDO_DAYS = 30                                  # how long an update can be undone by hand
+SNAPSHOTS = STATE / "update-snapshots"          # the settings, state and layout from before the last update: one copy
+LAYOUT = ("plasma-org.kde.plasma.desktop-appletsrc", "plasmashellrc")          # (in ~/.config: Plasma's panels and widgets)
+# What a snapshot leaves out of ~/.local/state/rice, besides its folders (caches, logs, other backups): logs, locks,
+# the updater's own files and update notices, and what says how something outside is right now (TV focus, the battery
+# saver, dark keyboards), where an old answer would be wrong.
+NOT_KEPT = ("*.log*", "*.lock", "*.tmp", "*update*", "tv-focus.json", "tv-present.json", "battery-saver.json", "rgb-dark.json")
 DRY = os.environ.get("ATOM_UPDATE_DRY") == "1"
 STEPS = ["check", "backup", "packages", "code", "build", "install", "restart", "verify"]
 
 
 # ---------------------------------------------------------------- git
 def git(*args, timeout=120, check=False):
-    r = util.run("git", "-C", str(ROOT), *args, quiet=True, timeout=timeout)
+    r = util.run("git", "--no-replace-objects", "-C", str(ROOT), *args, quiet=True, timeout=timeout)
     if check and r.returncode:
         raise UpdateError(f"git {' '.join(args[:2])}: {(r.stderr or r.stdout).strip()[-300:]}")
     return r
@@ -98,42 +119,83 @@ def mode():
 
 
 def remote_url():
-    from .manager import https_url
     url = out("remote", "get-url", "origin")
-    return https_url(url) if url else ""
+    return manager.https_url(url) if url else ""
 
 
 def fetch():
     """The releases (every tag) and main from the repo's home, over https (no key, never a prompt). Moves
-    tags and origin/main only: your branch and files stay as they are. A managed copy also drops tags the repo
-    no longer has (withdrawn releases); a developer copy keeps its own. '' when it worked, else why not."""
+    origin/main and adds tags only: your branch and files stay as they are, and a tag this copy has keeps what it
+    was. A managed copy also drops tags the repo no longer has (withdrawn releases); a developer copy keeps its own.
+    (why it didn't work or '', the releases that are something else there now; None when it couldn't ask)"""
     url = remote_url()
     if not url:
-        return "no remote to ask"
+        return "no remote to ask", None
     src = url + ".git" if url.startswith("https://") else out("remote", "get-url", "origin")     # (a local path: as is)
-    prune = ["--prune"] if mode() == "managed" else []
-    r = util.run("git", "-C", str(ROOT), "-c", "credential.helper=", "fetch", "--quiet", "--force", *prune, src,
-                 "+refs/tags/*:refs/tags/*", "+refs/heads/main:refs/remotes/origin/main", quiet=True, timeout=60)
-    if r.returncode == 0:
-        return ""
+    r = git("-c", "credential.helper=", "fetch", "--porcelain", "--prune" if mode() == "managed" else "--no-prune", src,
+            "refs/tags/*:refs/tags/*", "+refs/heads/main:refs/remotes/origin/main", timeout=60)
+    # (--porcelain: "<flag> <old id> <new id> <ref>" per ref; "!" = left alone, a tag because it's there and differs)
+    left = [line[2:].split(" ", 2) for line in r.stdout.splitlines() if line.startswith("! ")]
+    moved = [ref.removeprefix("refs/tags/") for old, _, ref in left if old.strip("0")]
+    if r.returncode == 0 or (left and len(moved) == len(left)):
+        return "", [t for t in moved if Version.parse(t)]
     msg = (r.stderr or r.stdout).strip().splitlines()
-    return msg[-1] if msg else "couldn't reach it"
+    return msg[-1] if msg else "couldn't reach it", None
 
 
-def releases():
-    """[{version, tag, critical, summary, notes}] for every tag that is a version, oldest first."""
-    fmt = "%(refname:short)%1f%(contents)%1e"
-    rows = []
-    for rec in out("for-each-ref", "refs/tags", "--format=" + fmt).split("\x1e"):
-        name, _, body = rec.strip().partition("\x1f")
-        v = Version.parse(name)
-        if not v or not name.startswith("v"):
+# A release tag as git stores it: what it names, its message, then the signature and nothing after it (git and
+# ssh-keygen both accept text after a signature, which the signature doesn't cover).
+_TAG = re.compile(r"object ([0-9a-f]{40,64})\ntype commit\ntag ([^\n]+)\ntagger [^\n]*\n\n(.*)"
+                  r"-----BEGIN SSH SIGNATURE-----\n[A-Za-z0-9+/=\n]+-----END SSH SIGNATURE-----\n", re.S)
+NO_KEYGEN = "releases can't be checked without ssh-keygen: install openssh"
+UNSIGNED = "it isn't signed with Atom's release key"
+MOVED = "it changed on the server after it came out"
+
+
+def signed(oid, signers=SIGNERS):
+    """Is this tag object signed by a key in `signers`? Only SSH signatures count, and everything git would take
+    from the user's own configuration (another program, another list of keys, a laxer trust) is set here."""
+    if not shutil.which("ssh-keygen"):
+        raise UpdateError(NO_KEYGEN)
+    conf = {"gpg.format": "ssh", "gpg.ssh.program": "ssh-keygen", "gpg.ssh.allowedSignersFile": signers,
+            "gpg.ssh.revocationFile": "", "gpg.minTrustLevel": "fully",
+            "gpg.program": "false", "gpg.openpgp.program": "false", "gpg.x509.program": "false"}
+    return git(*(a for k, v in conf.items() for a in ("-c", f"{k}={v}")), "verify-tag", oid).returncode == 0
+
+
+def release(tag, signers=SIGNERS):
+    """{version, tag, commit, critical, summary, notes} of a release, once its tag has proved to be Atom's; an
+    UpdateError with the reason when it hasn't. `commit` is what the signature covers: use it, not the name."""
+    v = Version.parse(tag)
+    oid = out("rev-parse", "--verify", "--quiet", f"refs/tags/{tag}")
+    if not v or tag != v.tag or not oid:
+        raise UpdateError("there's no such release here (check again)")
+    if not signed(oid, signers):
+        raise UpdateError(UNSIGNED)
+    raw = util.run_bytes(["git", "--no-replace-objects", "-C", str(ROOT), "cat-file", "tag", oid], b"")
+    m = _TAG.fullmatch(raw.decode("utf-8", "replace"))
+    if not m or m[2] != tag:
+        raise UpdateError("its tag isn't a release of that name")
+    fields = {k.lower(): val.strip() for k, val in re.findall(r"^([A-Za-z-]+):\s*(.+)$", m[3], re.M)}
+    return {"version": v, "tag": tag, "commit": m[1], "critical": fields.get("critical", "").lower() in ("yes", "true", "1"),
+            "summary": fields.get("summary", ""), "notes": m[3].strip()}
+
+
+def releases(moved=()):
+    """(the releases that are Atom's, oldest first; {version: why not} for the tags that only look like one)."""
+    good, refused = [], {}
+    for tag in out("for-each-ref", "refs/tags", "--format=%(refname:lstrip=2)").splitlines():
+        v = Version.parse(tag)
+        if not v or tag != v.tag:
             continue
-        fields = dict((k.lower(), val.strip()) for k, val in re.findall(r"^([A-Za-z-]+):\s*(.+)$", body, re.M))
-        rows.append({"version": v, "tag": name, "critical": fields.get("critical", "").lower() in ("yes", "true", "1"),
-                     "summary": fields.get("summary", ""), "notes": body.strip()})
-    rows.sort(key=lambda r: r["version"])
-    return rows
+        try:
+            if tag in moved:
+                raise UpdateError(MOVED)
+            good.append(release(tag))
+        except UpdateError as e:
+            refused[v] = str(e)
+    good.sort(key=lambda r: r["version"])
+    return good, refused
 
 
 def current():
@@ -156,12 +218,24 @@ def set_channel(c):
     util.save_settings(cfg)
 
 
-def custom_reasons():
-    """Why this build isn't a plain release: changed files, commits of its own, another branch."""
+def in_the_way(target):
+    """Your own files, unknown to git here (ignored ones too), that the checkout of `target` would replace."""
+    added = out("diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", "HEAD", target).split("\0")
+    at = {p for f in added if f for p in (Path(f), *Path(f).parents[:-1])}
+    taken = [str(p) for p in at if os.path.lexists(ROOT / p) and (str(p) in added or not (ROOT / p).is_dir())]
+    return sorted(f for f in out("--literal-pathspecs", "ls-files", "--others", "-z", "--", *taken).split("\0") if f) if taken else []
+
+
+def custom_reasons(target=None):
+    """Why this build isn't a plain release: changed files, files of yours where `target` brings one, commits of its
+    own, another branch."""
     why = []
     changed = [l for l in out("status", "--porcelain", "--untracked-files=no").splitlines() if l.strip()]
     if changed:
         why.append(f"{len(changed)} changed file{'s' if len(changed) != 1 else ''}")
+    way = in_the_way(target) if target else []
+    if way:
+        why.append(f"{len(way)} file{'s' if len(way) != 1 else ''} of yours the update would replace")
     cur = current()
     tag_commit = out("rev-parse", "--verify", "--quiet", f"{cur.tag}^{{commit}}") if cur else ""
     if mode() == "developer":
@@ -208,8 +282,7 @@ def _minor(v):
 
 def system_check(reqs, sysinfo=None):
     """{blockers: [...], warnings: [...]} for this system against a version's requirements."""
-    from .manager import system
-    s = sysinfo or system()
+    s = sysinfo or manager.system()
     blockers, warnings = [], []
     if not shutil.which("plasmashell"):
         blockers.append("KDE Plasma isn't installed: Atom Desktop runs on KDE Plasma")
@@ -221,6 +294,8 @@ def system_check(reqs, sysinfo=None):
             blockers.append(f"made for Plasma {reqs['plasma']['max']}: this is {s['plasma']} (a release for it will follow)")
     if reqs.get("session") == "wayland" and s.get("session") and s["session"].lower() != "wayland":
         blockers.append(f"runs on Plasma's Wayland session: this is {s['session']}")
+    if not shutil.which("ssh-keygen"):
+        blockers.append(NO_KEYGEN)
     d = distro()
     if not d["family"]:
         warnings.append(f"packages can't be installed for you on {d['name']} yet: the list shows what to install")
@@ -273,16 +348,24 @@ def check(do_fetch=True, notify=False):
         util.save_json(STATE_FILE, st)
         _status(st)
         return st
-    err = fetch() if do_fetch else ""
+    err, moved = fetch() if do_fetch else ("", None)
     old = util.load_json(STATE_FILE, {}) or {}
+    if moved is None:
+        moved = old.get("moved") or []
     cfg = util.settings()
-    chan, cur, rels, m = channel(cfg), current(), releases(), mode()
+    chan, cur, m = channel(cfg), current(), mode()
+    rels, refused = releases(moved)
     target = newest([r["version"] for r in rels], chan)
     ahead = bool(cur and target and target > cur)
     tgt = next((r for r in rels if r["version"] == target), None) if ahead else None
     crit = [r for r in rels if cur and r["critical"] and cur < r["version"] <= (target or cur) and allowed(r["version"], chan)] if ahead else []
-    reqs = requirements(tgt["tag"]) if tgt else requirements()
+    reqs = requirements(tgt["commit"]) if tgt else requirements()
     sysc = system_check(reqs)
+    # what this copy won't take: said about the newest one out (not about the old ones, like the alphas from before
+    # releases were signed) and about any that changed
+    top = newest([v for v in refused if v.tag not in moved], chan)
+    said = [f"Atom Desktop {top} isn't offered: {refused[top]}"] if top and cur and top > max(cur, target or cur) else []
+    said += [f"Atom Desktop {t.removeprefix('v')} isn't offered: {MOVED}" for t in moved]
     need = missing_packages(wanted_packages(reqs, cfg)) if sysc["family"] == "arch" else wanted_packages(reqs, cfg, family=sysc["family"] or "arch")
     st = {
         "checked": int(time.time()) if not err else int(old.get("checked", 0) or 0),
@@ -294,18 +377,20 @@ def check(do_fetch=True, notify=False):
         "current": str(cur) if cur else "",
         "latest": str(target) if target else "",
         "latestTag": tgt["tag"] if tgt else "",
+        "latestCommit": tgt["commit"] if tgt else "",
         "available": ahead and m == "managed",
         "newer": ahead,                          # (a developer copy sees it too, it just isn't offered)
         "critical": bool(crit) and m == "managed",
         "summary": (crit[-1]["summary"] if crit else tgt["summary"] if tgt else ""),
         "notes": tgt["notes"] if tgt else "",
         "blockers": sysc["blockers"],
-        "warnings": sysc["warnings"],
+        "warnings": said + sysc["warnings"],
         "distro": sysc["distro"],
         "install": {"repo": [p["pkg"] for p in need if not p["aur"]], "aur": [p["pkg"] for p in need if p["aur"]]},
-        "custom": custom_reasons() if m != "none" else [],
+        "custom": custom_reasons(tgt["commit"] if tgt else None),
         "devBehind": int(out("rev-list", "--count", "HEAD..origin/main") or 0) if m == "developer" else 0,
         "notified": old.get("notified", ""),
+        "moved": moved,                          # (tags that changed on the server: refused, apply reads it too)
         "releases": [{"version": str(r["version"]), "channel": r["version"].channel, "critical": r["critical"]} for r in rels[-12:]],
     }
     util.save_json(STATE_FILE, st)
@@ -422,25 +507,90 @@ def start(force=False):
     return "" if r.returncode == 0 else (r.stderr or r.stdout).strip()
 
 
-def backup(p, cur):
-    """Your build as a branch, your changes stashed and kept as a branch too: nothing is ever lost."""
-    stamp = datetime.now().strftime("%Y%m%d-%H%M")
-    name = f"backup/{stamp}-{cur or 'unknown'}"
+def keep(cur, target):
+    """This build as a branch backup/<date>-<version>, and what the checkout of `target` would drop of yours, taken out
+    of the working tree, as <that>-changes: nothing is ever lost. Other files of yours stay where they are.
+    {branch, head, was, changes, untracked, version, at}: what restore() goes back to."""
+    now = datetime.now()
+    name = base = f"backup/{now:%Y%m%d-%H%M}-{cur or 'unknown'}"
+    n = 1
+    while out("rev-parse", "--verify", "--quiet", f"refs/heads/{name}"):
+        n += 1
+        name = f"{base}-{n}"
     head, was = out("rev-parse", "HEAD"), branch()
-    git("branch", "-f", name, head, check=True)
-    changes = ""
-    if out("status", "--porcelain"):
+    git("branch", name, head, check=True)
+    changes, way = "", in_the_way(target)
+    if way:
+        git("--literal-pathspecs", "add", "-f", "--", *way, check=True)
+    if out("status", "--porcelain", "--untracked-files=no"):
         before = out("rev-parse", "--verify", "--quiet", "stash@{0}")
         ident = ["-c", "user.name=Atom Manager", "-c", "user.email=atom-manager@localhost"]
-        git(*ident, "stash", "push", "--include-untracked", "-m", f"Atom Manager backup {stamp}", check=True)
+        git(*ident, "stash", "push", "-m", f"Atom Manager {name}", check=True)
         after = out("rev-parse", "--verify", "--quiet", "stash@{0}")
         if after and after != before:
             changes = after
-            git("branch", "-f", name + "-changes", changes, check=True)
+            git("branch", name + "-changes", changes, check=True)
             git("stash", "drop", "stash@{0}")        # (anchored on the backup branch: keep the user's stash stack clean)
-    b = {"branch": name, "head": head, "was": was, "changes": changes, "version": str(cur or ""), "at": int(time.time())}
+    return {"branch": name, "head": head, "was": was, "changes": changes, "untracked": way,
+            "version": str(cur or ""), "at": int(now.timestamp())}
+
+
+def saved():
+    """What a rollback puts back besides the code, as paths under the home folder: settings.json (nothing else of
+    ~/.config/atom-plasma: keys and tokens live there), Plasma's layout and the saved state, with the builds
+    of your materials (they go with materials.json)."""
+    files = [util.SETTINGS] + [HOME / ".config" / f for f in LAYOUT]
+    files += [f for f in STATE.glob("*") if (f.is_symlink() or f.is_file()) and not any(fnmatch.fnmatch(f.name, n) for n in NOT_KEPT)]
+    files += [f for f in (STATE / "materials").rglob("*") if f.is_file()]
+    return {f.relative_to(HOME) for f in files if f.exists() or (f.is_symlink() and f.parent == STATE)}
+
+
+def _copy(src, dst):
+    """A file with its mode (written whole, then renamed), or a link of the state (the wallpaper) as a link. A settings
+    file you keep elsewhere and link to stays a link: what it points to is what's copied and written."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if src.is_symlink() and STATE.name == src.parent.name:
+        dst.unlink(missing_ok=True)
+        dst.symlink_to(src.readlink())
+    else:
+        dst = dst.resolve()
+        tmp = dst.with_name(dst.name + ".tmp")
+        shutil.copy2(src, tmp)
+        tmp.replace(dst)
+
+
+def snapshot():
+    """Copies saved() to a new folder of SNAPSHOTS (yours alone to read) and returns its name."""
+    SNAPSHOTS.mkdir(parents=True, exist_ok=True)
+    d = Path(tempfile.mkdtemp(prefix=f"{datetime.now():%Y%m%d-%H%M%S}-", dir=SNAPSHOTS))
+    for f in saved():
+        _copy(HOME / f, d / f)
+    return d.name
+
+
+def only_snapshot(name):
+    """Drops every snapshot but this one."""
+    for d in SNAPSHOTS.glob("*"):
+        if d.name != name:
+            shutil.rmtree(d, ignore_errors=True)
+
+
+def put_back(name):
+    """The saved files as they were in a snapshot; files made since go (a layout Plasma had none of stays)."""
+    d = SNAPSHOTS / name
+    had = {f.relative_to(d) for f in d.rglob("*") if f.is_symlink() or f.is_file()}
+    for f in saved() - had - {Path(".config") / x for x in LAYOUT}:
+        (HOME / f).unlink(missing_ok=True)
+    for f in had:
+        _copy(d / f, HOME / f)
+
+
+def backup(p, cur, to):
+    """keep() this build and a snapshot() before the update to commit `to`, on record: what rollback goes back to."""
+    snap = snapshot()           # (first: if there's no room for it, nothing has been touched yet)
+    b = keep(cur, to) | {"to": to, "snapshot": snap}
     util.save_json(BACKUP_FILE, b)
-    p.say(f"your build is kept as {name}" + (f" (your changes: {name}-changes)" if changes else ""))
+    p.say(f"your build is kept as {b['branch']}" + (f" (your changes: {b['branch']}-changes)" if b["changes"] else ""))
     return b
 
 
@@ -547,7 +697,6 @@ def plasmashell_restarts():
 
 def _running_daemons():
     """Currently-active long-running Atom user services (skipping oneshots and the updater itself)."""
-    from . import modules
     cands = list((ROOT / "systemd").glob("*.service"))
     for m in modules.discover():
         cands += [Path(u) for u in m["systemd_paths"] if str(u).endswith(".service")]
@@ -567,28 +716,39 @@ def _running_daemons():
     return out
 
 
-def restart_shell():
+def pause():
+    """Stops plasmashell and Atom's daemons: they'd write what they have in memory over files that are put back. The
+    daemons it stopped, for restart_shell()."""
+    if DRY:
+        return []
+    daemons = _running_daemons()
+    for unit in (*daemons, "plasma-plasmashell.service"):
+        util.run("systemctl", "--user", "stop", unit, quiet=True, timeout=60)
+    return daemons
+
+
+def restart_shell(paused=()):
+    """plasmashell, KWin's scripts and Atom's daemons (the running ones and those pause() stopped) start over."""
     if DRY:
         return
-    from . import kwin
     util.run("systemctl", "--user", "daemon-reload", quiet=True)
     util.run("systemctl", "--user", "reset-failed", "plasma-plasmashell.service", quiet=True)
     util.run("systemctl", "--user", "restart", "plasma-plasmashell.service", quiet=True, timeout=60)
     kwin.start_scripts(reload=True)
-    for unit in _running_daemons():
+    for unit in dict.fromkeys((*paused, *_running_daemons())):
         util.run("systemctl", "--user", "restart", unit, quiet=True, timeout=30)
 
 
 def verify():
-    """plasmashell stays up for 25 s after its restart, and the shell's QML loads. '' or what's wrong."""
+    """plasmashell stays up for 25 s after its restart, and the shell's QML loads. '' or what's wrong. (restart_shell's
+    reset-failed put systemd's count of its own restarts at 0, so any since then is a crash.)"""
     if DRY:
         return ""
-    before = plasmashell_restarts()
     time.sleep(25)
     active = util.run("systemctl", "--user", "is-active", "plasma-plasmashell.service", quiet=True).stdout.strip()
     if active != "active":
         return f"plasmashell is {active or 'down'}"
-    if plasmashell_restarts() > before:
+    if plasmashell_restarts() > 0:
         return "plasmashell crashed after the update"
     r = util.run(sys.executable, str(ROOT / "rice.py"), "update", "selftest", quiet=True, timeout=60)
     return "" if r.returncode == 0 else "the shell doesn't load: " + (r.stdout or r.stderr).strip()[-200:]
@@ -601,17 +761,21 @@ def apply(tag, force=False):
     LOG.parent.mkdir(parents=True, exist_ok=True)
     log(f"==== Atom Desktop update to {tag}")
     moved = False
-    b = None
+    b, last = None, util.load_json(BACKUP_FILE, {})
     try:
         p.step("check", "checking this system against " + tag)
-        if not target or not out("rev-parse", "--verify", "--quiet", f"{tag}^{{commit}}"):
-            raise UpdateError(f"there's no release {tag} here (check again)")
+        try:
+            if tag in (state().get("moved") or []):
+                raise UpdateError(MOVED)
+            commit = release(tag)["commit"]         # (from here on this commit, whatever the tag's name does)
+        except UpdateError as e:
+            raise UpdateError(f"{tag} wasn't installed: {e}")
         if mode() == "developer" and not force:
             raise UpdateError("this is a developer copy: switching it to releases needs your OK")
-        why = custom_reasons()
+        why = custom_reasons(commit)
         if why and not force:
             raise UpdateError("your build is custom (" + ", ".join(why) + "): it needs your OK")
-        reqs = requirements(tag)
+        reqs = requirements(commit)
         sysc = system_check(reqs)
         if sysc["blockers"]:
             raise UpdateError("; ".join(sysc["blockers"]))
@@ -619,14 +783,15 @@ def apply(tag, force=False):
         need = missing_packages(wanted_packages(reqs)) if sysc["family"] == "arch" else wanted_packages(reqs)
 
         p.step("backup", "keeping your build")
-        b = backup(p, cur)
+        b = backup(p, cur, commit)
 
         p.step("packages", "what the new version needs")
         install_packages(p, need, sysc["family"])
 
         p.step("code", f"moving to {tag}")
-        git("checkout", "-f", "-B", BRANCH, tag, check=True)
+        git("checkout", "-f", "-B", BRANCH, commit, check=True)
         moved = True
+        only_snapshot(b["snapshot"])
 
         p.step("build", "the compiled parts")
         build_plugins(p, reqs)
@@ -650,16 +815,18 @@ def apply(tag, force=False):
         if moved and b:
             p.say(f"{msg}: going back")
             try:
-                restore(b)
-                p.end("rolledback", f"{msg}. Your build is back as it was.")
-                notify("Atom Desktop update undone", f"{msg}. Everything is back as it was before.", critical=True, icon="dialog-warning")
+                back = restore(b)
+                p.end("rolledback", f"{msg}. {back}.")
+                notify("Atom Desktop update undone", f"{msg}. {back}.", critical=True, icon="dialog-warning")
             except Exception as e2:
                 p.end("failed", f"{msg}; going back failed too: {e2}. Your build is in {b['branch']}.")
                 notify("Atom Desktop update failed", f"Your build is kept in {b['branch']}: see {LOG}", critical=True, icon="dialog-error")
         else:
+            if b:           # (nothing was updated: the update before this one is still the one to undo)
+                msg += restore_changes(b)
+                util.save_json(BACKUP_FILE, last) if last else BACKUP_FILE.unlink(missing_ok=True)
+                only_snapshot((last or {}).get("snapshot"))
             p.end("failed", msg)
-            if b:
-                restore_changes(b)
             if not DRY:
                 notify("Atom Desktop didn't update", msg, icon="dialog-warning")
     finally:
@@ -671,53 +838,105 @@ def apply(tag, force=False):
 
 
 def restore_changes(b):
-    """Put stashed changes back on top (applying the backup's own commit so an unrelated user stash is never popped)."""
+    """Put stashed changes back on top (applying the backup's own commit so an unrelated user stash is never popped).
+    '' or, for the message, where they are when they don't fit."""
     if b.get("changes"):
         r = git("stash", "apply", b["changes"])
         if r.returncode:
             log(f"stash apply {b['changes']}: {(r.stderr or r.stdout).strip()[-200:]}")
+            return f", but your changes couldn't be put back: they're in {b['branch']}-changes"
+        if b.get("untracked"):
+            git("--literal-pathspecs", "reset", "-q", "--", *b["untracked"])      # (not git's before, not git's now)
+    return ""
+
+
+def way_back(b):
+    """The checkout that goes back to `b`, on the branch it was on. A branch of yours that has moved on since stays
+    where it is: an UpdateError."""
+    was = b.get("was") or BRANCH
+    if was == "HEAD":
+        return [b["head"]]
+    tip = out("rev-parse", "--verify", "--quiet", f"refs/heads/{was}")
+    if was == BRANCH or not tip:
+        return ["-B", was, b["head"]]
+    if tip != b["head"]:
+        raise UpdateError(f"{was} has moved on since the last update")
+    return [was]
 
 
 def restore(b):
-    """Back to the build `b` recorded: its commit (on its branch), its changes, its install."""
-    was = b.get("was") or BRANCH
-    if was in ("HEAD", ""):
-        git("checkout", "-f", b["head"], check=True)
-    else:
-        git("checkout", "-f", "-B", was, b["head"], check=True)
-    restore_changes(b)
-    if not DRY:
-        sh(sys.executable, str(ROOT / "rice.py"), "install", timeout=1800)
-        restart_shell()
+    """Back to the build `b` recorded: its commit (on its branch), its changes, the settings, state and layout of then,
+    its install. The working tree has to be clean (keep()) or the update's own. The backup is used up, and the settings
+    of until now are the snapshot that's kept. Returns what is back, as the start of a sentence."""
+    git("checkout", "-f", *way_back(b), check=True)
+    left = restore_changes(b)
+    snap = b.get("snapshot") if (SNAPSHOTS / (b.get("snapshot") or "-")).is_dir() else ""
+    now = snapshot() if snap else None
+    try:
+        if snap:
+            put_back(snap)          # (rice.py install reads them; it can take minutes, so the desktop stays up)
+        if not DRY:
+            sh(sys.executable, str(ROOT / "rice.py"), "install", timeout=1800)
+    finally:
+        paused = pause()            # (plasmashell writes its layout on its way out: with it gone, once more)
+        try:
+            if snap:
+                put_back(snap)
+        finally:
+            restart_shell(paused)   # (whatever happens, never a desktop without its shell)
+    BACKUP_FILE.unlink(missing_ok=True)
+    only_snapshot(now)
+    return ("Your build, settings and desktop layout are back as they were" if snap
+            else "Your build is back as it was, the settings stay as they are") + left
 
 
 def rollback():
+    """Undo the last update by hand, while this copy is still on what it installed. What you changed or committed since
+    is kept as a branch first, and the settings and layout of now as the snapshot."""
     b = util.load_json(BACKUP_FILE, {})
     if not b:
         return "no update to undo"
-    restore(b)
+    kept = f"The build from before it is kept as {b['branch']}."
+    days = int((time.time() - b.get("at", 0)) / 86400)
+    if days > UNDO_DAYS:
+        BACKUP_FILE.unlink(missing_ok=True)
+        only_snapshot(None)
+        raise UpdateError(f"the last update was {days} days ago, too long to undo. {kept}")
+    head, to = out("rev-parse", "HEAD"), b.get("to")        # (no `to`: a backup made by 2.0.0-alpha.2 or older)
+    on_it = branch() == BRANCH and (not to or git("merge-base", "--is-ancestor", to, "HEAD").returncode == 0)
+    if not on_it and head != b["head"]:         # (at b["head"]: a rollback that stopped halfway)
+        raise UpdateError(f"this copy isn't on what the last update installed anymore, so there's nothing to undo. {kept}")
+    try:
+        way_back(b)
+    except UpdateError as e:
+        raise UpdateError(f"{e}, so it can't be undone. {kept}")
+    mine = keep(current(), b["head"])
+    try:
+        back = restore(b)
+    except UpdateError:
+        if out("rev-parse", "HEAD") == mine["head"]:        # (it didn't get to move)
+            restore_changes(mine)
+        raise
     check(do_fetch=False)
-    return f"back to {b.get('version') or b['head'][:7]}"
+    since = [mine["branch"]] if to and head not in (to, b["head"]) else []
+    since += [mine["branch"] + "-changes"] if mine["changes"] else []
+    return (f"{back} ({b.get('version') or b['head'][:7]})."
+            + (f"\nWhat you changed in Atom since the update is kept: {' and '.join(since)}" if since else "")
+            + (f"\nThe settings and layout from before this are kept too: {SNAPSHOTS}" if any(SNAPSHOTS.glob("*")) else ""))
 
 
 # ---------------------------------------------------------------- a fresh install (install.sh)
 def fresh():
-    """After install.sh cloned the repo: the newest release on the channel (one with the updater), its
-    packages, then rice.py install. Talks to a terminal."""
+    """The rest of a new install, from the release install.sh checked out: this system against what it needs, its
+    packages, its compiled parts, then rice.py install. Talks to a terminal. When it stops before the end, running
+    install.sh again goes on from there (it leaves INSTALLING, dropped here once everything is in place)."""
+    again = "Run the installer again to go on from here."
+    if mode() != "managed":
+        print("This copy isn't on a release: the installer (install.sh) checks one out first. In a developer copy, run "
+              "./rice.py install instead.")
+        return 1
     print("Atom Desktop: checking this system")
-    rels = releases()
-    env_chan = (os.environ.get("ATOM_CHANNEL") or "").strip().lower()
-    chan = env_chan if env_chan in CHANNELS else channel()
-    has = [r for r in rels if git("cat-file", "-e", f"{r['tag']}:atom/updater.py").returncode == 0]
-    ok = [r for r in has if allowed(r["version"], chan)]
-    pick = ok[-1] if ok else None
-    if not pick:
-        anyrel = has
-        pick = anyrel[-1] if anyrel else None
-        if pick:
-            print(f"  no {chan} release has the updater yet: installing {pick['version']} ({pick['version'].channel})")
-    ref = pick["tag"] if pick else "HEAD"
-    reqs = requirements(ref)
+    reqs = requirements()
     sysc = system_check(reqs)
     for w in sysc["warnings"]:
         print("  note:", w)
@@ -726,6 +945,9 @@ def fresh():
         for x in sysc["blockers"]:
             print("  -", x)
         return 1
+    env_chan = (os.environ.get("ATOM_CHANNEL") or "").strip().lower()
+    if env_chan in CHANNELS:
+        set_channel(env_chan)
     need = missing_packages(wanted_packages(reqs, fresh=True)) if sysc["family"] == "arch" else wanted_packages(reqs, fresh=True)
     if need and sysc["family"] != "arch":
         print("Install these first, then run this again:\n  " + " ".join(x["pkg"] for x in need))
@@ -734,19 +956,18 @@ def fresh():
     class Say:
         def say(self, m): print("  " + m); log(m)
 
-    install_packages(Say(), need, sysc["family"])
-    if env_chan in CHANNELS:
-        set_channel(env_chan)
-    if pick:
-        git("checkout", "-f", "-B", BRANCH, pick["tag"], check=True)
-        print(f"  Atom Desktop {pick['version']}")
-    else:
-        print("  no release yet: installing the newest code (a developer copy)")
-    build_plugins(Say(), reqs)
+    try:
+        install_packages(Say(), need, sysc["family"])
+        build_plugins(Say(), reqs)
+    except UpdateError as e:
+        print(f"Atom Desktop isn't installed yet: {e}\n{again}")
+        return 1
     if not DRY:
         r = subprocess.run([sys.executable, str(ROOT / "rice.py"), "install"])
         if r.returncode:
+            print(f"Atom Desktop isn't installed yet: a step above failed.\n{again}")
             return r.returncode
+    INSTALLING.unlink(missing_ok=True)
     check(do_fetch=False)
     print("\nDone. Log out and back in, then:\n  ~/.config/plasma-rice/rice.py setup    (window chrome, once)\n"
           "  ~/.config/plasma-rice/rice.py random   (a wallpaper: everything themes from it)")
@@ -779,7 +1000,10 @@ def main(args):
         set_channel(args[1] if len(args) > 1 else "")
         print(json.dumps(check(do_fetch=False)))
     elif sub == "rollback":
-        print(rollback())
+        try:
+            print(rollback())
+        except (UpdateError, OSError) as e:
+            sys.exit(str(e))
     elif sub == "fresh":
         sys.exit(fresh())
     elif sub == "selftest":

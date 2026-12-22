@@ -2,25 +2,40 @@
 
 Checks the version is a real one and newer than this build, the tree is clean and the changelog has an
 "## Unreleased" section; then sets atom/__init__.py's __version__, dates the changelog section, commits
-"Release VERSION" and makes the annotated tag vVERSION whose message the updater reads:
+"Release VERSION" and makes the signed tag vVERSION whose message the updater reads:
 
     Atom Desktop 1.2.0
     Critical: yes             (only with --critical: everyone below it is asked to update now)
     Summary: one line for the notification
 
+The tag is signed with Atom's release key (~/.ssh/atom-release-signing, or $ATOM_SIGNING_KEY), and the key has to be
+one the copies out there trust: one in the last release's atom/data/allowed_signers (it says how to change keys).
 Only channels in atom/version.py OPEN take releases (alpha only, for now).
 Pushing is yours: git push origin main vVERSION (the updater only sees pushed tags)."""
+import os
 import re
 import sys
+import tempfile
 from datetime import date
+from pathlib import Path
 
-from . import util
-from .util import ROOT
+from . import updater, util
+from .util import HOME, ROOT
 from .version import OPEN, Version
 
 
 def git(*a):
     return util.run("git", "-C", str(ROOT), *a, quiet=True)
+
+
+def signing_key():
+    return Path(os.environ.get("ATOM_SIGNING_KEY") or HOME / ".ssh/atom-release-signing").expanduser()
+
+
+def trusted_keys(cur):
+    """The allowed_signers the copies out there check with: the last release's (this build's, for a first one)."""
+    r = git("show", f"refs/tags/{cur.tag}:atom/data/allowed_signers") if cur else None
+    return r.stdout if r and r.returncode == 0 else updater.SIGNERS.read_text()
 
 
 def main(args):
@@ -42,6 +57,14 @@ def main(args):
         sys.exit("commit or stash your changes first")
     if git("rev-parse", "--verify", "--quiet", v.tag).returncode == 0:
         sys.exit(f"{v.tag} exists already")
+    key, keys = signing_key(), trusted_keys(cur)
+    pub = Path(f"{key}.pub")
+    if not key.is_file() or not pub.is_file():
+        sys.exit(f"releases are signed, and the release key isn't here: {key} and {pub.name} beside it "
+                 "($ATOM_SIGNING_KEY if it's kept elsewhere)")
+    if " ".join(pub.read_text().split()[:2]) not in keys:
+        sys.exit(f"{key} isn't a key the last release trusts: nobody could update to this release "
+                 "(atom/data/allowed_signers says how to change keys)")
     log = ROOT / "CHANGELOG.md"
     text = log.read_text()
     if "## Unreleased" not in text:
@@ -52,7 +75,16 @@ def main(args):
     if r.returncode:
         sys.exit("commit failed: " + (r.stderr or r.stdout).strip())
     msg = f"Atom Desktop {v}\n\n" + ("Critical: yes\n" if critical else "") + (f"Summary: {summary}\n" if summary else "")
-    r = git("tag", "-a", v.tag, "-m", msg)
+    undo = f"The commit 'Release {v}' is made: undo it (git reset --hard HEAD~1) before trying again."
+    r = git("-c", "gpg.format=ssh", "-c", "gpg.ssh.program=ssh-keygen", "-c", f"user.signingKey={key}", "tag", "-s", v.tag, "-m", msg)
     if r.returncode:
-        sys.exit("tag failed: " + (r.stderr or r.stdout).strip())
+        sys.exit(f"tag failed: {(r.stderr or r.stdout).strip()}\n{undo}")
+    with tempfile.NamedTemporaryFile("w", suffix=".signers") as f:
+        f.write(keys)
+        f.flush()
+        try:
+            updater.release(v.tag, signers=f.name)
+        except updater.UpdateError as e:
+            git("tag", "-d", v.tag)
+            sys.exit(f"{v.tag} was dropped, copies would refuse it: {e}\n{undo}")
     print(f"Released {v} ({v.channel}{', critical' if critical else ''}). Publish it: git push origin HEAD {v.tag}")

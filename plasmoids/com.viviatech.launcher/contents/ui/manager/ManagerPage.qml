@@ -615,6 +615,12 @@ Item {
                             text: "It also installs " + all.join(", ") + "."
                             color: mp.look.fgDim; font.family: Tokens.font.ui; font.pixelSize: mp.d(14.5)
                         }
+                        Text {      // what to know: a release that was refused and why, what this system can't do by itself
+                            width: parent.width; wrapMode: Text.WordWrap
+                            visible: !mp.updating && !mp.blockers.length && text !== ""
+                            text: (mp.upd.warnings || []).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(". ")
+                            color: mp.look.fgDim; font.family: Tokens.font.ui; font.pixelSize: mp.d(14.5)
+                        }
                         Text {
                             width: parent.width; wrapMode: Text.WordWrap
                             visible: mp.lastFailed && !mp.updating

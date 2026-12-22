@@ -43,6 +43,21 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   `portrait`). It wins over Steam's.
 - Game art behind the launcher is always sharp.
 
+**Updates**
+- Releases are signed from now on. Atom checks the signature before it looks at anything else in a release, and only
+  offers and installs the ones signed with the key your copy already has. It needs `openssh` for that, and says so
+  if it's missing.
+- A release that isn't what it was when it came out is refused, and Atom tells you.
+- The installer goes on where it stopped when you run it again, instead of saying Atom is already there. It checks the
+  release's signature too, before running any of it.
+- `atom update rollback` keeps what you changed or committed since the update as a backup branch, never moves a branch
+  you've worked on, and only undoes the last update, once, for 30 days.
+- A new file of yours that an update would replace counts as a change of your own: it asks first, and keeps yours.
+  Your other new files stay where they are.
+- Going back after an update that failed, or by hand, now brings back your settings, saved looks and the desktop's
+  layout of before the update too, not only Atom's code. What you had until then is kept beside it.
+- An update notices a desktop that crashes in the first moments after the restart, and goes back.
+
 ## 2.0.0-alpha.2 (2026-12-19)
 
 **Housekeeping**

@@ -180,6 +180,36 @@ effect while pictures decode and go up, and fails if KWin doesn't live through i
 
 ---
 
+## Releases and Updates
+
+Releases are git tags `vVERSION`, made by `rice.py release` and signed with Atom's release key (git's SSH signing).
+`atom/updater.py` is the engine behind Atom Manager; its docstring has an update's steps.
+
+- **Checked before it's read.** After the fetch, `release()` checks a tag's signature against the keys of the copy
+  that is running (`atom/data/allowed_signers`), whatever the user's own git setup says. Only then are its version,
+  notes, package list and code used, all through the commit the signature covers. Anything else isn't offered, and
+  `apply` checks again by itself.
+- **The key can change.** A release signed with the old key brings the new one. `rice.py release` refuses a key the
+  last release doesn't trust, since nobody could update to it.
+- **The first install checks too.** `install.sh` carries the key, picks the newest signed release and checks it out;
+  only then does that release's own code run (`rice.py update fresh`). `main` never runs. A mark in the copy
+  (`.git/atom-installing`) says an install isn't finished: running `install.sh` again goes on from there.
+- **A published release never changes.** The fetch adds tags and never moves one this copy has; a release that is
+  something else on the server is refused and reported.
+- **One version per process.** `updater.py` imports everything an update needs before it starts. After the checkout
+  the new version's code only runs in processes of its own (`rice.py install`, `rice.py update selftest`).
+- **An update can be undone, once.** Your build is kept as `backup/<date>-<version>` and your uncommitted changes as
+  `...-changes` before the code moves (`keep()`). `rice.py update rollback` goes back to it while the copy is still on
+  what that update installed, after keeping what changed since the same way. It never moves a branch of yours that has
+  gone on.
+- **The settings go back too.** The backup step copies `settings.json`, the files of `~/.local/state/rice` and Plasma's
+  layout (`snapshot()`, one copy in `~/.local/state/rice/update-snapshots`). Going back puts them in place, for
+  good once plasmashell and Atom's daemons are stopped, and keeps what was there as the new copy. Left out: caches,
+  logs, the updater's own files, files that say how something outside is right now (`NOT_KEPT`), and everything else
+  in `~/.config/atom-plasma`, where keys and tokens live. Installed packages stay as they are.
+
+---
+
 ## Rules the Code Follows
 
 - **Nothing polls when it can watch.** Files use `WatchedJson` (backed by `Atom.Native`'s single-inotify `FileWatch`), D-Bus and KWin push state changes, and timers run only while visible.
