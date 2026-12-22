@@ -17,7 +17,7 @@ State: ~/.local/state/rice/tiling.json {"tile": [display ids], "available": bool
 """
 import xml.etree.ElementTree as ET
 
-from . import displays, kwinscript, util
+from . import displays, kde, kwinscript, util
 from .util import HOME, RUNTIME, STATE
 
 STATE_FILE = STATE / "tiling.json"
@@ -81,8 +81,7 @@ def write_defaults(ds, tile):
     conns -= {d.connector for d in ds if d.id in tile}          # a connector a tiled monitor is on now
     idx = float_index()
     value = ",".join(f"{c}:{idx}" for c in sorted(conns))
-    args = ["kwriteconfig6", "--file", "kwinrc", "--group", "Script-krohnkite", "--key", "screenDefaultLayout"]
-    util.run(*(args + ([value] if value else ["--delete"])))
+    kde.kde_set("kwinrc", {"Script-krohnkite": {"screenDefaultLayout": value or None}})
 
 
 
@@ -103,7 +102,7 @@ def ensure_loaded(ds, tile):
     if loaded():
         return True
     write_defaults(ds, tile)
-    util.run("kwriteconfig6", "--file", "kwinrc", "--group", "Plugins", "--key", "krohnkiteEnabled", "true")
+    kde.kde_set("kwinrc", {"Plugins": {"krohnkiteEnabled": True}})
     util.run("qdbus6", "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.start")
     return loaded()
 

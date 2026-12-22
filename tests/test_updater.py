@@ -704,6 +704,8 @@ echo "$2 $3: $(cat {applets})" >> {self.case}/calls
             self.assertEqual(self.progress()["state"], state, r.stderr)
             files = self.files()
             files.pop(".config/kwinrc", None)
+            for f in ("json", "lock"):          # (what Atom changed: still true after going back)
+                files.pop(f".local/state/rice/changes.{f}", None)
             self.assertEqual(files, was)
             calls = [c for c in (self.case / "calls").read_text().splitlines() if "stop" in c or "restart" in c]
             self.assertEqual(calls, ["stop atom-plasma-displayd.service: bars", "stop plasma-plasmashell.service: bars",

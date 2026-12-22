@@ -188,13 +188,9 @@ def alacritty(p, lk=None):
     return "\n".join(out)
 
 
-def konsole_chrome(live=True):
-    """Konsole's window chrome: no menu bar or toolbars, tabs only when needed, styled by rice-tabs.css
-    (written by rice.py). A Konsole started before a change writes its old settings and window state
-    back when it closes, so rice.py runs this every time and `apps.py konsole-chrome` fits login.
-    Toolbar visibility lives in the saved window state, which every window rewrites on close.
-    live: also hide the toolbars of the windows open now (apply_konsole does that in its own pass)."""
-    kde.kde_set("konsolerc", {
+def chrome_keys():
+    """The settings konsole_chrome() writes: [(file, {group: {key: value}})]."""
+    return [("konsolerc", {
         "MainWindow": {"MenuBar": "Disabled", "ToolBarsMovable": "Disabled"},
         "TabBar": {"TabBarVisibility": "ShowTabBarWhenNeeded", "TabBarUseUserStyleSheet": True,
                    "TabBarUserStyleSheetFile": (HOME / ".local/share/konsole/rice-tabs.css").as_uri(),
@@ -202,7 +198,17 @@ def konsole_chrome(live=True):
                    # no Search Tabs bolt in the corner
                    "CloseTabOnMiddleMouseButton": True, "CloseTabButton": "None",
                    "SearchTabsButton": "HideSearchTabsButton", "ExpandTabWidth": False},
-    })
+    })]
+
+
+def konsole_chrome(live=True):
+    """Konsole's window chrome: no menu bar or toolbars, tabs only when needed, styled by rice-tabs.css
+    (written by rice.py). A Konsole started before a change writes its old settings and window state
+    back when it closes, so rice.py runs this every time and `apps.py konsole-chrome` fits login.
+    Toolbar visibility lives in the saved window state, which every window rewrites on close.
+    live: also hide the toolbars of the windows open now (apply_konsole does that in its own pass)."""
+    for name, groups in chrome_keys():
+        kde.kde_set(name, groups)
     staterc = HOME / ".local/state/konsolestaterc"
     state = kde.kde_read(staterc).get(("MainWindow",), {}).get("State")
     if state:

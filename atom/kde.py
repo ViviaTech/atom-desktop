@@ -5,15 +5,48 @@ import os
 import re
 from pathlib import Path
 
-from . import palette, util
+from . import changes, palette, util
 from .util import HOME
 
 
-def _kesc(v):
+def raw(v):
     """A value as KConfig writes it (what kwriteconfig6 would leave in the file)."""
     v = str(v).lower() if isinstance(v, bool) else str(v)
     v = v.replace("\\", "\\\\").replace("\n", "\\n").replace("\t", "\\t")
     return "\\s" + v[1:] if v.startswith(" ") else v
+
+
+def edit_text(text, groups):
+    """A KDE config file's text with keys as they should be, raw: {(group, ...): {key: raw value, or None for no such
+    key}}. The other lines stay as they are; a group left with nothing in it goes."""
+    out, cur, left = [], None, {g: dict(ks) for g, ks in groups.items()}
+
+    def close():
+        """The group's new keys, before the blank line that ends it."""
+        new = [f"{k}={v}" for k, v in left.pop(cur, {}).items() if v is not None]
+        at = len(out)
+        while at and not out[at - 1].strip():
+            at -= 1
+        out[at:at] = new
+        if at and not new and cur in groups and out[at - 1].strip().startswith("[") and out[at - 1].strip().endswith("]"):
+            del out[at - 1:]
+    for line in text.splitlines():
+        s = line.strip()
+        if s.startswith("[") and s.endswith("]"):
+            close()
+            cur = tuple(s[1:-1].split("]["))
+        elif cur in left and "=" in s and not s.startswith("#") and (k := s.split("=", 1)[0].strip()) in left[cur]:
+            v = left[cur].pop(k)
+            if v is None:
+                continue
+            line = f"{k}={v}"
+        out.append(line)
+    close()
+    for g, ks in left.items():
+        new = [f"{k}={v}" for k, v in ks.items() if v is not None]
+        if new:
+            out += [""] * bool(out and out[-1].strip()) + ["[" + "][".join(g) + "]", *new]
+    return "\n".join(out).strip("\n") + "\n" if any(x.strip() for x in out) else ""
 
 
 def kde_read(path):
@@ -42,24 +75,29 @@ def kde_dump(groups):
 def kde_set(name, groups):
     """Set keys in a KDE config file, running kwriteconfig6 (which locks the file, so it can't race the
     app that owns it) only for the keys that differ. groups: {group or (group, subgroup): {key: value}};
-    None deletes a key. name: a file in ~/.config or an absolute path. Returns True if anything changed."""
+    None deletes a key. name: a file in ~/.config or an absolute path. What it changes is recorded first
+    (atom/changes.py). Returns True if anything changed."""
     path = Path(name) if Path(name).is_absolute() else HOME / ".config" / name
     have = kde_read(path)
-    changed = False
+    todo = {}
     for g, keys in groups.items():
         g = g if isinstance(g, tuple) else (g,)
         cur = have.get(g, {})
         for k, v in keys.items():
-            if (v is None and k not in cur) or (v is not None and cur.get(k) == _kesc(v)):
+            if (v is None and k not in cur) or (v is not None and cur.get(k) == raw(v)):
                 continue
+            todo.setdefault(g, {})[k] = v
+    changes.keys(path, {g: {k: (have.get(g, {}).get(k), None if v is None else raw(v)) for k, v in ks.items()}
+                        for g, ks in todo.items()})
+    for g, keys in todo.items():
+        for k, v in keys.items():
             cmd = ["kwriteconfig6", "--file", str(path)]
             for part in g:
                 cmd += ["--group", part]
             cmd += ["--key", k] + (["--delete"] if v is None else
                                    [str(v).lower() if isinstance(v, bool) else str(v)])
             util.run(*cmd)
-            changed = True
-    return changed
+    return bool(todo)
 
 
 STYLE = {"dark": "Rice", "light": "Rice-Light"}    # Plasma Style variants (plasma-style/build.py)
@@ -71,7 +109,8 @@ def apply_style(p):
     name = STYLE.get(p.get("_scheme"), "Rice")
     current = util.run("kreadconfig6", "--file", "plasmarc", "--group", "Theme", "--key", "name").stdout.strip()
     if current != name:
-        util.run("plasma-apply-desktoptheme", name)
+        with changes.tracked("plasmarc"):
+            util.run("plasma-apply-desktoptheme", name)
 
 
 def apply_scheme(p):
@@ -84,7 +123,8 @@ def apply_scheme(p):
         pass
     name = "RiceB" if current == "RiceA" else "RiceA"
     util.write_if_changed(schemes / f"{name}.colors", kde_scheme(p, name))
-    util.run("plasma-apply-colorscheme", name)
+    with changes.tracked("kdeglobals"):
+        util.run("plasma-apply-colorscheme", name)
 
 
 def kde_scheme(p, name):
@@ -140,10 +180,8 @@ def kde_scheme(p, name):
 
 
 def set_lockscreen(img):
-    util.run("kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper",
-        "--group", "org.kde.image", "--group", "General", "--key", "Image", f"file://{img}")
-    util.run("kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper",
-        "--group", "org.kde.image", "--group", "General", "--key", "PreviewImage", f"file://{img}")
+    kde_set("kscreenlockerrc", {("Greeter", "Wallpaper", "org.kde.image", "General"): {
+        "Image": f"file://{img}", "PreviewImage": f"file://{img}"}})
 
 
 # ------------------------------------------------------------------------------------------- the wallpaper's fade
