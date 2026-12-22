@@ -4,7 +4,8 @@ Replaces fragile ad-hoc bash/KWin scripting with fast, verified tools:
 - window_control    list/focus/move/fullscreen/unfullscreen/maximize/minimize/close via KWin 6 scripting
 - open_app_or_url   open URLs in Zen or launch desktop apps, optionally placing them onto a named screen
 - youtube_search    structured YouTube search results (title, channel, duration, url) so the brain picks accurately
-- desktop_input     persistent zero-delay Wayland uinput virtual keyboard/pointer (via system Python evdev)
+- desktop_input     persistent zero-delay Wayland uinput virtual keyboard (via system Python evdev), only into the
+                    apps the user allows (the `type_into` option)
 - device_control    monitor brightness (PowerDevil + parallel ddcutil), keyboard RGB (bin/rgb.py), QuadCast LED,
                     and Atom's generic room.json lighting connector (zero hardcoded lamp drivers)
 - capture_screen    Spectacle screenshot of active monitor, all monitors, or a named monitor cropped cleanly
@@ -281,6 +282,8 @@ if (!target) {
             target.minimized = true;
         } else if (act === "close") {
             target.closeWindow();
+        } else if (act === "find") {
+            // (only which window it would be)
         } else {
             err = "unknown action: " + act;
         }
@@ -302,6 +305,11 @@ if (!target) {
     }));
 }
 """
+
+
+def find_window(match="", window_id=""):
+    """The window window_control would act on, {id, app, title, ...}, or None."""
+    return _kwin(_KWIN_ACT_JS, {"action": "find", "match": match, "window_id": window_id}).get("window")
 
 
 def window_control(action, match="", window_id="", screen=""):
@@ -648,28 +656,83 @@ class _InputHelper:
 _INPUT = _InputHelper()
 
 
-TERMINALS = ("konsole", "yakuake", "alacritty", "kitty", "wezterm", "ghostty", "foot", "xterm")
+_KWIN_FOCUS_JS = r"""
+var w = workspace.activeWindow;
+answer(JSON.stringify(w ? {id: String(w.internalId), app: String(w.resourceClass || ""), title: String(w.caption || "")} : {}));
+"""
+STEP_S = 0.15           # (a step may open or close a window: the focus settles before it's looked at again)
+CHUNK = 24              # (characters typed between two looks at the focus: ~0.7 s)
 
 
-def _in_terminal():
+class _Refused(Exception):
+    """The window with the focus isn't one it may send keys to; the text is for the model."""
+
+
+def _focused():
+    """KWin's focused window, {id, app, title}; {} when nothing has the focus."""
+    return _kwin(_KWIN_FOCUS_JS) or {}
+
+
+def may_type_into():
+    """The app ids it may send keys to (the module's `type_into` option), whole and lower case."""
+    ids = str(config.load().get("type_into") or "").split(",")
+    return {i.strip().lower() for i in ids if i.strip()}
+
+
+def _keys_allowed(allowed, window=None):
+    """The focused window, once it's sure the next keys land in an app on the list (and still in `window`, while
+    one text is being typed). Raises _Refused otherwise: a command typed into a terminal, an editor or an agent's
+    window would run past Claude Code's permission rules."""
     try:
-        return any(w["active"] and any(t in w["app"].lower() for t in TERMINALS)
-                   for w in _kwin(_KWIN_LIST_JS).get("windows") or [])
-    except Exception:
-        return True                 # (can't tell where the keys would land: don't send them)
+        w = _focused()
+    except Exception as e:
+        raise _Refused(f"can't tell which window has the focus ({e})") from e
+    app = str(w.get("app") or "")
+    if not app:
+        raise _Refused("no app has the focus: focus one with window_control first")
+    if app.lower() not in allowed:
+        raise _Refused(f"{app} has the focus, and that's not an app you may type into (browsers, media players, plain "
+                       "text and office apps are; only the user changes that list, in the Voice Agent's options). "
+                       "Focus the right window with window_control, or use another tool: Bash to run a command, "
+                       "Edit to change a file")
+    if window and w.get("id") != window:
+        raise _Refused(f"the focus moved to another window ({app}) while typing")
+    return w
 
 
 def desktop_input(action, keys="", text=""):
-    """Send key presses ('f', 'k', 'space', 'ctrl+w', 'ctrl+l return') or type text into the focused window."""
-    if _in_terminal():              # (typing a command there would slip past Claude Code's permission rules)
-        return json.dumps({"ok": False, "error": "a terminal has the focus (or can't be ruled out): "
-                                                 "run commands with Bash instead"})
-    if action == "type" and text and not text.isascii() and shutil.which("wl-copy"):
-        subprocess.run(["wl-copy", "--", text], timeout=3, check=False)
-        res = _INPUT.send({"action": "key", "keys": "ctrl+v"})
-        return json.dumps(res)
-    res = _INPUT.send({"action": action, "keys": keys, "text": text})
-    return json.dumps(res)
+    """Send key presses ('f', 'k', 'space', 'ctrl+w', 'ctrl+l return') or type text into the focused window, when
+    it's one of the apps it may type into. The focus is looked at before each step and every few characters."""
+    steps, window = 0, None
+    try:
+        allowed = may_type_into()
+        if action == "key":
+            for step in keys.split():
+                if steps:
+                    time.sleep(STEP_S)
+                _keys_allowed(allowed)
+                res = _INPUT.send({"action": "key", "keys": step})
+                if not res.get("ok"):
+                    return json.dumps(res)
+                steps += 1
+        elif action == "type" and text and not text.isascii() and shutil.which("wl-copy"):
+            _keys_allowed(allowed)
+            subprocess.run(["wl-copy", "--", text], timeout=3, check=False)
+            _keys_allowed(allowed)
+            return json.dumps(_INPUT.send({"action": "key", "keys": "ctrl+v"}))
+        elif action == "type":
+            for i in range(0, len(text), CHUNK):
+                window = _keys_allowed(allowed, window)["id"]
+                res = _INPUT.send({"action": "type", "text": text[i:i + CHUNK]})
+                if not res.get("ok"):
+                    return json.dumps(res)
+                steps += len(text[i:i + CHUNK])
+        else:
+            return json.dumps({"ok": False, "error": f"unknown input action {action!r}; use key or type"})
+    except _Refused as e:
+        sent = f"stopped after {steps} {'steps' if action == 'key' else 'characters'}" if steps else "nothing was sent"
+        return json.dumps({"ok": False, "error": f"{sent}: {e}."}, ensure_ascii=False)
+    return json.dumps({"ok": True})
 
 
 # ---------------------------------------------------------------- Device controls (brightness, RGB, mic LED, Room)

@@ -3,7 +3,6 @@ notes it keeps, timers. Every command here is fixed: the model picks from enums 
 line. Anything bigger goes to Claude Code (jobs.py)."""
 import json
 import logging
-import re
 import subprocess
 import time
 from pathlib import Path
@@ -179,14 +178,21 @@ def look_at_screen(screen=""):
 
 
 # ---------------------------------------------------------------- the tool definitions the model sees
-USER_ASKED = {"type": "boolean",
-              "description": "true only when the user's own words plainly asked for this exact action; then nobody "
-                             "asks them to confirm. false when it's your idea or the transcript is unclear."}
+NO = "The user didn't say yes: nothing was done. Don't try it another way."
 
 
-def question(desc):
-    """An action's description as a short spoken question: "Shall I restart the desktop shell?"."""
-    return f"Shall I {re.sub(r'\s*\([^)]*\)', '', desc).strip()}?"
+def close_window(allowed, match="", window_id=""):
+    """Close the one window that fits, when `allowed(kind, asked, what)` says so (consent.Exchange). An app may drop
+    unsaved work without a word, so a window nobody named is asked about first."""
+    from . import desktop
+    w = desktop.find_window(match, window_id)
+    if not w:
+        return json.dumps({"ok": False, "error": "no matching window found"})
+    app, title = str(w.get("app") or ""), str(w.get("title") or "")
+    what = app.split(".")[-1] or "this window"
+    if not allowed(f"close {w['id']}", lambda heard: heard.asked_close(app, title), "close", what):
+        return NO
+    return desktop.window_control("close", window_id=w["id"])
 
 
 def _tool(name, desc, props, required):
@@ -205,12 +211,11 @@ def definitions(web_search):
               {"area": {"type": "string", "enum": list(AREAS)}}, ["area"]),
         _tool("desktop_action",
               "Quick desktop controls: " + "; ".join(f"{k} = {v[0]}" for k, v in ACTIONS.items())
-              + ". restart_shell and tv_focus_on need a spoken yes unless the user plainly asked (the system asks). "
+              + ". restart_shell and tv_focus_on need a spoken yes unless the user plainly asked: the system asks for "
+              "it by itself, so just call them. "
               "TV focus mode darkens every screen but the TV, laptop panel included: after turning it on, add the way "
               "back in a few words (\"Ask me to turn it off.\").",
-              {"action": {"type": "string", "enum": list(ACTIONS)},
-               "user_asked": USER_ASKED},
-              ["action", "user_asked"]),
+              {"action": {"type": "string", "enum": list(ACTIONS)}}, ["action"]),
         _tool("look_at_screen",
               "Take a screenshot of the active monitor, all monitors, or a named monitor ('tv', 'main', 'left', "
               "'laptop'). Use when they mention something on screen or to verify a visual change.",
@@ -220,7 +225,7 @@ def definitions(web_search):
         _tool("window_control",
               "Inspect or control desktop windows via KWin 6: list (screens + open windows), focus, move (to a named "
               "screen like 'tv', 'main', 'left', 'laptop', '4k', '1440p'), fullscreen, unfullscreen, maximize, "
-              "minimize, close.",
+              "minimize, close (the system asks the user first when they didn't ask for it).",
               {"action": {"type": "string",
                           "enum": ["list", "focus", "move", "fullscreen", "unfullscreen", "maximize", "minimize", "close"]},
                "match": {"type": "string", "description": "substring of app class or window title (e.g. 'zen', 'youtube')"},
@@ -242,7 +247,8 @@ def definitions(web_search):
               ["query"]),
         _tool("desktop_input",
               "Send fast keyboard keys/shortcuts ('f' for YouTube fullscreen, 'k' or 'space' to play/pause, 'ctrl+w' "
-              "to close a tab, 'ctrl+l', 'return') or type text into the currently focused window.",
+              "to close a tab, 'ctrl+l', 'return') or type text into the currently focused window. Only browsers, media "
+              "players, plain text and office apps take them: anything else (a terminal, an editor) is refused.",
               {"action": {"type": "string", "enum": ["key", "type"]},
                "keys": {"type": "string", "description": "space-separated key steps for action='key', e.g. 'f' or 'ctrl+w'"},
                "text": {"type": "string", "description": "literal text for action='type'"}},
@@ -265,16 +271,17 @@ def definitions(web_search):
               "run commands and change things. Write the task as a self-contained brief with everything you know: "
               "the user's words, names, numbers, any hint about where it is.",
               {"title": {"type": "string",
-                         "description": "2-5 words, an action phrase: 'run command 477', 'fix the audio crackle'"},
+                         "description": "2-5 words, an action phrase in the user's own words and language: 'run "
+                                        "command 477', 'fix the audio crackle'. If it isn't what they asked for, the "
+                                        "system asks them first"},
                "task": {"type": "string"},
                "size": {"type": "string", "enum": ["quick", "job"]},
                "act": {"type": "boolean"},
                "model": {"type": "string", "enum": ["haiku", "sonnet", "opus", "fable"],
                          "description": "for a job: the one the user named (quick always uses haiku)"},
                "effort": {"type": "string", "enum": ["auto", "low", "medium", "high", "xhigh", "max"],
-                          "description": "for a job: the one the user named, else auto"},
-               "user_asked": USER_ASKED},
-              ["title", "task", "size", "act", "model", "effort", "user_asked"]),
+                          "description": "for a job: the one the user named, else auto"}},
+              ["title", "task", "size", "act", "model", "effort"]),
         _tool("jobs",
               "The Claude Code jobs: list them (running and recent, with results), or cancel one by id.",
               {"action": {"type": "string", "enum": ["list", "cancel"]},

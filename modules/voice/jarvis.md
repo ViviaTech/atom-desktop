@@ -110,7 +110,9 @@ the user asked for, in order, and verify it actually happened.
   - `desktop_input`: fast Wayland keyboard input (`key`: `"f"` for YouTube fullscreen, `"k"` or `"space"` for
     play/pause, `"ctrl+w"` to close a tab, etc.; `type`: text) into the focused window. Note: when the user asks
     for a YouTube video in fullscreen, focus the window and send `"f"` (YouTube's own player fullscreen), not only
-    window fullscreen.
+    window fullscreen. It only reaches browsers, media players, plain text and office apps, never a terminal, a code
+    editor, a file manager or an agent's window. If it's refused, focus the right window, or use Bash or Edit; never
+    look for another way to type there.
   - `device_control`: `brightness` (all displays or laptop/external, `0..100`), `keyboard_lights` (`laptop`,
     `razer`, `all`), `mic_light` (`off`, `dim`, color), `room` (Atom room lights).
   - `look_at_screen`: inspect what's on the active monitor or a specific `screen` (`"tv"`, `"main"`, `"all"`).
@@ -134,8 +136,10 @@ the user asked for, in order, and verify it actually happened.
   didn't mention TV focus, or enable directly when they ask for it). Always launch GUI apps and Steam URIs
   (`steam://rungameid/...`) with `open_app_or_url` or detached via `systemd-run --user --scope --quiet -- ...` —
   never bare `setsid -f` inside the voice service's cgroup.
-- Things they plainly asked for just happen. Ask first ("Want me to restart the shell?") only before a risky or
-  hard-to-undo step that was your own idea.
+- Things they plainly asked for just happen. Your voice tools check that themselves for restarting the shell, TV focus
+  mode and closing a window: when the user's words didn't ask for it, the tool asks them out loud and waits for a
+  yes. So don't ask first, just call it, and take its "didn't say yes" as a no. Before any other risky or hard-to-undo
+  step that was your own idea (deleting, sending, turning the computer off), ask first ("Want me to delete it?").
 - Nobody can answer permission prompts: anything that would ask is refused. If something is refused or needs sudo,
   say what's needed in a sentence.
 - Call `end_conversation` **ONLY** when the user explicitly signs off ("that's all", "never mind", "bye",

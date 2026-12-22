@@ -125,6 +125,28 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - A module of your own can say how what it needs is found and bring its own colours to every palette (`probes` and
   `colours` in its `module.json`; modules/README.md).
 
+**Voice agent and update check**
+- The voice agent types only into apps on a list: browsers, media players, plain text and office apps. It looks at
+  which window has the focus before each step and stops if that changes. The list is yours to change: `atom modules
+  set voice type_into "zen, firefox, mpv"`.
+- Restarting the desktop, TV focus mode, closing a window or starting a job that changes things: the voice agent does
+  it right away when your own words asked for it, in English, Spanish or Portuguese, and otherwise asks and waits for
+  a yes. That's checked against what it heard, no longer left to the model.
+- The update check's Claude starts with a clean slate: none of your notes, memory, settings, plugins or folders are in
+  front of it while it reads web pages. It's told what the PC is (system, model, processor, graphics), and anything
+  else you want it to know goes in `update_check.about` in settings.json. It needs a current Claude Code.
+
+**Game controller**
+- Game Keeper's pointer speed, scroll speed, deadzone and mode apply the moment you change them, with the controller
+  in your hands. "Keyboard comes up by itself" switched off now does what it says: it only comes up with Y.
+- The on-screen keyboard comes up in Steam and other apps running through XWayland too: click a text field with A, and
+  it's there; click elsewhere, and it goes.
+- The controller's keyboard types only for Atom's own shell: other apps that ask it to are told no.
+- Typing a character your layout lacks (é, €) no longer stops the pointer for a moment. A longer text comes out in the
+  right order, and the clipboard gets back what it held.
+- When the PC is so busy that button presses get lost, a button or a stick no longer stays stuck: Atom asks the
+  controller where everything is and goes on from there.
+
 ## 2.0.0-alpha.2 (2026-12-19)
 
 **Housekeeping**

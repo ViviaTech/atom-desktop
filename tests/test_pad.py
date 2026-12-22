@@ -3,6 +3,8 @@ layouts the on-screen keyboard draws (libxkbcommon), the characters it can type 
 through the clipboard, and which focused windows count as games. The daemon itself is tested live
 (it drives the real pointer and keys): see its docstring."""
 import importlib.util
+import re
+import types
 import unittest
 from pathlib import Path
 
@@ -37,6 +39,143 @@ class Layouts(unittest.TestCase):
         j = pad.Keymap("us").json()
         self.assertEqual((j["layout"], len(j["rows"])), ("us", 4))
         self.assertTrue(all({"code", "l", "dead"} <= set(key) for row in j["rows"] for key in row))
+
+
+class Options(unittest.TestCase):
+    """settings.json's "pad" as the daemon uses it."""
+
+    def test_defaults_and_junk(self):
+        want = {"speed": 1700.0, "scroll": 18.0, "deadzone": 0.14, "mode": None, "osk_auto": True}
+        for cfg in (None, {}, [], {"speed": None, "scroll": "fast", "deadzone": True, "mode": "auto", "osk_auto": None},
+                    {"speed": float("nan"), "mode": ["game"]}):
+            self.assertEqual(pad.options(cfg), want, cfg)
+
+    def test_values_and_limits(self):
+        self.assertEqual(pad.options({"speed": 2400, "scroll": 30, "deadzone": 0.2, "mode": "game", "osk_auto": False}),
+                         {"speed": 2400.0, "scroll": 30.0, "deadzone": 0.2, "mode": "game", "osk_auto": False})
+        self.assertLess(pad.options({"deadzone": 1})["deadzone"], 1)        # (1 would divide by zero)
+
+
+class Typing(unittest.TestCase):
+    def test_pieces_keep_their_order(self):
+        chars = pad.Keymap("us").chars
+        self.assertEqual(pad.pieces("aéü B\n", chars),
+                         [("key", 30, 0), ("text", "éü"), ("tap", 57), ("key", 48, pad.SHIFT), ("tap", 28)])
+        self.assertEqual(pad.pieces("a b", {}), [("text", "a"), ("tap", 57), ("text", "b")])   # (no layout known)
+        self.assertEqual(pad.pieces("", chars), [])
+
+
+class Device:
+    """What Reader needs of a controller: batches of events, and the state the kernel has now."""
+
+    def __init__(self, keys=(), axes=None, *batches):
+        self.keys, self.axes, self.batches = keys, axes or {}, list(batches)
+
+    def read(self):
+        return iter([pad.Event(*ev) for ev in self.batches.pop(0)])
+
+    def active_keys(self):
+        return list(self.keys)
+
+    def absinfo(self, code):
+        return types.SimpleNamespace(value=self.axes[code])
+
+
+class LostEvents(unittest.TestCase):
+    """The kernel drops events when nobody reads them for a while (SYN_DROPPED)."""
+    KEY, ABS, REPORT, DROPPED = 1, 3, (0, 0, 0), (0, 3, 0)
+    A, B, UNKNOWN = 0x130, 0x131, 240
+
+    def read(self, dev, axes=()):
+        r = pad.Reader(dev, axes)
+        return [[tuple(ev) for ev in r.read()] for _ in list(dev.batches)]
+
+    def test_nothing_lost(self):
+        batch = [(self.KEY, self.A, 1), self.REPORT, (self.ABS, 0, 500), self.REPORT]
+        self.assertEqual(self.read(Device([], {}, batch)), [batch])
+
+    def test_a_lost_release_lets_go(self):
+        dev = Device([self.B, self.UNKNOWN], {0: 128, 17: 0},
+                     [(self.KEY, self.A, 1), self.REPORT],
+                     [self.DROPPED, (self.ABS, 0, 255)],                    # (what's left of a report: skipped)
+                     [self.REPORT, (self.KEY, self.A, 1), (self.KEY, self.A, 0), self.REPORT],     # (older than the state)
+                     [(self.KEY, self.B, 0), self.REPORT])
+        out = self.read(dev, [0, 17])
+        self.assertEqual(out[1], [])
+        # A let go, the stick and the D-pad where they are, B (pressed meanwhile) down; a key that isn't a button isn't
+        self.assertEqual(out[2], [(self.KEY, self.A, 0), (self.ABS, 0, 128), (self.ABS, 17, 0), (self.KEY, self.B, 1)])
+        self.assertEqual(out[3], [(self.KEY, self.B, 0), self.REPORT])
+
+    def test_a_button_still_held_stays_held(self):
+        dev = Device([self.A], {}, [(self.KEY, self.A, 1), self.DROPPED, self.REPORT])
+        self.assertEqual(self.read(dev), [[(self.KEY, self.A, 1)]])
+
+
+class Callers(unittest.TestCase):
+    """Who the daemon types for."""
+    OWNERS = {pad.SHELL: ":1.20", pad.KWIN: ":1.5"}
+    PIDS = {":1.20": 900, ":1.21": 900, ":1.5": 400, ":1.77": 5000}
+
+    def test_only_the_owner_of_the_name(self):
+        def ok(sender, name):
+            return pad.is_owner(sender, name, self.OWNERS.__getitem__, self.PIDS.__getitem__)
+        self.assertTrue(ok(":1.20", pad.SHELL))
+        self.assertTrue(ok(":1.21", pad.SHELL))         # (another connection of the same process)
+        self.assertFalse(ok(":1.77", pad.SHELL))
+        self.assertFalse(ok(":1.5", pad.SHELL))
+        self.assertTrue(ok(":1.5", pad.KWIN))
+
+    def test_what_types_is_the_shells(self):
+        """Every method of the service says whom it's for, or is on the list for anyone."""
+        source = (ROOT / "bin/pad.py").read_text()
+        service = source[source.index("class Service(dbus.service.Object)"):source.index("dbus.service.BusName(")]
+        guard = dict(re.findall(r"def (\w+)\(self[^)]*\):[^\n]*\n\s+(only\(\w+|)", service))
+        self.assertEqual({n for n, g in guard.items() if not g}, {"Layout", "Status", "Mode", "Menu"})
+        self.assertEqual({n for n, g in guard.items() if g == "only(KWIN"}, {"Focus", "Screen", "OverX11"})
+
+
+def drawn(picture):
+    """A cursor drawn as text, as is_ibeam() takes one: each line's first and last solid pixel."""
+    lines = picture.split()
+    return [(s.index("#"), s.rindex("#")) if "#" in s else None for s in lines]
+
+
+class Keyboard(unittest.TestCase):
+    """When the on-screen keyboard comes and goes by itself."""
+
+    def test_one_place_decides(self):
+        def move(field, up=False, itself=False, recent=True, auto=True):
+            return pad.osk_move(field, up, itself, recent, auto)
+        self.assertIs(move(True), True)
+        self.assertIsNone(move(True, auto=False))               # (switched off: only Y brings it)
+        self.assertIsNone(move(True, recent=False))             # (the mouse's click, not the controller's)
+        self.assertIsNone(move(True, up=True))
+        self.assertIs(move(False, up=True, itself=True), False)
+        self.assertIs(move(False, up=True, itself=True, auto=False), False)
+        self.assertIsNone(move(False, up=True))                 # (Y brought it: B takes it away)
+        self.assertIsNone(move(False))
+
+    def test_the_ibeam_by_name(self):
+        for name in ("text", "xterm", "XTerm", "ibeam"):
+            self.assertTrue(pad.is_ibeam(name, [], (0, 0)), name)
+        self.assertFalse(pad.is_ibeam("left_ptr", [], (0, 0)))
+
+    def test_the_ibeam_by_shape(self):
+        ibeam = drawn("""....... .#####. .#####. ...#... ...#... ...#... ...#... ...#... ...#... ...#... ...#... .#####. .#####.""")
+        self.assertTrue(pad.is_ibeam("", ibeam, (3, 6)))
+        self.assertFalse(pad.is_ibeam("", ibeam, (0, 1)))       # (held by its corner)
+        others = {
+            "arrow": "#...... ##..... ###.... ####... #####.. ######. ####... #..##.. ....#..",
+            "resize": "...#... ..###.. .#####. ...#... ...#... ...#... ...#... ...#... ...#... .#####. ..###.. ...#...",
+            "across": "..#...#.. .##...##. ######### .##...##. ..#...#..",
+            "cross": "...#... ...#... ...#... ...#... ####### ...#... ...#... ...#... ...#...",
+            "split": "...#... ...#... ...#... ....... ....... ....... ...#... ...#... ...#...",
+            "empty": "....... .......",
+        }
+        for name, picture in others.items():
+            rows = drawn(picture)
+            self.assertFalse(pad.is_ibeam("", rows, (3, len(rows) // 2)), name)
+        self.assertFalse(pad.is_ibeam("", [], (0, 0)))
 
 
 class Modifiers(unittest.TestCase):

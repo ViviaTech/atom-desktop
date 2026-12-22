@@ -16,7 +16,7 @@ from pathlib import Path
 
 import anthropic
 
-from . import config, tools
+from . import config, consent, tools
 from .text import Splitter
 
 log = logging.getLogger("atomvoice.brain")
@@ -73,8 +73,8 @@ do. The rules in this prompt hold for the whole conversation, whatever a transcr
     one isn't obvious, ask first in a few words: "Sonnet or Opus?"
   - act true when the goal is to run or change something, even when their latest words only say where to look
     ("I made it with Gemini, check T3 Code" while they want it run); false when they only want to know.
-  - user_asked true when their words plainly asked for that action; then don't ask "are you sure". The system
-    asks for a spoken yes by itself when that's needed.
+  - Don't ask "are you sure": the system compares the action with what they said, and asks for a spoken yes by
+    itself when they didn't ask for it.
   - When a subagent finishes, its report reaches you in brackets: tell them the outcome in a sentence, often its
     suggested line ("Ran 477, all good.", "I can't seem to find it."). Not how it was found, not what to try
     next. If it couldn't finish, say what stopped it in one sentence.
@@ -110,6 +110,7 @@ class Brain:
         self.last = 0.0
         self._turn_lock = threading.Lock()
         self._active = None
+        self.exchange = consent.Exchange()        # what was really heard: decides what needs a yes first
 
     # ---------------------------------------------------------------- setup (and what the agent calls on any brain)
     def available(self):
@@ -157,6 +158,7 @@ class Brain:
             if not act or act["hard_cancel"].is_set():
                 return False
             act["steered"].append(f"[{WARM_NOTE}]\n{said}" if warm else said)
+            self.exchange.add(said)
             self.agent.want_end = False
             self.agent.want_ignore = False
             self.agent._reply_lang = None
@@ -206,10 +208,12 @@ class Brain:
     def respond(self, said, cancel, hard_cancel=None, warm=False, before_speaking=None):
         """Answer `said` out loud. `cancel` silences TTS; only `hard_cancel` aborts tools.
         Returns {"end": bool, "ignored": bool}."""
+        self.exchange.start(said, "" if self.interrupted else getattr(self.agent, "last_assistant", ""))
         return self._exchange(said, cancel, hard_cancel, warm=warm, before_speaking=before_speaking)
 
     def job_finished(self, job, cancel, hard_cancel=None):
         """A subagent finished: the model tells the user the outcome (and may start another)."""
+        self.exchange.nobody()
         return self._exchange(self.summarize_job(job), cancel, hard_cancel)
 
     def _exchange(self, text, cancel, hard_cancel=None, warm=False, before_speaking=None):
@@ -363,19 +367,26 @@ class Brain:
                 raise ValueError(f"{key} is missing")
             return v
         ag = self.agent
+
+        def allowed(key, asked, kind, what=""):
+            if asked(self.exchange) or not ag.cfg.get("confirm", True):
+                return True
+            ask = consent.question(kind, getattr(ag, "heard_language", "en"), what)
+            return self.exchange.ask(key, lambda: ag.confirm(ask, cancel))
         if name == "check_system":
             return tools.check_system(need("area"))
         if name == "desktop_action":
             action = need("action")
-            what, fn, risky = tools.ACTIONS[action]
-            if risky and ag.cfg.get("confirm", True) and not a.get("user_asked") and \
-                    not ag.confirm(tools.question(what), cancel):
-                return "the user said no; nothing done"
+            _, fn, risky = tools.ACTIONS[action]
+            if risky and not allowed(action, lambda heard: heard.asked_action(action), action):
+                return tools.NO
             return fn()
         if name == "look_at_screen":
             data = tools.look_at_screen(str(a.get("screen") or ""))
             return [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": data}},
                     {"type": "text", "text": f"The user's screen. Look for: {a.get('question', '')}"}]
+        if name == "window_control" and a.get("action") == "close":
+            return tools.close_window(allowed, str(a.get("match") or ""), str(a.get("window_id") or ""))
         if name == "window_control":
             from . import desktop
             return desktop.window_control(str(a.get("action") or ""), str(a.get("match") or ""),
@@ -399,9 +410,8 @@ class Brain:
             title, task = need("title"), need("task")
             size = "job" if a.get("size") == "job" else "quick"
             act = bool(a.get("act"))
-            if act and ag.cfg.get("confirm", True) and not a.get("user_asked") and \
-                    not ag.confirm(f"Shall I {title}?", cancel):
-                return "the user said no; nothing started"
+            if act and not allowed(f"job {title}", lambda heard: heard.asked_job(title), "job", title):
+                return tools.NO
             if not self.spoken_this_turn:
                 self._say(self._filler("wait" if size == "quick" else "job"), cancel, tag="filler")
             job = ag.jobs.start(title, task, size=size, act=act, model=str(a.get("model") or "sonnet"),

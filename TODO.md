@@ -16,9 +16,9 @@ before the change.
 | 4 | Failures show up: install steps, builds, CI, tests | 1 | done 2026-12-22 |
 | 5 | Updates that can't break the desktop | 4 | done 2026-12-22 |
 | 6 | Windows, virtual desktops and keyboard focus | 1 | done 2026-12-22 |
-| 7 | Agents and privacy | - | small |
+| 7 | Agents and privacy | - | done 2026-12-22 |
 | 8 | Materials, liquid glass and the Theme page | 1, 3, 4 | done 2026-12-22 |
-| 9 | Controller and on-screen keyboard | 3, 8 | medium |
+| 9 | Controller and on-screen keyboard | 3, 8 | done 2026-12-22, to try with the real pad |
 | 10 | The launcher's look | 2 | large |
 | 11 | Install, as a finished product | 3, 4, 5 | large |
 | 12 | Glass: HDR and frost cost | 4, 5, 8 | large |
@@ -35,31 +35,13 @@ time. "Lab first" means the design is settled in the Atom lab before any QML is 
   are gone. The `kde-nightly` workflow's summary page says what breaks. Needed before Plasma 6.9.
 - [ ] `pkg/atom-settings`: 38 clazy finds (35 loops that copy the list they walk, `main.cpp`, `valuereaders.cpp`), then
   let `tools/lint-cpp.sh` read it with clazy too (`clazy_later`).
+- [ ] The keyboard by itself in XWayland apps: a click on text that can only be selected brings it up too.
+- [ ] `pkg/atom-pad-im`: `Commit` puts text into the focused field for any caller on the bus; only the controller's daemon
+  should (as `only()` in `bin/pad.py`).
+- [ ] The update check: Claude Code still puts the signed-in account's email in Claude's context (`--bare` leaves it out,
+  and the claude.ai sign-in with it).
 - [ ] Tray: an icon in a flat private folder is never found, and one redrawn under the same name stays the old one.
 - [ ] `atom/kde.py`: the alternate selection colour isn't under the contrast floor in light palettes.
-
-## 7. Agents and privacy
-
-- [ ] **Voice typing**: a short list of apps it may type in, instead of a list of blocked ones. Risky actions need a
-  confirmation the model can't give itself.
-- [ ] **The update check runs Claude with a clean context**: no personal notes while it reads the web.
-
-## 9. Controller and on-screen keyboard
-
-All of it needs a try with the real pad. The keyboard's size, materials and key presses are done.
-
-The keyboard (`qml/Atom/Keyboard.qml`):
-
-- [ ] **The on-screen keyboard never auto-shows in XWayland apps** (Steam's search): they have no
-  text-input, so KWin's VirtualKeyboard never goes active (Y still opens it). Idea: after an A-click in
-  an X11 window, show it if the cursor is the I-beam. Do it with `osk_auto` below: the same decision, when to show it.
-
-The controller:
-
-- [ ] **Game Keeper settings reach `pad.py` only when it starts** (Apply doesn't restart it).
-  `osk_auto` is read by nothing yet.
-- [ ] `pad.py`: who may send keys over its D-Bus service, a paste that doesn't block it (up to 3 s today), and events
-  dropped by the kernel.
 
 ## 10. The launcher's look
 

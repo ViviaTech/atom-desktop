@@ -754,7 +754,7 @@ void AtomBackend::applyChanges()
             m_liveBattery = battery;
             m_livePad = padNow;
             m_liveKeeper = keeperNow;
-            if (!mode.isEmpty()) {      // (the running daemon: it reads the setting only when it starts)
+            if (!mode.isEmpty()) {      // (the daemon reads the file too: this ends a mode held for now)
                 QDBusMessage msg = QDBusMessage::createMethodCall(
                     QStringLiteral("org.viviatech.AtomPad"), QStringLiteral("/Pad"),
                     QStringLiteral("org.viviatech.AtomPad"), QStringLiteral("Mode"));

@@ -202,11 +202,19 @@
     },
     {
       "key": "confirm",
-      "section": "While you talk",
+      "section": "What it may do",
       "label": "Ask before acting",
       "type": "bool",
       "default": true,
-      "desc": "Before a risky step that was its own idea (restarting the shell, darkening screens), it asks first. Things you plainly asked for just happen."
+      "desc": "Before a risky step you didn't ask for in so many words (restarting the shell, darkening screens, closing a window), it asks and waits for a yes. Things you plainly asked for just happen."
+    },
+    {
+      "key": "type_into",
+      "section": "What it may do",
+      "label": "Apps it may type in",
+      "type": "string",
+      "default": "zen, app.zen_browser.zen, firefox, org.mozilla.firefox, librewolf, chromium, org.chromium.chromium, google-chrome, com.google.chrome, brave-browser, com.brave.browser, vivaldi-stable, microsoft-edge, org.kde.falkon, mpv, io.mpv.mpv, vlc, org.videolan.vlc, org.kde.haruna, org.kde.elisa, spotify, com.spotify.client, spotifast, stremio, com.stremio.stremio, org.kde.kwrite, org.gnome.texteditor, org.kde.okular, libreoffice-startcenter, libreoffice-writer, libreoffice-calc, libreoffice-impress, libreoffice-draw, onlyoffice",
+      "desc": "It sends keys and text only to these apps (their window ids, separated by commas): browsers, media players, plain text and office apps. Leave terminals, code editors, file managers and AI agents out: a command typed there would run without anyone checking it."
     }
   ]
 }

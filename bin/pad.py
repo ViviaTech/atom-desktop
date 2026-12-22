@@ -8,6 +8,7 @@
                                     --save keeps it in settings.json (Game Keeper's panel)
     pad.py layout                   the keyboard layout as the on-screen keyboard draws it (JSON)
     pad.py menu                     the game menu for the game in front (Meta+Esc; nothing when no game has the focus)
+    pad.py cursor                   is the X11 pointer the text I-beam? (exit code 0: yes; the daemon asks, see below)
 
 Desktop mode (Xbox names; another pad's face buttons by their place: X is the left one, Y the top one):
     left stick   the pointer (click it: slow and precise; again: back)     right stick  scrolling, both ways
@@ -27,7 +28,8 @@ Enter (the pointer drags it by any bare part). It has a whole keyboard's keys (E
 End, PgUp, PgDn, the arrows) and sticky Shift, Ctrl, Alt and Super, as Windows' On-Screen Keyboard does: tapped
 once, on for the next key; twice, locked (see Mods: Ctrl, Alt and Shift stay down on the keyboard device, so the
 stick's clicks get them too, and X, Y, LB, RB, Menu type with them). It comes up on its own when a text field
-takes the focus right after the controller was used (KWin's input method state, VirtualKeyboard.active).
+takes the focus right after the controller was used (KWin's input method state, VirtualKeyboard.active). An app
+in XWayland (Steam) never says it has a text field: there, a click with the I-beam as the pointer is one.
 Game mode: the controller is left to the game (not grabbed, nothing sent) while a game has the focus: a
 Steam game, Wine or Proton, a Lutris or Heroic game, gamescope, Steam's Big Picture. Guide held opens Game Keeper's
 game menu over it (also on a game given the pointer); View + Menu held, desktop mode for that window. The game menu
@@ -47,18 +49,20 @@ from a small KWin script this loads (Focus over D-Bus). Typing: a key of the act
 says which key makes which character), anything else through Atom Pad's input method (pkg/atom-pad-im: KWin
 starts it and lets it commit text into the focused field), or, where that can't (an app without text-input
 support), the clipboard, which gets its own back.
-D-Bus: org.viviatech.AtomPad /Pad: Shell, Osk, Focus, Mods, Key, Text, Layout, Status, Mode, Menu, Choose, Tap.
-Settings (settings.json "pad", all optional): speed (pointer px/s at full tilt, 1700), scroll (wheel notches/s,
-18), deadzone (0.14), mode (auto | desktop | game: held from the start). Atom Settings' Game Keeper page explains
-the buttons to people (keep its lists in step with this one).
+D-Bus: org.viviatech.AtomPad /Pad: Layout, Status, Mode, Menu for anyone; Shell, Osk, Mods, Key, Text, Choose, Tap
+only from the shell (whoever owns org.kde.plasmashell); Focus, Screen, OverX11 only from KWin.
+Settings (settings.json "pad", all optional, applied as soon as the file changes): speed (pointer px/s at full tilt,
+1700), scroll (wheel notches/s, 18), deadzone (0.14), mode (auto | desktop | game: held from the start), osk_auto
+(true: the keyboard comes up by itself for a text field; false: only with Y). Atom Settings' Game Keeper page
+explains the buttons to people (keep its lists in step with this one).
 """
 import ctypes
 import json
 import math
 import os
-import subprocess
 import sys
 import time
+from collections import deque, namedtuple
 from pathlib import Path
 
 HOME = Path.home()
@@ -272,6 +276,23 @@ TERMINALS = ("konsole", "org.kde.konsole", "alacritty", "kitty", "foot", "wezter
              "xterm", "ghostty", "com.mitchellh.ghostty")
 
 
+def pieces(text, chars):
+    """A text as what types it, in order: ("tap", code) for Enter, Tab and Space, ("key", code, mods) for what the
+    layout has (Keymap.chars), ("text", run) for the rest, a run of it at a time."""
+    out, plain = [], {"\n": 28, "\t": 15, " ": 57}
+    for ch in text:
+        if ch in plain:
+            out.append(("tap", plain[ch]))
+        elif ch in chars:
+            code, level = chars[ch]
+            out.append(("key", code, (SHIFT if level & 1 else 0) | (ALTGR if level & 2 else 0)))
+        elif out and out[-1][0] == "text":
+            out[-1] = ("text", out[-1][1] + ch)
+        else:
+            out.append(("text", ch))
+    return out
+
+
 def is_game(info):
     """Does the focused window ({cls, name, pid, caption, full}, from the KWin script) belong to a game?"""
     cls = (info.get("cls") or "").lower()
@@ -296,6 +317,80 @@ def is_game(info):
     return False
 
 
+# ---------------------------------------------------------------------------- settings
+def options(cfg):
+    """settings.json's "pad" as the daemon uses it: what's missing or makes no sense is at its default."""
+    cfg = cfg if isinstance(cfg, dict) else {}
+
+    def number(key, default, low, high):
+        v = cfg.get(key)
+        ok = isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+        return max(low, min(high, float(v))) if ok else default
+    return {"speed": number("speed", 1700.0, 50, 20000),        # logical px / s at full tilt (before the boost)
+            "scroll": number("scroll", 18.0, 1, 200),           # wheel notches / s at full tilt
+            "deadzone": number("deadzone", 0.14, 0.01, 0.9),
+            "mode": cfg.get("mode") if cfg.get("mode") in HOLDS else None,      # (None: automatic)
+            "osk_auto": cfg.get("osk_auto") is not False}
+
+
+# ---------------------------------------------------------------------------- the pointer over an X11 window
+def is_ibeam(name, rows, hot):
+    """Is an X11 cursor the one of text fields? name: "" when the app gave it none (most: Qt, Chromium); then the
+    picture says it. rows: each line's first and last solid pixel (None: empty); hot: the hotspot (x, y)."""
+    if name:
+        return name.lower() in ("text", "xterm", "ibeam")
+    ys = [y for y, r in enumerate(rows) if r]
+    box = rows[ys[0]:ys[-1] + 1] if ys else []
+    h = len(box)
+    if h < 8 or None in box:
+        return False
+    left, right = min(a for a, _ in box), max(b for _, b in box)
+    width = [b - a + 1 for a, b in box]
+    stem = width[h // 4:h - h // 4]
+    slack, end = max(1, h * 0.06), max(1, round(h * 0.12))
+    # tall; a thin straight stem; widest right at an end (a resize arrow's ends are points); held by its middle
+    return ((right - left + 1) * 3 <= h * 2
+            and max(stem) <= max(2, h * 0.3) and max(stem) - min(stem) <= slack
+            and max(width[:end] + width[-end:]) >= max(width) - slack
+            and abs(hot[0] - (left + right) / 2) <= max(2, (right - left + 1) / 4)
+            and h / 4 <= hot[1] - ys[0] <= h * 3 / 4)
+
+
+def x11_cursor():
+    """The X11 pointer as is_ibeam() takes it (XFixes). For a process of its own: Xlib ends it on an error."""
+    class Image(ctypes.Structure):
+        _fields_ = [("x", ctypes.c_short), ("y", ctypes.c_short), ("w", ctypes.c_ushort), ("h", ctypes.c_ushort),
+                    ("xhot", ctypes.c_ushort), ("yhot", ctypes.c_ushort), ("serial", ctypes.c_ulong),
+                    ("pixels", ctypes.POINTER(ctypes.c_ulong)), ("atom", ctypes.c_ulong), ("name", ctypes.c_char_p)]
+    x, fixes = ctypes.CDLL("libX11.so.6"), ctypes.CDLL("libXfixes.so.3")
+    x.XOpenDisplay.restype = ctypes.c_void_p
+    fixes.XFixesQueryExtension.argtypes = [ctypes.c_void_p] * 3
+    fixes.XFixesGetCursorImage.argtypes = [ctypes.c_void_p]
+    fixes.XFixesGetCursorImage.restype = ctypes.POINTER(Image)
+    display, n = x.XOpenDisplay(None), ctypes.c_int()
+    if not display or not fixes.XFixesQueryExtension(display, ctypes.addressof(n), ctypes.addressof(n)):
+        sys.exit("pad.py: no X11 display")
+    found = fixes.XFixesGetCursorImage(display)
+    if not found:
+        sys.exit("pad.py: no X11 cursor")
+    im, rows = found.contents, []
+    for y in range(im.h):
+        solid = [i for i in range(im.w) if im.pixels[y * im.w + i] >> 24 & 255 > 100]      # (ARGB)
+        rows.append((solid[0], solid[-1]) if solid else None)
+    return (im.name or b"").decode(errors="replace"), rows, (im.xhot, im.yhot)
+
+
+# ---------------------------------------------------------------------------- who may call
+SHELL, KWIN = "org.kde.plasmashell", "org.kde.KWin"
+
+
+def is_owner(sender, name, owner_of, pid_of):
+    """Does the caller (its unique name on the bus) belong to the process that owns a well-known name? owner_of: that
+    name's owner; pid_of: a connection's process (one process can have several connections)."""
+    owner = owner_of(name)
+    return sender == owner or pid_of(sender) == pid_of(owner)
+
+
 # ---------------------------------------------------------------------------- modes
 HOLDS = ("desktop", "game")
 MENUS = ("gamemenu",)       # shell surfaces over a game that this drives itself, the game seeing nothing (grabbed)
@@ -311,6 +406,49 @@ PAD_BUTTONS = frozenset(range(0x100, 0x13f)) | frozenset(range(0x220, 0x224)) | 
 def buttons_down(keys):
     """Is a controller button among these keys held down (the device's EVIOCGKEY state)?"""
     return any(k in PAD_BUTTONS for k in keys)
+
+
+def osk_move(field, up, itself, recent, auto):
+    """Does the on-screen keyboard come (True), go (False) or stay as it is (None)? field: a text field has the
+    focus; up: the keyboard shows, itself: because it came by itself; recent: the controller was just used; auto:
+    Settings lets it come by itself. One brought up with Y only goes with B."""
+    if field:
+        return True if recent and auto and not up else None
+    return False if up and itself else None
+
+
+Event = namedtuple("Event", "type code value")
+EV_SYN, EV_KEY, EV_ABS, SYN_REPORT, SYN_DROPPED = 0, 1, 3, 0, 3
+
+
+class Reader:
+    """A controller's events, whole again after the kernel dropped some (its buffer was full: SYN_DROPPED). What it
+    still sends up to the next report is skipped, as its documentation asks, then the device's state now stands in for
+    what was lost: buttons that came up are let go, held ones pressed, every axis where it is."""
+
+    def __init__(self, dev, axes):
+        self.dev, self.axes = dev, axes
+        self.down, self.lost = set(), False         # the buttons seen going down
+
+    def read(self):
+        for ev in self.dev.read():
+            if ev.type == EV_SYN and ev.code == SYN_DROPPED:
+                self.lost = True
+            elif not self.lost:
+                if ev.type == EV_KEY:
+                    (self.down.add if ev.value else self.down.discard)(ev.code)
+                yield ev
+            elif ev.type == EV_SYN and ev.code == SYN_REPORT:
+                self.lost = False
+                yield from self.catch_up()
+                return                              # (the rest of this batch is older than the state just read)
+
+    def catch_up(self):
+        now = set(self.dev.active_keys()) & PAD_BUTTONS
+        before, self.down = self.down, now
+        yield from (Event(EV_KEY, c, 0) for c in sorted(before - now))
+        yield from (Event(EV_ABS, c, self.dev.absinfo(c).value) for c in self.axes)
+        yield from (Event(EV_KEY, c, 1) for c in sorted(now - before))
 
 
 def pick(game, hold=None, choice=None, osk=False, shell=""):
@@ -459,6 +597,20 @@ function where() {
 workspace.cursorPosChanged.connect(where);
 workspace.windowActivated.connect(where);
 where();
+// and whether the pointer is over an X11 app that has the focus (its text fields are told by the pointer's shape;
+// KWin has no property for "X11", its class name says it)
+const x11 = w => !!w && String(w).startsWith("KWin::X11Window");
+let active = false, over = false;
+function look() {
+    const now = active && x11(workspace.windowAt(workspace.cursorPos, 1)[0]);
+    if (now === over) return;
+    over = now;
+    callDBus("org.viviatech.AtomPad", "/Pad", "org.viviatech.AtomPad", "OverX11", over);
+}
+function activated() { active = x11(workspace.activeWindow); look(); }
+workspace.cursorPosChanged.connect(look);
+workspace.windowActivated.connect(activated);
+activated();
 """
 SCRIPT_NAME = "atom-pad-focus"
 
@@ -482,10 +634,6 @@ def run():
     DBusGMainLoop(set_as_default=True)
     bus = dbus.SessionBus()
 
-    cfg = (util.settings().get("pad") or {})
-    SPEED = float(cfg.get("speed", 1700))           # logical px / s at full tilt (before the boost)
-    SCROLL = float(cfg.get("scroll", 18)) * 120     # hi-res wheel units / s at full tilt
-    DZ = float(cfg.get("deadzone", 0.14))
     TICK_MS = 4
 
     def call(service, path, iface, member, *args, sig=None):
@@ -500,6 +648,28 @@ def run():
     def post(data):
         """A message to the shell (Atom Bus topic "pad": the on-screen keyboard, the power page)."""
         call("org.kde.plasmashell", "/Atom", "org.viviatech.Atom", "Post", "pad", json.dumps(data), sig="ss")
+
+    def clipboard(argv, done, data=None):
+        """Run wl-copy or wl-paste without waiting for it: done(what it wrote, or None when it failed or took over a
+        second)."""
+        f = Gio.SubprocessFlags
+        # (wl-copy leaves a child serving the clipboard, which would hold a pipe open)
+        flags = f.STDERR_SILENCE | (f.STDOUT_PIPE if argv[0] == "wl-paste" else f.STDOUT_SILENCE)
+        try:
+            proc = Gio.Subprocess.new(argv, flags | f.STDIN_PIPE if data is not None else flags)
+        except GLib.Error:
+            done(None)
+            return
+        late = GLib.timeout_add(1000, lambda: proc.force_exit() or True)    # (True: until it has ended)
+
+        def ended(proc, result):
+            GLib.source_remove(late)
+            try:
+                _ok, out, _err = proc.communicate_finish(result)
+            except GLib.Error:
+                out = None
+            done((out.get_data() if out else b"") if proc.get_successful() else None)
+        proc.communicate_async(None if data is None else GLib.Bytes.new(data), None, ended)
 
     class Pad:
         """One controller: its axes by role, its face buttons by place."""
@@ -523,6 +693,7 @@ def run():
                 if code in absinfo:
                     self.axes[code] = (role, absinfo[code])
             self.v = {"lx": 0.0, "ly": 0.0, "rx": 0.0, "ry": 0.0, "lt": 0.0, "rt": 0.0}
+            self.reader = Reader(dev, [*self.axes, *(c for c in (e.ABS_HAT0X, e.ABS_HAT0Y) if c in absinfo)])
             self.hat = [0, 0]
             self.watch = None
             self.grabbed = False
@@ -567,18 +738,21 @@ def run():
             self.shell = ""             # the shell's open surface (launcher, power...: they read the pad)
             self.osk = False            # the on-screen keyboard shows
             self.osk_auto = False       # ...because a text field took the focus (it goes with it)
+            self.jobs, self.typing = deque(), False     # what's still to type; whether a run of text is on its way
+            self.clip = None            # what the clipboard held before a paste, until it's put back
+            self.over_x11 = False       # the pointer is over an X11 app that has the focus
             self.mods = Mods()          # its Shift, Ctrl, Alt, Super (sticky; some held down on the keyboard device)
             self.osk_down = False       # A is down on one of its keys
             self.osk_uses = set()       # buttons whose press typed or clicked with them: they're spent on release
             self.focus = {}
             self.screen = ""            # KWin's active screen (the pointer's / the focused window's): the keyboard's
             self.game = False           # a game has the focus
-            mode = cfg.get("mode")
-            self.forced = mode if mode in HOLDS else None   # held by Settings (None: automatic)
+            self.opt = options(util.settings().get("pad"))
+            self.forced = self.opt["mode"]      # held by Settings (None: automatic)
             self.choices = {}           # a window's id -> what View + Menu picked for it ("desktop" | "game")
             self.last = "keys"          # the input used last: "keys" (the D-pad) or "pointer" (the stick)
             self.last_pad_input = 0.0   # when the controller was last used (the keyboard comes up for it)
-            self.activity = Activity(deadzone=DZ)
+            self.activity = Activity(deadzone=self.opt["deadzone"])
             self.precise = False
             self.guide_long = False
             self.chordheld = {"view": False, "menu": False}
@@ -601,7 +775,12 @@ def run():
             self.rescan()
             mon = Gio.File.new_for_path("/dev/input").monitor_directory(Gio.FileMonitorFlags.NONE, None)
             mon.connect("changed", lambda *a: self.later("rescan", 400, self.rescan))
-            self.monitor = mon          # (kept: a dropped monitor stops)
+            self.monitors = [mon]       # (kept: a dropped monitor stops)
+            # (the settings file is replaced when it's saved, so its folder is watched; behind a symlink, the real one)
+            for folder in {util.SETTINGS.parent, util.SETTINGS.resolve().parent}:
+                mon = Gio.File.new_for_path(str(folder)).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, None)
+                mon.connect("changed", self.settings_changed)
+                self.monitors.append(mon)
             self.load_layout()
 
         # ---- small helpers
@@ -618,6 +797,31 @@ def run():
         def cancel(self, name):
             if name in self.timers:
                 GLib.source_remove(self.timers.pop(name))
+
+        # ---- settings
+        def settings_changed(self, _mon, file, other, _event):
+            if util.SETTINGS.name in [f.get_basename() for f in (file, other) if f]:
+                self.later("settings", 150, self.load_settings)
+
+        def load_settings(self):
+            """settings.json changed: use it from now on, the controllers left as they are. One that can't be read
+            changes nothing."""
+            if why := util.unreadable(util.SETTINGS, dict):
+                log("settings.json can't be read, going on as it was:", why)
+                return
+            old, self.opt = self.opt, options(util.settings().get("pad"))
+            if old == self.opt:
+                return
+            log("settings:", ", ".join(f"{k} {v}" for k, v in self.opt.items() if v != old[k]))
+            self.activity.dz = self.opt["deadzone"]
+            if self.opt["mode"] != old["mode"]:     # (a mode held for now, `pad.py mode`, stays when it's something else)
+                self.hold(self.opt["mode"])
+
+        def hold(self, mode):
+            """A mode held from Settings ("desktop" | "game"; anything else: automatic); every window follows it again."""
+            self.forced = mode if mode in HOLDS else None
+            self.choices.clear()
+            self.apply_mode()
 
         def key(self, code, down):
             self.kbd.write(e.EV_KEY, code, 1 if down else 0)
@@ -738,7 +942,7 @@ def run():
                 self.drop(pad)
                 return False
             try:
-                for ev in pad.dev.read():
+                for ev in pad.reader.read():
                     self.event(pad, ev)
             except BlockingIOError:
                 pass
@@ -814,7 +1018,8 @@ def run():
                     self.press(m, name, down)
 
         def moving(self, pad):
-            return math.hypot(pad.v["lx"], pad.v["ly"]) > DZ or math.hypot(pad.v["rx"], pad.v["ry"]) > DZ
+            dz = self.opt["deadzone"]
+            return math.hypot(pad.v["lx"], pad.v["ly"]) > dz or math.hypot(pad.v["rx"], pad.v["ry"]) > dz
 
         def stick_keys(self, pad):
             """Menu mode: the left stick pushed well over is an arrow key, held while it stays over (KWin repeats
@@ -843,6 +1048,7 @@ def run():
             if m not in ("desktop", "osk"):
                 self.loop_id = None
                 return False
+            dz = self.opt["deadzone"]
             # (several pads: the one pushed furthest)
             lx = ly = rx = ry = 0.0
             for p in self.pads.values():
@@ -852,13 +1058,13 @@ def run():
                     rx, ry = p.v["rx"], p.v["ry"]
             active = False
             r = math.hypot(lx, ly)
-            if r > DZ:
+            if r > dz:
                 active = True
-                t = min(1.0, (r - DZ) / (1 - DZ))
+                t = min(1.0, (r - dz) / (1 - dz))
                 # held at full tilt for a moment, it speeds up (a wide desktop is crossed in a second or so)
                 self.full_tilt = self.full_tilt + dt if t > 0.97 else 0.0
                 boost = 1 + min(1.3, max(0.0, self.full_tilt - 0.3) * 2.2)
-                speed = SPEED * (t ** 2.3) * boost * (0.3 if self.precise else 1)
+                speed = self.opt["speed"] * (t ** 2.3) * boost * (0.3 if self.precise else 1)
                 self.acc[0] += lx / r * speed * dt
                 self.acc[1] += ly / r * speed * dt
                 ix, iy = int(self.acc[0]), int(self.acc[1])
@@ -877,10 +1083,10 @@ def run():
                 self.full_tilt = 0.0
                 self.acc[0] = self.acc[1] = 0.0
             r2 = math.hypot(rx, ry)
-            if r2 > DZ:
+            if r2 > dz:
                 active = True
-                t = min(1.0, (r2 - DZ) / (1 - DZ))
-                s = SCROLL * (t ** 2.0)
+                t = min(1.0, (r2 - dz) / (1 - dz))
+                s = self.opt["scroll"] * 120 * (t ** 2.0)      # (hi-res wheel units)
                 self.acc[2] += -ry / r2 * s * dt          # (pushed up: the page goes up, as a wheel turned up)
                 self.acc[3] += rx / r2 * s * dt
                 wrote = False
@@ -983,8 +1189,11 @@ def run():
             self.held[name] = actions
 
         def undo(self, name):
-            for kind, code in reversed(self.held.pop(name, [])):
+            actions = self.held.pop(name, [])
+            for kind, code in reversed(actions):
                 (self.button if kind == "btn" else self.key)(code, False)
+            if ("btn", e.BTN_LEFT) in actions and self.over_x11 and self.opt["osk_auto"]:
+                self.later("cursor", 250, self.look_at_cursor)
 
         def desktop_press(self, name):
             pointer = self.last == "pointer"
@@ -1179,16 +1388,26 @@ def run():
             self.osk_auto = auto and on
 
         def text_input(self, active):
-            """KWin says a text field has (or lost) the focus: the keyboard comes for the controller."""
+            """A text field has (or lost) the focus, says KWin or an X11 app's pointer: the keyboard comes for the
+            controller, or goes."""
             if self.mode() == "game":
                 return
             recent = time.monotonic() - self.last_pad_input < 3.25    # (the controller just put it there)
-            if active and recent and not self.osk:
-                log("a text field took the focus: the keyboard comes up")
-                self.show_keyboard(True, auto=True)
-            elif not active and self.osk and self.osk_auto:
-                log("the text field let go: the keyboard goes")
-                self.show_keyboard(False)
+            move = osk_move(active, self.osk, self.osk_auto, recent, self.opt["osk_auto"])
+            if move is not None:
+                log("a text field took the focus: the keyboard comes up" if move
+                    else "the text field let go: the keyboard goes")
+                self.show_keyboard(move, auto=True)
+
+        def look_at_cursor(self):
+            """A click in an X11 app: with the I-beam, it was in a text field."""
+            def done(proc, result):
+                proc.wait_finish(result)
+                if self.over_x11:
+                    self.text_input(proc.get_if_exited() and proc.get_exit_status() == 0)
+            if self.over_x11:
+                Gio.Subprocess.new([sys.executable, __file__, "cursor"],
+                                   Gio.SubprocessFlags.STDERR_SILENCE).wait_async(None, done)
 
         # ---- typing (the on-screen keyboard)
         def load_layout(self):
@@ -1203,75 +1422,87 @@ def run():
             log("layout", lay, var)
 
         def type_key(self, code, mods):
-            self.send(self.mods.key(code, mods))
+            self.type_jobs([("key", code, mods)])
 
         def type_text(self, text):
             """Keys for what the layout types; the rest (a run of it at a time) through the input method, else
             the clipboard."""
-            km, rest = self.keymap, ""
-            for ch in text + "\0":
-                keyed = ch in "\n\t \0" or bool(km and ch in km.chars)
-                if keyed and rest:
-                    if not self.commit(rest):
-                        self.paste(rest)
-                    rest = ""
-                if ch == "\0":
-                    break
-                if ch == "\n":
-                    self.tap(e.KEY_ENTER)
-                elif ch == "\t":
-                    self.tap(e.KEY_TAB)
-                elif ch == " ":
-                    self.tap(e.KEY_SPACE)
-                elif keyed:
-                    code, level = km.chars[ch]
-                    self.type_key(code, (SHIFT if level & 1 else 0) | (ALTGR if level & 2 else 0))
+            self.type_jobs(pieces(text, self.keymap.chars if self.keymap else {}))
+
+        def type_jobs(self, jobs=()):
+            """Type these in order, after what's still being typed: a run of text takes other programs, which are
+            never waited for here (the pointer would stop)."""
+            self.jobs.extend(jobs)
+            while self.jobs and not self.typing:
+                kind, *what = self.jobs.popleft()
+                if kind == "tap":
+                    self.tap(*what)
+                elif kind == "key":
+                    self.send(self.mods.key(*what))
                 else:
-                    rest += ch
+                    self.typing = True
+                    self.commit(*what)
+
+        def typed(self):
+            self.typing = False
+            self.type_jobs()
 
         def commit(self, text):
-            """Into the focused text field through Atom Pad's input method (pkg/atom-pad-im, KWin starts it):
-            any character, no clipboard. False when it isn't running or no field has the focus."""
-            try:
-                o = bus.get_object("org.viviatech.AtomPadIM", "/IM", introspect=False)
-                return bool(o.Commit(text, dbus_interface="org.viviatech.AtomPadIM", timeout=0.5))
-            except dbus.DBusException:
-                return False
+            """Into the focused text field through Atom Pad's input method (pkg/atom-pad-im, KWin starts it): any
+            character, no clipboard. When it isn't running or no field has the focus: the clipboard."""
+            bus.call_async("org.viviatech.AtomPadIM", "/IM", "org.viviatech.AtomPadIM", "Commit", "s", (text,),
+                           lambda done: self.typed() if done else self.paste(text), lambda err: self.paste(text),
+                           timeout=0.5)
 
         def paste(self, text):
             """A character the layout can't type: through the clipboard (wl-copy, then Ctrl+V; a terminal's
-            Ctrl+Shift+V), which gets what it held back (its text, or its first type) half a second later."""
-            def run(argv, data=None):
-                try:
-                    if argv[0] == "wl-copy":        # (it forks a child that serves the clipboard: never wait on its pipes)
-                        subprocess.run(argv, input=data, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1)
-                        return b""
-                    return subprocess.run(argv, input=data, capture_output=True, timeout=1).stdout
-                except (OSError, subprocess.TimeoutExpired):
-                    return None
-            types = (run(["wl-paste", "--list-types"]) or b"").decode(errors="replace").split()
-            kind = next((t for t in types if t.startswith("text/plain")), types[0] if types else None)
-            before = run(["wl-paste", "-n", "-t", kind]) if kind else None
-            if run(["wl-copy", "--", text]) is None:
-                log("paste: no wl-copy")
-                return
-            term = (self.focus.get("cls") or "").lower() in TERMINALS
+            Ctrl+Shift+V), which gets what it held back (its text, or its first type) half a second after the last."""
+            window = self.wid()
 
-            def paste_now():
-                live = self.mods.live
-                self.send(self.mods.set(live=False))        # (the keyboard's held Alt or Shift would change the paste)
-                self.tap(e.KEY_LEFTCTRL, e.KEY_LEFTSHIFT, e.KEY_V) if term else self.tap(e.KEY_LEFTCTRL, e.KEY_V)
-                self.send(self.mods.set(live=live))
-                return False
-
-            def put_back():
-                if before is not None:
-                    run(["wl-copy", "-t", kind], before)
+            def types(out):
+                names = (out or b"").decode(errors="replace").split()
+                kind = next((t for t in names if t.startswith("text/plain")), names[0] if names else None)
+                if kind:
+                    clipboard(["wl-paste", "-n", "-t", kind], lambda out: keep(kind, out))
                 else:
-                    run(["wl-copy", "--clear"])
+                    keep(None, None)
+
+            def keep(kind, content):
+                self.clip = (kind, content)
+                clipboard(["wl-copy", "--", text], copied)
+
+            def copied(out):
+                if out is None:
+                    log("paste: no wl-copy")
+                    self.clip = None
+                    self.typed()
+                else:
+                    GLib.timeout_add(60, press)
+
+            def press():
+                if self.wid() == window:                    # (else: another window came in front meanwhile)
+                    live = self.mods.live
+                    self.send(self.mods.set(live=False))    # (the keyboard's held Alt or Shift would change the paste)
+                    term = (self.focus.get("cls") or "").lower() in TERMINALS
+                    self.tap(e.KEY_LEFTCTRL, e.KEY_LEFTSHIFT, e.KEY_V) if term else self.tap(e.KEY_LEFTCTRL, e.KEY_V)
+                    self.send(self.mods.set(live=live))
+                self.later("clipboard", 500, self.clipboard_back)
+                GLib.timeout_add(120, self.typed)           # (the app reads the clipboard before what follows)
                 return False
-            GLib.timeout_add(60, paste_now)
-            GLib.timeout_add(500, put_back)
+
+            self.cancel("clipboard")
+            if self.clip:                   # (still the last paste's: what it held before that is what goes back)
+                keep(*self.clip)
+            else:
+                clipboard(["wl-paste", "--list-types"], types)
+
+        def clipboard_back(self):
+            if self.typing:                 # (a paste after this one puts it back, or this does once it's done)
+                self.later("clipboard", 500, self.clipboard_back)
+                return
+            (kind, content), self.clip, self.typing = self.clip, None, True
+            clipboard(["wl-copy", "--clear"] if content is None else ["wl-copy", "-t", kind],
+                      lambda out: self.typed(), content)
 
         # ---- status
         def status(self):
@@ -1282,14 +1513,31 @@ def run():
 
     d = Daemon()
 
+    def only(name, sender):
+        """Refuse a caller that isn't the owner of `name`: what types and clicks is for the shell's keyboard and game
+        menu, what says where the focus is for KWin. It keeps other apps on the session bus (a sandboxed one that may
+        talk to it, a script with the wrong name) from working the controller's keyboard. It's no wall against a
+        program that runs as the user outside a sandbox: that one can do what the user can."""
+        try:
+            if is_owner(sender, name, bus.get_name_owner, lambda n: bus.call_blocking(
+                    dbus.BUS_DAEMON_NAME, dbus.BUS_DAEMON_PATH, dbus.BUS_DAEMON_IFACE, "GetConnectionUnixProcessID",
+                    "s", (n,))):
+                return
+        except dbus.DBusException:
+            pass                                # (nobody owns the name, or the caller is gone)
+        raise dbus.DBusException(f"only {name} may call this", name="org.freedesktop.DBus.Error.AccessDenied")
+
     class Service(dbus.service.Object):
-        @dbus.service.method(IFACE, in_signature="s")
-        def Shell(self, kind):
+        @dbus.service.method(IFACE, in_signature="s", sender_keyword="sender")
+        def Shell(self, kind, sender=None):
+            only(SHELL, sender)
             d.shell = str(kind)
             d.apply_mode()
 
-        @dbus.service.method(IFACE, in_signature="s")
-        def Osk(self, state):           # {"shown": bool, "screen": name} (JSON: QML's D-Bus sends numbers as doubles)
+        @dbus.service.method(IFACE, in_signature="s", sender_keyword="sender")
+        def Osk(self, state, sender=None):      # {"shown": bool, "screen": name}
+            only(SHELL, sender)
+            # (JSON: QML's D-Bus sends numbers as doubles)
             try:
                 d.osk = bool(json.loads(str(state)).get("shown"))
             except (ValueError, AttributeError):
@@ -1300,12 +1548,16 @@ def run():
                 d.send(d.mods.set(on={}, live=False))     # (it starts with none on next time)
             d.apply_mode()
 
-        @dbus.service.method(IFACE, in_signature="s")
-        def Focus(self, info):
+        @dbus.service.method(IFACE, in_signature="s", sender_keyword="sender")
+        def Focus(self, info, sender=None):
+            only(KWIN, sender)
+            wid = d.wid()
             try:
                 d.focus = json.loads(str(info)) or {}
             except ValueError:
                 d.focus = {}
+            if d.osk and d.osk_auto and d.wid() != wid:
+                vk_changed()                    # (an X11 app's field: nothing else says it lost the focus)
             game = is_game(d.focus)
             choice = d.choices.get(d.wid())
             if (game, choice) != (d.game, getattr(d, "_choice", None)):
@@ -1314,28 +1566,38 @@ def run():
             d.game, d._choice = game, choice
             d.apply_mode()
 
-        @dbus.service.method(IFACE, in_signature="s")
-        def Screen(self, name):         # KWin's active screen changed (the KWin script)
+        @dbus.service.method(IFACE, in_signature="s", sender_keyword="sender")
+        def Screen(self, name, sender=None):   # KWin's active screen changed (the KWin script)
+            only(KWIN, sender)
             d.screen = str(name)
 
-        @dbus.service.method(IFACE, in_signature="s")
-        def Mods(self, state):          # the keyboard's modifiers: {"shift"|"ctrl"|"alt"|"meta": 0 off | 1 next key | 2 locked}
+        @dbus.service.method(IFACE, in_signature="b", sender_keyword="sender")
+        def OverX11(self, over, sender=None):   # the pointer is over an X11 app that has the focus (the KWin script)
+            only(KWIN, sender)
+            d.over_x11 = bool(over)
+
+        @dbus.service.method(IFACE, in_signature="s", sender_keyword="sender")
+        def Mods(self, state, sender=None):
+            only(SHELL, sender)
+            # the keyboard's modifiers: {"shift"|"ctrl"|"alt"|"meta": 0 off | 1 next key | 2 locked}
             try:
                 on = json.loads(str(state))
                 d.set_mods(on if isinstance(on, dict) else {})
             except ValueError as err:
                 log("Mods:", err)
 
-        @dbus.service.method(IFACE, in_signature="s")
-        def Key(self, key):             # {"code": evdev code, "mods": 1 Shift | 2 AltGr | 4 Ctrl | 8 Alt | 16 Super}
+        @dbus.service.method(IFACE, in_signature="s", sender_keyword="sender")
+        def Key(self, key, sender=None):   # {"code": evdev code, "mods": 1 Shift | 2 AltGr | 4 Ctrl | 8 Alt | 16 Super}
+            only(SHELL, sender)
             try:
                 k = json.loads(str(key))
                 d.type_key(int(k["code"]), int(k.get("mods", 0)))
             except (ValueError, KeyError, TypeError) as err:
                 log("Key:", err)
 
-        @dbus.service.method(IFACE, in_signature="s")
-        def Text(self, text):
+        @dbus.service.method(IFACE, in_signature="s", sender_keyword="sender")
+        def Text(self, text, sender=None):
+            only(SHELL, sender)
             d.type_text(str(text))
 
         @dbus.service.method(IFACE, out_signature="s")
@@ -1350,23 +1612,23 @@ def run():
         def Menu(self):                 # Meta+Esc (pad.py menu): the game menu, if a game has the focus
             return d.open_menu("keys")
 
-        @dbus.service.method(IFACE, in_signature="s")
-        def Tap(self, codes):           # keys pressed together then let go (JSON evdev codes): the game menu's tools
+        @dbus.service.method(IFACE, in_signature="s", sender_keyword="sender")
+        def Tap(self, codes, sender=None):
+            only(SHELL, sender)
+            # keys pressed together then let go (JSON evdev codes): the game menu's tools
             try:
                 d.tap(*[int(c) for c in json.loads(str(codes))][:4])
             except (ValueError, TypeError) as err:
                 log("Tap:", err)
 
-        @dbus.service.method(IFACE, in_signature="ss")
-        def Choose(self, wid, want):    # the game menu's "Use the pointer" / "Give the game the controller"
+        @dbus.service.method(IFACE, in_signature="ss", sender_keyword="sender")
+        def Choose(self, wid, want, sender=None):   # the game menu's "Use the pointer" / "Give the game the controller"
+            only(SHELL, sender)
             d.choose(str(wid), str(want) or None)
 
         @dbus.service.method(IFACE, in_signature="s")
         def Mode(self, m):
-            m = str(m)
-            d.forced = m if m in HOLDS else None
-            d.choices.clear()                   # (a new rule from Settings: every window follows it again)
-            d.apply_mode()
+            d.hold(str(m))
 
     name = dbus.service.BusName(NAME, bus, do_not_queue=True)
     svc = Service(name, PATH)  # noqa: F841
@@ -1506,6 +1768,8 @@ def main(argv):
         print(argv[2])
     elif cmd == "menu":
         menu()
+    elif cmd == "cursor":
+        sys.exit(0 if is_ibeam(*x11_cursor()) else 1)
     elif cmd == "layout":
         lay, var = active_layout()
         print(json.dumps(Keymap(lay, var).json(), ensure_ascii=False, indent=1))
