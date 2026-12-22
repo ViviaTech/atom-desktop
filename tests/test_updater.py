@@ -224,7 +224,7 @@ class Updater(Releases):
         self.assertEqual(picked, [main_pkg])
         # fallback glob also skips -debug and .sig
         self.assertEqual(updater.built_packages("foo", pkgdest, listed=[]), [main_pkg])
-        with self.assertRaises(updater.UpdateError) as ctx:
+        with mock.patch.object(updater, "LOG", self.tmp / "update.log"), self.assertRaises(updater.UpdateError) as ctx:
             updater.sh("sh", "-c", "echo '   ' >&2; echo boom; exit 2")
         self.assertIn("boom", str(ctx.exception))
         self.assertNotIn("['boom']", str(ctx.exception))

@@ -204,9 +204,9 @@ Releases are git tags `vVERSION`, made by `rice.py release` and signed with Atom
   gone on.
 - **The settings go back too.** The backup step copies `settings.json`, the files of `~/.local/state/rice` and Plasma's
   layout (`snapshot()`, one copy in `~/.local/state/rice/update-snapshots`). Going back puts them in place, for
-  good once plasmashell and Atom's daemons are stopped, and keeps what was there as the new copy. Left out: caches, logs, the
-  updater's own files, files that say how something outside is right now (`NOT_KEPT`), and everything else in
-  `~/.config/atom-plasma`, where keys and tokens live. Installed packages stay as they are.
+  good once plasmashell and Atom's daemons are stopped, and keeps what was there as the new copy. Left out: caches,
+  logs, the updater's own files, files that say how something outside is right now (`NOT_KEPT`), and everything else
+  in `~/.config/atom-plasma`, where keys and tokens live. Installed packages stay as they are.
 
 ---
 
