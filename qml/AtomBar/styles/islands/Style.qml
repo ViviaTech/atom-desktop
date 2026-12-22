@@ -12,8 +12,7 @@ import "look.js" as Look
 // only where they meet the desktop; corner islands tuck into the screen's corners; the island with role "jewel"
 // (launcher) is the bar's one jewel. Free and docked share the exact same strip height (insetFar: 0) so visuals
 // and Clawd never jump. Every island AND the docked whole-bar backdrop wear the exact same chosen taskbar material
-// (single shader source of truth: Atom Material / unified LiquidGlass), with local modifications applied strictly
-// as composable layers from Prefs.surfaceModifiers("taskbar" / "taskbar_docked").
+// (Atom Material, or LiquidGlass as a control), with what the place adds (Prefs.adds "taskbar", "taskbar_docked").
 BarStyle {
     id: style
     readonly property bool docked: !!style.bar && style.bar.docked
@@ -38,12 +37,12 @@ BarStyle {
     readonly property color jewelA: style.colors.jewelA || C.mix(style.primary, "#000000", 0.25)
     readonly property color jewelB: style.colors.jewelB || C.mix(style.tertiary, "#000000", 0.35)
     readonly property color jewelEdge: style.colors.jewelEdge || C.mix(style.primary, "#ffffff", 0.25)
-    // composable local modifiers for free islands (`taskbar`) and docked bar (`taskbar_docked`)
-    readonly property var barMod: (Prefs.surfaceModifierMap, Prefs.surfaceModifiers("taskbar"))
-    readonly property var barModTint: (Prefs.surfaceModifierMap, Prefs.modifierTint("taskbar", style.pal))
-    readonly property var dockLayer: (Prefs.surfaceModifierMap,
-        Prefs.dockedLayer(style.material, style.pal, style.bar ? style.bar.stripInfo : null,
-                          !!style.bar && style.bar.overflowing, 1))
+    // what the place adds: the free islands' (only the wallpaper is behind them), the docked bar's
+    readonly property var strip: style.bar ? style.bar.stripInfo : null
+    readonly property var freeLayer: Prefs.coat("taskbar", style.material, style.pal, Prefs.behindStrip(style.strip, style.pal), true)
+    readonly property var freeGlass: Prefs.glass("taskbar", style.pal, true)
+    readonly property var dockLayer: Prefs.dockedLayer(style.material, style.pal, style.strip, !!style.bar && style.bar.overflowing, 1)
+    readonly property var dockGlass: Prefs.glass("taskbar_docked", style.pal, true)
 
     // ---- KWin's blur: strictly governed by the chosen material (`Prefs.materialBlurs`: Blur, Sanded glass, live
     // user plugins). Clear, Solid, Satin, Aurora, and Liquid glass never ask for KWin blur, free or docked.
@@ -130,7 +129,9 @@ BarStyle {
                 restHeight: floor.horiz ? floor.height : floor.width
                 material: "glass"
                 dark: style.dark
-                frost: style.dockLayer.frost
+                tintColor: style.dockGlass.color
+                tintAmount: style.dockGlass.amount
+                frost: style.dockGlass.frost + style.dockLayer.frost
                 hueColor: style.dockLayer.color
                 hueAlpha: style.dockLayer.alpha
                 live: style.live && visible
@@ -219,9 +220,11 @@ BarStyle {
                 restHeight: style.bar && style.bar.horizontal ? isl.height : isl.width
                 material: "glass"
                 dark: style.dark
-                frost: style.barMod.frost
-                hueColor: isl.jewel ? style.primary : style.barModTint.color
-                hueAlpha: isl.jewel ? 0.36 : style.barModTint.alpha
+                tintColor: style.freeGlass.color
+                tintAmount: style.freeGlass.amount
+                frost: style.freeGlass.frost
+                hueColor: isl.jewel ? style.primary : style.freeLayer.color
+                hueAlpha: isl.jewel ? 0.36 : style.freeLayer.alpha
                 live: style.live && visible
                 backdrop: style.live ? null : wallStrip
                 backdropRect: style.backdropRect
@@ -243,8 +246,8 @@ BarStyle {
                 radius: isl.r
                 veil: 0
                 sheen: 0
-                tintColor: style.barModTint.color
-                tintAlpha: style.barModTint.alpha
+                tintColor: style.freeLayer.color
+                tintAlpha: style.freeLayer.alpha
                 rimA: C.mix(style.primary, style.tertiary, Math.max(0, Math.min(1, isl.alongStart / isl.barLength)))
                 rimB: C.mix(style.primary, style.tertiary, Math.max(0, Math.min(1, isl.alongEnd / isl.barLength)))
                 rimAlpha: 0.24

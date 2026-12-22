@@ -7,10 +7,12 @@ import "materials/builtin.js" as BuiltinMaterials
 // The shell's own settings, read live from the rice's settings.json (~/.config/atom-plasma, written by rice.py:
 // a replaced file is one change): one object for every widget in plasmashell (Atom is one module, one engine).
 //   material(pal, part)  what a screen's surfaces are made of (atom/materials.py; the palette's _materials):
-//                  part "taskbar" | "launcher" | "windows" -> "solid" (Solid) | "satin" (Satin) | "aurora" (Aurora)
+//                  part "taskbar" | "launcher" | "sheets" | "windows" | "keyboard" -> "solid" (Solid) | "satin" (Satin) | "aurora" (Aurora)
 //                  | "matte" (Sanded glass) | "clear" (Blur) | "liquid" (Liquid glass) | "none" (Clear) | yours
 //   materialInfo(id)  a field material's manifest and build (qml/Atom/materials: builtin.js for Atom's own, yours
 //                  from ~/.local/state/rice/materials.json, `rice.py material add`), or null (liquid, unknown)
+//   adds(area, pal), coat(...), glass(...)  what a place adds to its material: its colour, the frost of Liquid glass,
+//                  and what keeps text readable there (settings material_places)
 //   materialParams(id)  its parameters' values as a vector4d (settings material_params.<id> over its defaults)
 //   backdropStyle, barStyle  the settings before per-screen materials (backdrop.style, bar.style): what material()
 //                  answers for a palette that has no _materials yet
@@ -83,90 +85,119 @@ Item {
     function materialTransparent(m) { const i = materialInfo(m); return !!i && i.kind === "transparent" }
     // see-through materials where content behind is visible (Clear, Blur, Sanded glass, Liquid glass, user live/transparent)
     function materialSeeThrough(m) { return m === "liquid" || materialBlurs(m) || materialTransparent(m) }
-    // composable local surface modifiers (settings `surface_modifiers.<area>`): explicit per-area layers over the
-    // pure base material. Only `taskbar_docked` defaults to adaptive readability; every other area defaults to pure.
-    readonly property var surfaceModifierMap: value.surface_modifiers || ({})
-    function surfaceModifiers(area) {
-        const defAdaptive = area === "taskbar_docked"
-        const raw = surfaceModifierMap && surfaceModifierMap[area] ? surfaceModifierMap[area] : ({})
-        const adaptive = typeof raw.adaptive === "boolean" ? raw.adaptive : defAdaptive
-        const clamp = (x, lo, hi) => { const n = Number(x); return isFinite(n) ? Math.max(lo, Math.min(hi, n)) : lo }
-        const t = String(raw.tint || "").trim()
+    // ---- what a place adds to its material (atom/materials.py AREAS, MODIFIERS): settings material_places.<area>, and
+    // material_places.<display id>.<area> over it for the screen whose palette `pal` is. null: the material's own.
+    readonly property var places: {
+        if (value.material_places) return value.material_places
+        // (surface_modifiers, before 2.0's alpha 3: a 0 or "" in it is nothing chosen; atom/materials.py _places)
+        const out = {}, old = value.surface_modifiers || {}
+        for (const a in old) {
+            const e = old[a] || {}, now = out[a] = {}
+            if (e.adaptive === false) now.readable = false
+            if (e.tint && e.tintAlpha) { now.tint = e.tint; now.amount = e.tintAlpha }
+            if (e.frost) now.frost = e.frost
+        }
+        return out
+    }
+    function adds(area, pal) {
+        const t = places, d = pal && pal.values && pal.values._display ? pal.values._display.id : ""
+        const raw = Object.assign({}, t[area] || {}, d && t[d] && t[d][area] ? t[d][area] : {})
+        const num = (v, hi) => typeof v === "number" && isFinite(v) ? Math.max(0, Math.min(hi, v)) : null
+        const s = String(raw.tint || ""), m = raw.material ? materialInfo(raw.material) : null
         return {
-            adaptive: adaptive,
-            scrim: raw.scrim !== undefined ? clamp(raw.scrim, 0, 1) : 0,
-            tint: t,
-            tintAlpha: raw.tintAlpha !== undefined ? clamp(raw.tintAlpha, 0, 1) : 0,
-            frost: raw.frost !== undefined ? clamp(raw.frost, 0, 24) : 0
+            readable: raw.readable !== false,
+            tint: ["surface", "accent", "primary", "tertiary"].indexOf(s) >= 0 || /^#[0-9a-fA-F]{6}$/.test(s) ? s : "",
+            amount: num(raw.amount, 1), frost: num(raw.frost, 24), outline: num(raw.outline, 1),
+            material: m && (m.kind === "opaque" || m.kind === "wallpaper") ? raw.material : ""
         }
     }
-    function hasLocalModifiers(area) {
-        const m = surfaceModifiers(area)
-        return m.adaptive || m.scrim > 0.001 || (!!m.tint && m.tintAlpha > 0.001) || m.frost > 0.01
+    // it's anything but the material as it comes
+    function isModified(area, pal) {
+        const a = adds(area, pal)
+        return !a.readable || !!a.tint || a.amount !== null || a.frost !== null || a.outline !== null || !!a.material
     }
-    function localModifierLabel(area) {
-        const m = surfaceModifiers(area), parts = []
-        if (m.adaptive) parts.push("Adaptive")
-        if (m.scrim > 0.001) parts.push("Scrim " + Math.round(m.scrim * 100) + "%")
-        if (m.tint && m.tintAlpha > 0.001) parts.push("Tint " + Math.round(m.tintAlpha * 100) + "%")
-        if (m.frost > 0.01) parts.push("Frost " + Math.round(m.frost) + "px")
-        return parts.join(" · ")
+    function tintColor(tint, pal) {
+        const base = pal ? pal.surfaceLowest : "#0d0f18"
+        return tint === "surface" ? base : tint === "primary" ? (pal ? pal.primary : "#7aa2f7") : tint === "tertiary" ? (pal ? pal.tertiary : "#7dcfff")
+             : tint === "accent" ? C.mix(base, pal ? pal.primary : "#7aa2f7", 0.25) : tint
     }
-    function resolveTintColor(tintKey, pal) {
-        const k = String(tintKey || "").trim()
-        if (k === "surface") return pal ? pal.surfaceLowest : "#0d0f18"
-        if (k === "primary") return pal ? pal.primary : "#7aa2f7"
-        if (k === "tertiary") return pal ? pal.tertiary : "#7dcfff"
-        if (k === "accent") return pal ? C.mix(pal.surfaceLowest, pal.primary, 0.25) : "#182038"
-        if (/^#[0-9a-fA-F]{6}$/.test(k)) return k
-        return pal ? pal.surfaceLowest : "#0d0f18"
+    readonly property real tintAmount: 0.25         // (a tint chosen without saying how much: atom/materials.py TINT_AMOUNT)
+    // Liquid glass under text: its own tint and frost (LiquidGlass's "card", the reference's GlassCard)
+    readonly property var cardGlass: ({ light: { color: "#ffffff", amount: 0.85, frost: 3 }, dark: { color: "#282828", amount: 0.62, frost: 3 } })
+    // ...and as a control (the taskbar's islands: LiquidGlass's "glass")
+    readonly property var controlGlass: ({ light: { color: "#ffffff", amount: 0.6, frost: 0 }, dark: { color: "#000000", amount: 0.6, frost: 0 } })
+    // the glass a place wears: its own, but for what was chosen there. `control`: the taskbar's
+    function glass(area, pal, control) {
+        const own = (control ? controlGlass : cardGlass)[pal && pal.light ? "light" : "dark"], a = adds(area, pal)
+        return { color: a.tint ? tintColor(a.tint, pal) : own.color, amount: a.amount !== null ? a.amount : own.amount,
+                 frost: a.frost !== null ? a.frost : own.frost }
     }
-    // Composes two tint/scrim layers (bottom `a` then top `b`) into a single {color, alpha} for single-pass shaders.
-    function combineTint(aColor, aAlpha, bColor, bAlpha) {
-        const a1 = Math.max(0, Math.min(1, Number(aAlpha) || 0))
-        const a2 = Math.max(0, Math.min(1, Number(bAlpha) || 0))
-        if (a1 <= 0.001 && a2 <= 0.001) return { color: "transparent", alpha: 0 }
-        if (a1 <= 0.001) return { color: C.rgb(bColor), alpha: a2 }
-        if (a2 <= 0.001) return { color: C.rgb(aColor), alpha: a1 }
-        const outA = a2 + a1 * (1 - a2)
-        const c1 = C.rgb(aColor), c2 = C.rgb(bColor)
-        const w1 = a1 * (1 - a2) / outA, w2 = a2 / outA
-        return { color: Qt.rgba(c1.r * w1 + c2.r * w2, c1.g * w1 + c2.g * w2, c1.b * w1 + c2.b * w2, 1), alpha: outA }
+    // How much of the palette's darkest surface (the lightest, in a light one) must lie over `behind` (the worst that can
+    // show there) for the text on it to reach 4.5:1, and the dim text 3:1 (atom/materials.py readable()).
+    function readable(pal, behind) {
+        if (!pal) return 0
+        const reads = a => { const bg = C.mix(C.rgb(behind), C.rgb(pal.surfaceLowest), a); return C.contrast(pal.fg, bg) >= 4.5 && C.contrast(pal.fgDim, bg) >= 3 }
+        if (reads(0)) return 0
+        let lo = 0, hi = 0.94
+        for (let i = 0; i < 10; i++) { const mid = (lo + hi) / 2; if (reads(mid)) hi = mid; else lo = mid }
+        return hi
     }
-    // resolves a surface modifier's fixed scrim + hue tint into {color, alpha} (adaptive layers compose on top)
-    function modifierTint(area, pal) {
-        const m = surfaceModifiers(area)
-        const sc = m.scrim > 0.001 ? { color: pal ? pal.surfaceLowest : "#0d0f18", alpha: m.scrim } : { color: "transparent", alpha: 0 }
-        const tn = m.tint && m.tintAlpha > 0.001 ? { color: resolveTintColor(m.tint, pal), alpha: m.tintAlpha } : { color: "transparent", alpha: 0 }
-        return combineTint(sc.color, sc.alpha, tn.color, tn.alpha)
+    // What lies over a place's material `mat`: its tint (Liquid glass takes that as its own: glass()), then what keeps text
+    // readable. `behind`: the worst that can show through (undefined: a window as bright as the text). -> { color, alpha }
+    function coat(area, mat, pal, behind, control) {
+        const a = adds(area, pal), liquid = mat === "liquid"
+        const tint = !liquid && a.tint ? { color: tintColor(a.tint, pal), alpha: a.amount !== null ? a.amount : tintAmount } : { color: "transparent", alpha: 0 }
+        if (!a.readable || !pal || !materialSeeThrough(mat)) return tint
+        let bg = C.rgb(behind !== undefined ? behind : pal.light ? "#000000" : "#ffffff")
+        if (liquid) { const g = glass(area, pal, control); bg = C.mix(bg, C.rgb(g.color), g.amount) }
+        else if (tint.alpha > 0) bg = C.mix(bg, C.rgb(tint.color), tint.alpha)
+        return over(tint, { color: pal.surfaceLowest, alpha: readable(pal, bg) })
     }
-    // Composable readability + local modifier layer for the docked taskbar (shared identically by Style.qml and
-    // FloorWindow.qml). Opaque materials keep zero adaptive overlay; see-through materials (Clear, Blur, Sanded
-    // glass, Liquid glass) scale an accent-harmonized tint (and glass frost) with wallpaper busyness / overflow.
-    function dockedLayer(mat, pal, stripInfo, overflowing, dockFactor) {
-        const k = Math.max(0, Math.min(1, dockFactor === undefined ? 1 : Number(dockFactor)))
-        if (k <= 0.001) return { color: "transparent", alpha: 0, frost: 0 }
-        const dm = surfaceModifiers("taskbar_docked")
-        const fixed = modifierTint("taskbar_docked", pal)
-        let adaColor = "transparent", adaAlpha = 0, adaFrost = 0
-        if (dm.adaptive && materialSeeThrough(mat)) {
-            const busy = stripInfo && stripInfo.busy !== undefined && isFinite(Number(stripInfo.busy))
-                ? Math.max(0, Math.min(1, Number(stripInfo.busy))) : 0.25
-            const baseSurface = pal ? pal.surfaceLowest : "#0d0f18"
-            const accMid = pal ? C.mix(pal.primary, pal.tertiary, 0.5) : "#7aa2f7"
-            adaColor = C.mix(baseSurface, accMid, pal && pal.light ? 0.14 : 0.12)
-            const rawA = overflowing ? Math.max(0.60, 0.34 + 0.36 * busy) : Math.min(0.66, 0.24 + 0.44 * busy)
-            adaAlpha = mat === "liquid" ? rawA * 0.72 : rawA
-            if (mat === "liquid")
-                adaFrost = overflowing ? 12 : Math.round(4 + 10 * busy)
-        }
-        const comb = combineTint(adaColor, adaAlpha * k, fixed.color, fixed.alpha * k)
-        return { color: comb.color, alpha: comb.alpha, frost: (dm.frost + adaFrost) * k }
+    // The on-screen keyboard's keys (area "keys"), over its material: a fill (`color` at `alpha`; the special keys a little
+    // less), an outline, a material of their own ("": none), and the ink that reads on them.
+    readonly property var ownKeys: ({ amount: 0.45, outline: 0.1 })
+    function keys(pal) {
+        const a = adds("keys", pal), light = !!pal && pal.light
+        const own = pal ? C.mix(light ? pal.surfaceLowest : pal.surfaceHigh, pal.fg, 0.1) : Qt.color("#30323c")
+        const color = C.rgb(a.tint ? tintColor(a.tint, pal) : own)
+        const alpha = a.amount !== null ? a.amount : a.material ? 0 : ownKeys.amount
+        const under = C.mix(pal ? pal.surfaceLowest : "#0d0f18", color, alpha)
+        const flip = !!pal && C.contrast(pal.fg, under) < 4.5 && C.contrast(pal.surfaceLowest, under) > C.contrast(pal.fg, under)
+        return { material: a.material, color: color, alpha: alpha, outline: a.outline !== null ? a.outline : ownKeys.outline,
+                 ink: flip ? pal.surfaceLowest : pal ? pal.fg : "#ffffff", inkDim: flip ? C.alpha(pal.surfaceLowest, 0.75) : pal ? pal.fgDim : "#c0c0c0" }
+    }
+    // two layers, `b` over `a`, as one
+    function over(a, b) {
+        const out = b.alpha + a.alpha * (1 - b.alpha)
+        if (out <= 0.001) return { color: "transparent", alpha: 0 }
+        return { color: C.mix(C.alpha(a.alpha > 0 ? a.color : b.color, 1), C.alpha(b.alpha > 0 ? b.color : a.color, 1), b.alpha / out), alpha: out }
+    }
+    // the worst of the wallpaper under a taskbar (the palette's _barStrip, measured per edge)
+    function behindStrip(strip, pal) {
+        const s = strip || ({}), y = pal && pal.light ? s.lo : s.hi
+        return y !== undefined ? C.grey(y) : s.lum !== undefined ? C.grey(s.lum) : undefined
+    }
+    // The docked taskbar's layer (the islands style's backdrop and FloorWindow), `k` 0..1 as it docks. Over a material
+    // that shows what's behind it follows how busy the wallpaper is there, and more once a window goes under the bar.
+    function dockedLayer(mat, pal, strip, overflowing, k) {
+        const a = adds("taskbar_docked", pal), none = { color: "transparent", alpha: 0, frost: 0 }
+        if (!(k > 0.001)) return none
+        const own = coat("taskbar_docked", mat, pal, overflowing ? undefined : behindStrip(strip, pal), true)
+        if (!a.readable || !pal || !materialSeeThrough(mat)) return { color: own.color, alpha: own.alpha * k, frost: 0 }
+        const busy = strip && isFinite(Number(strip.busy)) ? Math.max(0, Math.min(1, Number(strip.busy))) : 0.25
+        const calm = (overflowing ? Math.max(0.60, 0.34 + 0.36 * busy) : Math.min(0.66, 0.24 + 0.44 * busy)) * (mat === "liquid" ? 0.72 : 1)
+        const col = C.mix(pal.surfaceLowest, C.mix(pal.primary, pal.tertiary, 0.5), pal.light ? 0.14 : 0.12)
+        const l = own.alpha >= calm ? own : over(own, { color: col, alpha: (calm - own.alpha) / Math.max(0.001, 1 - own.alpha) })
+        return { color: l.color, alpha: l.alpha * k, frost: mat === "liquid" && a.frost === null ? (overflowing ? 12 : Math.round(4 + 10 * busy)) * k : 0 }
     }
     function material(pal, part) {
-        const m = pal && pal.values && pal.values._materials ? pal.values._materials[part] : undefined
+        const all = pal && pal.values && pal.values._materials ? pal.values._materials : ({})
+        // (a palette from before the panels and the keyboard had their own)
+        const m = all[part] || all[part === "sheets" ? "taskbar" : part === "keyboard" ? "windows" : part]
         if (materials.indexOf(m) >= 0)
             return m
+        if (part === "sheets")
+            return barStyle
         return part === "taskbar" ? barStyle : part === "launcher" ? (backdropStyle === "noise" ? "none" : backdropStyle) : "clear"
     }
     readonly property string launcherStyle: {

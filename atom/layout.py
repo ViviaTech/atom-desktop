@@ -40,7 +40,7 @@ numpy and Pillow are imported where they're used: rice.py imports this module fo
 """
 from . import util
 
-VERSION = 7                 # bump when the placement changes (rice.py caches layouts by it)
+VERSION = 8                 # bump when the placement changes (rice.py caches layouts by it)
 CELL = 8                    # logical px per cell
 SUB = 2                     # logical px per analysis sample (fine texture lives under a cell)
 # Sizes are shares of the screen's 16:9 equivalent (as wide as the screen, at most 16:9 of its height): on a
@@ -399,7 +399,7 @@ def needs_backing(busy, contrast):
 
 def bar_strips(scene, band_px=56):
     """Per-edge wallpaper strip metrics for the taskbar's adaptive docked readability layer:
-    {bottom, top, left, right: {busy: 0..1, lum: 0..1, spread: 0..1}}."""
+    {bottom, top, left, right: {busy, lum (mean luminance), hi, lo (its 95th and 5th percentiles), spread}}, 0..1."""
     import numpy as np
     H, W = scene.cost.shape
     nh = max(2, min(H // 4, round(band_px / CELL)))
@@ -423,6 +423,8 @@ def bar_strips(scene, band_px=56):
             "busy": round(eff_busy, 3),
             "lum": round(float(y.mean()), 3),
             "spread": round(spread, 3),
+            "hi": round(float(np.percentile(y, 95)), 3),            # (what light text, and dark text, has to read over)
+            "lo": round(float(np.percentile(y, 5)), 3),
         }
     return out
 

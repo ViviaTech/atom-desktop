@@ -3,7 +3,9 @@ import QtQuick.Window
 
 // Atom's Liquid Glass: one surface of it (a bar island, a button, a panel), drawn by liquid_glass.frag.
 //
-// Two materials, as Liquid Glass UI tunes them (github.com/bilalgursen/liquid-glass, MIT):
+// Its materials, as Liquid Glass UI tunes them (github.com/bilalgursen/liquid-glass, MIT). Text goes on a "card" or a
+// "pane": they frost and tint what's behind; "lens" and "glass" are for controls, icons and little else.
+//   "glass" the taskbar's: the lens, its unit no larger than 120 px, so a bar and an island have the same rim.
 //   "lens"  controls: what lies behind bends inwards near the rim with a faint colour split, under a
 //           60% tint; a studio light on the rim, a fresnel glow, a darker top reflection, inner
 //           shading, a warm caustic at the bottom, and a rim that mirrors the colours around it.
@@ -39,9 +41,6 @@ ShaderEffect {
     property vector4d radii: Qt.vector4d(radius, radius, radius, radius)
     // the height every optic is scaled on (a notch: its height on screen, not its body's)
     property real restHeight: body.height
-    // "glass": Atom's unified Liquid Glass used across every surface (taskbar, launcher, sheets, settings, app windows):
-    // crisp lens refraction + subtle dispersion + studio rim light with unit capped <= 1.0 so bevels stay consistent
-    // from a 43 px taskbar island to a 4K window. "lens", "card", "pane", "tinted" stay available for tests / jewel.
     property string material: "lens"
     readonly property bool unified: material === "glass"
     readonly property bool pane: material === "pane"
@@ -52,7 +51,7 @@ ShaderEffect {
     property color tintColor: card && !pane ? (dark ? "#282828" : "#ffffff") : (dark ? "#000000" : "#ffffff")
     // how much of the tint covers what shows through (0 = clear, 1 = solid)
     property real tintAmount: card && !pane ? (dark ? 0.62 : 0.85) : 0.6
-    // optional composable hue/scrim layer blended into the glass tint (future-ready: hue-tinted glass, adaptive scrim)
+    // a layer over the glass's own tint, blended into it (Prefs.layer: what keeps text readable; the jewel's accent)
     property color hueColor: "transparent"
     property real hueAlpha: 0
     // what an empty picture shows (the page colour)
@@ -112,8 +111,7 @@ ShaderEffect {
     // ---- what the shader takes (names match liquid_glass.frag)
     readonly property size itemSize: Qt.size(width, height)
     readonly property point itemPos: screenPos
-    // unified "glass" caps unit at 1.0 (120 px) so large windows and fullscreen surfaces keep the exact same
-    // crisp physical bevel thickness as taskbar islands and sheets.
+    // ("glass" caps it at 1, 120 px: a whole bar and an island have the same rim)
     readonly property real unit: (unified ? Math.min(120, Math.max(1, restHeight)) : Math.max(1, restHeight)) / 120
     readonly property real dpr: Window.window && Window.window.devicePixelRatio ? Window.window.devicePixelRatio : 1
     readonly property real hx: body.width / 2

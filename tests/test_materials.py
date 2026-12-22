@@ -31,27 +31,36 @@ class Choose(unittest.TestCase):
     def test_old_settings_until_a_pick(self):
         self.write({"bar": {"style": "liquid"}, "backdrop": {"style": "noise"}})
         self.assertEqual(materials.of("XMD-2", util.settings(), "AUS-1"),
-                         {"taskbar": "liquid", "launcher": "none", "windows": "clear"})   # (noise is Clear now)
+                         {"taskbar": "liquid", "launcher": "none", "sheets": "liquid", "windows": "clear", "keyboard": "clear"})
         self.write({})
         self.assertEqual(materials.of("XMD-2", util.settings(), "AUS-1"), materials.DEFAULTS)
 
     def test_a_new_screen_mirrors_the_main_one(self):
         self.write({"materials": {"AUS-1": {"taskbar": "satin", "launcher": "aurora", "windows": "solid"}}})
         self.assertEqual(materials.of("NEW-9", util.settings(), "AUS-1"),
-                         {"taskbar": "satin", "launcher": "aurora", "windows": "solid"})
+                         {"taskbar": "satin", "launcher": "aurora", "sheets": "satin", "windows": "solid", "keyboard": "solid"})
+
+    def test_the_panels_and_the_keyboard_have_their_own(self):
+        """An entry from before they did: they go on wearing its taskbar's and its windows' until one is picked."""
+        self.write({"materials": {"AUS-1": {"taskbar": "satin", "launcher": "matte", "windows": "liquid"}}})
+        materials.choose("solid", ["keyboard"], ["AUS-1"], SS[:1])
+        materials.choose("aurora", ["taskbar"], ["AUS-1"], SS[:1])
+        self.assertEqual(materials.of("AUS-1", util.settings(), "AUS-1"),
+                         {"taskbar": "aurora", "launcher": "matte", "sheets": "satin", "windows": "liquid", "keyboard": "solid"})
 
     def test_a_pick_changes_only_what_it_names(self):
         self.write({"bar": {"style": "matte"}})
         materials.choose("solid", ["windows"], ["XMD-2"], SS)
         table = util.load_json(util.SETTINGS)["materials"]
-        self.assertEqual(table["XMD-2"], {"taskbar": "matte", "launcher": "matte", "windows": "solid"})
-        self.assertEqual(table["AUS-1"], {"taskbar": "matte", "launcher": "matte", "windows": "clear"})
+        before = {"taskbar": "matte", "launcher": "matte", "sheets": "matte", "windows": "clear", "keyboard": "clear"}
+        self.assertEqual(table["XMD-2"], dict(before, windows="solid"))
+        self.assertEqual(table["AUS-1"], before)
         # the main screen changes later: the TV keeps what it wears (no hidden link)
         materials.choose("liquid", ["taskbar", "launcher"], ["AUS-1"], SS)
         cfg = util.settings()
         self.assertEqual(materials.of("XMD-2", cfg, "AUS-1")["taskbar"], "matte")
         self.assertEqual(materials.of("AUS-1", cfg, "AUS-1"),
-                         {"taskbar": "liquid", "launcher": "liquid", "windows": "clear"})
+                         dict(before, taskbar="liquid", launcher="liquid"))
 
     def test_everything_everywhere(self):
         materials.choose("aurora", list(materials.PARTS), [s["id"] for s in SS], SS)
@@ -65,7 +74,8 @@ class Choose(unittest.TestCase):
 
     def test_window_contract(self):
         self.write({"materials": {"AUS-1": {"windows": "matte"}, "XMD-2": {"windows": "liquid"}}})
-        pals = {"DP-3": {"_glassFull": "/f.jpg", "_wallFit": "/w.jpg", "primary": "#112233", "_scheme": "light"}}
+        pals = {"DP-3": {"_glassFull": "/f.jpg", "_wallFit": "/w.jpg", "primary": "#112233", "_scheme": "light"},
+                "HDMI-A-1": {"surface_lowest": "#0b0c12", "on_surface": "#e6e6f0", "on_surface_variant": "#b0b0c0"}}
         c = materials.window_contract(SS, pals, util.settings())
         self.assertEqual(c["radius"], 14)
         dp = c["outputs"]["DP-3"]
@@ -75,8 +85,8 @@ class Choose(unittest.TestCase):
         self.assertNotIn("liquid", dp)
         tv = c["outputs"]["HDMI-A-1"]
         self.assertEqual((tv["material"], tv["mode"], tv["picture"]), ("liquid", -1, ""))   # no underlay...
-        self.assertEqual(tv["liquid"], materials.WINDOW_LIQUID)                              # ...unified liquid glass
-        self.assertTrue(tv["surface_lowest"].startswith("#"))                                 # (fallback colours)
+        self.assertEqual(tv["liquid"], materials.WINDOW_LIQUID)                              # ...the card, as it comes
+        self.assertTrue(tv["surface_high"].startswith("#"))                                   # (fallback colours)
 
     def test_window_contract_clear_is_transparent(self):
         self.write({"materials": {"AUS-1": {"windows": "none"}}})
@@ -109,39 +119,154 @@ class Choose(unittest.TestCase):
         self.assertNotIn("liquid", dp)
 
     def test_window_liquid_is_what_the_effect_reads(self):
-        """Windows wear Atom's unified liquid glass; material.cpp reads which glass from the liquid entry."""
-        self.assertEqual(materials.WINDOW_LIQUID, {"glass": "glass"})
+        """App windows carry text: they wear the reference's card, with the place's own colour, amount and frost."""
+        self.assertEqual(materials.WINDOW_LIQUID, {"glass": "card"})
         src = (ROOT / "pkg/atom-glass/src/material.cpp").read_text()
-        self.assertIn('QStringLiteral("glass")', src)
-        self.assertIn('QStringLiteral("card")', src)
+        for key in ("glass", "card", "color", "amount", "frost", "tint", "tintAlpha"):
+            self.assertRegex(src, rf'(QStringLiteral\(|u)"{key}"', key)
+        self.write({"materials": {"AUS-1": {"windows": "liquid"}},
+                    "material_places": {"windows": {"tint": "#102030", "amount": 0.4}, "AUS-1": {"windows": {"frost": 12}}}})
+        c = materials.window_contract(SS[:1], {"DP-3": {}}, util.settings())["outputs"]["DP-3"]["liquid"]
+        self.assertEqual({k: c[k] for k in ("glass", "color", "amount", "frost")},
+                         {"glass": "card", "color": "#102030", "amount": 0.4, "frost": 12.0})
+        self.assertGreater(c["tintAlpha"], 0.3)        # so little of it needs help for text over a white window
 
-    def test_surface_modifiers_defaults_and_edits(self):
-        self.assertTrue(materials.is_locally_modified("taskbar_docked"))
-        self.assertTrue(materials.modifiers("taskbar_docked")["adaptive"])
-        for area in ("taskbar", "launcher", "windows", "sheets"):
-            self.assertFalse(materials.is_locally_modified(area), area)
+    def test_what_a_place_adds(self):
+        area = "windows"
         with mock.patch.object(materials, "refresh_windows"):
-            m = materials.set_modifier("windows", "tint", "primary")
-            self.assertEqual(m["tint"], "primary")
-            m = materials.set_modifier("windows", "tintAlpha", "0.25")
-            self.assertEqual(m["tintAlpha"], 0.25)
-            self.assertTrue(materials.is_locally_modified("windows"))
-            c = materials.window_contract(SS[:1], {"DP-3": {"primary": "#112233"}}, util.settings())
-            self.assertEqual(c["outputs"]["DP-3"]["tint"], "#112233")
-            self.assertEqual(c["outputs"]["DP-3"]["tintAlpha"], 0.25)
-            # Composing scrim + tint blends both into one contract tint
-            materials.set_modifier("windows", "scrim", "0.4")
-            c2 = materials.window_contract(SS[:1], {"DP-3": {"primary": "#112233", "surface_lowest": "#000000"}}, util.settings())
-            self.assertGreater(c2["outputs"]["DP-3"]["tintAlpha"], 0.5)
-            # Clear ("none") marks transparent=True, opaque=False so KWin bypasses blur
-            self.write({"materials": {"AUS-1": {"windows": "none"}}})
-            c3 = materials.window_contract(SS[:1], {}, util.settings())
-            self.assertTrue(c3["outputs"]["DP-3"]["transparent"])
-            self.assertFalse(c3["outputs"]["DP-3"]["opaque"])
-            materials.reset_modifiers("windows")
-            self.assertFalse(materials.is_locally_modified("windows"))
-            materials.reset_modifiers("taskbar_docked")
-            self.assertFalse(materials.is_locally_modified("taskbar_docked"))
+            self.assertEqual(materials.modifiers(area), materials.MODIFIERS)
+            self.assertFalse(materials.is_modified(area))
+            materials.set_modifier(area, "tint", "primary")                 # on every screen
+            materials.set_modifier(area, "amount", "0.4", "XMD-2")          # on one
+            self.assertEqual(materials.modifiers(area)["amount"], None)
+            self.assertEqual(materials.modifiers(area, None, "XMD-2"), dict(materials.MODIFIERS, tint="primary", amount=0.4))
+            self.assertEqual(materials.modifiers(area, None, "AUS-1"), dict(materials.MODIFIERS, tint="primary"))
+            materials.set_modifier(area, "amount", "0.1")                   # on every screen: the one's own goes
+            self.assertEqual(materials.modifiers(area, None, "XMD-2")["amount"], 0.1)
+            materials.reset_modifiers(area, "XMD-2")                        # as it comes on one, the rest keep theirs
+            self.assertEqual(materials.modifiers(area, None, "XMD-2"), materials.MODIFIERS)
+            self.assertEqual(materials.modifiers(area, None, "AUS-1")["amount"], 0.1)
+            materials.reset_modifiers(area)
+            self.assertEqual(util.load_json(util.SETTINGS).get("material_places"), {})
+            for bad in (("nowhere", "tint", "primary"), (area, "colour", "x"), (area, "amount", "lots"), (area, "amount", "2x"),
+                        (area, "tint", "mauve"), ("keys", "material", "liquid")):
+                with self.assertRaises(ValueError, msg=bad):
+                    materials.set_modifier(*bad)
+            self.assertEqual(materials.set_modifier("keys", "material", "satin")["material"], "satin")
+
+    def test_choices_from_before_mean_what_they_did(self):
+        """`surface_modifiers` wrote every key out, a 0 for "nothing chosen": in the new table a 0 is a choice."""
+        old = {"taskbar_docked": {"adaptive": False, "scrim": 0.0, "tint": "", "tintAlpha": 0.0, "frost": 0.0},
+               "sheets": {"tint": "accent", "tintAlpha": 0.3, "frost": 6}, "taskbar": {"tint": "", "tintAlpha": 0.0}}
+        self.write({"surface_modifiers": old})
+        want = {"taskbar_docked": {"readable": False}, "sheets": {"tint": "accent", "amount": 0.3, "frost": 6.0}}
+        self.assertEqual(materials.chosen("AUS-1"), want)
+        materials.set_modifier("keys", "outline", "0.5")
+        cfg = util.load_json(util.SETTINGS)
+        self.assertNotIn("surface_modifiers", cfg)
+        self.assertEqual(materials.chosen("AUS-1"), dict(want, keys={"outline": 0.5}))
+
+    def test_text_reads_over_a_window_behind(self):
+        """The least shade that makes text reach 4.5:1 over the worst that can lie behind: none over what's dark already,
+        more over white; and what KWin is told to draw under windows is that much."""
+        from atom import palette
+        for p, worst, calm in (({"surface_lowest": "#0b0c12", "on_surface": "#e6e6f0", "on_surface_variant": "#b0b0c0"}, "#ffffff", "#101018"),
+                               ({"surface_lowest": "#fbfbff", "on_surface": "#1a1b22", "on_surface_variant": "#44464f"}, "#000000", "#f0f0f4")):
+            self.assertEqual(materials.readable(p, calm), 0.0)
+            a = materials.readable(p, worst)
+            self.assertTrue(0.3 < a < 0.94, a)
+            bg = materials.cover(worst, p["surface_lowest"], a)
+            self.assertGreaterEqual(palette.contrast(p["on_surface"], bg), 4.49)
+            self.assertGreaterEqual(palette.contrast(p["on_surface_variant"], bg), 2.99)
+            self.assertLess(materials.readable(p, worst, 0.3), a)
+        dark = {"surface_lowest": "#0b0c12", "on_surface": "#e6e6f0", "on_surface_variant": "#b0b0c0"}
+        for mat, helped in (("none", True), ("solid", False), ("matte", False), ("clear", False)):
+            self.write({"materials": {"AUS-1": {"windows": mat}}})
+            o = materials.window_contract(SS[:1], {"DP-3": dark}, util.settings())["outputs"]["DP-3"]
+            self.assertEqual("tintAlpha" in o, helped, mat)
+        self.write({"materials": {"AUS-1": {"windows": "none"}}, "material_places": {"windows": {"readable": False}}})
+        self.assertNotIn("tintAlpha", materials.window_contract(SS[:1], {"DP-3": dark}, util.settings())["outputs"]["DP-3"])
+
+
+class ShellSide(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("qml6"), "needs qml6 (qt6-declarative)")
+    def test_prefs_and_python_agree(self):
+        """qml/Atom/Prefs.qml works out for the shell what atom/materials.py does for KWin and the CLI: what a place adds,
+        the glass it wears, how much shade makes text readable."""
+        import os
+        pals = {"dark": {"surface_lowest": "#0b0c12", "surface_high": "#262838", "on_surface": "#e6e6f0", "on_surface_variant": "#b0b0c0",
+                         "primary": "#7aa2f7", "tertiary": "#e79182"},
+                "light": {"surface_lowest": "#fbfbff", "surface_high": "#e4e6ee", "on_surface": "#1a1b22", "on_surface_variant": "#44464f",
+                          "primary": "#2f5bd0", "tertiary": "#a23c2c"}}
+        cfg = {"material_places": {"sheets": {"tint": "accent"}, "windows": {"readable": False, "frost": 40},
+                                   "keys": {"material": "satin", "outline": 0.5, "amount": "x"},
+                                   "AUS-1": {"sheets": {"amount": 0.35}, "keyboard": {"tint": "#ff8800", "amount": 0.6},
+                                             "keys": {"material": "liquid"}}}}
+        old = {"surface_modifiers": {"taskbar_docked": {"adaptive": False, "tint": "", "tintAlpha": 0.0, "frost": 0.0, "scrim": 0.0},
+                                     "sheets": {"tint": "primary", "tintAlpha": 0.2}}}
+        scene = """
+import QtQuick
+import "."
+Item {
+    readonly property var given: %s
+    component Pal: QtObject {
+        property var c; property bool light: false; property string display: ""
+        readonly property var values: ({ _display: { id: display } })
+        readonly property color surfaceLowest: c.surface_lowest
+        readonly property color surfaceHigh: c.surface_high
+        readonly property color fg: c.on_surface
+        readonly property color fgDim: c.on_surface_variant
+        readonly property color primary: c.primary
+        readonly property color tertiary: c.tertiary
+    }
+    Pal { id: dark; c: given.dark; display: "AUS-1" }
+    Pal { id: light; c: given.light; light: true; display: "XMD-2" }
+    Timer {
+        interval: 50; repeat: true; running: true
+        property int n: 0
+        onTriggered: {
+            if (!Object.keys(Prefs.value).length && n++ < 100) return
+            running = false
+            const out = {}
+            for (const p of [dark, light]) {
+                const o = out[p.light ? "light" : "dark"] = { adds: {}, readable: [], tints: {}, card: Prefs.glass("launcher", p) }
+                for (const a of ["taskbar", "taskbar_docked", "launcher", "sheets", "windows", "keyboard", "keys"]) o.adds[a] = Prefs.adds(a, p)
+                for (const b of ["#ffffff", "#000000", "#808080"]) o.readable.push(Prefs.readable(p, b))
+                for (const t of ["surface", "accent", "primary", "tertiary", "#123456"]) o.tints[t] = String(Qt.color(Prefs.tintColor(t, p)))
+            }
+            out.every = Prefs.adds("sheets", null)
+            console.warn("PREFS " + JSON.stringify(out))
+            Qt.quit()
+        }
+    }
+}
+""" % json.dumps(pals)
+        for settings in (cfg, old):
+            with tempfile.TemporaryDirectory() as t:
+                t = Path(t)
+                (t / "home/.config/atom-plasma").mkdir(parents=True)
+                (t / "home/.config/atom-plasma/settings.json").write_text(json.dumps(settings))
+                (t / "materials").mkdir()
+                shutil.copy(ROOT / "qml/Atom/materials/builtin.js", t / "materials/builtin.js")
+                shutil.copy(ROOT / "qml/Atom/Prefs.qml", t / "Prefs.qml")
+                (t / "qmldir").write_text("singleton Prefs 1.0 Prefs.qml\n")
+                (t / "scene.qml").write_text(scene)
+                env = dict(os.environ, HOME=str(t / "home"), QT_QPA_PLATFORM="offscreen", QT_FORCE_STDERR_LOGGING="1",
+                           QML_XHR_ALLOW_FILE_READ="1")
+                run = subprocess.run(["qml6", "-I", str(ROOT / "qml"), str(t / "scene.qml")], env=env, capture_output=True,
+                                     text=True, timeout=60)
+            line = next((ln for ln in run.stderr.splitlines() if "PREFS " in ln), None)
+            self.assertIsNotNone(line, run.stderr)
+            got = json.loads(line.split("PREFS ", 1)[1])
+            self.assertEqual(got["every"], materials.modifiers("sheets", settings))
+            for name, display in (("dark", "AUS-1"), ("light", "XMD-2")):
+                p, g = pals[name], got[name]
+                self.assertEqual(g["adds"], materials.all_modifiers(settings, display), name)
+                for b, a in zip(("#ffffff", "#000000", "#808080"), g["readable"]):
+                    self.assertAlmostEqual(a, materials.readable(p, b), delta=0.01, msg=(name, b))
+                for tint, colour in g["tints"].items():
+                    self.assertEqual(colour, materials.tint_color(tint, p), (name, tint))
+                self.assertEqual((g["card"]["color"], g["card"]["amount"], g["card"]["frost"]), materials.CARD[name == "light"])
 
 
 class WallpaperFade(unittest.TestCase):

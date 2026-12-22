@@ -30,7 +30,7 @@ Item {
     readonly property bool shown: p > 0.001
     readonly property real rise: (1 - p) * u(36)
     readonly property var shapes: shown ? [{ x: plate.x, y: plate.y + rise, width: plate.width, height: plate.height, radius: plate.radius }] : []
-    property string material: ""                // its glass's material (Glass): the screen's windows material
+    property string material: ""                // its glass's material (Glass): the screen's keyboard one
     readonly property var blurShapes: plateGlass.blurs ? shapes : []     // KWin's blur only under obsidian and Blur
 
     // ---- the layout
@@ -218,7 +218,7 @@ Item {
             rimA: kb.pal.primary
             rimB: kb.pal.tertiary
             material: kb.material
-            area: "windows"
+            area: "keyboard"
             pal: kb.pal
             screenSize: Qt.size(kb.width, kb.height)       // (its window covers the screen)
             screenPos: Qt.point(plate.x, plate.y + kb.rise)

@@ -20,7 +20,7 @@ Item {
     required property var window            // the Window, for KWin's blur
     required property var pal               // RicePalette: the screen's materials, frost, wallpaper and colours
     property string part: "launcher"        // which of the screen's materials it wears: "launcher" | "windows"
-    property string area: part              // composable local modifier area (settings surface_modifiers.<area>)
+    property string area: part              // whose choices it takes (Prefs.adds)
     property string style: Prefs.material(pal, part)
     property point origin: Qt.point(width / 2, height / 2)
     property real radius: -1
@@ -47,8 +47,11 @@ Item {
     property bool grainy: Prefs.materialGrain(style) > 0.001 || style === "noise"
     readonly property url grain: Prefs.grain        // (owners that draw the grain themselves, over their scrims)
     property real grainAlpha: Prefs.materialGrain(style) > 0.001 ? Prefs.materialGrain(style) : Prefs.grainAlpha
-    readonly property var mod: bd.area && bd.style !== "veil" ? Prefs.surfaceModifiers(bd.area) : ({ adaptive: false, scrim: 0, tint: "", tintAlpha: 0, frost: 0 })
-    readonly property var modTint: bd.area && bd.style !== "veil" ? Prefs.modifierTint(bd.area, bd.pal) : ({ color: "transparent", alpha: 0 })
+    // its tint, and what keeps text readable over a window behind (not on the launcher and the power page: only the
+    // wallpaper is behind them, and they measure it for their own scrims)
+    readonly property var cover: bd.style === "veil" ? ({ color: "transparent", alpha: 0 })
+                               : Prefs.coat(bd.area, bd.style, bd.pal, bd.part === "launcher" ? (bd.pal ? bd.pal.surfaceLowest : "#000000") : undefined)
+    readonly property var lg: Prefs.glass(bd.area, bd.pal)
     // its own grain on top (false: the surface draws it itself, over what it lays on the backdrop: the
     // launcher's scrims; it must stay the top layer, or the veil and the scrims fade it)
     property bool grained: true
@@ -68,7 +71,7 @@ Item {
               : [{ x: bd.origin.x - bd.r, y: bd.origin.y - bd.r, width: 2 * bd.r, height: 2 * bd.r, radius: bd.r }]).concat(bd.also || [])
     }
 
-    // the field / live / transparent materials (and the "veil" overlay): one pass of the material's shader + composable tint
+    // the field, live and transparent materials (and the "veil" overlay), with what the place adds
     Material {
         anchors.fill: parent
         visible: bd.shows && !bd.liquid
@@ -77,8 +80,8 @@ Item {
         screenPos: Qt.point(0, bd.offsetY)
         screenSize: Qt.size(Math.max(1, bd.width), Math.max(1, bd.height + bd.offsetY))
         veil: bd.veil
-        tintColor: bd.modTint.color
-        tintAlpha: bd.modTint.alpha
+        tintColor: bd.cover.color
+        tintAlpha: bd.cover.alpha
         grain: bd.grainy && bd.grained ? bd.grainAlpha : 0
         origin: bd.origin
         circle: bd.whole ? -1 : bd.r
@@ -87,8 +90,8 @@ Item {
         animate: bd.part === "launcher" && bd.shows
     }
 
-    // Liquid glass: Atom's unified "glass" mode (same shader & parameters as taskbar, sheets, and KWin app windows).
-    // On windows (Atom Settings), uses live KWin glass when available; on launcher/power, reads wallTex for ripples.
+    // Liquid glass: the card, which carries text (as the sheets and the app windows wear it). A window's (Atom Settings) is
+    // KWin's own live glass when it's there; the launcher's and the power page's reads the wallpaper.
     Loader {
         anchors.fill: parent
         active: bd.shows && bd.liquid
@@ -110,14 +113,16 @@ Item {
             LiquidGlass {
                 anchors.fill: parent
                 visible: lq.live || wallTex.status === Image.Ready
-                material: "glass"
+                material: "card"
                 body: bd.whole ? Qt.rect(0, 0, bd.width, bd.height)
                                : Qt.rect(bd.origin.x - bd.r, bd.origin.y - bd.r, 2 * bd.r, 2 * bd.r)
                 radius: bd.whole ? 0 : bd.r
                 restHeight: Math.min(bd.height, bd.whole ? 120 : 2 * bd.r)
-                frost: bd.mod.frost
-                hueColor: bd.modTint.color
-                hueAlpha: bd.modTint.alpha
+                tintColor: bd.lg.color
+                tintAmount: bd.lg.amount
+                frost: bd.lg.frost
+                hueColor: bd.cover.color
+                hueAlpha: bd.cover.alpha
                 dark: !(bd.pal && bd.pal.light)
                 live: lq.live
                 backdrop: lq.live ? null : wallTex

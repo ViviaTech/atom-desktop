@@ -5,21 +5,29 @@
   "barStrips": {
    "bottom": {
     "busy": 0.545,
+    "hi": 0.183,
+    "lo": 0.022,
     "lum": 0.088,
     "spread": 0.076
    },
    "left": {
     "busy": 0.427,
+    "hi": 0.122,
+    "lo": 0.05,
     "lum": 0.088,
     "spread": 0.036
    },
    "right": {
     "busy": 0.555,
+    "hi": 0.295,
+    "lo": 0.062,
     "lum": 0.177,
     "spread": 0.074
    },
    "top": {
     "busy": 0.674,
+    "hi": 0.396,
+    "lo": 0.026,
     "lum": 0.163,
     "spread": 0.123
    }
@@ -47,21 +55,29 @@
   "barStrips": {
    "bottom": {
     "busy": 0.448,
+    "hi": 0.219,
+    "lo": 0.022,
     "lum": 0.091,
     "spread": 0.087
    },
    "left": {
     "busy": 0.297,
+    "hi": 0.124,
+    "lo": 0.05,
     "lum": 0.091,
     "spread": 0.04
    },
    "right": {
     "busy": 0.436,
+    "hi": 0.288,
+    "lo": 0.058,
     "lum": 0.175,
     "spread": 0.079
    },
    "top": {
     "busy": 0.578,
+    "hi": 0.421,
+    "lo": 0.03,
     "lum": 0.186,
     "spread": 0.125
    }
@@ -89,21 +105,29 @@
   "barStrips": {
    "bottom": {
     "busy": 0.431,
+    "hi": 0.749,
+    "lo": 0.099,
     "lum": 0.52,
     "spread": 0.1
    },
    "left": {
     "busy": 0.053,
+    "hi": 0.814,
+    "lo": 0.496,
     "lum": 0.686,
     "spread": 0.049
    },
    "right": {
     "busy": 0.256,
+    "hi": 0.403,
+    "lo": 0.207,
     "lum": 0.319,
     "spread": 0.054
    },
    "top": {
     "busy": 0.85,
+    "hi": 0.823,
+    "lo": 0.009,
     "lum": 0.598,
     "spread": 0.249
    }
@@ -131,21 +155,29 @@
   "barStrips": {
    "bottom": {
     "busy": 0.243,
+    "hi": 0.748,
+    "lo": 0.103,
     "lum": 0.53,
     "spread": 0.101
    },
    "left": {
     "busy": 0.049,
+    "hi": 0.815,
+    "lo": 0.497,
     "lum": 0.686,
     "spread": 0.049
    },
    "right": {
     "busy": 0.23,
+    "hi": 0.378,
+    "lo": 0.203,
     "lum": 0.302,
     "spread": 0.054
    },
    "top": {
     "busy": 0.733,
+    "hi": 0.801,
+    "lo": 0.007,
     "lum": 0.603,
     "spread": 0.243
    }
@@ -173,21 +205,29 @@
   "barStrips": {
    "bottom": {
     "busy": 0.004,
+    "hi": 0.715,
+    "lo": 0.715,
     "lum": 0.715,
     "spread": 0.0
    },
    "left": {
     "busy": 0.0,
+    "hi": 0.715,
+    "lo": 0.715,
     "lum": 0.715,
     "spread": 0.0
    },
    "right": {
     "busy": 0.0,
+    "hi": 0.715,
+    "lo": 0.715,
     "lum": 0.715,
     "spread": 0.0
    },
    "top": {
     "busy": 0.0,
+    "hi": 0.715,
+    "lo": 0.715,
     "lum": 0.715,
     "spread": 0.0
    }
@@ -215,21 +255,29 @@
   "barStrips": {
    "bottom": {
     "busy": 0.004,
+    "hi": 0.715,
+    "lo": 0.715,
     "lum": 0.715,
     "spread": 0.0
    },
    "left": {
     "busy": 0.0,
+    "hi": 0.715,
+    "lo": 0.715,
     "lum": 0.715,
     "spread": 0.0
    },
    "right": {
     "busy": 0.0,
+    "hi": 0.715,
+    "lo": 0.715,
     "lum": 0.715,
     "spread": 0.0
    },
    "top": {
     "busy": 0.0,
+    "hi": 0.715,
+    "lo": 0.715,
     "lum": 0.715,
     "spread": 0.0
    }
@@ -257,21 +305,29 @@
   "barStrips": {
    "bottom": {
     "busy": 0.512,
+    "hi": 0.083,
+    "lo": 0.004,
     "lum": 0.025,
     "spread": 0.074
    },
    "left": {
     "busy": 0.396,
+    "hi": 0.072,
+    "lo": 0.005,
     "lum": 0.019,
     "spread": 0.072
    },
    "right": {
     "busy": 0.69,
+    "hi": 0.176,
+    "lo": 0.004,
     "lum": 0.048,
     "spread": 0.124
    },
    "top": {
     "busy": 0.388,
+    "hi": 0.075,
+    "lo": 0.005,
     "lum": 0.026,
     "spread": 0.071
    }
@@ -299,21 +355,29 @@
   "barStrips": {
    "bottom": {
     "busy": 0.445,
+    "hi": 0.083,
+    "lo": 0.003,
     "lum": 0.025,
     "spread": 0.086
    },
    "left": {
     "busy": 0.366,
+    "hi": 0.084,
+    "lo": 0.005,
     "lum": 0.02,
     "spread": 0.081
    },
    "right": {
     "busy": 0.699,
+    "hi": 0.268,
+    "lo": 0.004,
     "lum": 0.064,
     "spread": 0.153
    },
    "top": {
     "busy": 0.318,
+    "hi": 0.068,
+    "lo": 0.005,
     "lum": 0.024,
     "spread": 0.074
    }
@@ -341,21 +405,29 @@
   "barStrips": {
    "bottom": {
     "busy": 0.5,
+    "hi": 0.124,
+    "lo": 0.022,
     "lum": 0.05,
     "spread": 0.055
    },
    "left": {
     "busy": 0.381,
+    "hi": 0.105,
+    "lo": 0.01,
     "lum": 0.04,
     "spread": 0.076
    },
    "right": {
     "busy": 0.592,
+    "hi": 0.492,
+    "lo": 0.022,
     "lum": 0.102,
     "spread": 0.149
    },
    "top": {
     "busy": 0.24,
+    "hi": 0.043,
+    "lo": 0.01,
     "lum": 0.022,
     "spread": 0.045
    }
@@ -383,21 +455,29 @@
   "barStrips": {
    "bottom": {
     "busy": 0.373,
+    "hi": 0.11,
+    "lo": 0.022,
     "lum": 0.044,
     "spread": 0.052
    },
    "left": {
     "busy": 0.286,
+    "hi": 0.099,
+    "lo": 0.01,
     "lum": 0.037,
     "spread": 0.075
    },
    "right": {
     "busy": 0.478,
+    "hi": 0.502,
+    "lo": 0.02,
     "lum": 0.103,
     "spread": 0.157
    },
    "top": {
     "busy": 0.173,
+    "hi": 0.037,
+    "lo": 0.009,
     "lum": 0.019,
     "spread": 0.038
    }
@@ -425,21 +505,29 @@
   "barStrips": {
    "bottom": {
     "busy": 0.0,
+    "hi": 0.0,
+    "lo": 0.0,
     "lum": 0.0,
     "spread": 0.0
    },
    "left": {
     "busy": 0.0,
+    "hi": 0.0,
+    "lo": 0.0,
     "lum": 0.0,
     "spread": 0.0
    },
    "right": {
     "busy": 0.0,
+    "hi": 0.0,
+    "lo": 0.0,
     "lum": 0.0,
     "spread": 0.0
    },
    "top": {
     "busy": 0.0,
+    "hi": 0.0,
+    "lo": 0.0,
     "lum": 0.0,
     "spread": 0.0
    }
@@ -467,21 +555,29 @@
   "barStrips": {
    "bottom": {
     "busy": 0.0,
+    "hi": 0.0,
+    "lo": 0.0,
     "lum": 0.0,
     "spread": 0.0
    },
    "left": {
     "busy": 0.0,
+    "hi": 0.0,
+    "lo": 0.0,
     "lum": 0.0,
     "spread": 0.0
    },
    "right": {
     "busy": 0.0,
+    "hi": 0.0,
+    "lo": 0.0,
     "lum": 0.0,
     "spread": 0.0
    },
    "top": {
     "busy": 0.0,
+    "hi": 0.0,
+    "lo": 0.0,
     "lum": 0.0,
     "spread": 0.0
    }

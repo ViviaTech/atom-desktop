@@ -68,6 +68,30 @@ class QmlTraps(unittest.TestCase):
                         bad.append(f"{f.relative_to(ROOT)}:{n}: {line.strip()}")
         self.assertEqual(bad, [], "\n" + "\n".join(bad))
 
+    # What a QtQuick Item has already and doesn't let a type of its own redeclare (FINAL in Qt's qquickitem.h)
+    FINAL = ("parent", "x", "y", "z", "width", "height", "opacity", "visible", "childrenRect", "anchors", "left", "right",
+             "horizontalCenter", "top", "bottom", "verticalCenter", "baseline", "focus", "activeFocus", "activeFocusOnTab",
+             "transform", "layer")
+    NOT_ITEMS = ("QtObject", "Window", "DeskWindow", "Motion", "Singleton")
+
+    def test_no_final_property_redeclared(self):
+        """An Item with a property named like one of Item's own FINAL ones doesn't load, nor does any file that uses it:
+        `property var layer` in Glass.qml took the whole shell with it (nested, 2026-12-22; qmllint says nothing). A function or a signal of that name is ignored."""
+        prop = re.compile(r"^(\s*)(?:(?:readonly |required |default )*property\s+[\w<>.]+|function|signal)\s+(\w+)\b")
+        bad = []
+        for top in ("qml", "plasmoids", "modules", "lnf", "kwin"):
+            for f in sorted((ROOT / top).rglob("*.qml")):
+                lines = f.read_text(errors="replace").splitlines()
+                for n, line in enumerate(lines):
+                    m = prop.match(line)
+                    if not m or m.group(2) not in self.FINAL:
+                        continue
+                    owner = next((o.group(2) for o in (re.match(r"^(\s*)(?:.*?\b)?([A-Z]\w*)\s*\{[^}]*$", x) for x in reversed(lines[:n]))
+                                  if o and len(o.group(1)) < len(m.group(1))), "")
+                    if owner not in self.NOT_ITEMS:
+                        bad.append(f"{f.relative_to(ROOT)}:{n + 1}: {line.strip()} (in {owner})")
+        self.assertEqual(bad, [], "\n" + "\n".join(bad))
+
     def test_gridview_width_has_slack(self):
         """GridView counts its columns as floor(width / cellWidth): sized to exactly N cells, the float division can
         land on N - 0.0001 and it lays out one column fewer than the page's own maths (the Theme page's wallpapers on

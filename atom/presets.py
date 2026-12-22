@@ -1,5 +1,5 @@
 """Themes (presets, "saved looks"): everything the Theme page sets but Misc Modules, under a short name: every
-screen's wallpaper, hand-picked colours, materials and own taskbar size, the screen that drives the theme, the
+screen's wallpaper, hand-picked colours, materials (and what each place adds to its own) and own taskbar size, the screen that drives the theme, the
 launcher's style and size, the selector, the top bar's and taskbar's sizes and the keyboards' lighting; and the
 hand-picked colours themselves (overrides), per display.
 
@@ -85,8 +85,7 @@ def look_params(worn, cfg=None):
 
 def _look_materials(w):
     """A look entry's materials that are still there: {part: id} (one of yours removed since: left out)."""
-    m = {part: materials.valid(v) for part, v in (w.get("materials") or {}).items() if part in materials.PARTS}
-    return {part: v for part, v in m.items() if v}
+    return materials.entry(w.get("materials") or {})
 
 
 def lights():
@@ -114,6 +113,7 @@ def preset_save(name, ss, cfg=None):
         if ovs.get(s["id"]):
             e["overrides"] = ovs[s["id"]]
         e["materials"] = mats.get(s["id"]) or dict(materials.DEFAULTS)
+        e["places"] = materials.chosen(s["id"], cfg)
         e["size"] = (own.get(s["id"]) or {}).get("size")                # None: it follows the taskbar size
         layout.append(e)
     theme = current_wallpaper()
@@ -147,15 +147,16 @@ def preset_delete(name):
 
 def plan(p, ss):
     """Where a theme's wallpapers go on the screens now: {screen id: {image, overrides, materials ({} = not
-    saved), from (theme screen id), how ("same" | "role" | "mirror")}}, plus `size` (the own taskbar size,
-    None = none) on the same monitor when the look has it. See the module docstring for the rules."""
+    saved), from (theme screen id), how ("same" | "role" | "mirror")}}, plus `places` (what each adds to its material)
+    when the look has them, and `size` (the own taskbar size, None = none) on the same monitor. See the module
+    docstring for the rules."""
     layout = [e for e in p.get("layout", []) if e.get("image")]
     if not layout or not ss:
         return {}
 
     def take(e, how):
         return dict(image=e["image"], overrides=e.get("overrides") or {}, materials=e.get("materials") or {},
-                    how=how, **{"from": e["id"]})
+                    how=how, **{"from": e["id"]}, **({"places": e["places"]} if isinstance(e.get("places"), dict) else {}))
     out, used = {}, set()
     for s in ss:                                                # 1. the same monitor
         e = next((e for e in layout if e["id"] == s["id"]), None)
@@ -174,8 +175,7 @@ def plan(p, ss):
     src = out.get(main["id"]) or next(iter(out.values()), None) or take(layout[0], "")
     for s in ss:
         if s["id"] not in out:
-            out[s["id"]] = dict(image=src["image"], overrides=src["overrides"], materials=src["materials"],
-                                how="mirror", **{"from": src["from"]})
+            out[s["id"]] = dict({k: v for k, v in src.items() if k != "size"}, how="mirror")
     return out
 
 
@@ -194,6 +194,8 @@ def apply_look(p, want, cfg):
         m = _look_materials(w)
         if m:
             mats[i] = dict(materials.of(i, cfg), **m)
+        if "places" in w:
+            materials.wear_chosen(cfg, i, w["places"])
         if "size" in w:
             own = cfg.setdefault("displays", {}).setdefault(i, {})
             if own.get("size") != w["size"]:
@@ -226,6 +228,8 @@ def look_matches(p, want, ss, cfg):
             return False
     worn = materials.of_screens(ss, cfg)
     if not all(worn.get(i, {}).get(part) == v for i, w in want.items() for part, v in _look_materials(w).items()):
+        return False
+    if any("places" in w and materials.chosen(i, cfg) != w["places"] for i, w in want.items()):
         return False
     from . import material_kit
     for mid, vals in (p.get("material_params") or {}).items():

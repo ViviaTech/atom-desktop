@@ -56,8 +56,8 @@ Window {
     readonly property bool docked: fw.opacityMode === 1
         || (fw.opacityMode === 0 && !!fw.strip
             && (Windows.maximized[fw.screenName] === true || Windows.tiled[fw.screenName] === true || fw.overflowing))
-    readonly property var dockLayer: (Prefs.surfaceModifierMap,
-        Prefs.dockedLayer(fw.mat, fwPal, fw.stripInfo, fw.overflowing, 1))
+    readonly property var dockLayer: Prefs.dockedLayer(fw.mat, fwPal, fw.stripInfo, fw.overflowing, 1)
+    readonly property var dockGlass: Prefs.glass("taskbar_docked", fwPal, true)
 
     readonly property bool here: Shell.barShown(screenName)         // the islands are on this screen
     readonly property bool screenBusy: Shell.kind === "power"
@@ -132,7 +132,9 @@ Window {
             restHeight: fw.height
             material: "glass"
             dark: !fwPal.light
-            frost: fw.dockLayer.frost
+            tintColor: fw.dockGlass.color
+            tintAmount: fw.dockGlass.amount
+            frost: fw.dockGlass.frost + fw.dockLayer.frost
             hueColor: fw.dockLayer.color
             hueAlpha: fw.dockLayer.alpha
             live: fw.live && visible

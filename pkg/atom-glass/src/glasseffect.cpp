@@ -302,7 +302,12 @@ bool GlassEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewp
                 card.pane = look.pane;
                 card.glass = look.glass;
                 card.clear = look.clear;
-                card.extraFrost = look.frost;
+                card.frost = look.frost;
+                card.amount = look.amount;
+                card.coloured = look.colour.w() > 0;
+                card.colour[0] = look.colour.x();
+                card.colour[1] = look.colour.y();
+                card.colour[2] = look.colour.z();
                 card.hueR = look.tint.x();
                 card.hueG = look.tint.y();
                 card.hueB = look.tint.z();

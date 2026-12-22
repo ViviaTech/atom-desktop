@@ -468,7 +468,13 @@ void MaterialUnderlay::reload(bool initial)
                         const QString kind = lo.value(QStringLiteral("glass")).toString();
                         mat.liquidGlass = (kind == QStringLiteral("glass"));
                         mat.liquidPane = (kind != QStringLiteral("card") && !mat.liquidGlass);
-                        mat.liquidFrost = std::clamp(parseFiniteFloat(lo, u"frost", 0.0f), 0.0f, 24.0f);
+                        // the place's own colour, amount and frost, where it has them
+                        mat.liquidFrost = std::clamp(parseFiniteFloat(lo, u"frost", -1.0f), -1.0f, 24.0f);
+                        mat.liquidAmount = std::clamp(parseFiniteFloat(lo, u"amount", -1.0f), -1.0f, 1.0f);
+                        if (lo.contains(QStringLiteral("color"))) {
+                            mat.liquidColour = parseColor(lo, u"color");
+                            mat.liquidColour.setW(1.0f);
+                        }
                         const float lta = std::clamp(parseFiniteFloat(lo, u"tintAlpha", 0.0f), 0.0f, 1.0f);
                         if (lta > 0.001f && lo.contains(QStringLiteral("tint"))) {
                             const QVector4D tc = parseColor(lo, u"tint");
@@ -781,6 +787,8 @@ bool MaterialUnderlay::liquidFor(LogicalOutput *screen, EffectWindow *w, double 
         look->glass = mat.liquidGlass;
         look->clear = mat.transparent;
         look->frost = mat.liquidFrost;
+        look->amount = mat.liquidAmount;
+        look->colour = mat.liquidColour;
         look->tint = mat.tint;
     }
     return true;

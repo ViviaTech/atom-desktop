@@ -97,7 +97,7 @@ Window {
         rimA: pal.primary
         rimB: pal.tertiary
         pal: pal
-        material: Prefs.material(pal, "taskbar")     // (the bar's panels wear the bar's material)
+        material: Prefs.material(pal, "sheets")
         liveGlass: LiveGlass.available
         props: ({ ricePalette: pal, screenName: win.screenName, ui: win.ui })
         onPhaseChanged: {
@@ -139,7 +139,7 @@ Window {
         id: osk
         anchors.fill: parent
         pal: pal
-        material: Prefs.material(pal, "windows")     // (the keyboard is one of the windows)
+        material: Prefs.material(pal, "keyboard")
         screenName: win.screenName
         ui: win.ui
     }

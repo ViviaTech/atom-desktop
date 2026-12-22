@@ -217,10 +217,8 @@ Item {
         if (id === "colours") return model.moodLabel() + " · intensity " + Math.round(model.intensity * 100) + "%"
         if (id === "looks") { const l = (model.page && model.page.presets) || []; return l.length ? l.length + " saved · " + l.map(p => p.name).join(", ") : "None yet" }
         if (id === "materials") { model.draft
-            const all = model.materialValue("all")
-            if (all && all !== "Mixed") return all + " everywhere"
-            const v = model.materialParts.map(p => model.materialValue(p))       // in order: taskbar, launcher, windows
-            return v.indexOf("Mixed") >= 0 ? "Mixed across the screens" : v.join(" · ") }
+            const worn = model.materialsOn(model.places.map(p => p.id))
+            return worn.length === 1 ? worn[0] + " everywhere" : worn.join(" · ") }
         if (id === "launcher") return [curName("lstyle"), model.sizeText(model.lsizeValue), curName("selector")].filter(Boolean).join(" · ")
         if (id === "desk") return ["Top bar " + model.sizeText(model.topSizeValue), "taskbar " + model.sizeText(model.tsizeValue),
                                    "clock backing " + model.backingName(model.backingValue).toLowerCase()].join(" · ")
@@ -271,7 +269,7 @@ Item {
                                                   ["travel_explore", "Find more online", "", "walls:discover"]] }
         if (section === "colours") return { title: "Colours", count: "", chip: true, sub: "read from " + n, tools: [] }
         if (section === "materials") return { title: "Materials", count: "", chip: true, tools: [],
-                                              sub: model.target === "all" ? "a pick goes to every screen" : "what each part of this screen is made of" }
+                                              sub: model.target === "all" ? "what you choose goes to every screen" : "what this screen's surfaces are made of" }
         if (section === "looks") return { title: "Saved looks", count: String(((model.page && model.page.presets) || []).length), chip: false,
                                           sub: "Everything on this page but Misc Modules, in one step · the one in focus previews on your desk", tools: [] }
         if (section === "launcher") return { title: "Launcher", count: "", chip: false, sub: "Every screen · what it is made of lives in Materials", tools: [] }

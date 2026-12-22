@@ -70,6 +70,18 @@ def oklch(L, C, H):
     return rgb_hex(tuple(_gam(max(0.0, min(1.0, c))) for c in rgb))
 
 
+def luminance(h):
+    """Relative luminance (WCAG), 0..1."""
+    r, g, b = (_lin(c) for c in hex_rgb(h))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast(a, b):
+    """The WCAG contrast ratio of two colours, 1..21."""
+    lo, hi = sorted((luminance(a), luminance(b)))
+    return (hi + 0.05) / (lo + 0.05)
+
+
 def mix(a, b, t):
     """Mix two hex colours in linear light (t=0 -> a, t=1 -> b)."""
     ra, rb = [tuple(_lin(c) for c in hex_rgb(x)) for x in (a, b)]

@@ -355,6 +355,8 @@ class CardTests(unittest.TestCase):
             (720, 640, 14, 1, 1600, 900, "card"),
             (300, 120, 14, 0, 2226, 1252, "card"),
             (40, 30, 14, 1, 1600, 900, "card"),   # a pill (radius past its half height)
+            (720, 640, 14, 1, 1600, 900, "card", "#204060", 0.4, 12),     # a place's own colour, amount and frost
+            (720, 640, 14, 0, 1600, 900, "glass", "#e0c080", 0, 0),
         ]
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp)
@@ -362,12 +364,18 @@ class CardTests(unittest.TestCase):
 #include "card.h"
 #include <cstdio>
 #include <cstdlib>
-int main(int, char **argv) {
+#include <string>
+int main(int argc, char **argv) {
     AtomGlass::Card c;
     c.width = atof(argv[1]); c.height = atof(argv[2]); c.radius = atof(argv[3]); c.dark = atoi(argv[4]);
     c.viewportWidth = atof(argv[5]); c.viewportHeight = atof(argv[6]);
     c.glass = argv[7][0] == 'g';
     c.pane = argv[7][0] == 'p';
+    if (argc > 8) {
+        c.coloured = true;
+        for (int i = 0; i < 3; ++i) c.colour[i] = strtol(std::string(argv[8] + 1 + 2 * i, 2).c_str(), nullptr, 16) / 255.0;
+        c.amount = atof(argv[9]); c.frost = atof(argv[10]);
+    }
     std::printf("{");
     bool first = true;
     for (const auto &[k, v] : AtomGlass::cardValues(c)) {
@@ -387,7 +395,7 @@ int main(int, char **argv) {
             for f in (ATOM / "LiquidGlass.qml", ATOM / "liquid_glass.frag.qsb", ATOM / "liquid_glass.vert.qsb"):
                 shutil.copy(f, t / f.name)
             env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_FORCE_STDERR_LOGGING="1", QT_SCALE_FACTOR="1")
-            for w, h, r, dark, vw, vh, material in cases:
+            for w, h, r, dark, vw, vh, material, *own in cases:
                 with self.subTest(card=(w, h, r, dark, material)):
                     (t / "scene.qml").write_text("""
 import QtQuick
@@ -398,6 +406,7 @@ Item {
         material: "%s"
         width: %s; height: %s; radius: %s; dark: %s
         viewport: Qt.size(%s, %s)
+        %s
     }
     function flat(v) {
         if (typeof v === "number") return [v]
@@ -413,12 +422,13 @@ Item {
         Qt.quit()
     }
 }
-""" % (material, w, h, r, "true" if dark else "false", vw, vh, json.dumps(names)))
+""" % (material, w, h, r, "true" if dark else "false", vw, vh,
+       'tintColor: "%s"; tintAmount: %s; frost: %s' % tuple(own) if own else "", json.dumps(names)))
                     q = subprocess.run(["qml6", str(t / "scene.qml")], env=env, capture_output=True, text=True, timeout=60)
                     line = next((l for l in q.stderr.splitlines() if "CARD " in l), None)
                     self.assertIsNotNone(line, q.stderr)
                     want = json.loads(line.split("CARD ", 1)[1])
-                    c = subprocess.run([str(t / "card"), *map(str, (w, h, r, dark, vw, vh, material))],
+                    c = subprocess.run([str(t / "card"), *map(str, (w, h, r, dark, vw, vh, material, *own))],
                                        capture_output=True, text=True, check=True)
                     got = json.loads(c.stdout)
                     self.assertEqual(sorted(got), sorted(want))

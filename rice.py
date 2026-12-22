@@ -11,13 +11,19 @@
                              Darkly): run once, and again only to put them back
     rice.py thumbs           (re)build picker thumbnails
     rice.py walls            the picker's list: wallpaper file names, one per line (thumbnails built)
-    rice.py material [--screen NAME|all] [--part taskbar,launcher,windows] solid|satin|aurora|matte|clear|liquid|none
+    rice.py material [--screen NAME|all] [--part taskbar,launcher,sheets,windows,keyboard] solid|satin|aurora|matte|
+                             clear|liquid|none
                              what the surfaces are made of, per screen (atom/materials.py): Solid, Satin, Aurora,
-                             Sanded glass (matte), Blur (clear), Liquid glass or Clear (none), on the taskbar's
-                             islands, the launcher (and power page) and the windows (apps, the on-screen keyboard,
-                             notifications, the game menu, Atom Settings). --screen: a connector or display id
-                             (default: every screen); --part: default all three. No NAME: what each screen wears.
+                             Sanded glass (matte), Blur (clear), Liquid glass or Clear (none), on the taskbar, the
+                             launcher (and power page), the panels (sheets), the windows (apps, notifications, the
+                             game menu, Atom Settings) and the on-screen keyboard. --screen: a connector or display
+                             id (default: every screen); --part: default all. No NAME: what each screen wears.
                              Settings materials.<display id>
+    rice.py material modifier [--screen NAME] PLACE KEY VALUE|auto
+                             what a place (a part, taskbar_docked or the keyboard's keys) adds to its material: readable
+                             on|off (keep text readable), tint surface|accent|primary|tertiary|#rrggbb, amount 0..1,
+                             frost 0..24 (Liquid glass, px), outline 0..1 and material NAME (the keys); PLACE reset;
+                             nothing: as they are. Settings material_places
     rice.py material add PATH   check a material of your own (a folder with material.json + material.glsl, or
                              one .glsl file with its manifest; qml/Atom/materials/README.md), build it for Atom
                              and KWin, keep it in ~/.config/atom-plasma/materials/<id> (the same id again replaces it)
@@ -160,20 +166,18 @@ def launcher_styles():
     return ["simplified"] + sorted(x.name for x in d.iterdir() if (x / "Stage.qml").exists()) if d.is_dir() else ["simplified"]
 
 
-def bar_material(args):
+def bar_material(args, screen=None):
     """Is this `rice.py bar style ... NAME` the taskbar material's alias (NAME a material, or --screen given) rather
     than an Atom bar style? Bar styles win a shared name; --bar always means bar styles."""
     if len(args) < 3 or args[:2] != ["bar", "style"] or "--bar" in args:
         return False
     from atom import bar, materials
-    rest = args[2:]
-    names = [a for i, a in enumerate(rest) if a != "--screen" and (i == 0 or rest[i - 1] != "--screen")]
-    return bool(names) and names[-1] not in bar.style_ids() and ("--screen" in rest or bool(materials.valid(names[-1])))
+    return args[-1] not in bar.style_ids() and (screen is not None or bool(materials.valid(args[-1])))
 
 
-def material_command(cmd, rest):
-    """rice.py material add|check|list|remove|set|sync (atom/material_kit.py: materials as plugins). Returns the
-    exit status (0, or the message to exit with)."""
+def material_command(cmd, rest, screen=None):
+    """rice.py material add|check|list|remove|set|sync (atom/material_kit.py: materials as plugins) and modifier (what a
+    place adds to its material, on `screen` or on every one). Returns the exit status (0, or the message to exit with)."""
     from atom import material_kit as kit, materials
     try:
         if cmd in ("add", "check"):
@@ -228,26 +232,30 @@ def material_command(cmd, rest):
                 materials.refresh_windows()
             return 0
         if cmd == "modifier":
-            if not rest:
-                for a, m in materials.all_modifiers().items():
-                    mod = " (modified)" if materials.is_locally_modified(a) else ""
-                    print(f"{a:<16} adaptive={m['adaptive']}  scrim={m['scrim']:g}  tint={m['tint'] or '-'}@{m['tintAlpha']:g}  frost={m['frost']:g}{mod}")
-                return 0
-            if rest[:1] == ["--json"]:
-                print(json.dumps({a: dict(m, modified=materials.is_locally_modified(a))
-                                  for a, m in materials.all_modifiers().items()}, indent=2))
+            display = None
+            if screen not in (None, "all"):
+                display = next((s["id"] for s in screens.screens() if screen in (s["name"], s["id"])), None)
+                if not display:
+                    return f"no screen {screen}"
+            if not rest or rest == ["--json"]:
+                found = materials.all_modifiers(None, display)
+                if rest:
+                    print(json.dumps({a: dict(m, modified=materials.is_modified(a, None, display)) for a, m in found.items()}, indent=2))
+                    return 0
+                say = lambda v: "auto" if v in (None, "") else ("on" if v else "off") if isinstance(v, bool) else str(v)
+                for a, m in found.items():
+                    print(f"{a:<16} " + "  ".join(f"{k} {say(v)}" for k, v in m.items()))
                 return 0
             if len(rest) == 2 and rest[1] == "reset":
-                m = materials.reset_modifiers(rest[0])
-                print(json.dumps(m))
+                print(json.dumps(materials.reset_modifiers(rest[0], display)))
                 return 0
             if len(rest) == 3:
-                m = materials.set_modifier(rest[0], rest[1], rest[2])
-                print(json.dumps(m))
+                print(json.dumps(materials.set_modifier(rest[0], rest[1], rest[2], display)))
                 return 0
-            return ("rice.py material modifier [--json]\n"
-                    "       rice.py material modifier AREA KEY VALUE\n"
-                    "       rice.py material modifier AREA reset")
+            return ("rice.py material modifier [--screen NAME] [--json]\n"
+                    "       rice.py material modifier [--screen NAME] PLACE KEY VALUE|auto\n"
+                    "       rice.py material modifier [--screen NAME] PLACE reset\n"
+                    f"       places: {', '.join(materials.AREAS)}; keys: {', '.join(materials.MODIFIERS)}")
         if cmd == "sync":
             errors = kit.sync()
             for mid, e in errors.items():
@@ -292,18 +300,18 @@ def main(args):
         from atom import home
         print(home.write())
     elif arg == "material" and len(args) >= 2 and args[1] in ("add", "check", "list", "remove", "set", "sync", "modifier"):
-        sys.exit(material_command(args[1], args[2:]))
-    elif arg in ("material", "backdrop", "blur") or bar_material(args):
+        sys.exit(material_command(args[1], args[2:], screen_given))
+    elif arg in ("material", "backdrop", "blur") or bar_material(args, screen_given):
         # what each screen's surfaces are made of (atom/materials.py; the shell reads the palettes live)
         from atom import materials
         rest = args[2:] if arg == "bar" else args[1:]
         part = {"bar": "taskbar", "backdrop": "launcher", "blur": "launcher"}.get(arg)
-        where, name = "all", None
+        where, name = screen_given or "all", None
+        if where == "focused":
+            where = theme.focused_output() or "all"
         while rest:
             a = rest.pop(0)
-            if a == "--screen" and rest:
-                where = rest.pop(0)
-            elif a == "--part" and rest and arg == "material":
+            if a == "--part" and rest and arg == "material":
                 part = rest.pop(0)
             else:
                 name = a

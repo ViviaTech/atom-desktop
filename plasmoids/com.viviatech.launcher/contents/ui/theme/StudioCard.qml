@@ -9,14 +9,13 @@ Focusable {
     id: card
     property string name: ""
     property string note: ""
-    property string where: ""               // a second line under the name, in the accent (where it is used now)
     property bool current: false
     property real picW: studio.d(236)
     property real picH: studio.d(132)
     default property alias picture: pic.data
     readonly property var lk: studio.look
     width: picW
-    height: picH + studio.d(12) + label.height + (where !== "" ? whereText.height + studio.d(4) : 0)
+    height: picH + studio.d(12) + label.height
     lensItem: pic
     lensRadius: studio.d(14)
     Item {
@@ -39,15 +38,5 @@ Focusable {
         spacing: card.studio.d(8)
         Text { text: card.name; color: card.lk.fg; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: card.studio.d(16.5) }
         Text { visible: card.note !== ""; anchors.baseline: parent.children[0].baseline; text: card.note; color: card.lk.fgDim; font.family: Tokens.font.ui; font.pixelSize: card.studio.d(14) }
-    }
-    Text {
-        id: whereText
-        visible: card.where !== ""
-        y: label.y + label.height + card.studio.d(4)
-        width: card.picW
-        text: card.where
-        elide: Text.ElideRight
-        color: card.lk.primary
-        font.family: Tokens.font.ui; font.weight: Font.Medium; font.pixelSize: card.studio.d(13.5)
     }
 }

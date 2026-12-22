@@ -6,15 +6,22 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 
 ## Unreleased
 
-**Materials are what they say they are**
+**Materials**
+- Each screen now has five places, each with its own material: taskbar, launcher, panels, windows and, new, the
+  on-screen keyboard. The Theme page's Materials section is redone around them: pick the place, then the material,
+  then its options there, on pictures that show each change live.
+- The options, per screen or on all of them: its colour (the palette's or any you pick), how much of it, how frosted
+  Liquid glass is, and whether text is kept readable. The docked taskbar and the keyboard's keys have their own. Saved
+  looks keep them. `atom material modifier` does the same.
+- Text reads on every material, over any window behind it: Atom works out how little shade that takes. It can be
+  turned off per place.
+- Liquid glass follows its reference: what carries text is a frosted card that bends at its rim, and only the taskbar
+  keeps the clear lens. Log out and in for app windows to get it.
 - Clear is really clear, Blur is only a blur, and Sanded glass is a live blur of what's behind it with a fine grain.
   Solid, Satin and Aurora no longer get a dark veil on top.
-- Liquid glass is one glass everywhere: the taskbar, launcher, power page, panels and app windows. Log out and in for
-  app windows to get it.
-- New "Local layers" (Theme page, Materials, and the taskbar editor): add a tint, a scrim or extra frost to one place
-  only (taskbar, docked taskbar, launcher, windows, panels). `atom material modifier` does the same.
-- The docked taskbar keeps its material instead of turning into a flat strip, and by default adds a readability layer
-  that follows how busy the wallpaper is there.
+- The docked taskbar keeps its material instead of turning into a flat strip.
+- A material picked for one screen from the command line no longer goes to all of them.
+- Clawd is back on the desk's clock (a Qt update had made him disappear).
 
 **The taskbar**
 - It turns whole only when a window really goes under it, an app is maximized, or tiling is on with a window open;

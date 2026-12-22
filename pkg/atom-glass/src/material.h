@@ -101,16 +101,18 @@ public:
 
     // Liquid glass or transparent (Clear) windows: the output wears "Liquid glass" (`liquid` in the contract)
     // or "Clear" (`transparent: true`), and GlassEffect captures the sharp background in paintWindow (before
-    // KWin's blur runs) and draws the unified liquid glass or sharp transparent passthrough in drawWindow.
+    // KWin's blur runs) and draws the liquid glass or the sharp transparent passthrough in drawWindow.
     struct LiquidLook
     {
         bool dark = true;
         float radius = 14.0f;       // logical px, as the window is drawn (< 0: square corners)
         bool pane = true;           // legacy: the pane (card.h), else the card
-        bool glass = false;         // Atom's unified Liquid Glass ("glass" in contract)
+        bool glass = false;         // a control's glass ("glass" in the contract)
         bool clear = false;         // Clear ("transparent": true in contract): sharp blur-bypass passthrough
-        float frost = 0.0f;         // optional composable frost override (logical px)
-        QVector4D tint{0, 0, 0, 0}; // optional composable tint/scrim layer (rgb, alpha)
+        float frost = -1.0f;        // the place's own frost (logical px), how much tint, its colour (alpha 0: the
+        float amount = -1.0f;       // glass's own; < 0: the same)
+        QVector4D colour{0, 0, 0, 0};
+        QVector4D tint{0, 0, 0, 0}; // a layer over it (rgb, alpha)
     };
     // Whether w wears capture-backed liquid glass or transparent Clear on this output now, and how.
     bool liquidFor(KWin::LogicalOutput *screen, KWin::EffectWindow *w, double scale, LiquidLook *look) const;
@@ -134,7 +136,9 @@ private:
         bool liquidPane = true;
         bool liquidGlass = false;
         bool transparent = false;
-        float liquidFrost = 0.0f;
+        float liquidFrost = -1.0f;      // (LiquidLook's frost, amount, colour)
+        float liquidAmount = -1.0f;
+        QVector4D liquidColour{0.0f, 0.0f, 0.0f, 0.0f};
         bool light = false;
         bool opaque = true;         // it hides what's behind it (opaque/wallpaper kinds): what fades under it stays
         float veil = 0.0f;

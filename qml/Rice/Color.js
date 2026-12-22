@@ -41,6 +41,17 @@ function luminance(c) {
     return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
 }
 
+// The contrast ratio of two colours (WCAG, 1..21)
+function contrast(a, b) {
+    const x = luminance(a), y = luminance(b);
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+// The grey of relative luminance Y
+function grey(Y) {
+    const y = Math.max(0, Math.min(1, Y)), v = y <= 0.0031308 ? 12.92 * y : 1.055 * Math.pow(y, 1 / 2.4) - 0.055;
+    return Qt.rgba(v, v, v, 1);
+}
+
 // How strong a scrim of colour `under` must be over a backdrop of luminance Yb (the theme engine's measures:
 // palette _backdrop / _backdropSharp, a banner's light) for text of colour `ink` to reach `ratio` (4.5 for small
 // text). Blending happens on gamma-encoded values, so it's solved there. 0..0.94.

@@ -349,14 +349,16 @@ class Themes(unittest.TestCase):
         look = {"layout": [{"id": "Q", "x": 0, "main": True, "image": "/w/q.jpg", "size": None,
                             "materials": {"taskbar": "aurora", "launcher": "noise", "windows": "solid"}},
                            {"id": "L", "x": -1536, "main": False, "image": "/w/l.jpg", "size": 1.2,
-                            "materials": {"taskbar": "solid", "launcher": "matte", "windows": "clear"}}],
+                            "materials": {"taskbar": "solid", "launcher": "matte", "windows": "clear"},
+                            "places": {"windows": {"tint": "primary", "amount": 0.4}}}],
                 "settings": {"launcher": {"style": "atom", "size": 1.1}, "selector": {"style": "glide"},
                              "top": {"size": 1.4}, "ui": {"size": 1.0, "auto": True}, "modules": {"voice": True}},
                 "lights": {"razer": {"brightness": 40}}}
         ss = self.screens(("Q", 0, True), ("L", -1536, False))
         want = P.plan(look, ss)
         cfg = {"launcher": {"style": "simplified", "size": 1.0}, "ui": {"size": 1.0},
-               "displays": {"Q": {"size": 1.3}}, "modules": {"voice": False}}
+               "displays": {"Q": {"size": 1.3}}, "modules": {"voice": False},
+               "material_places": {"sheets": {"frost": 9}, "Q": {"keys": {"outline": 1.0}}}}
         with tempfile.TemporaryDirectory() as t, mock.patch.object(P, "LIGHTS", Path(t) / "rgb.json"):
             self.assertFalse(P.look_matches(look, want, ss, cfg))
             self.assertTrue(P.apply_look(look, want, cfg))             # the own sizes changed: the bars refit
@@ -366,8 +368,13 @@ class Themes(unittest.TestCase):
         self.assertEqual(cfg["launcher"], {"style": "atom", "size": 1.1})
         self.assertEqual((cfg["selector"], cfg["top"], cfg["ui"]), ({"style": "glide"}, {"size": 1.4}, {"size": 1.0, "auto": True}))
         self.assertEqual(cfg["modules"], {"voice": False})              # Misc Modules are never in a look
-        self.assertEqual(cfg["materials"]["Q"], {"taskbar": "aurora", "launcher": "none", "windows": "solid"})
+        self.assertEqual(cfg["materials"]["Q"], {"taskbar": "aurora", "launcher": "none", "sheets": "aurora",
+                                                  "windows": "solid", "keyboard": "solid"})
         self.assertEqual(cfg["displays"], {"L": {"size": 1.2}})         # Q follows the taskbar size again
+        from atom import materials
+        self.assertEqual(materials.chosen("L", cfg), {"windows": {"tint": "primary", "amount": 0.4}})   # (not the sheets'
+        self.assertEqual(materials.chosen("Q", cfg), {"sheets": {"frost": 9.0}, "keys": {"outline": 1.0}})  # frost: Q's stays,
+                                                                        # its entry is from before looks kept the places)
 
     def test_an_older_look_leaves_the_rest_alone(self):
         P = api.presets

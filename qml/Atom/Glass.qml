@@ -28,12 +28,11 @@ Item {
     property real sheen: 0.06               // the white light at the top (0 = none)
     property real lift: 1                   // 0..1: how far it stands off what's below (shadow strength)
     property string material: ""
-    property string area: ""                // composable local modifier area ("sheets", "windows", ...; "" = none)
+    property string area: "windows"         // whose choices it takes (Prefs.adds: "sheets", "windows", "keyboard")
     property var pal: null
     property size screenSize: Qt.size(0, 0)
     property point screenPos: Qt.point(0, 0)
     property bool live: false
-    // base material veil comes from the material manifest (0 for all built-ins); local adjustments use surface_modifiers
     property real veil: Prefs.surfaceVeil(material)
 
     readonly property bool placed: !!pal && screenSize.width > 1 && screenSize.height > 1
@@ -45,8 +44,8 @@ Item {
     readonly property bool opaque: fielded && (info.kind === "opaque" || info.kind === "wallpaper")
     // whether the owner keeps KWin's live blur under it (obsidian fallback, Blur, Sanded glass, live user materials)
     readonly property bool blurs: obsidian || (fielded && info.kind === "live")
-    readonly property var mod: g.area ? Prefs.surfaceModifiers(g.area) : ({ adaptive: false, scrim: 0, tint: "", tintAlpha: 0, frost: 0 })
-    readonly property var modTint: g.area ? Prefs.modifierTint(g.area, g.pal) : ({ color: "transparent", alpha: 0 })
+    readonly property var cover: Prefs.coat(g.area, g.material, g.pal)     // its tint, and what keeps text readable
+    readonly property var glass: Prefs.glass(g.area, g.pal)
 
     // Drop shadow only under opaque / fallback surfaces: RectangularShadow fills its interior and would bleed a dark
     // box through live blur, Clear transparency, or live Liquid Glass.
@@ -98,7 +97,7 @@ Item {
         }
     }
 
-    // ---- the field / live / transparent materials: one shader source of truth + composable local tint layer
+    // ---- the field, live and transparent materials, with what the place adds
     Loader {
         anchors.fill: parent
         active: g.fielded
@@ -109,8 +108,8 @@ Item {
             screenSize: g.screenSize
             radius: Math.min(g.radius, Math.min(g.width, g.height) / 2)
             veil: g.veil
-            tintColor: g.modTint.color
-            tintAlpha: g.modTint.alpha
+            tintColor: g.cover.color
+            tintAlpha: g.cover.alpha
             sheen: g.opaque ? g.sheen : 0
             rimA: g.rimA
             rimB: g.rimB
@@ -118,7 +117,7 @@ Item {
         }
     }
 
-    // ---- Liquid glass (Atom's unified "glass" mode, identical across taskbar, sheets, launcher and app windows)
+    // ---- Liquid glass: the card, which carries text
     Loader {
         anchors.fill: parent
         active: g.liquidCard
@@ -142,14 +141,16 @@ Item {
                 anchors.fill: parent
                 anchors.margins: -lq.pad
                 visible: g.width > 2 && g.height > 2
-                material: "glass"
+                material: "card"
                 body: Qt.rect(lq.pad, lq.pad, g.width, g.height)
                 radius: Math.min(g.radius, Math.min(g.width, g.height) / 2)
                 dark: !(g.pal && g.pal.light)
                 live: g.liveActive
-                frost: g.mod.frost
-                hueColor: g.modTint.color
-                hueAlpha: g.modTint.alpha
+                tintColor: g.glass.color
+                tintAmount: g.glass.amount
+                frost: g.glass.frost
+                hueColor: g.cover.color
+                hueAlpha: g.cover.alpha
                 shadow: g.liveActive ? 2.2 * g.lift : 0
                 shadowSoftness: 40
                 shadowDrop: 18

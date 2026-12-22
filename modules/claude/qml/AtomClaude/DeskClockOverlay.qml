@@ -24,7 +24,7 @@ Item {
     readonly property bool updateModOn: Prefs.moduleEnabled("update_check", true)
     readonly property bool dark: clockWindow ? clockWindow.dark : false
     readonly property real statusSize: clockWindow ? clockWindow.statusSize : 12
-    readonly property bool right: clockWindow ? clockWindow.right : true
+    readonly property bool toRight: clockWindow ? clockWindow.right : true
     readonly property real bh: clockWindow ? clockWindow.bh : 200
     readonly property real timeSize: clockWindow ? clockWindow.timeSize : 72
 
@@ -111,17 +111,17 @@ Item {
         readonly property color fill: ov.dark ? Tokens.neutral.dark : Tokens.neutral.light
         width: Math.round(tag.implicitWidth + icon.implicitWidth + ov.statusSize * 2.1)
         height: Math.round(ov.statusSize * 2.2)
-        x: ov.right ? clawd.x - width - ov.statusSize * 0.7 : clawd.x + clawd.width + ov.statusSize * 0.7
+        x: ov.toRight ? clawd.x - width - ov.statusSize * 0.7 : clawd.x + clawd.width + ov.statusSize * 0.7
         y: Math.max(ov.statusSize * 0.4, clawd.y + clawd.height * 0.3 - height / 2)
         opacity: shown ? 1 : 0
         visible: opacity > 0.01
         scale: shown ? 1 : 0.7
-        transformOrigin: ov.right ? Item.Right : Item.Left
+        transformOrigin: ov.toRight ? Item.Right : Item.Left
         Behavior on opacity { NumberAnimation { duration: Tokens.base; easing.type: Tokens.enter } }
         Behavior on scale { NumberAnimation { duration: Tokens.slow; easing.type: Easing.OutBack } }
 
         property real kick: 1
-        transform: Scale { origin.x: ov.right ? bubble.width : 0; origin.y: bubble.height / 2; xScale: bubble.kick; yScale: bubble.kick }
+        transform: Scale { origin.x: ov.toRight ? bubble.width : 0; origin.y: bubble.height / 2; xScale: bubble.kick; yScale: bubble.kick }
         function tapped() {
             if (!shown) return
             knock.restart()
@@ -153,7 +153,7 @@ Item {
             rotation: 45
             color: bubble.fill
             anchors.verticalCenter: parent.verticalCenter
-            x: ov.right ? parent.width - width * 0.75 : -width * 0.25
+            x: ov.toRight ? parent.width - width * 0.75 : -width * 0.25
         }
         Rectangle {
             anchors.fill: parent
@@ -216,7 +216,7 @@ Item {
         alert: ov.asking
         onAlertClicked: checkIn.done()
         noticeLevel: ov.updateLevel
-        noticeSide: ov.right ? -1 : 1
+        noticeSide: ov.toRight ? -1 : 1
         onNoticeTapped: bubble.tapped()
         onSummoned: sh.connectSource("kstart --application net.local.claude #claude")
         interactive: true

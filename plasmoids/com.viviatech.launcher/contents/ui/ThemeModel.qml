@@ -14,8 +14,8 @@ import Rice
 // Items: { kind: look | save | wall | colours-auto | mood | accent | material | selector | launcherstyle | kb | lsize |
 // top | tsize, key, name, current, desc, ... }; the three sizes carry { slider: true, v, min, max, step, def } (slide(it, v)).
 // `target` is the screen being edited (or "all"): wallpapers, colours and materials go to it, and the colours shown
-// are its own. Materials (atom/materials.py) go on the parts `materialPart` says: "all", "taskbar", "launcher" or
-// "windows" (the section's "Wear it on"); each screen keeps its three apart.
+// are its own. Materials (atom/materials.py) go on the place `materialPlace` says (one of `places`: each screen keeps its
+// own apart), and so do its options (Prefs.adds; setPlace).
 // Live edits (an accent's colour, the intensity, a slider, a keyboard's brightness) queue: one command runs at a time
 // and only the latest value waits behind it.
 Item {
@@ -27,9 +27,18 @@ Item {
     property var page: null                 // rice.py page
     property var lights: null               // rgb.py status
     property string target: screenName      // an output name, or "all"
-    property string materialPart: "all"     // where a material goes: "all" | "taskbar" | "launcher" | "windows"
-    readonly property var materialParts: ["taskbar", "launcher", "windows"]
-    readonly property var partNames: ({ all: "Everything", taskbar: "Taskbar", launcher: "Launcher", windows: "Windows" })
+    property string materialPlace: "taskbar"    // the place whose material is being chosen
+    property bool materialInner: false          // its other half: the taskbar docked, the keyboard's keys
+    // [{ id, name, inner: its other half's area }]: what a screen's surfaces are, each with a material of its own
+    readonly property var places: [
+        { id: "taskbar", name: "Taskbar", what: "the taskbar", inner: "taskbar_docked" },
+        { id: "launcher", name: "Launcher", what: "the launcher and the power page" },
+        { id: "sheets", name: "Panels", what: "the panels that open from the taskbar" },
+        { id: "windows", name: "Windows", what: "apps, notifications, the game menu and Atom Settings" },
+        { id: "keyboard", name: "Keyboard", what: "the on-screen keyboard", inner: "keys" },
+    ]
+    readonly property var place: places.find(p => p.id === materialPlace) || places[0]
+    readonly property string materialArea: materialInner && place.inner ? place.inner : place.id
     property string busy: ""                // the key of what's being applied ("" = nothing)
     property string status: ""              // what the last command said when it failed
     property var rows: []
@@ -142,11 +151,7 @@ Item {
         else if (it.kind === "colours-auto") run(it.key, riceCmd(["theme", "reset", "--screen", target]))
         else if (it.kind === "mood") run(it.key, riceCmd(["theme", "set", "--screen", target, "--mood", it.mood]))
         else if (it.slider) slide(it, it.v)
-        else if (it.kind === "material") {
-            const parts = materialPart === "all" ? materialParts : [materialPart]
-            setDraft("material", { target: target, parts: parts, style: it.style })
-            run(it.key, riceCmd(["material", "--screen", target, "--part", parts.join(","), it.style]), { draftKeys: ["material"] })
-        }
+        else if (it.kind === "material") wear(it.style, [materialPlace])
         else if (it.kind === "selector") run(it.key, riceCmd(["selector", it.style]), { noReload: true })
         else if (it.kind === "kb") {
             const a = it.args
@@ -242,6 +247,7 @@ Item {
         run("live:depth", riceCmd(["modules", on ? "enable" : "disable", "depth"]), { draftKeys: ["depth"], noReload: true })
     }
     function setAccent(role, hex) {
+        if (role.startsWith("place:")) { setPlace(role.slice(6), "tint", hex); return }     // a material's colour (the same editor)
         if (role.startsWith("kb:")) {       // a keyboard's own colour (the accent editor, reused)
             const id = role.slice(3)
             setDraft("kb:" + id + ":colour", hex); setDraft("kb:" + id + ":mode", "manual"); setDraft("kb:" + id + ":effect", "static"); setDraft("kb:" + id + ":on", true)
@@ -291,6 +297,7 @@ Item {
         return { enabled: draft["mod:" + id + ":enabled"], config: cfg }
     }
     function resetAccent(role) {
+        if (role.startsWith("place:")) { setPlace(role.slice(6), "tint", "auto"); return }
         if (role.startsWith("kb:")) {       // "Automatic": back to following its screen
             const id = role.slice(3)
             setDraft("kb:" + id + ":mode", "auto")
@@ -375,26 +382,22 @@ Item {
         for (const m of materialCatalog) o[m.id] = m.name
         return o
     }
-    // the materials with parameters worn where a pick goes now (the edited screens' chosen parts): the section's
-    // sliders. A parameter is the material's own, the same everywhere it's worn.
-    function materialTuning() {
-        const parts = materialPart === "all" ? materialParts : [materialPart]
-        const ids = []
-        for (const s of targets) for (const p of parts) { const id = wearing(s)[p]; if (id && ids.indexOf(id) < 0) ids.push(id) }
-        return materialCatalog.filter(m => ids.indexOf(m.id) >= 0 && (m.params || []).length > 0)
+    // `style` on the places `parts` of the screens edited
+    function wear(style, parts) {
+        if (busy) return
+        setDraft("material", { target: target, parts: parts, style: style })
+        run("material:" + style, riceCmd(["material", "--screen", target, "--part", parts.join(","), style]), { draftKeys: ["material"] })
     }
     // a parameter let go at v: Atom Prefs reads it back from the settings (every surface and card wearing it
     // follows), KWin gets it with the windows' file
     function setMaterialParam(mid, pid, v) {
         run("live:mparam:" + mid + ":" + pid, riceCmd(["material", "set", mid, pid, String(v)]), { noReload: true })
     }
-    // composable local surface modifiers (settings `surface_modifiers.<area>`): explicit per-area layers over the pure shader
-    function setSurfaceModifier(area, key, v) {
-        run("live:smod:" + area + ":" + key, riceCmd(["material", "modifier", area, key, String(v)]), { noReload: true })
-    }
-    function resetSurfaceModifiers(area) {
-        run("live:smod:" + area + ":reset", riceCmd(["material", "modifier", area, "reset"]), { noReload: true })
-    }
+    // what a place (a part, "taskbar_docked" or "keys") adds to its material, on the screens edited: read back live
+    // through Prefs.adds()
+    function placeCmd(area, rest) { return riceCmd(["material", "modifier"].concat(target === "all" ? [] : ["--screen", target], [area], rest)) }
+    function setPlace(area, key, v) { run("live:place:" + area + ":" + key, placeCmd(area, [key, String(v)]), { noReload: true }) }
+    function resetPlace(area) { run("live:place:" + area + ":reset", placeCmd(area, ["reset"]), { noReload: true }) }
     // what a screen wears, with a pick on its way shown already
     function wearing(s) {
         const m = Object.assign({}, (s && s.materials) || {})
@@ -402,16 +405,11 @@ Item {
         if (d && s && (d.target === "all" || d.target === s.name)) for (const p of d.parts) m[p] = d.style
         return m
     }
-    // what the edited screen(s) wear on a part ("all": every part): one material's name, or "Mixed"
-    function materialValue(part) {
-        const ps = part === "all" ? materialParts : [part]
-        const vals = []
-        for (const s of targets) for (const p of ps) vals.push(wearing(s)[p])
-        return vals.length && vals.every(v => v === vals[0]) ? (materialNames[vals[0]] || "") : vals.length ? "Mixed" : ""
-    }
-    function partList(ps) {
-        const w = ps.map(p => p === "taskbar" ? "the taskbar" : p === "launcher" ? "the launcher" : "windows")
-        return w.length < 2 ? w.join("") : w.slice(0, -1).join(", ") + " and " + w[w.length - 1]
+    // the names of the materials the edited screens wear on the places `ps`, each once
+    function materialsOn(ps) {
+        const out = []
+        for (const s of targets) for (const p of ps) { const n = materialNames[wearing(s)[p]]; if (n && out.indexOf(n) < 0) out.push(n) }
+        return out
     }
     // ------------------------------------------------------------------ the rows
     function fileName(p) { return p ? String(p).split("/").pop() : "" }
@@ -453,21 +451,10 @@ Item {
                            current: !!ov[r], meta: [ov[r] ? "Hand-picked" : "From the wallpaper"],
                            desc: "Pick your own to mismatch on purpose; a new wallpaper on that screen brings the automatic one back." })
         out.push({ id: "colours", title: "Colours", items: colours })
-        // what the screen's surfaces are made of: a card per material, saying where each is worn now; current = worn
-        // on every part chosen of every screen edited
-        const parts = materialPart === "all" ? materialParts : [materialPart]
-        const M = (style, desc, m) => {
-            const worn = targets.map(s => ({ s: s, p: materialParts.filter(p => wearing(s)[p] === style) })).filter(x => x.p.length)
-            const tag = worn.map(x => {
-                const w = x.p.length === 3 ? "everything" : partList(x.p)
-                return targets.length > 1 ? x.s.label + ": " + w : w[0].toUpperCase() + w.slice(1)
-            }).join(" · ")
-            return { kind: "material", key: "material:" + style, style: style, name: materialNames[style],
-                     current: targets.length > 0 && targets.every(s => parts.every(p => wearing(s)[p] === style)),
-                     tag: tag, meta: [tag].filter(Boolean), desc: desc, user: !m.builtin, author: m.author || "",
-                     live: m.kind === "live" }
-        }
-        out.push({ id: "materials", title: "Materials", items: materialCatalog.map(m => M(m.id, m.desc || "", m)) })
+        // what the screen's surfaces are made of: a card per material (which one a place wears: `wearing`)
+        out.push({ id: "materials", title: "Materials", items: materialCatalog.map(m => ({
+            kind: "material", key: "material:" + m.id, style: m.id, name: materialNames[m.id], desc: m.desc || "", meta: [],
+            user: !m.builtin, author: m.author || "", current: false })) })
         // the sizes, each a slider in steps of 0.05 on each screen's standard size (how big a pixel looks from where
         // you sit): the launcher's, the top bar's, the taskbar's (ui: also the same size everywhere, "Automatic" off)
         const ui = page.ui || {}
@@ -565,7 +552,6 @@ Item {
         rev++
     }
     onTargetChanged: build()
-    onMaterialPartChanged: build()
     // Dropping slider:lsize does not call build() so GPU-shader cards stay instantiated while zooming
     Connections { target: tm.launcher; function onHomeSizeChanged() { tm.dropDraft("slider:lsize", tm.launcher.homeSize) } }
     Connections {

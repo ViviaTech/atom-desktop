@@ -1,442 +1,370 @@
+pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Effects
 import Atom
 import Rice
 
-// The Theme page's Materials (the screen being edited, or all of them): what its taskbar, launcher and windows are
-// made of (atom/materials.py; each screen keeps the three apart). "Wear it on" picks where a material goes:
-// everything, or one part; then a card per material, saying where it is worn now. Each card's picture is drawn by
-// the same material as the real surfaces (Atom Material, LiquidGlass, a blur), over the edited screen's wallpaper
-// with a window behind: whether that window shows through is the point (see-through windows were unreadable on the
-// TV). The picture shows the part chosen: the taskbar's islands, the launcher, or a window. The cards come from the
-// catalog (Atom's own, then yours from `atom material add`, marked "Yours"); a material that moves runs its clock
-// on its card while the card has the focus or the pointer. Under the cards, the parameters of the materials worn
-// where a pick goes now, a slider each (a parameter is the material's own, the same everywhere it's worn).
+// The Theme page's Materials, for the screen being edited (or all of them), read from the top down: where (the screen's
+// five places, each a small live picture of what it wears now), which material (a card each: that place wearing it),
+// and its options there (its colour, how much of it, Liquid glass's frost, text kept readable; the docked taskbar and
+// the keyboard's keys have their own; the material's parameters are the same wherever it's worn). atom/materials.py has
+// the model; Prefs.adds() reads it back live, so every picture here follows a change as the desktop does.
 Column {
     id: mc
     required property Item studio
     readonly property var lk: studio.look
     readonly property var model: studio.model
+    readonly property var tp: studio.targetPal
     function d(px) { return studio.d(px) }
     width: studio.mainWidth
-    readonly property real gap: studio.cd(18)
-    readonly property int cols: Math.max(2, Math.min(4, Math.floor((mc.width + gap) / (mc.d(245) + gap))))
-    readonly property real cardW: Math.min(mc.d(300), (mc.width - gap * (cols - 1)) / cols)
-    readonly property real cardH: cardW * 152 / 286
-    readonly property var mats: (studio.row("materials") || { items: [] }).items
-    readonly property string part: model.materialPart
     readonly property bool all: model.target === "all"
-    readonly property string who: all ? "every screen's" : studio.targetName + "'s"
-    readonly property string what: part === "all" ? (all ? "every part of every screen" : "every part of the " + studio.targetName)
-        : part === "windows" ? who + " windows: apps, Atom Settings, notifications, the game menu and the on-screen keyboard"
-        : who + " " + part
-    readonly property string wall: studio.targetThumb ? "file://" + studio.targetThumb : ""
-    readonly property var layerAreas: [
-        { id: "taskbar", name: "Taskbar", icon: "dock_to_bottom", part: "taskbar", adaptiveDesc: "" },
-        { id: "taskbar_docked", name: "Docked bar", icon: "toolbar", part: "taskbar",
-          adaptiveDesc: "Accent-tinted readability layer when docked over busy wallpaper or overflowing windows." },
-        { id: "launcher", name: "Launcher", icon: "apps", part: "launcher", adaptiveDesc: "" },
-        { id: "windows", name: "Windows", icon: "web_asset", part: "windows", adaptiveDesc: "" },
-        { id: "sheets", name: "Sheets", icon: "view_sidebar", part: "windows", adaptiveDesc: "" },
-    ]
-    property string layerArea: "taskbar_docked"
-    onPartChanged: {
-        if (mc.part === "taskbar") mc.layerArea = Prefs.hasLocalModifiers("taskbar_docked") ? "taskbar_docked" : "taskbar"
-        else if (mc.part === "launcher") mc.layerArea = "launcher"
-        else if (mc.part === "windows") mc.layerArea = "windows"
-    }
-    readonly property var activeLayerInfo: mc.layerAreas.find(a => a.id === mc.layerArea) || mc.layerAreas[0]
-    readonly property var activeMod: (Prefs.surfaceModifierMap, Prefs.surfaceModifiers(mc.layerArea))
-    readonly property bool activeModified: (Prefs.surfaceModifierMap, Prefs.hasLocalModifiers(mc.layerArea))
-    readonly property string modifiedSummary: {
-        void Prefs.surfaceModifierMap
-        const out = []
-        for (const a of mc.layerAreas) {
-            if (Prefs.hasLocalModifiers(a.id))
-                out.push(a.name + " (" + Prefs.localModifierLabel(a.id) + ")")
-        }
-        return out.length ? "Locally modified: " + out.join(" · ") : "Pure base material everywhere (no local overrides)"
-    }
-    function partModified(p) {
-        void Prefs.surfaceModifierMap
-        if (p === "all") return mc.layerAreas.some(a => Prefs.hasLocalModifiers(a.id))
-        return mc.layerAreas.some(a => a.part === p && Prefs.hasLocalModifiers(a.id))
+    readonly property var place: model.place
+    readonly property string area: model.materialArea
+    readonly property bool inner: model.materialInner && !!place.inner
+    readonly property var worn: (model.rev, model.draft, model.wearing(studio.targetScreen))
+    readonly property string mat: worn[place.id] || "solid"
+    readonly property var info: model.materialCatalog.find(m => m.id === mc.mat) || ({ name: "", params: [] })
+    readonly property bool liquid: mat === "liquid"
+    readonly property bool bar: place.id === "taskbar"
+    readonly property bool keys: area === "keys"
+    // what's chosen for the place, on the screen edited (every screen: on this one, as the pictures show)
+    readonly property var adds: Prefs.adds(area, tp)
+    readonly property bool modified: Prefs.isModified(area, tp)
+    readonly property var own: Prefs.glass("", tp, bar)
+    // whether text there needs help at all (KWin's blur under apps: their own fills are heavy there)
+    readonly property bool helps: !keys && Prefs.materialSeeThrough(mat) && !(place.id === "windows" && Prefs.materialBlurs(mat))
+    readonly property string on: all ? "on every screen" : "on the " + studio.targetName
+
+    Scenes {
+        id: scenes
+        studio: mc.studio
+        wallpaper: mc.studio.targetThumb ? "file://" + mc.studio.targetThumb : ""
+        light: !!mc.tp.light
+        w: placesRow.picW; h: placesRow.picH
     }
 
-    // ---- what lies behind every picture: the screen's wallpaper and a window on it (one copy, shared)
-    Item {
-        width: 0; height: 0
-        Item {
-            id: scene
-            width: mc.cardW; height: mc.cardH
-            Image {
-                anchors.fill: parent
-                fillMode: Image.PreserveAspectCrop
-                source: mc.wall
-                sourceSize.width: 480
-                smooth: true
-                onStatusChanged: if (status === Image.Ready) Qt.callLater(() => { sceneSrc.scheduleUpdate(); blurSrc.scheduleUpdate() })
-            }
-            Rectangle {         // a window behind, full of text
-                x: parent.width * 0.06; y: parent.height * 0.12
-                width: parent.width * 0.56; height: parent.height * 0.62
-                radius: mc.d(8)
-                color: mc.lk.light ? "#f4f5f8" : "#1d1f2a"
-                Column {
-                    x: mc.d(10); y: mc.d(10)
-                    spacing: mc.d(5)
-                    Repeater {
-                        model: 7
-                        Rectangle {
-                            required property int index
-                            width: (index % 3 === 0 ? 0.8 : index % 3 === 1 ? 0.62 : 0.7) * (scene.width * 0.56 - mc.d(20))
-                            height: mc.d(4.5); radius: height / 2
-                            color: mc.lk.light ? "#3a3d4a" : "#d8dbe6"
-                        }
+    // ---------------------------------------------------------------- where
+    Row {
+        id: placesRow
+        readonly property real gap: mc.studio.cd(18)
+        readonly property real picW: Math.min(mc.d(380), (mc.width - gap * (mc.model.places.length - 1)) / mc.model.places.length)
+        readonly property real picH: Math.round(picW * 158 / 280)
+        spacing: gap
+        Repeater {
+            model: mc.model.places
+            Focusable {
+                id: pc
+                required property var modelData
+                readonly property string wears: mc.worn[modelData.id] || ""
+                readonly property bool chosen: mc.place.id === modelData.id
+                studio: mc.studio
+                width: placesRow.picW
+                height: placesRow.picH + mc.d(10) + words.height
+                fkey: "mp:" + modelData.id
+                lensItem: shot
+                lensRadius: mc.d(14)
+                act: "Choose its material"
+                desc: "<b>" + modelData.name + "</b> " + mc.studio.cap1(modelData.what) + ": " + (mc.model.materialNames[wears] || "") + " " + mc.on + "."
+                onActivated: if (!chosen) { mc.model.materialInner = false; mc.model.materialPlace = modelData.id }
+                RoundPic {
+                    id: shot
+                    studio: mc.studio
+                    width: placesRow.picW; height: placesRow.picH
+                    PlacePicture {
+                        anchors.fill: parent
+                        studio: mc.studio
+                        scenes: scenes
+                        area: pc.chosen && mc.inner && mc.bar ? "taskbar_docked" : pc.modelData.id
+                        material: pc.wears || "solid"
+                        pal: mc.tp
+                        animate: pc.focused || pc.hovered
+                    }
+                    Rectangle {
+                        anchors.fill: parent; radius: mc.d(14); color: "transparent"
+                        border.width: pc.chosen ? mc.d(3) : mc.d(1)
+                        border.color: pc.chosen ? mc.lk.primary : Qt.rgba(1, 1, 1, mc.lk.light ? 0.30 : 0.14)
+                        Behavior on border.color { ColorAnimation { duration: Tokens.ms(220) } }
+                    }
+                }
+                Row {
+                    id: words
+                    y: placesRow.picH + mc.d(10)
+                    spacing: mc.d(9)
+                    Text { id: placeName; text: pc.modelData.name; color: mc.lk.fg; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: mc.d(17) }
+                    Text {
+                        anchors.baseline: placeName.baseline
+                        width: Math.min(implicitWidth, placesRow.picW - placeName.width - words.spacing)
+                        elide: Text.ElideRight
+                        text: mc.model.materialNames[pc.wears] || ""
+                        color: mc.lk.fgDim; font.family: Tokens.font.ui; font.pixelSize: mc.d(14.5)
                     }
                 }
             }
         }
-        ShaderEffectSource { id: sceneSrc; sourceItem: scene; hideSource: true; live: false; smooth: true; mipmap: true }
-        Item {
-            id: blurred
-            width: mc.cardW; height: mc.cardH
-            ShaderEffectSource { anchors.fill: parent; sourceItem: scene; live: false; smooth: true; id: blurIn }
-            layer.enabled: true
-            layer.effect: MultiEffect { autoPaddingEnabled: false; blurEnabled: true; blur: 0.8; blurMax: 32 }
-        }
-        ShaderEffectSource { id: blurSrc; sourceItem: blurred; hideSource: true; live: false; smooth: true }
     }
-    onCardWChanged: Qt.callLater(() => { sceneSrc.scheduleUpdate(); blurIn.scheduleUpdate(); blurSrc.scheduleUpdate() })
-    onWallChanged: Qt.callLater(() => { sceneSrc.scheduleUpdate(); blurIn.scheduleUpdate(); blurSrc.scheduleUpdate() })
+    Item { width: 1; height: mc.d(26) }
 
-    StudioCap { studio: mc.studio; text: "Wear it on"; note: "one part, or everything at once" }
-    Item { width: 1; height: mc.d(12) }
-    Row {
-        spacing: mc.d(12)
-        Repeater {
-            model: [["all", "select_all"], ["taskbar", "dock_to_bottom"], ["launcher", "apps"], ["windows", "web_asset"]]
-            StudioChip {
-                required property var modelData
-                studio: mc.studio
-                fkey: "mp:" + modelData[0]
-                icon: modelData[1]
-                text: mc.model.partNames[modelData[0]]
-                count: {
-                    const v = (mc.model.rev, mc.model.materialValue(modelData[0]))
-                    return mc.partModified(modelData[0]) ? (v ? v + " · +layer" : "+layer") : v
-                }
-                chosen: mc.part === modelData[0]
-                act: "Wear materials here"
-                desc: "<b>" + mc.model.partNames[modelData[0]] + "</b> "
-                    + (modelData[0] === "all" ? "A material picked below goes on the taskbar, the launcher and the windows."
-                       : modelData[0] === "windows" ? "A material picked below goes on the windows: apps, Atom Settings, notifications, the game menu and the on-screen keyboard."
-                       : "A material picked below goes on the " + modelData[0] + " only.")
-                onActivated: mc.model.materialPart = modelData[0]
-            }
+    // ---------------------------------------------------------------- which material
+    Item {
+        width: mc.width; height: Math.max(cap.height, mc.d(46))
+        StudioCap { id: cap; studio: mc.studio; anchors.verticalCenter: parent.verticalCenter; text: "Material"; note: "for " + mc.place.what + ", " + mc.on }
+        StudioChip {
+            anchors.right: parent.right
+            visible: !!mc.mat && mc.model.places.some(p => mc.worn[p.id] !== mc.mat)
+            studio: mc.studio
+            fkey: "mat:everywhere"
+            icon: "select_all"
+            text: mc.info.name + " everywhere"
+            act: "Use it everywhere"
+            desc: "<b>" + mc.info.name + " everywhere</b> Puts it on all five, " + mc.on + "."
+            onActivated: mc.model.wear(mc.mat, mc.model.places.map(p => p.id))
         }
     }
-    Item { width: 1; height: mc.d(28) }
-    StudioCap {
-        studio: mc.studio
-        text: "Material"
-        note: "for " + mc.what + (mc.partModified(mc.part) ? " · locally modified below" : "")
-    }
-    Item { width: 1; height: mc.d(12) }
+    Item { width: 1; height: mc.d(8) }
     Grid {
-        columns: mc.cols
-        columnSpacing: mc.gap
-        rowSpacing: mc.gap
+        id: cards
+        readonly property int count: mc.model.materialCatalog.length
+        readonly property real least: mc.d(158)
+        columns: Math.max(3, Math.min(Math.max(7, Math.min(count, 8)), Math.floor((mc.width + columnSpacing) / (least + columnSpacing))))
+        columnSpacing: mc.studio.cd(14)
+        rowSpacing: mc.d(14)
+        readonly property real picW: (mc.width - columnSpacing * (columns - 1)) / columns
         Repeater {
-            model: mc.mats
+            model: (mc.studio.row("materials") || { items: [] }).items
             StudioCard {
                 id: card
                 required property var modelData
-                readonly property string st: modelData.style
                 studio: mc.studio
-                picW: mc.cardW; picH: mc.cardH
-                fkey: "mat:" + st
+                picW: Math.min(mc.d(240), cards.picW); picH: Math.round(picW * 158 / 280)
+                fkey: "mat:" + modelData.style
                 name: modelData.name
                 note: modelData.user ? "Yours" : ""
-                where: modelData.tag || ""
-                current: !!modelData.current
+                current: mc.mat === modelData.style
                 desc: "<b>" + modelData.name + "</b> " + modelData.desc + (modelData.user && modelData.author ? " By " + modelData.author + "." : "")
-                    + " " + mc.studio.actKey + (mc.studio.actKey ? " puts" : "Puts") + " it on " + mc.what + "."
-                act: modelData.current ? "In use" : "Wear it"
-                onActivated: mc.model.apply(modelData)
+                act: current ? "In use" : "Wear it"
+                onActivated: if (!current || mc.all) mc.model.apply(modelData)
                 RoundPic {
-                    id: pic
                     studio: mc.studio
                     anchors.fill: parent
-                    ShaderEffect {     // the wallpaper and the window behind
+                    PlacePicture {
                         anchors.fill: parent
-                        readonly property var source: sceneSrc
-                    }
-                    // the surface wearing it: the taskbar's islands (a notch along the bottom), the launcher (all of
-                    // it), or a window over the one behind
-                    readonly property rect r: mc.part === "taskbar" ? Qt.rect(width * 0.1, height * 0.8, width * 0.8, height * 0.2 + mc.d(16))
-                                            : mc.part === "launcher" ? Qt.rect(0, 0, width, height)
-                                            : Qt.rect(width * 0.38, height * 0.26, width * 0.56, height * 0.6)
-                    readonly property real rad: mc.part === "launcher" ? -1 : mc.d(mc.part === "taskbar" ? 8 : 9)
-                    // Live blur preview under live materials (Blur, Sanded glass, live user plugins): pure blur, 0 dark tint
-                    Frost {
-                        visible: card.st !== "liquid" && Prefs.materialBlurs(card.st)
-                        x: pic.r.x; y: pic.r.y; width: pic.r.width; height: pic.r.height
-                        backdrop: blurSrc
-                        radius: Math.max(0, pic.rad)
-                        tintAlpha: 0
-                        rimA: mc.lk.primary; rimB: mc.lk.tertiary
-                        rimAlpha: 0
-                        sheen: 0
-                        lift: 0
-                    }
-                    // Field, live-grain (Sanded glass), transparent (Clear), and user materials: exact same shader, 0 veil
-                    Material {
-                        visible: card.st !== "liquid"
+                        studio: mc.studio
+                        scenes: scenes
+                        area: mc.bar && mc.inner ? "taskbar_docked" : mc.place.id
+                        material: card.modelData.style
+                        pal: mc.tp
                         animate: card.focused || card.hovered
-                        x: pic.r.x; y: pic.r.y; width: pic.r.width; height: pic.r.height
-                        material: card.st
-                        pal: mc.studio.targetPal
-                        screenPos: Qt.point(x, y)
-                        screenSize: Qt.size(pic.width, pic.height)
-                        radius: pic.rad
-                        veil: 0
-                        sheen: 0
-                        rimA: mc.lk.primary; rimB: mc.lk.tertiary
-                        rimAlpha: mc.part === "launcher" ? 0 : 0.35
                     }
-                    // Unified Liquid Glass: identical "glass" mode on every surface
-                    LiquidGlass {
-                        visible: card.st === "liquid"
-                        x: pic.r.x; y: pic.r.y; width: pic.r.width; height: pic.r.height
-                        body: Qt.rect(0, 0, width, height)
-                        material: "glass"
-                        radius: Math.max(0, pic.rad)
-                        frost: 0
-                        shadow: 0
-                        dark: !mc.lk.light
-                        backdrop: card.st === "liquid" ? sceneSrc : null
-                        backdropRect: Qt.rect(0, 0, pic.width, pic.height)
-                        screenPos: Qt.point(x, y)
-                        viewport: Qt.size(pic.width, pic.height)
-                    }
-                    // what the surface holds (so it reads as one): a window's title and lines, the islands' icons,
-                    // the launcher's ring
-                    Item {
-                        x: pic.r.x; y: pic.r.y; width: pic.r.width; height: pic.r.height
-                        Column {
-                            visible: mc.part === "windows" || mc.part === "all"
-                            x: mc.d(10); y: mc.d(10)
-                            spacing: mc.d(6)
-                            Rectangle { width: pic.r.width * 0.42; height: mc.d(6); radius: height / 2; color: mc.lk.fg; opacity: 0.85 }
-                            Repeater {
-                                model: 3
-                                Rectangle { required property int index; width: pic.r.width * (0.7 - index * 0.12); height: mc.d(4.5); radius: height / 2; color: mc.lk.fgDim; opacity: 0.7 }
-                            }
-                        }
-                        Row {
-                            visible: mc.part === "taskbar"
-                            x: mc.d(12); y: mc.d(7)
-                            spacing: mc.d(10)
-                            Repeater {
-                                model: 5
-                                Rectangle { required property int index; width: mc.d(12); height: width; radius: mc.d(3.5); color: index === 0 ? mc.lk.primary : C.alpha(mc.lk.fg, 0.6) }
-                            }
-                        }
-                        Item {
-                            visible: mc.part === "launcher"
-                            anchors.fill: parent
-                            Rectangle { x: parent.width * 0.08; y: parent.height * 0.42; width: parent.width * 0.26; height: mc.d(9); radius: mc.d(4); color: C.alpha(mc.lk.fg, 0.86) }
-                            Rectangle { x: parent.width * 0.08; y: parent.height * 0.42 + mc.d(15); width: parent.width * 0.16; height: mc.d(5); radius: mc.d(3); color: C.alpha(mc.lk.fgDim, 0.6) }
-                            Rectangle {
-                                x: parent.width * 0.62; y: parent.height * 0.22
-                                width: parent.height * 0.56; height: width; radius: width / 2
-                                color: "transparent"; border.width: mc.d(1.2); border.color: C.alpha(mc.lk.fg, 0.4)
-                                Rectangle { anchors.centerIn: parent; width: parent.width * 0.34; height: width; radius: width / 2; color: C.alpha(mc.lk.primary, 0.85) }
-                            }
-                        }
-                    }
-                    Rectangle {         // the card's hairline
-                        anchors.fill: parent; radius: mc.d(14); color: "transparent"
-                        border.width: mc.d(1); border.color: Qt.rgba(1, 1, 1, mc.lk.light ? 0.30 : 0.14)
-                    }
+                    Rectangle { anchors.fill: parent; radius: mc.d(14); color: "transparent"; border.width: mc.d(1); border.color: Qt.rgba(1, 1, 1, mc.lk.light ? 0.30 : 0.14) }
                 }
             }
         }
     }
+    Item { width: 1; height: mc.d(26) }
 
-    // ---- the parameters of what's worn here
-    Repeater {
-        model: (mc.model.rev, mc.model.materialTuning())
-        Column {
-            id: tune
-            required property var modelData
-            Item { width: 1; height: mc.d(28) }
-            StudioCap { studio: mc.studio; text: tune.modelData.name; note: "its own, wherever it's worn" }
-            Item { width: 1; height: mc.d(12) }
-            Column {
-                spacing: mc.d(12)
-                Repeater {
-                    model: tune.modelData.params
-                    Column {
-                        id: prm
-                        required property var modelData
-                        required property int index
-                        spacing: mc.d(6)
-                        Text {
-                            text: prm.modelData.name
-                            color: mc.lk.fgDim
-                            font.family: Tokens.font.ui; font.pixelSize: mc.d(14)
-                        }
-                        StudioSlider {
-                            studio: mc.studio
-                            width: Math.min(mc.d(960), mc.width)
-                            fkey: "mp:" + tune.modelData.id + ":" + prm.modelData.id
-                            // (read live from the settings: Atom Prefs, as every surface wearing it does)
-                            value: Prefs.materialParams(tune.modelData.id)[["x", "y", "z", "w"][prm.index]]
-                            min: prm.modelData.min; max: prm.modelData.max; step: prm.modelData.step
-                            def: prm.modelData.default
-                            defLabel: "Default"
-                            fmt: function (v) { return Number(v).toFixed(prm.modelData.step < 0.1 ? 2 : prm.modelData.step < 1 ? 1 : 0) }
-                            desc: "<b>" + tune.modelData.name + " · " + prm.modelData.name + "</b> Left and right to change it, everywhere "
-                                + tune.modelData.name + " is worn."
-                            onCommit: v => mc.model.setMaterialParam(tune.modelData.id, prm.modelData.id, v)
-                        }
-                    }
-                }
-            }
+    // ---------------------------------------------------------------- its options there
+    readonly property real labelW: Math.max(mc.d(96), Math.min(mc.d(130), width * 0.11))
+    component Option: Row {
+        id: op
+        property string label: ""
+        property bool shown: true
+        default property alias control: slot.data
+        visible: shown
+        height: shown ? slot.height : 0
+        Text {
+            width: mc.labelW
+            anchors.verticalCenter: parent.verticalCenter
+            text: op.label
+            color: mc.lk.fgDim; font.family: Tokens.font.ui; font.weight: Font.Medium; font.pixelSize: mc.d(16)
         }
+        Item { id: slot; width: mc.width - mc.labelW; height: childrenRect.height }
     }
+    readonly property real sliderW: Math.min(mc.d(960), width - labelW)
 
-    // ---- local composable layers (per-area readability, hue tint, extra frost; explicit & reversible)
-    Item { width: 1; height: mc.d(28) }
-    StudioCap { studio: mc.studio; text: "Local layers"; note: mc.modifiedSummary }
-    Item { width: 1; height: mc.d(12) }
-    Flow {
-        width: mc.width
-        spacing: mc.d(12)
-        Repeater {
-            model: mc.layerAreas
-            StudioChip {
-                id: areaChip
-                required property var modelData
-                readonly property bool modOn: (Prefs.surfaceModifierMap, Prefs.hasLocalModifiers(areaChip.modelData.id))
-                readonly property string modLbl: (Prefs.surfaceModifierMap, Prefs.localModifierLabel(areaChip.modelData.id))
-                studio: mc.studio
-                fkey: "ml:area:" + areaChip.modelData.id
-                icon: areaChip.modelData.icon
-                text: areaChip.modelData.name
-                count: areaChip.modOn ? areaChip.modLbl : "Pure"
-                chosen: mc.layerArea === areaChip.modelData.id
-                act: "Inspect layers"
-                desc: "<b>" + areaChip.modelData.name + "</b> "
-                    + (areaChip.modOn ? ("Locally modified (" + areaChip.modLbl + ") on top of its base material.")
-                                      : "Uses the pure base material with no local layers.")
-                onActivated: mc.layerArea = areaChip.modelData.id
-            }
-        }
-    }
-    Item { width: 1; height: mc.d(14) }
-    Flow {
-        width: mc.width
-        spacing: mc.d(12)
-        StudioChip {
-            visible: mc.layerArea === "taskbar_docked"
+    Item {
+        width: mc.width; height: mc.d(46)
+        StudioCap {
+            id: optCap
             studio: mc.studio
-            fkey: "ml:adaptive:" + mc.layerArea
-            icon: "auto_awesome"
-            text: "Adaptive readability"
-            count: mc.activeMod.adaptive ? "On" : "Off"
-            chosen: mc.activeMod.adaptive
-            act: mc.activeMod.adaptive ? "Turn off" : "Turn on"
-            desc: "<b>Adaptive readability</b> " + (mc.activeLayerInfo.adaptiveDesc || "Adds an accent-tinted scrim when content behind is busy.")
-            onActivated: mc.model.setSurfaceModifier(mc.layerArea, "adaptive", !mc.activeMod.adaptive)
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Options"
+            note: mc.place.inner ? "" : "for " + mc.info.name + " here"
         }
-        Repeater {
-            model: [["", "No tint", "block"], ["accent", "Accent tint", "palette"], ["primary", "Primary tint", "contrast"],
-                    ["tertiary", "Tertiary tint", "gradient"], ["surface", "Surface tint", "layers"]]
-            StudioChip {
-                id: tintChip
-                required property var modelData
-                studio: mc.studio
-                fkey: "ml:tint:" + mc.layerArea + ":" + (tintChip.modelData[0] || "none")
-                icon: tintChip.modelData[2]
-                text: tintChip.modelData[1]
-                chosen: mc.activeMod.tint === tintChip.modelData[0]
-                act: tintChip.modelData[0] ? "Layer tint" : "Clear tint"
-                desc: "<b>" + mc.activeLayerInfo.name + " · " + tintChip.modelData[1] + "</b> "
-                    + (tintChip.modelData[0] ? "Composes a " + tintChip.modelData[0] + " colour layer over the base material (including Liquid glass)."
-                                             : "Removes the colour tint layer on " + mc.activeLayerInfo.name.toLowerCase() + ".")
-                onActivated: {
-                    if (!tintChip.modelData[0]) {
-                        mc.model.setSurfaceModifier(mc.layerArea, "tint", "none")
-                        mc.model.setSurfaceModifier(mc.layerArea, "tintAlpha", 0)
-                    } else {
-                        mc.model.setSurfaceModifier(mc.layerArea, "tint", tintChip.modelData[0])
-                        if (mc.activeMod.tintAlpha <= 0.001)
-                            mc.model.setSurfaceModifier(mc.layerArea, "tintAlpha", 0.25)
-                    }
+        Row {           // the place's two halves
+            visible: !!mc.place.inner
+            x: mc.labelW
+            spacing: mc.d(10)
+            Repeater {
+                model: !mc.place.inner ? [] : mc.bar ? [["At rest", "dock_to_bottom", "The taskbar with nothing over it: its islands on the wallpaper."],
+                                                        ["Docked", "bottom_panel_open", "The taskbar with a window up against it: one bar from side to side."]]
+                                                     : [["Keyboard", "keyboard", "The keyboard's own plate."], ["Keys", "keyboard_keys", "What the keys are made of, over the keyboard."]]
+                StudioChip {
+                    required property var modelData
+                    required property int index
+                    studio: mc.studio
+                    fkey: "mi:" + index
+                    icon: modelData[1]
+                    text: modelData[0]
+                    chosen: mc.inner === (index === 1)
+                    act: "Show its options"
+                    desc: "<b>" + modelData[0] + "</b> " + modelData[2]
+                    onActivated: mc.model.materialInner = index === 1
                 }
             }
         }
         StudioChip {
-            visible: mc.activeModified
+            anchors.right: parent.right
+            visible: mc.modified
             studio: mc.studio
-            fkey: "ml:reset:" + mc.layerArea
+            fkey: "mo:reset"
             icon: "restart_alt"
-            text: "Reset to pure"
-            act: "Clear local layers"
-            desc: "<b>Reset " + mc.activeLayerInfo.name + "</b> Removes every local layer so this area shows the unmodified base shader."
-            onActivated: mc.model.resetSurfaceModifiers(mc.layerArea)
+            text: "Reset"
+            act: "Reset"
+            desc: "<b>Reset</b> " + (mc.keys ? "The keys as they come" : mc.info.name + " as it comes") + ", " + mc.on + "."
+            onActivated: mc.model.resetPlace(mc.area)
         }
     }
     Item { width: 1; height: mc.d(14) }
+
     Column {
-        spacing: mc.d(12)
-        Column {
-            visible: mc.activeMod.tint !== ""
-            spacing: mc.d(6)
-            Text { text: "Tint strength"; color: mc.lk.fgDim; font.family: Tokens.font.ui; font.pixelSize: mc.d(14) }
-            StudioSlider {
-                studio: mc.studio
-                width: Math.min(mc.d(960), mc.width)
-                fkey: "ml:tintAlpha:" + mc.layerArea
-                value: mc.activeMod.tintAlpha
-                min: 0; max: 0.8; step: 0.05; def: 0
-                defLabel: "Pure"
-                fmt: function (v) { return Math.round(Number(v) * 100) + "%" }
-                desc: "<b>" + mc.activeLayerInfo.name + " · Tint strength</b> Opacity of the composable colour tint over the base shader."
-                onCommit: v => mc.model.setSurfaceModifier(mc.layerArea, "tintAlpha", v)
+        spacing: mc.d(14)
+        Option {
+            label: "Material"
+            shown: mc.keys
+            Flow {
+                width: parent.width
+                spacing: mc.d(10)
+                Repeater {
+                    model: [{ id: "", name: "The keyboard's", desc: "The keys are a light fill over the keyboard's own material." }]
+                        .concat(mc.model.materialCatalog.filter(m => m.kind === "opaque" || m.kind === "wallpaper"))
+                    StudioChip {
+                        required property var modelData
+                        studio: mc.studio
+                        fkey: "mo:keys:" + modelData.id
+                        text: modelData.name
+                        chosen: mc.adds.material === modelData.id
+                        act: "Use it for the keys"
+                        desc: "<b>" + modelData.name + "</b> " + modelData.desc
+                        onActivated: mc.model.setPlace("keys", "material", modelData.id || "auto")
+                    }
+                }
             }
         }
-        Column {
-            spacing: mc.d(6)
-            Text { text: "Scrim"; color: mc.lk.fgDim; font.family: Tokens.font.ui; font.pixelSize: mc.d(14) }
-            StudioSlider {
-                studio: mc.studio
-                width: Math.min(mc.d(960), mc.width)
-                fkey: "ml:scrim:" + mc.layerArea
-                value: mc.activeMod.scrim
-                min: 0; max: 0.8; step: 0.05; def: 0
-                defLabel: "Pure"
-                fmt: function (v) { return Math.round(Number(v) * 100) + "%" }
-                desc: "<b>" + mc.activeLayerInfo.name + " · Scrim</b> Extra darkening/lightening backing in the screen's surface colour."
-                onCommit: v => mc.model.setSurfaceModifier(mc.layerArea, "scrim", v)
+        Option {
+            label: "Colour"
+            Flow {
+                width: parent.width
+                spacing: mc.d(10)
+                Repeater {
+                    model: [["", "Its own"], ["surface", "Surface"], ["accent", "Accent"], ["primary", "Primary"], ["tertiary", "Tertiary"]]
+                    StudioChip {
+                        required property var modelData
+                        studio: mc.studio
+                        fkey: "mo:tint:" + (modelData[0] || "own")
+                        text: modelData[1]
+                        dots: modelData[0] ? [Prefs.tintColor(modelData[0], mc.tp)] : mc.liquid && !mc.keys ? [mc.own.color] : []
+                        chosen: mc.adds.tint === modelData[0]
+                        act: "Use this colour"
+                        desc: "<b>" + modelData[1] + "</b> " + (modelData[0] ? "The screen's " + ({ surface: "darkest surface", accent: "darkest surface with a breath of its accent",
+                                                                 primary: "main accent", tertiary: "third accent" })[modelData[0]] + ", so it follows the wallpaper."
+                                                               : mc.keys ? "The keys' own grey." : mc.info.name + " with no colour added.")
+                        onActivated: mc.model.setPlace(mc.area, "tint", modelData[0] || "auto")
+                    }
+                }
+                StudioChip {
+                    id: pick
+                    readonly property bool mine: mc.adds.tint.startsWith("#")
+                    studio: mc.studio
+                    fkey: "mo:tint:pick"
+                    icon: mine ? "" : "colorize"
+                    text: mine ? mc.adds.tint : "Pick one"
+                    dots: mine ? [mc.adds.tint] : []
+                    chosen: mine
+                    act: "Pick a colour"
+                    desc: "<b>Pick one</b> A colour of your own, whatever the wallpaper."
+                    onActivated: mc.studio.editAccent({ role: "place:" + mc.area, name: "", current: mine, editTitle: mc.keys ? "The keys' colour" : mc.place.name + " colour",
+                                                        hex: C.hex(mine ? mc.adds.tint : mc.adds.tint ? Prefs.tintColor(mc.adds.tint, mc.tp) : mc.tp.primary) }, pick)
+                }
             }
         }
-        Column {
-            spacing: mc.d(6)
-            Text { text: "Extra glass frost"; color: mc.lk.fgDim; font.family: Tokens.font.ui; font.pixelSize: mc.d(14) }
+        Option {
+            label: mc.keys ? "Solid" : "Amount"
+            shown: mc.keys || mc.liquid || !!mc.adds.tint
             StudioSlider {
+                readonly property real own: mc.keys ? (mc.adds.material ? 0 : Prefs.ownKeys.amount) : mc.liquid ? mc.own.amount : Prefs.tintAmount
                 studio: mc.studio
-                width: Math.min(mc.d(960), mc.width)
-                fkey: "ml:frost:" + mc.layerArea
-                value: mc.activeMod.frost
-                min: 0; max: 24; step: 1; def: 0
-                defLabel: "Pure"
-                fmt: function (v) { return Math.round(Number(v)) + "px" }
-                desc: "<b>" + mc.activeLayerInfo.name + " · Extra glass frost</b> Adds local frosted blur when this area wears Liquid glass."
-                onCommit: v => mc.model.setSurfaceModifier(mc.layerArea, "frost", v)
+                width: mc.sliderW
+                fkey: "mo:amount"
+                value: mc.adds.amount !== null ? mc.adds.amount : own
+                min: 0; max: 1; step: 0.02; def: own
+                defLabel: "Its own"
+                fmt: function (v) { return Math.round(Number(v) * 100) + "%" }
+                desc: mc.keys ? "<b>Solid</b> How much of the keyboard behind them the keys cover."
+                              : "<b>Amount</b> How much of the colour lies over what's behind. Left and right to change it."
+                onCommit: v => mc.model.setPlace(mc.area, "amount", Math.abs(v - own) < 0.005 ? "auto" : v)
+            }
+        }
+        Option {
+            label: "Frost"
+            shown: mc.liquid && !mc.keys
+            StudioSlider {
+                readonly property real own: mc.own.frost
+                studio: mc.studio
+                width: mc.sliderW
+                fkey: "mo:frost"
+                value: mc.adds.frost !== null ? mc.adds.frost : own
+                min: 0; max: 24; step: 1; def: own
+                defLabel: "Its own"
+                fmt: function (v) { return Math.round(Number(v)) + " px" }
+                desc: "<b>Frost</b> How blurred what's behind the glass is: clear at 0, only its colours at the end."
+                onCommit: v => mc.model.setPlace(mc.area, "frost", Math.abs(v - own) < 0.05 ? "auto" : v)
+            }
+        }
+        Option {
+            label: "Outline"
+            shown: mc.keys
+            StudioSlider {
+                readonly property real own: Prefs.ownKeys.outline
+                studio: mc.studio
+                width: mc.sliderW
+                fkey: "mo:outline"
+                value: mc.adds.outline !== null ? mc.adds.outline : own
+                min: 0; max: 1; step: 0.05; def: own
+                defLabel: "Its own"
+                fmt: function (v) { return Math.round(Number(v) * 100) + "%" }
+                desc: "<b>Outline</b> How strong the line round each key is."
+                onCommit: v => mc.model.setPlace("keys", "outline", Math.abs(v - own) < 0.005 ? "auto" : v)
+            }
+        }
+        Option {
+            label: "Text"
+            shown: mc.helps
+            StudioToggle {
+                studio: mc.studio
+                fkey: "mo:readable"
+                text: "Keep it readable"
+                chosen: mc.adds.readable
+                desc: "<b>Keep it readable</b> Adds just enough shade for text to read over whatever is behind. Off: " + mc.info.name + " as it is, hard to read over a bright window."
+                onActivated: mc.model.setPlace(mc.area, "readable", !mc.adds.readable)
+            }
+        }
+        Repeater {          // the material's own, the same wherever it's worn
+            model: mc.keys ? [] : mc.info.params
+            Option {
+                id: prm
+                required property var modelData
+                required property int index
+                label: modelData.name
+                StudioSlider {
+                    studio: mc.studio
+                    width: mc.sliderW
+                    fkey: "mo:own:" + prm.modelData.id
+                    value: Prefs.materialParams(mc.mat)[["x", "y", "z", "w"][prm.index]]
+                    min: prm.modelData.min; max: prm.modelData.max; step: prm.modelData.step; def: prm.modelData.default
+                    defLabel: "Default"
+                    fmt: function (v) { return Number(v).toFixed(prm.modelData.step < 0.1 ? 2 : prm.modelData.step < 1 ? 1 : 0) }
+                    desc: "<b>" + mc.info.name + " · " + prm.modelData.name + "</b> The material's own: it changes everywhere " + mc.info.name + " is worn."
+                    onCommit: v => mc.model.setMaterialParam(mc.mat, prm.modelData.id, v)
+                }
             }
         }
     }

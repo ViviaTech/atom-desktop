@@ -19,3 +19,4 @@ singleton Notify 1.0 Notify.qml
 Toasts 1.0 Toasts.qml
 singleton Pad 1.0 Pad.qml
 Keyboard 1.0 Keyboard.qml
+KeyField 1.0 KeyField.qml

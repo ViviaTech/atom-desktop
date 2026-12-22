@@ -215,7 +215,8 @@ class Looks(Home):
         want = {"AUS-1": {"materials": {"taskbar": "ember", "windows": "gone"}}}
         cfg = {"materials": {"AUS-1": {"taskbar": "solid", "launcher": "matte", "windows": "clear"}}}
         presets.apply_look(p, want, cfg)
-        self.assertEqual(cfg["materials"]["AUS-1"], {"taskbar": "ember", "launcher": "matte", "windows": "clear"})
+        self.assertEqual(cfg["materials"]["AUS-1"], {"taskbar": "ember", "launcher": "matte", "sheets": "ember",
+                                                     "windows": "clear", "keyboard": "clear"})
         self.assertEqual(cfg["material_params"], {"ember": {"glow": 0.9}})
         self.assertTrue(presets.look_matches(p, want, SS, cfg))
         cfg["material_params"]["ember"]["glow"] = 0.5

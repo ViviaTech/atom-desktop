@@ -1,7 +1,7 @@
 /*
     The liquid glass (or transparent blur-bypass passthrough) an app window wears ("Liquid glass" or
     "Clear" as a screen's windows material): the numbers qml/Atom/LiquidGlass.qml gives liquid_glass.frag
-    for `material: "glass"` (Atom's unified Liquid Glass), `"card"`, or `"pane"`, plus `clear` (sharp
+    for `material: "card"` (what carries text), `"pane"` or `"glass"` (a control's), plus `clear` (sharp
     passthrough over KWin's blur), worked out here for a window's own size (KWin draws it, so there's no
     QML item to read them from).
 
@@ -30,10 +30,13 @@ struct Card
     double viewportWidth = 1920;    // the screen's logical size: the pull at the rim is a share of it
     double viewportHeight = 1080;
     bool pane = false;          // legacy: the pane (frosted further), else the card
-    bool glass = false;         // Atom's unified Liquid Glass (`material: "glass"` in LiquidGlass.qml)
+    bool glass = false;         // a control's glass (`material: "glass"` in LiquidGlass.qml)
     bool clear = false;         // true transparency passthrough (sharp mip-0 copy over KWin blur)
-    double extraFrost = 0.0;    // optional composable frost override (logical px)
-    double hueR = 0.0;          // optional composable hue/scrim tint layer (sRGB 0..1)
+    bool coloured = false;      // the glass is `colour` (sRGB 0..1; LiquidGlass's tintColor), not its own
+    double colour[3] = {0, 0, 0};
+    double amount = -1;         // how much of it (LiquidGlass's tintAmount, 0..1; < 0: its own)
+    double frost = -1;          // its frost, logical px (< 0: its own)
+    double hueR = 0.0;          // a layer over the glass's tint (LiquidGlass's hueColor, hueAlpha; sRGB 0..1)
     double hueG = 0.0;
     double hueB = 0.0;
     double hueAlpha = 0.0;
@@ -71,19 +74,22 @@ inline std::map<std::string, std::vector<float>> cardValues(const Card &c)
     const double frostEdge = isPane ? 1.15 : 1.0;
     const double frostMix = isPane ? 0.89 : 1.0;
     const double baseFrost = c.clear ? 0.0 : (unified ? 0.0 : (isPane ? 10.25 : 3.0));
-    const double frost = c.clear ? 0.0 : std::max(0.0, c.extraFrost > 0.0 ? c.extraFrost : baseFrost);
+    const double frost = c.clear ? 0.0 : (c.frost >= 0.0 ? c.frost : baseFrost);
 
     const double tintGrey = c.dark ? (isCard && !isPane ? 0x28 / 255.0 : 0.0) : 1.0;
-    const double baseTintA = c.clear ? 0.0 : (isCard && !isPane ? (c.dark ? 0.62 : 0.85) : 0.6);
+    const double baseTintA = c.clear ? 0.0 : clamp01(c.amount >= 0.0 ? c.amount : (isCard && !isPane ? (c.dark ? 0.62 : 0.85) : 0.6));
+    const double baseR = c.coloured ? c.colour[0] : tintGrey;
+    const double baseG = c.coloured ? c.colour[1] : tintGrey;
+    const double baseB = c.coloured ? c.colour[2] : tintGrey;
     const double effHueA = clamp01(c.hueAlpha);
     const double effTintA = effHueA > 0.001 ? clamp01(1.0 - (1.0 - baseTintA) * (1.0 - effHueA)) : baseTintA;
-    double tintR = tintGrey, tintG = tintGrey, tintB = tintGrey;
+    double tintR = baseR, tintG = baseG, tintB = baseB;
     if (effHueA > 0.001 && effTintA > 1e-4) {
         const double wBase = baseTintA * (1.0 - effHueA);
         const double inv = 1.0 / effTintA;
-        tintR = (tintGrey * wBase + c.hueR * effHueA) * inv;
-        tintG = (tintGrey * wBase + c.hueG * effHueA) * inv;
-        tintB = (tintGrey * wBase + c.hueB * effHueA) * inv;
+        tintR = (baseR * wBase + c.hueR * effHueA) * inv;
+        tintG = (baseG * wBase + c.hueG * effHueA) * inv;
+        tintB = (baseB * wBase + c.hueB * effHueA) * inv;
     }
 
     const double page = c.dark ? 0.0 : 1.0;
