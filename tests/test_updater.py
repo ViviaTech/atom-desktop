@@ -75,11 +75,14 @@ class Releases(unittest.TestCase):
         git(cls.client, "checkout", "-q", "-B", "atom-release", "v1.1.0")
         cls.home = cls.tmp / "home"
         cls.home.mkdir()
-        # a stand-in plasmashell: CI's container has no Plasma, and the updater rightly refuses a system without it
+        # a stand-in Plasma, on a version this build supports: CI's container has none, and the updater rightly refuses
+        # a system without it
+        plasma = json.loads((ROOT / "atom/data/requirements.json").read_text())["plasma"]["max"]
         cls.bin = cls.tmp / "bin"
         cls.bin.mkdir()
-        (cls.bin / "plasmashell").write_text("#!/bin/sh\nexit 0\n")
-        (cls.bin / "plasmashell").chmod(0o755)
+        for tool, says in (("plasmashell", ""), ("kinfo", f"KDE Plasma Version: {plasma}.0\nGraphics Platform: Wayland")):
+            (cls.bin / tool).write_text(f"#!/bin/sh\necho '{says}'\n")
+            (cls.bin / tool).chmod(0o755)
 
     @classmethod
     def tearDownClass(cls):
@@ -587,6 +590,124 @@ class Rollback(Releases):
         self.assertTrue((self.client / "README.md").read_text().endswith("mine\n"))
         self.assertIn("no update to undo", self.run_upd("rollback").stdout)
 
+    CONF, STATE = ".config/atom-plasma/", ".local/state/rice/"
+    APPLETS = ".config/plasma-org.kde.plasma.desktop-appletsrc"
+
+    def put(self, wallpaper, files):
+        for name, text in files.items():
+            f = self.home / name
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(text)
+        (self.home / self.STATE / "wallpaper").unlink(missing_ok=True)
+        (self.home / self.STATE / "wallpaper").symlink_to(wallpaper)
+
+    def files(self):
+        """{path: text or link} of the home folder, without the logs of the run itself, caches and the updater's files."""
+        found = {}
+        for f in self.home.rglob("*"):
+            rel = str(f.relative_to(self.home))
+            if (f.is_file() or f.is_symlink()) and "update" not in rel and not rel.startswith((".cache", self.STATE + "rice.log")):
+                found[rel] = os.readlink(f) if f.is_symlink() else f.read_text()
+        return found
+
+    def before(self):
+        """A home as it is before an update."""
+        self.put("one.jpg", {
+            self.CONF + "settings.json": '{"ui": 1}', self.CONF + "secrets.json": "the key", self.CONF + "room.json": "a token",
+            self.STATE + "presets.json": "mine", self.STATE + "materials/silk/silk.qsb": "a build",
+            self.STATE + "some.log": "a line", self.STATE + "tv-focus.json": "off",
+            ".config/plasmashellrc": "layout", self.APPLETS: "bars"})
+        (self.home / self.CONF / "settings.json").chmod(0o600)
+
+    def after(self):
+        """The same home once the new version and you have been at it."""
+        self.put("two.jpg", {
+            self.CONF + "settings.json": '{"ui": 2, "new": true}', self.CONF + "secrets.json": "a new key", self.CONF + "room.json": "a new token",
+            self.STATE + "presets.json": "mine and more", self.STATE + "materials/silk/silk.qsb": "a new build",
+            self.STATE + "some.log": "two lines", self.STATE + "tv-focus.json": "on: the way back", self.STATE + "state-version": "99",
+            ".config/plasmashellrc": "another layout", self.APPLETS: "other bars"})
+
+    LEFT_ALONE = (CONF + "secrets.json", CONF + "room.json", STATE + "some.log", STATE + "tv-focus.json")
+
+    def snapshots(self):
+        return list((self.home / self.STATE / "update-snapshots").iterdir())
+
+    def test_settings_state_and_layout_come_back(self):
+        self.before()
+        was = self.files()
+        self.update()
+        self.after()
+        now = self.files()
+        r = self.run_upd("rollback")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("settings and desktop layout are back", r.stdout)
+        self.assertEqual(self.files(), was | {f: now[f] for f in self.LEFT_ALONE})
+        self.assertEqual((self.home / self.CONF / "settings.json").stat().st_mode & 0o777, 0o600)
+        # what was there until now is the one copy that's kept, and no key or token is in it
+        kept, = self.snapshots()
+        self.assertEqual(kept.stat().st_mode & 0o777, 0o700)
+        texts = {str(f.relative_to(kept)): os.readlink(f) if f.is_symlink() else f.read_text()
+                 for f in kept.rglob("*") if f.is_file() or f.is_symlink()}
+        self.assertEqual(texts, {f: t for f, t in now.items() if f not in self.LEFT_ALONE})
+
+    def test_a_settings_file_kept_elsewhere(self):
+        """A link of a dotfile manager's stays one."""
+        self.before()
+        mine, link = self.case / "dotfiles.json", self.home / self.CONF / "settings.json"
+        link.rename(mine)
+        link.symlink_to(mine)
+        self.update()
+        self.after()
+        self.assertEqual(self.run_upd("rollback").returncode, 0)
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(mine.read_text(), '{"ui": 1}')
+
+    def test_one_snapshot_for_the_update_that_can_be_undone(self):
+        self.before()
+        self.update()
+        first, = self.snapshots()
+        self.assertNotEqual(self.run_upd("apply", "v1.2.0-beta.1", fail="packages").returncode, 0)
+        self.assertEqual(self.snapshots(), [first])
+        self.assertEqual(self.run_upd("apply", "v1.2.0-beta.1").returncode, 0, self.progress())
+        second, = self.snapshots()
+        self.assertNotEqual(first, second)
+        self.assertEqual(json.loads(self.record().read_text())["snapshot"], second.name)
+
+    def test_put_back_while_nothing_can_write_over_it(self):
+        """An update that breaks: plasmashell and the daemons stop first (plasmashell writes its layout as it goes),
+        and start again even if the rest fails."""
+        self.before()
+        was = self.files()
+        bins = self.case / "bin"
+        bins.mkdir()
+        applets = self.home / self.APPLETS
+        (bins / "systemctl").write_text(f"""#!/bin/sh
+echo "$2 $3: $(cat {applets})" >> {self.case}/calls
+[ "$2 $3" != "stop plasma-plasmashell.service" ] || printf 'written on the way out' > {applets}
+""")
+        (bins / "systemctl").chmod(0o755)
+        for tool in ("qdbus6", "kwriteconfig6"):
+            (bins / tool).write_text("#!/bin/sh\n")
+            (bins / tool).chmod(0o755)
+        code = ("import sys\nfrom atom import updater as u\ngoing_back = u.restore\n"
+                "def restore(b):\n    u.DRY = False\n    try:\n        return going_back(b)\n    finally:\n        u.DRY = True\n"
+                "def install(*a, **k):\n    if sys.argv[1] == 'broken': raise u.UpdateError('no install')\n"
+                "running = [['atom-plasma-displayd.service'], []]\n"
+                "u.restore, u.sh, u._running_daemons = restore, install, lambda: running.pop(0)\n"
+                "u.apply('v1.1.1')")
+        env = dict(os.environ, HOME=str(self.home), ATOM_UPDATE_DRY="1", ATOM_UPDATE_FAIL="verify", XDG_RUNTIME_DIR=str(self.case),
+                   PATH=f"{bins}:{self.bin}:{os.environ['PATH']}", DBUS_SESSION_BUS_ADDRESS=f"unix:path={self.case}/none")
+        for how, state in (("fine", "rolledback"), ("broken", "failed")):
+            (self.case / "calls").unlink(missing_ok=True)
+            r = subprocess.run([sys.executable, "-c", code, how], cwd=self.client, env=env, capture_output=True, text=True, timeout=120)
+            self.assertEqual(self.progress()["state"], state, r.stderr)
+            files = self.files()
+            files.pop(".config/kwinrc", None)
+            self.assertEqual(files, was)
+            calls = [c for c in (self.case / "calls").read_text().splitlines() if "stop" in c or "restart" in c]
+            self.assertEqual(calls, ["stop atom-plasma-displayd.service: bars", "stop plasma-plasmashell.service: bars",
+                                     "restart plasma-plasmashell.service: bars", "restart atom-plasma-displayd.service: bars"])
+
 
 class Restart(Releases):
     def test_no_new_code_in_the_old_process(self):
@@ -710,7 +831,6 @@ class Installer(Releases):
         self.assertTrue((self.dest / ".git/atom-installing").exists())
         self.tag(self.origin, "1.2.0", at="v1.2.0-beta.1^{}")
         (self.mybin / "kinfo").unlink()
-        self.stub("kinfo", "echo 'Graphics Platform: Wayland'\n")
         r = self.install(ATOM_CHANNEL="stable")
         self.assertIn("Going on", r.stdout)
         self.assertInstalled(r, "v1.2.0")

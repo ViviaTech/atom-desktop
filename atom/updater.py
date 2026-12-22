@@ -9,8 +9,8 @@
     rice.py update channel stable|beta|alpha      which releases you get (settings updates.channel; the default
                                                     is the steadiest open one: alpha, while Atom is alpha-only)
     rice.py update fresh                          a new install (install.sh runs it once a release is checked out)
-    rice.py update rollback                       back to the build before the last update (what you changed since
-                                                    is kept as a branch first)
+    rice.py update rollback                       back to the build before the last update, with the settings and the
+                                                    desktop layout of then (what changed since is kept first)
 
 Who it manages: a copy on its own branch `atom-release` (install.sh makes one). Any other branch is a
 developer copy (yours, a contributor's): the updater reports what's out but never touches it, unless you ask
@@ -19,7 +19,8 @@ it to switch to releases (that counts as custom: it asks first, and keeps your w
 An update, step by step (~/.local/state/rice/update-progress.json, read live by Atom Manager; the log in
 update.log beside it):
     check     the target's own requirements (Plasma range, Wayland, packages) against this system
-    backup    your build as a branch backup/<date>-<version> (and your changes, stashed and kept as a branch)
+    backup    your build as a branch backup/<date>-<version> (and your changes, stashed and kept as a branch); a copy
+              of the settings, the saved state and Plasma's layout (snapshot())
     packages  what the target needs and you lack: the distro's through one polkit prompt, the AUR's through
               your AUR helper in a terminal you watch (Arch family only for now; elsewhere it lists them)
     code      atom-release moves to the target's tag
@@ -37,7 +38,8 @@ says, or changed after this copy saw it isn't offered, and apply refuses it.
 
 Critical updates: a release's annotated tag message carries `Critical: yes` (and `Summary: ...`); everyone
 below it on a channel that takes it sees the banner, and the notification stays until it's answered.
-ATOM_UPDATE_DRY=1 (the tests): the git work only; nothing installed, built, restarted or notified."""
+ATOM_UPDATE_DRY=1 (the tests): the git work and the saved files only; nothing installed, built, restarted or notified."""
+import fnmatch
 import hashlib
 import json
 import os
@@ -46,6 +48,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
@@ -53,7 +56,7 @@ from pathlib import Path
 # Everything an update uses is imported here, before it starts: once the code has moved, an import would bring the new
 # version's module into this process, next to the old ones it already runs.
 from . import caps, kwin, manager, modules, util
-from .util import CACHE, ROOT, STATE
+from .util import CACHE, HOME, ROOT, STATE
 from .version import CHANNELS, OPEN, Version, allowed, default_channel, newest
 
 STATE_FILE = STATE / "update.json"
@@ -68,6 +71,12 @@ REQS = "atom/data/requirements.json"
 SIGNERS = ROOT / "atom/data/allowed_signers"    # whose releases this copy takes (ssh-keygen's format)
 UNIT = "atom-plasma-updating"
 UNDO_DAYS = 30                                  # how long an update can be undone by hand
+SNAPSHOTS = STATE / "update-snapshots"          # the settings, state and layout from before the last update: one copy
+LAYOUT = ("plasma-org.kde.plasma.desktop-appletsrc", "plasmashellrc")          # (in ~/.config: Plasma's panels and widgets)
+# What a snapshot leaves out of ~/.local/state/rice, besides its folders (caches, logs, other backups): logs, locks,
+# the updater's own files and update notices, and what says how something outside is right now (TV focus, the battery
+# saver, dark keyboards), where an old answer would be wrong.
+NOT_KEPT = ("*.log*", "*.lock", "*.tmp", "*update*", "tv-focus.json", "tv-present.json", "battery-saver.json", "rgb-dark.json")
 DRY = os.environ.get("ATOM_UPDATE_DRY") == "1"
 STEPS = ["check", "backup", "packages", "code", "build", "install", "restart", "verify"]
 
@@ -526,9 +535,60 @@ def keep(cur, target):
             "version": str(cur or ""), "at": int(now.timestamp())}
 
 
+def saved():
+    """What a rollback puts back besides the code, as paths under the home folder: settings.json (nothing else of
+    ~/.config/atom-plasma: keys and tokens live there), Plasma's layout and the saved state, with the builds
+    of your materials (they go with materials.json)."""
+    files = [util.SETTINGS] + [HOME / ".config" / f for f in LAYOUT]
+    files += [f for f in STATE.glob("*") if (f.is_symlink() or f.is_file()) and not any(fnmatch.fnmatch(f.name, n) for n in NOT_KEPT)]
+    files += [f for f in (STATE / "materials").rglob("*") if f.is_file()]
+    return {f.relative_to(HOME) for f in files if f.exists() or (f.is_symlink() and f.parent == STATE)}
+
+
+def _copy(src, dst):
+    """A file with its mode (written whole, then renamed), or a link of the state (the wallpaper) as a link. A settings
+    file you keep elsewhere and link to stays a link: what it points to is what's copied and written."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if src.is_symlink() and STATE.name == src.parent.name:
+        dst.unlink(missing_ok=True)
+        dst.symlink_to(src.readlink())
+    else:
+        dst = dst.resolve()
+        tmp = dst.with_name(dst.name + ".tmp")
+        shutil.copy2(src, tmp)
+        tmp.replace(dst)
+
+
+def snapshot():
+    """Copies saved() to a new folder of SNAPSHOTS (yours alone to read) and returns its name."""
+    SNAPSHOTS.mkdir(parents=True, exist_ok=True)
+    d = Path(tempfile.mkdtemp(prefix=f"{datetime.now():%Y%m%d-%H%M%S}-", dir=SNAPSHOTS))
+    for f in saved():
+        _copy(HOME / f, d / f)
+    return d.name
+
+
+def only_snapshot(name):
+    """Drops every snapshot but this one."""
+    for d in SNAPSHOTS.glob("*"):
+        if d.name != name:
+            shutil.rmtree(d, ignore_errors=True)
+
+
+def put_back(name):
+    """The saved files as they were in a snapshot; files made since go (a layout Plasma had none of stays)."""
+    d = SNAPSHOTS / name
+    had = {f.relative_to(d) for f in d.rglob("*") if f.is_symlink() or f.is_file()}
+    for f in saved() - had - {Path(".config") / x for x in LAYOUT}:
+        (HOME / f).unlink(missing_ok=True)
+    for f in had:
+        _copy(d / f, HOME / f)
+
+
 def backup(p, cur, to):
-    """keep() this build before the update to commit `to`, on record: what rollback goes back to."""
-    b = keep(cur, to) | {"to": to}
+    """keep() this build and a snapshot() before the update to commit `to`, on record: what rollback goes back to."""
+    snap = snapshot()           # (first: if there's no room for it, nothing has been touched yet)
+    b = keep(cur, to) | {"to": to, "snapshot": snap}
     util.save_json(BACKUP_FILE, b)
     p.say(f"your build is kept as {b['branch']}" + (f" (your changes: {b['branch']}-changes)" if b["changes"] else ""))
     return b
@@ -656,14 +716,26 @@ def _running_daemons():
     return out
 
 
-def restart_shell():
+def pause():
+    """Stops plasmashell and Atom's daemons: they'd write what they have in memory over files that are put back. The
+    daemons it stopped, for restart_shell()."""
+    if DRY:
+        return []
+    daemons = _running_daemons()
+    for unit in (*daemons, "plasma-plasmashell.service"):
+        util.run("systemctl", "--user", "stop", unit, quiet=True, timeout=60)
+    return daemons
+
+
+def restart_shell(paused=()):
+    """plasmashell, KWin's scripts and Atom's daemons (the running ones and those pause() stopped) start over."""
     if DRY:
         return
     util.run("systemctl", "--user", "daemon-reload", quiet=True)
     util.run("systemctl", "--user", "reset-failed", "plasma-plasmashell.service", quiet=True)
     util.run("systemctl", "--user", "restart", "plasma-plasmashell.service", quiet=True, timeout=60)
     kwin.start_scripts(reload=True)
-    for unit in _running_daemons():
+    for unit in dict.fromkeys((*paused, *_running_daemons())):
         util.run("systemctl", "--user", "restart", unit, quiet=True, timeout=30)
 
 
@@ -719,6 +791,7 @@ def apply(tag, force=False):
         p.step("code", f"moving to {tag}")
         git("checkout", "-f", "-B", BRANCH, commit, check=True)
         moved = True
+        only_snapshot(b["snapshot"])
 
         p.step("build", "the compiled parts")
         build_plugins(p, reqs)
@@ -742,9 +815,9 @@ def apply(tag, force=False):
         if moved and b:
             p.say(f"{msg}: going back")
             try:
-                left = restore(b)
-                p.end("rolledback", f"{msg}. Your build is back as it was{left}.")
-                notify("Atom Desktop update undone", f"{msg}. Everything is back as it was before.", critical=True, icon="dialog-warning")
+                back = restore(b)
+                p.end("rolledback", f"{msg}. {back}.")
+                notify("Atom Desktop update undone", f"{msg}. {back}.", critical=True, icon="dialog-warning")
             except Exception as e2:
                 p.end("failed", f"{msg}; going back failed too: {e2}. Your build is in {b['branch']}.")
                 notify("Atom Desktop update failed", f"Your build is kept in {b['branch']}: see {LOG}", critical=True, icon="dialog-error")
@@ -752,6 +825,7 @@ def apply(tag, force=False):
             if b:           # (nothing was updated: the update before this one is still the one to undo)
                 msg += restore_changes(b)
                 util.save_json(BACKUP_FILE, last) if last else BACKUP_FILE.unlink(missing_ok=True)
+                only_snapshot((last or {}).get("snapshot"))
             p.end("failed", msg)
             if not DRY:
                 notify("Atom Desktop didn't update", msg, icon="dialog-warning")
@@ -791,20 +865,34 @@ def way_back(b):
 
 
 def restore(b):
-    """Back to the build `b` recorded: its commit (on its branch), its changes, its install. The working tree has to be
-    clean (keep()) or the update's own. What restore_changes says; the backup is used up."""
+    """Back to the build `b` recorded: its commit (on its branch), its changes, the settings, state and layout of then,
+    its install. The working tree has to be clean (keep()) or the update's own. The backup is used up, and the settings
+    of until now are the snapshot that's kept. Returns what is back, as the start of a sentence."""
     git("checkout", "-f", *way_back(b), check=True)
     left = restore_changes(b)
-    if not DRY:
-        sh(sys.executable, str(ROOT / "rice.py"), "install", timeout=1800)
-        restart_shell()
+    snap = b.get("snapshot") if (SNAPSHOTS / (b.get("snapshot") or "-")).is_dir() else ""
+    now = snapshot() if snap else None
+    try:
+        if snap:
+            put_back(snap)          # (rice.py install reads them; it can take minutes, so the desktop stays up)
+        if not DRY:
+            sh(sys.executable, str(ROOT / "rice.py"), "install", timeout=1800)
+    finally:
+        paused = pause()            # (plasmashell writes its layout on its way out: with it gone, once more)
+        try:
+            if snap:
+                put_back(snap)
+        finally:
+            restart_shell(paused)   # (whatever happens, never a desktop without its shell)
     BACKUP_FILE.unlink(missing_ok=True)
-    return left
+    only_snapshot(now)
+    return ("Your build, settings and desktop layout are back as they were" if snap
+            else "Your build is back as it was, the settings stay as they are") + left
 
 
 def rollback():
     """Undo the last update by hand, while this copy is still on what it installed. What you changed or committed since
-    is kept as a branch first."""
+    is kept as a branch first, and the settings and layout of now as the snapshot."""
     b = util.load_json(BACKUP_FILE, {})
     if not b:
         return "no update to undo"
@@ -812,6 +900,7 @@ def rollback():
     days = int((time.time() - b.get("at", 0)) / 86400)
     if days > UNDO_DAYS:
         BACKUP_FILE.unlink(missing_ok=True)
+        only_snapshot(None)
         raise UpdateError(f"the last update was {days} days ago, too long to undo. {kept}")
     head, to = out("rev-parse", "HEAD"), b.get("to")        # (no `to`: a backup made by 2.0.0-alpha.2 or older)
     on_it = branch() == BRANCH and (not to or git("merge-base", "--is-ancestor", to, "HEAD").returncode == 0)
@@ -823,7 +912,7 @@ def rollback():
         raise UpdateError(f"{e}, so it can't be undone. {kept}")
     mine = keep(current(), b["head"])
     try:
-        left = restore(b)
+        back = restore(b)
     except UpdateError:
         if out("rev-parse", "HEAD") == mine["head"]:        # (it didn't get to move)
             restore_changes(mine)
@@ -831,8 +920,9 @@ def rollback():
     check(do_fetch=False)
     since = [mine["branch"]] if to and head not in (to, b["head"]) else []
     since += [mine["branch"] + "-changes"] if mine["changes"] else []
-    return (f"back to {b.get('version') or b['head'][:7]}{left}"
-            + (f"\nwhat you changed since the update is kept as {' and '.join(since)}" if since else ""))
+    return (f"{back} ({b.get('version') or b['head'][:7]})."
+            + (f"\nWhat you changed in Atom since the update is kept: {' and '.join(since)}" if since else "")
+            + (f"\nThe settings and layout from before this are kept too: {SNAPSHOTS}" if any(SNAPSHOTS.glob("*")) else ""))
 
 
 # ---------------------------------------------------------------- a fresh install (install.sh)
@@ -912,7 +1002,7 @@ def main(args):
     elif sub == "rollback":
         try:
             print(rollback())
-        except UpdateError as e:
+        except (UpdateError, OSError) as e:
             sys.exit(str(e))
     elif sub == "fresh":
         sys.exit(fresh())
