@@ -213,7 +213,7 @@ void SettingsHost::discoverMetadata()
     QHash<QString, CategoryMeta> categories;
     const QDir catDir(QStringLiteral("/usr/share/systemsettings/categories"));
     if (catDir.exists()) {
-        for (const QFileInfo &fi : catDir.entryInfoList({QStringLiteral("*.desktop")}, QDir::Files)) {
+        for (const auto entries = catDir.entryInfoList({QStringLiteral("*.desktop")}, QDir::Files); const QFileInfo &fi : entries) {
             KConfig cfg(fi.absoluteFilePath(), KConfig::SimpleConfig);
             const KConfigGroup de(&cfg, QStringLiteral("Desktop Entry"));
             const QString catId = de.readEntry(QStringLiteral("X-KDE-System-Settings-Category"), QString());
@@ -313,7 +313,7 @@ void SettingsHost::discoverMetadata()
     };
     atomPages += modulePages();
 
-    for (const QVariant &pv : atomPages) {
+    for (const QVariant &pv : std::as_const(atomPages)) {
         const QVariantMap pm = pv.toMap();
         m_pagesById.insert(pm.value(QStringLiteral("id")).toString(), pm);
     }
@@ -615,7 +615,7 @@ void SettingsHost::buildSearchIndex()
 
     // Also index clean top keywords ONLY for KCMs without curated setting entries above
     QSet<QString> curatedPages;
-    for (const SettingIndexEntry &e : m_settingIndex) {
+    for (const SettingIndexEntry &e : std::as_const(m_settingIndex)) {
         curatedPages.insert(e.pageId);
     }
     for (auto it = m_pagesById.cbegin(); it != m_pagesById.cend(); ++it) {
@@ -1031,7 +1031,7 @@ void SettingsHost::extractPageActions()
     } else {
         const QVariant actsVar = m_activeMainUi->property("actions");
         if (actsVar.canConvert<QVariantList>()) {
-            for (const QVariant &v : actsVar.toList()) {
+            for (const auto values = actsVar.toList(); const QVariant &v : values) {
                 if (QObject *obj = v.value<QObject *>()) {
                     rawActions.append(obj);
                 }

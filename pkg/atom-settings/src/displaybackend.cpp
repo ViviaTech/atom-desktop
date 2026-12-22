@@ -167,7 +167,7 @@ QHash<QString, EdidInfo> readSysfsEdids()
     QHash<QString, EdidInfo> out;
     QHash<QString, EdidInfo> fallback;
     const QDir drm(QStringLiteral("/sys/class/drm"));
-    for (const QFileInfo &entry : drm.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
+    for (const auto entries = drm.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name); const QFileInfo &entry : entries) {
         const QString dirName = entry.fileName();
         const int dash = dirName.indexOf(QLatin1Char('-'));
         if (!dirName.startsWith(QLatin1String("card")) || dash < 0) {
@@ -214,12 +214,12 @@ QHash<QString, KwinOutputExtra> readKwinOutputExtras(const QString &kwinCfgPath)
     if (!doc.isArray()) {
         return out;
     }
-    for (const QJsonValue &bv : doc.array()) {
+    for (const auto values = doc.array(); const QJsonValue &bv : values) {
         const QJsonObject block = bv.toObject();
         if (block.value(QStringLiteral("name")).toString() != QLatin1String("outputs")) {
             continue;
         }
-        for (const QJsonValue &ov : block.value(QStringLiteral("data")).toArray()) {
+        for (const auto values = block.value(QStringLiteral("data")).toArray(); const QJsonValue &ov : values) {
             const QJsonObject o = ov.toObject();
             const QString conn = o.value(QStringLiteral("connectorName")).toString();
             if (conn.isEmpty()) {
@@ -621,7 +621,7 @@ DisplayBackend::ProbeResult DisplayBackend::probeSync(const QString &stateDir)
                 : o.value(QStringLiteral("hdrEnabled")).toBool(false);
             st.iccProfilePath = o.value(QStringLiteral("iccProfilePath")).toString();
 
-            for (const QJsonValue &mv : o.value(QStringLiteral("modes")).toArray()) {
+            for (const auto values = o.value(QStringLiteral("modes")).toArray(); const QJsonValue &mv : values) {
                 const QJsonObject m = mv.toObject();
                 const QJsonObject sz = m.value(QStringLiteral("size")).toObject();
                 ModeInfo mi;
@@ -645,7 +645,7 @@ DisplayBackend::ProbeResult DisplayBackend::probeSync(const QString &stateDir)
             }
             if (st.pxW == 0 && !st.modes.isEmpty()) {
                 const ModeInfo *pick = nullptr;
-                for (const ModeInfo &mi : st.modes) {
+                for (const ModeInfo &mi : std::as_const(st.modes)) {
                     if (!st.preferredModeId.isEmpty() && mi.id == st.preferredModeId) {
                         pick = &mi;
                         break;
@@ -729,7 +729,7 @@ DisplayBackend::ProbeResult DisplayBackend::probeSync(const QString &stateDir)
         double maxActiveRight = 0.0;
         double minActiveTop = 0.0;
         bool haveActive = false;
-        for (const OutputState &s : result.outputs) {
+        for (const OutputState &s : std::as_const(result.outputs)) {
             if (!s.enabled) continue;
             if (!haveActive) {
                 maxActiveRight = s.x + s.w;
@@ -745,7 +745,7 @@ DisplayBackend::ProbeResult DisplayBackend::probeSync(const QString &stateDir)
             for (OutputState &s : result.outputs) {
                 if (s.enabled) continue;
                 bool overlaps = false;
-                for (const OutputState &other : result.outputs) {
+                for (const OutputState &other : std::as_const(result.outputs)) {
                     if (&other == &s || !other.enabled) continue;
                     if (rectOverlap(s.x, s.y, s.w, s.h, other.x, other.y, other.w, other.h)) {
                         overlaps = true;
@@ -776,7 +776,7 @@ DisplayBackend::ProbeResult DisplayBackend::probeSync(const QString &stateDir)
     KConfig kwinCfg(configFilePath(QStringLiteral("kwinrc")), KConfig::SimpleConfig);
     const KConfigGroup xw(&kwinCfg, QStringLiteral("Xwayland"));
     double maxScale = 1.0;
-    for (const OutputState &s : result.outputs) {
+    for (const OutputState &s : std::as_const(result.outputs)) {
         if (s.enabled) {
             maxScale = qMax(maxScale, s.scale);
         }
@@ -1044,7 +1044,7 @@ void DisplayBackend::setResolution(int index, const QString &res)
 
     OutputState &st = m_staged[index];
     const ModeInfo *best = nullptr;
-    for (const ModeInfo &mode : st.modes) {
+    for (const ModeInfo &mode : std::as_const(st.modes)) {
         if (mode.width == wantW && mode.height == wantH) {
             if (!best || std::abs(mode.hz - st.hz) < std::abs(best->hz - st.hz)) {
                 best = &mode;
@@ -1085,7 +1085,7 @@ void DisplayBackend::setRefreshRate(int index, const QVariant &hzVar)
 
     OutputState &st = m_staged[index];
     const ModeInfo *best = nullptr;
-    for (const ModeInfo &mode : st.modes) {
+    for (const ModeInfo &mode : std::as_const(st.modes)) {
         if (mode.width == st.pxW && mode.height == st.pxH) {
             if (!best || std::abs(mode.hz - wantHz) < std::abs(best->hz - wantHz)) {
                 best = &mode;
@@ -1137,7 +1137,7 @@ void DisplayBackend::setEnabled(int index, bool enabled)
     }
     if (!enabled) {
         int enabledCount = 0;
-        for (const OutputState &s : m_staged) {
+        for (const OutputState &s : std::as_const(m_staged)) {
             if (s.enabled) {
                 ++enabledCount;
             }
@@ -1160,7 +1160,7 @@ void DisplayBackend::setEnabled(int index, bool enabled)
         st.enabled = true;
         if ((st.pxW <= 0 || st.currentModeId.isEmpty()) && !st.modes.isEmpty()) {
             const ModeInfo *pick = &st.modes.first();
-            for (const ModeInfo &mi : st.modes) {
+            for (const ModeInfo &mi : std::as_const(st.modes)) {
                 if (!st.preferredModeId.isEmpty() && mi.id == st.preferredModeId) {
                     pick = &mi;
                     break;
@@ -1203,7 +1203,7 @@ void DisplayBackend::setEnabled(int index, bool enabled)
     bool haveActive = false;
     double minX = 0.0;
     double minY = 0.0;
-    for (const OutputState &s : m_staged) {
+    for (const OutputState &s : std::as_const(m_staged)) {
         if (!s.enabled) continue;
         if (!haveActive) {
             minX = s.x;
@@ -1641,7 +1641,7 @@ void DisplayBackend::moveOutput(int index, double x, double y, bool snap)
     // Normalize coordinates so top-left of active desktop bounding box is (0, 0)
     double minX = cur.x;
     double minY = cur.y;
-    for (const OutputState &s : m_staged) {
+    for (const OutputState &s : std::as_const(m_staged)) {
         if (!s.enabled) continue;
         minX = qMin(minX, s.x);
         minY = qMin(minY, s.y);
@@ -1760,7 +1760,7 @@ void DisplayBackend::alignArrangement(const QVariant &modeVar)
             }
             curX += std::ceil(s.w);
         }
-        for (int idx : order) {
+        for (int idx : std::as_const(order)) {
             m_staged[idx].y = std::round(m_staged[idx].y - minY);
         }
     }
@@ -1787,7 +1787,7 @@ void DisplayBackend::alignArrangement(const QVariant &modeVar)
 void DisplayBackend::identifyScreens()
 {
     QVariantList labels;
-    for (const OutputState &s : m_staged) {
+    for (const OutputState &s : std::as_const(m_staged)) {
         labels.append(QVariantMap{
             {QStringLiteral("connector"), s.connector},
             {QStringLiteral("name"), s.name},
@@ -2056,9 +2056,9 @@ void DisplayBackend::applyChanges()
 
     // Determine whether risky display geometry/mode changes require the 15-second Keep/Revert prompt
     bool needsConfirm = false;
-    for (const OutputState &s : m_staged) {
+    for (const OutputState &s : std::as_const(m_staged)) {
         const OutputState *lp = nullptr;
-        for (const OutputState &cand : m_live) {
+        for (const OutputState &cand : std::as_const(m_live)) {
             if (cand.connector == s.connector) {
                 lp = &cand;
                 break;

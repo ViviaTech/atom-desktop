@@ -76,7 +76,7 @@ QUrl UrlInterceptor::intercept(const QUrl &url, DataType type)
         return url;
     }
 
-    for (const Rule &rule : m_rules) {
+    for (const Rule &rule : std::as_const(m_rules)) {
         if (s.endsWith(rule.suffix)) {
             if (rule.checkExists && !QFileInfo::exists(rule.target.toLocalFile())) {
                 continue;

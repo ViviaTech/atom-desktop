@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """The process tests/test_tray_icons.py runs: Atom.Native's Tray and, in a process of its own, a pretend app whose
 tray icon is a name in an icon folder of its own (IconThemePath), a new one each time it changes (as an app that draws a
-number on its icon does).
+number on its icon does), or, with `flat`, one name in a folder with no theme's layout, drawn again.
 
-    trayicon_host.py QML_FOLDER ICON_FOLDER     prints JSON: the colours the tray showed, one per drawing, and how
-                                                often the folder is among Qt's icon folders in the end
-    trayicon_host.py --app ICON_FOLDER          the app: draws a new icon at each line on stdin
+    trayicon_host.py QML_FOLDER ICON_FOLDER [flat]     prints JSON: the colours the tray showed, one per drawing, and
+                                                       how often the folder is among Qt's icon folders in the end
+    trayicon_host.py --app ICON_FOLDER [flat]          the app: draws a new icon at each line on stdin
 """
 import base64
 import json
@@ -16,7 +16,7 @@ from pathlib import Path
 COLOURS = ["#ff0000", "#00ff00", "#0000ff", "#ffff00", "#ff00ff"]
 
 
-def app(folder):
+def app(folder, flat):
     import dbus
     import dbus.service
     from dbus.mainloop.glib import DBusGMainLoop
@@ -35,10 +35,11 @@ def app(folder):
         img = QImage(64, 64, QImage.Format.Format_ARGB32)
         img.fill(QColor(colour))
         icons.mkdir(parents=True, exist_ok=True)
-        img.save(f"{icons}/drawer-{colour[1:]}.png")
-        return f"drawer-{colour[1:]}"
+        name = "drawer" if flat else f"drawer-{colour[1:]}"
+        img.save(f"{icons}/{name}.png")
+        return name
 
-    icons = Path(folder) / "hicolor/64x64/apps"
+    icons = Path(folder) if flat else Path(folder) / "hicolor/64x64/apps"
     DBusGMainLoop(set_as_default=True)
     bus = dbus.SessionBus()
     name = draw(COLOURS[0])
@@ -61,7 +62,7 @@ def app(folder):
     loop.run()
 
 
-def host(qml, folder):
+def host(qml, folder, *flat):
     from PyQt6.QtCore import QTimer, QUrl
     from PyQt6.QtGui import QIcon, QImage
     from PyQt6.QtQml import QQmlApplicationEngine
@@ -74,7 +75,7 @@ def host(qml, folder):
     engine.addImportPath(qml)
     engine.load(QUrl.fromLocalFile(str(Path(__file__).with_name("trayicon.qml"))))
     tray = engine.rootObjects()[0]
-    pretend = subprocess.Popen([sys.executable, __file__, "--app", folder], stdin=subprocess.PIPE, text=True)
+    pretend = subprocess.Popen([sys.executable, __file__, "--app", folder, *flat], stdin=subprocess.PIPE, text=True)
     seen = []
 
     def look():
@@ -106,4 +107,4 @@ def host(qml, folder):
 
 
 if __name__ == "__main__":
-    app(sys.argv[2]) if sys.argv[1] == "--app" else host(sys.argv[1], sys.argv[2])
+    app(sys.argv[2], "flat" in sys.argv[3:]) if sys.argv[1] == "--app" else host(*sys.argv[1:])

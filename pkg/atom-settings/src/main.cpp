@@ -18,7 +18,6 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
-#include <QRegularExpression>
 #include <QTimer>
 
 #include <cstdio>
@@ -133,7 +132,7 @@ int main(int argc, char **argv)
     parser.addOptions({groupOpt, searchOpt, noSkinOpt, grabOpt, grabMsOpt, widthOpt, heightOpt, conformanceOpt, argsOpt});
     parser.process(app);
     const auto moduleArgs = [&argsOpt](const QCommandLineParser &p) {
-        return p.value(argsOpt).split(QRegularExpression(QStringLiteral(" +")), Qt::SkipEmptyParts);
+        return p.value(argsOpt).split(QLatin1Char(' '), Qt::SkipEmptyParts);
     };
 
     const QString repoRoot = resolveRepoRoot();
@@ -242,7 +241,7 @@ int main(int argc, char **argv)
         QObject *obj = comp.create();
         QQuickWindow *win = qobject_cast<QQuickWindow *>(obj);
         if (!win) {
-            for (const QQmlError &e : comp.errors()) {
+            for (const auto errors = comp.errors(); const QQmlError &e : errors) {
                 std::fprintf(stderr, "QML error: %s\n", qPrintable(e.toString()));
             }
             std::fprintf(stdout, "LOAD_FAIL %s: host window failed\n", qPrintable(conformanceId));
@@ -278,7 +277,7 @@ int main(int argc, char **argv)
     const QString mainQmlPath = QDir(repoRoot).filePath(QStringLiteral("qml/AtomSettings/Main.qml"));
     QQmlComponent component(engine.get(), QUrl::fromLocalFile(mainQmlPath));
     if (component.isError()) {
-        for (const QQmlError &err : component.errors()) {
+        for (const auto errors = component.errors(); const QQmlError &err : errors) {
             std::fprintf(stderr, "%s\n", qPrintable(err.toString()));
         }
         return 1;
@@ -286,7 +285,7 @@ int main(int argc, char **argv)
 
     QObject *rootObj = component.create();
     if (!rootObj) {
-        for (const QQmlError &err : component.errors()) {
+        for (const auto errors = component.errors(); const QQmlError &err : errors) {
             std::fprintf(stderr, "%s\n", qPrintable(err.toString()));
         }
         return 1;

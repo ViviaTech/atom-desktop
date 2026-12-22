@@ -33,16 +33,10 @@ time. "Lab first" means the design is settled in the Atom lab before any QML is 
 - [ ] **atom-glass doesn't build against KWin's next version** (6.8.80, git master, 2026-12-22): `drawWindow`'s
   signature changed; `setEffectBoundingRect`, `makeOpenGLContextCurrent`, `isOpenGLCompositing` and `openglContext`
   are gone. The `kde-nightly` workflow's summary page says what breaks. Needed before Plasma 6.9.
-- [ ] `pkg/atom-settings`: 38 clazy finds (35 loops that copy the list they walk, `main.cpp`, `valuereaders.cpp`), then
-  let `tools/lint-cpp.sh` read it with clazy too (`clazy_later`).
 - [ ] The keyboard by itself in XWayland apps: a click on text that can only be selected brings it up too.
-- [ ] `pkg/atom-pad-im`: `Commit` puts text into the focused field for any caller on the bus; only the controller's daemon
-  should (as `only()` in `bin/pad.py`).
 - [ ] The update check: Claude Code still puts the signed-in account's email in Claude's context (`--bare` leaves it out,
   and the claude.ai sign-in with it).
-- [ ] Tray: an icon in a flat private folder is never found, and one redrawn under the same name stays the old one.
 - [ ] Glass on a real HDR screen: only seen with a nested KWin drawing as if for one (`tools/nested/test-glass-colours.sh`).
-- [ ] `atom/kde.py`: the alternate selection colour isn't under the contrast floor in light palettes.
 
 ## 10. The launcher's look
 

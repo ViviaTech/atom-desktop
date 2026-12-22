@@ -203,8 +203,10 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - `atom` without a command, or with a mistyped one, lists the commands (and the one you probably meant) instead of
   changing the wallpaper.
 - The desktop's shell no longer takes a little more memory at every change of a tray icon that brings its own icon folder.
+- Tray icons that apps keep in a plain folder of their own show, and so does one an app draws again under the same name.
 - The faintest text (captions, times, hints) reads clearly on every panel and card, and the text on a coloured button does
   whatever the accent, in dark and in light. Colours keep their hue, and what read well already stays as it was.
+- In KDE's apps, the second of two selected rows is as easy to read as the first.
 - A module of your own can say how what it needs is found and bring its own colours to every palette (`probes` and
   `colours` in its `module.json`; modules/README.md).
 
@@ -224,7 +226,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   in your hands. "Keyboard comes up by itself" switched off now does what it says: it only comes up with Y.
 - The on-screen keyboard comes up in Steam and other apps running through XWayland too: click a text field with A, and
   it's there; click elsewhere, and it goes.
-- The controller's keyboard types only for Atom's own shell: other apps that ask it to are told no.
+- The controller's keyboard types only for Atom's own shell: other apps that ask it to are told no, its input method
+  included.
 - Typing a character your layout lacks (é, €) no longer stops the pointer for a moment. A longer text comes out in the
   right order, and the clipboard gets back what it held.
 - When the PC is so busy that button presses get lost, a button or a stick no longer stays stuck: Atom asks the

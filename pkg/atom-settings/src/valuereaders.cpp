@@ -128,7 +128,7 @@ QHash<QString, BriefEdid> readBriefSysfsEdids()
     QHash<QString, BriefEdid> fallback;
     static const QByteArray header("\x00\xff\xff\xff\xff\xff\xff\x00", 8);
     const QDir drm(QStringLiteral("/sys/class/drm"));
-    for (const QFileInfo &entry : drm.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
+    for (const auto entries = drm.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name); const QFileInfo &entry : entries) {
         const QString dirName = entry.fileName();
         const int dash = dirName.indexOf(QLatin1Char('-'));
         if (!dirName.startsWith(QLatin1String("card")) || dash < 0) {
@@ -224,7 +224,7 @@ QString readDisplayValue()
         int pw = 0;
         int ph = 0;
         const QString curId = o.value(QStringLiteral("currentModeId")).toString();
-        for (const QJsonValue &mv : o.value(QStringLiteral("modes")).toArray()) {
+        for (const auto values = o.value(QStringLiteral("modes")).toArray(); const QJsonValue &mv : values) {
             const QJsonObject m = mv.toObject();
             if (m.value(QStringLiteral("id")).toString() == curId) {
                 const QJsonObject sz = m.value(QStringLiteral("size")).toObject();
@@ -291,7 +291,7 @@ QString readDisplayValue()
     }
 
     QString mainTag = items.first().label;
-    for (const Item &it : items) {
+    for (const Item &it : std::as_const(items)) {
         if (it.primary) {
             mainTag = it.label;
             break;
@@ -299,9 +299,7 @@ QString readDisplayValue()
     }
     const int count = static_cast<int>(items.size());
     return QStringLiteral("%1 %2 · %3 main")
-        .arg(count)
-        .arg(count == 1 ? QStringLiteral("screen") : QStringLiteral("screens"))
-        .arg(mainTag);
+        .arg(QString::number(count), count == 1 ? QStringLiteral("screen") : QStringLiteral("screens"), mainTag);
 }
 
 QString readSoundValue()
@@ -382,7 +380,7 @@ QString readMouseValue()
     }
 
     if (!found) {
-        for (const QString &g : cfg.groupList()) {
+        for (const auto names = cfg.groupList(); const QString &g : names) {
             if (!g.startsWith(QLatin1String("Libinput"))) {
                 continue;
             }
@@ -488,7 +486,7 @@ QString readUsersValue()
     QFile groupFile(QStringLiteral("/etc/group"));
     if (groupFile.open(QIODevice::ReadOnly)) {
         const QByteArray data = groupFile.readAll();
-        for (const QByteArray &line : data.split('\n')) {
+        for (const auto lines = data.split('\n'); const QByteArray &line : lines) {
             if (line.startsWith("wheel:") || line.startsWith("sudo:")) {
                 const auto parts = line.split(':');
                 if (parts.size() >= 4) {
@@ -533,7 +531,7 @@ QString readAutostartValue()
     int apps = 0;
     QDir autoDir(configFile(QStringLiteral("autostart")));
     if (autoDir.exists()) {
-        for (const QFileInfo &fi : autoDir.entryInfoList({QStringLiteral("*.desktop")}, QDir::Files)) {
+        for (const auto entries = autoDir.entryInfoList({QStringLiteral("*.desktop")}, QDir::Files); const QFileInfo &fi : entries) {
             QFile f(fi.absoluteFilePath());
             if (!f.open(QIODevice::ReadOnly)) {
                 continue;

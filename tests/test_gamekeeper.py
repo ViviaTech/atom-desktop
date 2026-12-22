@@ -1,6 +1,7 @@
 """Game Keeper (atom/gamekeeper): launch profiles, the watcher, Steam's files, Proton builds. Runs in a
 throwaway HOME (GK_HOME), never the real Steam."""
 
+import atexit
 import contextlib
 import io
 import json
@@ -13,6 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 TMP = tempfile.mkdtemp(prefix="gk-test-")
+atexit.register(shutil.rmtree, TMP, True)
 os.environ["GK_HOME"] = TMP
 os.environ["GK_STEAM_ROOT"] = os.path.join(TMP, "steam")
 os.environ["GK_NO_NOTIFY"] = "1"

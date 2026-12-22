@@ -103,6 +103,18 @@ class Palette(Golden):
                     p = api.build_v2(a, cfg, {"mood": mood} if mood else None)
                     self.readable(p, f"{fix.stem} as {mood or 'itself'}, light_ui {cfg['light_ui']}, depth {cfg['depth']}")
 
+    def test_selected_text_reads_in_kde_apps(self):
+        """KDE's apps draw a selection's two rows in the accent and its dim shade, with one text colour on both."""
+        for fix in FIXTURES:
+            for mood in (None, *api.MOODS):
+                p = api.build_v2(palettes(fix)["analysis"], CFG, {"mood": mood} if mood else None)
+                part = api.kde_scheme(p, "RiceA").split("[Colors:Selection]")[1].split("[")[0]
+                sel = {k: "#%02x%02x%02x" % tuple(map(int, v.split(","))) for k, v in
+                       (line.split("=") for line in part.split())}
+                for row in ("BackgroundNormal", "BackgroundAlternate"):
+                    self.assertGreaterEqual(api.contrast(sel["ForegroundNormal"], sel[row]), 4.5,
+                                            f"{fix.stem} as {mood or 'itself'}: {sel['ForegroundNormal']} on {row}")
+
     def test_text_reads_on_any_accent_somebody_picks(self):
         a = palettes(FIXTURES[0])["analysis"]
         for mood in ("neon", "light"):

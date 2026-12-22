@@ -10,10 +10,8 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 [ $# -gt 0 ] || set -- atom-native atom-glass atom-settings atom-pad-im
-# non-pod-global-static: QString constants again. atom-settings: its loops that copy the list they walk
-# (range-loop-detach) and two more are known and open, so clazy leaves it out until they're fixed.
+# non-pod-global-static: QString constants again.
 clazy_checks=level0,level1,no-non-pod-global-static
-clazy_later=atom-settings
 command -v clazy-standalone >/dev/null || echo "clazy isn't installed: only clang-tidy reads the code" >&2
 bad=0
 for part; do
@@ -32,7 +30,7 @@ for part; do
     # gcc's flags, minus the one clang doesn't know
     sed 's/ -mno-direct-extern-access//g' "$src/build/compile_commands.json" > "$tmp/compile_commands.json"
     clang-tidy --quiet -p "$tmp" "$src"/src/*.cpp 2>"$tmp/err" || { cat "$tmp/err" >&2; bad=1; }
-    [ "$part" != "$clazy_later" ] && command -v clazy-standalone >/dev/null || continue
+    command -v clazy-standalone >/dev/null || continue
     # clazy ends well whatever it finds
     clazy-standalone -p "$tmp" --checks="$clazy_checks" --header-filter="pkg/$part/src/" "$src"/src/*.cpp \
         > "$tmp/clazy" 2>&1 || bad=1

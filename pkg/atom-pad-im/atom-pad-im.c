@@ -8,7 +8,8 @@
 // typing on a real keyboard goes on as before.
 //
 // D-Bus (session): org.viviatech.AtomPadIM /IM, interface org.viviatech.AtomPadIM
-//   Commit(s text) -> b      put the text into the focused field (false: no text field has the focus)
+//   Commit(s text) -> b      put the text into the focused field (false: no text field has the focus); only from
+//                            the controller daemon (whoever owns org.viviatech.AtomPad), anyone else is refused
 //   Active() -> b            a text field has the focus
 //   signal Field(b on, u hint, u purpose)    a text field took the focus / let go (hint: the content type,
 //                            zwp_text_input_v1 values: password, numeric...)
@@ -36,6 +37,7 @@ static volatile sig_atomic_t quit;
 
 #define NAME "org.viviatech.AtomPadIM"
 #define PATH "/IM"
+#define DAEMON "org.viviatech.AtomPad"
 
 static void tell(int on)
 {
@@ -98,9 +100,21 @@ static void global_remove(void *d, struct wl_registry *r, uint32_t name) {}
 static const struct wl_registry_listener registry_listener = { global, global_remove };
 
 // ---- D-Bus
+// Whether a call comes from the controller daemon: typing into the focused window isn't for every app on the bus.
+static int from_daemon(sd_bus_message *m)
+{
+    sd_bus_creds *creds = NULL;
+    const char *owner = NULL, *sender = sd_bus_message_get_sender(m);
+    int ok = sender && sd_bus_get_name_creds(bus, DAEMON, SD_BUS_CREDS_UNIQUE_NAME, &creds) >= 0
+        && sd_bus_creds_get_unique_name(creds, &owner) >= 0 && strcmp(owner, sender) == 0;
+    sd_bus_creds_unref(creds);
+    return ok;
+}
 static int method_commit(sd_bus_message *m, void *u, sd_bus_error *e)
 {
     const char *text = NULL;
+    if (!from_daemon(m))
+        return sd_bus_error_set(e, SD_BUS_ERROR_ACCESS_DENIED, "only Atom's controller daemon types here");
     int r = sd_bus_message_read(m, "s", &text);
     if (r < 0)
         return r;

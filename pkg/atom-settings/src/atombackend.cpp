@@ -365,7 +365,7 @@ void AtomBackend::applyProbe(const ProbeData &data)
     }
     QVariantList padList;
     QString padName;
-    for (const QJsonValue &pv : data.padStatus.value(QStringLiteral("pads")).toArray()) {
+    for (const auto values = data.padStatus.value(QStringLiteral("pads")).toArray(); const QJsonValue &pv : values) {
         const QJsonObject po = pv.toObject();
         const QString nm = po.value(QStringLiteral("name")).toString();
         if (padName.isEmpty()) {
@@ -757,7 +757,7 @@ void AtomBackend::setHolidays(const QString &text)
 void AtomBackend::recomputeDirty()
 {
     bool isDirty = false;
-    for (const FeatureSpec &f : m_features) {
+    for (const FeatureSpec &f : std::as_const(m_features)) {
         if (f.stagedMode != f.liveMode) {
             isDirty = true;
             break;

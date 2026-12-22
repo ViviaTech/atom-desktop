@@ -12,7 +12,9 @@
 #include <QDBusServiceWatcher>
 #include <QDBusVariant>
 #include <QEvent>
+#include <QFileInfo>
 #include <QIcon>
+#include <QImageReader>
 #include <QJSEngine>
 #include <QMenu>
 #include <QQmlEngine>
@@ -73,6 +75,34 @@ void addIconFolder(const QString &folder)
     if (!folders.contains(folder)) {
         QIcon::setThemeSearchPaths(folders + QStringList{folder});
     }
+}
+
+// An icon by its name in the app's own folder. Most apps keep them flat there, and those are read straight from the
+// file: a name Qt already looked up stays the picture it was, so an icon the app draws again under the same name
+// would never change. A folder laid out like an icon theme goes through Qt's lookup.
+QImage ownIcon(const QString &name, const QString &folder)
+{
+    if (name.isEmpty() || folder.isEmpty()) {
+        return {};
+    }
+    for (const char *kind : {".svg", ".svgz", ".png", ".xpm"}) {
+        const QString file = folder + QLatin1Char('/') + name + QLatin1String(kind);
+        if (!QFileInfo(file).isFile()) {
+            continue;
+        }
+        QImageReader reader(file);
+        const QSize size = reader.size();
+        if (kind[1] == 's' || size.width() > 64 || size.height() > 64) {
+            reader.setScaledSize(size.isEmpty() ? QSize(64, 64) : size.scaled(64, 64, Qt::KeepAspectRatio));
+        }
+        const QImage img = reader.read();
+        if (!img.isNull()) {
+            return img;
+        }
+    }
+    addIconFolder(folder);
+    const QIcon icon = QIcon::fromTheme(name);
+    return icon.isNull() ? QImage() : icon.pixmap(64).toImage();
 }
 
 QString dataUrl(const QImage &img)
@@ -197,15 +227,14 @@ private:
             tooltip = tooltipOf(p.value(QStringLiteral("ToolTip")));
             // a name in a private icon folder: load it from there (QML's theme lookup can't see it)
             QImage img = pixmapsOf(p.value(QStringLiteral("IconPixmap")));
-            if (!iconName.isEmpty() && !iconThemePath.isEmpty() && img.isNull()) {
-                addIconFolder(iconThemePath);
-                const QIcon icon = QIcon::fromTheme(iconName);
-                if (!icon.isNull()) {
-                    img = icon.pixmap(64).toImage();
-                }
+            if (img.isNull()) {
+                img = ownIcon(iconName, iconThemePath);
             }
             iconUrl = !iconName.isEmpty() && iconThemePath.isEmpty() ? QString() : dataUrl(img);
-            const QImage att = pixmapsOf(p.value(QStringLiteral("AttentionIconPixmap")));
+            QImage att = pixmapsOf(p.value(QStringLiteral("AttentionIconPixmap")));
+            if (att.isNull()) {
+                att = ownIcon(attentionName, iconThemePath);
+            }
             attentionUrl = dataUrl(att);
             loaded = true;
             if (onChange) {

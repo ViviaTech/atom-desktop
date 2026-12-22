@@ -165,8 +165,11 @@ def kde_scheme(p, name):
         out.append("")
     sel = dict(fg, ForegroundNormal=p["on_primary"], ForegroundInactive=p["on_primary"],
                ForegroundActive=p["on_primary"], ForegroundLink=p["on_primary"])
+    # the second selected row carries the same text: the dim accent, as far as that text still reads on it
+    text_dark = palette.luminance(p["on_primary"]) < palette.luminance(p["primary"])
+    alt = palette.reach(p["primary_dim"], [p["on_primary"]], up=text_dark) or p["primary"]
     out.append("[Colors:Selection]")
-    out += [f"BackgroundNormal={c(p['primary'])}", f"BackgroundAlternate={c(p['primary_dim'])}"]
+    out += [f"BackgroundNormal={c(p['primary'])}", f"BackgroundAlternate={c(alt)}"]
     out += [f"{k}={c(v)}" for k, v in sel.items()]
     out += ["", "[General]", f"ColorScheme={name}", f"Name=Atom Desktop ({name[-1]})", "accentActiveTitlebar=false",
             "accentInactiveTitlebar=false", "shadeSortColumn=true", "TitlebarIsAccentColored=false", "",
