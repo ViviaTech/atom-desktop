@@ -2,7 +2,7 @@
 
 Built by [ViVia Technologies](https://viviatechnologies.com/atom/) ([GitHub](https://github.com/ViviaTech/atom-desktop)).
 
-**Atom Desktop** is **a desktop shell built on KDE Plasma**. Rather than forking KDE or patching Plasma applications, Atom layers first-party QML, Python, C++20, C, and GLSL surfaces strictly over public, stable APIs (KWin on Wayland, Qt 6, KDE Frameworks 6, Wayland protocols, D-Bus, and standard config files).
+**Atom Desktop** is **a desktop shell built on KDE Plasma**. Rather than forking KDE or patching Plasma applications, Atom layers first-party QML, Python, C++, C, and GLSL surfaces strictly over public, stable APIs (KWin on Wayland, Qt 6, KDE Frameworks 6, Wayland protocols, D-Bus, and standard config files).
 
 It splits cleanly into three halves that communicate through watched JSON state, D-Bus, and CLI commands:
 
@@ -198,6 +198,11 @@ Releases are git tags `vVERSION`, made by `rice.py release` and signed with Atom
   something else on the server is refused and reported.
 - **One version per process.** `updater.py` imports everything an update needs before it starts. After the checkout
   the new version's code only runs in processes of its own (`rice.py install`, `rice.py update selftest`).
+- **An install says when it failed.** A step of `rice.py install` that didn't work (a build, a link, a unit, a module's
+  setup) makes it exit with an error whose last line names the steps, and the updater goes back. The other steps still
+  run. What a user's own module couldn't do is said too, and fails nothing.
+- **What's compiled is built again when it's stale** (`native_stale()` and its siblings in `atom/install.py`): any file
+  that goes into it is newer (`build_inputs()` reads them from its `CMakeLists.txt`), or Qt's minor version is another.
 - **An update can be undone, once.** Your build is kept as `backup/<date>-<version>` and your uncommitted changes as
   `...-changes` before the code moves (`keep()`). `rice.py update rollback` goes back to it while the copy is still on
   what that update installed, after keeping what changed since the same way. It never moves a branch of yours that has
@@ -217,6 +222,8 @@ Releases are git tags `vVERSION`, made by `rice.py release` and signed with Atom
 - **Hidden things rest.** Bars whose islands are elsewhere do zero work; full-screen surfaces release GPU resources via `WindowRest` when hidden or under fullscreen apps.
 - **Sleeping hardware stays asleep.** Nothing reads a runtime-suspended device to show its state: its `power/runtime_status` is read first (that never wakes it). The one process per read left is `nvidia-smi` for an awake NVIDIA GPU (it has no sysfs to read).
 - **Writes are atomic.** The Python engine writes via `util.write_if_changed` / `util.save_json` (temp file + rename) and holds `util.hold_lock()` around read-modify-write settings updates.
+- **Text reads on what it's drawn on.** `build_v2()` keeps every text colour at 4.5:1 or more on the panels' surfaces and on
+  the accents, in every mood and with any accent somebody picks (`reach()` in `atom/palette.py`).
 - **Never bind to `Bus.state`.** Listen to `Bus.message` and cache locally.
 - **Zero Core ↔ Optional coupling.** Optional modules live strictly under `modules/<id>/`; hardware-specific Room light drivers stay outside the repository in user-local services configured via `~/.config/atom-plasma/room.json`.
 - **Components declare inputs as `required property`** (except dynamically `Loader.source`-instantiated overlays) and pass `python3 -m unittest tests/test_qmllint.py` cleanly.
