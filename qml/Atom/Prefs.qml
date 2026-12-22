@@ -77,8 +77,92 @@ Item {
     function surfaceVeil(m) { const i = materialInfo(m); return i ? i.surfaceVeil : 0 }
     // the grain a material wears (Sanded glass 0.05, Satin 0.075; 0: none)
     function materialGrain(m) { const i = materialInfo(m); return i ? i.grain : 0 }
-    // whether owners keep KWin's live blur under it (Blur, and materials of the "live" kind)
+    // whether owners keep KWin's live blur under it (Blur, Sanded glass, and user materials of the "live" kind)
     function materialBlurs(m) { const i = materialInfo(m); return !!i && i.kind === "live" }
+    // true transparency (Clear, and user materials of the "transparent" kind): no fill and no KWin blur
+    function materialTransparent(m) { const i = materialInfo(m); return !!i && i.kind === "transparent" }
+    // see-through materials where content behind is visible (Clear, Blur, Sanded glass, Liquid glass, user live/transparent)
+    function materialSeeThrough(m) { return m === "liquid" || materialBlurs(m) || materialTransparent(m) }
+    // composable local surface modifiers (settings `surface_modifiers.<area>`): explicit per-area layers over the
+    // pure base material. Only `taskbar_docked` defaults to adaptive readability; every other area defaults to pure.
+    readonly property var surfaceModifierMap: value.surface_modifiers || ({})
+    function surfaceModifiers(area) {
+        const defAdaptive = area === "taskbar_docked"
+        const raw = surfaceModifierMap && surfaceModifierMap[area] ? surfaceModifierMap[area] : ({})
+        const adaptive = typeof raw.adaptive === "boolean" ? raw.adaptive : defAdaptive
+        const clamp = (x, lo, hi) => { const n = Number(x); return isFinite(n) ? Math.max(lo, Math.min(hi, n)) : lo }
+        const t = String(raw.tint || "").trim()
+        return {
+            adaptive: adaptive,
+            scrim: raw.scrim !== undefined ? clamp(raw.scrim, 0, 1) : 0,
+            tint: t,
+            tintAlpha: raw.tintAlpha !== undefined ? clamp(raw.tintAlpha, 0, 1) : 0,
+            frost: raw.frost !== undefined ? clamp(raw.frost, 0, 24) : 0
+        }
+    }
+    function hasLocalModifiers(area) {
+        const m = surfaceModifiers(area)
+        return m.adaptive || m.scrim > 0.001 || (!!m.tint && m.tintAlpha > 0.001) || m.frost > 0.01
+    }
+    function localModifierLabel(area) {
+        const m = surfaceModifiers(area), parts = []
+        if (m.adaptive) parts.push("Adaptive")
+        if (m.scrim > 0.001) parts.push("Scrim " + Math.round(m.scrim * 100) + "%")
+        if (m.tint && m.tintAlpha > 0.001) parts.push("Tint " + Math.round(m.tintAlpha * 100) + "%")
+        if (m.frost > 0.01) parts.push("Frost " + Math.round(m.frost) + "px")
+        return parts.join(" · ")
+    }
+    function resolveTintColor(tintKey, pal) {
+        const k = String(tintKey || "").trim()
+        if (k === "surface") return pal ? pal.surfaceLowest : "#0d0f18"
+        if (k === "primary") return pal ? pal.primary : "#7aa2f7"
+        if (k === "tertiary") return pal ? pal.tertiary : "#7dcfff"
+        if (k === "accent") return pal ? C.mix(pal.surfaceLowest, pal.primary, 0.25) : "#182038"
+        if (/^#[0-9a-fA-F]{6}$/.test(k)) return k
+        return pal ? pal.surfaceLowest : "#0d0f18"
+    }
+    // Composes two tint/scrim layers (bottom `a` then top `b`) into a single {color, alpha} for single-pass shaders.
+    function combineTint(aColor, aAlpha, bColor, bAlpha) {
+        const a1 = Math.max(0, Math.min(1, Number(aAlpha) || 0))
+        const a2 = Math.max(0, Math.min(1, Number(bAlpha) || 0))
+        if (a1 <= 0.001 && a2 <= 0.001) return { color: "transparent", alpha: 0 }
+        if (a1 <= 0.001) return { color: C.rgb(bColor), alpha: a2 }
+        if (a2 <= 0.001) return { color: C.rgb(aColor), alpha: a1 }
+        const outA = a2 + a1 * (1 - a2)
+        const c1 = C.rgb(aColor), c2 = C.rgb(bColor)
+        const w1 = a1 * (1 - a2) / outA, w2 = a2 / outA
+        return { color: Qt.rgba(c1.r * w1 + c2.r * w2, c1.g * w1 + c2.g * w2, c1.b * w1 + c2.b * w2, 1), alpha: outA }
+    }
+    // resolves a surface modifier's fixed scrim + hue tint into {color, alpha} (adaptive layers compose on top)
+    function modifierTint(area, pal) {
+        const m = surfaceModifiers(area)
+        const sc = m.scrim > 0.001 ? { color: pal ? pal.surfaceLowest : "#0d0f18", alpha: m.scrim } : { color: "transparent", alpha: 0 }
+        const tn = m.tint && m.tintAlpha > 0.001 ? { color: resolveTintColor(m.tint, pal), alpha: m.tintAlpha } : { color: "transparent", alpha: 0 }
+        return combineTint(sc.color, sc.alpha, tn.color, tn.alpha)
+    }
+    // Composable readability + local modifier layer for the docked taskbar (shared identically by Style.qml and
+    // FloorWindow.qml). Opaque materials keep zero adaptive overlay; see-through materials (Clear, Blur, Sanded
+    // glass, Liquid glass) scale an accent-harmonized tint (and glass frost) with wallpaper busyness / overflow.
+    function dockedLayer(mat, pal, stripInfo, overflowing, dockFactor) {
+        const k = Math.max(0, Math.min(1, dockFactor === undefined ? 1 : Number(dockFactor)))
+        if (k <= 0.001) return { color: "transparent", alpha: 0, frost: 0 }
+        const dm = surfaceModifiers("taskbar_docked")
+        const fixed = modifierTint("taskbar_docked", pal)
+        let adaColor = "transparent", adaAlpha = 0, adaFrost = 0
+        if (dm.adaptive && materialSeeThrough(mat)) {
+            const busy = stripInfo && stripInfo.busy !== undefined && isFinite(Number(stripInfo.busy))
+                ? Math.max(0, Math.min(1, Number(stripInfo.busy))) : 0.25
+            const baseSurface = pal ? pal.surfaceLowest : "#0d0f18"
+            const accMid = pal ? C.mix(pal.primary, pal.tertiary, 0.5) : "#7aa2f7"
+            adaColor = C.mix(baseSurface, accMid, pal && pal.light ? 0.14 : 0.12)
+            const rawA = overflowing ? Math.max(0.60, 0.34 + 0.36 * busy) : Math.min(0.66, 0.24 + 0.44 * busy)
+            adaAlpha = mat === "liquid" ? rawA * 0.72 : rawA
+            if (mat === "liquid")
+                adaFrost = overflowing ? 12 : Math.round(4 + 10 * busy)
+        }
+        const comb = combineTint(adaColor, adaAlpha * k, fixed.color, fixed.alpha * k)
+        return { color: comb.color, alpha: comb.alpha, frost: (dm.frost + adaFrost) * k }
+    }
     function material(pal, part) {
         const m = pal && pal.values && pal.values._materials ? pal.values._materials[part] : undefined
         if (materials.indexOf(m) >= 0)

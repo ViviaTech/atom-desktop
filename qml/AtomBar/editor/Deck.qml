@@ -46,6 +46,7 @@ Item {
     Timer { id: disarm; interval: 3000; onTriggered: deck.armed = "" }
     readonly property var rows: {
         void Editor.rev
+        void Prefs.surfaceModifierMap
         const t = deck.w.tab, out = []
         const b = deck.bar
         if (!b)
@@ -59,6 +60,21 @@ Item {
             out.push({ type: "chips", key: "material", label: "", value: deck.material,
                        options: (Editor.catalog.materials || []).map(m => ({ value: m.id, label: m.name })) })
             out.push({ type: "info", label: "This screen's taskbar wears it", value: "" })
+            const barModOn = Prefs.hasLocalModifiers("taskbar")
+            const dockMod = Prefs.surfaceModifiers("taskbar_docked")
+            const dockModOn = Prefs.hasLocalModifiers("taskbar_docked")
+            out.push({ type: "header", label: "Local layers" })
+            out.push({ type: "chips", key: "dockedAdaptive", label: "Docked readability", honoured: true,
+                       value: dockMod.adaptive ? "on" : "off",
+                       options: [{ value: "on", label: "Adaptive" }, { value: "off", label: "Pure material" }] })
+            if (barModOn)
+                out.push({ type: "info", label: "Taskbar modified", value: Prefs.localModifierLabel("taskbar") })
+            if (dockModOn)
+                out.push({ type: "info", label: "Docked bar modified", value: Prefs.localModifierLabel("taskbar_docked") })
+            else if (!barModOn)
+                out.push({ type: "info", label: "No local overrides", value: "Pure material" })
+            if (barModOn || dockModOn)
+                out.push({ type: "action", key: "resetBarLayers", label: "Reset taskbar layers to pure", icon: "edit-undo" })
         } else if (t === "bar") {
             const st = deck.bridge ? deck.bridge.state : {}
             const chips = (key, label, what, options, value) =>
@@ -200,6 +216,8 @@ Item {
             return
         if (r.key === "material") {
             Editor.rice("barmaterial", ["material", "--screen", deck.w.screenName, "--part", "taskbar", value])
+        } else if (r.key === "dockedAdaptive") {
+            Editor.rice("barlayer", ["material", "modifier", "taskbar_docked", "adaptive", value === "on" ? "true" : "false"])
         } else if (r.key === "floating") {
             deck.bridge.set(value === "panel" ? { floating: true } : { floating: false, floatingApplets: value === "applets" })
         } else if (r.key === "zone") {
@@ -274,6 +292,12 @@ Item {
             deck.w.level = "island"
             deck.w.focusIsland = sel.id
             deck.w.removeFocused()
+            break
+        case "resetBarLayers":
+            if (Prefs.hasLocalModifiers("taskbar"))
+                Editor.rice("barlayer-free", ["material", "modifier", "taskbar", "reset"])
+            if (Prefs.hasLocalModifiers("taskbar_docked"))
+                Editor.rice("barlayer-dock", ["material", "modifier", "taskbar_docked", "reset"])
             break
         }
     }

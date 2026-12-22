@@ -25,7 +25,7 @@ Window {
     Material {
         id: mat
         anchors.fill: parent
-        material: "none"
+        material: win.args.length > 4 ? win.args[4] : "none"
         pal: fakePal
         screenSize: Qt.size(win.width, win.height)
     }

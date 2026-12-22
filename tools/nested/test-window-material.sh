@@ -146,23 +146,24 @@ out_path = Path(sys.argv[1])
 connector = sys.argv[2]
 what = sys.argv[3]
 liquid = what == "liquid"
+transparent = what == "transparent"
 # "id:NAME": a built-in by id with its pictures by name (frost, wallpaper), as rice.py writes it now;
 # "user:FILE": a material someone added (its KWin GLSL); a number: an older contract's mode
 by_id = what[3:] if what.startswith("id:") else None
 user = what[5:] if what.startswith("user:") else None
-mode = -1 if (liquid or user) else {"matte": 3, "none": 4}.get(by_id, 0) if by_id else int(what)
+mode = -1 if (liquid or transparent or user) else {"matte": 3, "none": 4}.get(by_id, 0) if by_id else int(what)
 picture = sys.argv[4]
 extra_exclude = sys.argv[5:]
 
 looks = {
-    0: ("solid", 0.0, 0.0),
-    1: ("satin", 0.0, 0.075),
-    2: ("aurora", 0.08, 0.0),
-    3: ("matte", 0.34, 0.05),
-    4: ("none", 0.20, 0.0),
-    -1: ("clear", 0.0, 0.0),
+    0: ("solid", 0.0, 0.0, True),
+    1: ("satin", 0.0, 0.075, True),
+    2: ("aurora", 0.0, 0.0, True),
+    3: ("matte", 0.0, 0.05, False),
+    4: ("none", 0.0, 0.0, False),
+    -1: ("clear", 0.0, 0.0, False),
 }
-mat_name, veil, grain = looks[mode]
+mat_name, veil, grain, opaque = looks[mode]
 contract = {
     "format": 1,
     "radius": 14,
@@ -172,6 +173,8 @@ contract = {
             "material": mat_name,
             "mode": mode,
             "light": False,
+            "opaque": opaque,
+            "transparent": transparent,
             "veil": veil,
             "grain": grain,
             "picture": picture,
@@ -191,10 +194,15 @@ if by_id:
 if user:
     out["material"] = Path(user).name.split(".")[0]
     out["shader"] = user
+    out["opaque"] = True
     out["veil"], out["grain"] = 0.1, 0.0
     out["params"] = [0.9, 0.8, 0.0, 0.0]
     if "," in picture:
         out["frost"], out["wallpaper"] = picture.split(",")
+if transparent:
+    out["material"] = "none"
+    out["opaque"] = False
+    out["transparent"] = True
 if liquid:
     sys.path.insert(0, os.environ["REPO"])
     from atom.materials import WINDOW_LIQUID
@@ -238,10 +246,10 @@ shot mode-1
 set_mode 2 ""
 shot mode-2
 
-set_mode 3 "$t/frost.jpg"
+set_mode 3 ""
 shot mode-3
 
-set_mode 4 "$t/sharp.jpg"
+set_mode transparent ""
 shot mode-4
 
 set_mode -1 ""
@@ -252,20 +260,23 @@ sleep 0.3
 shot liquid
 
 # the test window asks for KWin's blur (as Darkly does for Dolphin; better-blur force-blurs some apps the same
-# way): the glass must bend the sharp picture, not the blur
+# way): Liquid glass bends the sharp picture, and Clear (transparent) shows the sharp picture unblurred
 echo "blur loaded: \$(qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded blur)" >> "\$N/out/probe.log"
 echo 1 > "$t/blur-flag"
 set_mode -1 ""
 sleep 0.6
 shot off-blur
+set_mode transparent ""
+sleep 0.5
+shot clear-blur
 set_mode liquid ""
 sleep 0.5
 shot liquid-blur
 echo 0 > "$t/blur-flag"
 sleep 0.4
 
-# a built-in by id, its picture by name (no legacy "picture" key)
-set_mode id:matte "$t/frost.jpg,"
+# a built-in by id (matte: live grain over what lies behind)
+set_mode id:matte ","
 shot id-matte
 
 # materials people add: compiled at runtime from the file the contract names
@@ -309,7 +320,7 @@ from PIL import Image
 
 out = Path(sys.argv[1])
 imgs = {}
-for name in ("mode-0", "mode-1", "mode-2", "mode-3", "mode-4", "mode-off", "excluded", "liquid", "off-blur", "liquid-blur",
+for name in ("mode-0", "mode-1", "mode-2", "mode-3", "mode-4", "mode-off", "excluded", "liquid", "off-blur", "clear-blur", "liquid-blur",
              "id-matte", "user-ember", "user-split", "broken", "user-after"):
     p = out / f"{name}.png"
     assert p.exists(), f"missing screenshot {p}"
@@ -382,28 +393,19 @@ c_out = stripe_contrast(imgs["mode-0"], ox0, 100, ox1, 300)
 assert c_out > 200.0, f"expected stripes untouched outside front window, got contrast {c_out:.1f}"
 print(f"ok   stripes untouched outside front window (contrast={c_out:.1f})")
 
-# 4. Mode 3 (frost) MUST hide stripes and show frost.jpg (green top y<450, crimson bottom y>=450).
-c_m3 = stripe_contrast(imgs["mode-3"], ix0, iy0, ix1, iy1)
-assert c_m3 < 25.0, f"expected stripes hidden in mode-3, got contrast {c_m3:.1f}"
 top_y0, top_y1 = max(iy0, 20), min(430, iy1)
 bot_y0, bot_y1 = max(470, iy0), min(H - 20, iy1)
 assert top_y1 > top_y0 + 20 and bot_y1 > bot_y0 + 20, f"front window didn't span y=450: y={y0}..{y1}"
-m3_top = mean_rgb(imgs["mode-3"], ix0, top_y0, ix1, top_y1)
-m3_bot = mean_rgb(imgs["mode-3"], ix0, bot_y0, ix1, bot_y1)
-print(f"info mode-3 mean RGB top={tuple(round(v,1) for v in m3_top)} bot={tuple(round(v,1) for v in m3_bot)}")
-assert m3_top[1] > m3_top[0] + 30 and m3_top[1] > m3_top[2] + 20, f"mode-3 top not green (orientation/channel?): {m3_top}"
-assert m3_bot[0] > m3_bot[1] + 30 and m3_bot[0] > m3_bot[2] + 10, f"mode-3 bottom not crimson: {m3_bot}"
-print("ok   mode 3 shows frost.jpg upright with stripes hidden")
 
-# 5. Mode 4 (sharp) MUST hide stripes and show sharp.jpg (magenta top y<450, teal bottom y>=450).
+# 4. Mode 3 (matte = Sanded glass: live blur + grain) lets what's behind show through with added grain.
+c_m3 = stripe_contrast(imgs["mode-3"], ix0, iy0, ix1, iy1)
+assert c_m3 > 100.0, f"expected live Sanded glass (mode-3) to let stripes show through, got contrast {c_m3:.1f}"
+print(f"ok   mode 3 (Sanded glass) lets what's behind show through (contrast={c_m3:.1f})")
+
+# 5. Mode 4 (none = Clear: true transparent) shows sharp background even when the window asks for KWin blur!
 c_m4 = stripe_contrast(imgs["mode-4"], ix0, iy0, ix1, iy1)
-assert c_m4 < 25.0, f"expected stripes hidden in mode-4, got contrast {c_m4:.1f}"
-m4_top = mean_rgb(imgs["mode-4"], ix0, top_y0, ix1, top_y1)
-m4_bot = mean_rgb(imgs["mode-4"], ix0, bot_y0, ix1, bot_y1)
-print(f"info mode-4 mean RGB top={tuple(round(v,1) for v in m4_top)} bot={tuple(round(v,1) for v in m4_bot)}")
-assert m4_top[0] > m4_top[1] + 35 and m4_top[2] > m4_top[1] + 35, f"mode-4 top not magenta: {m4_top}"
-assert m4_bot[1] > m4_bot[0] + 35 and m4_bot[2] > m4_bot[0] + 20, f"mode-4 bottom not teal: {m4_bot}"
-print("ok   mode 4 shows sharp.jpg upright with stripes hidden")
+assert c_m4 > 100.0, f"expected Clear (transparent) to show stripes sharply, got contrast {c_m4:.1f}"
+print(f"ok   mode 4 (Clear) shows what's behind transparently (contrast={c_m4:.1f})")
 
 # 6. Rounded corners: corner pixel (x0, y0) of the bounding box lies outside the r=14 arc, so mode-0 must
 # match mode-off there (underlay never peeks out past a rounded window's corner).
@@ -417,11 +419,11 @@ print(f"info stripe contrast excluded={c_ex:.1f}")
 assert c_ex > 100.0, f"expected excluded window to skip underlay, got contrast {c_ex:.1f}"
 print("ok   exclude list skips the excluded window")
 
-# 7b. A built-in by id, its frost by name: as mode 3 by number.
+# 7b. A built-in by id (matte) draws identically to mode 3.
 m_id = mean_rgb(imgs["id-matte"], ix0, top_y0, ix1, top_y1)
-assert stripe_contrast(imgs["id-matte"], ix0, iy0, ix1, iy1) < 25.0, "id-matte let the stripes through"
+m3_top = mean_rgb(imgs["mode-3"], ix0, top_y0, ix1, top_y1)
 assert abs(m_id[1] - m3_top[1]) < 6 and abs(m_id[0] - m3_top[0]) < 6, f"id-matte differs from mode 3: {m_id} vs {m3_top}"
-print("ok   a built-in by id draws as by its old mode")
+print("ok   a built-in by id draws as by its mode")
 
 # 7c. Added materials, compiled at runtime: Ember (opaque) hides the stripes and glows warmer at the bottom
 # than at the top; Split shows the frost on the left and the sharp wallpaper on the right, both upright.
@@ -484,11 +486,14 @@ assert 0.05 < k < 0.8, f"liquid glass should show the stripes tinted (k={k:.3f})
 assert r_rim > 3 * max(r_mid, 2.0), f"no bend at the rim: residual rim {r_rim:.1f} vs middle {r_mid:.1f}"
 print("ok   liquid glass shows what lies behind, bent at the rim")
 
-# 9. With KWin's blur under the window, the glass still bends the sharp picture (taken before the blur draws).
+# 9. With KWin's blur under the window: Clear (transparent) shows the sharp picture unblurred, AND Liquid glass bends the sharp picture.
 c_ob = stripe_contrast(imgs["off-blur"], ix0, iy0, ix1, iy1)
+c_cb = stripe_contrast(imgs["clear-blur"], ix0, iy0, ix1, iy1)
 c_lb = stripe_contrast(imgs["liquid-blur"], ix0, iy0, ix1, iy1)
-print(f"info stripe contrast off-blur={c_ob:.1f} liquid-blur={c_lb:.1f}")
+print(f"info stripe contrast off-blur={c_ob:.1f} clear-blur={c_cb:.1f} liquid-blur={c_lb:.1f}")
 assert c_ob < 0.6 * c_off, f"KWin's blur didn't blur the test window (contrast {c_ob:.1f}): no check"
+assert c_cb > 0.85 * c_off, f"Clear (transparent) failed to bypass KWin blur: contrast {c_cb:.1f} vs {c_off:.1f}"
+print("ok   Clear (transparent) bypasses KWin's blur and stays sharp")
 assert c_lb > 0.8 * c_lq, f"liquid glass read the blur: contrast {c_lb:.1f} vs {c_lq:.1f} without it"
 print("ok   liquid glass reads what lies behind, not KWin's blur under the window")
 PY

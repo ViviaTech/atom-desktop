@@ -180,8 +180,7 @@ Window {
             pal: palette
             part: "launcher"
             blurArea: win.progress > 0.25 ? win.room : Qt.rect(0, 0, 1, 1)
-            readonly property bool clean: style === "solid" || style === "satin" || style === "aurora"
-            veil: clean ? 0.22 : 0.42
+            veil: 0
         }
     }
 

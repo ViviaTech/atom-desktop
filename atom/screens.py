@@ -303,6 +303,7 @@ def screen_palette(s, img, cfg, overrides=None, fallback=None, desk=None):
                 _topScale=top_scale(s, cfg),                                # size of the top bar (Glimpse's band)
                 _display={k: s["display"][k] for k in ("id", "name", "label", "portrait", "sharedEdges", "scale")},
                 _layout=lay,                                                # the desktop widgets' places (com.viviatech.desk)
+                _barStrip=(lay or {}).get("barStrips") or {},               # per-edge wallpaper busyness/luminance for docked bars
                 **({"_depth": dep} if dep else {}),                         # the clock's depth effect (atom/depth.py)
                 _desk=desk or {"media": False, "clawd": False, "theme": ""},
                 _floor=panel.floor(p),                                      # the docked bar's floor (Atom FloorWindow)

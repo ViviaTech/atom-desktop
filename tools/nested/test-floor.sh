@@ -73,27 +73,35 @@ check() { if grep -q -- "$2" "$3"; then echo "ok   $1"; else echo "FAIL $1"; fai
 check "the rice's looks applied" 'applied True' "$N/out/app.log"
 check "the window maximized on screen 1" 'app at Virtual-0' "$N/out/app.log"
 check "...clear of the bar (its space reserved: 1253 - 69)" '^app bottom 1184$' "$N/out/app.log"
-# screen 1's strip, between the pins and the meters (the stretch: floor or wallpaper, never an island): the
-# docked shot's is the floor in the bar; away must match it, freed must not (bare wallpaper again)
+# screen 1's strip, between the pins and the meters (500..1350: floor or wallpaper, never an island):
+# away and back must match docked pixel-for-pixel (including the chosen material & top hairline), while freed
+# must drop the floor & hairline so the bare wallpaper returns (checked across the full strip too, since a dark
+# see-through material over dark water has a small mean shift in the middle alone).
 python3 - "$N/out" <<'PY' || fail=1
 import sys
-from PIL import Image, ImageStat
+import numpy as np
+from PIL import Image
 out = sys.argv[1]
-def strip(name):
+def crop(name, x0, x1):
     im = Image.open(f"{out}/{name}.png").convert("RGB")
-    return im.crop((780, 1253 - 60, 980, 1253 - 8))
-def diff(a, b):
-    return sum(abs(x - y) for x, y in zip(ImageStat.Stat(a).mean, ImageStat.Stat(b).mean)) / 3
-def rough(a):           # the floor is smooth glass; bare wallpaper has detail
-    return sum(ImageStat.Stat(a).stddev) / 3
-docked, away, back, freed = (strip(n) for n in ("docked", "away", "back", "freed"))
-floorish = lambda s: rough(s) < 6 and diff(docked, s) < 10
+    return np.asarray(im.crop((x0, 1253 - 69, x1, 1253)), float)
+docked, away, back, freed = (crop(n, 500, 1350) for n in ("docked", "away", "back", "freed"))
+away_full, freed_full = crop("away", 0, 2227), crop("freed", 0, 2227)
 ok = True
-for label, s, want in (("docked is the floor", docked, True), ("away keeps the floor", away, True),
-                       ("back looks docked", back, True), ("freed shows the wallpaper", freed, False)):
-    good = floorish(s) == want
-    ok &= good
-    print(("ok  " if good else "FAIL"), f"{label} (roughness {rough(s):.1f}, difference {diff(docked, s):.1f})")
+def say(label, good, info):
+    global ok
+    ok &= bool(good)
+    print(("ok   " if good else "FAIL ") + f"{label} ({info})")
+da = np.abs(docked - away)
+db = np.abs(docked - back)
+df = np.abs(docked - freed)
+af = np.abs(away_full - freed_full)
+say("away keeps the docked bar's exact material & hairline", da.mean() < 2.0 and da[0].mean() < 3.0,
+    f"mean diff {da.mean():.2f}, hairline diff {da[0].mean():.2f}")
+say("back matches docked", db.mean() < 2.0 and db[0].mean() < 3.0,
+    f"mean diff {db.mean():.2f}, hairline diff {db[0].mean():.2f}")
+say("freed removes the floor and restores bare wallpaper", df[0].mean() > 5.0 or float(np.percentile(af, 95)) > 8.0,
+    f"hairline diff {df[0].mean():.2f}, full-strip p95 {float(np.percentile(af, 95)):.1f}")
 sys.exit(0 if ok else 1)
 PY
 [ -n "$copy_to" ] && mkdir -p "$copy_to" && cp "$N"/out/*.png "$L" "$N/out/app.log" "$copy_to"/ 2>/dev/null

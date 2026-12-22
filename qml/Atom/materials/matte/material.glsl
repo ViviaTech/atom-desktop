@@ -1,4 +1,4 @@
-// Sanded glass: the screen's wallpaper, frosted (and the manifest's fine grain over it).
+// Sanded glass: KWin's live blur of whatever is behind, under the manifest's fine grain.
 vec4 atomMaterial(AtomMaterial m) {
-    return vec4(atomFrost(m.uv), 1.0);
+    return vec4(0.0);
 }

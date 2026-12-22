@@ -68,15 +68,22 @@ Item {
     onScreenNameChanged: bar.relayout()
     onOriginChanged: bar.relayout()             // (moved along its edge: is it in the screen's corners?)
 
-    // ---- docked (README decision 4): the bar's other look, under a window that touches it or one maximized on
-    // its screen. Plasma's Opacity setting says when: Adaptive = then (today's look), Opaque = always, Translucent
-    // = never. Plasma's own answer (Panel.qml: a touching window or the on-screen keyboard, the opacity mode) comes
-    // as the containment's PrefersOpaqueBackground hint; Atom adds the maximized window, which a bar that doesn't
-    // float never touches. While the launcher or the power page has the screen (it minimizes the screen's windows)
-    // the look holds, and lets go 320 ms after they leave.
+    // ---- docked (README decision 4): the bar turns whole ONLY when a window overflows under it, an app is
+    // maximized on its screen, or Krohnkite tiling is active with at least one non-minimized window on its screen
+    // (never merely when a window touches the bar's edge). Plasma's Opacity setting overrides: Adaptive = those
+    // rules, Opaque = always, Translucent = never. While the launcher or the power page has the screen (it minimizes
+    // the screen's windows) the look holds, and lets go 320 ms after they leave.
     readonly property int opacityMode: bar.win && bar.win.opacityMode !== undefined ? bar.win.opacityMode : 0     // PanelView: 0 Adaptive, 1 Opaque, 2 Translucent
     readonly property bool plasmaOpaque: (bar.applet.containmentDisplayHints & PlasmaCore.Types.ContainmentPrefersOpaqueBackground) !== 0
-    readonly property bool dockedLive: bar.opacityMode === 1 || (bar.opacityMode === 0 && (bar.plasmaOpaque || Windows.maximized[bar.screenName] === true))
+    readonly property var globalRect: bar.win && bar.width > 0 && bar.height > 0
+        ? { x: Screen.virtualX + bar.origin.x, y: Screen.virtualY + bar.origin.y, width: bar.width, height: bar.height }
+        : null
+    readonly property bool overflowing: !!bar.globalRect && Windows.overflowsBar(bar.globalRect, bar.edgeName, 2)
+    readonly property bool tiled: Windows.tiled[bar.screenName] === true
+    readonly property bool dockedLive: bar.opacityMode === 1
+        || (bar.opacityMode === 0 && (bar.overflowing || Windows.maximized[bar.screenName] === true || bar.tiled))
+    readonly property var stripInfo: (bar.pal && bar.pal.values && bar.pal.values._barStrip && bar.pal.values._barStrip[bar.edgeName])
+        || ({ busy: 0.25, lum: bar.pal && bar.pal.light ? 0.75 : 0.12, spread: 0.08 })
     readonly property bool held: Shell.holdsScreen(bar.screenName)
     property bool holding: false
     Timer { id: letGo; interval: 320; onTriggered: { bar.holding = false; bar.docked = bar.dockedLive } }
@@ -535,7 +542,8 @@ Item {
         const out = { length: Math.round(bar.length), thickness: Math.round(bar.thickness), horizontal: bar.horizontal,
                       natural: Math.round(bar.geo.natural), background: bar.applet.backgroundHints,
                       style: bar.style ? bar.styleId : "", options: bar.styleOptions, screen: bar.screenName,
-                      docked: bar.docked, held: bar.holding, immutable: bar.applet.immutable, opacityMode: bar.opacityMode, plasmaOpaque: bar.plasmaOpaque,
+                      docked: bar.docked, held: bar.holding, immutable: bar.applet.immutable, opacityMode: bar.opacityMode,
+                      plasmaOpaque: bar.plasmaOpaque, overflowing: bar.overflowing, tiled: bar.tiled,
                       blur: bar.style ? bar.style.blurShapes.length : 0, fitStep: bar.fitStep, glideFrames: bar.glideFrames,
                       fitNeeds: bar.fitNeeds.map(n => Math.round(n)),
                       origin: [Math.round(bar.origin.x), Math.round(bar.origin.y)],
@@ -716,6 +724,7 @@ Item {
             required property var modelData
             screenObj: modelData
             barH: bar.win ? bar.win.height : 0
+            opacityMode: bar.opacityMode
         }
     }
 

@@ -227,13 +227,34 @@ def material_command(cmd, rest):
             if any(part == "windows" for _, part in materials.worn().get(rest[0], [])):
                 materials.refresh_windows()
             return 0
+        if cmd == "modifier":
+            if not rest:
+                for a, m in materials.all_modifiers().items():
+                    mod = " (modified)" if materials.is_locally_modified(a) else ""
+                    print(f"{a:<16} adaptive={m['adaptive']}  scrim={m['scrim']:g}  tint={m['tint'] or '-'}@{m['tintAlpha']:g}  frost={m['frost']:g}{mod}")
+                return 0
+            if rest[:1] == ["--json"]:
+                print(json.dumps({a: dict(m, modified=materials.is_locally_modified(a))
+                                  for a, m in materials.all_modifiers().items()}, indent=2))
+                return 0
+            if len(rest) == 2 and rest[1] == "reset":
+                m = materials.reset_modifiers(rest[0])
+                print(json.dumps(m))
+                return 0
+            if len(rest) == 3:
+                m = materials.set_modifier(rest[0], rest[1], rest[2])
+                print(json.dumps(m))
+                return 0
+            return ("rice.py material modifier [--json]\n"
+                    "       rice.py material modifier AREA KEY VALUE\n"
+                    "       rice.py material modifier AREA reset")
         if cmd == "sync":
             errors = kit.sync()
             for mid, e in errors.items():
                 print(f"{mid}: left out: {e}", file=sys.stderr)
             print(f"{len(kit.user_ids())} of yours built")
             return 1 if errors else 0
-    except kit.MaterialError as e:
+    except (kit.MaterialError, ValueError) as e:
         return f"material {cmd}: {e}"
     return 2
 
@@ -270,7 +291,7 @@ def main(args):
     elif arg == "launcher-data":     # the launcher's own data: Steam's art for the games, when apps were used
         from atom import home
         print(home.write())
-    elif arg == "material" and len(args) >= 2 and args[1] in ("add", "check", "list", "remove", "set", "sync"):
+    elif arg == "material" and len(args) >= 2 and args[1] in ("add", "check", "list", "remove", "set", "sync", "modifier"):
         sys.exit(material_command(args[1], args[2:]))
     elif arg in ("material", "backdrop", "blur") or bar_material(args):
         # what each screen's surfaces are made of (atom/materials.py; the shell reads the palettes live)

@@ -99,17 +99,22 @@ public:
     void paint(const KWin::RenderViewport &viewport, KWin::LogicalOutput *screen, KWin::EffectWindow *w,
                const KWin::Region &deviceRegion, const KWin::WindowPaintData &data);
 
-    // Liquid glass windows: the output wears "Liquid glass" (`liquid` in the contract), and GlassEffect
-    // draws a liquid glass card (card.h) under each translucent window there, over what lies behind it.
+    // Liquid glass or transparent (Clear) windows: the output wears "Liquid glass" (`liquid` in the contract)
+    // or "Clear" (`transparent: true`), and GlassEffect captures the sharp background in paintWindow (before
+    // KWin's blur runs) and draws the unified liquid glass or sharp transparent passthrough in drawWindow.
     struct LiquidLook
     {
         bool dark = true;
-        float radius = 14.0f;   // logical px, as the window is drawn (< 0: square corners)
-        bool pane = true;       // the pane (card.h), else the card
+        float radius = 14.0f;       // logical px, as the window is drawn (< 0: square corners)
+        bool pane = true;           // legacy: the pane (card.h), else the card
+        bool glass = false;         // Atom's unified Liquid Glass ("glass" in contract)
+        bool clear = false;         // Clear ("transparent": true in contract): sharp blur-bypass passthrough
+        float frost = 0.0f;         // optional composable frost override (logical px)
+        QVector4D tint{0, 0, 0, 0}; // optional composable tint/scrim layer (rgb, alpha)
     };
-    // Whether w wears liquid glass on this output now, and how.
+    // Whether w wears capture-backed liquid glass or transparent Clear on this output now, and how.
     bool liquidFor(KWin::LogicalOutput *screen, KWin::EffectWindow *w, double scale, LiquidLook *look) const;
-    // Whether w could wear liquid glass on some output (for the repaint helper GlassEffect keeps).
+    // Whether w could wear liquid glass or transparent Clear on some output (for the repaint helper GlassEffect keeps).
     bool liquidCandidate(KWin::EffectWindow *w) const;
     bool hasLiquid() const
     {
@@ -127,8 +132,11 @@ private:
         QString program;        // which shader: "builtin:<id>" or "file:<path>" ("" = none)
         bool liquid = false;
         bool liquidPane = true;
+        bool liquidGlass = false;
+        bool transparent = false;
+        float liquidFrost = 0.0f;
         bool light = false;
-        bool opaque = true;         // it hides what's behind it (every kind but live): what fades under it stays
+        bool opaque = true;         // it hides what's behind it (opaque/wallpaper kinds): what fades under it stays
         float veil = 0.0f;
         float grain = 0.0f;
         bool readsFrost = false;    // its shader samples the frosted wallpaper (atomFrost: frostTex) ...
@@ -136,6 +144,7 @@ private:
         QString frost;
         QString wallpaper;
         QVector4D params{0.0f, 0.0f, 0.0f, 0.0f};
+        QVector4D tint{0.0f, 0.0f, 0.0f, 0.0f};
         QVector4D baseColor{0.0f, 0.0f, 0.0f, 1.0f};
         QVector4D highColor{0.0f, 0.0f, 0.0f, 1.0f};
         QVector4D colA{0.0f, 0.0f, 0.0f, 1.0f};
@@ -267,6 +276,7 @@ private:
         int rimB = -1;
         int time = -1;
         int params = -1;
+        int tint = -1;
         int frostTex = -1;
         int wallTex = -1;
     };

@@ -4,20 +4,15 @@ import org.kde.layershell as LayerShell
 import Atom.Native
 import Rice
 
-// A docked bar's floor, kept on its screen while the islands are on another one. A window maximized on a
-// screen (or touching its bar) sits on the docked bar's glass floor; when the pointer takes the islands to
-// another screen, KWin fades that whole bar out (kwin/rice_islands), floor included, and the strip the bar
-// keeps for itself (so windows never resize) would show bare wallpaper under the window. This surface is the
-// same floor (the palette's `_floor`, the very values the bar's styles fill a docked bar with: atom/panel.py
-// floor()) on the layer below the bar and above the wallpaper, so the islands lift off a floor that stays.
-//   - the islands leave a docked screen: it shows at once, under the bar fading out on top of it
-//   - they come back: it waits under the arriving bar until that's opaque, then goes
-//   - a window docks or lets go while the islands are elsewhere: it eases in or out like the bar's own morph
-// The frost is the theme engine's pre-blurred wallpaper (`_glassFull`), not KWin's blur: it fades with it.
+// A docked bar's floor, kept on its screen while the islands are on another one. Shares the exact same docking
+// trigger as Bar.qml (maximized window, Krohnkite tiling with ≥1 open window, or strict window overflow under the
+// strip) AND renders the screen's actual taskbar material + composable `taskbar_docked` readability layer via the
+// same shader source of truth (`Material` / unified `LiquidGlass` + `BlurBehind` only when the material blurs).
 Window {
     id: fw
     required property var screenObj
     property real barH: 0                       // the bar's thickness: the strip it keeps
+    property int opacityMode: 0                 // PanelView: 0 Adaptive, 1 Opaque, 2 Translucent
     readonly property string screenName: screenObj ? screenObj.name : ""
 
     screen: screenObj
@@ -42,15 +37,28 @@ Window {
     LayerShell.Window.wantsToBeOnActiveScreen: false
     InputMask { window: fw; shapes: [] }    // nothing to click: the pointer goes through
 
-    RicePalette { id: pal; output: fw.screenName }
-    readonly property var fl: pal.values._floor ?? null
+    RicePalette { id: fwPal; output: fw.screenName }
+    readonly property var vals: fwPal.values || ({})
+    readonly property string mat: Prefs.material(fwPal, "taskbar")
+    readonly property bool liquid: fw.mat === "liquid"
+    readonly property bool live: fw.liquid && LiveGlass.available
+    readonly property bool blurs: Prefs.materialBlurs(fw.mat)
+    readonly property size scrSize: fw.screenObj ? Qt.size(fw.screenObj.width, fw.screenObj.height) : Qt.size(Math.max(1, fw.width), Math.max(1, fw.height))
+    readonly property point scrPos: Qt.point(0, Math.max(0, fw.scrSize.height - fw.height))
+    readonly property var stripInfo: (fw.vals._barStrip && fw.vals._barStrip.bottom)
+        || ({ busy: 0.25, lum: fwPal.light ? 0.75 : 0.12, spread: 0.08 })
 
-    // docked, as Plasma decides a window touches a panel: a window (not minimized) over the bar's strip or
-    // the pixel row above it (a maximized window ends right there)
+    // Identical docking trigger to Bar.qml: maximized, tiling with ≥1 window, or strict overflow under the bar
     readonly property var strip: screenObj && barH > 0
-        ? { x: screenObj.virtualX, y: screenObj.virtualY + screenObj.height - barH - 1, width: screenObj.width, height: barH + 1 }
+        ? { x: screenObj.virtualX, y: screenObj.virtualY + screenObj.height - barH, width: screenObj.width, height: barH }
         : null
-    readonly property bool docked: !!strip && Windows.occupied(strip)
+    readonly property bool overflowing: !!fw.strip && Windows.overflowsBar(fw.strip, "bottom", 2)
+    readonly property bool docked: fw.opacityMode === 1
+        || (fw.opacityMode === 0 && !!fw.strip
+            && (Windows.maximized[fw.screenName] === true || Windows.tiled[fw.screenName] === true || fw.overflowing))
+    readonly property var dockLayer: (Prefs.surfaceModifierMap,
+        Prefs.dockedLayer(fw.mat, fwPal, fw.stripInfo, fw.overflowing, 1))
+
     readonly property bool here: Shell.barShown(screenName)         // the islands are on this screen
     readonly property bool screenBusy: Shell.kind === "power"
         || (Shell.screen === screenName && ((Shell.kind === "launcher" && !(Shell.args && Shell.args.searchOnly))
@@ -62,12 +70,13 @@ Window {
         else busyRelease.restart()
     }
     readonly property bool covered: Windows.isFullscreen(screenName) || busyHold
-    readonly property bool want: docked && !here && !covered && !!fl
+    readonly property bool want: fw.docked && !fw.here && !fw.covered && !!fw.screenObj && fw.barH > 0
 
     property real level: 0
     property bool seenHere: true
     onWantChanged: Qt.callLater(sync)
     onHereChanged: Qt.callLater(sync)
+    Component.onCompleted: Windows.watchMaximized()
     function sync() {
         const left = seenHere && !here, came = !seenHere && here
         seenHere = here
@@ -91,29 +100,71 @@ Window {
         NumberAnimation { target: fw; property: "level"; to: fade.to; duration: fade.length; easing.type: Easing.OutCubic }
     }
 
+    BlurBehind {
+        window: fw
+        shapes: fw.blurs && fw.level > 0.05 ? [{ x: 0, y: 0, width: fw.width, height: fw.height, radius: 0 }] : []
+    }
+
+    // Fallback wallpaper texture when Liquid Glass runs without KWin live glass
+    Image {
+        id: wallTex
+        visible: false
+        readonly property bool active: fw.liquid && !fw.live && fw.visible
+        source: !wallTex.active ? "" : fw.vals._wallFit ? "file://" + fw.vals._wallFit : (fwPal.wallpaper ? "file://" + fwPal.wallpaper : "")
+        sourceSize: Qt.size(Math.ceil(fw.scrSize.width), Math.ceil(fw.scrSize.height))
+        mipmap: true
+        smooth: true
+        cache: false
+        asynchronous: true
+    }
+
     Item {
         anchors.fill: parent
         opacity: fw.level
         clip: true
-        Image {     // the screen's wallpaper, frosted, lined up with the real one (the strip is its bottom)
-            y: fw.height - height
-            width: fw.width
-            height: fw.screenObj ? fw.screenObj.height : 0
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            source: pal.values._glassFull ? "file://" + pal.values._glassFull : ""
-        }
-        Rectangle {
+
+        LiquidGlass {
+            id: fwGlass
+            visible: fw.liquid && fw.visible
             anchors.fill: parent
-            color: fw.fl ? C.alpha(fw.fl.color, fw.fl.alpha) : "transparent"
+            readonly property real ext: Math.round(Math.min(Math.max(1, fw.width), Math.max(1, fw.height)) * 0.5)
+            body: Qt.rect(-fwGlass.ext, 0, fw.width + 2 * fwGlass.ext, fw.height + fwGlass.ext)
+            radii: Qt.vector4d(0, 0, 0, 0)
+            restHeight: fw.height
+            material: "glass"
+            dark: !fwPal.light
+            frost: fw.dockLayer.frost
+            hueColor: fw.dockLayer.color
+            hueAlpha: fw.dockLayer.alpha
+            live: fw.live && visible
+            backdrop: fw.live ? null : wallTex
+            backdropRect: Qt.rect(0, 0, fw.scrSize.width, fw.scrSize.height)
+            screenPos: fw.scrPos
+            viewport: fw.scrSize
         }
-        Rectangle {     // the hairline the window sits on
+
+        Material {
+            visible: !fw.liquid && fw.visible
+            anchors.fill: parent
+            material: fw.mat
+            pal: fwPal
+            screenPos: fw.scrPos
+            screenSize: fw.scrSize
+            radius: -1
+            veil: 0
+            sheen: 0
+            tintColor: fw.dockLayer.color
+            tintAlpha: fw.dockLayer.alpha
+        }
+
+        // Crisp 1 px primary -> tertiary hairline matching islands/Style.qml
+        Rectangle {
             width: parent.width; height: 1
-            color: fw.fl ? C.alpha(fw.fl.edge, fw.fl.edgeAlpha) : "transparent"
-        }
-        Rectangle {     // and the sheen under it
-            y: 1; width: parent.width; height: 1
-            color: fw.fl ? C.alpha("#ffffff", fw.fl.sheen) : "transparent"
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: C.alpha(fwPal.primary, 0.34) }
+                GradientStop { position: 1; color: C.alpha(fwPal.tertiary, 0.34) }
+            }
         }
     }
 }

@@ -6,6 +6,6 @@
   "kind": "opaque",
   "inputs": ["palette"],
   "veilScale": 0.42,
-  "surfaces": {"veil": 0.3},
-  "windows": {"veil": 0.08, "grain": 0.0}
+  "surfaces": {"veil": 0.0},
+  "windows": {"veil": 0.0, "grain": 0.0}
 }

@@ -748,7 +748,7 @@ Window {
         radius: !glass || stage.bgO >= 0.999 ? -1 : reach * stage.bgO
         opacity: !glass ? (stage.priming && stage.phase === "closed" ? 0.0015 : stage.bgO)
                         : (stage.priming && stage.phase === "closed" ? 0 : 1)
-        veil: glass ? Prefs.glassVeil : liquid ? 0.18 : 0       // (blur: the power page's glass; liquid glass: smoked crystal depth)
+        veil: 0
         offsetY: stage.topGap                   // (the window starts under the top band: the wallpaper lines up)
         grained: false                  // (the grain goes over the scrims: the launcher draws it, last)
         also: stage.finderShapes        // (the finder's plate: one blur region per window)

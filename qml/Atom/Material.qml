@@ -43,11 +43,15 @@ Item {
     property point origin: Qt.point(width / 2, height / 2)
     property real circle: -1
     property bool animate: false
+    // composable local tint/scrim layer drawn inside the same shape/ripple mask
+    property color tintColor: "transparent"
+    property real tintAlpha: 0
 
     readonly property var info: Prefs.materialInfo(m.material)
     readonly property bool field: !!m.info
     readonly property bool blurs: !!m.info && m.info.kind === "live"
-    readonly property bool opaque: !!m.info && m.info.kind !== "live"     // hides whatever lies behind
+    readonly property bool transparent: !!m.info && m.info.kind === "transparent"
+    readonly property bool opaque: !!m.info && (m.info.kind === "opaque" || m.info.kind === "wallpaper")     // hides whatever lies behind
 
     readonly property var vals: m.pal && m.pal.values ? m.pal.values : ({})
     readonly property real dpr: Window.window && Window.window.devicePixelRatio ? Window.window.devicePixelRatio : 1
@@ -300,6 +304,7 @@ Item {
         readonly property color rimB: m.rimB
         readonly property real time: m.clock
         readonly property vector4d params: f.look ? Prefs.materialParams(f.look.material) : Qt.vector4d(0, 0, 0, 0)
+        readonly property vector4d tint: Qt.vector4d(m.tintColor.r, m.tintColor.g, m.tintColor.b, Math.max(0, Math.min(1, m.tintAlpha)))
         readonly property var frostTex: fp
         readonly property var wallTex: wp
     }

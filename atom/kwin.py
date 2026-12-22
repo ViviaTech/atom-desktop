@@ -201,7 +201,10 @@ def setup_chrome():
     r = tokens.TOKENS["radius"]["md"]
     corners = kde.kde_set("kwinrc", {"Round-Corners": {
         "Size": r, "InactiveCornerRadius": r, "UseSquircleShape": False, "UseNativeDecorationShadows": True}})
-    blur = kde.kde_set("kwinrc", {"Effect-better-blur-dx": {"BlurStrength": 8, "WindowClasses": "\n".join(BLUR_CLASSES)}})
+    blur = kde.kde_set("kwinrc", {"Effect-better-blur-dx": {
+        "BlurStrength": 8, "NoiseStrength": 0, "Saturation": 100, "BlurDocks": False,
+        "WindowClasses": "\n".join(BLUR_CLASSES),
+    }})
     deco = kde.kde_set("kwinrc", {"org.kde.kdecoration2": {"ButtonsOnLeft": "M", "ButtonsOnRight": "IAX"}})
     deco |= kde.kde_set("klassy/klassyrc", {
         "Windeco": {"WindowCornerRadius": r},

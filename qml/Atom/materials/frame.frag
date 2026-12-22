@@ -40,6 +40,7 @@ layout(std140, binding = 0) uniform buf {
     vec4 rimB;              // the rim, right
     float time;             // seconds, for materials that move (0 where nothing animates)
     vec4 params;            // the material's parameters, in its manifest's order
+    vec4 tint;              // composable local tint/scrim layer (rgb, alpha; a = 0: none)
 };
 // @samplers
 
@@ -116,11 +117,13 @@ void main() {
     vec4 field = atomMaterial(m);
 // @col
 // @veil
-    // the veil, the grain (a cell per logical px of the screen)
+    // the veil, the grain (a cell per logical px of the screen), and any composable local tint/scrim layer
     if (v > 0.001)
         col = atom_over(col, baseColor.rgb, v);
     if (grain > 0.001)
         col = atom_over(col, vec3(atomHash(floor(sp) + 0.5)), grain);
+    if (tint.a > 0.001)
+        col = atom_over(col, tint.rgb, tint.a);
     // the edge: the light along the top, the hairline rim
     if (sheen > 0.001)
         col = atom_over(col, vec3(1.0), sheen * max(0.0, 1.0 - p.y / max(1.0, min(boxSize.y * 0.4, 96.0))));

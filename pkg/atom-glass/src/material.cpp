@@ -426,9 +426,11 @@ void MaterialUnderlay::reload(bool initial)
                         continue;
                     }
                     const QJsonObject o = it.value().toObject();
-                    // Liquid glass: {"liquid": {"glass": "pane" | "card"}} (mode -1: no underlay)
+                    // Liquid glass: {"liquid": {"glass": "glass" | "pane" | "card", ...}} (mode -1: no underlay)
+                    // Clear (true transparency): {"transparent": true} (mode -1: sharp passthrough over KWin blur)
                     const QJsonValue liquidVal = o.value(QStringLiteral("liquid"));
                     const bool liquid = liquidVal.isObject() || (liquidVal.isBool() && liquidVal.toBool());
+                    const bool transparent = !liquid && o.value(QStringLiteral("transparent")).toBool(false);
                     const QJsonValue modeVal = o.value(QStringLiteral("mode"));
                     int mode = -1;
                     if (modeVal.isDouble() && std::isfinite(modeVal.toDouble())) {
@@ -437,7 +439,7 @@ void MaterialUnderlay::reload(bool initial)
                     // which shader: a material someone added (its GLSL file), else a built-in by id (or, from an
                     // older contract, by mode); mode -1 and no shader: nothing under the windows (Blur)
                     QString program;
-                    if (!liquid) {
+                    if (!liquid && !transparent) {
                         const QString shader = o.value(QStringLiteral("shader")).toString();
                         const QString id = o.value(QStringLiteral("material")).toString();
                         if (!shader.isEmpty()) {
@@ -455,10 +457,25 @@ void MaterialUnderlay::reload(bool initial)
                     mat.mode = mode;
                     mat.program = program;
                     mat.liquid = liquid;
-                    if (liquid && liquidVal.isObject()) {
-                        mat.liquidPane = liquidVal.toObject().value(QStringLiteral("glass")).toString() != QStringLiteral("card");
+                    mat.transparent = transparent;
+                    const float tintAlpha = std::clamp(parseFiniteFloat(o, u"tintAlpha", 0.0f), 0.0f, 1.0f);
+                    if (tintAlpha > 0.001f && o.contains(QStringLiteral("tint"))) {
+                        const QVector4D tc = parseColor(o, u"tint");
+                        mat.tint = QVector4D(tc.x(), tc.y(), tc.z(), tintAlpha);
                     }
-                    m_hasLiquid |= liquid;
+                    if (liquid && liquidVal.isObject()) {
+                        const QJsonObject lo = liquidVal.toObject();
+                        const QString kind = lo.value(QStringLiteral("glass")).toString();
+                        mat.liquidGlass = (kind == QStringLiteral("glass"));
+                        mat.liquidPane = (kind != QStringLiteral("card") && !mat.liquidGlass);
+                        mat.liquidFrost = std::clamp(parseFiniteFloat(lo, u"frost", 0.0f), 0.0f, 24.0f);
+                        const float lta = std::clamp(parseFiniteFloat(lo, u"tintAlpha", 0.0f), 0.0f, 1.0f);
+                        if (lta > 0.001f && lo.contains(QStringLiteral("tint"))) {
+                            const QVector4D tc = parseColor(lo, u"tint");
+                            mat.tint = QVector4D(tc.x(), tc.y(), tc.z(), lta);
+                        }
+                    }
+                    m_hasLiquid |= (liquid || transparent);
                     mat.light = o.value(QStringLiteral("light")).toBool(false);
                     mat.opaque = o.value(QStringLiteral("opaque")).toBool(true);
                     mat.veil = std::clamp(parseFiniteFloat(o, u"veil", 0.0f), 0.0f, 1.0f);
@@ -753,7 +770,7 @@ bool MaterialUnderlay::liquidFor(LogicalOutput *screen, EffectWindow *w, double 
         return false;
     }
     const auto oit = m_outputs.find(screen->name());
-    if (oit == m_outputs.end() || !oit->second.liquid) {
+    if (oit == m_outputs.end() || (!oit->second.liquid && !oit->second.transparent)) {
         return false;
     }
     if (look) {
@@ -761,6 +778,10 @@ bool MaterialUnderlay::liquidFor(LogicalOutput *screen, EffectWindow *w, double 
         look->dark = !mat.light;
         look->radius = (m_radius < 0.0f || m_squareCorners.contains(w)) ? -1.0f : float(m_radius * scale);
         look->pane = mat.liquidPane;
+        look->glass = mat.liquidGlass;
+        look->clear = mat.transparent;
+        look->frost = mat.liquidFrost;
+        look->tint = mat.tint;
     }
     return true;
 }
@@ -1267,6 +1288,7 @@ MaterialUnderlay::Program *MaterialUnderlay::programFor(const QString &key)
     prog.rimB = sh->uniformLocation("rimB");
     prog.time = sh->uniformLocation("time");
     prog.params = sh->uniformLocation("params");
+    prog.tint = sh->uniformLocation("tint");
     prog.frostTex = sh->uniformLocation("frostTex");
     prog.wallTex = sh->uniformLocation("wallTex");
     prog.failed = false;
@@ -1459,6 +1481,9 @@ void MaterialUnderlay::drawLayer(const DrawGeometry &geo, const OutputMaterial &
     }
     if (prog->params >= 0) {
         shader->setUniform(prog->params, mat.params);
+    }
+    if (prog->tint >= 0) {
+        shader->setUniform(prog->tint, mat.tint);
     }
     if (prog->frostTex >= 0) {
         shader->setUniform(prog->frostTex, 0);

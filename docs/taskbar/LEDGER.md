@@ -8,7 +8,9 @@ Mark it `[~]` before starting; on finishing, `[x]` + commit + one line of notes.
 ## Next up
 
 The user picked the editor's Showroom design and gave the go to apply everything live (2026-12-19): P3 is done (the
-live bars are Atom bars, Panel Colorizer is gone, released as 2.0.0-beta.1). Next: P4.6 (the Theme page's Taskbar
+live bars are Atom bars, Panel Colorizer is gone, released as 2.0.0-beta.1). Unified surface materials & taskbar
+docking/size/material rework completed (2026-12-21) — see [MATERIALS_PLAN.md](MATERIALS_PLAN.md) for full details and
+verification log. Next up: P4.6 (the Theme page's Taskbar
 section, Atom Settings' door: design them in the lab first), then the rest of P4.3-P4.5. The editor (P4.1-P4.2 done, P4.3-P4.5 partly) is
 nested-tested. What's left of P1 is listed under P1.9's handoff.
 

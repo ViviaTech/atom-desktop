@@ -419,6 +419,11 @@ class DeskLayout(unittest.TestCase):
         self.assertGreater(busy["busy"], layout.BUSY)
         self.assertTrue(busy["backing"])
         self.assertTrue(layout.needs_backing(0.1, 2.5) and not layout.needs_backing(0.1, 9))
+        # Per-edge wallpaper strip metrics for docked taskbar adaptive readability
+        for edge in ("bottom", "top", "left", "right"):
+            self.assertIn(edge, calm["barStrips"])
+            self.assertLess(calm["barStrips"][edge]["busy"], 0.05)
+            self.assertGreater(busy["barStrips"][edge]["busy"], 0.4)
 
     def test_backing_setting(self):
         """settings desk.backing: off, auto (the default, also for anything unknown) or always; a saved look

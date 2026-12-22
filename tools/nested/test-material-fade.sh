@@ -94,12 +94,31 @@ Window {
 }
 Q
 
+# A wallpaper material plugin (reads atomWallpaper(m.uv)), compiled for KWin to test wallpaper crossfading
+mkdir -p "$t/wallmat"
+cat > "$t/wallmat/material.json" <<'J'
+{"format": 1, "name": "WallFade", "kind": "wallpaper", "inputs": ["wallpaper"]}
+J
+cat > "$t/wallmat/material.glsl" <<'G'
+vec4 atomMaterial(AtomMaterial m) { return vec4(atomWallpaper(m.uv), 1.0); }
+G
+REPO="$repo" python3 - "$t" <<'PY'
+import os, sys
+from pathlib import Path
+sys.path.insert(0, os.environ["REPO"])
+from atom import material_kit as kit
+t = Path(sys.argv[1])
+mat = kit.read(t / "wallmat")
+(t / "wallmat.kwin.frag").write_text(kit.kwin(kit.compose(mat["id"], mat["manifest"], mat["glsl"])))
+PY
+
 cat > "$t/contract.py" <<'PY'
 import json, os, sys
 out, dir, pic, outs = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
 c = {"format": 1, "radius": 14, "exclude": [], "fade": {"ms": 4000, "curve": "Linear"}, "outputs": {
-    name: {"material": "none", "mode": 4, "light": False, "opaque": True, "veil": 0.0, "grain": 0.0,
-           "picture": f"{dir}/{pic}{i}.jpg", "wallpaper": f"{dir}/{pic}{i}.jpg",
+    name: {"material": "wallmat", "mode": -1, "shader": f"{dir}/wallmat.kwin.frag",
+           "light": False, "opaque": True, "veil": 0.0, "grain": 0.0,
+           "wallpaper": f"{dir}/{pic}{i}.jpg",
            "surface_lowest": "#101824", "surface_high": "#2a3448",
            "primary": "#c6aefd", "secondary": "#9aa5ce", "tertiary": "#e79182"}
     for i, name in enumerate(outs)}}

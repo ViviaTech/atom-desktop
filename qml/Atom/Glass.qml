@@ -28,39 +28,36 @@ Item {
     property real sheen: 0.06               // the white light at the top (0 = none)
     property real lift: 1                   // 0..1: how far it stands off what's below (shadow strength)
     property string material: ""
+    property string area: ""                // composable local modifier area ("sheets", "windows", ...; "" = none)
     property var pal: null
     property size screenSize: Qt.size(0, 0)
     property point screenPos: Qt.point(0, 0)
     property bool live: false
-    // the screen's darkest surface over a field material (text stays readable over the wallpaper and the mesh)
+    // base material veil comes from the material manifest (0 for all built-ins); local adjustments use surface_modifiers
     property real veil: Prefs.surfaceVeil(material)
 
     readonly property bool placed: !!pal && screenSize.width > 1 && screenSize.height > 1
     readonly property var info: Prefs.materialInfo(material)
-    readonly property bool fielded: placed && !!info && material !== "clear"
+    readonly property bool fielded: placed && !!info
     readonly property bool liquidCard: placed && material === "liquid"
     readonly property bool liveActive: liquidCard && live
     readonly property bool obsidian: !fielded && !liquidCard
-    // whether the owner keeps KWin's blur under it
+    readonly property bool opaque: fielded && (info.kind === "opaque" || info.kind === "wallpaper")
+    // whether the owner keeps KWin's live blur under it (obsidian fallback, Blur, Sanded glass, live user materials)
     readonly property bool blurs: obsidian || (fielded && info.kind === "live")
+    readonly property var mod: g.area ? Prefs.surfaceModifiers(g.area) : ({ adaptive: false, scrim: 0, tint: "", tintAlpha: 0, frost: 0 })
+    readonly property var modTint: g.area ? Prefs.modifierTint(g.area, g.pal) : ({ color: "transparent", alpha: 0 })
 
-    // (live: the glass casts the shadow itself, outside its body only: these would show through it)
+    // Drop shadow only under opaque / fallback surfaces: RectangularShadow fills its interior and would bleed a dark
+    // box through live blur, Clear transparency, or live Liquid Glass.
     RectangularShadow {
         anchors.fill: parent
-        visible: g.lift > 0.01 && !g.liveActive
+        visible: g.lift > 0.01 && (g.opaque || g.obsidian)
         radius: g.radius
-        blur: g.liquidCard ? 36 : 34
-        spread: g.liquidCard ? 0 : -6
-        offset.y: g.liquidCard ? 16.5 : 10
-        color: Qt.rgba(0, 0, 0, (g.liquidCard ? 0.08 : 0.42) * g.lift)
-    }
-    RectangularShadow {
-        anchors.fill: parent
-        visible: g.liquidCard && g.lift > 0.01 && !g.liveActive
-        radius: g.radius
-        blur: 56
-        offset.y: 26.4
-        color: Qt.rgba(0, 0, 0, 0.08 * g.lift)
+        blur: 34
+        spread: -6
+        offset.y: 10
+        color: Qt.rgba(0, 0, 0, 0.42 * g.lift)
     }
 
     // ---- obsidian (and Blur): a tint over KWin's blur
@@ -101,7 +98,7 @@ Item {
         }
     }
 
-    // ---- the field materials: the screen's field cut to this shape, the edge drawn in the same pass
+    // ---- the field / live / transparent materials: one shader source of truth + composable local tint layer
     Loader {
         anchors.fill: parent
         active: g.fielded
@@ -112,15 +109,16 @@ Item {
             screenSize: g.screenSize
             radius: Math.min(g.radius, Math.min(g.width, g.height) / 2)
             veil: g.veil
-            sheen: g.sheen
+            tintColor: g.modTint.color
+            tintAlpha: g.modTint.alpha
+            sheen: g.opaque ? g.sheen : 0
             rimA: g.rimA
             rimB: g.rimB
             rimAlpha: g.rimAlpha
         }
     }
 
-    // ---- Liquid glass (LiquidGlass.qml, the "card" material): the screen-fitted wallpaper, mipmapped (live:
-    // KWin reads what is behind)
+    // ---- Liquid glass (Atom's unified "glass" mode, identical across taskbar, sheets, launcher and app windows)
     Loader {
         anchors.fill: parent
         active: g.liquidCard
@@ -134,7 +132,6 @@ Item {
                 id: wallTex
                 visible: false
                 source: g.liveActive ? "" : lq.fitted ? "file://" + lq.vals._wallFit : (g.pal && g.pal.wallpaper ? "file://" + g.pal.wallpaper : "")
-                // the screen at its logical size: the card's frost and pull never read finer than that
                 sourceSize: Qt.size(Math.ceil(g.screenSize.width), Math.ceil(g.screenSize.height))
                 mipmap: true
                 smooth: true
@@ -145,12 +142,14 @@ Item {
                 anchors.fill: parent
                 anchors.margins: -lq.pad
                 visible: g.width > 2 && g.height > 2
-                material: "card"
+                material: "glass"
                 body: Qt.rect(lq.pad, lq.pad, g.width, g.height)
                 radius: Math.min(g.radius, Math.min(g.width, g.height) / 2)
                 dark: !(g.pal && g.pal.light)
                 live: g.liveActive
-                // live: the card's two soft shadows (they were Glass's own) as one the glass casts
+                frost: g.mod.frost
+                hueColor: g.modTint.color
+                hueAlpha: g.modTint.alpha
                 shadow: g.liveActive ? 2.2 * g.lift : 0
                 shadowSoftness: 40
                 shadowDrop: 18

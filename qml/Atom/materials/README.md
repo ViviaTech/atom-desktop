@@ -10,14 +10,14 @@ so the islands, the launcher and the windows of one screen wear exactly the same
 
 Built in, each one a folder here in the same format as yours:
 
-| id       | name         | kind      | what it is |
-|----------|--------------|-----------|------------|
-| `solid`  | Solid        | opaque    | The palette's tonal gradient, top-lit. |
-| `satin`  | Satin        | opaque    | The same with a brighter light and fine grain. |
-| `aurora` | Aurora       | opaque    | The palette's three accents as a soft mesh. |
-| `matte`  | Sanded glass | wallpaper | The wallpaper, frosted, under fine grain. |
-| `none`   | Clear        | wallpaper | The wallpaper itself, sharp. |
-| `clear`  | Blur         | live      | Nothing of its own: KWin's live blur of whatever is behind. |
+| id       | name         | kind        | what it is |
+|----------|--------------|-------------|------------|
+| `solid`  | Solid        | opaque      | The palette's tonal gradient, top-lit. |
+| `satin`  | Satin        | opaque      | The same with a brighter light and fine grain. |
+| `aurora` | Aurora       | opaque      | The palette's three accents as a soft mesh. |
+| `matte`  | Sanded glass | live        | KWin's live blur of whatever is behind, under fine frosted grain. |
+| `clear`  | Blur         | live        | KWin's pure live blur of whatever is behind, windows included. |
+| `none`   | Clear        | transparent | True transparency: nothing painted, no blur; what lies behind shows straight through. |
 
 Liquid glass (`liquid`) isn't one of these: it bends what lies behind it, so it is a shader of its own
 (`qml/Atom/LiquidGlass.qml`), not a field.
@@ -66,6 +66,7 @@ vec4 atomMaterial(AtomMaterial m) { ... }
 | `kind` | `"opaque"` (default) | a field you compute: it hides whatever is behind; Atom dithers it against banding |
 | | `"wallpaper"` | it shows the screen's picture (reads `frost` or `wallpaper`): it hides the windows behind |
 | | `"live"` | it lies over KWin's live blur of whatever is behind, windows included: its alpha lets the blur show |
+| | `"transparent"` | true transparency with no blur behind: its alpha lets whatever is behind show sharp |
 | `inputs` | `["palette"]` | what it reads besides the palette: `"frost"`, `"wallpaper"`, `"time"` (see below) |
 | `params` | `[]` | up to 4: `{"id": "glow", "name": "Glow", "min": 0, "max": 1, "step": 0.05, "default": 0.6}` (`step`: at most 100 from `min` to `max`, default 20; each one a slider on the Theme page, under the cards) |
 | `grain` | `0` | Atom's fine grain over it (0..1; Sanded glass 0.05, Satin 0.075) |

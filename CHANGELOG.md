@@ -6,6 +6,26 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 
 ## Unreleased
 
+**Materials are what they say they are**
+- Clear is really clear, Blur is only a blur, and Sanded glass is a live blur of what's behind it with a fine grain.
+  Solid, Satin and Aurora no longer get a dark veil on top.
+- Liquid glass is one glass everywhere: the taskbar, launcher, power page, panels and app windows. Log out and in for
+  app windows to get it.
+- New "Local layers" (Theme page, Materials, and the taskbar editor): add a tint, a scrim or extra frost to one place
+  only (taskbar, docked taskbar, launcher, windows, panels). `atom material modifier` does the same.
+- The docked taskbar keeps its material instead of turning into a flat strip, and by default adds a readability layer
+  that follows how busy the wallpaper is there.
+
+**The taskbar**
+- It turns whole only when a window really goes under it, an app is maximized, or tiling is on with a window open;
+  not anymore when a window just touches it.
+- Free and docked taskbars have the same height, so nothing jumps when it changes (Clawd included).
+
+**Games**
+- Your own art for any game or app: `~/.config/atom-plasma/game-art/<app>/header.png` (also `hero`, `logo`,
+  `portrait`). It wins over Steam's.
+- Game art behind the launcher is always sharp.
+
 ## 2.0.0-alpha.2 (2026-12-19)
 
 **Housekeeping**

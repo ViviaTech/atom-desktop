@@ -152,10 +152,14 @@ at=$(kw "const w = workspace.windowList().filter(w => w.caption === 'widget sour
 echo "source chip at $at" >> "$N/out/app.log"
 mark "drop"; $F move $at wait 200 drag $at 600 1226 wait 2500
 kill $src
-# docked: a maximized window, then Plasma's Opacity setting (Opaque = always, Translucent = never)
+# docked: a touching window must NOT dock; an overflowing window MUST dock; a maximized window MUST dock; then Opacity
 maxi() { kw "workspace.windowList().filter(w => w.caption === 'user app').forEach(w => w.setMaximize($1, $1)); answer('max $1')" >> "$N/out/app.log"; }
+place_app() { kw "workspace.windowList().filter(w => w.caption === 'user app').forEach(w => { const g = w.frameGeometry; w.frameGeometry = { x: 200, y: $1 - g.height, width: g.width, height: g.height }; }); answer('placed bottom $1')" >> "$N/out/app.log"; }
 qml6 "$REPO/tools/nested/app.qml" >> "$N/out/app.log" 2>&1 & app=$!
 sleep 2
+mark "touching"; place_app 1200; sleep 1.5
+mark "overflowing"; place_app 1230; sleep 1.5
+mark "clear-overflow"; place_app 1050; sleep 1.5
 mark "docking"; maxi true; sleep 2; shot docked
 mark "undocking"; maxi false; sleep 2; shot freed
 mark "opaque"; js 'panelById(1).opacity = "opaque"' >/dev/null; sleep 2; shot opaque
@@ -219,7 +223,7 @@ I
 chmod +x "$t/inner.sh"
 N=$(WALL="$wall" PAL="$pal" T="$t" ATOM_NESTED_W=2560 ATOM_NESTED_H=1440 ATOM_NESTED_SCALE=1.15 "$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" 200 | tail -1)
 L="$N/out/plasmashell.log"
-python3 - "$N" <<'PY'
+python3 - "$N" "$t" <<'PY'
 import json, re, sys
 N = sys.argv[1]
 log = open(f"{N}/out/plasmashell.log", errors="replace").read()
@@ -254,18 +258,24 @@ if b:
     check("widgets of one island 6 px apart", len(status) == 3 and all(abs(status[i + 1] - (isl["status"]["items"][i][2] + isl["status"]["items"][i][4]) - 6) <= 1 for i in range(2)), isl["status"]["items"])
     check("islands 16 px apart", abs(isl["status"]["pos"] - (isl["meters"]["pos"] + isl["meters"]["len"]) - 16) <= 1, (isl["meters"], isl["status"]))
     band = [(x[1], x[3], x[5]) for i in isl.values() for x in i["items"]]
-    check("widgets fill the islands' band (y 6, 46 high)", all(abs(y - 6) <= 1 and abs(h - 46) <= 1 for _, y, h in band), band)
+    check("widgets fill the bar's full height (y 0, 52 high, same free and docked)", all(abs(y) <= 1 and abs(h - 52) <= 1 for _, y, h in band), band)
     check("Glimpse's pins have room", isl["pins"]["len"] >= 4 * 30, isl["pins"])
     check("nothing hovered, open or calling at rest", all(not i["states"] for i in isl.values()), {k: i["states"] for k, i in isl.items()})
     sizes = [x[4] for x in isl["clocks"]["items"]]
     check("every widget got a size", all(w > 0 for w in sizes), sizes)
 def reports(ph, bar=1):
     return [json.loads(x) for x in re.findall(r"ATOM bar %s (\{.*\})" % bar, phase(ph))]
+tc = reports("touching")
+ov = reports("overflowing")
+co = reports("clear-overflow")
+check("a window merely touching the bar does NOT dock it", not tc or all(r["docked"] is False for r in tc), [r.get("docked") for r in tc])
+check("a window overflowing under the bar DOES dock it", bool(ov) and ov[-1]["docked"] is True and ov[-1].get("overflowing") is True, [(r.get("docked"), r.get("overflowing")) for r in ov])
+check("moving the window clear of the bar frees it again", bool(co) and co[-1]["docked"] is False, [r.get("docked") for r in co])
 d = reports("docking")
 check("a maximized window docks the bar", bool(d) and d[-1]["docked"] is True, [r.get("docked") for r in d])
 if d:
     band = [(x[1], x[3], x[5]) for i in d[-1]["islands"] for x in i["items"]]
-    check("docked, widgets take the bar's whole thickness", all(abs(y) <= 1 and abs(h - 52) <= 1 for _, y, h in band), band)
+    check("docked, widgets keep the exact same height (y 0, 52 high)", all(abs(y) <= 1 and abs(h - 52) <= 1 for _, y, h in band), band)
 u = reports("undocking")
 check("unmaximized, the bar is free again", bool(u) and u[-1]["docked"] is False, [r.get("docked") for r in u])
 o = reports("opaque")
@@ -323,7 +333,9 @@ check("under the launcher the bar holds its docked look", "minimized: true" in a
 c = [r for r in [last(log.split("ATOM ## material back")[0], 1)] if r]
 check("the Blur material blurs behind every island", bool(c) and c[-1]["blur"] == len(c[-1]["islands"]) and c[-1]["blur"] >= 5,
       [(r["blur"], len(r["islands"])) for r in c])
-check("docked, the blur is the whole floor", bool(d) and d[-1]["blur"] == 1, [r.get("blur") for r in d])
+base_mat = json.load(open(f"{sys.argv[2]}/pal-base.json")).get("_materials", {}).get("taskbar", "solid")
+want_dock_blur = 1 if base_mat in ("clear", "matte") else 0
+check("docked, KWin blur follows the chosen material", bool(d) and d[-1]["blur"] == want_dock_blur, (base_mat, [r.get("blur") for r in d]))
 s = last(log, 11) or next((last(log, i) for i in range(2, 40) if i not in (1, 10) and last(log, i)), None)
 made = re.search(r"made (\d+) (\S+) (top)", app)
 check("scripting made a bar on the Atom container", bool(made) and made.group(2) == "com.viviatech.bar" and made.group(3) == "top", app[:300])
@@ -362,7 +374,7 @@ v = last(log, vm.group(1)) if vm else None
 if v:
     vit = [x for i in v["islands"] for x in i["items"]]
     check("a vertical bar lays its widgets down its length, across its band", not v["horizontal"] and len(vit) == 2
-          and all(abs(x[2]) <= 1 and abs(x[4] - (v["thickness"] - 6)) <= 1 and x[5] > 0 for x in vit) and vit[1][3] > vit[0][3],
+          and all(abs(x[2]) <= 1 and abs(x[4] - v["thickness"]) <= 1 and x[5] > 0 for x in vit) and vit[1][3] > vit[0][3],
           (v["thickness"], vit))
 else:
     check("a vertical bar lays its widgets down its length, across its band", False, app[-400:])

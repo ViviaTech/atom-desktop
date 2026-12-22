@@ -20,10 +20,11 @@ Item {
     required property var window            // the Window, for KWin's blur
     required property var pal               // RicePalette: the screen's materials, frost, wallpaper and colours
     property string part: "launcher"        // which of the screen's materials it wears: "launcher" | "windows"
+    property string area: part              // composable local modifier area (settings surface_modifiers.<area>)
     property string style: Prefs.material(pal, part)
     property point origin: Qt.point(width / 2, height / 2)
     property real radius: -1
-    property real veil: 0.5
+    property real veil: 0
     property var also: []                   // more blur for the same window (its own glass): one blur region per window
     property rect blurArea: Qt.rect(0, 0, 0, 0)    // whole: KWin's blur only there (window px; empty = the whole window)
     property real offsetY: 0                // the window starts this far below its screen's top (the wallpaper lines up)
@@ -35,16 +36,19 @@ Item {
     readonly property bool satin: style === "satin"
     readonly property bool aurora: style === "aurora"
     readonly property bool matte: style === "matte"
-    readonly property bool glass: Prefs.materialBlurs(style)     // Blur, or one of yours lying over KWin's blur
+    readonly property bool glass: Prefs.materialBlurs(style)     // Blur, Sanded glass, or user "live" material over KWin blur
+    readonly property bool transparent: Prefs.materialTransparent(style)
     readonly property bool liquid: style === "liquid"
     readonly property bool shadered: liquid || aurora
-    readonly property bool sharp: style === "none" || style === "noise"     // the wallpaper itself, unblurred
+    readonly property bool sharp: transparent || style === "none" || style === "noise"
                                   || (yours && info.kind === "wallpaper" && !info.frost)
-    readonly property bool pictured: matte || sharp || solid || (yours && info.kind !== "live")  // hides what's behind
-    // grainy: fine tactile grain on top (under a veil it would fade)
-    property bool grainy: matte || satin || style === "noise" || (yours && info.grain > 0)
+    readonly property bool pictured: !glass && !transparent && !liquid && style !== "veil" // hides what's behind
+    // grainy: fine tactile grain on top from the material's manifest (Sanded glass 0.05, Satin 0.075, user materials)
+    property bool grainy: Prefs.materialGrain(style) > 0.001 || style === "noise"
     readonly property url grain: Prefs.grain        // (owners that draw the grain themselves, over their scrims)
-    property real grainAlpha: satin ? 0.075 : yours ? info.grain : Prefs.grainAlpha
+    property real grainAlpha: Prefs.materialGrain(style) > 0.001 ? Prefs.materialGrain(style) : Prefs.grainAlpha
+    readonly property var mod: bd.area && bd.style !== "veil" ? Prefs.surfaceModifiers(bd.area) : ({ adaptive: false, scrim: 0, tint: "", tintAlpha: 0, frost: 0 })
+    readonly property var modTint: bd.area && bd.style !== "veil" ? Prefs.modifierTint(bd.area, bd.pal) : ({ color: "transparent", alpha: 0 })
     // its own grain on top (false: the surface draws it itself, over what it lays on the backdrop: the
     // launcher's scrims; it must stay the top layer, or the veil and the scrims fade it)
     property bool grained: true
@@ -64,8 +68,7 @@ Item {
               : [{ x: bd.origin.x - bd.r, y: bd.origin.y - bd.r, width: 2 * bd.r, height: 2 * bd.r, radius: bd.r }]).concat(bd.also || [])
     }
 
-    // the field materials (and Blur's veil, and the "veil" style): one pass of the material's shader, no offscreen
-    // buffers; a ripple is its circle
+    // the field / live / transparent materials (and the "veil" overlay): one pass of the material's shader + composable tint
     Material {
         anchors.fill: parent
         visible: bd.shows && !bd.liquid
@@ -74,6 +77,8 @@ Item {
         screenPos: Qt.point(0, bd.offsetY)
         screenSize: Qt.size(Math.max(1, bd.width), Math.max(1, bd.height + bd.offsetY))
         veil: bd.veil
+        tintColor: bd.modTint.color
+        tintAlpha: bd.modTint.alpha
         grain: bd.grainy && bd.grained ? bd.grainAlpha : 0
         origin: bd.origin
         circle: bd.whole ? -1 : bd.r
@@ -82,9 +87,8 @@ Item {
         animate: bd.part === "launcher" && bd.shows
     }
 
-    // Liquid glass: LiquidGlass's card over the wallpaper (the launcher clears the windows away, so the wallpaper
-    // is what lies behind). Whole, its body reaches past the window's edges (no rim); a ripple is a growing drop
-    // of glass. Made only while liquid.
+    // Liquid glass: Atom's unified "glass" mode (same shader & parameters as taskbar, sheets, and KWin app windows).
+    // On windows (Atom Settings), uses live KWin glass when available; on launcher/power, reads wallTex for ripples.
     Loader {
         anchors.fill: parent
         active: bd.shows && bd.liquid
@@ -92,10 +96,11 @@ Item {
             id: lq
             readonly property var vals: bd.pal && bd.pal.values ? bd.pal.values : ({})
             readonly property size screen: Qt.size(Math.max(1, bd.width), Math.max(1, bd.height + bd.offsetY))
+            readonly property bool live: bd.part === "windows" && bd.whole && LiveGlass.available
             Image {
                 id: wallTex
                 visible: false
-                source: lq.vals._wallFit ? "file://" + lq.vals._wallFit : bd.pal && bd.pal.wallpaper ? "file://" + bd.pal.wallpaper : ""
+                source: lq.live ? "" : lq.vals._wallFit ? "file://" + lq.vals._wallFit : bd.pal && bd.pal.wallpaper ? "file://" + bd.pal.wallpaper : ""
                 sourceSize: Qt.size(Math.ceil(lq.screen.width), Math.ceil(lq.screen.height))
                 mipmap: true
                 smooth: true
@@ -104,26 +109,28 @@ Item {
             }
             LiquidGlass {
                 anchors.fill: parent
-                visible: wallTex.status === Image.Ready
-                material: "card"
-                readonly property real past: 240
-                body: bd.whole ? Qt.rect(-past, -past, bd.width + 2 * past, bd.height + 2 * past)
+                visible: lq.live || wallTex.status === Image.Ready
+                material: "glass"
+                body: bd.whole ? Qt.rect(0, 0, bd.width, bd.height)
                                : Qt.rect(bd.origin.x - bd.r, bd.origin.y - bd.r, 2 * bd.r, 2 * bd.r)
                 radius: bd.whole ? 0 : bd.r
-                restHeight: Math.max(120, Math.min(bd.height, 2 * bd.r))
-                frost: 18               // (a whole screen of it: frosted enough to read as glass, not the wallpaper)
+                restHeight: Math.min(bd.height, bd.whole ? 120 : 2 * bd.r)
+                frost: bd.mod.frost
+                hueColor: bd.modTint.color
+                hueAlpha: bd.modTint.alpha
                 dark: !(bd.pal && bd.pal.light)
-                backdrop: wallTex
+                live: lq.live
+                backdrop: lq.live ? null : wallTex
                 backdropRect: Qt.rect(0, 0, lq.screen.width, lq.screen.height)
                 screenPos: Qt.point(0, bd.offsetY)
                 viewport: lq.screen
             }
             LiquidGlass {       // the lens round the core: clearer glass, bending the wallpaper at its rim
                 readonly property real lr: bd.lensRadius
-                visible: bd.whole && lr > 1 && wallTex.status === Image.Ready
+                visible: !lq.live && bd.whole && lr > 1 && wallTex.status === Image.Ready
                 x: bd.lensCenter.x - lr; y: bd.lensCenter.y - lr
                 width: 2 * lr; height: 2 * lr
-                material: "lens"
+                material: "glass"
                 shadow: 0
                 dark: !(bd.pal && bd.pal.light)
                 backdrop: wallTex
@@ -131,7 +138,7 @@ Item {
                 screenPos: Qt.point(x, y + bd.offsetY)
                 viewport: lq.screen
             }
-            Rectangle {         // the owner's veil
+            Rectangle {         // explicit owner veil only (e.g. power overlay dimming)
                 anchors.fill: parent
                 visible: bd.veil > 0.001 && bd.whole
                 color: C.alpha(bd.pal ? bd.pal.surfaceLowest : "#000000", bd.veil)

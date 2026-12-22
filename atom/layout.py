@@ -40,7 +40,7 @@ numpy and Pillow are imported where they're used: rice.py imports this module fo
 """
 from . import util
 
-VERSION = 6                 # bump when the placement changes (rice.py caches layouts by it)
+VERSION = 7                 # bump when the placement changes (rice.py caches layouts by it)
 CELL = 8                    # logical px per cell
 SUB = 2                     # logical px per analysis sample (fine texture lives under a cell)
 # Sizes are shares of the screen's 16:9 equivalent (as wide as the screen, at most 16:9 of its height): on a
@@ -397,6 +397,36 @@ def needs_backing(busy, contrast):
     return busy > BUSY or contrast < CONTRAST or (busy > NEAR[0] and contrast < NEAR[1])
 
 
+def bar_strips(scene, band_px=56):
+    """Per-edge wallpaper strip metrics for the taskbar's adaptive docked readability layer:
+    {bottom, top, left, right: {busy: 0..1, lum: 0..1, spread: 0..1}}."""
+    import numpy as np
+    H, W = scene.cost.shape
+    nh = max(2, min(H // 4, round(band_px / CELL)))
+    nw = max(2, min(W // 4, round(band_px / CELL)))
+    bands = {
+        "bottom": (slice(H - nh, H), slice(None)),
+        "top": (slice(0, nh), slice(None)),
+        "left": (slice(None), slice(0, nw)),
+        "right": (slice(None), slice(W - nw, W)),
+    }
+    out = {}
+    for edge, sl in bands.items():
+        c = scene.cost[sl]
+        y = scene.Y[sl]
+        l = scene.L[sl]
+        mean_c = float(c.mean())
+        peak_c = float(np.percentile(c, 85))
+        spread = float(l.std())
+        eff_busy = min(1.0, max(mean_c, 0.7 * peak_c + 0.6 * spread))
+        out[edge] = {
+            "busy": round(eff_busy, 3),
+            "lum": round(float(y.mean()), 3),
+            "spread": round(spread, 3),
+        }
+    return out
+
+
 def place(img, w, h, scorer=None):
     """Where the clock and the music card go on wallpaper `img` on a w x h (logical px) screen. `scorer`
     (scene, bw, bh, stack) -> (score, right, dark) replaces the calm-spot scoring (calm_scores)."""
@@ -423,7 +453,8 @@ def place(img, w, h, scorer=None):
     box = lambda x, y, bw, bh: {"x": x * CELL, "y": y * CELL, "w": bw * CELL, "h": bh * CELL}
     return {"clock": box(cx, cy, cw, ch), "media": box(mx, my, mw, mh), "ink": m["ink"], "align": align,
             "stacked": stack, "busy": m["busy"], "contrast": m["contrast"],
-            "backing": needs_backing(m["busy"], m["contrast"]), "_cost": cost, "_scene": scene}
+            "backing": needs_backing(m["busy"], m["contrast"]), "barStrips": bar_strips(scene),
+            "_cost": cost, "_scene": scene}
 
 
 # ---------------------------------------------------------------------------------------------- the sheet

@@ -34,25 +34,35 @@ MATERIALS = {
     "solid": ("Solid", "opaque", 0),
     "satin": ("Satin", "opaque", 1),
     "aurora": ("Aurora", "opaque", 2),
-    "matte": ("Sanded glass", "wallpaper", 3),
+    "matte": ("Sanded glass", "live", 3),
     "clear": ("Blur", "live", 5),
     "liquid": ("Liquid glass", "live", None),
-    "none": ("Clear", "wallpaper", 4),
+    "none": ("Clear", "transparent", 4),
 }
 PARTS = ("taskbar", "launcher", "windows")
 DEFAULTS = {"taskbar": "solid", "launcher": "matte", "windows": "clear"}
 LEGACY = {"noise": "none"}          # backdrop.style's sharp wallpaper with grain (before 1.2): now Clear
 
+# Composable local surface modifiers (settings `surface_modifiers.<area>`): explicit per-area layers over the
+# pure base material (never baked silently into a material shader). Areas can layer an adaptive readability scrim
+# (default on for `taskbar_docked` only), a fixed scrim, a hue/colour tint, or extra Liquid Glass frost.
+MODIFIER_AREAS = ("taskbar", "taskbar_docked", "launcher", "windows", "sheets")
+MODIFIER_DEFAULTS = {
+    "taskbar": {"adaptive": False, "scrim": 0.0, "tint": "", "tintAlpha": 0.0, "frost": 0.0},
+    "taskbar_docked": {"adaptive": True, "scrim": 0.0, "tint": "", "tintAlpha": 0.0, "frost": 0.0},
+    "launcher": {"adaptive": False, "scrim": 0.0, "tint": "", "tintAlpha": 0.0, "frost": 0.0},
+    "windows": {"adaptive": False, "scrim": 0.0, "tint": "", "tintAlpha": 0.0, "frost": 0.0},
+    "sheets": {"adaptive": False, "scrim": 0.0, "tint": "", "tintAlpha": 0.0, "frost": 0.0},
+}
+MODIFIER_TINTS = ("", "surface", "accent", "primary", "tertiary")
+
 # How the windows wear each material under an app (the KWin underlay; the app's own translucency lies over it):
 # each manifest's "windows" (the veil of the screen's darkest surface over the field, and the grain), or none at
-# all (Blur: KWin's blur stays; Liquid glass: below).
+# all (Blur: KWin's blur stays; Clear: sharp transparent bypass; Liquid glass: unified glass below).
 LIQUID_DESC = "Glass that bends what's behind it at its rim, windows included."
-# Liquid glass under an app: KWin draws LiquidGlass's pane (pkg/atom-glass/src/card.h) the size of the window's
-# frame, over what really lies behind it: the reference's glass for every surface that opens over the page
-# (Liquid Glass UI's dialogs, popups and toasts, tuned over a page of text): the rim pulls what lies behind
-# towards the centre by 6.5% of the screen, a 10.25 px frost lets 11% of the sharp picture through, 60% tint.
-# ("card": its card, frosted 3 px.)
-WINDOW_LIQUID = {"glass": "pane"}
+# Liquid glass under an app: KWin draws Atom's unified Liquid Glass (`pkg/atom-glass/src/card.h`, matching
+# `LiquidGlass.qml`'s `"glass"` mode bit-for-bit) over what really lies behind the window.
+WINDOW_LIQUID = {"glass": "glass"}
 WINDOWS = STATE / "window-materials.json"
 WINDOWS_FORMAT = 1
 
@@ -179,50 +189,208 @@ def choose(name, parts, ids, ss):
     return table
 
 
+# ------------------------------------------------------------------------------------------- composable modifiers
+def _clamp_float(v, lo, hi, default):
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v:
+        return default
+    return round(min(hi, max(lo, float(v))), 4)
+
+
+def _valid_tint(v):
+    s = str(v or "").strip()
+    if s in MODIFIER_TINTS:
+        return s
+    if len(s) == 7 and s.startswith("#") and all(c in "0123456789abcdefABCDEF" for c in s[1:]):
+        return s.lower()
+    return ""
+
+
+def modifiers(area, cfg=None):
+    """Effective composable local surface modifiers for `area` (MODIFIER_AREAS)."""
+    if area not in MODIFIER_AREAS:
+        raise ValueError(f"no surface area {area!r} (areas: {', '.join(MODIFIER_AREAS)})")
+    cfg = util.settings() if cfg is None else cfg
+    base = dict(MODIFIER_DEFAULTS[area])
+    raw = (cfg.get("surface_modifiers") or {}).get(area)
+    if not isinstance(raw, dict):
+        return base
+    if isinstance(raw.get("adaptive"), bool):
+        base["adaptive"] = raw["adaptive"]
+    base["scrim"] = _clamp_float(raw.get("scrim"), 0.0, 1.0, base["scrim"])
+    base["tint"] = _valid_tint(raw.get("tint")) if "tint" in raw else base["tint"]
+    base["tintAlpha"] = _clamp_float(raw.get("tintAlpha"), 0.0, 1.0, base["tintAlpha"])
+    base["frost"] = _clamp_float(raw.get("frost"), 0.0, 24.0, base["frost"])
+    return base
+
+
+def all_modifiers(cfg=None):
+    cfg = util.settings() if cfg is None else cfg
+    return {a: modifiers(a, cfg) for a in MODIFIER_AREAS}
+
+
+def is_locally_modified(area, cfg=None):
+    """True when `area` has any active local layer/override on top of the base material."""
+    m = modifiers(area, cfg)
+    return bool(m["adaptive"] or m["scrim"] > 0.001 or (m["tint"] and m["tintAlpha"] > 0.001) or m["frost"] > 0.01)
+
+
+def set_modifier(area, key, value):
+    """Set one composable modifier key on `area` in settings.json (`surface_modifiers.<area>`)."""
+    if area not in MODIFIER_AREAS:
+        raise ValueError(f"no surface area {area!r} (areas: {', '.join(MODIFIER_AREAS)})")
+    if key not in MODIFIER_DEFAULTS[area]:
+        raise ValueError(f"no modifier {key!r} (keys: {', '.join(MODIFIER_DEFAULTS[area])})")
+    if key == "adaptive":
+        if isinstance(value, bool):
+            parsed = value
+        elif str(value).lower() in ("true", "on", "yes", "1"):
+            parsed = True
+        elif str(value).lower() in ("false", "off", "no", "0"):
+            parsed = False
+        else:
+            raise ValueError("adaptive must be true or false")
+    elif key == "tint":
+        s = "" if str(value).lower() in ("", "none", "off", "default") else _valid_tint(value)
+        if str(value).lower() not in ("", "none", "off", "default") and not s:
+            raise ValueError("tint must be surface, accent, primary, tertiary, #rrggbb, or none")
+        parsed = s
+    elif key in ("scrim", "tintAlpha"):
+        try:
+            parsed = _clamp_float(float(value), 0.0, 1.0, 0.0)
+        except (TypeError, ValueError):
+            raise ValueError(f"{key} must be a number from 0 to 1") from None
+    else:  # frost
+        try:
+            parsed = _clamp_float(float(value), 0.0, 24.0, 0.0)
+        except (TypeError, ValueError):
+            raise ValueError("frost must be a number from 0 to 24") from None
+    util.hold_lock()
+    cfg = util.user_settings()
+    table = dict(cfg.get("surface_modifiers") or {}) if isinstance(cfg.get("surface_modifiers"), dict) else {}
+    entry = dict(table.get(area) or {}) if isinstance(table.get(area), dict) else {}
+    entry[key] = parsed
+    table[area] = entry
+    cfg["surface_modifiers"] = table
+    util.save_settings(cfg)
+    if area == "windows":
+        refresh_windows()
+    return modifiers(area)
+
+
+def reset_modifiers(area):
+    """Clear every local modifier on `area` back to pure unmodified material (adaptive=false, scrim/tint/frost=0)."""
+    if area not in MODIFIER_AREAS:
+        raise ValueError(f"no surface area {area!r} (areas: {', '.join(MODIFIER_AREAS)})")
+    util.hold_lock()
+    cfg = util.user_settings()
+    table = dict(cfg.get("surface_modifiers") or {}) if isinstance(cfg.get("surface_modifiers"), dict) else {}
+    # For areas whose default has adaptive=True (taskbar_docked), store explicit pure override so reset means pure.
+    if MODIFIER_DEFAULTS[area].get("adaptive"):
+        table[area] = {"adaptive": False, "scrim": 0.0, "tint": "", "tintAlpha": 0.0, "frost": 0.0}
+    else:
+        table.pop(area, None)
+    cfg["surface_modifiers"] = table
+    util.save_settings(cfg)
+    if area == "windows":
+        refresh_windows()
+    return modifiers(area)
+
+
+def _combine_tint(c1, a1, c2, a2):
+    """Compose two sRGB hex tint/scrim layers (bottom c1@a1, top c2@a2) into (hex, alpha)."""
+    a1 = max(0.0, min(1.0, float(a1 or 0.0)))
+    a2 = max(0.0, min(1.0, float(a2 or 0.0)))
+    if a1 <= 0.001 and a2 <= 0.001:
+        return "", 0.0
+    if a1 <= 0.001 or not c1:
+        return c2, round(a2, 4)
+    if a2 <= 0.001 or not c2:
+        return c1, round(a1, 4)
+    from . import palette
+    out_a = a2 + a1 * (1.0 - a2)
+    t = a2 / out_a
+    return palette.mix_srgb(c1, c2, t), round(out_a, 4)
+
+
+def _resolve_tint(tint_key, p):
+    if tint_key == "surface":
+        return p.get("surface_lowest", tokens.FALLBACK.get("surface_lowest", "#0d0f18"))
+    if tint_key == "primary":
+        return p.get("primary", tokens.FALLBACK.get("primary", "#7aa2f7"))
+    if tint_key == "tertiary":
+        return p.get("tertiary", p.get("primary", tokens.FALLBACK.get("tertiary", "#7dcfff")))
+    if tint_key == "accent":
+        from . import palette
+        return palette.mix_srgb(p.get("surface_lowest", "#0d0f18"), p.get("primary", "#7aa2f7"), 0.25)
+    if tint_key.startswith("#"):
+        return tint_key
+    return ""
+
+
 # ------------------------------------------------------------------------------------------- the windows
 def window_contract(ss, pals, cfg=None):
     """What KWin's atom_glass effect draws under app windows, per output (connector): the windows' material on
-    that screen, how it lies there (veil, grain), the palette's colours and the pictures it reads (`frost`, the
-    screen's frost; `wallpaper`, its fitted wallpaper), its parameters, and for one of yours its KWin build
-    (`shader`: the effect compiles it). The effect reads it again whenever the file changes.
-    pals: {connector: palette}. Nothing under the windows (Blur): `mode` -1 and no shader, KWin's blur stays;
-    Liquid glass has no underlay either (`mode` -1) but a `liquid` entry: the effect draws a liquid glass card
-    under each translucent window. `opaque`: the field hides what's behind it (every kind but live). `fade`: how a
-    screen's material fades to a new one (a new wallpaper, palette or pick), as Plasma's image wallpaper fades (ms
-    before KWin's animation speed, and the QML Easing curve: kde.wallpaper_fade). `mode` and `picture` are for
-    effects built before materials were plugins (0..4: the built-in field materials, `picture` the one picture
-    they read); they ignore what they don't know."""
+    that screen, how it lies there (veil, grain, composable tint), the palette's colours and the pictures it reads
+    (`frost`, `wallpaper`), its parameters, and for one of yours its KWin build (`shader`: the effect compiles it).
+    The effect reads it again whenever the file changes.
+    pals: {connector: palette}.
+      - Blur (`clear`): `mode` -1 and no shader, KWin's blur stays (or composable tint layer if user added one).
+      - Clear (`none`, `kind: "transparent"`): `transparent: true`, `mode` -1: atom_glass captures the sharp
+        background before KWin blur and blits it back so Clear windows are genuinely transparent with zero blur.
+      - Sanded glass (`matte`, `kind: "live"`, `grain: 0.05`): draws the grain shader over KWin's live blur.
+      - Liquid glass (`liquid`): `mode` -1 + `liquid: {glass: "glass", ...}` (unified Liquid Glass matching QML).
+    `opaque`: the field hides what's behind it (`opaque` and `wallpaper` kinds; false for `live` and `transparent`)."""
     cfg = util.settings() if cfg is None else cfg
     m = main_id(ss)
     infos = material_kit.infos()
+    wmod = modifiers("windows", cfg)
     out = {}
     for s in ss:
         p = pals.get(s["name"]) or {}
         mat = of(s["id"], cfg, m)["windows"]
         i = infos.get(mat)
+        kind = i.get("kind") if i else ("live" if mat == "liquid" else "opaque")
         look = i.get("windows") if i else None
+        transparent = kind == "transparent"
+        # Composable local modifier scrim + tint for the windows area
+        sc_hex = p.get("surface_lowest", tokens.FALLBACK.get("surface_lowest", "#0d0f18")) if wmod["scrim"] > 0.001 else ""
+        tn_hex = _resolve_tint(wmod["tint"], p) if (wmod["tint"] and wmod["tintAlpha"] > 0.001) else ""
+        tint_hex, tint_alpha = _combine_tint(sc_hex, wmod["scrim"], tn_hex, wmod["tintAlpha"])
+        # A live material with no windows look still needs its shader when a composable tint modifier is active.
+        needs_live_tint = (kind == "live" and not look and tint_alpha > 0.001)
         frost = (p.get("_glassFull") or "") if look and i["frost"] else ""
         wall = (p.get("_wallFit") or "") if look and i["wallpaper"] else ""
-        legacy_mode = MATERIALS[mat][2] if look and mat in MATERIALS else None
+        legacy_mode = MATERIALS[mat][2] if (look or needs_live_tint) and mat in MATERIALS else None
         o = out[s["name"]] = {
             "material": mat, "mode": legacy_mode if legacy_mode is not None else -1,
-            "light": p.get("_scheme") == "light", "opaque": not i or i.get("kind") != "live",
+            "light": p.get("_scheme") == "light",
+            "opaque": kind in ("opaque", "wallpaper"),
+            "transparent": transparent,
             "veil": look["veil"] if look else 0.0, "grain": look["grain"] if look else 0.0,
-            "picture": frost if legacy_mode == 3 else wall if legacy_mode == 4 else "",
+            "picture": frost if legacy_mode == 3 and i and i["frost"] else wall if legacy_mode == 4 and i and i["wallpaper"] else "",
             **{k: p.get(k, tokens.FALLBACK.get(k, "#000000"))
                for k in ("surface_lowest", "surface_high", "primary", "secondary", "tertiary")},
         }
-        if look:
-            if i["frost"]:
+        if tint_hex and tint_alpha > 0.001:
+            o["tint"] = tint_hex
+            o["tintAlpha"] = tint_alpha
+        if look or needs_live_tint:
+            if look and i["frost"]:
                 o["frost"] = frost
-            if i["wallpaper"]:
+            if look and i["wallpaper"]:
                 o["wallpaper"] = wall
-            if i["params"]:
+            if i and i["params"]:
                 o["params"] = material_kit.param_vector(mat, cfg)
-            if not i.get("builtin"):
+            if i and not i.get("builtin"):
                 o["shader"] = i["kwin"]
         if mat == "liquid":
-            o["liquid"] = dict(WINDOW_LIQUID)
+            liq = dict(WINDOW_LIQUID)
+            if wmod["frost"] > 0.01:
+                liq["frost"] = wmod["frost"]
+            if tint_hex and tint_alpha > 0.001:
+                liq["tint"] = tint_hex
+                liq["tintAlpha"] = tint_alpha
+            o["liquid"] = liq
     return {"format": WINDOWS_FORMAT, "radius": tokens.TOKENS["radius"]["md"], "fade": kde.wallpaper_fade(),
             "exclude": ["atom-settings", "systemsettings", "org.kde.plasmashell", "plasmashell"], "outputs": out}
 

@@ -31,6 +31,37 @@ Column {
         : part === "windows" ? who + " windows: apps, Atom Settings, notifications, the game menu and the on-screen keyboard"
         : who + " " + part
     readonly property string wall: studio.targetThumb ? "file://" + studio.targetThumb : ""
+    readonly property var layerAreas: [
+        { id: "taskbar", name: "Taskbar", icon: "dock_to_bottom", part: "taskbar", adaptiveDesc: "" },
+        { id: "taskbar_docked", name: "Docked bar", icon: "toolbar", part: "taskbar",
+          adaptiveDesc: "Accent-tinted readability layer when docked over busy wallpaper or overflowing windows." },
+        { id: "launcher", name: "Launcher", icon: "apps", part: "launcher", adaptiveDesc: "" },
+        { id: "windows", name: "Windows", icon: "web_asset", part: "windows", adaptiveDesc: "" },
+        { id: "sheets", name: "Sheets", icon: "view_sidebar", part: "windows", adaptiveDesc: "" },
+    ]
+    property string layerArea: "taskbar_docked"
+    onPartChanged: {
+        if (mc.part === "taskbar") mc.layerArea = Prefs.hasLocalModifiers("taskbar_docked") ? "taskbar_docked" : "taskbar"
+        else if (mc.part === "launcher") mc.layerArea = "launcher"
+        else if (mc.part === "windows") mc.layerArea = "windows"
+    }
+    readonly property var activeLayerInfo: mc.layerAreas.find(a => a.id === mc.layerArea) || mc.layerAreas[0]
+    readonly property var activeMod: (Prefs.surfaceModifierMap, Prefs.surfaceModifiers(mc.layerArea))
+    readonly property bool activeModified: (Prefs.surfaceModifierMap, Prefs.hasLocalModifiers(mc.layerArea))
+    readonly property string modifiedSummary: {
+        void Prefs.surfaceModifierMap
+        const out = []
+        for (const a of mc.layerAreas) {
+            if (Prefs.hasLocalModifiers(a.id))
+                out.push(a.name + " (" + Prefs.localModifierLabel(a.id) + ")")
+        }
+        return out.length ? "Locally modified: " + out.join(" · ") : "Pure base material everywhere (no local overrides)"
+    }
+    function partModified(p) {
+        void Prefs.surfaceModifierMap
+        if (p === "all") return mc.layerAreas.some(a => Prefs.hasLocalModifiers(a.id))
+        return mc.layerAreas.some(a => a.part === p && Prefs.hasLocalModifiers(a.id))
+    }
 
     // ---- what lies behind every picture: the screen's wallpaper and a window on it (one copy, shared)
     Item {
@@ -91,7 +122,10 @@ Column {
                 fkey: "mp:" + modelData[0]
                 icon: modelData[1]
                 text: mc.model.partNames[modelData[0]]
-                count: (mc.model.rev, mc.model.materialValue(modelData[0]))
+                count: {
+                    const v = (mc.model.rev, mc.model.materialValue(modelData[0]))
+                    return mc.partModified(modelData[0]) ? (v ? v + " · +layer" : "+layer") : v
+                }
                 chosen: mc.part === modelData[0]
                 act: "Wear materials here"
                 desc: "<b>" + mc.model.partNames[modelData[0]] + "</b> "
@@ -103,7 +137,11 @@ Column {
         }
     }
     Item { width: 1; height: mc.d(28) }
-    StudioCap { studio: mc.studio; text: "Material"; note: "for " + mc.what }
+    StudioCap {
+        studio: mc.studio
+        text: "Material"
+        note: "for " + mc.what + (mc.partModified(mc.part) ? " · locally modified below" : "")
+    }
     Item { width: 1; height: mc.d(12) }
     Grid {
         columns: mc.cols
@@ -140,18 +178,21 @@ Column {
                                             : mc.part === "launcher" ? Qt.rect(0, 0, width, height)
                                             : Qt.rect(width * 0.38, height * 0.26, width * 0.56, height * 0.6)
                     readonly property real rad: mc.part === "launcher" ? -1 : mc.d(mc.part === "taskbar" ? 8 : 9)
-                    Frost {             // a live material of yours lies over the blur, as on the real surfaces
-                        visible: !!card.modelData.live && card.st !== "clear"
+                    // Live blur preview under live materials (Blur, Sanded glass, live user plugins): pure blur, 0 dark tint
+                    Frost {
+                        visible: card.st !== "liquid" && Prefs.materialBlurs(card.st)
                         x: pic.r.x; y: pic.r.y; width: pic.r.width; height: pic.r.height
                         backdrop: blurSrc
                         radius: Math.max(0, pic.rad)
                         tintAlpha: 0
+                        rimA: mc.lk.primary; rimB: mc.lk.tertiary
                         rimAlpha: 0
                         sheen: 0
                         lift: 0
                     }
+                    // Field, live-grain (Sanded glass), transparent (Clear), and user materials: exact same shader, 0 veil
                     Material {
-                        visible: card.st !== "liquid" && card.st !== "clear"
+                        visible: card.st !== "liquid"
                         animate: card.focused || card.hovered
                         x: pic.r.x; y: pic.r.y; width: pic.r.width; height: pic.r.height
                         material: card.st
@@ -159,29 +200,19 @@ Column {
                         screenPos: Qt.point(x, y)
                         screenSize: Qt.size(pic.width, pic.height)
                         radius: pic.rad
-                        veil: mc.part === "launcher" ? (card.st === "matte" || card.st === "none" ? 0.3 : 0.06) : Prefs.surfaceVeil(card.st)
-                        sheen: mc.part === "launcher" ? 0 : 0.06
+                        veil: 0
+                        sheen: 0
                         rimA: mc.lk.primary; rimB: mc.lk.tertiary
-                        rimAlpha: mc.part === "launcher" ? 0 : 0.45
+                        rimAlpha: mc.part === "launcher" ? 0 : 0.35
                     }
-                    Frost {             // Blur: what's behind, blurred, under a tint
-                        visible: card.st === "clear"
-                        x: pic.r.x; y: pic.r.y; width: pic.r.width; height: pic.r.height
-                        backdrop: blurSrc
-                        radius: Math.max(0, pic.rad)
-                        tint: mc.lk.light ? Tokens.neutral.light : Tokens.neutral.dark
-                        tintAlpha: mc.part === "launcher" ? 0.36 : 0.5
-                        rimA: mc.lk.primary; rimB: mc.lk.tertiary
-                        rimAlpha: mc.part === "launcher" ? 0 : 0.45
-                        lift: 0
-                    }
-                    LiquidGlass {       // Liquid glass: a card (the launcher, a window) or a lens (the islands)
+                    // Unified Liquid Glass: identical "glass" mode on every surface
+                    LiquidGlass {
                         visible: card.st === "liquid"
                         x: pic.r.x; y: pic.r.y; width: pic.r.width; height: pic.r.height
-                        body: mc.part === "launcher" ? Qt.rect(-mc.d(60), -mc.d(60), width + mc.d(120), height + mc.d(120)) : Qt.rect(0, 0, width, height)
-                        material: mc.part === "taskbar" ? "lens" : "card"
+                        body: Qt.rect(0, 0, width, height)
+                        material: "glass"
                         radius: Math.max(0, pic.rad)
-                        frost: mc.part === "launcher" ? 6 : material === "card" ? 3 : 0
+                        frost: 0
                         shadow: 0
                         dark: !mc.lk.light
                         backdrop: card.st === "liquid" ? sceneSrc : null
@@ -273,6 +304,139 @@ Column {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // ---- local composable layers (per-area readability, hue tint, extra frost; explicit & reversible)
+    Item { width: 1; height: mc.d(28) }
+    StudioCap { studio: mc.studio; text: "Local layers"; note: mc.modifiedSummary }
+    Item { width: 1; height: mc.d(12) }
+    Flow {
+        width: mc.width
+        spacing: mc.d(12)
+        Repeater {
+            model: mc.layerAreas
+            StudioChip {
+                id: areaChip
+                required property var modelData
+                readonly property bool modOn: (Prefs.surfaceModifierMap, Prefs.hasLocalModifiers(areaChip.modelData.id))
+                readonly property string modLbl: (Prefs.surfaceModifierMap, Prefs.localModifierLabel(areaChip.modelData.id))
+                studio: mc.studio
+                fkey: "ml:area:" + areaChip.modelData.id
+                icon: areaChip.modelData.icon
+                text: areaChip.modelData.name
+                count: areaChip.modOn ? areaChip.modLbl : "Pure"
+                chosen: mc.layerArea === areaChip.modelData.id
+                act: "Inspect layers"
+                desc: "<b>" + areaChip.modelData.name + "</b> "
+                    + (areaChip.modOn ? ("Locally modified (" + areaChip.modLbl + ") on top of its base material.")
+                                      : "Uses the pure base material with no local layers.")
+                onActivated: mc.layerArea = areaChip.modelData.id
+            }
+        }
+    }
+    Item { width: 1; height: mc.d(14) }
+    Flow {
+        width: mc.width
+        spacing: mc.d(12)
+        StudioChip {
+            visible: mc.layerArea === "taskbar_docked"
+            studio: mc.studio
+            fkey: "ml:adaptive:" + mc.layerArea
+            icon: "auto_awesome"
+            text: "Adaptive readability"
+            count: mc.activeMod.adaptive ? "On" : "Off"
+            chosen: mc.activeMod.adaptive
+            act: mc.activeMod.adaptive ? "Turn off" : "Turn on"
+            desc: "<b>Adaptive readability</b> " + (mc.activeLayerInfo.adaptiveDesc || "Adds an accent-tinted scrim when content behind is busy.")
+            onActivated: mc.model.setSurfaceModifier(mc.layerArea, "adaptive", !mc.activeMod.adaptive)
+        }
+        Repeater {
+            model: [["", "No tint", "block"], ["accent", "Accent tint", "palette"], ["primary", "Primary tint", "contrast"],
+                    ["tertiary", "Tertiary tint", "gradient"], ["surface", "Surface tint", "layers"]]
+            StudioChip {
+                id: tintChip
+                required property var modelData
+                studio: mc.studio
+                fkey: "ml:tint:" + mc.layerArea + ":" + (tintChip.modelData[0] || "none")
+                icon: tintChip.modelData[2]
+                text: tintChip.modelData[1]
+                chosen: mc.activeMod.tint === tintChip.modelData[0]
+                act: tintChip.modelData[0] ? "Layer tint" : "Clear tint"
+                desc: "<b>" + mc.activeLayerInfo.name + " · " + tintChip.modelData[1] + "</b> "
+                    + (tintChip.modelData[0] ? "Composes a " + tintChip.modelData[0] + " colour layer over the base material (including Liquid glass)."
+                                             : "Removes the colour tint layer on " + mc.activeLayerInfo.name.toLowerCase() + ".")
+                onActivated: {
+                    if (!tintChip.modelData[0]) {
+                        mc.model.setSurfaceModifier(mc.layerArea, "tint", "none")
+                        mc.model.setSurfaceModifier(mc.layerArea, "tintAlpha", 0)
+                    } else {
+                        mc.model.setSurfaceModifier(mc.layerArea, "tint", tintChip.modelData[0])
+                        if (mc.activeMod.tintAlpha <= 0.001)
+                            mc.model.setSurfaceModifier(mc.layerArea, "tintAlpha", 0.25)
+                    }
+                }
+            }
+        }
+        StudioChip {
+            visible: mc.activeModified
+            studio: mc.studio
+            fkey: "ml:reset:" + mc.layerArea
+            icon: "restart_alt"
+            text: "Reset to pure"
+            act: "Clear local layers"
+            desc: "<b>Reset " + mc.activeLayerInfo.name + "</b> Removes every local layer so this area shows the unmodified base shader."
+            onActivated: mc.model.resetSurfaceModifiers(mc.layerArea)
+        }
+    }
+    Item { width: 1; height: mc.d(14) }
+    Column {
+        spacing: mc.d(12)
+        Column {
+            visible: mc.activeMod.tint !== ""
+            spacing: mc.d(6)
+            Text { text: "Tint strength"; color: mc.lk.fgDim; font.family: Tokens.font.ui; font.pixelSize: mc.d(14) }
+            StudioSlider {
+                studio: mc.studio
+                width: Math.min(mc.d(960), mc.width)
+                fkey: "ml:tintAlpha:" + mc.layerArea
+                value: mc.activeMod.tintAlpha
+                min: 0; max: 0.8; step: 0.05; def: 0
+                defLabel: "Pure"
+                fmt: function (v) { return Math.round(Number(v) * 100) + "%" }
+                desc: "<b>" + mc.activeLayerInfo.name + " · Tint strength</b> Opacity of the composable colour tint over the base shader."
+                onCommit: v => mc.model.setSurfaceModifier(mc.layerArea, "tintAlpha", v)
+            }
+        }
+        Column {
+            spacing: mc.d(6)
+            Text { text: "Scrim"; color: mc.lk.fgDim; font.family: Tokens.font.ui; font.pixelSize: mc.d(14) }
+            StudioSlider {
+                studio: mc.studio
+                width: Math.min(mc.d(960), mc.width)
+                fkey: "ml:scrim:" + mc.layerArea
+                value: mc.activeMod.scrim
+                min: 0; max: 0.8; step: 0.05; def: 0
+                defLabel: "Pure"
+                fmt: function (v) { return Math.round(Number(v) * 100) + "%" }
+                desc: "<b>" + mc.activeLayerInfo.name + " · Scrim</b> Extra darkening/lightening backing in the screen's surface colour."
+                onCommit: v => mc.model.setSurfaceModifier(mc.layerArea, "scrim", v)
+            }
+        }
+        Column {
+            spacing: mc.d(6)
+            Text { text: "Extra glass frost"; color: mc.lk.fgDim; font.family: Tokens.font.ui; font.pixelSize: mc.d(14) }
+            StudioSlider {
+                studio: mc.studio
+                width: Math.min(mc.d(960), mc.width)
+                fkey: "ml:frost:" + mc.layerArea
+                value: mc.activeMod.frost
+                min: 0; max: 24; step: 1; def: 0
+                defLabel: "Pure"
+                fmt: function (v) { return Math.round(Number(v)) + "px" }
+                desc: "<b>" + mc.activeLayerInfo.name + " · Extra glass frost</b> Adds local frosted blur when this area wears Liquid glass."
+                onCommit: v => mc.model.setSurfaceModifier(mc.layerArea, "frost", v)
             }
         }
     }

@@ -23,7 +23,7 @@ STATUS = "com.viviatech.status"               # the status island (tray icons, s
                                            # replaces Plasma's system tray
 mix = palette.mix_srgb     # the bar has always blended in sRGB
 DOCK_MS = 260              # free <-> docked (qml/AtomBar Bar.qml dockP, Atom FloorWindow)
-BAR_PX = 49                # a bar's thickness at UI size 1 (logical px): 56 on the desk monitors at today's size
+BAR_PX = 43                # a bar's thickness at UI size 1 (logical px): free islands and docked bar share the full strip
 FLOOR_ALPHA = 0.86         # the docked bar's floor
 
 

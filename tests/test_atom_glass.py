@@ -116,11 +116,9 @@ class MaterialShaderTests(unittest.TestCase):
                         self.assertNotIn("uniform mat4 qt_Matrix;", frag)
                     else:
                         self.assertIn(f"uniform {typ} {name};", frag)
-        # the pictures: only the materials reading one declare it
-        self.assertIn("uniform sampler2D frostTex;", frags["matte"])
-        self.assertNotIn("uniform sampler2D wallTex;", frags["matte"])
-        self.assertIn("uniform sampler2D wallTex;", frags["none"])
-        self.assertNotIn("sampler2D", frags["solid"])
+        # built-in materials no longer depend on static wallpaper pictures (user wallpaper plugins still declare them)
+        for mid in ("solid", "satin", "aurora", "matte", "clear", "none"):
+            self.assertNotIn("sampler2D", frags[mid], mid)
         self.assertIn("uniform mat4 modelViewProjectionMatrix;", material_shader.VERTEX)
 
     @unittest.skipUnless(shutil.which("glslangValidator"), "needs glslangValidator (glslang)")
@@ -347,6 +345,10 @@ class CardTests(unittest.TestCase):
     def test_card_matches_liquidglass_qml(self):
         """The same card and pane in LiquidGlass.qml and card.h: every input equal, for a few windows."""
         cases = [  # width, height, radius, dark, viewport w, h, material
+            (720, 640, 14, 1, 1600, 900, "glass"),
+            (720, 640, 14, 0, 1600, 900, "glass"),
+            (1920, 1046, 0, 1, 1920, 1080, "glass"),
+            (200, 43, 14, 1, 2226, 1252, "glass"),   # taskbar island scale
             (720, 640, 14, 1, 1600, 900, "pane"),
             (720, 640, 14, 0, 1600, 900, "pane"),
             (1920, 1046, 0, 1, 1920, 1080, "pane"),
@@ -363,7 +365,9 @@ class CardTests(unittest.TestCase):
 int main(int, char **argv) {
     AtomGlass::Card c;
     c.width = atof(argv[1]); c.height = atof(argv[2]); c.radius = atof(argv[3]); c.dark = atoi(argv[4]);
-    c.viewportWidth = atof(argv[5]); c.viewportHeight = atof(argv[6]); c.pane = argv[7][0] == 'p';
+    c.viewportWidth = atof(argv[5]); c.viewportHeight = atof(argv[6]);
+    c.glass = argv[7][0] == 'g';
+    c.pane = argv[7][0] == 'p';
     std::printf("{");
     bool first = true;
     for (const auto &[k, v] : AtomGlass::cardValues(c)) {

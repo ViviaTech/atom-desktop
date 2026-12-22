@@ -209,7 +209,8 @@ Item {
                     Glass {         // the windows' material (no KWin blur: the cards grow and move), lit at
                         anchors.fill: parent    // the top in the app's colour
                         radius: toasts.u(20)
-                        material: toasts.material === "clear" ? "" : toasts.material
+                        material: toasts.material
+                        area: "windows"
                         pal: toasts.pal
                         screenSize: toasts.screenSize
                         screenPos: Qt.point(stack.x + card.x, stack.y + card.y)

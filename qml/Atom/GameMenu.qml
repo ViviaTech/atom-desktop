@@ -404,7 +404,8 @@ Window {
                 lift: 0
                 pal: pal
                 readonly property string mat: Prefs.material(pal, "windows")
-                material: mat === "clear" ? "" : mat
+                material: mat
+                area: "windows"
                 screenSize: Qt.size(gm.width, gm.height)
                 screenPos: Qt.point(gm.cardRect.x, gm.cardRect.y)
                 live: LiveGlass.available

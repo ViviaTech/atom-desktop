@@ -1,4 +1,4 @@
-// Clear: the screen's wallpaper itself, sharp.
+// Clear: true transparency. Nothing painted over what lies behind.
 vec4 atomMaterial(AtomMaterial m) {
-    return vec4(atomWallpaper(m.uv), 1.0);
+    return vec4(0.0);
 }

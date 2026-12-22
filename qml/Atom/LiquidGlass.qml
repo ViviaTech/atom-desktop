@@ -39,7 +39,11 @@ ShaderEffect {
     property vector4d radii: Qt.vector4d(radius, radius, radius, radius)
     // the height every optic is scaled on (a notch: its height on screen, not its body's)
     property real restHeight: body.height
+    // "glass": Atom's unified Liquid Glass used across every surface (taskbar, launcher, sheets, settings, app windows):
+    // crisp lens refraction + subtle dispersion + studio rim light with unit capped <= 1.0 so bevels stay consistent
+    // from a 43 px taskbar island to a 4K window. "lens", "card", "pane", "tinted" stay available for tests / jewel.
     property string material: "lens"
+    readonly property bool unified: material === "glass"
     readonly property bool pane: material === "pane"
     readonly property bool card: material === "card" || pane     // (a pane is a card, frosted further)
     readonly property bool tinted: material === "tinted"
@@ -48,11 +52,14 @@ ShaderEffect {
     property color tintColor: card && !pane ? (dark ? "#282828" : "#ffffff") : (dark ? "#000000" : "#ffffff")
     // how much of the tint covers what shows through (0 = clear, 1 = solid)
     property real tintAmount: card && !pane ? (dark ? 0.62 : 0.85) : 0.6
+    // optional composable hue/scrim layer blended into the glass tint (future-ready: hue-tinted glass, adaptive scrim)
+    property color hueColor: "transparent"
+    property real hueAlpha: 0
     // what an empty picture shows (the page colour)
     property color pageColor: dark ? "#000000" : "#ffffff"
     // x the lighting (0..3); x the drop shadow; the frost's deviation (logical px, 0 = sharp)
     property real light: card ? 0 : 1
-    property real shadow: card ? 0 : 1
+    property real shadow: (card || unified) ? 0 : 1
     property real frost: pane ? 10.25 : card ? 3 : 0
     // a hairline just inside the rim and an outline on the very edge (alpha 0 = none)
     property color lineColor: pane && !dark ? "#000000" : "#ffffff"
@@ -105,7 +112,9 @@ ShaderEffect {
     // ---- what the shader takes (names match liquid_glass.frag)
     readonly property size itemSize: Qt.size(width, height)
     readonly property point itemPos: screenPos
-    readonly property real unit: Math.max(1, restHeight) / 120
+    // unified "glass" caps unit at 1.0 (120 px) so large windows and fullscreen surfaces keep the exact same
+    // crisp physical bevel thickness as taskbar islands and sheets.
+    readonly property real unit: (unified ? Math.min(120, Math.max(1, restHeight)) : Math.max(1, restHeight)) / 120
     readonly property real dpr: Window.window && Window.window.devicePixelRatio ? Window.window.devicePixelRatio : 1
     readonly property real hx: body.width / 2
     readonly property real hy: body.height / 2
@@ -135,7 +144,19 @@ ShaderEffect {
     readonly property real frostEdge: optics.frostEdge
     readonly property real frostMix: optics.frostMix !== undefined ? optics.frostMix : 1
     readonly property real saturation: optics.saturation
-    readonly property vector4d tint: Qt.vector4d(tintColor.r, tintColor.g, tintColor.b, Math.max(0, Math.min(1, tintAmount)))
+    readonly property real effHueA: Math.max(0, Math.min(1, hueAlpha))
+    readonly property real baseTintA: Math.max(0, Math.min(1, tintAmount))
+    readonly property real effTintA: effHueA > 0.001 ? Math.max(0, Math.min(1, 1 - (1 - baseTintA) * (1 - effHueA))) : baseTintA
+    readonly property vector4d tint: {
+        if (effHueA <= 0.001 || effTintA <= 1e-4)
+            return Qt.vector4d(tintColor.r, tintColor.g, tintColor.b, baseTintA)
+        const wBase = baseTintA * (1 - effHueA)
+        const inv = 1 / effTintA
+        return Qt.vector4d((tintColor.r * wBase + hueColor.r * effHueA) * inv,
+                           (tintColor.g * wBase + hueColor.g * effHueA) * inv,
+                           (tintColor.b * wBase + hueColor.b * effHueA) * inv,
+                           effTintA)
+    }
     readonly property real edgeClear: 0.2
     readonly property vector4d surface: Qt.vector4d(pageColor.r, pageColor.g, pageColor.b, 1)
 

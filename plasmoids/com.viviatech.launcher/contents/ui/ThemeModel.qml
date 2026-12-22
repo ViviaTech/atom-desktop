@@ -388,6 +388,13 @@ Item {
     function setMaterialParam(mid, pid, v) {
         run("live:mparam:" + mid + ":" + pid, riceCmd(["material", "set", mid, pid, String(v)]), { noReload: true })
     }
+    // composable local surface modifiers (settings `surface_modifiers.<area>`): explicit per-area layers over the pure shader
+    function setSurfaceModifier(area, key, v) {
+        run("live:smod:" + area + ":" + key, riceCmd(["material", "modifier", area, key, String(v)]), { noReload: true })
+    }
+    function resetSurfaceModifiers(area) {
+        run("live:smod:" + area + ":reset", riceCmd(["material", "modifier", area, "reset"]), { noReload: true })
+    }
     // what a screen wears, with a pick on its way shown already
     function wearing(s) {
         const m = Object.assign({}, (s && s.materials) || {})

@@ -300,6 +300,13 @@ bool GlassEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewp
                 card.viewportWidth = area.width();
                 card.viewportHeight = area.height();
                 card.pane = look.pane;
+                card.glass = look.glass;
+                card.clear = look.clear;
+                card.extraFrost = look.frost;
+                card.hueR = look.tint.x();
+                card.hueG = look.tint.y();
+                card.hueB = look.tint.z();
+                card.hueAlpha = look.tint.w();
                 const auto values = cardValues(card);
                 std::vector<float> uniforms;
                 uniforms.reserve(kStride);

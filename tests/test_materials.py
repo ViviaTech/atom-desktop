@@ -70,19 +70,28 @@ class Choose(unittest.TestCase):
         self.assertEqual(c["radius"], 14)
         dp = c["outputs"]["DP-3"]
         self.assertEqual((dp["material"], dp["mode"], dp["picture"], dp["light"], dp["primary"]),
-                         ("matte", 3, "/f.jpg", True, "#112233"))
-        self.assertEqual((dp["veil"], dp["grain"]), (0.34, 0.05))
+                         ("matte", 3, "", True, "#112233"))
+        self.assertEqual((dp["veil"], dp["grain"], dp["opaque"], dp["transparent"]), (0.0, 0.05, False, False))
         self.assertNotIn("liquid", dp)
         tv = c["outputs"]["HDMI-A-1"]
         self.assertEqual((tv["material"], tv["mode"], tv["picture"]), ("liquid", -1, ""))   # no underlay...
-        self.assertEqual(tv["liquid"], materials.WINDOW_LIQUID)                              # ...a liquid card
+        self.assertEqual(tv["liquid"], materials.WINDOW_LIQUID)                              # ...unified liquid glass
         self.assertTrue(tv["surface_lowest"].startswith("#"))                                 # (fallback colours)
+
+    def test_window_contract_clear_is_transparent(self):
+        self.write({"materials": {"AUS-1": {"windows": "none"}}})
+        c = materials.window_contract(SS[:1], {}, util.settings())
+        dp = c["outputs"]["DP-3"]
+        self.assertEqual(dp["mode"], -1)
+        self.assertTrue(dp["transparent"])
+        self.assertFalse(dp["opaque"])
+        self.assertNotIn("liquid", dp)
 
     def test_window_contract_fades_as_plasmas_wallpaper(self):
         """The contract says how a screen's material fades (Plasma's image wallpaper fade, read from Plasma) and
         whether each one covers what's behind it (what fades under an opaque one stays until it's covered)."""
         from atom import kde
-        self.write({"materials": {"AUS-1": {"windows": "matte"}, "XMD-2": {"windows": "clear"}}})
+        self.write({"materials": {"AUS-1": {"windows": "solid"}, "XMD-2": {"windows": "clear"}}})
         with mock.patch.object(kde, "wallpaper_fade", return_value={"ms": 700, "curve": "InOutCubic"}):
             c = materials.window_contract(SS, {}, util.settings())
         self.assertEqual(c["fade"], {"ms": 700, "curve": "InOutCubic"})
@@ -100,11 +109,39 @@ class Choose(unittest.TestCase):
         self.assertNotIn("liquid", dp)
 
     def test_window_liquid_is_what_the_effect_reads(self):
-        """Windows wear the reference's pane; material.cpp reads which glass from the liquid entry."""
-        self.assertEqual(materials.WINDOW_LIQUID, {"glass": "pane"})
+        """Windows wear Atom's unified liquid glass; material.cpp reads which glass from the liquid entry."""
+        self.assertEqual(materials.WINDOW_LIQUID, {"glass": "glass"})
         src = (ROOT / "pkg/atom-glass/src/material.cpp").read_text()
         self.assertIn('QStringLiteral("glass")', src)
         self.assertIn('QStringLiteral("card")', src)
+
+    def test_surface_modifiers_defaults_and_edits(self):
+        self.assertTrue(materials.is_locally_modified("taskbar_docked"))
+        self.assertTrue(materials.modifiers("taskbar_docked")["adaptive"])
+        for area in ("taskbar", "launcher", "windows", "sheets"):
+            self.assertFalse(materials.is_locally_modified(area), area)
+        with mock.patch.object(materials, "refresh_windows"):
+            m = materials.set_modifier("windows", "tint", "primary")
+            self.assertEqual(m["tint"], "primary")
+            m = materials.set_modifier("windows", "tintAlpha", "0.25")
+            self.assertEqual(m["tintAlpha"], 0.25)
+            self.assertTrue(materials.is_locally_modified("windows"))
+            c = materials.window_contract(SS[:1], {"DP-3": {"primary": "#112233"}}, util.settings())
+            self.assertEqual(c["outputs"]["DP-3"]["tint"], "#112233")
+            self.assertEqual(c["outputs"]["DP-3"]["tintAlpha"], 0.25)
+            # Composing scrim + tint blends both into one contract tint
+            materials.set_modifier("windows", "scrim", "0.4")
+            c2 = materials.window_contract(SS[:1], {"DP-3": {"primary": "#112233", "surface_lowest": "#000000"}}, util.settings())
+            self.assertGreater(c2["outputs"]["DP-3"]["tintAlpha"], 0.5)
+            # Clear ("none") marks transparent=True, opaque=False so KWin bypasses blur
+            self.write({"materials": {"AUS-1": {"windows": "none"}}})
+            c3 = materials.window_contract(SS[:1], {}, util.settings())
+            self.assertTrue(c3["outputs"]["DP-3"]["transparent"])
+            self.assertFalse(c3["outputs"]["DP-3"]["opaque"])
+            materials.reset_modifiers("windows")
+            self.assertFalse(materials.is_locally_modified("windows"))
+            materials.reset_modifiers("taskbar_docked")
+            self.assertFalse(materials.is_locally_modified("taskbar_docked"))
 
 
 class WallpaperFade(unittest.TestCase):
@@ -219,6 +256,10 @@ class Component(unittest.TestCase):
         names = re.findall(r"^\s*(?:float|vec2|vec3|vec4|mat4)\s+(\w+);", block, re.M)
         for mid, mat in kit.builtins().items():     # (the pictures: only the materials reading them declare them)
             names += re.findall(r"uniform sampler2D (\w+);", kit.compose(mid, mat["manifest"], mat["glsl"]))
+        # Also verify picture samplers (used by user wallpaper materials)
+        pic_man = kit.manifest({"name": "Pic", "kind": "wallpaper", "inputs": ["frost", "wallpaper"]}, "pic")
+        names += re.findall(r"uniform sampler2D (\w+);",
+                            kit.compose("pic", pic_man, "vec4 atomMaterial(AtomMaterial m){return vec4(atomFrost(m.uv)+atomWallpaper(m.uv),1.0);}"))
         self.assertIn("frostTex", names)
         self.assertIn("wallTex", names)
         qml = (ROOT / "qml/Atom/Material.qml").read_text()
@@ -228,15 +269,14 @@ class Component(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("qml6"), "needs qml6 (qt6-declarative)")
     def test_every_field_material_draws(self):
-        """Offscreen: each material over black and white stripes. The opaque ones and the wallpaper ones hide the
-        stripes (what matters on the TV: no text of the windows behind shows through); the frost and the sharp
-        wallpaper show their pictures; Blur's veil alone lets them show."""
+        """Offscreen: each material over black and white stripes. The opaque ones hide the stripes;
+        live (Blur, Sanded glass) and transparent (Clear) let what lies behind show straight through."""
         import os
         from PIL import Image
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
             stage_materials(d)
-            Image.new("RGB", (150, 50), (200, 40, 40)).save(d / "frost.png")      # (a red frost, a green wallpaper)
+            Image.new("RGB", (150, 50), (200, 40, 40)).save(d / "frost.png")
             Image.new("RGB", (600, 200), (40, 200, 40)).save(d / "wall.png")
             out = d / "out.png"
             env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="rhi", QSG_RHI_BACKEND="opengl",
@@ -256,26 +296,28 @@ class Component(unittest.TestCase):
             return max(row) - min(row), [round(c) for c in im.getpixel((round((i * 100 + 50) * scale), y))]
         names = ["solid", "satin", "aurora", "matte", "none", "clear"]
         got = {n: spread(i) for i, n in enumerate(names)}
-        for n in ("solid", "satin", "aurora", "matte", "none"):
+        for n in ("solid", "satin", "aurora"):
             self.assertLess(got[n][0], 40, f"{n} lets what's behind show through: {got[n]}")
-        self.assertGreater(got["clear"][0], 80, f"Blur's veil hid what's behind: {got['clear']}")
-        r, g, b = got["matte"][1]
-        self.assertGreater(r, g + 60)           # the frost (red)
-        r, g, b = got["none"][1]
-        self.assertGreater(g, r + 60)           # the wallpaper (green)
+        for n in ("matte", "none", "clear"):
+            self.assertGreater(got[n][0], 80, f"{n} hid what's behind: {got[n]}")
 
 
-    @unittest.skipUnless(shutil.which("qml6"), "needs qml6 (qt6-declarative)")
+    @unittest.skipUnless(shutil.which("qml6") and Path("/usr/lib/qt6/bin/qsb").exists(), "needs qml6 and qsb")
     def test_a_new_wallpaper_fades_in(self):
-        """Offscreen: Clear on a green picture, then a red one fades in over it (never a frame of nothing, the
-        mix in between), and halfway a blue one comes: the fade starts again from what's on screen (no jump), and
-        once it's all there only one layer is left."""
+        """Offscreen: a wallpaper material on picture a, then b (it fades in), and halfway a blue one comes:
+        the fade starts again from what's on screen (no jump), and once it's all there only one layer is left."""
         import os
         import re
         from PIL import Image
+        from atom import material_kit as kit
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
-            stage_materials(d)
+            man = kit.manifest({"name": "Wall", "kind": "wallpaper", "inputs": ["wallpaper"]}, "walltest")
+            glsl = "vec4 atomMaterial(AtomMaterial m) { return vec4(atomWallpaper(m.uv), 1.0); }\n"
+            qsb = d / "walltest.frag.qsb"
+            kit.build_qsb(kit.compose("walltest", man, glsl), qsb)
+            user = {"walltest": kit.info("walltest", man, False, "file://" + str(qsb), "", "test")}
+            stage_materials(d, user=user)
             shutil.copy(ROOT / "tests/qml/material_fade.qml", d / "material_fade.qml")
             for name, c in (("a", (30, 200, 40)), ("b", (210, 30, 40)), ("c", (30, 40, 220))):
                 Image.new("RGB", (240, 120), c).save(d / f"{name}.png")
@@ -284,7 +326,7 @@ class Component(unittest.TestCase):
             env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="rhi", QSG_RHI_BACKEND="opengl",
                        QT_FORCE_STDERR_LOGGING="1")
             run = subprocess.run(["qml6", "-I", str(d), str(d / "material_fade.qml"), "--",
-                                  *(str(d / f"{n}.png") for n in "abc"), str(out)],
+                                  *(str(d / f"{n}.png") for n in "abc"), str(out), "walltest"],
                                  env=env, capture_output=True, text=True, timeout=60)
             bad = [ln for ln in run.stderr.splitlines()
                    if any(w in ln for w in ("rror", "Warning", "timed out", "matching property"))]
@@ -313,6 +355,15 @@ class Component(unittest.TestCase):
         r, g, b = shots[-1][3]
         self.assertGreater(b, max(r, g) + 100)                          # c: blue, and alone
         self.assertEqual(shots[-1][2], 1)
+
+    def test_launcher_artwork_uniform_across_materials(self):
+        """Launcher game art must stay sharp and uniform regardless of the chosen launcher material."""
+        scene = (ROOT / "plasmoids/com.viviatech.launcher/contents/ui/styles/atom/Scene.qml").read_text()
+        for forbidden in ("bd.sharp", "softEffect", "blurEnabled", "fadeMask"):
+            self.assertNotIn(forbidden, scene, f"Scene.qml re-introduced material-dependent art blur: {forbidden}")
+        room = (ROOT / "plasmoids/com.viviatech.launcher/contents/ui/StageRoom.qml").read_text()
+        for forbidden in ("room.style.sharp", "room.style.matte", "room.style.frostSource"):
+            self.assertNotIn(forbidden, room, f"StageRoom.qml re-introduced material-specific backdrop branch: {forbidden}")
 
 
 if __name__ == "__main__":

@@ -1287,7 +1287,7 @@ Window {
                     anchors.fill: parent
                     window: win
                     pal: rootPal
-                    veil: 0.5
+                    veil: 0
                     part: "windows"         // (Atom Settings is one of the windows: their material on its screen)
                 }
             }

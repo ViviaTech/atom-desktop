@@ -1,13 +1,18 @@
 pragma Singleton
 import QtQuick
+import QtCore
 import org.kde.taskmanager as TaskManager
+import Rice
 
 // What the windows are doing, for the shell: which screen holds the active window (notifications go
 // there), the active app (its unread notifications count as seen), and the screens a fullscreen window
-// covers (the shell's surfaces step aside there, so games keep direct scan-out). One model for every
-// widget; it re-reads only when a role it cares about changes.
-QtObject {
+// covers (the shell's surfaces step aside there, so games keep direct scan-out). Also tracks per-screen
+// docking conditions (current desktop + activity, non-minimized): maximized windows, Krohnkite tiling with
+// at least one open window, and strict window overflow under a bar strip. One model for every widget; it
+// re-reads only when a role it cares about changes.
+Item {
     id: w
+    visible: false
 
     readonly property var screens: Array.prototype.slice.call(Qt.application.screens)
     property string activeScreen: ""            // screen name of the active window ("" = none)
@@ -27,10 +32,46 @@ QtObject {
         return rects.some(g => g.x < r.x + r.width && r.x < g.x + g.width && g.y < r.y + r.height && r.y < g.y + g.height)
     }
 
-    // the screens with a maximized window on their current desktop and activity (bars dock under one: AtomBar;
-    // Plasma's own touchingWindow misses it on a bar that doesn't float), screen name -> true. Its model is made
-    // for the first one who asks (watchMaximized()).
+    // Current-desktop, current-activity, non-minimized normal windows (for taskbar docking):
+    //   maximized[screen]  an app is maximized on that screen
+    //   hasWindow[screen]  at least one non-minimized normal window is open on that screen
+    //   tiled[screen]      Krohnkite tiling is active on that screen AND hasWindow[screen] is true
+    //   deskRects          non-minimized, non-fullscreen window rects on current desktop & activity
     property var maximized: ({})
+    property var hasWindow: ({})
+    property var deskRects: []
+    WatchedJson {
+        id: tilingFile
+        path: String(StandardPaths.writableLocation(StandardPaths.HomeLocation)).replace(/^file:\/\//, "") + "/.local/state/rice/tiling.json"
+    }
+    readonly property var tilingScreens: tilingFile.value && tilingFile.value.available !== false && tilingFile.value.screens ? tilingFile.value.screens : ({})
+    readonly property var tiled: {
+        const out = {}
+        for (const name in w.tilingScreens) {
+            if (w.tilingScreens[name] === "tile" && w.hasWindow[name] === true)
+                out[name] = true
+        }
+        return out
+    }
+    // True when any non-minimized current-desktop window strictly overflows past the bar's desktop-facing edge
+    // by more than `margin` px (default 2 px: touching the bar edge does NOT count as overflowing).
+    function overflowsBar(r, edgeName, margin) {
+        if (!r || r.width <= 0 || r.height <= 0 || !w.deskRects.length) return false
+        const horiz = edgeName !== "left" && edgeName !== "right"
+        const m = Math.min(margin === undefined ? 2 : margin, Math.max(0, (horiz ? r.height : r.width) - 1))
+        let x0 = r.x, y0 = r.y, x1 = r.x + r.width, y1 = r.y + r.height
+        if (edgeName === "top") y1 -= m
+        else if (edgeName === "left") x1 -= m
+        else if (edgeName === "right") x0 += m
+        else y0 += m
+        return w.deskRects.some(g => g.x < x1 && x0 < g.x + g.width && g.y < y1 && y0 < g.y + g.height)
+    }
+    function barDocked(screenName, barRect, edgeName) {
+        if (!screenName) return false
+        if (w.maximized[screenName] === true) return true
+        if (w.tiled[screenName] === true) return true
+        return w.overflowsBar(barRect, edgeName || "bottom", 2)
+    }
     property TaskManager.TasksModel deskTasks: null
     property Component deskTasksComp: Component {
         TaskManager.TasksModel {
@@ -55,19 +96,33 @@ QtObject {
     }
     function relevantDesk(r) {
         const R = TaskManager.AbstractTasksModel
-        return !r || r.length === 0 || r.indexOf(R.IsMaximized) >= 0 || r.indexOf(R.ScreenGeometry) >= 0 || r.indexOf(R.IsWindow) >= 0
+        return !r || r.length === 0 || r.indexOf(R.IsMaximized) >= 0 || r.indexOf(R.ScreenGeometry) >= 0
+            || r.indexOf(R.IsWindow) >= 0 || r.indexOf(R.Geometry) >= 0 || r.indexOf(R.SkipTaskbar) >= 0
+            || r.indexOf(R.IsFullScreen) >= 0
     }
     function scanDesk() {
         if (!deskTasks) return
         const R = TaskManager.AbstractTasksModel
-        const m = {}
+        const m = {}, has = {}, dr = []
         for (let i = 0; i < deskTasks.count; i++) {
             const idx = deskTasks.index(i, 0)
-            if (deskTasks.data(idx, R.IsWindow) !== true || deskTasks.data(idx, R.IsMaximized) !== true) continue
+            if (deskTasks.data(idx, R.IsWindow) !== true) continue
+            if (deskTasks.data(idx, R.SkipTaskbar) === true) continue
             const s = screenAt(deskTasks.data(idx, R.ScreenGeometry))
-            if (s) m[s.name] = true
+            if (s) {
+                has[s.name] = true
+                if (deskTasks.data(idx, R.IsMaximized) === true)
+                    m[s.name] = true
+            }
+            if (deskTasks.data(idx, R.IsFullScreen) !== true) {
+                const g = deskTasks.data(idx, R.Geometry)
+                if (g && g.width > 0 && g.height > 0)
+                    dr.push({ x: g.x, y: g.y, width: g.width, height: g.height, screen: s ? s.name : "" })
+            }
         }
         if (JSON.stringify(m) !== JSON.stringify(maximized)) maximized = m
+        if (JSON.stringify(has) !== JSON.stringify(hasWindow)) hasWindow = has
+        if (JSON.stringify(dr) !== JSON.stringify(deskRects)) deskRects = dr
     }
 
     property TaskManager.TasksModel tasks: TaskManager.TasksModel {

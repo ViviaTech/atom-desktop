@@ -217,7 +217,8 @@ Item {
             fillAlpha: kb.pal.light ? 0.86 : 0.8
             rimA: kb.pal.primary
             rimB: kb.pal.tertiary
-            material: kb.material === "clear" ? "" : kb.material
+            material: kb.material
+            area: "windows"
             pal: kb.pal
             screenSize: Qt.size(kb.width, kb.height)       // (its window covers the screen)
             screenPos: Qt.point(plate.x, plate.y + kb.rise)

@@ -56,8 +56,8 @@ REGISTRY_FORMAT = 1
 ORDER = ("solid", "satin", "aurora", "matte", "clear", "none")
 ID = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
 # ids `rice.py material` keeps for itself, and the materials that aren't plugins
-RESERVED = {"add", "list", "remove", "set", "check", "sync", "build", "liquid", "noise", "veil", "all"}
-KINDS = ("opaque", "wallpaper", "live")
+RESERVED = {"add", "list", "remove", "set", "check", "sync", "build", "modifier", "liquid", "noise", "veil", "all"}
+KINDS = ("opaque", "wallpaper", "live", "transparent")
 INPUTS = ("palette", "frost", "wallpaper", "time")
 MAX_PARAMS = 4
 MAX_STEPS = 100             # a parameter's steps, at most
@@ -317,7 +317,7 @@ def compose(mid, man, glsl):
                         "vec3 atomWallpaper(vec2 uv) {\n    return texture(wallTex, uv).rgb;\n}")
     fields = "".join(f"    float {p['id']};\n" for p in man["params"])
     fill = "".join(f"    m.{p['id']} = params.{PARAM_SLOTS[i]};\n" for i, p in enumerate(man["params"]))
-    col = ("    vec4 col = vec4(field.rgb * field.a, field.a);\n" if man["kind"] == "live"
+    col = ("    vec4 col = vec4(field.rgb * field.a, field.a);\n" if man["kind"] in ("live", "transparent")
            else "    vec4 col = vec4(field.rgb, 1.0);\n")
     k = man["veilScale"]
     veil = "    float v = veil;\n" if k == 1.0 else f"    float v = clamp(veil * {k!r}, 0.0, {k!r});\n"

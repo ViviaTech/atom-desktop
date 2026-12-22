@@ -1,12 +1,12 @@
 /*
-    The liquid glass an app window wears ("Liquid glass" as a screen's windows material): the numbers
-    qml/Atom/LiquidGlass.qml gives liquid_glass.frag for `material: "card"` or `"pane"`, worked out here
-    for a window's own size (KWin draws it, so there's no QML item to read them from). Windows wear the
-    pane: the reference's glass for every surface that opens over the page (Liquid Glass UI's
-    GlassDialog/GlassPopup/GlassToast, github.com/bilalgursen/liquid-glass, MIT).
+    The liquid glass (or transparent blur-bypass passthrough) an app window wears ("Liquid glass" or
+    "Clear" as a screen's windows material): the numbers qml/Atom/LiquidGlass.qml gives liquid_glass.frag
+    for `material: "glass"` (Atom's unified Liquid Glass), `"card"`, or `"pane"`, plus `clear` (sharp
+    passthrough over KWin's blur), worked out here for a window's own size (KWin draws it, so there's no
+    QML item to read them from).
 
     Keep in step with LiquidGlass.qml: tests/test_atom_glass.py builds this header and holds its
-    numbers against the QML's for the same card. No KWin here (the test builds it alone).
+    numbers against the QML's for the same modes. No KWin here (the test builds it alone).
 
     SPDX-FileCopyrightText: 2026 ViVia Technologies (Atom Desktop)
     SPDX-License-Identifier: GPL-2.0-or-later
@@ -29,10 +29,17 @@ struct Card
     bool dark = true;           // on a dark page the glass is dark
     double viewportWidth = 1920;    // the screen's logical size: the pull at the rim is a share of it
     double viewportHeight = 1080;
-    bool pane = false;          // the pane (frosted further, for a surface over the page), else the card
+    bool pane = false;          // legacy: the pane (frosted further), else the card
+    bool glass = false;         // Atom's unified Liquid Glass (`material: "glass"` in LiquidGlass.qml)
+    bool clear = false;         // true transparency passthrough (sharp mip-0 copy over KWin blur)
+    double extraFrost = 0.0;    // optional composable frost override (logical px)
+    double hueR = 0.0;          // optional composable hue/scrim tint layer (sRGB 0..1)
+    double hueG = 0.0;
+    double hueB = 0.0;
+    double hueAlpha = 0.0;
 };
 
-// liquid_glass.frag's inputs for a card, by name (the record's fields: `unit` .. `shadowFlush`).
+// liquid_glass.frag's inputs for a window, by name (the record's fields: `unit` .. `shadowFlush`).
 inline std::map<std::string, std::vector<float>> cardValues(const Card &c)
 {
     std::map<std::string, std::vector<float>> v;
@@ -47,25 +54,51 @@ inline std::map<std::string, std::vector<float>> cardValues(const Card &c)
         return std::clamp(x, 0.0, 1.0);
     };
 
-    // the card's tuning (LiquidGlass.optics: card); a pane frosts it further
-    const double refraction = 44, radialShare = 0.065, blurCenter = 0.35, blurEdge = 2.2;
-    const double bendCurve = 12, bendDepth = 0.7, saturation = 1.5;
-    const double frostEdge = c.pane ? 1.15 : 1, frostMix = c.pane ? 0.89 : 1;
-    const double frost = c.pane ? 10.25 : 3;
-    // its colours (LiquidGlass: tintColor, tintAmount, pageColor, lineColor/Alpha/Width, outlineColor/Alpha)
-    const double tintGrey = c.dark ? (c.pane ? 0.0 : 0x28 / 255.0) : 1.0;
-    const double tintAmount = c.pane ? 0.6 : (c.dark ? 0.62 : 0.85);
+    const bool unified = c.glass && !c.clear;
+    const bool isCard = !c.glass && !c.clear;
+    const bool isPane = isCard && c.pane;
+
+    const double bendMode = isCard ? 1.0 : 0.0;
+    const double refraction = c.clear ? 0.0 : 44.0;
+    const double radialShare = isCard ? 0.065 : 0.0;
+    const double dispersion = unified ? 0.12 : 0.0;
+    // -10 forces textureLod to mip 0 (exact sharp capture) for Clear transparent passthrough
+    const double blurCenter = c.clear ? -10.0 : 0.35;
+    const double blurEdge = c.clear ? -10.0 : 2.2;
+    const double bendCurve = isCard ? 12.0 : 1.6;
+    const double bendDepth = isCard ? 0.7 : 1.0;
+    const double saturation = isCard ? 1.5 : 1.0;
+    const double frostEdge = isPane ? 1.15 : 1.0;
+    const double frostMix = isPane ? 0.89 : 1.0;
+    const double baseFrost = c.clear ? 0.0 : (unified ? 0.0 : (isPane ? 10.25 : 3.0));
+    const double frost = c.clear ? 0.0 : std::max(0.0, c.extraFrost > 0.0 ? c.extraFrost : baseFrost);
+
+    const double tintGrey = c.dark ? (isCard && !isPane ? 0x28 / 255.0 : 0.0) : 1.0;
+    const double baseTintA = c.clear ? 0.0 : (isCard && !isPane ? (c.dark ? 0.62 : 0.85) : 0.6);
+    const double effHueA = clamp01(c.hueAlpha);
+    const double effTintA = effHueA > 0.001 ? clamp01(1.0 - (1.0 - baseTintA) * (1.0 - effHueA)) : baseTintA;
+    double tintR = tintGrey, tintG = tintGrey, tintB = tintGrey;
+    if (effHueA > 0.001 && effTintA > 1e-4) {
+        const double wBase = baseTintA * (1.0 - effHueA);
+        const double inv = 1.0 / effTintA;
+        tintR = (tintGrey * wBase + c.hueR * effHueA) * inv;
+        tintG = (tintGrey * wBase + c.hueG * effHueA) * inv;
+        tintB = (tintGrey * wBase + c.hueB * effHueA) * inv;
+    }
+
     const double page = c.dark ? 0.0 : 1.0;
-    const double lineGrey = c.pane && !c.dark ? 0.0 : 1.0;
-    const double lineAlpha = c.pane ? (c.dark ? 0.79 : 0.08) : (c.dark ? 0.45 : 0);
-    const double lineWidth = c.pane ? 0.3 : 0.95;
-    const double outlineAlpha = c.dark ? 0.17 : 0, outlineWidth = 0.1;
-    // a card has no light and casts no shadow
-    const double strength = 0, shadow = 0;
+    const double lineGrey = isPane && !c.dark ? 0.0 : 1.0;
+    const double lineAlpha = isPane ? (c.dark ? 0.79 : 0.08) : (isCard && c.dark ? 0.45 : 0.0);
+    const double lineWidth = isPane ? 0.3 : 0.95;
+    const double outlineAlpha = isCard && c.dark ? 0.17 : 0.0;
+    const double outlineWidth = 0.1;
+    // unified glass keeps LiquidGlass's studio rim light; card/pane/clear have no studio light; KWin keeps window shadow
+    const double strength = unified ? 1.0 : 0.0;
+    const double shadow = 0.0;
 
     // where things are (the body is the whole item)
     const double restHeight = c.height;
-    const double unit = std::max(1.0, restHeight) / 120;
+    const double unit = (unified || c.clear ? std::min(120.0, std::max(1.0, restHeight)) : std::max(1.0, restHeight)) / 120.0;
     const double hx = c.width / 2, hy = c.height / 2;
     const double r = std::max(0.0, c.radius);
     const bool pill = r >= std::min(hx, hy) - 0.5;
@@ -82,10 +115,10 @@ inline std::map<std::string, std::vector<float>> cardValues(const Card &c)
     set("band", {band});
 
     // what shows through
-    set("bendMode", {1});
+    set("bendMode", {bendMode});
     set("refraction", {refraction});
     set("magnify", {0});
-    set("dispersion", {0});
+    set("dispersion", {dispersion});
     set("blurCenter", {blurCenter});
     set("blurEdge", {blurEdge});
     set("radial", {radialShare * c.viewportWidth / unit, radialShare * c.viewportHeight / unit});
@@ -95,11 +128,11 @@ inline std::map<std::string, std::vector<float>> cardValues(const Card &c)
     set("frostEdge", {frostEdge});
     set("frostMix", {frostMix});
     set("saturation", {saturation});
-    set("tint", {tintGrey, tintGrey, tintGrey, tintAmount});
+    set("tint", {tintR, tintG, tintB, effTintA});
     set("edgeClear", {0.2});
     set("surface", {page, page, page, 1});
 
-    // light (none on a card)
+    // light
     set("rim", {0.55 * strength});
     set("rimWidth", {1});
     set("fresnel", {0.02});
@@ -111,8 +144,8 @@ inline std::map<std::string, std::vector<float>> cardValues(const Card &c)
     set("lightMix", {0});
 
     // the rim's mirror (unlit glass mirrors nothing)
-    const double clearness = clamp01((1 - tintAmount) / 0.4);
-    const double mirrorAmount = strength * clearness > 1e-3 ? strength * clearness : 0;
+    const double clearness = clamp01((1.0 - baseTintA) / 0.4);
+    const double mirrorAmount = strength * clearness > 1e-3 ? strength * clearness : 0.0;
     const double reached = std::max(24.0, std::min(96.0, restHeight * 0.55));
     set("mirror", {mirrorAmount, 0.7 * mirrorAmount, 0.58 * std::max(1.0, std::min({hx, hy, reached})) / unit, 0.65});
     set("seen", {0.25, 0.35, 0.4, 1.8});

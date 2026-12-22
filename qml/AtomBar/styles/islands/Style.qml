@@ -8,20 +8,17 @@ import Atom.Native
 import AtomBar
 import "look.js" as Look
 
-// "Islands": Atom's taskbar as it has been (docs/taskbar/README.md; LEDGER P1.6). Obsidian glass notches flush with
-// the screen's edge, rounded only where they meet the desktop; the islands that touch the bar's ends tuck into the
-// screen's corners; the island whose role is "jewel" (the launcher's) is the bar's one jewel. Each island wears the
-// screen's taskbar material (atom/materials.py): Liquid glass lenses (the jewel in tinted glass, live over windows
-// when KWin's atom_glass is there), or the screen's field cut to the island. Over it: a faint body, the outline that lights up for hover (lone widgets only), an open popup and
-// attention, the drop shadow and the glows (look.js holds the numbers). Docked (Bar.docked: a window touches the bar or
-// is maximized on its screen) the islands flatten into a floor across the whole bar with one hairline along its top:
-// the material fades, corners square off, outlines, sheen and shadows go; the jewel keeps its fill; the top inset
-// goes, so the widgets get the bar's whole thickness. Everything eases on Bar.dock (260 ms).
+// "Islands": Atom's taskbar (docs/taskbar/README.md; LEDGER P1.6). Notches flush with the screen's edge, rounded
+// only where they meet the desktop; corner islands tuck into the screen's corners; the island with role "jewel"
+// (launcher) is the bar's one jewel. Free and docked share the exact same strip height (insetFar: 0) so visuals
+// and Clawd never jump. Every island AND the docked whole-bar backdrop wear the exact same chosen taskbar material
+// (single shader source of truth: Atom Material / unified LiquidGlass), with local modifications applied strictly
+// as composable layers from Prefs.surfaceModifiers("taskbar" / "taskbar_docked").
 BarStyle {
     id: style
     readonly property bool docked: !!style.bar && style.bar.docked
     readonly property real dock: style.bar ? style.bar.dock : 0
-    metrics: ({ padAlong: 0, padAcross: 0, itemSpacing: 6, islandGap: 16, zoneGap: 16, insetFar: style.docked ? 0 : 6, insetFarRest: 6, insetNear: 0,
+    metrics: ({ padAlong: 0, padAcross: 0, itemSpacing: 6, islandGap: 16, zoneGap: 16, insetFar: 0, insetFarRest: 0, insetNear: 0,
                 // (atom/panel.py PADS: these would touch their island's edges)
                 lonePads: { "org.kde.plasma.digitalclock": 10, "org.kde.plasma.showdesktop": 5 } })
 
@@ -41,19 +38,22 @@ BarStyle {
     readonly property color jewelA: style.colors.jewelA || C.mix(style.primary, "#000000", 0.25)
     readonly property color jewelB: style.colors.jewelB || C.mix(style.tertiary, "#000000", 0.35)
     readonly property color jewelEdge: style.colors.jewelEdge || C.mix(style.primary, "#ffffff", 0.25)
+    // composable local modifiers for free islands (`taskbar`) and docked bar (`taskbar_docked`)
+    readonly property var barMod: (Prefs.surfaceModifierMap, Prefs.surfaceModifiers("taskbar"))
+    readonly property var barModTint: (Prefs.surfaceModifierMap, Prefs.modifierTint("taskbar", style.pal))
+    readonly property var dockLayer: (Prefs.surfaceModifierMap,
+        Prefs.dockedLayer(style.material, style.pal, style.bar ? style.bar.stripInfo : null,
+                          !!style.bar && style.bar.overflowing, 1))
 
-    // ---- KWin's blur: docked, the whole floor; free, the islands of a material that lets it through (Blur, user
-    // materials of the "live" kind). Each island's body runs on past the window (its rounded corners on the screen's
-    // edge, and past the bar's ends for the corner islands, are cut away with it).
+    // ---- KWin's blur: strictly governed by the chosen material (`Prefs.materialBlurs`: Blur, Sanded glass, live
+    // user plugins). Clear, Solid, Satin, Aurora, and Liquid glass never ask for KWin blur, free or docked.
     readonly property bool islandsBlur: Prefs.materialBlurs(style.material)
     blurShapes: {
         const b = style.bar
-        if (!b)
+        if (!b || !style.islandsBlur)
             return []
         if (style.docked)
             return [{ x: 0, y: 0, width: b.width, height: b.height, radius: 0 }]
-        if (!style.islandsBlur)
-            return []
         const out = []
         for (const id in b.islandInfo) {
             const i = b.islandInfo[id]
@@ -100,32 +100,72 @@ BarStyle {
         asynchronous: true
     }
 
-    // the docked floor: the bar's whole strip in the palette's `_floor` (atom/panel.py floor(): the same glass the
-    // shell's FloorWindow keeps on a docked screen the islands left), a hairline in the accents' middle along the
-    // side away from the screen's edge and a white sheen just inside it
+    // The docked whole bar: wears the EXACT SAME material as the normal islands, plus the composable docked
+    // readability layer (`style.dockLayer`) and one crisp accent hairline along the desktop-facing edge.
     backdrop: Component {
         Item {
             id: floor
-            readonly property var f: style.vals._floor || ({})
             readonly property real k: style.dock
             readonly property bool bottomOrRight: !!style.bar && style.bar.edgeAtEnd
             readonly property bool horiz: !style.bar || style.bar.horizontal
-            visible: floor.k > 0.002
-            Rectangle {
-                anchors.fill: parent
-                color: C.alpha(floor.f.color || C.mix(style.background, "#ffffff", 0.03), (floor.f.alpha ?? 0.86) * floor.k)
+            readonly property real ext: Math.round(Math.min(Math.max(1, floor.width), Math.max(1, floor.height)) * 0.5)
+            readonly property rect glassBody: {
+                const e = floor.ext
+                if (floor.horiz)
+                    return floor.bottomOrRight ? Qt.rect(-e, 0, floor.width + 2 * e, floor.height + e)
+                                               : Qt.rect(-e, -e, floor.width + 2 * e, floor.height + e)
+                return floor.bottomOrRight ? Qt.rect(0, -e, floor.width + e, floor.height + 2 * e)
+                                           : Qt.rect(-e, -e, floor.width + e, floor.height + 2 * e)
             }
-            Repeater {
-                model: [[0, floor.f.edge || C.mix(style.primary, style.tertiary, 0.5), floor.f.edgeAlpha ?? 0.34],
-                        [1, "#ffffff", floor.f.sheen ?? 0.06]]
-                delegate: Rectangle {
-                    required property var modelData
-                    readonly property real at: floor.bottomOrRight ? modelData[0] : (floor.horiz ? floor.height : floor.width) - 1 - modelData[0]
-                    x: floor.horiz ? 0 : at
-                    y: floor.horiz ? at : 0
-                    width: floor.horiz ? floor.width : 1
-                    height: floor.horiz ? 1 : floor.height
-                    color: C.alpha(modelData[1], modelData[2] * floor.k)
+            visible: floor.k > 0.002
+            opacity: floor.k
+            clip: true
+
+            // Unified Liquid Glass across the whole docked bar (extends past screen edge & ends: only desktop rim bends)
+            LiquidGlass {
+                visible: style.liquid && floor.visible
+                anchors.fill: parent
+                body: floor.glassBody
+                radii: Qt.vector4d(0, 0, 0, 0)
+                restHeight: floor.horiz ? floor.height : floor.width
+                material: "glass"
+                dark: style.dark
+                frost: style.dockLayer.frost
+                hueColor: style.dockLayer.color
+                hueAlpha: style.dockLayer.alpha
+                live: style.live && visible
+                backdrop: style.live ? null : wallStrip
+                backdropRect: style.backdropRect
+                screenPos: style.bar ? style.bar.origin : Qt.point(0, 0)
+                viewport: style.screen
+            }
+
+            // Every other material (Solid, Satin, Aurora, Sanded glass, Blur, Clear, user plugins): identical shader + docked layer
+            Material {
+                visible: !style.liquid && floor.visible
+                anchors.fill: parent
+                material: style.material
+                pal: style.pal
+                screenPos: style.bar ? style.bar.origin : Qt.point(0, 0)
+                screenSize: style.screen
+                radius: -1
+                veil: 0
+                sheen: 0
+                tintColor: style.dockLayer.color
+                tintAlpha: style.dockLayer.alpha
+            }
+
+            // Crisp 1 px primary -> tertiary hairline along the desktop-facing edge
+            Rectangle {
+                readonly property real at: floor.bottomOrRight ? 0 : (floor.horiz ? floor.height : floor.width) - 1
+                x: floor.horiz ? 0 : at
+                y: floor.horiz ? at : 0
+                width: floor.horiz ? floor.width : 1
+                height: floor.horiz ? 1 : floor.height
+                gradient: Gradient {
+                    orientation: floor.horiz ? Gradient.Horizontal : Gradient.Vertical
+                    GradientStop { position: 0; color: C.alpha(style.primary, 0.34) }
+                    GradientStop { position: 1; color: C.alpha(style.tertiary, 0.34) }
                 }
             }
         }
@@ -140,12 +180,11 @@ BarStyle {
             readonly property string st: Look.state(isl.alone, isl.jewel, isl.hovered, isl.expanded, isl.attention)
             readonly property var g: Look.glass(style.material, isl.st, style.docked)
             readonly property var j: Look.jewel(style.material, isl.st, style.docked)
-            readonly property real keep: Look.keep(style.material)
             readonly property real t: isl.info ? isl.info.t : 0
             readonly property color acc: C.mix(style.primary, style.tertiary, isl.t)
             // docked: square (eased)
             readonly property real r: Math.min(style.radius, Math.floor(Math.min(isl.width, isl.height) / 2)) * (1 - style.dock)
-            readonly property real shown: 1 - style.dock         // the material's share of the look
+            readonly property real shown: 1 - style.dock         // the per-island material crossfades into the docked backdrop
             // a notch: its body goes on past the screen's edge (and the corner islands' past the bar's ends), so its
             // rounded corners show only where it meets the desktop
             readonly property real ext: style.liquid ? Math.round(Math.min(isl.width, isl.height) * 0.5) : isl.r + 2
@@ -154,10 +193,11 @@ BarStyle {
             readonly property real alongStart: isl.bar && isl.bar.horizontal ? isl.x + isl.nb.x : isl.y + isl.nb.y
             readonly property real alongEnd: isl.alongStart + (isl.bar && isl.bar.horizontal ? isl.nb.width : isl.nb.height)
 
-            // the drop shadow (glass over a drawn field) or the state's glow; Liquid glass casts its own shadow
+            // Coloured halo ONLY on jewel (when free) or opaque expanded/attention islands: never paint a solid
+            // RectangularShadow box behind see-through materials (Clear, Blur, Sanded glass, Liquid glass).
             RectangularShadow {
                 readonly property var glow: isl.jewel ? [14, 3, isl.j.glow] : isl.g.glow
-                readonly property real shade: isl.g.shade ? isl.g.shade[style.dark ? 0 : 1] : 0
+                visible: !!glow && glow[2] > 0.005 && (isl.jewel || !Prefs.materialSeeThrough(style.material))
                 x: isl.nb.x
                 y: isl.nb.y
                 width: isl.nb.width
@@ -165,12 +205,11 @@ BarStyle {
                 radius: isl.r
                 blur: glow ? glow[0] : 12
                 offset: Qt.vector2d(isl.edgeDir.x * (glow ? glow[1] : 4), isl.edgeDir.y * (glow ? glow[1] : 4))
-                color: glow ? C.alpha(isl.jewel ? style.primary : isl.g.red ? style.red : isl.acc, glow[2])
-                            : C.alpha("#000000", style.liquid ? 0 : shade)
+                color: glow ? C.alpha(isl.jewel ? style.primary : isl.g.red ? style.red : isl.acc, glow[2]) : "transparent"
                 Behavior on color { ColorAnimation { duration: Tokens.ms(220); easing.type: Easing.OutCubic } }
             }
 
-            // the material: Liquid glass lenses (the jewel tinted)...
+            // Unified Liquid glass: identical "glass" shader as launcher, sheets, and KWin app windows
             LiquidGlass {
                 visible: style.liquid && isl.shown > 0.002
                 opacity: isl.shown
@@ -178,18 +217,18 @@ BarStyle {
                 body: isl.nb
                 radii: Qt.vector4d(isl.r, isl.r, isl.r, isl.r)
                 restHeight: style.bar && style.bar.horizontal ? isl.height : isl.width
-                material: isl.jewel ? "tinted" : "lens"
+                material: "glass"
                 dark: style.dark
-                tintColor: isl.jewel ? style.primary : (style.dark ? "#000000" : "#ffffff")
-                pageColor: style.pal ? style.pal.surfaceLowest : "#000000"
+                frost: style.barMod.frost
+                hueColor: isl.jewel ? style.primary : style.barModTint.color
+                hueAlpha: isl.jewel ? 0.36 : style.barModTint.alpha
                 live: style.live && visible
                 backdrop: style.live ? null : wallStrip
                 backdropRect: style.backdropRect
                 screenPos: isl.screenPos
                 viewport: style.screen
             }
-            // ...or the screen's field cut to the island, with a light along it and a rim running primary -> tertiary
-            // across the bar (Blur, "clear": the veil over KWin's blur, blurShapes)
+            // Field, live blur (Blur, Sanded glass), transparent (Clear), and user materials: pure shader + composable layer
             Material {
                 visible: !style.liquid && !isl.jewel && isl.shown > 0.002
                 opacity: isl.shown
@@ -202,27 +241,28 @@ BarStyle {
                 screenPos: Qt.point(isl.screenPos.x + isl.nb.x, isl.screenPos.y + isl.nb.y)
                 screenSize: style.screen
                 radius: isl.r
-                veil: Prefs.surfaceVeil(style.material)
-                sheen: (style.pal && style.pal.light ? 0.16 : 0.07) + (style.material === "clear" ? isl.g.sheen - 0.07 : 0)
+                veil: 0
+                sheen: 0
+                tintColor: style.barModTint.color
+                tintAlpha: style.barModTint.alpha
                 rimA: C.mix(style.primary, style.tertiary, Math.max(0, Math.min(1, isl.alongStart / isl.barLength)))
                 rimB: C.mix(style.primary, style.tertiary, Math.max(0, Math.min(1, isl.alongEnd / isl.barLength)))
-                rimAlpha: style.material === "clear" ? isl.g.edge : 0.26
+                rimAlpha: 0.24
             }
 
-            // the body over the material: faint at rest, brighter for the states
+            // Interaction highlight ONLY on hover / expanded / attention (0 fill at rest: pure base material!)
             Rectangle {
-                visible: !isl.jewel && (style.material !== "clear" || style.docked)
+                visible: !isl.jewel && isl.g.fill > 0.001
                 x: isl.nb.x
                 y: isl.nb.y
                 width: isl.nb.width
                 height: isl.nb.height
                 radius: isl.r
-                color: C.alpha(C.mix(C.mix(style.background, "#ffffff", 0.02 + isl.g.lift), isl.acc, 0.03),
-                               Math.min(1, isl.g.fill * (style.docked ? 1 : isl.keep)))
+                color: C.alpha(C.mix(C.mix(style.background, "#ffffff", 0.04 + isl.g.lift), isl.acc, 0.10), isl.g.fill)
                 Behavior on color { ColorAnimation { duration: Tokens.ms(220); easing.type: Easing.OutCubic } }
             }
 
-            // the jewel: a primary -> tertiary jewel-tone fill (faint over the tinted glass), lit from its start
+            // the jewel: a primary -> tertiary jewel-tone fill (subtle over Liquid glass), lit from its start
             Rectangle {
                 visible: isl.jewel
                 x: isl.nb.x
@@ -245,8 +285,9 @@ BarStyle {
                 }
             }
 
-            // the outline: the island's accent (attention: red), the jewel's own edge
+            // Interaction outline (hover / expanded / attention) and jewel edge (at rest, Material/LiquidGlass own the rim)
             Rectangle {
+                visible: isl.jewel || isl.g.edge > 0.001
                 x: isl.nb.x
                 y: isl.nb.y
                 width: isl.nb.width
@@ -255,7 +296,7 @@ BarStyle {
                 color: "transparent"
                 border.width: 1
                 border.color: isl.jewel ? C.alpha(style.jewelEdge, isl.j.edge)
-                            : C.alpha(isl.g.red ? style.red : isl.acc, style.material === "clear" ? 0 : isl.g.edge)
+                            : C.alpha(isl.g.red ? style.red : isl.acc, isl.g.edge)
                 Behavior on border.color { ColorAnimation { duration: Tokens.ms(220); easing.type: Easing.OutCubic } }
             }
         }

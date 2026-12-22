@@ -388,8 +388,8 @@ class Ensure(unittest.TestCase):
         made = bar.ensure([screen(0, "A"), screen(1, "B", ui=1.2)], TILING_ON)
         self.assertEqual(len(made), 1)
         main, new = sh.state["panels"]
-        self.assertEqual(main["height"], 49)                          # (each bar takes its screen's thickness)
-        self.assertEqual((new["type"], new["screen"], new["location"], new["height"]), (bar.CONTAINER, 1, "bottom", 59))
+        self.assertEqual(main["height"], 43)                          # (each bar takes its screen's thickness)
+        self.assertEqual((new["type"], new["screen"], new["location"], new["height"]), (bar.CONTAINER, 1, "bottom", 52))
         self.assertEqual(typed(new), typed(main))
         self.assertEqual(new["config"]["General"]["Style"], "islands")
         self.assertEqual(json.loads(new["config"]["General"]["StyleOptions"]), {"glow": 2})

@@ -26,8 +26,8 @@ Item {
             id: backdrop
             anchors.fill: parent
 
-            // an app with no art of its own: the wallpaper, coloured with the app's own colour (its icon's
-            // dominant one), and the icon large on the right (two slots, cross-faded)
+            // an app with no art of its own: a subtle breath of the app's own colour and its icon ambient on the right
+            // (two slots, cross-faded; uniform across every launcher material)
             Repeater {
                 model: 2
                 Item {
@@ -39,26 +39,16 @@ Item {
                     property var item: room.items[index]
                     ImagePalette { id: glowColors; source: glow.item ? glow.item.icon : "" }
                     readonly property color c: C.appTint(glowColors, room.stage.rice.primary)
-                    Image {     // noisy matte: the frosted wallpaper itself, coloured
+                    Rectangle {     // subtle breath of the app's colour on the room, identical across all materials
                         anchors.fill: parent
-                        fillMode: Image.PreserveAspectCrop
-                        visible: room.style.matte
-                        source: visible ? room.style.frostSource : ""
-                        layer.enabled: glow.visible && visible
-                        layer.effect: MultiEffect { colorization: 0.55; colorizationColor: glow.c; brightness: 0.04 }
+                        color: C.alpha(glow.c, 0.07)
                     }
-                    Rectangle {     // glass / solid / aurora: a breath of the app's colour on the room
-                        anchors.fill: parent
-                        visible: !room.style.matte && !room.style.sharp
-                        color: C.alpha(glow.c, room.style.glass ? 0.08 : 0.06)
-                    }
-                    Kirigami.Icon {     // (a blurred filter: not in no blur)
+                    Kirigami.Icon {
                         x: parent.width * 0.94 - width; y: parent.height * 0.04
                         width: parent.height * 0.46; height: width
-                        visible: !room.style.sharp
-                        source: glow.item && visible ? glow.item.icon : ""
+                        source: glow.item && glow.visible ? glow.item.icon : ""
                         opacity: 0.5
-                        layer.enabled: glow.visible && visible
+                        layer.enabled: glow.visible
                         layer.effect: MultiEffect { blurEnabled: true; blur: 1; blurMax: 64; saturation: 0.4 }
                     }
                 }
