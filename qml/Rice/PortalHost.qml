@@ -29,6 +29,22 @@ QtObject {
     function hover() { Shell.hover(kind, screenName, rect()) }
     function unhover() { Shell.unhover(kind, screenName) }
 
+    // on an Atom Bar, its slot (qml/AtomBar/AppletSlot.qml) lights the widget's island while the panel is open, as it
+    // does for an Atom Island's
+    property Item openIn: null
+    onOpenChanged: {
+        if (ownIsland) return
+        if (open) {
+            let p = widget ? widget.parent : null
+            while (p && p.atomBarSlot !== true) p = p.parent
+            openIn = p
+            if (p) p.sheetOpen(widget, true)
+        } else if (openIn) {
+            openIn.sheetOpen(widget, false)
+            openIn = null
+        }
+    }
+
     readonly property string shownOn: widget && widget.visible ? screenName : ""
     property string registered: ""          // the screen it's registered on
     function register() {

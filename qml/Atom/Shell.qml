@@ -100,6 +100,8 @@ QtObject {
     property var pins: null
     // the system stats' last three minutes (sysstats), handed from bar to bar as the islands move
     property var stats: null
+    // and what other meters keep of theirs, by name (plain: nothing is told when it changes)
+    readonly property var meters: ({})
     // the GPUs the system stats found ({found, memo}: bin/gpus.py's answer and what was read of each), shared by
     // every bar: found once, and the bar that gets the islands reads on where the last one stopped
     property var gpus: null

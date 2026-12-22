@@ -229,29 +229,18 @@ PlasmoidItem {
                 // destroyed and rebuilt (blank, then sweeping from 0) every ring each time.
                 // After the meters (two without a GPU ring) comes the battery, hidden while plugged in
                 model: root.barCount + 1
-                Item {
+                RingGlyph {
                     id: cell
                     required property int index
                     readonly property var stat: index < root.barCount ? root.barStats[index] : root.battery
                     visible: index < root.barCount || (index === root.barCount && root.unplugged)
-                    implicitWidth: root.ringW; implicitHeight: implicitWidth
-                    Ring {
-                        anchors.fill: parent
-                        thickness: 2.5 * root.uiScale
-                        instant: true    // a 1.1 s sweep per update kept the panel redrawing
-                        value: cell.stat.value
-                        from: root.tint(cell.stat, cell.stat.from)
-                        to: root.tint(cell.stat, cell.stat.to)
-                        track: C.alpha(pal.fg, 0.14)
-                        showText: false
-                    }
-                    Text {
-                        anchors.centerIn: parent
-                        text: cell.stat.icon
-                        color: cell.stat.asleep ? C.alpha(root.tint(cell.stat, cell.stat.from), 0.45) : root.tint(cell.stat, cell.stat.from)
-                        font.family: Tokens.font.icons
-                        font.pixelSize: Math.round(12 * root.uiScale)
-                    }
+                    ui: root.uiScale
+                    value: cell.stat.value
+                    icon: cell.stat.icon
+                    asleep: !!cell.stat.asleep
+                    from: root.tint(cell.stat, cell.stat.from)
+                    to: root.tint(cell.stat, cell.stat.to)
+                    ink: pal.fg
                 }
             }
         }
@@ -451,55 +440,11 @@ PlasmoidItem {
                                     font.features: { "tnum": 1 }
                                 }
                             }
-                            Canvas {
-                                id: graph
+                            HistoryGraph {
                                 Layout.fillWidth: true
-                                implicitHeight: 84
-                                readonly property var points: hist.points
-                                readonly property color a: hist.lineA
-                                readonly property color b: hist.lineB
-                                onPointsChanged: requestPaint()
-                                onAChanged: requestPaint()
-                                onBChanged: requestPaint()
-                                onWidthChanged: requestPaint()
-                                onPaint: {
-                                    const ctx = getContext("2d");
-                                    ctx.reset();
-                                    const d = points, n = root.samples;
-                                    // faint quarter lines, so the height reads as a percentage
-                                    ctx.strokeStyle = C.alpha(pal.fg, 0.06);
-                                    ctx.lineWidth = 1;
-                                    for (const q of [0.25, 0.5, 0.75]) {
-                                        ctx.beginPath(); ctx.moveTo(0, Math.round(height * q) + 0.5); ctx.lineTo(width, Math.round(height * q) + 0.5); ctx.stroke();
-                                    }
-                                    if (d.length < 2) return;
-                                    const x = i => width * (i + n - d.length) / (n - 1);
-                                    const y = v => 2 + (height - 4) * (1 - Math.max(0, Math.min(100, v)) / 100);
-                                    const along = ctx.createLinearGradient(0, 0, width, 0);
-                                    along.addColorStop(0, C.alpha(a, 0.9));
-                                    along.addColorStop(1, b);
-                                    const fall = ctx.createLinearGradient(0, 0, 0, height);
-                                    fall.addColorStop(0, C.alpha(C.mix(a, b, 0.5), 0.34));
-                                    fall.addColorStop(1, C.alpha(C.mix(a, b, 0.5), 0));
-                                    ctx.beginPath();
-                                    ctx.moveTo(x(0), height);
-                                    for (let i = 0; i < d.length; i++) ctx.lineTo(x(i), y(d[i]));
-                                    ctx.lineTo(x(d.length - 1), height);
-                                    ctx.closePath();
-                                    ctx.fillStyle = fall;
-                                    ctx.fill();
-                                    ctx.beginPath();
-                                    for (let i = 0; i < d.length; i++) i ? ctx.lineTo(x(i), y(d[i])) : ctx.moveTo(x(i), y(d[i]));
-                                    ctx.lineWidth = 2;
-                                    ctx.lineJoin = "round";
-                                    ctx.strokeStyle = along;
-                                    ctx.stroke();
-                                    // now: a dot at the end of the line
-                                    ctx.beginPath();
-                                    ctx.arc(x(d.length - 1), y(d[d.length - 1]), 3, 0, 2 * Math.PI);
-                                    ctx.fillStyle = b;
-                                    ctx.fill();
-                                }
+                                samples: root.samples
+                                ink: pal.fg
+                                lines: [{ points: hist.points, a: hist.lineA, b: hist.lineB }]
                             }
                             RowLayout {
                                 Layout.fillWidth: true

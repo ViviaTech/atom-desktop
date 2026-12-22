@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "ViVia Technologies" }],
+        "Category": "System Information",
+        "Description": "How fast you're downloading and uploading, with the last three minutes",
+        "Icon": "network-connect",
+        "Id": "com.viviatech.network",
+        "License": "GPL-3.0-or-later",
+        "Name": "Network",
+        "Version": "1.0",
+        "Website": "https://viviatechnologies.com/atom/"
+    },
+    "X-Atom-Symbol": "speed",
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": ["org.kde.plasma.systemmonitor"]
+}

@@ -78,6 +78,13 @@ Item {
         if (l.length !== slot.sheets.length)
             slot.sheets = l
     }
+    // no tooltip over an open sheet: Plasma's own (the tooltip area it wraps a widget's bar item in) knows only about
+    // its popups, so one the pointer's rest had started would come up behind the panel
+    readonly property Item tipArea: {
+        const _ = slot.sheets.length
+        return slot.appletItem ? Array.from(slot.appletItem.children).find(c => c.objectName === "org.kde.desktop-CompactApplet") ?? null : null
+    }
+    Binding { target: slot.tipArea; property: "active"; value: false; when: !!slot.tipArea && slot.sheets.length > 0 }
     readonly property bool attention: !!slot.applet && slot.applet.status === PlasmaCore.Types.NeedsAttentionStatus
     HoverHandler { id: hover }
 

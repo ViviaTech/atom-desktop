@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "ViVia Technologies" }],
+        "Category": "System Information",
+        "Description": "How full your disks are",
+        "Icon": "drive-harddisk",
+        "Id": "com.viviatech.storage",
+        "License": "GPL-3.0-or-later",
+        "Name": "Storage",
+        "Version": "1.0",
+        "Website": "https://viviatechnologies.com/atom/"
+    },
+    "X-Atom-Symbol": "hard_drive",
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": ["org.kde.plasma.systemmonitor"]
+}
