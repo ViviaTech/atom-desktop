@@ -25,7 +25,13 @@ MouseArea {
         else Shell.unhover(kind, screenName)
     }
 
-    function place() { if (kind && screenName && width > 0) Shell.place(kind, screenName, globalRect()) }
+    // (only while it's shown: one in a widget the bar keeps in its stash has no place)
+    property bool placed: false
+    function place() {
+        if (!kind || !screenName || !visible || !(width > 0) || !(height > 0)) return
+        Shell.place(kind, screenName, globalRect())
+        placed = true
+    }
 
     // on an Atom Bar, its slot (qml/AtomBar/AppletSlot.qml) lights the widget's island while the sheet is open
     property Item openIn: null
@@ -54,7 +60,7 @@ MouseArea {
     Component.onDestruction: {
         if (isl.openIn)
             isl.openIn.sheetOpen(isl, false)
-        if (kind && screenName)
+        if (isl.placed && kind && screenName)
             Shell.forget(kind, screenName)
     }
 }

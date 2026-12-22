@@ -5,7 +5,7 @@
 # forces its taskbar material): a bottom bar on the Atom container
 # in the "islands" style with islands in all three zones (Atom's widgets with the launcher's island as the jewel,
 # KDE's own digital clock beside Atom's, the test widget that turns the log on in the centre, another in the stash:
-# a stashed widget's representation is never built), then a second
+# a stashed widget is kept out of the window), then a second
 # bar made by Plasma's scripting on the top edge, then a widget removed by script. Between them: docked under a
 # maximized window and by Plasma's Opacity setting, and the Blur material (KWin's blur behind the islands). The bars log their islands under
 # Shell.debug ("ATOM bar ID {...}"); the checks read those lines.

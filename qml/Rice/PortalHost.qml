@@ -7,12 +7,16 @@ import Atom
 //
 //   PortalHost { id: portal; widget: root; kind: "stats"; screenName: root.myScreenName; popup: root.popup }
 //   then portal.open, portal.toggle(), portal.rect(); onPlaced: once the bar's layout has settled
+//   ownIsland: true   the widget has Atom Islands of its own for it: only the portal's registration is wanted
+// Only a widget that's shown has it: one waiting in the bar's stash (removed in the editor, say) answered for the one
+// on the bar, and its panels grew out of the screen's left edge.
 QtObject {
     id: ph
     required property Item widget           // its PlasmoidItem (the island is its compact representation)
     required property string kind           // the Atom Shell panel kind
     property string screenName: ""
     property Component popup: null
+    property bool ownIsland: false
 
     readonly property bool open: Shell.kind === kind && Shell.screen === screenName
     function rect() {                       // the island, global logical px
@@ -25,13 +29,22 @@ QtObject {
     function hover() { Shell.hover(kind, screenName, rect()) }
     function unhover() { Shell.unhover(kind, screenName) }
 
-    onScreenNameChanged: Shell.portal(screenName, kind, popup)
-    Component.onCompleted: Shell.portal(screenName, kind, popup)
+    readonly property string shownOn: widget && widget.visible ? screenName : ""
+    property string registered: ""          // the screen it's registered on
+    function register() {
+        if (registered === shownOn) return
+        if (registered) Shell.unportal(registered, kind, popup)
+        registered = shownOn
+        if (registered) Shell.portal(registered, kind, popup)
+    }
+    onShownOnChanged: register()
+    Component.onCompleted: register()
+    Component.onDestruction: if (registered) Shell.unportal(registered, kind, popup)
     // where its island is (for things that grow out of it unasked), once the bar's layout has settled
     signal placed()
     property Timer settle: Timer {
         interval: 1500
-        running: ph.screenName !== ""
-        onTriggered: { const r = ph.rect(); if (r) Shell.place(ph.kind, ph.screenName, r); ph.placed() }
+        running: ph.shownOn !== "" && !ph.ownIsland
+        onTriggered: { const r = ph.rect(); if (r && r.width > 0) Shell.place(ph.kind, ph.screenName, r); ph.placed() }
     }
 }

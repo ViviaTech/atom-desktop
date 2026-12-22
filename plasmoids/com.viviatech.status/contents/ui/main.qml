@@ -105,8 +105,7 @@ PlasmoidItem {
     property Item stack: null                   // the bar's apps (the compact representation's)
     readonly property string myScreenName: root.Window.window ? Screen.name : ""
     readonly property bool appsOpen: Shell.kind === "apps" && Shell.screen === myScreenName
-    onMyScreenNameChanged: Shell.portal(myScreenName, "apps", appsPopup)
-    Component.onCompleted: Shell.portal(myScreenName, "apps", appsPopup)
+    PortalHost { widget: root; kind: "apps"; screenName: root.myScreenName; popup: root.appsPopup; ownIsland: true }
     // a name to show: the icon's title, else its id made readable ("discord_status_icon_1" -> "Discord")
     function appName(appId, title) {
         if (title && title !== appId) return title

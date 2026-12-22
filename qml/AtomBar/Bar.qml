@@ -252,12 +252,27 @@ Item {
                 return true
         return false
     }
+    // A widget in the stash gets none until it comes out: its item (Plasma makes one for every widget) stays out of
+    // the window, so it draws nothing, builds nothing and answers for no screen. One stashed while editing keeps its
+    // slot, so undo is instant.
     function addSlot(a) {
-        const item = bar.container.itemFor(a)
-        if (!item || bar.hasSlot(a.id))
+        if (bar.hasSlot(a.id))
             return
-        slotModel.append({ appletId: a.id, appletItem: item })
+        const item = bar.container.itemFor(a)
+        if (!item)
+            return
+        const at = M.locate(bar.model, a.id)
+        if (at && at.stash) {
+            item.visible = false
+            item.parent = null
+        } else
+            slotModel.append({ appletId: a.id, appletItem: item })
     }
+    function fillSlots() {
+        for (const a of bar.applet.applets)
+            bar.addSlot(a)
+    }
+    onModelChanged: if (bar.restored) bar.fillSlots()
 
     // ---- load, keep, save ----
     property bool restored: false
@@ -267,8 +282,7 @@ Item {
         if (!l)
             l = M.fromOrder(String(bar.applet.configuration.AppletOrder || "").split(";"), ids)
         bar.model = M.reconcile(l, ids).layout
-        for (const a of bar.applet.applets)
-            bar.addSlot(a)
+        bar.fillSlots()
         bar.restored = true
         bar.measureOrigin()
         bar.save()

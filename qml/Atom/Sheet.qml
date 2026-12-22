@@ -122,6 +122,9 @@ Item {
     }
     function settled() {
         if (phase === "opening") phase = "open"
+        if (Shell.debug && phase === "open")        // tests: where the panel came to rest, and the middle of its island
+            console.warn("ATOM sheet at", kind, Math.round(sx), Math.round(sy), Math.round(sw), Math.round(sh),
+                         "island", Math.round(island.x + island.width / 2))
         tidy()
     }
 

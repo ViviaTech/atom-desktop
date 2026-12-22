@@ -240,14 +240,26 @@ QtObject {
     readonly property var solo: ({ launcher: true, power: true, gamemenu: true, bareditor: true })
 
     // portals: a bar widget whose popup content is its own (its data lives there) registers it here, per
-    // screen; panels/Portal.qml makes it on the sheet, in the widget's own context
-    property var portals: ({})
-    function portal(scr, k, component) {
-        if (!scr || !k) return
-        if (!(k in panels)) registerPanel(k, portalUrl)
+    // screen, while it's shown there (Rice/PortalHost.qml does both); panels/Portal.qml makes it on the sheet, in the
+    // widget's own context. Two widgets of a kind on a screen: the last to come has it, the other gets it back.
+    property var portals: ({})              // "<screen>/<kind>" -> the content's Component
+    property var portalHosts: ({})          // the same key -> every Component registered for it, the last one on top
+    function setPortals(key, list) {
+        portalHosts[key] = list
         const next = Object.assign({}, portals)
-        next[scr + "/" + k] = component
+        if (list.length) next[key] = list[list.length - 1]
+        else delete next[key]
         portals = next
+    }
+    function portal(scr, k, component) {
+        if (!scr || !k || !component) return
+        if (!(k in panels)) registerPanel(k, portalUrl)
+        const key = scr + "/" + k
+        setPortals(key, (portalHosts[key] || []).filter(c => c && c !== component).concat([component]))
+    }
+    function unportal(scr, k, component) {
+        const key = scr + "/" + k
+        if (portalHosts[key]) setPortals(key, portalHosts[key].filter(c => c && c !== component))
     }
 
     // islands on the bars, so a host can grow something out of one without being asked (a notification

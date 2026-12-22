@@ -62,8 +62,10 @@ Window {
 
     // a panel of ours is open on this screen
     readonly property bool mine: Shell.kind !== "" && Shell.screen === screenName && (Shell.kind in panels)
-    // the island it grows from, in this window's coordinates (bottom centre when it has none)
+    // the island it grows from, in this window's coordinates; given none, or an empty one (its widget isn't laid
+    // out: it would drag the sheet to the screen's edge), the status island, else the bottom centre
     function local(r) {
+        if (!r || !(r.width > 0) || !(r.height > 0)) r = Shell.island("control", screenName)
         if (!r || !screenObj) return Qt.rect(width / 2 - 24, height - 56, 48, 40)
         return Qt.rect(r.x - screenObj.virtualX, r.y - screenObj.virtualY, r.width, r.height)
     }

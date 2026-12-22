@@ -32,10 +32,6 @@ time. "Lab first" means the design is settled in the Atom lab before any QML is 
 
 Small, and none of them waits for a redesign.
 
-- [ ] **An app's option panel slides all the way to the left** (the tray menu of Steam, Discord...). The sheet centres
-  itself on the rectangle it's given and is then kept inside the screen, so a wrong or empty rectangle lands it at the
-  left edge. Suspect: the icon's rectangle, read while the icon is folded in a stack or moving
-  (`com.viviatech.status` main.qml, `Shell.rectOf`). An empty rectangle should fall back to the whole island.
 - [ ] **The simplified launcher sometimes opens with no apps** until the Theme page is opened and closed. Not
   reproduced yet. Suspect: `HomeModel` reads the app list before it's filled and nothing asks again.
 - [ ] **The power page over the launcher shows the material twice** (Sanded glass: its grain looks tiled). The code

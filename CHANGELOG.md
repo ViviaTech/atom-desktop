@@ -24,6 +24,9 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   screen's own size and it follows the UI size again.
 - A screen no longer stays without a taskbar after Plasma's layout was reset or put back from a backup, and a taskbar
   you add yourself to a screen whose bar you once deleted counts again.
+- An app's menu (Steam, Discord...) opens over the taskbar's app icons again instead of sliding to the screen's left
+  edge. A widget you had taken off the bar in the editor, still waiting in the background, was answering for the one
+  on the bar.
 
 **Games**
 - Your own art for any game or app: `~/.config/atom-plasma/game-art/<app>/header.png` (also `hero`, `logo`,

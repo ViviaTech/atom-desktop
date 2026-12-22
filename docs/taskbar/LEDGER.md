@@ -97,8 +97,8 @@ nested-tested. What's left of P1 is listed under P1.9's handoff.
   widget asking for attention marks its island (both nested), the light theme's shot (P1.9's test with
   `ATOM_PARITY_PALETTE`), a lone KDE clock / show-desktop gets its pad (the style's `metrics.lonePads`; any
   island's own `props.pad` wins). Plasma's own popups (`expanded`) are not seen nested yet. Traps: a PanelView doesn't expose QWindow's `screen` to QML (use the
-  `Screen` attached property); a stashed widget's representation is never built (keep Shell.debug's test
-  widget out of the stash).
+  `Screen` attached property); a stashed widget is kept out of the window (Bar.addSlot(), 2026-12-22: Plasma still
+  makes its item, and one with a slot answered for the visible widget of its kind: tools/nested/test-traymenu.sh).
 - [x] P1.7 R1 Blur: the Blur ("clear") material without Colorizer (atom_glass channel, or BlurBehind
   re-applied). Record the answer in PLASMA.md. (commit "Atom Bar: KWin's blur behind the bar") BlurBehind
   re-applied: Atom.Native `BlurBehind.keep` puts the blur back at every frame the window draws (GUI thread,
