@@ -423,6 +423,9 @@ Window {
     NumberAnimation { id: pageClock; target: stage; property: "atomT"; from: 0; to: 1; duration: Tokens.ms(400); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn }
     function pageIn() { pageAsked = Date.now(); ensurePageMade(); if (phase === "open") pageClock.restart() }
     onSearchingChanged: pageIn()
+    // the on-screen keyboard, with a search a controller opened (and gone with it: closed, launched, power page over it)
+    readonly property bool typing: searching && !finder && !powerOver && (phase === "opening" || phase === "open")
+    onTypingChanged: Pad.forSearch(screenName, typing && input === "pad")
     onPageChanged: ensurePageMade()
     function pageLoaded(name) { if (Shell.debug) console.warn("ATOM atom page made", name, Date.now() - pageAsked, "ms") }
     function setPage(p) {
@@ -682,7 +685,8 @@ Window {
             stage.pointerLast = p
         }
     }
-    readonly property bool keysShown: input !== "pointer"
+    readonly property bool keysShown: input !== "pointer" && !padTaken
+    readonly property bool padTaken: input === "pad" && Pad.shownOn(screenName)      // (the on-screen keyboard has its buttons)
 
     // ------------------------------------------------------------------ the top bar, for the keys and the pad
     // (the user, 2026-11-23: Theme and power couldn't be reached without the pointer). The pad's Menu (≡) or F10
@@ -728,8 +732,10 @@ Window {
     function wheeled(dy, at) { if (Shell.debug) console.warn("ATOM atom stage wheel", dy, Math.round(at.x), Math.round(at.y)); if (pageApi && pageApi.wheel) pageApi.wheel(dy, at) }
     function onKey(event) {
         if (powerOver) { event.accepted = true; return }
-        if (!Gamepad.sending) Gamepad.inUse = false
-        input = Gamepad.sending ? "pad" : "keys"
+        // (the on-screen keyboard's keys are the controller's too: bin/pad.py presses them)
+        const fromPad = Gamepad.sending || (input === "pad" && Pad.shownOn(screenName))
+        if (!fromPad) Gamepad.inUse = false
+        input = fromPad ? "pad" : "keys"
         const k = event.key
         if (k === Qt.Key_F10 && !searching) { zone === "top" ? leaveTop() : enterTop(); event.accepted = true; return }
         if (k === Qt.Key_F1) { toggleManager(""); event.accepted = true; return }
@@ -755,14 +761,15 @@ Window {
             event.accepted = true
         }
     }
-    Connections {       // the pad's Y: the Theme page; its Menu (≡): the top bar
+    Connections {       // the pad's Y: the Theme page (in the search, the keyboard); its Menu (≡): the top bar
         target: Gamepad
         enabled: stage.wanted && stage.phase === "open" && !stage.finder
         function onButton(name) {
             stage.input = "pad"
             if (name === "start" && !stage.powerOver) { stage.zone === "top" ? stage.leaveTop() : stage.enterTop(); return }
             if (name === "select" && !stage.powerOver) { stage.toggleManager(""); return }        // (View: Atom Manager)
-            if (name !== "north" || stage.searching) return
+            if (name === "north" && stage.searching) { Pad.forSearch(stage.screenName, !Pad.shownOn(stage.screenName)); return }
+            if (name !== "north") return
             if (stage.page === "theme" && stage.pageApi && stage.pageApi.north && stage.pageApi.north()) return     // (the Theme page's Y: shuffle)
             stage.toggleTheme()
         }

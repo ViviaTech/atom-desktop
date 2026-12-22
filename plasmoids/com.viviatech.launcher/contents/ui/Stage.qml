@@ -1238,6 +1238,9 @@ Window {
     property bool searchOpen: false
     property real searchP: 0
     Behavior on searchP { NumberAnimation { duration: Math.max(Tokens.ms(360), Math.round(stage.focusMs * 1.3)); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmMove } }
+    // the on-screen keyboard, with a search a controller opened (and gone with it: closed, launched, power page over it)
+    readonly property bool typing: searchOpen && !finder && !powerOver && (phase === "opening" || phase === "open")
+    onTypingChanged: Pad.forSearch(screenName, typing && Gamepad.inUse && !pointerMode)
     function openSearch(text) {
         if (Shell.debug) console.warn("ATOM home search", JSON.stringify(text))
         if (!searchOpen) { searchOpen = true; searchP = 1 }
@@ -1297,7 +1300,8 @@ Window {
         enabled: stage.wanted && stage.phase === "open"
         function onButton(name) {
             if (name === "select" && !stage.powerOver) { stage.toggleManager(""); return }     // (View: Atom Manager)
-            if (name !== "north" || stage.searchOpen) return
+            if (name === "north" && stage.searchOpen) { Pad.forSearch(stage.screenName, !Pad.shownOn(stage.screenName)); return }
+            if (name !== "north") return
             if (stage.theming && stage.studio && stage.studio.north()) return       // (the Theme page's Y: shuffle)
             stage.toggleTheme()
         }

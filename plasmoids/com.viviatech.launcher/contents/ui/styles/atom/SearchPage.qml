@@ -90,7 +90,7 @@ Item {
     function install() {
         if (!page.stage) return
         page.stage.pageApi = { act: i => i === 0 ? atom.launch() : atom.openOptions(), wheel: (dy, at) => atom.wheelAt(dy > 0 ? -1 : 1, at) }
-        page.stage.hints = { pad: [["↕", "Turn"], ["A", "Open"], ["X", "Options"], ["B", "Back"]],
+        page.stage.hints = { pad: [["↕", "Turn"], ["A", "Open"], ["X", "Options"], ["Y", "Keyboard"], ["B", "Back"]],
                              keys: [["↑ ↓", "Turn"], ["Enter", "Open"], ["Esc", "Back"]] }
     }
     onVisibleChanged: if (visible) { install(); collect(); publish() }

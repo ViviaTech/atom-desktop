@@ -60,6 +60,21 @@ QtObject {
         tell()
         if (Shell.debug) console.warn("ATOM pad keyboard hidden")
     }
+    // the launcher's search (either style): the keyboard comes up with it when a controller opened it, and goes with it.
+    // The launcher asks: KWin can't tell (Atom's search collects the keys, it has no text field; and the daemon isn't
+    // reading the controller while the launcher is open)
+    property string searchScreen: ""        // the screen whose search it came up for
+    function forSearch(scr, on) {
+        if (on) {
+            if (!Prefs.moduleEnabled("gamekeeper", Prefs.moduleEnabled("gamepad", true))) return      // (nobody to type)
+            searchScreen = scr
+            if (!(oskShown && oskScreen === scr)) show(scr)
+        } else if (searchScreen === scr) {
+            searchScreen = ""
+            if (oskScreen === scr) hide()
+        }
+    }
+    function shownOn(scr) { return oskShown && oskScreen === scr }
     // typing (the daemon presses the keys: they reach the focused text field as a keyboard's would)
     function key(code, mods) {
         if (Shell.debug) { console.warn("ATOM pad key", code, mods); return }       // (the nested tests: never for real)

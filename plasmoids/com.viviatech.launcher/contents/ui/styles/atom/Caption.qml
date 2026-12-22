@@ -24,7 +24,7 @@ Item {
     height: col.height
     function chip(padKey) {
         const i = cap.stage.input
-        return i === "pad" ? padKey : i === "keys" ? ({ A: "Enter", X: "Menu", Y: "Y" }[padKey] || padKey) : ""
+        return cap.stage.padTaken ? "" : i === "pad" ? padKey : i === "keys" ? ({ A: "Enter", X: "Menu", Y: "Y" }[padKey] || padKey) : ""
     }
     // Rightmost painted edge in stage coordinates (debug/test verification; zero live-binding overhead)
     function measureRight() {

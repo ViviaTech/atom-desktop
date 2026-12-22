@@ -1,5 +1,7 @@
 import QtQuick
 import QtQuick.Effects
+import Atom
+import Atom.Native
 import Rice
 
 // The launcher's search (Stage): the magnifier in the top bar opens into a field, the results come down
@@ -96,9 +98,33 @@ Item {
                 elide: Text.ElideRight
             }
         }
+        // with a controller in use: the way back to the on-screen keyboard (its Y, or a click)
+        Row {
+            id: toKeyboard
+            anchors { right: parent.right; rightMargin: searchLayer.stage.u(18); verticalCenter: parent.verticalCenter }
+            spacing: searchLayer.stage.u(8)
+            visible: Gamepad.inUse && !searchLayer.stage.finder && !Pad.shownOn(searchLayer.stage.screenName)
+            opacity: queryField.opacity
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: searchLayer.stage.u(26); height: width; radius: width / 2
+                color: "transparent"
+                border.width: 1
+                border.color: C.alpha(searchLayer.stage.rice.fg, 0.22)
+                Text { anchors.centerIn: parent; text: "Y"; color: searchLayer.stage.rice.fgDim; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: searchLayer.stage.u(13) }
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: "keyboard"
+                color: searchLayer.stage.rice.fgDim
+                font.family: Tokens.font.icons
+                font.pixelSize: searchLayer.stage.u(24)
+            }
+            TapHandler { onTapped: Pad.forSearch(searchLayer.stage.screenName, true) }
+        }
         Busy {
             id: busy
-            anchors { right: parent.right; rightMargin: searchLayer.stage.u(20); verticalCenter: parent.verticalCenter }
+            anchors { right: toKeyboard.visible ? toKeyboard.left : parent.right; rightMargin: searchLayer.stage.u(toKeyboard.visible ? 14 : 20); verticalCenter: parent.verticalCenter }
             visible: searchLayer.stage.launcher.searching
             running: visible
             implicitWidth: searchLayer.stage.u(18); implicitHeight: implicitWidth

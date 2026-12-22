@@ -89,6 +89,8 @@ step "pointer on a tile [$P]"; $F move 900 300 wait 100 glide 900 300 ${P:-640 7
 step "pointer still, keys"; $F key 106 wait 600 key 105 wait 600
 step "pad";             python3 "$REPO/tools/nested/pad.py" down right north; $F wait 1200; shot l-pad
 step "pad back";        python3 "$REPO/tools/nested/pad.py" east; $F wait 700; python3 "$REPO/tools/nested/pad.py" east; $F wait 900     # B: to the sections, then out
+step "pad search";      python3 "$REPO/tools/nested/pad.py" up up up up right right right; $F wait 300; grep "ATOM home line" "$L" | tail -1 | grep -q "top search" && python3 "$REPO/tools/nested/pad.py" south; $F wait 1500; shot l-pad-search     # up to the top bar, along to the search: the keyboard comes with it
+step "pad search left"; python3 "$REPO/tools/nested/pad.py" east; $F wait 900                                    # B: the search goes, and the keyboard
 step "left click, bare"; $F move 1450 760 click wait 900; shot l-left-click     # (bare space: a left click keeps it open)
 step "right click, bare"; $F move 1452 760 click right wait 1300                # (a right click closes it)
 step "meta reopens";    qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu; $F wait 2200
@@ -143,6 +145,8 @@ notbetween "...and the still pointer didn't grab it back" "pointer still, keys" 
 after "the pad walked down"           "pad" 'ATOM home tab 0 row 1 .*(key)'
 after "...and its Y opened the Theme page" "pad" 'ATOM home tab 3'
 after "...and its B left it"          "pad back" 'ATOM home tab 0 row'
+after "a search opened by a controller brings the keyboard" "pad search" 'ATOM pad keyboard shown on'
+after "...and takes it away again"     "pad search left" 'ATOM pad keyboard hidden'
 between() { sed -n "/ATOM ## $2/,/ATOM ## $3/p" "$L" | grep -q -- "$4" && echo "ok   $1" || { echo "FAIL $1"; fail=1; }; }
 between "a left click on bare space was seen" "left click, bare" "right click, bare" 'ATOM stage bare click left'
 notbetween "...and didn't close the launcher" "left click, bare" "right click, bare" 'shell kind ""'
