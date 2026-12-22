@@ -298,7 +298,7 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
     def test_core_never_names_an_optional_module(self):
         """Atom Core (everything that ships but modules/) doesn't name a module of modules/, in code or in words: what
         it needs to know of one is in the module's manifest (modules/README.md)."""
-        core = ("atom", "bin", "qml", "plasmoids", "kwin", "lnf", "pkg", "templates", "shell", "systemd", "plasma-style",
+        core = ("atom", "bin", "qml", "plasmoids", "kwin", "lnf", "wallpapers", "pkg", "templates", "shell", "systemd", "plasma-style",
                 "rice.py", "install.sh", "settings.default.json")
         names = set()
         for m in modules.discover(("optional",)):

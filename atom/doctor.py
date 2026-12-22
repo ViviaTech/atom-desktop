@@ -7,7 +7,7 @@ import subprocess
 
 from pathlib import Path
 
-from . import bar, builds, caps, displays, install, kwin, migrate, modules, settings_skin, util
+from . import bar, builds, caps, displays, install, kwin, lock, migrate, modules, settings_skin, util
 from .util import HOME, ROOT
 
 PLASMOIDS = HOME / ".local/share/plasma/plasmoids"
@@ -77,6 +77,10 @@ def checks():
                         f"ln -sfn {qp} {qml_user / qp.name}"))
     for d in sorted(p for p in (ROOT / "lnf").iterdir() if p.is_dir()):
         out.append((_linked(LNF / d.name, d), f"look-and-feel {d.name}", f"ln -sfn {d} {LNF / d.name}"))
+    for d in sorted(p for p in (ROOT / "wallpapers").iterdir() if p.is_dir()):
+        at = HOME / ".local/share/plasma/wallpapers" / d.name
+        out.append((_linked(at, d), f"wallpaper plugin {d.name}", f"ln -sfn {d} {at}"))
+    out += lock.doctor()
     for src, link in kwin.packages():
         kind = "script" if link.parent.name == "scripts" else "effect"
         out.append((_linked(link, src), f"KWin {kind} {src.name}", "rice.py setup"))

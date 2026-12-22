@@ -122,7 +122,14 @@ class Watcher:
 
     def kwin_changed(self):
         if not self.build_timer:            # (a package replaces it in several steps)
-            self.build_timer = GLib.timeout_add_seconds(5, self.builds, "KWin changed", "--wait")
+            self.build_timer = GLib.timeout_add_seconds(5, self.updated)
+
+    def updated(self):
+        """Another Plasma: its lock screen is tried with Atom's part again too (atom/lock.py)."""
+        self.builds("KWin changed", "--wait")
+        p = subprocess.Popen([sys.executable, str(ROOT / "rice.py"), "lockscreen", "sync"])
+        GLib.child_watch_add(GLib.PRIORITY_DEFAULT, p.pid, lambda pid, status: None)
+        return False
 
     def guard_changed(self):
         try:

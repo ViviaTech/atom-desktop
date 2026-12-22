@@ -8,6 +8,7 @@
   "launcher": {"size": 1.0},
   "backdrop": {"style": "matte"},
   "selector": {"style": "fade"},
+  "lock": {"face": "monument", "depth": "auto"},
   "desk": {"backing": "auto", "date": "auto"},
   "bar": {"gpus": "busiest"},
   "features": {}

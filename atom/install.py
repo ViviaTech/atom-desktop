@@ -3,7 +3,7 @@ from wherever this repo is cloned. Safe to run again (it only changes what diffe
 something it didn't make (a file in the way is reported, not replaced).
 
   links      ~/.config/plasma-rice to the clone (when it's cloned elsewhere: units, widgets and shortcuts call
-             that path), plasmoids/*, lnf/* and kwin/* into ~/.local/share (symlinks into the repo, so a git pull is
+             that path), plasmoids/*, lnf/*, wallpapers/* and kwin/* into ~/.local/share (symlinks into the repo, so a git pull is
              the update), the user units in systemd/ into ~/.config/systemd/user
   units      enabled by feature/module: the display watcher always; native and optional module units when on
   plasmashell  its drop-in (the widgets read and write the rice's files with XMLHttpRequest)
@@ -503,6 +503,10 @@ def install(dry=False):
     p.unlink_stale(HOME / ".local/share/plasma/look-and-feel", core_lnf)
     for d in sorted(x for x in core_lnf.iterdir() if x.is_dir()):
         p.link(HOME / ".local/share/plasma/look-and-feel" / d.name, d)
+    wallpapers = ROOT / "wallpapers"          # Atom's part of Plasma's lock screen (atom/lock.py switches it on)
+    p.unlink_stale(HOME / ".local/share/plasma/wallpapers", wallpapers)
+    for d in sorted(x for x in wallpapers.iterdir() if x.is_dir()):
+        p.link(HOME / ".local/share/plasma/wallpapers" / d.name, d)
     for src, link in kwin.packages():         # effects and scripts, each where KWin looks for it
         p.link(link, src)
     for f in sorted((ROOT / "systemd").glob("*.service")) + sorted((ROOT / "systemd").glob("*.timer")):

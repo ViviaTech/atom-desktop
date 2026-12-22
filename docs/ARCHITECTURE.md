@@ -38,6 +38,7 @@ It splits cleanly into three halves that communicate through watched JSON state,
 | `qml/AtomBar/` | Atom's bar (`import AtomBar`): the container's QML (`Bar`, `model.js`, `geometry.js`), bar styles (`styles/<id>/`), the taskbar editor (`Editor`, `editor/`). See "The bar" below. |
 | `kwin/` | `rice_islands` KWin script (tracks pointer/fullscreen to show islands on one screen at a time) plus `rice_window` and `rice_popups` motion effects. |
 | `lnf/` | Look-and-feel package (`com.viviatech.rice`): splash and logout screens, and the layout a new profile starts with (Atom's bar). |
+| `wallpapers/`, `qml/AtomLock/` | The lock screen: a wallpaper plugin (`com.viviatech.lock`) Plasma's greeter shows under its own prompt, and the faces it draws the time with (`faces/<id>/`, yours in `~/.config/atom-plasma/lock-faces/`). `atom/lock.py` places them on each wallpaper and writes their data. See [qml/AtomLock/README.md](../qml/AtomLock/README.md). |
 | `plasma-style/`, `templates/` | Plasma Style SVG/color generator and app/terminal/editor templates. |
 | `systemd/` | Core & native module user units (`atom-plasma-displayd`, `atom-plasma-updater`, `atom-plasma-rgb*`, `atom-plasma-pad`). |
 | `bin/` | Core helper commands run by units, widgets, and shortcuts (`atom`, `displayd.py`, `rgb.py`, `pad.py`, `gamekeeper`, `gamemenu.sh`, `tv-focus.py`, `gpus.py`, `weather.py`, `agenda.py`, `wallhaven.py`, `battery-saver.py`, `settings-route` (KDE's `systemsettings`/`kcmshell6` calls -> Atom Settings)). |

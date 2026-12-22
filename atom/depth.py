@@ -118,7 +118,8 @@ def picture(img, pw, ph, size=None):
     k = im.size[0] / iw                                       # (draft may have scaled it)
     im = im.convert("RGB")
     sx, sy = k * iw / tw, k * ih / th                          # decoded px -> this image's px
-    return im.resize(out, Image.LANCZOS, box=(cx * sx, cy * sy, (cx + cw) * sx, (cy + ch) * sy))
+    box = (cx * sx, cy * sy, min((cx + cw) * sx, im.size[0]), min((cy + ch) * sy, im.size[1]))    # (rounding: never past it)
+    return im.resize(out, Image.LANCZOS, box=box)
 
 
 # ---------------------------------------------------------------------------------------------- depth
@@ -440,18 +441,27 @@ def info(cfg=None):
 
 
 def request(ss, cfg=None):
-    """Queue the screens that have no result yet and start the background job (never waits for it)."""
-    if not enabled(cfg):
+    """Queue the screens that have no result yet, the desk clock's (`desk`) or the lock screen's (`lock`), and start the
+    background job (never waits for it)."""
+    from . import lock
+    desk, locked = enabled(cfg), lock.depth_on(cfg)
+    if not (desk or locked):
         return False
     want = []
     for s in ss:
         img = s.get("image")
-        if img and s.get("w") and s.get("h") and lookup(img, s, cfg) is None:
-            want.append({"name": s["name"], "image": str(img), "w": s["w"], "h": s["h"],
+        if not img or not s.get("w") or not s.get("h") or not Path(img).is_file():
+            continue
+        need = {"desk": desk and lookup(img, s, cfg) is None, "lock": locked and lock.found(img, s) is None}
+        if any(need.values()):
+            want.append({"name": s["name"], "image": str(img), "w": s["w"], "h": s["h"], **need,
                          "display": {"scale": float((s.get("display") or {}).get("scale", 1.0) or 1.0)}})
     if not want:
         return False
-    util.save_json(QUEUE, {"screens": want})
+    with util.locked("depth-queue"):
+        names = {s["name"] for s in want}
+        old = (util.load_json(QUEUE, {}) or {}).get("screens") or []
+        util.save_json(QUEUE, {"screens": want + [s for s in old if s.get("name") not in names]})
     start()
     return True
 
@@ -476,6 +486,18 @@ def set_status(**kv):
     return s
 
 
+def depth_of(img, s, sess):
+    """The depth map of `img` as screen s shows it, from the cache or from the model (`sess`: a session, or a function
+    that opens one, called only when the model has to run)."""
+    pw, ph = device_size(s["w"], s["h"], float((s.get("display") or {}).get("scale", 1.0) or 1.0))
+    path = DIR / f"{depth_key(img, pw, ph)}-depth.png"
+    if path.exists():
+        return load_depth(path)
+    d = estimate(sess() if callable(sess) else sess, picture(img, pw, ph, input_size(pw, ph)))
+    save_depth(d, path)
+    return d
+
+
 def compute(img, s, sess, cfg=None):
     """Screen s's result for `img` (runs the model if its depth isn't cached): {"layout", "depth"} or
     {"layout", "depth": None} when the plain clock stays. Saves it under DIR."""
@@ -484,12 +506,7 @@ def compute(img, s, sess, cfg=None):
     w, h = s["w"], s["h"]
     scale = float((s.get("display") or {}).get("scale", 1.0) or 1.0)
     pw, ph = device_size(w, h, scale)
-    dpath = DIR / f"{depth_key(img, pw, ph)}-depth.png"
-    if dpath.exists():
-        d = load_depth(dpath)
-    else:
-        d = estimate(sess, picture(img, pw, ph, input_size(pw, ph)))
-        save_depth(d, dpath)
+    d = depth_of(img, s, sess)
     placed = layout.place(img, w, h)
     cost, scene = placed["_cost"], placed["_scene"]
     plain = {k: v for k, v in placed.items() if not k.startswith("_")}     # (as screens.desk_layout keeps it)

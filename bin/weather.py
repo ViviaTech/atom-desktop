@@ -18,7 +18,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # (bin/..: the atom package)
-from atom import place, util  # noqa: E402
+from atom import lock, place, util  # noqa: E402
 
 CACHE = util.CACHE
 OUT = CACHE / "weather.json"
@@ -73,6 +73,7 @@ def fetch():
                    "code": cur["weather_code"], "day": cur["is_day"]},
            "hi": round(day["temperature_2m_max"][0]), "lo": round(day["temperature_2m_min"][0]), "hours": hours}
     util.write_if_changed(OUT, json.dumps(out))
+    lock.write_weather(out)
     return out
 
 

@@ -35,7 +35,7 @@ LAYOUT, VIEWS = CONFIG / "plasma-org.kde.plasma.desktop-appletsrc", CONFIG / "pl
 KEYS = CONFIG / "kglobalshortcutsrc"
 OWN_WIDGETS = "com.viviatech."
 # where links into Atom's folder (and into your modules' folders) are
-LINKED = [".local/share/plasma/plasmoids", ".local/share/plasma/look-and-feel", ".local/share/kwin/scripts", ".local/share/kwin/effects",
+LINKED = [".local/share/plasma/plasmoids", ".local/share/plasma/look-and-feel", ".local/share/plasma/wallpapers", ".local/share/kwin/scripts", ".local/share/kwin/effects",
           ".local/lib/qt6/qml", ".local/lib/atom/shims", ".local/bin", ".config/systemd/user", ".config/systemd/user/*.wants"]
 # what has a name only Atom uses
 MADE = [".local/share/color-schemes/Rice[AB].colors", ".local/share/konsole/Rice-??????.profile", ".local/share/konsole/Rice-??????.colorscheme",

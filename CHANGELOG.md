@@ -25,6 +25,15 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - A material picked for one screen from the command line no longer goes to all of them.
 - Clawd is back on the desk's clock (a Qt update had made him disappear).
 
+**The lock screen**
+- Atom has its own now. Three faces: Monument (the default: the time as wide as the screen, part of the scenery), Still
+  (the desk's clock, grown) and Orbit (a ring of light with the minute going round it). Each finds its place on every
+  wallpaper, in the ink that reads there, with the date and the weather.
+- The time can stand behind what's near in the picture, like the desk clock's depth effect.
+- The password prompt stays Plasma's own. Atom's part is tried in Plasma's lock screen before it's switched on, and again
+  after every Plasma update; if anything in it fails, the picture and the prompt are still there.
+- Theme page, Lock screen, or `atom lockscreen NAME` (`plasma` for Plasma's own look). Your own face takes a few lines.
+
 **The taskbar**
 - It turns whole only when a window really goes under it, an app is maximized, or tiling is on with a window open;
   not anymore when a window just touches it.

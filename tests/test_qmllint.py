@@ -19,7 +19,7 @@ ERRORS = ["syntax", "required", "signal-handler-parameters", "duplicate-property
 @unittest.skipUnless(QMLLINT, "needs qmllint (qt6-declarative)")
 class QmlLint(unittest.TestCase):
     def test_no_load_errors(self):
-        files = subprocess.run(["git", "ls-files", "plasmoids/*.qml", "qml/*.qml", "lnf/*.qml", "modules/*.qml"], cwd=ROOT,
+        files = subprocess.run(["git", "ls-files", "plasmoids/*.qml", "qml/*.qml", "lnf/*.qml", "wallpapers/*.qml", "modules/*.qml"], cwd=ROOT,
                                capture_output=True, text=True, check=True).stdout.split()
         self.assertTrue(files)
         mod_qml_args = []
@@ -48,7 +48,7 @@ class QmlTraps(unittest.TestCase):
         of the listeners (crashed ThemeStudio 2026-12-06). Defer the switch: `property bool fade`, set from
         Qt.callLater (ThemeStudio otherWrap, Stage rowsBox)."""
         bad = []
-        for top in ("qml", "plasmoids", "modules", "lnf", "kwin"):
+        for top in ("qml", "plasmoids", "modules", "lnf", "wallpapers", "kwin"):
             for f in sorted((ROOT / top).rglob("*.qml")):
                 for n, line in enumerate(f.read_text(errors="replace").splitlines(), 1):
                     m = re.search(r"\blayer\.enabled\s*:\s*(.+)", line)
@@ -61,7 +61,7 @@ class QmlTraps(unittest.TestCase):
         value is silently ignored. RicePalette.onPrimary was black on every palette that way until 2026-12-22 (with
         others it only works by luck)."""
         bad = []
-        for top in ("qml", "plasmoids", "modules", "lnf", "kwin"):
+        for top in ("qml", "plasmoids", "modules", "lnf", "wallpapers", "kwin"):
             for f in sorted((ROOT / top).rglob("*.qml")):
                 for n, line in enumerate(f.read_text(errors="replace").splitlines(), 1):
                     if re.search(r"\bproperty\s+[\w<>.]+\s+on[A-Z]", line):
@@ -79,7 +79,7 @@ class QmlTraps(unittest.TestCase):
         `property var layer` in Glass.qml took the whole shell with it (nested, 2026-12-22; qmllint says nothing). A function or a signal of that name is ignored."""
         prop = re.compile(r"^(\s*)(?:(?:readonly |required |default )*property\s+[\w<>.]+|function|signal)\s+(\w+)\b")
         bad = []
-        for top in ("qml", "plasmoids", "modules", "lnf", "kwin"):
+        for top in ("qml", "plasmoids", "modules", "lnf", "wallpapers", "kwin"):
             for f in sorted((ROOT / top).rglob("*.qml")):
                 lines = f.read_text(errors="replace").splitlines()
                 for n, line in enumerate(lines):
@@ -97,7 +97,7 @@ class QmlTraps(unittest.TestCase):
         land on N - 0.0001 and it lays out one column fewer than the page's own maths (the Theme page's wallpapers on
         the 1440p, 2026-12-08: 6 tiles a row, the lens on an empty 7th). Give every GridView's width a +1 px slack."""
         bad = []
-        for top in ("qml", "plasmoids", "modules", "lnf"):
+        for top in ("qml", "plasmoids", "modules", "lnf", "wallpapers"):
             for f in sorted((ROOT / top).rglob("*.qml")):
                 lines = f.read_text(errors="replace").splitlines()
                 for n, line in enumerate(lines):

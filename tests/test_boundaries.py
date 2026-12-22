@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 # what ships (tools/ and tests/ drive nested sessions through Plasma's scripting on purpose)
-SHIPPED = ["atom", "bin", "qml", "plasmoids", "modules", "kwin", "lnf", "rice.py"]
+SHIPPED = ["atom", "bin", "qml", "plasmoids", "modules", "kwin", "lnf", "wallpapers", "rice.py"]
 CODE = {".py", ".qml", ".js", ".sh"}
 
 # Atom's looks: they see Plasma only through what the bar or the shell hands them. A folder of looks is one whose

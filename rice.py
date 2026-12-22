@@ -54,6 +54,12 @@
     rice.py selector [NAME]  the focus's highlight (launcher pages, Atom Settings): fade (default; lands in place) or
                              glide (travels), or a style of yours in ~/.config/atom-plasma/selectors/<id>; no
                              NAME lists them (* = in use); settings selector.style
+    rice.py lockscreen [NAME | depth on|off|auto]
+                             the lock screen's face, over the wallpaper and under Plasma's own prompt: monument
+                             (default; the time as wide as the screen), still, orbit, one of yours in
+                             ~/.config/atom-plasma/lock-faces/<id>, or plasma (Plasma's own picture and clock); no
+                             NAME lists them (* = in use). depth: the time behind the wallpaper's foreground (auto:
+                             as the desk clock's depth effect); settings lock.face, lock.depth
     rice.py launcher size F  the launcher's own size, apart from the taskbar's (ui): 1 = each screen's standard
                              size (how big a pixel looks from where you sit); settings launcher.size
     rice.py launcher style NAME   which launcher opens: simplified (rows under a hero) or atom (the apps as an
@@ -388,6 +394,9 @@ def main(args):
             sys.exit("rice.py selector " + "|".join(st["id"] for st in selectors.discover()))
         else:
             print(args[1])
+    elif arg == "lockscreen":       # Atom's part of Plasma's lock screen (atom/lock.py)
+        from atom import lock
+        sys.exit(lock.main(args[1:]))
     elif arg == "top":              # the top bar's own size (palettes' _topScale: Glimpse reads them live)
         if len(args) < 3 or args[1] != "size":
             sys.exit("rice.py top size F   (1 = the standard size on every screen)")

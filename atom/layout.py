@@ -291,13 +291,13 @@ def contrast(yhi, ylo, ink):
     return (INK_LIGHT + 0.05) / (yhi + 0.05) if ink == "light" else (ylo + 0.05) / (INK_DARK + 0.05)
 
 
-def box_scores(scene, bw, bh, align, stack=False):
+def box_scores(scene, bw, bh, align, stack=False, fp=None):
     """The cost of a bw x bh box at every top-left cell (an array [H - bh + 1, W - bw + 1]) and the ink each
-    would want ("dark" where True)."""
+    would want ("dark" where True). `fp`: where its text lies (the desk clock's footprint without one)."""
     import numpy as np
     H, W = scene.cost.shape
     ny, nx = H - bh + 1, W - bw + 1
-    fp = footprint(bw, bh, align, stack)
+    fp = fp or footprint(bw, bh, align, stack)
     text = [r for r in fp if r[4] >= 0.5]
     busy = _rect_means(_sums(scene.cost), fp, ny, nx)
     # the light under the text: its spread (a horizon through the time) and the contrast left for the ink
@@ -364,13 +364,13 @@ def best_box(cost, bw, bh, taken=()):
     return int(x), int(y)
 
 
-def measure(scene, x, y, bw, bh, align, stack=False):
-    """What's under a clock at cell (x, y): {"busy": 0..1, "contrast": for the better ink, "ink"}."""
+def measure(scene, x, y, bw, bh, align, stack=False, fp=None):
+    """What's under a clock at cell (x, y): {"busy": 0..1, "contrast": for the better ink, "ink"}. `fp`: as box_scores."""
     sub = Scene.__new__(Scene)                       # (the same maps, cut to the box)
     for k in ("cost", "L", "Yhi", "Ylo"):
         setattr(sub, k, getattr(scene, k)[y:y + bh, x:x + bw])
     import numpy as np
-    fp = footprint(bw, bh, align, stack)
+    fp = fp or footprint(bw, bh, align, stack)
     busy = float(_rect_means(_sums(sub.cost), fp, 1, 1)[0, 0])
     text = [r for r in fp if r[4] >= 0.5]
     yhi, ylo = (float(v[0, 0]) for v in light_range(sub, text))

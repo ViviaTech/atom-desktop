@@ -9,7 +9,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from . import bar, depth, displays, kde, layout, migrate, palette, panel, presets, util, walls
+from . import bar, depth, displays, kde, layout, lock, migrate, palette, panel, presets, util, walls
 from .util import CACHE, HOME, STATE
 from .walls import palette_for, with_meta
 
@@ -381,6 +381,7 @@ def apply_screens(ss, cfg, fallback):
         pals[s["screen"]] = by_name[s["name"]] = p
     materials.write_windows(ss, by_name, cfg)          # the windows' material, for KWin (pkg/atom-glass)
     depth.request(ss, cfg)                             # the depth effect's job, for screens without a result yet
+    lock.start(cfg)                                    # the lock screen follows by itself
     try:
         bars = bar.bars()
     except (subprocess.CalledProcessError, ValueError):

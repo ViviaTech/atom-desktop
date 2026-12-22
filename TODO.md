@@ -96,11 +96,3 @@ Measure with `tools/memory.py` (PSS+swap); the hourly log is in `~/.local/state/
 - [ ] **Stacked effect presets** (after batch 12, so the layers are built once, on the new drawing). Batch 8 gives
   each area one tint, scrim and frost, with a free colour; this would let several effects be stacked and saved as a
   preset. Base: `surface_modifiers.<area>` in `atom/materials.py`, `Prefs.qml`, the Theme page and the taskbar editor.
-- [ ] **An Atom lock screen.** Today the lock screen is KDE's. Three designs are drawn (Still, Monument, Orbit); one is to
-  be picked. Plasma 6.8 takes the lock screen's QML from its shell package, not from a Look-and-Feel theme, so the way
-  in is a **wallpaper plugin** for the lock screen (public API, `kscreenlockerrc` [Greeter] `WallpaperPlugin`): Atom
-  draws the picture, the time and the depth effect, and KDE's own prompt comes over it at a touch. Its main.qml must
-  always load (6.8.4's greeter crashes on one that doesn't, retries in software rendering, then gives up): a plain image
-  and a Loader for everything else, nothing but QtQuick imported, plain in software rendering, and tried with
-  `kscreenlocker_greet --testing` before it's switched on. Its data goes in the plugin's settings (the greeter's QML
-  can't read files and has no Atom.Native). `alwaysShowClock` + `hideClockWhenIdle` leave KDE's clock to the prompt.

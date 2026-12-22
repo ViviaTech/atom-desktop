@@ -16,6 +16,7 @@ onnxruntime. Nothing here waits on the desktop: the palettes change when the res
 clock moves and fades by itself.
 """
 import fcntl
+import functools
 import hashlib
 import json
 import os
@@ -156,28 +157,38 @@ def _short(e):
 
 
 def compute():
-    """(in the venv) Every queued screen: its result (cached), then the palettes that still show that
-    wallpaper get the result's `_layout` and `_depth`."""
+    """(in the venv) Every queued screen: its result (cached), then the palettes that still show that wallpaper get the
+    result's `_layout` and `_depth`, and the lock screen its own (atom/lock.py)."""
+    from atom import lock
     q = util.load_json(depth.QUEUE, {}) or {}
     stamp = depth.QUEUE.stat().st_mtime if depth.QUEUE.exists() else 0
-    sess = None
-    results = []
+    sess = functools.cache(lambda: depth.session(depth.model_path()))
+    results, locked = [], 0
     for s in q.get("screens") or []:
         img = s.get("image")
         if not img or not Path(img).is_file():
             continue
-        r = depth.lookup(img, s, force=True)
-        if r is None:
-            if sess is None:
-                sess = depth.session(depth.model_path())
+        if s.get("desk", True):
+            r = depth.lookup(img, s, force=True)
+            if r is None:
+                t = time.monotonic()
+                r = depth.compute(img, s, sess)
+                util.log("depth: %s on %s: %s (%.1f s)", Path(img).name, s["name"],
+                         "behind the foreground" if r.get("depth") else "plain clock", time.monotonic() - t)
+            results.append((s, r))
+        if s.get("lock") and lock.found(img, s) is None:
             t = time.monotonic()
-            r = depth.compute(img, s, sess)
-            util.log("depth: %s on %s: %s (%.1f s)", Path(img).name, s["name"],
-                     "behind the foreground" if r.get("depth") else "plain clock", time.monotonic() - t)
-        results.append((s, r))
+            r = lock.compute(img, s, depth.depth_of(img, s, sess))
+            util.log("depth: %s on %s's lock screen: %s (%.1f s)", Path(img).name, s["name"],
+                     ", ".join(r["masks"]) + " behind the foreground" if r["masks"] else "nothing to stand behind",
+                     time.monotonic() - t)
+            locked += 1
     depth.apply(results)
-    if depth.QUEUE.exists() and depth.QUEUE.stat().st_mtime == stamp:
-        depth.QUEUE.unlink(missing_ok=True)
+    if locked:
+        lock.refresh()
+    with util.locked("depth-queue"):
+        if depth.QUEUE.exists() and depth.QUEUE.stat().st_mtime == stamp:
+            depth.QUEUE.unlink(missing_ok=True)
     return 0
 
 
