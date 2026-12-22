@@ -4,6 +4,7 @@ through the clipboard, and which focused windows count as games. The daemon itse
 (it drives the real pointer and keys): see its docstring."""
 import importlib.util
 import re
+import types
 import unittest
 from pathlib import Path
 
@@ -53,6 +54,61 @@ class Options(unittest.TestCase):
         self.assertEqual(pad.options({"speed": 2400, "scroll": 30, "deadzone": 0.2, "mode": "game", "osk_auto": False}),
                          {"speed": 2400.0, "scroll": 30.0, "deadzone": 0.2, "mode": "game", "osk_auto": False})
         self.assertLess(pad.options({"deadzone": 1})["deadzone"], 1)        # (1 would divide by zero)
+
+
+class Typing(unittest.TestCase):
+    def test_pieces_keep_their_order(self):
+        chars = pad.Keymap("us").chars
+        self.assertEqual(pad.pieces("aéü B\n", chars),
+                         [("key", 30, 0), ("text", "éü"), ("tap", 57), ("key", 48, pad.SHIFT), ("tap", 28)])
+        self.assertEqual(pad.pieces("a b", {}), [("text", "a"), ("tap", 57), ("text", "b")])   # (no layout known)
+        self.assertEqual(pad.pieces("", chars), [])
+
+
+class Device:
+    """What Reader needs of a controller: batches of events, and the state the kernel has now."""
+
+    def __init__(self, keys=(), axes=None, *batches):
+        self.keys, self.axes, self.batches = keys, axes or {}, list(batches)
+
+    def read(self):
+        return iter([pad.Event(*ev) for ev in self.batches.pop(0)])
+
+    def active_keys(self):
+        return list(self.keys)
+
+    def absinfo(self, code):
+        return types.SimpleNamespace(value=self.axes[code])
+
+
+class LostEvents(unittest.TestCase):
+    """The kernel drops events when nobody reads them for a while (SYN_DROPPED)."""
+    KEY, ABS, REPORT, DROPPED = 1, 3, (0, 0, 0), (0, 3, 0)
+    A, B, UNKNOWN = 0x130, 0x131, 240
+
+    def read(self, dev, axes=()):
+        r = pad.Reader(dev, axes)
+        return [[tuple(ev) for ev in r.read()] for _ in list(dev.batches)]
+
+    def test_nothing_lost(self):
+        batch = [(self.KEY, self.A, 1), self.REPORT, (self.ABS, 0, 500), self.REPORT]
+        self.assertEqual(self.read(Device([], {}, batch)), [batch])
+
+    def test_a_lost_release_lets_go(self):
+        dev = Device([self.B, self.UNKNOWN], {0: 128, 17: 0},
+                     [(self.KEY, self.A, 1), self.REPORT],
+                     [self.DROPPED, (self.ABS, 0, 255)],                    # (what's left of a report: skipped)
+                     [self.REPORT, (self.KEY, self.A, 1), (self.KEY, self.A, 0), self.REPORT],     # (older than the state)
+                     [(self.KEY, self.B, 0), self.REPORT])
+        out = self.read(dev, [0, 17])
+        self.assertEqual(out[1], [])
+        # A let go, the stick and the D-pad where they are, B (pressed meanwhile) down; a key that isn't a button isn't
+        self.assertEqual(out[2], [(self.KEY, self.A, 0), (self.ABS, 0, 128), (self.ABS, 17, 0), (self.KEY, self.B, 1)])
+        self.assertEqual(out[3], [(self.KEY, self.B, 0), self.REPORT])
+
+    def test_a_button_still_held_stays_held(self):
+        dev = Device([self.A], {}, [(self.KEY, self.A, 1), self.DROPPED, self.REPORT])
+        self.assertEqual(self.read(dev), [[(self.KEY, self.A, 1)]])
 
 
 class Callers(unittest.TestCase):

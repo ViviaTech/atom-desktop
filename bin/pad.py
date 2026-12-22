@@ -60,9 +60,9 @@ import ctypes
 import json
 import math
 import os
-import subprocess
 import sys
 import time
+from collections import deque, namedtuple
 from pathlib import Path
 
 HOME = Path.home()
@@ -276,6 +276,23 @@ TERMINALS = ("konsole", "org.kde.konsole", "alacritty", "kitty", "foot", "wezter
              "xterm", "ghostty", "com.mitchellh.ghostty")
 
 
+def pieces(text, chars):
+    """A text as what types it, in order: ("tap", code) for Enter, Tab and Space, ("key", code, mods) for what the
+    layout has (Keymap.chars), ("text", run) for the rest, a run of it at a time."""
+    out, plain = [], {"\n": 28, "\t": 15, " ": 57}
+    for ch in text:
+        if ch in plain:
+            out.append(("tap", plain[ch]))
+        elif ch in chars:
+            code, level = chars[ch]
+            out.append(("key", code, (SHIFT if level & 1 else 0) | (ALTGR if level & 2 else 0)))
+        elif out and out[-1][0] == "text":
+            out[-1] = ("text", out[-1][1] + ch)
+        else:
+            out.append(("text", ch))
+    return out
+
+
 def is_game(info):
     """Does the focused window ({cls, name, pid, caption, full}, from the KWin script) belong to a game?"""
     cls = (info.get("cls") or "").lower()
@@ -398,6 +415,40 @@ def osk_move(field, up, itself, recent, auto):
     if field:
         return True if recent and auto and not up else None
     return False if up and itself else None
+
+
+Event = namedtuple("Event", "type code value")
+EV_SYN, EV_KEY, EV_ABS, SYN_REPORT, SYN_DROPPED = 0, 1, 3, 0, 3
+
+
+class Reader:
+    """A controller's events, whole again after the kernel dropped some (its buffer was full: SYN_DROPPED). What it
+    still sends up to the next report is skipped, as its documentation asks, then the device's state now stands in for
+    what was lost: buttons that came up are let go, held ones pressed, every axis where it is."""
+
+    def __init__(self, dev, axes):
+        self.dev, self.axes = dev, axes
+        self.down, self.lost = set(), False         # the buttons seen going down
+
+    def read(self):
+        for ev in self.dev.read():
+            if ev.type == EV_SYN and ev.code == SYN_DROPPED:
+                self.lost = True
+            elif not self.lost:
+                if ev.type == EV_KEY:
+                    (self.down.add if ev.value else self.down.discard)(ev.code)
+                yield ev
+            elif ev.type == EV_SYN and ev.code == SYN_REPORT:
+                self.lost = False
+                yield from self.catch_up()
+                return                              # (the rest of this batch is older than the state just read)
+
+    def catch_up(self):
+        now = set(self.dev.active_keys()) & PAD_BUTTONS
+        before, self.down = self.down, now
+        yield from (Event(EV_KEY, c, 0) for c in sorted(before - now))
+        yield from (Event(EV_ABS, c, self.dev.absinfo(c).value) for c in self.axes)
+        yield from (Event(EV_KEY, c, 1) for c in sorted(now - before))
 
 
 def pick(game, hold=None, choice=None, osk=False, shell=""):
@@ -598,6 +649,28 @@ def run():
         """A message to the shell (Atom Bus topic "pad": the on-screen keyboard, the power page)."""
         call("org.kde.plasmashell", "/Atom", "org.viviatech.Atom", "Post", "pad", json.dumps(data), sig="ss")
 
+    def clipboard(argv, done, data=None):
+        """Run wl-copy or wl-paste without waiting for it: done(what it wrote, or None when it failed or took over a
+        second)."""
+        f = Gio.SubprocessFlags
+        # (wl-copy leaves a child serving the clipboard, which would hold a pipe open)
+        flags = f.STDERR_SILENCE | (f.STDOUT_PIPE if argv[0] == "wl-paste" else f.STDOUT_SILENCE)
+        try:
+            proc = Gio.Subprocess.new(argv, flags | f.STDIN_PIPE if data is not None else flags)
+        except GLib.Error:
+            done(None)
+            return
+        late = GLib.timeout_add(1000, lambda: proc.force_exit() or True)    # (True: until it has ended)
+
+        def ended(proc, result):
+            GLib.source_remove(late)
+            try:
+                _ok, out, _err = proc.communicate_finish(result)
+            except GLib.Error:
+                out = None
+            done((out.get_data() if out else b"") if proc.get_successful() else None)
+        proc.communicate_async(None if data is None else GLib.Bytes.new(data), None, ended)
+
     class Pad:
         """One controller: its axes by role, its face buttons by place."""
 
@@ -620,6 +693,7 @@ def run():
                 if code in absinfo:
                     self.axes[code] = (role, absinfo[code])
             self.v = {"lx": 0.0, "ly": 0.0, "rx": 0.0, "ry": 0.0, "lt": 0.0, "rt": 0.0}
+            self.reader = Reader(dev, [*self.axes, *(c for c in (e.ABS_HAT0X, e.ABS_HAT0Y) if c in absinfo)])
             self.hat = [0, 0]
             self.watch = None
             self.grabbed = False
@@ -664,6 +738,8 @@ def run():
             self.shell = ""             # the shell's open surface (launcher, power...: they read the pad)
             self.osk = False            # the on-screen keyboard shows
             self.osk_auto = False       # ...because a text field took the focus (it goes with it)
+            self.jobs, self.typing = deque(), False     # what's still to type; whether a run of text is on its way
+            self.clip = None            # what the clipboard held before a paste, until it's put back
             self.over_x11 = False       # the pointer is over an X11 app that has the focus
             self.mods = Mods()          # its Shift, Ctrl, Alt, Super (sticky; some held down on the keyboard device)
             self.osk_down = False       # A is down on one of its keys
@@ -866,7 +942,7 @@ def run():
                 self.drop(pad)
                 return False
             try:
-                for ev in pad.dev.read():
+                for ev in pad.reader.read():
                     self.event(pad, ev)
             except BlockingIOError:
                 pass
@@ -1346,75 +1422,87 @@ def run():
             log("layout", lay, var)
 
         def type_key(self, code, mods):
-            self.send(self.mods.key(code, mods))
+            self.type_jobs([("key", code, mods)])
 
         def type_text(self, text):
             """Keys for what the layout types; the rest (a run of it at a time) through the input method, else
             the clipboard."""
-            km, rest = self.keymap, ""
-            for ch in text + "\0":
-                keyed = ch in "\n\t \0" or bool(km and ch in km.chars)
-                if keyed and rest:
-                    if not self.commit(rest):
-                        self.paste(rest)
-                    rest = ""
-                if ch == "\0":
-                    break
-                if ch == "\n":
-                    self.tap(e.KEY_ENTER)
-                elif ch == "\t":
-                    self.tap(e.KEY_TAB)
-                elif ch == " ":
-                    self.tap(e.KEY_SPACE)
-                elif keyed:
-                    code, level = km.chars[ch]
-                    self.type_key(code, (SHIFT if level & 1 else 0) | (ALTGR if level & 2 else 0))
+            self.type_jobs(pieces(text, self.keymap.chars if self.keymap else {}))
+
+        def type_jobs(self, jobs=()):
+            """Type these in order, after what's still being typed: a run of text takes other programs, which are
+            never waited for here (the pointer would stop)."""
+            self.jobs.extend(jobs)
+            while self.jobs and not self.typing:
+                kind, *what = self.jobs.popleft()
+                if kind == "tap":
+                    self.tap(*what)
+                elif kind == "key":
+                    self.send(self.mods.key(*what))
                 else:
-                    rest += ch
+                    self.typing = True
+                    self.commit(*what)
+
+        def typed(self):
+            self.typing = False
+            self.type_jobs()
 
         def commit(self, text):
-            """Into the focused text field through Atom Pad's input method (pkg/atom-pad-im, KWin starts it):
-            any character, no clipboard. False when it isn't running or no field has the focus."""
-            try:
-                o = bus.get_object("org.viviatech.AtomPadIM", "/IM", introspect=False)
-                return bool(o.Commit(text, dbus_interface="org.viviatech.AtomPadIM", timeout=0.5))
-            except dbus.DBusException:
-                return False
+            """Into the focused text field through Atom Pad's input method (pkg/atom-pad-im, KWin starts it): any
+            character, no clipboard. When it isn't running or no field has the focus: the clipboard."""
+            bus.call_async("org.viviatech.AtomPadIM", "/IM", "org.viviatech.AtomPadIM", "Commit", "s", (text,),
+                           lambda done: self.typed() if done else self.paste(text), lambda err: self.paste(text),
+                           timeout=0.5)
 
         def paste(self, text):
             """A character the layout can't type: through the clipboard (wl-copy, then Ctrl+V; a terminal's
-            Ctrl+Shift+V), which gets what it held back (its text, or its first type) half a second later."""
-            def run(argv, data=None):
-                try:
-                    if argv[0] == "wl-copy":        # (it forks a child that serves the clipboard: never wait on its pipes)
-                        subprocess.run(argv, input=data, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1)
-                        return b""
-                    return subprocess.run(argv, input=data, capture_output=True, timeout=1).stdout
-                except (OSError, subprocess.TimeoutExpired):
-                    return None
-            types = (run(["wl-paste", "--list-types"]) or b"").decode(errors="replace").split()
-            kind = next((t for t in types if t.startswith("text/plain")), types[0] if types else None)
-            before = run(["wl-paste", "-n", "-t", kind]) if kind else None
-            if run(["wl-copy", "--", text]) is None:
-                log("paste: no wl-copy")
-                return
-            term = (self.focus.get("cls") or "").lower() in TERMINALS
+            Ctrl+Shift+V), which gets what it held back (its text, or its first type) half a second after the last."""
+            window = self.wid()
 
-            def paste_now():
-                live = self.mods.live
-                self.send(self.mods.set(live=False))        # (the keyboard's held Alt or Shift would change the paste)
-                self.tap(e.KEY_LEFTCTRL, e.KEY_LEFTSHIFT, e.KEY_V) if term else self.tap(e.KEY_LEFTCTRL, e.KEY_V)
-                self.send(self.mods.set(live=live))
-                return False
-
-            def put_back():
-                if before is not None:
-                    run(["wl-copy", "-t", kind], before)
+            def types(out):
+                names = (out or b"").decode(errors="replace").split()
+                kind = next((t for t in names if t.startswith("text/plain")), names[0] if names else None)
+                if kind:
+                    clipboard(["wl-paste", "-n", "-t", kind], lambda out: keep(kind, out))
                 else:
-                    run(["wl-copy", "--clear"])
+                    keep(None, None)
+
+            def keep(kind, content):
+                self.clip = (kind, content)
+                clipboard(["wl-copy", "--", text], copied)
+
+            def copied(out):
+                if out is None:
+                    log("paste: no wl-copy")
+                    self.clip = None
+                    self.typed()
+                else:
+                    GLib.timeout_add(60, press)
+
+            def press():
+                if self.wid() == window:                    # (else: another window came in front meanwhile)
+                    live = self.mods.live
+                    self.send(self.mods.set(live=False))    # (the keyboard's held Alt or Shift would change the paste)
+                    term = (self.focus.get("cls") or "").lower() in TERMINALS
+                    self.tap(e.KEY_LEFTCTRL, e.KEY_LEFTSHIFT, e.KEY_V) if term else self.tap(e.KEY_LEFTCTRL, e.KEY_V)
+                    self.send(self.mods.set(live=live))
+                self.later("clipboard", 500, self.clipboard_back)
+                GLib.timeout_add(120, self.typed)           # (the app reads the clipboard before what follows)
                 return False
-            GLib.timeout_add(60, paste_now)
-            GLib.timeout_add(500, put_back)
+
+            self.cancel("clipboard")
+            if self.clip:                   # (still the last paste's: what it held before that is what goes back)
+                keep(*self.clip)
+            else:
+                clipboard(["wl-paste", "--list-types"], types)
+
+        def clipboard_back(self):
+            if self.typing:                 # (a paste after this one puts it back, or this does once it's done)
+                self.later("clipboard", 500, self.clipboard_back)
+                return
+            (kind, content), self.clip, self.typing = self.clip, None, True
+            clipboard(["wl-copy", "--clear"] if content is None else ["wl-copy", "-t", kind],
+                      lambda out: self.typed(), content)
 
         # ---- status
         def status(self):
