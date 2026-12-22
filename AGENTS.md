@@ -45,7 +45,7 @@ Personal, AI, voice, or distro-specific integrations outside the core desktop sh
 - **`claude`** — Claude Code hooks, Clawd mascot (bar/roof/desk/popup), usage rings (`modules/claude/`).
 - **`gemini`** — Gemini / Antigravity / T3 Code usage meter and gravity waves (`modules/gemini/`).
 - **`voice`** — Local-speech + LLM desktop voice assistant (`modules/voice/`).
-- **`update_check`** — Arch/CachyOS + CVE update advisor (`modules/update-check/`; *currently in `bin/update-check.py` + `caps.py`, scheduled for extraction*).
+- **`update_check`** — Arch/CachyOS + CVE update advisor (`modules/update-check/`).
 - **Third-party drop-ins & user room drivers** — User-installed modules (ChatGPT, Grok, Codex, etc.) and local Room lighting drivers outside the repo.
 
 **Hard boundary:** Atom Core MUST NEVER hardcode, import, or branch on optional module IDs, and MUST NEVER ship personal lamp/light hardware drivers. Optional modules integrate strictly through the module contract (`module.json` manifest, `Atom.Prefs`, `Bus`, `PortalHost`, dynamic bar slots / panels / control-center extension points, `systemd`, and `setup` scripts).
@@ -75,25 +75,12 @@ Until the refactoring below is complete, parts of the codebase still reflect the
 
 ---
 
-## 4. Planned Refactoring Roadmap
+## 4. Where the Refactoring Stands
 
-Execute incrementally, one tested phase/PR at a time:
+The move to the three tiers is done: one module registry (`atom/modules.py`), Claude, Gemini and the update check in `modules/`, `room` as a driver-free connector, the `atom` CLI (`rice.py` stays as its compatible entry point), and Atom's own bar container ([docs/taskbar/](docs/taskbar/README.md)). What's left, in [TODO.md](TODO.md)'s batches:
 
-1. **Phase 1 — Unified Tiered Module Contract:**
-   - Unify `atom/caps.py` (`FEATURES`) and `atom/modules.py` into a single tiered module registry (`tier`: `native` | `optional` | `user`) supporting `auto | on | off`, capability probes, declarative config schemas, `systemd` units, `setup`/`doctor` hooks, and UI extension points (bar slots, sheet portals/panels, control-center cards, settings pages).
-   - Remove hardcoded `claude` / `gemini` branches from `atom/modules.py` (`_sync_hooks`), `atom/panel.py` (`TEMPLATE`), `atom/install.py`, `atom/doctor.py`, and `qml/Atom/Shell.qml` (`panels` map).
-2. **Phase 2 — Extract Optional Modules Out of Core:**
-   - Move `qml/Rice/{Clawd*,Claude*,Gemini*}`, `atom/{claude,gemini}.py`, `plasmoids/com.viviatech.{claudeusage,geminiusage}`, and their `bin/`/`systemd/` files into `modules/claude/` and `modules/gemini/` (each self-contained).
-   - Extract `bin/update-check.py` + timers into `modules/update-check/`, publishing structured state/events rather than coupling directly to Clawd.
-3. **Phase 3 — Native Room Connector & Native Module Polish:**
-   - Refactor native `room` (`qml/Atom/RoomLight.qml`, `qml/Atom/panels/Room.qml`, Control Center room section) into a clean, device-agnostic **connector** that talks to user-provided local lighting drivers (shipping zero hardware-specific lamp/strip/screen drivers in the repo).
-   - Keep `gamekeeper`, `tv_focus`, `tiling`, `battery_saver`, `keyboard_lights`, `boot_theme`, `login_theme`, `depth`, and `room` woven cleanly in Core while uniformly registered as `tier: "native"` modules.
-4. **Phase 4 — Settings & UI Consolidation:**
-   - Unify `AtomSettings` (`AtomFeaturesPage`, `AtomPadPage`, `AtomBatteryPage`) and `ThemeStudio` (`Misc Modules`) around the tiered model: Native Modules and their configuration live cleanly in `AtomSettings`; Optional/Drop-in Modules share one consistent management UX.
-5. **Phase 5 — Identity, CLI & Host Polish:**
-   - Update public documentation (`README.md`, `docs/ARCHITECTURE.md`, `modules/README.md`) to reflect the identity: Atom Desktop, a desktop shell built on KDE Plasma (done 2026-12-07).
-   - Introduce a canonical `atom` CLI entrypoint (keeping `rice.py` as a backwards-compatible shim) and plan any config/state path cleanup via `atom/migrate.py`.
-   - The bar host: decided 2026-12-18 (Atom's own panel container inside Plasma's panel); Panel Colorizer removed 2026-12-19. Plan and progress: [docs/taskbar/](docs/taskbar/README.md).
+- **Core still names optional modules** in `atom/bar.py`, `atom/caps.py`, `atom/tokens.py` and `atom/palette.py`: they move to the modules' manifests (batch 4). Don't add more.
+- **Settings:** the Theme page keeps only options that change what you see; every other module option goes to Atom Settings (batch 8).
 
 ---
 

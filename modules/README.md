@@ -2,7 +2,7 @@
 
 Atom organizes desktop capabilities into three tiers behind one unified registry ([atom/modules.py](../atom/modules.py)):
 
-1. **Native modules (`tier: "native"`)** — first-party core desktop capabilities woven into Atom Core (`tiling`, `islands`, `keyboard_lights`, `battery_saver`, `boot_theme`, `login_theme`, `gamepad`, `tv_focus`, and the generic `room` lighting connector). Managed in **Settings → Atom → Features** (`auto | on | off`).
+1. **Native modules (`tier: "native"`)** — first-party core desktop capabilities woven into Atom Core (`tiling`, `keyboard_lights`, `battery_saver`, `boot_theme`, `login_theme`, `gamekeeper`, `tv_focus`, `depth`, and the generic `room` lighting connector). Managed in **Settings → Atom → Features** (`auto | on | off`).
 2. **Built-in optional modules (`tier: "optional"`)** — self-contained extensions in `<repo>/modules/<id>/module.json` (`claude`, `gemini`, `voice`, `update_check`). Atom Core never hardcodes or branches on optional module IDs.
 3. **User drop-in modules (`tier: "user"`)** — standalone third-party modules in `~/.config/atom-plasma/modules/<id>/module.json` (ChatGPT, Grok, Codex, custom widgets, etc.), managed alongside built-in optional modules in **Theme → Misc Modules**.
 

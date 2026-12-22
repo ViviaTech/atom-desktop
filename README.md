@@ -34,7 +34,7 @@ It checks the system first (KDE Plasma on Wayland, a Plasma version this release
 
 By hand (developers): clone anywhere, then `./rice.py install --dry-run`, `./rice.py install`, relog, `./rice.py setup`, `./rice.py random`, `./rice.py doctor`. `install` is safe to re-run and never overwrites files it didn't create; anything needing root is printed for you to run.
 
-**Needs:** Plasma 6.8 on Wayland, Python 3 with Pillow, numpy, dbus-python and PyGObject, plus ImageMagick; to build the shell's native module, CMake, Ninja, a C++20 compiler, `qt6-declarative` and `libdbusmenu-lxqt`. Optional: Darkly, Klassy, KWin better-blur-dx, Krohnkite (tiling), Claude Code and `jq` (Clawd & Claude usage module), Gemini CLI / T3 Code (Gemini usage & gravity waves module), `python-icalendar` and `python-recurring-ical-events` (Google Calendar), Limine and Plymouth (boot theming), Plasma Login Manager (login screen). *(Pre-compiled `.qsb` GPU shaders ship in the repo; `qt6-shadertools` is only needed if editing `.frag` sources.)*
+**Needs:** Plasma 6.8 on Wayland, Python 3 with Pillow, numpy, dbus-python and PyGObject, plus ImageMagick; to build the shell's native module, CMake, Ninja, a C++20 compiler (C++23 for the KWin effect, `pkg/atom-glass`), `qt6-declarative` and `libdbusmenu-lxqt`. Optional: Darkly, Klassy, KWin better-blur-dx, Krohnkite (tiling), Claude Code and `jq` (Clawd & Claude usage module), Gemini CLI / T3 Code (Gemini usage & gravity waves module), `python-icalendar` and `python-recurring-ical-events` (Google Calendar), Limine and Plymouth (boot theming), Plasma Login Manager (login screen). *(Pre-compiled `.qsb` GPU shaders ship in the repo; `qt6-shadertools` is only needed if editing `.frag` sources.)*
 
 ---
 
@@ -239,7 +239,7 @@ Shortcuts: `Meta` opens the launcher; `Meta+V` clipboard history; `Meta+Alt+N` /
 | `lnf/` | Look-and-feel package (`com.viviatech.rice`): splash and logout screens |
 | `plasma-style/`, `kwin/`, `templates/`, `shell/` | Plasma Style generator, KWin effects & `rice_islands` script, config templates, shell rice |
 | `systemd/` | Core & native module user units (display watcher, updater, keyboard RGB, pad daemon) |
-| `pkg/` | Native builds (`atom-native` C++ QML plugin, `atom-glass` KWin effect for live glass, `atom-settings` C++20/Qt6/KF6 host, `atom-pad-im` Wayland IM) and optional PKGBUILDs |
+| `pkg/` | Native builds (`atom-native` C++ QML plugin, `atom-glass` C++23 KWin effect for live glass, `atom-settings` C++20/Qt6/KF6 host, `atom-pad-im` Wayland IM) and optional PKGBUILDs |
 | `docs/` | Architecture notes ([ARCHITECTURE.md](docs/ARCHITECTURE.md)) and showcase screenshots (`docs/showcase/`) |
 | `tests/` | `python3 -m unittest discover -s tests` (golden outputs, 20+ display topologies, module boundary guards, material shaders, offscreen QML tests, `qmllint`) |
 | `tools/nested/` | Isolated nested KWin + plasmashell test harness and Atom Settings 57-KCM conformance suite |
