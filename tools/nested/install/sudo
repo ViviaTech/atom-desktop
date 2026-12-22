@@ -1,0 +1,4 @@
+#!/bin/sh
+# a stand-in (tools/nested/test-install.sh): writes down what it is asked, then does it as the person
+echo "sudo $*" >> "$OUT/calls.log"
+exec "$@"

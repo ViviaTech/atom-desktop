@@ -58,11 +58,7 @@ class Releases(unittest.TestCase):
         for k in ("key", "other"):
             subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", k, "-f", str(cls.tmp / k)], check=True)
         src = cls.tmp / "src"
-        files = subprocess.run(["git", "ls-files", "-co", "--exclude-standard"], cwd=ROOT, capture_output=True, text=True).stdout.split()
-        for f in files:
-            if (ROOT / f).is_file() and not f.startswith("pkg/kwin-effect-rounded-corners-rice/kde"):
-                (src / f).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(ROOT / f, src / f)
+        cls.copy_tree(src)
         git(src, "init", "-q", "-b", "main")
         cls.trust(src, "key")
         cls.release(src, "1.1.0")
@@ -87,6 +83,15 @@ class Releases(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    @staticmethod
+    def copy_tree(to):
+        """This checkout's files, saved or not."""
+        files = subprocess.run(["git", "ls-files", "-co", "--exclude-standard"], cwd=ROOT, capture_output=True, text=True).stdout.split()
+        for f in files:
+            if (ROOT / f).is_file() and not f.startswith("pkg/kwin-effect-rounded-corners-rice/kde"):
+                (to / f).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(ROOT / f, to / f)
 
     @classmethod
     def trust(cls, repo, *keys):
