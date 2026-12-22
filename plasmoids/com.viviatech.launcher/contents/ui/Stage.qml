@@ -765,7 +765,7 @@ Window {
         width: rowsBox.width
         height: rowsBox.height
         visible: false
-        layer.enabled: stage.phase !== "closed" && rowsBox.fade
+        layer.enabled: rowsBox.fade         // (on and off with the layer it masks, never on its own: below)
         gradient: Gradient {
             GradientStop { position: 0; color: rowsBox.scrolled ? "transparent" : "black" }
             GradientStop { position: Math.min(0.4, stage.u(46) / Math.max(1, rowsBox.height)); color: "black" }
@@ -970,7 +970,10 @@ Window {
                 // the fade's layers switch one event-loop turn later: `overflow` can flip inside a resize (the launcher
                 // size slider), and toggling layer.enabled there deletes the layer's ShaderEffectSource while Qt still
                 // walks its copy of this item's geometry listeners (SEGV; ThemeStudio crashed that way)
-                readonly property bool wantFade: overflow || scrolled
+                // Off while closed, the mask's layer with it: one that went off and came back under a layer that stayed on
+                // left MultiEffect masking with nothing, and every opening after the first showed no apps wherever Home
+                // was taller than the room, until the Theme page and back made the layer anew (2026-12-22).
+                readonly property bool wantFade: stage.phase !== "closed" && (overflow || scrolled)
                 property bool fade: false
                 function syncFade() { if (fade !== wantFade) fade = wantFade }
                 onWantFadeChanged: Qt.callLater(syncFade)

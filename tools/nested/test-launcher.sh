@@ -97,7 +97,7 @@ step "type y (app?)";   $F type "y" wait 300
 step "meta again";      qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu; $F wait 2200
 step "pad closes";      python3 "$REPO/tools/nested/pad.py" east; $F wait 1200      # B at Home: the launcher closes from inside the pad's read
 step "type z (app?)";   $F type "z" wait 300
-step "meta after the pad"; qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu; $F wait 1500
+step "meta after the pad"; qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu; $F wait 1500; shot l-again
 step end
 kill $app; stop_plasma
 I
@@ -150,6 +150,18 @@ between "a right click there closed it"  "right click, bare" "meta reopens" 'she
 after "the pad's B closed the launcher"  "pad closes" 'shell kind ""'
 check "...and the keyboard came back"     'app typed "axyz"' "$N/out/app.log"
 after "...and plasmashell lived on (it crashed here once)" "meta after the pad" 'shell kind "launcher"'
+# the rows are really drawn at a later opening too (their fade's mask once came back empty: a launcher with no apps)
+python3 -I - "$N/out/l-open.png" "$N/out/l-again.png" <<'P' && echo "ok   the tiles are there at a later opening" || { echo "FAIL a later opening shows no tiles"; fail=1; }
+import sys
+from PIL import Image, ImageStat
+def busy(f):
+    im = Image.open(f).convert("L")
+    w, h = im.size
+    return ImageStat.Stat(im.crop((int(w * .03), int(h * .33), int(w * .6), int(h * .85)))).stddev[0]
+a, b = map(busy, sys.argv[1:])
+print(f"     rows' contrast: first opening {a:.1f}, a later one {b:.1f}")
+sys.exit(b < a * .6)
+P
 swap=$(grep -o 'ATOM home tab swap [0-9]*' "$L" | awk '{print $NF}' | sort -n | tail -1)
 [ "${swap:-999}" -lt 200 ] && echo "ok   page switches are quick (slowest ${swap} ms)" || { echo "FAIL a page switch took ${swap} ms"; fail=1; }
 grep -q "ATOM home apply" "$L" && { echo "FAIL something was applied"; fail=1; }

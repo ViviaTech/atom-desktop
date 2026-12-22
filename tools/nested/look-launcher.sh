@@ -10,6 +10,7 @@
 #     type:TEXT  wait:MS  move:X,Y  click  clickat:X,Y (a move, then the click: fresh surface)  rclick  wheel:N  drag:X1,Y1,X2,Y2  glide:X1,Y1,X2,Y2,MS (no button)
 #     theme                  click the palette (Theme page);  shot:NAME   a screenshot (OUTDIR/NAME.png)
 #     pad:BUTTONS            a pretend gamepad (tools/nested/pad.py: south east dpad-down ...), if built
+#     fullscreen:MS          a fullscreen app comes up for so long, then goes (the closed launcher gives its graphics back)
 #     log:WORDS              a mark in the log
 # Coordinates are logical, on the nested screen. OUTDIR also gets plasmashell.log.
 set -u
@@ -121,6 +122,8 @@ while read -r s; do
         glide:*) $F glide $(echo "${s#glide:}" | tr ',' ' ') ;;
         pad:*)   python3 "$REPO/tools/nested/pad.py" ${s#pad:} ;;
         shot:*)  shot "${s#shot:}" ;;
+        fullscreen:*) printf 'import QtQuick\nWindow { visibility: Window.FullScreen; visible: true; color: "black" }\n' > "$N/full.qml"
+                 qml6 "$N/full.qml" >/dev/null 2>&1 & fs=$!; $F wait "${s#fullscreen:}"; kill $fs; $F wait 700 ;;
         log:*)   ;;
     esac
     case "$s" in move:*) ;; *) $F wait 60 ;; esac

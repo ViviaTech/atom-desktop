@@ -32,8 +32,6 @@ time. "Lab first" means the design is settled in the Atom lab before any QML is 
 
 Small, and none of them waits for a redesign.
 
-- [ ] **The simplified launcher sometimes opens with no apps** until the Theme page is opened and closed. Not
-  reproduced yet. Suspect: `HomeModel` reads the app list before it's filled and nothing asks again.
 - [ ] **The power page over the launcher shows the material twice** (Sanded glass: its grain looks tiled). The code
   means to draw only a dark veil there (`overHome` in `PowerWindow.qml`), so first find which layer still draws it.
 - [ ] **Searching the launcher with a controller never brings the keyboard up.** Atom's style has no text field, it

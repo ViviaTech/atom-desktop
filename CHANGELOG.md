@@ -28,6 +28,9 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   edge. A widget you had taken off the bar in the editor, still waiting in the background, was answering for the one
   on the bar.
 
+**The launcher**
+- Simplified: no more openings without any apps (it happened wherever Home is taller than the screen).
+
 **Games**
 - Your own art for any game or app: `~/.config/atom-plasma/game-art/<app>/header.png` (also `hero`, `logo`,
   `portrait`). It wins over Steam's.
