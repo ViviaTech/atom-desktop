@@ -31,6 +31,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   offers and installs the ones signed with the key your copy already has. It needs `openssh` for that, and says so
   if it's missing.
 - A release that isn't what it was when it came out is refused, and Atom tells you.
+- The installer goes on where it stopped when you run it again, instead of saying Atom is already there. It checks the
+  release's signature too, before running any of it.
 
 ## 2.0.0-alpha.2 (2026-12-19)
 

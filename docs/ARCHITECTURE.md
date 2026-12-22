@@ -191,6 +191,9 @@ Releases are git tags `vVERSION`, made by `rice.py release` and signed with Atom
   `apply` checks again by itself.
 - **The key can change.** A release signed with the old key brings the new one. `rice.py release` refuses a key the
   last release doesn't trust, since nobody could update to it.
+- **The first install checks too.** `install.sh` carries the key, picks the newest signed release and checks it out;
+  only then does that release's own code run (`rice.py update fresh`). `main` never runs. A mark in the copy
+  (`.git/atom-installing`) says an install isn't finished: running `install.sh` again goes on from there.
 - **A published release never changes.** The fetch adds tags and never moves one this copy has; a release that is
   something else on the server is refused and reported.
 

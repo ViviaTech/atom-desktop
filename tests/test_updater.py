@@ -196,21 +196,7 @@ class Updater(Releases):
         self.assertIn("developer", self.progress()["message"])
         git(self.client, "checkout", "-q", "-f", "atom-release")
 
-    def test_5_fresh_persists_channel(self):
-        fresh_client = self.tmp / "fresh-client"
-        fresh_home = self.tmp / "fresh-home"
-        fresh_home.mkdir()
-        subprocess.run(["git", "clone", "-q", str(self.tmp / "origin.git"), str(fresh_client)], check=True)
-        env = dict(os.environ, HOME=str(fresh_home), ATOM_UPDATE_DRY="1", ATOM_CHANNEL="beta",
-                   PATH=f"{self.bin}:{os.environ.get('PATH', '')}")
-        r = subprocess.run(["python3", str(fresh_client / "rice.py"), "update", "fresh"], env=env,
-                           capture_output=True, text=True, timeout=120)
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(git(fresh_client, "describe", "--tags", "--exact-match"), "v1.2.0-beta.1")
-        cfg = json.loads((fresh_home / ".config/atom-plasma/settings.json").read_text())
-        self.assertEqual(cfg["updates"]["channel"], "beta")
-
-    def test_6_built_packages_and_error_format(self):
+    def test_5_built_packages_and_error_format(self):
         from atom import updater
         pkgdest = self.tmp / "pkgdest"
         pkgdest.mkdir()
@@ -239,7 +225,7 @@ class Updater(Releases):
         self.assertIn("boom", str(ctx.exception))
         self.assertNotIn("['boom']", str(ctx.exception))
 
-    def test_7_withdrawn_releases_leave_managed_copies(self):
+    def test_6_withdrawn_releases_leave_managed_copies(self):
         """A tag removed from the repo goes from a managed copy at its next check; a developer copy keeps its own."""
         origin = self.tmp / "origin.git"
         self.tag(origin, "1.2.0-alpha.10", at="v1.2.0-alpha.9^{}")
@@ -477,6 +463,127 @@ class Signatures(Releases):
             self.assertEqual((who, use, kind), ("releases@atom-desktop", 'namespaces="git"', "ssh-ed25519"))
             r = subprocess.run(["ssh-keygen", "-lf", "-"], input=f"{kind} {key}\n", capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
+
+
+class Installer(Releases):
+    """install.sh as `curl | sh` runs it, with the test's key in place of Atom's: only a signed release runs."""
+
+    def setUp(self):
+        self.case = Path(tempfile.mkdtemp(dir=self.tmp))
+        self.origin, self.home, self.mybin = self.case / "origin.git", self.case / "home", self.case / "bin"
+        subprocess.run(["git", "clone", "-q", "--bare", str(self.tmp / "origin.git"), str(self.origin)], check=True)
+        self.home.mkdir()
+        self.mybin.mkdir()
+        self.dest = self.home / ".config/plasma-rice"
+        # what's on main leaves a trace when it runs
+        src = self.case / "src"
+        subprocess.run(["git", "clone", "-q", str(self.origin), str(src)], check=True)
+        (src / "rice.py").write_text("import os\nopen(os.path.expanduser('~/main-ran'), 'w')\n" + (src / "rice.py").read_text())
+        git(src, "commit", "-q", "-a", "-m", "main goes on")
+        git(src, "push", "-q", "origin", "main")
+
+    def script(self):
+        text = (ROOT / "install.sh").read_text()
+        ours = [l for l in text.splitlines() if l.startswith("key=")]
+        self.assertEqual(len(ours), 1)
+        return text.replace(ours[0], f"""key='{(self.tmp / "src/atom/data/allowed_signers").read_text().strip()}'""")
+
+    def install(self, script=None, **env):
+        env = dict(os.environ, HOME=str(self.home), ATOM_UPDATE_DRY="1", ATOM_REPO=str(self.origin),
+                   PATH=f"{self.mybin}:{self.bin}:{os.environ['PATH']}") | env
+        return subprocess.run(["sh"], input=script or self.script(), env=env, capture_output=True, text=True, timeout=120)
+
+    def stub(self, name, text):
+        (self.mybin / name).write_text("#!/bin/sh\n" + text)
+        (self.mybin / name).chmod(0o755)
+
+    def assertInstalled(self, r, tag):
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("Done.", r.stdout)
+        self.assertEqual(git(self.dest, "rev-parse", "HEAD"), git(self.origin, "rev-parse", f"{tag}^{{commit}}"))
+        self.assertEqual(git(self.dest, "rev-parse", "--abbrev-ref", "HEAD"), "atom-release")
+        self.assertEqual(git(self.dest, "status", "--porcelain"), "")
+        self.assertFalse((self.dest / ".git/atom-installing").exists())
+        self.assertEqual([x.name for x in self.dest.parent.iterdir() if x.name.startswith("plasma-rice")], ["plasma-rice"])
+        self.assertFalse((self.home / "main-ran").exists())
+
+    def test_a_new_install(self):
+        self.assertInstalled(self.install(ATOM_CHANNEL="stable"), "v1.1.1")
+        cfg = json.loads((self.home / ".config/atom-plasma/settings.json").read_text())
+        self.assertEqual(cfg["updates"]["channel"], "stable")
+        (self.home / ".local/bin").mkdir(parents=True)          # (rice.py install's work: a dry run leaves it out)
+        (self.home / ".local/bin/atom").symlink_to(self.dest / "bin/atom")
+        r = self.install()          # finished: left alone
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("already in", r.stdout)
+        self.assertEqual(git(self.dest, "describe", "--tags"), "v1.1.1")
+
+    def test_only_signed_releases(self):
+        self.tag(self.origin, "1.3.0", at="main", key="other")
+        git(self.origin, "update-ref", "refs/tags/v1.2.9", git(self.origin, "rev-parse", "v1.1.1"))     # (another's tag)
+        r = self.install()
+        self.assertInstalled(r, "v1.2.0-beta.1")
+        for t in ("v1.3.0", "v1.2.9"):
+            self.assertIn(f"{t} isn't signed", r.stderr)
+
+    def test_no_signed_release(self):
+        for t in git(self.origin, "tag", "-l").split():
+            self.tag(self.origin, t[1:], at=f"{t}^{{}}", key=None, force=True)
+        r = self.install()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("no signed release", r.stderr)
+        self.assertEqual([x.name for x in self.dest.parent.iterdir()], [])
+        self.assertFalse((self.home / "main-ran").exists())
+
+    def test_goes_on_after_it_stopped(self):
+        """Stopped by the system check, then fixed; a release that came out in between is the one it takes."""
+        self.stub("kinfo", "echo 'Graphics Platform: X11'\n")
+        r = self.install(ATOM_CHANNEL="stable")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("Wayland", r.stdout)
+        self.assertTrue((self.dest / ".git/atom-installing").exists())
+        self.tag(self.origin, "1.2.0", at="v1.2.0-beta.1^{}")
+        (self.mybin / "kinfo").unlink()
+        self.stub("kinfo", "echo 'Graphics Platform: Wayland'\n")
+        r = self.install(ATOM_CHANNEL="stable")
+        self.assertIn("Going on", r.stdout)
+        self.assertInstalled(r, "v1.2.0")
+
+    def test_goes_on_from_an_older_installers_copy(self):
+        """One left on main without the mark, never installed; what's yours in it isn't overwritten."""
+        subprocess.run(["git", "clone", "-q", str(self.origin), str(self.dest)], check=True)
+        (self.dest / "rice.py").write_text("mine\n")
+        r = self.install()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual((self.dest / "rice.py").read_text(), "mine\n")
+        git(self.dest, "commit", "-q", "-a", "-m", "mine")
+        r = self.install()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("commits of your own", r.stderr)
+        self.assertEqual(git(self.dest, "rev-parse", "--abbrev-ref", "HEAD"), "main")
+        git(self.dest, "reset", "-q", "--hard", "origin/main")
+        self.assertInstalled(self.install(), "v1.2.0-beta.1")
+
+    def test_a_download_that_stops(self):
+        """Of the repo: nothing is left behind. Of the script itself, anywhere: nothing happens."""
+        r = self.install(ATOM_REPO=str(self.case / "nowhere"))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(list(self.dest.parent.iterdir()), [])
+        for tool in ("git", "mktemp", "mkdir", "python3"):
+            self.stub(tool, f"echo {tool} >> {self.case / 'ran'}\n")
+        text = self.script()
+        cuts = [i for i, c in enumerate(text) if c == "\n"][:-1] + [len(text) - n for n in (7, 8, 9)]       # (the last line too)
+        for i in cuts:
+            self.install(text[:i])
+            self.assertFalse((self.case / "ran").exists(), text[:i][-80:])
+        self.install()
+        self.assertTrue((self.case / "ran").exists())
+
+    def test_it_carries_our_key_and_channel(self):
+        text = (ROOT / "install.sh").read_text()
+        signers = [l for l in (ROOT / "atom/data/allowed_signers").read_text().splitlines() if l and not l.startswith("#")]
+        self.assertIn(re.search(r"^key='(.+)'$", text, re.M)[1], signers)
+        self.assertIn(f'channel="${{ATOM_CHANNEL:-{default_channel()}}}"', text)
 
 
 if __name__ == "__main__":

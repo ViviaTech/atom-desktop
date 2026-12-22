@@ -8,7 +8,7 @@
     rice.py update apply TAG [--force]            what start runs (the steps below), in the foreground
     rice.py update channel stable|beta|alpha      which releases you get (settings updates.channel; the default
                                                     is the steadiest open one: alpha, while Atom is alpha-only)
-    rice.py update fresh                          a new install (install.sh runs it after cloning)
+    rice.py update fresh                          a new install (install.sh runs it once a release is checked out)
     rice.py update rollback                       back to the build before the last update
 
 Who it manages: a copy on its own branch `atom-release` (install.sh makes one). Any other branch is a
@@ -60,6 +60,7 @@ BUILT = STATE / "update-built.json"           # what the compiled plugins were l
 LOG = STATE / "update.log"
 STATUS = CACHE / "manager-status.json"          # the launcher's gear: a dot, the critical banner
 BRANCH = "atom-release"
+INSTALLING = ROOT / ".git/atom-installing"      # a first install that isn't finished (install.sh leaves it)
 REQS = "atom/data/requirements.json"
 SIGNERS = ROOT / "atom/data/allowed_signers"    # whose releases this copy takes (ssh-keygen's format)
 UNIT = "atom-plasma-updating"
@@ -767,17 +768,16 @@ def rollback():
 
 # ---------------------------------------------------------------- a fresh install (install.sh)
 def fresh():
-    """After install.sh cloned the repo: the newest release on the channel (one with the updater), its
-    packages, then rice.py install. Talks to a terminal."""
+    """The rest of a new install, from the release install.sh checked out: this system against what it needs, its
+    packages, its compiled parts, then rice.py install. Talks to a terminal. When it stops before the end, running
+    install.sh again goes on from there (it leaves INSTALLING, dropped here once everything is in place)."""
+    again = "Run the installer again to go on from here."
+    if mode() != "managed":
+        print("This copy isn't on a release: the installer (install.sh) checks one out first. In a developer copy, run "
+              "./rice.py install instead.")
+        return 1
     print("Atom Desktop: checking this system")
-    rels, _ = releases()
-    env_chan = (os.environ.get("ATOM_CHANNEL") or "").strip().lower()
-    chan = env_chan if env_chan in CHANNELS else channel()
-    ok = [r for r in rels if allowed(r["version"], chan)]
-    pick = ok[-1] if ok else rels[-1] if rels else None
-    if pick and not ok:
-        print(f"  no {chan} release yet: installing {pick['version']} ({pick['version'].channel})")
-    reqs = requirements(pick["commit"] if pick else None)
+    reqs = requirements()
     sysc = system_check(reqs)
     for w in sysc["warnings"]:
         print("  note:", w)
@@ -786,6 +786,9 @@ def fresh():
         for x in sysc["blockers"]:
             print("  -", x)
         return 1
+    env_chan = (os.environ.get("ATOM_CHANNEL") or "").strip().lower()
+    if env_chan in CHANNELS:
+        set_channel(env_chan)
     need = missing_packages(wanted_packages(reqs, fresh=True)) if sysc["family"] == "arch" else wanted_packages(reqs, fresh=True)
     if need and sysc["family"] != "arch":
         print("Install these first, then run this again:\n  " + " ".join(x["pkg"] for x in need))
@@ -794,19 +797,18 @@ def fresh():
     class Say:
         def say(self, m): print("  " + m); log(m)
 
-    install_packages(Say(), need, sysc["family"])
-    if env_chan in CHANNELS:
-        set_channel(env_chan)
-    if pick:
-        git("checkout", "-f", "-B", BRANCH, pick["commit"], check=True)
-        print(f"  Atom Desktop {pick['version']}")
-    else:
-        print("  no release yet: installing the newest code (a developer copy)")
-    build_plugins(Say(), reqs)
+    try:
+        install_packages(Say(), need, sysc["family"])
+        build_plugins(Say(), reqs)
+    except UpdateError as e:
+        print(f"Atom Desktop isn't installed yet: {e}\n{again}")
+        return 1
     if not DRY:
         r = subprocess.run([sys.executable, str(ROOT / "rice.py"), "install"])
         if r.returncode:
+            print(f"Atom Desktop isn't installed yet: a step above failed.\n{again}")
             return r.returncode
+    INSTALLING.unlink(missing_ok=True)
     check(do_fetch=False)
     print("\nDone. Log out and back in, then:\n  ~/.config/plasma-rice/rice.py setup    (window chrome, once)\n"
           "  ~/.config/plasma-rice/rice.py random   (a wallpaper: everything themes from it)")
