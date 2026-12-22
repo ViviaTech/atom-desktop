@@ -123,6 +123,10 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   front of it while it reads web pages. It's told what the PC is (system, model, processor, graphics), and anything
   else you want it to know goes in `update_check.about` in settings.json. It needs a current Claude Code.
 
+**Game controller**
+- Game Keeper's pointer speed, scroll speed, deadzone and mode apply the moment you change them, with the controller
+  in your hands. "Keyboard comes up by itself" switched off now does what it says: it only comes up with Y.
+
 ## 2.0.0-alpha.2 (2026-12-19)
 
 **Housekeeping**

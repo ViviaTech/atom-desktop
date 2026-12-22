@@ -39,6 +39,21 @@ class Layouts(unittest.TestCase):
         self.assertTrue(all({"code", "l", "dead"} <= set(key) for row in j["rows"] for key in row))
 
 
+class Options(unittest.TestCase):
+    """settings.json's "pad" as the daemon uses it."""
+
+    def test_defaults_and_junk(self):
+        want = {"speed": 1700.0, "scroll": 18.0, "deadzone": 0.14, "mode": None, "osk_auto": True}
+        for cfg in (None, {}, [], {"speed": None, "scroll": "fast", "deadzone": True, "mode": "auto", "osk_auto": None},
+                    {"speed": float("nan"), "mode": ["game"]}):
+            self.assertEqual(pad.options(cfg), want, cfg)
+
+    def test_values_and_limits(self):
+        self.assertEqual(pad.options({"speed": 2400, "scroll": 30, "deadzone": 0.2, "mode": "game", "osk_auto": False}),
+                         {"speed": 2400.0, "scroll": 30.0, "deadzone": 0.2, "mode": "game", "osk_auto": False})
+        self.assertLess(pad.options({"deadzone": 1})["deadzone"], 1)        # (1 would divide by zero)
+
+
 class Modifiers(unittest.TestCase):
     """The on-screen keyboard's sticky Shift, Ctrl, Alt and Super (bin/pad.py Mods): the key events they make."""
     CTRL, ALT, META, SHIFT, C, TAB = 29, 56, 125, 42, 46, 15

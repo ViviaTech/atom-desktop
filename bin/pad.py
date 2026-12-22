@@ -48,9 +48,10 @@ says which key makes which character), anything else through Atom Pad's input me
 starts it and lets it commit text into the focused field), or, where that can't (an app without text-input
 support), the clipboard, which gets its own back.
 D-Bus: org.viviatech.AtomPad /Pad: Shell, Osk, Focus, Mods, Key, Text, Layout, Status, Mode, Menu, Choose, Tap.
-Settings (settings.json "pad", all optional): speed (pointer px/s at full tilt, 1700), scroll (wheel notches/s,
-18), deadzone (0.14), mode (auto | desktop | game: held from the start). Atom Settings' Game Keeper page explains
-the buttons to people (keep its lists in step with this one).
+Settings (settings.json "pad", all optional, applied as soon as the file changes): speed (pointer px/s at full tilt,
+1700), scroll (wheel notches/s, 18), deadzone (0.14), mode (auto | desktop | game: held from the start), osk_auto
+(true: the keyboard comes up by itself for a text field; false: only with Y). Atom Settings' Game Keeper page
+explains the buttons to people (keep its lists in step with this one).
 """
 import ctypes
 import json
@@ -296,6 +297,22 @@ def is_game(info):
     return False
 
 
+# ---------------------------------------------------------------------------- settings
+def options(cfg):
+    """settings.json's "pad" as the daemon uses it: what's missing or makes no sense is at its default."""
+    cfg = cfg if isinstance(cfg, dict) else {}
+
+    def number(key, default, low, high):
+        v = cfg.get(key)
+        ok = isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+        return max(low, min(high, float(v))) if ok else default
+    return {"speed": number("speed", 1700.0, 50, 20000),        # logical px / s at full tilt (before the boost)
+            "scroll": number("scroll", 18.0, 1, 200),           # wheel notches / s at full tilt
+            "deadzone": number("deadzone", 0.14, 0.01, 0.9),
+            "mode": cfg.get("mode") if cfg.get("mode") in HOLDS else None,      # (None: automatic)
+            "osk_auto": cfg.get("osk_auto") is not False}
+
+
 # ---------------------------------------------------------------------------- modes
 HOLDS = ("desktop", "game")
 MENUS = ("gamemenu",)       # shell surfaces over a game that this drives itself, the game seeing nothing (grabbed)
@@ -482,10 +499,6 @@ def run():
     DBusGMainLoop(set_as_default=True)
     bus = dbus.SessionBus()
 
-    cfg = (util.settings().get("pad") or {})
-    SPEED = float(cfg.get("speed", 1700))           # logical px / s at full tilt (before the boost)
-    SCROLL = float(cfg.get("scroll", 18)) * 120     # hi-res wheel units / s at full tilt
-    DZ = float(cfg.get("deadzone", 0.14))
     TICK_MS = 4
 
     def call(service, path, iface, member, *args, sig=None):
@@ -573,12 +586,12 @@ def run():
             self.focus = {}
             self.screen = ""            # KWin's active screen (the pointer's / the focused window's): the keyboard's
             self.game = False           # a game has the focus
-            mode = cfg.get("mode")
-            self.forced = mode if mode in HOLDS else None   # held by Settings (None: automatic)
+            self.opt = options(util.settings().get("pad"))
+            self.forced = self.opt["mode"]      # held by Settings (None: automatic)
             self.choices = {}           # a window's id -> what View + Menu picked for it ("desktop" | "game")
             self.last = "keys"          # the input used last: "keys" (the D-pad) or "pointer" (the stick)
             self.last_pad_input = 0.0   # when the controller was last used (the keyboard comes up for it)
-            self.activity = Activity(deadzone=DZ)
+            self.activity = Activity(deadzone=self.opt["deadzone"])
             self.precise = False
             self.guide_long = False
             self.chordheld = {"view": False, "menu": False}
@@ -601,7 +614,12 @@ def run():
             self.rescan()
             mon = Gio.File.new_for_path("/dev/input").monitor_directory(Gio.FileMonitorFlags.NONE, None)
             mon.connect("changed", lambda *a: self.later("rescan", 400, self.rescan))
-            self.monitor = mon          # (kept: a dropped monitor stops)
+            self.monitors = [mon]       # (kept: a dropped monitor stops)
+            # (the settings file is replaced when it's saved, so its folder is watched; behind a symlink, the real one)
+            for folder in {util.SETTINGS.parent, util.SETTINGS.resolve().parent}:
+                mon = Gio.File.new_for_path(str(folder)).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, None)
+                mon.connect("changed", self.settings_changed)
+                self.monitors.append(mon)
             self.load_layout()
 
         # ---- small helpers
@@ -618,6 +636,31 @@ def run():
         def cancel(self, name):
             if name in self.timers:
                 GLib.source_remove(self.timers.pop(name))
+
+        # ---- settings
+        def settings_changed(self, _mon, file, other, _event):
+            if util.SETTINGS.name in [f.get_basename() for f in (file, other) if f]:
+                self.later("settings", 150, self.load_settings)
+
+        def load_settings(self):
+            """settings.json changed: use it from now on, the controllers left as they are. One that can't be read
+            changes nothing."""
+            if why := util.unreadable(util.SETTINGS, dict):
+                log("settings.json can't be read, going on as it was:", why)
+                return
+            old, self.opt = self.opt, options(util.settings().get("pad"))
+            if old == self.opt:
+                return
+            log("settings:", ", ".join(f"{k} {v}" for k, v in self.opt.items() if v != old[k]))
+            self.activity.dz = self.opt["deadzone"]
+            if self.opt["mode"] != old["mode"]:     # (a mode held for now, `pad.py mode`, stays when it's something else)
+                self.hold(self.opt["mode"])
+
+        def hold(self, mode):
+            """A mode held from Settings ("desktop" | "game"; anything else: automatic); every window follows it again."""
+            self.forced = mode if mode in HOLDS else None
+            self.choices.clear()
+            self.apply_mode()
 
         def key(self, code, down):
             self.kbd.write(e.EV_KEY, code, 1 if down else 0)
@@ -814,7 +857,8 @@ def run():
                     self.press(m, name, down)
 
         def moving(self, pad):
-            return math.hypot(pad.v["lx"], pad.v["ly"]) > DZ or math.hypot(pad.v["rx"], pad.v["ry"]) > DZ
+            dz = self.opt["deadzone"]
+            return math.hypot(pad.v["lx"], pad.v["ly"]) > dz or math.hypot(pad.v["rx"], pad.v["ry"]) > dz
 
         def stick_keys(self, pad):
             """Menu mode: the left stick pushed well over is an arrow key, held while it stays over (KWin repeats
@@ -843,6 +887,7 @@ def run():
             if m not in ("desktop", "osk"):
                 self.loop_id = None
                 return False
+            dz = self.opt["deadzone"]
             # (several pads: the one pushed furthest)
             lx = ly = rx = ry = 0.0
             for p in self.pads.values():
@@ -852,13 +897,13 @@ def run():
                     rx, ry = p.v["rx"], p.v["ry"]
             active = False
             r = math.hypot(lx, ly)
-            if r > DZ:
+            if r > dz:
                 active = True
-                t = min(1.0, (r - DZ) / (1 - DZ))
+                t = min(1.0, (r - dz) / (1 - dz))
                 # held at full tilt for a moment, it speeds up (a wide desktop is crossed in a second or so)
                 self.full_tilt = self.full_tilt + dt if t > 0.97 else 0.0
                 boost = 1 + min(1.3, max(0.0, self.full_tilt - 0.3) * 2.2)
-                speed = SPEED * (t ** 2.3) * boost * (0.3 if self.precise else 1)
+                speed = self.opt["speed"] * (t ** 2.3) * boost * (0.3 if self.precise else 1)
                 self.acc[0] += lx / r * speed * dt
                 self.acc[1] += ly / r * speed * dt
                 ix, iy = int(self.acc[0]), int(self.acc[1])
@@ -877,10 +922,10 @@ def run():
                 self.full_tilt = 0.0
                 self.acc[0] = self.acc[1] = 0.0
             r2 = math.hypot(rx, ry)
-            if r2 > DZ:
+            if r2 > dz:
                 active = True
-                t = min(1.0, (r2 - DZ) / (1 - DZ))
-                s = SCROLL * (t ** 2.0)
+                t = min(1.0, (r2 - dz) / (1 - dz))
+                s = self.opt["scroll"] * 120 * (t ** 2.0)      # (hi-res wheel units)
                 self.acc[2] += -ry / r2 * s * dt          # (pushed up: the page goes up, as a wheel turned up)
                 self.acc[3] += rx / r2 * s * dt
                 wrote = False
@@ -1183,7 +1228,7 @@ def run():
             if self.mode() == "game":
                 return
             recent = time.monotonic() - self.last_pad_input < 3.25    # (the controller just put it there)
-            if active and recent and not self.osk:
+            if active and recent and not self.osk and self.opt["osk_auto"]:
                 log("a text field took the focus: the keyboard comes up")
                 self.show_keyboard(True, auto=True)
             elif not active and self.osk and self.osk_auto:
@@ -1363,10 +1408,7 @@ def run():
 
         @dbus.service.method(IFACE, in_signature="s")
         def Mode(self, m):
-            m = str(m)
-            d.forced = m if m in HOLDS else None
-            d.choices.clear()                   # (a new rule from Settings: every window follows it again)
-            d.apply_mode()
+            d.hold(str(m))
 
     name = dbus.service.BusName(NAME, bus, do_not_queue=True)
     svc = Service(name, PATH)  # noqa: F841
