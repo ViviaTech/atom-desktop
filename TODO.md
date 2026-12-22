@@ -47,26 +47,18 @@ time. "Lab first" means the design is settled in the Atom lab before any QML is 
 
 Atom's style, lab first.
 
-- [ ] **Rework the atom's look.** Studies in the lab, the user picks. Home, Apps and the search already share one set of
-  measures and motions (`Layout.js` SHELLS and DOCK, `Orbit.qml`, `Node.qml`, `Haze.qml`), so the pick lands in one
-  place.
+- [ ] **Rework the atom's look: three looks as options** (Gyroscope, Cloud, Planet; the lab's `atom-look` study, round 1).
+  The user likes all three and wants to iterate on them in the lab first, once the other batches are done (2026-12-22).
+  Then they land as options, like the bar styles. Home, Apps and the search already share one set of measures and
+  motions (`Layout.js` SHELLS and DOCK, `Orbit.qml`, `Node.qml`, `Haze.qml`), so they land in one place.
 
 ## 11. Install, as a finished product
 
-The user's call (2026-12-19): reworked all at once. Last of the chain, because it's made of batches 3 to 5.
+Done 2026-12-22 (one command to a finished desktop, `atom uninstall`, your own city and holidays, Fedora, openSUSE and
+Debian): `tools/nested/test-install.sh` runs all of it on a machine nobody has touched, in a sandbox.
 
-- [ ] **The whole install path.**
-  Today: `install.sh` + `rice.py install` / `setup` / `random`, tried only on this machine. Known gap since 2.0: a
-  fresh install keeps KDE's default panel as it is; nothing turns it into an Atom bar (doctor names
-  `rice.py bar convert --yes` + `rice.py bar layout default`), and bars made from a template get no Meta+V /
-  Meta+U shortcuts (conversion keeps them; giving Meta+V means freeing Klipper's binding first: kglobalaccel
-  `setForeignShortcutKeys` on plasmashell's `show-on-mouse-pos`, as panel.free_clipboard_key did before 2.0). Also: a
-  first run with no palette yet, and other distros' packages.
-- [ ] **Uninstall.** There's none, though install turns KRunner off and changes KWin and Konsole settings. Record what
-  install changes as it does it, so the same list undoes it.
-- [ ] **City and holidays.** Everyone gets Lisbon's weather and Portugal's holidays. Ask at the first run, and
-  put both in Atom Settings.
-- [ ] **A true fresh-machine test** (VM or new user): install, interrupt and resume, update, roll back, uninstall.
+- [ ] **On a real one.** Its root steps (pacman through pkexec, the AUR terminal, the border plugin) are stand-ins in the
+  test: a spare laptop or a virtual machine, once. The CI job `install` runs with the next release tag.
 
 ## 12. Glass: HDR and frost cost
 
