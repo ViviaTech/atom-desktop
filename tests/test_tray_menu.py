@@ -59,29 +59,32 @@ def why_not():
     return native()[1]
 
 
+def private_bus(tmp, cmd, **env):
+    """Run `cmd` offscreen in a D-Bus session of its own, with the bare StatusNotifierWatcher on it, its files in `tmp`."""
+    # (service activation off, as tools/nested/run.sh has it)
+    conf = Path("/usr/share/dbus-1/session.conf").read_text()
+    conf = "\n".join(l for l in conf.splitlines() if "standard_session_servicedirs" not in l and "<include" not in l)
+    (tmp / "session.conf").write_text(conf)
+    dirs = {}
+    for d in ("config", "data", "cache", "state"):
+        (tmp / d).mkdir()
+        dirs[f"XDG_{d.upper()}_HOME"] = str(tmp / d)
+    env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_FORCE_STDERR_LOGGING="1",
+               QML_IMPORT_PATH=f"{native()[0]}:{ROOT / 'qml'}") | dirs | env
+    env.pop("DISPLAY", None)
+    env.pop("WAYLAND_DISPLAY", None)
+    script = 'watcher=$1; shift; "$0" "$watcher" & w=$!; sleep 0.5; "$@"; rc=$?; kill $w 2>/dev/null; exit $rc'
+    return subprocess.run(["dbus-run-session", f"--config-file={tmp / 'session.conf'}", "--",
+                           "bash", "-c", script, sys.executable, str(WATCHER), *cmd],
+                          env=env, capture_output=True, text=True, timeout=90)
+
+
 @unittest.skipIf(why_not(), why_not())
 class TrayMenu(unittest.TestCase):
     def test_menu_of_an_icon_in_this_process(self):
-        qml_dir, _ = native()
         with tempfile.TemporaryDirectory() as tmp:
-            t = Path(tmp)
-            # a bus of its own, with service activation off (as tools/nested/run.sh has it)
-            conf = Path("/usr/share/dbus-1/session.conf").read_text()
-            conf = "\n".join(l for l in conf.splitlines() if "standard_session_servicedirs" not in l and "<include" not in l)
-            (t / "session.conf").write_text(conf)
-            for d in ("config", "data", "cache", "state"):
-                (t / d).mkdir()
-            env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QPA_PLATFORMTHEME="kde", QT_FORCE_STDERR_LOGGING="1",
-                       QML_IMPORT_PATH=f"{qml_dir}:{ROOT / 'qml'}",
-                       XDG_CONFIG_HOME=str(t / "config"), XDG_DATA_HOME=str(t / "data"),
-                       XDG_CACHE_HOME=str(t / "cache"), XDG_STATE_HOME=str(t / "state"))
-            env.pop("DISPLAY", None)
-            env.pop("WAYLAND_DISPLAY", None)
-            script = ('"$1" "$2" & w=$!; sleep 0.5; "$1" "$3" "$4"; rc=$?; kill $w 2>/dev/null; exit $rc')
             try:
-                run = subprocess.run(["dbus-run-session", f"--config-file={t / 'session.conf'}", "--",
-                                      "bash", "-c", script, "bash", sys.executable, str(WATCHER), str(HOST), str(QML)],
-                                     env=env, capture_output=True, text=True, timeout=90)
+                run = private_bus(Path(tmp), [sys.executable, str(HOST), str(QML)], QT_QPA_PLATFORMTHEME="kde")
             except subprocess.TimeoutExpired as e:
                 self.fail(f"the menu test hung\n{e.stderr or ''}")
         log = run.stdout + run.stderr

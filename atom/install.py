@@ -158,7 +158,8 @@ def built_for_qt(binary):
 
 
 def _other_qt(binary):
-    """Was it built for another Qt minor version than the one here? (Within one, Qt keeps built things working.)"""
+    """Was it built for another Qt minor version than the one here? (Within one, Qt keeps built things working;
+    the one private header Atom.Native includes, qplatformnativeinterface.h, only calls through a vtable.)"""
     here, built = qt_version(), built_for_qt(binary)
     return bool(here and built) and here.split(".")[:2] != built.split(".")
 

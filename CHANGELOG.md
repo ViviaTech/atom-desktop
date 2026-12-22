@@ -70,6 +70,7 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   installing or `atom doctor`: it is left out, and the doctor says which and why.
 - `atom` without a command, or with a mistyped one, lists the commands (and the one you probably meant) instead of
   changing the wallpaper.
+- The desktop's shell no longer takes a little more memory at every change of a tray icon that brings its own icon folder.
 
 ## 2.0.0-alpha.2 (2026-12-19)
 
