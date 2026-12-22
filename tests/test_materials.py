@@ -360,6 +360,7 @@ def stage_materials(d, user=None, params=None):
     shutil.copy(ROOT / "qml/Atom/Material.qml", d / "Material.qml")
     shutil.copytree(ROOT / "qml/Atom/materials", d / "materials", ignore=shutil.ignore_patterns("README.md"))
     shutil.copy(ROOT / "tests/qml/materials.qml", d / "materials.qml")
+    shutil.copy(ROOT / "tests/qml/fields.qml", d / "fields.qml")
     shutil.copy(ROOT / "tests/qml/StandInPrefs.qml", d / "Prefs.qml")
     (d / "user.js").write_text(".pragma library\nvar MATERIALS = %s;\nvar PARAMS = %s;\n"
                                % (json.dumps(user or {}), json.dumps(params or {})))
@@ -426,6 +427,39 @@ class Component(unittest.TestCase):
         for n in ("matte", "none", "clear"):
             self.assertGreater(got[n][0], 80, f"{n} hid what's behind: {got[n]}")
 
+
+    @unittest.skipUnless(shutil.which("qml6"), "needs qml6 (qt6-declarative)")
+    def test_text_reads_on_every_opaque_field(self):
+        """Offscreen: a whole screen of each material that hides what's behind it, on the golden palettes. Its worst
+        spot leaves text 4.5:1 and muted text 3:1."""
+        import os
+        from PIL import Image
+        from atom import material_kit as kit, palette
+        mats = [i for i, m in kit.builtins().items() if m["manifest"]["kind"] == "opaque"]
+        self.assertIn("aurora", mats)
+        pals = {f"{f.stem[8:]}/{form}": p for f in sorted((ROOT / "tests/golden").glob("palette-*.json"))
+                for form, p in json.loads(f.read_text()).items() if form != "analysis"}
+        given = [{"light": p["_scheme"] == "light", "base": p["surface_lowest"], "high": p["surface_high"],
+                  "a": p["primary"], "b": p["secondary"], "c": p["tertiary"]} for p in pals.values()]
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            stage_materials(d)
+            out = d / "out.png"
+            env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="rhi", QSG_RHI_BACKEND="opengl",
+                       QT_FORCE_STDERR_LOGGING="1")
+            run = subprocess.run(["qml6", "-I", str(d), str(d / "fields.qml"), "--", str(out), json.dumps(given),
+                                  ",".join(mats)], env=env, capture_output=True, text=True, timeout=60)
+            self.assertTrue(out.exists(), run.stderr)
+            im = Image.open(out).convert("RGB")
+        w, h = im.width / len(pals), im.height / len(mats)
+        for col, (name, p) in enumerate(pals.items()):
+            for row, mat in enumerate(mats):
+                cell = im.crop((round(col * w) + 2, round(row * h) + 2, round((col + 1) * w) - 2, round((row + 1) * h) - 2))
+                spots = {"#%02x%02x%02x" % c for _, c in cell.getcolors(cell.width * cell.height)}
+                self.assertGreater(len(spots), 3 if mat != "solid" else 0, f"{mat} on {name} is flat")
+                for text, least in (("on_surface", 4.5), ("on_surface_variant", 3.0)):
+                    worst = min(palette.contrast(p[text], s) for s in spots)
+                    self.assertGreaterEqual(worst, least, f"{mat}, {name}: {text} is {worst:.2f}:1 at its worst")
 
     @unittest.skipUnless(shutil.which("qml6") and Path("/usr/lib/qt6/bin/qsb").exists(), "needs qml6 and qsb")
     def test_a_new_wallpaper_fades_in(self):

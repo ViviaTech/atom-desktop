@@ -61,7 +61,16 @@ var MATERIALS = {
         "frost": false,
         "wallpaper": false,
         "animated": false,
-        "params": [],
+        "params": [
+            {
+                "id": "glow",
+                "name": "Brightness",
+                "min": 0.5,
+                "max": 2.0,
+                "step": 0.05,
+                "default": 1.0
+            }
+        ],
         "grain": 0.0,
         "veilScale": 0.42,
         "surfaceVeil": 0.0,
@@ -71,7 +80,7 @@ var MATERIALS = {
         },
         "qsb": "materials/aurora/material.frag.qsb",
         "kwin": "",
-        "hash": "49b0bd7d09a8",
+        "hash": "60bf881f7bff",
         "source": ""
     },
     "matte": {

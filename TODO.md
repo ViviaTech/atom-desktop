@@ -17,7 +17,7 @@ before the change.
 | 5 | Updates that can't break the desktop (left: the KWin effect) | 4 | medium |
 | 6 | Windows, virtual desktops and keyboard focus | 1 | done 2026-12-22 |
 | 7 | Agents and privacy | - | small |
-| 8 | Materials, liquid glass and the Theme page | 1, 3, 4 | large |
+| 8 | Materials, liquid glass and the Theme page | 1, 3, 4 | done 2026-12-22 |
 | 9 | Controller and on-screen keyboard | 3, 8 | medium |
 | 10 | The launcher's look | 2 | large |
 | 11 | Install, as a finished product | 3, 4, 5 | large |
@@ -53,16 +53,6 @@ time. "Lab first" means the design is settled in the Atom lab before any QML is 
 - [ ] **Voice typing**: a short list of apps it may type in, instead of a list of blocked ones. Risky actions need a
   confirmation the model can't give itself.
 - [ ] **The update check runs Claude with a clean context**: no personal notes while it reads the web.
-
-## 8. Materials, liquid glass and the Theme page
-
-One subject: which materials exist, what can be adjusted on each, and where that's done. In this order, since the page
-can only be laid out once the options are settled. After batch 4's contrast floor and C++ builds.
-
-Done: liquid glass measured against its reference, the apps' own fills over it, the options per place, text kept readable,
-the Theme page's Materials section, and the modules' settings on pages of their own in Atom Settings. Left:
-
-- [ ] **Aurora under text**: measure it like the see-through ones (its light bands can come close to the text's colour).
 
 ## 9. Controller and on-screen keyboard
 

@@ -19,6 +19,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   keeps the clear lens. Log out and in for app windows to get it.
 - Clear is really clear, Blur is only a blur, and Sanded glass is a live blur of what's behind it with a fine grain.
   Solid, Satin and Aurora no longer get a dark veil on top.
+- Aurora no longer drowns the text over its brightest part on dark wallpapers. Its new Brightness option brings the old
+  one back.
 - The docked taskbar keeps its material instead of turning into a flat strip.
 - A material picked for one screen from the command line no longer goes to all of them.
 - Clawd is back on the desk's clock (a Qt update had made him disappear).
