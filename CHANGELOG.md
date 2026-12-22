@@ -112,6 +112,11 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - A module of your own can say how what it needs is found and bring its own colours to every palette (`probes` and
   `colours` in its `module.json`; modules/README.md).
 
+**Voice agent and update check**
+- The voice agent types only into apps on a list: browsers, media players, plain text and office apps. It looks at
+  which window has the focus before each step and stops if that changes. The list is yours to change: `atom modules
+  set voice type_into "zen, firefox, mpv"`.
+
 ## 2.0.0-alpha.2 (2026-12-19)
 
 **Housekeeping**

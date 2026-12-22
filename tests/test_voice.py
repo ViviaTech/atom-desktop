@@ -2170,15 +2170,75 @@ class Session20261208(unittest.TestCase):
         self.assertIn("switched off here", out["drivers"][0]["skipped"])
 
 
-class Guards(unittest.TestCase):
-    def test_no_keys_into_a_terminal(self):
-        from atomvoice import desktop
-        saved = desktop._kwin
-        try:
-            desktop._kwin = lambda *a, **k: {"windows": [{"active": True, "app": "org.kde.konsole"}]}
-            self.assertFalse(json.loads(desktop.desktop_input("type", text="rm -rf x"))["ok"])
-        finally:
-            desktop._kwin = saved
+class Typing(unittest.TestCase):
+    """desktop_input sends keys only into the apps on the `type_into` list, and looks at the focus as it goes."""
+
+    def setUp(self):
+        from unittest import mock
+        from atomvoice import config, desktop
+        self.desktop = desktop
+        self.listed = {o["key"]: o for o in modules.get("voice")["schema"]}["type_into"]["default"]
+        self.sent, self.focus = [], []
+
+        def send(req):
+            self.sent.append(req.get("keys") or req.get("text"))
+            return {"ok": True}
+        for p in (mock.patch.object(config, "load", lambda: {"type_into": self.listed}),
+                  mock.patch.object(desktop._INPUT, "send", send),
+                  mock.patch.object(desktop.time, "sleep"),
+                  mock.patch.object(desktop, "_focused",
+                                    lambda: self.focus.pop(0) if len(self.focus) > 1 else self.focus[0])):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def type(self, *windows, **req):
+        self.sent.clear()
+        self.focus[:] = [{"id": w, "app": w} for w in windows]
+        return json.loads(self.desktop.desktop_input(**req))
+
+    def test_only_listed_apps(self):
+        for app in ("zen", "firefox", "Google-chrome", "mpv", "org.kde.kwrite", "libreoffice-writer"):
+            self.assertTrue(self.type(app, action="key", keys="f")["ok"], app)
+        for app in ("org.kde.konsole", "Alacritty", "com.microsoft.VSCode", "org.kde.dolphin", "org.kde.kate",
+                    "com.t3tools.T3Code", "jetbrains-idea", "plasmashell", "org.kde.krunner", "discord",
+                    "zen.terminal", "notzen", "org.kde.konsole.zen", ""):
+            out = self.type(app, action="type", text="rm -rf x")
+            self.assertFalse(out["ok"], app)
+            self.assertEqual(self.sent, [], app)
+            self.assertIn("nothing was sent", out["error"])
+            self.assertIn(app or "no app", out["error"])
+
+    def test_the_focus_can_move(self):
+        out = self.type("zen", "org.kde.konsole", action="key", keys="ctrl+l return")
+        self.assertEqual((out["ok"], self.sent), (False, ["ctrl+l"]))
+        self.assertIn("stopped after 1 steps: org.kde.konsole has the focus", out["error"])
+        long = "x" * (self.desktop.CHUNK + 5)
+        out = self.type("zen", "org.kde.konsole", action="type", text=long)
+        self.assertEqual((out["ok"], "".join(self.sent)), (False, long[:self.desktop.CHUNK]))
+        out = self.type("zen", "firefox", action="type", text=long)       # (both listed: still not what it began in)
+        self.assertEqual((out["ok"], "".join(self.sent)), (False, long[:self.desktop.CHUNK]))
+        self.assertTrue(self.type("zen", action="type", text=long)["ok"])
+        self.assertEqual("".join(self.sent), long)
+
+    def test_pasted_text_is_checked_too(self):
+        from unittest import mock
+        with mock.patch.object(self.desktop.shutil, "which", return_value="wl-copy"), \
+                mock.patch.object(self.desktop.subprocess, "run") as run:
+            self.assertFalse(self.type("org.kde.konsole", action="type", text="olá")["ok"])
+            self.assertFalse(run.called)
+            self.assertFalse(self.type("zen", "org.kde.konsole", action="type", text="olá")["ok"])
+            self.assertEqual(self.sent, [])
+            self.assertTrue(self.type("zen", action="type", text="olá")["ok"])
+            self.assertEqual(self.sent, ["ctrl+v"])
+
+    def test_the_users_own_list_and_an_unknown_focus(self):
+        self.listed = " Org.KDE.Kate , "
+        self.assertTrue(self.type("org.kde.kate", action="key", keys="f")["ok"])
+        self.assertFalse(self.type("zen", action="key", keys="f")["ok"])
+        self.listed = ""
+        self.assertFalse(self.type("zen", action="key", keys="f")["ok"])
+        self.focus[:] = []                                               # (KWin doesn't answer)
+        self.assertFalse(json.loads(self.desktop.desktop_input("key", "f"))["ok"])
 
 
 if __name__ == "__main__":

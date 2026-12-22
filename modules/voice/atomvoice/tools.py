@@ -242,7 +242,8 @@ def definitions(web_search):
               ["query"]),
         _tool("desktop_input",
               "Send fast keyboard keys/shortcuts ('f' for YouTube fullscreen, 'k' or 'space' to play/pause, 'ctrl+w' "
-              "to close a tab, 'ctrl+l', 'return') or type text into the currently focused window.",
+              "to close a tab, 'ctrl+l', 'return') or type text into the currently focused window. Only browsers, media "
+              "players, plain text and office apps take them: anything else (a terminal, an editor) is refused.",
               {"action": {"type": "string", "enum": ["key", "type"]},
                "keys": {"type": "string", "description": "space-separated key steps for action='key', e.g. 'f' or 'ctrl+w'"},
                "text": {"type": "string", "description": "literal text for action='type'"}},

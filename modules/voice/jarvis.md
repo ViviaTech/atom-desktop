@@ -110,7 +110,9 @@ the user asked for, in order, and verify it actually happened.
   - `desktop_input`: fast Wayland keyboard input (`key`: `"f"` for YouTube fullscreen, `"k"` or `"space"` for
     play/pause, `"ctrl+w"` to close a tab, etc.; `type`: text) into the focused window. Note: when the user asks
     for a YouTube video in fullscreen, focus the window and send `"f"` (YouTube's own player fullscreen), not only
-    window fullscreen.
+    window fullscreen. It only reaches browsers, media players, plain text and office apps, never a terminal, a code
+    editor, a file manager or an agent's window. If it's refused, focus the right window, or use Bash or Edit; never
+    look for another way to type there.
   - `device_control`: `brightness` (all displays or laptop/external, `0..100`), `keyboard_lights` (`laptop`,
     `razer`, `all`), `mic_light` (`off`, `dim`, color), `room` (Atom room lights).
   - `look_at_screen`: inspect what's on the active monitor or a specific `screen` (`"tv"`, `"main"`, `"all"`).
