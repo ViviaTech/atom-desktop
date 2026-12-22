@@ -63,8 +63,7 @@ def step_driver(st, cfg, out, note):
     if old and old != ver:
         out.append(f"NVIDIA driver {old} -> {ver}")
         note(f"NVIDIA driver {old} → {ver}",
-             "Every shader cache starts over: the first session of each game may stutter. "
-             "For DX12 games, letting Steam finish \"Processing Vulkan shaders\" helps.")
+             "Every shader cache starts over: the first session of each game may stutter, the ones after start warm.")
 
 
 def step_proton(st, cfg, out, note):
@@ -109,7 +108,9 @@ def step_caches(st, cfg, out, note, data):
             out.append(f"{name}: private NVIDIA cache from next launch ({reason})")
             note(f"{name}: Steam's shader cache broke",
                  f"{reason} (a Steam bug). From the next launch it gets its own NVIDIA cache: "
-                 "one session of compiling, then it stays warm.", appid, keep=False)     # (ui.notices: "keeps its own cache now")
+                 "one session of compiling, then it stays warm."
+                 + (" Steam's \"Processing Vulkan shaders\" does nothing for it any more: Skip is safe."
+                    if steam.precaching() else ""), appid, keep=False)     # (ui.notices: "keeps its own cache now")
         elif appid not in warned:
             warned[appid] = time.strftime("%Y-%m-%d %H:%M")
             out.append(f"{name}: cache broken, not launched via gamekeeper")

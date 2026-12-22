@@ -91,6 +91,8 @@ def status():
           f"{'off' if skip else 'on'}"
           + (f" (set {st['env_changed']}, active after a re-login)" if st.get("env_changed") else "")
           + f" · ~/.cache/nvidia {hb(st.get('home_nvidia_cache', 0))}")
+    precaching = steam.precaching()
+    print("Steam shader pre-caching: " + ("on (Steam > Settings > Downloads)" if precaching else "off, games compile their own"))
 
     merged = steam.merged_caches()
     replay = st.get("replay") or {}
@@ -120,9 +122,10 @@ def status():
         elif appid in merged:
             print(f"    NVIDIA cache: Steam merged {hb(merged[appid])} of the 4 GiB it can hold")
         r = replay.get(appid)
-        if r:
+        if r and precaching:
             prog = f" at {r.get('pct')}% ({r.get('done')}/{r.get('total')})" if r.get("state") != "completed" else ""
-            print(f"    Steam shader processing: {r.get('state')}{prog} ({r.get('ts')})")
+            unused = "; the game doesn't read it (own cache), Skip is safe" if appid in private else ""
+            print(f"    Steam shader processing: {r.get('state')}{prog} ({r.get('ts')}){unused}")
         done = [s for s in sess if s.get("summary")]
         if done:
             print(f"    last session: {done[-1].get('started')}: {done[-1]['summary'].get('headline')}")

@@ -128,6 +128,16 @@ def merged_caches():
     return out
 
 
+def precaching():
+    """Steam's shader pre-caching (Settings > Downloads): what "Processing Vulkan shaders" belongs to. True
+    unless switched off; Steam writes config.vdf when it closes, so a change made just now shows later."""
+    try:
+        text = (paths.steam_root() / "config/config.vdf").read_text(errors="replace")
+    except OSError:
+        return True
+    return not re.search(r'"DisableShaderCache"\s+"1"', text)
+
+
 def dir_bytes(path):
     total = 0
     for dp, _, files in os.walk(path):

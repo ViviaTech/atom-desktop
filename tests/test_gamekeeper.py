@@ -224,6 +224,15 @@ class ShaderLog(unittest.TestCase):
         self.assertEqual(replay["3513350"]["done"], 4228)
         self.assertEqual(replay["570"]["state"], "completed")
 
+    def test_precaching(self):
+        f = paths.steam_root() / "config/config.vdf"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        self.addCleanup(f.unlink, True)
+        self.assertTrue(steam.precaching())                    # (no file: Steam's default)
+        for value, on in (("0", True), ("1", False)):
+            f.write_text(f'"ShaderCacheManager"\n{{\n\t"DisableShaderCache"\t\t"{value}"\n}}\n')
+            self.assertEqual(steam.precaching(), on)
+
 
 class Adopt(unittest.TestCase):
     def test_split(self):
