@@ -5,10 +5,12 @@ compositor's GLSL ES shader and the atom_glass_v1 record (the shader's inputs a 
 both the effect and Atom.Native build from. These tests hold the three together: the record follows the .frag,
 the protocol's description says what it is, the KWin shader compiles as GLSL ES 3.00, and LiquidGlass's live
 mode stays loadable where Atom.Native isn't (CI). The card app windows wear (src/card.h, a C++ port of
-LiquidGlass.qml's card) sets every input, with LiquidGlass's own numbers.
+LiquidGlass.qml's card) sets every input, with LiquidGlass's own numbers. A big glass's frost, drawn ahead there
+(src/frost.h), is as soft as the .frag's.
 """
 import importlib.util
 import json
+import math
 import os
 import re
 import shutil
@@ -83,18 +85,105 @@ class ShaderTests(unittest.TestCase):
     def test_kwin_shader_is_glsl_es_300(self):
         with tempfile.TemporaryDirectory() as t:
             subprocess.run(["python3", str(GLASS / "glass_shader.py"), str(FRAG), "--glsl", t], check=True)
-            for stage in ("glass.vert", "glass.frag"):
+            for stage in ("glass.vert", "glass.frag", "pass.vert", "mips.frag", "frost.frag"):
                 r = subprocess.run(["glslangValidator", str(Path(t) / stage)], capture_output=True, text=True)
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_pictures_read_upside_down(self):
         """KWin's copies keep GL's bottom-up rows: both picture reads go through ATOM_FLIP, nothing else."""
+        for frag in (glass_shader.fragment(FRAG.read_text()), glass_shader.fragment(FRAG.read_text(), frost=True)):
+            reads = re.findall(r"textureLod\((\w+), ([^,]+),", frag)
+            self.assertEqual(sorted(t for t, _ in reads), ["aroundTex", "backTex"])
+            self.assertTrue(all(at == "ATOM_FLIP(st)" for _, at in reads), reads)
+            self.assertNotIn("layout(", frag)
+            self.assertNotIn("uniform buf", frag)
+
+
+class FrostTests(unittest.TestCase):
+    """A big glass's frost is drawn ahead on a coarser grid in KWin (frost.h, frost.glsl) and has to look like the
+    .frag's own 32 taps. tools/nested/test-glass-frost.sh looks at the result."""
+
+    def test_only_the_reading_differs(self):
+        glass, frost = (glass_shader.fragment(FRAG.read_text(), frost=f) for f in (False, True))
+        # the same functions in both, up to the main(): the frost bends what it gathers as the glass does
+        self.assertEqual(glass[:glass.index("\nvoid main() {")].rstrip(), frost[:frost.index("uniform int atomStage;")].rstrip())
+        self.assertIn("toUv(center + t + bend)", frost[frost.index("uniform int atomStage;"):])
+        self.assertIn("frostRead(p).rgb : frosted(p, sigma)", glass)      # (a small glass is tapped as in Qt)
+        self.assertIn("return frostedRadial(q, dq, sigma);", FRAG.read_text())
+
+    @unittest.skipUnless(shutil.which("g++"), "needs g++")
+    def test_as_soft_as_the_taps(self):
+        src = FRAG.read_text()
+        for way in ("sqrt(f / 32.0) * 2.5 * sigma", "exp(-0.5 * r * r / (sigma * sigma))", "log2(sigma * 0.8 * unit * dpr) - 0.5"):
+            self.assertEqual(src.count(way), 2, way)        # (what `taps` below works out)
+        sigmas = [0.3 + 0.1 * i for i in range(600)]        # device px: frost 0..24, on screens up to 2.5x
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            (t / "frost.cpp").write_text("""
+#include "frost.h"
+#include <cstdio>
+#include <cstdlib>
+int main(int argc, char **argv) {
+    for (int i = 1; i < argc; ++i) {
+        const auto p = AtomGlass::frostPlan(atof(argv[i]), 1e6);
+        std::printf("%d %d %.9g %.9g\\n", p.level, p.reach, p.sigma, AtomGlass::sampledVariance(p.sigma, p.reach));
+    }
+    std::printf("%d %d\\n", AtomGlass::frostPlan(0, 1e6).level, AtomGlass::frostPlan(8, 200 * 200).level);
+}
+""")
+            built = subprocess.run(["g++", "-std=c++20", "-Wall", "-Werror", "-I", str(GLASS / "src"), "-o", str(t / "frost"),
+                                    str(t / "frost.cpp")], capture_output=True, text=True)
+            self.assertEqual(built.returncode, 0, built.stderr)
+            *plans, none = subprocess.run([str(t / "frost"), *map(str, sigmas)], capture_output=True, text=True,
+                                          check=True).stdout.splitlines()
+        self.assertEqual(none, "-1 -1")         # no frost, or a small glass: nothing drawn ahead
+        for s, plan in zip(sigmas, plans):
+            level, reach, sigma, blur = (f(v) for f, v in zip((int, int, float, float), plan.split()))
+            taps = [2.5 * s * math.sqrt((i + 0.5) / 32) for i in range(32)]
+            shares = [math.exp(-0.5 * (r / s) ** 2) for r in taps]
+            mip = max(0.8 * s / math.sqrt(2), 1.0)      # (its box, and reading between its texels)
+            want = sum(w * r * r / 2 for w, r in zip(shares, taps)) / sum(shares) + mip ** 2 / 4 - 1 / 12
+            texel = 2 ** level
+            half = texel / 2                            # gathered 1 2 1 half a texel apart, from the mip that size
+            gather = 0 if level == 0 else 0.75 if level == 1 else half ** 2 / 2 + half ** 2 / 6 + (half ** 2 - 1) / 12
+            got = gather + blur * texel ** 2 + (texel ** 2 / 6 + 1 / 12 if level else 0)
+            self.assertAlmostEqual(math.sqrt(got / want), 1, delta=0.02, msg=f"{s:.1f} px: {plan}")
+            # wide enough on its grid not to show it, and the taps reach as far as it does
+            self.assertTrue(level == 0 or sigma > 1.0, f"{s:.1f} px: {plan}")
+            self.assertTrue(reach % 2 == 0 and reach >= 2 * math.sqrt(blur), f"{s:.1f} px: {plan}")
+            self.assertLessEqual(reach, 8, f"{s:.1f} px: {plan}")
+
+
+class ScreenColourTests(unittest.TestCase):
+    """The glass and the materials are sRGB inside; the screen's own colours (HDR, dimmed, wide) come in and go out
+    through pkg/atom-glass/screen.glsl. tools/nested/test-glass-colours.sh looks at the result."""
+
+    def test_the_glass_converts_every_picture_and_its_result(self):
         frag = glass_shader.fragment(FRAG.read_text())
-        reads = re.findall(r"textureLod\((\w+), ([^,]+),", frag)
-        self.assertEqual(sorted(t for t, _ in reads), ["aroundTex", "backTex"])
-        self.assertTrue(all(at == "ATOM_FLIP(st)" for _, at in reads), reads)
-        self.assertNotIn("layout(", frag)
-        self.assertNotIn("uniform buf", frag)
+        self.assertIn((GLASS / "screen.glsl").read_text(), frag)
+        self.assertNotIn("vec3 fromScreen(vec3 c) { return c; }", frag)
+        main = frag[frag.index("void main()"):]
+        self.assertEqual(main.count("glass = fromScreen(glass);"), 2)       # the two bends; tinted glass reads nothing
+        self.assertIn("seenCol = fromScreen(seenCol);", main)
+        self.assertIn("under = fromScreen(under);", main)
+        self.assertIn("vec4(toScreen(glass), 1.0)", main)
+        # where a picture is empty, the page's colour fills it as the screen stores it
+        self.assertEqual(frag.count("(1.0 - c.a) * atomPage"), 2)
+
+    def test_every_material_converts_its_result(self):
+        self.assertIn((GLASS / "screen.glsl").read_text(), material_shader.TAIL)
+        self.assertIn("toScreen(", material_shader.TAIL[material_shader.TAIL.index("void main()"):])
+        src = (GLASS / "src" / "material.cpp").read_text()
+        # the ones people add too: they go through the same place
+        self.assertIn("QByteArray(kMaterialLead) + fragment + kMaterialTail", src)
+        self.assertIn("prog->screen.set(", src)
+
+    def test_the_picture_behind_holds_what_the_frame_does(self):
+        """KWin's GLTexture::allocate makes 8-bit textures whatever it's asked for."""
+        src = (GLASS / "src" / "glasseffect.cpp").read_text()
+        self.assertIn("pictureFormat(renderTarget)", src)
+        self.assertNotIn("GLTexture::allocate", src)
+        self.assertIn("glTexStorage2D(GL_TEXTURE_2D, levels, format,", (GLASS / "src" / "screen.cpp").read_text())
 
 
 class MaterialShaderTests(unittest.TestCase):

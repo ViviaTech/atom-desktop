@@ -34,6 +34,18 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   after every Plasma update; if anything in it fails, the picture and the prompt are still there.
 - Theme page, Lock screen, or `atom lockscreen NAME` (`plasma` for Plasma's own look). Your own face takes a few lines.
 
+**HDR and dimmed screens**
+- Liquid glass and the windows' materials have the right colours there. On an HDR screen light glass was glaring white
+  and every tint too bright; so it was, less so, on a screen whose brightness KWin turns down in software. Ordinary
+  screens look exactly as before. Log out and in to get it.
+- On an HDR screen, what shows through glass keeps the screen's full colours, and through clear glass its highlights too.
+
+**Lighter glass**
+- Frosted Liquid glass windows cost the graphics card about a quarter of what they did, and look the same: one filling
+  a 4K screen with things moving behind it takes 4.8 ms a frame on a laptop's Radeon 680M (it took 19.5 ms, too long
+  for even 60 frames a second) and 1.3 ms on an RTX 4060 (it took 5 ms). What moves behind the frost shimmers less,
+  too. Log out and in to get it.
+
 **The taskbar**
 - It turns whole only when a window really goes under it, an app is maximized, or tiling is on with a window open;
   not anymore when a window just touches it.

@@ -21,7 +21,7 @@ before the change.
 | 9 | Controller and on-screen keyboard | 3, 8 | done 2026-12-22, to try with the real pad |
 | 10 | The launcher's look | 2 | large |
 | 11 | Install, as a finished product | 3, 4, 5 | large |
-| 12 | Glass: HDR and frost cost | 4, 5, 8 | large |
+| 12 | Glass: HDR and frost cost | 4, 5, 8 | done 2026-12-22, to see on a real HDR screen |
 | 13 | Memory | 4, 6 | medium |
 | 14 | New features | see each | large |
 
@@ -41,6 +41,7 @@ time. "Lab first" means the design is settled in the Atom lab before any QML is 
 - [ ] The update check: Claude Code still puts the signed-in account's email in Claude's context (`--bare` leaves it out,
   and the claude.ai sign-in with it).
 - [ ] Tray: an icon in a flat private folder is never found, and one redrawn under the same name stays the old one.
+- [ ] Glass on a real HDR screen: only seen with a nested KWin drawing as if for one (`tools/nested/test-glass-colours.sh`).
 - [ ] `atom/kde.py`: the alternate selection colour isn't under the contrast floor in light palettes.
 
 ## 10. The launcher's look
@@ -60,25 +61,6 @@ Debian): `tools/nested/test-install.sh` runs all of it on a machine nobody has t
 - [ ] **On a real one.** Its root steps (pacman through pkexec, the AUR terminal, the border plugin) are stand-ins in the
   test: a spare laptop or a virtual machine, once. The CI job `install` runs with the next release tag.
 
-## 12. Glass: HDR and frost cost
-
-Together, because both rewrite how atom_glass captures the screen and both change `liquid_glass.frag`, its C++ twin and
-the golden images. HDR first: it decides the format the blur works in. After batch 5's crash guard, and after batch 8
-has settled how much frost each surface gets.
-
-- [ ] **HDR and colour management.** The effect copies the screen into an 8-bit texture and draws its
-  colours with no colour-space conversion. When KWin composites in HDR or a wide-gamut space, the
-  tint and rim light come out at the wrong brightness and highlights clip. That matters on TVs.
-  Needs: a float or 10-bit capture, the output's colour description from KWin, and the shader working
-  in linear light with a conversion in and out.
-  The window materials' cross-fade blends its layers in the same 8-bit encoding (`MaterialUnderlay::paint`,
-  `drawLayer`): it changes with the rest, there.
-- [ ] **Frost cost on big panes.** Each pixel of a window pane takes ~35 texture reads plus 32 shape
-  calculations, and the whole mip chain is rebuilt on every frame where something behind the glass
-  changes. Heavy on a 4K TV with an integrated GPU. A dual-Kawase blur (the downsample/upsample
-  method KWin's own blur uses), done once per capture, would cut the work a lot and stop the mip
-  shimmer when content moves behind the glass.
-
 ## 13. Memory (plasmashell)
 
 Measure with `tools/memory.py` (PSS+swap); the hourly log is in `~/.local/state/rice/memory.log`.
@@ -93,6 +75,6 @@ Measure with `tools/memory.py` (PSS+swap); the hourly log is in `~/.local/state/
 
 ## 14. New features
 
-- [ ] **Stacked effect presets** (after batch 12, so the layers are built once, on the new drawing). Batch 8 gives
+- [ ] **Stacked effect presets.** Batch 8 gives
   each area one tint, scrim and frost, with a free colour; this would let several effects be stacked and saved as a
   preset. Base: `surface_modifiers.<area>` in `atom/materials.py`, `Prefs.qml`, the Theme page and the taskbar editor.

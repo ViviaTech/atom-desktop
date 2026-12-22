@@ -8,6 +8,7 @@
 
 #include "core/output.h"
 #include "core/renderbackend.h"
+#include "core/rendertarget.h"
 #include "core/renderviewport.h"
 #include "effect/effect.h"
 #include "effect/effecthandler.h"
@@ -181,8 +182,8 @@ constexpr qsizetype kUploadStepBytes = 4 << 20;
 constexpr int kUploadStepMs = 8;
 
 // The one place a picture's pixels get their texture format, picked so GLTexture::update takes them as they
-// are (no conversion on KWin's thread). A float or wide-gamut path for HDR would start here, with the texture's
-// GL_RGBA8 storage in uploadStep.
+// are (no conversion on KWin's thread). A picture is 8-bit sRGB on every screen: the material's shader turns what
+// it draws into the screen's own colours (screen.glsl).
 QImage::Format uploadFormat(bool alpha, bool bgra)
 {
     if (bgra) {
@@ -197,6 +198,7 @@ QImage::Format uploadFormat(bool alpha, bool bgra)
 struct DrawGeometry
 {
     const RenderViewport *viewport = nullptr;
+    const ScreenColours *colours = nullptr;
     GLVertexBuffer *vbo = nullptr;
     int vertices = 0;
     RectF item;             // the window as drawn, logical px
@@ -1266,7 +1268,8 @@ MaterialUnderlay::Program *MaterialUnderlay::programFor(const QString &key)
     }
 
     prog.shader = ShaderManager::instance()->generateCustomShader(ShaderTrait::MapTexture,
-                                                                  QByteArray(kMaterialVertexSource), fragment);
+                                                                  QByteArray(kMaterialVertexSource),
+                                                                  QByteArray(kMaterialLead) + fragment + kMaterialTail);
     // (a shader that didn't compile or link has no projection to set: KWin logged why)
     const int mvp = prog.shader ? prog.shader->uniformLocation("modelViewProjectionMatrix") : -1;
     if (!prog.shader || mvp < 0) {
@@ -1301,13 +1304,14 @@ MaterialUnderlay::Program *MaterialUnderlay::programFor(const QString &key)
     prog.tint = sh->uniformLocation("tint");
     prog.frostTex = sh->uniformLocation("frostTex");
     prog.wallTex = sh->uniformLocation("wallTex");
+    prog.screen.find(sh);
     prog.failed = false;
     qCDebug(ATOM_GLASS) << "material shader built:" << key;
     return &prog;
 }
 
-void MaterialUnderlay::paint(const RenderViewport &viewport, LogicalOutput *screen, EffectWindow *w,
-                             const Region &deviceRegion, const WindowPaintData &data)
+void MaterialUnderlay::paint(const RenderTarget &renderTarget, const RenderViewport &viewport, LogicalOutput *screen,
+                             EffectWindow *w, const Region &deviceRegion, const WindowPaintData &data)
 {
     if (!m_hasActive || !screen || !shouldPaint(w)) {
         return;
@@ -1326,8 +1330,8 @@ void MaterialUnderlay::paint(const RenderViewport &viewport, LogicalOutput *scre
     // Each layer's share, from the top down: its own fade, times what the layers over it leave of it. One that
     // covers (an opaque field) hides what's under it by being drawn over it, as Plasma's new wallpaper covers the
     // old; one that doesn't (a live material, or nothing) fades what's under it out. Once a covering layer is all
-    // there, nothing under it is drawn. (The blend happens in the frame's encoding, as Plasma's own fade does; a
-    // linear-light HDR path would change it with the rest of the colour handling, in the frame.)
+    // there, nothing under it is drawn. (The blend happens in the frame's encoding, as Plasma's own fade does: KWin
+    // keeps it gamma 2.2 on every screen, HDR too, so a fade looks the same on all of them.)
     std::array<GLTexture *, kMaxLayers> frost{};
     std::array<GLTexture *, kMaxLayers> wall{};
     std::array<float, kMaxLayers> share{};
@@ -1425,8 +1429,10 @@ void MaterialUnderlay::paint(const RenderViewport &viewport, LogicalOutput *scre
     vbo->bindArrays();
 
     const bool square = m_radius < 0.0f || m_squareCorners.contains(w);
+    const ScreenColours colours(*renderTarget.colorDescription());
     DrawGeometry geo;
     geo.viewport = &viewport;
+    geo.colours = &colours;
     geo.vbo = vbo;
     geo.vertices = int(vertices.size());
     geo.item = item;
@@ -1501,6 +1507,7 @@ void MaterialUnderlay::drawLayer(const DrawGeometry &geo, const OutputMaterial &
     if (prog->wallTex >= 0) {
         shader->setUniform(prog->wallTex, 1);
     }
+    prog->screen.set(shader, *geo.colours, false);
     glActiveTexture(GL_TEXTURE1);
     wallTex->bind();
     glActiveTexture(GL_TEXTURE0);

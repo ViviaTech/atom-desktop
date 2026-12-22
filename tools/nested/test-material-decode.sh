@@ -1,7 +1,7 @@
 #!/bin/bash
 # The window material's picture never holds up KWin's paint (pkg/atom-glass, material.cpp): on a 4K nested
-# output, the Clear material's screen-sized wallpaper (as ~/.cache/rice/wall-fit makes it) switches back and
-# forth under a translucent window, while a small probe window animates and logs when each of its frames comes
+# output, the screen-sized wallpaper (as ~/.cache/rice/wall-fit makes it) of a material that shows it (one someone
+# adds: none of the built-in ones reads a picture) switches back and forth under a translucent window, while a small probe window animates and logs when each of its frames comes
 # back. A picture decoded inside the paint shows as one long frame right after each switch.
 #
 #   tools/nested/test-material-decode.sh [atom_glass.so] [--bench]
@@ -56,6 +56,19 @@ make(sys.argv[1], (150, 60, 190), 1)    # violet
 make(sys.argv[2], (40, 170, 160), 2)    # teal
 PY
 
+# The material: the sharp wallpaper, built for KWin as `rice.py material add` builds it.
+mkdir "$t/wall"
+echo '{"format": 1, "name": "Wall", "kind": "wallpaper", "inputs": ["wallpaper"]}' > "$t/wall/material.json"
+echo 'vec4 atomMaterial(AtomMaterial m) { return vec4(atomWallpaper(m.uv), 1.0); }' > "$t/wall/material.glsl"
+PYTHONPATH="$repo" python3 - "$t" <<'PY'
+import sys
+from pathlib import Path
+from atom import material_kit as kit
+t = Path(sys.argv[1])
+mat = kit.read(t / "wall")
+(t / "wall.kwin.frag").write_text(kit.kwin(kit.compose(mat["id"], mat["manifest"], mat["glsl"])))
+PY
+
 cat > "$t/front.qml" <<'Q'
 import QtQuick
 import QtQuick.Window
@@ -99,7 +112,8 @@ cat > "$t/contract.py" <<'PY'
 import json, os, sys
 out, connector, picture = sys.argv[1:4]
 c = {"format": 1, "radius": 14, "exclude": [], "outputs": {connector: {
-    "material": "none", "mode": 4, "light": False, "veil": 0.2, "grain": 0.0, "picture": picture,
+    "material": "wall", "shader": os.path.join(os.path.dirname(out), "wall.kwin.frag"), "mode": -1, "opaque": True,
+    "light": False, "veil": 0.2, "grain": 0.0, "wallpaper": picture,
     "surface_lowest": "#101824", "surface_high": "#2a3448",
     "primary": "#c6aefd", "secondary": "#9aa5ce", "tertiary": "#e79182"}}}
 tmp = out + ".tmp"

@@ -23,7 +23,8 @@ add_custom_command(
     OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/atom-glass-shader.h
     COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/glass_shader.py ${ATOM_GLASS_FRAG}
             ${CMAKE_CURRENT_BINARY_DIR}/atom-glass-shader.h
-    DEPENDS ${ATOM_GLASS_FRAG} ${CMAKE_CURRENT_SOURCE_DIR}/glass_shader.py
+    DEPENDS ${ATOM_GLASS_FRAG} ${CMAKE_CURRENT_SOURCE_DIR}/glass_shader.py ${CMAKE_CURRENT_SOURCE_DIR}/screen.glsl
+            ${CMAKE_CURRENT_SOURCE_DIR}/frost.glsl
     VERBATIM)
 
 # the built-in materials (qml/Atom/materials/<id>/, composed into Atom's frame by atom/material_kit.py): their
@@ -35,15 +36,18 @@ add_custom_command(
     COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/material_shader.py
             ${CMAKE_CURRENT_BINARY_DIR}/atom-material-shader.h
     DEPENDS ${ATOM_MATERIAL_SOURCES} ${ATOM_MATERIALS_DIR}/frame.frag ${CMAKE_CURRENT_SOURCE_DIR}/material_shader.py
-            ${CMAKE_CURRENT_SOURCE_DIR}/../../atom/material_kit.py
+            ${CMAKE_CURRENT_SOURCE_DIR}/screen.glsl ${CMAKE_CURRENT_SOURCE_DIR}/../../atom/material_kit.py
     VERBATIM)
 
 set(atom_glass_SOURCES
     src/main.cpp
     src/glasseffect.h src/glasseffect.cpp
     src/guard.h src/guard.cpp
+    src/frost.h
     src/material.h src/material.cpp
+    src/painter.h src/painter.cpp
     src/protocol.h src/protocol.cpp
+    src/screen.h src/screen.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/atom-glass-shader.h
     ${CMAKE_CURRENT_BINARY_DIR}/atom-material-shader.h
 )

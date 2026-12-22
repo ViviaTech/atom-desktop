@@ -99,7 +99,8 @@ vec4 atomMaterial(AtomMaterial m)
 
 It returns the field's colour: **non-linear sRGB** (the encoding the palette's colours come in), alpha **not**
 premultiplied. Opaque and wallpaper materials are opaque whatever alpha they return; a live material's alpha is how
-much of it covers the blur. (A linear-light, HDR-aware Atom would convert what you return: stay in sRGB.)
+much of it covers the blur. (Stay in sRGB on every screen: under windows, KWin's effect turns what you return into the
+colours of an HDR or dimmed screen.)
 
 What it can call besides GLSL's own functions:
 

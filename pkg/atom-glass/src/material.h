@@ -27,6 +27,8 @@
 */
 #pragma once
 
+#include "screen.h"
+
 #include "core/rect.h"
 #include "core/region.h"
 
@@ -57,6 +59,7 @@ class GLShader;
 class GLTexture;
 class LogicalOutput;
 class OutputFrame;
+class RenderTarget;
 class RenderViewport;
 class WindowPaintData;
 }
@@ -96,8 +99,8 @@ public:
     void markCornersDirty();
 
     // Draws this output's material underlay behind w (before w itself is drawn).
-    void paint(const KWin::RenderViewport &viewport, KWin::LogicalOutput *screen, KWin::EffectWindow *w,
-               const KWin::Region &deviceRegion, const KWin::WindowPaintData &data);
+    void paint(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::LogicalOutput *screen,
+               KWin::EffectWindow *w, const KWin::Region &deviceRegion, const KWin::WindowPaintData &data);
 
     // Liquid glass or transparent (Clear) windows: the output wears "Liquid glass" (`liquid` in the contract)
     // or "Clear" (`transparent: true`), and GlassEffect captures the sharp background in paintWindow (before
@@ -283,6 +286,7 @@ private:
         int tint = -1;
         int frostTex = -1;
         int wallTex = -1;
+        ScreenUniforms screen;
     };
     // Builds it (once) if it isn't built: only from reload. programOf: the built one, or nullptr (paint).
     Program *programFor(const QString &key);
