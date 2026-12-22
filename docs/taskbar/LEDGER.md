@@ -270,8 +270,8 @@ nested-tested. What's left of P1 is listed under P1.9's handoff.
   ends for its length (2026-12-22): EditorWindow `edgeAt/sizeGrab/sizeTo/sizeDrop`, Bench's grips + ghost, `edit.js
   sizeAt/lengthAt` (pure, tested). Plasma's window settings are in the undo history too (`Editor.setWindow`,
   `windowNow()` = Plasma's state + what's still on its way). The screens' own sizes: `rice.py bar catalog` `sizes`.
-- [~] (Claude, 2026-12-19) P4.5 Keys walk + hints done (nested). Left: a nested run with the uinput pad
-  (tools/nested/pad.py; Atom.Native Gamepad sends keys, `north` = remove).
+- [x] P4.5 Keys and controller walk + hints (2026-12-19; with the pretend pad 2026-12-22, end of `test-bar-layouts.sh`).
+  Atom.Native Gamepad sends keys, `north` = remove.
 - [x] P4.6 (2026-12-22) Theme page `Editing [screen] → Taskbar` (`StudioTaskbar.qml`, data `atom/bar.py page()`): style
   cards (`StyleMini.qml`, the deck's too), the style's options, its size and GPU rings (from Desktop), "Follow the pointer",
   "A bar on new screens", "Copy to every screen", and Edit taskbar (`rice.py bar edit --screen`). Atom Settings: a part
