@@ -33,6 +33,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - A release that isn't what it was when it came out is refused, and Atom tells you.
 - The installer goes on where it stopped when you run it again, instead of saying Atom is already there. It checks the
   release's signature too, before running any of it.
+- `atom update rollback` keeps what you changed or committed since the update as a backup branch, never moves a branch
+  you've worked on, and only undoes the last update, once, for 30 days.
 
 ## 2.0.0-alpha.2 (2026-12-19)
 

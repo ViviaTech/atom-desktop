@@ -465,6 +465,98 @@ class Signatures(Releases):
             self.assertEqual(r.returncode, 0, r.stderr)
 
 
+class Rollback(Releases):
+    """`rice.py update rollback` undoes the last update and nothing else: what's yours is kept."""
+
+    def setUp(self):
+        self.case = Path(tempfile.mkdtemp(dir=self.tmp))
+        self.client, self.home = self.case / "client", self.case / "home"
+        subprocess.run(["git", "clone", "-q", str(self.tmp / "origin.git"), str(self.client)], check=True)
+        git(self.client, "checkout", "-q", "-B", "atom-release", "v1.1.0")
+        self.home.mkdir()
+
+    def at(self, ref="HEAD"):
+        return git(self.client, "rev-parse", f"{ref}^{{commit}}")
+
+    def edit(self, text, name="README.md"):
+        with (self.client / name).open("a") as f:
+            f.write(text + "\n")
+
+    def update(self, *args, **kw):
+        r = self.run_upd("apply", "v1.1.1", *args, **kw)
+        self.assertEqual(r.returncode, 0, self.progress())
+
+    def record(self):
+        return self.home / ".local/state/rice/update-backup.json"
+
+    def assertNotUndone(self, why):
+        was, on = self.at(), git(self.client, "rev-parse", "--abbrev-ref", "HEAD")
+        r = self.run_upd("rollback")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn(why, r.stderr)
+        self.assertIn("kept as backup/", r.stderr)
+        self.assertEqual((self.at(), git(self.client, "rev-parse", "--abbrev-ref", "HEAD")), (was, on))
+
+    def test_what_changed_since_is_kept(self):
+        """Edits, new files and commits made after the update; and a used backup isn't used again."""
+        self.update()
+        self.edit("a commit")
+        git(self.client, "commit", "-q", "-a", "-m", "mine")
+        self.edit("an edit")
+        self.edit("a new file", "notes.txt")
+        r = self.run_upd("rollback")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.at(), self.at("v1.1.0"))
+        self.assertEqual(git(self.client, "status", "--porcelain"), "")
+        kept = re.findall(r"backup/\S+", r.stdout)
+        self.assertEqual(kept, [kept[0], kept[0] + "-changes"])
+        self.assertTrue(git(self.client, "show", f"{kept[0]}:README.md").endswith("a commit"))
+        self.assertTrue(git(self.client, "show", f"{kept[1]}:README.md").endswith("an edit"))
+        self.assertEqual(git(self.client, "show", f"{kept[1]}^3:notes.txt"), "a new file")
+        self.assertFalse(self.record().exists())
+        self.edit("later")
+        self.assertIn("no update to undo", self.run_upd("rollback").stdout)
+        self.assertTrue((self.client / "README.md").read_text().endswith("later\n"))
+
+    def test_too_old(self):
+        self.update()
+        b = json.loads(self.record().read_text())
+        self.record().write_text(json.dumps(b | {"at": b["at"] - 40 * 86400}))
+        self.assertNotUndone("40 days ago")
+        self.assertFalse(self.record().exists())
+
+    def test_another_branch(self):
+        """A developer copy that tried a release and went on with its own branch: that branch never moves."""
+        git(self.client, "checkout", "-q", "main")
+        self.update("--force")
+        git(self.client, "checkout", "-q", "main")
+        self.edit("work")
+        git(self.client, "commit", "-q", "-a", "-m", "work")
+        self.assertNotUndone("isn't on what the last update installed")
+        git(self.client, "checkout", "-q", "atom-release")
+        self.edit("still here")
+        self.assertNotUndone("main has moved on")
+        self.assertTrue((self.client / "README.md").read_text().endswith("still here\n"))
+        git(self.client, "checkout", "-q", "--", "README.md")
+        git(self.client, "checkout", "-q", "-B", "atom-release", "v1.1.0")
+        self.edit("another build, by hand")
+        git(self.client, "commit", "-q", "-a", "-m", "another")
+        self.assertNotUndone("isn't on what the last update installed")
+
+    def test_a_failed_update_leaves_the_last_one_to_undo(self):
+        self.update()
+        before = self.record().read_text()
+        self.edit("mine")
+        self.assertNotEqual(self.run_upd("apply", "v1.2.0-beta.1", "--force", fail="packages").returncode, 0)
+        self.assertEqual(self.record().read_text(), before)
+        self.assertTrue((self.client / "README.md").read_text().endswith("mine\n"))
+        self.assertNotEqual(self.run_upd("apply", "v1.2.0-beta.1", "--force", fail="verify").returncode, 0)
+        self.assertEqual(self.progress()["state"], "rolledback")        # (that one used its own backup)
+        self.assertEqual(self.at(), self.at("v1.1.1"))
+        self.assertTrue((self.client / "README.md").read_text().endswith("mine\n"))
+        self.assertIn("no update to undo", self.run_upd("rollback").stdout)
+
+
 class Installer(Releases):
     """install.sh as `curl | sh` runs it, with the test's key in place of Atom's: only a signed release runs."""
 

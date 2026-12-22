@@ -9,7 +9,8 @@
     rice.py update channel stable|beta|alpha      which releases you get (settings updates.channel; the default
                                                     is the steadiest open one: alpha, while Atom is alpha-only)
     rice.py update fresh                          a new install (install.sh runs it once a release is checked out)
-    rice.py update rollback                       back to the build before the last update
+    rice.py update rollback                       back to the build before the last update (what you changed since
+                                                    is kept as a branch first)
 
 Who it manages: a copy on its own branch `atom-release` (install.sh makes one). Any other branch is a
 developer copy (yours, a contributor's): the updater reports what's out but never touches it, unless you ask
@@ -64,6 +65,7 @@ INSTALLING = ROOT / ".git/atom-installing"      # a first install that isn't fin
 REQS = "atom/data/requirements.json"
 SIGNERS = ROOT / "atom/data/allowed_signers"    # whose releases this copy takes (ssh-keygen's format)
 UNIT = "atom-plasma-updating"
+UNDO_DAYS = 30                                  # how long an update can be undone by hand
 DRY = os.environ.get("ATOM_UPDATE_DRY") == "1"
 STEPS = ["check", "backup", "packages", "code", "build", "install", "restart", "verify"]
 
@@ -484,25 +486,35 @@ def start(force=False):
     return "" if r.returncode == 0 else (r.stderr or r.stdout).strip()
 
 
-def backup(p, cur):
-    """Your build as a branch, your changes stashed and kept as a branch too: nothing is ever lost."""
-    stamp = datetime.now().strftime("%Y%m%d-%H%M")
-    name = f"backup/{stamp}-{cur or 'unknown'}"
+def keep(cur):
+    """This build as a branch backup/<date>-<version>, and your uncommitted changes, taken out of the working tree,
+    as <that>-changes: nothing is ever lost. {branch, head, was, changes, version, at}, what restore() goes back to."""
+    now = datetime.now()
+    name = base = f"backup/{now:%Y%m%d-%H%M}-{cur or 'unknown'}"
+    n = 1
+    while out("rev-parse", "--verify", "--quiet", f"refs/heads/{name}"):
+        n += 1
+        name = f"{base}-{n}"
     head, was = out("rev-parse", "HEAD"), branch()
-    git("branch", "-f", name, head, check=True)
+    git("branch", name, head, check=True)
     changes = ""
-    if out("status", "--porcelain"):
+    if out("status", "--porcelain", "--untracked-files=all"):
         before = out("rev-parse", "--verify", "--quiet", "stash@{0}")
         ident = ["-c", "user.name=Atom Manager", "-c", "user.email=atom-manager@localhost"]
-        git(*ident, "stash", "push", "--include-untracked", "-m", f"Atom Manager backup {stamp}", check=True)
+        git(*ident, "stash", "push", "--include-untracked", "-m", f"Atom Manager {name}", check=True)
         after = out("rev-parse", "--verify", "--quiet", "stash@{0}")
         if after and after != before:
             changes = after
-            git("branch", "-f", name + "-changes", changes, check=True)
+            git("branch", name + "-changes", changes, check=True)
             git("stash", "drop", "stash@{0}")        # (anchored on the backup branch: keep the user's stash stack clean)
-    b = {"branch": name, "head": head, "was": was, "changes": changes, "version": str(cur or ""), "at": int(time.time())}
+    return {"branch": name, "head": head, "was": was, "changes": changes, "version": str(cur or ""), "at": int(now.timestamp())}
+
+
+def backup(p, cur, to):
+    """keep() this build before the update to commit `to`, on record: what rollback goes back to."""
+    b = keep(cur) | {"to": to}
     util.save_json(BACKUP_FILE, b)
-    p.say(f"your build is kept as {name}" + (f" (your changes: {name}-changes)" if changes else ""))
+    p.say(f"your build is kept as {b['branch']}" + (f" (your changes: {b['branch']}-changes)" if b["changes"] else ""))
     return b
 
 
@@ -663,7 +675,7 @@ def apply(tag, force=False):
     LOG.parent.mkdir(parents=True, exist_ok=True)
     log(f"==== Atom Desktop update to {tag}")
     moved = False
-    b = None
+    b, last = None, util.load_json(BACKUP_FILE, {})
     try:
         p.step("check", "checking this system against " + tag)
         try:
@@ -685,7 +697,7 @@ def apply(tag, force=False):
         need = missing_packages(wanted_packages(reqs)) if sysc["family"] == "arch" else wanted_packages(reqs)
 
         p.step("backup", "keeping your build")
-        b = backup(p, cur)
+        b = backup(p, cur, commit)
 
         p.step("packages", "what the new version needs")
         install_packages(p, need, sysc["family"])
@@ -716,16 +728,17 @@ def apply(tag, force=False):
         if moved and b:
             p.say(f"{msg}: going back")
             try:
-                restore(b)
-                p.end("rolledback", f"{msg}. Your build is back as it was.")
+                left = restore(b)
+                p.end("rolledback", f"{msg}. Your build is back as it was{left}.")
                 notify("Atom Desktop update undone", f"{msg}. Everything is back as it was before.", critical=True, icon="dialog-warning")
             except Exception as e2:
                 p.end("failed", f"{msg}; going back failed too: {e2}. Your build is in {b['branch']}.")
                 notify("Atom Desktop update failed", f"Your build is kept in {b['branch']}: see {LOG}", critical=True, icon="dialog-error")
         else:
+            if b:           # (nothing was updated: the update before this one is still the one to undo)
+                msg += restore_changes(b)
+                util.save_json(BACKUP_FILE, last) if last else BACKUP_FILE.unlink(missing_ok=True)
             p.end("failed", msg)
-            if b:
-                restore_changes(b)
             if not DRY:
                 notify("Atom Desktop didn't update", msg, icon="dialog-warning")
     finally:
@@ -737,33 +750,73 @@ def apply(tag, force=False):
 
 
 def restore_changes(b):
-    """Put stashed changes back on top (applying the backup's own commit so an unrelated user stash is never popped)."""
+    """Put stashed changes back on top (applying the backup's own commit so an unrelated user stash is never popped).
+    '' or, for the message, where they are when they don't fit."""
     if b.get("changes"):
         r = git("stash", "apply", b["changes"])
         if r.returncode:
             log(f"stash apply {b['changes']}: {(r.stderr or r.stdout).strip()[-200:]}")
+            return f", but your changes couldn't be put back: they're in {b['branch']}-changes"
+    return ""
+
+
+def way_back(b):
+    """The checkout that goes back to `b`, on the branch it was on. A branch of yours that has moved on since stays
+    where it is: an UpdateError."""
+    was = b.get("was") or BRANCH
+    if was == "HEAD":
+        return [b["head"]]
+    tip = out("rev-parse", "--verify", "--quiet", f"refs/heads/{was}")
+    if was == BRANCH or not tip:
+        return ["-B", was, b["head"]]
+    if tip != b["head"]:
+        raise UpdateError(f"{was} has moved on since the last update")
+    return [was]
 
 
 def restore(b):
-    """Back to the build `b` recorded: its commit (on its branch), its changes, its install."""
-    was = b.get("was") or BRANCH
-    if was in ("HEAD", ""):
-        git("checkout", "-f", b["head"], check=True)
-    else:
-        git("checkout", "-f", "-B", was, b["head"], check=True)
-    restore_changes(b)
+    """Back to the build `b` recorded: its commit (on its branch), its changes, its install. The working tree has to be
+    clean (keep()) or the update's own. What restore_changes says; the backup is used up."""
+    git("checkout", "-f", *way_back(b), check=True)
+    left = restore_changes(b)
     if not DRY:
         sh(sys.executable, str(ROOT / "rice.py"), "install", timeout=1800)
         restart_shell()
+    BACKUP_FILE.unlink(missing_ok=True)
+    return left
 
 
 def rollback():
+    """Undo the last update by hand, while this copy is still on what it installed. What you changed or committed since
+    is kept as a branch first."""
     b = util.load_json(BACKUP_FILE, {})
     if not b:
         return "no update to undo"
-    restore(b)
+    kept = f"The build from before it is kept as {b['branch']}."
+    days = int((time.time() - b.get("at", 0)) / 86400)
+    if days > UNDO_DAYS:
+        BACKUP_FILE.unlink(missing_ok=True)
+        raise UpdateError(f"the last update was {days} days ago, too long to undo. {kept}")
+    head, to = out("rev-parse", "HEAD"), b.get("to")        # (no `to`: a backup made by 2.0.0-alpha.2 or older)
+    on_it = branch() == BRANCH and (not to or git("merge-base", "--is-ancestor", to, "HEAD").returncode == 0)
+    if not on_it and head != b["head"]:         # (at b["head"]: a rollback that stopped halfway)
+        raise UpdateError(f"this copy isn't on what the last update installed anymore, so there's nothing to undo. {kept}")
+    try:
+        way_back(b)
+    except UpdateError as e:
+        raise UpdateError(f"{e}, so it can't be undone. {kept}")
+    mine = keep(current())
+    try:
+        left = restore(b)
+    except UpdateError:
+        if out("rev-parse", "HEAD") == mine["head"]:        # (it didn't get to move)
+            restore_changes(mine)
+        raise
     check(do_fetch=False)
-    return f"back to {b.get('version') or b['head'][:7]}"
+    since = [mine["branch"]] if to and head not in (to, b["head"]) else []
+    since += [mine["branch"] + "-changes"] if mine["changes"] else []
+    return (f"back to {b.get('version') or b['head'][:7]}{left}"
+            + (f"\nwhat you changed since the update is kept as {' and '.join(since)}" if since else ""))
 
 
 # ---------------------------------------------------------------- a fresh install (install.sh)
@@ -841,7 +894,10 @@ def main(args):
         set_channel(args[1] if len(args) > 1 else "")
         print(json.dumps(check(do_fetch=False)))
     elif sub == "rollback":
-        print(rollback())
+        try:
+            print(rollback())
+        except UpdateError as e:
+            sys.exit(str(e))
     elif sub == "fresh":
         sys.exit(fresh())
     elif sub == "selftest":
