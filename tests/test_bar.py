@@ -133,7 +133,7 @@ class Scripts(unittest.TestCase):
         self.assertEqual(g["Style"], "islands")
         self.assertEqual(new["reloaded"], 1)
         glimpse = next(w for w in new["widgets"] if w["type"] == GLIMPSE)
-        self.assertEqual(glimpse["config"]["General"]["launchers"], "applications:org.kde.konsole.desktop")
+        self.assertEqual(glimpse["config"]["General"]["launchers"], ["applications:org.kde.konsole.desktop"])
 
     def test_apply_reuses_adds_and_stashes(self):
         atom = {"id": 3, "type": bar.CONTAINER, "screen": 0, "location": "bottom", "height": 52,
@@ -488,7 +488,7 @@ class AddPanel(unittest.TestCase):
         t = bar.default_template(TILING_ON)
         self.assertEqual(typed(new)["zones"]["end"][1][1], t["zones"]["end"][1]["widgets"])
         glimpse = next(w for w in new["widgets"] if w["type"] == GLIMPSE)
-        self.assertEqual(glimpse["config"]["General"]["launchers"], "applications:org.kde.konsole.desktop")
+        self.assertEqual(glimpse["config"]["General"]["launchers"], ["applications:org.kde.konsole.desktop"])
 
 
 def kde_bar(pid=23, screen=0):

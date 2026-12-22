@@ -16,7 +16,9 @@ QtObject {
         const args = Qt.application.arguments
         const script = read(args[args.length - 2])
         const state = JSON.parse(read(args[args.length - 1]))
+        // (ids go up, also over the scripts of one test)
         let next = 1000
+        for (const p of state.panels) for (const o of [p].concat(p.widgets || [])) next = Math.max(next, o.id + 1)
         const printed = []
         function configurable(o) {
             o.config = o.config || {}

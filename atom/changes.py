@@ -6,6 +6,7 @@ can put it back: ~/.local/state/rice/changes.json. Each change is written there 
             kde.kde_set() records its own; tracked() is for the programs that write KDE's files themselves
   files     what Atom writes whole: {file: a hash of the last text}. write() never touches one that isn't Atom's:
             those are `kept`
+  texts     files of KDE's that Atom gives another text: {file: the text before, or null for no file}
   links     {link: where it pointed before Atom's took its place} (links into this repo tell for themselves)
   units     {unit: what `systemctl is-enabled` said before Atom masked it}
   panels    KDE's panels a bar of Atom's took the place of: {screen: {id, groups (Plasma's config of it), view}}
@@ -55,7 +56,7 @@ def _older_install():
 def load():
     """The record as it is ({} sections when there's none)."""
     d = util.load_own(path(), {})
-    for k in ("keys", "files", "links", "units", "panels", "pending"):
+    for k in ("keys", "files", "texts", "links", "units", "panels", "pending"):
         d.setdefault(k, {})
     for k in ("kept", "packages"):
         d.setdefault(k, [])
@@ -169,6 +170,12 @@ def wrote(file, text):
     if in_home(file):
         with edit() as d:
             d["files"][short(file)] = digest(text)
+
+
+def text(file):
+    """A small file of KDE's about to get another text."""
+    with edit() as d:
+        d["texts"].setdefault(short(file), util.text(file) if Path(file).exists() else None)
 
 
 def link(where, before):

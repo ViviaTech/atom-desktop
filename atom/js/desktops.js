@@ -12,7 +12,7 @@ desktops().forEach(function (d) {
     if (d.screen < 0 || d.screen >= screenCount) return;
     var g = screenGeometry(d.screen);
     d.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
-    out.push({id: d.id, screen: d.screen, connector: byScreen[d.screen] || "",
+    out.push({id: d.id, screen: d.screen, wallpaper: d.wallpaperPlugin, connector: byScreen[d.screen] || "",
               x: g.x, y: g.y, w: g.width, h: g.height,
               image: d.wallpaperPlugin === "org.kde.image" ? d.readConfig("Image") : ""});
 });

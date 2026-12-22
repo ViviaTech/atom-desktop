@@ -17,11 +17,12 @@ Plasma owns the window settings and Atom writes them only through Plasma's scrip
 the container config (Layout, AppletOrder, Style, StyleOptions) is written by scripting too: the running container
 takes it live (docs/taskbar/PLASMA.md). Nothing here runs plasmashell scripts at import."""
 import json
+import os
 import re
 import time
 from pathlib import Path
 
-from . import palette, util
+from . import changes, palette, util
 mix = palette.mix_srgb       # (the bar's colours have always blended in sRGB)
 
 CONTAINER = "com.viviatech.bar"
@@ -76,11 +77,14 @@ def style_ids():
 def default_template(cfg=None):
     """Today's bar as a template: the launcher (the jewel) and Glimpse's pins at the start; the meters (the modules'
     that have one, then the system rings), the status island (status, tiling when on, power) and the clock at the end.
+    A module that's off hides its meter itself, live; one left on auto on a machine without what it needs has none (its
+    widget can't tell), until it's turned on (add_meters()).
     (No shell's host: an Atom bar asks for the shell's surfaces itself.)"""
-    from . import caps, panel
+    from . import caps, modules, panel
     cfg = util.settings() if cfg is None else cfg
     status = [panel.STATUS] + ([panel.TILING] if caps.feature("tiling", cfg) else []) + ["com.viviatech.session"]
-    meters = panel.meter_plasmoids(cfg, include_disabled=True) + ["com.viviatech.sysstats"]
+    lacking = {m["plasmoid"] for m in modules.discover() if modules.mode(m["id"], cfg) == "auto" and not modules.auto_on(m)}
+    meters = [x for x in panel.meter_plasmoids(cfg, include_disabled=True) if x not in lacking] + ["com.viviatech.sysstats"]
     return {"version": 1, "zones": {
         "start": [{"id": "launcher", "widgets": [panel.LAUNCHER], "props": {"role": "jewel"}},
                   {"id": "pins", "widgets": [panel.TASKS], "props": {}}],
@@ -334,6 +338,135 @@ def ensure(ss, cfg=None):
     return made
 
 
+# ---- a new install: Atom's bar in the place of KDE's panel (atom/first.py) ----
+
+LAYOUT = "contents/layouts/org.kde.plasma.desktop-layout.js"      # in a look-and-feel package
+# what Plasma's own widgets write into their settings without being asked
+INTERNAL = ["PreloadWeight", "popupHeight", "popupWidth", "fontWeight", "SystrayContainmentId", "favoritesPortedToKAstats", "ConfigDialog",
+            "CurrentPreset", "UserBackgroundHints", "Shortcuts",
+            # (the system tray is a containment of its own)
+            "activityId", "formfactor", "immutability", "lastScreen", "location", "plugin", "wallpaperplugin", "Applets",
+            "extraItems", "knownItems"]
+# the panel settings a layout script may set, and what a new panel has (null: any)
+USUAL = {"location": "bottom", "height": None, "hiding": "none", "floating": True, "lengthMode": "fill", "alignment": None,
+         "offset": None, "minimumLength": None, "maximumLength": None}
+
+
+def _data_dirs():
+    return [Path.home() / ".local/share", *(Path(p) for p in (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":") if p)]
+
+
+def kde_panels():
+    """KDE's panels on present screens: [{id, screen, location, asLaidOut, differs, launchers}]. asLaidOut: exactly as one of the
+    installed look-and-feel packages (Plasma's, the distribution's) lays its panel out, so nobody changed it."""
+    layouts = {f.parent.parent.parent.name: util.text(f) for d in reversed(_data_dirs()) for f in d.glob(f"plasma/look-and-feel/*/{LAYOUT}")}
+    templates = {f.parent.parent.name: util.text(f) for d in reversed(_data_dirs())
+                 for f in d.glob("plasma/layout-templates/*/contents/layout.js")}
+    return json.loads(_shell(util.script("panels-as-laid-out", layouts=sorted(set(layouts.values())), templates=templates,
+                                         internal=INTERNAL, usual=USUAL)) or "[]")
+
+
+def _panel_settings(panel_id, where):
+    """KDE's panel in Plasma's files as backup() copied them to `where`: {groups, view} (atom/changes.py panel())."""
+    from . import kde
+    under = ("Containments", str(panel_id))
+    groups = kde.kde_read(where / "plasma-org.kde.plasma.desktop-appletsrc")
+    view = kde.kde_read(where / "plasmashellrc")
+    return {"id": int(panel_id), "groups": {"][".join(g): ks for g, ks in groups.items() if g[:2] == under},
+            "view": {"][".join(g): ks for g, ks in view.items() if g[:2] == ("PlasmaViews", f"Panel {panel_id}")}}
+
+
+def take_over(panel, s, cfg=None):
+    """Atom's bar in the place of KDE's panel `panel` (from kde_panels(); callers ask when it isn't as laid out) on
+    screen `s`: a backup, the panel's settings on record (what an uninstall puts back), a new bar from today's
+    template with the panel's pinned apps, then the panel goes. Returns the new bar's id; ValueError says why not."""
+    from .panel import TASKS, bar_thickness
+    where = backup()
+    changes.panel(s["screen"], _panel_settings(panel["id"], where))
+    pins = {TASKS: {"General": {"launchers": panel["launchers"].split(",")}}} if panel.get("launchers") else {}
+    r = json.loads(_shell(layout_script(default_template(cfg), create={"screen": s["screen"], "location": "bottom",
+                                                                       "height": bar_thickness(s)}, style="islands", config=pins)) or "{}")
+    if "error" in r:
+        raise ValueError(r["error"])
+    if not _wait(lambda: health(r["id"]) is not None, SETTLE_WAIT):
+        _shell(f"var p = panelById({int(r['id'])}); if (p) p.remove(); print('ok')")
+        raise ValueError("Atom's taskbar didn't start (journalctl --user -u plasma-plasmashell says why)")
+    reg = _registry()
+    reg["made"][s["id"]] = r["id"]
+    reg["sizes"][str(r["id"])] = bar_thickness(s)
+    _save_registry(reg)
+    remove_panel(panel["id"], r["id"])
+    settle_screen(r["id"], r.get("born"), s["screen"])
+    return r["id"]
+
+
+def remove_panel(old, new):
+    """KDE's panel `old` goes, and Atom's bar `new` gets the room it kept free: Plasma lets only the thickest normal
+    panel on a screen edge reserve its space; the two tied and the old one had it, and nothing looks again once it's
+    gone (shellcorona.cpp shouldPanelReserveSpace, PLASMA.md): a change of visibility makes the new bar look."""
+    _shell(f"var p = panelById({int(old)}); if (p) p.remove(); print('ok')")
+    gone = _wait(lambda: _shell(f"print(panelById({int(old)}) ? 'here' : 'gone')").strip() == "gone", 20)
+    _shell(f"var p = panelById({int(new)}); if (p && p.hiding == 'none') {{ p.hiding = 'windowsgobelow'; "
+           f"p.hiding = 'none' }} print('ok')")
+    return gone
+
+
+CLIPBOARD = ["plasmashell", "show-on-mouse-pos", "plasmashell", "Show Clipboard Items at Mouse Position"]
+
+
+def _accel():
+    import dbus
+    return dbus.Interface(dbus.SessionBus().get_object("org.kde.kglobalaccel", "/kglobalaccel", introspect=False),
+                          "org.kde.KGlobalAccel")
+
+
+def _keys(*codes):
+    import dbus
+    return dbus.Array([dbus.Struct((dbus.Array([c, 0, 0, 0], signature="i"),), signature="ai") for c in codes], signature="(ai)")
+
+
+def holders(accel, code):
+    """[(component, action)] of who has a global shortcut on the key `code` (Qt's number of it)."""
+    import dbus
+    found = accel.globalShortcutsByKey(_keys(code)[0], dbus.Struct((dbus.Int32(0),), signature="i"))
+    return [(str(x[2]), str(x[0])) for x in found]
+
+
+META = 0x10000000
+
+
+def give_keys(cfg=None):
+    """The keys of the main screen's bar: Meta+V on the status island (the clipboard's history) and the ones modules
+    ask for their widget (module.json `shortcut`, Meta and a letter). Only a key nobody has: Meta+V may also be taken
+    from KDE's clipboard list while that still has it by default (the same history, drawn by Atom). A widget that has a
+    key keeps it. Returns [(key, widget)] given."""
+    from . import modules
+    from .panel import STATUS
+    want = {STATUS: "Meta+V"} | {m["plasmoid"]: m["shortcut"] for m in modules.discover()
+                                 if m["plasmoid"] and m["shortcut"] and modules.is_enabled(m["id"], cfg)}
+    accel, given = _accel(), []
+    main = next((b for b in bars() if b["kind"] == "atom" and b["screen"] == 0), None)
+    for plugin, key in want.items():
+        if not any(w["type"] == plugin for w in (main or {}).get("widgets", [])):
+            continue
+        js = f"var w = panelById({main['id']}).widgets({json.dumps(plugin)})[0]; "
+        if _shell(js + "print(w.globalShortcut || '')"):
+            continue
+        code = META + ord(key[-1])
+        have = holders(accel, code)
+        if have == [tuple(CLIPBOARD[:2])] and plugin == STATUS and accel.shortcutKeys(CLIPBOARD) == accel.defaultShortcutKeys(CLIPBOARD):
+            changes.keys(CONFIG / "kglobalshortcutsrc", {("plasmashell",): {
+                CLIPBOARD[1]: (f"Meta+V,Meta+V,{CLIPBOARD[3]}", f"none,Meta+V,{CLIPBOARD[3]}")}})
+            accel.setForeignShortcutKeys(CLIPBOARD, _keys())
+            have = holders(accel, code)
+        if have:
+            util.log("%s stays with %s %s", key, *have[0])
+            continue
+        _shell(js + f"w.globalShortcut = {json.dumps(key)}; print('ok')")
+        given.append((key, plugin))
+    return given
+
+
 def layout_template(cfg=None):
     """Plasma's "Add Panel" entry for an Atom bar: {relative path: text} of a layout template package (its
     layout.js = atom/js/atombar-layout.js with today's template; Plasma picks the screen and a free edge)."""
@@ -573,14 +706,7 @@ def convert(panel_id, dry=False, style="islands", wait=20.0):
     order = [i for z in ZONES for isl in plan["layout"]["zones"][z] for i in isl["items"]] + plan["layout"]["stash"]
     set_config([new], {"Layout": json.dumps(plan["layout"]), "AppletOrder": ";".join(str(i) for i in order),
                        "Style": style})
-    old = int(panel["id"])
-    _shell(f"var p = panelById({old}); if (p) p.remove(); print('ok')")
-    gone = _wait(lambda: _shell(f"print(panelById({old}) ? 'here' : 'gone')").strip() == "gone", wait)
-    # Plasma lets only the thickest normal panel on a screen edge reserve its space; the two tied and the old one
-    # had it, and nothing looks again once it's gone (shellcorona.cpp shouldPanelReserveSpace, PLASMA.md): a change
-    # of visibility makes the new bar look (and windows keep clear of it)
-    _shell(f"var p = panelById({int(new)}); if (p && p.hiding == 'none') {{ p.hiding = 'windowsgobelow'; "
-           f"p.hiding = 'none' }} print('ok')")
+    gone = remove_panel(panel["id"], new)
     # moved widgets lose their window with the old panel's: each slot puts its own back (AppletSlot.rehome()); this
     # catches any the signal missed, once that window is gone
     time.sleep(REHOME_AFTER)

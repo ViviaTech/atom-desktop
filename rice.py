@@ -84,6 +84,8 @@
                              put every piece where Plasma, KWin and systemd look for it (links into this repo,
                              units, plasmashell's environment, shortcuts); safe to re-run; exits non-zero when a
                              step failed, naming it (atom/install.py)
+    rice.py first-run        the end of a new install: the running desktop becomes Atom's (taskbar, colours from the
+                             wallpaper that's there, shortcuts). What's done isn't done again (atom/first.py)
     rice.py doctor           is the rice whole here? the machine's capabilities and features (settings
                              `features` {name: auto|on|off}), the displays, and every installed piece
     rice.py builds [tend [--wait] | glass on]
@@ -448,6 +450,9 @@ def main(args):
         import subprocess
         r = subprocess.run([sys.executable, str(util.ROOT / "bin/tv-focus.py"), *args[1:]])
         sys.exit(r.returncode)
+    elif arg == "first-run":
+        from atom import first
+        sys.exit(first.main())
     elif arg == "install":
         from atom import install
         text, failed = install.install(dry="--dry-run" in args)

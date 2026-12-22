@@ -17,6 +17,7 @@ git clone https://github.com/ViviaTech/atom-desktop ~/.config/plasma-rice
 cd ~/.config/plasma-rice
 ./rice.py install            # links the widgets, effects and units into this checkout, sets plasmashell's environment
 pkg/atom-native/build.sh     # builds Atom.Native into ~/.local/lib/qt6/qml
+./rice.py first-run         # Atom's bar, the colours, the keys on the running desktop
 # log out and back in once
 ./rice.py doctor             # checks that everything is in place
 ```

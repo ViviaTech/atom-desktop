@@ -200,6 +200,16 @@ Releases are git tags `vVERSION`, made by `rice.py release` and signed with Atom
 - **The first install checks too.** `install.sh` carries the key, picks the newest signed release and checks it out;
   only then does that release's own code run (`rice.py update fresh`). `main` never runs. A mark in the copy
   (`.git/atom-installing`) says an install isn't finished: running `install.sh` again goes on from there.
+- **It ends with the desktop done** (`atom/first.py`, `rice.py first-run`): plasmashell restarts once with Atom's
+  environment, everything is themed from the wallpaper that's there, Atom's bar takes the place of KDE's panel, the keys
+  are given where they're free. Each step is on record in `~/.local/state/rice/first-run.json` once it's done. A panel counts as nobody's
+  when it's as one of the installed look-and-feel packages lays it out: their layout scripts run in plasmashell with a
+  `Panel` that only takes notes (`atom/js/panels-as-laid-out.js`).
+- **What Atom changes outside its own folders is on record** (`atom/changes.py`, `~/.local/state/rice/changes.json`):
+  KDE's keys with the value before Atom's first change, files, links, masked units, the panel. It's written before the
+  change is made. A new writer of KDE's files goes through `kde.kde_set()`, or runs inside `changes.tracked()`; a file
+  a person may have of their own is written with `changes.write()`, which leaves theirs alone. A rollback doesn't put
+  an older record back.
 - **A published release never changes.** The fetch adds tags and never moves one this copy has; a release that is
   something else on the server is refused and reported.
 - **One version per process.** `updater.py` imports everything an update needs before it starts. After the checkout

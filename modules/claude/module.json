@@ -8,6 +8,7 @@
   "bar_slot": "meters",
   "order": 10,
   "plasmoid": "com.viviatech.claudeusage",
+  "shortcut": "Meta+U",
   "portal_kind": "claude",
   "desk": true,
   "desk_flag": "clawd",

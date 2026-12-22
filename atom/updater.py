@@ -949,8 +949,9 @@ def rollback():
 # ---------------------------------------------------------------- a fresh install (install.sh)
 def fresh():
     """The rest of a new install, from the release install.sh checked out: this system against what it needs, its
-    packages, its compiled parts, then rice.py install. Talks to a terminal. When it stops before the end, running
-    install.sh again goes on from there (it leaves INSTALLING, dropped here once everything is in place)."""
+    packages, its compiled parts, rice.py install, then the running desktop (atom/first.py). Talks to a terminal. When
+    it stops before the end, running install.sh again goes on from there (it leaves INSTALLING, dropped here once
+    everything is in place)."""
     again = "Run the installer again to go on from here."
     if mode() != "managed":
         print("This copy isn't on a release: the installer (install.sh) checks one out first. In a developer copy, run "
@@ -984,14 +985,26 @@ def fresh():
         print(f"Atom Desktop isn't installed yet: {e}\n{again}")
         return 1
     if not DRY:
-        r = subprocess.run([sys.executable, str(ROOT / "rice.py"), "install"])
+        print("Putting every piece in place (the first time it compiles some: a few minutes)", flush=True)
+        r = subprocess.run([sys.executable, str(ROOT / "rice.py"), "install"], stdout=subprocess.PIPE, text=True)
+        log(r.stdout)
+        # (the whole list is in the log: here only what somebody should know)
+        for line in r.stdout.splitlines():
+            if line.startswith(("skipped: ", "missing: ")):
+                print("  " + line)
         if r.returncode:
-            print(f"Atom Desktop isn't installed yet: a step above failed.\n{again}")
+            print("\n".join(["Atom Desktop isn't installed yet. This didn't work:",
+                             *r.stdout.partition("didn't work")[2].splitlines()[1:], f"{again} ({LOG} has the details)"]))
+            return r.returncode
+        print("Your desktop", flush=True)
+        r = subprocess.run([sys.executable, str(ROOT / "rice.py"), "first-run"])
+        if r.returncode:
+            print(f"Atom Desktop isn't installed yet.\n{again}")
             return r.returncode
     INSTALLING.unlink(missing_ok=True)
     check(do_fetch=False)
-    print("\nDone. Log out and back in, then:\n  ~/.config/plasma-rice/rice.py setup    (window chrome, once)\n"
-          "  ~/.config/plasma-rice/rice.py random   (a wallpaper: everything themes from it)")
+    if DRY:
+        print("Done.")
     return 0
 
 

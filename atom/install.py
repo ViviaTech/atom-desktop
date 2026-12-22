@@ -18,7 +18,7 @@ something it didn't make (a file in the way is reported, not replaced).
   templates  Plasma's "Add Panel" entry "Atom Taskbar" (a layout template, atom/bar.py)
   checks     the commands and Python modules the rice needs
 
-What needs root (login screen copier, the Razer udev rule, boot theming) is printed for the user to run.
+What needs root (login screen copier, the Razer udev rule, boot theming) is printed for the user to run (root_steps()).
 `rice.py doctor` checks the result.
 
 A step that fails doesn't stop the others, but it's named at the end and `rice.py install` exits non-zero: an update
@@ -454,6 +454,19 @@ def missing():
     return cmds, mods
 
 
+def root_steps(cfg):
+    """What's outside your home, so it's yours to run if you want it: [(command, what for)]."""
+    at = f"~/{ROOT.relative_to(HOME)}" if ROOT.is_relative_to(HOME) else ROOT
+    out = []
+    if caps.feature("login_theme", cfg):
+        out.append((f"{at}/bin/boot.py login", "the login screen follows your wallpaper"))
+    if caps.feature("boot_theme", cfg):
+        out += [(f"{at}/bin/boot.py plymouth", "Atom's boot splash"), (f"{at}/bin/boot.py limine", "Atom's boot menu")]
+    if caps.found()["razer"]:
+        out.append((f"{at}/bin/rgb.py status", "the rule a Razer keyboard's lights need, if it's missing"))
+    return out
+
+
 def install(dry=False):
     """Every step (module doc). Returns (the report, the steps that failed)."""
     p = Plan(dry)
@@ -575,16 +588,11 @@ def install(dry=False):
             out.append(f"still calls a script's old place (it's in bin/ now): {f}:{n}: {line}")
     if cmds or mods:
         out.append("missing: " + ", ".join(cmds + [f"python module {m}" for m in mods]))
-    out.append("")
-    out.append("needs root (run these yourself, once):")
-    if caps.feature("login_theme", cfg):
-        out.append(f"  {ROOT / 'bin/boot.py'} login        # the login screen follows the theme")
-    if caps.found()["razer"]:
-        out.append(f"  {ROOT / 'bin/rgb.py'} status        # prints the Razer udev rule to install, if it's missing")
-    if caps.feature("boot_theme", cfg):
-        out.append(f"  {ROOT / 'bin/boot.py'} plymouth / limine   # boot splash and menu (optional)")
+    if steps := root_steps(cfg):
+        out += ["", "if you want them (these ask for your password):"] + [f"  {cmd:<44} # {what}" for cmd, what in steps]
     if p.failed:
         out += ["", "didn't work (put it right, then run rice.py install again):"] + [f"  {x}" for x in p.failed]
     else:
-        out.append("then: log out and in once (plasmashell's environment, shortcuts), and run rice.py setup + rice.py random")
+        out.append("then: log out and in once (plasmashell's environment, shortcuts). On a new copy, `rice.py first-run` puts the "
+                   "taskbar, the colours and the keys in place, now")
     return "\n".join(out), p.failed

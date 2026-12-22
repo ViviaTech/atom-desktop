@@ -84,6 +84,9 @@ def apply(accent, theme="Papirus-Rice"):
     if theme != "Papirus-Rice":
         use_theme(theme)
         return None, False
+    if not (SRC / "index.theme").exists():
+        util.log("icons: %s isn't installed (papirus-icon-theme): the icon theme stays as it is", SRC.name)
+        return None, False
     use_theme(theme)
     color = nearest(accent)
     marker = DST / ".color"
