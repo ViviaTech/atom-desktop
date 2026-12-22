@@ -221,7 +221,14 @@ Releases are git tags `vVERSION`, made by `rice.py release` and signed with Atom
 - **No process per read.** Local files are read with `XMLHttpRequest` (`QML_XHR_ALLOW_FILE_READ=1`); `RiceShell` runs commands only for user actions.
 - **Hidden things rest.** Bars whose islands are elsewhere do zero work; full-screen surfaces release GPU resources via `WindowRest` when hidden or under fullscreen apps.
 - **Sleeping hardware stays asleep.** Nothing reads a runtime-suspended device to show its state: its `power/runtime_status` is read first (that never wakes it). The one process per read left is `nvidia-smi` for an awake NVIDIA GPU (it has no sysfs to read).
-- **Writes are atomic.** The Python engine writes via `util.write_if_changed` / `util.save_json` (temp file + rename) and holds `util.hold_lock()` around read-modify-write settings updates.
+- **Writes are atomic.** The Python engine writes via `util.write_if_changed` / `util.save_json` (temp file + rename), and pictures and other files made by a command with `util.make`, so there's never half a file.
+- **What the user chose is never lost.** Everything that changes `settings.json` goes through `util.edit_settings()` /
+  `util.patch_settings()`: under one lock, over the file as it is at that moment, only the keys that change. Atom
+  Settings (C++) does the same with `rice.py settings patch`. A file that can't be read is never written over: Atom
+  goes on with the last one that could (`settings.last-good.json`) and says what's wrong. A lock that isn't free
+  after two minutes names the process that has it, and `displayd` ends a reconcile that hangs.
+- **The way back is saved first.** TV focus and the battery saver write what they're about to change before changing
+  it, so an interrupted switch can still be undone.
 - **Text reads on what it's drawn on.** `build_v2()` keeps every text colour at 4.5:1 or more on the panels' surfaces and on
   the accents, in every mood and with any accent somebody picks (`reach()` in `atom/palette.py`).
 - **Never bind to `Bus.state`.** Listen to `Bus.message` and cache locally.

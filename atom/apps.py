@@ -253,10 +253,9 @@ def fastfetch_logo(p):
     d = HOME / ".cache/rice/fastfetch"
     out = d / f"logo-{hashlib.sha1(f'{img}:{img.stat().st_mtime}'.encode()).hexdigest()[:10]}.png"
     if not out.exists():
-        d.mkdir(parents=True, exist_ok=True)
-        util.run("magick", f"{img}[0]", "-resize", "400x400^", "-gravity", "center", "-extent", "400x400",
-                 "(", "-size", "400x400", "xc:none", "-fill", "white", "-draw", "roundrectangle 0,0,399,399,40,40", ")",
-                 "-compose", "DstIn", "-composite", str(out), timeout=30)
+        util.make(out, "magick", f"{img}[0]", "-resize", "400x400^", "-gravity", "center", "-extent", "400x400",
+                  "(", "-size", "400x400", "xc:none", "-fill", "white", "-draw", "roundrectangle 0,0,399,399,40,40", ")",
+                  "-compose", "DstIn", "-composite", timeout=30)
         for old in d.glob("logo-*.png"):
             if old != out:
                 old.unlink(missing_ok=True)

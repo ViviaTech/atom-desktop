@@ -57,8 +57,6 @@ def choose(style):
     """Use this style (settings selector.style); False if there's no such style."""
     if not any(s["id"] == style for s in discover()):
         return False
-    util.hold_lock()
-    cfg = util.user_settings()
-    cfg.setdefault("selector", {})["style"] = style
-    util.save_settings(cfg)
+    with util.edit_settings() as cfg:
+        cfg.setdefault("selector", {})["style"] = style
     return True

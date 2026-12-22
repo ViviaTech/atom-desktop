@@ -602,11 +602,12 @@ class Rollback(Releases):
         (self.home / self.STATE / "wallpaper").symlink_to(wallpaper)
 
     def files(self):
-        """{path: text or link} of the home folder, without the logs of the run itself, caches and the updater's files."""
+        """{path: text or link} of the home folder, without the logs of the run itself, caches, the updater's files and
+        the copy of the settings Atom falls back on when they can't be read."""
         found = {}
         for f in self.home.rglob("*"):
             rel = str(f.relative_to(self.home))
-            if (f.is_file() or f.is_symlink()) and "update" not in rel and not rel.startswith((".cache", self.STATE + "rice.log")):
+            if (f.is_file() or f.is_symlink()) and "update" not in rel and "last-good" not in rel and not rel.startswith((".cache", self.STATE + "rice.log")):
                 found[rel] = os.readlink(f) if f.is_symlink() else f.read_text()
         return found
 

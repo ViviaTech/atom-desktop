@@ -13,7 +13,7 @@ DOCS = ("README.md", "AGENTS.md", "docs/ARCHITECTURE.md", "CONTRIBUTING.md", "mo
 TIERS = ("README.md", "AGENTS.md", "docs/ARCHITECTURE.md", "modules/README.md")      # (they list every module)
 CODE = r"\.(py|qml|js|sh|cpp|h|frag|json|toml|md|yml|service|timer|path)"
 # files a doc names that are made on the machine or belong to somebody else's folder, not the repo's
-ELSEWHERE = {"settings.json", "window-materials.json"}
+ELSEWHERE = {"settings.json", "settings.last-good.json", "window-materials.json"}
 
 
 def text(doc):

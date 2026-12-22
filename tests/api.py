@@ -9,7 +9,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "bin"))      # (rgb.py, the scripts)
 
 import rgb  # noqa: E402
-from atom import (apps, bar, boot, kde, layout, migrate, palette, panel, presets, screens, style,  # noqa: E402, F401
+from atom import (apps, bar, boot, kde, layout, palette, panel, presets, screens, style,  # noqa: E402, F401
                   terminals, theme, tokens, util, vscode, walls)   # (presets: re-exported, tests read api.presets)
 
 
@@ -47,7 +47,6 @@ rim = screens.rim
 media_screen = screens.media_screen
 top_size = screens.top_size
 top_scale = screens.top_scale
-settings_v3 = migrate.settings_v3
 theme_args = theme.theme_args
 unusable = walls.unusable
 # design tokens, boot, bar islands, keyboards

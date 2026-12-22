@@ -245,10 +245,10 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
             self.assertTrue(modules.module_config("claude", cfg)["clawd_seat"])
             modules.state_list(cfg), modules.desk_flags(cfg), modules.desk_overlays(cfg), modules.module_units(cfg)
             self.assertTrue(modules.problems(cfg), cfg)
-            util.save_settings(cfg)
+            util.save_json(util.SETTINGS, cfg)
             modules.set_mode("claude", "off", apply_live=False)
             modules.set_option("claude", "alerts", "false", apply_live=False)
-            self.assertEqual(util.user_settings()["modules"]["claude"],
+            self.assertEqual(json.loads(util.SETTINGS.read_text())["modules"]["claude"],
                              {"mode": "off", "enabled": False, "config": {"alerts": False}})
         self.assertEqual(modules.problems({"modules": {"claude": {"mode": "off", "config": {}}, "voice": {}}}), [])
         self.assertEqual([w for w, _ in modules.problems({"modules": {"claude": True}})],
@@ -565,7 +565,7 @@ class NamespaceMigrationAndBranding(unittest.TestCase):
             try:
                 migrate.VERSION_FILE = vfile
                 util.HOME = tmp
-                migrate.upgrade([], [])
+                migrate.upgrade()
                 self.assertEqual(vfile.read_text().strip(), str(migrate.VERSION))
             finally:
                 migrate.VERSION_FILE, util.HOME = orig_vfile, orig_home

@@ -255,7 +255,7 @@ def probe():
 # ---------------------------------------------------------------------------------------------- registry
 def registry():
     """{id: {name, label, connectors: [newest first], seen: epoch}}: every monitor this machine has had."""
-    return util.load_json(REGISTRY, {}) or {}
+    return util.load_own(REGISTRY, {})
 
 
 def remember(ds, now=None):

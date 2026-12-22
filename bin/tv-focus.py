@@ -83,8 +83,7 @@ class ConnectedOutput:
 
 
 def load():
-    s = util.load_json(FILE, {})
-    return s if isinstance(s, dict) else {}
+    return util.load_own(FILE, {})
 
 
 def save(s):
@@ -292,6 +291,12 @@ def build_restore_args(saved, items):
     return args, conn_map, restored
 
 
+def desk_entries(saved):
+    """The saved displays TV focus switched off."""
+    ids, tv = set(saved.get("disabled") or []), (saved.get("tv") or {}).get("connector")
+    return [e for e in saved.get("outputs") or [] if e.get("id") in ids or (not ids and e.get("connector") != tv)]
+
+
 def sync_action(saved, items):
     """What `sync` should do while TV focus is on: 'noop', 'recover' (TV vanished while desk monitors stay
     disabled), or 'clear' (the user re-enabled every desk monitor by hand). Pure.
@@ -306,17 +311,11 @@ def sync_action(saved, items):
     tv_live = match_live(tv_saved, items)
     tv_active = bool(tv_live and tv_live.enabled)
 
-    disabled_ids = set(saved.get("disabled") or [])
-    wanted, disabled_live = 0, []
-    for entry in saved.get("outputs") or []:
-        if entry.get("id") in disabled_ids or (not disabled_ids and entry.get("connector") != tv_saved.get("connector")):
-            wanted += 1
-            c = match_live(entry, items)
-            if c:
-                disabled_live.append(c)
+    desk = desk_entries(saved)
+    disabled_live = [c for c in (match_live(e, items) for e in desk) if c]
 
     any_still_off = any(not c.enabled for c in disabled_live)
-    all_back_lit = bool(disabled_live) and len(disabled_live) == wanted and not any_still_off
+    all_back_lit = bool(disabled_live) and len(disabled_live) == len(desk) and not any_still_off
     if not tv_active and any_still_off:
         return "recover"
     return "clear" if all_back_lit else "noop"
@@ -348,8 +347,10 @@ def set_keyboards(ids, on):
         util.run(sys.executable, str(RGB), "set", dev, "--on", "true" if on else "false")
 
 
-def snapshot_windows(disable_conns, id_map, minimize=True):
-    js = util.script("tv-focus-save", disable=list(disable_conns), minimize=bool(minimize), idMap=id_map)
+def snapshot_windows(disable_conns, id_map, minimize=True, act=True):
+    """(windows, active window). act=False: only what it would minimize, nothing touched yet."""
+    js = util.script("tv-focus-save", disable=list(disable_conns), minimize=bool(minimize), act=bool(act),
+                     idMap=id_map)
     raw = kwinscript.run(js, answer=True, timeout=3.0)
     try:
         data = json.loads(raw)
@@ -485,22 +486,9 @@ def turn_on(selector=None, keep_windows=False, dark_rgb=False):
     id_map = {c.connector: c.id for c in items if c.id}
     disable_conns = [c.connector for c in others]
 
-    windows, active = snapshot_windows(disable_conns, id_map, minimize=not keep_windows)
-    args = build_focus_args(tv, others)
-    r = util.run("kscreen-doctor", *args)
-    if r.returncode != 0:
-        if windows and not keep_windows:
-            restore_windows(windows, active, {c.id: c.connector for c in items if c.id})
-        msg = f"kscreen-doctor failed: {(r.stderr or r.stdout).strip()}"
-        util.warn("tv-focus: %s", msg)
-        print(msg, file=sys.stderr)
-        sys.exit(1)
-
+    windows, active = snapshot_windows(disable_conns, id_map, minimize=not keep_windows, act=False)
     keyboards = lit_keyboards() if use_rgb else []
-    if keyboards:
-        set_keyboards(keyboards, False)
-
-    save({
+    save({                          # the way back first: whatever stops this halfway, `off` can undo it
         "on": True,
         "since": int(time.time()),
         "tv": {"id": tv.id, "connector": tv.connector, "name": tv.name, "was_enabled": tv.enabled},
@@ -510,6 +498,20 @@ def turn_on(selector=None, keep_windows=False, dark_rgb=False):
         "active_window": active,
         "keyboards": keyboards,
     })
+    if any(w.get("auto_minimized") for w in windows):
+        snapshot_windows(disable_conns, id_map)
+    r = util.run("kscreen-doctor", *build_focus_args(tv, others))
+    if r.returncode != 0:
+        if windows and not keep_windows:
+            restore_windows(windows, active, {c.id: c.connector for c in items if c.id})
+        save({"on": False, "since": int(time.time())})
+        msg = f"kscreen-doctor failed: {(r.stderr or r.stdout).strip()}"
+        util.warn("tv-focus: %s", msg)
+        print(msg, file=sys.stderr)
+        sys.exit(1)
+
+    if keyboards:
+        set_keyboards(keyboards, False)
     util.log("tv-focus on: stage -> %s (%s), disabled %s, saved %d windows%s",
              tv.connector, tv.name, ", ".join(disable_conns) or "none", len(windows),
              f", rgb off: {', '.join(keyboards)}" if keyboards else "")
@@ -524,6 +526,12 @@ def turn_off(restore_wins=True, reason=""):
         return status_data()
 
     items = probe_all()
+    if not any(match_live(e, items) for e in desk_entries(saved)):
+        msg = "none of the displays TV focus switched off is connected: it stays on, with their layout kept"
+        util.log("tv-focus: %s", msg)
+        note_presence(items)
+        print(msg, file=sys.stderr)
+        sys.exit(1)
     args, conn_map, restored = build_restore_args(saved, items)
     if args:
         r = util.run("kscreen-doctor", *args)
@@ -632,7 +640,10 @@ def main(argv=None):
         return
     if cmd not in ("on", "off", "toggle", "sync", "probe"):
         sys.exit(__doc__.strip())
-    util.hold_lock("tv-focus")
+    try:
+        util.hold_lock("tv-focus")
+    except util.Refused as e:
+        sys.exit(f"tv-focus: {e}")
     if cmd == "sync":
         sync()
         return

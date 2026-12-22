@@ -116,19 +116,16 @@ def worn(ss=None, cfg=None):
 def forget(mid):
     """Takes material `mid` off every screen's own entry (each part falls back as if never picked there: to the
     main screen's, the old settings, the defaults). For removing a material. Returns whether any entry changed."""
-    cfg = util.user_settings()
-    table = cfg.get("materials") if isinstance(cfg.get("materials"), dict) else {}
     changed = False
-    for i, e in list(table.items()):
-        if isinstance(e, dict) and mid in e.values():
-            table[i] = {k: v for k, v in e.items() if v != mid}
+    with util.edit_settings() as cfg:
+        table = cfg.get("materials") if isinstance(cfg.get("materials"), dict) else {}
+        for i, e in list(table.items()):
+            if isinstance(e, dict) and mid in e.values():
+                table[i] = {k: v for k, v in e.items() if v != mid}
+                changed = True
+        if isinstance(cfg.get("material_params"), dict) and mid in cfg["material_params"]:
+            cfg["material_params"] = {k: v for k, v in cfg["material_params"].items() if k != mid}
             changed = True
-    if isinstance(cfg.get("material_params"), dict) and mid in cfg["material_params"]:
-        cfg["material_params"] = {k: v for k, v in cfg["material_params"].items() if k != mid}
-        changed = True
-    if changed:
-        cfg["materials"] = table
-        util.save_settings(cfg)
     return changed
 
 
@@ -177,15 +174,14 @@ def choose(name, parts, ids, ss):
     if not name:
         raise ValueError("no such material")
     parts = [p for p in parts if p in PARTS] or list(PARTS)
-    cfg = util.user_settings()
-    eff = util.settings()
-    table = dict(cfg.get("materials") or {}) if isinstance(cfg.get("materials"), dict) else {}
-    for i, now in of_screens(ss, eff).items():
-        table[i] = dict(now, **{k: v for k, v in (table.get(i) or {}).items() if k in PARTS and valid(v)})
-    for i in ids:
-        table[i] = dict(table.get(i) or of(i, eff, main_id(ss)), **{p: name for p in parts})
-    cfg["materials"] = table
-    util.save_settings(cfg)
+    with util.edit_settings() as cfg:
+        eff = util.settings()
+        table = dict(cfg.get("materials") or {}) if isinstance(cfg.get("materials"), dict) else {}
+        for i, now in of_screens(ss, eff).items():
+            table[i] = dict(now, **{k: v for k, v in (table.get(i) or {}).items() if k in PARTS and valid(v)})
+        for i in ids:
+            table[i] = dict(table.get(i) or of(i, eff, main_id(ss)), **{p: name for p in parts})
+        cfg["materials"] = table
     return table
 
 
@@ -264,14 +260,10 @@ def set_modifier(area, key, value):
             parsed = _clamp_float(float(value), 0.0, 24.0, 0.0)
         except (TypeError, ValueError):
             raise ValueError("frost must be a number from 0 to 24") from None
-    util.hold_lock()
-    cfg = util.user_settings()
-    table = dict(cfg.get("surface_modifiers") or {}) if isinstance(cfg.get("surface_modifiers"), dict) else {}
-    entry = dict(table.get(area) or {}) if isinstance(table.get(area), dict) else {}
-    entry[key] = parsed
-    table[area] = entry
-    cfg["surface_modifiers"] = table
-    util.save_settings(cfg)
+    with util.edit_settings() as cfg:
+        table = dict(cfg.get("surface_modifiers") or {}) if isinstance(cfg.get("surface_modifiers"), dict) else {}
+        entry = dict(table.get(area) or {}) if isinstance(table.get(area), dict) else {}
+        cfg["surface_modifiers"] = dict(table, **{area: dict(entry, **{key: parsed})})
     if area == "windows":
         refresh_windows()
     return modifiers(area)
@@ -281,16 +273,14 @@ def reset_modifiers(area):
     """Clear every local modifier on `area` back to pure unmodified material (adaptive=false, scrim/tint/frost=0)."""
     if area not in MODIFIER_AREAS:
         raise ValueError(f"no surface area {area!r} (areas: {', '.join(MODIFIER_AREAS)})")
-    util.hold_lock()
-    cfg = util.user_settings()
-    table = dict(cfg.get("surface_modifiers") or {}) if isinstance(cfg.get("surface_modifiers"), dict) else {}
-    # For areas whose default has adaptive=True (taskbar_docked), store explicit pure override so reset means pure.
-    if MODIFIER_DEFAULTS[area].get("adaptive"):
-        table[area] = {"adaptive": False, "scrim": 0.0, "tint": "", "tintAlpha": 0.0, "frost": 0.0}
-    else:
-        table.pop(area, None)
-    cfg["surface_modifiers"] = table
-    util.save_settings(cfg)
+    with util.edit_settings() as cfg:
+        table = dict(cfg.get("surface_modifiers") or {}) if isinstance(cfg.get("surface_modifiers"), dict) else {}
+        # For areas whose default has adaptive=True (taskbar_docked), store explicit pure override so reset means pure.
+        if MODIFIER_DEFAULTS[area].get("adaptive"):
+            table[area] = {"adaptive": False, "scrim": 0.0, "tint": "", "tintAlpha": 0.0, "frost": 0.0}
+        else:
+            table.pop(area, None)
+        cfg["surface_modifiers"] = table
     if area == "windows":
         refresh_windows()
     return modifiers(area)

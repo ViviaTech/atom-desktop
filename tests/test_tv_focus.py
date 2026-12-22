@@ -1,8 +1,14 @@
 """bin/tv-focus.py: pure tests for TV discovery, atomic kscreen-doctor plans (focus & restore), mode matching,
 EDID remapping and displayd sync decisions. Nothing here touches the real displays or KWin."""
+import contextlib
 import importlib.util
+import io
+import json
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("tv_focus", ROOT / "bin/tv-focus.py")
@@ -279,6 +285,61 @@ class WakeDark(unittest.TestCase):
     def test_selector_from_settings(self):
         items = tf.connected_outputs(full_setup(), EDIDS)
         self.assertEqual(tf.presence({"on": False}, items, "DP-3")["tv"]["connector"], "DP-3")
+
+
+class WayBack(unittest.TestCase):
+    """The layout is saved before anything is switched, and never dropped before the desk is back."""
+
+    def setUp(self):
+        d = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.saved, self.calls, self.fail, self.items = d / "tv-focus.json", [], False, None
+        for k, v in {"FILE": self.saved, "PRESENT": d / "tv-present.json",
+                     "probe_all": lambda: self.items or tf.connected_outputs(full_setup(), EDIDS),
+                     "snapshot_windows": self.windows, "restore_windows": lambda *a: self.calls.append("restored") or 1,
+                     "wait_for_kwin_screens": lambda *a: True}.items():
+            self.enterContext(mock.patch.object(tf, k, v))
+        self.enterContext(mock.patch.object(tf.util, "run", self.run_))
+        self.enterContext(mock.patch.object(tf.util, "settings", lambda: {}))
+        self.enterContext(mock.patch.object(tf.time, "sleep", lambda s: None))
+        self.enterContext(contextlib.redirect_stderr(io.StringIO()))
+
+    def state(self):
+        return json.loads(self.saved.read_text()) if self.saved.exists() else {}
+
+    def windows(self, conns, ids, minimize=True, act=True):
+        self.calls.append(("windows", act, bool(self.state().get("on"))))
+        return [{"id": "w1", "auto_minimized": minimize}], "w1"
+
+    def run_(self, *cmd, **kw):
+        self.calls.append((cmd[0], bool(self.state().get("on"))))
+        return subprocess.CompletedProcess(cmd, 1 if self.fail else 0, "", "no")
+
+    def test_saved_before_the_first_change(self):
+        tf.turn_on()
+        self.assertEqual(self.calls, [("windows", False, False), ("windows", True, True), ("kscreen-doctor", True)])
+        self.assertEqual(self.state()["windows"], [{"id": "w1", "auto_minimized": True}])
+        self.assertEqual(len(self.state()["outputs"]), 4)
+
+    def test_keeping_the_windows_touches_none(self):
+        tf.turn_on(keep_windows=True)
+        self.assertNotIn(("windows", True, True), self.calls)
+
+    def test_a_failed_switch_ends_off_with_the_windows_back(self):
+        self.fail = True
+        with self.assertRaises(SystemExit):
+            tf.turn_on()
+        self.assertIn("restored", self.calls)
+        self.assertFalse(self.state()["on"])
+
+    def test_off_with_the_desk_unplugged_keeps_the_layout(self):
+        tf.turn_on()
+        before, self.items = self.state(), tf.connected_outputs({"outputs": full_setup()["outputs"][3:]}, EDIDS)
+        with self.assertRaises(SystemExit):
+            tf.turn_off()
+        self.assertEqual(self.state(), before)
+        self.items = tf.connected_outputs(full_setup(others_enabled=False), EDIDS)
+        tf.turn_off()
+        self.assertFalse(self.state()["on"])
 
 
 class CliParsing(unittest.TestCase):

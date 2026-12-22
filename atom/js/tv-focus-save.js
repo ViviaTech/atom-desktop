@@ -1,6 +1,7 @@
 // Snapshot every real user window's output, geometry and state before TV focus disables non-TV screens,
 // and minimize the ones on screens being turned off so they don't pile onto the TV.
-// ARGS: {disable: [connector...], minimize: bool, idMap: {connector: displayId}}
+// ARGS: {disable: [connector...], minimize: bool, act: bool (false: only say what it would minimize),
+//        idMap: {connector: displayId}}
 function isUserWindow(w) {
     if (!w || !w.normalWindow || w.specialWindow || w.desktopWindow || w.dock) return false;
     if (w.skipTaskbar || !w.minimizable) return false;
@@ -41,7 +42,7 @@ for (var i = 0; i < wins.length; i++) {
             y: Math.round(fg.y - sg.y)
         } : null
     });
-    if (hide) w.minimized = true;
+    if (hide && ARGS.act) w.minimized = true;
 }
 
 var active = workspace.activeWindow && isUserWindow(workspace.activeWindow)

@@ -1,12 +1,16 @@
 """Game Keeper (atom/gamekeeper): launch profiles, the watcher, Steam's files, Proton builds. Runs in a
 throwaway HOME (GK_HOME), never the real Steam."""
 
+import contextlib
+import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 TMP = tempfile.mkdtemp(prefix="gk-test-")
 os.environ["GK_HOME"] = TMP
@@ -128,6 +132,75 @@ class Vdf(unittest.TestCase):
 
     def test_missing_app(self):
         self.assertIsNone(steam.set_launch_options_text(LOCALCONFIG, "1", "x"))
+
+
+    def test_steams_file_keeps_every_byte(self):
+        """A friend's or a game's name in another encoding (or \\r\\n) comes back out as it went in."""
+        f = paths.steam_root() / "userdata/77/config/localconfig.vdf"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        self.addCleanup(shutil.rmtree, f.parents[1])
+        raw = LOCALCONFIG.encode().replace(b'"Software"', b'"PersonaName"\t\t"caf\xe9 \xff"\r\n\t"Software"', 1)
+        f.write_bytes(raw)
+        f.chmod(0o600)
+        with mock.patch.object(steam, "steam_running", lambda: False):
+            changed = steam.set_launch_options("3513350", "A=1 %command%")
+        self.assertIn(str(f), changed)
+        self.assertEqual(f.read_bytes(), raw.replace(
+            b"PROTON_ENABLE_WAYLAND=1 game-performance %command%", b"A=1 %command%"))
+        self.assertEqual(f.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(next(f.parent.glob("*.bak")).read_bytes(), raw)
+
+
+class State(unittest.TestCase):
+    def setUp(self):
+        paths.STATE.unlink(missing_ok=True)
+        self.addCleanup(paths.STATE.unlink, missing_ok=True)
+
+    def test_a_long_run_saves_only_what_it_changed(self):
+        paths.save_state({"adopted": {"1": {"original": "a"}}, "driver": "1", "old": 1, "proton": {"DW": {"x": 1}}})
+        run = paths.LongEdit()
+        run.st["driver"] = "2"
+        run.st.pop("old")
+        run.st["proton"]["DW"]["installed"] = "9"
+        with paths.edit_state() as st:          # a game adopted while Proton downloads
+            st["adopted"]["2"] = {"original": "b"}
+            st["proton"]["DW"]["skip_tag"] = "8"
+        run.save()
+        self.assertEqual(paths.load_state(), {"adopted": {"1": {"original": "a"}, "2": {"original": "b"}}, "driver": "2",
+                                              "proton": {"DW": {"x": 1, "installed": "9", "skip_tag": "8"}}})
+        self.assertEqual(run.st, paths.load_state())
+        run.st["proton"] = {}
+        run.save()
+        self.assertEqual(paths.load_state()["proton"], {})
+
+    def test_an_exception_saves_nothing(self):
+        paths.save_state({"a": 1})
+        with self.assertRaises(RuntimeError), paths.edit_state() as st:
+            st["a"] = 2
+            raise RuntimeError
+        self.assertEqual(paths.load_state(), {"a": 1})
+
+    def test_a_broken_file_steps_aside(self):
+        paths.STATE.parent.mkdir(parents=True, exist_ok=True)
+        paths.STATE.write_text('{"adopted": {"1": {"orig')
+        with paths.edit_state() as st:
+            self.assertEqual(st, {})
+            st["driver"] = "2"
+        aside = paths.STATE.with_name("state.json.broken")
+        self.addCleanup(aside.unlink)
+        self.assertIn("adopted", aside.read_text())
+        self.assertEqual(paths.load_state(), {"driver": "2"})
+
+    def test_a_failed_adopt_leaves_no_trace(self):
+        f = paths.steam_root() / "userdata/77/config/localconfig.vdf"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        self.addCleanup(shutil.rmtree, f.parents[1])
+        f.write_text(LOCALCONFIG)
+        with mock.patch.object(steam, "steam_running", lambda: False), \
+                mock.patch.object(steam, "set_launch_options", side_effect=OSError("disk full")), \
+                contextlib.redirect_stdout(io.StringIO()), self.assertRaises(OSError):
+            cli.adopt("4508340")
+        self.assertEqual(paths.load_state().get("adopted"), {})
 
 
 class ShaderLog(unittest.TestCase):

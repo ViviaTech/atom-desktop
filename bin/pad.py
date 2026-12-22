@@ -1487,17 +1487,7 @@ def main(argv):
     elif cmd == "mode" and len(argv) > 2 and argv[2] in ("auto", "desktop", "game"):
         if "--save" in argv:            # (kept in settings.json too, as Settings' Game Keeper page does: Game Keeper's panel)
             from atom import util
-            cfg = util.user_settings()
-            pad_cfg = dict(cfg.get("pad") or {})
-            if argv[2] == "auto":
-                pad_cfg.pop("mode", None)
-            else:
-                pad_cfg["mode"] = argv[2]
-            if pad_cfg:
-                cfg["pad"] = pad_cfg
-            else:
-                cfg.pop("pad", None)
-            util.save_settings(cfg)
+            util.patch_settings({"pad": {"mode": None if argv[2] == "auto" else argv[2]}})
         try:
             client().Mode(argv[2])
         except Exception as err:

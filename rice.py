@@ -7,6 +7,8 @@
     rice.py restore          re-apply the current wallpaper's theme
     rice.py screens-changed  after screens are plugged in, out or moved (atom-displayd runs it): every screen
                              gets the whole rice (wallpaper, desk, bar, tiling, palette; atom/reconcile.py)
+    rice.py settings patch   change settings.json by a JSON object on stdin: only the keys it names, null takes one
+                             out (Atom Settings' Apply)
     rice.py setup            the one-shot settings that don't follow the wallpaper (window chrome, Dolphin,
                              Darkly): run once, and again only to put them back
     rice.py thumbs           (re)build picker thumbnails
@@ -372,11 +374,8 @@ def main(args):
             v = round(max(screens.TOP_RANGE[0], min(screens.TOP_RANGE[1], float(args[2]))), 2)
         except ValueError:
             sys.exit("the size is a number (1 = the standard size)")
-        util.hold_lock()
-        cfg = util.user_settings()
-        (cfg.get("ui") or {}).pop("top", None)      # (the old ratio to the taskbar's size: replaced)
-        cfg.setdefault("top", {})["size"] = v
-        util.save_settings(cfg)
+        util.hold_lock()        # (the palettes change too)
+        util.patch_settings({"top": {"size": v}, "ui": {"top": None}})     # (ui.top: the old ratio to the taskbar's size)
         screens.retop()
         print(v)
     elif arg == "desk" or (arg == "bar" and len(args) >= 2 and args[1] == "gpus"):
@@ -392,10 +391,7 @@ def main(args):
         if len(args) == 2:
             print(current(util.settings()))
             sys.exit(0)
-        util.hold_lock()
-        cfg = util.user_settings()
-        cfg.setdefault(arg, {})[key[1]] = args[2]
-        util.save_settings(cfg)
+        util.patch_settings({arg: {key[1]: args[2]}})
         print(args[2])
     elif arg == "bar":              # Atom bars: list, style, layout, window settings, new (atom/bar.py)
         from atom import bar
@@ -408,10 +404,7 @@ def main(args):
         styles = launcher_styles()
         if len(args) < 3 or args[2] not in styles:
             sys.exit("rice.py launcher style " + "|".join(styles))
-        util.hold_lock()
-        cfg = util.user_settings()
-        cfg.setdefault("launcher", {})["style"] = args[2]
-        util.save_settings(cfg)
+        util.patch_settings({"launcher": {"style": args[2]}})
         print(args[2])
     elif arg == "launcher":         # the launcher's own size (Atom Home reads settings.json live)
         if len(args) < 3 or args[1] != "size":
@@ -421,10 +414,7 @@ def main(args):
             v = round(max(0.6, min(2.0, float(args[2]))), 2)
         except ValueError:
             sys.exit("the size is a number (1 = the standard size)")
-        util.hold_lock()
-        cfg = util.user_settings()
-        cfg.setdefault("launcher", {})["size"] = v
-        util.save_settings(cfg)
+        util.patch_settings({"launcher": {"size": v}})
         print(v)
     elif arg == "displays":
         ds, cfg = displays.probe(), util.settings()
@@ -492,6 +482,16 @@ def main(args):
             presets.preset_delete(name)
         else:
             theme.pick("", target, preset=name)
+    elif arg == "settings":     # Atom Settings' Apply: only the keys it names change, null takes one out
+        if args[1:] != ["patch"]:
+            sys.exit("rice.py settings patch   (a JSON object on stdin, merged into settings.json)")
+        try:
+            patch = json.load(sys.stdin)
+        except ValueError as e:
+            sys.exit(f"settings patch: not JSON: {e}")
+        if not isinstance(patch, dict):
+            sys.exit("settings patch: a JSON object, please")
+        util.patch_settings(patch)
     elif arg == "manager":
         from atom import manager
         manager.main(args[1:])
@@ -514,4 +514,7 @@ def main(args):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    try:
+        main(sys.argv[1:])
+    except util.Refused as e:
+        sys.exit(str(e))

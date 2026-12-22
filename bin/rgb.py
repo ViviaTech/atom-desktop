@@ -32,7 +32,6 @@ Units: systemd/ here, linked into ~/.config/systemd/user (the watcher is enabled
 Settings: ~/.local/state/rice/rgb.json; while the screens are off, rgb-dark.json there holds the levels to put back
 (apply leaves the keyboards alone meanwhile).
 """
-import contextlib
 import fcntl
 import functools
 import json
@@ -108,11 +107,7 @@ def defaults():
 
 def load():
     out = defaults()
-    try:
-        saved = json.loads(SETTINGS.read_text())
-    except (OSError, ValueError):
-        saved = {}
-    for dev, s in saved.items():
+    for dev, s in (util.load_json(SETTINGS, {}) or {}).items():
         if dev in out and isinstance(s, dict):
             out[dev].update({k: v for k, v in s.items() if k in out[dev]})
     for s in out.values():
@@ -121,7 +116,7 @@ def load():
 
 
 def save(cfg):
-    util.save_json(SETTINGS, cfg)
+    util.save_choices(SETTINGS, cfg)
 
 
 def is_hex(v):
@@ -534,7 +529,7 @@ def watch():
                 conns = connectors()
             off = screens_off(conns)
             if off != DARK.exists():
-                with locked():
+                with util.locked("rgb"):
                     if off:
                         dark(laptop_level)
                     else:
@@ -597,29 +592,22 @@ def run(cmd, args):
         sys.exit("\n".join(errors))
 
 
-@contextlib.contextmanager
-def locked():
-    """One writer at a time: hotplug, a re-theme, the tab and the watcher can all run at once."""
-    STATE.mkdir(parents=True, exist_ok=True)
-    with open(STATE / "rgb.lock", "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        yield
-
-
 def main():
     args = sys.argv[1:]
     cmd = args[0] if args else "status"
-    cfg = load()
     if cmd == "status":
-        print(json.dumps(status(cfg)))
+        print(json.dumps(status(load())))
         return
     if cmd == "watch":
         watch()
         return
     if cmd not in ("apply", "set"):
         sys.exit(__doc__)
-    with locked():
-        run(cmd, args)
+    try:
+        with util.locked("rgb"):        # (hotplug, a re-theme, the tab and the watcher can all run at once)
+            run(cmd, args)
+    except util.Refused as e:
+        sys.exit(str(e))
 
 
 if __name__ == "__main__":

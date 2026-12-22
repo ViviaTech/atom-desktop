@@ -6,10 +6,12 @@ import Rice
 
 // What the windows are doing, for the shell: which screen holds the active window (notifications go
 // there), the active app (its unread notifications count as seen), and the screens a fullscreen window
-// covers (the shell's surfaces step aside there, so games keep direct scan-out). Also tracks per-screen
-// docking conditions (current desktop + activity, non-minimized): maximized windows, Krohnkite tiling with
-// at least one open window, and strict window overflow under a bar strip. One model for every widget; it
-// re-reads only when a role it cares about changes.
+// covers (the shell's surfaces step aside there, so games keep direct scan-out), what docks a taskbar
+// (maximized windows, tiling with a window open, a window under the bar's strip), the windows the launcher puts
+// away and brings back, and who gets the keyboard back.
+// Two models for every widget: `desk`, the windows on the screens now (each screen's current virtual desktop, this
+// activity, not minimized), read again when something in it changes; and `tasks`, every window, read only when
+// someone asks for one of them.
 Item {
     id: w
     visible: false
@@ -32,11 +34,11 @@ Item {
         return rects.some(g => g.x < r.x + r.width && r.x < g.x + g.width && g.y < r.y + r.height && r.y < g.y + g.height)
     }
 
-    // Current-desktop, current-activity, non-minimized normal windows (for taskbar docking):
+    // What docks a taskbar:
     //   maximized[screen]  an app is maximized on that screen
-    //   hasWindow[screen]  at least one non-minimized normal window is open on that screen
+    //   hasWindow[screen]  at least one normal window is open on that screen
     //   tiled[screen]      Krohnkite tiling is active on that screen AND hasWindow[screen] is true
-    //   deskRects          non-minimized, non-fullscreen window rects on current desktop & activity
+    //   deskRects          the normal windows' rects, not the fullscreen ones'
     property var maximized: ({})
     property var hasWindow: ({})
     property var deskRects: []
@@ -53,7 +55,7 @@ Item {
         }
         return out
     }
-    // True when any non-minimized current-desktop window strictly overflows past the bar's desktop-facing edge
+    // True when any of them strictly overflows past the bar's desktop-facing edge
     // by more than `margin` px (default 2 px: touching the bar edge does NOT count as overflowing).
     function overflowsBar(r, edgeName, margin) {
         if (!r || r.width <= 0 || r.height <= 0 || !w.deskRects.length) return false
@@ -72,59 +74,23 @@ Item {
         if (w.tiled[screenName] === true) return true
         return w.overflowsBar(barRect, edgeName || "bottom", 2)
     }
-    property TaskManager.TasksModel deskTasks: null
-    property Component deskTasksComp: Component {
-        TaskManager.TasksModel {
-            id: dt
-            property TaskManager.ActivityInfo activityInfo: TaskManager.ActivityInfo {}
-            groupMode: TaskManager.TasksModel.GroupDisabled
-            filterByScreen: false
-            filterByCurrentVirtualDesktop: true
-            filterByActivity: true
-            activity: dt.activityInfo.currentActivity
-            filterMinimized: true
-            onDataChanged: (topLeft, bottomRight, roles) => { if (w.relevantDesk(roles)) Qt.callLater(w.scanDesk) }     // qmllint disable signal-handler-parameters
-            onRowsInserted: Qt.callLater(w.scanDesk)
-            onRowsRemoved: Qt.callLater(w.scanDesk)
-            onModelReset: Qt.callLater(w.scanDesk)
-        }
+    property TaskManager.TasksModel desk: TaskManager.TasksModel {
+        id: dt
+        property TaskManager.ActivityInfo activityInfo: TaskManager.ActivityInfo {}
+        groupMode: TaskManager.TasksModel.GroupDisabled
+        sortMode: TaskManager.TasksModel.SortLastActivated      // (the first window met on a screen is the one on top there)
+        filterByScreen: false
+        filterByCurrentVirtualDesktop: true
+        filterByActivity: true
+        activity: dt.activityInfo.currentActivity
+        filterMinimized: true
+        onDataChanged: (topLeft, bottomRight, roles) => w.changed(roles)     // qmllint disable signal-handler-parameters
+        onRowsInserted: w.schedule()
+        onRowsRemoved: w.schedule()
+        onModelReset: w.schedule()
+        onLayoutChanged: w.schedule()
+        onActiveTaskChanged: w.schedule()
     }
-    function watchMaximized() {
-        if (deskTasks) return
-        deskTasks = deskTasksComp.createObject(w)
-        Qt.callLater(scanDesk)
-    }
-    function relevantDesk(r) {
-        const R = TaskManager.AbstractTasksModel
-        return !r || r.length === 0 || r.indexOf(R.IsMaximized) >= 0 || r.indexOf(R.ScreenGeometry) >= 0
-            || r.indexOf(R.IsWindow) >= 0 || r.indexOf(R.Geometry) >= 0 || r.indexOf(R.SkipTaskbar) >= 0
-            || r.indexOf(R.IsFullScreen) >= 0
-    }
-    function scanDesk() {
-        if (!deskTasks) return
-        const R = TaskManager.AbstractTasksModel
-        const m = {}, has = {}, dr = []
-        for (let i = 0; i < deskTasks.count; i++) {
-            const idx = deskTasks.index(i, 0)
-            if (deskTasks.data(idx, R.IsWindow) !== true) continue
-            if (deskTasks.data(idx, R.SkipTaskbar) === true) continue
-            const s = screenAt(deskTasks.data(idx, R.ScreenGeometry))
-            if (s) {
-                has[s.name] = true
-                if (deskTasks.data(idx, R.IsMaximized) === true)
-                    m[s.name] = true
-            }
-            if (deskTasks.data(idx, R.IsFullScreen) !== true) {
-                const g = deskTasks.data(idx, R.Geometry)
-                if (g && g.width > 0 && g.height > 0)
-                    dr.push({ x: g.x, y: g.y, width: g.width, height: g.height, screen: s ? s.name : "" })
-            }
-        }
-        if (JSON.stringify(m) !== JSON.stringify(maximized)) maximized = m
-        if (JSON.stringify(has) !== JSON.stringify(hasWindow)) hasWindow = has
-        if (JSON.stringify(dr) !== JSON.stringify(deskRects)) deskRects = dr
-    }
-
     property TaskManager.TasksModel tasks: TaskManager.TasksModel {
         groupMode: TaskManager.TasksModel.GroupDisabled
         sortMode: TaskManager.TasksModel.SortLastActivated
@@ -132,17 +98,20 @@ Item {
         filterByVirtualDesktop: false
         filterByActivity: false
         filterHidden: false
-        onDataChanged: (topLeft, bottomRight, roles) => { if (w.relevant(roles)) w.schedule() }     // qmllint disable signal-handler-parameters
-        onRowsInserted: w.schedule()
-        onRowsRemoved: w.schedule()
-        onModelReset: w.schedule()
-        onActiveTaskChanged: w.schedule()
+        onRowsInserted: if (w.lost.length) Qt.callLater(w.recover)
+        onModelReset: if (w.lost.length) Qt.callLater(w.recover)
     }
     readonly property var roles: {
         const R = TaskManager.AbstractTasksModel
-        return [R.IsWindow, R.IsMinimized, R.IsActive, R.AppId, R.ScreenGeometry, R.Geometry, R.IsFullScreen, R.IsMaximized]
+        return [R.IsWindow, R.IsActive, R.AppId, R.ScreenGeometry, R.IsFullScreen, R.IsMaximized, R.SkipTaskbar]
     }
-    function relevant(r) { return !r || r.length === 0 || r.some(x => roles.indexOf(x) >= 0) }
+    // A window being dragged or resized reports every step (one per frame): those are read 25 times a second at most,
+    // the last one included. Anything else is read at once.
+    function changed(r) {
+        if (!r || r.length === 0 || r.some(x => roles.indexOf(x) >= 0)) schedule()
+        else if (r.indexOf(TaskManager.AbstractTasksModel.Geometry) >= 0 && !moving.running) moving.start()
+    }
+    property Timer moving: Timer { interval: 40; onTriggered: w.scan() }
     function schedule() { Qt.callLater(scan) }
 
     function screenAt(g) {
@@ -156,38 +125,94 @@ Item {
     }
     function scan() {
         const R = TaskManager.AbstractTasksModel
-        const seen = {}, fs = {}, rs = []
+        const fs = {}, rs = [], m = {}, has = {}, dr = []
         let act = "", app = ""
-        // most recent first: the first window met on a screen is the one on top there
-        for (let i = 0; i < tasks.count; i++) {
-            const idx = tasks.index(i, 0)
-            if (tasks.data(idx, R.IsWindow) !== true || tasks.data(idx, R.IsMinimized) === true) continue
-            const g = tasks.data(idx, R.Geometry)
-            if (g && g.width > 0) rs.push({ x: g.x, y: g.y, width: g.width, height: g.height })
-            const s = screenAt(tasks.data(idx, R.ScreenGeometry))
-            if (!s) continue
-            if (tasks.data(idx, R.IsActive) === true && !act) {
-                act = s.name
-                app = String(tasks.data(idx, R.AppId) || "").toLowerCase()
+        for (let i = 0; i < desk.count; i++) {
+            const idx = desk.index(i, 0)
+            if (desk.data(idx, R.IsWindow) !== true) continue
+            const g = desk.data(idx, R.Geometry), s = screenAt(desk.data(idx, R.ScreenGeometry))
+            const full = desk.data(idx, R.IsFullScreen) === true, max = desk.data(idx, R.IsMaximized) === true
+            const r = g && g.width > 0 && g.height > 0 ? { x: g.x, y: g.y, width: g.width, height: g.height } : null
+            if (r) rs.push(r)
+            if (desk.data(idx, R.SkipTaskbar) !== true) {
+                if (s) has[s.name] = true
+                if (s && max) m[s.name] = true
+                if (r && !full) dr.push(Object.assign({ screen: s ? s.name : "" }, r))
             }
-            if (seen[s.name]) continue
-            seen[s.name] = true
-            fs[s.name] = tasks.data(idx, R.IsFullScreen) === true
-                || (tasks.data(idx, R.IsMaximized) !== true && covers(tasks.data(idx, R.Geometry), s))
+            if (!s) continue
+            if (!act && desk.data(idx, R.IsActive) === true) {
+                act = s.name
+                app = String(desk.data(idx, R.AppId) || "").toLowerCase()
+                hadKeys = { id: idsAt(idx, desk)[0] || "", at: 0 }
+            }
+            if (!(s.name in fs)) fs[s.name] = full || (!max && covers(g, s))
         }
+        if (!act && !hadKeys.at) hadKeys = { id: hadKeys.id, at: Date.now() }
         if (act !== activeScreen) activeScreen = act
         if (app !== activeApp) activeApp = app
         if (JSON.stringify(fs) !== JSON.stringify(fullscreen)) fullscreen = fs
         if (JSON.stringify(rs) !== JSON.stringify(rects)) rects = rs
+        if (JSON.stringify(m) !== JSON.stringify(maximized)) maximized = m
+        if (JSON.stringify(has) !== JSON.stringify(hasWindow)) hasWindow = has
+        if (JSON.stringify(dr) !== JSON.stringify(deskRects)) deskRects = dr
     }
-    Component.onCompleted: schedule()
+    Component.onCompleted: { schedule(); if (Shell.hosting) recoverLater() }
+
+    // ------------------------------------------------------------------ who gets the keyboard back
+    // The window that had the keyboard when one of the shell's surfaces took it gets it back when that surface goes
+    // while it still has it (a window picked meanwhile keeps it). KWin does it by itself only for a window on the
+    // surface's own screen (its SeparateScreenFocus).
+    property var hadKeys: ({ id: "", at: 0 })   // the last active window; `at`: when it stopped being (0: it still is)
+    property string keysFrom: ""
+    Connections {
+        target: Shell
+        function onKindChanged() {
+            if (Shell.kind === "") { w.shellBusy = false; return }
+            // (just now counts: a surface can take the focus a moment before; windows still put away: the launcher is
+            // coming back in its other style)
+            if (!w.shellBusy && !Object.keys(w.cleared).length) w.keysFrom = !w.hadKeys.at || Date.now() - w.hadKeys.at < 500 ? w.hadKeys.id : ""
+            w.shellBusy = true
+        }
+        function onHostingChanged() { if (Shell.hosting) w.recoverLater() }
+    }
+    property bool shellBusy: false
+    property double pickedAt: 0                 // when a window was last picked (a pin, a tray icon): it gets the keyboard
+    function giveBack(fallback) {
+        if (Date.now() - pickedAt < 500 || tasks.data(tasks.activeTask, TaskManager.AbstractTasksModel.IsActive) === true) return
+        // Not while the launcher, the power page or the taskbar editor is still open elsewhere (it moved to another
+        // screen with the pointer), nor under Game Keeper's game menu (the power page or the launcher opened from it
+        // hands back to it): it would take their keyboard
+        if (Shell.kind in Shell.solo) return
+        for (const id of [keysFrom, fallback]) {
+            const idx = id ? rowOf(id) : null
+            // (a window of another virtual desktop would take you there)
+            if (idx && here(idx)) { tasks.requestActivate(idx); return }
+        }
+    }
+    function bringUp(idx) { pickedAt = Date.now(); tasks.requestActivate(idx) }     // a row of `tasks`, picked by the user
+    function rowOf(id) {
+        for (let i = 0; i < tasks.count; i++) {
+            const idx = tasks.index(i, 0)
+            if (idsAt(idx).indexOf(id) >= 0) return idx
+        }
+        return null
+    }
+    property TaskManager.VirtualDesktopInfo desktops: TaskManager.VirtualDesktopInfo {}
+    function here(idx) {
+        const R = TaskManager.AbstractTasksModel
+        if (tasks.data(idx, R.IsOnAllVirtualDesktops) === true) return true
+        const s = screenAt(tasks.data(idx, R.ScreenGeometry))
+        const now = String((s ? desktops.currentDesktopByScreenName(s.name) : null) || desktops.currentDesktop)
+        return Array.prototype.slice.call(tasks.data(idx, R.VirtualDesktops) || []).map(String).indexOf(now) >= 0
+    }
 
     // ------------------------------------------------------------------ clearing the desk (the launcher)
-    // The launcher presents itself on the bare desktop of ITS screen: the windows there are minimized
-    // (KWin's magic lamp sends them into their Glimpse pins) and, when it closes or moves to another
-    // screen, exactly those come back. The other screens keep their windows. KWin's own show-desktop
+    // The launcher presents itself on the bare desktop of ITS screen: the windows there, those of the virtual desktop
+    // it shows, are minimized (KWin's magic lamp sends them into their Glimpse pins) and, when it closes or moves to
+    // another screen, exactly those come back. The other screens keep their windows. KWin's own show-desktop
     // can't do this: it's for every screen, and it ends the moment the launcher takes the keyboard.
     property var cleared: ({})                  // screen name -> window ids minimized there, most recently used first
+    onClearedChanged: keep()
     // Who holds a screen cleared (the launcher, the power page: "owner"): its windows come back only when the
     // last one lets go, and a moment later, so one handing the screen to another (the launcher's power button
     // opens the power page, or restyling switches stages) doesn't bring them back in between.
@@ -200,24 +225,26 @@ Item {
         if (pending[scr]) { const p = Object.assign({}, pending); delete p[scr]; pending = p }
         if (fastPending[scr]) { const fp = Object.assign({}, fastPending); delete fp[scr]; fastPending = fp }
     }
-    function idsAt(idx) {
-        return Array.prototype.slice.call(tasks.data(idx, TaskManager.AbstractTasksModel.WinIdList) || []).map(String)
+    function idsAt(idx, model) {
+        return Array.prototype.slice.call((model || tasks).data(idx, TaskManager.AbstractTasksModel.WinIdList) || []).map(String)
+    }
+    // Minimizes the windows on a screen (those of `only`, when given) and returns their ids
+    function putAway(scr, only) {
+        const R = TaskManager.AbstractTasksModel
+        const out = []
+        for (let i = 0; i < desk.count; i++) {
+            const idx = desk.index(i, 0)
+            if (desk.data(idx, R.IsWindow) !== true || desk.data(idx, R.SkipTaskbar) === true) continue
+            const s = screenAt(desk.data(idx, R.ScreenGeometry)), id = idsAt(idx, desk)[0]
+            if (!s || s.name !== scr || !id || (only && only.indexOf(id) < 0)) continue
+            out.push(id)
+            desk.requestToggleMinimized(idx)
+        }
+        return out
     }
     function clear(scr, owner) {
         hold(scr, owner)
-        const R = TaskManager.AbstractTasksModel
-        const out = []
-        for (let i = 0; i < tasks.count; i++) {
-            const idx = tasks.index(i, 0)
-            if (tasks.data(idx, R.IsWindow) !== true || tasks.data(idx, R.IsMinimized) === true) continue
-            if (tasks.data(idx, R.SkipTaskbar) === true) continue
-            const s = screenAt(tasks.data(idx, R.ScreenGeometry))
-            if (!s || s.name !== scr) continue
-            const ids = idsAt(idx)
-            if (!ids.length) continue
-            out.push(ids[0])
-            tasks.requestToggleMinimized(idx)
-        }
+        const out = putAway(scr)
         const next = Object.assign({}, cleared)
         next[scr] = (next[scr] || []).concat(out)
         cleared = next
@@ -225,34 +252,19 @@ Item {
         if (Shell.debug) console.warn("ATOM windows cleared", scr, out.length, "for", owner || "launcher")
     }
     function resweep() {
-        const R = TaskManager.AbstractTasksModel
         const now = Date.now()
         let changed = false
         const nextCleared = Object.assign({}, cleared)
         const nextRestoring = Object.assign({}, restoring)
         for (const scr in nextRestoring) {
             const info = nextRestoring[scr]
-            if (!info || now - info.at >= 400 || !holders[scr]) {
-                delete nextRestoring[scr]
-                continue
-            }
-            const out = []
-            const already = new Set(nextCleared[scr] || [])
-            for (let i = 0; i < tasks.count; i++) {
-                const idx = tasks.index(i, 0)
-                if (tasks.data(idx, R.IsWindow) !== true || tasks.data(idx, R.IsMinimized) === true) continue
-                if (tasks.data(idx, R.SkipTaskbar) === true) continue
-                const s = screenAt(tasks.data(idx, R.ScreenGeometry))
-                if (!s || s.name !== scr) continue
-                const ids = idsAt(idx)
-                if (!ids.length || info.ids.indexOf(ids[0]) < 0) continue
-                tasks.requestToggleMinimized(idx)
-                if (!already.has(ids[0])) { out.push(ids[0]); already.add(ids[0]) }
-            }
-            if (out.length) {
-                nextCleared[scr] = (nextCleared[scr] || []).concat(out)
-                changed = true
-                if (Shell.debug) console.warn("ATOM windows reswept", scr, out.length)
+            if (info && now - info.at < 400 && holders[scr]) {
+                const had = nextCleared[scr] || [], out = putAway(scr, info.ids).filter(id => had.indexOf(id) < 0)
+                if (out.length) {
+                    nextCleared[scr] = had.concat(out)
+                    changed = true
+                    if (Shell.debug) console.warn("ATOM windows reswept", scr, out.length)
+                }
             }
             delete nextRestoring[scr]
         }
@@ -272,35 +284,65 @@ Item {
             graceTimer.restart()
         }
     }
-    property Timer graceTimer: Timer { interval: 140; onTriggered: { for (const scr in w.pending) w.bringBack(scr); w.pending = ({}) } }
-    property Timer fastRestore: Timer { interval: 0; onTriggered: { for (const scr in w.fastPending) w.bringBack(scr); w.fastPending = ({}) } }
+    property Timer graceTimer: Timer { interval: 140; onTriggered: { const s = Object.keys(w.pending); w.pending = ({}); w.bringBack(s) } }
+    property Timer fastRestore: Timer { interval: 0; onTriggered: { const s = Object.keys(w.fastPending); w.fastPending = ({}); w.bringBack(s) } }
     property Timer clearRecheck: Timer { interval: 140; onTriggered: w.resweep() }
-    function bringBack(scr) {
-        const R = TaskManager.AbstractTasksModel
-        const ids = (cleared[scr] || []).slice().reverse()   // least recently used first: the most recent ends on top
-        if (ids.length) {
-            const r = Object.assign({}, restoring)
-            r[scr] = { ids: ids.slice(), at: Date.now() }
-            restoring = r
-        }
-        const next = Object.assign({}, cleared)
-        delete next[scr]
-        cleared = next
-        if (Shell.debug) console.warn("ATOM windows restored", scr, ids.length)
-        let last = null
-        for (const id of ids) {
-            for (let i = 0; i < tasks.count; i++) {
-                const idx = tasks.index(i, 0)
-                if (tasks.data(idx, R.IsMinimized) !== true) continue
-                if (idsAt(idx).indexOf(id) >= 0) { tasks.requestToggleMinimized(idx); last = idx; break }
+    function bringBack(scrs) {
+        let last = ""
+        for (const scr of scrs) {
+            const ids = (cleared[scr] || []).slice().reverse()   // least recently used first: the most recent ends on top
+            if (ids.length) {
+                const r = Object.assign({}, restoring)
+                r[scr] = { ids: ids.slice(), at: Date.now() }
+                restoring = r
             }
+            const next = Object.assign({}, cleared)
+            delete next[scr]
+            cleared = next
+            if (Shell.debug) console.warn("ATOM windows restored", scr, ids.length)
+            for (const id of ids) if (unminimize(id)) last = id
         }
-        // the one used most recently gets the keyboard back (it had it before): a window brought back after
-        // the shell's surface is gone isn't activated by KWin on its own. Not while the launcher, the power page or the
-        // taskbar editor is still open elsewhere (it moved to another screen with the pointer), nor under Game Keeper's
-        // game menu (the power page or the launcher opened from it hands back to it): it would take their keyboard
-        if (last && !(Shell.kind in Shell.solo)) tasks.requestActivate(last)
+        // a window brought back after the shell's surface is gone isn't activated by KWin on its own
+        giveBack(last)
     }
+    function unminimize(id) {
+        const idx = rowOf(id)
+        if (!idx || tasks.data(idx, TaskManager.AbstractTasksModel.IsMinimized) !== true) return false
+        tasks.requestToggleMinimized(idx)
+        return true
+    }
+    // If plasmashell ends with windows put away (a crash, a restart while the launcher is open), the next one brings
+    // them back: their ids are kept in a file (KWin's, the same as long as it runs) and looked for as the windows show up.
+    readonly property string keptFile: String(StandardPaths.writableLocation(StandardPaths.GenericStateLocation)) + "/rice/cleared-windows.json"
+    property string keptText: "[]"
+    property var lost: []
+    function keep() {
+        if (!Shell.hosting) return                  // (only the shell itself, not a test that loads this file)
+        const text = JSON.stringify(lost.concat(...Object.values(cleared)))
+        if (text === keptText) return
+        keptText = text
+        const x = new XMLHttpRequest()
+        try { x.open("PUT", keptFile); x.send(text) } catch (e) { console.warn("ATOM windows: can't keep the list:", e) }
+    }
+    function recoverLater() {
+        const x = new XMLHttpRequest()
+        try { x.open("GET", keptFile, false); x.send(); lost = JSON.parse(x.responseText || "[]") } catch (e) { lost = [] }
+        if (!lost.length) return
+        keptText = JSON.stringify(lost)
+        giveUp.start()
+        Qt.callLater(recover)
+    }
+    property Timer giveUp: Timer { interval: 15000; onTriggered: { w.lost = []; w.keep() } }    // (closed since, or from before a login)
+    function recover() {
+        const found = lost.filter(id => rowOf(id))
+        if (!found.length) return
+        if (Shell.debug) console.warn("ATOM windows recovered", found.length)
+        lost = lost.filter(id => found.indexOf(id) < 0)
+        for (const id of found.reverse()) unminimize(id)
+        if (!lost.length) giveUp.stop()
+        keep()
+    }
+
     // ------------------------------------------------------------------ an app's window, from its tray icon
     // A tray icon knows its app's process; the app's window has the same one (else it goes by app id).
     // Its row, most recently used first, or -1 when the app has no window (closed to the tray).
@@ -337,13 +379,14 @@ Item {
         if (r < 0) return false
         const idx = tasks.index(r, 0)
         if (tasks.data(idx, R.IsMinimized) !== true && tasks.data(idx, R.IsActive) === true) tasks.requestToggleMinimized(idx)
-        else tasks.requestActivate(idx)
+        else bringUp(idx)
         return true
     }
 
     // windows something else is bringing back (a click in Glimpse while the launcher is open): the
-    // launcher's restore leaves them alone, so they come back once, on top
+    // launcher's restore leaves them alone, so they come back once, on top, and get the keyboard
     function release(ids) {
+        pickedAt = Date.now()
         const drop = Array.prototype.slice.call(ids || []).map(String)
         if (!drop.length) return
         const next = {}

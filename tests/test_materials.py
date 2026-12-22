@@ -26,7 +26,7 @@ class Choose(unittest.TestCase):
             self.addCleanup(p.stop)
 
     def write(self, cfg):
-        util.save_settings(cfg)
+        util.SETTINGS.write_text(json.dumps(cfg))
 
     def test_old_settings_until_a_pick(self):
         self.write({"bar": {"style": "liquid"}, "backdrop": {"style": "noise"}})
@@ -43,7 +43,7 @@ class Choose(unittest.TestCase):
     def test_a_pick_changes_only_what_it_names(self):
         self.write({"bar": {"style": "matte"}})
         materials.choose("solid", ["windows"], ["XMD-2"], SS)
-        table = util.user_settings()["materials"]
+        table = util.load_json(util.SETTINGS)["materials"]
         self.assertEqual(table["XMD-2"], {"taskbar": "matte", "launcher": "matte", "windows": "solid"})
         self.assertEqual(table["AUS-1"], {"taskbar": "matte", "launcher": "matte", "windows": "clear"})
         # the main screen changes later: the TV keeps what it wears (no hidden link)

@@ -46,8 +46,7 @@ def step_env(st, cfg, out):
     old = f.read_text() if f.exists() else ""
     new = env_file_text(old, on)
     if new != old:
-        f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(new)
+        paths.write_file(f, new)
         st["env_changed"] = time.strftime("%Y-%m-%d %H:%M")
         out.append(f"updated {f} (takes effect at the next login)")
 
@@ -138,7 +137,8 @@ def check(network=True):
             return 1
         data = profiles.load()
         cfg = options.load()
-        st = paths.load_state()
+        state = paths.LongEdit()    # (a download takes minutes: adopting a game meanwhile must not be lost)
+        st = state.st
         out, errors = [], []
 
         def note(title, body, appid=None, keep=True):
@@ -151,9 +151,9 @@ def check(network=True):
 
         def pending():
             from . import cli
-            paths.save_state(st)
+            state.save()
             cli.apply_pending()
-            st.update(paths.load_state())
+            state.save()        # (what it changed)
 
         steps = [("env", lambda: step_env(st, cfg, out)),
                  ("pending adopts", pending),
@@ -168,9 +168,9 @@ def check(network=True):
             except Exception as e:
                 errors.append(f"{name}: {e}")
                 paths.log(f"check {name} failed:\n{traceback.format_exc()}")
-            paths.save_state(st)
+            state.save()
         st["last_check"] = {"when": time.strftime("%Y-%m-%d %H:%M"), "out": out, "errors": errors}
-        paths.save_state(st)
+        state.save()
         for line in out + [f"error: {e}" for e in errors]:
             print(line)
         paths.log("check: " + ("; ".join(out) or "nothing to do") + (f"; errors: {errors}" if errors else ""))

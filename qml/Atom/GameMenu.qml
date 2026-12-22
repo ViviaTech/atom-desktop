@@ -234,7 +234,7 @@ Window {
     function resume() {
         const r = gameRow()
         Shell.close("gamemenu")
-        if (r >= 0) tasks.requestActivate(tasks.index(r, 0))
+        if (r >= 0) Windows.bringUp(tasks.index(r, 0))
     }
     function closeGame() {
         const r = gameRow()
@@ -245,25 +245,22 @@ Window {
     function pickWindow(w) {
         const R = TaskManager.AbstractTasksModel, g = gameRow()
         Shell.close("gamemenu", true)
-        if (w.desk) {           // (every window on this screen goes down, the game too)
-            for (let i = 0; i < tasks.count; i++) {
-                const idx = tasks.index(i, 0)
-                if (tasks.data(idx, R.IsWindow) !== true || tasks.data(idx, R.IsMinimized) === true) continue
-                const s = Windows.screenAt(tasks.data(idx, R.ScreenGeometry))
-                if (i === g || (s && s.name === screenName)) tasks.requestToggleMinimized(idx)
-            }
+        if (w.desk) {           // (every window on this screen goes down, the game too, wherever it is)
+            const own = g >= 0 && tasks.data(tasks.index(g, 0), R.IsMinimized) !== true ? Windows.idsAt(tasks.index(g, 0))[0] : ""
+            const down = Windows.putAway(screenName)
+            if (own && down.indexOf(own) < 0) tasks.requestToggleMinimized(tasks.index(g, 0))
             return
         }
         if (g >= 0 && tasks.data(tasks.index(g, 0), R.IsMinimized) !== true) tasks.requestToggleMinimized(tasks.index(g, 0))
         const r = rowOf(w.ids || [])
-        if (r >= 0) tasks.requestActivate(tasks.index(r, 0))
+        if (r >= 0) Windows.bringUp(tasks.index(r, 0))
     }
     // game tools: after the menu has gone (the game has the keyboard again), so the keys reach it
     property var toolCodes: []
     function tool(id) {
         Shell.close("gamemenu")
         const r = gameRow()
-        if (r >= 0) tasks.requestActivate(tasks.index(r, 0))
+        if (r >= 0) Windows.bringUp(tasks.index(r, 0))
         if (id === "shot") {
             if (Shell.debug) { console.warn("ATOM gamemenu run shot"); return }
             sh.connectSource("sleep 0.5; spectacle -b -m #shot")

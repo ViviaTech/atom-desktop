@@ -12,10 +12,10 @@ before the change.
 |---|---|---|---|
 | 1 | Finish the taskbar and materials work | - | done 2026-12-22 |
 | 2 | Bugs seen every day | 1 | done 2026-12-22 |
-| 3 | Nothing gets lost: settings and saved state | 1 | large |
+| 3 | Nothing gets lost: settings and saved state | 1 | done 2026-12-22 |
 | 4 | Failures show up: install steps, builds, CI, tests | 1 | medium |
 | 5 | Updates that can't break the desktop (left: the KWin effect) | 4 | medium |
-| 6 | Windows, virtual desktops and keyboard focus | 1 | medium |
+| 6 | Windows, virtual desktops and keyboard focus | 1 | done 2026-12-22 |
 | 7 | Agents and privacy | - | small |
 | 8 | Materials, liquid glass and the Theme page | 1, 3, 4 | large |
 | 9 | Controller and on-screen keyboard | 3, 8 | medium |
@@ -25,35 +25,8 @@ before the change.
 | 13 | Memory | 4, 6 | medium |
 | 14 | New features | see each | large |
 
-The numbers stay when a batch is done. Do 1 to 5 in order (3 and 4 can swap). Between them, or whenever a change of subject helps: 6 and 10 after 2, 7 at any
+The numbers stay when a batch is done. Do 1 to 5 in order (3 and 4 can swap). Between them, or whenever a change of subject helps: 10 after 2, 7 at any
 time. "Lab first" means the design is settled in the Atom lab before any QML is written.
-
-## 3. Nothing gets lost: settings and saved state
-
-One safe way to read and change a file, then everything that writes moves onto it. Batches 5, 8, 9 and 11 all
-save settings, so this comes first.
-
-The helper, and settings.json:
-
-- [ ] **A broken settings.json wipes every setting.** `util.load_json` answers "empty" for a file it can't parse, and
-  the next save overwrites it. Tell missing from broken: keep a copy of the broken file, say so, refuse to save over
-  it. Same for the saved looks, hand-picked colours and the materials index.
-- [ ] **One lock, and only the keys that changed.** `updater.set_channel`, `pad.py mode --save`, the state upgrades,
-  Atom Settings (C++) and `rgb.py` read or write without it. Atom Settings' Apply also writes back everything it
-  loaded, can save the pad's temporary mode for good, and reports a failed write as applied.
-- [ ] **The lock can wait forever.** `util.hold_lock` has no timeout, nor has displayd's `screens-changed`: one hung
-  command blocks every later re-theme.
-- [ ] **Commands that only read shouldn't upgrade saved state** (`screens.screens()` does). A fresh install shouldn't
-  run the old upgrades at all.
-- [ ] `util.write_if_changed`: a unique temp name, keep the file's mode, write through symlinks (dotfile managers).
-
-Everything else that saves:
-
-- [ ] **Save the way back before changing anything.** `tv-focus.py` and `battery-saver.py` write their restore state
-  after switching; tv-focus also clears it when nothing matched.
-- [ ] **Half-written pictures count as finished** (frost, wall-fit, thumbnails): write beside, then rename.
-- [ ] Game Keeper: `set_launch_options` damages non-UTF-8 text in Steam's file; `check.py` can overwrite state saved
-  during a long download.
 
 ## 4. Failures show up: install steps, builds, CI, tests
 
@@ -90,22 +63,6 @@ Batch 5 rebuilds and rolls back on its own, so it has to be able to trust these 
   - A crash guard like KWin's own OpenGL one: if KWin restarts several times right after login, turn
     atom_glass off. Today a broken effect means a desktop that won't come up, and the updater's
     25 s check never sees it, because the effect only loads at the next login.
-
-## 6. Windows, virtual desktops and keyboard focus
-
-All one question: which windows Atom puts away, and who gets the keyboard back (`qml/Atom/Windows.qml`).
-
-- [ ] **The launcher and the power page minimize the windows of every virtual desktop**, and closing them can switch
-  desktop. Only the current desktop and activity.
-- [ ] **Windows stay minimized if plasmashell restarts while the launcher is open**: the list is only in memory.
-- [ ] After Esc, keyboard focus doesn't go back to an app on another screen.
-- [ ] `tools/nested/test-portal.sh` "keyboard back to the app": the first key typed right after focusing
-  the app is lost.
-- [ ] `Windows.qml` keeps two window models and reads every window again on each move or resize. Measure while
-  dragging, then trim.
-- [ ] The nested test that guards this, `tools/nested/test-tray.sh`, is flaky: now
-  and then its first click on the stack island never reaches the shell, and the 5 checks after it fail (1 run of 4 on
-  2026-12-17, base and fixed tray code alike; it never opens a tray menu, so the menu crash wasn't it).
 
 ## 7. Agents and privacy
 

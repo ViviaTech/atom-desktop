@@ -44,8 +44,7 @@ SAME = 1.0              # rates closer than this are the same rate
 
 
 def load():
-    s = util.load_json(FILE, {})
-    return s if isinstance(s, dict) else {}
+    return util.load_own(FILE, {})
 
 
 def save(s):
@@ -135,18 +134,18 @@ def set_mode(name, mode_id):
     util.run("kscreen-doctor", f"output.{name}.mode.{mode_id}")
 
 
-def slow_panel():
-    """The laptop screen down to its slowest rate: {"size", "was", "set"} or None (off, or already slow)."""
+def slow_plan():
+    """The laptop screen's slowest rate: ({"size", "was", "set", "connector"}, its mode id), or (None, "") when the
+    screen is off or already slow."""
     p = find_panel(kscreen())
     if not p:
-        return None
+        return None, ""
     name, cur, modes = p
     low = slower(cur, modes)
     if not low:
-        return None
-    set_mode(name, low["id"])
+        return None, ""
     return {"size": size_of(cur), "was": round(cur["refreshRate"], 2), "set": round(low["refreshRate"], 2),
-            "connector": name}
+            "connector": name}, low["id"]
 
 
 def restore_panel(saved):
@@ -201,11 +200,14 @@ def turn_on():
         restore_panel(s["pending"])
     was = profile()
     keyboards = lit_keyboards()
+    panel, slow = slow_plan()
+    # the way back first: whatever stops this halfway, `off` (or the charger) can undo it
+    save({"on": True, "since": int(time.time()), "profile": was, "keyboards": keyboards, "panel": panel})
     if was and was != SAVER:
         set_profile(SAVER)
     lights(keyboards, False)
-    panel = slow_panel()
-    save({"on": True, "since": int(time.time()), "profile": was, "keyboards": keyboards, "panel": panel})
+    if panel:
+        set_mode(panel["connector"], slow)
     util.log("battery saver on (profile was %s, lights off: %s, screen: %s)", was or "?",
              ", ".join(keyboards) or "none",
              f"{panel['connector']} {panel['was']:g} -> {panel['set']:g} Hz" if panel else "unchanged")
@@ -246,7 +248,10 @@ def main():
         return
     if cmd not in ("on", "off", "sync"):
         sys.exit(__doc__)
-    util.hold_lock("battery-saver")     # the launcher, Control Center and displayd may all ask at once
+    try:
+        util.hold_lock("battery-saver")     # the launcher, Control Center and displayd may all ask at once
+    except util.Refused as e:
+        sys.exit(f"battery saver: {e}")
     if cmd == "on":
         turn_on()
     elif cmd == "off":

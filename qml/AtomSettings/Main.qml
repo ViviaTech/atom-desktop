@@ -80,17 +80,20 @@ Window {
     readonly property bool editablePage: {
         if (!inPage || inSearch) return false
         if (currentPageId === "kcm_kscreen") return true
-        if (currentPageId === "atom_features" || currentPageId === "atom_battery" || currentPageId === "atom_pad")
+        if (atomPage)
             return true
         if (currentPageObj && (currentPageObj.door || currentPageObj.ext))
             return false
         return true
     }
 
+    readonly property bool atomPage: currentPageId === "atom_features" || currentPageId === "atom_battery"
+        || currentPageId === "atom_pad"
+
     readonly property bool isDirty: {
         if (!inPage) return false
         if (currentPageId === "kcm_kscreen") return DisplayBackend.dirty === true
-        if (currentPageId === "atom_features" || currentPageId === "atom_battery" || currentPageId === "atom_pad")
+        if (atomPage)
             return AtomBackend.dirty === true
         if (currentPageObj && (currentPageObj.door || currentPageObj.ext))
             return false
@@ -115,15 +118,17 @@ Window {
         openModalMode("unsaved")
     }
 
-    function applyCurrent() {
+    // Atom's own pages save through rice.py: `then` runs once everything is saved, never after a failure
+    property var afterApply: null
+
+    function applyCurrent(then) {
         if (!isDirty) return
         if (currentPageId === "kcm_kscreen") {
             DisplayBackend.applyChanges()
             Host.refreshValues("kcm_kscreen")
-        } else if (currentPageId === "atom_features" || currentPageId === "atom_battery" || currentPageId === "atom_pad") {
+        } else if (atomPage) {
+            afterApply = typeof then === "function" ? then : null
             AtomBackend.applyChanges()
-            Host.refreshValues(currentPageId)
-            showToast("Changes applied", "check")
         } else {
             Host.applyPage()
             Host.refreshValues(currentPageId)
@@ -135,7 +140,7 @@ Window {
         if (!isDirty) return
         if (currentPageId === "kcm_kscreen") {
             DisplayBackend.discardChanges()
-        } else if (currentPageId === "atom_features" || currentPageId === "atom_battery" || currentPageId === "atom_pad") {
+        } else if (atomPage) {
             AtomBackend.discardChanges()
         } else {
             Host.discardPage()
@@ -1009,6 +1014,32 @@ Window {
     }
 
     Connections {
+        target: AtomBackend
+        function onApplied() {
+            if (AtomBackend.dirty) {        // (changed again while it was saving)
+                if (win.afterApply) AtomBackend.applyChanges()
+                return
+            }
+            const then = win.afterApply
+            win.afterApply = null
+            win.showToast("Changes applied", "check")
+            if (then) Qt.callLater(then)
+        }
+        function onApplyFailed(message) {
+            win.afterApply = null
+            modalSheet.failedReason = message
+            win.openModalMode("failed")
+        }
+    }
+
+    // Another change of Atom's (a wallpaper being put on) has the settings: say so instead of seeming dead
+    Timer {
+        interval: 1500
+        running: AtomBackend.busy
+        onTriggered: win.showToast("Waiting for another change to finish", "hourglass_empty")
+    }
+
+    Connections {
         target: Host
         function onToastRequested(text, glyph) {
             win.showToast(text, glyph)
@@ -1501,6 +1532,10 @@ Window {
                             win.closeModalAndRestore()
                             if (typeof fn === "function") Qt.callLater(fn)
                         }
+                    } else if (win.atomPage) {
+                        win.pendingNavAction = null
+                        win.closeModalAndRestore()
+                        win.applyCurrent(fn)
                     } else {
                         win.pendingNavAction = null
                         win.applyCurrent()
@@ -1508,6 +1543,8 @@ Window {
                         if (typeof fn === "function") Qt.callLater(fn)
                     }
                 }
+
+                onFailedDismissed: win.closeModalAndRestore()
 
                 onKeepConfirmed: {
                     DisplayBackend.keepChanges()

@@ -745,7 +745,6 @@ Item {
     Component.onCompleted: {
         Bars.add(bar)
         Shell.host()                            // the shell's sheet, power overlay, game menu: one set per screen
-        Windows.watchMaximized()
         bar.docked = bar.dockedLive
         Qt.callLater(bar.restore)
     }
