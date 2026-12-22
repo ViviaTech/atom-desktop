@@ -70,6 +70,44 @@ class HomeData(unittest.TestCase):
         self.assertTrue(y["header"].endswith("header.jpg"))
         self.assertEqual(home.grid_art(1, self.tmp / "nope"), {})
 
+    def test_custom_art_for_non_steam_apps_and_overrides(self):
+        (self.apps[0] / "nadare-silver-palace.desktop").write_text(
+            "[Desktop Entry]\nName=Silver Palace\nExec=nadare launch -p silver-palace\nCategories=Game;\n")
+        custom = self.tmp / "game-art"
+        sp = custom / "nadare-silver-palace"
+        sp.mkdir(parents=True)
+        for n in ("header.png", "hero.jpg", "logo.png", "portrait.webp"):
+            (sp / n).write_bytes(b"x")
+        # override one role of an existing Steam game
+        y_override = custom / "Yakuza 0"
+        y_override.mkdir(parents=True)
+        (y_override / "header.png").write_bytes(b"x")
+        # art for an uninstalled desktop id is ignored
+        stale = custom / "ghost-game"
+        stale.mkdir(parents=True)
+        (stale / "header.png").write_bytes(b"x")
+
+        d = home.build(self.apps, self.cache, self.db, userdata=self.tmp / "nope", custom=custom)
+        entry = d["games"]["nadare-silver-palace.desktop"]
+        self.assertNotIn("appid", entry)
+        self.assertEqual(entry["header"], str(sp / "header.png"))
+        self.assertEqual(entry["hero"], str(sp / "hero.jpg"))
+        self.assertEqual(entry["logo"], str(sp / "logo.png"))
+        self.assertEqual(entry["portrait"], str(sp / "portrait.webp"))
+        self.assertEqual(d["games"]["Yakuza 0.desktop"]["header"], str(y_override / "header.png"))
+        self.assertTrue(d["games"]["Yakuza 0.desktop"]["hero"].endswith("library_hero.jpg"))
+        self.assertNotIn("ghost-game.desktop", d["games"])
+
+        # the same role picked in Steam too: yours wins
+        grid = self.tmp / "userdata" / "300" / "config" / "grid"
+        grid.mkdir(parents=True)
+        (grid / "638970.jpg").write_bytes(b"x")
+        (grid / "638970_hero.jpg").write_bytes(b"x")
+        d = home.build(self.apps, self.cache, self.db, userdata=self.tmp / "userdata", custom=custom)
+        y = d["games"]["Yakuza 0.desktop"]
+        self.assertEqual(y["header"], str(y_override / "header.png"))
+        self.assertEqual(y["hero"], str(grid / "638970_hero.jpg"))
+
     def test_usage_adds_up_activities(self):
         u = home.build(self.apps, self.cache, self.db)["usage"]
         self.assertEqual(u["org.kde.konsole.desktop"], {"last": 300, "score": 12.5})

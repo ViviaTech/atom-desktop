@@ -20,7 +20,7 @@ Item {
         for (const r of rows) for (const a of r.items) if (!out.some(x => x.key === a.key)) out.push(a)
         return out.map(a => ({ key: a.key, name: a.name, desc: a.desc, icon: a.icon, model: a.model, row: a.row, roles: a.roles,
                                banner: a.art ? a.art.header : "", hero: a.art ? a.art.hero : "", logo: a.art ? a.art.logo : "",
-                               steam: !!a.art, played: a.played || 0, lastPlayed: a.lastPlayed || a.last || 0 }))
+                               steam: a.steam !== undefined ? !!a.steam : !!a.art, played: a.played || 0, lastPlayed: a.lastPlayed || a.last || 0 }))
     }
     readonly property var stores: ["All", "Steam", "Other"]
     property int store: 0

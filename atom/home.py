@@ -2,7 +2,9 @@
 
   games   Steam's art for the installed games (the library cache: cover, hero banner, logo, header), keyed
           by the desktop file Steam made for each game (Exec ... steam://rungameid/<appid>); art picked in Steam
-          (its grid folders) wins, and is a non-Steam game's only art
+          (its grid folders) wins, and is a non-Steam game's only art. User-supplied custom art under
+          ~/.config/atom-plasma/game-art/<desktop-id-or-stem>/<role>.{png,jpg,jpeg,webp} also populates non-Steam
+          games/apps in the Games tab and overrides Steam art role by role.
   usage   when each app was last used and how much (KActivities' score cache, what Kicker's recents read),
           keyed by desktop file id
   each game also carries Steam's own `played` (minutes) and `lastPlayed` (unix time) when Steam has them
@@ -24,22 +26,57 @@ from . import util
 HOME = Path.home()
 STEAM_CACHE = HOME / ".local/share/Steam/appcache/librarycache"
 STEAM_USERDATA = HOME / ".local/share/Steam/userdata"
+CUSTOM_ART = util.CONFIG / "game-art"
 ACTIVITY_DB = HOME / ".local/share/kactivitymanagerd/resources/database"
 OUT = util.CACHE / "launcher.json"
 
 # the art's file names, best first: newer games keep them in hashed subfolders, older ones flat
 ART = {"portrait": ("library_600x900.jpg", "library_capsule.jpg"), "hero": ("library_hero.jpg",),
        "logo": ("logo.png",), "header": ("library_header.jpg", "header.jpg")}
+CUSTOM_ROLES = ("portrait", "hero", "logo", "header")
+CUSTOM_TYPES = (".png", ".jpg", ".jpeg", ".webp")
 
 
 def app_dirs():
-    """Where desktop files live, the user's first (XDG_DATA_HOME, then XDG_DATA_DIRS)."""
+    """Where desktop files live, the user's first (XDG_DATA_HOME, Flatpak exports, then XDG_DATA_DIRS)."""
     data_home = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")
-    dirs = [data_home / "applications"]
+    raw = [data_home / "applications", data_home / "flatpak/exports/share/applications"]
     for d in (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":"):
         if d:
-            dirs.append(Path(d) / "applications")
-    return [d for d in dirs if d.is_dir()]
+            raw.append(Path(d) / "applications")
+    out, seen = [], set()
+    for p in raw:
+        key = str(p)
+        if key not in seen and p.is_dir():
+            seen.add(key)
+            out.append(p)
+    return out
+
+
+def all_desktop_ids(dirs=None):
+    """Every desktop file id visible in `dirs` (same naming rule as steam_games)."""
+    out = set()
+    for d in dirs if dirs is not None else app_dirs():
+        for f in d.rglob("*.desktop"):
+            out.add(str(f.relative_to(d)).replace("/", "-"))
+    return out
+
+
+def custom_art(did, root=CUSTOM_ART):
+    """Custom art for any desktop id: <root>/<stem or id>/<role>.{png,jpg,jpeg,webp}."""
+    root = Path(root)
+    if not root.is_dir():
+        return {}
+    stem = did[:-len(".desktop")] if did.endswith(".desktop") else did
+    out = {}
+    for folder in (root / stem, root / did):
+        if not folder.is_dir():
+            continue
+        for role in CUSTOM_ROLES:
+            found = next((folder / f"{role}{t}" for t in CUSTOM_TYPES if (folder / f"{role}{t}").is_file()), None)
+            if found:
+                out[role] = str(found)
+    return out
 
 
 def steam_games(dirs=None):
@@ -163,7 +200,7 @@ def steam_playtime(userdata=STEAM_USERDATA):
     return out
 
 
-def build(dirs=None, cache=STEAM_CACHE, db=ACTIVITY_DB, userdata=STEAM_USERDATA):
+def build(dirs=None, cache=STEAM_CACHE, db=ACTIVITY_DB, userdata=STEAM_USERDATA, custom=CUSTOM_ART):
     games = {}
     try:
         known = json.loads(LIGHT.read_text())
@@ -172,12 +209,25 @@ def build(dirs=None, cache=STEAM_CACHE, db=ACTIVITY_DB, userdata=STEAM_USERDATA)
     before = dict(known)
     played = steam_playtime(userdata)
     for did, appid in steam_games(dirs).items():
-        a = dict(art(appid, cache), **grid_art(appid, userdata))     # (the user's pick wins, role by role, as in Steam)
+        # custom art overrides Steam's grid art, which overrides Steam's library cache (role by role)
+        a = {**art(appid, cache), **grid_art(appid, userdata), **custom_art(did, custom)}
         games[did] = dict(a, appid=appid, **played.get(appid, {}))
         if a.get("hero"):
             light = banner_light(a["hero"], known)
             if light:
                 games[did]["light"] = light
+    if Path(custom).is_dir():
+        for did in sorted(all_desktop_ids(dirs)):
+            if did in games:
+                continue
+            a = custom_art(did, custom)
+            if not a:
+                continue
+            games[did] = dict(a)
+            if a.get("hero"):
+                light = banner_light(a["hero"], known)
+                if light:
+                    games[did]["light"] = light
     if known != before:
         util.write_if_changed(LIGHT, json.dumps(known) + "\n")
     return {"games": games, "usage": usage(db)}
