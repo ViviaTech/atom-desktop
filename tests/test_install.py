@@ -124,6 +124,81 @@ class Install(unittest.TestCase):
         self.assertIn("the install hook of claude: error: no luck", r.stderr.strip().splitlines()[-1])
 
 
+class RebuildChecks(unittest.TestCase):
+    """native_stale / glass_stale / settings_stale: every source that goes into a build counts, another Qt or KWin too,
+    and nothing else does."""
+    BUILT = {"atom-native": "libatomnative.so", "atom-glass": "atom_glass.so", "atom-settings": "atom-settings"}
+
+    def test_the_sources_are_the_ones_the_build_reads(self):
+        names = lambda pkg: {str(f.relative_to(ROOT)) for f in install.build_inputs(pkg)}
+        shared = {"pkg/atom-glass/atom-glass-v1.xml", "pkg/atom-glass/glass_shader.py", "qml/Atom/liquid_glass.frag"}
+        self.assertLessEqual(shared | {"pkg/atom-native/CMakeLists.txt", "pkg/atom-native/src/tray.cpp"}, names("atom-native"))
+        self.assertLessEqual(shared | {"pkg/atom-glass/material_shader.py", "atom/material_kit.py", "pkg/atom-glass/src/card.h",
+                                       "qml/Atom/materials/frame.frag"}, names("atom-glass"))
+        for f in ROOT.glob("qml/Atom/materials/*/material.*"):
+            (self.assertNotIn if f.suffix == ".qsb" else self.assertIn)(str(f.relative_to(ROOT)), names("atom-glass"))
+        for pkg in self.BUILT:
+            self.assertFalse([n for n in names(pkg) if "/build/" in n], pkg)
+
+    def test_ninja_reads_nothing_else(self):
+        """(after a build here, as in CI: what ninja knows of is all in build_inputs)"""
+        checked = 0
+        for pkg in self.BUILT:
+            build = ROOT / "pkg" / pkg / "build"
+            if not (build / "build.ninja").exists() or not shutil.which("ninja"):
+                continue
+            seen = "".join(subprocess.run(["ninja", "-C", str(build), "-t", tool], capture_output=True, text=True).stdout
+                           for tool in ("inputs", "deps"))
+            files = {Path(os.path.normpath(build / w)) for w in seen.split()}
+            mine = {f for f in files if f.is_relative_to(ROOT) and not f.is_relative_to(build) and f.is_file()}
+            self.assertTrue(mine, pkg)
+            self.assertEqual(mine - set(install.build_inputs(pkg)), set(), pkg)
+            checked += 1
+        if not checked:
+            self.skipTest("nothing is built here")
+
+    def stale(self, qt="6.12.1", kwin="6.8.4", newer=None):
+        """[atom-native, atom-glass, atom-settings] stale? for builds made on Qt 6.12.1 and KWin 6.8.4 after every source;
+        `newer`: a file of the repo changed since."""
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            sources = {f for pkg in self.BUILT for f in install.build_inputs(pkg)}
+            for f in sources:
+                (t / f.relative_to(ROOT)).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(f, t / f.relative_to(ROOT))
+                os.utime(t / f.relative_to(ROOT), (1000, 1000))
+            if newer:
+                (t / newer).parent.mkdir(parents=True, exist_ok=True)
+                (t / newer).touch()
+                os.utime(t / newer, (3000, 3000))
+            (t / "qmldir").touch()
+            for so in self.BUILT.values():
+                (t / so).write_bytes(b"\0Qt_6\0Qt_6.12\0org.kde.kwin.EffectPluginFactory6.8.4\0")
+                os.utime(t / so, (2000, 2000))
+            with mock.patch.multiple(install, ROOT=t, NATIVE=t, GLASS=t / "atom_glass.so", SETTINGS_BIN=t / "atom-settings",
+                                     qt_version=lambda: qt, kwin_version=lambda: kwin):
+                return [install.native_stale(), install.glass_stale(), install.settings_stale()]
+
+    def test_what_makes_a_rebuild(self):
+        self.assertEqual(self.stale(), [False, False, False])
+        for f, want in (("qml/Atom/liquid_glass.frag", [True, True, False]), ("pkg/atom-glass/atom-glass-v1.xml", [True, True, False]),
+                        ("qml/Atom/materials/frame.frag", [False, True, False]),
+                        ("qml/Atom/materials/satin/material.glsl", [False, True, False]),
+                        ("qml/Atom/materials/new/material.json", [False, True, False]),
+                        ("pkg/atom-glass/material_shader.py", [False, True, False]),
+                        ("pkg/atom-native/src/tray.cpp", [True, False, False]),
+                        ("pkg/atom-settings/src/main.cpp", [False, False, True]),
+                        ("qml/Atom/Shell.qml", [False, False, False]), ("qml/Atom/materials/README.md", [False, False, False]),
+                        ("pkg/atom-glass/build/atom-glass-shader.h", [False, False, False])):
+            self.assertEqual(self.stale(newer=f), want, f)
+
+    def test_another_qt_or_kwin_makes_a_rebuild(self):
+        self.assertEqual(self.stale(qt="6.12.4"), [False, False, False])     # (a patch release keeps built things working)
+        self.assertEqual(self.stale(qt="6.13.0"), [True, True, False])
+        self.assertEqual(self.stale(kwin="6.8.5"), [False, True, False])     # (KWin wants its exact version)
+        self.assertEqual(self.stale(qt=None, kwin=None), [False, False, False])
+
+
 class SwitchingAModule(unittest.TestCase):
     """modules.set_mode: "on" is only said when its units started, its hook ran and its widget is on the bars."""
 

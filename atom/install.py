@@ -26,9 +26,12 @@ goes back to the build before it. Not failures, only said: a file of yours in th
 names, and what goes wrong in a module you added yourself. Not tried at all: what this machine has no use for (a module
 that's off, a unit whose `unit_needs` it lacks).
 """
+import ctypes
+import glob
 import importlib.util
 import os
 from pathlib import Path
+import re
 import shutil
 
 from . import caps, kde, kwin, modules, util
@@ -102,7 +105,6 @@ CALLERS = [".zshrc", ".bashrc", ".profile", ".config/fish/config.fish", ".config
 
 def old_paths():
     """[(file, line number, line)] of the user's files that still call a script at the root, not in bin/."""
-    import re
     pat = re.compile(r"plasma-rice/(" + "|".join(re.escape(n) for n in MOVED_TO_BIN) + r")\b")
     out = []
     for glob in CALLERS:
@@ -115,15 +117,59 @@ def old_paths():
     return out
 
 
+def build_inputs(pkg):
+    """The repo's files that go into pkg/<pkg>'s build: its build.sh, its src/ (the sources name the headers beside
+    them) and every file its CMakeLists.txt names, wherever it is: generators, shaders, protocols (a pattern: the files
+    it matches now)."""
+    here = ROOT / "pkg" / pkg
+    text = re.sub(r"#.*", "", (here / "CMakeLists.txt").read_text())
+    names = {"CMAKE_CURRENT_SOURCE_DIR": str(here)}
+    expand = lambda s: re.sub(r"\$\{(\w+)\}", lambda m: names.get(m[1], m[0]), s)
+    for name, value in re.findall(r"\bset\((\w+)\s+([^\s()]+)\)", text):
+        names[name] = expand(value)
+    found = {here / "CMakeLists.txt", here / "build.sh", *(here / "src").rglob("*")}
+    for word in re.findall(r'[^\s()"]+', expand(text)):
+        found.update(Path(os.path.normpath(f)) for f in glob.glob(os.path.join(here, word)))
+    return sorted(f for f in found if f.is_file())
+
+
+def _newer_sources(pkg, built):
+    at = built.stat().st_mtime
+    return any(f.stat().st_mtime > at for f in build_inputs(pkg))
+
+
+def qt_version():
+    """The installed Qt's version ("6.12.1"), or None."""
+    try:
+        lib = ctypes.CDLL("libQt6Core.so.6")
+        lib.qVersion.restype = ctypes.c_char_p
+        return lib.qVersion().decode()
+    except (OSError, AttributeError):
+        return None
+
+
+def built_for_qt(binary):
+    """The Qt minor version ("6.12") a library was built against (Qt stamps it with a symbol of that version), or None."""
+    try:
+        m = re.search(rb"Qt_(\d+\.\d+)\0", binary.read_bytes())
+    except OSError:
+        return None
+    return m.group(1).decode() if m else None
+
+
+def _other_qt(binary):
+    """Was it built for another Qt minor version than the one here? (Within one, Qt keeps built things working.)"""
+    here, built = qt_version(), built_for_qt(binary)
+    return bool(here and built) and here.split(".")[:2] != built.split(".")
+
+
 def native_stale():
-    """Atom.Native is missing, or older than its sources (a pull brought new C++: the QML that uses it won't
-    load until it's rebuilt)."""
+    """Atom.Native is missing, built for another Qt, or older than its sources (a pull brought new C++: the QML that
+    uses it won't load until it's rebuilt)."""
     lib = NATIVE / "libatomnative.so"
     if not (NATIVE / "qmldir").exists() or not lib.exists():
         return True
-    src = ROOT / "pkg/atom-native"
-    newest = max(f.stat().st_mtime for f in [src / "CMakeLists.txt", *(src / "src").iterdir()] if f.is_file())
-    return newest > lib.stat().st_mtime
+    return _other_qt(lib) or _newer_sources("atom-native", lib)
 
 
 def kwin_version():
@@ -136,7 +182,6 @@ def kwin_version():
 def glass_built_for(so=None):
     """The KWin version an atom_glass.so was built for (KWin's plugin IID carries it, and KWin loads a plugin only
     when it matches its own, patch level included), or None."""
-    import re
     try:
         m = re.search(rb"org\.kde\.kwin\.EffectPluginFactory([0-9][0-9.]*)", (so or GLASS).read_bytes())
     except OSError:
@@ -145,19 +190,16 @@ def glass_built_for(so=None):
 
 
 def glass_stale():
-    """Atom's live glass effect is missing, built for another KWin (an upgrade: KWin refuses it), or older than its
-    sources (the effect's C++, its protocol, or the Liquid Glass shader it's generated from)."""
-    src = ROOT / "pkg/atom-glass"
-    if not (src / "CMakeLists.txt").exists():
+    """Atom's live glass effect is missing, built for another KWin (an upgrade: KWin refuses it) or another Qt, or older
+    than its sources (the effect's C++, its protocol, or what its shaders are generated from)."""
+    if not (ROOT / "pkg/atom-glass/CMakeLists.txt").exists():
         return False
     if not GLASS.exists():
         return True
     kv = kwin_version()
     if kv and glass_built_for() != kv:
         return True
-    files = [src / "CMakeLists.txt", src / "atom-glass-v1.xml", src / "glass_shader.py",
-             ROOT / "qml/Atom/liquid_glass.frag", *(src / "src").iterdir()]
-    return max(f.stat().st_mtime for f in files if f.is_file()) > GLASS.stat().st_mtime
+    return _other_qt(GLASS) or _newer_sources("atom-glass", GLASS)
 
 
 PAD_IM = HOME / ".local/bin/atom-pad-im"
@@ -205,17 +247,9 @@ def pad_im_stale():
 
 def settings_stale():
     """Atom Settings is missing or older than its C++ sources."""
-    src = ROOT / "pkg/atom-settings"
-    if not (src / "CMakeLists.txt").exists():
+    if not (ROOT / "pkg/atom-settings/CMakeLists.txt").exists():
         return False
-    if not SETTINGS_BIN.exists():
-        return True
-    files = [src / "CMakeLists.txt", src / "build.sh"]
-    src_dir = src / "src"
-    if src_dir.is_dir():
-        files += [f for f in src_dir.iterdir() if f.is_file()]
-    newest = max(f.stat().st_mtime for f in files if f.is_file())
-    return newest > SETTINGS_BIN.stat().st_mtime
+    return not SETTINGS_BIN.exists() or _newer_sources("atom-settings", SETTINGS_BIN)
 
 
 class Plan:

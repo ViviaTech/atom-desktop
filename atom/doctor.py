@@ -127,7 +127,7 @@ def checks():
                 "rice.py install && systemctl --user daemon-reload"))
     out.append((shell_loads(), "the shell loads (Atom and Atom.Native import offscreen)",
                 f"{ROOT / 'pkg/atom-native/build.sh'} (after a Qt or Frameworks upgrade: rebuild it)"))
-    out.append((not install.native_stale(), "Atom.Native is built from the current sources",
+    out.append((not install.native_stale(), "Atom.Native is built for this Qt, from the current sources",
                 f"{ROOT / 'pkg/atom-native/build.sh'} && systemctl --user restart plasma-plasmashell"))
     if (ROOT / "pkg/atom-glass/CMakeLists.txt").exists():
         kw_env = install.KWIN_DROPIN.read_text() if install.KWIN_DROPIN.exists() else ""

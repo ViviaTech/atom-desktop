@@ -64,6 +64,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   a module you added is only mentioned.
 - Switching a module on says so when one of its services didn't start, instead of "enabled". Switching Game Keeper, the
   keyboard lights or another built-in one off and on again starts its services again.
+- Atom rebuilds its compiled parts whenever something that goes into them changed (a glass or material shader was
+  missed before), and after a new Qt version too.
 
 ## 2.0.0-alpha.2 (2026-12-19)
 
