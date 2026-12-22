@@ -30,6 +30,7 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 
 **The launcher**
 - Simplified: no more openings without any apps (it happened wherever Home is taller than the screen).
+- The power page over the launcher only dims it: the material (and Sanded glass's grain) is no longer drawn twice.
 
 **Games**
 - Your own art for any game or app: `~/.config/atom-plasma/game-art/<app>/header.png` (also `hero`, `logo`,

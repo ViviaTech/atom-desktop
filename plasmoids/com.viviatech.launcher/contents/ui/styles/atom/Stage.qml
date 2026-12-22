@@ -608,7 +608,7 @@ Window {
             x: stage.width - stage.side - width
             y: stage.height - height - stage.cd(28)
             visible: stage.page !== "theme" && stage.page !== "manager"
-            opacity: stage.topO
+            opacity: stage.topO * (1 - stage.coverP)       // (gone under the power page, with the rest)
             glyph: !stage.keysShown ? "" : stage.input === "pad" ? "⧉" : "F1"
             onOpen: sec => stage.toggleManager(sec)
         }

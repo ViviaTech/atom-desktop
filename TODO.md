@@ -32,8 +32,6 @@ time. "Lab first" means the design is settled in the Atom lab before any QML is 
 
 Small, and none of them waits for a redesign.
 
-- [ ] **The power page over the launcher shows the material twice** (Sanded glass: its grain looks tiled). The code
-  means to draw only a dark veil there (`overHome` in `PowerWindow.qml`), so first find which layer still draws it.
 - [ ] **Searching the launcher with a controller never brings the keyboard up.** Atom's style has no text field, it
   collects key presses, so KWin never reports one and the keyboard can't know; and in the launcher the pad's Y opens
   the Theme page instead of the keyboard. The launcher should ask for the keyboard itself when a pad opens the search,
@@ -130,7 +128,7 @@ All one question: which windows Atom puts away, and who gets the keyboard back (
   the app is lost.
 - [ ] `Windows.qml` keeps two window models and reads every window again on each move or resize. Measure while
   dragging, then trim.
-- [ ] The nested tests that guard this: one launcher-wheel check fails, and `tools/nested/test-tray.sh` is flaky: now
+- [ ] The nested test that guards this, `tools/nested/test-tray.sh`, is flaky: now
   and then its first click on the stack island never reaches the shell, and the 5 checks after it fail (1 run of 4 on
   2026-12-17, base and fixed tray code alike; it never opens a tray menu, so the menu crash wasn't it).
 

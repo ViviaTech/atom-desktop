@@ -1126,7 +1126,7 @@ Window {
             x: stage.width - stage.side - width
             y: stage.height - stage.u(39) - height / 2
             visible: !stage.theming && !stage.managing && !stage.finder
-            opacity: stage.topO
+            opacity: stage.topO * (1 - stage.coverP)       // (gone under the power page, with the rest)
             glyph: stage.pointerMode ? "" : Gamepad.inUse ? "⧉" : "F1"
             onOpen: sec => stage.toggleManager(sec)
         }

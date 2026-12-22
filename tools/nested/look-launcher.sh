@@ -8,6 +8,7 @@
 #     open | meta            open it (the jewel; meta = the launcher shortcut)
 #     key:CODE               a key (evdev codes: 108 down, 103 up, 105 left, 106 right, 28 enter, 1 esc, 15 tab)
 #     type:TEXT  wait:MS  move:X,Y  click  clickat:X,Y (a move, then the click: fresh surface)  rclick  wheel:N  drag:X1,Y1,X2,Y2  glide:X1,Y1,X2,Y2,MS (no button)
+#     power                  click the power button (the power page over the launcher)
 #     theme                  click the palette (Theme page);  shot:NAME   a screenshot (OUTDIR/NAME.png)
 #     pad:BUTTONS            a pretend gamepad (tools/nested/pad.py: south east dpad-down ...), if built
 #     fullscreen:MS          a fullscreen app comes up for so long, then goes (the closed launcher gives its graphics back)
@@ -110,6 +111,7 @@ while read -r s; do
         open)    $F move ${J:-30 1230} click wait 1600 ;;
         meta)    qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu; $F wait 1800 ;;
         theme)   T=$(grep -o 'ATOM home tabs at .* theme at [0-9]* [0-9]*' "$L" | tail -1 | awk '{print $(NF-1), $NF}'); $F move ${T:-2000 50} click wait 1400 ;;
+        power)   T=$(grep -o 'ATOM home tabs at .* power at [0-9]* [0-9]*' "$L" | tail -1 | awk '{print $(NF-1), $NF}'); $F move ${T:-2100 50} click wait 1600 ;;
         key:*)   $F key "${s#key:}" wait 120 ;;
         type:*)  $F type "${s#type:}" wait 200 ;;
         wait:*)  $F wait "${s#wait:}" ;;
