@@ -8,6 +8,8 @@ import QtQuick.Window
 // island).
 //
 //   Island { anchors.fill: parent; kind: "calendar" }       island.open: its panel is showing
+//
+// (kind "" = no panel: a plain place to click, com.viviatech.button's)
 MouseArea {
     id: isl
     property string kind: ""
@@ -15,12 +17,13 @@ MouseArea {
     // how far the island's glass reaches past this item (the bar style's island padding)
     property real reach: 0
     readonly property string screenName: Window.window ? Screen.name : ""
-    readonly property bool open: Shell.kind === kind && Shell.screen === screenName
+    readonly property bool open: kind !== "" && Shell.kind === kind && Shell.screen === screenName
 
     hoverEnabled: true
     function globalRect() { return Shell.rectOf(isl, -reach, -reach, width + 2 * reach, height + 2 * reach) }
-    onClicked: Shell.toggle(kind, screenName, globalRect(), args)
+    onClicked: if (kind) Shell.toggle(kind, screenName, globalRect(), args)
     onContainsMouseChanged: {
+        if (!kind) return
         if (containsMouse) { place(); Shell.hover(kind, screenName, globalRect(), args) }
         else Shell.unhover(kind, screenName)
     }

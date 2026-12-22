@@ -6,6 +6,7 @@ Glass 1.0 Glass.qml
 Sheet 1.0 Sheet.qml
 SheetWindow 1.0 SheetWindow.qml
 Island 1.0 Island.qml
+BarButton 1.0 BarButton.qml
 Frost 1.0 Frost.qml
 PowerWindow 1.0 PowerWindow.qml
 GameMenu 1.0 GameMenu.qml

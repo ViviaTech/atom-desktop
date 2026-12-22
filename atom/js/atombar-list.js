@@ -7,7 +7,11 @@ panels().forEach(function (p) {
     var g = screenGeometry(p.screen);
     var o = {id: p.id, kind: p.type === ARGS.container ? "atom" : "kde", type: p.type, screen: p.screen,
              geometry: [g.x, g.y, g.width, g.height], location: p.location, height: p.height,
-             widgets: p.widgets().map(function (w) { return {id: w.id, type: w.type}; })};
+             widgets: p.widgets().map(function (w) {
+                 if (w.type !== ARGS.button) return {id: w.id, type: w.type};
+                 w.currentConfigGroup = ["General"];
+                 return {id: w.id, type: w.type, button: String(w.readConfig("button") || "")};
+             })};
     p.currentConfigGroup = ["General"];
     o.order = String(p.readConfig("AppletOrder") || "");
     if (o.kind === "atom") {

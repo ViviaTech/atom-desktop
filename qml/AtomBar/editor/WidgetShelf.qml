@@ -6,8 +6,8 @@ import Rice
 import AtomBar
 import "../model.js" as L
 
-// The Widgets shelf (the taskbar editor's left; atom/widgets.py's catalog): Atom's widgets, the modules' and every
-// other installed one (KDE's, third party), then KDE's store. A click (A, Enter) brings one in after the focused
+// The Widgets shelf (the taskbar editor's left; atom/widgets.py's catalog): Atom's widgets, the modules', the buttons
+// (atom/buttons.py: one widget, a row for each) and every other installed one (KDE's, third party), then KDE's store. A click (A, Enter) brings one in after the focused
 // island and hands it to you to place; a drag brings it in where it's dropped. A module that's off says so: picking
 // it turns the module on.
 Item {
@@ -29,7 +29,7 @@ Item {
                   group: "store", module: "", enabled: true, tray: false })
         return ws
     }
-    readonly property var groupNames: ({ atom: "Atom", module: "Modules", kde: "KDE and others", store: " " })
+    readonly property var groupNames: ({ atom: "Atom", module: "Modules", button: "Buttons", kde: "KDE and others", store: " " })
     // plugins on the edited bar (a row says "on the bar")
     readonly property var inBar: {
         void Editor.rev
@@ -38,8 +38,9 @@ Item {
             void b.slotsRev
             for (const id in b.slots) {
                 const s = b.slots[id], where = L.locate(b.model, Number(id))
+                const which = s && s.applet ? s.applet.configuration.button : ""
                 if (s && s.applet && where && !where.stash)
-                    out[s.applet.pluginName] = true
+                    out[s.applet.pluginName + (which && s.applet.pluginName === "com.viviatech.button" ? "#" + which : "")] = true
             }
         }
         return out
@@ -63,7 +64,7 @@ Item {
             Editor.run("barstore", ["knewstuff-dialog6", "plasmoids.knsrc"])
             return
         }
-        if (r.group === "module" && !r.enabled) {
+        if (r.module && !r.enabled) {
             Editor.rice("barmodule", ["modules", "enable", r.module])
             return
         }
@@ -165,7 +166,7 @@ Item {
             required property bool live
             readonly property var r: shelf.rows[row.index] || ({})
             readonly property bool focused: shelf.w.zone === "widgets" && shelf.w.widgetIndex === row.index
-            readonly property bool off: row.group === "module" && !row.live
+            readonly property bool off: !row.live
             readonly property bool store: row.wid === "_store"
             width: list.width
             height: shelf.w.d(50)

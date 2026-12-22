@@ -97,7 +97,9 @@ NATIVE_MODULES = [
         "unit_needs": {"atom-plasma-pad.service": ["uinput"],
                        "atom-plasma-gamekeeper.timer": ["steam"],
                        "atom-plasma-gamekeeper-steam.path": ["steam_user"]},
-        "ui": {"settings_page": "pad"},
+        "ui": {"settings_page": "pad",
+               "bar_buttons": [{"id": "panel", "label": "Game Keeper", "icon": "sports_esports", "panel": "gamekeeper",
+                                "desc": "The game you were playing, and what its controller does"}]},
     },
     {
         "id": "tv_focus",
@@ -106,6 +108,8 @@ NATIVE_MODULES = [
         "icon": "tv",
         "order": 80,
         "default_enabled": True,
+        "ui": {"bar_buttons": [{"id": "focus", "label": "TV focus", "icon": "tv", "qml": "qml/Atom/buttons/TvFocus.qml",
+                                "desc": "Only the TV stays lit"}]},
     },
     {
         # the desk clock's depth effect (atom/depth.py): opt-in, since turning it on downloads a model and its
@@ -128,7 +132,9 @@ NATIVE_MODULES = [
         "order": 90,
         "capabilities": ["room_drivers"],
         "capability_missing": "local drivers in ~/.config/atom-plasma/room.json",
-        "ui": {"panel_kind": "room", "control_section": "room"},
+        "ui": {"panel_kind": "room", "control_section": "room",
+               "bar_buttons": [{"id": "lights", "label": "Room lights", "icon": "lightbulb", "panel": "room",
+                                "qml": "qml/Atom/buttons/Room.qml", "desc": "Lit while a light is on; the wheel dims them"}]},
     },
 ]
 
@@ -348,9 +354,12 @@ def problems(cfg=None):
     for root, builtin in ((BUILTIN_DIR, True), (USER_DIR, False)):
         for mf in _manifests(root):
             try:
-                _load_manifest(mf, builtin)
+                mod = _load_manifest(mf, builtin)
             except ValueError as e:
                 out.append((f"module {mf.parent.name} is left out: {e}", f"put {mf} right, or take its folder away"))
+                continue
+            from . import buttons                   # (it reads this registry)
+            out += [(f"module {mod['id']}: {bad}", f"put its \"bar_buttons\" right in {mf}") for bad in buttons.of(mod)[1]]
     entries = cfg.get("modules")
     if not isinstance(entries or {}, dict):
         entries = {}

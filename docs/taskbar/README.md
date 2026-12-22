@@ -202,7 +202,8 @@ expandable"). Built: `qml/AtomBar/Editor.qml` (the session, singleton) + `qml/At
   - the room (`Room.qml`): every screen as a card with its wallpaper and its bars drawn small; a click switches the
     editor to that screen's bar; lit edges move the bar there (PanelBridge `location` / `screen`).
   - the Widgets shelf (`WidgetShelf.qml`, `rice.py bar catalog` = `atom/widgets.py`: Atom's widgets, the modules'
-    (an off module's widget turns the module on), KDE's and others' (Qt plugin metadata read from the ELF note for
+    (an off module's widget turns the module on), the buttons (`atom/buttons.py`: one widget, `com.viviatech.button`,
+    whose config says which; Atom's own and the modules' `ui.bar_buttons`), KDE's and others' (Qt plugin metadata read from the ELF note for
     compiled ones), "Get new widgets…" = KDE's store). Click or drag a widget onto the bar: Plasma makes it as the
     widget explorer's drop does (`processMimeData`), `Bar.placeNext` puts it where it was asked, and it's held.
   - the deck (`Deck.qml` + `DeckRow.qml`): tabs Style (style cards with a live preview on the bar, Material),

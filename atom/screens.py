@@ -309,7 +309,7 @@ def screen_palette(s, img, cfg, overrides=None, fallback=None, desk=None):
 
 def apply_screens(ss, cfg, fallback):
     """Each screen's palette (with its overrides), for the widgets on its bar, and its bar's island colours."""
-    from . import modules
+    from . import buttons, modules
     pals = {}
     ovs = presets.overrides()
     music = media_screen(ss, cfg)
@@ -319,6 +319,7 @@ def apply_screens(ss, cfg, fallback):
     from . import materials
     top = {"overlays": modules.top_overlays()}         # modules' top-strip components (Glimpse's band loads them)
     control = {"tiles": modules.control_tiles()}       # modules' quick toggles (the Control Center)
+    bar_buttons = buttons.every()                      # what a button on a bar can be (com.viviatech.button)
     mats = materials.of_screens(ss, cfg)               # what each screen's surfaces are made of
     by_name = {}
     for s in ss:
@@ -331,7 +332,7 @@ def apply_screens(ss, cfg, fallback):
             "theme": theme_name,
         }
         p = dict(screen_palette(s, img, cfg, ovs.get(s["id"]), fallback, desk), _top=top, _control=control,
-                 _materials=mats[s["id"]])
+                 _buttons=bar_buttons, _materials=mats[s["id"]])
         util.write_if_changed(STATE / f"palette-{s['name']}.json", json.dumps(p, indent=2) + "\n")
         pals[s["screen"]] = by_name[s["name"]] = p
     materials.write_windows(ss, by_name, cfg)          # the windows' material, for KWin (pkg/atom-glass)

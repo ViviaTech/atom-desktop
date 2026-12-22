@@ -461,6 +461,10 @@ Item {
     // ------------------------------------------------------------------ aggregate controls
     readonly property bool present: active && (roomReachable ? home : lampReachable)
     readonly property bool anyOn: lampOn || stripOn || screenOn || lightsOn
+    // in one line, for a button's tooltip
+    readonly property string summary: [lampReachable ? lampShortLabel + ": " + lampSummary.toLowerCase() : "",
+                                       screenEnabled ? displayShortLabel + ": " + screenSummary.toLowerCase() : "",
+                                       stripEnabled ? stripShortLabel + ": " + stripSummary.toLowerCase() : ""].filter(x => x).join("  ·  ")
     function setAll(on) {
         if (lampReachable) setLamp(on)
         if (stripEnabled) setStrip(on)

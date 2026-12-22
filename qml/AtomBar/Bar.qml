@@ -313,8 +313,8 @@ Item {
         bar.model = l
         bar.relayout()
     }
-    // where the next widget of a plugin lands ({plugin, put: (layout, applet id) => layout, done: id => ...}): the
-    // editor's, for a widget it brings in (Plasma adds it a moment later)
+    // where the next widget of a plugin lands ({plugin, config: {key: value} it starts with, put: (layout, applet id) =>
+    // layout, done: id => ...}): the editor's, for a widget it brings in (Plasma adds it a moment later)
     property var placeNext: null
     // the container's config changed under it (Plasma's scripting writes a key of main.xml and the property map
     // reloads: atom/bar.py, a layout template): a new Layout is taken whole, else a new AppletOrder reorders
@@ -386,6 +386,10 @@ Item {
         const next = bar.placeNext && bar.placeNext.plugin === a.pluginName && !M.locate(bar.model, a.id) ? bar.placeNext : null
         if (next) {
             bar.placeNext = null
+            for (const k in (next.config || {}))
+                a.configuration[k] = next.config[k]
+            if (next.config)
+                a.configuration.writeConfig()
             bar.model = next.put(bar.model, a.id)
         } else if (!M.locate(bar.model, a.id)) {
             // (back from an undone removal: where it was; dropped: where it was dropped; else a new island)

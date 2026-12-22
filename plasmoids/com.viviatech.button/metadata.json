@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "ViVia Technologies" }],
+        "Category": "System Information",
+        "Description": "A button on Atom's taskbar: the clipboard, the room's lights, whatever a module offers",
+        "Icon": "input-mouse-click-left",
+        "Id": "com.viviatech.button",
+        "License": "GPL-3.0-or-later",
+        "Name": "Button",
+        "NoDisplay": true,
+        "Version": "1.0",
+        "Website": "https://viviatechnologies.com/atom/"
+    },
+    "NoDisplay": true,
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

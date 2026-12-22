@@ -264,7 +264,7 @@ nested-tested. What's left of P1 is listed under P1.9's handoff.
 - [x] P4.2 Canvas: select, drag widgets/islands (tags), new island by gap, remove by drag-off or Delete/Y, undo stack.
 - [~] (Claude, 2026-12-19) P4.3 Deck: Styles (cards, live preview), Material, Bar (PanelBridge), the Widgets shelf
   (atom/widgets.py catalog; Get new), the selection (widget / island props), the room (screens, edge moves), history.
-  Left: Save as look; module buttons on the shelf (P6.1); "this bar or all bars", clone, "new screens get a taskbar",
+  Left: Save as look; "this bar or all bars", clone, "new screens get a taskbar",
   "islands follow the pointer" switches.
 - [x] P4.4 Direct manipulation: edge/screen moves on the room's cards; the bar's inner edge dragged for its size, its
   ends for its length (2026-12-22): EditorWindow `edgeAt/sizeGrab/sizeTo/sizeDrop`, Bench's grips + ghost, `edit.js
@@ -296,7 +296,12 @@ nested-tested. What's left of P1 is listed under P1.9's handoff.
 
 ## P6 Parts
 
-- [ ] P6.1 Generic button widget + module manifest `ui.bar_buttons` (first user: the room light).
+- [x] P6.1 Generic button widget + module manifest `ui.bar_buttons` (2026-12-22, nested `test-bar-buttons.sh`).
+  `atom/buttons.py` (Atom's own: clipboard, theme, settings, overview; then every module's), `com.viviatech.button`
+  (config `button` = "module/id"; finds its declaration in the palette's `_buttons`), live state = a `BarButton` file
+  (`qml/Atom/buttons/`: the room's lights, TV focus). Templates and the shelf name one `com.viviatech.button#module/id`
+  (`buttons.named()`), so a new screen's bar gets the same ones. A button opening a panel claims it on its screen
+  (`Shell.take/taken`): the status island drops its bulb there. Opt-in: the default bar is as it was.
 - [ ] P6.2 Control Center alternatives (shared provides-role; KDE's "Show Alternatives").
 - [ ] P6.3 More meter widgets; layout templates per style; Atom global theme layout.
 

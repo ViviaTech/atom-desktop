@@ -1,7 +1,7 @@
 // Pointer and keys for the NESTED KWin of tools/nested/run.sh only (refuses any other compositor:
 // WAYLAND_DISPLAY must be atom-spike-*). Uses KWin's fake-input protocol, allowed there by
 // KWIN_WAYLAND_NO_PERMISSION_CHECKS.
-// usage: fakein move X Y | click [left|right] | press | release | drag X1 Y1 X2 Y2 | glide X1 Y1 X2 Y2 MS | key CODE | keydown CODE | keyup CODE | type TEXT | wait MS | wheel N ...
+// usage: fakein move X Y | click [left|right|middle] (move first) | press | release | drag X1 Y1 X2 Y2 | glide X1 Y1 X2 Y2 MS | key CODE | keydown CODE | keyup CODE | type TEXT | wait MS | wheel N ...
 #include <wayland-client.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -43,7 +43,7 @@ int main(int argc, char **argv) {
             wl_display_roundtrip(dpy); usleep(16000);
             i += 2;
         }
-        else if (!strcmp(argv[i], "click")) { int b = BTN_LEFT; if (i + 1 < argc && !strcmp(argv[i+1], "right")) { b = BTN_RIGHT; i++; } else if (i + 1 < argc && !strcmp(argv[i+1], "left")) i++;
+        else if (!strcmp(argv[i], "click")) { int b = BTN_LEFT; if (i + 1 < argc && !strcmp(argv[i+1], "right")) { b = BTN_RIGHT; i++; } else if (i + 1 < argc && !strcmp(argv[i+1], "middle")) { b = BTN_MIDDLE; i++; } else if (i + 1 < argc && !strcmp(argv[i+1], "left")) i++;
             org_kde_kwin_fake_input_button(fi, b, 1); wl_display_roundtrip(dpy); usleep(30000); org_kde_kwin_fake_input_button(fi, b, 0); }
         else if (!strcmp(argv[i], "key") && i + 1 < argc) { int c = atoi(argv[++i]); key(dpy, c, 1); key(dpy, c, 0); }
         else if (!strcmp(argv[i], "keydown") && i + 1 < argc) { key(dpy, atoi(argv[++i]), 1); }      // (held until keyup: a hold)

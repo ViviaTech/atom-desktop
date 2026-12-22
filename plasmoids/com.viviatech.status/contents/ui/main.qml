@@ -675,10 +675,11 @@ PlasmoidItem {
             }
         }
         // smart room lighting (Atom RoomLight connector), shown only when local drivers answer: lit while any is on
+        // (and not here while this screen's bar has a button of its own for it: com.viviatech.button)
         Island {
             id: roomBtn
             kind: "room"
-            visible: RoomLight.present
+            visible: RoomLight.present && !Shell.taken("room", root.myScreenName)
             Layout.preferredWidth: root.u(32)
             Layout.fillHeight: true
             cursorShape: Qt.PointingHandCursor
@@ -715,10 +716,7 @@ PlasmoidItem {
                 anchors.fill: parent
                 active: !roomBtn.open
                 mainText: RoomLight.roomTitle
-                subText: [RoomLight.lampReachable ? RoomLight.lampShortLabel + ": " + RoomLight.lampSummary.toLowerCase() : "",
-                          RoomLight.screenEnabled ? RoomLight.displayShortLabel + ": " + RoomLight.screenSummary.toLowerCase() : "",
-                          RoomLight.stripEnabled ? RoomLight.stripShortLabel + ": " + RoomLight.stripSummary.toLowerCase() : ""].filter(x => x).join("  ·  ")
-                         + "\nMiddle-click: all on or off  ·  wheel: dim"
+                subText: RoomLight.summary + "\nMiddle-click: all on or off  ·  wheel: dim"
             }
         }
         Rectangle {     // between the apps and the system

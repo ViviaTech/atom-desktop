@@ -283,6 +283,18 @@ QtObject {
     }
     function island(k, scr) { return islands[scr + "/" + k] ?? null }
 
+    // Panels a bar button of their own opens on a screen (com.viviatech.button), as "kind@screen" -> how many buttons:
+    // the status island then leaves out its own way there (the room's bulb), so there's one, and one island to grow from.
+    property var takers: ({})
+    function take(k, scr, on) {
+        const key = k + "@" + scr, n = Math.max(0, (takers[key] || 0) + (on ? 1 : -1))
+        const next = Object.assign({}, takers)
+        if (n) next[key] = n
+        else delete next[key]
+        takers = next
+    }
+    function taken(k, scr) { return (takers[k + "@" + scr] || 0) > 0 }
+
     // an item's rect in global logical px (x, y: a point of the item's own; width, height: passed through).
     // Not mapToGlobal: that adds Qt's idea of the window's global position, which can go stale for a bar
     // (2026-11-16, a monitor coming back after a power cut moved the 1440p from x 0 to 2400 and its bar's items

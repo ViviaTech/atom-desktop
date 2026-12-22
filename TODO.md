@@ -101,8 +101,8 @@ Measure with `tools/memory.py` (PSS+swap); the hourly log is in `~/.local/state/
 
 ## 14. New features
 
-- [ ] **The rest of the taskbar plan** ([docs/taskbar/LEDGER.md](docs/taskbar/LEDGER.md), P4.3 to P6): bar
-  buttons for modules, the Theme page's Taskbar section.
+- [ ] **The rest of the taskbar plan** ([docs/taskbar/LEDGER.md](docs/taskbar/LEDGER.md), P4.3 to P6): the
+  Theme page's Taskbar section, a bar saved with a look or copied to every screen, alternatives for the Control Center.
 - [ ] **Stacked effect presets** (after batch 12, so the layers are built once, on the new drawing). Batch 8 gives
   each area one tint, scrim and frost, with a free colour; this would let several effects be stacked and saved as a
   preset. Base: `surface_modifiers.<area>` in `atom/materials.py`, `Prefs.qml`, the Theme page and the taskbar editor.

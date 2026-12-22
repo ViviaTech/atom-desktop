@@ -682,12 +682,14 @@ Window {
         win.addTarget = null
         win.bringing = { plugin: w.id, name: w.name, icon: w.icon, symbol: w.symbol || "", place: at, start: start,
                          before: Editor.snap(), pointer: !!pointer, dropNow: false }
+        const id = String(w.id).split("#")           // (a button: "plugin#module/id", atom/buttons.py)
         win.bar.placeNext = {
-            plugin: w.id,
+            plugin: id[0],
+            config: id[1] ? { button: id[1] } : null,
             put: (m, id) => E.putItem(m, id, win.bringing ? win.bringing.place : at),
             done: id => win.arrived(id)
         }
-        mime.set("text/x-plasmoidservicename", w.id)
+        mime.set("text/x-plasmoidservicename", id[0])
         win.bar.container.processMimeData(mime, Math.round(win.bar.width / 2), Math.round(win.bar.height / 2))
         bringTimeout.restart()
         if (Shell.debug)

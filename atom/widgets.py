@@ -6,8 +6,8 @@ dirs, their metadata read from the ELF note Qt writes, "qt-project!": a 4-byte h
 (built-in `qml/AtomBar/styles/<id>/style.json`, the user's `~/.config/atom-plasma/bar-styles/<id>/style.json`) and the
 taskbar materials, so the editor asks once.
 
-Groups: "atom" (Atom's own widgets), "module" (a module's widget: its manifest names it, with the module's on/off), "kde"
-(everything else, third party included). Left out: containments, NoDisplay widgets, KDE's private ones and Atom's
+Groups: "atom" (Atom's own widgets), "module" (a module's widget: its manifest names it, with the module's on/off),
+"button" (one widget, a row per button: atom/buttons.py), "kde" (everything else, third party included). Left out: containments, NoDisplay widgets, KDE's private ones and Atom's
 hosts (the bar container, the desk, the shell's host widget).
 
     rice.py bar catalog [--json]
@@ -19,7 +19,7 @@ import os
 import struct
 from pathlib import Path
 
-from . import util
+from . import buttons, util
 
 ROOT = Path(__file__).resolve().parent.parent
 HOME = Path.home()
@@ -234,11 +234,27 @@ def _module_widgets():
     return out
 
 
+def _buttons():
+    """The shelf's buttons, in their own order (Atom's, then the modules'): not the ones of a module this machine can't have."""
+    from . import modules
+    out = []
+    cfg = util.settings()
+    for b in buttons.every():
+        m = modules.get(b["module"]) if b["module"] else None
+        on = not m or modules.is_enabled(m["id"], cfg)
+        if m and not on and not modules.detected(m):
+            continue
+        out.append({"id": buttons.named(buttons.WIDGET, b["key"]), "name": b["label"], "description": b["desc"], "icon": "",
+                    "symbol": b["icon"], "group": "button", "module": b["module"], "enabled": on or b["toggle"], "tray": False})
+    return out
+
+
 def widgets():
     """The Widgets shelf: [{id, name, description, icon, symbol, group, module, enabled, tray}], by group then name."""
     mods = _module_widgets()
     out = []
-    for wid, e in installed().items():
+    here = installed()
+    for wid, e in here.items():
         if e["hidden"] or wid in HIDDEN or ".private." in wid:
             continue
         m = mods.get(wid)
@@ -252,9 +268,10 @@ def widgets():
         if wid not in have:
             out.append({"id": wid, "name": m["name"], "description": "", "icon": "", "symbol": m["symbol"],
                         "group": "module", "module": m["module"], "enabled": False, "tray": False})
-    order = {"atom": 0, "module": 1, "kde": 2}
+    order = {"atom": 0, "module": 1, "kde": 3}
     out.sort(key=lambda w: (order[w["group"]], w["name"].casefold()))
-    return out
+    at = sum(1 for w in out if order[w["group"]] < 2)
+    return out[:at] + (_buttons() if buttons.WIDGET in here else []) + out[at:]
 
 
 def styles():

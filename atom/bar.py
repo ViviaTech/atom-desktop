@@ -1,7 +1,7 @@
 """The Atom Bar (docs/taskbar/README.md): Atom's own panel container (plasmoids/com.viviatech.bar, qml/AtomBar),
 which replaces KDE's org.kde.panel container on Atom's bars. Its Python side:
 
-- templates: a bar's islands with widget PLUGIN names ({"zones": {"start": [{"id", "widgets": [plugin...],
+- templates: a bar's islands with widget PLUGIN names (a button's says which: atom/buttons.py named()) ({"zones": {"start": [{"id", "widgets": [plugin...],
   "props"}], "center": [...], "end": [...]}, "stash": [plugin...]}); `default_template()` is today's bar
   (launcher | pins ... meters | status | clock, the shell's host in the stash);
 - bars: `bars()` lists every panel on a present screen (Atom's and KDE's), `create()` makes an Atom bar from a
@@ -21,7 +21,7 @@ import re
 import time
 from pathlib import Path
 
-from . import palette, util
+from . import buttons, palette, util
 mix = palette.mix_srgb       # (the bar's colours have always blended in sRGB)
 
 CONTAINER = "com.viviatech.bar"
@@ -145,7 +145,7 @@ def template_of(bar):
         return None
     if not isinstance(layout, dict) or not isinstance(layout.get("zones"), dict):
         return None
-    types = {w["id"]: w["type"] for w in bar.get("widgets", [])}
+    types = {w["id"]: buttons.named(w["type"], w.get("button")) for w in bar.get("widgets", [])}
     name = lambda i: types.get(i, f"?{i}")
     return {"version": layout.get("version", 1),
             "zones": {z: [{"id": isl.get("id"), "widgets": [name(i) for i in isl.get("items", [])],
@@ -166,13 +166,13 @@ def layout_script(template, *, create=None, bar_id=None, style=None, config=None
     from .panel import TASKS
     return util.script("atombar-layout", container=CONTAINER, template=template, create=create, id=bar_id,
                        style=style, window=style_panel(style) if create is not None and style else {},
-                       config=config or {}, tasks=TASKS)
+                       config=config or {}, tasks=TASKS, button=buttons.WIDGET)
 
 
 def bars():
     """Every panel on a present screen: [{id, kind "atom"|"kde", type, screen, geometry, location, height,
-    widgets: [{id, type}], order, and for Atom bars layout, style, styleOptions (their config, as text)}]."""
-    return json.loads(_shell(util.script("atombar-list", container=CONTAINER)) or "[]")
+    widgets: [{id, type, button?}], order, and for Atom bars layout, style, styleOptions (their config, as text)}]."""
+    return json.loads(_shell(util.script("atombar-list", container=CONTAINER, button=buttons.WIDGET)) or "[]")
 
 
 def create(screen, location="bottom", height=None, template=None, style="islands", cfg=None):

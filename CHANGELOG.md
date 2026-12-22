@@ -34,6 +34,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - Three new bar styles beside Islands, in the taskbar editor: Bubbles (round islands floating off the edge), Full (one
   plate from end to end) and Drawer (as long as its widgets, and it slides away when a window needs the room). Each has
   its options, corners and spacing; so does Islands. Making your own takes a few lines now.
+- New on the editor's shelf: Buttons. The clipboard, the Theme page, Settings, the Overview, the room's lights, TV focus,
+  Game Keeper and the voice agent can each have a button on the bar, and any module can bring its own.
 - In the taskbar editor, drag the bar's inner edge for its size and its ends for its length. Undo now covers everything
   there: size, position, length, visibility too.
 - A screen no longer stays without a taskbar after Plasma's layout was reset or put back from a backup, and a taskbar

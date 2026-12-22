@@ -19,7 +19,11 @@
       "off_icon": "voice_over_off",
       "on_sub": "Listening for its name",
       "off_sub": "Off"
-    }
+    },
+    "bar_buttons": [
+      {"id": "talk", "label": "Talk to the Voice Agent", "icon": "graphic_eq", "run": ["bin/atom-voice", "wake"],
+       "desc": "It listens, as when you say its name"}
+    ]
   },
   "config": [
     {
