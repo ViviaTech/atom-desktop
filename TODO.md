@@ -30,25 +30,13 @@ time. "Lab first" means the design is settled in the Atom lab before any QML is 
 
 ## 1. Finish the taskbar and materials work
 
-First, because it's finished but uncommitted, and it touches files that most batches below change (`Windows.qml`,
-`screens.py`, `panel.py`, `rice.py`, the materials, the launcher).
+The work itself ([docs/taskbar/MATERIALS_PLAN.md](docs/taskbar/MATERIALS_PLAN.md)) is in; one check is left.
 
-- [ ] **Commit it** (plan: [docs/taskbar/MATERIALS_PLAN.md](docs/taskbar/MATERIALS_PLAN.md)).
-- [ ] **Keep the size picked in the taskbar editor.** `atom/js/atombar-ensure.js` puts every bar back to its screen's
-  size at each login and screen change. The plan asks for this and says Done, but it isn't. Bars nobody resized must
-  still follow (`BAR_PX` just went from 49 to 43), so Atom has to remember the size it last set on each bar
-  (`~/.local/state/rice/bars.json`) and leave a bar alone once its size differs from that.
-- [ ] **A screen can lose its bar for good.** `bar.ensure()` marks a bar it made and can't find as "declined", and
-  nothing clears that (for example after `rice.py bar convert --undo`). Same function and same file as the size.
 - [ ] **Liquid glass on Zen and Dolphin looks like a plain blur.** Log out and in, then look again: KWin has been
   running since before `atom_glass` was rebuilt (2026-12-21), so it still draws the old glass, which is frosted (10 px
   of blur) and does look like one. If it's still only a blur: Better Blur is set to force its blur on exactly these two
   and Alacritty, and Darkly paints Dolphin's view 72% opaque over the glass. The glass was only ever checked with a test
   window, so add the real Dolphin and Zen to the nested check.
-- [ ] **Docs that are wrong today.** `modules/README.md` and `docs/ARCHITECTURE.md` still list the modules `islands`
-  and `gamepad` (gone, and now `gamekeeper`); README says a C++20 compiler is enough, but atom-glass needs C++23;
-  AGENTS.md section 4 lists finished phases as planned and places the update check in `bin/`. Batch 4 adds the test
-  that keeps them right.
 
 ## 2. Bugs seen every day
 
@@ -110,11 +98,10 @@ Batch 5 rebuilds and rolls back on its own, so it has to be able to trust these 
 - [ ] **CI builds the C++**: atom-native, atom-glass, atom-settings and atom-pad-im, plus a linter. Today it builds none
   of it. Before any C++ below. Add a nightly build against the Plasma beta or kwin-git, so a KWin change shows up
   before it reaches anyone's desktop.
-- [ ] **A test that Core never names an optional module**, the rule in AGENTS.md that nothing checks
-  (`tests/test_boundaries.py` only covers Plasma, and new folders of looks are added to it by hand). It would fail
-  today on `atom/bar.py` (the meters), `atom/caps.py` (the Claude and Gemini checks) and the `claude` colour in
-  `atom/tokens.py` and `atom/palette.py`: move those into the modules' manifests. `atom/migrate.py` may keep its old
-  names.
+- [ ] **A test that Core never names an optional module**, over all of Core: today's (`tests/test_modules.py`) checks a
+  few files listed by hand, so it misses `atom/bar.py` (the meters), `atom/caps.py` (the Claude and Gemini checks) and
+  the `claude` colour in `atom/tokens.py` and `atom/palette.py`. Move those into the modules' manifests.
+  `atom/migrate.py` may keep its old names. `tests/test_boundaries.py` lists the folders of looks by hand too.
 - [ ] **A test that the docs match the code**: module names, C++ versions, the paths they mention.
 - [ ] **A contrast floor in `palette.build_v2`**, and a golden test that fails below 4.5:1 for text pairs. Body text
   passes everywhere; the dim text colour `muted` never does (3.5 to 3.8), and text on the accent colours misses it in a

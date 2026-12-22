@@ -383,6 +383,10 @@ class Ensure(unittest.TestCase):
         self.assertEqual(calls, [(5, {"style": "islands"})])           # (the main bar's style)
         self.assertEqual(made, [105])                                   # (screen 1 has a bar now: no new one)
 
+    def registry(self):
+        r = json.loads(bar.REGISTRY.read_text())
+        return {"made": r["made"], "declined": r["declined"]}
+
     def test_new_screen_gets_a_bar_like_the_main_one(self):
         sh = self.shell([self.main_bar()])
         made = bar.ensure([screen(0, "A"), screen(1, "B", ui=1.2)], TILING_ON)
@@ -393,7 +397,7 @@ class Ensure(unittest.TestCase):
         self.assertEqual(typed(new), typed(main))
         self.assertEqual(new["config"]["General"]["Style"], "islands")
         self.assertEqual(json.loads(new["config"]["General"]["StyleOptions"]), {"glow": 2})
-        self.assertEqual(json.loads(bar.REGISTRY.read_text()), {"made": {"B": new["id"]}, "declined": []})
+        self.assertEqual(self.registry(), {"made": {"B": new["id"]}, "declined": []})
         # nothing to do the second time
         self.assertEqual(bar.ensure([screen(0, "A"), screen(1, "B", ui=1.2)], TILING_ON), [])
         self.assertEqual(len(bar._shell.state["panels"]), 2)
@@ -405,7 +409,46 @@ class Ensure(unittest.TestCase):
         sh.state["panels"] = [p for p in sh.state["panels"] if p["id"] != new]    # (the user removes it)
         self.assertEqual(bar.ensure(ss, TILING_ON), [])
         self.assertEqual(len(sh.state["panels"]), 1)
-        self.assertEqual(json.loads(bar.REGISTRY.read_text()), {"made": {}, "declined": ["B"]})
+        self.assertEqual(self.registry(), {"made": {}, "declined": ["B"]})
+        # one of its own there again (Add Panel, `rice.py bar new`): the display isn't declined anymore, and deleting
+        # that one counts just as much
+        again = dict(self.main_bar(), id=new + 40, screen=1, widgets=[])
+        sh.state["panels"].append(again)
+        self.assertEqual(bar.ensure(ss, TILING_ON), [])
+        self.assertEqual(self.registry(), {"made": {"B": new + 40}, "declined": []})
+        sh.state["panels"].remove(next(p for p in sh.state["panels"] if p["id"] == new + 40))
+        self.assertEqual(bar.ensure(ss, TILING_ON), [])
+        self.assertEqual(self.registry(), {"made": {}, "declined": ["B"]})
+
+    def test_a_replaced_layout_isnt_a_deleted_bar(self):
+        sh = self.shell([dict(self.main_bar(), id=80)])
+        ss = [screen(0, "A"), screen(1, "B")]
+        bar.ensure(ss, TILING_ON)
+        # Plasma's layout reset, or put back from a backup: other panels, with lower ids
+        sh.state["panels"] = [kde_panel(2)]
+        made = bar.ensure(ss, TILING_ON)
+        self.assertEqual(len(made), 1)
+        self.assertEqual(self.registry(), {"made": {"B": made[0]}, "declined": []})
+
+    def test_a_resized_bar_keeps_its_size(self):
+        sh = self.shell([self.main_bar()])
+        height = lambda i: next(p["height"] for p in sh.state["panels"] if p["id"] == i)
+
+        def resize(i, px):
+            next(p for p in sh.state["panels"] if p["id"] == i)["height"] = px
+        ss = [screen(0, "A"), screen(1, "B")]
+        new = bar.ensure(ss, TILING_ON)[0]
+        self.assertEqual((height(3), height(new)), (43, 43))
+        resize(3, 60)
+        resize(new, 30)                                                 # (right after it was made too)
+        for ui in (1.0, 1.2):                                           # (at login, and at another UI size)
+            bar.ensure([screen(0, "A", ui=ui), screen(1, "B", ui=ui)], TILING_ON)
+            self.assertEqual((height(3), height(new)), (60, 30))
+        # back at its screen's size it follows again; the other one is still the user's
+        resize(3, 52)
+        bar.ensure([screen(0, "A", ui=1.2), screen(1, "B", ui=1.2)], TILING_ON)
+        bar.ensure(ss, TILING_ON)
+        self.assertEqual((height(3), height(new)), (43, 30))
 
     def test_unplugged_bars_dont_count_and_new_screens_can_be_off(self):
         gone = dict(kde_panel(5), screen=1)              # (a panel Plasma keeps for screen 1, which is unplugged)

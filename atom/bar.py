@@ -27,7 +27,7 @@ mix = palette.mix_srgb       # (the bar's colours have always blended in sRGB)
 CONTAINER = "com.viviatech.bar"
 TOPIC = "atombar"                       # the bars' Bus topic (qml/AtomBar/Bar.qml command())
 HEALTH = "atombar:"                     # + containment id: each running bar's own Bus state (Bar.qml postHealth())
-REGISTRY = util.STATE / "bars.json"     # {"made": {display id: containment id}, "declined": [display id]}
+REGISTRY = util.STATE / "bars.json"     # what Atom did to the bars (_registry())
 TEMPLATE_ID = "com.viviatech.bar.taskbar"
 TEMPLATES = Path.home() / ".local/share/plasma/layout-templates"
 STYLES = util.ROOT / "qml" / "AtomBar" / "styles"
@@ -241,23 +241,40 @@ def window(bar, values):
 # ---- screens: a bar for each, the "Add Panel" template, the doctor's checks ----
 
 def _registry():
+    """made: {display id: the bar Atom made for it}; declined: the displays whose bar the user deleted; sizes:
+    {bar: the thickness Atom gave it last} (a bar with another one was resized by hand); seen: every panel's id at the
+    last look."""
     r = util.load_json(REGISTRY, {}) or {}
-    return {"made": dict(r.get("made") or {}), "declined": list(r.get("declined") or [])}
+    return {"made": dict(r.get("made") or {}), "declined": list(r.get("declined") or []),
+            "sizes": dict(r.get("sizes") or {}), "seen": list(r.get("seen") or [])}
+
+
+def _save_registry(reg):
+    util.write_if_changed(REGISTRY, json.dumps(reg, indent=1) + "\n")
+
+
+def _replaced(ids, seen):
+    """Was Plasma's layout swapped for another one (reset, or put back from a backup) since the panels `seen`? Plasma
+    numbers new panels upwards, so a panel nobody saw with a lower id than one they did comes from another layout."""
+    return bool(seen) and any(i not in seen and i < max(seen) for i in ids)
 
 
 def ensure(ss, cfg=None):
-    """Bars for screens `ss` (screens.screens()): every Atom bar on a present screen takes its screen's thickness;
-    one of Atom's bars from before 2.0 (KDE's panel with Panel Colorizer) on a present screen is converted (convert(),
-    the main screen's first, the others in its style); a screen with no bar gets one like the main screen's (its
-    islands, style and style options; today's bar when the main screen has none), unless settings
-    `bar.new_screens` is false or that display's bar was deleted (a bar Atom made whose containment is gone: the
-    user removed it, Plasma keeps unplugged screens' panels). KDE's other panels are the user's own: left alone.
-    Returns the new bars' ids (converted ones too)."""
+    """Bars for screens `ss` (screens.screens()). Every Atom bar on a present screen takes its screen's thickness,
+    unless it was resized by hand (back at its screen's own size, it follows again). One of Atom's bars from before
+    2.0 (KDE's panel with Panel Colorizer) on a present screen is converted (convert(), the main screen's first, the
+    others in its style). A screen with no bar gets one like the main screen's (its islands, style and style options;
+    today's bar when the main screen has none), unless settings `bar.new_screens` is false or that display's bar was
+    deleted (a bar Atom made whose containment is gone: the user removed it, Plasma keeps unplugged screens' panels).
+    A deletion counts until the display has an Atom bar again, and not at all when the whole layout was replaced.
+    KDE's other panels are the user's own: left alone. Returns the new bars' ids (converted ones too)."""
     from .panel import bar_thickness
     cfg = util.settings() if cfg is None else cfg
     heights = {str(s["screen"]): bar_thickness(s) for s in ss}
+    reg = _registry()
+    before = json.dumps(reg)
     ask = lambda: json.loads(_shell(util.script("atombar-ensure", container=CONTAINER, heights=heights,
-                                                colorizer=COLORIZER)) or "{}")
+                                                sizes=reg["sizes"], colorizer=COLORIZER)) or "{}")
     found = ask()
     made, main = [], None
     # Atom's bars from before (KDE's panel + Panel Colorizer, which Atom no longer drives): they switch, the main
@@ -275,17 +292,23 @@ def ensure(ss, cfg=None):
         made.append(r["id"])
     if made:
         found = ask()            # (the converted bars, at their screens' thickness)
-    found.setdefault("panels", [])
-    ids = {p["id"] for p in found["panels"]}
-    taken = {p["screen"] for p in found["panels"]}
-    reg = _registry()
-    changed = False
+    panels = found.get("panels", [])
+    ids = {p["id"] for p in panels}
+    taken = {p["screen"] for p in panels}
+    if panels and _replaced(ids, reg["seen"]):
+        reg = {"made": {}, "declined": [], "sizes": {}, "seen": []}
     for did, cid in list(reg["made"].items()):         # (bars Atom made that are gone: the user deleted them)
         if cid not in ids:
             del reg["made"][did]
             if did not in reg["declined"]:
                 reg["declined"].append(did)
-            changed = True
+    atom_on = {p["screen"]: p["id"] for p in panels if p["type"] == CONTAINER}
+    for s in ss:                                       # (a deleted bar's display with an Atom bar again)
+        if s["id"] in reg["declined"] and s["screen"] in atom_on:
+            reg["declined"].remove(s["id"])
+            reg["made"][s["id"]] = atom_on[s["screen"]]
+    reg["sizes"] = {k: v for k, v in reg["sizes"].items() if int(k) in ids}
+    reg["sizes"].update({str(p["id"]): p["follows"] for p in panels if "follows" in p})
     want = [s for s in ss if s["screen"] not in taken and s["id"] not in reg["declined"]]
     if want and (cfg.get("bar") or {}).get("new_screens", True):
         main = next((b for b in bars() if b["kind"] == "atom" and b["screen"] == 0), None)
@@ -301,10 +324,13 @@ def ensure(ss, cfg=None):
                 set_config([r["id"]], {"StyleOptions": main["styleOptions"]})
             settle_screen(r["id"], r.get("born"), s["screen"])
             reg["made"][s["id"]] = r["id"]
+            reg["sizes"][str(r["id"])] = bar_thickness(s)
+            ids.add(r["id"])
             made.append(r["id"])
-            changed = True
-    if changed:
-        util.write_if_changed(REGISTRY, json.dumps(reg, indent=1) + "\n")
+    if ids:                             # (none at all: plasmashell is still loading, or the user wants none)
+        reg["seen"] = sorted(ids)
+    if json.dumps(reg) != before:
+        _save_registry(reg)
     return made
 
 
@@ -353,7 +379,8 @@ def checks(ss=None):
         if s["screen"] in on:
             continue
         meant = s["id"] in reg["declined"] or not (cfg.get("bar") or {}).get("new_screens", True)
-        out.append((meant, f"screen {s['name']} has no bar" + (" (on purpose)" if meant else ""),
+        out.append((meant, f"screen {s['name']} has no bar"
+                    + (f" (on purpose; `rice.py bar new --screen {s['name']}` makes one)" if meant else ""),
                     "rice.py screens-changed (or Add Panel > Atom Taskbar)"))
     for b in atom:
         h = health(b["id"])
@@ -496,7 +523,8 @@ def last_backup():
 
 
 def undo(d=None):
-    """Puts a backup (default: the newest) back: plasmashell stops, the files go back, it starts again."""
+    """Puts a backup (default: the newest) back: plasmashell stops, the files go back, it starts again. What Atom
+    remembers about the bars goes (_registry()): they're other bars now."""
     import shutil
     import subprocess
     d = Path(d) if d else last_backup()
@@ -506,6 +534,7 @@ def undo(d=None):
     time.sleep(1)
     for f in d.iterdir():
         shutil.copy2(f, CONFIG / f.name)
+    REGISTRY.unlink(missing_ok=True)
     subprocess.run(["systemctl", "--user", "start", "plasma-plasmashell.service"], check=True)
     return d
 
@@ -760,6 +789,10 @@ def command(args, out=print):
             raise ValueError(f"no screen {name} (screens: {', '.join(x['name'] for x in ss)})")
         from .panel import bar_thickness
         r = create(s["screen"], edge, int(thick) if thick else bar_thickness(s), style=style)
+        if "error" not in r and thick:              # (a size of its own: ensure() leaves it alone)
+            reg = _registry()
+            reg["sizes"][str(r["id"])] = bar_thickness(s)
+            _save_registry(reg)
         out(json.dumps(r))
         return 1 if "error" in r else 0
     raise ValueError(USAGE)

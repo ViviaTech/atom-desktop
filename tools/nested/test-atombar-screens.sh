@@ -163,9 +163,10 @@ if made:
     check("on the second screen, like the main one (islands, widgets, style)", new is not None and new["screen"] == "Virtual-1"
           and islands(new) == islands(main) and new["style"] == "islands", (new and new["screen"], islands(new), islands(main)))
     reg = re.findall(r"registry (.*)", app)
-    check("and remembers it made it", bool(reg) and json.loads(reg[0]) == {"made": {"D1": made[0]}, "declined": []}, reg)
+    kept = lambda text: (json.loads(text)["made"], json.loads(text)["declined"])
+    check("and remembers it made it", bool(reg) and kept(reg[0]) == ({"D1": made[0]}, []), reg)
     check("a deleted bar stays deleted (the screen is declined, no new bar)", len(ens) > 1 and json.loads(ens[1]) == []
-          and len(reg) > 1 and json.loads(reg[1]) == {"made": {}, "declined": ["D1"]}, (ens, reg))
+          and len(reg) > 1 and kept(reg[1]) == ({}, ["D1"]), (ens, reg))
 tm = re.search(r"template bar (\d+)", app)
 check("Add Panel > Atom Taskbar makes an Atom bar", bool(tm), re.findall(r"template .*", app))
 if tm:

@@ -20,6 +20,10 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - It turns whole only when a window really goes under it, an app is maximized, or tiling is on with a window open;
   not anymore when a window just touches it.
 - Free and docked taskbars have the same height, so nothing jumps when it changes (Clawd included).
+- A size you pick in the taskbar editor stays: it no longer goes back at the next login or screen change. Set it to its
+  screen's own size and it follows the UI size again.
+- A screen no longer stays without a taskbar after Plasma's layout was reset or put back from a backup, and a taskbar
+  you add yourself to a screen whose bar you once deleted counts again.
 
 **Games**
 - Your own art for any game or app: `~/.config/atom-plasma/game-art/<app>/header.png` (also `hero`, `logo`,
