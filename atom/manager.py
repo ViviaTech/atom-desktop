@@ -179,7 +179,7 @@ def credits():
 
 
 def changelog(ref=None, sections=2):
-    """CHANGELOG.md's newest sections: [{version, groups: [{title, items}]}] (the waiting release's, given its tag)."""
+    """CHANGELOG.md's newest sections: [{version, groups: [{title, items}]}] (the waiting release's, given its commit)."""
     text = _git("show", f"{ref}:CHANGELOG.md") if ref else ""
     if not text:
         try:
@@ -231,7 +231,7 @@ def info(cfg=None):
         "features": features(cfg),
         "contributors": contributors() if rp.get("git") else [],
         "credits": credits(),
-        "changelog": changelog(ref=up.get("latestTag") if up.get("newer") else None),
+        "changelog": changelog(ref=up.get("latestCommit") if up.get("newer") else None),
         "license": "GPL-3.0-or-later",
         "now": int(time.time()),
     }

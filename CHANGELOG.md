@@ -26,6 +26,12 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   `portrait`). It wins over Steam's.
 - Game art behind the launcher is always sharp.
 
+**Updates**
+- Releases are signed from now on. Atom checks the signature before it looks at anything else in a release, and only
+  offers and installs the ones signed with the key your copy already has. It needs `openssh` for that, and says so
+  if it's missing.
+- A release that isn't what it was when it came out is refused, and Atom tells you.
+
 ## 2.0.0-alpha.2 (2026-12-19)
 
 **Housekeeping**

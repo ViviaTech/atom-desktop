@@ -1,0 +1,4 @@
+# Whose releases a copy of Atom takes (ssh-keygen's allowed signers; read by atom/updater.py from the copy that is
+# running). Changing the key: put the new one below the old one and sign that release with the old key; from the
+# next release on, sign with the new key and drop the old line. install.sh carries the current key as well.
+releases@atom-desktop namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKKrXTJ09gIlEqMmsqixGldpungiNc4hUFt9OzsKmAMb

@@ -180,6 +180,22 @@ effect while pictures decode and go up, and fails if KWin doesn't live through i
 
 ---
 
+## Releases and Updates
+
+Releases are git tags `vVERSION`, made by `rice.py release` and signed with Atom's release key (git's SSH signing).
+`atom/updater.py` is the engine behind Atom Manager; its docstring has an update's steps.
+
+- **Checked before it's read.** After the fetch, `release()` checks a tag's signature against the keys of the copy
+  that is running (`atom/data/allowed_signers`), whatever the user's own git setup says. Only then are its version,
+  notes, package list and code used, all through the commit the signature covers. Anything else isn't offered, and
+  `apply` checks again by itself.
+- **The key can change.** A release signed with the old key brings the new one. `rice.py release` refuses a key the
+  last release doesn't trust, since nobody could update to it.
+- **A published release never changes.** The fetch adds tags and never moves one this copy has; a release that is
+  something else on the server is refused and reported.
+
+---
+
 ## Rules the Code Follows
 
 - **Nothing polls when it can watch.** Files use `WatchedJson` (backed by `Atom.Native`'s single-inotify `FileWatch`), D-Bus and KWin push state changes, and timers run only while visible.

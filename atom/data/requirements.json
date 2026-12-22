@@ -6,7 +6,7 @@
     "arch": {
       "required": [
         {"pkg": "python"}, {"pkg": "python-pillow"}, {"pkg": "python-numpy"}, {"pkg": "python-dbus"}, {"pkg": "python-gobject"},
-        {"pkg": "imagemagick"}, {"pkg": "libnotify"}, {"pkg": "kinfocenter"},
+        {"pkg": "imagemagick"}, {"pkg": "libnotify"}, {"pkg": "kinfocenter"}, {"pkg": "openssh"},
         {"pkg": "layer-shell-qt"}, {"pkg": "qt6-declarative"}, {"pkg": "libdbusmenu-lxqt"},
         {"pkg": "inter-font"}, {"pkg": "ttf-material-symbols-variable"}, {"pkg": "ttf-jetbrains-mono-nerd"}
       ],

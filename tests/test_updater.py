@@ -1,9 +1,12 @@
-"""The updater against a pretend GitHub: a local repo of this code with release tags, a managed copy cloned from
-it, every run in dry mode (git work only) under a throwaway HOME (the real state is never touched)."""
+"""The updater against a pretend GitHub: a local repo of this code with release tags signed by a throwaway key, a
+managed copy cloned from it, every run in dry mode (git work only) under a throwaway HOME (the real state is never
+touched)."""
 import json
 import os
+import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -39,16 +42,20 @@ class Versions(unittest.TestCase):
             self.assertIn("closed", str(e.exception))
 
 
-def git(cwd, *a):
-    return subprocess.run(["git", "-C", str(cwd), "-c", "user.name=t", "-c", "user.email=t@t", *a],
+def git(cwd, *a, stdin=None):
+    return subprocess.run(["git", "-C", str(cwd), "-c", "user.name=t", "-c", "user.email=t@t", *a], input=stdin,
                           check=True, capture_output=True, text=True).stdout.strip()
 
 
-@unittest.skipUnless(shutil.which("git"), "needs git")
-class Updater(unittest.TestCase):
+@unittest.skipUnless(shutil.which("git") and shutil.which("ssh-keygen"), "needs git and ssh-keygen")
+class Releases(unittest.TestCase):
+    """The pretend GitHub (origin.git), a copy on 1.1.0 (client) and what a test does with them."""
+
     @classmethod
     def setUpClass(cls):
         cls.tmp = Path(tempfile.mkdtemp(prefix="atom-upd-"))
+        for k in ("key", "other"):
+            subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", k, "-f", str(cls.tmp / k)], check=True)
         src = cls.tmp / "src"
         files = subprocess.run(["git", "ls-files", "-co", "--exclude-standard"], cwd=ROOT, capture_output=True, text=True).stdout.split()
         for f in files:
@@ -56,17 +63,11 @@ class Updater(unittest.TestCase):
                 (src / f).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(ROOT / f, src / f)
         git(src, "init", "-q", "-b", "main")
-
-        def release(v, msg=""):
-            init = src / "atom/__init__.py"
-            init.write_text(__import__("re").sub(r'__version__ = "[^"]+"', f'__version__ = "{v}"', init.read_text()))
-            git(src, "add", "-A")
-            git(src, "commit", "-q", "-m", f"Release {v}")
-            git(src, "tag", "-a", f"v{v}", "-m", f"Atom Desktop {v}\n\n{msg}")
-        release("1.1.0")
-        release("1.1.1", "Critical: yes\nSummary: Fixes a hole.")
-        release("1.2.0-beta.1", "Summary: New things.")
-        release("1.2.0-alpha.9")      # (older than the beta by semver: alpha < beta)
+        cls.trust(src, "key")
+        cls.release(src, "1.1.0")
+        cls.release(src, "1.1.1", "Critical: yes\nSummary: Fixes a hole.")
+        cls.release(src, "1.2.0-beta.1", "Summary: New things.")
+        cls.release(src, "1.2.0-alpha.9")      # (older than the beta by semver: alpha < beta)
         subprocess.run(["git", "clone", "-q", "--bare", str(src), str(cls.tmp / "origin.git")], check=True)
         cls.client = cls.tmp / "client"
         subprocess.run(["git", "clone", "-q", str(cls.tmp / "origin.git"), str(cls.client)], check=True)
@@ -83,20 +84,44 @@ class Updater(unittest.TestCase):
     def tearDownClass(cls):
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
-    def run_upd(self, *args, fail=""):
+    @classmethod
+    def trust(cls, repo, *keys):
+        """The keys a build takes releases from, from its next commit on."""
+        lines = [f'releases@atom-desktop namespaces="git" {(cls.tmp / f"{k}.pub").read_text()}' for k in keys]
+        (repo / "atom/data/allowed_signers").write_text("".join(lines))
+
+    @classmethod
+    def tag(cls, repo, v, msg="", at="HEAD", key="key", force=False):
+        sign = ["-c", "gpg.format=ssh", "-c", f"user.signingKey={cls.tmp / key}"] if key else []
+        git(repo, *sign, "tag", "-s" if key else "-a", *(["-f"] if force else []), f"v{v}", "-m", f"Atom Desktop {v}\n\n{msg}", at)
+
+    @classmethod
+    def release(cls, repo, v, msg="", key="key"):
+        init = repo / "atom/__init__.py"
+        init.write_text(re.sub(r'__version__ = "[^"]+"', f'__version__ = "{v}"', init.read_text()))
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", f"Release {v}")
+        cls.tag(repo, v, msg, key=key)
+
+    def run_upd(self, *args, fail="", **env):
         env = dict(os.environ, HOME=str(self.home), ATOM_UPDATE_DRY="1", ATOM_UPDATE_FAIL=fail,
-                   PATH=f"{self.bin}:{os.environ.get('PATH', '')}")
-        return subprocess.run(["python3", str(self.client / "rice.py"), "update", *args], env=env,
+                   PATH=f"{self.bin}:{os.environ.get('PATH', '')}") | env
+        return subprocess.run([sys.executable, str(self.client / "rice.py"), "update", *args], env=env,
                               capture_output=True, text=True, timeout=120)
 
-    def check(self, *extra):
-        r = self.run_upd("check", *extra)
+    def check(self, *extra, **env):
+        r = self.run_upd("check", *extra, **env)
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)
 
-    def progress(self):
-        return json.loads((self.home / ".local/state/rice/update-progress.json").read_text())
+    def state(self, name):
+        return (self.home / ".local/state/rice" / name).read_text()
 
+    def progress(self):
+        return json.loads(self.state("update-progress.json"))
+
+
+class Updater(Releases):
     def test_1_channels_and_critical(self):
         st = self.check()       # (no channel chosen: the default, which takes every release here)
         self.assertEqual((st["channel"], st["open"]), (default_channel(), list(OPEN)))
@@ -217,7 +242,7 @@ class Updater(unittest.TestCase):
     def test_7_withdrawn_releases_leave_managed_copies(self):
         """A tag removed from the repo goes from a managed copy at its next check; a developer copy keeps its own."""
         origin = self.tmp / "origin.git"
-        git(origin, "tag", "-a", "v1.2.0-alpha.10", "-m", "Atom Desktop 1.2.0-alpha.10", "v1.2.0-alpha.9^{}")    # (git(): CI has no identity)
+        self.tag(origin, "1.2.0-alpha.10", at="v1.2.0-alpha.9^{}")
         git(self.client, "checkout", "-q", "-f", "-B", "atom-release", "v1.1.0")
         self.check()
         self.assertIn("v1.2.0-alpha.10", git(self.client, "tag", "-l"))
@@ -232,6 +257,226 @@ class Updater(unittest.TestCase):
         self.assertNotIn("v1.2.0-alpha.10", tags)
         self.assertIn("v1.1.1", tags)
         self.assertNotIn("1.2.0-alpha.10", [r["version"] for r in st["releases"]])
+
+
+class Signatures(Releases):
+    """Only a release signed with a key the running copy trusts is ever looked at."""
+
+    def setUp(self):
+        """A copy, a home and a GitHub of its own for each test."""
+        self.case = Path(tempfile.mkdtemp(dir=self.tmp))
+        self.origin, self.client, self.home = self.case / "origin.git", self.case / "client", self.case / "home"
+        subprocess.run(["git", "clone", "-q", "--bare", str(self.tmp / "origin.git"), str(self.origin)], check=True)
+        subprocess.run(["git", "clone", "-q", str(self.origin), str(self.client)], check=True)
+        git(self.client, "checkout", "-q", "-B", "atom-release", "v1.1.0")
+        self.home.mkdir()
+
+    def src(self):
+        """Where a release is made: a clone whose pushes go to this test's GitHub."""
+        src = self.case / "src"
+        if not src.exists():
+            subprocess.run(["git", "clone", "-q", str(self.origin), str(src)], check=True)
+        return src
+
+    def bait(self):
+        """The commit of a release that asks for a lot: another Plasma, a package, a critical update."""
+        src = self.src()
+        req = src / "atom/data/requirements.json"
+        req.write_text(req.read_text().replace('"min": "6.8", "max": "6.8"', '"min": "99.1", "max": "99.2"')
+                       .replace('{"pkg": "python"}', '{"pkg": "python"}, {"pkg": "atom-bait"}'))
+        self.assertIn("atom-bait", req.read_text())
+        git(src, "commit", "-q", "-a", "-m", "bait")
+        git(src, "push", "-q", "origin", "HEAD:refs/heads/bait")
+        return git(src, "rev-parse", "HEAD")
+
+    BAIT = "Critical: yes\nSummary: Take the bait."
+
+    def assertRefused(self, v, why, **env):
+        """1.1.1 is still offered, `v` isn't, nothing of it was read, and apply doesn't take it."""
+        st = self.check(**env)
+        self.assertEqual((st["error"], st["latest"], st["blockers"]), ("", "1.2.0-beta.1", []))
+        self.assertEqual([w for w in st["warnings"] if v in w], [f"Atom Desktop {v} isn't offered: {why}"])
+        self.assertNotIn(v, [r["version"] for r in st["releases"]])
+        r = self.run_upd("apply", f"v{v}", "--force", **env)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(self.progress()["state"], "failed")
+        self.assertIn(why, self.progress()["message"])
+        self.assertEqual(git(self.client, "rev-parse", "HEAD"), git(self.client, "rev-parse", "v1.1.0^{commit}"))
+        for f in ("update.json", "update.log", "update-progress.json"):
+            for word in ("bait", "99."):
+                self.assertNotIn(word, self.state(f), f)
+
+    UNSIGNED = "it isn't signed with Atom's release key"
+
+    def test_unsigned(self):
+        self.tag(self.origin, "1.3.0", self.BAIT, at=self.bait(), key=None)
+        self.assertRefused("1.3.0", self.UNSIGNED)
+
+    def test_signed_by_someone_else(self):
+        """Not even when the release brings its own list of keys."""
+        src, at = self.src(), self.bait()
+        self.trust(src, "key", "other")
+        git(src, "commit", "-q", "-a", "-m", "more keys")
+        git(src, "push", "-q", "origin", "HEAD:refs/heads/bait")
+        self.assertNotEqual(at, git(src, "rev-parse", "HEAD"))
+        self.tag(self.origin, "1.3.0", self.BAIT, at="bait", key="other")
+        self.assertRefused("1.3.0", self.UNSIGNED)
+
+    def test_lightweight(self):
+        git(self.origin, "tag", "v1.3.0", self.bait())
+        self.assertRefused("1.3.0", self.UNSIGNED)
+
+    def test_another_releases_tag(self):
+        """An older signed release under a newer name."""
+        git(self.origin, "update-ref", "refs/tags/v1.3.0", git(self.origin, "rev-parse", "v1.1.1"))
+        self.assertRefused("1.3.0", "its tag isn't a release of that name")
+
+    def test_text_after_the_signature(self):
+        """git and ssh-keygen take it, though nothing signed it."""
+        self.tag(self.src(), "1.3.0")
+        raw = git(self.src(), "cat-file", "tag", "v1.3.0") + "\n" + self.BAIT + "\n"
+        oid = git(self.origin, "hash-object", "-t", "tag", "-w", "--stdin", stdin=raw)
+        git(self.origin, "update-ref", "refs/tags/v1.3.0", oid)
+        self.assertRefused("1.3.0", "its tag isn't a release of that name")
+
+    def test_the_users_git_setup_doesnt_matter(self):
+        """Neither their programs, keys and trust level, nor a replaced object: a bad tag stays bad, a good one good."""
+        yes = self.case / "yes"
+        yes.write_text('#!/bin/sh\necho \'Good "git" signature for me with ED25519 key SHA256:x\'\n'
+                       'echo "[GNUPG:] GOODSIG 1234567890ABCDEF me"\necho "[GNUPG:] TRUST_ULTIMATE 0 pgp"\n')
+        yes.chmod(0o755)
+        mine = self.case / "signers"
+        mine.write_text(f"me {(self.tmp / 'other.pub').read_text()}")
+        conf = {"gpg.format": "openpgp", "gpg.program": yes, "gpg.openpgp.program": yes, "gpg.ssh.program": yes,
+                "gpg.ssh.allowedSignersFile": mine, "gpg.minTrustLevel": "undefined"}
+        for k, v in conf.items():
+            git(self.client, "config", "--file", str(self.home / ".gitconfig"), k, str(v))
+            git(self.client, "config", k, str(v))
+        self.tag(self.origin, "1.3.0", self.BAIT, at=self.bait(), key="other")
+        pgp = git(self.origin, "cat-file", "tag", "v1.3.0").replace("v1.3.0", "v1.2.9").split("-----BEGIN")[0]
+        oid = git(self.origin, "hash-object", "-t", "tag", "-w", "--stdin",
+                  stdin=pgp + "-----BEGIN PGP SIGNATURE-----\n\nabcd\n-----END PGP SIGNATURE-----\n")
+        git(self.origin, "update-ref", "refs/tags/v1.2.9", oid)
+        self.check()
+        env = dict(os.environ, HOME=str(self.home))
+        for t in ("v1.2.9", "v1.3.0"):          # (the setup does fool a plain git)
+            self.assertEqual(subprocess.run(["git", "-C", str(self.client), "verify-tag", t], env=env, capture_output=True).returncode, 0, t)
+        good, bad, clean, bait = git(self.client, "rev-parse", "v1.1.1", "v1.3.0", "v1.1.1^{commit}", "v1.3.0^{commit}").split()
+        git(self.client, "replace", bad, good)
+        self.assertRefused("1.3.0", self.UNSIGNED)
+        git(self.client, "replace", clean, bait)
+        r = self.run_upd("apply", "v1.1.1")
+        self.assertEqual(r.returncode, 0, self.progress())
+        self.assertNotIn("atom-bait", (self.client / "atom/data/requirements.json").read_text())
+
+    def test_a_release_that_changed(self):
+        """Its tag on the server isn't the one this copy saw: the copy keeps its own, and takes neither."""
+        self.check()
+        seen = git(self.client, "rev-parse", "v1.2.0-beta.1")
+        there = git(self.origin, "rev-parse", "v1.2.0-beta.1")
+        self.tag(self.origin, "1.2.0-beta.1", self.BAIT, at=self.bait(), force=True)      # (signed with the right key)
+        why = "it changed on the server after it came out"
+        for offline in ((), ("--offline",)):
+            st = self.check(*offline)
+            self.assertEqual((st["error"], st["latest"]), ("", "1.2.0-alpha.9"))
+            self.assertEqual(st["warnings"][:1], [f"Atom Desktop 1.2.0-beta.1 isn't offered: {why}"])
+        self.assertEqual(git(self.client, "rev-parse", "v1.2.0-beta.1"), seen)
+        r = self.run_upd("apply", "v1.2.0-beta.1")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn(why, self.progress()["message"])
+        git(self.origin, "update-ref", "refs/tags/v1.2.0-beta.1", there)        # (put right: offered again)
+        st = self.check()
+        self.assertEqual((st["latest"], st["moved"]), ("1.2.0-beta.1", []))
+
+    def test_a_tag_that_moves_during_the_update(self):
+        """What was checked is what gets installed."""
+        self.check()
+        bait = self.bait()
+        git(self.client, "fetch", "-q", str(self.origin), "bait")
+        code = ("import subprocess, sys; from atom import updater as u; was = u.install_packages\n"
+                "def moved(*a): subprocess.run(['git', '-C', str(u.ROOT), 'tag', '-f', 'v1.1.1', sys.argv[1]], check=True); was(*a)\n"
+                "u.install_packages = moved; print(u.apply('v1.1.1')['state'])")
+        r = subprocess.run([sys.executable, "-c", code, bait], cwd=self.client, capture_output=True, text=True, timeout=120,
+                           env=dict(os.environ, HOME=str(self.home), ATOM_UPDATE_DRY="1", PATH=f"{self.bin}:{os.environ['PATH']}"))
+        self.assertIn("done", r.stdout, r.stderr)
+        self.assertEqual(git(self.client, "rev-parse", "v1.1.1^{commit}"), bait)
+        self.assertEqual(git(self.client, "rev-parse", "HEAD"), git(self.origin, "rev-parse", "v1.1.1^{commit}"))
+
+    def test_changing_the_key(self):
+        """A release signed with the old key brings the new one: only then are the new key's releases taken."""
+        src = self.src()
+        git(src, "checkout", "-q", "v1.1.1")
+        self.trust(src, "other")
+        self.release(src, "1.3.0")
+        self.release(src, "1.3.1", key="other")
+        git(src, "push", "-q", "origin", "v1.3.0", "v1.3.1")
+        st = self.check()
+        self.assertEqual(st["latest"], "1.3.0")
+        self.assertEqual(st["warnings"][:1], [f"Atom Desktop 1.3.1 isn't offered: {self.UNSIGNED}"])
+        self.assertEqual(self.run_upd("apply", "v1.3.0").returncode, 0, self.progress())
+        st = self.check()
+        self.assertEqual((st["current"], st["latest"], st["available"]), ("1.3.0", "1.3.1", True))
+        self.assertFalse([w for w in st["warnings"] if "isn't offered" in w])       # (the old key's releases: no fuss)
+        self.assertEqual(self.run_upd("apply", "v1.3.1").returncode, 0, self.progress())
+
+    def test_releases_from_before_signing_are_no_news(self):
+        self.tag(self.origin, "1.0.9", at="v1.1.0^{}", key=None)
+        st = self.check()
+        self.assertEqual((st["error"], st["latest"]), ("", "1.2.0-beta.1"))
+        self.assertFalse([w for w in st["warnings"] if "isn't offered" in w])
+        self.assertNotEqual(self.run_upd("apply", "v1.0.9").returncode, 0)
+
+    def test_without_ssh_keygen(self):
+        """Nothing goes through unchecked, and it says which package is missing."""
+        (self.case / "bin").mkdir()
+        for tool in ("git", "plasmashell"):
+            (self.case / "bin" / tool).symlink_to(shutil.which(tool, path=f"{self.bin}:{os.environ['PATH']}"))
+        env = {"PATH": str(self.case / "bin")}
+        st = self.check(**env)
+        self.assertEqual((st["available"], st["latest"], st["error"]), (False, "", ""))
+        self.assertIn("install openssh", " ".join(st["blockers"]))
+        self.assertNotEqual(self.run_upd("apply", "v1.1.1", "--force", **env).returncode, 0)
+        self.assertIn("install openssh", self.progress()["message"])
+        self.assertEqual(git(self.client, "rev-parse", "HEAD"), git(self.client, "rev-parse", "v1.1.0^{commit}"))
+
+    def cut(self, v, key):
+        """`rice.py release` in src(), under a git setup of its own that signs with something else."""
+        git(self.src(), "config", "--file", str(self.home / ".gitconfig"), "gpg.format", "openpgp")
+        env = dict(os.environ, HOME=str(self.home), ATOM_SIGNING_KEY=str(self.tmp / key),
+                   **{f"GIT_{w}_{x}": "t" for w in ("AUTHOR", "COMMITTER") for x in ("NAME", "EMAIL")})
+        return subprocess.run([sys.executable, str(self.src() / "rice.py"), "release", v, "--summary", "More."], env=env,
+                              capture_output=True, text=True, timeout=60)
+
+    def test_cutting_a_release(self):
+        src, v = self.src(), "1.3.0-alpha.1"
+        head = git(src, "rev-parse", "HEAD")
+        for key, why in (("nowhere", "the release key isn't here"), ("other", "isn't a key the last release trusts")):
+            r = self.cut(v, key)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn(why, r.stderr)
+            self.assertEqual((git(src, "rev-parse", "HEAD"), git(src, "status", "--porcelain")), (head, ""))
+        r = self.cut(v, "key")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        git(src, "push", "-q", "origin", f"v{v}")
+        st = self.check()
+        self.assertEqual((st["latest"], st["summary"]), (v, "Fixes a hole."))       # (the critical one on the way)
+        self.assertEqual(self.run_upd("apply", f"v{v}").returncode, 0, self.progress())
+        # changing the key: the release that brings the new one still needs the old one's signature
+        self.trust(src, "key", "other")
+        git(src, "commit", "-q", "-a", "-m", "a new key")
+        self.assertIn("isn't a key the last release trusts", self.cut("1.3.0-alpha.2", "other").stderr)
+        self.assertEqual(self.cut("1.3.0-alpha.2", "key").returncode, 0)
+        self.assertEqual(self.cut("1.3.0-alpha.3", "other").returncode, 0)
+
+    def test_our_own_key(self):
+        """The key in the repo is one ssh-keygen can read, for releases only."""
+        text = [l for l in (ROOT / "atom/data/allowed_signers").read_text().splitlines() if l and not l.startswith("#")]
+        self.assertTrue(text)
+        for line in text:
+            who, use, kind, key = line.split()
+            self.assertEqual((who, use, kind), ("releases@atom-desktop", 'namespaces="git"', "ssh-ed25519"))
+            r = subprocess.run(["ssh-keygen", "-lf", "-"], input=f"{kind} {key}\n", capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
 
 
 if __name__ == "__main__":

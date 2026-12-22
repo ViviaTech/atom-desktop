@@ -2,6 +2,7 @@
 # The QML tests render offscreen through Mesa on a virtual X display (xvfb-run); Rice needs Kirigami and
 # Plasma5Support (Tokens, RiceShell) to load. qmllint needs libplasma's modules (org.kde.plasma.core...): a
 # type it can't resolve hides that an object is a delegate, and its required properties then read as missing.
+# The updater's tests sign their releases with ssh-keygen (openssh).
 # The calendar (bin/agenda.py) reads iCal with python-icalendar and python-recurring-ical-events.
 name: tests
 
@@ -16,7 +17,7 @@ jobs:
     steps:
       - name: Install dependencies
         run: |
-          pacman -Syu --noconfirm --needed git python python-pillow python-numpy python-dbus python-gobject \
+          pacman -Syu --noconfirm --needed git openssh python python-pillow python-numpy python-dbus python-gobject \
             python-icalendar python-recurring-ical-events qt6-declarative kirigami libplasma plasma5support \
             xorg-server-xvfb mesa fontconfig inter-font ttf-jetbrains-mono-nerd
       - uses: actions/checkout@v4
