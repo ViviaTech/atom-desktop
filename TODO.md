@@ -91,11 +91,11 @@ has settled how much frost each surface gets.
 
 Measure with `tools/memory.py` (PSS+swap); the hourly log is in `~/.local/state/rice/memory.log`.
 
-- [ ] **Check the daily climb.** From the log: a peak of 1.77 GB on 2026-12-08, and peaks of 0.9 to 1.4 GB in the long
-  sessions in use since. Better, but it still grows. Read it again once batches 4 (tray icons) and 6 (window models)
-  are in; to compare, run one day with `ATOM_KEEP_THP=1`.
-- [ ] **Merge the Glimpse band and strip into one window** (~48 MB). No longer blocked: the voice work on
-  `plasmoids/com.viviatech.glimpse/contents/ui/main.qml` has landed.
+- [ ] **Check the daily climb once more.** 2026-12-22: the climb to 2 GB is gone (four screens: 0.8 GB fresh, 0.9 GB after
+  an evening, 1.2 GB after 23 hours), and nothing Atom does by itself grows: `tools/nested/soak.sh` repeats the launcher,
+  panels, notifications, windows, titles, Glimpse, wallpapers and unplugged screens, and each goes flat by the third
+  round. Left: read `memory.log` after a normal day on this version. If it still climbs, it's in what the soak can't do
+  (real apps' tray icons, window previews).
 - [ ] **Basic render loop (one render thread for all windows)** (~260 MB). Needs an A/B test by eye
   at 144/160 Hz for smoothness. Last, so the comparison isn't mixed with the other changes.
 

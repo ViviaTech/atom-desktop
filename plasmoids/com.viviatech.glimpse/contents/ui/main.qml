@@ -647,7 +647,7 @@ PlasmoidItem {
     // ------------------------------------------------------------------ the resting band (always there)
     // One window per screen, as tall as its rounded corners: only the strip along the edge takes the pointer (it opens
     // the band) and keeps its space free of windows; the corners under it let everything through. (It was two windows
-    // until 2026-12-22, ~13 MB each.) It steps aside while a fullscreen window covers the screen.
+    // until 2026-12-22: ~5 MB more on each screen.) It steps aside while a fullscreen window covers the screen.
     Instantiator {
         model: root.myScreen && root.cfg.showStrip ? [root.myScreen] : []
         delegate: Window {
