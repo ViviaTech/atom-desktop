@@ -10,7 +10,7 @@ before the change.
 
 | # | Batch | Needs | Size |
 |---|---|---|---|
-| 1 | Finish the taskbar and materials work | - | small |
+| 1 | Finish the taskbar and materials work | - | done 2026-12-22 |
 | 2 | Bugs seen every day | 1 | small |
 | 3 | Nothing gets lost: settings and saved state | 1 | large |
 | 4 | Failures show up: install steps, builds, CI, tests | 1 | medium |
@@ -25,18 +25,8 @@ before the change.
 | 13 | Memory | 4, 6 | medium |
 | 14 | New features | see each | large |
 
-Do 1 to 5 in order (3 and 4 can swap). Between them, or whenever a change of subject helps: 6 and 10 after 2, 7 at any
+The numbers stay when a batch is done. Do 1 to 5 in order (3 and 4 can swap). Between them, or whenever a change of subject helps: 6 and 10 after 2, 7 at any
 time. "Lab first" means the design is settled in the Atom lab before any QML is written.
-
-## 1. Finish the taskbar and materials work
-
-The work itself ([docs/taskbar/MATERIALS_PLAN.md](docs/taskbar/MATERIALS_PLAN.md)) is in; one check is left.
-
-- [ ] **Liquid glass on Zen and Dolphin looks like a plain blur.** Log out and in, then look again: KWin has been
-  running since before `atom_glass` was rebuilt (2026-12-21), so it still draws the old glass, which is frosted (10 px
-  of blur) and does look like one. If it's still only a blur: Better Blur is set to force its blur on exactly these two
-  and Alacritty, and Darkly paints Dolphin's view 72% opaque over the glass. The glass was only ever checked with a test
-  window, so add the real Dolphin and Zen to the nested check.
 
 ## 2. Bugs seen every day
 
@@ -164,8 +154,12 @@ can only be laid out once the options are settled. After batch 4's contrast floo
 - [ ] **Review liquid glass against its reference** (https://liquidglass.onemorethink.dev/docs, now v3.4). The rework
   of batch 1 gave every surface one glass with no frost: 60% tint, 0 blur. In the reference that's the glass of a small
   button. What carries text there is frosted: a card has 85% white or 62% dark grey over a 3 px blur, a dialog or a
-  menu 60% over 10 px. Give each kind of surface the reference's values for it, in the QML and in KWin (`card.h`), and
-  judge them on real windows: too much frost is what reads as "just a blur".
+  menu 60% over 10 px. Give each kind of surface the reference's values for it, in the QML and in KWin (`card.h`).
+  Seen on the real Dolphin (`tools/nested/look-window-apps.sh`): with no frost the text behind stays sharp under the
+  window's own and hardly anything bends; the 10 px dialog reads as a plain blur; the 3 px card bends at the rim and
+  stays readable.
+- [ ] **Apps cover the glass with their own fill**: Zen's sidebar is 68 to 84% opaque (Atom's own theme for it), Dolphin's
+  view 72% and its side panel 55% (Darkly). With Liquid glass or Clear on the windows, Atom should write lighter ones.
 - [ ] **Its options, for the setups that need more**: the colour of the glass (a free pick, not only the palette's),
   how much tint, how much frost, per screen and per area. The reference has the same ones (`material`, `tint`, `blur`,
   `optics`). Half of it exists as "Local layers" (`surface_modifiers.<area>`): extend that, don't add a second system.
