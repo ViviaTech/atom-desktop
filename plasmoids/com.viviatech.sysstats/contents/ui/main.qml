@@ -232,7 +232,7 @@ PlasmoidItem {
                 RingGlyph {
                     id: cell
                     required property int index
-                    readonly property var stat: index < root.barCount ? root.barStats[index] : root.battery
+                    readonly property var stat: (index < root.barCount ? root.barStats[index] : null) || root.battery     // (a ring more or less: one moment without)
                     visible: index < root.barCount || (index === root.barCount && root.unplugged)
                     ui: root.uiScale
                     value: cell.stat.value
