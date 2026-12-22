@@ -682,6 +682,13 @@ Window {
         win.addTarget = null
         win.bringing = { plugin: w.id, name: w.name, icon: w.icon, symbol: w.symbol || "", place: at, start: start,
                          before: Editor.snap(), pointer: !!pointer, dropNow: false }
+        // one of its kind waits out of sight on the bar (put away a moment ago, or by an arrangement): it comes back as it was
+        const waiting = win.bar.model.stash.find(a => Editor.pluginOf(a) === w.id)
+        if (waiting !== undefined) {
+            win.bar.setModel(E.putItem(start, waiting, at))
+            win.arrived(waiting, true)
+            return
+        }
         const id = String(w.id).split("#")           // (a button: "plugin#module/id", atom/buttons.py)
         win.bar.placeNext = {
             plugin: id[0],
@@ -695,14 +702,15 @@ Window {
         if (Shell.debug)
             console.warn("ATOM editor bring", w.id, JSON.stringify(at))
     }
-    function arrived(id) {
+    function arrived(id, kept) {
         bringTimeout.stop()
         const b = win.bringing
         win.bringing = null
-        Editor.broughtIn(id)
+        if (!kept)
+            Editor.broughtIn(id)
         if (!b)
             return
-        win.held = { kind: "item", id: Number(id), start: b.start, place: b.place, before: b.before, fresh: true,
+        win.held = { kind: "item", id: Number(id), start: b.start, place: b.place, before: b.before, fresh: !kept,
                      pointer: b.pointer, away: false }
         win.dim([Number(id)])
         win.zone = "bench"

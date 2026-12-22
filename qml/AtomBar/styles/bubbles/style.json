@@ -5,6 +5,7 @@
     "preview": {"island": 9, "lift": 4},
     "honours": ["position", "alignment", "length", "size", "visibility"],
     "panel": {"floating": false, "floatingApplets": false, "lengthMode": "fill"},
+    "layout": "centred",
     "options": [
         {"key": "corner", "type": "enum", "values": ["soft", "pill"], "default": "pill", "label": "Corners"},
         {"key": "gap", "type": "enum", "values": ["tight", "normal", "wide"], "default": "normal", "label": "Between islands"}

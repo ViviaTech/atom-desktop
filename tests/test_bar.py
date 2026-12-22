@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -67,7 +68,8 @@ class Roles(unittest.TestCase):
 
     def test_the_others_play_plasmas_roles(self):
         self.assertIn("org.kde.plasma.time", self.provides("com.viviatech.clock"))
-        self.assertIn("org.kde.plasma.systemmonitor", self.provides("com.viviatech.sysstats"))
+        for name in ("sysstats", "network", "storage"):
+            self.assertIn("org.kde.plasma.systemmonitor", self.provides("com.viviatech." + name))
 
 
 class Templates(unittest.TestCase):
@@ -81,6 +83,25 @@ class Templates(unittest.TestCase):
         self.assertEqual(t["zones"]["end"][1]["widgets"], ["com.viviatech.status", "com.viviatech.tiling",
                                                            "com.viviatech.session"])
         self.assertEqual(t["stash"], [])
+
+    def test_arrangements(self):
+        found = {a["id"]: a for a in bar.arrangements(TILING_ON)}
+        self.assertEqual(list(found)[:3], ["atom", "centred", "quiet"])
+        self.assertEqual(found["atom"]["template"], bar.default_template(TILING_ON))
+        for a in found.values():
+            self.assertEqual(bar.check_template(a["template"]), [], a["id"])
+            self.assertTrue(a["name"] and a["description"], a["id"])
+        self.assertEqual([i["id"] for i in found["centred"]["template"]["zones"]["center"]], ["pins"])
+        self.assertEqual(found["quiet"]["template"]["zones"]["end"][0]["widgets"][0], "com.viviatech.quick")
+
+    def test_a_style_brings_its_own_arrangements(self):
+        zones = {"end": [{"id": "clock", "widgets": ["com.viviatech.clock"], "props": {}}]}
+        styles = [{"id": "mine", "layouts": [{"id": "clock", "name": "Only a clock", "zones": zones}, {"id": "bad", "zones": {"side": []}},
+                                             {"zones": zones}, "no"]}]
+        with mock.patch("atom.widgets.styles", return_value=styles):
+            own = bar.arrangements(TILING_ON)[3:]
+        self.assertEqual([(a["id"], a["style"], a["name"]) for a in own], [("mine/clock", "mine", "Only a clock")])
+        self.assertEqual(own[0]["template"]["zones"], {"start": [], "center": [], **zones})
 
     def test_tiling_off_leaves_it_out(self):
         off = {"features": {"tiling": "off"}, "modules": {"tiling": {"enabled": False}}}

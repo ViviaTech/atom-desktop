@@ -264,6 +264,15 @@ function styleWindow(from, to) {
     return Object.assign(out, to || {})
 }
 
+// ---- arrangements (atom/bar.py arrangements()) ----
+// the id of the one a layout is in now ("" = one of your own); `name(applet id)`: its widget as a template says it
+function arrangementOf(l, layouts, name) {
+    const say = zones => ["start", "center", "end"].map(z => (zones[z] || []).map(i => (i.widgets || i.items.map(name)).join(",")).join("|")).join("//")
+    const now = say(l.zones)
+    const a = (layouts || []).find(x => say(x.template.zones) === now)
+    return a ? a.id : ""
+}
+
 // ---- names ----
 // what an island is called on its tag: its role, its id when it's one of the template's names, else its first
 // widget's name (`names`: applet id -> a widget's name)

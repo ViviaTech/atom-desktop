@@ -81,6 +81,14 @@ Item {
                 out.push({ type: "action", key: "resetBarLayers", label: "The material as it comes", icon: "edit-undo" })
         } else if (t === "bar") {
             const st = deck.bridge ? deck.bridge.state : {}
+            const ways = (Editor.catalog.layouts || []).filter(a => !a.style || a.style === b.styleId)
+            if (ways.length) {
+                out.push({ type: "chips", key: "arrange", label: "Widgets", honoured: true, value: E.arrangementOf(b.model, ways, Editor.pluginOf),
+                           options: ways.map(a => ({ value: a.id, label: a.name })) })
+                const suits = deck.style && deck.style.layout ? ways.find(a => a.id === deck.style.layout) : null
+                if (suits)
+                    out.push({ type: "info", label: deck.style.name + " goes well with " + suits.name, value: "" })
+            }
             const chips = (key, label, what, options, value) =>
                 out.push({ type: "chips", key: key, label: label, honoured: deck.honours(what), options: options, value: value })
             chips("location", "Position", "position", [{ value: "bottom", label: "Bottom" }, { value: "top", label: "Top" },
@@ -231,6 +239,8 @@ Item {
             return
         if (r.key === "material") {
             Editor.rice("barmaterial", ["material", "--screen", deck.w.screenName, "--part", "taskbar", value])
+        } else if (r.key === "arrange") {
+            Editor.arrange(value)
         } else if (r.key.indexOf("option:") === 0) {
             Editor.setOption(r.key.slice(7), value)
         } else if (r.key.indexOf("readable:") === 0) {

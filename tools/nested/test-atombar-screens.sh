@@ -129,10 +129,18 @@ py ensure; sleep 3
 js 'print("after " + JSON.stringify(panels().map(function (p) { return [p.id, p.type, p.screen, p.location, p.widgets().map(function (w) { return w.type }).length] })))' >> "$N/out/app.log"
 echo >> "$N/out/app.log"
 shot end
+# System Settings > Global Theme > Atom Desktop, with "Desktop and window layout" ticked (and a new profile's first start)
+mark "theme"
+mkdir -p "$N/data/plasma/look-and-feel"; ln -sfn "$REPO/lnf/com.viviatech.rice" "$N/data/plasma/look-and-feel/com.viviatech.rice"
+qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.loadLookAndFeelDefaultLayout com.viviatech.rice >/dev/null
+sleep 12
+js 'print("theme " + JSON.stringify(panels().map(function (p) { return [p.id, p.type, p.screen, p.location, p.widgets().map(function (w) { return w.type }).length] })) + " " + desktops().map(function (d) { return d.wallpaperPlugin }).join(","))' >> "$N/out/app.log"
+echo >> "$N/out/app.log"
+shot theme
 stop_plasma
 I
 chmod +x "$t/inner.sh"
-N=$(T="$t" ATOM_NESTED_OUTPUTS=2 "$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" 150 | tail -1)
+N=$(T="$t" ATOM_NESTED_OUTPUTS=2 "$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" 170 | tail -1)
 python3 - "$N" <<'PY'
 import json, os, re, sys
 N = sys.argv[1]
@@ -188,6 +196,10 @@ after = json.loads(after[-1]) if after else []
 check("an old Atom bar (KDE's panel + Colorizer) on the second screen is converted by ensure()", bool(kp) and len(ens) > 2
       and len(json.loads(ens[2])) == 1 and not any(p[0] == int(kp.group(1)) for p in after)
       and any(p[1] == "com.viviatech.bar" and p[2] == 1 and p[3] == "bottom" and p[4] == 2 for p in after), (ens[2:], after))
+th = re.findall(r"^theme (\[.*\]) (.*)$", app, re.M)
+laid = json.loads(th[0][0]) if th else []
+check("the global theme's layout: one Atom bar at the bottom, KDE's image wallpaper", len(laid) == 1 and laid[0][1] == "com.viviatech.bar"
+      and laid[0][3] == "bottom" and laid[0][4] >= 5 and set(th[0][1].split(",")) == {"org.kde.image"}, th)
 errs = [l for l in log.splitlines() if ("AtomBar" in l or "com.viviatech.bar" in l) and ("rror" in l or "Cannot" in l)]
 check("no QML errors from the bars", not errs, "\n".join(errs[:8]))
 sys.exit(fail)

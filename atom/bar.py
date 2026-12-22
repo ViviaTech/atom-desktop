@@ -113,6 +113,35 @@ def default_template(cfg=None):
         "stash": []}
 
 
+def arrangements(cfg=None):
+    """Ways to lay a bar's widgets out, for the taskbar editor and `rice.py bar layout`: [{id, name, description,
+    template, style}]. Atom's own, then what the bar styles bring (style.json `layouts`; id "<style>/<id>", style set)."""
+    from . import panel, widgets
+    t = default_template(cfg)
+    launcher, pins = t["zones"]["start"]
+    meters, status, clock = t["zones"]["end"]
+    quick = {"id": "status", "widgets": [panel.QUICK] + status["widgets"][1:], "props": {}}
+    def of(start, center, end):
+        return {"version": 1, "zones": {"start": start, "center": center, "end": end}, "stash": []}
+    out = [{"id": "atom", "name": "Atom's", "description": "The launcher and your apps, then the meters, the status and the clock",
+            "template": t},
+           {"id": "centred", "name": "Centred", "description": "Your apps in the middle, everything else at the ends",
+            "template": of([launcher], [pins], [meters, status, clock])},
+           {"id": "quiet", "name": "Quiet", "description": "No meters and no app icons: the launcher, your apps, quick settings and the clock",
+            "template": of([launcher, pins], [], [quick, clock])}]
+    for a in out:
+        a["style"] = ""
+    for s in widgets.styles():
+        for d in s["layouts"]:
+            own = {"version": 1, "zones": {**{z: [] for z in ZONES}, **(d.get("zones") or {})}, "stash": []} if isinstance(d, dict) else None
+            if not own or not d.get("id") or check_template(own):
+                util.log("bar style %s: a layout of its style.json isn't one: %s", s["id"], check_template(own) if own and d.get("id") else d)
+                continue
+            out.append({"id": f"{s['id']}/{d['id']}", "name": str(d.get("name") or d["id"]), "description": str(d.get("description") or ""),
+                        "template": own, "style": s["id"]})
+    return out
+
+
 def check_template(t):
     """A template's problems as sentences ([] = fine)."""
     bad = []
@@ -490,6 +519,7 @@ def kde_panels():
     """KDE's panels on present screens: [{id, screen, location, asLaidOut, differs, launchers}]. asLaidOut: exactly as one of the
     installed look-and-feel packages (Plasma's, the distribution's) lays its panel out, so nobody changed it."""
     layouts = {f.parent.parent.parent.name: util.text(f) for d in reversed(_data_dirs()) for f in d.glob(f"plasma/look-and-feel/*/{LAYOUT}")}
+    layouts.pop("com.viviatech.rice", None)     # (Atom's own lays out Atom's bar)
     templates = {f.parent.parent.name: util.text(f) for d in reversed(_data_dirs())
                  for f in d.glob("plasma/layout-templates/*/contents/layout.js")}
     return json.loads(_shell(util.script("panels-as-laid-out", layouts=sorted(set(layouts.values())), templates=templates,
@@ -566,13 +596,13 @@ META = 0x10000000
 
 
 def give_keys(cfg=None):
-    """The keys of the main screen's bar: Meta+V on the status island (the clipboard's history) and the ones modules
+    """The keys of the main screen's bar: Meta+V on the status island or Quick settings (the clipboard's history) and the ones modules
     ask for their widget (module.json `shortcut`, Meta and a letter). Only a key nobody has: Meta+V may also be taken
     from KDE's clipboard list while that still has it by default (the same history, drawn by Atom). A widget that has a
     key keeps it. Returns [(key, widget)] given."""
     from . import modules
-    from .panel import STATUS
-    want = {STATUS: "Meta+V"} | {m["plasmoid"]: m["shortcut"] for m in modules.discover()
+    from .panel import QUICK, STATUS
+    want = {STATUS: "Meta+V", QUICK: "Meta+V"} | {m["plasmoid"]: m["shortcut"] for m in modules.discover()
                                  if m["plasmoid"] and m["shortcut"] and modules.is_enabled(m["id"], cfg)}
     accel, given = _accel(), []
     main = next((b for b in bars() if b["kind"] == "atom" and b["screen"] == 0), None)
@@ -584,7 +614,7 @@ def give_keys(cfg=None):
             continue
         code = META + ord(key[-1])
         have = holders(accel, code)
-        if have == [tuple(CLIPBOARD[:2])] and plugin == STATUS and accel.shortcutKeys(CLIPBOARD) == accel.defaultShortcutKeys(CLIPBOARD):
+        if have == [tuple(CLIPBOARD[:2])] and plugin in (STATUS, QUICK) and accel.shortcutKeys(CLIPBOARD) == accel.defaultShortcutKeys(CLIPBOARD):
             changes.keys(CONFIG / "kglobalshortcutsrc", {("plasmashell",): {
                 CLIPBOARD[1]: (f"Meta+V,Meta+V,{CLIPBOARD[3]}", f"none,Meta+V,{CLIPBOARD[3]}")}})
             accel.setForeignShortcutKeys(CLIPBOARD, _keys())
@@ -670,7 +700,8 @@ BACKUPS = util.STATE / "backups"
 CONFIG = Path.home() / ".config"
 ISLAND_NAMES = [("com.viviatech.launcher", "launcher"), ("com.viviatech.glimpse", "pins"),
                 ("com.viviatech.status", "status"), ("com.viviatech.quick", "status"), ("com.viviatech.clock", "clock"),
-                ("com.viviatech.sysstats", "meters"), ("com.viviatech.tiling", "status"),
+                ("com.viviatech.sysstats", "meters"), ("com.viviatech.network", "meters"),
+                ("com.viviatech.storage", "meters"), ("com.viviatech.tiling", "status"),
                 ("com.viviatech.session", "status")]                                         # (a module's: its bar_slot)
 
 
@@ -887,7 +918,10 @@ rice.py bar copy [--bar ID | --screen NAME] [--to NAME]
 rice.py bar follow [on|off]                   the islands on the pointer's screen alone, or on every screen
 rice.py bar new-screens [on|off]              whether a new screen gets a taskbar
 rice.py bar layout [--bar ID]                 a bar's islands as a template (JSON, widget plugin names)
-rice.py bar layout [--bar ID|all] default|FILE  lays it out again from today's template or a template file
+rice.py bar layout --list                     the arrangements there are (Atom's, Centred, Quiet, a style's own)
+rice.py bar layout [--bar ID|all] [--screen NAME] NAME|FILE
+                                             lays it out again: an arrangement, or a template file. Widgets it
+                                             doesn't name wait out of sight on the bar, for the next one
 rice.py bar set [--bar ID|all] KEY=VALUE...   Plasma's window settings ({keys})
 rice.py bar new [--screen NAME] [--edge EDGE] [--thickness PX] [--style NAME]
                                              a new Atom bar from today's template
@@ -1048,18 +1082,30 @@ def command(args, out=print):
         out("on" if (util.settings().get("bar") or {}).get(key, True) is not False else "off")
         return 0
     if verb == "layout":
-        which = _take(args, "--bar")
+        if "--list" in args:
+            for a in arrangements():
+                out(f"{a['id']:<16} {a['name']}: {a['description']}")
+            return 0
+        which, name = _take(args, "--bar"), _take(args, "--screen")
         all_bars = bars()
         if not args:
+            which = _atom_ids(None, all_bars, name)[0] if name and which is None else which
             atom = [b for b in all_bars if b["kind"] == "atom" and (which is None or str(b["id"]) == str(which))]
             if not atom:
                 raise ValueError("no Atom bar" + (f" {which}" if which else ""))
             out(json.dumps(template_of(atom[0]), indent=1))
             return 0
         src = args[0]
-        t = default_template() if src == "default" else json.loads(Path(src).expanduser().read_text())
+        known = {a["id"]: a["template"] for a in arrangements()}
+        known["default"] = known["atom"]
+        if src in known:
+            t = known[src]
+        elif Path(src).expanduser().is_file():
+            t = json.loads(Path(src).expanduser().read_text())
+        else:
+            raise ValueError(f"no arrangement or template file {src!r} (arrangements: {', '.join(k for k in known if k != 'default')})")
         code = 0
-        for i in _atom_ids(which, all_bars):
+        for i in _atom_ids(which, all_bars, name):
             r = apply(i, t)
             out(json.dumps(r))
             code |= 1 if "error" in r else 0

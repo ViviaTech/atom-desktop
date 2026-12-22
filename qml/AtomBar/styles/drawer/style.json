@@ -5,6 +5,7 @@
     "preview": {"plate": true, "packed": true, "corner": 5, "island": 4},
     "honours": ["position", "alignment", "length", "size", "visibility"],
     "panel": {"floating": false, "floatingApplets": false, "lengthMode": "fit", "alignment": "center", "hiding": "dodgewindows"},
+    "layout": "quiet",
     "options": [
         {"key": "corner", "type": "enum", "values": ["square", "soft", "round"], "default": "soft", "label": "Corners"},
         {"key": "gap", "type": "enum", "values": ["tight", "normal", "wide"], "default": "normal", "label": "Between islands"}

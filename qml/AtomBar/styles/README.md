@@ -76,4 +76,7 @@ measures are logical px, and motion stays calm (Rice `Spring`, `Tokens.ms()` for
   `bool`, `number` (`min`, `max`, `step`, `unit`). They stay with the bar when the style changes, so the same key in two
   styles (`gap`, `corner`) keeps its choice; a value a style doesn't know means its default.
 - `island`: the same for one island (its `props`; `role: "jewel"` is the launcher's).
+- `layout`: the arrangement of widgets it goes well with (`rice.py bar layout --list`): the editor's Bar tab says so.
+- `layouts`: arrangements of its own, offered while the style is on: `[{"id", "name", "description", "zones": {"start":
+  [{"id": "launcher", "widgets": ["com.viviatech.launcher"], "props": {"role": "jewel"}}], "center": [], "end": []}}]`.
 - `preview`: its miniature on the card: `island` (corner), `lift`, `plate`, `packed`, `corner` (the plate's).

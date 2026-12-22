@@ -11,6 +11,7 @@
         "Version": "1.0",
         "Website": "https://viviatechnologies.com/atom/"
     },
+    "X-Atom-Symbol": "rocket_launch",
     "X-Plasma-API-Minimum-Version": "6.0",
     "X-Plasma-Provides": ["org.kde.plasma.launchermenu"]
 }

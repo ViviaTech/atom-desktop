@@ -65,6 +65,7 @@ class Styles(unittest.TestCase):
                     self.assertIn(o["type"], ("enum", "bool", "number"))
                     if o["type"] == "enum":
                         self.assertIn(o["default"], o["values"])
+                self.assertIn(d.get("layout", "atom"), [a["id"] for a in bar.arrangements() if not a["style"]])
                 # every value of an option it picks by name is one it knows, and the other way round
                 qml = (f.parent / "Style.qml").read_text()
                 for key, names in re.findall(r'pick\("(\w+)", \{([^}]*)\}', qml):

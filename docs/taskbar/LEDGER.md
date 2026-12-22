@@ -10,7 +10,7 @@ Mark it `[~]` before starting; on finishing, `[x]` + commit + one line of notes.
 The user picked the editor's Showroom design and gave the go to apply everything live (2026-12-19): P3 is done (the
 live bars are Atom bars, Panel Colorizer is gone, released as 2.0.0-beta.1). Unified surface materials & taskbar
 docking/size/material rework completed (2026-12-21) — see [MATERIALS_PLAN.md](MATERIALS_PLAN.md) for full details and
-verification log. Next up: P6.2 and P6.3. The editor (P4) is
+verification log. P6 is done (2026-12-22). The editor (P4) is
 nested-tested. What's left of P1 is listed under P1.9's handoff.
 
 ## P0 Plan
@@ -316,7 +316,16 @@ nested-tested. What's left of P1 is listed under P1.9's handoff.
   (`org.kde.plasma.systemmonitor`). Plasma's swap keeps the place, the island and the shortcut (hence Quick's own
   Meta+V handler). The `alternatives` action is only made visible as a widget's menu is about to show:
   `AppletSlot.alternatives()` asks for it, and the deck lists it only then.
-- [ ] P6.3 More meter widgets; layout templates per style; Atom global theme layout.
+- [x] P6.3 Meters, arrangements, the global theme's layout (2026-12-22, nested `test-meters.sh`, `test-bar-layouts.sh`,
+  `test-atombar-screens.sh`). `com.viviatech.network` (ksystemstats; the ring is on a log scale) and
+  `com.viviatech.storage` (`df`, `disks.js`) draw with Rice's `RingGlyph` / `HistoryGraph`, shared with sysstats; history
+  lives in `Shell.meters`, so it survives a widget. Arrangements = `atom/bar.py arrangements()` (Atom's, Centred, Quiet, a
+  style's own `layouts`; a style's `layout` names the one it goes well with): the editor's Bar tab runs `rice.py bar
+  layout --bar ID NAME` and takes the answer as one undo step; what is left out goes to the stash, and `bringIn`
+  takes a stashed widget of the same kind before it makes a new one. The global theme: `lnf/com.viviatech.rice/contents/
+  layouts/` loads the Atom Taskbar template (Plasma's `loadLookAndFeelDefaultLayout`, a new profile's first start).
+  A widget's shelf glyph is its metadata's `X-Atom-Symbol`. AppletSlot switches Plasma's tooltip area off while a sheet
+  is open.
 
 ## Decisions log
 

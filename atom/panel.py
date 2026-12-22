@@ -19,6 +19,7 @@ TASKS = "com.viviatech.glimpse"               # Glimpse: pinned apps on the bar,
 TILING = "com.viviatech.tiling"
 LAUNCHER = "com.viviatech.launcher"           # replaces Kickoff (favourites are Plasma's shared ones)
 CLOCK = "com.viviatech.clock"                 # the clock island (its calendar on the sheet); replaces the stock clock
+QUICK = "com.viviatech.quick"                 # its lighter alternative: the state without the tray, a small panel
 STATUS = "com.viviatech.status"               # the status island (tray icons, system state, the control center);
                                            # replaces Plasma's system tray
 mix = palette.mix_srgb     # the bar has always blended in sRGB

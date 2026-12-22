@@ -69,6 +69,12 @@ QtObject {
     property bool catalogReady: false
     readonly property RiceShell sh: RiceShell {
         onNewData: (source, data) => {
+            if (source.indexOf("#bararrange") >= 0) {
+                if ((data["exit code"] ?? 0) !== 0)
+                    console.warn("Atom editor: no arrangement:", String(data["stderr"] || data["stdout"] || "").slice(0, 300))
+                Qt.callLater(ed.arranged)
+                return
+            }
             if (source.indexOf("#barcatalog") < 0)
                 return
             try {
@@ -210,6 +216,34 @@ QtObject {
     function setWindow(values) {
         if (ed.bar.bridge)
             ed.change(() => ed.bar.bridge.set(values))
+    }
+    // a widget as a template names it (atom/buttons.py named()), wherever it is on the bar
+    function pluginOf(id) {
+        const a = Array.from(ed.bar.applet.applets).find(x => x.id === Number(id))
+        const which = a && a.pluginName === "com.viviatech.button" ? String(a.configuration.button || "") : ""
+        return a ? a.pluginName + (which ? "#" + which : "") : ""
+    }
+    // Another arrangement of the whole bar (atom/bar.py arrangements()), by script as `rice.py bar layout` does: its own
+    // widgets move, missing ones come in, the rest waits in the stash for the next one (and stays there: it wasn't
+    // removed). Undone like any change.
+    property var arranging: null
+    function arrange(id) {
+        if (ed.arranging)
+            return
+        ed.arranging = { before: ed.snap(), ids: ed.bar.appletIds() }
+        if (Shell.debug)
+            console.warn("ATOM editor arrange", id)
+        ed.sh.exec("bararrange", ["python3", ed.riceCmd, "bar", "layout", "--bar", String(ed.bar.applet.id), id])
+    }
+    function arranged() {
+        const a = ed.arranging
+        ed.arranging = null
+        if (!a || !ed.bar)
+            return
+        const fresh = ed.bar.appletIds().filter(i => a.ids.indexOf(i) < 0 && ed.added.indexOf(i) < 0)
+        if (fresh.length)
+            ed.added = ed.added.concat(fresh)
+        ed.change(() => {}, a.before)
     }
     // a widget off the bar: into the stash now, gone at the end
     function removeItem(id) {

@@ -183,6 +183,7 @@ def _entry(meta, langs, fallback=""):
         "name": _localized(kp, "Name", langs) or wid,
         "description": _localized(kp, "Description", langs),
         "icon": str(kp.get("Icon") or "plasma"),
+        "symbol": str(meta.get("X-Atom-Symbol") or ""),     # (a glyph of the shell's icon font; else the icon above)
         "category": str(kp.get("Category") or ""),
         "hidden": bool(meta.get("NoDisplay") or kp.get("NoDisplay") or meta.get("X-Plasma-ContainmentType")),
         "tray": bool(meta.get("X-Plasma-NotificationArea") == "true" or meta.get("X-Plasma-NotificationArea") is True),
@@ -260,7 +261,7 @@ def widgets():
         m = mods.get(wid)
         group = "module" if m else "atom" if wid.startswith("com.viviatech.") else "kde"
         out.append({"id": wid, "name": e["name"], "description": e["description"], "icon": e["icon"],
-                    "symbol": m["symbol"] if m else "", "group": group, "module": m["module"] if m else "",
+                    "symbol": m["symbol"] if m else e["symbol"], "group": group, "module": m["module"] if m else "",
                     "enabled": m["enabled"] if m else True, "tray": e["tray"]})
     # modules whose widget isn't installed (off, never set up): still on the shelf, as "off"
     have = {w["id"] for w in out}
@@ -275,7 +276,7 @@ def widgets():
 
 
 def styles():
-    """[{id, name, description, honours, panel, options, preview, island, builtin}]: the built-ins, then the user's."""
+    """[{id, name, description, honours, panel, options, preview, island, layout, layouts, builtin}]: the built-ins, then the user's."""
     out = []
     for root, builtin in ((STYLES_BUILTIN, True), (STYLES_USER, False)):
         if not root.is_dir():
@@ -292,7 +293,7 @@ def styles():
             out.append({"id": sid, "name": str(d.get("name") or sid), "description": str(d.get("description") or ""),
                         "honours": list(d.get("honours") or []), "panel": d.get("panel") or {},
                         "options": list(d.get("options") or []), "preview": d.get("preview") or {}, "island": list(d.get("island") or []),
-                        "builtin": builtin})
+                        "layout": str(d.get("layout") or ""), "layouts": list(d.get("layouts") or []), "builtin": builtin})
     return out
 
 
@@ -321,7 +322,8 @@ def sizes():
 
 
 def catalog():
-    return {"widgets": widgets(), "styles": styles(), "materials": materials(), "sizes": sizes()}
+    from . import bar
+    return {"widgets": widgets(), "styles": styles(), "materials": materials(), "sizes": sizes(), "layouts": bar.arrangements()}
 
 
 def main(args):

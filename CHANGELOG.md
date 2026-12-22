@@ -41,6 +41,13 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   volume), or what the status island opens (its settings, "Click the system's icons for").
 - Widgets know their role now, so "Alternatives…" swaps them in place: Status and Quick settings, Atom's clock and
   Plasma's, the system rings and Plasma's monitors. The editor offers it only where there is one.
+- Two more meters for the bar: Network (how fast it is going, its last three minutes, how much since the start) and
+  Storage (how full each disk is; a click opens one).
+- The editor's Bar tab lays the whole bar out for you: Atom's, Centred (your apps in the middle) or Quiet (no meters, no
+  app icons). A widget that's left out waits with its settings and comes back when you add it again, also from the shelf.
+  Bar styles can bring their own, and `atom bar layout NAME` does the same.
+- A widget's tooltip no longer opens over its own panel.
+- The Atom Desktop global theme brings Atom's taskbar when you tick its layout in System Settings, and to a new user.
 - The Theme page has a Taskbar section: each screen's style, its options and its size, a way into the taskbar editor, and
   "Copy to every screen". Atom Settings leads there too.
 - The islands can stay on every screen instead of following the pointer, and new screens can come without a taskbar (Theme

@@ -154,6 +154,20 @@ TestCase {
         compare(E.styleWindow(full, undefined), { lengthMode: "fill", opacity: "adaptive" })
     }
 
+    function test_which_arrangement() {
+        const w = { 1: "launcher", 2: "pins", 3: "clock" }
+        const isl = (id, widgets) => ({ id: id, widgets: widgets, props: {} })
+        const all = [{ id: "a", template: { zones: { start: [isl("launcher", ["launcher"]), isl("pins", ["pins"])], center: [], end: [isl("clock", ["clock"])] } } },
+                     { id: "b", template: { zones: { start: [isl("launcher", ["launcher"])], center: [isl("pins", ["pins"])], end: [isl("clock", ["clock"])] } } }]
+        const l = { zones: { start: [{ id: "launcher", items: [1] }], center: [{ id: "i7", items: [2] }], end: [{ id: "clock", items: [3] }] }, stash: [9] }
+        compare(E.arrangementOf(l, all, id => w[id]), "b")
+        l.zones.start.push(l.zones.center.pop())
+        compare(E.arrangementOf(l, all, id => w[id]), "a")
+        l.zones.start.push(l.zones.end.pop())
+        compare(E.arrangementOf(l, all, id => w[id]), "")
+        compare(E.arrangementOf(l, undefined, id => w[id]), "")
+    }
+
     function test_names() {
         const l = bar()
         compare(E.islandName(l.zones.start[0], {}), "Launcher")

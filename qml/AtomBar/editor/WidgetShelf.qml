@@ -192,6 +192,8 @@ Item {
                     height: width
                     visible: !row.symbol
                     source: row.icon || "plasma"
+                    Kirigami.Theme.inherit: false           // (one-colour icons take their ink from here)
+                    Kirigami.Theme.textColor: shelf.w.ink
                 }
                 Text {
                     anchors.centerIn: parent
