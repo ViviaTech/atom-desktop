@@ -9,7 +9,9 @@
 # activation OFF (an activating bus spawns a second xdg-document-portal that kills the user's). Config,
 # data, cache and state live in a scratch dir, so nothing of the user's is read or written except what
 # Plasma reads from $HOME (the Desktop folder, the wallpaper). With --plasma, the inner script can start
-# plasmashell on that applets layout (start_plasma). ATOM_NESTED_QML=DIR puts DIR first on the QML import path
+# plasmashell on that applets layout (start_plasma). A checkout that isn't the installed copy stands in its place
+# (~/.config/plasma-rice) inside, so what the widgets run by that path (rice.py page, bin/...) is its own (with bwrap;
+# ATOM_NESTED_LIVE=1: the installed one's). ATOM_NESTED_QML=DIR puts DIR first on the QML import path
 # (an Atom.Native built with ATOM_QML_DEST=DIR, tried before it's installed). ATOM_NESTED_PLUGINS=DIR puts DIR
 # first on the nested KWin's plugin path (pkg/atom-glass's effect from its build tree: DIR/kwin/effects/plugins).
 # The inner script gets:
@@ -76,7 +78,12 @@ EOF
 unset DISPLAY XAUTHORITY
 export ATOM_NESTED="$N"
 [ -n "${ATOM_NESTED_PLUGINS:-}" ] && export QT_PLUGIN_PATH="$ATOM_NESTED_PLUGINS${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
-timeout "$secs" dbus-run-session --config-file="$N/session.conf" -- \
+installed="$HOME/.config/plasma-rice"
+as=()
+if [ -z "${ATOM_NESTED_LIVE:-}" ] && [ -d "$installed" ] && [ "$(realpath "$installed")" != "$(realpath "$repo")" ] && command -v bwrap >/dev/null; then
+    as=(bwrap --dev-bind / / --bind "$repo" "$(realpath "$installed")" --die-with-parent)
+fi
+timeout "$secs" "${as[@]}" dbus-run-session --config-file="$N/session.conf" -- \
   env XDG_CONFIG_HOME="$N/config" XDG_DATA_HOME="$N/data" XDG_CACHE_HOME="$N/cache" XDG_STATE_HOME="$N/state" \
       QT_FORCE_STDERR_LOGGING=1 KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 \
   kwin_wayland --virtual --no-lockscreen --no-global-shortcuts --socket "atom-spike-$id" \

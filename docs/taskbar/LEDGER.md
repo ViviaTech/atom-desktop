@@ -10,8 +10,7 @@ Mark it `[~]` before starting; on finishing, `[x]` + commit + one line of notes.
 The user picked the editor's Showroom design and gave the go to apply everything live (2026-12-19): P3 is done (the
 live bars are Atom bars, Panel Colorizer is gone, released as 2.0.0-beta.1). Unified surface materials & taskbar
 docking/size/material rework completed (2026-12-21) — see [MATERIALS_PLAN.md](MATERIALS_PLAN.md) for full details and
-verification log. Next up: P4.6 (the Theme page's Taskbar
-section, Atom Settings' door: design them in the lab first), then the rest of P4.3-P4.5. The editor (P4.1-P4.2 done, P4.3-P4.5 partly) is
+verification log. Next up: P6.2 and P6.3. The editor (P4) is
 nested-tested. What's left of P1 is listed under P1.9's handoff.
 
 ## P0 Plan
@@ -262,17 +261,23 @@ nested-tested. What's left of P1 is listed under P1.9's handoff.
   action hidden (re-hidden on every immutability change: Plasma resets it), "Classic panel settings" in the deck
   (KDE's dialog), a click on the bar in Plasma's edit mode (ends it), `rice.py bar edit`, Bus op `edit`.
 - [x] P4.2 Canvas: select, drag widgets/islands (tags), new island by gap, remove by drag-off or Delete/Y, undo stack.
-- [~] (Claude, 2026-12-19) P4.3 Deck: Styles (cards, live preview), Material, Bar (PanelBridge), the Widgets shelf
+- [x] P4.3 Deck: Styles (cards, live preview), Material, Bar (PanelBridge), the Widgets shelf
   (atom/widgets.py catalog; Get new), the selection (widget / island props), the room (screens, edge moves), history.
-  Left: Save as look; "this bar or all bars", clone, "new screens get a taskbar",
-  "islands follow the pointer" switches.
+  2026-12-22: "Copy to every screen" in the Bar tab (`rice.py bar copy`: islands, style, options, Plasma's settings; the
+  others keep their size and stash what the source hasn't); saved looks keep each bar's look (`atom/bar.py look()`: never
+  its widgets); the switches for every screen live in the Theme page (P4.6).
 - [x] P4.4 Direct manipulation: edge/screen moves on the room's cards; the bar's inner edge dragged for its size, its
   ends for its length (2026-12-22): EditorWindow `edgeAt/sizeGrab/sizeTo/sizeDrop`, Bench's grips + ghost, `edit.js
   sizeAt/lengthAt` (pure, tested). Plasma's window settings are in the undo history too (`Editor.setWindow`,
   `windowNow()` = Plasma's state + what's still on its way). The screens' own sizes: `rice.py bar catalog` `sizes`.
 - [~] (Claude, 2026-12-19) P4.5 Keys walk + hints done (nested). Left: a nested run with the uinput pad
   (tools/nested/pad.py; Atom.Native Gamepad sends keys, `north` = remove).
-- [ ] P4.6 Theme page Taskbar section + Atom Settings door.
+- [x] P4.6 (2026-12-22) Theme page `Editing [screen] → Taskbar` (`StudioTaskbar.qml`, data `atom/bar.py page()`): style
+  cards (`StyleMini.qml`, the deck's too), the style's options, its size and GPU rings (from Desktop), "Follow the pointer",
+  "A bar on new screens", "Copy to every screen", and Edit taskbar (`rice.py bar edit --screen`). Atom Settings: a part
+  of the Theme door and a search entry. Off "Follow the pointer" = settings `bar.follow` -> `Shell.updateCover()` puts
+  `every` in the Bus state "cover" -> rice_islands shows every uncovered bar and says so (`Shell.barShown`). Nested:
+  `test-bar-copies.sh`.
   **Handoff (P4)**: code `qml/AtomBar/Editor.qml` (session, catalog, history, finish), `qml/AtomBar/editor/`
   (EditorWindow = stage, focus, keys, holding, bringing; Bench, Room, WidgetShelf, Deck, DeckRow, Hints; edit.js pure
   moves), `atom/widgets.py`, `rice.py bar edit|catalog`. Traps: parts take the window as `host` (never `win: win`, a

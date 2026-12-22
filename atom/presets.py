@@ -1,7 +1,8 @@
 """Themes (presets, "saved looks"): everything the Theme page sets but Modules, under a short name: every
-screen's wallpaper, hand-picked colours, materials (and what each place adds to its own) and own taskbar size, the screen that drives the theme, the
-launcher's style and size, the selector, the top bar's and taskbar's sizes and the keyboards' lighting; and the
-hand-picked colours themselves (overrides), per display.
+screen's wallpaper, hand-picked colours, materials (and what each place adds to its own), taskbar style (with its
+options, edge and length: how it looks, never which widgets are on it) and own taskbar size, the screen that drives
+the theme, the launcher's style and size, the selector, the top bar's and taskbar's sizes and the keyboards'
+lighting; and the hand-picked colours themselves (overrides), per display.
 
 Everything here is keyed by display id (atom/displays.py: the monitor's EDID identity), not by connector, so
 a monitor keeps its colours and its place in a theme when it moves to another port.
@@ -13,7 +14,7 @@ hand-picked colours). Loaded on another set of screens, plan() maps it:
                                 screens to the remaining ones, left to right
   3. screens still left over -> the main screen's wallpaper (a new screen mirrors the main one; the user
                                 changes it from there)
-A screen's materials go with its wallpaper; its own taskbar size only to the same monitor (a size fits a
+A screen's materials and taskbar style go with its wallpaper; its own taskbar size only to the same monitor (a size fits a
 monitor, not a role). Looks saved before a part was stored leave that part as it is when loaded. A look keeps the
 parameters of the materials it wears (`material_params`); a material of yours removed since leaves the parts that
 wore it as they are.
@@ -88,6 +89,32 @@ def _look_materials(w):
     return materials.entry(w.get("materials") or {})
 
 
+def bar_looks(ss):
+    """{display id: how its taskbar looks} (atom/bar.py look()); {} when plasmashell doesn't answer."""
+    from . import bar
+    try:
+        return bar.looks(ss)
+    except Exception as e:
+        util.log("saved looks: the taskbars: %s: %s", type(e).__name__, e)
+        return {}
+
+
+def wear_bars(want, ss):
+    """The taskbars of a look being loaded (`want`: plan()): each present screen's Atom bar takes its style. Returns the
+    bars changed."""
+    from . import bar
+    wanted = {s["screen"]: want[s["id"]]["bar"] for s in ss if want.get(s["id"], {}).get("bar")}
+    if not wanted:
+        return []
+    seen, done = set(), []
+    for b in bar.bars():
+        if b["kind"] == "atom" and b["screen"] in wanted and b["screen"] not in seen:
+            seen.add(b["screen"])
+            if bar.wear(b, wanted[b["screen"]]):
+                done.append(b["id"])
+    return done
+
+
 def lights():
     """The keyboards' lighting as rgb.py keeps it ({} = its defaults)."""
     v = util.load_json(LIGHTS)
@@ -106,6 +133,7 @@ def preset_save(name, ss, cfg=None):
     ovs, lead = overrides(), lead_screen(ss)
     mats = materials.of_screens(ss, cfg)
     own = cfg.get("displays") or {}
+    bars = bar_looks(shown)
     layout = []
     for s in shown:
         e = {k: s.get(k) for k in ("id", "name", "label", "x", "y", "w", "h", "main", "image")}
@@ -115,6 +143,8 @@ def preset_save(name, ss, cfg=None):
         e["materials"] = mats.get(s["id"]) or dict(materials.DEFAULTS)
         e["places"] = materials.chosen(s["id"], cfg)
         e["size"] = (own.get(s["id"]) or {}).get("size")                # None: it follows the taskbar size
+        if s["id"] in bars:
+            e["bar"] = bars[s["id"]]
         layout.append(e)
     theme = current_wallpaper()
     lead_entry = next((e for e in layout if e["id"] == lead), None)
@@ -148,15 +178,15 @@ def preset_delete(name):
 def plan(p, ss):
     """Where a theme's wallpapers go on the screens now: {screen id: {image, overrides, materials ({} = not
     saved), from (theme screen id), how ("same" | "role" | "mirror")}}, plus `places` (what each adds to its material)
-    when the look has them, and `size` (the own taskbar size, None = none) on the same monitor. See the module
-    docstring for the rules."""
+    and `bar` (how the taskbar looks) when the look has them, and `size` (the own taskbar size, None = none) on the same
+    monitor. See the module docstring for the rules."""
     layout = [e for e in p.get("layout", []) if e.get("image")]
     if not layout or not ss:
         return {}
 
     def take(e, how):
         return dict(image=e["image"], overrides=e.get("overrides") or {}, materials=e.get("materials") or {},
-                    how=how, **{"from": e["id"]}, **({"places": e["places"]} if isinstance(e.get("places"), dict) else {}))
+                    how=how, **{"from": e["id"]}, **{k: e[k] for k in ("places", "bar") if isinstance(e.get(k), dict)})
     out, used = {}, set()
     for s in ss:                                                # 1. the same monitor
         e = next((e for e in layout if e["id"] == s["id"]), None)
@@ -237,6 +267,11 @@ def look_matches(p, want, ss, cfg):
             now = material_kit.params(mid, cfg)
             if any(k in now and now[k] != v for k, v in vals.items()):
                 return False
+    wanted = {i: w["bar"] for i, w in want.items() if w.get("bar")}
+    if wanted:                      # (asked last: it's a question to plasmashell)
+        from . import bar
+        now = bar_looks(ss)
+        return all(bar.same_look(v, now[i]) for i, v in wanted.items() if i in now)
     return True
 
 

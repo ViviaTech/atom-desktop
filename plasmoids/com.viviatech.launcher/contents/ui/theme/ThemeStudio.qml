@@ -184,6 +184,7 @@ LensPage {
         { id: "walls", icon: "wallpaper", name: "Wallpapers", scope: "here" },
         { id: "colours", icon: "palette", name: "Colours", scope: "here" },
         { id: "materials", icon: "texture", name: "Materials", scope: "here" },
+        { id: "taskbar", icon: "dock_to_bottom", name: "Taskbar", scope: "here" },
         { id: "looks", icon: "bookmarks", name: "Saved looks", scope: "every" },
         { id: "launcher", icon: "apps", name: "Launcher", scope: "every" },
         { id: "desk", icon: "desktop_windows", name: "Desktop", scope: "every" },
@@ -201,7 +202,9 @@ LensPage {
             const worn = model.materialsOn(model.places.map(p => p.id))
             return worn.length === 1 ? worn[0] + " everywhere" : worn.join(" · ") }
         if (id === "launcher") return [curName("lstyle"), model.sizeText(model.lsizeValue), curName("selector")].filter(Boolean).join(" · ")
-        if (id === "desk") return ["Top bar " + model.sizeText(model.topSizeValue), "taskbar " + model.sizeText(model.tsizeValue),
+        if (id === "taskbar") return !model.barNow ? "Atom's isn't on this screen"
+                                     : [model.barStyle ? model.barStyle.name : model.barNow.style, model.sizeText(model.tsizeValue)].join(" · ")
+        if (id === "desk") return ["Top bar " + model.sizeText(model.topSizeValue), "date " + model.dateName(model.dateValue).toLowerCase(),
                                    "clock backing " + model.backingName(model.backingValue).toLowerCase()].join(" · ")
         if (id === "lights") { const k = (model.lights && model.lights.devices) || []; model.draft
             return k.length ? k.filter(x => x.ready && Object.assign({}, x.settings || {}, model.kbDraft(x.id)).on !== false).length + " of " + k.length + " keyboards on" : "No keyboards" }
@@ -228,11 +231,12 @@ LensPage {
         if (inSide) focusKey("sec:" + n.id, "key")
     }
     function openSection(rowId) {
-        setSection({ walls: "walls", colours: "colours", materials: "materials", looks: "looks", launcher: "launcher",
+        setSection({ walls: "walls", colours: "colours", materials: "materials", taskbar: "taskbar", looks: "looks", launcher: "launcher",
                      desktop: "desk", desk: "desk", lights: "lights", modules: "modules" }[rowId] || "walls", true)
     }
-    // the focus lands in the wallpapers on the grid (in Find more online: its results, else the search field)
-    firstKey: function () { return section !== "walls" ? "" : !online ? "walls:grid" : onlineResults.length ? "on:grid" : "on:field" }
+    // the focus lands in the wallpapers on the grid (in Find more online: its results, else the search field), in the
+    // taskbar on the style in use
+    firstKey: function () { return section === "taskbar" && model.barNow ? "bar:" + model.barNow.style : section !== "walls" ? "" : !online ? "walls:grid" : onlineResults.length ? "on:grid" : "on:field" }
     readonly property var head: {
         const n = targetScreen ? "<b>" + wallName(fileName(targetScreen.image)) + "</b>" : ""
         if (section === "walls" && online) return { title: "Find more online", count: onlineResults.length ? String(onlineResults.length) : "", chip: true,
@@ -244,10 +248,13 @@ LensPage {
         if (section === "colours") return { title: "Colours", count: "", chip: true, sub: "read from " + n, tools: [] }
         if (section === "materials") return { title: "Materials", count: "", chip: true, tools: [],
                                               sub: model.target === "all" ? "what you choose goes to every screen" : "what this screen's surfaces are made of" }
+        if (section === "taskbar") return { title: "Taskbar", count: "", chip: true,
+                                            sub: model.target === "all" ? "what you choose goes to every screen's" : "how it looks here · what's on it, you arrange on the bar itself",
+                                            tools: model.barNow ? [["edit", "Edit taskbar", "", "bar:edit"]] : [] }
         if (section === "looks") return { title: "Saved looks", count: String(((model.page && model.page.presets) || []).length), chip: false,
                                           sub: "Everything on this page but Modules, in one step · the one in focus previews on your desk", tools: [] }
         if (section === "launcher") return { title: "Launcher", count: "", chip: false, sub: "Every screen · what it is made of lives in Materials", tools: [] }
-        if (section === "desk") return { title: "Desktop", count: "", chip: false, sub: "Every screen · the bar on top, the taskbar's size and the desk's clocks", tools: [] }
+        if (section === "desk") return { title: "Desktop", count: "", chip: false, sub: "Every screen · the bar on top and the desk's clocks", tools: [] }
         if (section === "modules") return { title: "Modules", count: String(model.lookModules.length), chip: false,
                                             sub: "What you see of the optional modules · their other options, and the modules you don't see, are in Settings",
                                             tools: [["tune", "All modules", "", "modules:settings"]] }
@@ -413,6 +420,7 @@ LensPage {
                         desc: "<b>" + modelData[1] + "</b> " + ({ "walls:random": "A random wallpaper for " + ts.targetLabel + ".", "walls:folder": "Open the wallpapers' folder.",
                                                                   "walls:discover": "Look on wallhaven for more, shaped for this screen.", "online:back": "Back to the wallpapers you have.",
                                                                   "online:more": "The next ones it found.",
+                                                                  "bar:edit": "Opens the taskbar editor on that screen: add, move and remove what's on the bar.",
                                                                   "modules:settings": "Opens Settings on Features: every module, Atom's own and yours, on or off." })[modelData[3]]
                         act: modelData[1]
                         onActivated: ts.toolDo(modelData[3])
@@ -442,7 +450,7 @@ LensPage {
                 contentRoom: parent.width
                 loaded: ts.section !== "walls"
                 sourceComponent: ts.section === "colours" ? coloursC : ts.section === "materials" ? materialsC : ts.section === "looks" ? looksC : ts.section === "launcher" ? launcherC
-                               : ts.section === "desk" ? deskC : ts.section === "modules" ? modulesC : lightsC
+                               : ts.section === "desk" ? deskC : ts.section === "taskbar" ? taskbarC : ts.section === "modules" ? modulesC : lightsC
             }
             NumberAnimation on opacity { id: bodyIn; from: 0; to: 1; duration: Tokens.ms(420); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn }
         }
@@ -456,6 +464,7 @@ LensPage {
     Component { id: looksC; StudioLooks { studio: ts } }
     Component { id: launcherC; StudioLauncher { studio: ts } }
     Component { id: deskC; StudioDesktop { studio: ts } }
+    Component { id: taskbarC; StudioTaskbar { studio: ts } }
     Component { id: lightsC; StudioLights { studio: ts } }
     Component { id: modulesC; StudioModules { studio: ts } }
 
@@ -484,7 +493,7 @@ LensPage {
         out.push([pad ? ["A"] : ["Enter"], a])
         if (pad && walls) out.push([["Y"], "Shuffle"])
         if (f && (f.look || String(f.fkey).startsWith("acc:"))) out.push([pad ? ["X"] : ["Menu"], "More"])
-        if (!pad && (walls || section === "colours" || section === "materials")) out.push([["PgUp", "PgDn"], "Screen"])
+        if (!pad && (walls || ["colours", "materials", "taskbar"].indexOf(section) >= 0)) out.push([["PgUp", "PgDn"], "Screen"])
         out.push([pad ? ["LB", "RB"] : ["Tab"], "Section"])
         out.push([pad ? ["B"] : ["Esc"], f && !f.inSide ? "Back" : "Close"])
         return out

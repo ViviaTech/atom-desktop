@@ -56,7 +56,8 @@ QtObject {
     // The bar's islands live on ONE screen at a time; KWin's rice_islands script picks it and fades the bars
     // (kwin/rice_islands), and says so over D-Bus (Atom.Native Bus, topic "bar"): `screen` holds the islands
     // ("" = none, every screen fullscreen), `covered` lists the screens a fullscreen window covers, `pointer`
-    // is the pointer's screen. null until KWin has spoken (a bar then counts as shown, as before).
+    // is the pointer's screen, `every` says that each screen's islands show (Prefs.barFollow off): `screen` is then
+    // only where things open. null until KWin has spoken (a bar then counts as shown, as before).
     // Kept apart from Bus.state and changed only when KWin says something new: bound to Bus.state, it was
     // remade on ANY key's change ("cover" too), waking every barShown() on every bar, and the launcher
     // following the pointer (onBarChanged -> Shell.open -> updateCover -> Bus.set) wrote to the state from
@@ -71,8 +72,11 @@ QtObject {
         const next = v ?? null
         if (JSON.stringify(next) !== JSON.stringify(barState)) barState = next
     }
-    Component.onCompleted: takeBar(Bus.get("bar"))
-    function barShown(screenName) { return !bar || bar.screen === screenName }
+    Component.onCompleted: { takeBar(Bus.get("bar")); updateCover() }
+    function barShown(screenName) {
+        if (!bar || bar.screen === screenName) return true
+        return !!bar.every && [].concat(bar.covered || [], bar.cover || []).indexOf(screenName) < 0
+    }
     // the launcher (not the search-only finder) or the power page has this screen: what's under them (the bar's
     // docked look, its floor) holds still, else it flips as the launcher minimizes the screen's windows
     function holdsScreen(screenName) {
@@ -107,14 +111,16 @@ QtObject {
     // leaves the screen be). KWin's rice_islands script reads it (Bus Peek "cover") as it does a fullscreen
     // window: the bar's islands get out of the way, to another screen, as they do for a game. And the one screen
     // whose bar must show wherever the pointer goes (`pin`): the taskbar editor's (its bar is its workbench).
+    // `every`: the islands on every screen (Prefs.barFollow off).
     function updateCover() {
         const home = kind === "launcher" ? { screen: screen, args: args } : under && under.kind === "launcher" ? under : null
         const on = home && home.screen && !(home.args && home.args.searchOnly)
-        const next = { screens: on ? [home.screen] : [], pin: kind === "bareditor" ? screen : "" }
+        const next = { screens: on ? [home.screen] : [], pin: kind === "bareditor" ? screen : "", every: !Prefs.barFollow }
         const now = Bus.get("cover")
-        if (JSON.stringify({ screens: now && now.screens ? now.screens : [], pin: now && now.pin ? now.pin : "" }) !== JSON.stringify(next))
+        if (JSON.stringify({ screens: now && now.screens ? now.screens : [], pin: now && now.pin ? now.pin : "", every: !!(now && now.every) }) !== JSON.stringify(next))
             Bus.set("cover", next)
     }
+    property Connections prefsWatch: Connections { target: Prefs; function onBarFollowChanged() { shell.updateCover() } }
     onScreenChanged: updateCover()
     onArgsChanged: updateCover()
     onKindChanged: {

@@ -8,7 +8,8 @@ import Rice
 // the commands that change them (rice.py <image> / preset load / theme set / ui set / desk backing, rgb.py set). The desk
 // clock's backing is no row: `backings`, backingValue (Prefs.deskBacking, or the pick on its way) and setBacking(mode) (its
 // date and the taskbar's GPU rings alike: dates/dateValue/setDate, gpuRings/gpuRingsValue/setGpuRings); nor is
-// its depth effect: depthOn, depthInfo (page.depth), depthStatus (its job, bin/depth.py) and setDepth(on). Applying re-themes
+// its depth effect: depthOn, depthInfo (page.depth), depthStatus (its job, bin/depth.py) and setDepth(on); nor the
+// taskbars: barInfo (page.bar), barNow, barStyles, setBarStyle, setBarOption, copyBar, editBar, setBarFollow, setBarNewScreens. Applying re-themes
 // the desktop, and the launcher with it: its palette follows. Under the nested tests (Shell.debug) nothing is run:
 // "ATOM theme run <args>" says what would have been.
 // Items: { kind: look | save | wall | colours-auto | mood | accent | material | selector | launcherstyle | kb | lsize |
@@ -53,10 +54,11 @@ Item {
     // Dedicated reactive slider values so sliding never forces tm.build() to recreate GPU-shader card Repeaters
     readonly property real lsizeValue: draft["slider:lsize"] !== undefined ? Number(draft["slider:lsize"]) : launcher.homeSize
     readonly property real topSizeValue: draft["slider:top"] !== undefined ? Number(draft["slider:top"]) : ((page && page.top && page.top.size) ? Number(page.top.size) : 1.05)
+    // the screen whose own taskbar size can be set: the one being edited (every screen: none)
+    readonly property var uiScreen: target === "all" ? null : ((page && page.ui && page.ui.screens) || []).find(s => s.name === target) || null
     readonly property real tsizeValue: {
         const ui = (page && page.ui) || {}
-        const uiScr = (ui.screens || []).find(s => s.name === screenName) || (ui.screens || [])[0] || null
-        const ownRaw = draft["ui:own"] !== undefined ? draft["ui:own"] : (uiScr ? uiScr.own : null)
+        const ownRaw = draft["ui:own"] !== undefined ? draft["ui:own"] : (uiScreen ? uiScreen.own : null)
         const ownOn = ownRaw !== null && ownRaw !== undefined && Number(ownRaw) > 0
         return draft["slider:tsize"] !== undefined ? Number(draft["slider:tsize"]) : (ownOn ? Number(ownRaw) : (ui.size || 1))
     }
@@ -235,6 +237,56 @@ Item {
         setDraft("gpus", mode, false)
         run("live:gpus", riceCmd(["bar", "gpus", mode]), { draftKeys: ["gpus"], noReload: true })
     }
+    // The taskbars (page.bar = rice.py bar: { styles, screens: { name: { bar, bars, widgets, style, options } },
+    // newScreens, follow }): the style and its options go to the screens edited; what's on the bars is arranged on
+    // them, in Atom's taskbar editor (editBar).
+    readonly property var barInfo: page && page.bar ? page.bar : ({ styles: [], screens: {}, newScreens: true, follow: true })
+    readonly property var barStyles: barInfo.styles || []
+    readonly property int barCount: Object.keys(barInfo.screens || {}).length
+    // the bar shown: the screen's being edited (every screen: the launcher's own, then any)
+    readonly property string barScreen: {
+        const have = barInfo.screens || {}
+        for (const n of [target === "all" ? screenName : target, target === "all" ? (Object.keys(have)[0] || "") : ""]) if (have[n]) return n
+        return ""
+    }
+    readonly property var barNow: {
+        const b = (barInfo.screens || {})[barScreen]
+        if (!b) return null
+        const d = draft.bar
+        if (!d || (d.target !== "all" && d.target !== barScreen)) return b
+        return Object.assign({}, b, d.style ? { style: d.style } : {}, { options: Object.assign({}, b.options || {}, d.options || {}) })
+    }
+    readonly property var barStyle: barNow ? barStyles.find(s => s.id === barNow.style) || null : null
+    function barOption(o) { const v = ((barNow && barNow.options) || {})[o.key]; return v === undefined ? o.default : v }
+    function barArgs() { return target === "all" ? ["--bar", "all"] : ["--screen", target] }
+    function draftBar(change) {
+        const d = draft.bar && draft.bar.target === target ? draft.bar : { target: target, options: {} }
+        setDraft("bar", Object.assign({}, d, change), false)
+    }
+    function setBarStyle(id) {
+        if (!barNow || barNow.style === id) return
+        draftBar({ style: id })
+        run("live:barstyle", riceCmd(["bar", "style"].concat(barArgs(), [id])), { draftKeys: ["bar"] })
+    }
+    function setBarOption(key, v) {
+        if (!barNow || !barStyle) return
+        const o = Object.assign({}, (draft.bar && draft.bar.target === target && draft.bar.options) || {}); o[key] = v
+        draftBar({ options: o })
+        run("live:baropt:" + key, riceCmd(["bar", "option"].concat(barArgs(), [key + "=" + v])), { draftKeys: ["bar"] })
+    }
+    readonly property bool barFollow: draft.follow !== undefined ? draft.follow : Prefs.barFollow
+    function setBarFollow(on) { setDraft("follow", on, false); run("live:barfollow", riceCmd(["bar", "follow", on ? "on" : "off"]), { draftKeys: ["follow"], noReload: true }) }
+    readonly property bool barNewScreens: draft.newScreens !== undefined ? draft.newScreens : barInfo.newScreens !== false
+    function setBarNewScreens(on) { setDraft("newScreens", on, false); run("live:barnew", riceCmd(["bar", "new-screens", on ? "on" : "off"]), { draftKeys: ["newScreens"] }) }
+    // this screen's bar on every other screen: its islands, its style and its settings (each keeps its size)
+    function copyBar() { if (barScreen) run("live:barcopy", riceCmd(["bar", "copy", "--screen", barScreen])) }
+    // Atom's taskbar editor, on that bar: the launcher makes way
+    function editBar() {
+        if (!barScreen) return
+        if (Shell.debug) { console.warn("ATOM theme run", ["bar", "edit", "--screen", barScreen].join(" ")); return }
+        launcher.close(true)
+        sh.exec("baredit", riceCmd(["bar", "edit", "--screen", barScreen]))
+    }
     // the desk clock's depth effect (native module `depth`, atom/depth.py; off by default): page.depth = { on, modelMB,
     // runtimeMB, installed }; while it's on, its job's state ({ state: setup | working | ready | error | idle, step,
     // progress 0..1, done, total, message }) is watched, so the page shows the download as it goes
@@ -333,6 +385,7 @@ Item {
         if (id === "walls:random") run(id, riceCmd(["random", "--screen", target]))
         else if (id === "walls:folder") { if (page && page.dir) Qt.openUrlExternally("file://" + page.dir) }
         else if (id === "modules:settings") openSettings("atom_features")
+        else if (id === "bar:edit") editBar()
         else if (id === "ui:auto") {        // the taskbar's size on each screen's standard size, or the same everywhere
             const ui = page && page.ui || {}
             const on = !(draft["ui:auto"] ?? !!ui.auto)
@@ -341,7 +394,7 @@ Item {
         }
         else if (id === "ui:own") {         // this screen keeps its own taskbar size, or follows the global slider
             const ui = page && page.ui || {}
-            const sc = (ui.screens || []).find(s => s.name === screenName) || (ui.screens || [])[0]
+            const sc = uiScreen
             if (!sc) return
             const was = draft["ui:own"] !== undefined ? draft["ui:own"] : sc.own
             const on = !(was !== null && was !== undefined && Number(was) > 0)
@@ -491,10 +544,9 @@ Item {
         out.push({ id: "top", title: "Top bar size", items: [
             Sl("top", "top", "Top bar size", tnow, 1.05, "The bar at the top of every screen: its strip and the window shelf it opens, on each screen's standard size.",
                [sizeText(tnow), "Each screen's standard size × this"], "Default") ] })
-        // the taskbar: its size (its popups and the desk's clocks follow it), then its islands' glass
-        // If this screen has its own size override (displays.<id>.size), the slider edits it directly
-        // and the "This screen" toggle lets the user switch between per-screen and global sizing.
-        const uiScr = (ui.screens || []).find(s => s.name === screenName) || (ui.screens || [])[0] || null
+        // the taskbar's size (its popups and the desk's clocks follow it). If the screen being edited has a size of its
+        // own (displays.<id>.size), the slider edits that one; the "Its own size" toggle switches between the two.
+        const uiScr = tm.uiScreen
         const ownRaw = draft["ui:own"] !== undefined ? draft["ui:own"] : (uiScr ? uiScr.own : null)
         const ownOn = ownRaw !== null && ownRaw !== undefined && Number(ownRaw) > 0
         const ownLabel = uiScr ? uiScr.label : ""
@@ -504,7 +556,7 @@ Item {
         const otherOwn = (ui.screens || []).filter(x => x.own && (!uiScr || x.name !== uiScr.name))
             .map(x => String(x.label) + " keeps its own " + sizeText(x.own))
         const tsizeItem = Object.assign(Sl("tsize", "tsize", "Taskbar size", bnow, bDef,
-               ownOn ? ("This screen's own size (" + ownLabel + "). Turn off This screen to follow every screen.")
+               ownOn ? ("The " + ownLabel + "'s own size. Turn off Its own size to follow every screen.")
                      : (auto ? "The taskbar, its popups and the desk's clocks, on each screen's standard size."
                              : "The taskbar, its popups and the desk's clocks, this size on every screen.")
                        + (otherOwn.length ? " (" + otherOwn.join(", ") + ".)" : ""),
@@ -515,7 +567,7 @@ Item {
         out.push({ id: "tsize", title: "Taskbar size", items: [tsizeItem],
             tools: [{ id: "ui:auto", kind: "toggle", icon: "auto_awesome", label: "Automatic", on: auto,
                       tip: auto ? "On: each screen at its standard size × this" : "Off: this size on every screen" },
-                    { id: "ui:own", kind: "toggle", icon: "desktop_windows", label: "This screen", on: ownOn,
+                    { id: "ui:own", kind: "toggle", icon: "desktop_windows", label: "Its own size", on: ownOn,
                       screenLabel: ownLabel,
                       tip: ownOn ? ("On: only the " + ownLabel + " uses this size") : ("Off: the " + ownLabel + " follows the global size") }] })
         // keyboard lighting: one row per keyboard, each its own: which screen it follows (its colours come from that
@@ -567,6 +619,7 @@ Item {
         function onModulesChanged() { if (tm.draft.depth !== undefined && tm.draft.depth === Prefs.moduleEnabled("depth", false)) { const d = Object.assign({}, tm.draft); delete d.depth; tm.draft = d } }
         function onDeskBackingChanged() { if (tm.draft.backing === Prefs.deskBacking) { const d = Object.assign({}, tm.draft); delete d.backing; tm.draft = d } }
         function onDeskDateChanged() { if (tm.draft.date === Prefs.deskDate) { const d = Object.assign({}, tm.draft); delete d.date; tm.draft = d } }
+        function onBarFollowChanged() { if (tm.draft.follow === Prefs.barFollow) { const d = Object.assign({}, tm.draft); delete d.follow; tm.draft = d } }
         function onBarGpusChanged() { if (tm.draft.gpus === Prefs.barGpus) { const d = Object.assign({}, tm.draft); delete d.gpus; tm.draft = d } }
     }
 }

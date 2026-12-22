@@ -150,7 +150,7 @@ PlasmoidItem {
             if (note && note.tab) {
                 Bus.set("themeOpen", null)
                 const age = note.at ? Date.now() / 1000 - Number(note.at) : 0
-                if (age <= 5 && ["walls", "colours", "materials", "looks", "launcher", "desktop", "desk", "lights", "modules"].indexOf(note.tab) >= 0) {
+                if (age <= 5 && ["walls", "colours", "materials", "taskbar", "looks", "launcher", "desktop", "desk", "lights", "modules"].indexOf(note.tab) >= 0) {
                     const tab = note.tab
                     Qt.callLater(() => root.openTheme(tab))
                 }

@@ -10,7 +10,7 @@ import "edit.js" as E
 
 // The deck (the taskbar editor's right shelf), in tabs (LB / RB, Tab): Style (the bar styles, focusing one shows it
 // on the bar; the screen's taskbar material), Bar (Plasma's window settings, written through the bar's PanelBridge:
-// only those the style honours, the rest "the style decides"; KDE's own dialog; back to how it was; delete) and the
+// only those the style honours, the rest "the style decides"; KDE's own dialog; this bar on every screen; back to how it was; delete) and the
 // selection (a widget: its settings, its alternatives, an island of its own, remove; an island: its role, its zone,
 // its widgets, remove). Rows are data (`rows`); keys walk them, Left / Right walk a row's chips.
 Item {
@@ -42,7 +42,7 @@ Item {
     readonly property string material: deck.w.pal ? Prefs.material(deck.w.pal, "taskbar") : ""
 
     // ---- the rows ----
-    property string armed: ""                   // an action waiting for its second press (delete the bar)
+    property string armed: ""                   // an action waiting for its second press (delete the bar, copy it)
     Timer { id: disarm; interval: 3000; onTriggered: deck.armed = "" }
     readonly property var rows: {
         void Editor.rev
@@ -105,6 +105,9 @@ Item {
                                                        { value: "panel", label: "Whole bar" }],
                   st.floating ? "panel" : st.floatingApplets ? "applets" : "off")
             out.push({ type: "info", label: "Focus shortcut", value: st.focusShortcut || "none" })
+            if (Bars.list.length > 1)
+                out.push({ type: "action", key: "copy", label: deck.armed === "copy" ? "Press again: the others become like this one" : "Copy to every screen",
+                           icon: "edit-copy" })
             out.push({ type: "action", key: "classic", label: "Classic panel settings", icon: "configure" })
             out.push({ type: "action", key: "revert", label: "Back to how it was", icon: "edit-undo", off: !Editor.canUndo })
             out.push({ type: "action", key: "delete", label: deck.armed === "delete" ? "Press again to delete this bar" : "Delete this bar",
@@ -266,6 +269,11 @@ Item {
         case "classic":
             Editor.done()
             Qt.callLater(() => { const a = b.applet.internalAction("configure"); if (a) a.trigger() })
+            break
+        case "copy":                            // (rice.py bar copy: the other bars' own widgets go to their stash)
+            if (deck.armed !== "copy") { deck.armed = "copy"; disarm.restart(); break }
+            deck.armed = ""
+            Editor.rice("barcopy", ["bar", "copy", "--bar", b.applet.id])
             break
         case "revert":
             Editor.revert()

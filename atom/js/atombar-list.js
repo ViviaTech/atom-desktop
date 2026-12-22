@@ -1,5 +1,5 @@
 // Every panel on a present screen (atom/bar.py bars()): Atom bars (ARGS.container) with their container config
-// (Layout, Style, StyleOptions), KDE's panels as kind "kde". Panels of unplugged screens are skipped: reading a
+// (Layout, Style, StyleOptions) and Plasma's window settings, KDE's panels as kind "kde". Panels of unplugged screens are skipped: reading a
 // config-backed property of a panel with no view crashes plasmashell.
 var out = [];
 panels().forEach(function (p) {
@@ -18,6 +18,9 @@ panels().forEach(function (p) {
         o.layout = String(p.readConfig("Layout") || "");
         o.style = String(p.readConfig("Style") || "");
         o.styleOptions = String(p.readConfig("StyleOptions") || "");
+        o.window = {};
+        ["location", "alignment", "lengthMode", "offset", "minimumLength", "maximumLength", "hiding", "opacity", "floating",
+         "floatingApplets"].forEach(function (k) { if (p[k] !== undefined && p[k] !== null) o.window[k] = p[k]; });
     }
     out.push(o);
 });

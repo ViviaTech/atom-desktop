@@ -293,8 +293,8 @@ void SettingsHost::discoverMetadata()
     // 3. Build Atom's own group (always first)
     QVariantList atomPages{
         makeAtomPage(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("palette"),
-                     QStringLiteral("Wallpapers, colours, the launcher, the desktop, lighting"),
-                     true, false, 10, QStringLiteral("wallpaper,theme,colors,colours,launcher,bar,backdrop,lighting,rgb,meters")),
+                     QStringLiteral("Wallpapers, colours, the taskbar, the launcher, the desktop, lighting"),
+                     true, false, 10, QStringLiteral("wallpaper,theme,colors,colours,launcher,bar,taskbar,panel,dock,backdrop,lighting,rgb,meters")),
         makeAtomPage(QStringLiteral("atom_manager"), QStringLiteral("Atom Manager"), QStringLiteral("deployed_code"),
                      QStringLiteral("Updates, health, credits, this machine"),
                      true, false, 20, QStringLiteral("updates,update,doctor,health,credits,system,version,channel,rollback")),
@@ -588,7 +588,8 @@ void SettingsHost::buildSearchIndex()
 
     // Atom pages
     addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("Wallpapers & colours"), QStringLiteral("wallhaven mood accent palette preset"));
-    addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("Launcher & desktop look"), QStringLiteral("backdrop matte clear bar style islands"));
+    addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("Taskbar"), QStringLiteral("panel dock bar style islands bubbles drawer size widgets edit"));
+    addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("Launcher & desktop look"), QStringLiteral("backdrop materials glass blur top bar clock"));
     addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("Keyboard lighting"), QStringLiteral("rgb asus razer keyboard"));
     addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("How modules look"), QStringLiteral("optional modules extensions addons meters custom widgets"));
     addEntry(QStringLiteral("atom_manager"), QStringLiteral("Atom Manager"), QStringLiteral("Updates & release channel"), QStringLiteral("stable beta alpha rollback changelog"));

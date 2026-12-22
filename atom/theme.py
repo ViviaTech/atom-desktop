@@ -193,6 +193,10 @@ def preset_prepare(name, ss):
     # the rest of the look: its settings, the screens' materials and own taskbar sizes, the keyboards' lighting
     with util.edit_settings() as cfg:
         sized = presets.apply_look(p, want, cfg)
+    try:
+        presets.wear_bars(want, ss)
+    except Exception as e:                  # (no plasmashell, or it refused: the rest of the look goes on)
+        util.warn("the look's taskbars: %s: %s", type(e).__name__, e)
     for i, w in want.items():
         if i != lead and by_id[i]["image"] != w["image"]:
             screens.set_images([by_id[i]], Path(w["image"]))
@@ -364,7 +368,7 @@ def presets_info(ss=None):
 
 def page():
     """Everything the Theme page shows, in one go (one process instead of three)."""
-    from . import modules, panel, selectors
+    from . import bar, modules, panel, selectors
     cfg = util.settings()
     ss = screens.screens()
     ds = displays.probe()
@@ -378,6 +382,7 @@ def page():
             "walls": [{"name": w.name, "path": str(w), "thumb": str(walls.thumb(w))} for w in walls.walls()],
             "screens": screens_info([dict(s) for s in ss]), "presets": presets_info(ss),
             "presetLen": presets.PRESET_LEN, "moods": list(palette.MOODS), "ui": ui_info(ds),
+            "bar": bar.page(),                          # each screen's taskbar and the styles there are
             "top": {"size": screens.top_size(cfg)},     # (read after screens(): it migrates settings)
             "modules": modules.state_list(cfg, tiers=modules.EXTERNAL_TIERS),
             "depth": depth.info(cfg),                   # the desk clock's depth effect (Desktop section)

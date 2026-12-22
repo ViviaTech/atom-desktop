@@ -175,7 +175,8 @@ def layout_script(template, *, create=None, bar_id=None, style=None, config=None
 
 def bars():
     """Every panel on a present screen: [{id, kind "atom"|"kde", type, screen, geometry, location, height,
-    widgets: [{id, type, button?}], order, and for Atom bars layout, style, styleOptions (their config, as text)}]."""
+    widgets: [{id, type, button?}], order, and for Atom bars layout, style, styleOptions (their config, as text) and
+    window (Plasma's settings of it)}]."""
     return json.loads(_shell(util.script("atombar-list", container=CONTAINER, button=buttons.WIDGET)) or "[]")
 
 
@@ -200,6 +201,110 @@ def apply(bar_id, template, style=None):
     if bad := check_template(template):
         raise ValueError("; ".join(bad))
     return json.loads(_shell(layout_script(template, bar_id=int(bar_id), style=style)) or "{}")
+
+
+# ---- how a bar looks: what a saved look keeps of it, and one bar's look on another ----
+
+# Plasma's settings that belong to a bar's looks (its size stays with its screen)
+LOOK_WINDOW = ("location", "alignment", "lengthMode", "hiding", "opacity", "floating", "floatingApplets")
+
+
+def _along(b):
+    """The screen's length along bar `b`'s edge (px)."""
+    g = b.get("geometry") or [0, 0, 0, 0]
+    return g[3] if b.get("location") in ("left", "right") else g[2]
+
+
+def look(b):
+    """How Atom bar `b` (from bars()) looks: {"style", "options", "window"}, and for a bar with a length of its own
+    "share", its shortest and longest as parts of the screen's edge (screens differ)."""
+    win = {k: v for k, v in (b.get("window") or {}).items() if k in LOOK_WINDOW}
+    try:
+        opts = json.loads(b.get("styleOptions") or "{}")
+    except ValueError:
+        opts = {}
+    out = {"style": b.get("style") or "islands", "options": opts if isinstance(opts, dict) else {}, "window": win}
+    w, n = b.get("window") or {}, _along(b)
+    if win.get("lengthMode") == "custom" and n:
+        out["share"] = [round(int(w.get(k) or 0) / n, 3) for k in ("minimumLength", "maximumLength")]
+    return out
+
+
+def looks(ss, listed=None):
+    """{display id: look()} of the Atom bars on screens `ss` (its first, on a screen with several)."""
+    listed = bars() if listed is None else listed
+    out = {}
+    for s in ss:
+        b = next((b for b in listed if b["kind"] == "atom" and b["screen"] == s["screen"]), None)
+        if b:
+            out[s["id"]] = look(b)
+    return out
+
+
+def same_look(a, b):
+    """Do two look()s say the same? (Options at their default count as left out.)"""
+    from . import widgets
+    defaults = next(({o["key"]: o.get("default") for o in s["options"]} for s in widgets.styles() if s["id"] == a.get("style")), {})
+    full = lambda x: {**defaults, **{k: v for k, v in (x.get("options") or {}).items() if k in defaults}}
+    return (a.get("style") == b.get("style") and full(a) == full(b) and (a.get("window") or {}) == (b.get("window") or {})
+            and all(abs(x - y) < 0.01 for x, y in zip(a.get("share") or [], b.get("share") or [])))
+
+
+def wear(b, want):
+    """Look `want` (look()) on Atom bar `b` (from bars()); its widgets and its size stay. Returns whether anything
+    changed. A style that isn't there any more: nothing does."""
+    if want.get("style") not in style_ids() or same_look(want, look(b)):
+        return False
+    set_config([b["id"]], {"Style": want["style"], "StyleOptions": json.dumps(want.get("options") or {})})
+    win = {k: v for k, v in (want.get("window") or {}).items() if k in LOOK_WINDOW and (b.get("window") or {}).get(k) != v}
+    if want.get("share"):
+        n = _along(dict(b, location=win.get("location", b.get("location"))))
+        lo, hi = (round(x * n) for x in want["share"])
+        win.update(minimumLength=lo, maximumLength=hi, length=hi)
+    if win:
+        window(b["id"], win)
+    return True
+
+
+def copy(source, targets):
+    """Atom bar `source` on the Atom bars `targets` (all from bars()): its islands, its look and its style's options; each
+    keeps its own size, and the widgets it had that the source hasn't go to its stash. A backup first. Returns
+    {"copied": [ids], "backup": folder, "errors": [...]}"""
+    t = template_of(source)
+    if t is None:
+        raise ValueError(f"bar {source['id']} has no layout yet")
+    t["stash"] = []                     # (what a bar keeps in reserve is its own)
+    where, done, errors = str(backup()), [], []
+    for b in targets:
+        r = apply(b["id"], t)
+        if "error" in r:
+            errors.append(f"bar {b['id']}: {r['error']}")
+            continue
+        wear(b, look(source))
+        done.append(b["id"])
+    util.log("bar %s copied to %s (backup %s)", source["id"], done, where)
+    return {"copied": done, "backup": where, "errors": errors}
+
+
+def page():
+    """What the Theme page's Taskbar shows: {styles, screens: {name: {bar, bars, widgets, ...look()}}, newScreens, follow}.
+    No plasmashell to ask: no screens."""
+    from . import screens, widgets
+    cfg = util.settings().get("bar") or {}
+    try:
+        listed = bars()
+    except Exception as e:
+        util.log("the Theme page's taskbars: %s: %s", type(e).__name__, e)
+        listed = []
+    out = {}
+    for s in screens.screens() if listed else []:
+        mine = [b for b in listed if b["kind"] == "atom" and b["screen"] == s["screen"]]
+        if mine:
+            t = template_of(mine[0]) or {"zones": {}}
+            out[s["name"]] = dict(look(mine[0]), bar=mine[0]["id"], bars=len(mine),
+                                  widgets=[w for z in ZONES for isl in t["zones"].get(z, []) for w in isl["widgets"]])
+    return {"styles": widgets.styles(), "screens": out, "newScreens": cfg.get("new_screens", True) is not False,
+            "follow": cfg.get("follow", True) is not False}
 
 
 def add_meters(plugins):
@@ -772,7 +877,14 @@ WINDOW_KEYS = {"location": str, "alignment": str, "lengthMode": str, "offset": i
                "floating": "bool", "floatingApplets": "bool", "screen": str, "focusShortcut": str}
 
 USAGE = """rice.py bar                                  every bar: id, screen, edge, kind, style, islands
-rice.py bar style [--bar ID|all] [NAME]       the bar style (NAME a bar style) or the taskbar material (a material)
+rice.py bar style [--bar ID|all] [--screen NAME] [NAME]
+                                             the bar style (NAME a bar style) or the taskbar material (a material)
+rice.py bar option [--bar ID|all] [--screen NAME] [KEY=VALUE...]
+                                             its style's options (none named: what they are)
+rice.py bar copy [--bar ID | --screen NAME] [--to NAME]
+                                             that bar on every other screen, or on one: islands, style, settings
+rice.py bar follow [on|off]                   the islands on the pointer's screen alone, or on every screen
+rice.py bar new-screens [on|off]              whether a new screen gets a taskbar
 rice.py bar layout [--bar ID]                 a bar's islands as a template (JSON, widget plugin names)
 rice.py bar layout [--bar ID|all] default|FILE  lays it out again from today's template or a template file
 rice.py bar set [--bar ID|all] KEY=VALUE...   Plasma's window settings ({keys})
@@ -820,8 +932,50 @@ def _take(args, flag):
     return None
 
 
-def _atom_ids(which, all_bars):
+def _on_screen(name, all_bars):
+    """The Atom bars on the screen called `name` (its connector or display id)."""
+    from . import screens
+    s = next((x for x in screens.screens() if name in (x["name"], x["id"])), None)
+    if s is None:
+        raise ValueError(f"no screen {name}")
+    return [b for b in all_bars if b["kind"] == "atom" and b["screen"] == s["screen"]]
+
+
+def option_values(style, pairs):
+    """KEY=VALUE words as options of bar style `style` (its style.json `options`); ValueError says what's wrong."""
+    from . import widgets
+    known = {o["key"]: o for s in widgets.styles() if s["id"] == style for o in s["options"]}
+    out = {}
+    for p in pairs:
+        k, eq, v = p.partition("=")
+        o = known.get(k)
+        if not eq or o is None:
+            raise ValueError(f"{p!r}: {style}'s options are {', '.join(known) or 'none'} (KEY=VALUE)")
+        if o["type"] == "bool":
+            if v.lower() not in ("true", "false", "on", "off"):
+                raise ValueError(f"{k} is on or off")
+            out[k] = v.lower() in ("true", "on")
+        elif o["type"] == "number":
+            try:
+                n = float(v)
+            except ValueError:
+                raise ValueError(f"{k} is a number") from None
+            n = max(o.get("min", n), min(o.get("max", n), n))
+            out[k] = int(n) if n == int(n) else n
+        elif v in o.get("values", []):
+            out[k] = v
+        else:
+            raise ValueError(f"{k} is one of {', '.join(o.get('values', []))}")
+    return out
+
+
+def _atom_ids(which, all_bars, screen=None):
     atom = [b for b in all_bars if b["kind"] == "atom"]
+    if screen is not None and which is None:
+        ids = [b["id"] for b in _on_screen(screen, all_bars)]
+        if not ids:
+            raise ValueError(f"no Atom bar on {screen}")
+        return ids
     if which in (None, "all"):
         return [b["id"] for b in atom]
     ids = [b["id"] for b in atom if str(b["id"]) == str(which)]
@@ -848,16 +1002,50 @@ def command(args, out=print):
             out(describe(b))
         return 0
     if verb == "style":
-        which = _take(args, "--bar")
+        which, name = _take(args, "--bar"), _take(args, "--screen")
         if not args:
             for b in bars():
                 if b["kind"] == "atom":
                     out(f"{b['id']:>4}  {b.get('style') or 'islands'}")
             out("styles: " + ", ".join(style_ids()))
             return 0
-        done = set_style(_atom_ids(which, bars()), args[0])
+        done = set_style(_atom_ids(which, bars(), name), args[0])
         out(" ".join(str(i) for i in done) or "no Atom bar")
         return 0 if done else 1
+    if verb == "option":
+        which, name = _take(args, "--bar"), _take(args, "--screen")
+        listed = bars()
+        chosen = [b for b in listed if b["id"] in _atom_ids(which, listed, name)]
+        for b in chosen:
+            now = look(b)
+            if args:
+                now["options"].update(option_values(now["style"], args))
+                set_config([b["id"]], {"StyleOptions": json.dumps(now["options"])})
+            out(f"{b['id']:>4}  {now['style']}  " + (" ".join(f"{k}={v}" for k, v in now["options"].items()) or "as it comes"))
+        return 0 if chosen else 1
+    if verb == "copy":
+        which, name, to = _take(args, "--bar"), _take(args, "--screen"), _take(args, "--to")
+        listed = bars()
+        atom = [b for b in listed if b["kind"] == "atom"]
+        source = ([b for b in atom if str(b["id"]) == str(which)] if which is not None
+                  else _on_screen(name, listed) if name is not None else [b for b in atom if b["screen"] == 0])
+        if not source:
+            raise ValueError("no Atom bar to copy" + (f" on {name}" if name else ""))
+        source = source[0]
+        targets = [b for b in (atom if to is None else _on_screen(to, listed)) if b["id"] != source["id"]]
+        if not targets:
+            raise ValueError("no other Atom bar to copy it to")
+        r = copy(source, targets)
+        out(json.dumps(r))
+        return 1 if r["errors"] else 0
+    if verb in ("follow", "new-screens"):       # (read live: Atom Prefs; at the next new screen: ensure())
+        key = "follow" if verb == "follow" else "new_screens"
+        if args:
+            if args[0] not in ("on", "off"):
+                raise ValueError(f"rice.py bar {verb} on|off")
+            util.patch_settings({"bar": {key: args[0] == "on"}})
+        out("on" if (util.settings().get("bar") or {}).get(key, True) is not False else "off")
+        return 0
     if verb == "layout":
         which = _take(args, "--bar")
         all_bars = bars()
@@ -918,11 +1106,7 @@ def command(args, out=print):
         if which is not None:
             atom = [b for b in atom if str(b["id"]) == str(which)]
         elif name is not None:
-            from . import screens
-            s = next((x for x in screens.screens() if name in (x["name"], x["id"])), None)
-            if s is None:
-                raise ValueError(f"no screen {name}")
-            atom = [b for b in atom if b["screen"] == s["screen"]]
+            atom = _on_screen(name, atom)
         if not atom:
             raise ValueError("no Atom bar" + (f" {which}" if which is not None else f" on {name}" if name else "")
                              + " (rice.py bar convert makes one of KDE's panel)")

@@ -161,7 +161,7 @@ Item {
         clip: true
         Text {
             id: name
-            width: Math.min(implicitWidth, words.width - (lvl.sub ? Math.min(subT.implicitWidth, words.width * 0.55) + words.spacing : 0))
+            width: Math.min(implicitWidth, words.width - (lvl.sub ? Math.min(Math.ceil(subW.advanceWidth), words.width * 0.55) + words.spacing : 0))
             text: lvl.label
             elide: Text.ElideRight
             color: lvl.pal.fgDim
@@ -169,6 +169,8 @@ Item {
             font.weight: Font.Medium
             font.pixelSize: lvl.u(11)
         }
+        // (its natural width: the Text's own implicitWidth moves with the width it's given here, a binding loop)
+        TextMetrics { id: subW; font: subT.font; text: lvl.sub }
         Text {
             id: subT
             visible: lvl.sub !== ""

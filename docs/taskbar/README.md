@@ -186,8 +186,8 @@ expandable"). Built: `qml/AtomBar/Editor.qml` (the session, singleton) + `qml/At
 
 - **Doors** (all open the same editor): the bar's right-click "Edit Taskbar…" (KDE's configure action is hidden on
   Atom bars); a click on the bar in Plasma's global edit mode (ends the edit mode); `rice.py bar edit [--bar ID |
-  --screen NAME]` (Bus `atombar` op `edit`; no bar named = where the islands are). Still to come: the Theme page's
-  Taskbar section and Atom Settings' Taskbar door (P4.6). Locked widgets: the editor refuses.
+  --screen NAME]` (Bus `atombar` op `edit`; no bar named = where the islands are). The Theme page's
+  Taskbar section leads there too (its Edit taskbar), and Atom Settings to that section. Locked widgets: the editor refuses.
 - **The stage.** Shell kind `bareditor` (solo, like the power page): the screen's windows step back
   (`Windows.clear/restore`), the islands stay on that screen (`rice_islands` reads Bus "cover" `{screens, pin}`), and
   one layer-shell overlay (`editor/EditorWindow.qml`) covers everything but the bar's strip with the screen's
@@ -223,7 +223,7 @@ expandable"). Built: `qml/AtomBar/Editor.qml` (the session, singleton) + `qml/At
   removes; Tab/LB/RB the deck's tabs; Esc/B steps back, then Done. Hints (`Hints.qml`) show only the input in use.
 - Nested: `tools/nested/test-atombar-editor.sh` (42 checks). Logs under Shell.debug: "ATOM editor {state}",
   "ATOM editor open|done|bring|catalog|run".
-- Not yet: Save as look, bars on vertical edges get only simple treatment, RTL.
+- Not yet: bars on vertical edges get only simple treatment, RTL.
 
 ### 4.8 Python and the rest of Atom
 

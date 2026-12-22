@@ -161,6 +161,8 @@ it, while Atom draws the rest.
   showroom around the bar. Drag widgets and islands along it, off it to remove them, or bring new ones in from the
   Widgets shelf; pick the bar style and material from the deck; Undo/Redo (`Ctrl+Z`), Done. Keys and a controller
   work everywhere in it. KDE's own panel settings stay a click away inside it (*Classic panel settings*).
+- **How each screen's bar looks** is on the Theme page too (*Taskbar*): its style, the style's options, its size, and
+  "Copy to every screen". Saved looks keep it.
 - **Your own panels stay yours.** Atom never touches a KDE panel you made; Atom's widgets work on those too.
   `atom bar convert` turns one into an Atom bar if you want (a backup first; `--undo` brings it back). Bars from
   Atom before 2.0 (KDE's panel with Panel Colorizer) switch on their own.
@@ -168,7 +170,10 @@ it, while Atom draws the rest.
 ```
 atom bar                                     every bar: id, screen, edge, style, islands
 atom bar edit [--screen NAME] | --done       the taskbar editor
-atom bar style [--bar ID|all] NAME           a bar style, or the taskbar's material
+atom bar style [--screen NAME] NAME          a bar style, or the taskbar's material
+atom bar option [--screen NAME] KEY=VALUE    the style's options (corner=round gap=wide)
+atom bar copy [--screen NAME] [--to NAME]    that bar on every other screen, or on one
+atom bar follow on|off                       the islands on the pointer's screen alone, or on every screen
 atom bar layout [--bar ID] [default|FILE]    a bar's islands as a template, or laid out again from one
 atom bar new [--screen NAME] [--edge EDGE]   a new Atom bar
 atom bar convert [--bar ID] [--yes|--undo]   KDE's panel as an Atom bar (and back)

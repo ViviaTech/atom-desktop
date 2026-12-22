@@ -66,6 +66,26 @@ Item {
     function enterSoon() { enterTimer.restart() }               // into the section, once it's there
     function focusLater(k) { pendingKey = k; focusTimer.restart() }
     function refocus() { if (!focused) focusKey(entryKey(), "jump") }
+    // a part that goes out of sight with the focus on it (a switch that no longer applies) hands it to the nearest one
+    Connections {
+        target: lp.focused
+        function onVisibleChanged() { if (!lp.focused.visible) hiddenTimer.restart() }
+    }
+    Timer {
+        id: hiddenTimer
+        interval: 0
+        onTriggered: {
+            const f = lp.focused, c = lp.selector.current
+            if (!f || f.visible || !lp.visible || !c) return
+            let best = null, bs = 1e9
+            for (const el of lp.regs) {
+                if (!el.visible || el.opacity <= 0 || el.region || el.inSide !== f.inSide) continue
+                const r = lp.rectOf(el), s = Math.hypot(r.x - c.x, (r.y - c.y) * 2)
+                if (s < bs) { bs = s; best = el }
+            }
+            if (best) lp.focusItem(best, "jump")
+        }
+    }
     // where the focus lands in a section: where it was, else the page's choice, else its first part
     function entryKey() {
         const l = lastKey[section]

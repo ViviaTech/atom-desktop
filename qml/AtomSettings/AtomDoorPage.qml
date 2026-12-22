@@ -26,9 +26,11 @@ Item {
         : [
             { tab: "walls", glyph: "image", name: "Wallpapers", desc: "Every screen's picture, from yours or wallhaven" },
             { tab: "colours", glyph: "palette", name: "Colours", desc: "Automatic from the wallpaper, or yours" },
+            { tab: "materials", glyph: "texture", name: "Materials", desc: "What the surfaces are made of" },
+            { tab: "taskbar", glyph: "dock_to_bottom", name: "Taskbar", desc: "Its style and size, and the way to arrange it" },
             { tab: "looks", glyph: "bookmarks", name: "Saved looks", desc: "Themes to come back to" },
-            { tab: "launcher", glyph: "apps", name: "Launcher", desc: "Its style, size and backdrop" },
-            { tab: "desktop", glyph: "desktop_windows", name: "Desktop", desc: "The bar, the top bar, the desk" },
+            { tab: "launcher", glyph: "apps", name: "Launcher", desc: "Its style, its size and its selector" },
+            { tab: "desktop", glyph: "desktop_windows", name: "Desktop", desc: "The top bar and the desk's clocks" },
             { tab: "lights", glyph: "keyboard", name: "Lighting", desc: "The keyboards' colours" },
             { tab: "modules", glyph: "extension", name: "Modules", desc: "How the ones you see look" }
         ]

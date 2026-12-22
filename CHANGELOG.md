@@ -36,6 +36,11 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   its options, corners and spacing; so does Islands. Making your own takes a few lines now.
 - New on the editor's shelf: Buttons. The clipboard, the Theme page, Settings, the Overview, the room's lights, TV focus,
   Game Keeper and the voice agent can each have a button on the bar, and any module can bring its own.
+- The Theme page has a Taskbar section: each screen's style, its options and its size, a way into the taskbar editor, and
+  "Copy to every screen". Atom Settings leads there too.
+- The islands can stay on every screen instead of following the pointer, and new screens can come without a taskbar (Theme
+  page, Taskbar). The first needs one log out and in after this update.
+- Saved looks keep each screen's taskbar style, with its options, edge and length. The widgets on it stay yours.
 - In the taskbar editor, drag the bar's inner edge for its size and its ends for its length. Undo now covers everything
   there: size, position, length, visibility too.
 - A screen no longer stays without a taskbar after Plasma's layout was reset or put back from a backup, and a taskbar

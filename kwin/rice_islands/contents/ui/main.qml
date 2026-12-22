@@ -7,6 +7,8 @@
 //     behind the bar and no longer counts). Then the islands go to the best free screen: the most
 //     pixels, the nearest to the pointer's screen on a tie;
 //   - every screen covered: no islands anywhere.
+//   - or the islands stay on every screen (settings bar.follow off, read in the same "cover" state: `every`): then
+//     only a covered screen's go, and the screen picked as above is the one the shell opens things on.
 //   - the shell's own full-screen surfaces move them the same way (the launcher: its screens are the shell's
 //     Bus state "cover", read back over D-Bus whenever one of its windows comes or goes), but they aren't
 //     fullscreen windows to the rest of the shell: they're posted apart ("cover", not "covered").
@@ -50,6 +52,7 @@ Item {
     function bars() { return Workspace.stackingOrder.filter(isBar) }
 
     property var shellCover: []                 // the screens the shell's launcher covers (Bus "cover")
+    property bool every: false                  // the islands on every screen that isn't covered
     property string pin: ""                     // ...and the screen the islands stay on whatever the pointer does (the
                                                 // taskbar editor's: its bar is its workbench)
     function taken(name) { return covered[name] || shellCover.indexOf(name) >= 0 }
@@ -115,10 +118,13 @@ Item {
         fades[key] = a
         a.start()
     }
-    function shown(w) { return target === "?" || w.output.name === target }
+    function shown(w) { return target === "?" || (every ? !taken(w.output.name) : w.output.name === target) }
+    property string lit: ""                     // the bars' screens as they were last faded (`every`)
     function apply(next, animate) {
-        if (next !== target) {
+        const now = every ? Array.from(Workspace.screens).map(o => o.name).filter(n => !taken(n)).join() : ""
+        if (next !== target || now !== lit) {
             target = next
+            lit = now
             for (const w of bars()) fade(w, shown(w) ? 1 : 0, animate)
         } else {
             // windows that showed up since (a restarted plasmashell's bars) or were left mid-way
@@ -138,15 +144,17 @@ Item {
         service: "org.kde.plasmashell"; path: "/Atom"; dbusInterface: "org.viviatech.Atom"; method: "Peek"
         arguments: ["cover"]
         onFinished: returnValue => {
-            let screens = [], pin = ""
+            let screens = [], pin = "", every = false
             try {
                 const v = JSON.parse(String(returnValue[0]))
                 screens = v && v.screens ? v.screens : []
                 pin = v && v.pin ? String(v.pin) : ""
+                every = !!(v && v.every)
             } catch (e) {}
-            if (JSON.stringify(screens) === JSON.stringify(root.shellCover) && pin === root.pin) return
+            if (JSON.stringify(screens) === JSON.stringify(root.shellCover) && pin === root.pin && every === root.every) return
             root.shellCover = screens
             root.pin = pin
+            root.every = every
             recheck.restart()
         }
     }
@@ -154,7 +162,8 @@ Item {
     function shellWindow(w) { return w && w.resourceClass === "plasmashell" && !root.isBar(w) }
     property string sent: ""
     function post(force) {
-        const msg = JSON.stringify({ screen: target === "?" ? "" : target, covered: Object.keys(covered).sort(), cover: shellCover.slice().sort(), pointer: pointer })
+        const msg = JSON.stringify({ screen: target === "?" ? "" : target, covered: Object.keys(covered).sort(), cover: shellCover.slice().sort(), pointer: pointer,
+                                     every: every })
         if (msg === sent && !force) return
         sent = msg
         shellCall.arguments = ["bar", msg]
@@ -177,6 +186,7 @@ Item {
         function onCursorPosChanged() {
             if (!root.locate()) return
             root.post()
+            peekCall.call()                     // (what the shell's settings say may have changed since)
             if (root.pointer === root.target || root.choose() === root.target) settleTimer.stop()
             else settleTimer.restart()
         }
@@ -214,8 +224,8 @@ Item {
             root.apply(root.choose(), true)
         }
     }
-    Timer { id: resend; interval: 1500; onTriggered: { root.post(true); late.restart() } }
-    Timer { id: late; interval: 4000; onTriggered: root.post(true) }
+    Timer { id: resend; interval: 1500; onTriggered: { root.post(true); peekCall.call(); late.restart() } }
+    Timer { id: late; interval: 4000; onTriggered: { root.post(true); peekCall.call() } }
 
     Component.onCompleted: {
         for (const w of Workspace.stackingOrder) watch(w)

@@ -71,7 +71,7 @@ step "online back";     $F key 1 wait 900                                       
 step "theme right";     $F move 800 20 key 108 wait 600 key 106 wait 700                 # down into the grid, the next wallpaper along (previewed)
 step "theme left out";  $F key 105 wait 250 key 105 wait 250 key 105 wait 250 key 105 wait 250 key 105 wait 250 key 105 wait 250 key 105 wait 700   # out of the grid: its section
 step "down a section";  $F key 108 wait 900; shot l-colours                               # walking the sections shows them
-step "tab sections";    $F key 15 wait 700 key 15 wait 700 key 15 wait 900; shot l-launcher   # Tab: the next ones (Materials, Saved looks, Launcher)
+step "tab sections";    $F key 15 wait 700 key 15 wait 700 key 15 wait 700 key 15 wait 900; shot l-launcher   # Tab: the next ones (Materials, Taskbar, Saved looks, Launcher)
 step "into Launcher";   $F key 106 wait 700 key 108 wait 800; shot l-slider              # its style, then down: the size slider
 step "slide";           $F key 106 wait 150 key 106 wait 1500; shot l-slid              # two steps up, applied after the pause
 step "to Desktop";      $F key 1 wait 600 key 15 wait 900                                  # Esc: to the sections (on Launcher), Tab: Desktop

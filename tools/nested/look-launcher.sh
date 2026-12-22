@@ -6,6 +6,8 @@
 #   tools/nested/look-launcher.sh OUTDIR step...   (env: ATOM_STYLE=atom a launcher style; ATOM_MYAPPS=1 your apps; ATOM_WALL=FILE its palette;
 #                                                   ATOM_MATERIALS=TASKBAR,LAUNCHER,PANELS,WINDOWS,KEYBOARD the screen's materials,
 #                                                   e.g. matte,matte,solid,liquid,clear;
+#                                                   ATOM_BAR=1 the bar is Atom's (else KDE's panel), and with
+#                                                   ATOM_NESTED_OUTPUTS=2 the second screen has one too;
 #                                                   ATOM_PLACES=JSON what each place adds, as settings material_places:
 #                                                   '{"keys":{"material":"satin","tint":"accent"}}')
 #     open | meta            open it (the jewel; meta = the launcher shortcut)
@@ -25,7 +27,7 @@ mkdir -p "$out"
 state="$HOME/.local/state/rice"
 pal="$state/palette-Virtual-0.json"
 [ -e "$pal" ] && { echo "a palette-Virtual-0.json is already there: not touching it" >&2; exit 2; }
-trap 'rm -f "$pal" "$HOME"/.cache/rice/glass/Virtual-0-* "$HOME"/.cache/rice/glass-full/Virtual-0-*; rm -rf "$t"' EXIT
+trap 'rm -f "$pal" "$state/palette-Virtual-1.json" "$HOME"/.cache/rice/glass/Virtual-0-* "$HOME"/.cache/rice/glass-full/Virtual-0-*; rm -rf "$t"' EXIT
 if [ -n "${ATOM_WALL:-}" ]; then   # another wallpaper: the palette the theme engine makes for it (as the virtual screen)
     python3 -c '
 import json, sys
@@ -57,6 +59,11 @@ json.dump(p, open(sys.argv[1], "w"), indent=2)
 fi
 wall=$(python3 -c "import json; print(json.load(open('$pal'))['_wallpaper'])")
 t=$(mktemp -d)
+container=org.kde.panel layout="" applets="2;3;4;5"
+if [ -n "${ATOM_BAR:-}" ]; then
+    container=com.viviatech.bar applets="2;4"
+    layout='Layout={"version":1,"zones":{"start":[{"id":"launcher","items":[2],"props":{"role":"jewel"}}],"center":[],"end":[{"id":"test","items":[4],"props":{}}]},"stash":[]}'
+fi
 cat > "$t/appletsrc" <<A
 [Containments][1]
 activityId=
@@ -64,7 +71,7 @@ formfactor=2
 immutability=1
 lastScreen=0
 location=4
-plugin=org.kde.panel
+plugin=$container
 wallpaperplugin=org.kde.image
 
 [Containments][1][Applets][2]
@@ -84,7 +91,8 @@ immutability=1
 plugin=com.viviatech.shell
 
 [Containments][1][General]
-AppletOrder=2;3;4;5
+AppletOrder=$applets
+$layout
 
 [Containments][8]
 activityId=
@@ -98,6 +106,37 @@ wallpaperplugin=org.kde.image
 [Containments][8][Wallpaper][org.kde.image][General]
 Image=file://$wall
 A
+if [ -n "${ATOM_BAR:-}" ] && [ "${ATOM_NESTED_OUTPUTS:-1}" = 2 ]; then      # (a bar on the second screen as well)
+    cp "$pal" "$state/palette-Virtual-1.json"
+    cat >> "$t/appletsrc" <<A
+
+[Containments][20]
+activityId=
+formfactor=2
+immutability=1
+lastScreen=1
+location=4
+plugin=com.viviatech.bar
+wallpaperplugin=org.kde.image
+
+[Containments][20][Applets][21]
+immutability=1
+plugin=com.viviatech.launcher
+
+[Containments][20][General]
+AppletOrder=21
+Layout={"version":1,"zones":{"start":[{"id":"launcher","items":[21],"props":{"role":"jewel"}}],"center":[],"end":[]},"stash":[]}
+
+[Containments][28]
+activityId=
+formfactor=0
+immutability=1
+lastScreen=1
+location=0
+plugin=org.kde.plasma.folder
+wallpaperplugin=org.kde.image
+A
+fi
 printf '%s\n' "$@" > "$t/steps"
 cat > "$t/inner.sh" <<'I'
 #!/bin/bash

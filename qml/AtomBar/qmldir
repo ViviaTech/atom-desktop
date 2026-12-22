@@ -5,5 +5,6 @@ BarStyle 1.0 BarStyle.qml
 GlassStyle 1.0 GlassStyle.qml
 IslandSurface 1.0 IslandSurface.qml
 PanelBridge 1.0 PanelBridge.qml
+StyleMini 1.0 StyleMini.qml
 singleton Bars 1.0 Bars.qml
 singleton Editor 1.0 Editor.qml

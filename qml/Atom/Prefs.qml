@@ -23,6 +23,7 @@ import "materials/builtin.js" as BuiltinMaterials
 //                  layout.py's `backing`) or "always"; rice.py desk backing MODE
 //   deskDate       the desk clock's date: "auto" (full; short on a stacked clock or where the full one doesn't fit),
 //                  "short", "long" (wherever it fits) or "off"; rice.py desk date MODE
+//   barFollow      the taskbar's islands on the pointer's screen alone (true), or on every screen
 //   barGpus        the taskbar's GPU rings (com.viviatech.sysstats): "busiest" (one ring, the busiest awake GPU's) or
 //                  "each" (a ring per GPU); rice.py bar gpus MODE
 Item {
@@ -218,6 +219,7 @@ Item {
         const v = value.desk ? String(value.desk.date || "") : ""
         return ["auto", "short", "long", "off"].indexOf(v) >= 0 ? v : "auto"
     }
+    readonly property bool barFollow: !(value.bar && value.bar.follow === false)
     readonly property string barGpus: value.bar && String(value.bar.gpus || "") === "each" ? "each" : "busiest"
     readonly property real launcherSize: {
         const v = value.launcher ? Number(value.launcher.size) : 1
