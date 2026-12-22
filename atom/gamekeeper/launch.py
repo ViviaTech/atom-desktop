@@ -33,6 +33,12 @@ def _with_performance(argv):
     return [gp] + argv if gp else argv
 
 
+# Programs of a game that aren't the game: MangoHud stays out of them (exact exe names, its own list has the common
+# stores). MangoHud 0.8.4's log thread outlives its logger, so a program that recreates its surface crashes: Wuthering
+# Waves' launcher did at every start (2026-12-22).
+NOT_THE_GAME = ("launcher.exe", "Launcher.exe", "launcher_main.exe", "KRWebRender.exe", "KRWebClient.exe", "KRWebView.exe")
+
+
 def mangohud_conf(appid):
     """MangoHud config that only logs fps. MangoHud logs only while its HUD is
     shown (`no_display` stops autostart logging, checked 2026-12-11), so the HUD
@@ -41,7 +47,8 @@ def mangohud_conf(appid):
     out_dir.mkdir(parents=True, exist_ok=True)
     lines = ["# gamekeeper: fps log only; the HUD is drawn fully transparent",
              "fps", "frametime", "alpha=0.0", "background_alpha=0.0",
-             "autostart_log=1", "log_interval=200", f"output_folder={out_dir}"]
+             "autostart_log=1", "log_interval=200", f"output_folder={out_dir}",
+             "blacklist=" + ",".join(NOT_THE_GAME)]
     conf = paths.CACHE_DIR / "mangohud" / f"{appid}.conf"
     conf.parent.mkdir(parents=True, exist_ok=True)
     conf.write_text("\n".join(lines) + "\n")

@@ -24,7 +24,6 @@
 # [games.3513350]
 # name = "Wuthering Waves"
 # env = { PROTON_ENABLE_WAYLAND = "1" }
-# fps_log = true
 #
 # [[games.3513350.rules]]
 # why = "vkd3d-proton descriptor heaps on NVIDIA (the default from vkd3d-proton 3.2)"

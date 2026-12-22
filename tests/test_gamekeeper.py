@@ -328,6 +328,8 @@ class Launch(unittest.TestCase):
         if profiles.gpu_vendor() == "nvidia":
             self.assertEqual(env["VKD3D_CONFIG"], "descriptor_heap")
         self.assertEqual(env["MANGOHUD"], "1")
+        conf = Path(env["MANGOHUD_CONFIGFILE"]).read_text()
+        self.assertIn("launcher_main.exe", conf.split("blacklist=")[1])       # (its log thread crashes launchers)
 
 
 
