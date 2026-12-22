@@ -354,6 +354,9 @@ class ProtonSwap(unittest.TestCase):
                                                 else f"{self.sha}  f\n".encode())
         steam.running_games = lambda: {}
         steam.processes_using = lambda p: []
+        room = mock.patch.object(proton.shutil, "disk_usage", return_value=mock.Mock(free=50 * 1024 ** 3))      # (a full /tmp postpones it)
+        room.start()
+        self.addCleanup(room.stop)
 
     def test_update_then_rollback(self):
         st = {}
