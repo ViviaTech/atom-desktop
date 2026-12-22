@@ -293,8 +293,18 @@ def materials():
     return out
 
 
+def sizes():
+    """{screen: the bar thickness its size asks for}: what a bar's edge catches on when it's dragged."""
+    from . import panel, screens
+    try:
+        return {s["name"]: panel.bar_thickness(s) for s in screens.screens()}
+    except (KeyError, OSError, ValueError) as e:
+        util.log(f"bar catalog: no screen sizes: {e}")
+        return {}
+
+
 def catalog():
-    return {"widgets": widgets(), "styles": styles(), "materials": materials()}
+    return {"widgets": widgets(), "styles": styles(), "materials": materials(), "sizes": sizes()}
 
 
 def main(args):

@@ -266,8 +266,10 @@ nested-tested. What's left of P1 is listed under P1.9's handoff.
   (atom/widgets.py catalog; Get new), the selection (widget / island props), the room (screens, edge moves), history.
   Left: Save as look; module buttons on the shelf (P6.1); "this bar or all bars", clone, "new screens get a taskbar",
   "islands follow the pointer" switches.
-- [~] (Claude, 2026-12-19) P4.4 Direct manipulation: edge/screen moves on the room's cards done. Left: the bar's inner
-  edge for thickness, its ends for length/alignment (the deck's stepper/chips do it now).
+- [x] P4.4 Direct manipulation: edge/screen moves on the room's cards; the bar's inner edge dragged for its size, its
+  ends for its length (2026-12-22): EditorWindow `edgeAt/sizeGrab/sizeTo/sizeDrop`, Bench's grips + ghost, `edit.js
+  sizeAt/lengthAt` (pure, tested). Plasma's window settings are in the undo history too (`Editor.setWindow`,
+  `windowNow()` = Plasma's state + what's still on its way). The screens' own sizes: `rice.py bar catalog` `sizes`.
 - [~] (Claude, 2026-12-19) P4.5 Keys walk + hints done (nested). Left: a nested run with the uinput pad
   (tools/nested/pad.py; Atom.Native Gamepad sends keys, `north` = remove).
 - [ ] P4.6 Theme page Taskbar section + Atom Settings door.

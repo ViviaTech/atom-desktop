@@ -208,16 +208,19 @@ expandable"). Built: `qml/AtomBar/Editor.qml` (the session, singleton) + `qml/At
     to how it was; delete the bar with a second press), and the selection (a widget: its settings, alternatives, an
     island of its own, remove; an island: its role chips from the style's island schema, its zone, its widgets,
     remove).
-- **History**: every change is a snapshot (layout, style, options); undo/redo (Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y, the
+- **The bar's own edges**: a grip on its inner edge (drag it for the size; it catches on the screen's own) and on its
+  ends (the length: a bar that fills stays in the other corner, a centred one grows both ways, end to end fills
+  again). A ghost of the bar and its measure follow the drag, Esc drops it, Plasma gets the values on release. Only
+  what the style honours; the deck has the same as steppers for keys and the pad.
+- **History**: every change is a snapshot (layout, style, options, Plasma's window settings); undo/redo (Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y, the
   buttons). Removed widgets wait in the stash while editing (instant undo) and leave at Done through Plasma's own
   "remove" (KDE's notification still offers Undo); one brought in and removed again is destroyed.
 - **Controller and keys first**: arrows walk the bar (Up: a widget -> its island -> the shelf, room or deck above
   it), Enter/A grabs, arrows move it, Enter/A drops, Esc/B puts it back; Menu/X = options in the deck; Delete/Y
   removes; Tab/LB/RB the deck's tabs; Esc/B steps back, then Done. Hints (`Hints.qml`) show only the input in use.
-- Nested: `tools/nested/test-atombar-editor.sh` (37 checks). Logs under Shell.debug: "ATOM editor {state}",
+- Nested: `tools/nested/test-atombar-editor.sh` (42 checks). Logs under Shell.debug: "ATOM editor {state}",
   "ATOM editor open|done|bring|catalog|run".
-- Not yet: dragging the bar's inner edge for thickness and its ends for length (the deck's stepper and chips do it
-  now), Save as look, bars on vertical edges get only simple treatment, RTL.
+- Not yet: Save as look, bars on vertical edges get only simple treatment, RTL.
 
 ### 4.8 Python and the rest of Atom
 

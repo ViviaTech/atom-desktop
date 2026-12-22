@@ -17,7 +17,8 @@ import "edit.js" as E
 // (WidgetShelf.qml) and the deck (Style, Bar, the selection: Deck.qml).
 //
 // Pointer: drag a widget along the bar (it opens a new island in a gap, joins one it's over, leaves when dragged far
-// off), drag an island by its tag, drag a widget in from the shelf; click to select. Keys and the pad (Atom.Native
+// off), drag an island by its tag, drag a widget in from the shelf; click to select. Drag the bar's own edge for its
+// size, its ends for its length (a ghost of the bar shows what it'll be; Plasma gets it on release). Keys and the pad (Atom.Native
 // Gamepad: D-pad = arrows, A Enter, B Esc, X Menu, LB/RB Backtab/Tab, Y "north"): arrows walk the bar (Up: from a
 // widget to its island, then up to the shelves), A grabs (arrows move it, A drops, B puts it back), X options, Y
 // removes, LB/RB the deck's tabs, B done; Ctrl+Z / Ctrl+Shift+Z undo / redo. Hints show only the input in use.
@@ -136,6 +137,7 @@ Window {
             return
         if (win.held)
             win.cancel()
+        win.sizing = null
         win.preview("")
         win.closing = true
         openClock.stop()
@@ -323,6 +325,11 @@ Window {
         }
         if (win.held) {
             win.heldKey(k)
+            return
+        }
+        if (win.sizing) {
+            if (k === Qt.Key_Escape)
+                win.sizing = null
             return
         }
         if (k === Qt.Key_Tab || k === Qt.Key_Backtab) {
@@ -610,6 +617,59 @@ Window {
         win.settle()
     }
 
+    // ---- the bar's own size, dragged by its edges: "inner" (toward the room: how thick), "start", "end" (how long) ----
+    property string hoverEdge: ""
+    property var sizing: null                   // {which, from (the press), rect (the bar it'll be), label, values}
+    readonly property var bridge: win.bar ? win.bar.bridge : null
+    readonly property real span: win.horizontal ? win.width : win.height
+    readonly property bool canSize: deck.honours("size")
+    readonly property bool canLength: deck.honours("length")
+    // the edge under a point ("" = none); only what the bar's style lets be changed
+    function edgeAt(pt) {
+        const b = win.barRect, off = win.away(pt), at = win.horizontal ? pt.x : pt.y
+        const a = win.horizontal ? b.x : b.y, z = a + (win.horizontal ? b.width : b.height)
+        const out = Math.max(6, win.d(8)), inn = 3
+        if (win.canLength && off <= 0 && off > -(win.horizontal ? b.height : b.width)) {
+            // (an end in the screen's corner has nothing outside it to point at)
+            if (at >= a - out && at < a + (a < out ? out : inn)) return "start"
+            if (at > z - (win.span - z < out ? out : inn) && at <= z + out) return "end"
+        }
+        return win.canSize && off <= out && off > -inn && at >= a && at <= z ? "inner" : ""
+    }
+    function sizeGrab(which, pt) {
+        if (!win.bridge || win.held)
+            return false
+        win.sizing = { which: which, from: pt, rect: win.barRect, label: "", values: null }
+        win.sizeTo(pt)
+        return true
+    }
+    function sizeTo(pt) {
+        const s = win.sizing, st = win.bridge.state, b = win.barRect
+        if (s.which === "inner") {
+            const t = E.sizeAt(st.thickness + win.away(pt) - win.away(s.from), (Editor.catalog.sizes || {})[win.screenName] || 0)
+            const more = t.px - st.thickness
+            const r = win.atBottom ? Qt.rect(b.x, b.y - more, b.width, b.height + more)
+                    : win.atTop ? Qt.rect(b.x, b.y, b.width, b.height + more)
+                    : win.atLeft ? Qt.rect(b.x, b.y, b.width + more, b.height) : Qt.rect(b.x - more, b.y, b.width + more, b.height)
+            win.sizing = Object.assign({}, s, { rect: r, values: { thickness: t.px },
+                                                label: t.px + " px" + (t.own ? " · this screen's size" : "") })
+            return
+        }
+        const a = win.horizontal ? b.x : b.y, z = a + (win.horizontal ? b.width : b.height)
+        const moved = win.horizontal ? pt.x - s.from.x : pt.y - s.from.y
+        const l = E.lengthAt(st, a, z, win.span, s.which, (s.which === "end" ? z : a) + moved)
+        win.sizing = Object.assign({}, s, {
+            rect: win.horizontal ? Qt.rect(l.start, b.y, l.end - l.start, b.height) : Qt.rect(b.x, l.start, b.width, l.end - l.start),
+            values: l.values, label: l.values.lengthMode === "fill" ? "The whole edge" : (l.end - l.start) + " px long"
+        })
+    }
+    function sizeDrop() {
+        const s = win.sizing
+        win.sizing = null
+        if (s && s.values)
+            Editor.setWindow(s.values)
+    }
+
     // ---- bringing a widget in from the shelf: Plasma makes it (as the widget explorer's drop does), the bar puts it
     // at the place asked (Bar.placeNext), then it's held like any other ----
     MimeData { id: mime }
@@ -694,6 +754,9 @@ Window {
             zone: win.zone, level: win.level, item: win.focusItem, island: win.focusIsland, tab: win.tab, row: win.deckRow,
             chip: win.deckChip, widget: win.widgetIndex, room: win.roomIndex, input: win.input,
             selected: win.selected, held: h ? { kind: h.kind, id: h.id, place: h.place, away: h.away, fresh: h.fresh } : null,
+            edge: win.hoverEdge, sizing: win.sizing ? { which: win.sizing.which, label: win.sizing.label, values: win.sizing.values } : null,
+            window: win.bridge ? { thickness: win.bridge.thickness, length: Math.round(win.horizontal ? win.barRect.width : win.barRect.height), lengthMode: win.bridge.lengthMode,
+                                   alignment: win.bridge.alignment, offset: win.bridge.offset } : null,
             bringing: win.bringing ? win.bringing.plugin : "", undo: Editor.history.length, redo: Editor.future.length,
             shelf: shelf.count, deck: deck.rowCount, tags: bench.tags, cards: roomView.cards,
             style: win.bar.styleId, override: win.bar.styleOverride, strip: [win.strip.x, win.strip.y, win.strip.width, win.strip.height].map(Math.round)
@@ -701,7 +764,7 @@ Window {
     }
     readonly property string reportKey: [win.zone, win.level, win.focusItem, win.focusIsland, win.tab, win.deckRow, win.deckChip,
                                          win.widgetIndex, win.roomIndex, JSON.stringify(win.selected), JSON.stringify(win.held ? [win.held.place, win.held.away] : null),
-                                         !!win.bringing, Editor.rev, win.progress >= 1, shelf.count, deck.rowCount, win.bar ? win.bar.styleOverride : ""].join("|")
+                                         !!win.bringing, win.hoverEdge, win.sizing ? win.sizing.label : "", win.barRect.width, win.barRect.height, Editor.rev, win.progress >= 1, shelf.count, deck.rowCount, win.bar ? win.bar.styleOverride : ""].join("|")
     onReportKeyChanged: if (Shell.debug) reportTimer.restart()
     Timer { id: reportTimer; interval: 60; onTriggered: win.report() }
 }

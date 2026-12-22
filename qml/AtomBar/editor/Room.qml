@@ -51,9 +51,12 @@ Item {
         if (!b || !b.bridge)
             return
         const v = { location: edge }
-        if (screenName !== room.w.screenName)
+        if (screenName !== room.w.screenName) {
             v.screen = screenName
-        b.bridge.set(v)
+            b.bridge.set(v)
+        } else {
+            Editor.setWindow(v)
+        }
     }
 
     readonly property real shown: room.w.enter(60, 560)

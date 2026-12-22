@@ -114,6 +114,39 @@ TestCase {
         compare(E.islandPlaceAt(l, "launcher", g, 200, 1000), { zone: "start", index: 1 })
     }
 
+    function test_dragging_the_edge() {
+        compare(E.sizeAt(60.4, 52), { px: 60, own: false })
+        compare(E.sizeAt(54.6, 52), { px: 52, own: true })          // near the screen's own size: that
+        compare(E.sizeAt(54.6, 0), { px: 55, own: false })
+        compare(E.sizeAt(3, 52).px, 24)
+        compare(E.sizeAt(900, 52).px, 160)
+    }
+
+    function test_dragging_an_end() {
+        const fill = { lengthMode: "fill", alignment: "center" }
+        // a bar that fills: its other end stays in its corner
+        let l = E.lengthAt(fill, 0, 1000, 1000, "end", 700)
+        compare([l.start, l.end], [0, 700])
+        compare(l.values, { lengthMode: "custom", alignment: "left", minimumLength: 700, maximumLength: 700, length: 700, offset: 0 })
+        l = E.lengthAt(fill, 0, 1000, 1000, "start", 300)
+        compare([l.start, l.end, l.values.alignment, l.values.offset, l.values.length], [300, 1000, "right", 0, 700])
+        // from the left with an offset: the end changes its length, the start its offset too
+        const left = { lengthMode: "custom", alignment: "left" }
+        l = E.lengthAt(left, 100, 600, 1000, "end", 800)
+        compare([l.values.offset, l.values.length], [100, 700])
+        l = E.lengthAt(left, 100, 600, 1000, "start", 5)            // near the corner: in it
+        compare([l.values.offset, l.values.length], [0, 600])
+        // from the right, the offset is from the right
+        l = E.lengthAt({ lengthMode: "custom", alignment: "right" }, 400, 900, 1000, "end", 950)
+        compare([l.values.offset, l.values.length], [50, 550])
+        // centred: both ways, its offset left alone
+        l = E.lengthAt({ lengthMode: "custom", alignment: "center" }, 300, 700, 1000, "end", 800)
+        compare([l.start, l.end, l.values.length, "offset" in l.values], [200, 800, 600, false])
+        // end to end fills; never shorter than a fifth of the edge
+        compare(E.lengthAt(left, 0, 600, 1000, "end", 998).values, { lengthMode: "fill", offset: 0 })
+        compare(E.lengthAt(left, 0, 600, 1000, "end", 20).values.length, 200)
+    }
+
     function test_names() {
         const l = bar()
         compare(E.islandName(l.zones.start[0], {}), "Launcher")

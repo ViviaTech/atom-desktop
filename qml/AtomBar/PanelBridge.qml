@@ -46,6 +46,7 @@ QtObject {
     signal refused(var keys)
 
     property var pending: ({})
+    property var sending: ({})              // (on their way to Plasma)
     property bool busy: false
     // values: any of bridge.js's; `screen` may be a screen's name; `focusShortcut` a key sequence ("" = none)
     function set(values) {
@@ -73,6 +74,7 @@ QtObject {
             return
         const values = bridge.pending
         bridge.pending = {}
+        bridge.sending = values
         bridge.busy = true
         const r = DBus.SessionBus.asyncCall({ service: "org.kde.plasmashell", path: "/PlasmaShell",
                                               iface: "org.kde.PlasmaShell", member: "evaluateScript",
@@ -81,6 +83,7 @@ QtObject {
             const out = r.isError ? "failed" : String(r.value && r.value.value !== undefined ? r.value.value : r.value || "").trim()
             r.destroy()
             bridge.busy = false
+            bridge.sending = {}
             bridge.wrote(out, values)
             Qt.callLater(bridge.flush)              // (what came while this one was on its way)
         })

@@ -77,6 +77,9 @@ Item {
                 chips("alignment", "Alignment", "alignment", [{ value: "left", label: b.horizontal ? "Start" : "Top" },
                                                               { value: "center", label: "Centre" },
                                                               { value: "right", label: b.horizontal ? "End" : "Bottom" }], st.alignment)
+            if (st.lengthMode === "custom")
+                out.push({ type: "stepper", key: "length", label: "How long", honoured: deck.honours("length"), value: st.length || 0,
+                           min: 160, max: Math.round(b.horizontal ? deck.w.width : deck.w.height), step: 40 })
             out.push({ type: "stepper", key: "thickness", label: "Size", honoured: deck.honours("size"), value: st.thickness || 0,
                        min: 24, max: 160, step: 2 })
             chips("hiding", "Visibility", "visibility", [{ value: "none", label: "Always" }, { value: "autohide", label: "Auto hide" },
@@ -197,8 +200,8 @@ Item {
     // ---- what the rows do ----
     function step(r, dir) {
         const v = Math.max(r.min, Math.min(r.max, Number(r.value) + dir * r.step))
-        if (v !== r.value && deck.bridge)
-            deck.bridge.set({ thickness: v })
+        if (v !== r.value)
+            Editor.setWindow(r.key === "length" ? { minimumLength: v, maximumLength: v, length: v } : { thickness: v })
     }
     function pick(r, value) {
         const b = deck.bar
@@ -209,7 +212,7 @@ Item {
         } else if (r.key.indexOf("readable:") === 0) {
             Editor.rice("barlayer", ["material", "modifier", "--screen", deck.w.screenName, r.key.slice(9), "readable", value])
         } else if (r.key === "floating") {
-            deck.bridge.set(value === "panel" ? { floating: true } : { floating: false, floatingApplets: value === "applets" })
+            Editor.setWindow(value === "panel" ? { floating: true } : { floating: false, floatingApplets: value === "applets" })
         } else if (r.key === "zone") {
             const sel = deck.w.selected
             const at = E.islandPlace(b.model, sel.id)
@@ -222,7 +225,7 @@ Item {
         } else if (deck.bridge) {
             const v = {}
             v[r.key] = value
-            deck.bridge.set(v)
+            Editor.setWindow(v)
         }
     }
     function act(r) {

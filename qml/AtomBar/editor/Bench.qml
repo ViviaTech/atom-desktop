@@ -12,7 +12,7 @@ import "../model.js" as L
 // its islands, style, material) with Undo / Redo / Done, the zones' names, a tag over each island (its name; drag
 // it to move the island), rings for the focus, the pointer and the selection, an empty centre's slot, and the widget
 // or island being dragged. One MouseArea takes the pointer over the bar and its tags: press and drag moves a widget
-// (or an island, by its tag), a click selects.
+// (or an island, by its tag), a click selects. On the bar's own edges it's the bar that is dragged: its size, its length.
 Item {
     id: bench
     required property var host                  // the EditorWindow
@@ -140,7 +140,7 @@ Item {
         delegate: Text {
             id: zoneName
             required property var modelData
-            opacity: bench.shown * 0.9
+            opacity: bench.w.sizing ? 0 : bench.shown * 0.9          // (the drag's own label is there)
             readonly property real at: bench.w.barRect.x + bench.w.d(4) + (bench.w.barRect.width - 2 * bench.w.d(4)) * zoneName.modelData[1]
             x: zoneName.at - zoneName.implicitWidth * zoneName.modelData[1]
             y: bench.w.atBottom ? bench.inner - bench.w.d(84) : bench.inner + bench.w.d(66)
@@ -314,6 +314,88 @@ Item {
     }
     Ring { at: bench.focusAt; opacity: bench.shown }
 
+    // ---- the bar's own edges: a grip on each one that can be dragged, and the bar it'll be while one is ----
+    readonly property string edge: bench.w.sizing ? bench.w.sizing.which : bench.w.hoverEdge
+    component Grip: Item {
+        id: grip
+        required property string which
+        readonly property bool side: grip.which !== "inner"          // (on an end of the bar)
+        readonly property bool on: bench.edge === grip.which
+        readonly property bool upright: grip.side === bench.horiz    // (a tall one)
+        readonly property rect at: bench.w.sizing ? bench.w.sizing.rect : bench.w.barRect
+        readonly property bool full: grip.side && !bench.w.sizing && (bench.horiz ? grip.at.width >= bench.w.width - 1 : grip.at.height >= bench.w.height - 1)
+        readonly property real thick: Math.max(3, bench.w.d(4))
+        readonly property real cx: !bench.horiz && !grip.side ? bench.innerOf(grip.at) + bench.outward * bench.w.d(3)
+                                 : bench.horiz && grip.side ? (grip.which === "start" ? grip.at.x + bench.w.d(3) : grip.at.x + grip.at.width - bench.w.d(3))
+                                 : grip.at.x + grip.at.width / 2
+        readonly property real cy: bench.horiz && !grip.side ? bench.innerOf(grip.at) + bench.outward * bench.w.d(3)
+                                 : !bench.horiz && grip.side ? (grip.which === "start" ? grip.at.y + bench.w.d(3) : grip.at.y + grip.at.height - bench.w.d(3))
+                                 : grip.at.y + grip.at.height / 2
+        // (an end in the screen's corner sits on the first island: only when it's pointed at)
+        opacity: bench.shown * (grip.on ? 1 : bench.w.held || grip.full || bench.w.sizing ? 0 : 0.45)
+        Behavior on opacity { NumberAnimation { duration: Tokens.ms(140) } }
+        // the edge, lit
+        Rectangle {
+            visible: grip.on
+            readonly property real t: Math.max(2, bench.w.d(2))
+            x: grip.upright ? (grip.side ? (grip.which === "start" ? grip.at.x : grip.at.x + grip.at.width - width) : bench.innerOf(grip.at) - width / 2) : grip.at.x
+            y: grip.upright ? grip.at.y : (grip.side ? (grip.which === "start" ? grip.at.y : grip.at.y + grip.at.height - height) : bench.innerOf(grip.at) - height / 2)
+            width: grip.upright ? t : grip.at.width
+            height: grip.upright ? grip.at.height : t
+            radius: t / 2
+            color: C.alpha(bench.w.primary, 0.75)
+        }
+        Rectangle {
+            readonly property real len: grip.on ? bench.w.d(64) : bench.w.d(44)
+            width: grip.upright ? grip.thick : grip.side ? Math.min(len, bench.w.barRect.width * 0.6) : len
+            height: grip.upright ? (grip.side ? Math.min(len, bench.w.barRect.height * 0.6) : len) : grip.thick
+            x: Math.round(grip.cx - width / 2)
+            y: Math.round(grip.cy - height / 2)
+            radius: grip.thick / 2
+            color: grip.on ? bench.w.primary : bench.w.ink
+        }
+    }
+    function innerOf(r) {
+        return bench.w.atBottom ? r.y : bench.w.atTop ? r.y + r.height : bench.w.atLeft ? r.x + r.width : r.x
+    }
+    Rectangle {
+        visible: !!bench.w.sizing
+        readonly property rect at: bench.w.sizing ? bench.w.sizing.rect : Qt.rect(0, 0, 0, 0)
+        x: at.x
+        y: at.y
+        width: at.width
+        height: at.height
+        color: C.alpha(bench.w.primary, 0.16)
+        border.width: 1
+        border.color: C.alpha(bench.w.primary, 0.55)
+    }
+    Grip { which: "inner"; visible: bench.w.canSize }
+    Grip { which: "start"; visible: bench.w.canLength }
+    Grip { which: "end"; visible: bench.w.canLength }
+    Rectangle {
+        id: sizeTag
+        visible: !!bench.w.sizing
+        readonly property rect at: bench.w.sizing ? bench.w.sizing.rect : Qt.rect(0, 0, 0, 0)
+        readonly property real mid: bench.edge === "start" ? 0 : bench.edge === "end" ? 1 : 0.5
+        width: sizeText.implicitWidth + bench.w.d(28)
+        height: bench.w.d(34)
+        radius: height / 2
+        color: bench.w.primary
+        x: bench.horiz ? Math.max(bench.w.d(12), Math.min(bench.w.width - width - bench.w.d(12), at.x + at.width * mid - width / 2))
+                       : bench.innerOf(at) + (bench.outward > 0 ? bench.w.d(52) : -bench.w.d(52) - width)
+        y: bench.horiz ? bench.innerOf(at) + (bench.outward > 0 ? bench.w.d(52) : -bench.w.d(52) - height)
+                       : Math.max(bench.w.d(12), Math.min(bench.w.height - height - bench.w.d(12), at.y + at.height * mid - height / 2))
+        Text {
+            id: sizeText
+            anchors.centerIn: parent
+            text: bench.w.sizing ? bench.w.sizing.label : ""
+            font.family: bench.w.sans
+            font.pixelSize: bench.w.d(15)
+            font.weight: Font.DemiBold
+            color: bench.w.pal.primaryInk
+        }
+    }
+
     // ---- the pointer over the bar and the tags ----
     property point pressAt: Qt.point(0, 0)
     property var pressOn: null                  // {kind, id}
@@ -327,7 +409,11 @@ Item {
         height: bench.horiz ? (bench.w.atBottom ? bench.w.height - bench.inner + band : bench.inner + band) : bench.w.height
         hoverEnabled: true
         preventStealing: true
+        cursorShape: bench.edge === "" ? Qt.ArrowCursor : (bench.edge === "inner") === bench.horiz ? Qt.SizeVerCursor : Qt.SizeHorCursor
         function hit(p) {
+            const e = bench.w.edgeAt(p)
+            if (e)
+                return { kind: "edge", id: e }
             for (const id of bench.islandIds) {
                 const t = bench.tagRect(id)
                 if (t && p.x >= t.x && p.x < t.x + t.width && p.y >= t.y && p.y < t.y + t.height)
@@ -342,6 +428,12 @@ Item {
                 const h = area.hit(p)
                 bench.w.hoverItem = h && h.kind === "item" ? h.id : 0
                 bench.w.hoverIsland = h && h.kind === "island" ? h.id : ""
+                bench.w.hoverEdge = h && h.kind === "edge" ? h.id : ""
+                return
+            }
+            if (bench.pressOn && bench.pressOn.kind === "edge") {
+                if (bench.w.sizing)
+                    bench.w.sizeTo(p)
                 return
             }
             if (!bench.dragged && bench.pressOn && Math.hypot(p.x - bench.pressAt.x, p.y - bench.pressAt.y) > bench.w.d(8)) {
@@ -357,10 +449,15 @@ Item {
             bench.pressOn = area.hit(p)
             bench.dragged = false
             bench.w.zone = "bench"
+            if (bench.pressOn && bench.pressOn.kind === "edge")
+                bench.w.sizeGrab(bench.pressOn.id, p)
         }
         onReleased: mouse => {
             if (bench.dragged) {
                 bench.w.drop()
+            } else if (bench.pressOn && bench.pressOn.kind === "edge") {
+                bench.w.sizeDrop()
+                bench.w.hoverEdge = ""
             } else if (bench.pressOn) {
                 bench.w.select(bench.pressOn.kind, bench.pressOn.id)
             } else {
@@ -373,8 +470,9 @@ Item {
             if (bench.dragged)
                 bench.w.cancel()
             bench.dragged = false
+            bench.w.sizing = null
         }
-        onExited: { bench.w.hoverItem = 0; bench.w.hoverIsland = "" }
+        onExited: { bench.w.hoverItem = 0; bench.w.hoverIsland = ""; bench.w.hoverEdge = "" }
     }
 
     // ---- what's being dragged ----

@@ -109,10 +109,23 @@ QtObject {
 
     function snap() {
         const c = ed.bar.applet.configuration
-        return { layout: L.stringify(ed.bar.model), style: String(c.Style || ""), options: String(c.StyleOptions || "") }
+        return { layout: L.stringify(ed.bar.model), style: String(c.Style || ""), options: String(c.StyleOptions || ""), win: ed.windowNow() }
     }
     function same(a, b) {
         return a.layout === b.layout && a.style === b.style && a.options === b.options
+            && ed.windowKeys.every(k => a.win[k] === b.win[k])
+    }
+    // Plasma's window settings of the bar, with what was asked of it and is still on its way
+    readonly property var windowKeys: ["location", "alignment", "lengthMode", "offset", "minimumLength", "maximumLength",
+                                       "thickness", "hiding", "opacity", "floating", "floatingApplets"]
+    function windowNow() {
+        const g = ed.bar.bridge, out = {}
+        if (!g)
+            return out
+        const now = Object.assign({}, g.state, g.sending, g.pending)
+        for (const k of ed.windowKeys)
+            out[k] = now[k]
+        return out
     }
     function begin() {
         ed.history = []
@@ -143,6 +156,12 @@ QtObject {
             c.StyleOptions = s.options
             c.writeConfig()
         }
+        const now = ed.windowNow(), win = {}
+        for (const k of ed.windowKeys)
+            if (s.win && s.win[k] !== undefined && s.win[k] !== now[k])
+                win[k] = s.win[k]
+        if (Object.keys(win).length && ed.bar.bridge)
+            ed.bar.bridge.set(win)
         const l = L.parse(s.layout)
         if (!l)
             return
@@ -184,6 +203,11 @@ QtObject {
     function setLayout(l, before) {
         ed.change(() => ed.bar.setModel(l), before)
     }
+    // Plasma's window settings (bridge.js's values), in the history like everything else
+    function setWindow(values) {
+        if (ed.bar.bridge)
+            ed.change(() => ed.bar.bridge.set(values))
+    }
     // a widget off the bar: into the stash now, gone at the end
     function removeItem(id) {
         const a = Number(id)
@@ -209,14 +233,14 @@ QtObject {
         const c = ed.bar.applet.configuration
         if (String(c.Style || "islands") === id)
             return
+        // a style sets the Plasma values it needs when picked (README decision 3), and only then
+        const s = (ed.catalog.styles || []).find(x => x.id === id)
         ed.change(() => {
             c.Style = id
             c.writeConfig()
+            if (s && s.panel && Object.keys(s.panel).length && ed.bar.bridge)
+                ed.bar.bridge.set(s.panel)
         })
-        // a style sets the Plasma values it needs when picked (README decision 3), and only then
-        const s = (ed.catalog.styles || []).find(x => x.id === id)
-        if (s && s.panel && Object.keys(s.panel).length && ed.bar.bridge)
-            ed.bar.bridge.set(s.panel)
     }
 
     // ---- the end ----

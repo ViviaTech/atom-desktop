@@ -215,6 +215,43 @@ function islandPlaceAt(shown, islandId, geo, along, length) {
     return { zone: z, index: k }
 }
 
+// ---- the bar's own size, dragged by its edges ----
+var THIN = 24, THICK = 160
+// The thickness for a pointer `dist` px from the screen's edge; `own` = what the screen's size asks for (0: unknown),
+// which catches the drag when it's near.
+function sizeAt(dist, own) {
+    const t = Math.max(THIN, Math.min(THICK, Math.round(dist)))
+    return own > 0 && Math.abs(t - own) <= 3 ? { px: Math.round(own), own: true } : { px: t, own: false }
+}
+// The length for a bar from `start` to `end` on an edge `span` px long, dragged by its `which` end ("start" | "end") to
+// `pos`: { start, end, values } with Plasma's values for it. The other end stays where it is (a centred bar grows both
+// ways); near the screen's corner it snaps there, and end to end it's a bar that fills.
+function lengthAt(state, start, end, span, which, pos) {
+    const least = Math.min(span, Math.max(160, span * 0.2)), snap = Math.max(8, span * 0.008)
+    let p = Math.max(0, Math.min(span, pos))
+    if (p < snap) p = 0
+    if (p > span - snap) p = span
+    const align = state.lengthMode === "fill" ? (which === "end" ? "left" : "right") : state.alignment
+    let a = start, b = end
+    if (align === "center") {
+        const mid = (start + end) / 2, half = Math.max(least / 2, Math.min(Math.abs(p - mid), mid, span - mid))
+        a = mid - half
+        b = mid + half
+    } else if (which === "end") {
+        b = Math.max(a + least, p)
+    } else {
+        a = Math.min(b - least, p)
+    }
+    a = Math.round(a)
+    b = Math.round(b)
+    if (b - a >= span - 1)
+        return { start: 0, end: span, values: { lengthMode: "fill", offset: 0 } }
+    const v = { lengthMode: "custom", alignment: align, minimumLength: b - a, maximumLength: b - a, length: b - a }
+    if (align !== "center")
+        v.offset = align === "left" ? a : Math.round(span - b)
+    return { start: a, end: b, values: v }
+}
+
 // ---- names ----
 // what an island is called on its tag: its role, its id when it's one of the template's names, else its first
 // widget's name (`names`: applet id -> a widget's name)

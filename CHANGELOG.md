@@ -31,6 +31,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - Free and docked taskbars have the same height, so nothing jumps when it changes (Clawd included).
 - A size you pick in the taskbar editor stays: it no longer goes back at the next login or screen change. Set it to its
   screen's own size and it follows the UI size again.
+- In the taskbar editor, drag the bar's inner edge for its size and its ends for its length. Undo now covers everything
+  there: size, position, length, visibility too.
 - A screen no longer stays without a taskbar after Plasma's layout was reset or put back from a backup, and a taskbar
   you add yourself to a screen whose bar you once deleted counts again.
 - An app's menu (Steam, Discord...) opens over the taskbar's app icons again instead of sliding to the screen's left

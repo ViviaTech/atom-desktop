@@ -4,7 +4,7 @@
 # window open, then the editor opened by `rice.py bar edit` (the window goes, the room comes in), the keys walking the
 # bar, a widget grabbed and moved and the move undone, a widget removed (Delete) and undone and removed again, an
 # island dragged by its tag, a widget dragged off the bar, a widget brought in from the Widgets shelf with the keys,
-# the deck's tabs, and Done: the window comes back and the removed widget leaves for good (Plasma's own "remove").
+# the bar's own edge dragged for its size and its end for its length (both undone), the deck's tabs, and Done: the window comes back and the removed widget leaves for good (Plasma's own "remove").
 # The editor logs its state under Shell.debug ("ATOM editor {...}"), the bar its islands ("ATOM bar 1 {...}").
 #   tools/nested/test-atombar-editor.sh [OUT_DIR]      (copies the log and shots there too)
 set -u
@@ -133,6 +133,12 @@ tiling=$(report | python3 -c "import json, sys; r = json.load(sys.stdin); x = ne
 echo "tiling at $tiling" >> "$N/out/app.log"
 mark "drag off"; $F move "$tiling" 1226 wait 200 move $((tiling + 1)) 1226 wait 200 drag $((tiling + 1)) 1226 $((tiling + 1)) 800 wait 1200
 mark "drag off undone"; K keydown 29 key 44 keyup 29
+# the bar's own edges: its inner one up 20 px, then its end 500 px in; both undone
+mark "edge hover"; $F move 1000 1190 wait 200 move 1001 1198 wait 500; shot edgehover
+mark "edge drag"; $F move 1000 1198 wait 200 press glide 1000 1198 1000 1178 400 wait 1600 release & sleep 1.2; shot edgedrag; wait $!; sleep 1.2; shot edgedone
+mark "edge undone"; K keydown 29 key 44 keyup 29; sleep 1.2
+mark "end drag"; $F move 2221 1226 wait 200 move 2222 1226 wait 300 press glide 2222 1226 1722 1226 400 wait 1600 release & sleep 1.7; shot enddrag; wait $!; sleep 1.2; shot enddone
+mark "end undone"; K keydown 29 key 44 keyup 29; sleep 1.2
 # a widget brought in from the shelf with the keys: up to the launcher's island, up again to the shelf, down to
 # the test widget C, Enter brings it (held where the focus was), Enter drops it
 idx=$(grep -o "ATOM editor catalog \[.*\]" "$L" | tail -1 | sed 's/^ATOM editor catalog //' | python3 -c "import json, sys; print(json.load(sys.stdin).index('com.atom.test.islandc'))" 2>/dev/null || echo -1)
@@ -233,6 +239,16 @@ do = bar("drag off")
 check("a widget dragged far off the bar leaves it", do is not None and 7 in do["stash"], (do and do["stash"], re.findall(r"tiling at \S+", app)))
 dou = bar("drag off undone")
 check("and comes back", dou is not None and 7 not in dou["stash"], dou and dou["stash"])
+win = lambda ph: (ed(ph) or {}).get("window") or {}
+check("the pointer on the bar's inner edge finds it", (ed("edge hover") or {}).get("edge") == "inner", ed("edge hover"))
+ghosts = [e["sizing"]["label"] for e in eds("edge drag") if e.get("sizing")]
+check("dragged up 20 px, the bar is 20 px thicker", win("edge drag").get("thickness") == 72, (win("edge drag"), ghosts[-3:]))
+check("Ctrl+Z gives its size back", win("edge undone").get("thickness") == 52, win("edge undone"))
+we = win("end drag")
+check("its end dragged in 500 px, the bar is that much shorter, from the left", we.get("lengthMode") == "custom"
+      and we.get("alignment") == "left" and abs(we.get("length", 0) - 1726) <= 6, we)
+check("Ctrl+Z fills the edge again", win("end undone").get("lengthMode") == "fill" and win("end undone").get("length", 0) >= 2225,
+      win("end undone"))
 sh = ed("to shelf")
 check("Up from the bar's start reaches the Widgets shelf", sh is not None and sh["zone"] == "widgets", sh and sh["zone"])
 idx = int((re.search(r"islandc at shelf row (-?\d+)", app) or [0, -1])[1])
