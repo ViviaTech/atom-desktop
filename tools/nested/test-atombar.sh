@@ -131,6 +131,8 @@ mark "hover pins"; $F move 150 1225 wait 200 move 152 1226 wait 900; shot hover
 mark "hover status"; $F move 1830 1225 wait 200 move 1832 1226 wait 900
 mark "hover away"; $F move 1100 500 wait 200 move 1102 502 wait 900      # (nested: no leave reaches the bar, its hover sticks)
 # the test widget's Atom Island opens its panel on the shell's sheet: its island lights as a popup's would
+# (unseen notifications: each app's own icon, how many on its corner)
+mark "news"; for w in one two three; do notify-send -t 4000 -a ZapZap -i com.rtosta.zapzap "Ana" "$w"; sleep 0.2; done; notify-send -t 4000 -a Discord -i discord "Nuno" "hello"; sleep 2; shot news-toasts; sleep 5; shot news
 mark "sheet"; $F move 1113 1226 wait 200 move 1114 1227 wait 300 click wait 1500; shot sheet
 mark "sheet closed"; $F move 1113 1226 wait 200 click wait 1500      # (a move first: nested clicks can hit a stale surface)
 # the test widget asks for attention (Plasma's NeedsAttentionStatus), then stops

@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Shapes
 import QtQuick.Window
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasmoid
@@ -415,15 +414,15 @@ PlasmoidItem {
         Item { implicitWidth: root.u(Tokens.space.sm) }
 
         // notifications: the apps with news you haven't seen (Atom Notify), stacked exactly as the quiet apps are
-        // (resting on each other, one island: the user, 2026-11-15; they used to be beads that fanned out), each
-        // a candy dot in its app's colour with a ring that fills a fifth per message. A click opens the
+        // (resting on each other, one island: the user, 2026-11-15; they used to be beads that fanned out): each
+        // app's own icon, nothing around it (the user, 2026-12-22), with how many on its corner. A click opens the
         // notifications panel at the first app's group and clears nothing: they're seen there, or when the
         // app's window gets the focus.
         Item {
             id: beads
             readonly property int n: Notify.unseen.length
             readonly property real slot: root.u(30)
-            readonly property real step: root.u(10)
+            readonly property real step: root.u(17)      // (wider than the quiet stack's: each count stays readable)
             readonly property real rise: root.u(2)
             visible: n > 0
             Layout.fillHeight: true
@@ -443,8 +442,6 @@ PlasmoidItem {
                     id: bead
                     required property var modelData
                     required property int index
-                    readonly property color tint: C.appTint(beadColors, pal.primary)
-                    Kirigami.ImageColors { id: beadColors; source: bead.modelData.icon }
                     width: beads.slot
                     height: beads.height
                     x: index * beads.step
@@ -452,41 +449,41 @@ PlasmoidItem {
                     z: beads.n - index          // the lowest step in front, as the quiet apps'
                     Behavior on x { NumberAnimation { duration: apps.glide; easing.type: Tokens.grow } }
                     Behavior on y { NumberAnimation { duration: apps.glide; easing.type: Tokens.grow } }
-                    Rectangle {     // the candy: the app's colour, glassy
+                    AppIcon {
+                        id: beadIcon
                         anchors.centerIn: parent
-                        width: root.u(24); height: width; radius: width / 2
-                        gradient: Gradient {
-                            GradientStop { position: 0; color: Qt.lighter(bead.tint, 1.25) }
-                            GradientStop { position: 1; color: Qt.darker(bead.tint, 1.15) }
-                        }
-                        border.width: 1
-                        border.color: Qt.rgba(1, 1, 1, 0.35)
-                        Kirigami.Icon {
-                            anchors.centerIn: parent
-                            width: root.u(15); height: width
-                            source: bead.modelData.icon
-                        }
+                        width: root.u(22); height: width
+                        iconName: bead.modelData.icon
+                        iconSource: ""
                     }
-                    Shape {     // how many: an arc around it
-                        anchors.centerIn: parent
-                        width: root.u(28); height: width
-                        preferredRendererType: Shape.CurveRenderer
-                        ShapePath {
-                            fillColor: "transparent"
-                            strokeColor: Qt.lighter(bead.tint, 1.35)
-                            strokeWidth: Math.max(1.5, root.u(2))
-                            capStyle: ShapePath.RoundCap
-                            PathAngleArc {
-                                centerX: root.u(14); centerY: root.u(14)
-                                radiusX: root.u(13); radiusY: radiusX
-                                startAngle: -90
-                                sweepAngle: Math.min(5, bead.modelData.unread) / 5 * 360
-                            }
+                    Rectangle {     // (a dark edge, so it stands apart from the icons under it)
+                        anchors.centerIn: news
+                        width: news.width + root.u(3); height: news.height + root.u(3); radius: height / 2
+                        color: pal.surfaceLowest
+                    }
+                    Rectangle {     // how many, on its corner: a dot for one, then the number
+                        id: news
+                        readonly property int count: bead.modelData.unread
+                        readonly property bool one: count < 2
+                        anchors { horizontalCenter: beadIcon.right; verticalCenter: beadIcon.top; horizontalCenterOffset: -root.u(2); verticalCenterOffset: root.u(3) }
+                        height: root.u(one ? 8 : 13)
+                        width: one ? height : Math.max(height, countText.implicitWidth + root.u(6))
+                        radius: height / 2
+                        color: pal.primary
+                        Text {
+                            id: countText
+                            anchors.centerIn: parent
+                            visible: !parent.one
+                            text: parent.count > 9 ? "9+" : parent.count
+                            color: pal.primaryInk
+                            font.family: Tokens.font.ui
+                            font.weight: Font.Bold
+                            font.pixelSize: root.u(9.5)
                         }
                     }
                 }
             }
-            // the stack, as one island over its dots (Plasma's tooltip wraps it: a Qt Quick Controls tooltip
+            // the stack, as one island over its icons (Plasma's tooltip wraps it: a Qt Quick Controls tooltip
             // would take the pointer from the bar)
             PlasmaCore.ToolTipArea {
                 anchors.fill: parent

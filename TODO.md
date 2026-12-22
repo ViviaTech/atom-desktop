@@ -28,17 +28,6 @@ before the change.
 The numbers stay when a batch is done. Do 1 to 5 in order (3 and 4 can swap). Between them, or whenever a change of subject helps: 6 and 10 after 2, 7 at any
 time. "Lab first" means the design is settled in the Atom lab before any QML is written.
 
-## 2. Bugs seen every day
-
-Small, and none of them waits for a redesign.
-
-- [ ] **Searching the launcher with a controller never brings the keyboard up.** Atom's style has no text field, it
-  collects key presses, so KWin never reports one and the keyboard can't know; and in the launcher the pad's Y opens
-  the Theme page instead of the keyboard. The launcher should ask for the keyboard itself when a pad opens the search,
-  with a hint for the button that shows it. Simplified has a real field and fails too: check why.
-- [ ] **Notification icons: only the app's or system's own icon**, without the coloured ball around it, in the toasts
-  (`Toasts.qml`) and on the bar (`com.viviatech.status`). The bar's ball also carries the count: give it another place.
-
 ## 3. Nothing gets lost: settings and saved state
 
 One safe way to read and change a file, then everything that writes moves onto it. Batches 5, 8, 9 and 11 all

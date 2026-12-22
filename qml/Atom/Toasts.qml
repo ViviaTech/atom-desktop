@@ -250,10 +250,9 @@ Item {
                         id: col
                         anchors { left: parent.left; right: parent.right; top: parent.top; margins: toasts.u(14) }
                         spacing: toasts.u(12)
-                        Item {      // the sender's picture, or the app's icon
+                        Item {      // the sender's picture (a person's, round), or the app's own icon with nothing around it
                             Layout.alignment: Qt.AlignTop
                             implicitWidth: toasts.u(42); implicitHeight: implicitWidth
-                            Rectangle { anchors.fill: parent; radius: width / 2; color: C.alpha(tint.c, 0.18) }
                             KQCA.QImageItem {      // drawn through the round mask below
                                 id: pic
                                 anchors.fill: parent
@@ -272,15 +271,14 @@ Item {
                             Kirigami.Icon {
                                 anchors.centerIn: parent
                                 visible: pic.null
-                                width: toasts.u(26); height: width
+                                width: toasts.u(36); height: width
                                 source: card.model.iconName || card.model.applicationIconName || card.model.desktopEntry || "preferences-desktop-notification"
                             }
-                            Rectangle {     // the app, small on the corner of a picture
+                            Kirigami.Icon {     // the app, small on the corner of a picture
                                 visible: !pic.null
-                                anchors { right: parent.right; bottom: parent.bottom; margins: -toasts.u(3) }
-                                width: toasts.u(18); height: width; radius: width / 2
-                                color: Tokens.neutral.dark
-                                Kirigami.Icon { anchors.centerIn: parent; width: toasts.u(13); height: width; source: card.model.applicationIconName || card.model.desktopEntry || "" }
+                                anchors { right: parent.right; bottom: parent.bottom; margins: -toasts.u(4) }
+                                width: toasts.u(20); height: width
+                                source: card.model.applicationIconName || card.model.desktopEntry || ""
                             }
                         }
                         ColumnLayout {

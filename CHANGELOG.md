@@ -27,10 +27,16 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - An app's menu (Steam, Discord...) opens over the taskbar's app icons again instead of sliding to the screen's left
   edge. A widget you had taken off the bar in the editor, still waiting in the background, was answering for the one
   on the bar.
+- Notifications show the app's own icon, with nothing around it, in the pop-ups and on the taskbar. How many are waiting
+  is a small number on the icon's corner.
+- Text on the accent colour (buttons, the keyboard's Enter key, today in the calendar) follows the wallpaper's palette;
+  it was always black.
 
 **The launcher**
 - Simplified: no more openings without any apps (it happened wherever Home is taller than the screen).
 - The power page over the launcher only dims it: the material (and Sanded glass's grain) is no longer drawn twice.
+- Searching with a controller brings the on-screen keyboard up, in both styles, and takes it away again; Y shows or
+  hides it while you search.
 
 **Games**
 - Your own art for any game or app: `~/.config/atom-plasma/game-art/<app>/header.png` (also `hero`, `logo`,
