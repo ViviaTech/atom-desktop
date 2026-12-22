@@ -119,6 +119,9 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - Restarting the desktop, TV focus mode, closing a window or starting a job that changes things: the voice agent does
   it right away when your own words asked for it, in English, Spanish or Portuguese, and otherwise asks and waits for
   a yes. That's checked against what it heard, no longer left to the model.
+- The update check's Claude starts with a clean slate: none of your notes, memory, settings, plugins or folders are in
+  front of it while it reads web pages. It's told what the PC is (system, model, processor, graphics), and anything
+  else you want it to know goes in `update_check.about` in settings.json. It needs a current Claude Code.
 
 ## 2.0.0-alpha.2 (2026-12-19)
 

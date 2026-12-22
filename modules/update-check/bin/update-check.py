@@ -31,7 +31,8 @@ How it decides: the code gathers the waiting updates (checkupdates, paru -Qua), 
 tracker advisories they fix, the latest Arch and CachyOS news, the held packages and, from pacman.log,
 the last full update. It picks the MUST CHECK items: watched packages (WATCH: the base system, drivers,
 and software that faces the network or opens untrusted files) with a new upstream version, and held
-packages past their skipped version. Claude (web tools only) looks each one up (changelog AND security
+packages past their skipped version. Claude (web tools only, and nothing of the user's: no memory, notes, settings
+or plugins, since it reads web pages; the prompt says what the machine is) looks each one up (changelog AND security
 advisories), names its source, lists every CVE the updates fix and proposes a level; a run that made
 no lookups is asked once more. Then the code grades (grade()): each CVE is checked against NVD (its
 score, and whether CISA lists it as exploited), the tracker's severities and the holds set floors, and
@@ -45,7 +46,8 @@ The notice is ~/.local/state/rice/cachy-update.json (the desk widget watches it 
 ask.sh's check-ins); ~/.local/state/rice/update-check/ holds report.md, state.json, prompt.txt (what
 Claude was given) and last-output.jsonl (its whole run).
 settings.json "update_check": {"model": "sonnet", "holds": {name: {"skip", "why"}}, "backlog_days": 10,
-"stale_days": 30, "backlog_count": 200}.
+"stale_days": 30, "backlog_count": 200, "about": ""}. "about" is for what Claude should know about this PC beyond
+its hardware (a past problem, what matters to you): it's all it gets.
 A hold is a package kept back with IgnorePkg because one version broke something here: while the
 installed one is older than "skip", a waiting version newer than "skip" always raises a notice.
 """
@@ -56,6 +58,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -63,7 +66,7 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent.parent))   # repo root: atom package
-from atom import util  # noqa: E402
+from atom import gpus, util  # noqa: E402
 
 STATE = util.STATE
 NOTICE = STATE / "cachy-update.json"            # (update.json is the Atom updater's)
@@ -163,9 +166,9 @@ WATCH = (
 # CachyOS kernels carry the same upstream versions as Arch's, so the tracker's kernel advisories apply
 ALIASES = {"linux": ("linux-cachyos",), "linux-lts": ("linux-cachyos-lts",)}
 
-PROMPT = """You are Atom's update check, running unattended on the user's PC (Thorfinn, CachyOS).
-Your memory file describes the machine and what has been going on with it. Today is {date}.
+PROMPT = """You are Atom's update check, running unattended on the user's PC. Today is {date}.
 You only advise: nothing gets installed by you.
+The PC: {machine}
 {scope}
 
 Updates to judge, as "name old -> new". (AUR) marks AUR packages; [rebuild] marks the same upstream
@@ -199,8 +202,8 @@ Grade the updates to judge with ONE level, the highest that applies:
 - urgent: a security fix (a CVE or a vendor security advisory) rated high or critical (CVSS 7.0 or
   more) in software this PC runs or exposes, or any fix for a hole exploited in the wild.
 - important: a medium-severity security fix in such software; a fix for a serious bug that hits this
-  machine (crashes, data loss, broken boot, display, input, audio or network, or the NVIDIA, KWin or
-  Plasma problems your memory mentions); a held package waiting at a version NEWER than the one
+  machine (crashes, data loss, broken boot, display, input, audio or network, or a problem named
+  above); a held package waiting at a version NEWER than the one
   skipped: say in the message whether its release notes fix the problem, and in the caveat that its
   IgnorePkg line has to come out of /etc/pacman.conf first (a held package waiting at the skipped
   version doesn't count).
@@ -220,7 +223,8 @@ you saw in a source, never guessed ones. A release that "fixes 12 security bugs"
 advisory: list the high and critical ones first (at most 15 entries).
 
 If it reaches a level, also say whether installing it needs care (an Arch or CachyOS news manual
-intervention, the plugin rebuild your memory describes for Plasma upgrades, a known regression).
+intervention, a known regression, or a Plasma minor upgrade, like 6.8 to 6.9: Atom's compiled plugins
+have to be rebuilt after it, before the next login).
 
 Reply with:
 - level: none, recommended, important or urgent
@@ -259,7 +263,7 @@ def settings():
     cfg = util.settings().get("update_check") or {}
     return {"model": cfg.get("model", "sonnet"), "holds": cfg.get("holds") or {},
             "backlog_days": int(cfg.get("backlog_days", 10)), "stale_days": int(cfg.get("stale_days", 30)),
-            "backlog_count": int(cfg.get("backlog_count", 200))}
+            "backlog_count": int(cfg.get("backlog_count", 200)), "about": str(cfg.get("about") or "").strip()}
 
 
 load = util.load_json
@@ -625,7 +629,32 @@ def update_line(name, update):
     return f"{name} {old} -> {new}" + (" (AUR)" if src == "aur" else "") + (" [rebuild]" if rebuild(old, new) else "")
 
 
-def build_prompt(ups, new, holds, security_text, news_text, date, backlog="unknown."):
+def machine(about=""):
+    """What Claude is told about this PC: its system, model, processor and graphics, and the user's own `about`."""
+    def field(path, key, sep):
+        try:
+            lines = Path(path).read_text(errors="replace").splitlines()
+        except OSError:
+            return ""
+        return next((v.strip().strip('"') for k, _, v in (x.partition(sep) for x in lines) if k.strip() == key), "")
+
+    def dmi(name):
+        try:
+            return Path("/sys/class/dmi/id", name).read_text().strip()
+        except OSError:
+            return ""
+    try:
+        cards = [g["name"] for g in gpus.discover()]
+    except Exception as e:                                   # (a name less in the prompt, never a check less)
+        log(f"can't read the graphics cards: {e}")
+        cards = []
+    parts = [field("/etc/os-release", "PRETTY_NAME", "="), f"kernel {os.uname().release}",
+             " ".join(dict.fromkeys(f"{dmi('sys_vendor')} {dmi('product_name')}".split())),
+             field("/proc/cpuinfo", "model name", ":"), *cards, "KDE Plasma on Wayland with Atom Desktop"]
+    return ", ".join(p for p in parts if p) + "." + (f"\nFrom the user: {about}" if about else "")
+
+
+def build_prompt(ups, new, holds, security_text, news_text, date, backlog="unknown.", pc="unknown."):
     """(prompt, must-check items) for the updates in `new` (names), with the rest of `ups` as context."""
     must = must_check({n: ups[n] for n in new}, holds)
     seen = sorted(set(ups) - set(new))
@@ -634,7 +663,7 @@ def build_prompt(ups, new, holds, security_text, news_text, date, backlog="unkno
              "check, and only those are yours to judge. The others were reviewed in an earlier check.")
     held = [f"- {p}: {h['have']}, skipped {h['skip']}, {h.get('why', '')}" for p, h in sorted(holds.items())]
     prompt = PROMPT.format(
-        date=date, scope=scope,
+        date=date, scope=scope, machine=pc,
         updates="\n".join(update_line(n, ups[n]) for n in sorted(new)),
         seen=(f"\nAlso waiting, reviewed in an earlier check (context only: don't judge them again):\n"
               f"{', '.join(f'{n} {ups[n][1]}' for n in seen)}\n" if seen else ""),
@@ -685,14 +714,19 @@ def lookups(events):
 def run_claude(prompt, model, names):
     """One headless Claude Code run: (verdict, lookups made, its result event)."""
     env = dict(os.environ, PATH=f"{CLAUDE.parent}:{os.environ.get('PATH', '/usr/bin:/bin')}")
-    # web tools only, nothing else (no shell, no file edits, no MCP connectors); the prompt goes in on
-    # stdin; run from its own folder so no project's files come along; the event stream shows the lookups;
-    # no hooks, so Clawd doesn't act out a conversation the user never had
+    # Web tools only, nothing else (no shell, no file edits). It reads pages anyone can write, so it runs on the
+    # claude.ai sign-in with nothing of the user's in its context: safe mode leaves out CLAUDE.md files, memory,
+    # skills, plugins, MCP servers and hooks (Clawd doesn't act out a conversation the user never had), no settings
+    # file is read, and an empty folder outside the home is all it's told about where it runs. What Claude Code
+    # still adds by itself is the sign-in's email address. The prompt goes in on stdin; the event stream shows the
+    # lookups.
     cmd = [str(CLAUDE), "-p", "--model", model, "--output-format", "stream-json", "--verbose",
            "--json-schema", json.dumps(schema(names)), "--tools", "WebSearch,WebFetch",
            "--allowedTools", "WebSearch", "WebFetch", "--permission-mode", "dontAsk",
-           "--strict-mcp-config", "--no-session-persistence", "--settings", '{"disableAllHooks": true}']
-    r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, cwd=DIR, env=env, timeout=1800)
+           "--safe-mode", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands",
+           "--no-session-persistence"]
+    with tempfile.TemporaryDirectory(prefix="atom-update-check-", dir="/tmp") as empty:
+        r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, cwd=empty, env=env, timeout=1800)
     (DIR / "last-output.jsonl").write_text(r.stdout)
     events = []
     for line in r.stdout.splitlines():
@@ -944,7 +978,8 @@ def check(mode):
 
     holds = active_holds(cfg["holds"])
     tracker, tracker_text = security(ups)
-    prompt, must = build_prompt(ups, new, holds, tracker_text, news(), today(), back_text)
+    prompt, must = build_prompt(ups, new, holds, tracker_text, news(), today(), back_text,
+                                machine(cfg["about"]))
     log(f"asking Claude ({cfg['model']}) about {len(new)} of {len(ups)} updates, {len(must)} to look up")
     verdict, found = ask_claude(prompt, must, cfg["model"], list(ups))
     judging = {n: ups[n] for n in new}

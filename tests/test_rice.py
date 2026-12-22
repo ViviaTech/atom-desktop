@@ -302,6 +302,31 @@ class UpdateCheck(Golden):
         self.assertEqual([name for name, _ in must], ["mesa"])
         self.golden("update-prompt", {"full": full.splitlines(), "daily": daily.splitlines()})
 
+    def test_claude_starts_with_nothing_of_the_users(self):
+        """It reads web pages, so no memory, settings, plugins or folder of the user's may be in its context."""
+        import tempfile
+        from unittest import mock
+        uc = api.update_check
+        with tempfile.TemporaryDirectory() as d:
+            fake = Path(d) / "claude"
+            fake.write_text("#!/usr/bin/env python3\nimport json, os, sys\n"
+                            "print(json.dumps({'type': 'result', 'structured_output': "
+                            "{'args': sys.argv[1:], 'cwd': os.getcwd(), 'there': os.listdir()}}))\n")
+            fake.chmod(0o755)
+            with mock.patch.object(uc, "CLAUDE", fake), mock.patch.object(uc, "DIR", Path(d)):
+                run, _, _ = uc.run_claude("hello", "sonnet", ["mesa"])
+        for flag in ("--safe-mode", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"):
+            self.assertIn(flag, run["args"])
+        self.assertEqual(run["args"][run["args"].index("--setting-sources") + 1], "")
+        self.assertEqual(run["args"][run["args"].index("--tools") + 1], "WebSearch,WebFetch")
+        self.assertEqual(run["there"], [])
+        self.assertFalse(Path(run["cwd"]).is_relative_to(Path.home()), run["cwd"])
+        self.assertFalse(Path(run["cwd"]).exists())
+        self.assertNotIn("memory", api.update_prompt(self.UPS, ["mesa"], {}, "none", "", "2026-10-25")[0])
+        about = uc.machine("KWin froze once.")
+        self.assertIn("Atom Desktop.\nFrom the user: KWin froze once.", about)
+        self.assertNotIn(os.uname().nodename, about)
+
     def test_report(self):
         verdict = {"important": False, "report": "Nothing qualifies.",
                    "checked": [{"name": "mesa", "finding": "Bug fixes only.", "source": "https://docs.mesa3d.org/"},
