@@ -313,7 +313,7 @@ class LiveModeTests(unittest.TestCase):
         glass = (ATOM / "Glass.qml").read_text()
         self.assertIn("readonly property bool obsidian: !fielded && !liquidCard", glass)
         self.assertIn("readonly property bool blurs: obsidian", glass)
-        bar = (ATOM.parent / "AtomBar/styles/islands/Style.qml").read_text()      # (the bar's islands)
+        bar = (ATOM.parent / "AtomBar/GlassStyle.qml").read_text()      # (what every built-in bar style draws with)
         self.assertIn("LiveGlass.available", bar)
         self.assertRegex(bar, r"active: style\.liquid && !style\.live")
 
