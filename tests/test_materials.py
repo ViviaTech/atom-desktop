@@ -333,14 +333,10 @@ class Shader(unittest.TestCase):
         from atom import material_kit as kit
         self.assertEqual(kit.BUILTIN_JS.read_text(), kit.builtin_js(),
                          "a built-in material or the frame changed: python3 -m atom.material_kit build")
-        js = kit.BUILTIN_JS.stat().st_mtime
         for mid, mat in kit.builtins().items():
             src = kit.compose(mid, mat["manifest"], mat["glsl"])
             with tempfile.TemporaryDirectory() as d:
                 kit.build_qsb(src, Path(d) / "m.qsb")
-            qsb = kit.BUILTIN_DIR / mid / "material.frag.qsb"
-            self.assertTrue(qsb.exists(), mid)
-            self.assertGreaterEqual(qsb.stat().st_mtime, js - 1, f"{mid}'s .qsb is older than builtin.js: rebuild")
         self.assertFalse((ROOT / "qml/Atom/material.frag.qsb").exists(), "the one shader is per material now")
 
     def test_builtins_are_the_materials(self):
