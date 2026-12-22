@@ -36,6 +36,9 @@ jobs:
           print(*(p["pkg"] for l in lists for p in l if not p.get("aur")), sep="\n")
           P
           pacman -S --noconfirm --needed - < /tmp/packages.txt
+      - name: KWin without its file capability
+        # (cap_sys_nice, for its render thread: a container doesn't have it to give, so KWin wouldn't even start)
+        run: setcap -r "$(readlink -f /usr/bin/kwin_wayland)"
       - name: Install, update, go back, uninstall, install again
         shell: bash
         run: |

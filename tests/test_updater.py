@@ -981,7 +981,7 @@ class Distros(unittest.TestCase):
         code, said = fresh()
         self.assertEqual(code, 1)
         self.assertIn(f"sudo dnf install {' '.join(names)}\n", said)
-        self.assertIn(" papirus-icon-theme python3-icalendar\n", said.partition("Nice to have:\n  sudo dnf install ")[2])
+        self.assertIn("papirus-icon-theme python3-icalendar\n", said.partition("Nice to have:\n  sudo dnf install ")[2])
         self.assertIn("left out: Klassy", said)
         (self.dir / "installed").write_text("\n".join(names))
         self.fonts("Material Symbols Rounded", "JetBrainsMono Nerd Font")
