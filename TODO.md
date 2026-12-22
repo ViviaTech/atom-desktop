@@ -59,27 +59,10 @@ time. "Lab first" means the design is settled in the Atom lab before any QML is 
 One subject: which materials exist, what can be adjusted on each, and where that's done. In this order, since the page
 can only be laid out once the options are settled. After batch 4's contrast floor and C++ builds.
 
-- [ ] **Review liquid glass against its reference** (https://liquidglass.onemorethink.dev/docs, now v3.4). The rework
-  of batch 1 gave every surface one glass with no frost: 60% tint, 0 blur. In the reference that's the glass of a small
-  button. What carries text there is frosted: a card has 85% white or 62% dark grey over a 3 px blur, a dialog or a
-  menu 60% over 10 px. Give each kind of surface the reference's values for it, in the QML and in KWin (`card.h`).
-  Seen on the real Dolphin (`tools/nested/look-window-apps.sh`): with no frost the text behind stays sharp under the
-  window's own and hardly anything bends; the 10 px dialog reads as a plain blur; the 3 px card bends at the rim and
-  stays readable.
-- [ ] **Apps cover the glass with their own fill**: Zen's sidebar is 68 to 84% opaque (Atom's own theme for it), Dolphin's
-  view 72% and its side panel 55% (Darkly). With Liquid glass or Clear on the windows, Atom should write lighter ones.
-- [ ] **Its options, for the setups that need more**: the colour of the glass (a free pick, not only the palette's),
-  how much tint, how much frost, per screen and per area. The reference has the same ones (`material`, `tint`, `blur`,
-  `optics`). Half of it exists as "Local layers" (`surface_modifiers.<area>`): extend that, don't add a second system.
-- [ ] **Text stays readable by default** on every material, Clear included. The rework removed the dark veils
-  everywhere, so readability is now something to switch on by hand per area.
-- [ ] **Redesign the Theme page's Materials section** (lab first). Today it's one long column: "Wear it on" with 3
-  places, the material cards, each material's sliders, then "Local layers" with 5 other places and its own sliders. One
-  picker for the place, then the material, then what can be changed on it, with a live preview
-  (`theme/StudioMaterials.qml`).
-- [ ] **The Voice Agent's settings move to Atom Settings**, out of the Theme page's "Misc Modules": they change nothing
-  about the look. Make it the rule for every module (AGENTS.md, phase 4): the Theme page keeps only options that change
-  what you see, the rest gets a page in Atom Settings, built from the module's manifest.
+Done: liquid glass measured against its reference, the apps' own fills over it, the options per place, text kept readable,
+the Theme page's Materials section, and the modules' settings on pages of their own in Atom Settings. Left:
+
+- [ ] **Aurora under text**: measure it like the see-through ones (its light bands can come close to the text's colour).
 
 ## 9. Controller and on-screen keyboard
 

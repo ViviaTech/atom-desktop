@@ -30,7 +30,7 @@ Item {
             { tab: "launcher", glyph: "apps", name: "Launcher", desc: "Its style, size and backdrop" },
             { tab: "desktop", glyph: "desktop_windows", name: "Desktop", desc: "The bar, the top bar, the desk" },
             { tab: "lights", glyph: "keyboard", name: "Lighting", desc: "The keyboards' colours" },
-            { tab: "modules", glyph: "extension", name: "Misc Modules", desc: doorsData.optionalSummary || "Optional & custom desktop extensions" }
+            { tab: "modules", glyph: "extension", name: "Modules", desc: "How the ones you see look" }
         ]
 
     readonly property var managerCards: [

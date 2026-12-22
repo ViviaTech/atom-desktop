@@ -1,4 +1,4 @@
-"""Tests for Misc Modules (atom/modules.py), Antigravity hooks (atom/gemini.py, bin/gemini-hook.sh),
+"""Tests for modules (atom/modules.py), Antigravity hooks (atom/gemini.py, bin/gemini-hook.sh),
 Gemini usage alerts, and dynamic meters-island panel ordering."""
 import importlib.util
 import json
@@ -61,7 +61,7 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
             self.assertIn(oid, mods)
             self.assertEqual(mods[oid]["tier"], "optional")
             self.assertTrue(mods[oid]["builtin"])
-        # Tier filtering keeps ThemeStudio Misc Modules limited to optional + user
+        # Tier filtering keeps ThemeStudio's Modules limited to optional + user
         ext = {m["id"]: m for m in modules.discover(tiers=modules.EXTERNAL_TIERS)}
         self.assertIn("claude", ext)
         self.assertNotIn("tiling", ext)
@@ -168,6 +168,13 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
         self.assertFalse(gcfg["ripples"])
         self.assertTrue(gcfg["alerts"])
 
+        # several at once are one write, and one that isn't right leaves them all as they were
+        self.assertEqual(modules.set_options("gemini", {"ripples": "true", "alerts": "off"}, apply_live=False),
+                         {"ripples": True, "alerts": False})
+        with self.assertRaises(SystemExit):
+            modules.set_options("gemini", {"ripples": "false", "nonexistent": "1"}, apply_live=False)
+        self.assertTrue(modules.module_config("gemini")["ripples"])
+
         with self.assertRaises(SystemExit):
             modules.set_option("gemini", "star_style", "neon_rainbow", apply_live=False)
         with self.assertRaises(SystemExit):
@@ -253,6 +260,27 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
         self.assertEqual(modules.problems({"modules": {"claude": {"mode": "off", "config": {}}, "voice": {}}}), [])
         self.assertEqual([w for w, _ in modules.problems({"modules": {"claude": True}})],
                          ['"modules.claude" in the settings is ignored: it should be an object'])
+
+    def test_what_you_see_is_on_the_theme_page_and_the_rest_in_atom_settings(self):
+        """`look` options are drawn by the Theme page, which knows switches and choices; the others by their page in
+        Atom Settings, whose sections come from the manifest."""
+        for m in modules.discover():
+            for o in m["schema"]:
+                self.assertIn(o["type"], ("bool", "choice", "int", "number", "string"), f"{m['id']}.{o['key']}")
+                if o["look"]:
+                    self.assertIn(o["type"], ("bool", "choice"), f"{m['id']}.{o['key']}")
+        opts = {o["key"]: o for o in modules.get("claude")["schema"]}
+        self.assertTrue(opts["clawd_seat"]["look"])
+        self.assertFalse(opts["alerts"]["look"])
+
+    def test_auto_is_what_it_comes_to_here(self):
+        """A module that asks to be turned on by hand is off on Auto, with everything it needs there."""
+        state = {m["id"]: m for m in modules.state_list({})}
+        self.assertTrue(state["depth"]["detected"])
+        self.assertFalse(state["depth"]["auto"])
+        self.assertFalse(state["depth"]["enabled"])
+        self.assertTrue(state["tv_focus"]["auto"])
+        self.assertFalse({m["id"]: m for m in modules.state_list({"modules": {"tv_focus": {"mode": "off"}}})}["tv_focus"]["enabled"])
 
     def test_every_built_in_manifest_can_be_used(self):
         self.assertEqual([what for what, _ in modules.problems({})], [])

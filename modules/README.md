@@ -4,7 +4,7 @@ Atom organizes desktop capabilities into three tiers behind one unified registry
 
 1. **Native modules (`tier: "native"`)** — first-party core desktop capabilities woven into Atom Core (`tiling`, `keyboard_lights`, `battery_saver`, `boot_theme`, `login_theme`, `gamekeeper`, `tv_focus`, `depth`, and the generic `room` lighting connector). Managed in **Settings → Atom → Features** (`auto | on | off`).
 2. **Built-in optional modules (`tier: "optional"`)** — self-contained extensions in `<repo>/modules/<id>/module.json` (`claude`, `gemini`, `voice`, `update_check`). Atom Core never names one, in code or in words (`tests/test_modules.py` checks everything that ships): what it needs to know is in the manifest.
-3. **User drop-in modules (`tier: "user"`)** — standalone third-party modules in `~/.config/atom-plasma/modules/<id>/module.json` (ChatGPT, Grok, Codex, custom widgets, etc.), managed alongside built-in optional modules in **Theme → Misc Modules**.
+3. **User drop-in modules (`tier: "user"`)** — standalone third-party modules in `~/.config/atom-plasma/modules/<id>/module.json` (ChatGPT, Grok, Codex, custom widgets, etc.), managed alongside the built-in optional modules in **Settings → Atom → Features**.
 
 ## CLI
 
@@ -12,7 +12,7 @@ Atom organizes desktop capabilities into three tiers behind one unified registry
 atom modules list [--tier native|optional|user|all]
 atom modules enable|disable|toggle <id>
 atom modules mode <id> auto|on|off
-atom modules set <id> <key> <value>
+atom modules set <id> <key> <value> [<key> <value> ...]
 ```
 
 (`rice.py modules ...` remains 100% compatible.)
@@ -25,7 +25,7 @@ an object.
 
 Create `~/.config/atom-plasma/modules/<id>/` with:
 
-- **`module.json`** — manifest describing the module, its capability probes, plasmoid, QML modules, systemd units, lifecycle hooks, desk overlay, and declarative config schema rendered automatically in **Theme → Misc Modules**:
+- **`module.json`** — manifest describing the module, its capability probes, plasmoid, QML modules, systemd units, lifecycle hooks, desk overlay, and its options (`config`), drawn for you (see below):
   ```json
   {
     "id": "chatgpt",
@@ -48,10 +48,14 @@ Create `~/.config/atom-plasma/modules/<id>/` with:
       "desk_clock_qml": "qml/MyModule/DeskOverlay.qml"
     },
     "config": [
-      { "key": "alerts", "label": "80% / 95% alerts", "type": "bool", "default": true }
+      { "key": "meter", "label": "Meter", "type": "choice", "default": "ring", "look": true,
+        "options": [{ "value": "ring", "label": "Ring" }, { "value": "bar", "label": "Bar" }] },
+      { "key": "alerts", "section": "Notifications", "label": "80% / 95% alerts", "type": "bool", "default": true,
+        "desc": "A notification once per window when usage crosses 80% or 95%." }
     ]
   }
   ```
+- **`config`** — the module's options, each `{key, label, desc, type, default}` with a `type` of `bool`, `choice` (`options`: `[{value, label, dots?}]`), `int` or `number` (`min`, `max`, `step`, `unit`) or `string` (`placeholder`). **Where they show:** an option that changes what is seen says `"look": true` and is drawn on the **Theme page** (Modules: switches and choices only); every other one goes on the module's own page in **Atom Settings** (Settings → Atom → its name), under the heading its `section` names, in the manifest's order. A module needs no code for either. Read them live in QML with `Prefs.moduleOpt(id, key, fallback)`, in Python with `modules.module_config(id)`.
 - **`capabilities` and `probes`** — what the module needs to be on by itself (`auto`). `capabilities` names them: the ones Atom probes (`battery`, `steam`, `nvidia`, `arch`...: `found()` in [atom/caps.py](../atom/caps.py)) or your own, each with a probe that says how it's found: any of the `commands` on the PATH, or any of the `paths` there (`~/` is the home). A name Atom probes keeps Atom's answer.
 - **Optional `colours`** — named colours of your own (`"#rrggbb"`), put in every palette at the next theme run: `{{chatgpt}}` in the templates, `pal.values.chatgpt` in QML. For `pal.chatgpt`, give your QML module a palette type of its own: `RicePalette { readonly property color chatgpt: values.chatgpt ?? "#10a37f" }` (example: `modules/claude/qml/AtomClaude/ClaudePalette.qml`). A name the palette has already stays the palette's.
 - **Optional `packages`** (modules in this repository only) — `{"arch": [{"pkg": "jq"}]}`: what the updater installs with an update while the module is set to on, and on a fresh install when it's detected.

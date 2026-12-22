@@ -12,6 +12,7 @@
 #include <QJsonDocument>
 #include <QProcess>
 #include <QtConcurrent/QtConcurrentRun>
+#include <algorithm>
 #include <cmath>
 #include <utility>
 
@@ -230,42 +231,101 @@ void AtomBackend::reload()
     }));
 }
 
+AtomBackend::FeatureSpec AtomBackend::featureOf(const QJsonObject &mod, bool isModule)
+{
+    FeatureSpec fs;
+    fs.id = mod.value(QStringLiteral("id")).toString();
+    fs.name = mod.value(QStringLiteral("name")).toString(fs.id);
+    fs.glyph = mod.value(QStringLiteral("icon")).toString(QStringLiteral("toggle_on"));
+    fs.desc = mod.value(QStringLiteral("subtitle")).toString();
+    fs.found = mod.value(QStringLiteral("detected")).toBool(true);
+    fs.autoOn = mod.value(QStringLiteral("auto")).toBool(fs.found);
+    fs.foundText = mod.value(QStringLiteral("foundText")).toString(fs.found ? QStringLiteral("Available") : QStringLiteral("Not detected"));
+    fs.liveMode = normalizeFeatureMode(mod.value(QStringLiteral("mode")).toString());
+    fs.stagedMode = fs.liveMode;
+    fs.settingsPage = mod.value(QStringLiteral("ui")).toObject().value(QStringLiteral("settings_page")).toString();
+    fs.isModule = isModule;
+    return fs;
+}
+
+// The options that change what you see (`look`) are the Theme page's: the page here has the others, by section.
+AtomBackend::ModuleOptions AtomBackend::moduleOptionsOf(const QJsonObject &mod)
+{
+    ModuleOptions out;
+    out.live = mod.value(QStringLiteral("config")).toObject().toVariantMap();
+    out.staged = out.live;
+
+    QStringList names;
+    QMap<QString, QVariantList> options;
+    bool looks = false;
+    const QJsonArray schema = mod.value(QStringLiteral("schema")).toArray();
+    for (const QJsonValue &ov : schema) {
+        const QJsonObject o = ov.toObject();
+        if (o.value(QStringLiteral("look")).toBool()) {
+            looks = true;
+            continue;
+        }
+        const QString section = o.value(QStringLiteral("section")).toString();
+        if (!names.contains(section)) {
+            names << section;
+        }
+        options[section].append(o.toVariantMap());
+    }
+    QVariantList sections;
+    for (const QString &name : std::as_const(names)) {
+        sections.append(QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("options"), options.value(name)}});
+    }
+    out.info = QVariantMap{
+        {QStringLiteral("name"), mod.value(QStringLiteral("name")).toString()},
+        {QStringLiteral("sections"), sections},
+        {QStringLiteral("looks"), looks},
+    };
+    return out;
+}
+
+QVariantMap AtomBackend::modules() const
+{
+    QVariantMap out;
+    for (auto it = m_modules.cbegin(); it != m_modules.cend(); ++it) {
+        QVariantMap m = it->info;
+        m.insert(QStringLiteral("config"), it->staged);
+        out.insert(it.key(), m);
+    }
+    return out;
+}
+
+void AtomBackend::setModuleOption(const QString &id, const QString &key, const QVariant &value)
+{
+    const auto it = m_modules.find(id);
+    if (it == m_modules.end() || !it->staged.contains(key) || it->staged.value(key) == value) {
+        return;
+    }
+    it->staged.insert(key, value);
+    recomputeDirty();
+    Q_EMIT modulesChanged();
+}
+
 void AtomBackend::applyProbe(const ProbeData &data)
 {
     const auto has = [&](const QString &cap) {
         return data.capsFound.value(cap, false).toBool();
     };
-    const QJsonObject featsCfg = data.mergedSettings.value(QStringLiteral("features")).toObject();
-    const QJsonObject modsCfg = data.mergedSettings.value(QStringLiteral("modules")).toObject();
 
-    // Populate Native Modules dynamically from atom.modules (tier: "native")
+    // What can be on or off: Atom's native modules, then the optional ones and the user's own (atom/modules.py)
     m_features.clear();
+    m_modules.clear();
     for (const QJsonValue &mv : data.nativeModules) {
+        m_features.append(featureOf(mv.toObject(), false));
+    }
+    for (const QJsonValue &mv : data.optionalModules) {
         const QJsonObject mo = mv.toObject();
-        const QString id = mo.value(QStringLiteral("id")).toString();
-        if (id.isEmpty()) {
-            continue;
+        const ModuleOptions opts = moduleOptionsOf(mo);
+        FeatureSpec fs = featureOf(mo, true);
+        if (!opts.info.value(QStringLiteral("sections")).toList().isEmpty()) {
+            fs.settingsPage = QStringLiteral("module_") + fs.id;
         }
-        FeatureSpec fs;
-        fs.id = id;
-        fs.name = mo.value(QStringLiteral("name")).toString(id);
-        fs.glyph = mo.value(QStringLiteral("icon")).toString(QStringLiteral("toggle_on"));
-        fs.desc = mo.value(QStringLiteral("subtitle")).toString();
-        fs.found = mo.value(QStringLiteral("detected")).toBool(true);
-        fs.foundText = mo.value(QStringLiteral("foundText")).toString(fs.found ? QStringLiteral("Available") : QStringLiteral("Not detected"));
-        QString rawMode = mo.value(QStringLiteral("mode")).toString();
-        if (rawMode.isEmpty()) {
-            const QJsonObject mc = modsCfg.value(id).toObject();
-            rawMode = mc.value(QStringLiteral("mode")).toString();
-            if (rawMode.isEmpty()) {
-                rawMode = featsCfg.value(id).toString(QStringLiteral("auto"));
-            }
-        }
-        fs.liveMode = normalizeFeatureMode(rawMode);
-        fs.stagedMode = fs.liveMode;
-        fs.settingsPage = mo.value(QStringLiteral("ui")).toObject().value(QStringLiteral("settings_page")).toString();
-        fs.isModule = false;
         m_features.append(fs);
+        m_modules.insert(fs.id, opts);
     }
 
     // Battery saver staged/live options
@@ -356,6 +416,7 @@ void AtomBackend::applyProbe(const ProbeData &data)
     Q_EMIT batteryChanged();
     Q_EMIT padChanged();
     Q_EMIT keeperChanged();
+    Q_EMIT modulesChanged();
     Q_EMIT doorsChanged();
 }
 
@@ -380,28 +441,6 @@ void AtomBackend::rebuildDoors(const ProbeData &data)
                  : emptyChannel ? QStringLiteral("%1 channel · %2 · nothing released on it yet").arg(chanLabel, ver)
                  : QStringLiteral("%1 channel · %2 · up to date").arg(chanLabel, ver));
 
-    QStringList optionalNames;
-    int optionalOn = 0;
-    for (const QJsonValue &ov : data.optionalModules) {
-        const QJsonObject oo = ov.toObject();
-        const QString nm = oo.value(QStringLiteral("name")).toString();
-        if (!nm.isEmpty()) {
-            optionalNames << nm;
-        }
-        if (oo.value(QStringLiteral("enabled")).toBool(false)) {
-            ++optionalOn;
-        }
-    }
-    QString optionalDesc;
-    if (optionalNames.isEmpty()) {
-        optionalDesc = QStringLiteral("Optional & custom desktop extensions");
-    } else {
-        const QString listStr = optionalNames.size() <= 4
-            ? optionalNames.join(QStringLiteral(", "))
-            : QStringLiteral("%1 +%2 more").arg(optionalNames.mid(0, 3).join(QStringLiteral(", "))).arg(optionalNames.size() - 3);
-        optionalDesc = QStringLiteral("%1 · %2 on").arg(listStr).arg(optionalOn);
-    }
-
     const QVariantList themeParts{
         QVariantMap{{QStringLiteral("id"), QStringLiteral("walls")}, {QStringLiteral("tab"), QStringLiteral("walls")},
                     {QStringLiteral("glyph"), QStringLiteral("image")},
@@ -423,7 +462,7 @@ void AtomBackend::rebuildDoors(const ProbeData &data)
                     {QStringLiteral("name"), QStringLiteral("Lighting")}, {QStringLiteral("desc"), QStringLiteral("The keyboards' colours")}},
         QVariantMap{{QStringLiteral("id"), QStringLiteral("modules")}, {QStringLiteral("tab"), QStringLiteral("modules")},
                     {QStringLiteral("glyph"), QStringLiteral("extension")},
-                    {QStringLiteral("name"), QStringLiteral("Misc Modules")}, {QStringLiteral("desc"), optionalDesc}},
+                    {QStringLiteral("name"), QStringLiteral("Modules")}, {QStringLiteral("desc"), QStringLiteral("How the ones you see look")}},
     };
 
     const QVariantList managerCards{
@@ -440,9 +479,7 @@ void AtomBackend::rebuildDoors(const ProbeData &data)
     m_doors = QVariantMap{
         // Flat top-level keys consumed by AtomDoorPage.qml & AtomFeaturesPage.qml
         {QStringLiteral("themeShot"), m_themeShotPath},
-        {QStringLiteral("themeSummary"), QStringLiteral("Wallpapers, colours, launcher, desktop, lighting, modules")},
-        {QStringLiteral("optionalSummary"), optionalDesc},
-        {QStringLiteral("optionalCount"), optionalNames.size()},
+        {QStringLiteral("themeSummary"), QStringLiteral("Wallpapers, colours, launcher, desktop, lighting")},
         {QStringLiteral("version"), ver},
         {QStringLiteral("updateState"), updateDesc},
         {QStringLiteral("healthState"), QStringLiteral("Run doctor health checks")},
@@ -476,7 +513,7 @@ QVariantList AtomBackend::features() const
     QVariantList list;
     for (const FeatureSpec &f : m_features) {
         const bool effective = (f.stagedMode == QLatin1String("on"))
-            || (f.stagedMode == QLatin1String("auto") && f.found);
+            || (f.stagedMode == QLatin1String("auto") && f.autoOn);
         list.append(QVariantMap{
             {QStringLiteral("id"), f.id},
             {QStringLiteral("name"), f.name},
@@ -485,6 +522,7 @@ QVariantList AtomBackend::features() const
             {QStringLiteral("what"), f.desc},
             {QStringLiteral("found"), f.foundText},
             {QStringLiteral("detected"), f.found},
+            {QStringLiteral("autoOn"), f.autoOn},
             {QStringLiteral("foundText"), f.foundText},
             {QStringLiteral("mode"), f.stagedMode},
             {QStringLiteral("modeIndex"), modeToIndex(f.stagedMode)},
@@ -648,6 +686,10 @@ void AtomBackend::recomputeDirty()
         }
     }
 
+    if (!isDirty) {
+        isDirty = std::any_of(m_modules.cbegin(), m_modules.cend(), [](const ModuleOptions &m) { return m.staged != m.live; });
+    }
+
     if (m_dirty != isDirty) {
         m_dirty = isDirty;
         Q_EMIT dirtyChanged();
@@ -726,6 +768,24 @@ void AtomBackend::applyChanges()
             }
         }});
     }
+    // a module's options before its mode: one that starts here starts with them
+    for (auto it = m_modules.cbegin(); it != m_modules.cend(); ++it) {
+        QStringList values;
+        for (auto v = it->staged.cbegin(); v != it->staged.cend(); ++v) {
+            if (v.value() != it->live.value(v.key())) {
+                values << v.key() << v.value().toString();
+            }
+        }
+        if (!values.isEmpty()) {
+            const QString id = it.key();
+            const QVariantMap now = it->staged;
+            steps.append({QStringList{QStringLiteral("modules"), QStringLiteral("set"), id} + values, {}, [this, id, now]() {
+                if (m_modules.contains(id)) {
+                    m_modules[id].live = now;
+                }
+            }});
+        }
+    }
     for (const FeatureSpec &f : std::as_const(m_features)) {
         if (f.stagedMode == f.liveMode) {
             continue;
@@ -786,6 +846,7 @@ void AtomBackend::endApply(const QString &error)
     Q_EMIT batteryChanged();
     Q_EMIT padChanged();
     Q_EMIT keeperChanged();
+    Q_EMIT modulesChanged();
     if (error.isEmpty()) {
         Q_EMIT applied();
     } else {
@@ -801,11 +862,15 @@ void AtomBackend::discardChanges()
     m_stagedBattery = m_liveBattery;
     m_stagedPad = m_livePad;
     m_stagedKeeper = m_liveKeeper;
+    for (ModuleOptions &m : m_modules) {
+        m.staged = m.live;
+    }
     recomputeDirty();
     Q_EMIT featuresChanged();
     Q_EMIT batteryChanged();
     Q_EMIT padChanged();
     Q_EMIT keeperChanged();
+    Q_EMIT modulesChanged();
 }
 
 void AtomBackend::openThemeDoor(const QString &tab)

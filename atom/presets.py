@@ -1,4 +1,4 @@
-"""Themes (presets, "saved looks"): everything the Theme page sets but Misc Modules, under a short name: every
+"""Themes (presets, "saved looks"): everything the Theme page sets but Modules, under a short name: every
 screen's wallpaper, hand-picked colours, materials (and what each place adds to its own) and own taskbar size, the screen that drives the theme, the
 launcher's style and size, the selector, the top bar's and taskbar's sizes and the keyboards' lighting; and the
 hand-picked colours themselves (overrides), per display.

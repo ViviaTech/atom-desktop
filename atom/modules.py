@@ -192,6 +192,8 @@ def _normalize_schema(raw_config):
             "type": str(opt.get("type") or "bool"),
             "default": opt.get("default"),
             "desc": str(opt.get("desc") or ""),
+            "look": opt.get("look") is True,        # it changes what you see: the Theme page's; the rest: Atom Settings'
+            "section": str(opt.get("section") or ""),
         }
         if entry["type"] == "choice":
             entry["options"] = [
@@ -203,6 +205,9 @@ def _normalize_schema(raw_config):
             entry["min"] = opt.get("min", 0)
             entry["max"] = opt.get("max", 100)
             entry["step"] = opt.get("step", 1)
+            entry["unit"] = str(opt.get("unit") or "")
+        elif entry["type"] == "string":
+            entry["placeholder"] = str(opt.get("placeholder") or "")
         schema.append(entry)
     return schema
 
@@ -419,6 +424,11 @@ CAP_LABELS = {
 }
 
 
+def _cap_label(cap):
+    """How a capability reads on a page: one a module probes for itself is named by its id."""
+    return CAP_LABELS.get(cap) or (cap if " " in cap else cap.replace("_", " ").capitalize())
+
+
 def missing_capabilities(mod):
     """List of missing capability names (or human hint for `capabilities_any`) for `mod`."""
     f = caps.found()
@@ -437,15 +447,14 @@ def found_text(mod):
         return "Available"
     f = caps.found()
     if detected(mod):
-        present = [CAP_LABELS.get(c, c) for c in needs if f.get(c, False)]
-        present += [CAP_LABELS.get(c, c) for c in any_of if f.get(c, False)]
+        present = [_cap_label(c) for c in [*needs, *any_of] if f.get(c, False)]
         return " · ".join(present) if present else "Available"
     miss = missing_capabilities(mod)
     if len(miss) == 1 and miss[0] == "battery":
         return "No battery on this machine"
     if len(miss) == 1 and miss[0] in ("krohnkite", "plasma_login"):
         return f"{CAP_LABELS[miss[0]]} not found"
-    pretty = [CAP_LABELS.get(c, c) for c in miss]
+    pretty = [_cap_label(c) for c in miss]
     return "Needs " + " + ".join(pretty)
 
 
@@ -497,6 +506,12 @@ def mode(mod_id, cfg=None):
     return "auto"
 
 
+def auto_on(mod):
+    """What `auto` comes to for `mod`: its own default where it has one, else on where this machine has what it needs."""
+    own = mod.get("default_enabled")
+    return own if isinstance(own, bool) else detected(mod)
+
+
 def is_enabled(mod_id, cfg=None):
     """Whether module `mod_id` is effectively enabled."""
     cfg = util.settings() if cfg is None else cfg
@@ -507,11 +522,7 @@ def is_enabled(mod_id, cfg=None):
         return True
     if m == "off":
         return False
-    if not mod:
-        return False
-    if isinstance(mod.get("default_enabled"), bool):
-        return mod["default_enabled"]
-    return detected(mod)
+    return auto_on(mod) if mod else False
 
 
 def module_config(mod_id, cfg=None):
@@ -573,8 +584,7 @@ def top_overlays():
             continue
         qml_path = (Path(m["dir"]) / rel).resolve()
         if qml_path.is_file():
-            on = m["default_enabled"] if isinstance(m.get("default_enabled"), bool) else detected(m)
-            out.append({"id": m["id"], "qml": str(qml_path), "default": on})
+            out.append({"id": m["id"], "qml": str(qml_path), "default": auto_on(m)})
     return out
 
 
@@ -588,11 +598,10 @@ def control_tiles():
         t = (m.get("ui") or {}).get("control_tile")
         if not isinstance(t, dict):
             continue
-        on = m["default_enabled"] if isinstance(m.get("default_enabled"), bool) else detected(m)
         icon = str(t.get("icon") or m.get("icon") or "extension")
         out.append({"id": m["id"], "label": str(t.get("label") or m["name"]), "icon": icon,
                     "offIcon": str(t.get("off_icon") or icon), "onSub": str(t.get("on_sub") or "On"),
-                    "offSub": str(t.get("off_sub") or "Off"), "default": on})
+                    "offSub": str(t.get("off_sub") or "Off"), "default": auto_on(m)})
     return out
 
 
@@ -657,6 +666,7 @@ def state_list(cfg=None, tiers=None):
             "missing": missing_capabilities(m),
             "mode": mode(m["id"], cfg),
             "enabled": is_enabled(m["id"], cfg),
+            "auto": auto_on(m),
             "config": module_config(m["id"], cfg),
             "schema": m["schema"],
         })
@@ -893,25 +903,32 @@ def set_enabled(mod_id, on, apply_live=True):
     return set_mode(mod_id, "on" if on else "off", apply_live=apply_live)
 
 
-def set_option(mod_id, key, raw_value, apply_live=True):
-    """Set a single config option on `mod_id`, validated against its manifest schema."""
+def set_options(mod_id, raw_values, apply_live=True):
+    """Set config options of `mod_id`, {key: value}, each validated against its manifest schema (one that isn't right:
+    none is set). Returns the values as saved."""
     mod = get(mod_id)
     if not mod:
         raise SystemExit(f"unknown module {mod_id!r}")
-    opt = next((o for o in mod["schema"] if o["key"] == key), None)
-    if not opt:
-        raise SystemExit(f"module {mod['id']!r} has no option {key!r}")
-    try:
-        val = _coerce_value(opt, raw_value)
-    except (ValueError, TypeError) as e:
-        raise SystemExit(str(e))
-    cid = mod["id"]
+    schema = {o["key"]: o for o in mod["schema"]}
+    vals = {}
+    for key, raw in raw_values.items():
+        if key not in schema:
+            raise SystemExit(f"module {mod['id']!r} has no option {key!r}")
+        try:
+            vals[key] = _coerce_value(schema[key], raw)
+        except (ValueError, TypeError) as e:
+            raise SystemExit(str(e))
     with util.edit_settings() as cfg:
-        entry = _own_entry(cfg, cid)
-        entry["config"] = _section(entry, "config") | {key: val}
+        entry = _own_entry(cfg, mod["id"])
+        entry["config"] = _section(entry, "config") | vals
     if apply_live and mod["desk"]:
         _refresh_desk(util.settings())
-    return val
+    return vals
+
+
+def set_option(mod_id, key, raw_value, apply_live=True):
+    """Set a single config option on `mod_id` (see set_options)."""
+    return set_options(mod_id, {key: raw_value}, apply_live=apply_live)[key]
 
 
 def _switch(mod_id, raw_mode):
@@ -946,9 +963,10 @@ def main(args):
             raise SystemExit("rice.py modules mode <id> auto|on|off")
         _switch(args[1], args[2])
     elif sub == "set":
-        if len(args) < 4:
-            raise SystemExit("rice.py modules set <id> <key> <value>")
-        val = set_option(args[1], args[2], args[3])
-        print(json.dumps({"id": args[1], "key": args[2], "value": val}))
+        if len(args) < 4 or len(args) % 2:
+            raise SystemExit("rice.py modules set <id> <key> <value> [<key> <value> ...]")
+        vals = set_options(args[1], dict(zip(args[2::2], args[3::2])))
+        print(json.dumps({"id": args[1], "values": vals} if len(vals) > 1
+                         else {"id": args[1], "key": args[2], "value": vals[args[2]]}))
     else:
         raise SystemExit("rice.py modules list [--tier native|optional|user|all]|enable|disable|toggle|mode|set ...")

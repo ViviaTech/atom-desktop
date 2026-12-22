@@ -16,9 +16,9 @@ Atom replaces everything you touch on a KDE Plasma desktop, from the bar and lau
 | :---: | :---: |
 | ![Morphing Liquid Glass Calendar](docs/showcase/popup.jpg) | ![Theme Page Launcher Backdrops](docs/showcase/theme-launcher.jpg) |
 
-| Theme Page — Island Styles | Theme Page — Misc Modules · Aurora backdrop |
+| Theme Page — Island Styles | Theme Page — Modules · Aurora backdrop |
 | :---: | :---: |
-| ![Theme Page Desktop Islands](docs/showcase/theme-desktop.jpg) | ![Theme Page Misc Modules](docs/showcase/theme-modules.jpg) |
+| ![Theme Page Desktop Islands](docs/showcase/theme-desktop.jpg) | ![Theme Page Modules](docs/showcase/theme-modules.jpg) |
 
 ---
 
@@ -89,7 +89,7 @@ Atom is organized into three explicit tiers behind one unified registry (`atom/m
 
 1. **Atom Core (Tier 1)** — Always-on desktop shell, pure design system (`qml/Rice/`), morphing sheets & GPU glass shaders (`qml/Atom/`, `pkg/atom-native/`), adaptive OKLab theme engine & EDID display reconciler (`atom/`, `bin/displayd.py`), standalone System Settings host (`pkg/atom-settings/`, `qml/AtomSettings/`), and release/rollback updater (`atom/updater.py`).
 2. **Native Modules (Tier 2)** — First-party desktop capabilities woven into Core and managed in **Settings → Atom → Features** (`auto | on | off`): `tiling`, `keyboard_lights`, `battery_saver`, `boot_theme`, `login_theme`, `gamekeeper`, `tv_focus`, `depth`, and `room` (a device-agnostic Smart Room Lighting connector driven by user-local drivers in `~/.config/atom-plasma/room.json`).
-3. **Optional & Drop-In Modules (Tier 3)** — Self-contained integrations under `modules/<id>/` (`claude`, `gemini`, `voice`, `update_check`) plus user drop-in modules in `~/.config/atom-plasma/modules/<id>/`, managed in **Theme → Misc Modules** or via `atom modules` (`rice.py modules`). Atom Core never names one.
+3. **Optional & Drop-In Modules (Tier 3)** — Self-contained integrations under `modules/<id>/` (`claude`, `gemini`, `voice`, `update_check`) plus user drop-in modules in `~/.config/atom-plasma/modules/<id>/`, managed in **Settings → Atom → Features** or via `atom modules` (`rice.py modules`). Atom Core never names one.
 
 Underneath, the rest is KDE's: KWin (the compositor), the session and login manager, KDE Frameworks, the KDE apps, and plasmashell, whose panels hold Atom's bars.
 
@@ -97,12 +97,12 @@ Underneath, the rest is KDE's: KWin (the compositor), the session and login mana
 
 ## Optional Modules (Claude, Gemini, Voice, Update Check & Custom Extensions)
 
-Optional AI, voice, and distro integrations live self-contained under `modules/<id>/` and are managed in **Theme → Misc Modules** or via `atom modules`. Turn any module on/off independently without affecting Core — or drop your own custom module (ChatGPT, Grok, Codex, etc.) into `~/.config/atom-plasma/modules/<id>/` (see [modules/README.md](modules/README.md)).
+Optional AI, voice, and distro integrations live self-contained under `modules/<id>/` and are managed in **Settings → Atom → Features** or via `atom modules`, each with a page of its own there; what you see of them is chosen in **Theme → Modules**. Turn any module on/off independently without affecting Core — or drop your own custom module (ChatGPT, Grok, Codex, etc.) into `~/.config/atom-plasma/modules/<id>/` (see [modules/README.md](modules/README.md)).
 
 ### Claude + Clawd (`modules/claude/`)
 The meters island (and the desk clock on one screen via a dynamic desk overlay) hosts **Clawd**, Claude Code's pixel-art creature, alongside Claude's double usage ring and session reset timer. Clawd reflects what Claude Code is doing in real time (typing, thinking, running commands, reading, web search, delegating to subagents, compacting), tires as usage fills, and enjoys thirty seasonal/weather-aware hobbies off duty. On the bar, Clawd hops dynamically between the meters island roof (when space above is clear), inside the island (when occluded by a window), and inside the usage popup when open.
 
-Clawd reads activity from Claude Code hooks (`atom install` wires `~/.claude/settings.json` through `modules/claude/setup.py`) and usage limits from `modules/claude/bin/claude-statusline.sh` + the 5-minute `atom-plasma-claude-usage` timer (`modules/claude/bin/claude-usage.py`). Toggle roof mascot, desk clock mascot, and 80% / 95% alerts individually in **Theme → Misc Modules**.
+Clawd reads activity from Claude Code hooks (`atom install` wires `~/.claude/settings.json` through `modules/claude/setup.py`) and usage limits from `modules/claude/bin/claude-statusline.sh` + the 5-minute `atom-plasma-claude-usage` timer (`modules/claude/bin/claude-usage.py`). Toggle roof mascot and desk clock mascot individually in **Theme → Modules**, the 80% / 95% alerts on its page in **Settings → Atom**.
 
 ### Gemini (`modules/gemini/`)
 A minimalist Gemini-inspired usage widget sitting right alongside Claude on the meters island (or completely standalone if you don't use Claude):
@@ -130,7 +130,7 @@ hands heavy coding/research jobs to T3 Code. Other audio ducks while you talk. `
   media, and device tasks synchronously via first-party MCP tools (`window_control`, `open_app_or_url`,
   `youtube_search`, `desktop_input`, `device_control`, `desktop_action`, `look_at_screen`, `check_system`). Its
   voice rules are in `modules/voice/jarvis.md`; its personality in `~/.config/atom-plasma/voice/persona.md`. Or run
-  it on the Anthropic API instead (Theme → Misc Modules → Runs on).
+  it on the Anthropic API instead (Settings → Atom → Voice Agent → Runs on).
 - **Big jobs in T3 Code** (when [T3 Code](https://t3.codes) is installed and open): code changes, fixes, builds and
   long research start as T3 Code threads you can watch and carry on there, each able to orchestrate other harnesses
   ("get Gemini and Claude to review this"). Off, or without T3 Code: hidden Claude Code subagents.
@@ -172,7 +172,7 @@ atom bar convert [--bar ID] [--yes|--undo]   KDE's panel as an Atom bar (and bac
 
 The bar's widgets are islands, and their panels all open on one morphing sheet per screen: it grows out of the island you clicked, glides smoothly to another island while you move along the bar, and folds back when it closes (`qml/Atom`; the shell keeps one sheet per screen, whatever bars it has).
 
-- **Launcher** (*Atom's* & *Simplified*, opened via the jewel or `Meta`): minimizes the current screen's windows into their pins and opens under the top band. **Atom's** arranges your apps as orbital rings around a glass core (up/down turns a ring, left/right steps rings, wheel turns, games as banners); **Simplified** presents rows of tiles under a hero banner. Typing searches immediately. The shared **Theme page** puts your live desk map, Wallpapers (sorted by accent hue with mood filters + built-in Wallhaven search), Colours, Saved looks, Launcher, Desktop, Lighting, and Misc Modules all on one screen.
+- **Launcher** (*Atom's* & *Simplified*, opened via the jewel or `Meta`): minimizes the current screen's windows into their pins and opens under the top band. **Atom's** arranges your apps as orbital rings around a glass core (up/down turns a ring, left/right steps rings, wheel turns, games as banners); **Simplified** presents rows of tiles under a hero banner. Typing searches immediately. The shared **Theme page** puts your live desk map, Wallpapers (sorted by accent hue with mood filters + built-in Wallhaven search), Colours, Saved looks, Launcher, Desktop, Lighting, and Modules all on one screen.
 - **Finder** (KRunner replacement): `Alt+Space`, `Alt+F2`, Search key, or typing on the bare desktop opens search on a floating frosted plate over your windows (`Alt+Shift+F2` searches the clipboard).
 - **Atom Manager** (bottom-right gear, `F1`, or controller `View`): version & channel updater, `rice.py doctor` health checks with fixes, credits, and machine diagnostics.
 - **Power** (power button on the status island or launcher): a circular backdrop ripple (with curved optical meniscus in Liquid glass) spreads across every monitor and presents session actions.
@@ -206,7 +206,7 @@ Each native module supports `auto` (on when the machine has what it needs), `on`
 
 ```
 atom next|prev|random|<image> [--screen focused|all|<output>]   set wallpaper and re-theme from it
-atom preset save|load|delete <name>                             saved looks: the whole Theme page but Misc Modules
+atom preset save|load|delete <name>                             saved looks: the whole Theme page but Modules
 atom theme show|set|reset ...                                   hand-picked colours & mood per screen
 atom material [--screen S|all] [--part P,...] [NAME]            each screen's taskbar, launcher & windows material
 atom modules list [--tier native|optional|user|all]             inspect tiered modules

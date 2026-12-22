@@ -141,9 +141,20 @@ private:
         QString groupName;
         QString icon;
         QString glyph;
+        QString settingKey;     // the control's focus key on the page, where it is known
+    };
+
+    // A module's options on its own page (atom_module_<id>), for the search
+    struct ModuleOption {
+        QString pageId;
+        QString section;
+        QString label;
+        QString desc;
+        QString settingKey;
     };
 
     void discoverMetadata();
+    QVariantList modulePages();
     void buildSearchIndex();
     QString resolveThemeShotPath() const;
     bool tryLoadKcm(const KPluginMetaData &md, QString &errorOut, const QVariantList &args);
@@ -168,6 +179,7 @@ private:
     QHash<QString, QVariantMap> m_pagesById;
     QHash<QString, KPluginMetaData> m_qmlPlugins;
     QList<SettingIndexEntry> m_settingIndex;
+    QList<ModuleOption> m_moduleOptions;
     QVariantMap m_values;
 
     QString m_activePageId;

@@ -63,7 +63,8 @@ Item {
 
     readonly property var screens: page ? page.screens : []
     readonly property var modules: page && page.modules ? page.modules : []
-    readonly property string modulesDir: page && page.modulesDir ? page.modulesDir : ""
+    // the ones there is something of to see: their look is chosen here, everything else about a module in Atom Settings
+    readonly property var lookModules: modules.filter(m => m.plasmoid || (m.schema || []).some(o => o.look))
     readonly property var missingBarModules: page && page.missingBarModules ? page.missingBarModules : []
     readonly property var targets: target === "all" ? screens : screens.filter(s => s.name === target)
     readonly property string targetLabel: target === "all" ? "every screen" : "the " + ((screens.find(s => s.name === target) || {}).label || target)
@@ -281,7 +282,7 @@ Item {
         setDraft("kb:" + id + ":on", on)
         run("live:kbon:" + id, ["python3", sh.home + "/.config/plasma-rice/bin/rgb.py", "set", id, "--on", String(on)])
     }
-    // Misc Modules: enable/disable and per-module config options
+    // Modules: on or off, and the options that change how they look (`look` in their module.json)
     function setModuleEnabled(id, on) {
         setDraft("mod:" + id + ":enabled", !!on)
         run("live:mod:" + id, riceCmd(["modules", on ? "enable" : "disable", id]))
@@ -320,14 +321,18 @@ Item {
         while (used.indexOf(n) >= 0) n = base + " " + i++
         return n.slice(0, 10)
     }
+    // A page of Atom Settings, which opens over the desktop: the launcher makes way. (setsid: this page's own commands
+    // end with it.)
+    function openSettings(settingsPage) {
+        if (Shell.debug) { console.warn("ATOM theme settings", settingsPage); return }
+        sh.connectSource('setsid -f "$HOME/.config/plasma-rice/bin/systemsettings" ' + settingsPage + ' #settings')
+        launcher.close(true)
+    }
     // the page's buttons that aren't items: a random wallpaper, the folder, the taskbar's Automatic size, ...
     function tool(id) {
         if (id === "walls:random") run(id, riceCmd(["random", "--screen", target]))
         else if (id === "walls:folder") { if (page && page.dir) Qt.openUrlExternally("file://" + page.dir) }
-        else if (id === "modules:folder") {
-            const dir = modulesDir || (sh.home + "/.config/atom-plasma/modules")
-            sh.connectSource('mkdir -p "' + dir + '" && xdg-open "' + dir + '" #moddir')
-        }
+        else if (id === "modules:settings") openSettings("atom_features")
         else if (id === "ui:auto") {        // the taskbar's size on each screen's standard size, or the same everywhere
             const ui = page && page.ui || {}
             const on = !(draft["ui:auto"] ?? !!ui.auto)
@@ -426,7 +431,7 @@ Item {
             meta: [(p.layout || []).length + " screens", p.current ? "On screen now" : ""].filter(Boolean),
             desc: "Every screen's wallpaper and hand-picked colours, together. Screens it doesn't know mirror the main one.",
         }))
-        looks.push({ kind: "save", key: "save", name: "Save this look", meta: [], desc: "Keep everything on this page but Misc Modules under a short name, to come back to in one step." })
+        looks.push({ kind: "save", key: "save", name: "Save this look", meta: [], desc: "Keep everything on this page but Modules under a short name, to come back to in one step." })
         out.push({ id: "looks", title: "Saved looks", items: looks })
         // the collection
         const on = name => screens.filter(s => fileName(s.image) === name).map(s => s.label)

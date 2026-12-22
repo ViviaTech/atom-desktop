@@ -88,7 +88,7 @@ Window {
     }
 
     readonly property bool atomPage: currentPageId === "atom_features" || currentPageId === "atom_battery"
-        || currentPageId === "atom_pad"
+        || currentPageId === "atom_pad" || currentPageId.startsWith("atom_module_")
 
     readonly property bool isDirty: {
         if (!inPage) return false
@@ -353,7 +353,7 @@ Window {
             try { target.forceActiveFocus(Qt.TabFocusReason) } catch (e) {}
         } else if (target.fkey !== "t:search") {
             topBar.blurSearchInput()
-            keyScope.forceActiveFocus()
+            endTyping()
         }
 
         // Scroll reveal
@@ -387,9 +387,16 @@ Window {
         }
     }
 
+    // The field on a page that is being typed in (controls/AtomField.qml), and the end of it
+    property Item typingField: null
+    function endTyping() {
+        if (typingField) typingField.release()      // (a focus scope gives the keyboard back to the child that had it)
+        keyScope.forceActiveFocus()
+    }
+
     // Real pointer move only (content scrolling under a stationary cursor never moves the lens)
     function pointerMovedOn(mark, wx, wy) {
-        if (!mark || !mark.focusEnabled) return
+        if (!mark || !mark.focusEnabled || typingField) return      // (a nudge of the mouse doesn't end the typing)
         if (modalSheet.open && mark.zone !== "modal") return
         if (!modalSheet.open && mark.zone === "modal") return
         if (Math.abs(wx - lastPtrX) < 1.5 && Math.abs(wy - lastPtrY) < 1.5) return
@@ -718,7 +725,7 @@ Window {
         if (pid === "kcm_kscreen") {
             Host.unloadPage()
             DisplayBackend.reload()
-        } else if (pid === "atom_features" || pid === "atom_battery" || pid === "atom_pad" || pid === "atom_theme" || pid === "atom_manager") {
+        } else if (pid.startsWith("atom_")) {
             Host.unloadPage()
             AtomBackend.reload()
         } else if (info && info.ext) {
@@ -1023,6 +1030,7 @@ Window {
             const then = win.afterApply
             win.afterApply = null
             win.showToast("Changes applied", "check")
+            Host.refreshValues("atom_features")         // (what the rail says of them)
             if (then) Qt.callLater(then)
         }
         function onApplyFailed(message) {
@@ -1487,13 +1495,13 @@ Window {
                 inputMode: win.inputMode
                 modalOpen: modalSheet.open
                 modalIsKeep: modalSheet.mode === "keepDisplay"
-                typingActive: topBar.searchField.activeFocus || (win.focusedTarget && !win.focusedTarget.isFocusMark && Nav.actionKindOfKcm(win.focusedTarget) === "field")
+                typingActive: topBar.searchField.activeFocus || win.typingField !== null || (win.focusedTarget && !win.focusedTarget.isFocusMark && Nav.actionKindOfKcm(win.focusedTarget) === "field")
                 searchTyping: topBar.searchField.activeFocus
                 focusZone: win.targetZoneOf(win.focusedTarget)
                 focusAction: win.targetActionOf(win.focusedTarget)
                 inPage: win.inPage
                 inSearch: win.inSearch
-                hasMultipleSections: win.inPage && (win.currentPageId === "kcm_kscreen" || win.currentPageId === "atom_features" || win.currentPageId === "atom_battery" || win.currentPageId === "atom_pad")
+                hasMultipleSections: win.inPage && (win.currentPageId === "kcm_kscreen" || win.atomPage)
                 onApplyClicked: win.applyCurrent()
                 onDiscardClicked: win.discardCurrent()
             }

@@ -9,7 +9,12 @@
 #include <KQuickConfigModuleLoader>
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QMap>
 #include <QMetaObject>
 #include <QProcess>
 #include <QQmlListReference>
@@ -63,6 +68,60 @@ bool isHiddenKcm(const QString &id)
         QStringLiteral("kcm_mobile_wifi"),
     };
     return hidden.contains(id) || id.startsWith(QLatin1String("kcm_mobile_"));
+}
+
+QVariantMap makeAtomPage(const QString &id, const QString &name, const QString &glyph, const QString &desc, bool door,
+                         bool custom, int weight, const QString &keys)
+{
+    return QVariantMap{
+        {QStringLiteral("id"), id},
+        {QStringLiteral("name"), name},
+        {QStringLiteral("desc"), desc},
+        {QStringLiteral("icon"), QString()},
+        {QStringLiteral("glyph"), glyph},
+        {QStringLiteral("cat"), QStringLiteral("atom")},
+        {QStringLiteral("catName"), QString()},
+        {QStringLiteral("subCat"), QStringLiteral("atom")},
+        {QStringLiteral("subCatName"), QString()},
+        {QStringLiteral("catWeight"), 0},
+        {QStringLiteral("weight"), weight},
+        {QStringLiteral("keys"), keys},
+        {QStringLiteral("group"), QStringLiteral("atom")},
+        {QStringLiteral("groupName"), QStringLiteral("Atom")},
+        {QStringLiteral("ext"), false},
+        {QStringLiteral("custom"), custom},
+        {QStringLiteral("door"), door},
+        {QStringLiteral("kind"), door ? QStringLiteral("door") : QStringLiteral("custom")},
+    };
+}
+
+// The module.json files Atom reads (atom/modules.py discover(): the repo's, then the user's own, which replaces one with
+// the same id). One that can't be used is left out here as there, and `rice.py doctor` says why.
+QList<QJsonObject> moduleManifests(const QString &repoRoot)
+{
+    QMap<QString, QJsonObject> byId;
+    for (const QString &dir : {QDir(repoRoot).filePath(QStringLiteral("modules")),
+                               QDir::home().filePath(QStringLiteral(".config/atom-plasma/modules"))}) {
+        const auto folders = QDir(dir).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+        for (const QFileInfo &folder : folders) {
+            QFile f(QDir(folder.filePath()).filePath(QStringLiteral("module.json")));
+            if (!f.open(QIODevice::ReadOnly)) {
+                continue;
+            }
+            QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
+            if (o.isEmpty()) {
+                continue;
+            }
+            const QString id = o.value(QStringLiteral("id")).toString(folder.fileName()).trimmed().toLower();
+            o.insert(QStringLiteral("id"), id);
+            byId.insert(id, o);
+        }
+    }
+    QList<QJsonObject> out = byId.values();
+    std::stable_sort(out.begin(), out.end(), [](const QJsonObject &a, const QJsonObject &b) {
+        return a.value(QStringLiteral("order")).toInt(100) < b.value(QStringLiteral("order")).toInt(100);
+    });
+    return out;
 }
 
 QString extractIconName(QObject *actionObj)
@@ -232,40 +291,16 @@ void SettingsHost::discoverMetadata()
     scanDir(QStringLiteral("plasma/kcms/systemsettings_qwidgets"), true);
 
     // 3. Build Atom's own group (always first)
-    auto makeAtomPage = [](const QString &id, const QString &name, const QString &glyph,
-                           const QString &desc, bool door, bool custom, int weight, const QString &keys) {
-        return QVariantMap{
-            {QStringLiteral("id"), id},
-            {QStringLiteral("name"), name},
-            {QStringLiteral("desc"), desc},
-            {QStringLiteral("icon"), QString()},
-            {QStringLiteral("glyph"), glyph},
-            {QStringLiteral("cat"), QStringLiteral("atom")},
-            {QStringLiteral("catName"), QString()},
-            {QStringLiteral("subCat"), QStringLiteral("atom")},
-            {QStringLiteral("subCatName"), QString()},
-            {QStringLiteral("catWeight"), 0},
-            {QStringLiteral("weight"), weight},
-            {QStringLiteral("keys"), keys},
-            {QStringLiteral("group"), QStringLiteral("atom")},
-            {QStringLiteral("groupName"), QStringLiteral("Atom")},
-            {QStringLiteral("ext"), false},
-            {QStringLiteral("custom"), custom},
-            {QStringLiteral("door"), door},
-            {QStringLiteral("kind"), door ? QStringLiteral("door") : QStringLiteral("custom")},
-        };
-    };
-
     QVariantList atomPages{
         makeAtomPage(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("palette"),
-                     QStringLiteral("Wallpapers, colours, the launcher, the desktop, lighting, modules"),
-                     true, false, 10, QStringLiteral("wallpaper,theme,colors,colours,launcher,bar,backdrop,lighting,rgb,modules,extensions,addons,meters")),
+                     QStringLiteral("Wallpapers, colours, the launcher, the desktop, lighting"),
+                     true, false, 10, QStringLiteral("wallpaper,theme,colors,colours,launcher,bar,backdrop,lighting,rgb,meters")),
         makeAtomPage(QStringLiteral("atom_manager"), QStringLiteral("Atom Manager"), QStringLiteral("deployed_code"),
                      QStringLiteral("Updates, health, credits, this machine"),
                      true, false, 20, QStringLiteral("updates,update,doctor,health,credits,system,version,channel,rollback")),
         makeAtomPage(QStringLiteral("atom_features"), QStringLiteral("Features"), QStringLiteral("toggle_on"),
-                     QStringLiteral("Native desktop modules on this machine, each on its own"),
-                     false, true, 30, QStringLiteral("features,native,modules,tiling,krohnkite,keyboard lights,boot,login,game keeper,gamekeeper,gamepad,tv focus,room,lights,capabilities")),
+                     QStringLiteral("The parts of Atom that can be on or off, each on its own"),
+                     false, true, 30, QStringLiteral("features,native,modules,optional,extensions,addons,tiling,krohnkite,keyboard lights,boot,login,game keeper,gamekeeper,gamepad,tv focus,room,lights,capabilities")),
         makeAtomPage(QStringLiteral("atom_battery"), QStringLiteral("Battery saver"), QStringLiteral("battery_saver"),
                      QStringLiteral("What changes while the laptop saves its battery"),
                      false, true, 40, QStringLiteral("battery,saver,power,refresh rate,60hz,laptop,unplug")),
@@ -273,6 +308,7 @@ void SettingsHost::discoverMetadata()
                      QStringLiteral("The controller, and Steam games kept tuned"),
                      false, true, 50, QStringLiteral("game keeper,gamekeeper,games,controller,gamepad,xbox,pad,pointer,scroll,deadzone,osk,keyboard,couch,steam,proton,shader,cache")),
     };
+    atomPages += modulePages();
 
     for (const QVariant &pv : atomPages) {
         const QVariantMap pm = pv.toMap();
@@ -413,12 +449,48 @@ void SettingsHost::discoverMetadata()
     Q_EMIT groupsChanged();
 }
 
+// A page per module with options of its own beside its look (`look: true` ones are the Theme page's); the page itself is
+// ModulePage.qml, drawn from what atom/modules.py says about the module.
+QVariantList SettingsHost::modulePages()
+{
+    QVariantList pages;
+    m_moduleOptions.clear();
+    const auto manifests = moduleManifests(m_repoRoot);
+    for (const QJsonObject &m : manifests) {
+        const QString id = m.value(QStringLiteral("id")).toString();
+        const QString pageId = QStringLiteral("atom_module_") + id;
+        const QString name = m.value(QStringLiteral("name")).toString(id);
+        QStringList labels;
+        const QJsonArray options = m.value(QStringLiteral("config")).toArray();
+        for (const QJsonValue &ov : options) {
+            const QJsonObject o = ov.toObject();
+            const QString key = o.value(QStringLiteral("key")).toString();
+            if (key.isEmpty() || o.value(QStringLiteral("look")).toBool()) {
+                continue;
+            }
+            const QString label = o.value(QStringLiteral("label")).toString(key);
+            labels << label;
+            m_moduleOptions.append({pageId, o.value(QStringLiteral("section")).toString(), label,
+                                    o.value(QStringLiteral("desc")).toString(),
+                                    QStringLiteral("mod:%1:%2").arg(id, key)});
+        }
+        if (!labels.isEmpty()) {
+            pages.append(makeAtomPage(pageId, name, m.value(QStringLiteral("icon")).toString(QStringLiteral("extension")),
+                                      m.value(QStringLiteral("subtitle")).toString(), false, true,
+                                      60 + m.value(QStringLiteral("order")).toInt(100),
+                                      QStringLiteral("module,") + labels.join(QLatin1Char(','))));
+        }
+    }
+    return pages;
+}
+
 void SettingsHost::buildSearchIndex()
 {
     m_settingIndex.clear();
     QSet<QString> dedupe;
 
-    auto addEntry = [&](const QString &pageId, const QString &section, const QString &label, const QString &extraTerms) {
+    auto addEntry = [&](const QString &pageId, const QString &section, const QString &label, const QString &extraTerms,
+                        const QString &settingKey = {}) {
         if (!m_pagesById.contains(pageId)) {
             return;
         }
@@ -440,6 +512,7 @@ void SettingsHost::buildSearchIndex()
         e.groupName = pm.value(QStringLiteral("groupName")).toString();
         e.icon = pm.value(QStringLiteral("icon")).toString();
         e.glyph = pm.value(QStringLiteral("glyph")).toString();
+        e.settingKey = settingKey;
         m_settingIndex.append(e);
     };
 
@@ -514,7 +587,7 @@ void SettingsHost::buildSearchIndex()
     addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("Wallpapers & colours"), QStringLiteral("wallhaven mood accent palette preset"));
     addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("Launcher & desktop look"), QStringLiteral("backdrop matte clear bar style islands"));
     addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("Keyboard lighting"), QStringLiteral("rgb asus razer keyboard"));
-    addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("Misc Modules"), QStringLiteral("optional modules extensions addons meters custom"));
+    addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("How modules look"), QStringLiteral("optional modules extensions addons meters custom widgets"));
     addEntry(QStringLiteral("atom_manager"), QStringLiteral("Atom Manager"), QStringLiteral("Updates & release channel"), QStringLiteral("stable beta alpha rollback changelog"));
     addEntry(QStringLiteral("atom_manager"), QStringLiteral("Atom Manager"), QStringLiteral("System health (doctor)"), QStringLiteral("checks diagnostics bug report"));
     addEntry(QStringLiteral("atom_features"), QStringLiteral("This machine"), QStringLiteral("Tiling (Krohnkite)"), QStringLiteral("auto tiling window layout"));
@@ -528,6 +601,11 @@ void SettingsHost::buildSearchIndex()
     addEntry(QStringLiteral("atom_pad"), QStringLiteral("On-screen keyboard"), QStringLiteral("Controller keyboard"), QStringLiteral("osk virtual keyboard top bottom"));
     addEntry(QStringLiteral("atom_pad"), QStringLiteral("Steam games"), QStringLiteral("Proton and shader caches"), QStringLiteral("steam proton dw-proton update shader cache stutter nvidia driver 4 gib"));
     addEntry(QStringLiteral("atom_pad"), QStringLiteral("Steam games"), QStringLiteral("Games handed over to Game Keeper"), QStringLiteral("adopt launch options profile performance mangohud fps session log report"));
+
+    addEntry(QStringLiteral("atom_features"), QStringLiteral("Optional modules"), QStringLiteral("Optional and custom modules"), QStringLiteral("extensions addons drop-in turn on off"));
+    for (const ModuleOption &o : std::as_const(m_moduleOptions)) {
+        addEntry(o.pageId, o.section, o.label, o.desc, o.settingKey);
+    }
 
     // Also index clean top keywords ONLY for KCMs without curated setting entries above
     QSet<QString> curatedPages;
@@ -682,6 +760,7 @@ QVariantMap SettingsHost::search(const QString &query) const
             {QStringLiteral("pageId"), e->pageId},
             {QStringLiteral("pageName"), e->pageName},
             {QStringLiteral("section"), e->section},
+            {QStringLiteral("settingKey"), e->settingKey},
             {QStringLiteral("label"), e->label},
             {QStringLiteral("name"), e->label},
             {QStringLiteral("crumb"), e->crumb},
@@ -1102,26 +1181,17 @@ void SettingsHost::refreshValues(const QString &pageId)
     const QString root = m_repoRoot;
     const QString target = pageId;
 
-    connect(watcher, &QFutureWatcher<QVariantMap>::finished, this, [this, watcher, target]() {
+    connect(watcher, &QFutureWatcher<QVariantMap>::finished, this, [this, watcher]() {
         const QVariantMap fresh = watcher->result();
         watcher->deleteLater();
         if (m_shuttingDown) {
             return;
         }
         bool changed = false;
-        if (target.isEmpty()) {
-            for (auto it = fresh.cbegin(); it != fresh.cend(); ++it) {
-                if (m_values.value(it.key()) != it.value()) {
-                    m_values.insert(it.key(), it.value());
-                    changed = true;
-                }
-            }
-        } else {
-            if (fresh.contains(target)) {
-                if (m_values.value(target) != fresh.value(target)) {
-                    m_values.insert(target, fresh.value(target));
-                    changed = true;
-                }
+        for (auto it = fresh.cbegin(); it != fresh.cend(); ++it) {      // (just what was asked for)
+            if (m_values.value(it.key()) != it.value()) {
+                m_values.insert(it.key(), it.value());
+                changed = true;
             }
         }
         if (changed) {

@@ -31,12 +31,13 @@ class Manifest(unittest.TestCase):
         self.assertEqual(mod["systemd"], ["atom-plasma-voice.service"])
         self.assertTrue(any(p.endswith("atom-plasma-voice.service") for p in mod["systemd_paths"]))
 
-    def test_theme_page_options_are_renderable(self):
-        # The Theme page draws bool and choice options; the rest are for `rice.py modules set` only
+    def test_its_options_are_on_its_page_in_atom_settings(self):
+        """Nothing of it is a look (its options change what it does), and each is under a heading."""
         mod = modules.get("voice")
-        shown = [o for o in mod["schema"] if o["type"] in ("bool", "choice")]
-        self.assertGreaterEqual(len(shown), 8)
+        self.assertGreaterEqual(len(mod["schema"]), 16)
         for o in mod["schema"]:
+            self.assertFalse(o["look"], o["key"])
+            self.assertTrue(o["section"] and o["desc"], o["key"])
             if o["type"] == "choice":
                 self.assertIn(o["default"], [x["value"] for x in o["options"]], o["key"])
 

@@ -30,10 +30,10 @@ PlasmoidItem {
     readonly property var palValues: pal.values     // Clawd takes the raw palette (it has its own `pal`)
     readonly property real uiScale: pal.uiScale
 
-    // Misc Modules state (Atom.Prefs watches ~/.config/atom-plasma/settings.json live): disabling the
+    // The module's state (Atom.Prefs watches ~/.config/atom-plasma/settings.json live): disabling the
     // Claude module hides the bar widget, its roof window and pauses every file watcher immediately.
     readonly property bool moduleOn: Prefs.moduleEnabled("claude", true)
-    // its options (modules/claude/module.json, Theme page > Misc Modules), all live:
+    // its options (modules/claude/module.json, Theme page > Modules), all live:
     //   clawd_seat     "Little Clawd": Clawd's seat in the island (off: he's only on the roof and in the popup)
     //   usage_bar      "Claude usage": the double ring and the reset countdown (off: the island is Clawd's seat)
     //   clawd_overlay  "Unbound Clawd": the island's Clawd is drawn on the roof's layer (ClawdRoof), above the bar

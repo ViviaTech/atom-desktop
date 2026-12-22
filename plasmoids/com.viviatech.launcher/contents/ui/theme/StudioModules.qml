@@ -2,24 +2,23 @@ import QtQuick
 import Atom
 import Rice
 
-// The Theme page's Misc Modules: optional desktop widgets & integrations discovered from
-// <repo>/modules/<id>/module.json and ~/.config/atom-plasma/modules/<id>/module.json.
-// Every module renders its master toggle plus its declared config schema automatically
-// (bool toggles, choice chip rows with optional colour dots) so users can drop in their own
-// standalone modules (ChatGPT, Grok, Codex, ...) without editing Atom core.
+// The Theme page's Modules: the optional modules there is something of to see (a widget on the bar, or an option with
+// `"look": true` in its module.json): on or off, and those options (switches, choices with their colours). Everything
+// else about a module is in Atom Settings, on a page of its own, and so are the modules with no look at all
+// (atom/modules.py finds them in <repo>/modules and ~/.config/atom-plasma/modules).
 Column {
     id: mm
     required property Item studio
     readonly property var lk: studio.look
     function d(px) { return studio.d(px) }
-    readonly property var mods: studio.model.modules || []
+    readonly property var mods: studio.model.lookModules
     readonly property var missingBar: studio.model.missingBarModules || []
     width: studio.mainWidth
     spacing: d(22)
 
     Text {
         visible: !mm.mods.length
-        text: "No modules found yet."
+        text: "None of your modules shows on the desktop."
         color: mm.lk.fgDim
         font.family: Tokens.font.ui; font.pixelSize: mm.d(17)
     }
@@ -33,6 +32,8 @@ Column {
             readonly property var mDraft: { mm.studio.model.draft; return mm.studio.model.modDraft(mod.id) }
             readonly property bool modOn: mDraft.enabled !== undefined ? !!mDraft.enabled : !!mod.enabled
             readonly property var cfg: Object.assign({}, mod.config || {}, mDraft.config || {})
+            readonly property var looks: (mod.schema || []).filter(o => o.look)
+            readonly property bool hasMore: (mod.schema || []).some(o => !o.look)
             readonly property color accentCol: mod.accent ? mod.accent : mm.lk.primary
             width: mm.width
             implicitHeight: cardCol.implicitHeight + mm.d(40)
@@ -127,9 +128,9 @@ Column {
                     }
                 }
 
-                // Dynamic options rendered from module.json `config` schema
+                // Its look, from module.json's `config`
                 Column {
-                    visible: card.modOn && (card.mod.schema || []).length > 0
+                    visible: card.modOn && (card.looks.length > 0 || card.hasMore)
                     width: parent.width
                     spacing: mm.d(14)
 
@@ -137,7 +138,7 @@ Column {
 
                     // Choice options (each its own labelled chip group, e.g. a meter's colours)
                     Repeater {
-                        model: (card.mod.schema || []).filter(o => o.type === "choice")
+                        model: card.looks.filter(o => o.type === "choice")
                         Column {
                             id: choiceRow
                             required property var modelData
@@ -170,11 +171,12 @@ Column {
 
                     // Boolean options (clean toggle chip strip)
                     Flow {
-                        visible: (card.mod.schema || []).some(o => o.type === "bool")
+                        visible: boolRep.count > 0 || card.hasMore
                         width: parent.width
                         spacing: mm.d(10)
                         Repeater {
-                            model: (card.mod.schema || []).filter(o => o.type === "bool")
+                            id: boolRep
+                            model: card.looks.filter(o => o.type === "bool")
                             StudioChip {
                                 required property var modelData
                                 readonly property bool val: card.cfg[modelData.key] !== undefined ? !!card.cfg[modelData.key] : !!modelData.default
@@ -187,6 +189,16 @@ Column {
                                 act: val ? "Turn off" : "Turn on"
                                 onActivated: mm.studio.model.setModuleOption(card.mod.id, modelData.key, !val)
                             }
+                        }
+                        StudioChip {
+                            visible: card.hasMore
+                            studio: mm.studio
+                            fkey: "mod:" + card.mod.id + ":settings"
+                            icon: "tune"
+                            text: "More in Settings"
+                            desc: "<b>" + card.mod.name + "</b> Its other options, " + (card.mod.schema || []).filter(o => !o.look).map(o => o.label.toLowerCase()).slice(0, 3).join(", ") + ", are in Settings."
+                            act: "Open"
+                            onActivated: mm.studio.model.openSettings("atom_module_" + card.mod.id)
                         }
                     }
                 }
@@ -216,44 +228,6 @@ Column {
                 textFormat: Text.StyledText
                 color: mm.lk.fg
                 font.family: Tokens.font.ui; font.pixelSize: mm.d(13.5)
-            }
-        }
-    }
-
-    // Custom drop-in hint for ChatGPT / Grok / community modules
-    Rectangle {
-        width: mm.width
-        implicitHeight: customRow.implicitHeight + mm.d(30)
-        radius: mm.d(18)
-        color: C.alpha(mm.lk.surfaceLowest, 0.36)
-        border.width: mm.d(1.5)
-        border.color: C.alpha(mm.lk.fg, 0.14)
-        Row {
-            id: customRow
-            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: mm.d(20) }
-            spacing: mm.d(14)
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "add_circle"
-                color: mm.lk.fgDim
-                font.family: Tokens.font.icons; font.pixelSize: mm.d(22)
-            }
-            Column {
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - mm.d(40)
-                spacing: mm.d(3)
-                Text {
-                    text: "Build your own standalone modules (ChatGPT, Grok, Codex…)"
-                    color: mm.lk.fg
-                    font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: mm.d(14.5)
-                }
-                Text {
-                    width: parent.width
-                    wrapMode: Text.Wrap
-                    text: "Drop a folder with module.json (+ optional plasmoid/ and systemd/) into " + (mm.studio.model.modulesDir || "~/.config/atom-plasma/modules") + " and run rice.py install."
-                    color: mm.lk.fgDim
-                    font.family: Tokens.font.ui; font.pixelSize: mm.d(13)
-                }
             }
         }
     }

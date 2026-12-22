@@ -380,7 +380,6 @@ def page():
             "presetLen": presets.PRESET_LEN, "moods": list(palette.MOODS), "ui": ui_info(ds),
             "top": {"size": screens.top_size(cfg)},     # (read after screens(): it migrates settings)
             "modules": modules.state_list(cfg, tiers=modules.EXTERNAL_TIERS),
-            "modulesDir": str(modules.USER_DIR),
             "depth": depth.info(cfg),                   # the desk clock's depth effect (Desktop section)
             "selector": selectors.info(cfg),
             "missingBarModules": panel.missing_meter_plasmoids(cfg),

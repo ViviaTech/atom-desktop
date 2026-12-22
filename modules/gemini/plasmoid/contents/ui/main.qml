@@ -25,7 +25,7 @@ PlasmoidItem {
     RicePalette { id: pal; output: Screen.name }
     readonly property real uiScale: pal.uiScale
 
-    // Misc Modules live settings (Atom.Prefs watches ~/.config/atom-plasma/settings.json)
+    // The module's live settings (Atom.Prefs watches ~/.config/atom-plasma/settings.json)
     readonly property bool moduleOn: Prefs.moduleEnabled("gemini", true)
     readonly property string starStyle: String(Prefs.moduleOpt("gemini", "star_style", "iridescent"))
     readonly property bool ripplesOn: !!Prefs.moduleOpt("gemini", "ripples", true)

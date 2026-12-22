@@ -34,7 +34,7 @@ Column {
                 name: modelData.name
                 note: (modelData.layout || []).length + " screens"
                 current: !!modelData.current
-                desc: "<b>" + modelData.name + "</b> Everything on this page but Misc Modules, in one step: every screen's wallpaper, colours and materials, the launcher, the sizes and the lighting." + (lc.studio.moreKey ? " " + lc.studio.moreKey + " for more." : "")
+                desc: "<b>" + modelData.name + "</b> Everything on this page but Modules, in one step: every screen's wallpaper, colours and materials, the launcher, the sizes and the lighting." + (lc.studio.moreKey ? " " + lc.studio.moreKey + " for more." : "")
                 act: "Load"
                 property var look: modelData
                 onActivated: lc.studio.model.apply(modelData)
@@ -52,7 +52,7 @@ Column {
         picW: lc.cardW; picH: lc.cardH
         fkey: "save"
         name: "Save this look"
-        desc: "<b>Save this look</b> Keep everything on this page but Misc Modules under a short name."
+        desc: "<b>Save this look</b> Keep everything on this page but Modules under a short name."
         act: "Save as…"
         onActivated: lc.studio.saveLook(saveCard)
         MiniDesk {

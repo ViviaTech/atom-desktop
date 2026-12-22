@@ -61,6 +61,13 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   types again and again.
 - "Keyboard position: top" in Game Keeper's settings works.
 
+**Settings for modules**
+- Every module with something to set has its own page in Atom Settings, beside Game Keeper's: the Voice Agent's options
+  are all there now, grouped, with a real field for its name. The search finds each of them.
+- The Theme page keeps only what you see of a module (Clawd's places, Gemini's star), with a way to the rest.
+- Features lists the optional modules too, with Auto, On and Off, and says when Auto means "off until you turn it on".
+- A module of your own gets the same page from its `module.json`, with no code (`look` and `section`; modules/README.md).
+
 **Your settings are safe**
 - A `settings.json` with a mistake in it is never written over anymore: Atom goes on with the last one that worked and
   says what's wrong. The same goes for saved looks, hand-picked colours and the keyboards' lighting.

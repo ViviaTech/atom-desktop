@@ -77,9 +77,9 @@ Follow these rules on **every** change:
 
 ## 4. Where the Refactoring Stands
 
-The move to the three tiers is done: one module registry (`atom/modules.py`), Claude, Gemini and the update check in `modules/`, `room` as a driver-free connector, the `atom` CLI (`rice.py` stays as its compatible entry point), and Atom's own bar container ([docs/taskbar/](docs/taskbar/README.md)). What's left, in [TODO.md](TODO.md)'s batches:
+The move to the three tiers is done: one module registry (`atom/modules.py`), Claude, Gemini and the update check in `modules/`, `room` as a driver-free connector, the `atom` CLI (`rice.py` stays as its compatible entry point), and Atom's own bar container ([docs/taskbar/](docs/taskbar/README.md)). What's left is in [TODO.md](TODO.md)'s batches.
 
-- **Settings:** the Theme page keeps only options that change what you see; every other module option goes to Atom Settings (batch 8).
+- **Where a setting goes:** the Theme page has only options that change what you see. Everything else is in Atom Settings: a module's on its own page there (`"look": true` in its `module.json` says which is which, `modules/README.md`).
 
 ---
 

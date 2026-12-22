@@ -206,7 +206,7 @@ Item {
         { id: "launcher", icon: "apps", name: "Launcher", scope: "every" },
         { id: "desk", icon: "desktop_windows", name: "Desktop", scope: "every" },
         { id: "lights", icon: "keyboard", name: "Lighting", scope: "every" },
-        { id: "modules", icon: "extension", name: "Misc Modules", scope: "every" },
+        { id: "modules", icon: "extension", name: "Modules", scope: "every" },
     ]
     property string section: "walls"
     property var lastKey: ({})              // per section: where the focus was in it
@@ -224,7 +224,7 @@ Item {
                                    "clock backing " + model.backingName(model.backingValue).toLowerCase()].join(" · ")
         if (id === "lights") { const k = (model.lights && model.lights.devices) || []; model.draft
             return k.length ? k.filter(x => x.ready && Object.assign({}, x.settings || {}, model.kbDraft(x.id)).on !== false).length + " of " + k.length + " keyboards on" : "No keyboards" }
-        if (id === "modules") { const m = model.modules || []; model.draft
+        if (id === "modules") { const m = model.lookModules; model.draft
             if (!m.length) return "None installed"
             const on = m.filter(x => { const d = model.modDraft(x.id); return d.enabled !== undefined ? !!d.enabled : !!x.enabled })
             return on.length + " of " + m.length + " on" + (on.length ? " · " + on.map(x => x.name).join(", ") : "") }
@@ -271,12 +271,12 @@ Item {
         if (section === "materials") return { title: "Materials", count: "", chip: true, tools: [],
                                               sub: model.target === "all" ? "what you choose goes to every screen" : "what this screen's surfaces are made of" }
         if (section === "looks") return { title: "Saved looks", count: String(((model.page && model.page.presets) || []).length), chip: false,
-                                          sub: "Everything on this page but Misc Modules, in one step · the one in focus previews on your desk", tools: [] }
+                                          sub: "Everything on this page but Modules, in one step · the one in focus previews on your desk", tools: [] }
         if (section === "launcher") return { title: "Launcher", count: "", chip: false, sub: "Every screen · what it is made of lives in Materials", tools: [] }
         if (section === "desk") return { title: "Desktop", count: "", chip: false, sub: "Every screen · the bar on top, the taskbar's size and the desk's clocks", tools: [] }
-        if (section === "modules") return { title: "Misc Modules", count: String((model.modules || []).length), chip: false,
-                                            sub: "Optional widgets and integrations · toggle each on its own or add custom modules",
-                                            tools: [["folder_open", "Modules folder", "", "modules:folder"]] }
+        if (section === "modules") return { title: "Modules", count: String(model.lookModules.length), chip: false,
+                                            sub: "What you see of the optional modules · their other options, and the modules you don't see, are in Settings",
+                                            tools: [["tune", "All modules", "", "modules:settings"]] }
         return { title: "Lighting", count: "", chip: false, sub: "Each keyboard on its own: the screen it follows, its effect, its brightness", tools: [] }
     }
     function toolDo(id) {
@@ -618,7 +618,7 @@ Item {
                         desc: "<b>" + modelData[1] + "</b> " + ({ "walls:random": "A random wallpaper for " + ts.targetLabel + ".", "walls:folder": "Open the wallpapers' folder.",
                                                                   "walls:discover": "Look on wallhaven for more, shaped for this screen.", "online:back": "Back to the wallpapers you have.",
                                                                   "online:more": "The next ones it found.",
-                                                                  "modules:folder": "Open ~/.config/atom-plasma/modules to add standalone modules." })[modelData[3]]
+                                                                  "modules:settings": "Opens Settings on Features: every module, Atom's own and yours, on or off." })[modelData[3]]
                         act: modelData[1]
                         onActivated: ts.toolDo(modelData[3])
                     }

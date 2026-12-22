@@ -23,7 +23,16 @@
   },
   "config": [
     {
+      "key": "name",
+      "section": "Its voice and language",
+      "label": "Name",
+      "type": "string",
+      "default": "Jarvis",
+      "desc": "What it calls itself, and the word that wakes it: just say the name, no “hey” needed, the English, Spanish or Portuguese way. Jarvis is the exception: it keeps its trained “hey Jarvis” model."
+    },
+    {
       "key": "voice",
+      "section": "Its voice and language",
       "label": "Voice",
       "type": "choice",
       "default": "kokoro:bm_george",
@@ -43,6 +52,7 @@
     },
     {
       "key": "language",
+      "section": "Its voice and language",
       "label": "Main language",
       "type": "choice",
       "default": "en",
@@ -54,36 +64,8 @@
       ]
     },
     {
-      "key": "engine",
-      "label": "Runs on",
-      "type": "choice",
-      "default": "claude_code",
-      "desc": "Claude Code gives it Claude Code's tools, subagents and memory, on your Claude sign-in (it counts toward your plan's limits). The Claude API is lighter and needs a key (atom-voice key).",
-      "options": [
-        {"value": "claude_code", "label": "Claude Code · your subscription"},
-        {"value": "api", "label": "Claude API · an API key"}
-      ]
-    },
-    {
-      "key": "brain",
-      "label": "Brain",
-      "type": "choice",
-      "default": "sonnet",
-      "desc": "The model that talks with you and runs multi-step desktop actions. Sonnet handles complex requests reliably; Haiku is lighter and cheaper. Big coding jobs run on the model you name.",
-      "options": [
-        {"value": "sonnet", "label": "Sonnet 5.5 · smarter"},
-        {"value": "haiku", "label": "Haiku 5.5 · fast"}
-      ]
-    },
-    {
-      "key": "t3_jobs",
-      "label": "Big jobs in T3 Code",
-      "type": "bool",
-      "default": true,
-      "desc": "With T3 Code installed and open, real work (fixes, builds, long research) starts as a T3 Code thread you can watch and carry on there, and it can bring in other agents T3 Code runs (Gemini, Codex and more). Off, or without T3 Code, it runs as a hidden Claude Code subagent. Only when it runs on Claude Code."
-    },
-    {
       "key": "pause",
+      "section": "Listening",
       "label": "Time to think",
       "type": "choice",
       "default": "patient",
@@ -96,55 +78,115 @@
     },
     {
       "key": "follow_up",
+      "section": "Listening",
       "label": "Keep the conversation going",
       "type": "bool",
       "default": true,
       "desc": "After it answers, it listens actively for a few seconds and then stays ready for a minute so you can keep talking without repeating its name."
     },
     {
-      "key": "speaker_lock",
-      "label": "Stick to your voice",
-      "type": "bool",
-      "default": true,
-      "desc": "During follow-ups and interruptions, ignore other voices in the room (and its own speaker echo) unless someone calls it by name."
-    },
-    {
       "key": "barge_in",
+      "section": "Listening",
       "label": "Interrupt by talking",
       "type": "bool",
       "default": false,
       "desc": "Talking over it stops it. Needs headphones: through speakers it would hear itself. Its name always interrupts it."
     },
     {
-      "key": "duck",
-      "label": "Lower other audio",
+      "key": "speaker_lock",
+      "section": "Listening",
+      "label": "Stick to your voice",
       "type": "bool",
       "default": true,
-      "desc": "Games, music and videos go quieter while you talk with it, and come back after."
+      "desc": "During follow-ups and interruptions, ignore other voices in the room (and its own speaker echo) unless someone calls it by name."
     },
     {
-      "key": "confirm",
-      "label": "Ask before acting",
+      "key": "guard",
+      "section": "Listening",
+      "label": "Ignore other talk",
       "type": "bool",
       "default": true,
-      "desc": "Before a risky step that was its own idea (restarting the shell, darkening screens), it asks first. Things you plainly asked for just happen."
+      "desc": "After it hears its name, it checks that what followed sounds like a request for it. Noise, a story, or something said to someone else is ignored (it closes with its usual soft tone). Off: every wake is answered."
     },
     {
-      "key": "web_search",
-      "label": "Web search",
+      "key": "wake_threshold",
+      "section": "Listening",
+      "label": "How sure it must be",
+      "type": "number",
+      "default": 0.5,
+      "min": 0.1,
+      "max": 0.9,
+      "step": 0.05,
+      "desc": "How much a sound has to be like its name to wake it. Higher: it wakes less often by mistake, and misses you more often."
+    },
+    {
+      "key": "mic",
+      "section": "Listening",
+      "label": "Microphone",
+      "type": "string",
+      "default": "",
+      "placeholder": "The default microphone",
+      "desc": "To listen on another one, a part of its name as `wpctl status` lists it under Sources."
+    },
+    {
+      "key": "engine",
+      "section": "What it runs on",
+      "label": "Runs on",
+      "type": "choice",
+      "default": "claude_code",
+      "desc": "Claude Code gives it Claude Code's tools, subagents and memory, on your Claude sign-in (it counts toward your plan's limits). The Claude API is lighter and needs a key (atom-voice key).",
+      "options": [
+        {"value": "claude_code", "label": "Claude Code · your subscription"},
+        {"value": "api", "label": "Claude API · an API key"}
+      ]
+    },
+    {
+      "key": "brain",
+      "section": "What it runs on",
+      "label": "Brain",
+      "type": "choice",
+      "default": "sonnet",
+      "desc": "The model that talks with you and runs multi-step desktop actions. Sonnet handles complex requests reliably; Haiku is lighter and cheaper. Big coding jobs run on the model you name.",
+      "options": [
+        {"value": "sonnet", "label": "Sonnet 5.5 · smarter"},
+        {"value": "haiku", "label": "Haiku 5.5 · fast"}
+      ]
+    },
+    {
+      "key": "t3_jobs",
+      "section": "What it runs on",
+      "label": "Big jobs in T3 Code",
       "type": "bool",
       "default": true,
-      "desc": "It may search the web for current facts (news, scores, prices)."
+      "desc": "With T3 Code installed and open, real work (fixes, builds, long research) starts as a T3 Code thread you can watch and carry on there, and it can bring in other agents T3 Code runs (Gemini, Codex and more). Off, or without T3 Code, it runs as a hidden Claude Code subagent. Only when it runs on Claude Code."
     },
     {
       "key": "claude_memory",
+      "section": "What it runs on",
       "label": "Knows what Claude Code knows",
       "type": "bool",
       "default": true,
       "desc": "With the Claude API, it reads your global Claude Code memory (~/.claude/CLAUDE.md) so it knows you and this machine. On Claude Code it always does."
     },
     {
+      "key": "web_search",
+      "section": "What it runs on",
+      "label": "Web search",
+      "type": "bool",
+      "default": true,
+      "desc": "It may search the web for current facts (news, scores, prices)."
+    },
+    {
+      "key": "duck",
+      "section": "While you talk",
+      "label": "Lower other audio",
+      "type": "bool",
+      "default": true,
+      "desc": "Games, music and videos go quieter while you talk with it, and come back after."
+    },
+    {
       "key": "chimes",
+      "section": "While you talk",
       "label": "Chimes",
       "type": "bool",
       "default": true,
@@ -152,18 +194,19 @@
     },
     {
       "key": "horizon",
+      "section": "While you talk",
       "label": "Light in the top strip",
       "type": "bool",
       "default": true,
       "desc": "A thin light in the strip along the top of the screen while you talk with it: it lights up when it hears its name, ripples with your voice and with its own as it answers, and fades when the conversation ends."
     },
-    {"key": "name", "label": "Name", "type": "string", "default": "Jarvis",
-     "desc": "What it calls itself, and the word that wakes it: just say the name, no “hey” needed, the English, Spanish or Portuguese way. Jarvis is the exception: it keeps its trained “hey Jarvis” model."},
-    {"key": "mic", "label": "Microphone", "type": "string", "default": "",
-     "desc": "Part of a PipeWire source name to listen on; empty = the default source."},
-    {"key": "wake_threshold", "label": "Wake sensitivity", "type": "string", "default": "0.5",
-     "desc": "0..1; higher = fewer false wakes, more missed ones."},
-    {"key": "guard", "label": "Ignore other talk", "type": "bool", "default": true,
-     "desc": "After it hears its name, it checks that what followed sounds like a request for it. Noise, a story, or something said to someone else is ignored (it closes with its usual soft tone). Off: every wake is answered."}
+    {
+      "key": "confirm",
+      "section": "While you talk",
+      "label": "Ask before acting",
+      "type": "bool",
+      "default": true,
+      "desc": "Before a risky step that was its own idea (restarting the shell, darkening screens), it asks first. Things you plainly asked for just happen."
+    }
   ]
 }

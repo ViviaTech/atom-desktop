@@ -2,6 +2,7 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QMap>
 #include <QObject>
 #include <QString>
 #include <QVariant>
@@ -17,6 +18,7 @@ class AtomBackend : public QObject
     Q_PROPERTY(QVariantMap battery READ battery NOTIFY batteryChanged)
     Q_PROPERTY(QVariantMap pad READ pad NOTIFY padChanged)
     Q_PROPERTY(QVariantMap keeper READ keeper NOTIFY keeperChanged)
+    Q_PROPERTY(QVariantMap modules READ modules NOTIFY modulesChanged)
     Q_PROPERTY(QVariantMap doors READ doors NOTIFY doorsChanged)
     Q_PROPERTY(bool dirty READ dirty NOTIFY dirtyChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
@@ -28,6 +30,7 @@ public:
     QVariantMap battery() const { return m_stagedBattery; }
     QVariantMap pad() const { return m_stagedPad; }
     QVariantMap keeper() const { return m_stagedKeeper; }
+    QVariantMap modules() const;        // the optional modules' own options: {id: {name, sections, config (staged), ...}}
     QVariantMap doors() const { return m_doors; }
     bool dirty() const { return m_dirty; }
     bool busy() const { return m_busy; }
@@ -37,6 +40,7 @@ public:
     Q_INVOKABLE void setBatteryOption(const QString &key, const QVariant &value);
     Q_INVOKABLE void setPadOption(const QString &key, const QVariant &value);
     Q_INVOKABLE void setKeeperOption(const QString &key, bool value);
+    Q_INVOKABLE void setModuleOption(const QString &id, const QString &key, const QVariant &value);
     Q_INVOKABLE void applyChanges();
     Q_INVOKABLE void discardChanges();
     Q_INVOKABLE void openThemeDoor(const QString &tab = QStringLiteral("walls"));
@@ -47,6 +51,7 @@ Q_SIGNALS:
     void batteryChanged();
     void padChanged();
     void keeperChanged();
+    void modulesChanged();
     void doorsChanged();
     void dirtyChanged();
     void busyChanged();
@@ -60,11 +65,19 @@ private:
         QString glyph;
         QString desc;
         bool found = false;
+        bool autoOn = false;            // what Auto comes to (a module may ask to be turned on by hand)
         QString foundText;
         QString liveMode = QStringLiteral("auto");
         QString stagedMode = QStringLiteral("auto");
         QString settingsPage;
-        bool isModule = false;
+        bool isModule = false;          // an optional or drop-in module, not one of Atom's native ones
+    };
+
+    // An optional module's options as its page shows them, and their values (settings.json "modules.<id>.config")
+    struct ModuleOptions {
+        QVariantMap info;               // name, sections [{name, options}], looks (it has options on the Theme page too)
+        QVariantMap live;
+        QVariantMap staged;
     };
 
     struct ProbeData {
@@ -80,6 +93,8 @@ private:
     };
 
     static ProbeData probeSync(const QString &repoRoot);
+    static FeatureSpec featureOf(const QJsonObject &mod, bool isModule);
+    static ModuleOptions moduleOptionsOf(const QJsonObject &mod);
     void applyProbe(const ProbeData &data);
     void rebuildDoors(const ProbeData &data);
     void recomputeDirty();
@@ -102,6 +117,7 @@ private:
     QVariantMap m_stagedPad;
     QVariantMap m_liveKeeper;      // Game Keeper's options (settings.json "gamekeeper") + its status
     QVariantMap m_stagedKeeper;
+    QMap<QString, ModuleOptions> m_modules;
     QVariantMap m_doors;
     bool m_dirty = false;
     bool m_busy = false;

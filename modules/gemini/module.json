@@ -20,6 +20,7 @@
   "config": [
     {
       "key": "star_style",
+      "look": true,
       "label": "Star colours",
       "type": "choice",
       "default": "iridescent",
@@ -39,6 +40,7 @@
     },
     {
       "key": "ripples",
+      "look": true,
       "label": "Gravity waves",
       "type": "bool",
       "default": true,

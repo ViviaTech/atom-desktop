@@ -367,7 +367,7 @@ class Themes(unittest.TestCase):
             self.assertFalse(P.apply_look(look, want, cfg))            # (again: nothing to refit)
         self.assertEqual(cfg["launcher"], {"style": "atom", "size": 1.1})
         self.assertEqual((cfg["selector"], cfg["top"], cfg["ui"]), ({"style": "glide"}, {"size": 1.4}, {"size": 1.0, "auto": True}))
-        self.assertEqual(cfg["modules"], {"voice": False})              # Misc Modules are never in a look
+        self.assertEqual(cfg["modules"], {"voice": False})              # modules are never in a look
         self.assertEqual(cfg["materials"]["Q"], {"taskbar": "aurora", "launcher": "none", "sheets": "aurora",
                                                   "windows": "solid", "keyboard": "solid"})
         self.assertEqual(cfg["displays"], {"L": {"size": 1.2}})         # Q follows the taskbar size again

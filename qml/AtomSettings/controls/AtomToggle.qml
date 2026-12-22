@@ -19,11 +19,7 @@ Item {
 
     signal toggled(bool nextValue)
 
-    readonly property real trackW: small ? 38 : 44
-    readonly property real trackH: small ? 22 : 26
-    readonly property real knobD: small ? 15 : 18
-
-    implicitWidth: (small ? 6 : 8) + trackW + 10 + lab.implicitWidth + (small ? 12 : 16)
+    implicitWidth: (small ? 6 : 8) + track.implicitWidth + 10 + lab.implicitWidth + (small ? 12 : 16)
     implicitHeight: small ? 36 : 42
 
     Rectangle {
@@ -36,28 +32,12 @@ Item {
         Behavior on color { ColorAnimation { duration: 140 } }
     }
 
-    Rectangle {
+    AtomSwitch {
         id: track
         x: tog.small ? 6 : 8
         anchors.verticalCenter: parent.verticalCenter
-        width: tog.trackW
-        height: tog.trackH
-        radius: height / 2
-        color: tog.checked ? (Skin.primary ?? "#7aa2f7") : (Skin.glass2 ?? Qt.rgba(1, 1, 1, 0.12))
-
-        Behavior on color { ColorAnimation { duration: 190 } }
-
-        Rectangle {
-            width: tog.knobD
-            height: tog.knobD
-            radius: height / 2
-            anchors.verticalCenter: parent.verticalCenter
-            x: tog.checked ? (parent.width - width - 4) : 4
-            color: tog.checked ? "#ffffff" : (Skin.ink2 ?? "#a9b1d6")
-
-            Behavior on x { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
-            Behavior on color { ColorAnimation { duration: 190 } }
-        }
+        checked: tog.checked
+        small: tog.small
     }
 
     Text {

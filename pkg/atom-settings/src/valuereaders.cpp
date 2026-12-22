@@ -712,41 +712,30 @@ QString readAtomManagerValue()
     return QStringLiteral("%1 · up to date").arg(ver);
 }
 
-QString readAtomFeaturesValue(const QString &repoRoot)
+// What atom/modules.py says of every module: how many of Atom's own are set by hand, and each optional one on or off.
+QVariantMap readModuleValues(const QString &repoRoot)
 {
-    const QJsonObject defCfg = readJsonFile(QDir(repoRoot).filePath(QStringLiteral("settings.default.json")));
-    const QJsonObject userCfg = readJsonFile(configFile(QStringLiteral("atom-plasma/settings.json")));
-    const QJsonObject feats = userCfg.contains(QStringLiteral("features"))
-        ? userCfg.value(QStringLiteral("features")).toObject()
-        : defCfg.value(QStringLiteral("features")).toObject();
-    const QJsonObject mods = userCfg.value(QStringLiteral("modules")).toObject();
-
-    static const QStringList nativeIds{
-        QStringLiteral("tiling"), QStringLiteral("keyboard_lights"),
-        QStringLiteral("battery_saver"), QStringLiteral("boot_theme"), QStringLiteral("login_theme"),
-        QStringLiteral("gamekeeper"), QStringLiteral("tv_focus"), QStringLiteral("room"),
-    };
-    int manualCount = 0;
-    for (QString id : nativeIds) {
-        if (id == QLatin1String("gamekeeper") && !mods.contains(id) && !feats.contains(id)) {
-            id = QStringLiteral("gamepad");     // (its id before it became Game Keeper)
-        }
-        QString m;
-        const QJsonObject mo = mods.value(id).toObject();
-        if (mo.contains(QStringLiteral("mode"))) {
-            m = mo.value(QStringLiteral("mode")).toString().toLower();
-        } else if (mo.contains(QStringLiteral("enabled")) && mo.value(QStringLiteral("enabled")).isBool()) {
-            m = mo.value(QStringLiteral("enabled")).toBool() ? QStringLiteral("on") : QStringLiteral("off");
-        } else if (feats.contains(id)) {
-            m = feats.value(id).toString().toLower();
-        }
-        if (m == QLatin1String("on") || m == QLatin1String("off")) {
-            ++manualCount;
+    const QString said = runCmd(QStringLiteral("python3"),
+                                {QDir(repoRoot).filePath(QStringLiteral("rice.py")), QStringLiteral("modules"), QStringLiteral("list")},
+                                4000);
+    const QJsonArray mods = QJsonDocument::fromJson(said.toUtf8()).object().value(QStringLiteral("modules")).toArray();
+    if (mods.isEmpty()) {
+        return {};
+    }
+    QVariantMap out;
+    int byHand = 0;
+    for (const QJsonValue &mv : mods) {
+        const QJsonObject m = mv.toObject();
+        if (m.value(QStringLiteral("tier")).toString() != QLatin1String("native")) {
+            out.insert(QStringLiteral("atom_module_") + m.value(QStringLiteral("id")).toString(),
+                       m.value(QStringLiteral("enabled")).toBool() ? QStringLiteral("On") : QStringLiteral("Off"));
+        } else if (m.value(QStringLiteral("mode")).toString() != QLatin1String("auto")) {
+            ++byHand;
         }
     }
-    return manualCount == 0
-        ? QStringLiteral("All automatic")
-        : QStringLiteral("%1 set by hand").arg(manualCount);
+    out.insert(QStringLiteral("atom_features"),
+               byHand == 0 ? QStringLiteral("All automatic") : QStringLiteral("%1 set by hand").arg(byHand));
+    return out;
 }
 
 QString readAtomBatteryValue()
@@ -826,7 +815,9 @@ QVariantMap readValues(const QString &repoRoot, const QString &onlyPageId)
 
     maybeRead(QStringLiteral("atom_theme"), readAtomThemeValue);
     maybeRead(QStringLiteral("atom_manager"), readAtomManagerValue);
-    maybeRead(QStringLiteral("atom_features"), [&] { return readAtomFeaturesValue(repoRoot); });
+    if (onlyPageId.isEmpty() || onlyPageId == QLatin1String("atom_features") || onlyPageId.startsWith(QLatin1String("atom_module_"))) {
+        out.insert(readModuleValues(repoRoot));
+    }
     maybeRead(QStringLiteral("atom_battery"), readAtomBatteryValue);
     maybeRead(QStringLiteral("atom_pad"), [&] { return readAtomPadValue(repoRoot); });
 
