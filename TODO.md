@@ -18,15 +18,17 @@ before the change.
 | 6 | Windows, virtual desktops and keyboard focus | 1 | done 2026-12-22 |
 | 7 | Agents and privacy | - | done 2026-12-22 |
 | 8 | Materials, liquid glass and the Theme page | 1, 3, 4 | done 2026-12-22 |
-| 9 | Controller and on-screen keyboard | 3, 8 | done 2026-12-22, to try with the real pad |
+| 9 | Controller and on-screen keyboard | 3, 8 | reopened 2026-12-22: the lock and login screens |
 | 10 | The launcher's look | 2 | large |
 | 11 | Install, as a finished product | 3, 4, 5 | large |
 | 12 | Glass: HDR and frost cost | 4, 5, 8 | done 2026-12-22, to see on a real HDR screen |
 | 13 | Memory | 4, 6 | medium |
 | 14 | New features | see each | done 2026-12-22, but for one idea |
+| 15 | Taskbar theming and the materials menu, reworked | - | large, lab first |
 
 The numbers stay when a batch is done. Do 1 to 5 in order (3 and 4 can swap). Between them, or whenever a change of subject helps: 10 after 2, 7 at any
 time. "Lab first" means the design is settled in the Atom lab before any QML is written.
+**15 comes before anything new in the taskbar's looks or the materials**: until its design is settled, only bug fixes there.
 
 ## Small leftovers
 
@@ -37,6 +39,19 @@ time. "Lab first" means the design is settled in the Atom lab before any QML is 
 - [ ] The update check: Claude Code still puts the signed-in account's email in Claude's context (`--bare` leaves it out,
   and the claude.ai sign-in with it).
 - [ ] Glass on a real HDR screen: only seen with a nested KWin drawing as if for one (`tools/nested/test-glass-colours.sh`).
+
+## 9. Controller and on-screen keyboard
+
+- [ ] **The on-screen keyboard on the lock screen and the login screen, by controller too.** It doesn't work properly
+  there with the controller (the user, 2026-12-22). Accessibility first: signing in must be possible with no physical
+  keyboard, by touch, pointer or controller, the way Windows offers a keyboard on its lock screen.
+  - Lock screen: a first version is in progress (the keyboard drawn over the lock screen). The cause is still open; the
+    guess is that the controller's input doesn't arrive. Its nested test sends the "show" message itself, so a button
+    press on a locked screen has never been tested: from the press, to the keyboard, to the typed password, to unlocked.
+  - Login screen: the controller service (`atom-plasma-pad`) starts with the user's session, so nothing reads the
+    controller before sign-in. It needs its own way in there, with as few rights as possible.
+  - Done when both work with a real controller: open the keyboard, type, delete, submit, and a wrong password can be
+    corrected.
 
 ## 10. The launcher's look
 
@@ -71,4 +86,15 @@ Measure with `tools/memory.py` (PSS+swap); the hourly log is in `~/.local/state/
 
 - [ ] **More layers in a mix.** A mix (2026-12-22) is a material with a colour, its amount, Liquid glass's frost and
   readable text. Two of the materials' own effects could go over any of them: Sanded glass's grain and Aurora's glow.
-  Lab first, and only if the user wants them: both cost a pass on every surface, and KWin's windows need them too.
+  After 15, lab first, and only if the user wants them: both cost a pass on every surface, and KWin's windows need them too.
+
+## 15. Taskbar theming and the materials menu, reworked
+
+- [ ] **Rework both in the lab before any more of it goes into the repo** (the user, 2026-12-22: "extremely chaotic, messy,
+  and just straight up weird for UX"). It covers everything that changes how the taskbar and the surfaces look: the bar's
+  styles and editor (`qml/AtomBar/editor/`), the Theme page's materials and mixes, and the settings that repeat them.
+  1. Map what's there today: every place a look can be changed, what each control does, what overlaps. Name each
+     problem on a screenshot.
+  2. In the lab, a few different designs for the whole flow, not a restyle of today's menus: one place to go, few choices
+     at a time, the result visible while choosing, easy to undo, usable with a controller.
+  3. The user picks and iterates there. Only then QML, and the old menus go in the same step.
