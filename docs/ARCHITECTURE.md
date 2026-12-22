@@ -196,6 +196,8 @@ Releases are git tags `vVERSION`, made by `rice.py release` and signed with Atom
   (`.git/atom-installing`) says an install isn't finished: running `install.sh` again goes on from there.
 - **A published release never changes.** The fetch adds tags and never moves one this copy has; a release that is
   something else on the server is refused and reported.
+- **One version per process.** `updater.py` imports everything an update needs before it starts. After the checkout
+  the new version's code only runs in processes of its own (`rice.py install`, `rice.py update selftest`).
 - **An update can be undone, once.** Your build is kept as `backup/<date>-<version>` and your uncommitted changes as
   `...-changes` before the code moves (`keep()`). `rice.py update rollback` goes back to it while the copy is still on
   what that update installed, after keeping what changed since the same way. It never moves a branch of yours that has

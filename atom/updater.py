@@ -50,7 +50,9 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import caps, util
+# Everything an update uses is imported here, before it starts: once the code has moved, an import would bring the new
+# version's module into this process, next to the old ones it already runs.
+from . import caps, kwin, manager, modules, util
 from .util import CACHE, ROOT, STATE
 from .version import CHANNELS, OPEN, Version, allowed, default_channel, newest
 
@@ -108,9 +110,8 @@ def mode():
 
 
 def remote_url():
-    from .manager import https_url
     url = out("remote", "get-url", "origin")
-    return https_url(url) if url else ""
+    return manager.https_url(url) if url else ""
 
 
 def fetch():
@@ -208,12 +209,24 @@ def set_channel(c):
     util.save_settings(cfg)
 
 
-def custom_reasons():
-    """Why this build isn't a plain release: changed files, commits of its own, another branch."""
+def in_the_way(target):
+    """Your own files, unknown to git here (ignored ones too), that the checkout of `target` would replace."""
+    added = out("diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", "HEAD", target).split("\0")
+    at = {p for f in added if f for p in (Path(f), *Path(f).parents[:-1])}
+    taken = [str(p) for p in at if os.path.lexists(ROOT / p) and (str(p) in added or not (ROOT / p).is_dir())]
+    return sorted(f for f in out("--literal-pathspecs", "ls-files", "--others", "-z", "--", *taken).split("\0") if f) if taken else []
+
+
+def custom_reasons(target=None):
+    """Why this build isn't a plain release: changed files, files of yours where `target` brings one, commits of its
+    own, another branch."""
     why = []
     changed = [l for l in out("status", "--porcelain", "--untracked-files=no").splitlines() if l.strip()]
     if changed:
         why.append(f"{len(changed)} changed file{'s' if len(changed) != 1 else ''}")
+    way = in_the_way(target) if target else []
+    if way:
+        why.append(f"{len(way)} file{'s' if len(way) != 1 else ''} of yours the update would replace")
     cur = current()
     tag_commit = out("rev-parse", "--verify", "--quiet", f"{cur.tag}^{{commit}}") if cur else ""
     if mode() == "developer":
@@ -260,8 +273,7 @@ def _minor(v):
 
 def system_check(reqs, sysinfo=None):
     """{blockers: [...], warnings: [...]} for this system against a version's requirements."""
-    from .manager import system
-    s = sysinfo or system()
+    s = sysinfo or manager.system()
     blockers, warnings = [], []
     if not shutil.which("plasmashell"):
         blockers.append("KDE Plasma isn't installed: Atom Desktop runs on KDE Plasma")
@@ -366,7 +378,7 @@ def check(do_fetch=True, notify=False):
         "warnings": said + sysc["warnings"],
         "distro": sysc["distro"],
         "install": {"repo": [p["pkg"] for p in need if not p["aur"]], "aur": [p["pkg"] for p in need if p["aur"]]},
-        "custom": custom_reasons() if m != "none" else [],
+        "custom": custom_reasons(tgt["commit"] if tgt else None),
         "devBehind": int(out("rev-list", "--count", "HEAD..origin/main") or 0) if m == "developer" else 0,
         "notified": old.get("notified", ""),
         "moved": moved,                          # (tags that changed on the server: refused, apply reads it too)
@@ -486,9 +498,10 @@ def start(force=False):
     return "" if r.returncode == 0 else (r.stderr or r.stdout).strip()
 
 
-def keep(cur):
-    """This build as a branch backup/<date>-<version>, and your uncommitted changes, taken out of the working tree,
-    as <that>-changes: nothing is ever lost. {branch, head, was, changes, version, at}, what restore() goes back to."""
+def keep(cur, target):
+    """This build as a branch backup/<date>-<version>, and what the checkout of `target` would drop of yours, taken out
+    of the working tree, as <that>-changes: nothing is ever lost. Other files of yours stay where they are.
+    {branch, head, was, changes, untracked, version, at}: what restore() goes back to."""
     now = datetime.now()
     name = base = f"backup/{now:%Y%m%d-%H%M}-{cur or 'unknown'}"
     n = 1
@@ -497,22 +510,25 @@ def keep(cur):
         name = f"{base}-{n}"
     head, was = out("rev-parse", "HEAD"), branch()
     git("branch", name, head, check=True)
-    changes = ""
-    if out("status", "--porcelain", "--untracked-files=all"):
+    changes, way = "", in_the_way(target)
+    if way:
+        git("--literal-pathspecs", "add", "-f", "--", *way, check=True)
+    if out("status", "--porcelain", "--untracked-files=no"):
         before = out("rev-parse", "--verify", "--quiet", "stash@{0}")
         ident = ["-c", "user.name=Atom Manager", "-c", "user.email=atom-manager@localhost"]
-        git(*ident, "stash", "push", "--include-untracked", "-m", f"Atom Manager {name}", check=True)
+        git(*ident, "stash", "push", "-m", f"Atom Manager {name}", check=True)
         after = out("rev-parse", "--verify", "--quiet", "stash@{0}")
         if after and after != before:
             changes = after
             git("branch", name + "-changes", changes, check=True)
             git("stash", "drop", "stash@{0}")        # (anchored on the backup branch: keep the user's stash stack clean)
-    return {"branch": name, "head": head, "was": was, "changes": changes, "version": str(cur or ""), "at": int(now.timestamp())}
+    return {"branch": name, "head": head, "was": was, "changes": changes, "untracked": way,
+            "version": str(cur or ""), "at": int(now.timestamp())}
 
 
 def backup(p, cur, to):
     """keep() this build before the update to commit `to`, on record: what rollback goes back to."""
-    b = keep(cur) | {"to": to}
+    b = keep(cur, to) | {"to": to}
     util.save_json(BACKUP_FILE, b)
     p.say(f"your build is kept as {b['branch']}" + (f" (your changes: {b['branch']}-changes)" if b["changes"] else ""))
     return b
@@ -621,7 +637,6 @@ def plasmashell_restarts():
 
 def _running_daemons():
     """Currently-active long-running Atom user services (skipping oneshots and the updater itself)."""
-    from . import modules
     cands = list((ROOT / "systemd").glob("*.service"))
     for m in modules.discover():
         cands += [Path(u) for u in m["systemd_paths"] if str(u).endswith(".service")]
@@ -644,7 +659,6 @@ def _running_daemons():
 def restart_shell():
     if DRY:
         return
-    from . import kwin
     util.run("systemctl", "--user", "daemon-reload", quiet=True)
     util.run("systemctl", "--user", "reset-failed", "plasma-plasmashell.service", quiet=True)
     util.run("systemctl", "--user", "restart", "plasma-plasmashell.service", quiet=True, timeout=60)
@@ -654,15 +668,15 @@ def restart_shell():
 
 
 def verify():
-    """plasmashell stays up for 25 s after its restart, and the shell's QML loads. '' or what's wrong."""
+    """plasmashell stays up for 25 s after its restart, and the shell's QML loads. '' or what's wrong. (restart_shell's
+    reset-failed put systemd's count of its own restarts at 0, so any since then is a crash.)"""
     if DRY:
         return ""
-    before = plasmashell_restarts()
     time.sleep(25)
     active = util.run("systemctl", "--user", "is-active", "plasma-plasmashell.service", quiet=True).stdout.strip()
     if active != "active":
         return f"plasmashell is {active or 'down'}"
-    if plasmashell_restarts() > before:
+    if plasmashell_restarts() > 0:
         return "plasmashell crashed after the update"
     r = util.run(sys.executable, str(ROOT / "rice.py"), "update", "selftest", quiet=True, timeout=60)
     return "" if r.returncode == 0 else "the shell doesn't load: " + (r.stdout or r.stderr).strip()[-200:]
@@ -686,7 +700,7 @@ def apply(tag, force=False):
             raise UpdateError(f"{tag} wasn't installed: {e}")
         if mode() == "developer" and not force:
             raise UpdateError("this is a developer copy: switching it to releases needs your OK")
-        why = custom_reasons()
+        why = custom_reasons(commit)
         if why and not force:
             raise UpdateError("your build is custom (" + ", ".join(why) + "): it needs your OK")
         reqs = requirements(commit)
@@ -757,6 +771,8 @@ def restore_changes(b):
         if r.returncode:
             log(f"stash apply {b['changes']}: {(r.stderr or r.stdout).strip()[-200:]}")
             return f", but your changes couldn't be put back: they're in {b['branch']}-changes"
+        if b.get("untracked"):
+            git("--literal-pathspecs", "reset", "-q", "--", *b["untracked"])      # (not git's before, not git's now)
     return ""
 
 
@@ -805,7 +821,7 @@ def rollback():
         way_back(b)
     except UpdateError as e:
         raise UpdateError(f"{e}, so it can't be undone. {kept}")
-    mine = keep(current())
+    mine = keep(current(), b["head"])
     try:
         left = restore(b)
     except UpdateError:

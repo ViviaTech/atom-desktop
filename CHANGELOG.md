@@ -35,6 +35,9 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   release's signature too, before running any of it.
 - `atom update rollback` keeps what you changed or committed since the update as a backup branch, never moves a branch
   you've worked on, and only undoes the last update, once, for 30 days.
+- A new file of yours that an update would replace counts as a change of your own: it asks first, and keeps yours.
+  Your other new files stay where they are.
+- An update notices a desktop that crashes in the first moments after the restart, and goes back.
 
 ## 2.0.0-alpha.2 (2026-12-19)
 

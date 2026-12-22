@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from atom.version import CHANNELS, OPEN, Version, allowed, default_channel, newest
 
@@ -507,12 +508,11 @@ class Rollback(Releases):
         r = self.run_upd("rollback")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.at(), self.at("v1.1.0"))
-        self.assertEqual(git(self.client, "status", "--porcelain"), "")
+        self.assertEqual(git(self.client, "status", "--porcelain"), "?? notes.txt")       # (in nobody's way: stays)
         kept = re.findall(r"backup/\S+", r.stdout)
         self.assertEqual(kept, [kept[0], kept[0] + "-changes"])
         self.assertTrue(git(self.client, "show", f"{kept[0]}:README.md").endswith("a commit"))
         self.assertTrue(git(self.client, "show", f"{kept[1]}:README.md").endswith("an edit"))
-        self.assertEqual(git(self.client, "show", f"{kept[1]}^3:notes.txt"), "a new file")
         self.assertFalse(self.record().exists())
         self.edit("later")
         self.assertIn("no update to undo", self.run_upd("rollback").stdout)
@@ -543,6 +543,37 @@ class Rollback(Releases):
         git(self.client, "commit", "-q", "-a", "-m", "another")
         self.assertNotUndone("isn't on what the last update installed")
 
+    def test_your_files_where_the_release_has_one(self):
+        """Files git doesn't know (even ignored ones) that the update would replace are your changes too; others stay."""
+        src = self.case / "src"
+        subprocess.run(["git", "clone", "-q", str(self.tmp / "origin.git"), str(src)], check=True)
+        git(src, "checkout", "-q", "v1.1.1")
+        names = ["docs/new page.md", "CLAUDE.md", "extras/a.txt"]
+        for n in names:
+            (src / n).parent.mkdir(exist_ok=True)
+            (src / n).write_text("theirs\n")
+        git(src, "add", "-f", *names)
+        self.release(src, "1.1.2")
+        git(self.client, "fetch", "-q", str(src), "refs/tags/v1.1.2:refs/tags/v1.1.2")
+        self.run_upd("channel", "stable")
+        self.edit("mine", "mine.txt")
+        self.assertEqual(self.check("--offline")["custom"], [])
+        self.edit("mine", names[0])
+        self.edit("mine", names[1])
+        self.edit("mine", "extras")         # (a file where the release has a folder)
+        self.assertEqual(self.check("--offline")["custom"], ["3 files of yours the update would replace"])
+        self.assertNotEqual(self.run_upd("apply", "v1.1.2").returncode, 0)
+        self.assertIn("custom", self.progress()["message"])
+        yours = {n: (self.client / n).read_text() for n in (*names[:2], "extras", "mine.txt")}
+        self.assertEqual(set(yours.values()), {"mine\n"})
+        status = git(self.client, "status", "--porcelain")
+        self.assertEqual(self.run_upd("apply", "v1.1.2", "--force").returncode, 0, self.progress())
+        self.assertEqual({(self.client / n).read_text() for n in names}, {"theirs\n"})
+        self.assertEqual((self.client / "mine.txt").read_text(), "mine\n")
+        self.assertEqual(self.run_upd("rollback").returncode, 0)
+        self.assertEqual({n: (self.client / n).read_text() for n in yours}, yours)
+        self.assertEqual(git(self.client, "status", "--porcelain"), status)
+
     def test_a_failed_update_leaves_the_last_one_to_undo(self):
         self.update()
         before = self.record().read_text()
@@ -555,6 +586,49 @@ class Rollback(Releases):
         self.assertEqual(self.at(), self.at("v1.1.1"))
         self.assertTrue((self.client / "README.md").read_text().endswith("mine\n"))
         self.assertIn("no update to undo", self.run_upd("rollback").stdout)
+
+
+class Restart(Releases):
+    def test_no_new_code_in_the_old_process(self):
+        """After the checkout nothing of Atom is imported: the running update is one version, start to end. (Each module
+        of this release refuses to load; restart_shell really runs, on a bus and a systemd that aren't there.)"""
+        src, runtime = self.tmp / "src", self.tmp / "run"
+        for f in (src / "atom").glob("*.py"):
+            if f.name != "__init__.py":
+                f.write_text('raise ImportError("new code in the old process")\n')
+        self.release(src, "1.4.0")
+        git(self.client, "fetch", "-q", str(src), "refs/tags/v1.4.0:refs/tags/v1.4.0")
+        for tool in ("systemctl", "qdbus6", "kwriteconfig6"):
+            (self.bin / tool).write_text("#!/bin/sh\nexit 0\n")
+            (self.bin / tool).chmod(0o755)
+        runtime.mkdir(0o700)
+        code = ("import sys\nfrom atom import updater as u\nreal = u.restart_shell\n"
+                "def restart():\n    u.DRY = False\n    real()\n    u.DRY = True\n    print('restarted')\n"
+                "u.restart_shell = restart\nprint(u.apply('v1.4.0', force=True))")
+        env = dict(os.environ, HOME=str(self.home), ATOM_UPDATE_DRY="1", PATH=f"{self.bin}:{os.environ['PATH']}",
+                   XDG_RUNTIME_DIR=str(runtime), DBUS_SESSION_BUS_ADDRESS=f"unix:path={runtime}/none")
+        r = subprocess.run([sys.executable, "-c", code], cwd=self.client, env=env, capture_output=True, text=True, timeout=120)
+        self.assertIn("restarted", r.stdout, r.stderr)
+        self.assertEqual(self.progress()["state"], "done", self.progress())
+
+    def test_a_crash_right_after_the_restart(self):
+        """One before the first look at it counts too: the count starts at the restart."""
+        from atom import updater
+        calls, crashes = [], 1
+
+        def run(*cmd, **kw):
+            calls.append(cmd)
+            text = "active\n" if "is-active" in cmd else f"{crashes}\n" if "NRestarts" in cmd else ""
+            return subprocess.CompletedProcess(cmd, 0, text, "")
+        with mock.patch.object(updater, "DRY", False), mock.patch.object(updater.util, "run", side_effect=run), \
+             mock.patch.object(updater.time, "sleep"), mock.patch.object(updater.kwin, "start_scripts"), \
+             mock.patch.object(updater, "_running_daemons", return_value=[]):
+            updater.restart_shell()
+            verbs = [c[2] for c in calls]
+            self.assertLess(verbs.index("reset-failed"), verbs.index("restart"))       # (it zeroes the count)
+            self.assertEqual(updater.verify(), "plasmashell crashed after the update")
+            crashes = 0
+            self.assertEqual(updater.verify(), "")
 
 
 class Installer(Releases):
