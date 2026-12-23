@@ -88,6 +88,7 @@ I
 chmod +x "$t/inner.sh"
 runs="perms mouse slow dpad stick other"
 for s in $runs; do
+    while [ "$(jobs -rp | wc -l)" -ge "${ATOM_NESTED_JOBS:-6}" ]; do sleep 0.3; done     # (ATOM_NESTED_JOBS=2: two at a time)
     T="$t" ATOM_NESTED_LOCK=1 ATOM_NESTED_LOCK_PASSWORD=r5 ATOM_NESTED_OUTPUTS=2 ATOM_NESTED_ID=$s \
         ATOM_NESTED_PERMS=$([ $s = perms ] && echo 1) "$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" 60 > "$t/$s.N" 2>&1 &
 done

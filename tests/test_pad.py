@@ -8,6 +8,8 @@ import types
 import unittest
 from pathlib import Path
 
+from atom import pads
+
 ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("pad", ROOT / "bin/pad.py")
 pad = importlib.util.module_from_spec(spec)
@@ -72,7 +74,7 @@ class Device:
         self.keys, self.axes, self.batches = keys, axes or {}, list(batches)
 
     def read(self):
-        return iter([pad.Event(*ev) for ev in self.batches.pop(0)])
+        return iter([pads.Event(*ev) for ev in self.batches.pop(0)])
 
     def active_keys(self):
         return list(self.keys)
@@ -87,7 +89,7 @@ class LostEvents(unittest.TestCase):
     A, B, UNKNOWN = 0x130, 0x131, 240
 
     def read(self, dev, axes=()):
-        r = pad.Reader(dev, axes)
+        r = pads.Reader(dev, axes)
         return [[tuple(ev) for ev in r.read()] for _ in list(dev.batches)]
 
     def test_nothing_lost(self):

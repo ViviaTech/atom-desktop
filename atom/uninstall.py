@@ -513,6 +513,9 @@ def by_hand(rec, root=Path("/"), aside=()):
     Atom's own (its window borders)."""
     there = lambda p: (root / p).exists()    # noqa: E731
     out = []
+    from . import boot
+    if boot.login_keyboard_state(root) is not None:
+        out.append((" && ".join("sudo " + shlex.join(c) for c in boot.login_keyboard_steps(remove=True)), "signing in with a controller"))
     if there("etc/systemd/system/atom-plasma-greeter.path"):
         out.append(("sudo systemctl disable --now atom-plasma-greeter.path && sudo rm -rf /etc/systemd/system/atom-plasma-greeter.path "
                     "/etc/systemd/system/atom-plasma-greeter.service /usr/local/lib/atom-plasma", "the login screen stops following Atom"))

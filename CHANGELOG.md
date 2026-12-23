@@ -22,6 +22,16 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - The prompt stays up while you pick letters, and an empty password is never sent by accident.
 - Everything else a controller does on the desktop rests while the screen is locked.
 
+**Signing in with a controller**
+- After a restart, Plasma's login screen takes a game controller too: press A, X, Y, Menu or the D-pad, or push the stick, and a
+  keyboard comes up under the password. It works as on the lock screen, in your keyboard's own layout, accents and AltGr
+  included; B puts it away, and then the stick is the pointer.
+- It's one command, once, with your password: `~/.config/plasma-rice/bin/boot.py login-keyboard` (`--remove` takes it away,
+  `--dry-run` only shows what it would do). `atom doctor` says when an update has a newer one.
+- It never stands in the way: a real keyboard always works, also while it shows, and if anything of it fails the login screen
+  is as it was.
+- "Switch user" and consoles: while another session is on the screen, the controller is no longer read by yours.
+
 **HDR**
 - The Control Center has an HDR switch when a screen that's on can do it. With several, its arrow opens a page to switch each
   one on its own. `rice.py hdr` does the same.

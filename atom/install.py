@@ -457,12 +457,15 @@ def missing():
 def root_steps(cfg):
     """What's outside your home, so it's yours to run if you want it: [(command, what for)]."""
     at = f"~/{ROOT.relative_to(HOME)}" if ROOT.is_relative_to(HOME) else ROOT
-    out = []
+    out, found = [], caps.found()
+    pad = found["plasma_login"] and found["uinput"] and caps.feature("gamekeeper", cfg)
     if caps.feature("login_theme", cfg):
-        out.append((f"{at}/bin/boot.py login", "the login screen follows your wallpaper"))
+        out.append((f"{at}/bin/boot.py login", "the login screen follows your wallpaper" + (", and a controller can sign in" if pad else "")))
+    elif pad:
+        out.append((f"{at}/bin/boot.py login-keyboard", "a controller can sign in on the login screen"))
     if caps.feature("boot_theme", cfg):
         out += [(f"{at}/bin/boot.py plymouth", "Atom's boot splash"), (f"{at}/bin/boot.py limine", "Atom's boot menu")]
-    if caps.found()["razer"]:
+    if found["razer"]:
         out.append((f"{at}/bin/rgb.py status", "the rule a Razer keyboard's lights need, if it's missing"))
     return out
 
