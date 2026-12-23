@@ -7,7 +7,8 @@
 #            deletes a letter, and is pulled out while it walks the keys
 #   stick    the stick alone: its first push brings the keyboard, then it walks; B puts it away, the stick is the pointer and
 #            A a click; B again does nothing
-#   other    the pointer on the second screen: the keyboard comes up there; the prompt is still there 13 s later
+#   other    the pointer on the second screen: the keyboard comes up there; the prompt is still there 13 s later; a
+#            key is clicked
 #   accents  a Portuguese keyboard: Shift, AltGr and a dead key type what they would on a real one, a dead key also with its
 #            letter 9 s later
 #   away     another session comes in front: nothing of it is left; back again, it works; a real keyboard signs in with it up
@@ -110,7 +111,9 @@ stick)
     pad east; sleep 0.8; has hidden; pad east; sleep 0.8; has again
     shot hidden; pad hold:500 stick-left south; sleep 1.6; cp "$N/out/keys.log" "$N/out/moved.log";;
 other)
-    $F move 2400 300 wait 200; pad north; sleep 1.6; shot shown; pad right; sleep 12.6; shot late; pad right south; sleep 1; shot typed;;
+    $F move 2400 300 wait 200; pad north; sleep 1.6; shot shown; pad right; sleep 12.6; shot late
+    # "k" by controller, "h" with the pointer on the key itself, and the password box still has the focus
+    pad right south; calm; $F move 2401 722 wait 60 move 2400 722 wait 200 click wait 200; sleep 0.6; shot typed; pad start; sleep 1;;
 accents)
     # "ã" (a dead key, then a), "ã" again (its a after more than the prompt lasts), "A" (Shift), "@" (AltGr and 2)
     pad down; sleep 1.6; pad gap:50 $(walk pt '~a')
@@ -182,7 +185,8 @@ for s in $runs; do
     other)
         check "other: the keyboard is on the pointer's screen" 'the keyboard is up on Virtual-1' "$o/pad.log"
         same "other: ...and not on the first" "$o/shown.png" "$o/late.png" "$keyboard"
-        same "other: the prompt is still there 13 s later" "$o/shown.png" "$o/late.png" "$prompt2";;
+        same "other: the prompt is still there 13 s later" "$o/shown.png" "$o/late.png" "$prompt2"
+        check "other: a key clicked with the pointer types too" 'password "kh"' "$o/greeter.log";;
     accents)
         check "accents: dead keys, Shift and AltGr as on a real keyboard" 'password "ããA@"' "$o/greeter.log";;
     away)
