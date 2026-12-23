@@ -2,6 +2,7 @@
 """Power-on -> desktop in one look: Limine, Plymouth and the login screen (atom/boot.py has the details).
 
     boot.py limine [--dry-run] | plymouth [--rebuild] | login | greeter-sync | preview
+            login-keyboard [--remove] [--dry-run]
 """
 import sys
 from pathlib import Path

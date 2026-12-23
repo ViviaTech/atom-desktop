@@ -114,8 +114,8 @@ class Keymap:
         return {"layout": self.layout, "variant": self.variant, "rows": self.rows()}
 
 
-def active_layout():
-    """(layout, variant) of KWin's active keyboard layout (org.kde.keyboard), us when it can't say."""
+def active_layout(otherwise=("us", "")):
+    """(layout, variant) of KWin's active keyboard layout (org.kde.keyboard), or another when it can't say."""
     try:
         import dbus
         o = dbus.SessionBus().get_object("org.kde.keyboard", "/Layouts", introspect=False)
@@ -124,7 +124,7 @@ def active_layout():
         lay = layouts[i] if 0 <= i < len(layouts) else layouts[0]
         return str(lay[0]) or "us", str(lay[1])
     except Exception:
-        return "us", ""
+        return otherwise
 
 
 # ---------------------------------------------------------------------------- the controllers
