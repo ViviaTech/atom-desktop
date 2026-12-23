@@ -19,7 +19,7 @@ before the change.
 | 6 | Windows, virtual desktops and keyboard focus | 1 | done 2026-12-22 |
 | 7 | Agents and privacy | - | done 2026-12-22 |
 | 8 | Materials, liquid glass and the Theme page | 1, 3, 4 | done 2026-12-22 |
-| 9 | Controller and on-screen keyboard | 3, 8 | lock screen done 2026-12-23; the login screen is open |
+| 9 | Controller and on-screen keyboard | 3, 8 | built 2026-12-23, to try with a real controller |
 | 10 | The launcher's look | 2 | large |
 | 11 | Install, as a finished product | 3, 4, 5 | large |
 | 12 | Glass: HDR and frost cost | 4, 5, 8 | done 2026-12-22, to see on a real HDR screen |
@@ -48,11 +48,10 @@ time. "Lab first" means the design is settled in the Atom lab before any QML is 
 
 - [x] The on-screen keyboard on the lock screen, by controller: done 2026-12-23, from the first button press to unlocked
   (`tools/nested/test-osk-lock.sh`). Still to try with a real controller on the real lock screen.
-- [ ] **The same on the login screen** (the user, 2026-12-22). Accessibility first: signing in must be possible with no
-  physical keyboard, by touch, pointer or controller. The controller service (`atom-plasma-pad`) starts with the user's
-  session, so nothing reads the controller before sign-in: it needs its own way in there, with as few rights as possible.
-  - Done when it works with a real controller: open the keyboard, type, delete, submit, and a wrong password can be
-    corrected.
+- [ ] **The same on the login screen**: built 2026-12-23 (`bin/login-pad.py`; `tools/nested/test-login-pad.sh` signs in on
+  KDE's real login screen in a sandbox). Left: `bin/boot.py login-keyboard` once (root), then a real sign-in with a real
+  controller: open the keyboard, type, delete, submit, correct a wrong password. A Bluetooth one may connect too late.
+- [ ] Signing in by touch or pointer with no controller: try KDE's own `plasma-keyboard` package on the login screen.
 
 ## 10. The launcher's look
 
