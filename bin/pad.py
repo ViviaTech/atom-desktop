@@ -44,6 +44,8 @@ full-screen surfaces (the launcher, the power page) read the controller themselv
 is open this steps back (the shell tells it: Shell(kind)). In every mode, real controller input (buttons, D-pad,
 deliberate stick or trigger movement beyond the deadzone) notifies KWin (org.freedesktop.ScreenSaver.SimulateUserActivity,
 throttled) so the screen never dims or powers off while playing, and wakes a powered-down screen on input.
+While another session is on the screens (the login screen after "Switch user", somebody else's desktop, a console) the
+controllers are let go of: they're that one's, and what's typed here would land there.
 
 How: evdev in, two uinput devices out (a pointer, a keyboard), the controller grabbed in desktop mode so
 nothing sees it twice (only once no button is down: a game would keep a button it saw go down pressed
@@ -550,6 +552,7 @@ def run():
     class Daemon:
         def __init__(self):
             self.pads = {}
+            self.front = True           # this session is the one on the screens
             self.shell = ""             # the shell's open surface (launcher, power...: they read the pad)
             self.locked = False         # KWin's screen locker is active (org.freedesktop.ScreenSaver)
             self.locked_at = 0.0
@@ -664,7 +667,7 @@ def run():
 
         # ---- controllers come and go
         def rescan(self):
-            paths = pads.controllers()
+            paths = pads.controllers() if self.front else []
             for p in paths:
                 if p in self.pads:
                     continue
@@ -681,6 +684,14 @@ def run():
                     self.drop(self.pads[p])
             self.apply_mode()
 
+        def in_front(self, front):
+            """Another session came on the screens, or this one is back (pads.watch_front; not knowing changes nothing)."""
+            if front is None or front == self.front:
+                return
+            log("this session is in front again" if front else "another session is in front: letting go")
+            self.front = front
+            self.rescan()
+
         def drop(self, pad):
             log("controller gone:", pad.name)
             if pad.watch:
@@ -693,7 +704,7 @@ def run():
             self.pads.pop(pad.path, None)
             self.activity.drop(pad.path)
             self.release_all()
-            for t in ("chord", "guide"):        # (a chord or a Guide hold it was in the middle of)
+            for t in ("chord", "guide", "dpad-repeat"):     # (what it was in the middle of holding)
                 self.cancel(t)
             self.stick_dir = None
             self.chordheld = dict.fromkeys(self.chordheld, False)
@@ -740,7 +751,7 @@ def run():
             if m in ("game", "shell"):
                 self.release_all()
                 self.stick_dir = None
-            self.send(self.mods.set(live=self.osk and m == "osk"))     # (down only while the keyboard has the controller)
+            self.send(self.mods.set(live=self.front and self.osk and m == "osk"))     # (down only while the keyboard has the controller)
             if getattr(self, "_mode", None) != m:
                 log("mode", m)
                 self._mode = m
@@ -1555,6 +1566,11 @@ def run():
             pass
         return False
     GLib.timeout_add(200, ask_locked)
+
+    try:
+        pads.watch_front(dbus.SystemBus(), d.in_front)
+    except dbus.DBusException as err:
+        log("which session is in front:", err.get_dbus_message())
 
     # the shell's state now (it pushes changes: Atom Pad.qml)
     def ask_shell():

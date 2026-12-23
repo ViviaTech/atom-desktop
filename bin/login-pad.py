@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Atom: signing in with a game controller, on KDE's login screen (Plasma Login Manager).
 
-    login-pad.py run        (atom-plasma-login-pad.service: `bin/boot.py login` installs it)
+    login-pad.py run        (atom-plasma-login-pad.service: `bin/boot.py login-keyboard` installs it)
 
 The first press of the D-pad, A, X, Y or Menu, or push of the left stick, wakes the password prompt and brings a keyboard
 under it, on the pointer's screen. From there, as on the lock screen (bin/pad.py):
@@ -17,7 +17,7 @@ It runs as the login screen's own user, from a root-owned copy of this file, ato
 /usr/local/lib/atom-plasma/login), so it reads no settings and nothing from anybody's home, and an update of Atom doesn't change it.
 Nothing of it may keep the login screen from coming up or from a real keyboard: the login screen neither waits for it nor knows
 of it; it opens nothing but controllers and keeps none to itself; its window never takes the keyboard; it only ever taps
-keys, so none is left down.
+keys, so none is left down; the one it taps by itself, to keep the prompt up, changes nothing about what's typed meanwhile.
 It types as a keyboard would (uinput): whatever a real one can type in that layout, dead keys and AltGr too. Virtual keyboards
 and open controllers reach whichever session is in front, so it lets go of both the moment that isn't the login screen's (logind
 says; when it can't, nothing is opened).
@@ -41,7 +41,9 @@ NAME = "org.viviatech.AtomLogin"
 PATH = "/Keyboard"
 VIEW = ROOT / "qml/AtomLogin/Keyboard.qml"
 CODES = {"del": 14, "enter": 28, "space": 57, "left": 105, "right": 106}
-QUIET = 240             # KEY_UNKNOWN: a key with no symbol
+AWAKE = 125             # Super: nothing on the login screen answers to it, and, as a modifier, it comes between neither a dead
+                        # key and its letter nor a held key and its repeats, on a real keyboard too (a key with no symbol does)
+KEYS = [*range(1, 112), AWAKE]      # what the virtual keyboard has: the typing keys (none for power or sleep)
 REPEATS = ("del", "left", "right")
 COLS = 15               # the widest row, in keys
 SPEED, DEADZONE = 1700, 0.14
@@ -118,6 +120,8 @@ class Board:
             self.shift = (self.shift + 1) % 3
         elif t == "altgr":
             self.altgr = self.has_altgr and not self.altgr
+        elif t == "enter" and not self.typed:           # (an empty password is a failed login)
+            return []
         elif t in CODES:
             self.typed = {"enter": 0, "del": max(0, self.typed - 1), "space": self.typed + 1}.get(t, self.typed)
             return [(CODES[t], 1), (CODES[t], 0)]
@@ -139,7 +143,7 @@ def run():
         import dbus
         import dbus.service
         from dbus.mainloop.glib import DBusGMainLoop
-        from evdev import InputDevice, ecodes as e
+        from evdev import InputDevice, UInputError, ecodes as e
         from gi.repository import Gio, GLib, GLibUnix
     except ImportError as err:
         log("not without", err.name)
@@ -168,7 +172,7 @@ def run():
             self.monitor = Gio.File.new_for_path("/dev/input").monitor_directory(Gio.FileMonitorFlags.NONE, None)
             self.monitor.connect("changed", lambda *a: self.later("rescan", 400, self.rescan))
             self.front = False
-            self.look()
+            pads.watch_front(system, self.in_front)
 
         def later(self, name, ms, fn):
             self.cancel(name)
@@ -185,8 +189,8 @@ def run():
                     GLib.source_remove(self.timers.pop(name))
 
         # ---- the login screen is in front, or not
-        def look(self):
-            front = pads.in_front(system) is True
+        def in_front(self, front):
+            front = front is True               # (not knowing is "no": nothing is typed into somebody's session)
             if front != self.front:
                 self.front = front
                 log("the login screen is in front" if front else "another session is in front: letting go")
@@ -210,8 +214,14 @@ def run():
                 self.pads[p] = pad
                 log("controller:", pad.name)
             if self.pads and not self.kbd:
-                self.kbd = pads.device({e.EV_KEY: list(range(1, 249))}, "Atom Login Keys", 0xA70F)
-                self.ptr = pads.device({e.EV_KEY: [e.BTN_LEFT, e.BTN_RIGHT], e.EV_REL: [e.REL_X, e.REL_Y]}, "Atom Login Pointer", 0xA710)
+                try:
+                    self.kbd = pads.device({e.EV_KEY: KEYS}, "Atom Login Keys", 0xA70F)
+                    self.ptr = pads.device({e.EV_KEY: [e.BTN_LEFT, e.BTN_RIGHT], e.EV_REL: [e.REL_X, e.REL_Y]}, "Atom Login Pointer", 0xA710)
+                except (OSError, UInputError) as err:
+                    log("no virtual keyboard:", err)
+                    self.let_go()
+                    self.later("rescan", 5000, self.rescan)
+                    return
                 self.later("flat", 800, lambda: pads.flat_pointer(bus, "Atom Login Pointer"))
                 self.draw()
             elif self.kbd and not self.pads:
@@ -313,7 +323,8 @@ def run():
 
         def show(self):
             """The prompt first: the pointer moving there decides which screen has it, and the keyboard goes there."""
-            self.awake()
+            self.nudge()
+            self.busy()
             if not self.view and "draw" not in self.timers:     # (its window can't be had: the stick is the pointer)
                 return
             self.asked = True
@@ -336,12 +347,27 @@ def run():
             log("the keyboard is up on", self.screen or "the first screen")
             self.board.start()
             self.tell(keys=True)
-            self.later("keep", 8000, self.keep)
+            self.keep()
 
         def keep(self):
-            """The prompt stays as long as the keyboard does."""
-            self.quiet()
+            """The prompt stays as long as the keyboard does: KDE takes it away 10 s after the last key or move of the pointer
+            over it, unless something is typed."""
+            self.send([(AWAKE, 1), (AWAKE, 0)])
             self.later("keep", 8000, self.keep)
+
+        def nudge(self):
+            """The pointer moves a little, for the prompt to come back (the keyboard isn't there, so it's over the prompt's
+            window)."""
+            self.fresh = False
+            steps = iter((1, -1, -1, 1))
+
+            def step():
+                dx = next(steps, None)
+                if dx is not None:
+                    self.ptr.write(e.EV_REL, e.REL_X, dx)
+                    self.ptr.syn()
+                    self.later("nudge", 25, step)
+            step()
 
         def hide(self):
             self.asked = self.shown = False
@@ -349,27 +375,6 @@ def run():
             self.release()
             self.settle()
             self.tell()
-
-        def awake(self):
-            """The controller is busy: KDE's prompt stays up, or comes back (it goes 10 s after the last key or move of the
-            pointer, unless something is typed). First by moving the pointer, then with a key that types nothing."""
-            if self.fresh:
-                self.fresh = False
-                steps = iter((1, -1, -1, 1))
-
-                def step():
-                    dx = next(steps, None)
-                    if dx is not None:
-                        self.ptr.write(e.EV_REL, e.REL_X, dx)
-                        self.ptr.syn()
-                        self.later("wake", 25, step)
-                step()
-            elif self.shown:
-                self.quiet()
-            self.busy()
-
-        def quiet(self):
-            self.send([(QUIET, 1), (QUIET, 0)])
 
         def busy(self):
             self.used = time.monotonic()
@@ -441,7 +446,7 @@ def run():
             elif self.fresh:
                 if math.hypot(x, y) > 0.6:
                     self.press("stick", True)
-            elif not self.moving and not self.asked and math.hypot(x, y) > DEADZONE:
+            elif not self.moving and math.hypot(x, y) > DEADZONE:
                 self.moving, self.tilt, self.t = True, 0.0, time.monotonic()
                 GLib.timeout_add(4, self.tick)
 
@@ -477,7 +482,7 @@ def run():
                 self.press("dpad", True)
 
         def walk(self, way, again):
-            self.awake()
+            self.busy()
             self.board.move(*way)
             self.tell()
             self.later("walk", again, lambda: self.walk(way, 115))
@@ -496,13 +501,13 @@ def run():
                 self.board.typed = 0            # (on another user's picture, say: the password starts over)
                 self.busy()
             elif what == "osk":
-                self.awake()
+                self.busy()
                 b = self.board
                 if name == "a":
                     self.hold(name, b.rows[b.r][b.c])
                 elif name == "b":
                     self.hide()
-                elif name != "menu" or b.typed:
+                else:
                     t = {"x": "del", "y": "space", "lb": "left", "rb": "right", "lt": "shift", "rt": "altgr", "menu": "enter"}.get(name)
                     if t:
                         self.hold(name, {"t": t}, lit=False)
@@ -517,7 +522,6 @@ def run():
                 self.later("again", 420, lambda: self.again(key))
 
         def again(self, key):
-            self.awake()
             self.use(key)
             self.later("again", 55, lambda: self.again(key))
 
@@ -548,7 +552,6 @@ def run():
     except dbus.exceptions.NameExistsException:
         log("it runs already")
         return
-    pads.watch_front(system, login.look)
     for change in ("layoutChanged", "layoutListChanged"):
         bus.add_signal_receiver(lambda *a: login.layout(), change, "org.kde.KeyboardLayouts", None, "/Layouts")
     loop = GLib.MainLoop()

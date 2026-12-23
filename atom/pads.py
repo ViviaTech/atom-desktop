@@ -314,24 +314,35 @@ def flat_pointer(bus, name):
 
 
 # ---------------------------------------------------------------------------- the session in front
-LOGIND, SEAT = "org.freedesktop.login1", "/org/freedesktop/login1/seat/seat0"
+LOGIND, SEAT = "org.freedesktop.login1", "/org/freedesktop/login1/seat/" + os.environ.get("XDG_SEAT", "seat0")
 
 
-def in_front(system):
-    """Is the session on the screens (seat0's active one) this user's? None when logind can't say. A device that's open stays
-    open when another session comes in front, and a virtual keyboard types into whichever that is."""
-    import dbus
+def watch_front(system, told):
+    """told(True | False | None), now and whenever another session comes on this seat's screens: is the one in front this
+    user's? None: logind can't say. A device that's open stays open when another session comes in front, and a virtual
+    keyboard types into whichever that is. Nothing waits for logind here."""
+    asked = 0
 
-    def get(path, what, name):
-        return system.call_blocking(LOGIND, path, "org.freedesktop.DBus.Properties", "Get", "ss", (f"{LOGIND}.{what}", name), timeout=2)
-    try:
-        session, path = get(SEAT, "Seat", "ActiveSession")
-        return bool(session) and int(get(path, "Session", "User")[0]) == os.getuid()
-    except dbus.DBusException:
-        return None
+    def look():
+        nonlocal asked
+        asked += 1
+        now = asked                             # (an answer from before the last change is no answer)
 
+        def say(front):
+            if now == asked:
+                told(front)
 
-def watch_front(system, changed):
-    """changed() whenever another session comes in front."""
-    system.add_signal_receiver(lambda _iface, now, gone: changed() if "ActiveSession" in [*now, *gone] else None,
+        def get(path, what, name, then):
+            system.call_async(LOGIND, path, "org.freedesktop.DBus.Properties", "Get", "ss", (f"{LOGIND}.{what}", name),
+                              then, lambda err: say(None), timeout=5)
+
+        def seat(active):
+            session, path = active
+            if not session:                     # (a console nobody has logged in on)
+                say(False)
+                return
+            get(path, "Session", "User", lambda user: say(int(user[0]) == os.getuid()))
+        get(SEAT, "Seat", "ActiveSession", seat)
+    system.add_signal_receiver(lambda _iface, now, gone: look() if "ActiveSession" in [*now, *gone] else None,
                                "PropertiesChanged", "org.freedesktop.DBus.Properties", LOGIND, SEAT)
+    look()
