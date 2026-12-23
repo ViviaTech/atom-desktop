@@ -43,6 +43,7 @@
 #include <atomic>
 #include <cmath>
 #include <optional>
+#include <tuple>
 #include <vector>
 
 namespace AtomGlass
@@ -269,8 +270,8 @@ void decodePicture(PictureJob &job)
 
 } // namespace
 
-MaterialUnderlay::MaterialUnderlay(QObject *parent)
-    : QObject(parent)
+MaterialUnderlay::MaterialUnderlay(const std::shared_ptr<EglContext> &context)
+    : m_context(context)
     , m_contractPath(resolveContractPath())
 {
     m_reloadTimer.setSingleShot(true);
@@ -321,7 +322,7 @@ MaterialUnderlay::~MaterialUnderlay()
     }
 
     if (!m_pictures.empty() || m_dummy || m_warmTarget || !m_programs.empty()) {
-        effects->makeOpenGLContextCurrent();
+        std::ignore = m_context->makeCurrent();
         m_pictures.clear();
         m_dummy.reset();
         m_warmFramebuffer.reset();
@@ -523,7 +524,7 @@ void MaterialUnderlay::reload(bool initial)
         const QFileInfo fi(it->first);
         if (!cached.job && (!fi.exists() || fi.size() != cached.size || fi.lastModified() != cached.modified)) {
             if (cached.texture) {
-                effects->makeOpenGLContextCurrent();
+                std::ignore = m_context->makeCurrent();
             }
             it = m_pictures.erase(it);
         } else {
@@ -1096,7 +1097,7 @@ void MaterialUnderlay::uploadStep()
     CachedPicture &pic = it->second;
     QElapsedTimer timer;
     timer.start();
-    effects->makeOpenGLContextCurrent();
+    std::ignore = m_context->makeCurrent();
     if (!pic.texture) {
         pic.texture = GLTexture::allocate(GL_RGBA8, pic.image.size());
         if (!pic.texture) {
@@ -1207,7 +1208,7 @@ void MaterialUnderlay::evictUnused()
             continue;
         }
         if (it->second.shader) {
-            effects->makeOpenGLContextCurrent();
+            std::ignore = m_context->makeCurrent();
         }
         it = m_programs.erase(it);
     }
@@ -1220,7 +1221,7 @@ void MaterialUnderlay::evictUnused()
             it->second.job->cancelled = true;
         }
         if (it->second.texture) {
-            effects->makeOpenGLContextCurrent();
+            std::ignore = m_context->makeCurrent();
         }
         it = m_pictures.erase(it);
     }
@@ -1242,7 +1243,7 @@ MaterialUnderlay::Program *MaterialUnderlay::programFor(const QString &key)
     }
     Program &prog = m_programs[key];
     prog.failed = true;
-    effects->makeOpenGLContextCurrent();
+    std::ignore = m_context->makeCurrent();
 
     QByteArray fragment;
     if (key.startsWith(QLatin1String("builtin:"))) {

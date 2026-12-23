@@ -33,15 +33,15 @@ time. "Lab first" means the design is settled in the Atom lab before any QML is 
 
 ## Small leftovers
 
-- [ ] **A box with a gradient inside a sheet** (the user, 2026-12-23, on Claude's popup over Sanded glass): sometimes a second
-  rectangle with square corners shows inside the sheet, exactly at the content's edge: a wash of the accents that stops dead
-  there instead of ending with the sheet. No sheet may show an edge of its own content's light, in any material.
-- [ ] **atom-glass doesn't build against KWin's next version** (6.8.80, git master, 2026-12-22): `drawWindow`'s
-  signature changed; `setEffectBoundingRect`, `makeOpenGLContextCurrent`, `isOpenGLCompositing` and `openglContext`
-  are gone. The `kde-nightly` workflow's summary page says what breaks. Needed before Plasma 6.9.
-- [ ] The keyboard by itself in XWayland apps: a click on text that can only be selected brings it up too.
-- [ ] The update check: Claude Code still puts the signed-in account's email in Claude's context (`--bare` leaves it out,
-  and the claude.ai sign-in with it).
+- [x] **A box with a gradient inside a sheet** (the user, 2026-12-23): done the same day. The light fills the sheet, in its own round
+  shape; `tests/test_sheet_light.py` looks for an edge in it, `tools/nested/look-sheets.sh` pictures every panel in every material.
+- [x] **atom-glass on KWin's next version** (6.8.80, git master): done 2026-12-23, it builds and runs on both; what differs is in
+  `pkg/atom-glass/src/compat.h`. Not seen: two graphics cards each driving a screen there.
+- [ ] The keyboard by itself in XWayland apps: a click on text that can only be selected brings it up too. Parked 2026-12-23: no
+  reliable sign exists. Accessibility says nothing unless each app is started with it on, then calls a text field "not
+  editable" at three times the CPU, and Wine has none.
+- [x] The update check and the account's email: done 2026-12-23 (a review runs with an empty configuration folder and the
+  sign-in's own token; only when that's about to run out does it go as before).
 - [ ] Glass on a real HDR screen: only seen with a nested KWin drawing as if for one (`tools/nested/test-glass-colours.sh`).
 
 ## 9. Controller and on-screen keyboard

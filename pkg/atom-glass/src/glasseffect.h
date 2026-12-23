@@ -24,11 +24,11 @@
 */
 #pragma once
 
+#include "compat.h"
 #include "painter.h"
 
 #include "core/rect.h"
 #include "core/region.h"
-#include "effect/effect.h"
 
 #include <QLoggingCategory>
 
@@ -40,9 +40,7 @@ Q_DECLARE_LOGGING_CATEGORY(ATOM_GLASS)
 
 namespace KWin
 {
-class BackgroundEffectItem;
 class LogicalOutput;
-class RenderView;
 class SurfaceInterface;
 }
 
@@ -52,7 +50,7 @@ namespace AtomGlass
 class Manager;
 class MaterialUnderlay;
 
-class GlassEffect : public KWin::Effect
+class GlassEffect : public UnderEffect
 {
     Q_OBJECT
 
@@ -69,8 +67,8 @@ public:
     void prePaintWindow(KWin::RenderView *view, KWin::EffectWindow *w, KWin::WindowPrePaintData &data) override;
     bool paintWindow(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *w,
                      int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data) override;
-    bool drawWindow(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *w,
-                    int mask, const KWin::Region &deviceRegion, KWin::WindowPaintData &data) override;
+    void drawUnder(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, KWin::EffectWindow *w,
+                   const KWin::Region &deviceRegion, const KWin::WindowPaintData &data) override;
     bool isActive() const override;
     int requestedEffectChainPosition() const override
     {
@@ -82,6 +80,17 @@ public:
     }
 
 private:
+    // What draws the screens of one GPU: its shaders and textures live in that GPU's context.
+    struct Gpu
+    {
+        ~Gpu();
+
+        std::shared_ptr<KWin::EglContext> context;
+        std::unique_ptr<Painter> painter;           // (none: the glass's shaders didn't build)
+        std::unique_ptr<MaterialUnderlay> material;
+    };
+    Gpu *gpuOf(const std::shared_ptr<KWin::EglContext> &context);
+
     struct WindowData
     {
         std::unique_ptr<KWin::BackgroundEffectItem> item;
@@ -107,8 +116,9 @@ private:
     void forgetLiquid(KWin::EffectWindow *w);
 
     std::unique_ptr<Manager> m_manager;
-    std::unique_ptr<MaterialUnderlay> m_material;
-    std::unique_ptr<Painter> m_painter;     // (none: the glass's shaders didn't build)
+    std::vector<std::unique_ptr<Gpu>> m_gpus;       // the main one first; another when a screen of its is first drawn
+    // The one that draws now (between frames the main one: every GPU's materials know the same contract).
+    Gpu *m_gpu = nullptr;
     KWin::RenderView *m_currentView = nullptr;
     KWin::LogicalOutput *m_currentScreen = nullptr;
     std::unordered_map<KWin::EffectWindow *, WindowData> m_windows;

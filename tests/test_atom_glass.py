@@ -356,7 +356,7 @@ class MaterialFadeTests(unittest.TestCase):
         self.assertIn("retarget(name, false)", self.body("updateFades"))
 
     def test_repaints_only_while_fading_and_only_there(self):
-        self.assertIn("m_material->fading()", self.body("postPaintScreen", self.EFFECT))
+        self.assertIn("m_gpu->material->fading()", self.body("postPaintScreen", self.EFFECT))
         rf = self.body("repaintFades")
         self.assertIn("shouldPaint(w)", rf)
         self.assertIn(".back().running", rf)

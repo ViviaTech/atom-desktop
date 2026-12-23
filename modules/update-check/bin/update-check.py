@@ -31,10 +31,10 @@ How it decides: the code gathers the waiting updates (checkupdates, paru -Qua), 
 tracker advisories they fix, the latest Arch and CachyOS news, the held packages and, from pacman.log,
 the last full update. It picks the MUST CHECK items: watched packages (WATCH: the base system, drivers,
 and software that faces the network or opens untrusted files) with a new upstream version, and held
-packages past their skipped version. Claude (web tools only, and nothing of the user's: no memory, notes, settings
-or plugins, since it reads web pages; the prompt says what the machine is) looks each one up (changelog AND security
-advisories), names its source, lists every CVE the updates fix and proposes a level; a run that made
-no lookups is asked once more. Then the code grades (grade()): each CVE is checked against NVD (its
+packages past their skipped version. Claude (web tools only, and nothing of the user's: no memory, notes, settings,
+plugins or account details, since it reads web pages; the prompt says what the machine is) looks each one up
+(changelog AND security advisories), names its source, lists every CVE the updates fix and proposes a level; a
+run that made no lookups is asked once more. Then the code grades (grade()): each CVE is checked against NVD (its
 score, and whether CISA lists it as exploited), the tracker's severities and the holds set floors, and
 URGENT needs a security fix behind it. The backlog is measured by the code alone (backlog_reason()).
 
@@ -74,6 +74,8 @@ DIR = STATE / "update-check"
 REPORT = DIR / "report.md"
 STATE_FILE = DIR / "state.json"
 CLAUDE = Path.home() / ".local/bin/claude"
+SIGN_IN = Path.home() / ".claude/.credentials.json"
+RUN_MAX = 1800          # s: a run of Claude's is stopped after this long
 PACMAN_LOG = Path("/var/log/pacman.log")
 TIMER = "atom-plasma-update-check.timer"
 TRACKER = "https://security.archlinux.org/issues/all.json"
@@ -711,22 +713,37 @@ def lookups(events):
     return out
 
 
-def run_claude(prompt, model, names):
-    """One headless Claude Code run: (verdict, lookups made, its result event)."""
+def access_token():
+    """The token Claude Code is signed in to claude.ai with, when it's good for a whole run; "" when it isn't (only
+    Claude Code itself renews it, by running) or there's none. Only ever read here."""
+    oauth = load(SIGN_IN, {}).get("claudeAiOauth") or {}
+    good = (oauth.get("expiresAt") or 0) / 1000 > time.time() + RUN_MAX
+    return (oauth.get("accessToken") or "") if good else ""
+
+
+def run_claude(prompt, model, names, own=True):
+    """One headless Claude Code run: (verdict, lookups made, its result event). own: with a configuration of its own,
+    not the user's."""
     env = dict(os.environ, PATH=f"{CLAUDE.parent}:{os.environ.get('PATH', '/usr/bin:/bin')}")
     # Web tools only, nothing else (no shell, no file edits). It reads pages anyone can write, so it runs on the
     # claude.ai sign-in with nothing of the user's in its context: safe mode leaves out CLAUDE.md files, memory,
     # skills, plugins, MCP servers and hooks (Clawd doesn't act out a conversation the user never had), no settings
-    # file is read, and an empty folder outside the home is all it's told about where it runs. What Claude Code
-    # still adds by itself is the sign-in's email address. The prompt goes in on stdin; the event stream shows the
-    # lookups.
+    # file is read, and an empty folder outside the home is all it's told about where it runs. Claude Code itself
+    # adds the account's email address, which it has from its configuration folder: so it gets an empty one, and the
+    # sign-in's token by the variable made for that (CLAUDE_CODE_OAUTH_TOKEN). When the token is about to expire it
+    # runs from the user's folder, which renews it for the next run. The prompt goes in on stdin; the event stream
+    # shows the lookups.
     cmd = [str(CLAUDE), "-p", "--model", model, "--output-format", "stream-json", "--verbose",
            "--json-schema", json.dumps(schema(names)), "--tools", "WebSearch,WebFetch",
            "--allowedTools", "WebSearch", "WebFetch", "--permission-mode", "dontAsk",
            "--safe-mode", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands",
            "--no-session-persistence"]
-    with tempfile.TemporaryDirectory(prefix="atom-update-check-", dir="/tmp") as empty:
-        r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, cwd=empty, env=env, timeout=1800)
+    token = access_token() if own else ""
+    with (tempfile.TemporaryDirectory(prefix="atom-update-check-", dir="/tmp") as empty,
+          tempfile.TemporaryDirectory(prefix="atom-update-check-", dir="/tmp") as config):
+        if token:
+            env.update(CLAUDE_CONFIG_DIR=config, CLAUDE_CODE_OAUTH_TOKEN=token)
+        r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, cwd=empty, env=env, timeout=RUN_MAX)
     (DIR / "last-output.jsonl").write_text(r.stdout)
     events = []
     for line in r.stdout.splitlines():
@@ -735,6 +752,8 @@ def run_claude(prompt, model, names):
         except ValueError:
             pass
     result = next((e for e in reversed(events) if e.get("type") == "result"), {})
+    if token and result.get("api_error_status") == 401:         # (not taken: Claude Code signs in by itself)
+        return run_claude(prompt, model, names, own=False)
     if r.returncode != 0 or not result or result.get("is_error"):
         raise RuntimeError(f"claude exited {r.returncode}: {(r.stderr or str(result.get('result', ''))).strip()[-500:]}")
     verdict = result.get("structured_output")

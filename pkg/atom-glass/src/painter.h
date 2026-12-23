@@ -24,6 +24,7 @@
 
 namespace KWin
 {
+class EglContext;
 class GLFramebuffer;
 class GLShader;
 class GLTexture;
@@ -36,6 +37,12 @@ namespace AtomGlass
 // What lies behind a window's glass on one output, copied from the frame.
 struct Behind
 {
+    Behind() = default;
+    Behind(Behind &&) = default;
+    Behind &operator=(Behind &&) = default;
+    ~Behind();              // (in the context its texture is of, whichever is current)
+
+    std::shared_ptr<KWin::EglContext> context;
     std::unique_ptr<KWin::GLTexture> texture;
     std::unique_ptr<KWin::GLFramebuffer> framebuffer;
     KWin::Rect logical;     // what it holds (logical px, global)
@@ -59,7 +66,7 @@ struct Draw
 class Painter
 {
 public:
-    // Builds the shaders. (Needs KWin's GL context current, here and in all of the rest.)
+    // Builds the shaders. (Needs its GPU's context current, here and in all of the rest.)
     Painter();
     ~Painter();
     bool valid() const

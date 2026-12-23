@@ -26,6 +26,22 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - The Control Center has an HDR switch when a screen that's on can do it. With several, its arrow opens a page to switch each
   one on its own. `rice.py hdr` does the same.
 
+**Panels**
+- The faint light at the top of Claude's, Gemini's, the system's, the network's, the storage's and the apps' panels no
+  longer ends in a straight edge, like a box inside the panel: it fills the panel up to its round corners and moves
+  with it.
+- On a screen whose wallpaper is light beside a dark main screen (or the other way round), those panels no longer have
+  a second, opaque panel inside: they show the material you picked, like the others.
+
+**The update check**
+- Claude reviews the updates without being told the email address of your Claude account: Claude Code adds it to every
+  conversation, and this one has no use for it. (When the sign-in is about to run out, Claude Code renews it by itself
+  and that one review goes as before.)
+
+**Ready for the next Plasma**
+- Liquid glass and the windows' materials also build and run on KWin as it will be in the next Plasma, where each screen
+  is drawn by the graphics card it's plugged into. Nothing changes on today's.
+
 ## 2.0.0-alpha.3 (2026-12-22)
 
 **Materials**

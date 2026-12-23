@@ -30,7 +30,7 @@ TOKENS = {
     "alpha": {"glass": 0.78, "card": 0.55, "hover": 0.08, "press": 0.14, "selected": 0.16,
               "outline": 0.10, "outlineStrong": 0.22, "wash": 0.12, "shadow": 0.45},
     # the neutral popup body of the Plasma Style (dark glass / white frost): never the wallpaper's colour,
-    # so popups don't clash with the other screens; PopupIn paints the same one
+    # so popups don't clash with the other screens; the shell's sheet has the same one
     "neutral": {"dark": "#12131a", "light": "#f4f5f8"},
     # the fixed boot surface Limine, Plymouth and the splash share (boot.py), so they never go stale
     "boot": {"base": "#0c0d12", "glow": "#191b25", "fill": "#12131a", "fg": "#e6e8f0", "muted": "#8b90a5"},
