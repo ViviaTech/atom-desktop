@@ -6,6 +6,13 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 
 ## Unreleased
 
+**Panels**
+- The faint light at the top of Claude's, Gemini's, the system's, the network's, the storage's and the apps' panels no
+  longer ends in a straight edge, like a box inside the panel: it fills the panel up to its round corners and moves
+  with it.
+- On a screen whose wallpaper is light beside a dark main screen (or the other way round), those panels no longer have
+  a second, opaque panel inside: they show the material you picked, like the others.
+
 ## 2.0.0-alpha.3 (2026-12-22)
 
 **Materials**

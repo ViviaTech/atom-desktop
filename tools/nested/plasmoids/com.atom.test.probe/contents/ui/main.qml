@@ -3,11 +3,13 @@ import QtQuick.Layouts
 import QtQuick.Window
 import org.kde.plasma.plasmoid
 import Atom
+import Atom.Native
 
 // A probe for nested tests on KDE's panel (org.kde.panel): no size, put it in the stretch. It turns
 // Shell.debug on and logs where every widget of its panel sits, in its screen's logical pixels, whenever that
 // changes: "ATOM panel <containment id> {screen, window: [x, y, w, h], items: [[id, plugin, x, y, w, h]...]}".
 // Atom bars log the same through their own report (qml/AtomBar/Bar.qml).
+// Bus topic "sheet" {kind, args}: opens that panel on its screen, out of the panel's middle ("" closes it).
 PlasmoidItem {
     id: root
     preferredRepresentation: fullRepresentation
@@ -43,6 +45,15 @@ PlasmoidItem {
             }
         }
         Component.onCompleted: Shell.debug = true
+        Connections {
+            target: Bus
+            function onMessage(topic, data) {
+                if (topic !== "sheet" || !data) return
+                const s = probe.Screen
+                if (data.kind) Shell.open(data.kind, s.name, Qt.rect(s.virtualX + s.width / 2 - 40, s.virtualY + s.height - 44, 80, 40), data.args)
+                else Shell.close()
+            }
+        }
         Timer { interval: 500; running: true; repeat: true; onTriggered: probe.dump() }
     }
 }

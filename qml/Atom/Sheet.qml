@@ -225,6 +225,16 @@ Item {
         screenSize: Qt.size(sheet.width, sheet.height)
         screenPos: Qt.point(sheet.sx, sheet.sy)
     }
+    // The light a panel's content casts on the glass (Rice Aurora, through PopupIn), under the content: in the sheet's
+    // own shape and gliding with it. The content itself is laid out, and clipped, in a box: light drawn in there ends
+    // at the box's square corners.
+    Item {
+        id: lights
+        x: sheet.sx + 1; y: sheet.sy + 1            // (inside the rim)
+        width: Math.max(0, sheet.sw - 2); height: Math.max(0, sheet.sh - 2)
+        visible: glass.visible
+        opacity: sheet.fade
+    }
     Item {
         id: clipper
         // the clip keeps clear of the glass's round corners, so content never pokes out of them while the
@@ -246,6 +256,13 @@ Item {
                 property string argsLoaded: ""
                 property bool gone: false           // faded out, waiting for the shape to rest to be unloaded
                 readonly property bool isFront: sheet.front === index
+                // where this content's light goes (Rice PopupIn finds it by this name); it fades with the content
+                readonly property Item sheetLight: Item {
+                    parent: lights
+                    anchors.fill: parent
+                    opacity: slot.item ? slot.item.opacity : 0
+                    readonly property real radius: Math.max(0, Math.min(sheet.sr, sheet.sw / 2, sheet.sh / 2) - 1)
+                }
                 // laid out at its final size; content on its way out keeps the size it had
                 property bool held: false
                 property real heldW: 0
