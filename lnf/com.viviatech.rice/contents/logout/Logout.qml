@@ -47,8 +47,16 @@ Item {
         { id: "shutdown",  icon: "power_settings_new", text: "Shut down", tint: "red",      show: maysd !== false, hint: updates ? "with updates" : "" },
     ].filter(a => a.show)
 
+    // what was asked, for the end of the session: KDE's own shutdown can be refused once the desktop is gone, and
+    // Atom asks again then (atom/power.py)
+    Settings {
+        id: note
+        location: StandardPaths.writableLocation(StandardPaths.RuntimeLocation) + "/atom-power.ini"
+    }
+
     function trigger(id) {
         countdown.stop();
+        if (id === "logout" || id === "reboot" || id === "shutdown") { note.setValue("action", id); note.sync() }
         switch (id) {
         case "lock": root.lockScreenRequested(); break;
         case "sleep": root.suspendRequested(2); break;           // Solid::PowerManagement SuspendState

@@ -550,7 +550,7 @@ def install(dry=False):
         if not have.get(("services", f"{i}.desktop"), {}).get("_launch"):
             p.set("kglobalshortcutsrc", ("services", f"{i}.desktop"), "_launch", keys)
 
-    want = ["atom-plasma-displayd.service"]
+    want = ["atom-plasma-displayd.service", "atom-plasma-power.service"]
     if (ROOT / ".git").exists():
         want.append("atom-plasma-updater.timer")              # Atom Manager's daily look for releases
     for u in modules.module_units(cfg):

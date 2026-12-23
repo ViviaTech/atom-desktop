@@ -10,7 +10,7 @@ before the change.
 
 | # | Batch | Needs | Size |
 |---|---|---|---|
-| 0 | The PC doesn't turn off when asked | - | **first**, serious |
+| 0 | The PC doesn't turn off when asked | - | done 2026-12-23 |
 | 1 | Finish the taskbar and materials work | - | done 2026-12-22 |
 | 2 | Bugs seen every day | 1 | done 2026-12-22 |
 | 3 | Nothing gets lost: settings and saved state | 1 | done 2026-12-22 |
@@ -30,18 +30,6 @@ before the change.
 The numbers stay when a batch is done. Do 1 to 5 in order (3 and 4 can swap). Between them, or whenever a change of subject helps: 10 after 2, 7 at any
 time. "Lab first" means the design is settled in the Atom lab before any QML is written.
 **15 comes before anything new in the taskbar's looks or the materials**: until its design is settled, only bug fixes there.
-
-## 0. The PC doesn't turn off when asked
-
-- [ ] **Shut down (and restart, and sleep) from a game leaves the PC on, behind a black screen** (the user, 2026-12-23; it
-  happened on 22 Dec at 22:25 and 23 Dec at 00:56, and only the power button got out of it). Cause: Game Keeper starts games
-  under CachyOS's `game-performance`, whose plain `systemd-inhibit` blocks *shutdown* as well as sleep. Plasma closes the
-  desktop first and asks for the power off after; systemd refuses it, Plasma's helper doesn't notice and stays, and the
-  session waits for that helper forever. Any program that blocks a shutdown does the same.
-  - A game started by Game Keeper keeps the PC awake, and never blocks a shutdown.
-  - Whatever blocks it, a session that ended to turn the PC off ends with the PC off (KDE's own prompt too).
-  - Something that must finish (a system update) is named before anything closes.
-  - Sleep says who keeps the PC awake instead of doing nothing.
 
 ## Small leftovers
 

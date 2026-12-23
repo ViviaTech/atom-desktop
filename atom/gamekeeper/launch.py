@@ -26,11 +26,23 @@ def _proc_start(pid):
         return None
 
 
-def _with_performance(argv):
-    if any(os.path.basename(a) == "game-performance" for a in argv[:3]):
+def _with_performance(argv, env):
+    """The command under CachyOS's game-performance, with the screen kept on while it runs.
+
+    game-performance's own `systemd-inhibit` blocks shutdown and sleep too, and a refused shutdown strands the
+    session behind a black screen (atom/power.py). So its block is switched off (its own variable; one the user set
+    themselves stays as it is, with no block at all) and Game Keeper holds "idle" only: no dimming, locking or
+    sleeping by itself, and the user's own Shut down and Sleep go through."""
+    if not any(os.path.basename(a) == "game-performance" for a in argv[:3]):
+        gp = shutil.which("game-performance")
+        if not gp:
+            return argv
+        argv = [gp] + argv
+    awake = shutil.which("systemd-inhibit")
+    if env.get("GAME_PERFORMANCE_SCREENSAVER_ON") or not awake:
         return argv
-    gp = shutil.which("game-performance")
-    return [gp] + argv if gp else argv
+    env["GAME_PERFORMANCE_SCREENSAVER_ON"] = "1"
+    return [awake, "--what=idle", "--mode=block", "--who=Game Keeper", "--why=A game is running", "--"] + argv
 
 
 # Programs of a game that aren't the game: MangoHud stays out of them (exact exe names, its own list has the common
@@ -94,7 +106,7 @@ def prepare(argv, base_env):
         env["MANGOHUD_CONFIGFILE"] = str(conf)
         applied["MANGOHUD"] = "1 (fps log, invisible HUD)"
 
-    final = _with_performance(argv) if opts["performance"] else list(argv)
+    final = _with_performance(argv, env) if opts["performance"] else list(argv)
     info = {
         "appid": appid, "name": (profiles.game(data, appid) or {}).get("name"),
         "start": time.time(), "started": time.strftime("%Y-%m-%d %H:%M:%S"),
@@ -152,7 +164,7 @@ def run(args):
                   f"kept={info['kept_from_launch_options']} private_cache={info['private_nvidia_cache']}")
     except Exception:
         paths.log("run: preparing failed, launching unchanged:\n" + traceback.format_exc())
-        env, final, info = base, _with_performance(list(args)), {"error": True}
+        env, final, info = base, _with_performance(list(args), base), {"error": True}
     if dry:
         print(json.dumps(info, indent=2, default=str))
         print("exec:", final)

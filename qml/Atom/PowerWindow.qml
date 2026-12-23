@@ -14,8 +14,8 @@ import Rice
 // (your face, a greeting, how long the machine has been up) over the session's actions as five tiles in
 // their tones: lock, sleep, log out, restart, shut down. The focused tile grows, wears the white ring and
 // glows in its tone. The ones that end the session confirm themselves: a ring runs round the tile for three
-// seconds (Enter again does it now, Esc cancels), then ksmserver ends the session as usual (no second
-// prompt). Esc, a click on the blur or a second press fold it back into where it came from.
+// seconds (Enter again does it now, Esc cancels), then KDE ends the session as usual (no second
+// prompt; bin/power.py sees that the PC really goes off). Esc, a click on the blur or a second press fold it back into where it came from.
 // One clock per move with Motion.js tracks (the launcher lab's timings). Mapped only while open.
 // Under the nested tests (Shell.debug) nothing is run: "ATOM power run <id>" says what would have been.
 Window {

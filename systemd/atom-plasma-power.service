@@ -1,0 +1,16 @@
+# Atom: a session that ended to turn the PC off (or restart it) ends with the PC off. KDE closes the desktop first and
+# asks for the power off after; when a program blocks that, KDE stays there behind a black screen (atom/power.py). This
+# runs for the whole session and does its work at the end of it, whoever ended it.
+[Unit]
+Description=Atom: shutting down and restarting go through
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 %h/.config/plasma-rice/bin/power.py arm
+ExecStop=/usr/bin/python3 %h/.config/plasma-rice/bin/power.py later
+
+[Install]
+WantedBy=graphical-session.target

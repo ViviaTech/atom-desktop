@@ -6,6 +6,15 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 
 ## Unreleased
 
+**Turning the PC off**
+- Shut down and Restart always end with the PC off or restarted. With a game open (or any program that blocks a
+  shutdown) KDE closed the desktop, was refused the power off, and left a black screen with the PC still on. Atom now
+  asks again as soon as nothing is in the way, for KDE's own prompt too; if it really can't be turned off, you're back at the
+  login screen.
+- A game started by Game Keeper keeps the screen on while you play, and no longer blocks Shut down, Restart or Sleep.
+- If something has to finish first (a system update), the power page names it before anything closes. Sleep says what keeps the
+  PC awake instead of doing nothing, and offers to sleep anyway.
+
 ## 2.0.0-alpha.3 (2026-12-22)
 
 **Materials**
