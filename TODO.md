@@ -78,8 +78,8 @@ Measure with `tools/memory.py` (PSS+swap); the hourly log is in `~/.local/state/
 - [ ] **Check the daily climb once more.** 2026-12-22: the climb to 2 GB is gone (four screens: 0.8 GB fresh, 0.9 GB after
   an evening, 1.2 GB after 23 hours), and nothing Atom does by itself grows: `tools/nested/soak.sh` repeats the launcher,
   panels, notifications, windows, titles, Glimpse, wallpapers and unplugged screens, and each goes flat by the third
-  round. Left: read `memory.log` after a normal day on this version. If it still climbs, it's in what the soak can't do
-  (real apps' tray icons, window previews).
+  round. Left: read `memory.log` after a normal day on this version (2026-12-23: no shell has run over 2 hours on it
+  yet). If it still climbs, it's in what the soak can't do (real apps' tray icons, window previews).
 - [ ] **Basic render loop (one render thread for all windows)** (~260 MB). Needs an A/B test by eye
   at 144/160 Hz for smoothness. Last, so the comparison isn't mixed with the other changes.
 
