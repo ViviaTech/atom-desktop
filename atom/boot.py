@@ -12,8 +12,13 @@ Plymouth theme means rebuilding the initramfs.
     boot.py login                Plasma Login greeter: follows the theme from then on (installs a small
                                  system unit that copies what rice.py stages: wallpaper, colours, Plasma
                                  Style), Inter, the icon theme (settings icon_theme) and the session's
-                                 cursor (system-wide if needed)
+                                 cursor (system-wide if needed); and what follows
     boot.py greeter-sync         reinstalls only that copier and its (sandboxed) units
+    boot.py login-keyboard [--remove] [--dry-run]
+                                 signing in with a game controller (bin/login-pad.py), from the next login screen on:
+                                 a root-owned copy of it and the unit the login screen's user starts it with. An update of
+                                 Atom doesn't touch that copy: run it again when `rice.py doctor` says so.
+                                 --remove takes it away; --dry-run only prints the commands
     boot.py preview              renders in ~/.cache/rice/shots/boot/, nothing installed
 
 One fixed boot surface (BOOT: the neutral dark of the Plasma Style's popups) carries Limine and
@@ -30,6 +35,7 @@ import json
 import math
 import os
 import pwd
+import shlex
 import shutil
 import socket
 import subprocess
@@ -39,7 +45,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from . import kde, palette, tokens, util
+from . import caps, kde, palette, tokens, util
 from .util import CACHE, HOME, ROOT
 
 OUT = CACHE / "boot"
@@ -645,6 +651,77 @@ def install_greeter_sync():
     sudo("systemctl", "enable", "--now", "atom-plasma-greeter.path")
 
 
+# ---------------------------------------------------------------- signing in with a controller
+# The login screen's user can't read this home, and mustn't run what anybody but root can change: it gets a copy of its own.
+# KDE's units stay as they are. Its target only wants this one, so the login screen comes up whatever becomes of it.
+LOGIN_DIR = SYNC.parent / "login"
+LOGIN_CODE = ("bin/login-pad.py", "atom/pads.py", "qml/AtomLogin/Keyboard.qml")
+LOGIN_UNIT = Path("/etc/systemd/user/atom-plasma-login-pad.service")
+LOGIN_WANTS = LOGIN_UNIT.parent / "plasma-login-wayland.target.wants" / LOGIN_UNIT.name
+LOGIN_SERVICE = f"""[Unit]
+Description=Atom: sign in with a game controller
+ConditionUser=plasmalogin
+ConditionPathExists={LOGIN_DIR}/bin/login-pad.py
+PartOf=plasma-login-wayland.target
+After=plasma-login-kwin_wayland.service plasma-login.service
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+ExecStart=/usr/bin/python3 -I -B {LOGIN_DIR}/bin/login-pad.py run
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=2
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+MemoryMax=400M
+TasksMax=64
+"""
+
+
+def login_files():
+    """What it's made of, as it's installed: {path: text}."""
+    return {LOGIN_DIR / f: (ROOT / f).read_text() for f in LOGIN_CODE} | {LOGIN_DIR / "atom/__init__.py": "", LOGIN_UNIT: LOGIN_SERVICE}
+
+
+def login_keyboard_steps(remove=False, root=Path("/"), stage=None):
+    """The commands (root's) that install it from `stage`, or take it away. root: another one, for the tests."""
+    at = lambda p: str(root / p.relative_to("/"))       # noqa: E731
+    gone = [["rm", "-rf", at(LOGIN_DIR), at(LOGIN_WANTS), at(LOGIN_UNIT)]]
+    if remove:
+        return gone
+    return (gone + [["install", "-D", "-m", "644", str(stage / p.relative_to("/")), at(p)] for p in login_files()]
+            + [["install", "-d", "-m", "755", at(LOGIN_WANTS.parent)], ["ln", "-s", str(LOGIN_UNIT), at(LOGIN_WANTS)]])
+
+
+def login_keyboard_state(root=Path("/")):
+    """None: it isn't installed; True: as it is here; False: another version, or not all of it."""
+    at = lambda p: root / p.relative_to("/")            # noqa: E731
+    if not any(at(p).exists() for p in (LOGIN_DIR, LOGIN_UNIT)):
+        return None
+    return at(LOGIN_WANTS).is_symlink() and all(at(p).is_file() and util.text(at(p)) == text for p, text in login_files().items())
+
+
+def login_keyboard(remove=False, dry=False):
+    """Install or remove it (`boot.py login-keyboard`). It's there from the next login screen on."""
+    stage = OUT / "login"
+    if not remove:
+        shutil.rmtree(stage, ignore_errors=True)
+        for p, text in login_files().items():
+            f = stage / p.relative_to("/")
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(text)
+    for cmd in login_keyboard_steps(remove, stage=stage):
+        print("sudo", shlex.join(cmd)) if dry else sudo(*cmd)
+    if not dry:
+        print("login: " + ("signing in with a controller is gone" if remove else "a controller can sign in, from the next login screen on"))
+
+
 def apply_login(p):
     """Plasma Login greeter: installs the copier that keeps it on the theme's wallpaper and colours (see
     STAGE), points the greeter at the copied wallpaper, installs the Plasma Styles, icons and cursor it
@@ -684,6 +761,8 @@ def apply_login(p):
     sudo(str(SYNC))
     print(f"login: follows the theme (atom-plasma-greeter.path), now {Path(p['_wallpaper']).name}; "
           f"{icons_theme}, {cursor}")
+    if caps.feature("gamekeeper"):
+        login_keyboard()
 
 
 # ---------------------------------------------------------------- preview
@@ -775,6 +854,10 @@ def preview(p):
 
 
 def main(args):
+    if args[:1] == ["login-keyboard"]:
+        if set(args[1:]) - {"--remove", "--dry-run"}:
+            sys.exit(__doc__)
+        return login_keyboard("--remove" in args, "--dry-run" in args)
     p = json.loads((util.STATE / "palette.json").read_text())
     what = args[0] if args else "preview"
     OUT.mkdir(parents=True, exist_ok=True)
