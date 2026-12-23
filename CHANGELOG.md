@@ -22,6 +22,10 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - The prompt stays up while you pick letters, and an empty password is never sent by accident.
 - Everything else a controller does on the desktop rests while the screen is locked.
 
+**HDR**
+- The Control Center has an HDR switch when a screen that's on can do it. With several, its arrow opens a page to switch each
+  one on its own. `rice.py hdr` does the same.
+
 ## 2.0.0-alpha.3 (2026-12-22)
 
 **Materials**

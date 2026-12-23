@@ -87,8 +87,13 @@ def run(palette=None):
             util.log("bars made for new screens: %s", made)
     except (subprocess.CalledProcessError, ValueError) as e:
         util.warn("bars: %s", e)
+    ds = displays.probe()
     try:
-        tiling.apply_new(displays.probe())
+        displays.write_hdr(ds)
+    except Exception as e:
+        util.warn("hdr: %s: %s", type(e).__name__, e)
+    try:
+        tiling.apply_new(ds)
     except Exception as e:
         util.warn("tiling: %s: %s", type(e).__name__, e)
     p = palette or util.load_json(STATE / "palette.json")

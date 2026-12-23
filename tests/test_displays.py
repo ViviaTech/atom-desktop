@@ -461,5 +461,75 @@ class DeskLayout(unittest.TestCase):
         self.assertIn("gpus", presets.LOOK_SETTINGS["bar"])
 
 
+class Hdr(unittest.TestCase):
+    def hdr_topo(self, tv_hdr=False, desk_hdr=False, tv_wcg=True):
+        tv = dict(out("HDMI-A-1", 2400, 0, 3840, 2160, 1.5, (1440, 810), typ=6), hdr=tv_hdr)
+        if tv_wcg:
+            tv["wcg"] = tv_hdr
+        desk = dict(out("DP-9", 0, 0, 3840, 2160, 1.6, (597, 336), priority=1), hdr=desk_hdr, wcg=desk_hdr)
+        sdr = out("eDP-2", 4960, 0, 1920, 1080, 1.0, (344, 193), typ=7)
+        return topo(desk, tv, sdr, edid={"DP-9": ASUS4K, "HDMI-A-1": MITV, "eDP-2": PANEL})
+
+    def test_parse_detects_hdr_and_wcg_capabilities(self):
+        ds = {d.connector: d for d in self.hdr_topo(tv_hdr=True, desk_hdr=False, tv_wcg=False)}
+        self.assertEqual((ds["HDMI-A-1"].hdr_capable, ds["HDMI-A-1"].hdr, ds["HDMI-A-1"].wcg_capable), (True, True, False))
+        self.assertEqual((ds["DP-9"].hdr_capable, ds["DP-9"].hdr, ds["DP-9"].wcg_capable), (True, False, True))
+        self.assertEqual((ds["eDP-2"].hdr_capable, ds["eDP-2"].hdr, ds["eDP-2"].wcg_capable), (False, False, False))
+        # hdrEnabled fallback (older/alternate kscreen-doctor JSON)
+        alt = topo(dict(out("DP-1", 0, 0, 2560, 1440), hdrEnabled=True))[0]
+        self.assertTrue(alt.hdr_capable and alt.hdr)
+
+    def test_hdr_state_and_args(self):
+        ds = self.hdr_topo(tv_hdr=False, desk_hdr=True, tv_wcg=False)
+        st = D.hdr_state(ds)
+        self.assertEqual(st["total"], 3)
+        self.assertEqual([(s["connector"], s["label"], s["hdr"], s["tv"]) for s in st["screens"]],
+                         [("DP-9", "4K", True, False), ("HDMI-A-1", "4K TV", False, True)])
+        # Enabling/disabling includes wcg only when the output advertises wcg capability
+        self.assertEqual(D.hdr_args(ds, ["DP-9"], False), ["output.DP-9.hdr.disable", "output.DP-9.wcg.disable"])
+        self.assertEqual(D.hdr_args(ds, ["HDMI-A-1"], True), ["output.HDMI-A-1.hdr.enable"])
+        # Match by display id too; SDR screens yield no args
+        self.assertEqual(D.hdr_args(ds, ["AUS-2755-SBLMQS095780"], True), ["output.DP-9.hdr.enable", "output.DP-9.wcg.enable"])
+        self.assertEqual(D.hdr_args(ds, ["eDP-2"], True), [])
+        # Toggle on mixed state turns off; when all off turns on
+        self.assertEqual(D.hdr_args(ds, [], None),
+                         ["output.DP-9.hdr.disable", "output.DP-9.wcg.disable", "output.HDMI-A-1.hdr.disable"])
+        all_off = self.hdr_topo(tv_hdr=False, desk_hdr=False, tv_wcg=True)
+        self.assertEqual(D.hdr_args(all_off, [], None),
+                         ["output.DP-9.hdr.enable", "output.DP-9.wcg.enable",
+                          "output.HDMI-A-1.hdr.enable", "output.HDMI-A-1.wcg.enable"])
+
+    def test_write_hdr_and_set_hdr(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp) / "state"
+            hdr_file = state_dir / "hdr.json"
+            with mock.patch.object(D, "HDR_STATE", hdr_file), mock.patch.object(D.util, "STATE", state_dir):
+                # Non-empty probe writes hdr.json
+                ds_off = self.hdr_topo(tv_hdr=False, desk_hdr=False)
+                st = D.write_hdr(ds_off)
+                self.assertEqual(st["total"], 3)
+                self.assertEqual(json.loads(hdr_file.read_text()), st)
+                # Empty probe (KScreen unavailable) keeps the last saved state
+                self.assertEqual(D.write_hdr([]), st)
+                self.assertEqual(json.loads(hdr_file.read_text()), st)
+                # set_hdr calls kscreen-doctor and writes the updated state
+                ds_on = self.hdr_topo(tv_hdr=True, desk_hdr=False)
+                fake_ok = mock.Mock(returncode=0, stdout="", stderr="")
+                with mock.patch.object(D, "probe", side_effect=[ds_off, ds_on]), \
+                     mock.patch.object(D.util, "run", return_value=fake_ok) as run_mock:
+                    ok, after, err = D.set_hdr(["HDMI-A-1"], True)
+                self.assertTrue(ok)
+                self.assertEqual(err, "")
+                run_mock.assert_called_once_with("kscreen-doctor", "output.HDMI-A-1.hdr.enable", "output.HDMI-A-1.wcg.enable")
+                self.assertTrue(next(s for s in after["screens"] if s["connector"] == "HDMI-A-1")["hdr"])
+                # Non-HDR target fails cleanly without invoking kscreen-doctor
+                with mock.patch.object(D, "probe", return_value=ds_off), \
+                     mock.patch.object(D.util, "run") as run_mock:
+                    ok, _, err = D.set_hdr(["eDP-2"], True)
+                self.assertFalse(ok)
+                self.assertIn("HDR", err)
+                run_mock.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

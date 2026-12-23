@@ -131,6 +131,9 @@
     rice.py displays [--json|--fix|--ask]
                              the monitors: identity, size, UI size, whether they're arranged soundly (overlaps,
                              gaps); --fix applies the proposed arrangement, --ask offers it in a notification
+    rice.py hdr [status|probe|on|off|toggle] [CONNECTOR...]
+                             HDR on HDR-capable displays (kscreen-doctor; also a Control Center tile): status/probe
+                             prints JSON (probe refreshes hdr.json); on/off/toggle switches the named displays (or all)
     rice.py tv-focus [on|off|toggle|status|sync|probe] [--tv ID|CONN|NAME] [--keep-windows] [--rgb]
                              TV focus mode: disable all non-TV displays (saving & restoring the layout and
                              windows) so the TV gets the stage (bin/tv-focus.py; also a Control Center tile)
@@ -485,6 +488,25 @@ def main(args):
                 theme.screens_changed()
         else:
             print(displays.report(ds, cfg))
+    elif arg == "hdr":
+        sub = args[1] if len(args) > 1 else "status"
+        targets = args[2:]
+        if not targets and screen_given is not None and screen_given != "all":
+            one = theme.focused_output() if screen_given == "focused" else screen_given
+            if one:
+                targets = [one]
+        if sub == "status":
+            print(json.dumps(displays.hdr_state(displays.probe()), indent=2, ensure_ascii=False))
+        elif sub == "probe":
+            print(json.dumps(displays.write_hdr(), indent=2, ensure_ascii=False))
+        elif sub in ("on", "off", "toggle"):
+            want = True if sub == "on" else False if sub == "off" else None
+            ok, state, err = displays.set_hdr(targets, want)
+            print(json.dumps(state, indent=2, ensure_ascii=False))
+            if not ok:
+                sys.exit(err)
+        else:
+            sys.exit("rice.py hdr [status|probe|on|off|toggle] [CONNECTOR...]")
     elif arg == "tv-focus":
         import subprocess
         r = subprocess.run([sys.executable, str(util.ROOT / "bin/tv-focus.py"), *args[1:]])

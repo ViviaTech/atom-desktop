@@ -52,6 +52,12 @@ class Levels(unittest.TestCase):
         self.assertIn("Totals:", text, text[-3000:])
         self.assertEqual(out.returncode, 0, "\n".join(l for l in text.splitlines() if l.startswith(("FAIL", "   ", "Totals")))[-3000:])
 
+    def test_hdr(self):
+        out = run("tst_hdr.qml")
+        text = out.stdout + out.stderr
+        self.assertIn("Totals:", text, text[-3000:])
+        self.assertEqual(out.returncode, 0, "\n".join(l for l in text.splitlines() if l.startswith(("FAIL", "   ", "Totals")))[-3000:])
+
 
 if __name__ == "__main__":
     unittest.main()

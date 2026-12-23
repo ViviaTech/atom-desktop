@@ -31,6 +31,7 @@ from . import util
 from .util import STATE
 
 REGISTRY = STATE / "displays.json"
+HDR_STATE = STATE / "hdr.json"
 
 # PNP maker ids -> names people know (EDID only carries the three letters)
 MAKERS = {"AUS": "ASUS", "ACR": "Acer", "AOC": "AOC", "APP": "Apple", "AUO": "AU Optronics", "BNQ": "BenQ",
@@ -68,6 +69,9 @@ class Display:
     product: str = ""
     id: str = ""
     label_override: str = ""
+    hdr_capable: bool = False
+    hdr: bool = False
+    wcg_capable: bool = False
 
     @property
     def right(self):
@@ -222,13 +226,17 @@ def parse(kscreen, eds):
         model = e.get("model", "")
         if model.startswith(o["name"] + "-"):       # KWin-style "eDP-1-N156HMA-GA1"
             model = model[len(o["name"]) + 1:]
+        hdr_capable = "hdr" in o or "hdrEnabled" in o
+        hdr = bool(o["hdr"] if "hdr" in o else o.get("hdrEnabled", False))
+        wcg_capable = "wcg" in o
         out.append(Display(
             connector=o["name"], x=float(o["pos"]["x"]), y=float(o["pos"]["y"]), w=lw / scale, h=lh / scale,
             scale=scale, px_w=pw, px_h=ph, hz=float((mode or {}).get("refreshRate") or 0),
             mm_w=int(mm.get("width") or e.get("mm_w") or 0), mm_h=int(mm.get("height") or e.get("mm_h") or 0),
             rotation=rot, internal=o["name"].startswith(INTERNAL) or o.get("type") == KSCREEN_PANEL,
             primary=o.get("priority") == 1, mirror=bool(o.get("replicationSource")), maker=e.get("maker", ""), model=model,
-            serial=e.get("serial", ""), product=e.get("product", "")))
+            serial=e.get("serial", ""), product=e.get("product", ""),
+            hdr_capable=hdr_capable, hdr=hdr, wcg_capable=wcg_capable))
     if out and not any(d.primary for d in out):
         out[0].primary = True
     seen, twins = set(), set()
@@ -564,8 +572,9 @@ def report(ds, cfg):
     s = summary(ds, cfg)
     lines = []
     for d in s["displays"]:
+        hdr_tag = " · HDR on" if d.get("hdr") else " · HDR" if d.get("hdr_capable") else ""
         lines.append(f"{d['connector']:<10} {d['name']} ({d['label']}, {d['px_w']}x{d['px_h']} @{d['scale']:g}, "
-                     f"{d['mm_w']}x{d['mm_h']} mm){'  main' if d['primary'] else ''}")
+                     f"{d['mm_w']}x{d['mm_h']} mm){hdr_tag}{'  main' if d['primary'] else ''}")
         lines.append(f"{'':<10} id {d['id']} · at {d['x']:g},{d['y']:g} · {d['w']:.6g}x{d['h']:.6g} logical"
                      f" · shares {', '.join(d['sharedEdges']) or 'no edge'}")
         lines.append(f"{'':<10} UI size {d['ui']} (standard {d['comfort']})"
@@ -575,3 +584,67 @@ def report(ds, cfg):
     if s["fix"]:
         lines.append(f"fix: kscreen-doctor {s['fix']}   (rice.py displays --fix)")
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------------------------- HDR
+def hdr_state(ds):
+    """What the Control Center's HDR tile needs: every enabled HDR-capable screen and the total count of
+    enabled screens (pure)."""
+    return {
+        "total": len(ds),
+        "screens": [
+            {"connector": d.connector, "id": d.id, "name": d.name, "label": d.label,
+             "internal": d.internal, "tv": d.is_tv, "hdr": d.hdr, "wcg": d.wcg_capable}
+            for d in ds if d.hdr_capable
+        ],
+    }
+
+
+def write_hdr(ds=None):
+    """Refresh ~/.local/state/rice/hdr.json (written only when it changes) and return the state dict.
+    An empty probe (KScreen unavailable) keeps the last saved state instead of wiping it."""
+    with util.locked("hdr"):
+        probed = probe() if ds is None else ds
+        state = hdr_state(probed)
+        if probed:
+            util.save_json(HDR_STATE, state)
+            return state
+        return util.load_own(HDR_STATE, state)
+
+
+def hdr_args(ds, targets, want):
+    """kscreen-doctor arguments to switch HDR (and wide colour gamut, where supported, as Plasma's Display
+    settings do) for `targets` (connectors, display ids, or empty/'all' for every enabled HDR-capable screen).
+    `want`: True (on), False (off), or None (toggle: off if any target has HDR on, else on). Pure."""
+    capable = [d for d in ds if d.hdr_capable]
+    if not targets or "all" in targets:
+        picked = capable
+    else:
+        wanted = set(targets)
+        picked = [d for d in capable if d.connector in wanted or d.id in wanted]
+    if not picked:
+        return []
+    if want is None:
+        want = not any(d.hdr for d in picked)
+    verb = "enable" if want else "disable"
+    args = []
+    for d in picked:
+        args.append(f"output.{d.connector}.hdr.{verb}")
+        if d.wcg_capable:
+            args.append(f"output.{d.connector}.wcg.{verb}")
+    return args
+
+
+def set_hdr(targets, want):
+    """Switch HDR on/off/toggle via kscreen-doctor, refresh hdr.json and return (ok, state, err)."""
+    with util.locked("hdr"):
+        ds = probe()
+        args = hdr_args(ds, targets, want)
+        if not args:
+            return False, write_hdr(ds), "no matching HDR-capable display"
+        r = util.run("kscreen-doctor", *args)
+        if r.returncode != 0:
+            err = (r.stderr or r.stdout or "kscreen-doctor failed").strip()
+            util.warn("hdr: %s", err)
+            return False, write_hdr(), err
+        return True, write_hdr(), ""

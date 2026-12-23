@@ -13,17 +13,19 @@ import Atom
 import Rice
 import "parts"
 import "parts/walk.js" as Walk
+import "parts/hdr.js" as Hdr
 
 // The control center (the status island's panel), in two columns of groups:
 //   left:  the header (battery or date, Game Keeper, settings, power), the quick toggles (Wi-Fi, Bluetooth, Do Not
-//          Disturb, night light, the power profile, the battery saver, TV focus, modules' own), then the screens'
+//          Disturb, night light, the power profile, the battery saver, TV focus, HDR, modules' own), then the screens'
 //          brightness (parts/Screens.qml: this screen first);
 //   right: what's playing, the sound (parts/Sound.qml: the output and the apps on it, one row per app with its
 //          streams named by what they play, then the input), the room's lights when home (their pill: the Room
 //          panel).
 // The light one (kind "quick": Quick settings, or the status island's own setting) is one column of the same: four
 // switches, this screen's brightness, the output's volume, and "All controls", which grows it into the whole.
-// Wi-Fi, Bluetooth and the sound devices open their own page in place (the sheet reshapes around it, as narrow as
+// Wi-Fi, Bluetooth, HDR (when several HDR-capable screens are lit) and the sound devices open their own page in place
+// (the sheet reshapes around it, as narrow as
 // the page's column: no empty glass either side; the main page, a full width, slides out clipped). Esc steps
 // back, then closes. Under Shell.debug (the nested tests) nothing applies: radios, toggles, volumes and
 // brightness only log ("ATOM control run ...", "ATOM control volume ..."): they are the user's REAL ones.
@@ -40,12 +42,12 @@ FocusScope {
     readonly property real colW: u(370)
     readonly property bool light: kind === "quick"
     readonly property real w: light ? colW : 2 * colW + u(24)
-    property string page: ""                    // "" (main), "wifi", "bt", "audio"
+    property string page: ""                    // "" (main), "wifi", "bt", "audio", "hdr"
     implicitWidth: page === "" ? w : pageCol.width
     implicitHeight: page === "" ? main.implicitHeight : pageCol.implicitHeight
     Behavior on implicitHeight { enabled: false }
 
-    function enter() { page = ""; keyed = false; focusItem = null; night.read(); if (!light) { room.refresh(); tvProbe() } forceActiveFocus() }
+    function enter() { page = ""; keyed = false; focusItem = null; night.read(); if (!light) { room.refresh(); tvProbe(); hdrProbe() } forceActiveFocus() }
     function back() { page = "" }
 
     // ------------------------------------------------------------------ the keys (and a game pad: D-pad, A, B, X, LB/RB)
@@ -198,6 +200,14 @@ FocusScope {
     // ------------------------------------------------------------------ the system
     RiceShell { id: sh; onNewData: (source, data) => {
         if (source.indexOf("#night") >= 0) { night.read(); nightRecheck.restart() }
+        if (source.indexOf("#hdr-probe") >= 0) {
+            if (cc.hdrProbeGen === cc.hdrGen && !cc.hdrBusy && data["stdout"]) hdrFile.take(String(data["stdout"]))
+        }
+        if (source.indexOf("#hdr-set") >= 0) {
+            hdrTimeout.stop()
+            if (data["stdout"]) hdrFile.take(String(data["stdout"]))
+            cc.hdrWant = ({})
+        }
         const mod = source.match(/#module-([a-z0-9_-]+)$/)
         if (mod) cc.moduleDone(mod[1])
         disconnectSource(source) } }
@@ -296,6 +306,45 @@ FocusScope {
         Shell.close()
         if (Shell.debug) { console.warn("ATOM tv-focus run", on ? "on" : "off"); return }
         cc.run(cc.tvScript + (on ? "on" : "off"), "tvfocus")
+    }
+
+    // HDR (rice.py hdr, atom/displays.py): every enabled HDR-capable display. hdr.json is refreshed on screen
+    // changes (reconcile) and probed in the background on open, so the tile shows at once; with several
+    // HDR-capable displays lit, its chevron opens a page to switch each one on its own.
+    WatchedJson { id: hdrFile; path: cc.stateDir + "/hdr.json" }
+    property var hdrWant: ({})                  // connector -> desired state until kscreen-doctor answers
+    property int hdrGen: 0
+    property int hdrProbeGen: 0
+    readonly property bool hdrBusy: Object.keys(hdrWant).length > 0
+    Timer { id: hdrTimeout; interval: 6000; onTriggered: { cc.hdrWant = ({}); hdrFile.read() } }
+    readonly property var hdrRawScreens: hdrFile.value && Array.isArray(hdrFile.value.screens) ? hdrFile.value.screens : []
+    readonly property int hdrTotal: hdrFile.value && hdrFile.value.total !== undefined ? Number(hdrFile.value.total) : hdrRawScreens.length
+    readonly property var hdrScreens: Hdr.screens(hdrRawScreens, hdrWant, screenName)
+    readonly property string hdrKeysStr: JSON.stringify(hdrScreens.map(s => s.connector))
+    readonly property var hdrConnectors: JSON.parse(hdrKeysStr)
+    readonly property bool hdrOn: hdrScreens.some(s => s.hdr)
+    readonly property string hdrSub: Hdr.subtitle(hdrScreens, hdrTotal)
+    function hdrProbe() {
+        if (Shell.debug) return
+        hdrProbeGen = hdrGen
+        cc.run('"$HOME/.config/plasma-rice/rice.py" hdr probe', "hdr-probe")
+    }
+    function setHdr(conns, on) {
+        if (hdrBusy) return
+        const clean = conns.filter(c => /^[A-Za-z0-9._-]+$/.test(c))
+        if (!clean.length) return
+        cc.act("hdr " + (on ? "on " : "off ") + clean.join(" "), () => {
+            hdrGen++
+            const next = Object.assign({}, hdrWant)
+            for (const c of clean) next[c] = on
+            hdrWant = next
+            hdrTimeout.restart()
+            sh.exec("hdr-set", [sh.home + "/.config/plasma-rice/rice.py", "hdr", on ? "on" : "off"].concat(clean))
+        })
+    }
+    function toggleHdr() {
+        const plan = Hdr.togglePlan(hdrScreens)
+        if (plan) setHdr(plan.connectors, plan.on)
     }
 
     // the room's lights (Atom RoomLight, shared with the status island's button and the Room panel)
@@ -555,6 +604,19 @@ FocusScope {
                 on: cc.tvOn
                 onToggled: cc.tvFocus(!cc.tvOn)
             }
+            Tile {
+                Layout.fillWidth: true
+                visible: !cc.light && cc.hdrScreens.length > 0
+                pal: cc.pal; ui: cc.ui
+                icon: cc.hdrOn ? "hdr_on" : "hdr_off"
+                label: "HDR"
+                sub: cc.hdrSub
+                on: cc.hdrOn
+                more: cc.hdrScreens.length > 1
+                busy: cc.hdrBusy
+                onToggled: cc.toggleHdr()
+                onOpened: cc.page = "hdr"
+            }
             Repeater {      // modules' own quick toggles (manifest ui.control_tile): the whole module on or off
                 model: cc.light ? [] : cc.moduleTiles
                 Tile {
@@ -783,7 +845,7 @@ FocusScope {
             }
             Text {
                 Layout.fillWidth: true
-                text: cc.page === "wifi" ? "Wi-Fi" : cc.page === "bt" ? "Bluetooth" : "Sound devices"
+                text: cc.page === "wifi" ? "Wi-Fi" : cc.page === "bt" ? "Bluetooth" : cc.page === "hdr" ? "HDR" : "Sound devices"
                 color: cc.pal.fg
                 font.family: Tokens.font.display
                 font.weight: Font.DemiBold
@@ -793,7 +855,7 @@ FocusScope {
                 readonly property bool focusStop: visible
                 readonly property string stopKind: "button"
                 readonly property string stopLabel: "More settings"
-                function activate() { Shell.close(); cc.settings(cc.page === "wifi" ? "kcm_networkmanagement" : cc.page === "bt" ? "kcm_bluetooth" : "kcm_pulseaudio") }
+                function activate() { Shell.close(); cc.settings(cc.page === "wifi" ? "kcm_networkmanagement" : cc.page === "bt" ? "kcm_bluetooth" : cc.page === "hdr" ? "kcm_kscreen" : "kcm_pulseaudio") }
                 implicitWidth: cc.u(34); implicitHeight: implicitWidth; radius: implicitWidth / 2
                 color: C.alpha(cc.pal.fg, kcmM.containsMouse ? 0.13 : 0.06)
                 Text { anchors.centerIn: parent; text: "tune"; color: cc.pal.fg; font.family: Tokens.font.icons; font.pixelSize: cc.u(18) }
@@ -848,6 +910,29 @@ FocusScope {
         Text {
             visible: cc.page === "bt" && !cc.bt.bluetoothOperational
             text: "Bluetooth is off"
+            color: cc.pal.muted
+            font.family: Tokens.font.ui
+            font.pixelSize: cc.u(13)
+        }
+
+        // HDR: one row per HDR-capable enabled screen (this screen first); a click switches that screen
+        Repeater {
+            model: cc.page === "hdr" ? cc.hdrConnectors : []
+            delegate: Row2 {
+                required property string modelData
+                readonly property var scr: cc.hdrScreens.find(s => s.connector === modelData)
+                    || ({ connector: modelData, name: modelData, label: "", internal: false, tv: false, hdr: false, here: false })
+                pal: cc.pal; ui: cc.ui
+                glyph: scr.internal ? "laptop" : scr.tv ? "tv" : "monitor"
+                title: scr.name || scr.label || scr.connector
+                sub: Hdr.rowSub(scr)
+                on: scr.hdr
+                onClicked: cc.setHdr([scr.connector], !scr.hdr)
+            }
+        }
+        Text {
+            visible: cc.page === "hdr" && cc.hdrScreens.length === 0
+            text: "No HDR-capable screens"
             color: cc.pal.muted
             font.family: Tokens.font.ui
             font.pixelSize: cc.u(13)
