@@ -54,6 +54,7 @@
 namespace KWin
 {
 class EffectWindow;
+class EglContext;
 class GLFramebuffer;
 class GLShader;
 class GLTexture;
@@ -75,7 +76,8 @@ class MaterialUnderlay : public QObject
     Q_OBJECT
 
 public:
-    explicit MaterialUnderlay(QObject *parent = nullptr);
+    // For the screens one GPU draws: its shaders and pictures live in `context`.
+    explicit MaterialUnderlay(const std::shared_ptr<KWin::EglContext> &context);
     ~MaterialUnderlay() override;
 
     bool isActive() const
@@ -240,6 +242,7 @@ private:
     void evictUnused();
     KWin::GLTexture *dummyTexture();
 
+    const std::shared_ptr<KWin::EglContext> m_context;
     QString m_contractPath;
     QFileSystemWatcher m_watcher;
     QTimer m_reloadTimer;

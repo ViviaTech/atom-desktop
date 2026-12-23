@@ -7,6 +7,7 @@
 #include "glasseffect.h"
 
 #include "core/renderviewport.h"
+#include "opengl/eglcontext.h"
 #include "opengl/glframebuffer.h"
 #include "opengl/glshader.h"
 #include "opengl/glshadermanager.h"
@@ -19,6 +20,7 @@
 #include <cmath>
 #include <stdexcept>
 #include <string_view>
+#include <tuple>
 
 namespace AtomGlass
 {
@@ -81,6 +83,13 @@ int depthFor(const Draw &d, double scale, const FrostPlan &plan)
 }
 
 } // namespace
+
+Behind::~Behind()
+{
+    if (texture && context) {
+        std::ignore = context->makeCurrent();
+    }
+}
 
 void Painter::Program::build(const char *vertex, const char *fragment)
 {

@@ -17,6 +17,10 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - Claude reviews the updates without being told the email address of your Claude account: Claude Code adds it to every
   conversation, and this one has no use for it.
 
+**Ready for the next Plasma**
+- Liquid glass and the windows' materials also build and run on KWin as it will be in the next Plasma, where each screen
+  is drawn by the graphics card it's plugged into. Nothing changes on today's.
+
 ## 2.0.0-alpha.3 (2026-12-22)
 
 **Materials**

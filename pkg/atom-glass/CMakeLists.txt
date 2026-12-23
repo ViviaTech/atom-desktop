@@ -41,6 +41,7 @@ add_custom_command(
 
 set(atom_glass_SOURCES
     src/main.cpp
+    src/compat.h
     src/glasseffect.h src/glasseffect.cpp
     src/guard.h src/guard.cpp
     src/frost.h
@@ -56,4 +57,7 @@ ecm_add_qtwayland_server_protocol(atom_glass_SOURCES PROTOCOL atom-glass-v1.xml 
 add_library(atom_glass MODULE ${atom_glass_SOURCES})
 set_target_properties(atom_glass PROPERTIES PREFIX "")
 target_include_directories(atom_glass PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/src)
+# (src/compat.h: what differs between KWin's versions)
+math(EXPR ATOM_KWIN "${KWin_VERSION_MAJOR} * 10000 + ${KWin_VERSION_MINOR} * 100 + ${KWin_VERSION_PATCH}")
+target_compile_definitions(atom_glass PRIVATE ATOM_KWIN=${ATOM_KWIN})
 target_link_libraries(atom_glass PRIVATE KWin::kwin Qt6::Core Qt6::Gui ${CMAKE_DL_LIBS})

@@ -12,13 +12,9 @@
 
 #include "core/rendertarget.h"
 #include "core/renderviewport.h"
-#include "effect/effecthandler.h"
 #include "effect/effectwindow.h"
-#include "opengl/eglcontext.h"
 #include "opengl/glframebuffer.h"
 #include "opengl/gltexture.h"
-#include "scene/backgroundeffectitem.h"
-#include "scene/scene.h"
 #include "utils/version.h"
 #include "wayland/surface.h"
 
@@ -26,6 +22,7 @@
 #include <QVector4D>
 
 #include <cmath>
+#include <tuple>
 #include <unordered_set>
 
 Q_LOGGING_CATEGORY(ATOM_GLASS, "atom.glass", QtWarningMsg)
@@ -50,11 +47,8 @@ GlassEffect::GlassEffect()
 #ifdef ATOM_GLASS_CRASH // (a build that takes KWin down: tools/nested/test-glass-guard.sh)
     abort();
 #endif
-    m_painter = std::make_unique<Painter>();
-    if (!m_painter->valid()) {
-        qCWarning(ATOM_GLASS) << "the glass shader didn't build: no live glass";
-        m_painter.reset();
-    } else {
+    m_gpu = gpuOf(mainContext());
+    if (m_gpu->painter) {
         m_manager = std::make_unique<Manager>(effects->waylandDisplay());
         connect(m_manager.get(), &Manager::changed, this, [this](SurfaceInterface *surface) {
             if (EffectWindow *w = effects->findWindow(surface)) {
@@ -63,16 +57,13 @@ GlassEffect::GlassEffect()
         });
     }
 
-    m_material = std::make_unique<MaterialUnderlay>(this);
-    connect(m_material.get(), &MaterialUnderlay::changed, this, &GlassEffect::scheduleLiquid);
-
     const auto watch = [this](EffectWindow *w) {
-        if (m_material) {
-            m_material->watchWindow(w);
+        for (const auto &gpu : m_gpus) {
+            gpu->material->watchWindow(w);
         }
         connect(w, &EffectWindow::windowFrameGeometryChanged, this, [this](EffectWindow *w) {
             if (auto it = m_liquid.find(w); it != m_liquid.end() && it->second.item) {
-                it->second.item->setEffectBoundingRect(RectF(QPointF(0, 0), w->frameGeometry().size()));
+                setReach(it->second.item.get(), RectF(QPointF(0, 0), w->frameGeometry().size()));
             }
         });
         connect(w, &EffectWindow::minimizedChanged, this, &GlassEffect::scheduleLiquid);
@@ -85,15 +76,14 @@ GlassEffect::GlassEffect()
     connect(effects, &EffectsHandler::windowDeleted, this, [this](EffectWindow *w) {
         forget(w);
         forgetLiquid(w);
-        if (m_material) {
-            m_material->forgetWindow(w);
+        for (const auto &gpu : m_gpus) {
+            gpu->material->forgetWindow(w);
         }
     });
     connect(effects, &EffectsHandler::viewRemoved, this, [this](RenderView *view) {
         if (m_currentView == view) {
             m_currentView = nullptr;
         }
-        effects->makeOpenGLContextCurrent();
         for (auto &[w, data] : m_windows) {
             data.views.erase(view);
         }
@@ -101,29 +91,20 @@ GlassEffect::GlassEffect()
             data.views.erase(view);
         }
     });
-    connect(effects, &EffectsHandler::screenAdded, this, [this]() {
-        if (m_material) {
-            m_material->markCornersDirty();
+    const auto cornersDirty = [this]() {
+        for (const auto &gpu : m_gpus) {
+            gpu->material->markCornersDirty();
         }
-    });
-    connect(effects, &EffectsHandler::screenRemoved, this, [this](LogicalOutput *screen) {
+    };
+    connect(effects, &EffectsHandler::screenAdded, this, cornersDirty);
+    connect(effects, &EffectsHandler::screenRemoved, this, [this, cornersDirty](LogicalOutput *screen) {
         if (m_currentScreen == screen) {
             m_currentScreen = nullptr;
         }
-        if (m_material) {
-            m_material->markCornersDirty();
-        }
+        cornersDirty();
     });
-    connect(effects, &EffectsHandler::virtualScreenGeometryChanged, this, [this]() {
-        if (m_material) {
-            m_material->markCornersDirty();
-        }
-    });
-    connect(effects, &EffectsHandler::desktopChanged, this, [this]() {
-        if (m_material) {
-            m_material->markCornersDirty();
-        }
-    });
+    connect(effects, &EffectsHandler::virtualScreenGeometryChanged, this, cornersDirty);
+    connect(effects, &EffectsHandler::desktopChanged, this, cornersDirty);
 
     const auto windows = effects->stackingOrder();
     for (EffectWindow *w : windows) {
@@ -135,13 +116,46 @@ GlassEffect::GlassEffect()
 
 GlassEffect::~GlassEffect()
 {
-    effects->makeOpenGLContextCurrent();
-    m_material.reset();
     m_windows.clear();
     m_liquid.clear();
-    m_painter.reset();
+    m_gpus.clear();
     m_manager.reset();
     Guard::ended();
+}
+
+GlassEffect::Gpu::~Gpu()
+{
+    std::ignore = context->makeCurrent();
+    material.reset();
+    painter.reset();
+}
+
+GlassEffect::Gpu *GlassEffect::gpuOf(const std::shared_ptr<EglContext> &context)
+{
+    for (const auto &gpu : m_gpus) {
+        if (gpu->context == context) {
+            return gpu.get();
+        }
+    }
+    if (!context) {
+        return m_gpu;
+    }
+    std::ignore = context->makeCurrent();
+    auto gpu = std::make_unique<Gpu>();
+    gpu->context = context;
+    gpu->painter = std::make_unique<Painter>();
+    if (!gpu->painter->valid()) {
+        qCWarning(ATOM_GLASS) << "the glass shader didn't build on" << context->renderer() << ": no live glass";
+        gpu->painter.reset();
+    }
+    gpu->material = std::make_unique<MaterialUnderlay>(context);
+    connect(gpu->material.get(), &MaterialUnderlay::changed, this, &GlassEffect::scheduleLiquid);
+    const auto windows = effects->stackingOrder();
+    for (EffectWindow *w : windows) {
+        gpu->material->watchWindow(w);
+    }
+    m_gpus.push_back(std::move(gpu));
+    return m_gpus.back().get();
 }
 
 bool GlassEffect::supported()
@@ -150,14 +164,14 @@ bool GlassEffect::supported()
         return false;
     }
     // the shader is GLSL ES 3.00 (textureLod, textureSize, fwidth)
-    return effects->isOpenGLCompositing() && effects->openglContext()
-        && effects->openglContext()->glslVersion() >= Version(3, 0);
+    const auto context = mainContext();
+    return context && context->glslVersion() >= Version(3, 0);
 }
 
 bool GlassEffect::isActive() const
 {
     return !effects->isScreenLocked()
-        && ((m_painter && (!m_windows.empty() || !m_liquid.empty())) || (m_material && m_material->isActive()));
+        && ((m_gpu->painter && (!m_windows.empty() || !m_liquid.empty())) || m_gpu->material->isActive());
 }
 
 void GlassEffect::update(EffectWindow *w)
@@ -178,13 +192,12 @@ void GlassEffect::update(EffectWindow *w)
         reach = reach.united(s.sample);
     }
     const QPointF offset = w->bufferGeometry().topLeft() - w->frameGeometry().topLeft();
-    data.item->setEffectBoundingRect(reach.translated(offset).adjusted(-2 * s_slack, -2 * s_slack, 2 * s_slack, 2 * s_slack));
+    setReach(data.item.get(), reach.translated(offset).adjusted(-2 * s_slack, -2 * s_slack, 2 * s_slack, 2 * s_slack));
 }
 
 void GlassEffect::forget(EffectWindow *w)
 {
     if (auto it = m_windows.find(w); it != m_windows.end()) {
-        effects->makeOpenGLContextCurrent();
         m_windows.erase(it);
         releaseUnused();
     }
@@ -192,9 +205,14 @@ void GlassEffect::forget(EffectWindow *w)
 
 void GlassEffect::releaseUnused()
 {
-    if (m_painter && m_windows.empty() && m_liquid.empty()) {
-        effects->makeOpenGLContextCurrent();
-        m_painter->release();
+    if (!m_windows.empty() || !m_liquid.empty()) {
+        return;
+    }
+    for (const auto &gpu : m_gpus) {
+        if (gpu->painter) {
+            std::ignore = gpu->context->makeCurrent();
+            gpu->painter->release();
+        }
     }
 }
 
@@ -202,8 +220,9 @@ void GlassEffect::prePaintScreen(ScreenPrePaintData &data)
 {
     m_currentView = data.view;
     m_currentScreen = data.screen ? data.screen : (data.view ? data.view->logicalOutput() : nullptr);
-    if (m_material && m_material->isActive()) {
-        m_material->prepareFrame(m_currentScreen, data.frame);
+    m_gpu = gpuOf(contextOf(data.view));
+    if (m_gpu->material->isActive()) {
+        m_gpu->material->prepareFrame(m_currentScreen, data.frame);
     }
     effects->prePaintScreen(data);
 }
@@ -211,10 +230,11 @@ void GlassEffect::prePaintScreen(ScreenPrePaintData &data)
 void GlassEffect::postPaintScreen()
 {
     // a material fading in under windows: those windows again next frame (nothing when nothing fades)
-    if (m_material && m_material->fading()) {
-        m_material->repaintFades();
+    if (m_gpu->material->fading()) {
+        m_gpu->material->repaintFades();
     }
     effects->postPaintScreen();
+    m_gpu = m_gpus.front().get();
 }
 
 bool GlassEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask,
@@ -243,14 +263,14 @@ RectF GlassEffect::liquidRect(EffectWindow *w, const WindowPaintData &data)
 
 void GlassEffect::prePaintWindow(RenderView *view, EffectWindow *w, WindowPrePaintData &data)
 {
-    if (m_painter && m_material && m_material->hasLiquid() && !m_windows.contains(w)) {
+    if (m_gpu->painter && m_gpu->material->hasLiquid() && !m_windows.contains(w)) {
         LogicalOutput *screen = view ? view->logicalOutput() : nullptr;
-        if (m_material->liquidFor(screen, w, 1.0, nullptr)) {
+        if (m_gpu->material->liquidFor(screen, w, 1.0, nullptr)) {
             // what lies behind all of it is read: KWin must draw it, even under opaque parts
             data.setTranslucent();
         }
         const auto it = m_liquid.find(w);
-        if (m_material->liquidCandidate(w) != (it != m_liquid.end() && it->second.item)) {
+        if (m_gpu->material->liquidCandidate(w) != (it != m_liquid.end() && it->second.item)) {
             scheduleLiquid();
         }
     }
@@ -262,8 +282,8 @@ bool GlassEffect::paintWindow(const RenderTarget &renderTarget, const RenderView
 {
     // A liquid glass window's picture of what lies behind it, taken before anything draws under the
     // window (a blur effect does that in drawWindow).
-    if (m_painter && m_material && m_material->hasLiquid() && !m_windows.contains(w)
-        && m_material->liquidFor(currentScreen(), w, 1.0, nullptr)) {
+    if (m_gpu->painter && m_gpu->material->hasLiquid() && !m_windows.contains(w)
+        && m_gpu->material->liquidFor(currentScreen(), w, 1.0, nullptr)) {
         const Rect clip = viewport.renderRect().roundedIn();
         const Rect need = grown(liquidRect(w, data).roundedOut(), 4).intersected(clip);
         capture(m_liquid[w], renderTarget, viewport, need, clip, deviceRegion);
@@ -271,13 +291,13 @@ bool GlassEffect::paintWindow(const RenderTarget &renderTarget, const RenderView
     return effects->paintWindow(renderTarget, viewport, w, mask, deviceRegion, data);
 }
 
-bool GlassEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w,
-                             int mask, const Region &deviceRegion, WindowPaintData &data)
+void GlassEffect::drawUnder(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w,
+                            const Region &deviceRegion, const WindowPaintData &data)
 {
-    if (m_material && m_material->isActive() && !m_windows.contains(w)) {
+    if (m_gpu->material->isActive() && !m_windows.contains(w)) {
         LogicalOutput *screen = currentScreen();
         MaterialUnderlay::LiquidLook look;
-        if (m_painter && m_material->liquidFor(screen, w, std::min(data.xScale(), data.yScale()), &look)) {
+        if (m_gpu->painter && m_gpu->material->liquidFor(screen, w, std::min(data.xScale(), data.yScale()), &look)) {
             const auto it = m_liquid.find(w);
             Behind *view = nullptr;
             if (it != m_liquid.end()) {
@@ -325,15 +345,14 @@ bool GlassEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewp
                         uniforms.insert(uniforms.end(), size_t(field.floats), 0.0f);
                     }
                 }
-                m_painter->draw(viewport, ScreenColours(*renderTarget.colorDescription()), *view,
-                                {Draw{item, float(opacity), uniforms.data(), 1.0f}}, deviceRegion);
+                m_gpu->painter->draw(viewport, ScreenColours(*renderTarget.colorDescription()), *view,
+                                     {Draw{item, float(opacity), uniforms.data(), 1.0f}}, deviceRegion);
             }
         } else {
-            m_material->paint(renderTarget, viewport, screen, w, deviceRegion, data);
+            m_gpu->material->paint(renderTarget, viewport, screen, w, deviceRegion, data);
         }
     }
     paint(renderTarget, viewport, w, deviceRegion, data);
-    return effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
 }
 
 void GlassEffect::scheduleLiquid()
@@ -353,10 +372,10 @@ void GlassEffect::scheduleLiquid()
 void GlassEffect::refreshLiquid()
 {
     std::unordered_set<EffectWindow *> keep;
-    if (m_painter && m_material) {
+    if (m_gpu->painter) {
         const auto windows = effects->stackingOrder();
         for (EffectWindow *w : windows) {
-            if (m_windows.contains(w) || !m_material->liquidCandidate(w) || !w->windowItem()) {
+            if (m_windows.contains(w) || !m_gpu->material->liquidCandidate(w) || !w->windowItem()) {
                 continue;
             }
             keep.insert(w);
@@ -364,37 +383,25 @@ void GlassEffect::refreshLiquid()
             if (!data.item) {
                 data.item = std::make_unique<BackgroundEffectItem>(w->windowItem());
             }
-            data.item->setEffectBoundingRect(RectF(QPointF(0, 0), w->frameGeometry().size()));
+            setReach(data.item.get(), RectF(QPointF(0, 0), w->frameGeometry().size()));
         }
     }
-    bool current = false;
-    for (auto it = m_liquid.begin(); it != m_liquid.end();) {
-        if (keep.contains(it->first)) {
-            ++it;
-            continue;
-        }
-        if (!current) {
-            effects->makeOpenGLContextCurrent();
-            current = true;
-        }
-        it = m_liquid.erase(it);
-    }
+    std::erase_if(m_liquid, [&keep](const auto &entry) {
+        return !keep.contains(entry.first);
+    });
     releaseUnused();
 }
 
 void GlassEffect::forgetLiquid(EffectWindow *w)
 {
-    if (auto it = m_liquid.find(w); it != m_liquid.end()) {
-        effects->makeOpenGLContextCurrent();
-        m_liquid.erase(it);
-    }
+    m_liquid.erase(w);
 }
 
 void GlassEffect::paint(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w,
                         const Region &deviceRegion, const WindowPaintData &data)
 {
     const auto wit = m_windows.find(w);
-    if (wit == m_windows.end() || !m_painter) {
+    if (wit == m_windows.end() || !m_gpu->painter) {
         return;
     }
     const std::vector<Shape> *shapes = m_manager->shapes(w->surface());
@@ -437,7 +444,7 @@ void GlassEffect::paint(const RenderTarget &renderTarget, const RenderViewport &
             draws.push_back(Draw{item, float(s.opacity * windowOpacity), s.uniforms.data(), float(sx)});
         }
     }
-    m_painter->draw(viewport, ScreenColours(*renderTarget.colorDescription()), *view, draws, deviceRegion);
+    m_gpu->painter->draw(viewport, ScreenColours(*renderTarget.colorDescription()), *view, draws, deviceRegion);
 }
 
 Behind *GlassEffect::capture(WindowData &window, const RenderTarget &renderTarget, const RenderViewport &viewport,
@@ -480,7 +487,13 @@ Behind *GlassEffect::capture(WindowData &window, const RenderTarget &renderTarge
                 qCWarning(ATOM_GLASS) << "couldn't make the glass's framebuffer";
                 return nullptr;
             }
-            view = Behind{std::move(texture), std::move(framebuffer), logical, device, scale, Region(), Region(), 0, QRect()};
+            view = Behind();
+            view.context = m_gpu->context;
+            view.texture = std::move(texture);
+            view.framebuffer = std::move(framebuffer);
+            view.logical = logical;
+            view.device = device;
+            view.scale = scale;
         }
         view.mips = 0;
         GLFramebuffer::pushFramebuffer(view.framebuffer.get());
