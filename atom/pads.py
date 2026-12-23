@@ -314,7 +314,7 @@ def flat_pointer(bus, name):
 
 
 # ---------------------------------------------------------------------------- the session in front
-LOGIND, SEAT = "org.freedesktop.login1", "/org/freedesktop/login1/seat/" + os.environ.get("XDG_SEAT", "seat0")
+LOGIND, SEAT = "org.freedesktop.login1", "/org/freedesktop/login1/seat/" + (os.environ.get("XDG_SEAT") or "seat0")
 
 
 def watch_front(system, told):
