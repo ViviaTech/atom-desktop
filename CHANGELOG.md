@@ -38,6 +38,9 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   conversation, and this one has no use for it. (When the sign-in is about to run out, Claude Code renews it by itself
   and that one review goes as before.)
 
+**`rice.py doctor`**
+- No false alarm about the taskbars when they were restarted while every screen is asleep.
+
 **Ready for the next Plasma**
 - Liquid glass and the windows' materials also build and run on KWin as it will be in the next Plasma, where each screen
   is drawn by the graphics card it's plugged into. Nothing changes on today's.

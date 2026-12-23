@@ -91,7 +91,7 @@ def checks():
                     "rice.py setup (or: qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.start)"))
         if name == "rice_islands" and on and loaded:
             connected = kwin.islands_connected()
-            if connected is not None:
+            if connected is not None and (connected or not displays.asleep()):      # (asleep: no bar has asked yet)
                 out.append((connected,
                             "KWin script rice_islands reaches plasmashell"
                             + ("" if connected else " (Bus 'bar' is empty — stale KWin script in memory?)"),
@@ -172,9 +172,10 @@ def checks():
     masked = r is not None and r.stdout.strip() == "masked"
     r = util.run("busctl", "--user", "status", "org.kde.krunner", quiet=True)
     owner = next((l.split("=", 1)[1] for l in (r.stdout.splitlines() if r else []) if l.startswith("Comm=")), "")
-    out.append((masked and owner == "plasmashell", "KRunner opens the launcher's search"
+    waits = masked and not owner and displays.asleep()       # (the bars take the name, once a screen wakes)
+    out.append((masked and (owner == "plasmashell" or waits), "KRunner opens the launcher's search"
                 + ("" if masked else " (plasma-krunner.service isn't masked)")
-                + ("" if owner == "plasmashell" else f" (org.kde.krunner is held by {owner or 'nobody'})"),
+                + (" once a screen wakes" if waits else "" if owner == "plasmashell" else f" (org.kde.krunner is held by {owner or 'nobody'})"),
                 "systemctl --user mask --now plasma-krunner.service && systemctl --user restart plasma-plasmashell"))
     out.extend(modules.doctor_checks(cfg))
     old = install.old_paths()

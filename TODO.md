@@ -94,6 +94,8 @@ Measure with `tools/memory.py` (PSS+swap); the hourly log is in `~/.local/state/
 - [ ] **Rework both in the lab before any more of it goes into the repo** (the user, 2026-12-22: "extremely chaotic, messy,
   and just straight up weird for UX"). It covers everything that changes how the taskbar and the surfaces look: the bar's
   styles and editor (`qml/AtomBar/editor/`), the Theme page's materials and mixes, and the settings that repeat them.
+  Steps 1 and 2 are done (2026-12-23): the map, and three designs in the lab's `look` study (Try it on, Point at it, Whole
+  looks), with each material as a close-up drawn by its own shader. Waiting for the user's pick.
   1. Map what's there today: every place a look can be changed, what each control does, what overlaps. Name each
      problem on a screenshot.
   2. In the lab, a few different designs for the whole flow, not a restyle of today's menus: one place to go, few choices

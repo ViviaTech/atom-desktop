@@ -62,6 +62,23 @@ class Identity(unittest.TestCase):
     def test_no_edid_falls_back_to_the_connector(self):
         self.assertEqual(topo(out("HDMI-A-2", 0, 0, 1920, 1080))[0].id, "conn:HDMI-A-2")
 
+    def test_asleep_when_every_connected_screen_is_off(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            conns = []
+            for name, status, dpms in (("card1-DP-1", "connected", "Off"), ("card2-eDP-1", "connected", "Off"),
+                                       ("card2-DP-3", "disconnected", "On")):
+                d = Path(tmp) / name
+                d.mkdir()
+                (d / "status").write_text(status + "\n")
+                (d / "dpms").write_text(dpms + "\n")
+                conns.append(str(d))
+            self.assertTrue(D.asleep(conns))
+            (Path(tmp) / "card1-DP-1/dpms").write_text("On\n")
+            self.assertFalse(D.asleep(conns))
+            self.assertFalse(D.asleep([]))              # (none to read: awake, so nothing is hidden)
+
     def test_edid_parse(self):
         b = bytearray(128)
         b[0:8] = b"\x00\xff\xff\xff\xff\xff\xff\x00"

@@ -178,6 +178,20 @@ def edids():
     return out
 
 
+def asleep(conns=None):
+    """Every connected screen is switched off (DRM's sysfs keeps each one's state). plasmashell started meanwhile loads
+    its bars when one wakes."""
+    states = []
+    for c in glob.glob("/sys/class/drm/card*-*") if conns is None else conns:
+        try:
+            with open(f"{c}/status") as status, open(f"{c}/dpms") as dpms:
+                if status.read().strip() == "connected":
+                    states.append(dpms.read().strip())
+        except OSError:
+            continue
+    return bool(states) and all(s == "Off" for s in states)
+
+
 def disambiguate_labels(ds):
     """Give displays that share a base_label (e.g. two 4K monitors) distinct labels: pretty maker when all
     monitors in the group have distinct makers, otherwise the connector name."""

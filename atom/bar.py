@@ -654,7 +654,7 @@ def checks(ss=None):
     """The doctor's: [(ok, what, fix)]. Every present screen has a bar (unless new screens get none, or its bar was
     deleted on purpose); every Atom bar runs, in the style it asks for. KDE's panels are fine (kept on purpose,
     or not converted yet)."""
-    from . import screens
+    from . import displays, screens
     try:
         listed = bars()
     except Exception as e:                   # (no plasmashell: the doctor says so elsewhere)
@@ -677,7 +677,9 @@ def checks(ss=None):
                     "rice.py screens-changed (or Add Panel > Atom Taskbar)"))
     for b in atom:
         h = health(b["id"])
-        if h is None:
+        if h is None and displays.asleep():
+            out.append((True, f"Atom bar {b['id']}: not loaded yet, every screen is asleep (it loads when one wakes)", ""))
+        elif h is None:
             out.append((False, f"Atom bar {b['id']} isn't running (its QML failed to load?)",
                         "journalctl --user -u plasma-plasmashell | grep -i atombar"))
         elif h.get("failed"):
