@@ -30,6 +30,11 @@ once, on for the next key; twice, locked (see Mods: Ctrl, Alt and Shift stay dow
 stick's clicks get them too, and X, Y, LB, RB, Menu type with them). It comes up on its own when a text field
 takes the focus right after the controller was used (KWin's input method state, VirtualKeyboard.active). An app
 in XWayland (Steam) never says it has a text field: there, a click with the I-beam as the pointer is one.
+On the lock screen any of the D-pad, A, X, Y and Menu, or the first push of the stick, brings up the prompt and the
+keyboard together. The left stick walks the keys too there, as on a console: the pointer stays on the lock screen,
+whose prompt only stays for a pointer over it. A never presses Enter there, and Menu only once something was typed (an
+empty password is a failed login, and a few of those lock the account). B hides the keyboard: the stick is the pointer
+again, A a click after it, B Esc. The other buttons do nothing.
 Game mode: the controller is left to the game (not grabbed, nothing sent) while a game has the focus: a
 Steam game, Wine or Proton, a Lutris or Heroic game, gamescope, Steam's Big Picture. Guide held opens Game Keeper's
 game menu over it (also on a game given the pointer); View + Menu held, desktop mode for that window. The game menu
@@ -89,7 +94,10 @@ DEAD = {"dead_acute": "´", "dead_grave": "`", "dead_circumflex": "^", "dead_til
         "dead_cedilla": "¸", "dead_abovering": "°", "dead_caron": "ˇ", "dead_macron": "¯", "dead_breve": "˘",
         "dead_doubleacute": "˝", "dead_ogonek": "˛", "dead_abovedot": "˙"}
 SHIFT, ALTGR, CTRL, ALT, META = 1, 2, 4, 8, 16     # a typed key's modifiers (Key's "mods")
-TEST = os.environ.get("ATOM_PAD_TEST") == "1"       # (tests: a uinput "Atom test pad" counts as a controller)
+# (tests, tools/nested: a pipe. Only the pretend TEST_PAD counts as a controller then, and what the daemon
+# presses goes down the pipe, for the nested KWin, never to this machine's own devices)
+TEST = os.environ.get("ATOM_PAD_TEST", "")
+TEST_PAD = os.environ.get("ATOM_PAD_TEST_NAME", "Atom test pad")        # (one per nested session, side by side)
 
 
 class Keymap:
@@ -417,6 +425,21 @@ def osk_move(field, up, itself, recent, auto):
     return False if up and itself else None
 
 
+def locked_press(name, osk, pointer, fresh):
+    """What a button (or the "dpad", the "stick") does on the lock screen: "osk" (the keyboard's, as anywhere) |
+    "keyboard" (it comes up, and the prompt with it) | "click" | "esc" | "pointer" | None (nothing). pointer: the stick
+    was used last; fresh: the controller did nothing here yet."""
+    if osk:
+        return "osk"
+    if name == "b":
+        return "esc"
+    if name == "stick":
+        return "keyboard" if fresh else "pointer"
+    if name == "a" and pointer and not fresh:
+        return "click"
+    return "keyboard" if name in ("dpad", "a", "x", "y", "menu") else None
+
+
 Event = namedtuple("Event", "type code value")
 EV_SYN, EV_KEY, EV_ABS, SYN_REPORT, SYN_DROPPED = 0, 1, 3, 0, 3
 
@@ -451,11 +474,14 @@ class Reader:
         yield from (Event(EV_KEY, c, 1) for c in sorted(now - before))
 
 
-def pick(game, hold=None, choice=None, osk=False, shell=""):
+def pick(game, hold=None, choice=None, osk=False, shell="", locked=False):
     """The controller's mode: menu | game | osk | shell | desktop. game: the focused window is a game; hold: Settings'
-    mode ("desktop" / "game"; None = automatic); choice: what View + Menu picked for the focused window. The game
-    menu comes first (it's over the game, which must not see the buttons), then game mode (it reads nothing,
-    whatever shows)."""
+    mode ("desktop" / "game"; None = automatic); choice: what View + Menu picked for the focused window; locked:
+    KWin's lock screen is active (only the on-screen keyboard or desktop pointer/arrows/Y run there, never game mode
+    or shell surfaces behind the lock screen). Otherwise the game menu comes first (it's over the game, which must not
+    see the buttons), then game mode (it reads nothing, whatever shows)."""
+    if locked:
+        return "osk" if osk else "desktop"
     if shell in MENUS:
         return "menu"
     if (choice or hold or ("game" if game else "desktop")) == "game":
@@ -631,6 +657,23 @@ def run():
         def _find_device(self, fd):
             return None
 
+    class Told:
+        """Out for the tests: "TYPE CODE VALUE" a line, down TEST (tools/nested/fakein stream reads it)."""
+        def __init__(self, *_a, **_k):
+            self.pipe = open(TEST, "w", buffering=1)
+
+        def write(self, kind, code, value):
+            print(int(kind), int(code), int(value), file=self.pipe)
+
+        def syn(self):
+            pass
+
+        def close(self):
+            self.pipe.close()
+
+    if TEST:
+        Out = Told      # noqa: F811
+
     DBusGMainLoop(set_as_default=True)
     bus = dbus.SessionBus()
 
@@ -736,6 +779,11 @@ def run():
         def __init__(self):
             self.pads = {}
             self.shell = ""             # the shell's open surface (launcher, power...: they read the pad)
+            self.locked = False         # KWin's screen locker is active (org.freedesktop.ScreenSaver)
+            self.locked_at = 0.0
+            self.lock_fresh = False     # ...and the controller did nothing there yet
+            self.lock_typed = 0         # keys typed there since the last Enter
+            self.stick_dir = None       # the stick as a direction (the game menu, the lock screen); "held": not until it's let go
             self.osk = False            # the on-screen keyboard shows
             self.osk_auto = False       # ...because a text field took the focus (it goes with it)
             self.jobs, self.typing = deque(), False     # what's still to type; whether a run of text is on its way
@@ -865,7 +913,9 @@ def run():
             for p in list_devices():
                 try:
                     real = os.path.realpath(f"/sys/class/input/{os.path.basename(p)}/device")
-                    if "/virtual/input/" in real and not (TEST and Path(real, "name").read_text().strip() == "Atom test pad"):
+                    if TEST and Path(real, "name").read_text().strip() != TEST_PAD:
+                        continue
+                    if not TEST and "/virtual/input/" in real:
                         continue                        # made by uinput: ours, test pads, Steam's
                     if p in self.pads:
                         paths.add(p)
@@ -916,7 +966,23 @@ def run():
             return str(self.focus.get("id") or "")
 
         def mode(self):
-            return pick(self.game, self.forced, self.choices.get(self.wid()), self.osk, self.shell)
+            return pick(self.game, self.forced, self.choices.get(self.wid()), self.osk, self.shell, self.locked)
+
+        def set_locked(self, on):
+            on = bool(on)
+            if on == self.locked:
+                return
+            log("screen locked" if on else "screen unlocked")
+            for t in ("chord", "guide", "cursor", "textfield", "lock-wake", "lock-show", "lock-idle", "dpad-repeat"):
+                self.cancel(t)
+            self.chordheld = dict.fromkeys(self.chordheld, False)
+            self.chord_done = False
+            self.locked, self.lock_fresh, self.lock_typed, self.locked_at = on, on, 0, time.monotonic()
+            self.stick_dir = "held"
+            if self.osk:
+                self.show_keyboard(False)       # the lock screen starts clean, and so does the desktop after it
+            post({"locked": on})
+            self.apply_mode()
 
         def apply_mode(self):
             m = self.mode()
@@ -995,10 +1061,16 @@ def run():
                 pad.v[role] = pad.norm(role, info, ev.value)
                 if self.activity.axis(pad.path, role, pad.v):
                     self.note_activity()
+                if self.stick_dir == "held" and math.hypot(pad.v["lx"], pad.v["ly"]) < 0.4:
+                    self.stick_dir = None
                 if role in ("lt", "rt"):
                     self.trigger(m, pad, role)
-                elif m == "menu":
+                elif m == "menu" or self.locked and m == "osk":
                     self.stick_keys(pad)
+                elif self.locked and self.lock_fresh:       # (nothing for the pointer yet: a resting stick drifts)
+                    if (self.opt["osk_auto"] and time.monotonic() - self.locked_at > 1.2
+                            and math.hypot(pad.v["lx"], pad.v["ly"]) > 0.6):
+                        self.lock_press("stick")
                 elif m in ("desktop", "osk") and self.loop_id is None and self.moving(pad):
                     self.t_last = time.monotonic()
                     self.loop_id = GLib.timeout_add(TICK_MS, self.tick)
@@ -1023,18 +1095,25 @@ def run():
 
         def stick_keys(self, pad):
             """Menu mode: the left stick pushed well over is an arrow key, held while it stays over (KWin repeats
-            it, as the D-pad's); back near the centre lets go."""
+            it, as the D-pad's); back near the centre lets go. On the lock screen it walks the keyboard, as the D-pad."""
             x, y = pad.v["lx"], pad.v["ly"]
             r = math.hypot(x, y)
-            now = getattr(self, "stick_dir", None)
+            now = self.stick_dir
+            if now == "held":
+                return
             want = None
             if r > 0.6 or (now and r > 0.4):
                 want = ("right" if x > 0 else "left") if abs(x) >= abs(y) else ("down" if y > 0 else "up")
             if want == now:
                 return
+            self.stick_dir = want
+            if self.locked:
+                for d, down in ((now, False), (want, True)):
+                    if d:
+                        self.dpad("osk", int(d in ("up", "down")), 1 if d in ("right", "down") else -1, down)
+                return
             if now:
                 self.undo("stick-" + now)
-            self.stick_dir = want
             if want:
                 self.last = "keys"
                 self.do("stick-" + want, [("key", {"left": e.KEY_LEFT, "right": e.KEY_RIGHT, "up": e.KEY_UP, "down": e.KEY_DOWN}[want])])
@@ -1045,7 +1124,7 @@ def run():
             dt = min(0.05, max(0.0, now - self.t_last))
             self.t_last = now
             m = self.mode()
-            if m not in ("desktop", "osk"):
+            if m not in ("desktop", "osk") or self.locked and (m == "osk" or self.lock_fresh):
                 self.loop_id = None
                 return False
             dz = self.opt["deadzone"]
@@ -1126,10 +1205,14 @@ def run():
             if down:
                 self.last = "keys"
                 self.last_pad_input = time.monotonic()
+                if self.locked and m != "osk":
+                    self.lock_press("dpad")
+                    return
             if m == "osk":          # the keyboard isn't focused (the text field is): its moves go over D-Bus
                 dx, dy = (sign, 0) if axis == 0 else (0, sign)
                 if down:
-                    post({"osk": "move", "dx": dx, "dy": dy})
+                    self.lock_awake()
+                    post({"osk": "move", "dx": dx, "dy": dy, "pad": True})
                     self.later("dpad-repeat", 380, lambda: self.repeat_move(dx, dy))
                 else:
                     self.cancel("dpad-repeat")
@@ -1140,7 +1223,8 @@ def run():
         def repeat_move(self, dx, dy):
             if self.mode() != "osk":
                 return
-            post({"osk": "move", "dx": dx, "dy": dy})
+            self.lock_awake()
+            post({"osk": "move", "dx": dx, "dy": dy, "pad": True})
             self.later("dpad-repeat", 115, lambda: self.repeat_move(dx, dy))
 
         # ---- the triggers (as buttons, with some hysteresis)
@@ -1156,7 +1240,8 @@ def run():
         # ---- the buttons
         def press(self, m, name, down):
             if name == "guide":
-                self.guide(m, down)
+                if not self.locked:
+                    self.guide(m, down)
                 return
             if not down and name in self.held:
                 self.undo(name)
@@ -1174,11 +1259,14 @@ def run():
                 self.undo(name)
                 return
             if name == "share":
-                self.tap(e.KEY_SYSRQ)
+                if not self.locked:
+                    self.tap(e.KEY_SYSRQ)
             elif m == "menu":
                 self.menu_press(name)
             elif m == "osk":
                 self.osk_press(name)
+            elif self.locked:
+                self.lock_press(name)
             else:
                 self.desktop_press(name)
 
@@ -1194,6 +1282,16 @@ def run():
                 (self.button if kind == "btn" else self.key)(code, False)
             if ("btn", e.BTN_LEFT) in actions and self.over_x11 and self.opt["osk_auto"]:
                 self.later("cursor", 250, self.look_at_cursor)
+
+        def lock_press(self, name):
+            """A button on the lock screen while the keyboard is hidden."""
+            what = locked_press(name, self.osk, self.last == "pointer", self.lock_fresh)
+            if what == "keyboard":
+                self.show_keyboard(True)
+            elif what == "click":
+                self.do(name, [("btn", e.BTN_LEFT)])
+            elif what == "esc":
+                self.do(name, [("key", e.KEY_ESC)])
 
         def desktop_press(self, name):
             pointer = self.last == "pointer"
@@ -1239,18 +1337,20 @@ def run():
 
         def osk_press(self, name):
             keys = {"x": e.KEY_BACKSPACE, "y": e.KEY_SPACE, "lb": e.KEY_LEFT, "rb": e.KEY_RIGHT}
+            self.lock_awake()
             if name == "a":
-                if self.last == "pointer":
+                if self.last == "pointer" and not self.locked:
                     self.do(name, [("btn", e.BTN_LEFT)])        # (with what the keyboard holds down: Ctrl+click)
                     self.osk_uses.add(name)
                 else:
-                    post({"osk": "press", "held": True})        # (the key stays lit, and repeats, until A is up)
+                    post({"osk": "press", "held": True, "pad": True})        # (the key stays lit, and repeats, until A is up)
                     self.osk_down = True
             elif name == "b":
                 self.show_keyboard(False)
             elif name in keys:          # (with the keyboard's modifiers: Ctrl+Backspace, Shift+arrows, Super+Left)
                 self.do(name, [("key", c) for c in self.mods.extra()] + [("key", keys[name])])
                 self.osk_uses.add(name)
+                self.lock_typed += name == "y"
             elif name == "lt":
                 post({"osk": "shift"})
             elif name == "rt":
@@ -1266,7 +1366,7 @@ def run():
                 if self.mode() in ("shell", "menu"):    # (the launcher's own: View is Atom Manager, Menu its top bar)
                     return
                 self.chordheld[name] = True
-                if all(self.chordheld.values()):
+                if not self.locked and all(self.chordheld.values()):
                     self.later("chord", 1000, self.chord_fire)
                 return
             was = self.chordheld[name]
@@ -1281,12 +1381,18 @@ def run():
             if name == "view":
                 if self.mode() == "osk":
                     post({"osk": "flip"})       # (the keyboard to the top of the screen, or back down)
-                else:
+                elif not self.locked:
                     call("org.kde.kglobalaccel", "/component/kwin", "org.kde.kglobalaccel.Component",
                          "invokeShortcut", "Overview", sig="s")
             elif self.mode() == "osk":
+                self.lock_awake()
+                if self.locked and not self.lock_typed:     # (an empty password: a failed login)
+                    return
+                self.lock_typed = 0
                 self.send(self.mods.key(e.KEY_ENTER, self.mods.bits()))
                 self.osk_used()
+            elif self.locked:
+                self.lock_press(name)
             else:
                 self.tap(e.KEY_LEFTALT, e.KEY_TAB)
 
@@ -1344,7 +1450,7 @@ def run():
             """The game menu over the focused window, when it's a game (False: it isn't)."""
             wid = self.wid()
             choice = self.choices.get(wid)
-            if self.shell or not wants_menu(self.game, choice):
+            if self.locked or self.shell or not wants_menu(self.game, choice):
                 return False
             if self.osk:
                 self.show_keyboard(False)
@@ -1383,14 +1489,44 @@ def run():
         def set_mods(self, on):
             self.send(self.mods.set(on=on, live=self.osk and self.mode() == "osk"))
 
+        def lock_awake(self):
+            """The controller is busy on the lock screen: its prompt stays up, or comes back (KDE takes it away 10 s
+            after it came, unless the pointer is over it and something is typed; the pointer moving brings it, on the
+            pointer's screen, but for the first move after locking). The keyboard goes after 30 s of nothing."""
+            if not self.locked:
+                return
+            steps = iter((1, -1, -1, 1) if self.lock_fresh else (1, -1))
+
+            def step():
+                dx = next(steps, None)
+                if dx is not None:
+                    self.ptr.write(e.EV_REL, e.REL_X, dx)
+                    self.ptr.syn()
+                    self.later("lock-wake", 25, step)
+            if "lock-wake" not in self.timers:
+                step()
+            self.lock_fresh = False
+            self.later("lock-idle", 30000, self.lock_idle)
+
+        def lock_idle(self):
+            self.show_keyboard(False)
+            self.lock_fresh = True
+
         def show_keyboard(self, on, auto=False):
-            post({"osk": "show", "screen": self.screen} if on else {"osk": "hide"})
             self.osk_auto = auto and on
+            self.stick_dir = "held"
+            self.cancel("lock-show")
+            if not (on and self.locked):
+                post({"osk": "show", "screen": self.screen} if on else {"osk": "hide"})
+                return
+            # (the prompt first: the pointer moving there decides which screen has it, and the keyboard goes there)
+            self.lock_awake()
+            self.later("lock-show", 120, lambda: post({"osk": "show", "screen": self.screen, "pad": True}))
 
         def text_input(self, active):
             """A text field has (or lost) the focus, says KWin or an X11 app's pointer: the keyboard comes for the
             controller, or goes."""
-            if self.mode() == "game":
+            if self.locked or self.mode() == "game":        # (locked: lock_press brings it)
                 return
             recent = time.monotonic() - self.last_pad_input < 3.25    # (the controller just put it there)
             move = osk_move(active, self.osk, self.osk_auto, recent, self.opt["osk_auto"])
@@ -1435,6 +1571,8 @@ def run():
             self.jobs.extend(jobs)
             while self.jobs and not self.typing:
                 kind, *what = self.jobs.popleft()
+                if self.locked:
+                    self.lock_typed = 0 if kind == "key" and what[0] == e.KEY_ENTER else self.lock_typed + 1
                 if kind == "tap":
                     self.tap(*what)
                 elif kind == "key":
@@ -1449,9 +1587,12 @@ def run():
 
         def commit(self, text):
             """Into the focused text field through Atom Pad's input method (pkg/atom-pad-im, KWin starts it): any
-            character, no clipboard. When it isn't running or no field has the focus: the clipboard."""
+            character, no clipboard. When it isn't running or no field has the focus: the clipboard (never while
+            locked, so password characters never enter the clipboard)."""
+            def fallback():
+                self.typed() if self.locked else self.paste(text)
             bus.call_async("org.viviatech.AtomPadIM", "/IM", "org.viviatech.AtomPadIM", "Commit", "s", (text,),
-                           lambda done: self.typed() if done else self.paste(text), lambda err: self.paste(text),
+                           lambda done: self.typed() if done else fallback(), lambda err: fallback(),
                            timeout=0.5)
 
         def paste(self, text):
@@ -1507,7 +1648,7 @@ def run():
         # ---- status
         def status(self):
             return {"mode": self.mode(), "forced": self.forced, "choice": self.choices.get(self.wid()), "game": self.game,
-                    "shell": self.shell, "osk": self.osk, "mods": self.mods.status(),
+                    "shell": self.shell, "locked": self.locked, "osk": self.osk, "mods": self.mods.status(),
                     "last": self.last, "precise": self.precise, "focus": self.focus, "screen": self.screen,
                     "pads": [{"name": p.name, "path": p.path, "grabbed": p.grabbed} for p in self.pads.values()]}
 
@@ -1672,8 +1813,19 @@ def run():
     # (KWin's input method state: `active` follows the focused text field, whether or not an input method is
     # set up; activeClientSupportsTextInput only says the app could have one, and stays true)
     bus.add_signal_receiver(vk_changed, "activeChanged", "org.kde.kwin.VirtualKeyboard", "org.kde.KWin", "/VirtualKeyboard")
+    bus.add_signal_receiver(lambda on: d.set_locked(bool(on)), "ActiveChanged", "org.freedesktop.ScreenSaver",
+                            "org.freedesktop.ScreenSaver", "/ScreenSaver")
     bus.add_signal_receiver(lambda *a: d.load_layout(), "layoutChanged", "org.kde.KeyboardLayouts", None, "/Layouts")
     bus.add_signal_receiver(lambda *a: d.load_layout(), "layoutListChanged", "org.kde.KeyboardLayouts", None, "/Layouts")
+
+    def ask_locked():
+        try:
+            o = bus.get_object("org.freedesktop.ScreenSaver", "/ScreenSaver", introspect=False)
+            d.set_locked(bool(o.GetActive(dbus_interface="org.freedesktop.ScreenSaver")))
+        except dbus.DBusException:
+            pass
+        return False
+    GLib.timeout_add(200, ask_locked)
 
     # the shell's state now (it pushes changes: Atom Pad.qml)
     def ask_shell():

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="kde_lockscreen_overlay_v1">
+  <copyright><![CDATA[
+    SPDX-FileCopyrightText: 2022 Aleix Pol Gonzalez <aleixpol@kde.org>
+
+    SPDX-License-Identifier: LGPL-2.1-or-later
+  ]]></copyright>
+  <interface name="kde_lockscreen_overlay_v1" version="1">
+    <description summary="allow a surface to be shown above the lockscreen">
+      KWin's lockscreen overlay protocol (plasma-wayland-protocols). Only privileged clients
+      (such as plasmashell, via X-KDE-Wayland-Interfaces) receive this global. Atom uses it
+      exclusively for the dedicated on-screen keyboard window (KeyboardWindow.qml).
+    </description>
+    <enum name="error">
+      <entry name="invalid_surface_state" value="0" summary="surface is already mapped"/>
+    </enum>
+    <request name="allow">
+      <description summary="mark an unmapped surface as allowed above the lockscreen"/>
+      <arg name="surface" type="object" interface="wl_surface"/>
+    </request>
+    <request name="destroy" type="destructor"/>
+  </interface>
+</protocol>

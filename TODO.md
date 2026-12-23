@@ -19,7 +19,7 @@ before the change.
 | 6 | Windows, virtual desktops and keyboard focus | 1 | done 2026-12-22 |
 | 7 | Agents and privacy | - | done 2026-12-22 |
 | 8 | Materials, liquid glass and the Theme page | 1, 3, 4 | done 2026-12-22 |
-| 9 | Controller and on-screen keyboard | 3, 8 | reopened 2026-12-22: the lock and login screens |
+| 9 | Controller and on-screen keyboard | 3, 8 | lock screen done 2026-12-23; the login screen is open |
 | 10 | The launcher's look | 2 | large |
 | 11 | Install, as a finished product | 3, 4, 5 | large |
 | 12 | Glass: HDR and frost cost | 4, 5, 8 | done 2026-12-22, to see on a real HDR screen |
@@ -46,15 +46,12 @@ time. "Lab first" means the design is settled in the Atom lab before any QML is 
 
 ## 9. Controller and on-screen keyboard
 
-- [ ] **The on-screen keyboard on the lock screen and the login screen, by controller too.** It doesn't work properly
-  there with the controller (the user, 2026-12-22). Accessibility first: signing in must be possible with no physical
-  keyboard, by touch, pointer or controller, the way Windows offers a keyboard on its lock screen.
-  - Lock screen: a first version is in progress (the keyboard drawn over the lock screen). The cause is still open; the
-    guess is that the controller's input doesn't arrive. Its nested test sends the "show" message itself, so a button
-    press on a locked screen has never been tested: from the press, to the keyboard, to the typed password, to unlocked.
-  - Login screen: the controller service (`atom-plasma-pad`) starts with the user's session, so nothing reads the
-    controller before sign-in. It needs its own way in there, with as few rights as possible.
-  - Done when both work with a real controller: open the keyboard, type, delete, submit, and a wrong password can be
+- [x] The on-screen keyboard on the lock screen, by controller: done 2026-12-23, from the first button press to unlocked
+  (`tools/nested/test-osk-lock.sh`). Still to try with a real controller on the real lock screen.
+- [ ] **The same on the login screen** (the user, 2026-12-22). Accessibility first: signing in must be possible with no
+  physical keyboard, by touch, pointer or controller. The controller service (`atom-plasma-pad`) starts with the user's
+  session, so nothing reads the controller before sign-in: it needs its own way in there, with as few rights as possible.
+  - Done when it works with a real controller: open the keyboard, type, delete, submit, and a wrong password can be
     corrected.
 
 ## 10. The launcher's look

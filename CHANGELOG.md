@@ -15,6 +15,13 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - If something has to finish first (a system update), the power page names it before anything closes. Sleep says what keeps the
   PC awake instead of doing nothing, and offers to sleep anyway.
 
+**Unlocking with a controller**
+- The on-screen keyboard works on the lock screen. Press A, X, Y, Menu or the D-pad, or push the stick, and the password
+  prompt and the keyboard come up together, on the pointer's screen. The D-pad or the stick walks the keys, A types,
+  X deletes, Menu unlocks, B puts the keyboard away.
+- The prompt stays up while you pick letters, and an empty password is never sent by accident.
+- Everything else a controller does on the desktop rests while the screen is locked.
+
 ## 2.0.0-alpha.3 (2026-12-22)
 
 **Materials**

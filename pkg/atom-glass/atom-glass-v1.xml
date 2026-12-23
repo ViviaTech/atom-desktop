@@ -16,10 +16,11 @@
     the material lives in one place: the compositor is a renderer of liquid_glass.frag, nothing more.
   </description>
 
-  <interface name="atom_glass_manager_v1" version="1">
+  <interface name="atom_glass_manager_v1" version="2">
     <description summary="makes glass objects for surfaces">
       A global: its presence means the compositor draws Atom's glass. Without it, clients draw the
-      glass themselves over a picture of the wallpaper.
+      glass themselves over a picture of the wallpaper. Version 2 also draws shell surfaces that
+      KWin paints above the lock screen (the on-screen keyboard).
     </description>
 
     <request name="destroy" type="destructor">
@@ -39,7 +40,7 @@
     </enum>
   </interface>
 
-  <interface name="atom_glass_v1" version="1">
+  <interface name="atom_glass_v1" version="2">
     <description summary="the glass shapes of one surface">
       Double-buffered: set_shapes takes effect on the surface's next wl_surface.commit, together with
       the buffer it describes. Destroying the object removes the glass on the next commit.

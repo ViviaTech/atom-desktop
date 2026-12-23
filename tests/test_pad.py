@@ -178,6 +178,34 @@ class Keyboard(unittest.TestCase):
         self.assertFalse(pad.is_ibeam("", [], (0, 0)))
 
 
+class LockScreen(unittest.TestCase):
+    """What the controller does on the lock screen: the password, and nothing that fails a login by itself."""
+
+    def press(self, name, osk=False, pointer=False, fresh=False):
+        return pad.locked_press(name, osk, pointer, fresh)
+
+    def test_any_first_press_brings_the_keyboard(self):
+        for name in ("dpad", "a", "x", "y", "menu", "stick"):
+            for pointer in (False, True):
+                self.assertEqual(self.press(name, pointer=pointer, fresh=True), "keyboard", name)
+
+    def test_with_the_keyboard_away_the_stick_is_the_pointer(self):
+        self.assertEqual(self.press("stick"), "pointer")
+        self.assertEqual(self.press("a", pointer=True), "click")
+        self.assertEqual(self.press("y", pointer=True), "keyboard")
+        self.assertEqual(self.press("a"), "keyboard")           # (never Enter: an empty password is a failed login)
+        self.assertEqual(self.press("b"), "esc")
+
+    def test_the_desktops_own_buttons_rest(self):
+        for name in ("lb", "rb", "lt", "rt", "l3", "r3", "view", "share", "guide"):
+            self.assertIsNone(self.press(name), name)
+            self.assertIsNone(self.press(name, fresh=True), name)
+
+    def test_the_keyboard_takes_them_while_it_shows(self):
+        for name in ("a", "b", "x", "lb", "menu", "stick", "dpad"):
+            self.assertEqual(self.press(name, osk=True), "osk", name)
+
+
 class Modifiers(unittest.TestCase):
     """The on-screen keyboard's sticky Shift, Ctrl, Alt and Super (bin/pad.py Mods): the key events they make."""
     CTRL, ALT, META, SHIFT, C, TAB = 29, 56, 125, 42, 46, 15
@@ -278,6 +306,15 @@ class Modes(unittest.TestCase):
     def test_a_choice_wins_over_the_keyboard_and_the_shell(self):
         self.assertEqual(pad.pick(game=False, osk=True, choice="game"), "game")
         self.assertEqual(pad.pick(game=True, shell="power", choice="desktop"), "shell")
+
+    def test_lock_screen_wins_over_game_and_shell(self):
+        self.assertEqual(pad.pick(game=True, locked=True), "desktop")
+        self.assertEqual(pad.pick(game=True, hold="game", locked=True), "desktop")
+        self.assertEqual(pad.pick(game=False, choice="game", locked=True), "desktop")
+        self.assertEqual(pad.pick(game=False, shell="launcher", locked=True), "desktop")
+        self.assertEqual(pad.pick(game=True, shell="gamemenu", locked=True), "desktop")
+        self.assertEqual(pad.pick(game=True, hold="game", osk=True, locked=True), "osk")
+        self.assertEqual(pad.pick(game=False, shell="power", osk=True, locked=True), "osk")
 
     def test_only_buttons_hold_off_the_grab(self):
         self.assertFalse(pad.buttons_down([240]))           # (KEY_UNKNOWN: an Xbox pad over Bluetooth keeps it down)

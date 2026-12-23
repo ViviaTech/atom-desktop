@@ -10,8 +10,9 @@ import Rice
 // ~/.cache/rice/pad-keyboard.json), shifted and AltGr labels as the layout has them, a set of accented letters,
 // and the rest of a laptop keyboard (Esc and F1-F12 in a short row on top; PrtSc, Del; Home, End, PgUp, PgDn
 // down the right; the arrows). Shift, Ctrl, Alt and Super are sticky, as on Windows' On-Screen Keyboard: tapped
-// once, on for the next key; again, locked (a dot) until tapped off. It lives on its screen's sheet window (that
-// surface never takes the keyboard while no panel is open, so the text field being typed into keeps the focus):
+// once, on for the next key; again, locked (a dot) until tapped off. It lives on its screen's KeyboardWindow (that
+// surface never takes the keyboard, so the text field or lock screen password box keeps the focus, and is allowed
+// above KWin's lock screen via LockScreenOverlay):
 // Glass in the screen's palette and its own material (the Theme page's Materials: the plate, and the keys on it).
 // The D-pad moves the focus (a ring that glides from key to key), A types the focused one, the pointer clicks any;
 // held, a key stays lit and repeats. Typing goes through the daemon as key presses. It moves out of the way: dragged
@@ -187,12 +188,20 @@ Item {
     }
     onSavedTextChanged: if (!drag.active && !corner && !keepSoon.running) take()
     Component.onCompleted: take()
+    Connections {
+        target: Pad
+        function onLockedChanged() {
+            kb.lockSized = false
+            if (!Pad.locked) kb.take()     // (drop any temporary lock-screen move/resize on unlock)
+        }
+    }
     readonly property bool moved: put !== null || Math.abs(size - 1) > 0.001
-    function keep() { keepSoon.restart() }
+    function keep() { if (!Pad.locked) keepSoon.restart() }
     Timer {
         id: keepSoon
         interval: 700
         onTriggered: {
+            if (Pad.locked) return       // (never write settings from the lock screen)
             const r = v => Math.round(v * 1000) / 1000
             const now = kb.moved ? Object.assign({ size: r(kb.size) }, kb.put ? { x: r(kb.put.x), y: r(kb.put.y) } : { x: null, y: null }) : null
             const patch = JSON.stringify({ osk: { [kb.display]: now } })
@@ -206,7 +215,7 @@ Item {
     readonly property real roomX: Math.max(0, width - plate.width - 2 * edge)
     readonly property real roomY: Math.max(0, height - plate.height - 2 * edge)
     readonly property bool startsHigh: (Prefs.value.pad || {}).osk_position === "top"
-    readonly property real lowY: height - plate.height - u(78)        // (above the bar's islands)
+    readonly property real lowY: height - plate.height - u(Pad.locked ? 18 : 78)        // (above the bar's islands, or near the bottom on the lock screen)
     readonly property real topY: u(48)
     readonly property real homeY: startsHigh ? topY : lowY
     readonly property bool high: plate.y < (height - plate.height) / 2
@@ -221,22 +230,25 @@ Item {
     // bigger, smaller (the tools): about its middle, along the edge of the screen it's nearest to
     function resize(by) {
         const cx = plate.x + plate.width / 2, foot = plate.y + plate.height, up = high, was = put, y = plate.y
-        size = Math.max(sizes[0], Math.min(sizes[1], Math.round((Math.min(size, fits) + by) * 20) / 20))
+        const base = shownSize
+        if (Pad.locked) lockSized = true
+        size = Math.max(sizes[0], Math.min(sizes[1], Math.round((base + by) * 20) / 20))
         if (was) put = shares(cx - plate.width / 2, up ? y : foot - plate.height)
         keep()
     }
     // the tools above the keys: { t, glyph, tip, can }
     readonly property var tools: [
-        { t: "smaller", glyph: "remove", can: size > sizes[0] + 0.001 },
-        { t: "bigger", glyph: "add", can: size < Math.min(sizes[1], fits) - 0.001 },
-        { t: "home", glyph: "restart_alt", can: moved },
+        { t: "smaller", glyph: "remove", can: shownSize > sizes[0] + 0.001 },
+        { t: "bigger", glyph: "add", can: shownSize < Math.min(sizes[1], fits) - 0.001 },
+        { t: "home", glyph: "restart_alt", can: moved || lockSized },
     ]
     function tool(t) {
         if (t === "smaller") resize(-0.1)
         else if (t === "bigger") resize(0.1)
-        else if (t === "home") { size = 1; put = null; keep() }
+        else if (t === "home") { lockSized = false; size = 1; put = null; keep() }
     }
     property string corner: ""              // the corner it's being sized by
+    property bool lockSized: false          // user explicitly sized the keyboard while on the lock screen
     // where it is once it has settled, for whoever asks (Bus Peek "padKeyboard": the tests), in its screen's
     // logical coordinates
     Timer {
@@ -251,7 +263,10 @@ Item {
     readonly property real most: Math.min((width - 2 * u(24) - 2 * plate.pad + gap) / cols,      // (across; and at most 72% of its height)
                                           (0.72 * height - plate.head - plate.pad - u(14) - hints.height - 5 * gap) / (0.86 * 5.64))
     readonly property real fits: Math.max(sizes[0], most / u(68))                                 // the biggest size there's room for
-    readonly property real unit: Math.max(16, Math.floor(Math.min(most, u(68) * size)))
+    // On the lock screen, fit below Plasma's centered password box (~63% down) until the user resizes it.
+    readonly property real lockMost: Math.max(u(38), (0.35 * height - plate.head - plate.pad - u(14) - hints.height - 5 * gap) / (0.86 * 5.64))
+    readonly property real shownSize: Math.min(size, fits, Pad.locked && !lockSized ? Math.max(sizes[0], lockMost / u(68)) : fits)
+    readonly property real unit: Math.max(16, Math.floor(Math.min(most, u(68) * shownSize)))
     readonly property real keyH: Math.round(unit * 0.86)
     readonly property real fnH: Math.round(keyH * 0.64)           // (the top row's keys: short, as a laptop's)
     readonly property var keyLook: Prefs.keys(pal)                // what the keys are made of (the Theme page's Materials)
@@ -297,7 +312,7 @@ Item {
             pal: kb.pal
             screenSize: Qt.size(kb.width, kb.height)       // (its window covers the screen)
             screenPos: Qt.point(plate.x, plate.y + kb.rise)
-            live: LiveGlass.available
+            live: LiveGlass.available && (!Pad.locked || LiveGlass.lockScreen)
         }
         // its bare parts move it (declared under the keys: a press on a key always types). Measured in the
         // window's coordinates, which don't move with it (in its own, the moving plate fed back into the drag)
@@ -346,6 +361,7 @@ Item {
                         } else { kb.corner = ""; kb.keep(); if (Shell.debug) console.warn("ATOM pad keyboard sized to", Math.round(plate.width), Math.round(plate.height)) }
                     }
                     onCentroidChanged: if (active) {
+                        if (Pad.locked) kb.lockSized = true
                         const want = Math.abs(centroid.scenePosition.x - pin.x) + slack
                         kb.size = Math.max(kb.sizes[0], Math.min(kb.sizes[1], kb.fits, (want - 2 * plate.pad + kb.gap) / kb.cols / kb.u(68)))
                         kb.put = kb.shares(cn.atLeft ? pin.x - plate.width : pin.x, cn.atTop ? pin.y - plate.height : pin.y)

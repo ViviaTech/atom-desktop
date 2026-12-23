@@ -11,7 +11,7 @@ import Rice
 // exact shape. It steps aside while a fullscreen window covers the screen, so games keep direct scan-out.
 // It's mapped only where it can be needed, as a full-screen surface costs a render thread and its screen's
 // buffers: near the pointer (Shell.near: it maps as the pointer arrives, before anything there can be clicked),
-// or with a panel, cards or the on-screen keyboard on it; and a while after, so crossing back and forth maps
+// or with a panel or cards on it; and a while after, so crossing back and forth maps
 // nothing. Unmapped, it gives its graphics back (WindowRest).
 Window {
     id: win
@@ -30,7 +30,6 @@ Window {
     flags: Qt.FramelessWindowHint
     visible: !!screenObj && !Windows.isFullscreen(screenName) && !handingBack && kept
     readonly property bool needed: Shell.near(screenName) || mine || sheet.phase !== "closed" || toasts.busy
-                                   || osk.wanted || osk.shown
     property bool kept: true
     onNeededChanged: {
         if (needed) { linger.stop(); kept = true }
@@ -133,20 +132,9 @@ Window {
     }
     readonly property int unread: Notify.unreadTotal      // (starts the notifications' memory with the shell)
 
-    // the on-screen keyboard for a game controller (Atom Pad, bin/pad.py): on this surface, which never takes
-    // the keyboard while no panel is open, so the text field being typed into keeps the focus
-    Keyboard {
-        id: osk
-        anchors.fill: parent
-        pal: pal
-        material: Prefs.material(pal, "keyboard")
-        screenName: win.screenName
-        ui: win.ui
-    }
-
     InputMask {
         window: win
-        shapes: (sheet.shown ? [sheet.shape] : []).concat(toasts.shapes).concat(osk.shapes)
+        shapes: (sheet.shown ? [sheet.shape] : []).concat(toasts.shapes)
         onShapesChanged: if (Shell.debug && shapes.length === 0) console.warn("ATOM mask empty", Date.now() % 100000)
     }
     Item {      // tests: where a click on the surface itself lands (under the panels: on top it took their presses)
@@ -156,7 +144,7 @@ Window {
         TapHandler { onTapped: (pt) => console.warn("ATOM surface tapped at", Math.round(pt.position.x), Math.round(pt.position.y), "shown", sheet.shown) }
     }
     // (no blur under live liquid glass: KWin draws the glass itself from what is behind)
-    BlurBehind { window: win; shapes: (sheet.frosted && sheet.glassBlurs ? [sheet.shape] : []).concat(osk.blurShapes) }
+    BlurBehind { window: win; shapes: sheet.frosted && sheet.glassBlurs ? [sheet.shape] : [] }
 
     // a click anywhere else (another window, the bar) takes the keyboard away: the panel closes
     onActiveChanged: {

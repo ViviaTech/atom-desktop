@@ -156,8 +156,12 @@ bool GlassEffect::supported()
 
 bool GlassEffect::isActive() const
 {
-    return !effects->isScreenLocked()
-        && ((m_painter && (!m_windows.empty() || !m_liquid.empty())) || (m_material && m_material->isActive()));
+    // While locked, desktop window materials and liquid app cards stay off, but shell surfaces that
+    // KWin paints above the lock screen (the on-screen keyboard) still get their live glass.
+    if (effects->isScreenLocked()) {
+        return m_painter && !m_windows.empty();
+    }
+    return (m_painter && (!m_windows.empty() || !m_liquid.empty())) || (m_material && m_material->isActive());
 }
 
 void GlassEffect::update(EffectWindow *w)
@@ -202,7 +206,7 @@ void GlassEffect::prePaintScreen(ScreenPrePaintData &data)
 {
     m_currentView = data.view;
     m_currentScreen = data.screen ? data.screen : (data.view ? data.view->logicalOutput() : nullptr);
-    if (m_material && m_material->isActive()) {
+    if (!effects->isScreenLocked() && m_material && m_material->isActive()) {
         m_material->prepareFrame(m_currentScreen, data.frame);
     }
     effects->prePaintScreen(data);
@@ -211,7 +215,7 @@ void GlassEffect::prePaintScreen(ScreenPrePaintData &data)
 void GlassEffect::postPaintScreen()
 {
     // a material fading in under windows: those windows again next frame (nothing when nothing fades)
-    if (m_material && m_material->fading()) {
+    if (!effects->isScreenLocked() && m_material && m_material->fading()) {
         m_material->repaintFades();
     }
     effects->postPaintScreen();
@@ -243,7 +247,7 @@ RectF GlassEffect::liquidRect(EffectWindow *w, const WindowPaintData &data)
 
 void GlassEffect::prePaintWindow(RenderView *view, EffectWindow *w, WindowPrePaintData &data)
 {
-    if (m_painter && m_material && m_material->hasLiquid() && !m_windows.contains(w)) {
+    if (!effects->isScreenLocked() && m_painter && m_material && m_material->hasLiquid() && !m_windows.contains(w)) {
         LogicalOutput *screen = view ? view->logicalOutput() : nullptr;
         if (m_material->liquidFor(screen, w, 1.0, nullptr)) {
             // what lies behind all of it is read: KWin must draw it, even under opaque parts
@@ -262,7 +266,7 @@ bool GlassEffect::paintWindow(const RenderTarget &renderTarget, const RenderView
 {
     // A liquid glass window's picture of what lies behind it, taken before anything draws under the
     // window (a blur effect does that in drawWindow).
-    if (m_painter && m_material && m_material->hasLiquid() && !m_windows.contains(w)
+    if (!effects->isScreenLocked() && m_painter && m_material && m_material->hasLiquid() && !m_windows.contains(w)
         && m_material->liquidFor(currentScreen(), w, 1.0, nullptr)) {
         const Rect clip = viewport.renderRect().roundedIn();
         const Rect need = grown(liquidRect(w, data).roundedOut(), 4).intersected(clip);
@@ -274,7 +278,7 @@ bool GlassEffect::paintWindow(const RenderTarget &renderTarget, const RenderView
 bool GlassEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w,
                              int mask, const Region &deviceRegion, WindowPaintData &data)
 {
-    if (m_material && m_material->isActive() && !m_windows.contains(w)) {
+    if (!effects->isScreenLocked() && m_material && m_material->isActive() && !m_windows.contains(w)) {
         LogicalOutput *screen = currentScreen();
         MaterialUnderlay::LiquidLook look;
         if (m_painter && m_material->liquidFor(screen, w, std::min(data.xScale(), data.yScale()), &look)) {

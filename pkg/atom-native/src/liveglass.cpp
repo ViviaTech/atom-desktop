@@ -49,7 +49,7 @@ class Manager : public QWaylandClientExtensionTemplate<Manager, &QtWayland::atom
 {
 public:
     Manager()
-        : QWaylandClientExtensionTemplate(1)
+        : QWaylandClientExtensionTemplate(2)
     {
         initialize();
         connect(this, &QWaylandClientExtension::activeChanged, this, [this] { ++generation; });
@@ -228,6 +228,7 @@ LiveGlass::LiveGlass(QObject *parent)
 {
     if (Manager *manager = Manager::instance()) {
         connect(manager, &QWaylandClientExtension::activeChanged, this, &LiveGlass::availableChanged);
+        connect(manager, &QWaylandClientExtension::versionChanged, this, &LiveGlass::availableChanged);
     }
 }
 
@@ -235,6 +236,12 @@ bool LiveGlass::available() const
 {
     Manager *manager = Manager::instance();
     return manager && manager->isActive();
+}
+
+bool LiveGlass::lockScreen() const
+{
+    Manager *manager = Manager::instance();
+    return manager && manager->isActive() && manager->QWaylandClientExtension::version() >= 2;
 }
 
 GlassShape::GlassShape(QQuickItem *parent)

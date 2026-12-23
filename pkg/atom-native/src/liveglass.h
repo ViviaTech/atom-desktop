@@ -28,10 +28,12 @@ class LiveGlass : public QObject
     QML_ELEMENT
     QML_SINGLETON
     Q_PROPERTY(bool available READ available NOTIFY availableChanged)
+    Q_PROPERTY(bool lockScreen READ lockScreen NOTIFY availableChanged)
 
 public:
     explicit LiveGlass(QObject *parent = nullptr);
     bool available() const;
+    bool lockScreen() const;
 
 Q_SIGNALS:
     void availableChanged();

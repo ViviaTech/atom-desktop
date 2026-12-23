@@ -13,21 +13,11 @@ main=$("$here/main-palette.sh") || exit 2
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 # the data as atom/lock.py makes it, for the nested screens, in a folder of the test's
-python3 - "$repo" "$t" "$main" <<'P' || exit 2
+python3 "$here/lock-data.py" "$t" "$main" || exit 2
+python3 - "$t" "$main" <<'P' || exit 2
 import json, sys
 from pathlib import Path
-sys.path.insert(0, sys.argv[1])
-from atom import lock
-t, pal = Path(sys.argv[2]), json.load(open(sys.argv[3]))
-lock.CACHE = t / "cache"
-for face in lock.ORDER:
-    lock.DATA, lock.WEATHER = t / face / "Data.qml", t / face / "Weather.qml"
-    ss = {}
-    for n in ("Virtual-0", "Virtual-1"):
-        s = {"name": n, "image": pal["_wallpaper"], "w": 1600, "h": 900, "display": {"scale": 1.0}}
-        ss[n] = dict(lock.screen_data(s, dict(pal, _wallFit=None), {"lock": {"face": face, "depth": False}}), debug=True)
-    lock.write_data(ss, "Virtual-0", {"lock": {"face": face, "depth": False}})
-    lock.write_weather({"now": {"temp": 16, "code": 2}, "updated": 4e9})
+t, pal = Path(sys.argv[1]), json.load(open(sys.argv[2]))
 good = (t / "monument/Data.qml").read_text()
 def broken(name, text):
     (t / name).mkdir()

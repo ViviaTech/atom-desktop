@@ -1,7 +1,7 @@
 // Pointer and keys for the NESTED KWin of tools/nested/run.sh only (refuses any other compositor:
 // WAYLAND_DISPLAY must be atom-spike-*). Uses KWin's fake-input protocol, allowed there by
 // KWIN_WAYLAND_NO_PERMISSION_CHECKS.
-// usage: fakein move X Y | click [left|right|middle] (move first) | press | release | drag X1 Y1 X2 Y2 | glide X1 Y1 X2 Y2 MS | key CODE | keydown CODE | keyup CODE | type TEXT | wait MS | wheel N ...
+// usage: fakein move X Y | click [left|right|middle] (move first) | press | release | drag X1 Y1 X2 Y2 | glide X1 Y1 X2 Y2 MS | key CODE | keydown CODE | keyup CODE | type TEXT | wait MS | wheel N | stream (evdev events from stdin, "TYPE CODE VALUE" a line: what bin/pad.py would press) ...
 #include <wayland-client.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -74,6 +74,18 @@ int main(int argc, char **argv) {
             i += 5;
         }
         else if (!strcmp(argv[i], "wheel") && i + 1 < argc) { org_kde_kwin_fake_input_axis(fi, 0, wl_fixed_from_double(atof(argv[++i]))); }
+        else if (!strcmp(argv[i], "stream")) {
+            char line[64]; int type, code, value;
+            while (fgets(line, sizeof line, stdin)) {
+                if (sscanf(line, "%d %d %d", &type, &code, &value) != 3) continue;
+                if (type == EV_KEY && code >= BTN_MISC && code < KEY_OK) org_kde_kwin_fake_input_button(fi, code, value);
+                else if (type == EV_KEY) org_kde_kwin_fake_input_keyboard_key(fi, code, value);
+                else if (type == EV_REL && code <= REL_Y) org_kde_kwin_fake_input_pointer_motion(fi, wl_fixed_from_int(code == REL_X ? value : 0), wl_fixed_from_int(code == REL_Y ? value : 0));
+                else if (type == EV_REL && code == REL_WHEEL) org_kde_kwin_fake_input_axis(fi, 0, wl_fixed_from_int(-15 * value));
+                else continue;
+                wl_display_roundtrip(dpy);
+            }
+        }
         else if (!strcmp(argv[i], "wait") && i + 1 < argc) { wl_display_roundtrip(dpy); usleep(atoi(argv[++i]) * 1000); }
         wl_display_roundtrip(dpy);
     }

@@ -7,6 +7,7 @@
 #   Tray         the apps' tray icons (a StatusNotifierHost) and their menus (DBusMenu), for the status island
 #   LiveGlass    KWin draws Atom's liquid glass over what lies behind a window, other windows included
 #                (GlassShape; pkg/atom-glass has the KWin effect and the atom_glass_v1 protocol)
+#   LockScreenOverlay  lets a dedicated shell surface (KeyboardWindow) stay visible above KWin's lock screen
 # And lean.cpp, no QML type: memory settings plasmashell takes on when it loads the module.
 # Built and installed per user (no root): ./build.sh puts the module in ~/.local/lib/qt6/qml/Atom/Native,
 # which plasmashell finds through QML_IMPORT_PATH (systemd/plasma-plasmashell.service.d/rice.conf).
@@ -39,6 +40,7 @@ qt_add_qml_module(atomnative
         src/windowrest.h
         src/filewatch.h src/filewatch.cpp
         src/liveglass.h src/liveglass.cpp
+        src/lockscreenoverlay.h src/lockscreenoverlay.cpp
         src/lean.cpp
 )
 target_include_directories(atomnative PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_BINARY_DIR})
@@ -53,5 +55,8 @@ add_custom_command(
     DEPENDS ${ATOM_GLASS_FRAG} ${ATOM_GLASS_DIR}/glass_shader.py
     VERBATIM)
 target_sources(atomnative PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/atom-glass-shader.h)
-qt6_generate_wayland_protocol_client_sources(atomnative PRIVATE_CODE FILES ${ATOM_GLASS_DIR}/atom-glass-v1.xml)
+qt6_generate_wayland_protocol_client_sources(atomnative PRIVATE_CODE FILES
+    ${ATOM_GLASS_DIR}/atom-glass-v1.xml
+    ${CMAKE_CURRENT_SOURCE_DIR}/kde-lockscreen-overlay-v1.xml
+)
 target_link_libraries(atomnative PRIVATE Qt6::Core Qt6::Gui Qt6::GuiPrivate Qt6::WaylandClient Qt6::Quick Qt6::DBus Qt6::Widgets KF6::WindowSystem dbusmenu-lxqt)

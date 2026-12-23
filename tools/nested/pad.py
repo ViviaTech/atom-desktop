@@ -3,12 +3,14 @@
 the rice to notice it, presses what it's told, and goes away.
 
     pad.py south east west north lb rb start select up down left right [hold:MS] [wait:MS] [stick-right]
+    pad.py -        (the same words from stdin, as they come: one controller that stays for a whole test)
 
 up/down/left/right are the D-pad (a hat, like an Xbox pad); hold:MS keeps the next direction held that
 long (the rice's own repeat runs meanwhile); stick-right etc. push the left stick all the way and let go.
 The device is real for the whole machine while it lives (a second or two): only a surface whose Gamepad is
 active (the launcher or the power overlay, open) reads it.
 """
+import os
 import sys
 import time
 
@@ -24,10 +26,11 @@ caps = {
     e.EV_ABS: [(e.ABS_X, AbsInfo(0, -32768, 32767, 16, 128, 0)), (e.ABS_Y, AbsInfo(0, -32768, 32767, 16, 128, 0)),
                (e.ABS_HAT0X, AbsInfo(0, -1, 1, 0, 0, 0)), (e.ABS_HAT0Y, AbsInfo(0, -1, 1, 0, 0, 0))],
 }
-with UInput(caps, name="Atom test pad", vendor=0x1209, product=0x0001, version=1) as ui:
+# (one with a name of its own is bin/pad.py's alone: Atom.Native's Gamepad only counts "Atom test pad")
+with UInput(caps, name=os.environ.get("ATOM_PAD_TEST_NAME", "Atom test pad"), vendor=0x1209, product=0x0001, version=1) as ui:
     time.sleep(1.2)                     # the rice rescans /dev/input 400 ms after a node appears
     hold = 0.06
-    for a in sys.argv[1:]:
+    for a in (w for line in iter(sys.stdin.readline, "") for w in line.split()) if sys.argv[1:] == ["-"] else sys.argv[1:]:
         if a.startswith("hold:"):
             hold = int(a[5:]) / 1000
             continue

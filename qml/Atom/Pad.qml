@@ -6,8 +6,9 @@ import Atom.Native
 // The shell's half of the game controller (bin/pad.py, atom-plasma-pad.service, which drives the desktop
 // with it). It tells the daemon what the shell has open (the launcher and the power page read the
 // controller themselves: Shell(kind)) and holds the on-screen keyboard's state, which Keyboard (on each
-// screen's sheet window) draws. The daemon talks back on the Bus, topic "pad":
-//   { osk: "show" | "hide" | "toggle" | "move" (dx, dy) | "press" (held) | "release" | "shift" | "layer" | "flip" | "used" }   { action: "power" }
+// screen's dedicated KeyboardWindow, allowed above the lock screen) draws. The daemon talks back on the Bus, topic "pad":
+//   { osk: "show" | "hide" | "toggle" | "move" (dx, dy) | "press" (held) | "release" | "shift" | "layer" | "flip" | "used", locked?: bool }
+//   { locked: bool }   { action: "power" }
 //   { action: "gamemenu", window: { id, pid, cls, caption, screen }, pointer, pad, input }   { action: "gamemenu", close: true }
 // and types what the keyboard's keys say: Key({code, mods}) a key with its modifiers, Text(s) anything. The
 // keyboard's sticky modifiers (Shift, Ctrl, Alt, Super: off, the next key, locked) go to it as Mods(): it holds
@@ -17,6 +18,11 @@ QtObject {
     id: pad
 
     property bool oskShown: false
+    property bool locked: false             // KWin's screen locker is active (bin/pad.py watches ScreenSaver.ActiveChanged)
+    // the controller is working the keyboard on the lock screen: the pointer goes through it then (KeyboardWindow), as KDE's
+    // prompt only stays up for a pointer over the lock screen itself. Left alone for a while, a mouse can click it again
+    readonly property bool through: locked && padBusy.running
+    property Timer padBusy: Timer { interval: 12000 }
     property string oskScreen: ""           // the screen it shows on: the focused one, when it came up
     property string layer: "letters"        // letters | accents
     property int shift: 0                   // 0 off, 1 the next key, 2 locked (letters)
@@ -45,7 +51,8 @@ QtObject {
     // active window is elsewhere), else KWin's active screen as the daemon heard it (the pointer's), else the
     // active window's
     function show(scr) {
-        oskScreen = (Shell.busy && Shell.screen) || scr || Windows.activeScreen || Shell.home("")
+        oskScreen = (!locked && Shell.busy && Shell.screen) || scr || Windows.activeScreen || Shell.home("")
+                    || (Qt.application.screens.length ? Qt.application.screens[0].name : "")
         shift = ctrl = alt = meta = 0
         altgr = false
         oskShown = true
@@ -76,13 +83,17 @@ QtObject {
         }
     }
     function shownOn(scr) { return oskShown && oskScreen === scr }
-    // typing (the daemon presses the keys: they reach the focused text field as a keyboard's would)
+    // typing (the daemon presses the keys: they reach the focused text field as a keyboard's would). The nested tests
+    // only log it, but for one that has a daemon of its own there ({ dry: false })
+    property bool dry: Shell.debug
     function key(code, mods) {
-        if (Shell.debug) { console.warn("ATOM pad key", code, mods); return }       // (the nested tests: never for real)
+        if (Shell.debug) console.warn("ATOM pad key", code, mods)
+        if (dry) return
         call("Key", [JSON.stringify({ code: code, mods: mods || 0 })])
     }
     function text(s) {
-        if (Shell.debug) { console.warn("ATOM pad text", s); return }
+        if (Shell.debug) console.warn("ATOM pad text", s)
+        if (dry) return
         call("Text", [String(s)])
     }
     // the modifiers: what's on as a key's mods (4 Ctrl, 8 Alt, 16 Super; Shift and AltGr come with the level)
@@ -98,7 +109,8 @@ QtObject {
     }
     function sendMods() {
         const st = { shift: shift, ctrl: ctrl, alt: alt, meta: meta }
-        if (Shell.debug) { console.warn("ATOM pad mods", JSON.stringify(st)); return }
+        if (Shell.debug) console.warn("ATOM pad mods", JSON.stringify(st))
+        if (dry) return
         call("Mods", [JSON.stringify(st)])
     }
     // (once per change: after a key that spends them, the key goes first)
@@ -108,8 +120,11 @@ QtObject {
     onMetaChanged: Qt.callLater(sendMods)
     function take(d) {
         if (!d) return
-        if (d.action === "power") { Shell.toggle("power", Windows.activeScreen || Shell.home(""), null); return }
-        if (d.action === "gamemenu") { gameMenu(d); return }
+        if (d.dry !== undefined && Shell.debug) dry = !!d.dry
+        if (d.locked !== undefined) locked = !!d.locked
+        if (d.action === "power") { if (!locked) Shell.toggle("power", Windows.activeScreen || Shell.home(""), null); return }
+        if (d.action === "gamemenu") { if (!locked) gameMenu(d); return }
+        if (d.pad) padBusy.restart()
         if (d.input === "pad") { Shell.padOpened = Date.now(); return }       // (the launcher opens next: in the pad's look)
         switch (d.osk) {
         case "show": show(d.screen); break
