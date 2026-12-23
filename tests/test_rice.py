@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -314,19 +315,47 @@ class UpdateCheck(Golden):
         self.assertEqual([name for name, _ in must], ["mesa"])
         self.golden("update-prompt", {"full": full.splitlines(), "daily": daily.splitlines()})
 
-    def test_claude_starts_with_nothing_of_the_users(self):
-        """It reads web pages, so no memory, settings, plugins or folder of the user's may be in its context."""
+    def claude_run(self, sign_in, refused=""):
+        """What a stand-in for Claude Code is started with, given its sign-in file; it answers 401 to the token
+        `refused`."""
         import tempfile
         from unittest import mock
         uc = api.update_check
         with tempfile.TemporaryDirectory() as d:
-            fake = Path(d) / "claude"
+            fake, creds = Path(d) / "claude", Path(d) / "credentials.json"
+            creds.write_text(json.dumps(sign_in))
             fake.write_text("#!/usr/bin/env python3\nimport json, os, sys\n"
+                            "token, config = map(os.environ.get, ('CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CONFIG_DIR'))\n"
+                            f"if token and token == {refused!r}:\n"
+                            "    print(json.dumps({'type': 'result', 'is_error': True, 'api_error_status': 401}))\n"
+                            "    sys.exit(1)\n"
                             "print(json.dumps({'type': 'result', 'structured_output': "
-                            "{'args': sys.argv[1:], 'cwd': os.getcwd(), 'there': os.listdir()}}))\n")
+                            "{'args': sys.argv[1:], 'cwd': os.getcwd(), 'there': os.listdir(), 'token': token, "
+                            "'config': config, 'configured': os.listdir(config) if config else None}}))\n")
             fake.chmod(0o755)
-            with mock.patch.object(uc, "CLAUDE", fake), mock.patch.object(uc, "DIR", Path(d)):
-                run, _, _ = uc.run_claude("hello", "sonnet", ["mesa"])
+            env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR")}
+            with mock.patch.object(uc, "CLAUDE", fake), mock.patch.object(uc, "DIR", Path(d)), \
+                    mock.patch.object(uc, "SIGN_IN", creds), mock.patch.dict(os.environ, env, clear=True):
+                return uc.run_claude("hello", "sonnet", ["mesa"])[0]
+
+    def test_claude_runs_with_a_configuration_of_its_own(self):
+        """Claude Code puts the account of its configuration folder in the context: a run gets an empty one, and the
+        sign-in by its token. With no token to last the run, or one that's refused, it signs in by itself."""
+        def sign_in(hours):
+            return {"claudeAiOauth": {"accessToken": "t0", "expiresAt": (time.time() + hours * 3600) * 1000}}
+        run = self.claude_run(sign_in(5))
+        self.assertEqual((run["token"], run["configured"]), ("t0", []))
+        self.assertNotEqual(run["config"], run["cwd"])
+        self.assertFalse(Path(run["config"]).exists())
+        for what, run in (("expires during the run", self.claude_run(sign_in(0.4))),
+                          ("refused", self.claude_run(sign_in(5), refused="t0")),
+                          ("another kind of sign-in", self.claude_run({}))):
+            self.assertEqual((run["token"], run["config"]), (None, None), what)
+
+    def test_claude_starts_with_nothing_of_the_users(self):
+        """It reads web pages, so no memory, settings, plugins or folder of the user's may be in its context."""
+        uc = api.update_check
+        run = self.claude_run({})
         for flag in ("--safe-mode", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"):
             self.assertIn(flag, run["args"])
         self.assertEqual(run["args"][run["args"].index("--setting-sources") + 1], "")

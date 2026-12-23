@@ -13,6 +13,10 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - On a screen whose wallpaper is light beside a dark main screen (or the other way round), those panels no longer have
   a second, opaque panel inside: they show the material you picked, like the others.
 
+**The update check**
+- Claude reviews the updates without being told the email address of your Claude account: Claude Code adds it to every
+  conversation, and this one has no use for it.
+
 ## 2.0.0-alpha.3 (2026-12-22)
 
 **Materials**
