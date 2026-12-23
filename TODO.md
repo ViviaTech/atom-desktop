@@ -10,6 +10,7 @@ before the change.
 
 | # | Batch | Needs | Size |
 |---|---|---|---|
+| 0 | The PC doesn't turn off when asked | - | **first**, serious |
 | 1 | Finish the taskbar and materials work | - | done 2026-12-22 |
 | 2 | Bugs seen every day | 1 | done 2026-12-22 |
 | 3 | Nothing gets lost: settings and saved state | 1 | done 2026-12-22 |
@@ -30,8 +31,23 @@ The numbers stay when a batch is done. Do 1 to 5 in order (3 and 4 can swap). Be
 time. "Lab first" means the design is settled in the Atom lab before any QML is written.
 **15 comes before anything new in the taskbar's looks or the materials**: until its design is settled, only bug fixes there.
 
+## 0. The PC doesn't turn off when asked
+
+- [ ] **Shut down (and restart, and sleep) from a game leaves the PC on, behind a black screen** (the user, 2026-12-23; it
+  happened on 22 Dec at 22:25 and 23 Dec at 00:56, and only the power button got out of it). Cause: Game Keeper starts games
+  under CachyOS's `game-performance`, whose plain `systemd-inhibit` blocks *shutdown* as well as sleep. Plasma closes the
+  desktop first and asks for the power off after; systemd refuses it, Plasma's helper doesn't notice and stays, and the
+  session waits for that helper forever. Any program that blocks a shutdown does the same.
+  - A game started by Game Keeper keeps the PC awake, and never blocks a shutdown.
+  - Whatever blocks it, a session that ended to turn the PC off ends with the PC off (KDE's own prompt too).
+  - Something that must finish (a system update) is named before anything closes.
+  - Sleep says who keeps the PC awake instead of doing nothing.
+
 ## Small leftovers
 
+- [ ] **A box with a gradient inside a sheet** (the user, 2026-12-23, on Claude's popup over Sanded glass): sometimes a second
+  rectangle with square corners shows inside the sheet, exactly at the content's edge: a wash of the accents that stops dead
+  there instead of ending with the sheet. No sheet may show an edge of its own content's light, in any material.
 - [ ] **atom-glass doesn't build against KWin's next version** (6.8.80, git master, 2026-12-22): `drawWindow`'s
   signature changed; `setEffectBoundingRect`, `makeOpenGLContextCurrent`, `isOpenGLCompositing` and `openglContext`
   are gone. The `kde-nightly` workflow's summary page says what breaks. Needed before Plasma 6.9.
