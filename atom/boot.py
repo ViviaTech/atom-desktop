@@ -657,12 +657,14 @@ def install_greeter_sync():
 LOGIN_DIR = SYNC.parent / "login"
 LOGIN_CODE = ("bin/login-pad.py", "atom/pads.py", "qml/AtomLogin/Keyboard.qml")
 LOGIN_UNIT = Path("/etc/systemd/user/atom-plasma-login-pad.service")
-LOGIN_WANTS = LOGIN_UNIT.parent / "plasma-login-wayland.target.wants" / LOGIN_UNIT.name
+LOGIN_TARGET = "plasma-login-wayland.target"
+LOGIN_WANTS = LOGIN_UNIT.parent / f"{LOGIN_TARGET}.wants" / LOGIN_UNIT.name
+LOGIN_KDE = Path("/usr/lib/systemd/user", LOGIN_TARGET)
 LOGIN_SERVICE = f"""[Unit]
 Description=Atom: sign in with a game controller
 ConditionUser=plasmalogin
 ConditionPathExists={LOGIN_DIR}/bin/login-pad.py
-PartOf=plasma-login-wayland.target
+PartOf={LOGIN_TARGET}
 After=plasma-login-kwin_wayland.service plasma-login.service
 StartLimitIntervalSec=60
 StartLimitBurst=3
@@ -689,14 +691,26 @@ def login_files():
     return {LOGIN_DIR / f: (ROOT / f).read_text() for f in LOGIN_CODE} | {LOGIN_DIR / "atom/__init__.py": "", LOGIN_UNIT: LOGIN_SERVICE}
 
 
+def stage_login_keyboard(stage):
+    """Those files in a folder of the user's, for the root step to copy from."""
+    shutil.rmtree(stage, ignore_errors=True)
+    for p, text in login_files().items():
+        f = stage / p.relative_to("/")
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text)
+
+
 def login_keyboard_steps(remove=False, root=Path("/"), stage=None):
     """The commands (root's) that install it from `stage`, or take it away. root: another one, for the tests."""
     at = lambda p: str(root / p.relative_to("/"))       # noqa: E731
     gone = [["rm", "-rf", at(LOGIN_DIR), at(LOGIN_WANTS), at(LOGIN_UNIT)]]
     if remove:
         return gone
-    return (gone + [["install", "-D", "-m", "644", str(stage / p.relative_to("/")), at(p)] for p in login_files()]
-            + [["install", "-d", "-m", "755", at(LOGIN_WANTS.parent)], ["ln", "-s", str(LOGIN_UNIT), at(LOGIN_WANTS)]])
+    folders = sorted({d for p in login_files() for d in p.parents if d.is_relative_to(LOGIN_DIR)})
+    # (each folder by name: `install -d` gives the mode to the last one only. The link goes last: until then nothing starts it)
+    return (gone + [["install", "-d", "-m", "755", *map(at, [LOGIN_DIR.parent, *folders, LOGIN_UNIT.parent, LOGIN_WANTS.parent])]]
+            + [["install", "-m", "644", str(stage / p.relative_to("/")), at(p)] for p in login_files()]
+            + [["ln", "-s", str(LOGIN_UNIT), at(LOGIN_WANTS)]])
 
 
 def login_keyboard_state(root=Path("/")):
@@ -711,11 +725,11 @@ def login_keyboard(remove=False, dry=False):
     """Install or remove it (`boot.py login-keyboard`). It's there from the next login screen on."""
     stage = OUT / "login"
     if not remove:
-        shutil.rmtree(stage, ignore_errors=True)
-        for p, text in login_files().items():
-            f = stage / p.relative_to("/")
-            f.parent.mkdir(parents=True, exist_ok=True)
-            f.write_text(text)
+        if not LOGIN_KDE.exists():
+            print("login: a controller can't sign in here: that takes Plasma Login Manager's login screen")
+            return
+        if not dry:
+            stage_login_keyboard(stage)
     for cmd in login_keyboard_steps(remove, stage=stage):
         print("sudo", shlex.join(cmd)) if dry else sudo(*cmd)
     if not dry:

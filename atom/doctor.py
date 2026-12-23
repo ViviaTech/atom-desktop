@@ -58,6 +58,15 @@ WIFI_FIX = ("printf '[connection]\\nwifi.powersave = 2\\n' | sudo tee /etc/Netwo
             " && sudo nmcli general reload && nmcli device reapply IFACE")
 
 
+def login_keyboard():
+    """Signing in with a controller, where that's installed: is the login screen's copy (root's: an update leaves it) this
+    version's?"""
+    from . import boot
+    state = boot.login_keyboard_state()
+    return [] if state is None else [(state, "signing in with a controller: the login screen's copy is this version's",
+                                      f"{ROOT / 'bin/boot.py'} login-keyboard (it needs your password)")]
+
+
 def checks():
     """[(ok, what, fix)]"""
     out = []
@@ -80,7 +89,7 @@ def checks():
     for d in sorted(p for p in (ROOT / "wallpapers").iterdir() if p.is_dir()):
         at = HOME / ".local/share/plasma/wallpapers" / d.name
         out.append((_linked(at, d), f"wallpaper plugin {d.name}", f"ln -sfn {d} {at}"))
-    out += lock.doctor()
+    out += lock.doctor() + login_keyboard()
     for src, link in kwin.packages():
         kind = "script" if link.parent.name == "scripts" else "effect"
         out.append((_linked(link, src), f"KWin {kind} {src.name}", "rice.py setup"))
