@@ -1,7 +1,7 @@
 #!/bin/bash
 # Glimpse's resting band is ONE window (band + strip), in a nested Plasma: it keeps its strip free of maximized
-# windows, a click on its see-through corners reaches the app under them, resting on the strip opens nothing, and
-# pushing against the edge opens the band. Exit 0 = all good.
+# windows, a click on its see-through corners reaches the app under them, resting on the strip opens nothing, pushing
+# against the edge opens the band, and leaving the band closes it. Exit 0 = all good.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 t=$(mktemp -d)
@@ -67,8 +67,9 @@ echo "app top $top" >> "$N/out/state.log"
 $F move 700 $((top + 40)) wait 200 move 700 $((top + 4)) wait 300 click wait 400
 # on the strip, not at its edge: nothing opens
 $F move 700 $((top - 3)) wait 900; mark rested; shot rested
-$F move 720 0 wait 700; mark pushed; shot pushed
-$F move 720 700 wait 900; mark left; shot left
+# one pointer for both: each call of fakein plugs a mouse in and out again, and a mouse that's gone never says it left
+$F move 720 0 wait 1500 move 720 700 wait 1700 & mouse=$!
+sleep 1; mark pushed; shot pushed; sleep 1.2; mark left; shot left; wait $mouse
 kill $app; stop_plasma
 I
 chmod +x "$t/inner.sh"
@@ -84,6 +85,7 @@ check "a maximized window keeps clear of the strip"       "$([ "${top:-0}" -gt 2
 check "a click under the strip is the app's"              "$(grep -c 'app pressed 700 4$' "$N/out/app.log")"
 check "resting on the strip opens nothing"                "$(sed '/## rested/,$d' "$L" | grep -c 'glimpse opens' | grep -c '^0$')"
 check "pushing the edge opens the band, once"             "$(grep -c 'glimpse opens' "$L")"
+check "leaving the band closes it"                       "$(sed '/## left/,$d' "$L" | grep -c 'glimpse closes')"
 if grep -E "(TypeError|ReferenceError|Cannot assign|is not a function|not a type)" "$L" | grep -i glimpse; then fail=1; fi
 echo "logs: $N/out"
 exit $fail

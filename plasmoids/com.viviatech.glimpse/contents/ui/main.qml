@@ -502,6 +502,7 @@ PlasmoidItem {
         id: closeTimer
         onTriggered: {
             if (root.menuOpen || root.stripHovered || root.shelfHovered) return
+            if (Shell.debug && root.shelfOpen) console.warn("ATOM glimpse closes", root.screenName)
             root.shelfOpen = false
             root.hoverTile = null
             root.thumbTile = null
