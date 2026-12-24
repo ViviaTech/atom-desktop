@@ -233,6 +233,7 @@ int main(int argc, char **argv)
             "    Item { id: slot; anchors.fill: parent }\n"
             "    Audit { id: audit }\n"
             "    function look(list) { return audit.run(Host.activeMainUi, slot, list) }\n"
+            "    function nextTab() { return audit.nextTab(Host.activeMainUi) }\n"
             "    Component.onCompleted: {\n"
             "        const ui = Host.activeMainUi\n"
             "        if (ui) { ui.parent = slot; ui.anchors.fill = slot }\n"
@@ -266,22 +267,34 @@ int main(int argc, char **argv)
                 std::fprintf(stdout, "GRAB %s %dx%d dpr %.2f\n",
                              qPrintable(grabPath), img.width(), img.height(), img.devicePixelRatio());
             }
-            // What qml/AtomSettings/Audit.qml finds wrong on the page (ATOM_SETTINGS_AUDIT=list: and what the keys reach)
-            if (!noSkin) {
+            const auto finish = [conformanceId, &host]() {
+                std::fprintf(stdout, "LOAD_OK %s%s\n", qPrintable(conformanceId), host.usedFallback() ? " FALLBACK" : "");
+                std::fflush(nullptr);
+                _exit(0);
+            };
+            if (noSkin) {
+                finish();
+            }
+            // What qml/AtomSettings/Audit.qml finds wrong on the page, tab by tab (ATOM_SETTINGS_AUDIT=list: and what the
+            // keys reach)
+            auto *tabs = new QTimer(win);
+            tabs->setInterval(400);
+            const auto look = [win, tabs, finish]() {
                 QVariant found;
                 QMetaObject::invokeMethod(win, "look", Q_RETURN_ARG(QVariant, found),
                                           Q_ARG(QVariant, qEnvironmentVariable("ATOM_SETTINGS_AUDIT") == QLatin1String("list")));
                 for (const auto lines = found.toString().split(QLatin1Char('\n'), Qt::SkipEmptyParts); const QString &l : lines) {
                     std::fprintf(stdout, "AUDIT %s\n", qPrintable(l));
                 }
-            }
-            if (host.usedFallback()) {
-                std::fprintf(stdout, "LOAD_OK %s FALLBACK\n", qPrintable(conformanceId));
-            } else {
-                std::fprintf(stdout, "LOAD_OK %s\n", qPrintable(conformanceId));
-            }
-            std::fflush(nullptr);
-            _exit(0);
+                QVariant more;
+                QMetaObject::invokeMethod(win, "nextTab", Q_RETURN_ARG(QVariant, more));
+                if (!more.toBool()) {
+                    finish();
+                }
+            };
+            QObject::connect(tabs, &QTimer::timeout, win, look);
+            tabs->start();
+            look();
         });
 
         return app.exec();

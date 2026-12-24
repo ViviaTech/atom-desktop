@@ -2,6 +2,7 @@
 // Strips trailing colons from KDE section labels; no ruled lines.
 import QtQuick
 import AtomSkin 1.0
+import "Words.js" as Words
 
 Text {
     id: heading
@@ -11,10 +12,7 @@ Text {
     property real topSpace: 34
     property real bottomSpace: 6
 
-    text: {
-        const clean = String(heading.title || "").replace(/:\s*$/, "").trim()
-        return clean
-    }
+    text: Words.label(heading.title)
     visible: text.length > 0
     color: Skin.ink ?? "#e6e8f0"
     font.family: Skin.wideFont || "Hubot Sans"

@@ -2,6 +2,7 @@
 // Matches settings-final.html .lab.
 import QtQuick
 import AtomSkin 1.0
+import "Words.js" as Words
 
 Item {
     id: fieldLab
@@ -10,7 +11,7 @@ Item {
     property string hintText: ""
     property real topSpace: 18
     property real bottomSpace: 10
-    readonly property string cleanedLabel: String(fieldLab.labelText || "").replace(/&(?=[A-Za-z0-9])/g, "").replace(/:\s*$/, "").trim()
+    readonly property string cleanedLabel: Words.label(fieldLab.labelText)
     readonly property bool hasContent: cleanedLabel.length > 0 || String(fieldLab.hintText || "").trim().length > 0
 
     visible: hasContent

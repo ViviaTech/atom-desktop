@@ -8,6 +8,7 @@ import QtQuick.Layouts
 import QtQuick.Templates as T
 import org.kde.kirigami.layouts as KirigamiLayouts
 import AtomSkin 1.0
+import "../AtomParts/Words.js" as Words
 
 T.ComboBox {
     id: control
@@ -37,7 +38,7 @@ T.ComboBox {
 
     readonly property string atomTitle: {
         const fl = String(control.KirigamiLayouts.FormData.label || "")
-        const clean = fl.replace(/&(?=[A-Za-z0-9])/g, "").replace(/:\s*$/, "").trim()
+        const clean = Words.label(fl)
         if (clean.length > 0) return clean
         if (control.Accessible.name && control.Accessible.name.length > 0) return control.Accessible.name
         return "Choose an option"

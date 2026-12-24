@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import org.kde.kirigami.primitives as Primitives
 import org.kde.kirigami.forms.private.templates as FT
 import AtomSkin 1.0
+import "../../../../../../AtomParts/Words.js" as Words
 
 FT.FormAction {
     id: root
@@ -53,7 +54,7 @@ FT.FormAction {
                 right: parent.right
                 verticalCenter: parent.verticalCenter
             }
-            text: root.action ? root.action.text : ""
+            text: root.action ? Words.plain(root.action.text) : ""
             color: Skin.ink ?? "#e6e8f0"
             font.family: Skin.uiFont || "Inter"
             font.pixelSize: 16

@@ -3,7 +3,7 @@
 //   split    an answer that doesn't stand under its own question (in another column, or under another question)
 //   raw      a text that shows its marks: tags, or the & of an underlined key
 //   start    the highlight would start on something that removes, resets or undoes
-// `run` gives a line for each, and with `list` what the keys can reach on the page.
+// `run` gives a line for each, and with `list` what the keys can reach on the page; `nextTab` opens the page's next tab.
 import QtQuick
 import QtQuick.Templates as T
 import "Nav.js" as Nav
@@ -19,6 +19,25 @@ QtObject {
         const rich = format !== undefined && format !== Text.PlainText && (format !== Text.AutoText || tag.test(text))
         const s = rich ? text.replace(new RegExp(tag.source, "gi"), "").replace(entity, "") : text
         return !rich && tag.test(s) ? "tags" : mark.test(s) ? "&" : ""
+    }
+
+    property var opened: []
+    function nextTab(ui) {
+        let next = null
+        const walk = (node, depth) => {
+            if (!node || next || depth > 40 || !node.visible) return
+            if (node instanceof T.AbstractButton && Nav.typeNameOf(node).indexOf("TabButton") >= 0) {
+                if (node.checked) opened.push(node)
+                else if (opened.indexOf(node) < 0) next = node
+            }
+            const kids = node.children
+            for (let i = 0; kids && i < kids.length; i++) walk(kids[i], depth + 1)
+        }
+        walk(ui, 0)
+        if (!next) return false
+        opened.push(next)
+        next.click()
+        return true
     }
 
     function run(ui, root, list) {

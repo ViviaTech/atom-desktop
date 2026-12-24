@@ -1,4 +1,5 @@
 .pragma library
+.import "skin/AtomParts/Words.js" as Words
 
 // Spatial focus navigation, scoring (exact formula from studies/settings-final.html),
 // KDE KCM focusable collection, key handover detection, and caption harvesting.
@@ -47,10 +48,6 @@ function isItemShowing(item, stopAt) {
         cur = cur.parent
     }
     return true
-}
-
-function cleanLabel(s) {
-    return String(s || "").replace(/&(?=[A-Za-z0-9])/g, "").replace(/:\s*$/, "").trim()
 }
 
 // Spatial candidate selection matching settings-final.html §5:
@@ -185,7 +182,7 @@ function collectKcmFocusables(kcmRoot, winRoot) {
 }
 
 function wordsOf(item) {
-    return cleanLabel((item && (item.text || (item.action && item.action.text))) || "")
+    return Words.label((item && (item.text || (item.action && item.action.text))) || "")
 }
 
 function iconOf(item) {
@@ -225,7 +222,7 @@ function asksFirst(item) {
 // The name of the list row a button is in ("" outside one)
 function rowNameOf(item) {
     for (let p = item ? item.parent : null, up = 0; p && up < 12; p = p.parent, up++)
-        if (p.clicked !== undefined && typeof p.text === "string" && p.text.trim().length > 0) return cleanLabel(p.text)
+        if (p.clicked !== undefined && typeof p.text === "string" && p.text.trim().length > 0) return Words.label(p.text)
     return ""
 }
 
@@ -290,10 +287,6 @@ function findSiblingHelpText(item) {
     return ""
 }
 
-function stripHtml(s) {
-    return String(s || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
-}
-
 // Harvest tip + help caption from a KDE KCM control for the bottom footer bar
 function harvestCaption(item) {
     if (!item) return { tip: "", help: "" }
@@ -305,13 +298,13 @@ function harvestCaption(item) {
 
     try {
         if (typeof item.text === "string" && item.text.trim().length > 0)
-            tip = cleanLabel(item.text)
+            tip = Words.label(item.text)
         else if (typeof item.displayText === "string" && item.displayText.trim().length > 0)
-            tip = cleanLabel(item.displayText)
+            tip = Words.label(item.displayText)
         else if (item.Accessible && typeof item.Accessible.name === "string" && item.Accessible.name.trim().length > 0)
-            tip = cleanLabel(item.Accessible.name)
+            tip = Words.label(item.Accessible.name)
         else if (typeof item.placeholderText === "string" && item.placeholderText.trim().length > 0)
-            tip = cleanLabel(item.placeholderText)
+            tip = Words.label(item.placeholderText)
     } catch (e) {}
 
     // Walk up briefly for a FormEntry title if tip is still empty
@@ -319,24 +312,24 @@ function harvestCaption(item) {
         let p = item.parent
         for (let i = 0; i < 4 && p && !tip; i++) {
             if (typeof p.title === "string" && p.title.trim().length > 0)
-                tip = cleanLabel(p.title)
+                tip = Words.label(p.title)
             else if (typeof p.rawLabel === "string" && p.rawLabel.trim().length > 0)
-                tip = cleanLabel(p.rawLabel)
+                tip = Words.label(p.rawLabel)
             p = p.parent
         }
     }
 
     try {
         if (item.ToolTip && typeof item.ToolTip.text === "string" && item.ToolTip.text.trim().length > 0)
-            help = stripHtml(item.ToolTip.text)
+            help = Words.plain(item.ToolTip.text)
         else if (typeof item.toolTipText === "string" && item.toolTipText.trim().length > 0)
-            help = stripHtml(item.toolTipText)
+            help = Words.plain(item.toolTipText)
         else if (item.Accessible && typeof item.Accessible.description === "string" && item.Accessible.description.trim().length > 0)
-            help = stripHtml(item.Accessible.description)
+            help = Words.plain(item.Accessible.description)
     } catch (e) {}
 
     if (!help)
-        help = stripHtml(findSiblingHelpText(item))
+        help = Words.plain(findSiblingHelpText(item))
 
     if (takesAway(item) === "removes") {        // which one, before it's gone
         const row = rowNameOf(item)
