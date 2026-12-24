@@ -72,7 +72,8 @@ for i in $(seq 30); do grep -q "island a at" "$L" && break; sleep 0.3; done
 C=$(grep -o 'ATOM island calendar at [0-9]* [0-9]*' "$L" | tail -1 | awk '{print $5, $6}')
 [ -n "$C" ] || C="1540 877"
 step() { mark "$1"; echo "## $1" >> "$N/out/app.log"; }
-step "focus app";      $F move 800 450 click wait 300 type "a" wait 300
+for i in $(seq 30); do grep -q "app active true" "$N/out/app.log" && break; sleep 0.2; done      # (its window is up)
+step "focus app";      $F move 800 450 click wait 700 type "a" wait 300
 step "open calendar";  $F move $C click wait 150; shot c-grow; $F wait 900; shot c-open
 step "next day";       $F key 106 wait 500; shot c-tomorrow
 step "next month";     $F key 105 wait 300 key 109 wait 700; shot c-month

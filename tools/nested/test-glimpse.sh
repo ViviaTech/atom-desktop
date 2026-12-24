@@ -74,7 +74,7 @@ sleep 1; mark pushed; shot pushed; sleep 1.2; mark left; shot left; wait $mouse
 # thrown at the corner: it meets the edge on the way, then runs along it
 $F move 900 500 wait 300 glide 900 500 1300 0 60 glide 1300 0 1599 0 40 wait 700 & mouse=$!
 sleep 1; mark thrown; shot corner; wait $mouse
-mark still; $F move 1300 400 wait 200 move 1300 0 wait 700 move 1300 700 wait 900; mark edge
+mark still; $F move 1000 400 wait 200 move 1000 0 wait 700 move 1000 700 wait 900; mark edge     # (clear of the corner at a TV's sizes too)
 $F move 1590 0 wait 300 click wait 900
 kill -0 $app 2>/dev/null && echo "app still there" >> "$N/out/state.log"
 mark closed
