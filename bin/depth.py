@@ -2,7 +2,8 @@
 """The desk clock's depth effect, in the background (atom/depth.py says how it works).
 
     depth.py job         set up if needed, then work through the queue and put the results in the screens'
-                         palettes; one job at a time (a second start asks the running one for another round)
+                         palettes; one job at a time (a second start asks the running one for another round).
+                         Without a connection to download with, it stays and goes on once there is one
     depth.py setup       only the setup: the venv (pinned: atom/data/depth-requirements.txt) and the model
                          (pinned by sha256), with progress in ~/.cache/rice/depth/status.json (the Theme page)
     depth.py status      the state, as JSON
@@ -18,8 +19,10 @@ clock moves and fades by itself.
 import fcntl
 import functools
 import hashlib
+import itertools
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -34,11 +37,32 @@ from atom import depth, util  # noqa: E402
 PY = depth.VENV / "bin/python"
 LOCK = depth.DIR / "job.lock"
 AGAIN = depth.DIR / "again"
+WAITING = depth.DIR / "waiting.lock"
+OFFLINE = 3                                                         # work(): nothing to download with
+
+# how pip and urllib say it, and what the Theme page says of it (the log has the rest)
+NO_NET = re.compile(r"name resolution|name or service not known|no address associated|NewConnectionError|unreachable|no route to host|"
+                    r"timed out|connection (?:refused|reset|aborted|broke)|remote end closed", re.I)
+NO_ROOM = re.compile(r"no space left|disk quota", re.I)
+SAYS = {"offline": "There's no connection to download it with. It goes on by itself once you're online.",
+        "disk": "There isn't enough room on the disk for it.",
+        "setup": "It couldn't be installed. The reason is in Atom's log.",
+        "compute": "It couldn't look at the wallpaper. The reason is in Atom's log."}
 
 
 def status(**kv):
     kv.setdefault("at", int(time.time()))
-    return depth.set_status(**kv)
+    return depth.set_status(**dict({"why": ""}, **kv))
+
+
+def failed(step, e):
+    """What stopped it: all of it in the log, words in the status. Returns which words (SAYS)."""
+    raw = getattr(e, "stderr", None) or ""
+    raw = f"{e} {raw.decode(errors='replace') if isinstance(raw, bytes) else raw}".strip()
+    why = step if step == "compute" else "offline" if NO_NET.search(raw) else "disk" if NO_ROOM.search(raw) else "setup"
+    util.warn("depth: %s failed: %s", step, raw[-2000:])
+    status(state="error", step=step, why=why, message=SAYS[why], progress=0)
+    return why
 
 
 # ---------------------------------------------------------------------------------------------- setup
@@ -94,6 +118,8 @@ def download(url, dest, sha, size):
                 last = time.monotonic()
                 status(state="setup", step="model", progress=0.3 + 0.7 * got / max(total, 1), done=got,
                        total=total, message="Downloading the depth model")
+    if got < total:
+        raise ConnectionError(f"{url}: connection broke off at {got} of {total} bytes")
     h = hashlib.sha256()
     with open(tmp, "rb") as f:
         for block in iter(lambda: f.read(1 << 20), b""):
@@ -117,22 +143,54 @@ def setup():
 
 def job():
     depth.DIR.mkdir(parents=True, exist_ok=True)
-    lock = open(LOCK, "w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        AGAIN.touch()               # (one runs: it takes another round when it's done)
-        return 0
     try:
         os.nice(5)
     except OSError:
         pass
+    for nth in itertools.count():
+        with open(LOCK, "w") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                AGAIN.touch()       # (one runs: it takes another round when it's done)
+                return 0
+            code = work()
+        if code != OFFLINE or not wait_online(nth):
+            return min(code, 1)
+
+
+def wanted():
+    from atom import lock
+    cfg = util.settings()
+    return depth.enabled(cfg) or lock.depth_on(cfg)
+
+
+def wait_online(nth):
+    """Nothing to download with: wait till another try is worth it, True then: when the connection is back, or, where there
+    seems to be one and it got nothing, a while later (longer each time: `nth`). False when a job waits already, or nobody
+    wants the effect any more. (The job's own lock is free meanwhile: "Try again" doesn't wait for this.)"""
+    with open(WAITING, "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return False
+        nm = shutil.which("nm-online")
+        while wanted():
+            began = time.monotonic()
+            code = subprocess.run([nm, "-q", "-t", "900"], check=False).returncode if nm else 2    # 0 online, 1 not yet, 2 no idea
+            if code != 1:
+                back = code == 0 and time.monotonic() - began > 2
+                time.sleep(3 if back else min(60 * 2 ** nth, 1800))
+                return wanted()
+    return False
+
+
+def work():
+    """One go at it, with the job's lock: the setup, then the queue."""
     try:
         setup()
     except Exception as e:          # (no network, no disk, a bad download: the clock stays plain)
-        util.warn("depth: setup failed: %s", e)
-        status(state="error", step="setup", message=_short(e), progress=0)
-        return 1
+        return OFFLINE if failed("setup", e) == "offline" else 1
     for _ in range(4):              # (a new wallpaper while it worked: another round)
         AGAIN.unlink(missing_ok=True)
         if not depth.QUEUE.exists():
@@ -141,19 +199,12 @@ def job():
         r = subprocess.run([str(PY), "-I", str(Path(__file__).resolve()), "compute"], capture_output=True,
                            text=True, timeout=600)
         if r.returncode:
-            util.warn("depth: compute failed: %s", (r.stderr or r.stdout).strip()[-400:])
-            status(state="error", step="compute", message=_short((r.stderr or r.stdout).strip().splitlines()[-1:]
-                                                                 or "failed"), progress=0)
+            failed("compute", (r.stderr or r.stdout).strip())
             return 1
         if not AGAIN.exists():
             break
     status(state="ready", step="", progress=1, message="")
     return 0
-
-
-def _short(e):
-    s = str(e[0] if isinstance(e, list) and e else e)
-    return s[:200]
 
 
 def compute():
@@ -211,7 +262,7 @@ def enable():
 def disable():
     """Turned off: nothing to stop (the theme run that follows takes the effect out of the palettes)."""
     s = depth.status()
-    if s.get("state") in ("setup", "working"):
+    if s.get("state") in ("setup", "working", "error"):
         status(state="idle", step="", progress=0, message="")
     return 0
 
@@ -249,8 +300,7 @@ def main(argv):
         try:
             setup()
         except Exception as e:
-            status(state="error", step="setup", message=_short(e), progress=0)
-            print(f"depth: {e}", file=sys.stderr)
+            print(f"depth: {SAYS[failed('setup', e)]} ({e})", file=sys.stderr)
             return 1
         status(state="ready", step="", progress=1, message="")
         return 0

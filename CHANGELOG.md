@@ -66,6 +66,10 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - **Music on the desk**, there too: off keeps what's playing off the desktop. The panel on the taskbar still has it.
 - In a terminal: `atom icons`, `atom icons <name>`, `atom desk music on|off`.
 
+**The depth effect**
+- Without a connection it says so in words, with a button to try again, and it goes on by itself once you're online. A full disk
+  is said too.
+
 **Keyboard lights**
 - A Razer keyboard Atom can't light yet has a button, **Set up**: it asks for your password once, and the keys light up. Until then the
   page draws them dark.

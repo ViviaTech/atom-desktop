@@ -327,6 +327,10 @@ Item {
     readonly property bool depthOn: draft.depth !== undefined ? draft.depth : Prefs.moduleEnabled("depth", false)
     WatchedJson { id: depthJob; path: sh.home + "/.cache/rice/depth/status.json"; active: tm.depthOn || tm.lockDepth }
     readonly property var depthStatus: depthOn || lockDepth ? depthJob.value : null
+    function retryDepth() {         // (a failed setup, gone at once more: its status says how it goes)
+        if (Shell.debug) { console.warn("ATOM theme depth retry"); return }
+        sh.connectSource('setsid -f "$HOME/.config/plasma-rice/bin/depth.py" job >/dev/null 2>&1 #depth')
+    }
     function setDepth(on) {
         if (depthOn === on) return
         setDraft("depth", on, false)

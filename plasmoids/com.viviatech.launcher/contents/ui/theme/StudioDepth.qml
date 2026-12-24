@@ -3,7 +3,8 @@ import Atom
 import Rice
 
 // A depth effect's switch on the Theme page (the desk clock's, the lock screen's) with, beside it, what turning it on
-// costs and then what the one job behind both is doing: the download as it goes, the pictures it looks at.
+// costs and then what the one job behind both is doing: the download as it goes, the pictures it looks at, or in words what
+// stopped it, with a button to try again (without a connection it goes on by itself once there is one).
 Row {
     id: dp
     required property Item studio
@@ -17,6 +18,7 @@ Row {
     readonly property var job: on ? studio.model.depthStatus : null
     readonly property bool here: !!(costs && costs.installed)
     readonly property string cost: here ? "costs nothing, its model is already here" : "downloads " + (costs ? costs.modelMB + costs.runtimeMB + " MB" : "about 130 MB") + " once"
+    readonly property bool failed: !!job && job.state === "error"
     readonly property bool busy: !!(job && (job.state === "setup" || job.state === "working"))
     readonly property string line: {
         const j = job
@@ -25,7 +27,7 @@ Row {
             return "Downloading the depth model · " + Math.round((j.done || 0) / 1e6) + " of " + Math.round((j.total || 0) / 1e6) + " MB"
         if (j && j.state === "setup") return "Installing its runtime (" + (costs ? costs.runtimeMB : 51) + " MB) · this takes a minute"
         if (j && j.state === "working") return "Finding what stands in front, on each screen's wallpaper"
-        if (j && j.state === "error") return "Couldn't finish: " + (j.message || "unknown error") + " · turn it off and on to try again"
+        if (failed) return j.why && j.message ? j.message : "It couldn't be installed."
         return saysOn
     }
     spacing: studio.d(20)
@@ -43,9 +45,9 @@ Row {
         spacing: dp.studio.d(8)
         Text {
             text: dp.line
-            width: Math.min(implicitWidth, dp.studio.mainWidth - toggle.width - dp.studio.d(20))
-            elide: Text.ElideRight
-            color: dp.job && dp.job.state === "error" ? dp.lk.bad : dp.lk.fgDim
+            width: Math.min(implicitWidth, dp.studio.mainWidth - toggle.width - dp.studio.d(20) - (again.visible ? again.width + dp.studio.d(20) : 0))
+            wrapMode: Text.WordWrap; lineHeight: 1.15
+            color: dp.failed ? dp.lk.fg : dp.lk.fgDim
             font.family: Tokens.font.ui; font.pixelSize: dp.studio.d(14.5)
         }
         Rectangle {         // how far it is: a thin line that fills
@@ -59,5 +61,16 @@ Row {
                 Behavior on width { NumberAnimation { duration: Tokens.ms(400); easing.type: Easing.OutCubic } }
             }
         }
+    }
+    StudioChip {
+        id: again
+        visible: dp.failed
+        studio: dp.studio
+        fkey: dp.fkey + ":again"
+        icon: "refresh"
+        text: "Try again"
+        desc: "<b>Try again</b> It " + dp.cost + "."
+        act: "Try again"
+        onActivated: { dp.studio.focusKey(dp.fkey, "key"); dp.studio.model.retryDepth() }      // (it goes: the lens is on the switch then)
     }
 }
