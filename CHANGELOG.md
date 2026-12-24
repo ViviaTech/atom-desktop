@@ -44,6 +44,13 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - Removing a line and "Clear history" can be undone for a few seconds, and a search that finds nothing says so.
 - Searching for what's on the clipboard (Alt+Shift+F2) works again.
 
+**The calendar**
+- **Connect your calendars in Settings › Weather & calendar**: paste the address Google, Outlook, iCloud, Proton or Nextcloud has for other
+  apps, see what's in it, and Apply. As many as you like; each event says which one it's from. Removing one can be taken back
+  until you apply. No more command to type, and an empty day leads there.
+- Turning to another month takes the chosen day along, and back in this month it's today.
+- A calendar that can't be reached for a while keeps its events and says so.
+
 **Power**
 - **Ctrl+Alt+Del and the PC's power button open Atom's power page**, not KDE's log-out screen (which still comes up by itself if
   the desktop isn't running).

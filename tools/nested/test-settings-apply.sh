@@ -3,7 +3,8 @@
 # part of Atom saved meanwhile; a settings.json that can't be read is never written over and the page says so, its
 # changes still there; leaving or closing with "Apply" waits until it's saved. A module's page is drawn from its
 # module.json (here one in the throwaway home): a line typed in, a switch, a number, saved together. The weather's city is
-# looked up (in a stand-in for the place search) before it's kept, and the holidays' region goes by its name.
+# looked up (in a stand-in for the place search) before it's kept, and the holidays' region goes by its name. A calendar's
+# address is pasted, looked at, connected with Apply and removed the same way; a page that isn't one isn't kept.
 # ATOM_SETTINGS_BIN: another build than ~/.local/bin's. Exit 0 = all good.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -58,7 +59,25 @@ kill $app
 mkdir -p "$N/py"
 cat > "$N/py/sitecustomize.py" <<'P'
 import io, json, urllib.parse, urllib.request
+CAL = """BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//t//
+X-WR-CALNAME:Work
+BEGIN:VEVENT
+UID:1@t
+SUMMARY:Standup
+DTSTART:%s
+RRULE:FREQ=DAILY;COUNT=3
+END:VEVENT
+END:VCALENDAR
+"""
 def urlopen(url, timeout=None):
+    url = getattr(url, "full_url", url)
+    if url == "https://cal.test/work.ics":
+        import datetime
+        return io.BytesIO((CAL % f"{datetime.date.today() + datetime.timedelta(1):%Y%m%d}T090000").replace("\n", "\r\n").encode())
+    if url == "https://cal.test/page":
+        return io.BytesIO(b"<html>Sign in</html>")
     if "geocoding" not in str(url):
         raise OSError("no network in this test")
     name = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))["name"]
@@ -73,13 +92,22 @@ sleep 5
 $F key 106 wait 400 key 28 wait 300 key 45 key 21 key 45 key 28 wait 1500; shot place-unknown      # "xyx": no such city
 $F keydown 29 key 31 keyup 29 wait 1200; save place-unknown
 $F key 28 wait 300 key 48 key 19 key 30 key 34 key 30 key 28 wait 1500; shot place-found           # "braga"
-$F key 108 wait 300 key 108 wait 300 key 28 wait 300 key 48 key 30 key 47 key 30 key 19 key 23 key 30 key 28 wait 500     # "bavaria"
+$F key 108 wait 300 key 108 wait 300 key 108 wait 300 key 28 wait 300 key 48 key 30 key 47 key 30 key 19 key 23 key 30 key 28 wait 500     # "bavaria"
 $F keydown 29 key 31 keyup 29 wait 2500; shot place-saved; save place
 $F key 103 wait 300 key 28 wait 300 keydown 29 key 31 keyup 29 wait 2500; shot place-none; save place-none
+paste() { echo -n "$1" | wl-copy; $F key 28 wait 300 keydown 29 key 30 keyup 29 wait 100 keydown 29 key 47 keyup 29 wait 200 key 28 wait 1500; }
+secrets() { cp "$HOME/.config/atom-plasma/secrets.json" "$N/out/$1.json" 2>/dev/null; stat -c %a "$HOME/.config/atom-plasma/secrets.json" > "$N/out/$1.mode" 2>/dev/null; cp "$HOME/.cache/rice/calendar.json" "$N/out/$1-calendar.json" 2>/dev/null; }
+$F key 103 wait 300                                                  # up to the calendars' field
+paste "https://cal.test/page"; shot calendar-page
+$F keydown 29 key 31 keyup 29 wait 800; secrets cal-page
+paste "webcal://cal.test/work.ics"; shot calendar-found
+$F keydown 29 key 31 keyup 29 wait 2500; shot calendar-connected; secrets cal-on
+$F key 103 wait 300 key 28 wait 400; shot calendar-gone
+$F keydown 29 key 31 keyup 29 wait 2500; secrets cal-off
 kill $app
 I
 chmod +x "$t/inner.sh"
-N=$("$here/run.sh" "$t/inner.sh" 160 | tail -1)
+N=$("$here/run.sh" "$t/inner.sh" 190 | tail -1)
 rm -r "$t"
 python3 - "$N/out" <<'P'
 import json, sys
@@ -108,6 +136,15 @@ def place(name):
 check("a city nobody finds isn't kept", place("place-unknown"), (None, None))
 check("a city and a region are, by name", place("place"), ({"city": "braga"}, {"holidays": "de-by_de"}))
 check("no holidays at all", place("place-none"), ({"city": "braga"}, {"holidays": "none"}))
+check("a web page isn't kept as a calendar", (out / "cal-page.json").exists(), False)
+def secret(name):
+    return json.loads((out / f"{name}.json").read_text())["calendar"]["feeds"]
+check("a calendar is, by its name", secret("cal-on"), [{"url": "https://cal.test/work.ics", "name": "Work"}])
+check("its address is for its owner only", (out / "cal-on.mode").read_text().strip(), "600")
+cal = json.loads((out / "cal-on-calendar.json").read_text())
+check("its events are in Atom's calendar", [e["title"] for e in cal["events"]], ["Standup"] * 3)
+check("without the address", "cal.test/" in json.dumps(cal), False)
+check("and it can be removed", (secret("cal-off"), json.loads((out / "cal-off-calendar.json").read_text())["events"]), ([], []))
 print("shots:", out)
 sys.exit(bool(bad))
 P

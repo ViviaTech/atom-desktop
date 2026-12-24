@@ -3,12 +3,14 @@ import QtQuick.Layouts
 import QtCore
 import Atom
 import Rice
+import "parts"
 
 // The calendar panel (the clock island): the month on the left (today a filled circle, holidays in the
 // tertiary colour, events as dots under their day; months slide when you change them) and the chosen
-// day's agenda on the right (its holiday, its events, and, on today, what's next). Data: agenda.py
-// (~/.cache/rice/calendar.json: the holidays where you are + the Google Calendar of the secret iCal address).
-// Keys: arrows move the day, Page Up/Down the month, Home goes back to today, Esc closes.
+// day's agenda on the right (its holiday, its events, and, on today, what's next): always a day of the month
+// beside it. Data: agenda.py (~/.cache/rice/calendar.json: the holidays where you are + your calendars, which Atom
+// Settings connects). Keys: arrows move the day, Page Up/Down the month, Home goes back to today, Enter connects a
+// calendar while there's none, Esc closes.
 FocusScope {
     id: cal
     property RicePalette ricePalette: null
@@ -32,7 +34,8 @@ FocusScope {
     }
     RiceShell { id: sh; onNewData: (source, data) => disconnectSource(source) }
     readonly property var feed: agenda.value || ({})      // (not `data`: every Item has one)
-    readonly property bool connected: feed.source === "ical"
+    readonly property var feeds: feed.feeds || []
+    readonly property bool known: !!feed.updated            // (before the first answer: nothing to say about calendars)
     function key(d) { return Qt.formatDate(d, "yyyy-MM-dd") }
     function dayOf(iso) {       // "2026-11-20" (all day) or "2026-11-10T15:00+00:00"
         if (iso.length <= 10) { const p = iso.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]) }
@@ -66,13 +69,30 @@ FocusScope {
         month = next
         monthIn.restart()
     }
+    // another month: its same day (the 31st is the 30th in April, and the 31st again in May), or today where today is
+    property int dayWanted: 1
+    function turn(by) {
+        const m = new Date(month.getFullYear(), month.getMonth() + by, 1)
+        const last = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate()
+        const here = m.getFullYear() === now.getFullYear() && m.getMonth() === now.getMonth()
+        selected = here ? new Date(now) : new Date(m.getFullYear(), m.getMonth(), Math.min(dayWanted, last))
+        setMonth(m.getFullYear(), m.getMonth())
+    }
     function pick(d) {
         selected = d
+        dayWanted = d.getDate()
         if (d.getMonth() !== month.getMonth() || d.getFullYear() !== month.getFullYear()) setMonth(d.getFullYear(), d.getMonth())
     }
     function step(days) { const d = new Date(selected); d.setDate(d.getDate() + days); pick(d) }
     function today() { now = new Date(); pick(new Date(now)) }
     readonly property bool todayPicked: key(selected) === key(now)
+    readonly property string shows: key(selected) + " in " + Qt.formatDate(month, "yyyy-MM")
+    onShowsChanged: Qt.callLater(() => { if (cal && Shell.debug) console.warn("ATOM calendar shows", cal.shows) })
+    function openSettings() {
+        Shell.close()
+        if (Shell.debug) { console.warn("ATOM calendar run settings"); return }
+        sh.exec("settings", [String(StandardPaths.writableLocation(StandardPaths.HomeLocation)).replace(/^file:\/\//, "") + "/.config/plasma-rice/bin/systemsettings", "atom_place"])
+    }
 
     // the sheet calls this as the panel comes in: back to today, fresh data
     function enter() {
@@ -85,9 +105,10 @@ FocusScope {
     Keys.onUpPressed: step(-7)
     Keys.onDownPressed: step(7)
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_PageUp) { setMonth(month.getFullYear(), month.getMonth() - 1); event.accepted = true }
-        else if (event.key === Qt.Key_PageDown) { setMonth(month.getFullYear(), month.getMonth() + 1); event.accepted = true }
+        if (event.key === Qt.Key_PageUp) { turn(-1); event.accepted = true }
+        else if (event.key === Qt.Key_PageDown) { turn(1); event.accepted = true }
         else if (event.key === Qt.Key_Home) { today(); event.accepted = true }
+        else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && connect.visible) { openSettings(); event.accepted = true }
     }
 
     // ------------------------------------------------------------------ the month
@@ -140,7 +161,7 @@ FocusScope {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: nav.modelData.act === 0 ? cal.today() : cal.setMonth(cal.month.getFullYear(), cal.month.getMonth() + nav.modelData.act)
+                        onClicked: nav.modelData.act === 0 ? cal.today() : cal.turn(nav.modelData.act)
                     }
                 }
             }
@@ -340,9 +361,12 @@ FocusScope {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: cal.u(2)
                     Text {
-                        text: ev.modelData.allDay ? "All day"
-                            : Qt.formatTime(new Date(ev.modelData.start), "HH:mm") + " – " + Qt.formatTime(new Date(ev.modelData.end), "HH:mm")
-                        color: cal.pal.muted
+                        width: parent.width
+                        elide: Text.ElideRight
+                        text: (ev.modelData.allDay ? "All day"
+                            : Qt.formatTime(new Date(ev.modelData.start), "HH:mm") + " – " + Qt.formatTime(new Date(ev.modelData.end), "HH:mm"))
+                            + (cal.feeds.length > 1 && ev.modelData.calendar ? "  ·  " + ev.modelData.calendar : "")
+                        color: cal.pal.fgSmall
                         font.family: Tokens.font.ui
                         font.weight: Font.DemiBold
                         font.pixelSize: cal.u(11)
@@ -360,7 +384,7 @@ FocusScope {
                         visible: !!ev.modelData.location
                         width: parent.width
                         text: ev.modelData.location
-                        color: cal.pal.fgDim
+                        color: cal.pal.fgSmall
                         elide: Text.ElideRight
                         font.family: Tokens.font.ui
                         font.pixelSize: cal.u(12)
@@ -382,20 +406,31 @@ FocusScope {
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: "Nothing planned"
-                    color: cal.pal.muted
+                    color: cal.pal.fgSmall
                     font.family: Tokens.font.ui
                     font.pixelSize: cal.u(13)
                 }
-                Text {
+                Text {      // a calendar that can't be read right now: the day may not be as empty as it looks
+                    readonly property var off: cal.feeds.filter(f => !f.ok)
                     anchors.horizontalCenter: parent.horizontalCenter
-                    visible: !cal.connected
+                    visible: off.length > 0
                     width: cal.agendaW - cal.u(20)
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
-                    text: "Google Calendar: bin/agenda.py set-url <secret iCal address>"
-                    color: C.alpha(cal.pal.muted, 0.7)
-                    font.family: Tokens.font.mono
-                    font.pixelSize: cal.u(10)
+                    text: off.map(f => f.name).join(", ") + " can't be read right now"
+                    color: cal.pal.fgSmall
+                    font.family: Tokens.font.ui
+                    font.pixelSize: cal.u(12)
+                }
+                Item { width: 1; height: cal.u(4); visible: connect.visible }
+                Push {
+                    id: connect
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    visible: cal.known && cal.feeds.length === 0 && list.count === 0
+                    pal: cal.pal; ui: cal.ui
+                    icon: "add"
+                    text: "Connect a calendar"
+                    onClicked: cal.openSettings()
                 }
             }
         }
