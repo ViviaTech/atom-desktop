@@ -119,8 +119,8 @@ Item {
             if (ft.mix) out.push({ id: "unmix", icon: "delete", name: ft.sure === "unmix" ? "Press again" : "Delete this mix", line: "“" + ft.mix.name + "” goes from your mixes. What wears it stays as it is.", run: () => { if (ft.certain("unmix")) ft.model.removeMix(ft.mix.id) } })
             else if (changed && !ft.keys) out.push({ id: "mix", icon: "bookmark_add", name: "Keep as a mix", line: ft.matName + " with these choices, under a name: one of the answers under Material.", run: () => ft.keepMix() })
             if (changed) out.push({ id: "reset", icon: "restart_alt", name: "Reset", line: (ft.keys ? "The keys as they come" : ft.matName + " as it comes") + ", on " + ft.whichScreens + ".", run: () => ft.reset() })
-            if (!ft.keys && ft.elsewhere) out.push({ id: "spread", icon: "select_all", name: ft.matName + " on all of " + (ft.deck.all ? "every screen" : "this screen"),
-                line: "The taskbar, the launcher, the panels, windows and the keyboard.", run: () => ft.spread() })
+            if (!ft.keys && ft.elsewhere) out.push({ id: "spread", icon: "select_all", name: ft.matName + (ft.deck.all ? " everywhere" : " on all of this screen"),
+                line: "The taskbar, the launcher, the panels, windows and the keyboard" + (ft.deck.all ? ", on every screen." : "."), run: () => ft.spread() })
         } else if (ft.page === "bar") out.push({ id: "arrange", icon: "dashboard_customize", name: "Arrange it", line: "What's on it, and where it is: the taskbar editor.", run: () => ft.deck.arrange() })
         return out
     }

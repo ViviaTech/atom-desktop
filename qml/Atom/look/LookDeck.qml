@@ -136,12 +136,12 @@ Item {
         return out.sort((a, b) => a.value - b.value)
     }
     function nearest(list, now) { const s = list.find(x => Math.abs(x[1] - now) < 0.02); return (s ? s[1] : now).toFixed(2) }
-    function time(at) { return Qt.formatTime(new Date(at * 1000), "hh:mm") }
+    function time(at) { const t = new Date(at * 1000); return Qt.formatDateTime(t, t.toDateString() === new Date().toDateString() ? "hh:mm" : "ddd hh:mm") }
     function answersNow() {
         switch (win.question) {
         case "ready": return looks.ready.map(r => ({ id: r.id, name: r.name, line: r.desc, kind: "look", value: looks.readyLook(r) }))
         case "saved": return ((looks.page && looks.page.presets) || []).map(p => ({ id: p.name, name: p.name, line: "It brings its wallpapers and colours too.", kind: "look", value: p, press: true }))
-        case "lately": return looks.steps.filter(s => s.desk && s.desk.look).reverse()
+        case "lately": return looks.steps.filter(s => s.desk && s.desk.look).filter((s, i, all) => !all[i + 1] || JSON.stringify(all[i + 1].desk.look) !== JSON.stringify(s.desk.look)).reverse()
             .map(s => ({ id: String(s.id), name: win.time(s.at), line: "How everything was before " + s.what + ".", kind: "look", value: s.desk.look, press: true }))
         case "style": return looks.barStyles.map(s => ({ id: s.id, name: s.name, line: s.description || "", kind: "style", value: s.preview || {} }))
         case "material": return looks.materialCatalog.map(m => ({ id: m.id, name: m.name, line: m.desc + (m.author && !m.builtin ? " By " + m.author + "." : ""), kind: "material", material: m.id }))
@@ -203,6 +203,7 @@ Item {
         for (const b of Bars.list) if (b.styleOverride) b.styleOverride = ""
     }
     property var pending: null                  // { key, run }: the command of what's lit, waiting for a rest
+    property var ran: null                      // { key, at }: the last one that ran (atom/undo.py: the same again within 20 s is one step)
     function pend(key, run, soon) {
         if (win.pending && win.pending.key !== key) win.flush()
         win.pending = { key: key, run: run }
@@ -214,7 +215,7 @@ Item {
         rest.stop()
         const p = win.pending
         win.pending = null
-        if (p) { p.run(); settle.restart() }
+        if (p) { win.ran = { key: win.tab + p.key, at: Date.now() }; p.run(); settle.restart() }
     }
     Timer { id: rest; onTriggered: win.flush() }
     readonly property bool idle: !win.pending && looks.busy === "" && !looks.hasLive
@@ -282,11 +283,12 @@ Item {
         win.flush()
     }
     function undo() {
-        const waiting = !!win.pending
+        const fresh = win.pending && !(win.ran && win.ran.key === win.tab + win.pending.key && Date.now() - win.ran.at < 20000)
         rest.stop()
         win.pending = null
         win.takeOff()
-        if (waiting) win.say("Taken back.")
+        win.ran = null
+        if (fresh) win.say("Taken back.")
         else if (looks.steps.length) looks.undo()
         win.relight()
     }
@@ -442,7 +444,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     text: modelData.name
                     font.family: win.display; font.pixelSize: win.d(22); font.variableAxes: ({ "wdth": 112, "wght": 600 })
-                    color: on ? win.ink : C.alpha(win.ink, tabHover.hovered ? 0.85 : 0.62)
+                    color: on ? win.ink : C.alpha(win.ink, tabHover.hovered ? 0.88 : 0.7)
                     Behavior on color { ColorAnimation { duration: Tokens.ms(200) } }
                     HoverHandler { id: tabHover; cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: win.goTo(tabName.modelData.id) }
@@ -536,18 +538,18 @@ Item {
             readonly property real picH: win.d(150)
             readonly property real gap: win.d(16)
             readonly property int n: win.answers.length
-            readonly property real rest: n <= 5 ? 0.86 : 0.76
-            readonly property real full: n < 1 ? 0 : (n - 1) * (picW * rest + gap) + picW
-            readonly property real over: Math.max(0, full - width)
+            readonly property real back: stand.n <= 5 ? 0.86 : 0.76   // how big the ones that aren't lit are
+            readonly property real full: stand.n < 1 ? 0 : (stand.n - 1) * (stand.picW * stand.back + stand.gap) + stand.picW + win.d(6)     // (and the lit one's ring)
+            readonly property real over: Math.max(0, stand.full - stand.width)
             property real rolled: -1            // where the wheel left it (-1: on the lit one)
             x: win.d(232); y: win.d(98)
             width: parent.width - x - win.d(33); height: win.d(214)
             visible: win.question !== "fine"
-            clip: over > 0
+            clip: stand.over > 0
             SwatchScene { id: scene; pal: win.pal; w: stand.picW; h: stand.picH }
             Row {
                 id: row
-                x: -(stand.rolled >= 0 ? stand.rolled : Math.max(0, Math.min(stand.over, win.litIndex * (stand.picW * stand.rest + stand.gap) + stand.picW / 2 - stand.width / 2))) + win.d(3)
+                x: -(stand.rolled >= 0 ? stand.rolled : Math.max(0, Math.min(stand.over, win.litIndex * (stand.picW * stand.back + stand.gap) + stand.picW / 2 - stand.width / 2))) + win.d(3)
                 Behavior on x { NumberAnimation { duration: Tokens.ms(300); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn } }
                 y: win.d(4)
                 height: parent.height
@@ -560,7 +562,7 @@ Item {
                         deck: win
                         modelIndex: index
                         picW: stand.picW; picH: stand.picH
-                        rest: stand.rest
+                        rest: stand.back
                         Loader {
                             anchors.fill: parent
                             sourceComponent: card.modelData.kind === "material" ? swatchC : card.modelData.kind === "look" ? lookC : sketchC
