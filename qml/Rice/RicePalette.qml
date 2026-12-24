@@ -48,10 +48,12 @@ Item {
     property color fgSmall: inkOn(fgDim, 4.5)
     // What the text lies on at its worst, where a surface knows it (see-through glass over a bright window: Atom Prefs.ground):
     // the palest inks then go toward the text's own colour until they read there. null: the palette's own surfaces.
+    // `on`: another ground than the window's own (a card with one of its own).
     property var ground: null
-    function inkOn(c, want) {
-        if (!ground) return c
-        for (let k = 0; k < 1; k += 0.1) { const m = C.mix(c, fg, k); if (C.contrast(m, ground) >= want) return m }
+    function inkOn(c, want, on) {
+        const g = on || ground
+        if (!g) return c
+        for (let k = 0; k < 1; k += 0.1) { const m = C.mix(c, fg, k); if (C.contrast(m, g) >= want) return m }
         return fg
     }
     property color primary: col("primary")

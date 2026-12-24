@@ -23,6 +23,14 @@ Item {
     property size screenSize: Qt.size(width, height)    // (this window covers its screen)
     function u(n) { return Math.round(n * ui) }
 
+    // What the cards' text lies on. KWin doesn't blur behind a card (it grows and moves), so in a material that shows what's
+    // behind it (Blur, Sanded glass, Clear) a card has a ground of its own: whatever page lies under it, it reads. Liquid
+    // glass keeps itself readable.
+    readonly property bool grounded: material !== "liquid" && Prefs.materialSeeThrough(material)
+    readonly property real groundAlpha: 0.94
+    readonly property color ground: grounded ? C.mix(C.rgb(pal.light ? "#000000" : "#ffffff"), pal.surfaceLowest, groundAlpha)
+                                             : Prefs.ground("windows", material, pal) || pal.surface
+
     // the screen they show on: where the bar's islands are (they grow out of its status island; kwin/rice_islands
     // keeps the islands off a fullscreen game, so the cards stay off it too), else the active window's
     readonly property string home: Shell.home(mainScreen)
@@ -206,8 +214,9 @@ Item {
                         }
                     ]
                     HoverHandler { id: hold }
-                    Glass {         // the windows' material (no KWin blur: the cards grow and move), lit at
-                        anchors.fill: parent    // the top in the app's colour
+                    Rectangle { visible: toasts.grounded; anchors.fill: parent; radius: toasts.u(20); color: C.alpha(toasts.pal.surfaceLowest, toasts.groundAlpha) }
+                    Glass {         // the windows' material, lit at the top in the app's colour
+                        anchors.fill: parent
                         radius: toasts.u(20)
                         material: toasts.material
                         area: "windows"
@@ -235,7 +244,14 @@ Item {
                             }
                         }
                     }
-                    QtObject { id: tint; readonly property color c: C.appTint(colors, toasts.pal.primary) }
+                    QtObject {
+                        id: tint
+                        readonly property color c: C.appTint(colors, toasts.pal.primary)
+                        // the small words, on the light at the card's top
+                        readonly property color ground: C.mix(toasts.ground, c, 0.16)
+                        readonly property color name: toasts.pal.inkOn(C.mix(toasts.pal.muted, c, 0.45), 4.5, ground)
+                        readonly property color small: toasts.pal.inkOn(toasts.pal.muted, 4.5, ground)
+                    }
                     Kirigami.ImageColors { id: colors; source: card.model.applicationIconName || card.model.desktopEntry || "" }
                     MouseArea {
                         anchors.fill: parent
@@ -290,14 +306,14 @@ Item {
                                     Layout.fillWidth: true
                                     text: (card.model.applicationName || "") + (card.earlier > 0 ? "   ·   +" + card.earlier : "")
                                     elide: Text.ElideRight
-                                    color: C.mix(toasts.pal.muted, tint.c, 0.45)
+                                    color: tint.name
                                     font.family: Tokens.font.ui
                                     font.weight: Font.DemiBold
                                     font.pixelSize: toasts.u(11)
                                 }
                                 Text {
                                     text: Qt.formatTime(card.model.created || new Date(), "HH:mm")
-                                    color: toasts.pal.muted
+                                    color: tint.small
                                     font.family: Tokens.font.ui
                                     font.pixelSize: toasts.u(11)
                                 }
@@ -327,7 +343,8 @@ Item {
                                 wrapMode: Text.Wrap
                                 maximumLineCount: 3
                                 elide: Text.ElideRight
-                                color: toasts.pal.fgDim
+                                linkColor: toasts.pal.inkOn(toasts.pal.primary, 4.5, toasts.ground)
+                                color: toasts.pal.inkOn(toasts.pal.fgDim, 4.5, toasts.ground)
                                 font.family: Tokens.font.ui
                                 font.pixelSize: toasts.u(13)
                             }
