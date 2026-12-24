@@ -188,7 +188,8 @@ void AtomKeys::give(const QString &id, int code, bool take)
             return;
         }
         QStringList holders;
-        for (const QJsonValue &h : got.value(QStringLiteral("holders")).toArray()) {
+        const QJsonArray held = got.value(QStringLiteral("holders")).toArray();
+        for (const QJsonValue &h : held) {
             holders += h.toString();
         }
         if (!holders.isEmpty()) {

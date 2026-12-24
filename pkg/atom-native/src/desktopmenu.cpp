@@ -130,7 +130,8 @@ void DesktopMenu::rewrite(QMenu *menu)
     }
 
     QAction *first = nullptr;       // where KDE's own started
-    for (QAction *a : menu->actions()) {
+    const QList<QAction *> before = menu->actions();
+    for (QAction *a : before) {
         if (theirs.contains(a)) {
             first = a;
             break;
@@ -160,7 +161,8 @@ void DesktopMenu::rewrite(QMenu *menu)
     menu->addMenu(more);
 
     QStringList texts;
-    for (QAction *a : menu->actions()) {
+    const QList<QAction *> now = menu->actions();
+    for (QAction *a : now) {
         if (a->isVisible()) {
             texts.append(a->isSeparator() ? QString() : a->text());
         }
