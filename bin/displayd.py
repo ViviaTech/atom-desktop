@@ -9,6 +9,9 @@ waking sends several), so it waits until things have been quiet for SETTLE secon
 reconciles at once (a change during one queues one more). It also runs once at the start of the session,
 after plasmashell is up (the screens may differ from the last session's).
 
+The system's text size counts too (Settings > Fonts): Atom's surfaces grow with it (atom/displays.py text_scale), so a new
+one is a change like a screen's.
+
 It also keeps the battery saver and TV focus mode honest (bin/battery-saver.py sync, bin/tv-focus.py sync):
 it watches UPower's OnBattery, so the saver ends the moment the charger comes back, and runs both syncs after
 each reconcile (a refresh-rate restore that waited for the laptop screen, lid closed, or recovering desk
@@ -30,7 +33,11 @@ from pathlib import Path
 from gi.repository import Gio, GLib
 
 ROOT = Path(__file__).resolve().parent.parent      # (bin/..)
+sys.path.insert(0, str(ROOT))
+from atom.displays import text_scale  # noqa: E402
+
 CONFIG = Path.home() / ".config/kwinoutputconfig.json"
+FONTS = Path.home() / ".config/kdeglobals"
 GLASS_GUARD = Path.home() / ".local/state/rice/glass-guard.json"     # (pkg/atom-glass/src/guard.h)
 WROTE = (Gio.FileMonitorEvent.CHANGES_DONE_HINT, Gio.FileMonitorEvent.RENAMED, Gio.FileMonitorEvent.MOVED_IN,
          Gio.FileMonitorEvent.CREATED)
@@ -92,6 +99,17 @@ class Watcher:
     def watch_config(self):
         self.monitor = Gio.File.new_for_path(str(CONFIG)).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
         self.monitor.connect("changed", lambda m, f, o, ev: ev in WROTE and self.poke("kwinoutputconfig.json"))
+
+    def watch_text(self):
+        self.text = text_scale(FONTS)
+        self.fonts = Gio.File.new_for_path(str(FONTS)).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
+        self.fonts.connect("changed", lambda m, f, o, ev: ev in WROTE and self.text_changed())
+
+    def text_changed(self):
+        now = text_scale(FONTS)         # (KDE rewrites the file for every colour scheme too)
+        if now != self.text:
+            self.text = now
+            self.poke(f"text size x{now:g}")
 
     def watch_udev(self):
         self.udev = subprocess.Popen(["udevadm", "monitor", "--udev", "--subsystem-match=drm"],
@@ -187,6 +205,7 @@ class Watcher:
 
     def run(self):
         self.watch_config()
+        self.watch_text()
         self.watch_udev()
         self.watch_power()
         self.watch_builds()

@@ -336,7 +336,7 @@ def ui_info(ds=None, cfg=None):
     own = cfg.get("displays") or {}
     return {"auto": ui.get("auto", True), "size": ui.get("size", 1.0),
             "screens": [{"name": d.connector, "id": d.id, "label": d.label, "title": d.name,
-                         "standard": displays.comfort(d), "size": displays.ui_scale(d, cfg),
+                         "standard": displays.standard(d), "size": displays.ui_scale(d, cfg),
                          "own": (own.get(d.id) or {}).get("size"), "scaleAdvice": displays.scale_advice(d)}
                         for d in ds]}
 

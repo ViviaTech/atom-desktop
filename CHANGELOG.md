@@ -11,6 +11,16 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   launcher and the lock screen: a 12- or 24-hour clock, the day or the month first, the week's first day, °C or °F. Names of
   days and months are in your desktop's language. It takes a new login, as with KDE's own.
 
+**Easier to read, or to listen to**
+- **The system's text size counts everywhere**: set larger text in Settings > Fonts and the taskbar, the panels, the launcher, the
+  top bar and Atom Settings grow with it at once (Settings the next time it opens), up to one and a half times. A size you
+  picked for one screen stays as you picked it.
+- **A screen reader finds its way**: every button, switch, slider and card of the taskbar, the panels, the launcher, the power page
+  and Atom Settings says what it is and how it stands, plain texts are read, and moving with the keys or a controller says where
+  you are. A notification is read once as it comes.
+- The System, Network, Storage and usage panels follow the screen's size as the others do (on a TV they were small), and scroll
+  when they're taller than the screen.
+
 **After an install**
 - **The desktop says what to do first**: a card with what your next login still brings, and four things to try: the launcher,
   the top edge, the look and the Control Center (or your controller, when one is connected). Each opens the real thing, and

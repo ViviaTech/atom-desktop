@@ -289,6 +289,33 @@ class Size(unittest.TestCase):
         self.assertEqual(D.ui_scale(topo(out("DP-1", 0, 0, 7680, 4320, 1.0, (697, 392)))[0], {}), big)
         self.assertIsNotNone(D.scale_advice(topo(out("DP-1", 0, 0, 7680, 4320, 1.0, (697, 392)))[0]))
 
+    def test_everything_grows_with_the_systems_text(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "kdeglobals"
+
+            def at(font, before="[Colors:Window]\nfont=9\n\n"):
+                f.write_text(f"{before}[General]\nColorScheme=RiceA\n{font}\n\n[KDE]\nfont=Other,20,-1\n")
+                return D.text_scale(f)
+            self.assertEqual(at("font=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"), 1.0)
+            self.assertEqual(at("font=Inter,12.5,-1,5,400,0,0,0,0,0"), 1.25)
+            self.assertEqual(at("font=Inter,16,-1,5,400,0,0,0,0,0"), 1.5)                  # (no further than their room goes)
+            self.assertEqual(at("font=Inter,8,-1,5,400,0,0,0,0,0"), 1.0)                   # (smaller letters: nothing shrinks)
+            self.assertEqual(at("font=Inter,-1,16,5,400,0,0,0,0,0"), 1.2)                  # (a size in pixels)
+            self.assertEqual((at("fixed=Hack,20,-1"), at("font="), at("font=Inter")), (1.0, 1.0, 1.0))
+            f.unlink()
+            self.assertEqual(D.text_scale(f), 1.0)
+        one = topo(out("DP-1", 0, 0, 2560, 1440, 1.0, (597, 336)))[0]
+        with mock.patch.object(D, "text_scale", return_value=1.0):
+            was = [D.ui_scale(one, c) for c in ({}, {"ui": {"auto": False, "size": 1.1}}, {"displays": {one.id: {"size": 1.3}}})]
+        with mock.patch.object(D, "text_scale", return_value=1.5):
+            now = [D.ui_scale(one, c) for c in ({}, {"ui": {"auto": False, "size": 1.1}}, {"displays": {one.id: {"size": 1.3}}})]
+            advice = D.scale_advice(one)
+            self.assertAlmostEqual(D.standard(one), D.comfort(one) * 1.5, delta=0.01)       # (the launcher and the top bar too)
+        self.assertAlmostEqual(now[0], was[0] * 1.5, delta=0.02)
+        self.assertAlmostEqual(now[1], 1.65)
+        self.assertEqual(now[2], 1.3)               # a size picked for this very screen is that size
+        self.assertIsNone(advice)                   # (Plasma's own scale isn't questioned for it)
+
     def test_unknown_physical_size_is_guessed_from_resolution(self):
         self.assertTrue(0.8 <= self.comfort("HDMI-A-1", 0, 0, 1920, 1080, 1.0, (16, 9)) <= 1.2)
         self.assertGreater(self.comfort("HDMI-A-1", 0, 0, 7680, 4320, 1.0), 2.0)

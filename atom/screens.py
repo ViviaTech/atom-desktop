@@ -65,7 +65,7 @@ def screens(cfg=None):
         s = found.setdefault(o.connector, dict(
             id=o.id, name=o.connector, label=o.label, screen=d["screen"], x=d["x"], y=d["y"],
             w=round(o.w), h=round(o.h), main=d["screen"] == 0, desktops=[], image="",
-            ui=displays.ui_scale(o, cfg), comfort=displays.comfort(o),
+            ui=displays.ui_scale(o, cfg), comfort=displays.standard(o),
             display=dict(o.to_json(), sharedEdges=sorted(displays.shared_edges(o, ds)))))
         s["desktops"].append(d["id"])
         if not s["image"] and (d["image"] or d.get("wallpaper") == "org.kde.image"):

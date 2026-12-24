@@ -7,7 +7,9 @@
 #include "skintheme.h"
 #include "urlinterceptor.h"
 
+#include <KConfigGroup>
 #include <KLocalizedString>
+#include <KSharedConfig>
 
 #include <QApplication>
 #include <QCommandLineOption>
@@ -21,6 +23,7 @@
 #include <QQuickWindow>
 #include <QTimer>
 
+#include <cmath>
 #include <cstdio>
 #include <memory>
 #include <unistd.h>
@@ -42,6 +45,20 @@ void setEnvDefault(const char *name, const char *value)
     if (qEnvironmentVariableIsEmpty(name)) {
         qputenv(name, value);
     }
+}
+
+// How much larger than usual the system's text is set (Settings > Fonts; the rule is atom/displays.py text_scale():
+// 10 points = 1, 16 = 1.5, the most). This window is drawn in pixels, so it's all drawn that much larger, and KDE's
+// pages, which follow the font by themselves, get the font that much smaller to end up the same.
+double textScale()
+{
+    const auto font = KSharedConfig::openConfig(QStringLiteral("kdeglobals"), KConfig::SimpleConfig)
+                          ->group(QStringLiteral("General"))
+                          .readEntry("font", QString())
+                          .split(QLatin1Char(','));
+    const double points = font.value(1).toDouble();
+    const double pixels = font.value(2).toDouble();
+    return qBound(1.0, std::round((points > 0 ? points : pixels * 0.75) * 10.0) / 100.0, 1.5);
 }
 
 QString resolveRepoRoot()
@@ -89,7 +106,25 @@ int main(int argc, char **argv)
         setEnvDefault("KDE_KIRIGAMI_FORMS_STYLE", "atom");
     }
 
+    const double text = textScale();
+    const QByteArray scaleWas = qgetenv("QT_SCALE_FACTOR");
+    if (text > 1.0) {
+        qputenv("QT_SCALE_FACTOR", QByteArray::number(text * (scaleWas.isEmpty() ? 1.0 : scaleWas.toDouble()), 'g', 4));
+    }
+
     QApplication app(argc, argv);
+    if (text > 1.0) {
+        QFont font = QApplication::font();
+        if (font.pointSizeF() > 0) {
+            font.setPointSizeF(font.pointSizeF() / text);
+            QApplication::setFont(font);
+        }
+        if (scaleWas.isEmpty()) {
+            qunsetenv("QT_SCALE_FACTOR");       // (what's started from here has its own size)
+        } else {
+            qputenv("QT_SCALE_FACTOR", scaleWas);
+        }
+    }
     QCoreApplication::setOrganizationName(QStringLiteral("atom-settings"));
     QCoreApplication::setApplicationName(QStringLiteral("atom-settings"));
     QGuiApplication::setDesktopFileName(QStringLiteral("systemsettings"));

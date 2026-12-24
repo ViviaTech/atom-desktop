@@ -276,6 +276,7 @@ PlasmoidItem {
             implicitWidth: 460
             implicitHeight: content.implicitHeight + 2 * Tokens.space.lg
             Keys.onPressed: event => { event.accepted = walk.press(event.key) }
+            readonly property Item at: walk.keyed ? walk.focusItem : null       // (Portal keeps it in sight)
 
             PopupIn {
                 anchors.fill: parent

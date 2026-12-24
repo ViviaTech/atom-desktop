@@ -483,18 +483,42 @@ def comfort(d):
     return round(round(REF_RAD / angle / 0.05) * 0.05, 2)
 
 
+TEXT_PT, TEXT_MOST = 10, 1.5      # the text size every surface is drawn for, and how far a larger one takes them
+
+
+def text_scale(conf=None):
+    """How much larger than usual the system's text is set (Settings > Fonts: 16 points = 1.5, the most; 10 or less = 1).
+    Everything of Atom's grows with it, letters and the room they stand in."""
+    try:
+        text = Path(conf or util.HOME / ".config/kdeglobals").read_text(errors="replace")
+    except OSError:
+        return 1.0
+    general = re.search(r"^\[General\]\s*$(.*?)(?=^\[|\Z)", text, re.M | re.S)
+    font = re.search(r"^font=(.*)$", general[1], re.M) if general else None
+    try:
+        pt, px = (float(v) for v in font[1].split(",")[1:3])        # (family, points, pixels, ...: one of the two is -1)
+    except (TypeError, ValueError):
+        return 1.0
+    return round(min(TEXT_MOST, max(1.0, (pt if pt > 0 else px * 0.75) / TEXT_PT)), 2)
+
+
+def standard(d):
+    """The size Atom's surfaces start from on this screen: comfort() for its pixels, times the system's text size."""
+    return round(comfort(d) * text_scale(), 2)
+
+
 def ui_scale(d, cfg):
     """The rice's UI size on this display: its own size if one was set (displays {<id>: {size}}), else with
-    ui.auto (default) the standard size times the overall preference ui.size, else ui.size alone. Kept to
-    0.6-3.5."""
+    ui.auto (default) the standard size times the overall preference ui.size, else ui.size alone (with the
+    system's text size). Kept to 0.6-3.5."""
     ui = cfg.get("ui") or {}
     own = ((cfg.get("displays") or {}).get(d.id) or {}).get("size")
     if own:
         s = float(own)
     elif ui.get("auto", True):
-        s = comfort(d) * float(ui.get("size", 1.0))
+        s = standard(d) * float(ui.get("size", 1.0))
     else:
-        s = float(ui.get("size", 1.0))
+        s = text_scale() * float(ui.get("size", 1.0))
     return round(min(3.5, max(0.6, s)), 2)
 
 
@@ -529,7 +553,7 @@ def seam_free(d):
 def summary(ds, cfg):
     """Everything the screen map and `rice.py displays` show."""
     issues = check(ds)
-    return {"displays": [dict(d.to_json(), comfort=comfort(d), ui=ui_scale(d, cfg), scaleAdvice=scale_advice(d),
+    return {"displays": [dict(d.to_json(), comfort=comfort(d), standard=standard(d), ui=ui_scale(d, cfg), scaleAdvice=scale_advice(d),
                               seamFree=seam_free(d), sharedEdges=sorted(shared_edges(d, ds))) for d in ds],
             "issues": issues, "fix": proposal(ds) if issues["overlaps"] or issues["apart"] else ""}
 
@@ -591,7 +615,7 @@ def report(ds, cfg):
                      f"{d['mm_w']}x{d['mm_h']} mm){hdr_tag}{'  main' if d['primary'] else ''}")
         lines.append(f"{'':<10} id {d['id']} · at {d['x']:g},{d['y']:g} · {d['w']:.6g}x{d['h']:.6g} logical"
                      f" · shares {', '.join(d['sharedEdges']) or 'no edge'}")
-        lines.append(f"{'':<10} UI size {d['ui']} (standard {d['comfort']})"
+        lines.append(f"{'':<10} UI size {d['ui']} (standard {d['standard']})"
                      + (f" · Plasma scale {d['scaleAdvice']:g} would suit it better" if d["scaleAdvice"] else "")
                      + (f" · scale {d['seamFree']:g} would avoid sub-pixel seams" if d["seamFree"] else ""))
     lines.append("arrangement: " + (describe(s["issues"], ds) or "fine"))

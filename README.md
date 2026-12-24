@@ -85,7 +85,7 @@ rice.py material mix save NAME PLACE | wear ID PLACE | remove ID
 - **Bars fit their screen.** When a bar needs more room than its screen has (e.g. moving from a desk monitor to the laptop panel), pinned apps that don't fit fold into a folder tile that opens them in a popup, and come back as soon as there's room.
 - **Monitors are known by their EDID** (maker, model, serial), not by connector. A monitor keeps its colours, size and place in your themes when it moves to another port (`./rice.py displays`).
 - **Odd arrangements get flagged.** Overlapping or disconnected monitors are flagged with a notification and a one-click fix chip on the Theme page.
-- **UI size is standardised.** Each screen gets the size that looks the same from where you sit (calculated from pixel density and viewing distance). The Theme page provides 0.05× tick sliders for Launcher size, Top bar size, and Taskbar size (Automatic per screen or uniform everywhere).
+- **UI size is standardised.** Each screen gets the size that looks the same from where you sit (calculated from pixel density and viewing distance), larger with the system's text size. The Theme page provides 0.05× tick sliders for Launcher size, Top bar size, and Taskbar size (Automatic per screen or uniform everywhere).
 
 ---
 
