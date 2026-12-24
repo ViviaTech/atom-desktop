@@ -756,7 +756,7 @@ Item {
 
     Component.onCompleted: {
         Bars.add(bar)
-        Shell.host()                            // the shell's sheet, power overlay, game menu: one set per screen
+        Shell.host(bar.applet.corona)                            // the shell's sheet, power overlay, game menu: one set per screen
         bar.docked = bar.dockedLive
         Qt.callLater(bar.restore)
     }

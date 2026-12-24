@@ -18,5 +18,5 @@ PlasmoidItem {
         Layout.preferredHeight: 0
     }
     toolTipMainText: "Atom shell"
-    Component.onCompleted: Shell.host()
+    Component.onCompleted: Shell.host(Plasmoid.containment?.corona)
 }

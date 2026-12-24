@@ -139,8 +139,10 @@ QtObject {
     // not by a bar (docs/taskbar/README.md R8: a screen with no bar or with two still has one of each). Made once a
     // host asks (host(): the Atom bar, the shell's host widget on a KDE panel), so a widget that only reads the Shell
     // (tests, the desk) makes no windows. Screens come and go one by one: the others keep theirs.
+    // `corona`: Plasma's own, from the widget that asks (the desktop's right-click menu goes by it: DeskMenu).
     property bool hosting: false
-    function host() {
+    function host(corona) {
+        DeskMenu.start(corona)
         if (shell.hosting)
             return
         shell.hosting = true

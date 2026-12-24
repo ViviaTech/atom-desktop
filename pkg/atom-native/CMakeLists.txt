@@ -4,6 +4,7 @@
 #   Bus          one message bus for every widget in the process, whatever QML engine loaded it
 #   KRunner      KRunner's place on the bus: its shortcut and the desktop's type-to-search open the launcher's search
 #   LogoutPrompt KDE's log-out screen's place on the bus: Ctrl+Alt+Del and the PC's power button open Atom's power page
+#   DesktopMenu  Atom's entries in the desktop's right-click menu, KDE's own ones behind one of them
 #   Gamepad      a game controller as the arrows, Enter, Escape, Tab: the launcher and the power overlay by pad
 #   Tray         the apps' tray icons (a StatusNotifierHost) and their menus (DBusMenu), for the status island
 #   LiveGlass    KWin draws Atom's liquid glass over what lies behind a window, other windows included
@@ -37,6 +38,7 @@ qt_add_qml_module(atomnative
         src/busplace.h
         src/krunner.h src/krunner.cpp
         src/logoutprompt.h src/logoutprompt.cpp
+        src/desktopmenu.h src/desktopmenu.cpp
         src/regions.h src/regions.cpp
         src/tray.h src/tray.cpp
         src/gamepad.h src/gamepad.cpp

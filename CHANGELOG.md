@@ -52,6 +52,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - A calendar that can't be reached for a while keeps its events and says so.
 
 **The desktop and the top strip**
+- **A right click on the desktop leads to Atom**: "Wallpaper and Theme…", "Edit Taskbar…" and "Settings…". Plasma's own entries (its
+  wallpaper window, its edit mode) are one step further, in "Plasma Options". The taskbar's menu is only "Edit Taskbar…".
 - The music card shows the whole title: the words run its full width, and the buttons slide in over their end under the pointer.
 - **The top corner closes a maximized window**: throw the pointer there and click. The strip no longer opens over a window's buttons, or
   while the pointer is on its way to the corner. Everywhere else along the edge it opens as before.

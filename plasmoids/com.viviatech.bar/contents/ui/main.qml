@@ -16,8 +16,8 @@ ContainmentItem {
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
 
     // ONE door (docs/taskbar/README.md decision 7): "Edit Taskbar…" opens Atom's editor, which also holds KDE's
-    // Panel Settings ("Classic panel settings" there triggers the hidden action). Plasma shows the action again
-    // when the widgets get unlocked: hidden again then.
+    // Panel Settings ("Classic panel settings" there triggers the hidden action) and the widgets to add. Plasma shows
+    // its actions again when the widgets get unlocked: hidden again then.
     Plasmoid.contextualActions: [
         PlasmaCore.Action {
             text: "Edit Taskbar…"
@@ -26,16 +26,18 @@ ContainmentItem {
             onTriggered: Editor.edit(bar)
         }
     ]
-    function hideConfigure() {
-        const a = root.Plasmoid.internalAction("configure")
-        if (a && a.visible)
-            a.visible = false
+    function hideKde() {
+        for (const name of ["configure", "add widgets"]) {
+            const a = root.Plasmoid.internalAction(name)
+            if (a && a.visible)
+                a.visible = false
+        }
     }
     Connections {
         target: root.Plasmoid
-        function onImmutabilityChanged() { Qt.callLater(root.hideConfigure) }
+        function onImmutabilityChanged() { Qt.callLater(root.hideKde) }
     }
-    Component.onCompleted: Qt.callLater(root.hideConfigure)
+    Component.onCompleted: Qt.callLater(root.hideKde)
 
     // what a "Fit content" panel asks for; a bar with something at its end or centre fills its length
     Layout.preferredWidth: bar.horizontal ? Math.ceil(bar.naturalLength) : bar.thickness
