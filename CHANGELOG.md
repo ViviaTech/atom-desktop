@@ -51,6 +51,9 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - Turning to another month takes the chosen day along, and back in this month it's today.
 - A calendar that can't be reached for a while keeps its events and says so.
 
+**The desktop and the top strip**
+- The music card shows the whole title: the words run its full width, and the buttons slide in over their end under the pointer.
+
 **Power**
 - **Ctrl+Alt+Del and the PC's power button open Atom's power page**, not KDE's log-out screen (which still comes up by itself if
   the desktop isn't running).
