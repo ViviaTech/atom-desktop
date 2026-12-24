@@ -25,6 +25,9 @@ Item {
     readonly property var at: item || ({ id: 0, summary: "", body: "", created: 0, actions: [] })
     readonly property string when: News.when(at.created, now)
     readonly property bool over: hover.hovered
+    // the small words, on the card and the opened message's box (each a little of the text's colour)
+    readonly property var ground: pal.ground ? C.mix(pal.ground, pal.fg, opened ? 0.11 : 0.05) : null
+    readonly property color small: pal.inkOn(pal.fgDim, 4.5, ground)
     readonly property alias head: head
 
     implicitHeight: opened ? body.y + body.implicitHeight + u(10) : u(34)
@@ -74,7 +77,7 @@ Item {
             text: it.at.summary ? News.plain(it.at.body) : ""
             textFormat: Text.PlainText
             elide: Text.ElideRight
-            color: it.pal.fgSmall
+            color: it.small
             font.family: Tokens.font.ui
             font.pixelSize: it.u(13)
         }
@@ -84,7 +87,7 @@ Item {
             opacity: it.over ? 0 : 1
             Behavior on opacity { NumberAnimation { duration: Tokens.fast } }
             text: it.when
-            color: it.pal.fgSmall
+            color: it.small
             font.family: Tokens.font.ui
             font.pixelSize: it.u(11)
         }
@@ -117,8 +120,8 @@ Item {
             text: it.at.body
             textFormat: Text.StyledText
             wrapMode: Text.Wrap
-            linkColor: it.pal.inkOn(it.pal.primary, 4.5)
-            color: it.pal.fgSmall
+            linkColor: it.pal.inkOn(it.pal.primary, 4.5, it.ground)
+            color: it.small
             font.family: Tokens.font.ui
             font.pixelSize: it.u(13)
             lineHeight: 1.1
@@ -148,6 +151,7 @@ Item {
             visible: active
             sourceComponent: Answer {
                 pal: it.pal; ui: it.ui
+                small: it.small
                 placeholder: it.at.replyHint || "Answer " + it.at.summary
                 Component.onCompleted: { text = Notify.drafts[it.at.id] || ""; start() }
                 onEdited: { const d = Object.assign({}, Notify.drafts); d[it.at.id] = text; Notify.drafts = d }

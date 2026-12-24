@@ -35,7 +35,8 @@ FocusScope {
             anchors.fill: parent
             visible: walk.keyed && !!walk.focusItem
             part: "glow"
-            glow: C.alpha(np.pal.primary, 0.14); blur: np.u(22); spread: np.u(1)
+            // (none under a message: it has a box of its own, and its small words are to stay readable)
+            glow: C.alpha(np.pal.primary, walk.focusItem && walk.focusItem.stopKind === "message" ? 0 : 0.14); blur: np.u(22); spread: np.u(1)
         }
         ColumnLayout {
             id: main

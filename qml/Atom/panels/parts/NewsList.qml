@@ -23,6 +23,9 @@ Item {
     signal keysBack()                           // from an answer
     signal gaveKeys(var event)
     function u(n) { return Math.round(n * ui) }
+    // the small words, on a card (a little of the text's colour over the panel)
+    readonly property var ground: pal.ground ? C.mix(pal.ground, pal.fg, 0.05) : null
+    readonly property color small: pal.inkOn(pal.fgDim, 4.5, ground)
 
     property var openId: -1                     // the message that's open
     property var answerId: -1                   // ... and being answered
@@ -109,6 +112,7 @@ Item {
                         JobLines {
                             Layout.fillWidth: true
                             pal: nl.pal; ui: nl.ui
+                            dim: nl.small
                             says: Notify.jobText(job.model)
                             percent: job.model.percentage || 0
                             over: job.over
@@ -162,7 +166,7 @@ Item {
                         Text {
                             Layout.fillWidth: true
                             text: "Cleared"
-                            color: nl.pal.fgSmall
+                            color: nl.small
                             font.family: Tokens.font.ui
                             font.pixelSize: nl.u(13)
                         }
@@ -193,7 +197,7 @@ Item {
                             Text {
                                 visible: card.g.unread > 0
                                 text: card.g.unread + " new"
-                                color: nl.pal.inkOn(nl.pal.primary, 4.5)
+                                color: nl.pal.inkOn(nl.pal.primary, 4.5, nl.ground)
                                 font.family: Tokens.font.ui
                                 font.weight: Font.DemiBold
                                 font.pixelSize: nl.u(12)

@@ -133,7 +133,7 @@ PlasmoidItem {
                         width: rowLine.implicitWidth + root.u(20)
                         height: root.u(34)
                         radius: root.u(12)
-                        color: C.alpha(pal.fg, rowArea.pressed ? 0.1 : rowArea.containsMouse ? 0.07 : 0)
+                        color: C.alpha(ap.pal.fg, rowArea.pressed ? 0.1 : rowArea.containsMouse ? 0.07 : 0)
                         Behavior on color { ColorAnimation { duration: Tokens.fast } }
                         PlasmaCore.ToolTipArea {
                             anchors.fill: parent
@@ -167,7 +167,7 @@ PlasmoidItem {
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: row.name
-                                color: pal.fgSmall
+                                color: ap.pal.fgSmall
                                 font.family: Tokens.font.ui
                                 font.pixelSize: root.u(13)
                             }
