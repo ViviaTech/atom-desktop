@@ -13,6 +13,7 @@ FocusScope {
     function u(n) { return Math.round(n * unit) }
     property Item anchorItem: null
     property bool open: false
+    readonly property point at: Qt.point(card.x, card.y)
     signal closed()
 
     function openAt(tile, suggestion, about) {

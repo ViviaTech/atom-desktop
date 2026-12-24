@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Effects
+import Atom
 import Rice
 
 // Atom's caption, left of the atom, centred on it: where you are ("Pinned  3 of 10"), the name in Hubot Sans (at
@@ -180,6 +181,7 @@ Item {
         }
         Flow {              // what A and X do (the pad's letters; clickable)
             width: col.width
+            opacity: Shell.kind === "look" ? 0 : 1         // (not what the keys do while the look deck is over it)
             spacing: cap.d(8)
             Repeater {
                 model: cap.content.acts || []

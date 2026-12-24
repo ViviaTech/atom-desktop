@@ -634,7 +634,7 @@ Item {
                 font.family: win.sans; font.pixelSize: win.d(14.5); color: win.ink2
             }
             Repeater {
-                model: win.input === "pointer" ? [] : (hints.pad ? [["LB RB", "surface"], ["↕", "question"]] : [["Tab", "surface"], ["↑ ↓", "question"]])
+                model: win.input === "pointer" ? [] : fine.item && fine.item.held ? fine.item.hints(hints.pad) : (hints.pad ? [["LB RB", "surface"], ["↕", "question"]] : [["Tab", "surface"], ["↑ ↓", "question"]])
                     .concat(fine.item ? fine.item.hints(hints.pad) : [[hints.pad ? "↔" : "← →", "try on"]], win.several && !win.everywhere ? [[hints.pad ? "Y" : "E", win.all ? "this screen" : "every screen"]] : [],
                             hints.pad ? [["X", "undo"], ["B", "keep and close"]] : [["Ctrl Z", "undo"], ["Esc", "keep and close"]])
                 Row {
@@ -673,7 +673,7 @@ Item {
     // ---- tests: what it shows ----
     readonly property string state: JSON.stringify({ screen: win.screenName, tab: win.tab, question: win.question, answers: win.answers.map(a => a.id), lit: win.litId, used: win.usedId,
         stop: fine.item ? fine.item.stop : "", on: looks.target, input: win.input, line: win.line, open: win.wanted && win.progress >= 1, trying: Prefs.trying, sample: sample.shown,
-        behind: (Shell.behind || Shell.under || { kind: "" }).kind,
+        behind: (Shell.behind || Shell.under || { kind: "" }).kind, card: naming.open ? ["name", Math.round(naming.at.x), Math.round(naming.at.y)] : colour.item ? ["colour"] : [],
         deck: [deck.x, deck.y, deck.width, deck.height].map(Math.round), steps: looks.steps.length })
     onStateChanged: if (Shell.debug) sayState.restart()
     Timer { id: sayState; interval: 60; onTriggered: console.warn("ATOM look", win.state) }

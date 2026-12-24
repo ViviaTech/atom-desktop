@@ -73,6 +73,10 @@ mark material; K 108 106; sleep 0.8; shot material
 mark every; K 18 106; sleep 0.8
 mark fine; K 108 108 108 108; sleep 0.4; shot fine
 mark "undo keys"; undo; sleep 0.4
+mark "own colour"; K 28 106 106 106 106 106; sleep 0.3; K 28; sleep 0.6; shot colour
+mark "no colour"; K 1; sleep 0.6
+mark "name a mix"; K 103 106 106 106 106; sleep 0.3; K 28; sleep 0.8; shot name
+mark "no name"; K 1; sleep 0.6
 mark leave; K 1; sleep 1.6; shot left
 mark pad; deck taskbar; sleep 1.4; pad right; shot pad
 mark "pad every"; pad north down right
@@ -179,6 +183,12 @@ if part == "dry":
     e = last("every")
     want("E: every screen", e.get("on") == "all" and runs("every") == ["material --screen all --part taskbar aurora"], (e.get("on"), runs("every")))
     want("Down to Fine tune", last("fine").get("question") == "fine" and bool(last("fine").get("stop")), at(last("fine"), "question", "stop"))
+    c = last("own colour")
+    want("Colour, walked to its end: Enter opens a colour of your own", c.get("card") == ["colour"] and any("tint tertiary" in r for r in runs("own colour")), (c.get("card"), runs("own colour")))
+    want("     Esc only closes that", last("no colour").get("card") == [] and last("no colour").get("open") is True and not left("no colour"), at(last("no colour"), "card", "open"))
+    c, box = last("name a mix"), last("name a mix").get("deck") or [0, 0, 0, 0]
+    want("Keep as a mix: its name asked for at its button", (c.get("stop"), (c.get("card") or [""])[0]) == ("mix", "name") and c["card"][1] > box[0] + box[2] / 3 and c["card"][2] > box[1] / 3, at(c, "stop", "card", "deck"))
+    want("     Esc only closes that", last("no name").get("card") == [] and not left("no name") and not runs("no name"), (last("no name").get("card"), runs("no name")))
     v = ph("leave")
     want("Esc leaves, and nothing tried on stays behind", left("leave") and re.findall(r'ATOM bar 1 .*?"style":"(\w+)"', log.split("ATOM ## pad ")[0])[-1:] == ["islands"]
          and not runs("leave"), (re.findall(r'"style":"(\w+)"', v), runs("leave")))

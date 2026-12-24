@@ -43,7 +43,7 @@ FocusScope {
     function cancel() {
         if (!item) return
         commit.stop()
-        if (touched) { if (origCustom) model.setAccent(item.role, orig); else model.resetAccent(item.role) }
+        if (touched) { if (origCustom || item.was) model.setAccent(item.role, origCustom ? orig : item.was); else model.resetAccent(item.role) }
         item = null; closed()
     }
     function automatic() { if (!item) return; commit.stop(); model.resetAccent(item.role); item = null; closed() }

@@ -156,7 +156,7 @@ Item {
     function pickColour() {
         const mine = ft.adds.tint[0] === "#"
         ft.deck.flush()
-        ft.deck.painter.openFor({ role: ft.area, name: "", current: mine, editTitle: "A colour of your own", hex: C.hex(mine ? ft.adds.tint : ft.adds.tint ? Prefs.tintColor(ft.adds.tint, ft.pal) : ft.pal.primary) }, ft.seat("tint") || ft)
+        ft.deck.painter.openFor({ role: ft.area, name: "", current: mine, was: ft.adds.tint, editTitle: "A colour of your own", hex: C.hex(mine ? ft.adds.tint : ft.adds.tint ? Prefs.tintColor(ft.adds.tint, ft.pal) : ft.pal.primary) }, ft.seat("tint") || ft)
     }
     // (two presses for what can't be seen before)
     property string sure: ""
@@ -178,6 +178,8 @@ Item {
     }
     property string stop: ""
     property string held: ""
+    property bool aimed: false              // the held colour is at "Pick one": Enter opens the picker
+    onHeldChanged: aimed = false
     property string over: ""                // the one under the pointer
     readonly property string at: deck.input === "pointer" ? over : stop
     onRowsChanged: if (!rows.some(r => r.indexOf(stop) >= 0)) { held = ""; stop = page !== "" && pages.length && stop.startsWith("page:") ? "page:" + page : idsNow[0] || (rows[0] || [])[0] || "" }
@@ -205,7 +207,11 @@ Item {
     }
     function nudge(t, dir) {
         if (t.kind === "slider") t.set(Math.max(t.min, Math.min(t.max, Math.round((t.value + dir * t.step) / t.step) * t.step)))
-        else { const i = t.of.findIndex(o => o[0] === t.value || (o[0] === "pick" && t.value[0] === "#")) + dir; if (i >= 0 && i < t.of.length && t.of[i][0] !== "pick") t.set(t.of[i][0]); else if (t.of[i]) ft.held = t.id }
+        else {
+            const last = t.of.length - 1, i = ft.aimed ? last : t.of.findIndex(o => o[0] === t.value || (o[0] === "pick" && t.value[0] === "#")), to = Math.min(last, i + dir)
+            ft.aimed = t.of[last][0] === "pick" && to === last
+            if (to >= 0 && to !== i && !ft.aimed) t.set(t.of[to][0])
+        }
     }
     function press(id) {
         const t = ft.tile(id)
@@ -221,7 +227,11 @@ Item {
         if (ft.held) {
             if (k === Qt.Key_Tab || k === Qt.Key_Backtab) { ft.held = ""; return false }
             if (k === Qt.Key_Left || k === Qt.Key_Right) { if (t) ft.nudge(t, k === Qt.Key_Right ? 1 : -1) }
-            else if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Space || k === Qt.Key_Escape) ft.held = ""
+            else if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Space || k === Qt.Key_Escape) {
+                const pick = ft.aimed && k !== Qt.Key_Escape
+                ft.held = ""
+                if (pick) t.set("pick")
+            }
             return true
         }
         if (k === Qt.Key_Left || k === Qt.Key_Right) ft.walk(k === Qt.Key_Right ? 1 : -1)
@@ -231,7 +241,7 @@ Item {
     // [what to press, what it does]: for the deck's foot
     function hints(pad) {
         const t = ft.tile(ft.stop), go = pad ? "↔" : "← →", yes = pad ? "A" : "Enter"
-        if (ft.held) return [[go, "change"], [yes, "let go"]]
+        if (ft.held) return [[go, "change"], ft.aimed ? [yes, "pick a colour"] : [yes, "let go"]]
         return [[go, "choose"], [yes, !t ? (ft.stop.startsWith("page:") ? "show" : "press") : t.kind === "switch" ? (t.value ? "turn off" : "turn on") : "change"]]
     }
 
@@ -245,6 +255,7 @@ Item {
         border.width: lit ? Math.max(2, ft.d(ft.held === me ? 3 : 2)) : 0
         border.color: ft.deck.lens
         Behavior on color { ColorAnimation { duration: Tokens.ms(160) } }
+        onMeChanged: ft.seats[me] = seat
         Component.onCompleted: ft.seats[me] = seat
         Component.onDestruction: if (ft.seats[me] === seat) delete ft.seats[me]
         HoverHandler { id: seatHover; onHoveredChanged: if (hovered) ft.over = seat.me; else if (ft.over === seat.me) ft.over = "" }
@@ -280,7 +291,7 @@ Item {
         spacing: ft.d(8)
         Repeater {
             model: ft.pressesNow.length
-            Top { required property int index; readonly property var p: ft.pressesNow[index] || ({}); me: p.id || ""; icon: p.icon || ""; text: p.name || ""; onMeChanged: ft.seats[me] = this }
+            Top { required property int index; readonly property var p: ft.pressesNow[index] || ({}); me: p.id || ""; icon: p.icon || ""; text: p.name || "" }
         }
     }
     Grid {
@@ -367,12 +378,13 @@ Item {
                             id: dot
                             required property int index
                             readonly property var o: cell.t.of[index] || ["", ""]
-                            readonly property bool on: cell.t.value === o[0] || (o[0] === "pick" && String(cell.t.value)[0] === "#")
+                            readonly property bool own: o[0] === "pick" && String(cell.t.value)[0] === "#"
+                            readonly property bool on: ft.aimed && ft.held === cell.me ? o[0] === "pick" : cell.t.value === o[0] || own
                             width: ft.d(24); height: width; radius: width / 2
-                            color: o[0] === "" ? "transparent" : o[0] === "pick" ? (on ? cell.t.value : "transparent") : Prefs.tintColor(o[0], ft.pal)
+                            color: o[0] === "" ? "transparent" : o[0] === "pick" ? (own ? cell.t.value : "transparent") : Prefs.tintColor(o[0], ft.pal)
                             border.width: on ? Math.max(2, ft.d(2.5)) : 1
                             border.color: on ? ft.deck.lens : C.alpha(ft.deck.ink, 0.4)
-                            Text { anchors.centerIn: parent; visible: dot.o[0] === "" || (dot.o[0] === "pick" && !dot.on); text: dot.o[0] === "" ? "block" : "colorize"; font.family: Tokens.font.icons; font.pixelSize: ft.d(15); color: ft.deck.ink }
+                            Text { anchors.centerIn: parent; visible: dot.o[0] === "" || (dot.o[0] === "pick" && !dot.own); text: dot.o[0] === "" ? "block" : "colorize"; font.family: Tokens.font.icons; font.pixelSize: ft.d(15); color: ft.deck.ink }
                             HoverHandler { cursorShape: Qt.PointingHandCursor }
                             TapHandler { onTapped: { ft.stop = cell.me; cell.t.set(dot.o[0]) } }
                         }
