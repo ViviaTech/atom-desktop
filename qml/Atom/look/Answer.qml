@@ -6,7 +6,7 @@ import Rice
 // Everything it does on being lit is a transform, so the pictures (each a material's shader) aren't drawn again.
 Item {
     id: an
-    required property var deck              // LookWindow
+    required property var deck              // LookDeck
     required property int index
     required property int modelIndex
     readonly property var a: deck.answers[modelIndex] || ({})

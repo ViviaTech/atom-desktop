@@ -6,12 +6,12 @@ import Rice
 // The deck's Fine tune: everything finer about the surface shown, a few at a time. Along the top its halves (the taskbar at rest and
 // docked, the keyboard and its keys, a taskbar's own settings and every taskbar's) and what can be done with what's there (keep it as
 // a mix, back to how it comes, on all of the screen); under them the choices, each a tile: a slider, a switch, or one of a few.
-// As the answers do, a change is worn at once (LookWindow.tryOn) and its command follows a rest.
+// As the answers do, a change is worn at once (LookDeck.tryOn) and its command follows a rest.
 // Keys and a controller walk the tiles; Enter turns a switch, presses a button, or takes hold of the rest: then left and right
 // change it, until Enter or Esc lets go.
 Item {
     id: ft
-    required property var deck              // LookWindow
+    required property var deck              // LookDeck
     readonly property var model: deck.model
     readonly property var pal: deck.pal
     function d(n) { return deck.d(n) }
@@ -100,11 +100,11 @@ Item {
         const set = (key, word) => v => ft.deck.pend("strip " + word, () => m.setStrip({ [key]: v }, [word + "=" + (v === true ? "on" : v === false ? "off" : v)]))
         const orders = [["alpha", "Name"], ["screen", "Screen"], ["recent", "Last used"]]
         return [
-            { id: "height", kind: "slider", name: "Thickness", value: Number(s.stripHeight), own: 8, min: 3, max: 16, step: 1, say: v => Math.round(v) + " px", line: "How thick the pills are." + off, set: set("stripHeight", "height") },
-            { id: "names", kind: "switch", name: "Window names", value: s.showNames, line: (s.showNames ? "Each window's name in its pill." : "The pills have no names.") + off, set: set("showNames", "names") },
-            { id: "pictures", kind: "switch", name: "Window pictures", value: s.thumbnails, line: s.thumbnails ? "The strip opens into live pictures of the windows." : "The strip opens into names and icons.", set: set("thumbnails", "pictures") },
-            { id: "music", kind: "switch", name: "Music", value: s.showMedia, line: s.showMedia ? "What's playing and its buttons, when the strip is open." : "The strip shows only windows.", set: set("showMedia", "music") },
-            { id: "order", kind: "pick", name: "Order", value: s.order, of: orders, line: "What the windows are sorted by.",
+            { id: "height", kind: "slider", name: "Thickness", value: Number(s.stripHeight), own: 8, min: 3, max: 16, step: 1, say: v => Math.round(v) + " px", line: "How thick the strip is at rest." + off, set: set("stripHeight", "height") },
+            { id: "names", kind: "switch", name: "App names", value: s.showNames, line: s.showNames ? "Each app's name beside its icon, in the open strip." : "The open strip shows icons alone.", set: set("showNames", "names") },
+            { id: "pictures", kind: "switch", name: "Window pictures", value: s.thumbnails, line: s.thumbnails ? "Live pictures of an app's windows, under the one you point at." : "No pictures of the windows.", set: set("thumbnails", "pictures") },
+            { id: "music", kind: "switch", name: "Music", value: s.showMedia, line: s.showMedia ? "What's playing and its buttons, at the right of the open strip." : "The strip shows only apps.", set: set("showMedia", "music") },
+            { id: "order", kind: "pick", name: "Order", value: s.order, of: orders, line: ({ alpha: "By name, so the apps stay where they are.", screen: "By screen, from left to right.", recent: "The one you used last comes first." })[s.order] || "",
               set: v => ft.deck.pend("strip order", () => m.setStrip({ order: v }, ["order=" + ({ alpha: "name" }[v] || v)])) },
             { id: "hold", kind: "slider", name: "Wait over a full screen", value: Number(s.dwellDelay), own: 700, min: 100, max: 3000, step: 100, say: v => (v / 1000).toFixed(1) + " s",
               line: "How long the pointer rests at the top edge before the strip opens over a game or a film.", set: set("dwellDelay", "hold") },

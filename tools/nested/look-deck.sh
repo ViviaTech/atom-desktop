@@ -2,7 +2,7 @@
 # Pictures of the look deck (qml/Atom/look/) in a nested Plasma, to look at: any screen size, taskbar edge, a light look. No checks.
 #   tools/nested/look-deck.sh OUT_DIR [STEP...]
 # Steps, in order (default: tab:whole shot:whole): tab:NAME, key:CODE, shot:NAME, move:X,Y, click:X,Y, pad:BUTTON, wait:MS,
-# rice:WORDS (a command of Atom's, spaces as +), window (an app with a window of its own)
+# theme:SECTION (the launcher's Theme page), rice:WORDS (a command of Atom's, spaces as +), window (an app with a window of its own)
 #   ATOM_LOOK_EDGE=left|right|top|bottom   ATOM_LOOK_WALL=PICTURE   ATOM_LIGHT=1   ATOM_NESTED_W/H/SCALE/OUTPUTS/ID as in run.sh
 # Its whole home is a throwaway one, so what's chosen is worn for real there (no Shell.debug).
 set -u
@@ -54,6 +54,8 @@ while read -r step; do
         pad:*) python3 "$REPO/tools/nested/pad.py" "$a"; sleep 0.8 ;;
         wait:*) sleep "$(python3 -c "print($a / 1000)")" ;;
         rice:*) R ${a//+/ }; sleep 1.5 ;;
+        theme:*) qdbus6 org.kde.plasmashell /Atom org.viviatech.Atom.Post themeOpen "{\"tab\":\"$a\",\"at\":$(date +%s)}" >/dev/null
+                 qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu; sleep 3 ;;
         window) kcalc >/dev/null 2>&1 & sleep 3 ;;
     esac
 done < "$STEPS"

@@ -17,7 +17,12 @@ deck_home() {
 {"version": 2, "features": {"keyboard_lights": "off", "login_theme": "off", "boot_theme": "off"}, "icon_theme": "breeze-dark", "light_ui": $([ -n "${LIGHT:-}" ] && echo true || echo false),
  "wallpaper_dir": "$HOME/Pictures/Wallpapers", "lock": {"face": "plasma"}, "mine": {"kept": [1, 2]}}
 J
-    for i in 1 21; do printf '[PlasmaViews][Panel %s]\nfloating=0\n\n[PlasmaViews][Panel %s][Defaults]\nthickness=52\n\n' $i $i; done > "$N/config/plasmashellrc"
+    # (the last group is for a bar on the left or right, as in look-bar.sh)
+    local i
+    for i in 1 21; do
+        printf '[PlasmaViews][Panel %s]\nfloating=0\n\n[PlasmaViews][Panel %s][Defaults]\nthickness=52\n\n' $i $i
+        printf '[PlasmaViews][Panel %s][Vertical52]\nthickness=52\n\n' $i
+    done > "$N/config/plasmashellrc"
 }
 settled() { flock -w 60 "$HOME/.local/state/rice/rice.lock" true; sleep "${1:-0.6}"; }
 R() { python3 "$REPO/rice.py" "$@" >> "$N/out/rice.log" 2>&1; echo "exit $? rice.py $*" >> "$N/out/rice.log"; }
