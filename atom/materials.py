@@ -70,7 +70,7 @@ TINTS = ("surface", "accent", "primary", "tertiary")
 TINT_AMOUNT = 0.25
 FROST_MAX = 24.0
 
-LIQUID_DESC = "Glass that bends what's behind it at its rim, windows included."
+LIQUID_DESC = "A lens: what's behind it bends at the rim."
 # Liquid glass's own tint and frost on a surface that carries text ("card": the reference's GlassCard), light and dark:
 # (colour, how much, frost). qml/Atom/LiquidGlass.qml and pkg/atom-glass/src/card.h have the same (tests hold them to it).
 CARD = {True: ("#ffffff", 0.85, 3.0), False: ("#282828", 0.62, 3.0)}

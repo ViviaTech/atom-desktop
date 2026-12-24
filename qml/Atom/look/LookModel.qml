@@ -2,7 +2,7 @@ import QtQuick
 import Atom
 import Rice
 
-// How the desktop looks, as data, and the commands that change it: what the look deck (LookWindow.qml) and the launcher's Theme page
+// How the desktop looks, as data, and the commands that change it: what the look deck (LookDeck.qml) and the launcher's Theme page
 // (its ThemeModel is one of these, with the rest of that page) both need. What there is comes from `rice.py page`; every change is
 // one of rice.py's commands. They queue: one runs at a time, and of a "live:" key only the latest waits behind it. `draft` has what's
 // on its way, so it shows at once; `fresh()` says something changed that a list made from this must follow. Under the nested tests
@@ -20,18 +20,14 @@ Item {
     signal fresh()
     signal reloading()                      // (the page is asked for again)
     property var keptDrafts: []             // the drafts a fresh page doesn't answer
-    property string materialPlace: "taskbar"    // the place whose material is being chosen
-    property bool materialInner: false          // its other half: the taskbar docked, the keyboard's keys
-    // [{ id, name, inner: its other half's area }]: what a screen's surfaces are, each with a material of its own
+    // [{ id, name }]: what a screen's surfaces are, each with a material of its own
     readonly property var places: [
-        { id: "taskbar", name: "Taskbar", what: "the taskbar", inner: "taskbar_docked" },
-        { id: "launcher", name: "Launcher", what: "the launcher and the power page" },
-        { id: "sheets", name: "Panels", what: "the panels that open from the taskbar" },
-        { id: "windows", name: "Windows", what: "apps, notifications, the game menu and Atom Settings" },
-        { id: "keyboard", name: "Keyboard", what: "the on-screen keyboard", inner: "keys" },
+        { id: "taskbar", name: "Taskbar" },
+        { id: "launcher", name: "Launcher" },
+        { id: "sheets", name: "Panels" },
+        { id: "windows", name: "Windows" },
+        { id: "keyboard", name: "Keyboard" },
     ]
-    readonly property var place: places.find(p => p.id === materialPlace) || places[0]
-    readonly property string materialArea: materialInner && place.inner ? place.inner : place.id
     property string busy: ""                // the key of what's being applied ("" = nothing)
     property string status: ""              // what the last command said when it failed
     property string pageRaw: ""
@@ -265,8 +261,6 @@ Item {
     function setBarFollow(on) { setDraft("follow", on, false); run("live:barfollow", riceCmd(["bar", "follow", on ? "on" : "off"]), { draftKeys: ["follow"], noReload: true }) }
     readonly property bool barNewScreens: draft.newScreens !== undefined ? draft.newScreens : barInfo.newScreens !== false
     function setBarNewScreens(on) { setDraft("newScreens", on, false); run("live:barnew", riceCmd(["bar", "new-screens", on ? "on" : "off"]), { draftKeys: ["newScreens"] }) }
-    // this screen's bar on every other screen: its islands, its style and its settings (each keeps its size)
-    function copyBar() { if (barScreen) run("live:barcopy", riceCmd(["bar", "copy", "--screen", barScreen])) }
     // the screen whose colours are shown: the one being edited (every screen: the launcher's own)
     function here() { const n = target === "all" ? screenName : target; return screens.find(s => s.name === n) || screens.find(s => s.name === screenName) || screens.find(s => s.main) || screens[0] || {} }
     function screenLabel(name) { const sc = screens.find(x => x.name === name || x.id === name); return sc ? sc.label : name }
@@ -277,7 +271,7 @@ Item {
         const i = Prefs.materialInfo(id)
         return i ? { id: id, name: i.name, desc: i.description || "", kind: i.kind, builtin: !!i.builtin, author: i.author || "",
                      animated: !!i.animated, params: i.params || [] }
-                 : { id: id, name: "Liquid glass", desc: "Glass that bends what's behind it at its rim, windows included.",
+                 : { id: id, name: "Liquid glass", desc: "A lens: what's behind it bends at the rim.",
                      kind: "live", builtin: true, author: "", animated: false, params: [] }
     })
     readonly property var materialNames: {

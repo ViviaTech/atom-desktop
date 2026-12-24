@@ -63,7 +63,7 @@ Item {
     }
     readonly property var materials: ["solid", "satin", "aurora", "matte", "clear", "liquid", "none"].concat(Object.keys(userMaterials))
     function materialInfo(id) { return BuiltinMaterials.MATERIALS[id] || userMaterials[id] || null }
-    // What's being tried on (look/LookWindow.qml), worn at once: the command that keeps it follows, and then this goes.
+    // What's being tried on (look/LookDeck.qml), worn at once: the command that keeps it follows, and then this goes.
     // { on: a screen's name or "all", materials: { part: id }, adds: { area: all that's chosen there }, bar: { option: value },
     //   params: { material: { param: value } } }, or null
     property var trying: null

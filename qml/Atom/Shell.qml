@@ -237,8 +237,9 @@ QtObject {
         under = null
         kind = ""
     }
-    // The look deck (look/LookWindow.qml: how the desktop looks, tried on the desktop itself), on its tab `tab`
-    function tryOn(tab, scr) { open("look", scr || home(""), null, { tab: tab || "whole" }) }
+    // The look deck (look/LookDeck.qml: how the desktop looks, tried on the desktop itself), on its tab `tab`; `more`: { ask: the
+    // question it's on, all: for every screen }
+    function tryOn(tab, scr, more) { open("look", scr || home(""), null, Object.assign({ tab: tab || "whole" }, more || {})) }
     // ...and what it has up behind it, dressed in what's being tried on: a panel or "keyboard" ({ kind, screen, floor: how far
     // down the screen it may reach }), which take no keys there; the launcher is `under` it, as under the power page
     property var behind: null

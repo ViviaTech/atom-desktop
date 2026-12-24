@@ -1,7 +1,7 @@
 {
   "format": 1,
   "name": "Clear",
-  "description": "True transparency: whatever lies behind shows straight through.",
+  "description": "What's behind it, sharp, a little darker.",
   "author": "ViVia Technologies",
   "kind": "transparent",
   "inputs": ["palette"],

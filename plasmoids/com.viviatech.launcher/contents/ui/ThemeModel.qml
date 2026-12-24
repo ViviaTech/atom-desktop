@@ -5,22 +5,21 @@ import Rice
 // The Theme page's data and actions (look-free: ThemeStudio draws it, in every launcher style), on what it shares with the look deck
 // (Atom LookModel: the page, the commands and their queue, the way back, the taskbars, the materials): what `rice.py page`
 // says (the collection, the screens, the saved looks, the moods, the size settings) and `rgb.py status` (the
-// keyboards), as rows of items by id (looks, walls, colours, materials, lsize, lstyle, selector, top, tsize, kb-<id>), and
+// keyboards), as rows of items by id (looks, walls, colours, lsize, lstyle, selector, kb-<id>), and
 // the commands that change them (rice.py <image> / look load / theme set / ui set / desk backing, rgb.py set). The desk
 // clock's backing is no row: `backings`, backingValue (Prefs.deskBacking, or the pick on its way) and setBacking(mode) (its
-// date and the taskbar's GPU rings alike: dates/dateValue/setDate, gpuRings/gpuRingsValue/setGpuRings); nor is
+// date alike: dates/dateValue/setDate); nor is
 // its depth effect: depthOn, depthInfo (page.depth), depthStatus (its job, bin/depth.py) and setDepth(on); nor the
-// lock screen: lockInfo (page.lock), lockFaces, lockFace, setLockFace, lockDepth, setLockDepth, lockNow; nor the taskbars: barInfo (page.bar), barNow, barStyles, setBarStyle, setBarOption, copyBar, editBar, setBarFollow, setBarNewScreens. Applying re-themes
+// lock screen: lockInfo (page.lock), lockFaces, lockFace, setLockFace, lockDepth, setLockDepth, lockNow. Applying re-themes
 // the desktop, and the launcher with it: its palette follows. Under the nested tests (Shell.debug) nothing is run:
 // "ATOM theme run <args>" says what would have been.
 // The way back: every command keeps the desk as it was first (atom/undo.py; nothing to ask for here). `steps` are the last
 // few, oldest first ({ id, what, did, at, desk }), read live from their file; `changed(did)` says one was made, undo(id) and
 // redo() run, `turned(words, back)` says what they came to.
-// Items: { kind: look | save | wall | colours-auto | mood | accent | material | selector | launcherstyle | kb | lsize |
-// top | tsize, key, name, current, desc, ... }; the three sizes carry { slider: true, v, min, max, step, def } (slide(it, v)).
-// `target` is the screen being edited (or "all"): wallpapers, colours and materials go to it, and the colours shown
-// are its own. Materials (atom/materials.py) go on the place `materialPlace` says (one of `places`: each screen keeps its
-// own apart), and so do its options (Prefs.adds; setPlace).
+// Items: { kind: look | save | wall | colours-auto | mood | accent | selector | launcherstyle | kb | lsize,
+// key, name, current, desc, ... }; the size carries { slider: true, v, min, max, step, def } (slide(it, v)).
+// `target` is the screen being edited (or "all"): wallpapers and colours go to it, and the colours shown
+// are its own.
 // Live edits (an accent's colour, the intensity, a slider, a keyboard's brightness) queue: one command runs at a time
 // and only the latest value waits behind it.
 LookModel {
@@ -58,7 +57,6 @@ LookModel {
         else if (it.kind === "colours-auto") run(it.key, riceCmd(["theme", "reset", "--screen", target]))
         else if (it.kind === "mood") run(it.key, riceCmd(["theme", "set", "--screen", target, "--mood", it.mood]))
         else if (it.slider) slide(it, it.v)
-        else if (it.kind === "material") wear(it.style, [materialPlace])
         else if (it.kind === "selector") run(it.key, riceCmd(["selector", it.style]), { noReload: true })
         else if (it.kind === "kb") {
             const a = it.args
@@ -167,7 +165,6 @@ LookModel {
         sh.exec("lock", ["loginctl", "lock-session"])
     }
     function setAccent(role, hex) {
-        if (role.startsWith("place:")) { setPlace(role.slice(6), "tint", hex); return }     // a material's colour (the same editor)
         if (role.startsWith("kb:")) {       // a keyboard's own colour (the accent editor, reused)
             const id = role.slice(3)
             setDraft("kb:" + id + ":colour", hex); setDraft("kb:" + id + ":mode", "manual"); setDraft("kb:" + id + ":effect", "static"); setDraft("kb:" + id + ":on", true)
@@ -230,7 +227,6 @@ LookModel {
         return { enabled: draft["mod:" + id + ":enabled"], config: cfg }
     }
     function resetAccent(role) {
-        if (role.startsWith("place:")) { setPlace(role.slice(6), "tint", "auto"); return }
         if (role.startsWith("kb:")) {       // "Automatic": back to following its screen
             const id = role.slice(3)
             setDraft("kb:" + id + ":mode", "auto")
@@ -264,28 +260,7 @@ LookModel {
         if (id === "walls:random") run(id, riceCmd(["random", "--screen", target]))
         else if (id === "walls:folder") { if (page && page.dir) Qt.openUrlExternally("file://" + page.dir) }
         else if (id === "modules:settings") openSettings("atom_features")
-        else if (id === "bar:edit") editBar()
         else if (id === "lock:now") lockNow()
-        else if (id === "ui:auto") {        // the taskbar's size on each screen's normal size, or the same everywhere
-            const ui = page && page.ui || {}
-            const on = !(draft["ui:auto"] ?? !!ui.auto)
-            setDraft("ui:auto", on)
-            run("live:uiauto", riceCmd(["ui", "set", "--auto", String(on)]))
-        }
-        else if (id === "ui:own") {         // this screen keeps its own taskbar size, or follows the global slider
-            const ui = page && page.ui || {}
-            const sc = uiScreen
-            if (!sc) return
-            const was = draft["ui:own"] !== undefined ? draft["ui:own"] : sc.own
-            const on = !(was !== null && was !== undefined && Number(was) > 0)
-            const v = on ? Math.round(Math.round(Math.max(0.8, Math.min(1.8, Number(sc.size || 1))) / 0.05) * 0.05 * 100) / 100 : null
-            const d = Object.assign({}, draft)
-            d["ui:own"] = v
-            delete d["slider:tsize"]
-            draft = d
-            build()
-            run("live:uiown", riceCmd(["ui", "set", "--screen", sc.name, "--own", on ? String(v) : "auto"]))
-        }
     }
     onLightsRawChanged: if (!busy && !hasLive) {       // the keyboards' answer replaces what was shown on its way
         const d = {}; for (const k in draft) if (!k.startsWith("kb:")) d[k] = draft[k]; draft = d
@@ -337,13 +312,8 @@ LookModel {
                            current: !!ov[r], meta: [ov[r] ? "Hand-picked" : "From the wallpaper"],
                            desc: "Pick your own to mismatch on purpose; a new wallpaper on that screen brings the automatic one back." })
         out.push({ id: "colours", title: "Colours", items: colours })
-        // what the screen's surfaces are made of: a card per material (which one a place wears: `wearing`)
-        out.push({ id: "materials", title: "Materials", items: materialCatalog.map(m => ({
-            kind: "material", key: "material:" + m.id, style: m.id, name: materialNames[m.id], desc: m.desc || "", meta: [],
-            user: !m.builtin, author: m.author || "", current: false })) })
         // the sizes, each a slider in steps of 0.05 on each screen's standard size (how big a pixel looks from where
-        // you sit): the launcher's, the top bar's, the taskbar's (ui: also the same size everywhere, "Automatic" off)
-        const ui = page.ui || {}
+        // you sit): the launcher's (the taskbar's and the top strip's are the look deck's)
         const Sl = (key, kind, name, v, def, desc, meta) => ({
             kind: kind, key: key, slider: true, name: name, v: v,
             min: Math.min(0.6, Math.floor(v * 20) / 20),
@@ -367,36 +337,6 @@ LookModel {
         out.push({ id: "selector", title: "Selector", items: sels.map(st => ({
             kind: "selector", key: "selector:" + st.id, style: st.id, name: st.name, current: sn === st.id, user: !st.builtin,
             meta: [sn === st.id ? "Now" : st.builtin ? "The launcher and Atom Settings" : "Yours"], desc: st.description || "" })) })
-        // the top bar (Glimpse's band): its own size
-        const tnow = draft["slider:top"] ?? ((page.top || {}).size || 1.05)
-        out.push({ id: "top", title: "Top bar size", items: [
-            Sl("top", "top", "Top bar size", tnow, 1.05, "The bar at the top of every screen: its strip and the window shelf it opens, on each screen's normal size.",
-               [sizeText(tnow), "Each screen's normal size × this"]) ] })
-        // the taskbar's size (its popups and the desk's clocks follow it). If the screen being edited has a size of its
-        // own (displays.<id>.size), the slider edits that one; the "Its own size" toggle switches between the two.
-        const uiScr = tm.uiScreen
-        const ownRaw = draft["ui:own"] !== undefined ? draft["ui:own"] : (uiScr ? uiScr.own : null)
-        const ownOn = ownRaw !== null && ownRaw !== undefined && Number(ownRaw) > 0
-        const ownLabel = uiScr ? uiScr.label : ""
-        const auto = draft["ui:auto"] ?? !!ui.auto
-        const bnow = draft["slider:tsize"] ?? (ownOn ? Number(ownRaw) : (ui.size || 1))
-        const bDef = ownOn ? (uiScr && uiScr.standard ? uiScr.standard : 1.0) : 1.0
-        const otherOwn = (ui.screens || []).filter(x => x.own && (!uiScr || x.name !== uiScr.name))
-            .map(x => String(x.label) + " keeps its own " + sizeText(x.own))
-        const tsizeItem = Object.assign(Sl("tsize", "tsize", "Taskbar size", bnow, bDef,
-               ownOn ? ("The " + ownLabel + "'s own size. Turn off Its own size to follow every screen.")
-                     : (auto ? "The taskbar, its popups and the desk's clocks, on each screen's normal size."
-                             : "The taskbar, its popups and the desk's clocks, this size on every screen.")
-                       + (otherOwn.length ? " (" + otherOwn.join(", ") + ".)" : ""),
-               [sizeText(bnow), ownOn ? (ownLabel + " only") : auto ? "Each screen's normal size × this" : "The same on every screen"]),
-               { own: ownOn, screen: uiScr ? uiScr.name : screenName, screenLabel: ownLabel, otherOwn: otherOwn,
-                 min: Math.min(0.8, Math.floor(bnow * 20) / 20), max: Math.max(1.8, Math.ceil(bnow * 20) / 20) })
-        out.push({ id: "tsize", title: "Taskbar size", items: [tsizeItem],
-            tools: [{ id: "ui:auto", kind: "toggle", icon: "auto_awesome", label: "Automatic", on: auto,
-                      tip: auto ? "On: each screen at its normal size × this" : "Off: this size on every screen" },
-                    { id: "ui:own", kind: "toggle", icon: "desktop_windows", label: "Its own size", on: ownOn,
-                      screenLabel: ownLabel,
-                      tip: ownOn ? ("On: only the " + ownLabel + " uses this size") : ("Off: the " + ownLabel + " follows the global size") }] })
         // keyboard lighting: one row per keyboard, each its own: which screen it follows (its colours come from that
         // screen's palette), how it shows them (styles), or its own effect and colour (manual), its brightness, on/off
         const kbs = tm.lights && tm.lights.devices ? tm.lights.devices : []

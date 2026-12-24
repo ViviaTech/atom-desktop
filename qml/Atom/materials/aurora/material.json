@@ -1,7 +1,7 @@
 {
   "format": 1,
   "name": "Aurora",
-  "description": "Opaque, a soft mesh of the wallpaper's three accents.",
+  "description": "Solid, washed with the wallpaper's three colours.",
   "author": "ViVia Technologies",
   "kind": "opaque",
   "inputs": ["palette"],

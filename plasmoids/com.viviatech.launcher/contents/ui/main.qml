@@ -352,6 +352,7 @@ PlasmoidItem {
         const scr = Shell.screen || myScreenName, st = stages.objectAt(0)?.item
         if (id === "power") { openPower(null); return }
         if (id === "welcome") { Welcome.show(scr); return }
+        if (id.startsWith("look:")) { const tab = id.slice(5); Shell.tryOn(tab === "material" ? "taskbar" : tab, scr, tab === "material" ? { ask: tab } : null); return }
         if (id === "theme" || id === "manager") {
             if (st && !(Shell.args && Shell.args.searchOnly)) {
                 st.closeSearch()

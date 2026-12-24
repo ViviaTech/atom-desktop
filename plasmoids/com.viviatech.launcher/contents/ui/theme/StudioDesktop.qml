@@ -2,33 +2,18 @@ import QtQuick
 import Atom
 import Rice
 
-// The Theme page's Desktop (every screen): the icons (StudioIcons), the top bar's size, whether what's playing shows on the desk, the desk clock's backing (Off, When needed, Always: a
+// The Theme page's Desktop (every screen): the icons (StudioIcons), whether what's playing shows on the desk, the desk clock's backing (Off, When needed, Always: a
 // soft frost behind its text), its date (Automatic, Short, Full, Hidden) and its depth effect (the wallpaper's
 // foreground in front of the time; off by default: turning it on downloads a model and its runtime once, shown here as
-// it goes). The taskbar has a section of its own (StudioTaskbar).
+// it goes). The taskbar and the top strip are the look deck's.
 Column {
     id: dc
     required property Item studio
     readonly property var lk: studio.look
     function d(px) { return studio.d(px) }
     width: studio.mainWidth
-    readonly property var topSize: ((studio.row("top") || { items: [] }).items || [])[0] || null
 
     StudioIcons { studio: dc.studio; width: dc.width }
-    Item { width: 1; height: dc.d(30) }
-    StudioCap { studio: dc.studio; text: "Top bar size"; note: "the band at the top of every screen" }
-    Item { width: 1; height: dc.d(12) }
-    StudioSlider {
-        visible: !!dc.topSize
-        studio: dc.studio
-        width: Math.min(dc.d(960), dc.width)
-        fkey: "sl:top"
-        value: dc.studio.model.topSizeValue
-        min: dc.topSize ? dc.topSize.min : 0.6; max: dc.topSize ? dc.topSize.max : 2.0; step: dc.topSize ? dc.topSize.step : 0.05
-        def: dc.topSize ? dc.topSize.def : 1.05
-        desc: "<b>Top bar size</b> Its strip and the window shelf it opens. Left and right to change it."
-        onCommit: v => dc.studio.slide(dc.topSize, v)
-    }
     Item { width: 1; height: dc.d(30) }
     StudioCap { studio: dc.studio; text: "Clock backing"; note: "a soft frost behind the desk's clocks, so they read on any wallpaper" }
     Item { width: 1; height: dc.d(12) }

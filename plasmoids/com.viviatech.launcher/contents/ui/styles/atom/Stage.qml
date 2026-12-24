@@ -606,7 +606,7 @@ Window {
         TopBar { id: topBar; stage: atomStage }
         // (the Theme page and Atom Manager have their own header and footer: the shared pages)
         Caption { id: cap; stage: atomStage; content: stage.caption; opacity: stage.capO; visible: stage.page !== "theme" && stage.page !== "manager" }
-        Hints { stage: atomStage; visible: stage.page !== "theme" && stage.page !== "manager" }
+        Hints { stage: atomStage; visible: stage.page !== "theme" && stage.page !== "manager" && Shell.kind !== "look" }
         ManagerButton {     // Atom Manager's gear, bottom right (the shared pages have their hints there)
             look: stage.look
             unit: Math.min(stage.unit, stage.layout.chromeScale * 0.836)

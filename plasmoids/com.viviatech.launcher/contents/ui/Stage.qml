@@ -1098,7 +1098,7 @@ Window {
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: stage.u(26)
                 spacing: stage.u(24)
-                opacity: stage.topO * (stage.pointerMode || stage.theming ? 0 : 1) * (1 - stage.manageP)       // the pointer in use: they'd only be in the way (the Theme page has its own)
+                opacity: stage.topO * (stage.pointerMode || stage.theming || Shell.kind === "look" ? 0 : 1) * (1 - stage.manageP)       // the pointer in use: they'd only be in the way (the Theme page has its own)
                 Behavior on opacity { enabled: stage.phase === "open"; NumberAnimation { duration: Tokens.ms(300) } }
                 Repeater {
                     model: Gamepad.inUse ? [["✥", "Move"], ["A", "Open"], ["X", "Options"], ["LB  RB", "Switch"], ["Y", "Theme"], ["B", "Close"]]
