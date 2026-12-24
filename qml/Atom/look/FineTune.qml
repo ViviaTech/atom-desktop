@@ -205,6 +205,21 @@ Item {
         ft.stop = to.reduce((best, id) => !best || Math.abs(from(ft.seat(id)) - x) < Math.abs(from(ft.seat(best)) - x) ? id : best, "")
         return true
     }
+    // what a tile is at, in words
+    function valueOf(t) {
+        if (t.kind === "switch") return t.value ? "On" : "Off"
+        if (t.kind === "slider") return t.say(t.value)
+        const o = t.of.find(x => x[0] === t.value) || (t.kind === "colour" ? t.of[t.of.length - 1] : null)
+        return o ? String(o[1]) : ""
+    }
+    // for a screen reader: the tile the keys are on, what it does, what it's at
+    readonly property var heard: {
+        const t = ft.tile(ft.stop), p = t ? null : ft.pressesNow.find(x => x.id === ft.stop)
+        if (t) return [t.name + (t.kind === "switch" ? ", switch" : t.kind === "slider" ? ", slider" : ""), ft.line, ft.aimed ? "Pick a colour of your own" : ft.valueOf(t), ft.held === ft.stop ? "Held: left and right change it" : ""]
+        if (p) return [p.name + ", button", p.line, "", ""]
+        const g = ft.pages.find(x => "page:" + x[0] === ft.stop)
+        return [g ? g[1] + ", page" : "", ft.line, g && ft.page === g[0] ? "Shown" : "", ""]
+    }
     function nudge(t, dir) {
         if (t.kind === "slider") t.set(Math.max(t.min, Math.min(t.max, Math.round((t.value + dir * t.step) / t.step) * t.step)))
         else {
@@ -248,6 +263,7 @@ Item {
     // ---- drawn ----
     component Seat: Rectangle {
         id: seat
+        Accessible.onPressAction: { ft.stop = seat.me; ft.press(seat.me) }
         property string me: ""
         readonly property bool lit: ft.deck.input !== "pointer" && ft.stop === me
         readonly property alias hovered: seatHover.hovered
@@ -265,6 +281,9 @@ Item {
         property string icon: ""
         property string text: ""
         property bool on: false
+        Accessible.role: me.startsWith("page:") ? Accessible.PageTab : Accessible.Button
+        Accessible.name: text
+        Accessible.selected: on
         height: ft.d(38)
         width: topRow.width + ft.d(30)
         radius: height / 2
@@ -308,6 +327,13 @@ Item {
                 required property string modelData
                 readonly property var t: ft.tile(modelData) || ({ kind: "", name: "", value: 0, of: [], min: 0, max: 1, step: 1, own: 0 })
                 me: modelData
+                Accessible.role: t.kind === "switch" ? Accessible.CheckBox : t.kind === "slider" ? Accessible.Slider : Accessible.ComboBox
+                Accessible.name: t.name
+                Accessible.description: (t.kind === "switch" ? "" : ft.valueOf(t) + ". ") + (t.line || "")
+                Accessible.checkable: t.kind === "switch"
+                Accessible.checked: t.kind === "switch" && !!t.value
+                Accessible.onIncreaseAction: ft.nudge(t, 1)
+                Accessible.onDecreaseAction: ft.nudge(t, -1)
                 width: grid.cell; height: ft.d(78)
                 radius: ft.d(15)
                 Text {
@@ -325,7 +351,7 @@ Item {
                     anchors { right: parent.right; rightMargin: ft.d(15) }
                     y: ft.d(13)
                     visible: cell.t.kind !== "switch"
-                    text: cell.t.kind === "slider" ? cell.t.say(cell.t.value) : cell.t.kind === "colour" ? ((cell.t.of.find(o => o[0] === cell.t.value) || cell.t.of[5])[1]) : ""
+                    text: cell.t.kind === "slider" || cell.t.kind === "colour" ? ft.valueOf(cell.t) : ""
                     font.family: ft.deck.sans; font.pixelSize: ft.d(14.5); font.features: ({ "tnum": 1 })
                     color: ft.deck.ink2
                 }

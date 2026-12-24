@@ -57,6 +57,7 @@ Item {
     function barAt(edge) { return win.myBars.filter(b => b.edgeName === edge).reduce((n, b) => Math.max(n, b.horizontal ? b.height : b.width), 0) }
     readonly property rect room: Qt.rect(win.barAt("left"), 0, win.width - win.barAt("left") - win.barAt("right"), win.height - win.barAt("bottom"))
     readonly property real floor: deck.y - win.d(10)
+    Binding { target: Shell; property: "deckTop"; value: win.floor; when: win.wanted; restoreMode: Binding.RestoreNone }
 
     // ---- open, close ----
     property real progress: 0
@@ -296,20 +297,29 @@ Item {
 
     // ---- what it says: about what's lit, or for a moment what just happened ----
     property string said: ""
-    function say(words) { win.said = words; sayFor.restart() }
+    function say(words) { win.said = words; sayFor.restart(); Reader.say(keys, words) }
     Timer { id: sayFor; interval: 4000; onTriggered: win.said = "" }
     onLitIdChanged: win.said = ""
     readonly property string emptyLine: !looks.page ? (looks.unread ? "Atom didn't answer. Close this and try again." : "")
         : win.question === "saved" ? "None yet. The Theme page keeps the desktop as it is now under a name."
         : win.question === "lately" ? "Nothing has changed yet." : win.tab === "taskbar" && !looks.barNow ? "There's no taskbar of Atom's on this screen." : ""
-    readonly property string line: {
-        if (win.said) return win.said
+    readonly property string line: win.said || win.aboutLit
+    readonly property string aboutLit: {
         if (fine.item) return fine.item.line
         if (!win.lit) return ""
         const used = win.lit.id === win.usedId, how = win.input === "pad" ? "A" : win.input === "keys" ? "Enter" : "A click"
         if (win.lit.press && !used) return win.lit.line + " " + how + " puts it on."
         return win.lit.line + (win.all && !win.everywhere && used && !win.pending ? " " + how + " puts it on every screen." : "")
     }
+
+    // ---- a screen reader: the surface, the question, the answer that's lit and what it is ----
+    property var heard: []
+    readonly property var spoken: !win.wanted ? [] : [win.place.name, (win.questions.find(q => q.id === win.question) || { name: "" }).name]
+        .concat(fine.item ? fine.item.heard : win.lit ? [win.lit.name, win.aboutLit, win.lit.id === win.usedId ? "In use" : ""] : ["", win.emptyLine, ""])
+    onSpokenChanged: tellSoon.restart()
+    Timer { id: tellSoon; interval: 140; onTriggered: win.heard = Reader.place(keys, win.spoken, win.heard) }
+    readonly property bool shown: win.wanted || win.progress > 0
+    onShownChanged: if (win.shown) Reader.watch(win); else Reader.unwatch(win)
 
     // ---- input ----
     property string input: "pointer"            // pointer | keys | pad
@@ -445,6 +455,10 @@ Item {
                     id: tabName
                     required property var modelData
                     readonly property bool on: win.tab === modelData.id
+                    Accessible.role: Accessible.PageTab
+                    Accessible.name: modelData.name
+                    Accessible.selected: on
+                    Accessible.onPressAction: win.goTo(modelData.id)
                     anchors.verticalCenter: parent.verticalCenter
                     text: modelData.name
                     font.family: win.display; font.pixelSize: win.d(22); font.variableAxes: ({ "wdth": 112, "wght": 600 })
@@ -464,7 +478,12 @@ Item {
             property bool on: false
             property bool bright: false
             property bool still: false          // it says something, there's nothing to press
+            property string name: chip.text
             signal pressed()
+            Accessible.role: chip.still ? Accessible.StaticText : Accessible.Button
+            Accessible.name: chip.name
+            Accessible.selected: chip.on
+            Accessible.onPressAction: if (chip.can && !chip.still) chip.pressed()
             height: win.d(42)
             width: chipRow.width + win.d(chip.text ? 34 : 24)
             radius: height / 2
@@ -485,7 +504,7 @@ Item {
             anchors { right: parent.right; rightMargin: win.d(36) }
             y: win.d(30)
             spacing: win.d(10)
-            Chip { icon: "redo"; visible: looks.redos.length > 0; onPressed: win.redo() }
+            Chip { icon: "redo"; name: "Redo"; visible: looks.redos.length > 0; onPressed: win.redo() }
             Chip { icon: "undo"; text: "Undo"; can: !!win.pending || looks.steps.length > 0; onPressed: win.undo() }
             Rectangle {         // the two together: which it is, and the other
                 visible: win.several && !win.everywhere
@@ -520,6 +539,10 @@ Item {
                     id: q
                     required property var modelData
                     readonly property bool on: win.question === modelData.id
+                    Accessible.role: Accessible.PageTab
+                    Accessible.name: modelData.name
+                    Accessible.selected: on
+                    Accessible.onPressAction: win.ask(modelData.id)
                     width: win.d(182); height: win.d(40)
                     Text {
                         x: win.d(14); anchors.verticalCenter: parent.verticalCenter

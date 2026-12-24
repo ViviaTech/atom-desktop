@@ -17,6 +17,13 @@ Item {
     signal moved(real value)
     signal released()                   // the drag ended (or a scroll step): time to commit
 
+    property string name: ""
+    readonly property string valueText: channel === "h" ? Math.round(value * 360) + " degrees" : Math.round(value * 100) + "%"
+    Accessible.role: Accessible.Slider
+    Accessible.name: name
+    Accessible.description: valueText
+    Accessible.onIncreaseAction: { moved(Math.min(1, value + 0.01)); released() }
+    Accessible.onDecreaseAction: { moved(Math.max(0, value - 0.01)); released() }
     implicitHeight: 22
     // the colour at t along the track; the hue track keeps enough colour to read as a rainbow
     function at(t) {

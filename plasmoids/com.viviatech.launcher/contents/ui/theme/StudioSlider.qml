@@ -16,6 +16,11 @@ Focusable {
     property bool freezesStudio: false
     signal commit(real v)
     slider: true
+    readonly property string valueText: fmt(shown)
+    Accessible.role: Accessible.Slider
+    Accessible.onIncreaseAction: nudged(1)
+    Accessible.onDecreaseAction: nudged(-1)
+    onValueTextChanged: if (focused && moving) Reader.say(sl, valueText)
     readonly property bool atDefault: Math.abs(shown - def) <= step / 4
     act: rest.running ? "Apply" : (atDefault ? Words.normal : "Reset")
     readonly property var lk: studio.look

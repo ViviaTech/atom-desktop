@@ -156,6 +156,17 @@ Item {
         function onZoneChanged() { if (deck.w.zone === "deck") deck.fixRow() }
         function onTabChanged() { Qt.callLater(deck.fixRow) }
     }
+    // a stepper's number, with its unit
+    function valueOf(r) { return r.unit === undefined ? Math.round(r.value || 0) + " px" : (Math.round((r.value || 0) * 100) / 100) + (r.unit ? " " + r.unit : "") }
+    function tabName(t) { return t === "look" ? "Look" : t === "bar" ? "Bar" : deck.selName }
+    // for a screen reader: the row the keys are on, and the choice on it
+    readonly property var heard: {
+        const r = deck.rows[deck.w.deckRow]
+        if (!r) return [deck.tabName(deck.w.tab)]
+        const o = r.type === "chips" ? r.options[deck.w.deckChip] : null
+        return [deck.tabName(deck.w.tab), String(r.label || "") + (r.type === "action" || r.type === "item" ? ", button" : ""),
+                o ? o.label + (o.value === r.value ? ", chosen" : "") : r.type === "stepper" ? deck.valueOf(r) : ""]
+    }
     function chipIndex(r) {
         const i = r.options.findIndex(o => o.value === r.value)
         return i < 0 ? 0 : i
@@ -313,6 +324,11 @@ Item {
                 id: tabChip
                 required property string modelData
                 readonly property bool on: deck.w.tab === tabChip.modelData
+                Accessible.role: Accessible.PageTab
+                Accessible.name: deck.tabName(tabChip.modelData)
+                Accessible.selected: tabChip.on
+                Accessible.onPressAction: tabChip.go()
+                function go() { deck.w.tab = tabChip.modelData; deck.w.deckRow = 0; deck.w.zone = "deck" }
                 width: tabText.implicitWidth + deck.w.d(26)
                 height: deck.w.d(38)
                 radius: height / 2
@@ -320,8 +336,8 @@ Item {
                 Text {
                     id: tabText
                     anchors.centerIn: parent
-                    text: tabChip.modelData === "look" ? "Look" : tabChip.modelData === "bar" ? "Bar"
-                        : (deck.selName.length > 16 ? deck.selName.slice(0, 15) + "…" : deck.selName)
+                    readonly property string name: deck.tabName(tabChip.modelData)
+                    text: name.length > 16 ? name.slice(0, 15) + "…" : name
                     font.family: tabChip.on ? deck.w.wide : deck.w.sans
                     font.pixelSize: tabChip.on ? deck.w.d(19) : deck.w.d(15)
                     font.weight: tabChip.on ? 650 : Font.Medium
@@ -332,7 +348,8 @@ Item {
                     id: tabArea
                     anchors.fill: parent
                     hoverEnabled: true
-                    onClicked: { deck.w.tab = tabChip.modelData; deck.w.deckRow = 0; deck.w.zone = "deck" }
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: tabChip.go()
                 }
             }
         }

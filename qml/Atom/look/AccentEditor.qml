@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Effects
+import Atom
 import Rice
 
 // An accent of the Theme page, edited where it sits: a card at its tile with the colour's hue, saturation and
@@ -66,6 +67,12 @@ FocusScope {
         card.y = above >= u(70) ? above : p.y + anchorItem.height + u(26)
     }
 
+    // (a screen reader: the line the keys are on, and what it's at)
+    property var heard: []
+    readonly property var spoken: !open ? [] : [item.editTitle || item.name + " accent", line < 3 ? ["Hue", "Saturation", "Lightness"][line] + ", slider" : (btn ? "Done" : "Automatic") + ", button",
+                                               line < 3 ? Math.round([h * 360, s * 100, l * 100][line]) + (line ? "%" : " degrees") : ""]
+    onSpokenChanged: tell.restart()
+    Timer { id: tell; interval: 120; onTriggered: ed.heard = Reader.place(ed, ed.spoken, ed.heard) }
     Keys.onPressed: e => {
         const k = e.key
         if (k === Qt.Key_Escape) ed.cancel()
@@ -167,6 +174,7 @@ FocusScope {
                         palette: ed.rice
                         channel: modelData[1]
                         h: ed.h; s: ed.s; l: ed.l
+                        name: modelData[0]
                         value: channel === "h" ? ed.h : channel === "s" ? ed.s : ed.l
                         onMoved: v => { ed.line = index; if (channel === "h") ed.h = v; else if (channel === "s") ed.s = v; else ed.l = Math.max(0.05, Math.min(0.95, v)); ed.changed() }
                     }
@@ -195,6 +203,9 @@ FocusScope {
         height: b.u(40)
         width: br.implicitWidth + b.u(32)
         radius: height / 2
+        Accessible.role: Accessible.Button
+        Accessible.name: b.label
+        Accessible.onPressAction: b.clicked()
         color: bright ? (b.rice.light ? b.rice.fg : "#f3f6fb") : C.alpha(b.rice.fg, bm.containsMouse || focused ? 0.16 : 0.09)
         border.width: bright ? 0 : 1
         border.color: C.alpha(b.rice.edge, 0.14)

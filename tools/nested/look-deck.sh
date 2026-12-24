@@ -41,6 +41,7 @@ source "$REPO/tools/nested/deck.sh"
 deck_home
 start_plasma 9
 R "$HOME/Pictures/Wallpapers/$(basename "$WALL")" --screen all
+qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "locked = false" >/dev/null       # (the taskbar editor refuses a locked bar)
 sleep 2
 $F move $((ATOM_W / 2)) 300 wait 300
 while read -r step; do

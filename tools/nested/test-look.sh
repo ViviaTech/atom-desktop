@@ -92,6 +92,7 @@ sleep 2.5
 mark "window"; deck windows; sleep 1.6; shot window
 mark "in the window"; $F move 800 420 wait 150 click wait 500; K 106; sleep 0.4
 mark "back on the deck"; $F move 800 700 wait 80 move 810 705 wait 400; K 106; sleep 0.4
+mark card; notify-send -a "Signal" "Over the deck" "A message while the deck is open" >/dev/null 2>&1; sleep 1.8; shot card
 mark "all done"; K 1; sleep 1.2
 kill $app
 else
@@ -211,6 +212,8 @@ if part == "dry":
     w, i, b = last("window"), last("in the window") or last("window"), last("back on the deck")
     want("a window is open: it's the sample", w.get("tab") == "windows" and w.get("sample") is False, at(w, "tab", "sample"))
     want("clicked, it has the keys", i.get("lit") == w.get("lit"), (w.get("lit"), i.get("lit")))
+    c, top = re.findall(r"ATOM card at card Over the deck (\d+) (\d+)", ph("card")), (b.get("deck") or [0, 0])[1]
+    want("a message that comes meanwhile stands above the deck", bool(c) and int(c[-1][0]) < 1600 and top - 160 < int(c[-1][1]) < top - 30, (c, b.get("deck")))
     want("the pointer on the deck: it has them again", b.get("lit") not in (None, i.get("lit")), (i.get("lit"), b.get("lit")))
 else:
     S = {}

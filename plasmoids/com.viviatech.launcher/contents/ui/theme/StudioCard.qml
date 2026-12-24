@@ -12,6 +12,9 @@ Focusable {
     property string words: ""               // a line or two under its name
     property bool current: false
     act: Words.use(current)
+    spoken: name
+    Accessible.role: Accessible.RadioButton
+    Accessible.checked: current
     property real picW: studio.d(236)
     property real picH: studio.d(132)
     default property alias picture: pic.data

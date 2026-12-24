@@ -28,6 +28,7 @@ Window {
     required property var screenObj
     readonly property string screenName: win.screenObj ? win.screenObj.name : ""
 
+    title: win.wanted ? Shell.nameOf("bareditor") : ""
     screen: win.screenObj
     x: win.screenObj ? win.screenObj.virtualX : 0
     y: win.screenObj ? win.screenObj.virtualY : 0
@@ -161,6 +162,7 @@ Window {
         Windows.hold(win.screenName, "bareditor")
         win.startFocus()
         keys.forceActiveFocus()
+        Reader.watch(win.contentItem)
         win.report()
     }
 
@@ -750,6 +752,35 @@ Window {
         else if (win.bringing) win.bringing = Object.assign({}, win.bringing, { dropNow: true })
     }
     property var dragging: null                 // a shelf widget under the pointer: {name, icon, symbol}
+
+    // ---- a screen reader: the part the keys are in, what they're on, and where a held one is now ----
+    readonly property var zoneNames: ({ start: "start", center: "centre", end: "end" })
+    function placeOf(kind, id) {
+        const l = win.bar ? win.bar.model : null
+        if (!l) return ""
+        if (kind === "island") {
+            const at = L.ZONES.find(z => l.zones[z].some(i => i.id === id))
+            return at ? (l.zones[at].findIndex(i => i.id === id) + 1) + " of " + l.zones[at].length + " at the " + win.zoneNames[at] : ""
+        }
+        const at = L.locate(l, id)
+        return at && !at.stash ? "In " + win.islandName(l.zones[at.zone][at.island].id) + ", at the " + win.zoneNames[at.zone] : ""
+    }
+    readonly property var spoken: {
+        if (!win.wanted || !win.bar) return []
+        void Editor.rev
+        const h = win.held
+        if (h && !h.pointer)
+            return ["Held: " + (h.kind === "island" ? win.islandName(h.id) : win.nameOf(h.id)), h.away ? "Off the taskbar" : win.placeOf(h.kind, h.id)]
+        if (win.zone === "widgets") return ["Widgets", shelf.heard]
+        if (win.zone === "deck") return ["Choices"].concat(deck.heard)
+        if (win.zone === "room") return ["Screens", roomView.heard]
+        if (win.level === "island") return ["The taskbar's islands", win.islandName(win.focusIsland), win.placeOf("island", win.focusIsland)]
+        return ["The taskbar", win.focusItem ? win.nameOf(win.focusItem) : "", win.placeOf("item", win.focusItem)]
+    }
+    property var heard: []
+    onSpokenChanged: tellSoon.restart()
+    Timer { id: tellSoon; interval: 140; onTriggered: win.heard = Reader.place(keys, win.spoken, win.heard) }
+    Component.onDestruction: Reader.unwatch(win.contentItem)
 
     // ---- the log (nested tests) ----
     function report() {

@@ -2,7 +2,8 @@
 # The desktop as a screen reader gets it (nested Plasma, tools/nested/reader.py: the tree and the announcements Orca reads):
 # the bar's widgets, every panel, the message cards, the power page, the launcher in both styles and Atom Settings. Each
 # panel's window has its name, everything that can be pressed says what it is, plain texts are read too, and the focus says
-# where it goes when the keys move it. An accessibility bus of its own (its sockets in the scratch folder: never the user's).
+# where it goes when the keys move it. A second session beside it, with Atom's own taskbar and a throwaway home, does the
+# look deck, the taskbar editor, the Theme page and Atom Manager. An accessibility bus of its own (its sockets in the scratch folder: never the user's).
 #   tools/nested/test-reader.sh [OUTDIR]     exit 0 = all good (OUTDIR: every tree, as text)
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -74,9 +75,62 @@ $F wait 5500; look settings
 $F key 106 wait 500 key 108 wait 400 key 108 wait 400 key 108 wait 500
 kill $ear $app $bus
 I
-chmod +x "$t/inner.sh"
+python3 - "$t" <<'PY'
+import json, sys
+from pathlib import Path
+from PIL import Image
+t = Path(sys.argv[1])
+(t / "walls").mkdir()
+Image.new("RGB", (1600, 900), (40, 60, 120)).save(t / "walls/sea.png")
+ws = ["com.viviatech.launcher", "com.viviatech.status", "com.viviatech.clock", "com.atom.test.probe"]
+zone = lambda i, n, **p: {"id": i, "items": n, "props": p}
+layout = {"version": 1, "zones": {"start": [zone("go", [2], role="jewel")], "center": [], "end": [zone("probe", [5]), zone("status", [3]), zone("time", [4])]}, "stash": []}
+out = ["[Containments][1]\nactivityId=\nformfactor=2\nimmutability=1\nlastScreen=0\nlocation=4\nplugin=com.viviatech.bar\nwallpaperplugin=org.kde.image\n"]
+out += [f"[Containments][1][Applets][{2 + i}]\nimmutability=1\nplugin={w}\n" for i, w in enumerate(ws)]
+out += [f"[Containments][1][General]\nAppletOrder=2;3;4;5\nLayout={json.dumps(layout, separators=(',', ':'))}\nStyle=islands\n",
+        "[Containments][20]\nactivityId=\nformfactor=0\nimmutability=1\nlastScreen=0\nlocation=0\nplugin=org.kde.plasma.folder\nwallpaperplugin=org.kde.image\n"]
+(t / "appletsrc2").write_text("\n".join(out))
+PY
+cat > "$t/inner2.sh" <<'I'
+#!/bin/bash
+source "$ATOM_NESTED/env.sh"
+source "$REPO/tools/nested/deck.sh"
+deck_home
+mkdir -p -m 700 "$N/a11y"
+ATSPI_DBUS_IMPLEMENTATION=dbus-daemon XDG_RUNTIME_DIR="$N/a11y" /usr/lib/at-spi-bus-launcher --launch-immediately > "$N/out/a11y.log" 2>&1 & bus=$!
+export QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1
+sleep 0.5
+start_plasma 8
+R "$HOME/Pictures/Wallpapers/sea.png" --screen all; settled 1.5
+qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript 'locked = false' >/dev/null
+Rd="python3 $REPO/tools/nested/reader.py"
+$Rd listen "$N/out/said.txt" 2> "$N/out/listen.log" & ear=$!
+step() { mark "$1"; echo "## $1" >> "$N/out/said.txt"; }
+look() { timeout 20 $Rd tree > "$N/out/tree-$1.txt" 2>&1; timeout 20 $Rd nameless > "$N/out/nameless-$1.txt" 2>&1; }
+K() { local k; for k; do $F key "$k" wait 420; done; }
+post() { qdbus6 org.kde.plasmashell /Atom org.viviatech.Atom.Post "$1" "{$2\"at\":$(date +%s)}" >/dev/null; }
+$F move 800 300 wait 200
+# (Tab 15, Enter 28, Esc 1, Up 103, Left 105, Right 106, Down 108)
+step deck; deck taskbar; sleep 2.5; look deck; K 106 108 106; sleep 0.6
+step fine; K 108 108 108 108 108 108; look fine; K 106 106 28 106; sleep 0.5; K 28 106 28 106; sleep 0.5; K 28 1; sleep 1.2
+step editor; R bar edit; sleep 3; look editor; K 106 103 103 15 108; sleep 0.4; look choices
+step shelf; K 1 105 105 105 103 103 108; sleep 0.4; look shelf; K 1 1 1; sleep 1.5
+for s in desktop walls lock; do
+    step "theme $s"; post themeOpen "\"tab\":\"$s\","; qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu; sleep 4
+    look "theme-$s"; K 106 108 106; sleep 0.5; look "theme-$s-2"; K 1 1 1; sleep 1.5
+done
+step manager; post managerOpen '"sec":"updates",'; qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu; sleep 4
+look manager; K 108 106; K 1 1 1
+kill $ear; stop_plasma; kill $bus
+I
+chmod +x "$t/inner.sh" "$t/inner2.sh"
+export WALLS="$t/walls" ID=$ATOM_NESTED_ID
+ATOM_NESTED_ID="$ID-2" "$here/run.sh" --plasma "$t/appletsrc2" "$t/inner2.sh" 190 > "$t/second" & second=$!
 N=$("$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" 190 | tail -1)
-L="$N/out/plasmashell.log"
+wait $second; N2=$(tail -1 "$t/second")
+L="$N/out/plasmashell.log"; L2="$N2/out/plasmashell.log"
+for n in "$N2"/out/{tree,nameless}-*.txt; do cp "$n" "$N/out/"; done
+cat "$N2/out/said.txt" >> "$N/out/said.txt"
 [ -n "${1:-}" ] && { mkdir -p "$1"; cp "$N"/out/*.txt "$N"/out/*.png "$1"/ 2>/dev/null; }
 fail=0
 ok() { if "${@:2}"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
@@ -107,9 +161,24 @@ ok "and what a search found (atom)"                said 'launcher atom' 'say Dol
 ok "Atom Settings' switches have names and states"  has settings 'check box "Public holidays in the calendar".* \[on\]'
 ok "its texts are read"                            has settings 'label "Weather'
 ok "its keys' focus says where it is"              grep -qE 'say .+, (button|text field|switch, on|chosen|page)' "$N/out/said-settings.txt"
-ok "nothing without a name that can be pressed"    test -z "$(cat "$N"/out/nameless-*.txt; grep -o 'ATOM reader silent.*' "$L" | sort -u)"
-cat "$N"/out/nameless-*.txt | sort -u; grep -o 'ATOM reader silent.*' "$L" | sort -u
-errs=$(grep -E "TypeError|ReferenceError|is not defined|Could not set|Binding loop" "$L" "$N/out/settings.log" | grep -iE "atom|rice|viviatech" | sort -u | head)
+ok "the look deck's window is called that"          has deck "frame \"The desktop's look\""
+ok "its surfaces, questions and answers"           has deck 'page tab "Taskbar"'
+ok "an answer says what it is and if it's in use"  has deck 'radio button "Islands" \(.+\).*\[on\]'
+ok "the keys' answer is said"                      said deck 'say [A-Z].+\. .+'
+ok "a fine tune says its name and value"           has fine '(slider|check box|combo box) "[A-Z].+" \(.+\)'
+ok "and what the keys do to it"                    said fine 'say .+, slider\. .+'
+ok "the taskbar editor's window is called that"    has editor 'frame "Edit the taskbar"'
+ok "its buttons and its islands"                   has editor 'button "Done"'
+ok "what the keys are on, and where it is"         said editor 'say .+\. In .+, at the (start|centre|end)'
+ok "its choices"                                   said editor 'say Choices\. Bar'
+ok "a widget on the shelf says what it's for"      has shelf 'button "[A-Z].+" \(.+\)'
+ok "the Theme page's parts have names"             has theme-desktop 'page tab "Wallpapers"'
+ok "a size on it says its number"                  has theme-desktop '(slider|button|radio button) "[A-Z]'
+ok "its focus says where it is"                    said 'theme desktop' 'say .+, (button|slider|choice|switch)'
+ok "Atom Manager's too"                            has manager 'page tab "Updates"'
+ok "nothing without a name that can be pressed"    test -z "$(cat "$N"/out/nameless-*.txt; grep -oh 'ATOM reader silent.*' "$L" "$L2" | sort -u)"
+cat "$N"/out/nameless-*.txt | sort -u; grep -oh 'ATOM reader silent.*' "$L" "$L2" | sort -u
+errs=$(grep -E "TypeError|ReferenceError|is not defined|Could not set|Binding loop" "$L" "$L2" "$N/out/settings.log" | grep -iE "atom|rice|viviatech" | sort -u | head)
 [ -n "$errs" ] && { echo "$errs"; fail=1; }
 echo "logs: $N/out"
 exit $fail

@@ -42,6 +42,7 @@ Item {
             }
             TextInput {
                 id: field
+                Accessible.name: "Search wallhaven"
                 x: mag.x + mag.width + on.d(12)
                 width: parent.width - x - on.d(20)
                 anchors.verticalCenter: parent.verticalCenter

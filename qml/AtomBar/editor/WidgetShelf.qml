@@ -55,6 +55,11 @@ Item {
     }
     Component.onCompleted: shelf.rowsChanged()
 
+    // for a screen reader: the row the keys are on
+    readonly property string heard: {
+        const r = shelf.rows[shelf.w.widgetIndex]
+        return r ? r.name + (r.enabled === false ? ", off: Enter turns it on" : shelf.inBar[r.id] ? ", on the bar" : "") + (r.description ? ". " + r.description : "") : ""
+    }
     function activate(i) {
         const r = shelf.rows[i]
         if (!r)
@@ -169,6 +174,10 @@ Item {
             readonly property bool focused: shelf.w.zone === "widgets" && shelf.w.widgetIndex === row.index
             readonly property bool off: !row.live
             readonly property bool store: row.wid === "_store"
+            Accessible.role: Accessible.Button
+            Accessible.name: row.name
+            Accessible.description: [row.about, note.text].filter(w => w).join(". ")
+            Accessible.onPressAction: shelf.activate(row.index)
             width: list.width
             height: shelf.w.d(row.about ? 58 : 50)
             Rectangle {
@@ -246,6 +255,7 @@ Item {
                 id: area
                 anchors.fill: parent
                 hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
                 preventStealing: true
                 property point pressAt: Qt.point(0, 0)
                 property bool dragged: false

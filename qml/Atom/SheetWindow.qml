@@ -146,6 +146,7 @@ Window {
         island: statusIsland ? win.local(statusIsland) : Qt.rect(win.width - Math.round(64 * win.ui), win.height - Math.round(52 * win.ui), Math.round(48 * win.ui), Math.round(36 * win.ui))
         sideBar: win.localSideBar(statusIsland)
         blocked: sheet.shown && sheet.kind === "apps"
+        floor: Shell.kind === "look" && Shell.screen === win.screenName && Shell.deckTop > 0 ? Shell.deckTop : win.height
         avoid: sheet.shown && sheet.phase !== "closing" && !blocked ? sheet.target : null
         // an answer typed on a card takes the keyboard, and gives it back to the window that had it (or the open panel)
         onAnsweringChanged: {

@@ -10,6 +10,7 @@ Window {
     readonly property var screenObj: win.modelData
     signal gone()                               // closed, and nothing left to do: it can go
 
+    title: Shell.nameOf("look")
     screen: win.screenObj
     x: win.screenObj ? win.screenObj.virtualX : 0
     y: win.screenObj ? win.screenObj.virtualY : 0

@@ -68,7 +68,10 @@ Item {
         yScale: 0.97 + 0.03 * room.shown
     }
 
+    // for a screen reader: the card the keys are on
+    readonly property string heard: { const c = cardRep.itemAt(room.w.roomIndex); return c ? c.spoken : "" }
     Repeater {
+        id: cardRep
         model: room.screens
         delegate: Item {
             id: card
@@ -84,13 +87,21 @@ Item {
             width: card.scr.width * room.fit - 2 * card.inset
             height: card.scr.height * room.fit - 2 * card.inset
             RicePalette { id: cardPal; output: card.scr.name }
+            Accessible.role: Accessible.Button
+            Accessible.name: label.text
+            Accessible.description: card.about
+            Accessible.onPressAction: card.go()
+            readonly property string about: card.here ? "Its taskbar is the one you're editing" : card.bars.length ? "Edit its taskbar" : "No Atom taskbar"
+            readonly property string spoken: label.text + ", screen. " + card.about
+            function go() {
+                room.w.zone = "room"
+                room.w.roomIndex = card.index
+                room.activate(card.index)
+            }
             MouseArea {                   // (under the face: its edges take their own clicks)
                 anchors.fill: parent
-                onClicked: {
-                    room.w.zone = "room"
-                    room.w.roomIndex = card.index
-                    room.activate(card.index)
-                }
+                cursorShape: card.here || !card.bars.length ? Qt.ArrowCursor : Qt.PointingHandCursor
+                onClicked: card.go()
             }
 
             RectangularShadow {
@@ -175,6 +186,9 @@ Item {
                         readonly property bool offered: !target.current && (card.here || cardHover.hovered)
                         readonly property real t: room.w.d(5)
                         readonly property real m: room.w.d(7)
+                        Accessible.role: Accessible.Button
+                        Accessible.name: "Move the taskbar to the " + target.modelData + (card.here ? "" : " of " + label.text)
+                        Accessible.onPressAction: room.moveTo(card.scr.name, target.modelData)
                         x: target.modelData === "left" ? target.m : target.modelData === "right" ? card.width - target.m - target.t : card.width * 0.25
                         y: target.modelData === "top" ? target.m : target.modelData === "bottom" ? card.height - target.m - target.t : card.height * 0.25
                         width: target.horiz ? card.width * 0.5 : target.t
@@ -187,6 +201,7 @@ Item {
                             anchors.fill: parent
                             anchors.margins: -room.w.d(10)
                             hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
                             onClicked: room.moveTo(card.scr.name, target.modelData)
                         }
                     }

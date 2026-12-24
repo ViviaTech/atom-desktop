@@ -52,7 +52,7 @@ Item {
         x: bench.horiz ? bench.w.d(60) : bench.w.box.x + bench.w.sideM
         y: bench.w.atBottom ? bench.inner - bench.w.d(150) : bench.w.atTop ? bench.inner + bench.w.d(110)
                             : bench.w.box.y + bench.w.box.height - bench.w.d(40)
-        width: bench.w.width - 2 * bench.w.d(60)
+        width: bench.horiz ? bench.w.width - 2 * bench.w.d(60) : bench.w.box.width - 2 * bench.w.sideM
         height: bench.w.d(40)
         Rectangle {
             x: -bench.w.d(18)
@@ -100,6 +100,13 @@ Item {
                     required property var modelData
                     readonly property bool off: (btn.modelData.key === "undo" && !Editor.canUndo) || (btn.modelData.key === "redo" && !Editor.canRedo)
                     readonly property bool main: btn.modelData.key === "done"
+                    Accessible.role: Accessible.Button
+                    Accessible.name: btn.modelData.label
+                    Accessible.onPressAction: if (!btn.off) btn.go()
+                    function go() {
+                        if (btn.modelData.key === "done") Editor.done()
+                        else bench.w.undoRedo(btn.modelData.key === "redo")
+                    }
                     width: btnRow.implicitWidth + bench.w.d(30)
                     height: bench.w.d(40)
                     radius: height / 2
@@ -134,10 +141,8 @@ Item {
                         anchors.fill: parent
                         hoverEnabled: true
                         enabled: !btn.off
-                        onClicked: {
-                            if (btn.modelData.key === "done") Editor.done()
-                            else bench.w.undoRedo(btn.modelData.key === "redo")
-                        }
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: btn.go()
                     }
                 }
             }
@@ -221,6 +226,10 @@ Item {
             readonly property bool picked: !!bench.w.selected && bench.w.selected.kind === "island" && bench.w.selected.id === tag.modelData
             readonly property bool hovered: bench.w.hoverIsland === tag.modelData
             readonly property bool moving: !!bench.w.held && bench.w.held.kind === "island" && bench.w.held.id === tag.modelData
+            Accessible.role: Accessible.Button
+            Accessible.name: bench.w.islandName(tag.modelData)
+            Accessible.description: "Island"
+            Accessible.onPressAction: bench.w.select("island", tag.modelData)
             opacity: bench.shown
             x: tag.rr.x
             y: tag.rr.y
@@ -247,6 +256,13 @@ Item {
     Item {
         id: slot
         visible: bench.centreEmpty
+        Accessible.role: Accessible.Button
+        Accessible.name: "Add a widget in the centre"
+        Accessible.onPressAction: slot.fill()
+        function fill() {
+            bench.w.addTarget = { zone: "center", kind: "new", index: 0 }
+            bench.w.zone = "widgets"
+        }
         opacity: bench.shown * (slotArea.containsMouse || (bench.w.addTarget && bench.w.addTarget.zone === "center") ? 1 : 0.7)
         width: bench.w.d(74)
         height: bench.b ? Math.max(bench.w.d(24), bench.b.crossLength - bench.w.d(4)) : 0
@@ -275,10 +291,8 @@ Item {
             id: slotArea
             anchors.fill: parent
             hoverEnabled: true
-            onClicked: {
-                bench.w.addTarget = { zone: "center", kind: "new", index: 0 }
-                bench.w.zone = "widgets"
-            }
+            cursorShape: Qt.PointingHandCursor
+            onClicked: slot.fill()
         }
     }
 

@@ -14,6 +14,18 @@ Item {
     readonly property var r: row.modelData
     readonly property var w: row.host.w
     readonly property bool focused: row.w.zone === "deck" && row.w.deckRow === row.index
+    Accessible.role: row.r.type === "stepper" ? Accessible.SpinBox : Accessible.Button
+    Accessible.name: String(row.r.label || "")
+    Accessible.description: row.r.type === "stepper" ? row.host.valueOf(row.r) : ""
+    Accessible.ignored: row.r.type !== "action" && row.r.type !== "item" && row.r.type !== "stepper"
+    Accessible.onPressAction: if (whole.visible && whole.enabled) row.go()
+    Accessible.onIncreaseAction: if (row.r.type === "stepper") row.host.step(row.r, 1)
+    Accessible.onDecreaseAction: if (row.r.type === "stepper") row.host.step(row.r, -1)
+    function go() {
+        row.w.zone = "deck"
+        row.w.deckRow = row.index
+        row.host.act(row.r)
+    }
     width: parent ? parent.width : 0
     height: row.r.type === "title" ? Math.max(row.w.d(70), titleWords.implicitHeight + row.w.d(24)) : row.r.type === "header" ? row.w.d(36) : row.r.type === "style" ? row.w.d(92)
           : row.r.type === "chips" ? (row.r.label ? row.w.d(30) : 0) + chipFlow.height + row.w.d(14)
@@ -34,11 +46,8 @@ Item {
         visible: row.r.type === "action" || row.r.type === "item"
         enabled: !row.r.off
         hoverEnabled: true
-        onClicked: {
-            row.w.zone = "deck"
-            row.w.deckRow = row.index
-            row.host.act(row.r)
-        }
+        cursorShape: Qt.PointingHandCursor
+        onClicked: row.go()
     }
 
     // ---- title ----
@@ -182,6 +191,17 @@ Item {
                 required property int index
                 readonly property bool on: chip.modelData.value === row.r.value
                 readonly property bool focused: row.focused && row.w.deckChip === chip.index
+                Accessible.role: Accessible.RadioButton
+                Accessible.name: chip.modelData.label
+                Accessible.description: String(row.r.label || "")
+                Accessible.checked: chip.on
+                Accessible.onPressAction: chip.go()
+                function go() {
+                    row.w.zone = "deck"
+                    row.w.deckRow = row.index
+                    row.w.deckChip = chip.index
+                    row.host.pick(row.r, chip.modelData.value)
+                }
                 width: chipText.implicitWidth + row.w.d(26)
                 height: row.w.d(36)
                 radius: height / 2
@@ -201,12 +221,8 @@ Item {
                     id: chipArea
                     anchors.fill: parent
                     hoverEnabled: true
-                    onClicked: {
-                        row.w.zone = "deck"
-                        row.w.deckRow = row.index
-                        row.w.deckChip = chip.index
-                        row.host.pick(row.r, chip.modelData.value)
-                    }
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: chip.go()
                 }
             }
         }
@@ -251,8 +267,7 @@ Item {
                     }
                     Text {
                         anchors.centerIn: parent
-                        text: part.modelData === 0 ? row.r.unit !== undefined ? (Math.round((row.r.value || 0) * 100) / 100) + (row.r.unit ? " " + row.r.unit : "")
-                                                                        : Math.round(row.r.value || 0) + " px" : part.modelData < 0 ? "−" : "+"
+                        text: part.modelData === 0 ? row.host.valueOf(row.r) : part.modelData < 0 ? "−" : "+"
                         font.family: row.w.sans
                         font.pixelSize: part.modelData === 0 ? row.w.d(16) : row.w.d(20)
                         font.weight: Font.DemiBold
@@ -263,6 +278,7 @@ Item {
                         anchors.fill: parent
                         visible: part.modelData !== 0
                         hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             row.w.zone = "deck"
                             row.w.deckRow = row.index

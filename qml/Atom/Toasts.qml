@@ -13,7 +13,8 @@ import "panels/parts"
 // active window's; the main bar's when none), grow out of the status island (or the bar's corner),
 // settle in a stack above it, newest nearest the island, and fold back into it when they go. The same
 // app and sender (a chat) share one card with a count. Three at most; the rest wait behind "n more".
-// While a panel is open over that spot (`avoid`) they stand beside it, or above it, and slide back when it closes.
+// While a panel is open over that spot (`avoid`) they stand beside it, or above it, and slide back when it closes; over the
+// look deck (`floor`), above it.
 // Hover holds a card; a click runs its default action; the actions are pills, an answer is typed in the card itself
 // (it stays up meanwhile; the window gives it the keyboard: `answering`), a job shows what it's doing, with Pause and
 // Stop. A card that goes leaves its message in the list, with its buttons (Notify.putAway); a running job's card can be
@@ -27,6 +28,7 @@ Item {
     property rect island: Qt.rect(width - u(64), height - u(52), u(48), u(36))   // this window's coordinates (default: the bar's corner)
     property var sideBar: null                  // the bar that island is on, when it stands on a side of the screen ({edge, x, width}), else null
     property bool blocked: false                // the notifications' panel is open here: news goes there
+    property real floor: height                 // how far down they may stand (the look deck is under them)
     property var avoid: null                    // the panel that's open here (this window's coordinates), or null
     property string material: ""                // the cards' material (Glass): the screen's windows material
     property size screenSize: Qt.size(width, height)    // (this window covers its screen)
@@ -148,7 +150,7 @@ Item {
     // Where its foot stands (its top, when it hangs): over the island, or beside it on a bar at the screen's side; with a panel open there, on the side of it that has room for a card, else on
     // top of it
     readonly property point place: {
-        const a = avoid, gap = u(12), foot = sideBar ? Math.max(u(170), Math.min(height - gap, island.y + island.height)) : hangs ? island.y + island.height + gap : island.y - gap
+        const a = avoid, gap = u(12), foot = hangs ? island.y + island.height + gap : Math.max(u(170), Math.min(floor - gap, sideBar ? island.y + island.height : island.y - gap))
         if (!a || a.x >= homeX + cardW + gap || a.x + a.width + gap <= homeX) return Qt.point(homeX, foot)
         if (a.x + a.width + gap + cardW <= width - u(12)) return Qt.point(a.x + a.width + gap, foot)
         if (a.x - gap - cardW >= u(12)) return Qt.point(a.x - gap - cardW, foot)

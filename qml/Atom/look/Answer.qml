@@ -22,6 +22,11 @@ Item {
     width: picW * k
     height: parent ? parent.height : 0
     z: lit ? 1 : 0
+    Accessible.role: Accessible.RadioButton
+    Accessible.name: a.name || ""
+    Accessible.description: a.line || ""
+    Accessible.checked: used
+    Accessible.onPressAction: deck.pick(modelIndex)
 
     Item {
         id: frame

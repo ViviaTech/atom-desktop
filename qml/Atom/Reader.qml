@@ -8,7 +8,8 @@ import Rice
 //   - a plain Text isn't in what a reader sees. A surface asks for its texts while it shows: Reader.watch(root), and
 //     Reader.unwatch(root) as it goes. Texts inside a named control stay out (it speaks for them), glyphs too.
 //   - Atom's own focus (the ring of panels/parts/Walker.qml, Control.qml, the launcher) isn't Qt's, so nothing is told when it
-//     moves: Reader.stop(item) says the control it came to, Reader.say(item, words) anything else.
+//     moves: Reader.stop(item) says the control it came to, Reader.place(item, words, before) where a surface with rows and
+//     tabs of its own is now, Reader.say(item, words) anything else.
 // tools/nested/test-reader.sh reads the desktop as Orca would.
 QtObject {
     id: reader
@@ -45,6 +46,14 @@ QtObject {
         item.Accessible.announce(words, Accessible.Polite)
         if (Shell.debug) console.warn("ATOM reader says", JSON.stringify(words))
     }
+    function bare(s) { return String(s).replace(/[.\s]+$/, "") }       // (what follows brings its own stop)
+    // a place in words, from the widest to the narrowest (["Taskbar", "Material", "Glass", what it is]): says what's new since
+    // `was` and what follows it. Gives back `now`, to be the next `was`
+    function place(item, now, was) {
+        const i = now.findIndex((w, n) => w !== (was || [])[n])
+        if (i >= 0) say(item, now.slice(i).filter(w => w).map(reader.bare).join(". "))
+        return now
+    }
     function stop(item) { if (on && item) say(item, line(item)) }
     // "Wi-Fi, home network, switch, on"
     function line(item) {
@@ -55,6 +64,6 @@ QtObject {
         else if (role === Accessible.Slider) out.push("slider", item.valueText || "")
         else if (role === Accessible.EditableText) out.push("text field")
         else if (role === Accessible.Button) out.push("button")
-        return out.filter(w => w).join(", ")
+        return out.filter(w => w).map(reader.bare).join(", ")
     }
 }

@@ -381,6 +381,8 @@ LensPage {
         lensRadius: studio.d(18)
         desc: "<b>" + sec.name + "</b> " + studio.summary(sec.id)
         act: "Open"
+        Accessible.role: Accessible.PageTab
+        Accessible.selected: open
         Rectangle {
             anchors.fill: parent; radius: ri.studio.d(18)
             color: ri.open ? C.alpha(ri.studio.look.fg, 0.11) : ri.hovered ? C.alpha(ri.studio.look.fg, 0.06) : "transparent"

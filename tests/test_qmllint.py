@@ -56,6 +56,27 @@ class QmlTraps(unittest.TestCase):
                         bad.append(f"{f.relative_to(ROOT)}:{n}: {line.strip()}")
         self.assertEqual(bad, [], "\n" + "\n".join(bad))
 
+    def test_what_a_file_calls_is_imported(self):
+        """A singleton (or a script of a module: C, M, Words...) called in a file that doesn't import its module is only a
+        ReferenceError when that line runs (the colour editor's Reader, 2026-12-24); qmllint counts it with the
+        unqualified names, which are off here."""
+        at = {}
+        for q in sorted((ROOT / "qml").glob("*/qmldir")):
+            for m in re.finditer(r"^(?:singleton\s+(\w+)(?:\s+[\d.]+)?\s+\S+\.qml|(\w+)(?:\s+[\d.]+)?\s+\S+\.js)\s*$", q.read_text(), re.M):
+                at.setdefault(m[1] or m[2], set()).add(q.parent)
+        self.assertIn("Reader", at)
+        self.assertIn("C", at)
+        bad = []
+        for top in ("qml", "plasmoids", "modules"):
+            for f in sorted((ROOT / top).rglob("*.qml")):
+                code = re.sub(r"/\*.*?\*/|//[^\n]*|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'", '""', f.read_text(errors="replace"), flags=re.S)
+                have = set(re.findall(r"^import\s+([\w.]+)", code, re.M))
+                named = {w for found in re.findall(r"\bas\s+(\w+)|\bid:\s*(\w+)|\bproperty\s+\S+\s+(\w+)", code) for w in found if w}
+                for name in sorted(set(re.findall(r"(?<![\w.])([A-Z]\w*)\.[a-z]", code)) & set(at) - named):
+                    if f.parent not in at[name] and not have & {d.name for d in at[name]}:
+                        bad.append(f"{f.relative_to(ROOT)}: {name} without importing {' or '.join(sorted(d.name for d in at[name]))}")
+        self.assertEqual(bad, [], "\n" + "\n".join(bad))
+
     def test_no_property_named_like_a_handler(self):
         """A property named on + capital is a signal handler's name: beside a property or signal of the rest of it, its
         value is silently ignored. RicePalette.onPrimary was black on every palette that way until 2026-12-22 (with

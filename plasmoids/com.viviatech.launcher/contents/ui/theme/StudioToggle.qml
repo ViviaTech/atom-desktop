@@ -12,6 +12,10 @@ Focusable {
     height: studio.d(46)
     lensRadius: height / 2
     act: chosen ? "Turn off" : "Turn on"
+    spoken: text
+    Accessible.role: Accessible.CheckBox
+    Accessible.checkable: true
+    Accessible.checked: chosen
     Rectangle { anchors.fill: parent; radius: height / 2; color: C.alpha(tg.lk.surfaceHigh, tg.hovered ? 0.75 : 0.52) }
     Row {
         id: row

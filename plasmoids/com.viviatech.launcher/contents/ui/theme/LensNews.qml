@@ -12,6 +12,8 @@ Rectangle {
     readonly property bool up: !!page.news || !!offer
     property var last: null                 // (the button stays while the pill fades out)
     onOfferChanged: if (offer) last = offer; else if (page.news) last = null
+    readonly property string words: page.news || (offer ? offer.text : "")
+    onWordsChanged: Reader.say(ln, words)
     readonly property color ink: page.look.surfaceLowest
     anchors.horizontalCenter: parent.horizontalCenter
     y: page.height - page.d(100) - height - (up ? 0 : page.d(16))
@@ -38,6 +40,9 @@ Rectangle {
             visible: !!ln.last
             anchors.verticalCenter: parent.verticalCenter
             width: act.width + ln.page.d(28); height: ln.page.d(34); radius: ln.page.d(11)
+            Accessible.role: Accessible.Button
+            Accessible.name: ln.last ? ln.last.act : ""
+            Accessible.onPressAction: if (ln.offer) ln.page.takeOffer()
             color: C.alpha(ln.ink, press.containsMouse ? 0.2 : 0.11)
             Behavior on color { ColorAnimation { duration: Tokens.ms(200) } }
             Row {

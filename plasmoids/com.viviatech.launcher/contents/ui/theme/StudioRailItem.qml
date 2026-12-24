@@ -19,6 +19,8 @@ Focusable {
     lensRadius: studio.d(18)
     desc: "<b>" + sec.name + "</b> " + studio.summary(sec.id)
     act: "Open"
+    Accessible.role: Accessible.PageTab
+    Accessible.selected: open
     onActivated: studio.setSection(sec.id, true)
     opacity: studio.reading ? 0.45 : 1
     Behavior on opacity { NumberAnimation { duration: Tokens.ms(420) } }

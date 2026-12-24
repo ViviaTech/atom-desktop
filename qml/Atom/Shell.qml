@@ -40,7 +40,7 @@ QtObject {
     // widget's (Rice/PortalHost.qml)
     property var names: ({
         launcher: "Launcher", power: "Power", gamemenu: "Game menu", bareditor: "Edit the taskbar", control: "Control Center", quick: "Control Center",
-        calendar: "Calendar", clipboard: "Clipboard", room: "Room", gamekeeper: "Game Keeper", apps: "Notifications", welcome: "First steps", traymenu: "Menu"
+        calendar: "Calendar", clipboard: "Clipboard", room: "Room", gamekeeper: "Game Keeper", apps: "Notifications", welcome: "First steps", traymenu: "Menu", look: "The desktop's look"
     })
     function nameOf(k) { return names[k] || "" }
     function setName(k, name) {
@@ -256,6 +256,7 @@ QtObject {
     // ...and what it has up behind it, dressed in what's being tried on: a panel or "keyboard" ({ kind, screen, floor: how far
     // down the screen it may reach }), which take no keys there; the launcher is `under` it, as under the power page
     property var behind: null
+    property real deckTop: 0                // (where the deck stands on its screen: messages stay above it)
     function showBehind(k, floor) {
         if (kind !== "look") return
         under = k === "launcher" ? { kind: k, screen: screen, args: ({}) } : null

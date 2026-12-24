@@ -109,8 +109,12 @@ Item {
         if (from === "key") { quiet(450); if (body) body.show(f) }
         relens(!was || from === "jump")
         focusMoved(was)
+        if (f !== was) heard.restart()
         if (Shell.debug && f !== was) { console.warn("ATOM", logName, "focus", f.fkey, "(" + from + ")"); partsLog.restart() }
     }
+    // (a screen reader: where the focus came to; in a grid, its tile)
+    Timer { id: heard; interval: 120; onTriggered: { const f = lp.focused; if (!f) return; if (f.region) Reader.say(f, [Reader.plain(f.told[1]) === f.tag ? "" : f.tag, f.told[1], f.told[2]].filter(w => w).map(Reader.plain).join(", ")); else Reader.stop(f) } }
+    Connections { target: lp.focused; ignoreUnknownSignals: true; function onAtChanged() { if (lp.focused && lp.focused.region) heard.restart() } }
     function inBody(f) { return !!body && body.holds(f) }
     // where a part is, as the walk sees it: where the body's scroll will leave it
     function rectOf(f) {
