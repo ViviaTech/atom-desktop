@@ -3,7 +3,8 @@ import QtQuick.Layouts
 import Rice
 
 // A line to type in, in a panel (a network's password, its name). Enter says `entered`, Esc `cancelled`; Up, Down and Tab give
-// the keys back to the panel (`gaveKeys`), which walks on from here. `secret`: dots, with an eye to show them.
+// the keys back to the panel (`gaveKeys`), which walks on from here. `secret`: dots, with an eye to show them. `keeps`: what's
+// there is gone on with, not typed over (an answer half written).
 Rectangle {
     id: fd
     required property RicePalette pal
@@ -11,6 +12,7 @@ Rectangle {
     property string placeholder: ""
     property bool secret: false
     property bool shown: false
+    property bool keeps: false
     property alias text: input.text
     property alias typing: input.activeFocus
     signal entered()
@@ -21,7 +23,11 @@ Rectangle {
     readonly property bool focusStop: visible && opacity > 0.5
     readonly property string stopKind: "field"
     readonly property string stopLabel: fd.placeholder
-    function activate() { input.forceActiveFocus(); input.selectAll() }      // (what's there, tried once, goes with the next letter)
+    function activate() {
+        input.forceActiveFocus()
+        if (keeps) input.cursorPosition = input.length
+        else input.selectAll()      // (what's there, tried once, goes with the next letter)
+    }
     function menu() { if (fd.secret) fd.shown = !fd.shown }
     Accessible.role: Accessible.EditableText
     Accessible.name: fd.placeholder

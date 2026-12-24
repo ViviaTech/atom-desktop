@@ -56,7 +56,7 @@ step() { mark "$1"; echo "## $1" >> "$A"; }
 kw() { python3 -c "import sys; sys.path.insert(0, sys.argv[2]); from atom import kwinscript; print(kwinscript.run(sys.argv[1], answer=True))" "$1" "$REPO"; }
 alpha() { kw "for (const w of workspace.windowList()) if (w.resourceClass == 'trayalpha') answer('alpha minimized=' + w.minimized + ' active=' + (workspace.activeWindow === w))" >> "$A"; }
 at() { grep -o "ATOM tray at $1 [0-9]* [0-9]* $2" "$L" | tail -1 | awk '{print $5, $6}'; }
-row() { grep -o "ATOM apps row $1 [0-9]* [0-9]*" "$L" | tail -1 | awk '{print $5, $6}'; }
+row() { grep -o "ATOM news at app $1 [0-9]* [0-9]*" "$L" | tail -1 | awk '{print $6, $7}'; }
 minimize() { kw "for (const w of workspace.windowList()) if (w.resourceClass == 'trayalpha') w.minimized = true" >/dev/null; sleep 0.5; alpha; }
 
 step "stacked";  shot t-stacked
@@ -78,8 +78,7 @@ step "news2";    gdbus call --session --dest org.freedesktop.Notifications --obj
                  $F wait 1500
 I=$(grep -o 'ATOM tray island [0-9]* [0-9]*' "$L" | tail -1 | awk '{print $4, $5}')
 step "open3";    $F move ${I:-1400 880} wait 300 click wait 1300; shot t-panel-news
-X=$(grep -o 'ATOM apps group traybeta close [0-9]* [0-9]*' "$L" | tail -1 | awk '{print $6, $7}')
-step "clear";    $F move ${X:-800 700} wait 300 click wait 1200; shot t-cleared
+step "clear";    $F key 108 wait 300 key 111 wait 1200; shot t-cleared          # Down: the newest one, open; Delete
 step end
 kill $apps $watcher; stop_plasma
 I
@@ -93,7 +92,7 @@ check() { if grep -q -- "$2" "$3"; then echo "ok   $1"; else echo "FAIL $1"; fai
 after() { if awk -v m="## $2" -v p="$3" -v q="${5:-^$}" 'index($0, m) { on = 1; next } on && $0 ~ p { f = 1; exit } on && $0 ~ q { exit } END { exit !f }' "$4"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 check "the three quiet icons rest in one stack" "ATOM tray stack 3 alone 0" "$L"
 after "the stack's click opens its panel" open 'shell kind "apps"' "$L" "ATOM ##"
-after "the panel lists the three" open "ATOM apps row traygamma" "$L" "ATOM ##"
+after "the panel lists the three" open "ATOM news at app traygamma" "$L" "ATOM ##"
 after "a row brings the minimized window back" pick "alpha minimized=false active=true" "$A" "^alpha"
 after "and the panel closes" pick 'shell kind ""' "$L" "ATOM ##"
 after "an app with no window is asked to open" "no window" "traybeta activated" "$A" "^##"
@@ -102,9 +101,9 @@ after "news slides the app out of the stack" news "ATOM tray stack 2 alone 1" "$
 after "its own icon brings its window back" seen "alpha minimized=false active=true" "$A" "^alpha"
 after "seen, it steps back into the stack" seen "ATOM tray stack 3 alone 0" "$L" "ATOM ##"
 after "news again takes its app out" news2 "ATOM tray stack 2 alone 1" "$L" "ATOM ##"
-after "the panel lists the notifications by app" open3 "ATOM apps group traybeta close" "$L" "ATOM ##"
-after "and the ones already seen" open3 "ATOM apps group trayalpha close" "$L" "ATOM ##"
-after "an app's ✕ clears its group: back into the stack" clear "ATOM tray stack 3 alone 0" "$L" "ATOM ##"
+after "the panel lists the notifications" open3 "ATOM news at message 2 " "$L" "ATOM ##"
+after "and the ones already seen" open3 "ATOM news at message 1 " "$L" "ATOM ##"
+after "its last message put away, an app goes back into the stack" clear "ATOM tray stack 3 alone 0" "$L" "ATOM ##"
 errs=$(grep -E "status|Tray|Windows|Notify|Atom" "$L" | grep -E "Error|TypeError|ReferenceError|Cannot|Unable|not a type|is not defined|Could not set|Binding loop|Invalid property" | sort -u | head)
 [ -n "$errs" ] && { echo "$errs"; fail=1; }
 echo "logs: $N/out"

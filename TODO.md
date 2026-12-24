@@ -138,16 +138,16 @@ were judged by a fresh pair of eyes, and the choice is noted here.
 
 ### 16c. Notifications, and keys for the panels
 
-- [ ] B18 (2): A notification over a light window can't be read.
-- [ ] H11 (2): A file copy shows only a bar: not what, how long, or a way to stop it.
-- [ ] B12 (3): A notification from an app without an icon leaves loose dots on the taskbar.
-- [ ] B13 (3): A notification covers the panel you're reading.
-- [ ] H8 (3): The list of past notifications hides part of what it counts.
-- [ ] M11 (3): You can't answer a message from its notification.
-- [ ] B19 (4): Taskbar hints and notifications land on the same spot, one through the other.
-- [ ] F10 (4): The bell opens a page called “Apps”.
-- [ ] F11 (4): “Clear all” throws every notification away at once, with no way back.
-- [ ] F22 (3): No key opens the Control Center, the calendar or the notifications.
+- [x] B18 (2): A notification over a light window can't be read.
+- [x] H11 (2): A file copy shows only a bar: not what, how long, or a way to stop it.
+- [x] B12 (3): A notification from an app without an icon leaves loose dots on the taskbar.
+- [x] B13 (3): A notification covers the panel you're reading.
+- [x] H8 (3): The list of past notifications hides part of what it counts.
+- [x] M11 (3): You can't answer a message from its notification.
+- [x] B19 (4): Taskbar hints and notifications land on the same spot, one through the other.
+- [x] F10 (4): The bell opens a page called “Apps”.
+- [x] F11 (4): “Clear all” throws every notification away at once, with no way back.
+- [x] F22 (3): No key opens the Control Center, the calendar or the notifications.
 
 ### 16d. Search and the launcher
 

@@ -192,7 +192,7 @@ The bar's widgets are islands, and their panels all open on one morphing sheet p
 - **Game controller & On-Screen Keyboard** (`bin/pad.py`, `atom-plasma-pad` service): full couch/TV desktop control with D-pad/stick navigation, automatic pause while a game has focus, and a themed on-screen keyboard (`pkg/atom-pad-im` input method supporting full layouts & accents), on the lock screen too. Signing in after a restart with nothing but a controller: `bin/boot.py login-keyboard` (once, with your password) puts a keyboard for it on Plasma's login screen.
 - **Atom Settings** (`pkg/atom-settings/`, `qml/AtomSettings/`): standalone C++20/Qt6/KF6 System Settings host that discovers and hosts KDE QML KCMs at runtime via `KQuickConfigModuleLoader`, applies Atom's glass skin (`UrlInterceptor` + generated Union CSS + per-process color scheme), provides explicit Apply/Discard semantics, a custom `DisplayPage`, and Atom's native module pages (`Features`, `Battery saver`, `Controller`).
 - **Lock screen** (`atom lockscreen monument|still|orbit|plasma`): the wallpaper with the time as part of it, behind what's near in the picture if you like. Three faces, and your own ([qml/AtomLock/README.md](qml/AtomLock/README.md)). The password prompt stays Plasma's own, and Atom's part is tried in Plasma's lock screen before it's switched on.
-- **Status island, Notifications & Calendar**: replaces Plasma's system tray with stacked quiet icons, notification beads, a unified Control Center (Wi-Fi, Bluetooth, DND, night light, power profile, battery saver, per-app volume, per-screen brightness, media controls, and the optional user-configured Room connector), toast cards growing out of the status island, your country's public holidays + Google Calendar (`bin/agenda.py`), and clipboard history on `Meta+V`.
+- **Status island, Notifications & Calendar**: replaces Plasma's system tray with stacked quiet icons, notification beads, a unified Control Center (Wi-Fi, Bluetooth, DND, night light, power profile, battery saver, per-app volume, per-screen brightness, media controls, and the optional user-configured Room connector), notification cards growing out of the status island (answer a message, pause or stop a copy, right there; the list keeps them all), your country's public holidays + Google Calendar (`bin/agenda.py`), and clipboard history on `Meta+V`.
 
 ---
 
@@ -236,7 +236,7 @@ atom install | first-run | doctor                               every piece in p
 atom uninstall [--dry-run] [--purge]                            KDE's own desktop back, as it was before Atom
 ```
 
-Shortcuts: `Meta` opens the launcher; `Meta+V` clipboard history; `Meta+Alt+N` / `B` next or previous wallpaper; `Meta+Alt+Shift+N` random wallpaper; `Meta+Shift+W` Theme page; `Meta+Alt+T` auto-tiling toggle; `Meta+I` Atom Settings.
+Shortcuts: `Meta` opens the launcher; `Meta+V` clipboard history; `Meta+S` Control Center; `Meta+N` notifications; `Meta+C` calendar; `Meta+Alt+N` / `B` next or previous wallpaper; `Meta+Alt+Shift+N` random wallpaper; `Meta+Shift+W` Theme page; `Meta+Alt+T` auto-tiling toggle; `Meta+I` Atom Settings. A key you already use for something else stays yours; change any of them on Settings' Shortcuts page.
 
 ---
 

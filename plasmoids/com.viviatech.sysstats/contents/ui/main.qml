@@ -28,6 +28,7 @@ PlasmoidItem {
     function hoverPanel() { portal.hover() }
 
     RicePalette { id: pal; output: Screen.name }
+    readonly property RicePalette screenPal: pal
     Account { id: me }
     readonly property real uiScale: pal.uiScale
 
@@ -249,14 +250,23 @@ PlasmoidItem {
     // the popup, drawn on the shell's sheet (Atom panels/Portal.qml makes it there, in this context, so it
     // reads this widget's data), grown out of this island
     property Component popup: Component {
-        Item {
+        FocusScope {
+            focus: true
             implicitWidth: 460
             implicitHeight: content.implicitHeight + 2 * Tokens.space.lg
+            Keys.onPressed: event => { event.accepted = walk.press(event.key) }
 
             PopupIn {
                 anchors.fill: parent
                 active: root.panelOpen
                 ricePalette: pal
+                SelectorLayer {
+                    selector: walk.selector
+                    anchors.fill: parent
+                    visible: walk.keyed && !!walk.focusItem
+                    part: "glow"
+                    glow: C.alpha(pal.primary, 0.2); blur: 22; spread: 1
+                }
 
                 ColumnLayout {
                     id: content
@@ -276,6 +286,9 @@ PlasmoidItem {
                             tooltip: "Open System Monitor"
                             size: 34
                             onClicked: root.openMonitor()
+                            readonly property bool focusStop: true
+                            readonly property string stopLabel: "monitor"
+                            function activate() { root.openMonitor() }
                         }
                     }
 
@@ -416,7 +429,9 @@ PlasmoidItem {
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: Tokens.space.xs + 2
+                                readonly property int stopCol: 0
                                 Repeater {
+                                    id: tabs
                                     model: root.statCount
                                     Chip {
                                         required property int index
@@ -428,6 +443,9 @@ PlasmoidItem {
                                         text: root.stats[index].label
                                         tint: pal[root.stats[index].from]
                                         onClicked: root.tab = index
+                                        readonly property bool focusStop: true
+                                        readonly property string stopLabel: text
+                                        function activate() { root.tab = index }
                                     }
                                 }
                                 Item { Layout.fillWidth: true }
@@ -523,8 +541,15 @@ PlasmoidItem {
                         }
                     }
                 }
+                Walker {        // the keys' and the pad's way over them, from the meter that shows
+                    id: walk
+                    anchors.fill: parent
+                    page: content
+                    pal: root.screenPal
+                    log: "stats"
+                    first: () => tabs.itemAt(root.tab)
+                }
             }
-
         }
     }
     // never shown (the popup is the shell's), but a panel applet draws nothing without one

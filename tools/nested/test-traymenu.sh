@@ -65,7 +65,7 @@ printf '\n[PlasmaViews][Panel 21]\nfloating=0\n\n[PlasmaViews][Panel 21][Default
 start_plasma 9
 step() { mark "$1"; echo "## $1" >> "$A"; }
 at() { grep -o "ATOM tray at $1 [0-9]* [1-9][0-9][0-9]* $2" "$L" | tail -1 | awk '{print $5, $6}'; }
-row() { grep -o "ATOM apps row $1 [0-9]* [0-9]*" "$L" | tail -1 | awk '{print $5, $6}'; }
+row() { grep -o "ATOM news at app $1 [0-9]* [0-9]*" "$L" | tail -1 | awk '{print $6, $7}'; }
 isl() { grep -o 'ATOM tray island [0-9]* [1-9][0-9][0-9]*' "$L" | tail -1 | awk '{print $4, $5}'; }
 esc() { $F key 1 wait 900; }
 python3 "$REPO/tools/nested/trayapp.py" trayalpha --menu >> "$A" 2>&1 & apps="$!"

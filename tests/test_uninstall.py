@@ -166,7 +166,9 @@ class Whole(unittest.TestCase):
         rec["keys"] = {KDEGLOBALS: {"KDE": {"widgetStyle": ["Breeze", "Darkly"]}}, "~/.config/klassy/klassyrc": {"A": {"b": [None, "1"]}}}
         rec["panels"] = PANEL
         for name, text in {"kdeglobals": "[KDE]\nwidgetStyle=Darkly\nmine=1\n", "klassy/klassyrc": "[A]\nb=1\n",
-                           "plasma-org.kde.plasma.desktop-appletsrc": LAYOUT, "plasmashellrc": "", "btop/btop.conf": "as atom wrote it\n",
+                           "plasma-org.kde.plasma.desktop-appletsrc": LAYOUT, "plasmashellrc": "",
+                           "kglobalshortcutsrc": "[atom_desktop]\n_k_friendly_name=Atom Desktop\nnotifications=Meta+N,Meta+N,Notifications\n\n"
+                                                 "[kwin]\nOverview=Meta+W,Meta+W,Toggle Overview\n", "btop/btop.conf": "as atom wrote it\n",
                            "starship.toml": "atom's, with a line of theirs\n", "MangoHud/MangoHud.conf": "theirs\n"}.items():
             self.write(name, text)
         rec["files"] = {"~/.config/btop/btop.conf": changes.digest("as atom wrote it\n"), "~/.config/starship.toml": changes.digest("atom's\n")}
@@ -223,6 +225,7 @@ class Whole(unittest.TestCase):
         self.assertEqual(self.read("kdeglobals"), "[KDE]\nwidgetStyle=Breeze\nmine=1\n")
         self.assertEqual([self.read(f) for f in ("klassy/klassyrc", "btop/btop.conf", "MangoHud/MangoHud.conf")], [None, None, "theirs\n"])
         self.assertIn("a line of theirs", self.read("starship.toml"))
+        self.assertEqual(self.read("kglobalshortcutsrc").strip(), "[kwin]\nOverview=Meta+W,Meta+W,Toggle Overview")
         self.assertIn("org.kde.panel", self.read("plasma-org.kde.plasma.desktop-appletsrc"))
         links = {f.name: os.readlink(f) for f in (self.home / ".local/bin").iterdir()}
         self.assertEqual(links, {"atom": "/usr/bin/env", "theirs": "/usr/bin/true"})

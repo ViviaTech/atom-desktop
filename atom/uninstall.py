@@ -227,7 +227,8 @@ def windows(u):
 
 
 def _atoms_shortcut(u, group, key, gone):
-    return group[:1] == ("services",) and group[-1] in u.launchers \
+    """Is this one Atom's? A launcher's of its own, one of the shell's (qml/Atom/Hotkeys.qml), or an Atom widget's."""
+    return group[:1] == ("services",) and group[-1] in u.launchers or group == ("atom_desktop",) \
         or group == ("plasmashell",) and (m := re.fullmatch(r"activate widget (\d+)", key)) is not None and m[1] in gone
 
 
@@ -247,7 +248,7 @@ def shortcuts(u):
                 if not [c for c in accel.shortcutKeys(bar.CLIPBOARD) if any(c[0])]:
                     accel.setForeignShortcutKeys(bar.CLIPBOARD, bar._keys(bar.META + ord("V")))
         time.sleep(1.5)         # (KWin writes the file a moment later)
-    return [v.split(",")[0] + (f" ({g[-1].removesuffix('.desktop')})" if g[0] == "services" else "") for g, _, v in found if v.split(",")[0] != "none"] \
+    return [v.split(",")[0] + (f" ({g[-1].removesuffix('.desktop')})" if g[0] == "services" else "") for g, k, v in found if v.split(",")[0] != "none" and k != "_k_friendly_name"] \
         + (["Meta+V is KDE's clipboard list again"] if was else [])
 
 
