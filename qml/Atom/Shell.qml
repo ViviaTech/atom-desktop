@@ -26,6 +26,7 @@ QtObject {
         gamekeeper: Qt.resolvedUrl("panels/GameKeeper.qml"),   // Game Keeper outside games (the game menu is GameMenu, its own surface)
         stats: portalUrl,
         apps: portalUrl,        // the status island's stack of quiet apps
+        welcome: Qt.resolvedUrl("panels/Welcome.qml"),  // the first steps after an install (Welcome.qml says when)
         demo: Qt.resolvedUrl("panels/Demo.qml"),
         demo2: Qt.resolvedUrl("panels/Demo.qml"),
     })
@@ -149,6 +150,7 @@ QtObject {
         shell.syncScreens()
         LogoutPrompt.active = true
         Hotkeys.start()
+        Welcome.start()
     }
     // KDE's log-out screen was asked for (Ctrl+Alt+Del, the PC's power button, a program): the power page, on the action it
     // was asked for ("" = just the page). Over the launcher when that's open. While it's open already, it only moves there.
@@ -259,8 +261,9 @@ QtObject {
                 shell.open(n.k, n.scr, n.anchor, n.args)
         }
     }
-    // kinds that never follow the pointer (and never open by it): their own surfaces, not the sheet
-    readonly property var solo: ({ launcher: true, power: true, gamemenu: true, bareditor: true })
+    // kinds that never follow the pointer (and never open by it): their own surfaces, not the sheet; and the first steps,
+    // in the middle of the screen
+    readonly property var solo: ({ launcher: true, power: true, gamemenu: true, bareditor: true, welcome: true })
 
     // portals: a bar widget whose popup content is its own (its data lives there) registers it here, per
     // screen, while it's shown there (Rice/PortalHost.qml does both); panels/Portal.qml makes it on the sheet, in the
@@ -336,6 +339,9 @@ QtObject {
         takers = next
     }
     function taken(k, scr) { return (takers[k + "@" + scr] || 0) > 0 }
+
+    // Show a screen's top strip for a moment (Glimpse, island "strip"): asked by something that isn't the pointer.
+    signal stripAsked(string screenName)
 
     // an item's rect in global logical px (x, y: a point of the item's own; width, height: passed through).
     // Not mapToGlobal: that adds Qt's idea of the window's global position, which can go stale for a bar

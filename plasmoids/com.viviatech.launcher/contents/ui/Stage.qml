@@ -427,6 +427,7 @@ Window {
     function pageAt(p) { return p === themeTab ? emptyPage : hm.pages[p] || emptyPage }
     readonly property var page: pageAt(tab)
     readonly property bool theming: tab === themeTab
+    onThemingChanged: if (theming) Welcome.did("look")
     // per page: the active row, the row at the top, each row's focus (by row id)
     // (the Theme page: line "top" while the keys are on the top bar, "studio" while ThemeStudio has them)
     function freshStates() { return [0, 1, 2, 3].map(() => ({ row: 0, idx: {}, lines: {}, line: "tiles", tool: 0, desk: 0, top: 0 })) }

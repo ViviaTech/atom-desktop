@@ -955,6 +955,9 @@ LensPage {
             spacing: mp.d(18)
             Row {
                 spacing: mp.d(12)
+                StudioChip { studio: mp; fkey: "sys:first"; icon: "flag"; text: "First steps"; act: "Open"
+                             desc: "<b>First steps</b> A few things to try, Atom's keys, and what a new login still brings."
+                             onActivated: Welcome.show(Shell.screen) }
                 StudioChip { studio: mp; fkey: "sys:copy"; icon: "content_copy"; text: "Copy for a bug report"; act: "Copy"
                              desc: "<b>Copy for a bug report</b> The version, the machine, the features on and anything Health found."
                              onActivated: mp.copy(mp.bugReport(), "The report") }

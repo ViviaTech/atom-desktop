@@ -98,6 +98,7 @@
                              step failed, naming it (atom/install.py)
     rice.py first-run        the end of a new install: the running desktop becomes Atom's (taskbar, colours from the
                              wallpaper that's there, shortcuts). What's done isn't done again (atom/first.py)
+    rice.py welcome [open]   the first steps after an install, and what a new login still brings (atom/welcome.py)
     rice.py uninstall [--dry-run] [--purge] [--yes]
                              Atom goes and KDE's own desktop comes back as it was: it says what it will do and asks
                              first; what you changed since stays. --dry-run: every change it would make, making none;
@@ -586,6 +587,9 @@ def main(args):
     elif arg == "keys":             # Atom's keys, as KDE's shortcut service has them (atom/keys.py)
         from atom import keys
         sys.exit(keys.cli(args[1:]))
+    elif arg == "welcome":          # the first steps after an install (atom/welcome.py)
+        from atom import welcome
+        sys.exit(welcome.cli(args[1:]))
     elif arg == "modules":
         from atom import modules
         modules.main(args[1:])

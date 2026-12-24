@@ -6,6 +6,12 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 
 ## Unreleased
 
+**After an install**
+- **The desktop says what to do first**: a card with what your next login still brings, and four things to try: the launcher,
+  the top edge, the look and the Control Center (or your controller, when one is connected). Each opens the real thing, and
+  gets its tick however you got there. In the meantime it waits as a small "First steps" above the taskbar; Done ends it.
+- It comes back once after you log in again, never after an update. Atom Manager and the search have it whenever you want it.
+
 **The Control Center**
 - It's laid out anew: tall sliders for the volume and the brightness beside Wi-Fi, Bluetooth and Do Not Disturb, and
   your switches as round buttons under them. No half of it stays empty any more.

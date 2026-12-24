@@ -26,7 +26,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import apps, bar, changes, first, install, kde, kwin, modules, panel, updater, util, vscode
+from . import apps, bar, changes, first, install, kde, kwin, modules, panel, updater, util, vscode, welcome
 from .util import HOME, ROOT, STATE
 
 CONFIG = HOME / ".config"
@@ -633,7 +633,7 @@ def run(u, say=print):
     # (in a session with no shell, one that was stopped halfway left it so: it's started too)
     with _shell_stopped(first._shell_env() is not None or u.kwin):
         steps(NAMES[at:])
-    for f in (changes.path(), first.STEPS, bar.REGISTRY):
+    for f in (changes.path(), first.STEPS, STATE / welcome.NAME, bar.REGISTRY):
         f.unlink(missing_ok=True)
     return found
 

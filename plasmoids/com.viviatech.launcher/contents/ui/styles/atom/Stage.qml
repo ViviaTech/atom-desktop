@@ -433,6 +433,7 @@ Window {
         pageIn()
         if (p === "theme" || p === "manager") pageBefore = page === "theme" || page === "manager" ? pageBefore : page
         page = p
+        if (p === "theme") Welcome.did("look")
         if (Shell.debug) console.warn("ATOM atom page", p)
     }
     function stepPage(dd) {

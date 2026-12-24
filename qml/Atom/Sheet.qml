@@ -70,10 +70,14 @@ Item {
                                          : Qt.size(0, 0)
     // Its island at the foot of the screen: the sheet goes above it, never over it. A content that can be too tall for that
     // room declares `maxHeight` (and scrolls in it), and `fromTop` when what it adds goes under what's there, not over it.
-    readonly property bool above: island.y + island.height / 2 > bounds.y + bounds.height / 2
+    // One that isn't an island's (the first steps) says `middle`: in the middle of the screen, a little above it.
+    readonly property bool middle: !!content && content.middle === true
+    readonly property bool above: !middle && island.y + island.height / 2 > bounds.y + bounds.height / 2
     readonly property real roomH: above ? Math.max(Math.min(bounds.height, pad * 12), Math.min(bounds.height, island.y - gap - bounds.y)) : bounds.height
     readonly property rect target: {
         const w = Math.min(want.width, bounds.width), h = Math.min(want.height, roomH)
+        if (middle)
+            return Qt.rect(Math.round(bounds.x + (bounds.width - w) / 2), Math.round(bounds.y + (bounds.height - h) * 0.4), w, h)
         const cx = island.x + island.width / 2
         const x = Math.max(bounds.x, Math.min(bounds.x + bounds.width - w, cx - w / 2))
         const y = Math.max(bounds.y, island.y - gap - h)

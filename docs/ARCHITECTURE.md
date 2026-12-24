@@ -230,6 +230,9 @@ Releases are git tags `vVERSION`, made by `rice.py release` and signed with Atom
   are given where they're free. Each step is on record in `~/.local/state/rice/first-run.json` once it's done. A panel counts as nobody's
   when it's as one of the installed look-and-feel packages lays it out: their layout scripts run in plasmashell with a
   `Panel` that only takes notes (`atom/js/panels-as-laid-out.js`).
+- **Then the desktop says what to do first** (`atom/welcome.py`, `qml/Atom/Welcome.qml`): a card with what a new login still
+  brings and four things to try. The first run's end writes `~/.local/state/rice/welcome.json`, which is what brings it up (an
+  update never does): once then, once at the next login; in between it's small above the taskbar. `atom welcome open` shows it.
 - **The weather's city and the holidays' country come from the system** (`atom/place.py`): the time zone's city, with its
   coordinates from the zone table, and the country of the region settings, else the zone's. Nothing is asked of a
   location service. A choice of one's own (`weather.city`, `calendar.holidays`; asked once at the first run, then Atom

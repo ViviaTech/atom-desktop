@@ -29,6 +29,7 @@ Item {
         { place: "gamekeeper", name: "Game Keeper", glyph: "sports_esports", desc: "Your games' tuning and what it found", words: "games tuning proton steam", module: true },
         { place: "theme", name: "Theme", glyph: "palette", desc: "Wallpapers, colours, materials and the taskbar's look", words: "wallpapers colours colors materials looks appearance customize personalize" },
         { place: "manager", name: "Atom Manager", glyph: "deployed_code", desc: "Updates and health", words: "updates health version credits about" },
+        { place: "welcome", name: "First steps", glyph: "flag", desc: "A few things to try, and Atom's keys", words: "welcome help tour start guide tips" },
         { place: "power", name: "Power", glyph: "power_settings_new", desc: "Lock, sleep, restart or shut down", words: "lock sleep suspend restart reboot shutdown log out" },
     ]
     function placesFor(low) {

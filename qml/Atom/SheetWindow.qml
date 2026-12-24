@@ -172,6 +172,7 @@ Window {
     onActiveChanged: {
         if (Shell.debug) console.warn("ATOM sheet window", screenName, "active", active, Date.now() % 100000)
         if (!active) toasts.keysLeft()
-        if (!active && mine) Shell.close()
+        // (one that came up by itself as the session starts stays a moment: the apps starting with it take the keyboard)
+        if (!active && mine && !(Number(Shell.args && Shell.args.hold) > Date.now())) Shell.close()
     }
 }

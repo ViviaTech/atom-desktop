@@ -618,6 +618,11 @@ PlasmoidItem {
         if (shelfHovered) closeTimer.stop()
         else if (!menuOpen) closeIn(20)     // just enough for a hand-off to the strip in the same frame
     }
+    // shown from elsewhere (the first steps after an install): the pointer isn't there, so it goes again by itself
+    Connections {
+        target: Shell
+        function onStripAsked(name) { if (name === root.screenName) { root.openNow(); root.closeIn(5000) } }
+    }
     function openNow() {
         if (Shell.debug && !shelfOpen) console.warn("ATOM glimpse opens", screenName)
         closeTimer.stop(); shelfOpen = true
@@ -647,7 +652,7 @@ PlasmoidItem {
     }
     Timer { id: thumbIn; interval: 200; onTriggered: if (root.shelfOpen && root.lensTile) root.thumbTile = root.lensTile }
     Timer { id: thumbOut; interval: 300; onTriggered: if (!root.hoverTile && !root.dropHovered) { root.thumbTile = null; root.lensTile = null } }
-    onShelfOpenChanged: if (!shelfOpen) { thumbIn.stop(); thumbTile = null; lensTile = null }
+    onShelfOpenChanged: if (!shelfOpen) { thumbIn.stop(); thumbTile = null; lensTile = null } else Welcome.did("edge")
 
     // ------------------------------------------------------------------ resting pill
     Component {

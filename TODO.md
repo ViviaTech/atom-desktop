@@ -202,7 +202,7 @@ were judged by a fresh pair of eyes, and the choice is noted here.
 
 ### 16h. The first steps, and updates
 
-- [ ] H6 (2): A new install ends in silence: nothing on the desktop says what to do first.
+- [x] H6 (2): A new install ends in silence: nothing on the desktop says what to do first.
 - [x] I2 (4): One card with all of Atom's keys.
 - [x] F6 (3): Display, Sound and Wi-Fi take a hunt through Settings.
 - [x] M2 (3): There's no button to go back to the version before an update.

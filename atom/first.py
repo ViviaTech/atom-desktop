@@ -20,7 +20,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import bar, changes, kde, kwin, panel, place, presets, screens, style, theme, util, walls
+from . import bar, changes, kde, kwin, panel, place, presets, screens, style, theme, util, walls, welcome
 from .util import HOME, STATE
 
 STEPS = STATE / "first-run.json"
@@ -224,8 +224,8 @@ NAMES = [("place", "Weather and holidays", where),
 
 
 # ---------------------------------------------------------------- the run
-def after():
-    """What only a new login brings, because it's read when the session starts: [words]. Empty once it's there."""
+def waiting():
+    """What only a new login brings, because it's read when the session starts: [(what, why)]. Empty once it's there."""
     from . import install
 
     def shortcut_known(i):
@@ -235,12 +235,17 @@ def after():
             return False
     out = []
     if install.GLASS.exists() and "atom_glass" not in kwin.effects("listOfEffects").stdout.split():
-        out.append("the live glass (KWin looks for its effects when it starts)")
+        out.append(("the live glass", "KWin looks for its effects when it starts"))
     if install.shims_on_path() is False:
-        out.append("Atom Settings in the place of KDE's System Settings (the session's PATH)")
+        out.append(("Atom Settings in the place of KDE's System Settings", "the session's PATH"))
     if not all(shortcut_known(i) for i in install.LAUNCHERS):
-        out.append("the shortcuts for wallpapers, tiling and the game menu (read at login)")
+        out.append(("the shortcuts for wallpapers, tiling and the game menu", "read at login"))
     return out
+
+
+def after():
+    """waiting(), in words for the terminal."""
+    return [f"{what} ({why})" for what, why in waiting()]
 
 
 def run():
@@ -275,6 +280,7 @@ def main():
     ok = run()
     if ok:
         print("\n" + farewell())
+        welcome.begin()         # (last: the card comes up over the terminal, which has said it all by then)
     return 0 if ok else 1
 
 

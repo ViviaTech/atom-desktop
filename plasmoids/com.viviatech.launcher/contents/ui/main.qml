@@ -157,6 +157,7 @@ PlasmoidItem {
                 }
             }
             const mnote = Bus.get("managerOpen")
+            if (!note && !mnote && !(Shell.args && Shell.args.searchOnly)) Welcome.did("launcher")
             if (mnote) {
                 Bus.set("managerOpen", null)
                 const mage = mnote.at ? Date.now() / 1000 - Number(mnote.at) : 0
@@ -350,6 +351,7 @@ PlasmoidItem {
     function openPlace(id) {
         const scr = Shell.screen || myScreenName, st = stages.objectAt(0)?.item
         if (id === "power") { openPower(null); return }
+        if (id === "welcome") { Welcome.show(scr); return }
         if (id === "theme" || id === "manager") {
             if (st && !(Shell.args && Shell.args.searchOnly)) {
                 st.closeSearch()
