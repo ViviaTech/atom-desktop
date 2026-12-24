@@ -6,6 +6,8 @@
 #   list    a message keeps its buttons once its card has gone, opens in place, and answers; "more"; the keys; Delete
 #   undo    Clear all and one app's Clear close nothing for five seconds; Undo brings back the same list, new ones still new
 #   place   on an Atom bar: no hint comes up under a card; a panel opened over a card's spot sends it aside, and back
+#   keys    Meta+S and Meta+N open and close their panels, Meta+C stays with what has it; a key given on KDE's page works and
+#           is in the hint; the System panel's tabs and button are reached with them too
 #   tools/nested/test-news.sh [PART...]            exit 0 = all good
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -48,15 +50,20 @@ plugin=com.viviatech.clock
 immutability=1
 plugin=com.viviatech.shell
 
+[Containments][1][Applets][7]
+immutability=1
+plugin=com.viviatech.sysstats
+
 [Containments][1][General]
-AppletOrder=2;4;5;6
-Layout={"version":1,"zones":{"start":[{"id":"a","items":[2],"props":{}}],"center":[],"end":[{"id":"status","items":[4],"props":{}},{"id":"clock","items":[5],"props":{}}]},"stash":[6]}
+AppletOrder=2;4;5;6;7
+Layout={"version":1,"zones":{"start":[{"id":"a","items":[2,7],"props":{}}],"center":[],"end":[{"id":"status","items":[4],"props":{}},{"id":"clock","items":[5],"props":{}}]},"stash":[6]}
 A
+printf '[mine]\n_k_friendly_name=Mine\nthing=Meta+C,none,Thing\n' > "$t/shortcuts"
 cat > "$t/inner.sh" <<'I'
 #!/bin/bash
 source "$ATOM_NESTED/env.sh"
 source "$REPO/tools/nested/news.sh"
-[ $PART = place ] && printf '[PlasmaViews][Panel 1]\nfloating=0\n\n[PlasmaViews][Panel 1][Defaults]\nthickness=52\n' > "$N/config/plasmashellrc"
+[[ $PART = place || $PART = keys ]] && printf '[PlasmaViews][Panel 1]\nfloating=0\n\n[PlasmaViews][Panel 1][Defaults]\nthickness=52\n' > "$N/config/plasmashellrc"
 palette
 kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor 0
 start_plasma 7
@@ -72,6 +79,7 @@ kw() { python3 -c "import sys; sys.path.insert(0, sys.argv[2]); from atom import
 hints() { echo "hints $(kw 'answer(workspace.stackingOrder.filter(w => w.tooltip && w.width > 1).length)')" >> "$A"; }
 press() { [ -n "$1" ] && $F move $1 wait 150 click wait "${2:-600}"; }
 ana='"app":"ZapZap","icon":"com.rtosta.zapzap","reply":true,"buttons":{"read":"Mark as read"}'
+META=125
 UP=103 DOWN=108 ENTER=28 ESC=1 DEL=111 TAB=15 MENU=127
 case $PART in
 job)
@@ -135,14 +143,35 @@ place)
     app '{"take":"b"}'; $F wait 900
     step alone;   rest; hints; shot alone
     ;;
+keys)
+    chord() { $F keydown $META wait 60 key $1 wait 60 keyup $META wait "${2:-1300}"; }
+    app '{"say":"b","app":"Battery","title":"Plug in now","text":"4 % left"}'; $F wait 8500
+    step news;    chord 49; shot key-news
+    step again;   chord 49 900
+    step control; chord 31; shot key-control
+    step other;   chord 46; $F key $ESC wait 900
+    step page;    python3 - <<'P' >> "$A" 2>&1
+import dbus
+a = dbus.Interface(dbus.SessionBus().get_object("org.kde.kglobalaccel", "/kglobalaccel"), "org.kde.KGlobalAccel")
+key = dbus.Struct((dbus.Array([0x10000000 + 0x08000000 + ord("C"), 0, 0, 0], signature="i"),), signature="ai")
+a.setForeignShortcutKeys(["atom_desktop", "calendar", "", ""], dbus.Array([key], signature="(ai)"))
+P
+                  $F wait 400 keydown $META keydown 56 wait 60 key 46 wait 60 keyup 56 keyup $META wait 1300 key $ESC wait 900
+    step hint;    $F move 700 300 wait 300 move 1560 874 wait 200 move 1562 875 wait 1500; shot key-hint
+    step stats;   press "$(island stats)" 900; $F key $DOWN wait 200 key 106 wait 200 key $ENTER wait 500; shot key-stats; $F key $UP wait 300
+    cp "$N/config/kglobalshortcutsrc" "$N/out/keys"
+    ;;
 esac
 step end
 kill $page $newsapp; stop_plasma
 I
 chmod +x "$t/inner.sh"
-parts=("$@"); [ $# -gt 0 ] || parts=(job reply list undo place)
+parts=("$@"); [ $# -gt 0 ] || parts=(job reply list undo place keys)
 for p in "${parts[@]}"; do
-    PART=$p ATOM_NESTED_LOCK=1 ATOM_NESTED_ID="news-$p" "$here/run.sh" --plasma "$t/appletsrc$([ $p = place ] && echo -place)" "$t/inner.sh" 75 2>&1 | tail -1 > "$t/$p" &
+    rc=appletsrc keys=
+    [[ $p = place || $p = keys ]] && rc=appletsrc-place
+    [ $p = keys ] && keys="$t/shortcuts"
+    PART=$p ATOM_NESTED_KEYS=$keys ATOM_NESTED_LOCK=1 ATOM_NESTED_ID="news-$p" "$here/run.sh" --plasma "$t/$rc" "$t/inner.sh" 75 2>&1 | tail -1 > "$t/$p" &
 done
 wait
 fail=0
@@ -194,8 +223,18 @@ for p in "${parts[@]}"; do
         first=$(grep "ATOM card at card" "$L" | head -1 | awk '{print $(NF-1), $NF}'); aside=$(where aside)
         [ -n "$aside" ] && [ "$aside" != "$first" ]; ok "a panel sends it aside ($first to $aside)" $? 0
         ok "and it comes back" "$(where back)" "$first" ;;
+    keys)
+        has "Meta+N opens the notifications" news 'shell kind "apps"' "$L"
+        has "and closes them" again 'shell kind ""' "$L"
+        has "Meta+S the control center" control 'shell kind "control"' "$L"
+        hasnt "Meta+C is somebody's: it stays theirs" other 'shell kind "calendar"' "$L"
+        ok "and is still on it" "$(grep '^thing=' "$N/out/keys")" "thing=Meta+C,none,Thing"
+        has "one given on KDE's page works" page 'shell kind "calendar"' "$L"
+        has "the System panel's tabs are on the keys' way" stats 'ATOM stats focus stop "RAM"' "$L"
+        has "and so is its button" stats 'ATOM stats focus stop "monitor"' "$L"
+        ok "KDE's page has them as Atom Desktop's" "$(sed -n '/^\[atom_desktop\]/,/^$/p' "$N/out/keys" | grep -c 'Atom Desktop\|=Meta+[SN],Meta+[SN],\|calendar=Meta+Alt+C')" 4 ;;
     esac
-    errs=$(grep -E "Toasts|Notify|News|Walker|Answer|JobLines|IconPush|status|Portal" "$L" | grep -E "Error|Cannot|Unable|not a type|is not defined|Could not set|Binding loop|Invalid property|no panel for" | sort -u | head)
+    errs=$(grep -E "Toasts|Notify|News|Walker|Answer|JobLines|IconPush|status|sysstats|Hotkeys|Portal" "$L" | grep -E "Error|Cannot|Unable|not a type|is not defined|Could not set|Binding loop|Invalid property|no panel for" | sort -u | head)
     [ -n "$errs" ] && { echo "$errs"; fail=1; }
 done
 exit $fail

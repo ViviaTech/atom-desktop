@@ -145,6 +145,7 @@ QtObject {
             return
         shell.hosting = true
         shell.syncScreens()
+        Hotkeys.start()
     }
     property ListModel screenList: ListModel {}         // {name}
     function syncScreens() {

@@ -19,7 +19,8 @@
 # takes only $ATOM_NESTED_LOCK_PASSWORD ("test"), so nothing tried counts against the user's account. What's written under
 # ~/.cache/rice, ~/.local/state/rice and ~/.config/atom-plasma stays inside too. ATOM_NESTED_PERMS=1: KWin checks
 # who may use its private protocols, as on a real login (no fakein then). ATOM_NESTED_ID: another session of the
-# same checkout, side by side.
+# same checkout, side by side. ATOM_NESTED_KEYS=1: with KDE's global shortcuts, a set of its own (FILE: a kglobalshortcutsrc
+# it starts from).
 # The inner script gets:
 #   N     scratch dir (logs and screenshots in $N/out)
 #   F     fakein: pointer and keys for the nested KWin only (it refuses any other compositor)
@@ -106,12 +107,15 @@ if [ -n "${ATOM_NESTED_LOCK:-}" ]; then
         [ -d "$d" ] && as+=(--overlay-src "$d" --tmp-overlay "$d")
     done
 fi
+keys=(--no-global-shortcuts)
+[ -n "${ATOM_NESTED_KEYS:-}" ] && keys=()
+[ -f "${ATOM_NESTED_KEYS:-}" ] && cp "$ATOM_NESTED_KEYS" "$N/config/kglobalshortcutsrc"
 perms=(KWIN_WAYLAND_NO_PERMISSION_CHECKS=1)
 [ -n "${ATOM_NESTED_PERMS:-}" ] && perms=()
 timeout "$secs" "${as[@]}" dbus-run-session --config-file="$N/session.conf" -- \
   env XDG_CONFIG_HOME="$N/config" XDG_DATA_HOME="$N/data" XDG_CACHE_HOME="$N/cache" XDG_STATE_HOME="$N/state" \
       QT_FORCE_STDERR_LOGGING=1 "${perms[@]}" \
-  kwin_wayland --virtual "${lock[@]}" --no-global-shortcuts --socket "atom-spike-$id" \
+  kwin_wayland --virtual "${lock[@]}" "${keys[@]}" --socket "atom-spike-$id" \
       --width "${ATOM_NESTED_W:-1600}" --height "${ATOM_NESTED_H:-900}" --output-count "${ATOM_NESTED_OUTPUTS:-1}" --exit-with-session "$inner" > "$N/out/kwin.log" 2>&1 || true
 rm -rf "$N/cache"       # (shaders and icons, ~12 MB a session: the runtime folder is small, and the live desktop's too)
 echo "$N"

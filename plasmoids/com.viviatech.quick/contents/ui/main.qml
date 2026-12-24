@@ -18,7 +18,7 @@ PlasmoidItem {
     readonly property var sink: { const s = Vol.PreferredDevice.sink; return s && s.name !== "auto_null" ? s : null }
     Vol.GlobalConfig { id: conf }
 
-    toolTipMainText: "Quick settings"
+    toolTipMainText: "Quick settings" + Hotkeys.after("quick")
     toolTipSubText: "Sound, brightness, Wi-Fi, Bluetooth\nWheel: the volume"
     preferredRepresentation: compactRepresentation
 

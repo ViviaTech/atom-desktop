@@ -178,8 +178,8 @@ PlasmoidItem {
         }
     }
 
-    toolTipMainText: "Status"
-    toolTipSubText: "Network, sound, Bluetooth, battery · your apps"
+    toolTipMainText: (systemPanel === "quick" ? "Quick settings" : "Control Center") + Hotkeys.after("control")
+    toolTipSubText: "Network, sound, Bluetooth, battery"
     preferredRepresentation: compactRepresentation
 
     compactRepresentation: RowLayout {
@@ -271,7 +271,7 @@ PlasmoidItem {
                 anchors.fill: parent
                 z: 1000
                 active: !notesIsland.open && !Shell.underCards(beads, root.myScreenName)
-                mainText: beads.n === 1 ? (Notify.unseen[0] ? Notify.unseen[0].name : "") : beads.n + " apps with news"
+                mainText: (beads.n === 1 ? (Notify.unseen[0] ? Notify.unseen[0].name : "") : beads.n + " apps with news") + Hotkeys.after("apps")
                 subText: Notify.unseen.map(u => u.name + ": " + u.unread + " new").join("\n")
                 Island {
                     id: notesIsland
@@ -455,7 +455,7 @@ PlasmoidItem {
                 width: apps.stackWidth
                 height: apps.height
                 active: !stackIsland.open && !Shell.underCards(apps, root.myScreenName)
-                mainText: apps.history ? "Notifications" : "In the background"
+                mainText: (apps.history ? "Notifications" : "In the background") + Hotkeys.after("apps")
                 subText: Notify.jobs.count > 0 ? Notify.jobs.count === 1 ? "A copy or another task is running" : Notify.jobs.count + " tasks" : ""
                 Island {
                     id: stackIsland

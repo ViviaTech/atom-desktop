@@ -23,6 +23,24 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - Over a bright window, the small text in panels stays readable on every see-through material.
 - A panel never covers the taskbar it came from: if it's too tall for the screen, it scrolls, or puts part of itself beside the rest.
 
+**Notifications**
+- A notification reads over any window, in every material: it has a ground of its own now.
+- **Copying files**: the card says what goes where, how much is done and how long it still takes, with Pause and Stop. Put the card
+  away and the copy stays at the top of the notifications list until it's done.
+- **Answer a message right there**: Reply turns into a field in the card. Enter sends, Esc goes back, and the card stays while you type.
+- The list keeps everything: "2 more" opens an app's others, a press opens the whole message in place with its buttons, and older ones say
+  "Yesterday 16:24". It's as tall as the screen allows before it scrolls.
+- Clear all, and an app's Clear, can be undone for five seconds.
+- The panel is called Notifications, with the apps running in the background as one line at its end.
+- With a panel open, new notifications stand beside it instead of over it, and go back to their place when it closes.
+- An app without an icon gets the same bell everywhere: on the card, in the list and on the taskbar.
+- The taskbar's hints no longer come up under a notification.
+
+**Keys for the panels**
+- Meta+S opens the Control Center, Meta+N the notifications and Meta+C the calendar. A key you already use stays yours; they're on KDE's
+  Shortcuts page as "Atom Desktop", and the taskbar's hints show them.
+- The notifications list and the System panel answer to the arrow keys and a controller. Delete (X on a controller) puts a message away.
+
 **Game Keeper**
 - Each game has a switch, **Let Game Keeper tune it**, in its panel and in Settings. While Steam is open the change waits, and
   it's made as soon as Steam closes. Off puts the game back as it was. No more commands to type.

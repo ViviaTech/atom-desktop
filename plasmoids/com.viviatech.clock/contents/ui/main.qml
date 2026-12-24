@@ -61,7 +61,7 @@ PlasmoidItem {
     }
 
     toolTipMainText: Qt.formatDate(now, "dddd, d MMMM yyyy")
-    toolTipSubText: soon ? "Soon: " + soon.title + " at " + Qt.formatTime(new Date(soon.start), "HH:mm") : "Calendar"
+    toolTipSubText: soon ? "Soon: " + soon.title + " at " + Qt.formatTime(new Date(soon.start), "HH:mm") : "Calendar" + Hotkeys.after("calendar")
     preferredRepresentation: compactRepresentation
 
     compactRepresentation: Island {
