@@ -501,7 +501,15 @@ class Rollback(Releases):
     def record(self):
         return self.home / ".local/state/rice/update-backup.json"
 
+    def undo(self):
+        """What Atom Manager is told about going back."""
+        r = subprocess.run([sys.executable, "-c", "import json; from atom import updater; print(json.dumps(updater.undo()))"], cwd=self.client,
+                           env=dict(os.environ, HOME=str(self.home), ATOM_UPDATE_DRY="1"), capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
     def assertNotUndone(self, why):
+        self.assertEqual(self.undo(), {})
         was, on = self.at(), git(self.client, "rev-parse", "--abbrev-ref", "HEAD")
         r = self.run_upd("rollback")
         self.assertNotEqual(r.returncode, 0)
@@ -516,9 +524,14 @@ class Rollback(Releases):
         git(self.client, "commit", "-q", "-a", "-m", "mine")
         self.edit("an edit")
         self.edit("a new file", "notes.txt")
+        u = self.undo()
+        self.assertEqual((u["version"], u["until"] - u["at"]), ("1.1.0", 30 * 86400))
         r = self.run_upd("rollback")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.at(), self.at("v1.1.0"))
+        p = self.progress()                         # (Atom Manager follows it, and offers it no more)
+        self.assertEqual((p["state"], p["target"], p["undo"]), ("done", "1.1.0", True))
+        self.assertEqual(self.undo(), {})
         self.assertEqual(git(self.client, "status", "--porcelain"), "?? notes.txt")       # (in nobody's way: stays)
         kept = re.findall(r"backup/\S+", r.stdout)
         self.assertEqual(kept, [kept[0], kept[0] + "-changes"])

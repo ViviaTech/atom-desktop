@@ -158,6 +158,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   a second, opaque panel inside: they show the material you picked, like the others.
 
 **The update check**
+- **Go back after an update**: Atom Manager says which version you came from and until when you can return to it, with the button
+  that does it, settings and desktop layout included. It asks once first.
 - Claude reviews the updates without being told the email address of your Claude account: Claude Code adds it to every
   conversation, and this one has no use for it. (When the sign-in is about to run out, Claude Code renews it by itself
   and that one review goes as before.)

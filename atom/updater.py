@@ -9,8 +9,9 @@
     rice.py update channel stable|beta|alpha      which releases you get (settings updates.channel; the default
                                                     is the steadiest open one: alpha, while Atom is alpha-only)
     rice.py update fresh                          a new install (install.sh runs it once a release is checked out)
-    rice.py update rollback                       back to the build before the last update, with the settings and the
-                                                    desktop layout of then (what changed since is kept first)
+    rice.py update rollback [--background]        back to the build before the last update, with the settings and the
+                                                    desktop layout of then (what changed since is kept first);
+                                                    --background: in its own unit, as start (Atom Manager's "Go back")
 
 Who it manages: a copy on its own branch `atom-release` (install.sh makes one). Any other branch is a
 developer copy (yours, a contributor's): the updater reports what's out but never touches it, unless you ask
@@ -81,6 +82,7 @@ NOT_KEPT = ("*.log*", "*.lock", "*.tmp", "*update*", "tv-focus.json", "tv-presen
             "cleared-windows.json", "darkly-fills.json", "glass-guard.json", "builds.json", "changes.json")
 DRY = os.environ.get("ATOM_UPDATE_DRY") == "1"
 STEPS = ["check", "backup", "packages", "code", "build", "install", "restart", "verify"]
+UNDO_STEPS = ["keep", "restore"]
 
 
 # ---------------------------------------------------------------- git
@@ -499,7 +501,7 @@ def offer(st):
 class Progress:
     def __init__(self, target, steps=STEPS):
         self.d = {"state": "running", "target": target, "steps": list(steps), "step": "", "done": [], "message": "",
-                  "started": int(time.time()), "finished": 0, "log": str(LOG)}
+                  "started": int(time.time()), "finished": 0, "log": str(LOG)} | ({"undo": True} if steps is UNDO_STEPS else {})
         self.save()
 
     def save(self):
@@ -558,13 +560,18 @@ def start(force=False):
     tag = st.get("latestTag")
     if not tag:
         return "nothing to update to"
-    if util.run("systemctl", "--user", "is-active", UNIT + ".service", quiet=True).stdout.strip() in ("active", "activating"):
-        return "an update is already running"
-    cmd = [sys.executable, str(ROOT / "rice.py"), "update", "apply", tag] + (["--force"] if force else [])
+    return background(["apply", tag] + (["--force"] if force else []), f"Atom Desktop update to {tag}")
+
+
+def background(args, what):
+    """`rice.py update ARGS` in the updater's own unit; "" or why it didn't start."""
+    cmd = [sys.executable, str(ROOT / "rice.py"), "update", *args]
     if DRY:
         return " ".join(cmd)
+    if util.run("systemctl", "--user", "is-active", UNIT + ".service", quiet=True).stdout.strip() in ("active", "activating"):
+        return "an update is already running"
     util.run("systemctl", "--user", "reset-failed", UNIT + ".service", quiet=True)
-    r = util.run("systemd-run", "--user", "--unit", UNIT, "--collect", "--quiet", "--description", f"Atom Desktop update to {tag}",
+    r = util.run("systemd-run", "--user", "--unit", UNIT, "--collect", "--quiet", "--description", what,
                  "-p", "TimeoutStopSec=30", *cmd, quiet=True)
     return "" if r.returncode == 0 else (r.stderr or r.stdout).strip()
 
@@ -960,17 +967,14 @@ def restore(b):
             else "Your build is back as it was, the settings stay as they are") + left
 
 
-def rollback():
-    """Undo the last update by hand, while this copy is still on what it installed. What you changed or committed since
-    is kept as a branch first, and the settings and layout of now as the snapshot."""
+def undoable():
+    """The last update's backup while it can be undone by hand, {} when there's none; an UpdateError says why it can't."""
     b = util.load_json(BACKUP_FILE, {})
     if not b:
-        return "no update to undo"
+        return {}
     kept = f"The build from before it is kept as {b['branch']}."
     days = int((time.time() - b.get("at", 0)) / 86400)
     if days > UNDO_DAYS:
-        BACKUP_FILE.unlink(missing_ok=True)
-        only_snapshot(None)
         raise UpdateError(f"the last update was {days} days ago, too long to undo. {kept}")
     head, to = out("rev-parse", "HEAD"), b.get("to")        # (no `to`: a backup made by 2.0.0-alpha.2 or older)
     on_it = branch() == BRANCH and (not to or git("merge-base", "--is-ancestor", to, "HEAD").returncode == 0)
@@ -980,7 +984,49 @@ def rollback():
         way_back(b)
     except UpdateError as e:
         raise UpdateError(f"{e}, so it can't be undone. {kept}")
+    return b
+
+
+def undo():
+    """For Atom Manager: {version, at, until} of the build "Go back" returns to, {} when it can't."""
+    try:
+        b = undoable()
+    except UpdateError:
+        return {}
+    return {"version": b.get("version") or b["head"][:7], "at": b.get("at", 0), "until": b.get("at", 0) + UNDO_DAYS * 86400} if b else {}
+
+
+def rollback():
+    """Undo the last update by hand, while this copy is still on what it installed. What you changed or committed since
+    is kept as a branch first, and the settings and layout of now as the snapshot. It shows in Atom Manager as it goes."""
+    try:
+        b = undoable()
+    except UpdateError:
+        if time.time() - util.load_json(BACKUP_FILE, {}).get("at", 0) > (UNDO_DAYS + 1) * 86400:
+            BACKUP_FILE.unlink(missing_ok=True)
+            only_snapshot(None)
+        raise
+    if not b:
+        return "no update to undo"
+    to = b.get("version") or b["head"][:7]
+    p = Progress(to, UNDO_STEPS)
+    try:
+        said = _rollback(b, p)
+    except BaseException as e:
+        p.end("failed", str(e) if isinstance(e, UpdateError) else f"{type(e).__name__}: {e}")
+        if not DRY:
+            notify("Atom Desktop didn't go back", p.d["message"], icon="dialog-warning")
+        raise
+    p.end("done", f"You're back on Atom Desktop {to}")
+    notify("Atom Desktop went back", f"You're on {to}, with the settings and the layout of then.")
+    return said
+
+
+def _rollback(b, p):
+    p.step("keep", "keeping how it is now")
+    head, to = out("rev-parse", "HEAD"), b.get("to")
     mine = keep(current(), b["head"])
+    p.step("restore", "putting everything back as it was; the desktop restarts")
     try:
         back = restore(b)
     except UpdateError:
@@ -1094,6 +1140,9 @@ def main(args):
     elif sub == "channel":
         set_channel(args[1] if len(args) > 1 else "")
         print(json.dumps(check(do_fetch=False)))
+    elif sub == "rollback" and "--background" in args:
+        msg = background(["rollback"], "Atom Desktop going back to the version before")
+        print(json.dumps({"started": not msg, "message": msg}))
     elif sub == "rollback":
         try:
             print(rollback())

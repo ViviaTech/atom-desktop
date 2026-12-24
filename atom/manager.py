@@ -224,6 +224,7 @@ def info(cfg=None):
     if not up or up.get("current") != rp["version"]:          # (never checked, or the build changed since)
         up = updater.check(do_fetch=False)
     up["progress"] = util.load_json(updater.PROGRESS, {}) or {}
+    up["undo"] = updater.undo()             # (the version "Go back" returns to, while it can)
     return {
         "repo": rp,
         "update": up,

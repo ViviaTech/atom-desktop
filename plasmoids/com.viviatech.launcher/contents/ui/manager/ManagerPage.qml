@@ -61,6 +61,9 @@ LensPage {
     readonly property bool updating: prog.state === "running" && Date.now() / 1000 - (prog.started || 0) < 3 * 3600
     readonly property bool lastFailed: (prog.state === "failed" || prog.state === "rolledback") && Date.now() / 1000 - (prog.finished || 0) < 86400
     property bool confirming: false         // the custom build's warning is up
+    property bool goingBack: false          // "Go back to ..." asks once more
+    readonly property bool asking: confirming || goingBack
+    readonly property var undo: upd.undo && upd.undo.version ? upd.undo : null      // the version before the last update, while it can be had
     onUpdatingChanged: if (!updating) load()
     readonly property string version: repo.version || ""
     function load() { busy = "info"; sh.connectSource('python3 "$HOME/.config/plasma-rice/rice.py" manager #minfo') }
@@ -81,10 +84,11 @@ LensPage {
             const kind = (source.match(/#(\w+)(?: \d+)?$/) || [])[1], out = data["stdout"] ?? ""
             disconnectSource(source)
             if (kind === "copy" || kind === "open") return
-            if (kind === "mstart") {
+            if (kind === "mstart" || kind === "mback") {
                 let r = null
                 try { r = JSON.parse(out) } catch (e) { r = null }
-                mp.say(r && r.started ? "Updating: your desktop restarts at the end" : (r && r.message) || "The update didn't start")
+                mp.say(r && r.started ? (kind === "mback" ? "Going back" : "Updating") + ": your desktop restarts at the end"
+                                      : (r && r.message) || (kind === "mback" ? "It didn't start" : "The update didn't start"))
                 return
             }
             if (kind === "mchan") { mp.busy = ""; mp.load(); return }
@@ -117,7 +121,7 @@ LensPage {
     }
     readonly property var status: {
         if (!info) return { icon: "progress_activity", text: "Looking…", tone: "dim" }
-        if (updating) return { icon: "progress_activity", text: "Updating to " + (prog.target || "…"), tone: "accent" }
+        if (updating) return { icon: "progress_activity", text: (prog.undo ? "Going back to " : "Updating to ") + (prog.target || "…"), tone: "accent" }
         if (busy === "check") return { icon: "progress_activity", text: "Checking…", tone: "dim" }
         if (developer) return { icon: "code", text: "Developer copy", tone: "dim" }
         if (blockers.length) return { icon: "block", text: "Not supported here", tone: "bad" }
@@ -156,7 +160,20 @@ LensPage {
         say("Starting the update…")
         sh.exec("mstart", ["python3", sh.home + "/.config/plasma-rice/rice.py", "update", "start"].concat(force ? ["--force"] : []))
     }
-    function cancelUpdate() { confirming = false; Qt.callLater(() => mp.focusKey(mp.entryKey(), "key")) }
+    function cancelUpdate() { confirming = false; goingBack = false; Qt.callLater(() => mp.focusKey(mp.entryKey(), "key")) }
+    // Back to the version before the last update: asks once, then rice.py update rollback, in the updater's unit too
+    function goBack() {
+        if (!goingBack) {
+            goingBack = true
+            Qt.callLater(() => mp.focusKey("up:cancel", "key"))
+            return
+        }
+        goingBack = false
+        if (Shell.debug) { console.warn("ATOM manager run rollback"); say("Going back (dry run)"); return }
+        say("Going back…")
+        sh.exec("mback", ["python3", sh.home + "/.config/plasma-rice/rice.py", "update", "rollback", "--background"])
+    }
+    function day(t) { return Qt.formatDate(new Date(t * 1000), "d MMMM") }
     function setChannel(c) {
         if (c === channel) return
         if (Shell.debug) { console.warn("ATOM manager run channel", c); return }
@@ -196,7 +213,7 @@ LensPage {
         return ""
     }
     function setSection(id, enter) {
-        if (id !== "updates") confirming = false
+        if (id !== "updates") { confirming = false; goingBack = false }
         if (id !== section) {
             section = id
             if (Shell.debug) console.warn("ATOM manager section", id)
@@ -214,14 +231,14 @@ LensPage {
         if (inSide) focusKey("sec:" + n.id, "key")
     }
     firstKey: function () {
-        return section !== "updates" ? "" : confirming ? "up:cancel" : developer ? "up:switch" : available && !blockers.length ? "up:update" : "up:check"
+        return section !== "updates" ? "" : asking ? "up:cancel" : developer ? "up:switch" : available && !blockers.length ? "up:update" : "up:check"
     }
     body: sectionBody
     sideScale: sideCol.scale
     function wheel(dy) { sectionBody.wheel(dy) }
     readonly property var head: {
         if (section === "updates") return { title: "Updates", sub: "Atom Desktop" + (version ? " " + version : "") + " · the " + channel + " channel" + (repo.url ? " · from " + repo.url.replace(/^https:\/\//, "") : "") }
-        if (section === "health") return { title: "Health", sub: "Is every piece in place? The same checks as rice.py doctor" + (health ? " · run " + ago(health.now) : "") }
+        if (section === "health") return { title: "Health", sub: "Is every piece in place? The same checks as atom doctor in a terminal" + (health ? " · run " + ago(health.now) : "") }
         if (section === "credits") return { title: "Credits", sub: "The people who made it and the projects it stands on" }
         return { title: "This machine", sub: "What a bug report needs · made for Plasma " + (sys.supportedPlasma || "") + " on Wayland" }
     }
@@ -235,7 +252,7 @@ LensPage {
         else if (k === Qt.Key_Down) move(0, 1)
         else if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Space) activate()
         else if (k === Qt.Key_Escape) {
-            if (confirming) cancelUpdate()
+            if (asking) cancelUpdate()
             else if (focused && !focused.inSide) focusKey("sec:" + section, "key")
             else return false
         }
@@ -445,7 +462,7 @@ LensPage {
                         width: upCard.width - mp.d(84) - mp.d(26) - 2 * mp.d(30)
                         Text {
                             width: parent.width; wrapMode: Text.WordWrap
-                            text: !mp.info ? "Looking…" : mp.updating ? "Updating to " + mp.prog.target + "…" : mp.busy === "check" ? "Asking GitHub for news…"
+                            text: !mp.info ? "Looking…" : mp.updating ? (mp.prog.undo ? "Going back to " : "Updating to ") + mp.prog.target + "…" : mp.busy === "check" ? "Asking GitHub for news…"
                                 : mp.developer ? "Developer copy" : mp.blockers.length ? "This system isn't supported"
                                 : mp.critical ? "A critical update is waiting" : mp.available ? "Atom Desktop " + mp.upd.latest + " is out"
                                 : mp.emptyChannel ? "Nothing on the " + mp.channel + " channel yet" : "You're up to date"
@@ -483,13 +500,19 @@ LensPage {
                         Text {
                             width: parent.width; wrapMode: Text.WordWrap
                             visible: mp.lastFailed && !mp.updating
-                            text: (mp.prog.state === "rolledback" ? "The last update was undone: " : "The last update didn't finish: ") + (mp.prog.message || "") + " (details in " + String(mp.prog.log || "").replace(mp.home, "~") + ")"
+                            text: (mp.prog.undo ? "Going back didn't work: " : mp.prog.state === "rolledback" ? "The last update was undone: " : "The last update didn't finish: ") + (mp.prog.message || "") + " (details in " + String(mp.prog.log || "").replace(mp.home, "~") + ")"
                             color: mp.look.bad; font.family: Tokens.font.ui; font.pixelSize: mp.d(14.5)
                         }
                         Text {
                             visible: !!mp.info && !mp.updating
                             text: ["Checked " + mp.ago(mp.upd.checked), mp.repo.commit ? "commit " + mp.repo.commit : "", mp.developer && mp.upd.devBehind ? "main has " + mp.upd.devBehind + " new commits" : "",
                                    mp.checkError ? "couldn't reach GitHub" : ""].filter(Boolean).join(" · ")
+                            color: mp.look.fgDim; font.family: Tokens.font.ui; font.pixelSize: mp.d(14.5)
+                        }
+                        Text {
+                            visible: !!mp.undo && !mp.updating && !mp.asking
+                            width: parent.width; wrapMode: Text.WordWrap
+                            text: mp.undo ? "Updated from " + mp.undo.version + " on " + mp.day(mp.undo.at) + ". You can go back to it until " + mp.day(mp.undo.until) + "." : ""
                             color: mp.look.fgDim; font.family: Tokens.font.ui; font.pixelSize: mp.d(14.5)
                         }
                         Column {    // the update's steps as it goes: a slim bar of segments, then where it is
@@ -528,13 +551,13 @@ LensPage {
                             }
                         }
                         Row {       // what to do
-                            visible: !mp.updating && !mp.confirming
+                            visible: !mp.updating && !mp.asking
                             topPadding: mp.d(8)
                             spacing: mp.d(12)
                             StudioChip {
                                 studio: mp
                                 fkey: "up:update"
-                                visible: mp.available && !mp.blockers.length && !mp.confirming
+                                visible: mp.available && !mp.blockers.length && !mp.asking
                                 chosen: true
                                 icon: "download"
                                 text: mp.critical ? "Update now" : "Update to " + mp.upd.latest
@@ -545,7 +568,7 @@ LensPage {
                             StudioChip {
                                 studio: mp
                                 fkey: "up:switch"
-                                visible: mp.developer && !!mp.upd.latestTag && !mp.blockers.length && !mp.confirming
+                                visible: mp.developer && !!mp.upd.latestTag && !mp.blockers.length && !mp.asking
                                 icon: "swap_horiz"
                                 text: "Switch to releases"
                                 act: "Switch"
@@ -555,12 +578,50 @@ LensPage {
                             StudioChip {
                                 studio: mp
                                 fkey: "up:check"
-                                visible: !mp.confirming
+                                visible: !mp.asking
                                 icon: "refresh"
                                 text: mp.busy === "check" ? "Checking…" : "Check now"
                                 act: "Check"
                                 desc: "<b>Check now</b> Ask GitHub for releases on the " + mp.channel + " channel. Nothing changes on your desktop."
                                 onActivated: mp.check()
+                            }
+                            StudioChip {
+                                studio: mp
+                                fkey: "up:back"
+                                visible: !!mp.undo && !mp.asking
+                                icon: "undo"
+                                text: "Go back…"
+                                act: "Go back"
+                                desc: mp.undo ? "<b>Go back</b> To Atom Desktop " + mp.undo.version + ", with the settings and the desktop you had then. It asks first." : ""
+                                onActivated: mp.goBack()
+                            }
+                        }
+                        Rectangle {     // "Go back" asks once: what returns, what's kept
+                            visible: mp.goingBack && !mp.updating
+                            width: parent.width
+                            height: backCol.height + mp.d(36)
+                            radius: mp.d(18)
+                            color: C.alpha(mp.look.fg, 0.06)
+                            border.width: mp.d(1.5); border.color: C.alpha(mp.look.fg, 0.2)
+                            Column {
+                                id: backCol
+                                x: mp.d(20); y: mp.d(18)
+                                width: parent.width - 2 * mp.d(20)
+                                spacing: mp.d(12)
+                                Text { width: parent.width; wrapMode: Text.WordWrap
+                                       text: mp.undo ? "Go back to " + mp.undo.version + "?" : ""
+                                       color: mp.look.fg; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: mp.d(17) }
+                                Text { width: parent.width; wrapMode: Text.WordWrap
+                                       text: mp.undo ? "Atom, its settings and your desktop's layout return to how they were on " + mp.day(mp.undo.at)
+                                                       + ", just before the update. What they are now is kept aside. Your apps stay open; the desktop restarts at the end." : ""
+                                       color: mp.look.fgDim; font.family: Tokens.font.ui; font.pixelSize: mp.d(14.5) }
+                                Row {
+                                    spacing: mp.d(12)
+                                    StudioChip { studio: mp; fkey: "up:cancel"; visible: mp.goingBack; icon: "close"; text: "Cancel"; act: "Cancel"
+                                                 desc: "<b>Cancel</b> Stay on " + mp.version + "."; onActivated: mp.cancelUpdate() }
+                                    StudioChip { studio: mp; fkey: "up:goback"; visible: mp.goingBack; icon: "undo"; text: "Go back"; act: "Go back"
+                                                 desc: "<b>Go back</b> To " + (mp.undo ? mp.undo.version : "") + ", now."; onActivated: mp.goBack() }
+                                }
                             }
                         }
                         Rectangle {     // the custom build's warning (the user's words, 2026-11-23)
@@ -682,7 +743,7 @@ LensPage {
                 width: Math.min(parent.width, mp.d(940))
                 fkey: "hl:run"
                 act: "Run again"
-                desc: "<b>Run the checks again</b> Every piece the rice puts outside its folder, the units, the shell, the bars."
+                desc: "<b>Run the checks again</b> Every piece Atom puts outside its folder, the units, the shell, the bars."
                 tint: C.alpha(C.mix(mp.look.surfaceLowest, !mp.health ? mp.look.fgDim : mp.health.bad ? mp.look.bad : mp.look.ok, 0.14), 0.7)
                 onActivated: mp.runDoctor()
                 Row {
