@@ -111,6 +111,7 @@ PlasmoidItem {
         }
     }
     function find(action, query) {
+        if (Shell.debug) console.warn("ATOM find", action, JSON.stringify(query), "open", Shell.kind, Date.now() % 100000)
         if (action === "toggle" && Shell.kind === "launcher") { Shell.close("launcher"); return }
         if (action === "clipboard") {
             const reply = DBus.SessionBus.asyncCall({ service: "org.kde.klipper", path: "/klipper", iface: "org.kde.klipper.klipper",
@@ -123,6 +124,8 @@ PlasmoidItem {
             return
         }
         const st = stages.objectAt(0)?.item
+        // (typing on the desktop: a word it sent on its way here while the rest was already typed in the search)
+        if (action === "query" && query && Shell.kind === "launcher" && root.query.startsWith(query)) return
         if (Shell.kind === "launcher" && Shell.screen === myScreenName && st) { st.openSearch(query || ""); return }
         Shell.open("launcher", myScreenName, null, { searchOnly: true, query: query || "" })
     }
@@ -284,6 +287,7 @@ PlasmoidItem {
 
     property string query: ""
     onQueryChanged: {
+        if (Shell.debug) console.warn("ATOM search asks", JSON.stringify(query), Date.now() % 100000)
         if (query !== "") ensureRunner()
         if (host) host.hostQuery = query
         selGroup = 0; selRow = 0; Qt.callLater(fixSelection)

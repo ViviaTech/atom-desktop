@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Effects
 import org.kde.kirigami as Kirigami
+import Atom
 import Atom.Native
 import Rice
 
@@ -233,6 +234,7 @@ Item {
                     }
                 }
                 onTextChanged: {
+                    if (Shell.debug) console.warn("ATOM finder text", JSON.stringify(text), Date.now() % 100000)
                     if (finderRoot.stage && finderRoot.stage.launcher.query !== text)
                         finderRoot.stage.launcher.query = text
                 }

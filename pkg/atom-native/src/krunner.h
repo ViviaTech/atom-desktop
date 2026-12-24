@@ -1,7 +1,7 @@
 #pragma once
 // KRunner's place on the bus, taken by the rice: every way KRunner opens (its shortcut, Alt+Space / Alt+F2 /
 // Search through kglobalaccel's org.freedesktop.Application.Activate, Alt+Shift+F2's RunClipboard action,
-// typing on the desktop through /App query) opens the launcher's own search instead (the finder).
+// typing on the desktop through its Query action, or /App query before Plasma 6.8) opens the launcher's own search instead (the finder).
 //
 //   KRunner.active = true       (the launcher widget; only in plasmashell, never in tests or other processes)
 //   Connections { target: KRunner; function onRequested(action, query) {...} }    action: display | query | clipboard
@@ -46,7 +46,7 @@ private:
     QDBusServiceWatcher *m_watcher = nullptr;
 };
 
-// /App, org.kde.krunner.App: what Plasma calls (the desktop's type-to-search: query)
+// /App, org.kde.krunner.App: what other programs call (and Plasma's desktop, until 6.7)
 class KRunnerApp : public QObject
 {
     Q_OBJECT
@@ -74,8 +74,12 @@ public:
 public Q_SLOTS:
     Q_SCRIPTABLE void Activate(const QVariantMap &) { m_k->request(QStringLiteral("toggle")); }
     Q_SCRIPTABLE void Open(const QStringList &, const QVariantMap &) { m_k->request(QStringLiteral("display")); }
-    Q_SCRIPTABLE void ActivateAction(const QString &action, const QVariantList &, const QVariantMap &)
+    Q_SCRIPTABLE void ActivateAction(const QString &action, const QVariantList &with, const QVariantMap &)
     {
+        if (action == QLatin1String("Query")) {     // (Plasma 6.8's desktop: each key typed on it, the word so far)
+            m_k->request(QStringLiteral("query"), with.value(0).toString());
+            return;
+        }
         m_k->request(action == QLatin1String("RunClipboard") ? QStringLiteral("clipboard") : QStringLiteral("display"));
     }
 private:
