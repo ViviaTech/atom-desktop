@@ -50,6 +50,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   a list's choice in passing (how long until the screen locks, for one). A field or a number is typed in after Enter.
 - The lock screen's look can be reached: "Lock screen" on the Theme page there, "How it looks" on Screen Locking, and
   the search.
+- KDE's galleries (pointers, sounds, window decorations, icons) work with the keys and a controller: the highlight walks the
+  cards, Enter picks one, and long lists scroll along.
 
 **HDR**
 - The Control Center has an HDR switch when a screen that's on can do it. With several, its arrow opens a page to switch each

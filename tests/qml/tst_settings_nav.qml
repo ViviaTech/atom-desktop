@@ -30,6 +30,15 @@ Item {
         T.RadioButton { id: speakers; text: "<html>Speakers &amp; <b>TV</b></html>"; width: 200; height: 30 }
     }
 
+    GridView {
+        id: gallery
+        y: 250; width: 300; height: 100; cellWidth: 100; cellHeight: 100; model: 3; currentIndex: 1
+        delegate: T.ItemDelegate {
+            width: 100; height: 100; text: "card " + index
+            Btn { x: 60; y: 60; text: "Preview" }
+        }
+    }
+
     function cand(item, hero) { return { item: item, target: item, isKcm: true, heroAct: hero === true } }
 
     TestCase {
@@ -74,6 +83,14 @@ Item {
             const others = option(speakers, true, "other")
             compare(Nav.entry([option(props, false, "mode"), option(cross, true, "mode"), others], page).item, cross)
             compare(Nav.entry([option(props, false, "mode"), option(cross, false, "mode"), others], page).item, props)
+        }
+        function test_a_gallerys_cards() {
+            const all = Nav.collectKcmFocusables(gallery, page), card = i => all.find(c => c.item === gallery.itemAtIndex(i))
+            compare(all.length, 6)                                          // (each card, and the button in it)
+            compare(Nav.entry(all, page).item, gallery.currentItem)
+            const right = Nav.best(card(0), all, "right", page)
+            compare([right.item.text, Nav.best(right, all, "right", page).item], ["Preview", gallery.itemAtIndex(1)])
+            compare(Nav.best(card(2), all, "left", page).item, gallery.itemAtIndex(1))
         }
         function test_only_fields_and_numbers_are_typed_in() {
             compare([number, typedList, list, speakers, props].map(Nav.takesTyping), [true, true, false, false, false])

@@ -1144,8 +1144,25 @@ Window {
         viewScrollPos[activeViewKey] = mainFlick.contentY
     }
 
+    // A list or gallery inside a page of KDE's scrolls for itself: with the highlight, as the page does
+    NumberAnimation { id: innerScroll; property: "contentY"; duration: Tokens.ms(220); easing.type: Easing.OutCubic }
+    function revealInside(item) {
+        for (let p = item.parent; p && p !== mainFlick; p = p.parent) {
+            if (p.contentY === undefined || !p.contentItem || p.contentHeight <= p.height) continue
+            const y = item.mapToItem(p.contentItem, 0, 0).y
+            const first = p.originY || 0
+            const seen = Math.max(y + item.height + 16 - p.height, Math.min(y - 16, p.contentY))
+            innerScroll.stop()
+            innerScroll.target = p
+            innerScroll.to = Math.max(first, Math.min(first + p.contentHeight - p.height, seen))
+            innerScroll.start()
+            return
+        }
+    }
+
     function revealMainItem(item, snapHeader) {
         if (!item || !mainFlick) return
+        revealInside(item)
         const pt = item.mapToItem(mainFlick.contentItem, 0, 0)
         const top = pt.y
         const h = item.height

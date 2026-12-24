@@ -70,7 +70,9 @@ function best(curCand, candidates, dir, rootItem) {
         const cand = candidates[i]
         if (!cand || !cand.item) continue
         const el = cand.item
-        if (el === curItem || isAncestor(curItem, el) || isAncestor(el, curItem)) continue
+        if (el === curItem || isAncestor(el, curItem)) continue
+        const own = isAncestor(curItem, el)             // (right from a card of a gallery: its own buttons first)
+        if (own && dir !== "right") continue
         const c = boxIn(el, rootItem)
         if (!c || c.w <= 1 || c.h <= 1) continue
 
@@ -93,7 +95,7 @@ function best(curCand, candidates, dir, rootItem) {
         } else {
             if (overlapY(r, c) <= 2) continue
             const gap = Math.max(0, dir === "right" ? (c.edgeLeft - r.edgeRight) : (r.edgeLeft - c.edgeRight))
-            const score = gap + Math.abs(c.cy - r.cy) * 0.6
+            const score = gap + Math.abs(c.cy - r.cy) * 0.6 - (own ? 1000 : 0)
             if (score < bestScore) {
                 bestScore = score
                 winner = cand
@@ -140,6 +142,14 @@ function rowOf(item) {
     return null
 }
 
+
+// The gallery of KDE's (pointers, icons, sounds...) an item is a card of, or null: Enter picks a card, its own buttons are
+// inside it
+function galleryOf(item) {
+    const view = item.clicked !== undefined && item.parent ? item.parent.parent : null
+    return view && view.cellWidth !== undefined && view.currentItem !== undefined ? view : null
+}
+
 // Collect live interactive focus targets inside a hosted KDE KCM
 function collectKcmFocusables(kcmRoot, winRoot) {
     const out = []
@@ -156,12 +166,14 @@ function collectKcmFocusables(kcmRoot, winRoot) {
         if (isContextualHelp(node, name)) return
 
         const isAtomChip = (node.atomKcmTarget === true)
-        const canFocus = isAtomChip || (node.activeFocusOnTab === true && node.enabled === true && !isContainerNotLeaf(node, name))
+        const gallery = node.enabled ? galleryOf(node) : null
+        const canFocus = isAtomChip || gallery !== null || (node.activeFocusOnTab === true && node.enabled === true && !isContainerNotLeaf(node, name))
 
         if (canFocus && node.width > 4 && node.height > 4) {
             const b = boxIn(node, winRoot)
             if (b && b.w > 4 && b.h > 4 && b.edgeRight > 0 && b.edgeLeft < winW && b.edgeBottom > -2000 && b.edgeTop < winH + 4000) {
                 const chosen = (node.atomChosen === true) || (node.checked === true && name.indexOf("Radio") >= 0)
+                    || (gallery !== null && gallery.currentItem === node)
                 const groupTag = node.atomGroupTag || ("p:" + String(rowOf(node) || node.parent))
                 out.push({
                     target: node,
@@ -173,7 +185,7 @@ function collectKcmFocusables(kcmRoot, winRoot) {
                     isKcm: true
                 })
                 // Do not descend into leaf controls (except chip-mode ComboBox which failed canFocus above)
-                return
+                if (gallery === null) return
             }
         }
 
