@@ -385,13 +385,13 @@ def set_style(ids, style, options=None):
     return done
 
 
-def post(command):
-    """Sends one command to the bars over the Bus (topic `atombar`, qml/AtomBar/Bar.qml command()):
+def post(command, topic=TOPIC):
+    """Sends one command to the bars over the Bus (topic `atombar`, qml/AtomBar/Bar.qml command(); or another `topic`):
     {bar: id | "all", op, ...}. Fire and forget: the bars log what they did under Shell.debug."""
     import dbus
     bus = dbus.Interface(dbus.SessionBus().get_object("org.kde.plasmashell", "/Atom", introspect=False),
                          "org.viviatech.Atom")
-    bus.Post(TOPIC, json.dumps(command), timeout=10)
+    bus.Post(topic, json.dumps(command), timeout=10)
 
 
 def window(bar, values):

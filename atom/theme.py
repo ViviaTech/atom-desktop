@@ -448,6 +448,7 @@ def page():
             "pending": [str(walls.thumb_file(i)) for i in pictures(ss) if not walls.has_thumb(i)],
             "screens": screens_info([dict(s) for s in ss]), "presets": presets_info(ss),
             "presetLen": presets.PRESET_LEN, "moods": list(palette.MOODS), "ui": ui_info(ds),
+            "ready": presets.READY,                     # the looks that come with Atom
             "bar": bar.page(),                          # each screen's taskbar and the styles there are
             "top": {"size": screens.top_size(cfg)},     # (read after screens(): it migrates settings)
             "modules": modules.state_list(cfg, tiers=modules.EXTERNAL_TIERS),

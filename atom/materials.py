@@ -196,19 +196,23 @@ def under_apps(ss, cfg=None, theme=None):
 
 
 def choose(name, parts, ids, ss):
-    """Wear `name` on `parts` of the screens `ids` (display ids). Every screen plugged in gets an entry of its
-    own first (what it wears now), so this pick changes only what it names. Returns the new table."""
+    """Wear `name` on `parts` of the screens `ids` (wear())."""
     name = valid(name)
     if not name:
         raise ValueError("no such material")
-    parts = [p for p in parts if p in PARTS] or list(PARTS)
+    return wear({p: name for p in [p for p in parts if p in PARTS] or PARTS}, ids, ss)
+
+
+def wear(want, ids, ss):
+    """Wear `want` ({part: material}) on the screens `ids` (display ids). Every screen plugged in gets an entry of its
+    own first (what it wears now), so this pick changes only what it names. Returns the new table."""
     with util.edit_settings() as cfg:
         eff = util.settings()
         table = dict(cfg.get("materials") or {}) if isinstance(cfg.get("materials"), dict) else {}
         for i, now in of_screens(ss, eff).items():
             table[i] = dict(now, **entry(table.get(i) or {}))
         for i in ids:
-            table[i] = dict(table.get(i) or of(i, eff, main_id(ss)), **{p: name for p in parts})
+            table[i] = dict(table.get(i) or of(i, eff, main_id(ss)), **want)
         cfg["materials"] = table
     return table
 
