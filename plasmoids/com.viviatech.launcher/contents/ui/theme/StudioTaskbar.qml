@@ -17,7 +17,7 @@ Column {
     readonly property bool all: model.target === "all"
     readonly property bool several: model.barCount > 1
     readonly property string screenLabel: { const s = (model.screens || []).find(x => x.name === (all ? studio.screenName : model.target)); return s ? s.label : "this screen" }
-    readonly property string thumb: { const s = (model.screens || []).find(x => x.name === model.barScreen); return s && s.thumb ? "file://" + s.thumb : "" }
+    readonly property string thumb: { const s = (model.screens || []).find(x => x.name === model.barScreen); return s ? model.pic(s.thumb) : "" }
     readonly property real cardGap: studio.cd(18)
     readonly property int cardCols: Math.max(2, Math.min(4, Math.floor((width + cardGap) / (d(245) + cardGap))))
     readonly property real cardW: Math.min(d(300), (width - cardGap * (cardCols - 1)) / cardCols)

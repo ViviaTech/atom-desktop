@@ -37,6 +37,8 @@ Item {
         fkey: "walls:grid"
         list: wv.studio.shownWalls
         index: wv.studio.wallIndex
+        thumbOf: function (w) { return wv.studio.model.pic(w.thumb) }
+        filling: wv.studio.model.waiting.size > 0
         act: "Set on " + wv.studio.targetLabel
         badgesOf: function (w) { return wv.studio.screensOn(w.file) }
         dotOf: function (w) { return w.accent || "" }

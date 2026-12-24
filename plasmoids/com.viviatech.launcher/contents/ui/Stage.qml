@@ -833,7 +833,7 @@ Window {
     function paperOf(it) {
         if (it.kind === "wall") return { thumb: it.thumb, image: it.path }
         const here = tm.screens.find(s => s.name === screenName)
-        return here ? { thumb: here.thumb, image: here.image } : { thumb: "", image: rice.wallpaper }
+        return here ? { thumb: tm.waiting.has(here.thumb) ? "" : here.thumb, image: here.image } : { thumb: "", image: rice.wallpaper }
     }
 
     // the Theme page's preview: the room shows that wallpaper (else the screen's own), the page wears its palette

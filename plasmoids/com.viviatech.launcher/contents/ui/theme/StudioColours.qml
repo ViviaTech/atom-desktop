@@ -59,7 +59,7 @@ Column {
                         radius: cs.d(14)
                         fill: C.alpha(cs.lk.surfaceHigh, 0.6)
                         shadowBlur: cs.d(14)
-                        source: cs.studio.targetThumb ? "file://" + cs.studio.targetThumb : ""
+                        source: cs.studio.model.pic(cs.studio.targetThumb)
                     }
                 }
                 Kirigami.ShadowedRectangle {

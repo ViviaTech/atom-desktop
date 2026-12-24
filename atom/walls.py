@@ -2,8 +2,11 @@
 all, its thumbnail, and the palette it gives (cached per image, settings and overrides)."""
 import hashlib
 import json
+import os
 import random
 import sys
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from . import palette, util
@@ -11,6 +14,7 @@ from .util import CACHE, STATE
 
 WALLDIR = util.wallpaper_dir()          # settings.json wallpaper_dir, else Pictures/Wallpapers
 THUMBS = CACHE / "thumbs-plasma"
+MADE = CACHE / "thumbs.json"            # {"made": [the small pictures make_thumbs made]}: the Theme page fills its cards in by it
 CURRENT = STATE / "wallpaper"           # the last wallpaper picked: it drives the global theme
 
 
@@ -42,12 +46,40 @@ def thumb_file(img):
     return THUMBS / (img.stem + ".jpg")
 
 
+def has_thumb(img):
+    """Is `img`'s small picture made, and no older than it?"""
+    try:
+        return thumb_file(img).stat().st_mtime >= img.stat().st_mtime
+    except OSError:
+        return False
+
+
 def thumb(img):
+    """`img`'s small picture, made now if it has none (a JPEG is read at about the size that's needed)."""
     out = thumb_file(img)
-    if not out.exists() or out.stat().st_mtime < img.stat().st_mtime:
-        util.make(out, "magick", str(img) + "[0]", "-resize", "480x270^", "-gravity", "center",
-                  "-extent", "480x270", "-quality", "88")
+    if not has_thumb(img):
+        util.make(out, "magick", "-limit", "thread", "1", "-define", "jpeg:size=960x540", str(img) + "[0]", "-resize", "480x270^",
+                  "-gravity", "center", "-extent", "480x270", "-quality", "88")
     return out
+
+
+def make_thumbs(imgs, workers=None):
+    """The small pictures `imgs` still need, side by side, in their order; MADE says which are there now, as they come."""
+    todo = [i for i in dict.fromkeys(imgs) if not has_thumb(i)]
+    if not todo:
+        return
+    coming = {str(thumb_file(i)) for i in todo}
+    made = [t for t in util.load_own(MADE, {}).get("made", []) if t not in coming and Path(t).exists()]
+    util.save_json(MADE, {"made": made}, indent=None)
+    told = time.monotonic()
+    with ThreadPoolExecutor(workers or max(1, (os.cpu_count() or 2) - 1)) as ex:
+        jobs = {ex.submit(thumb, i): i for i in todo}
+        for n, j in enumerate(as_completed(jobs), 1):
+            if has_thumb(jobs[j]):
+                made.append(str(thumb_file(jobs[j])))
+            if n == len(todo) or time.monotonic() - told > 0.3:
+                util.save_json(MADE, {"made": made}, indent=None)
+                told = time.monotonic()
 
 
 def portrait(img):

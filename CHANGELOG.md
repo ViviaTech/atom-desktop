@@ -50,6 +50,10 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   lock them; the notification says so when they do.
 - In a terminal: `atom undo`, `atom undo --list`, `atom redo`.
 
+**The Theme page: opens at once**
+- The first time you open it, everything is there right away and the wallpapers' pictures fill in as they're made: with 170
+  wallpapers it was empty for up to half a minute, and said there were none.
+
 **The clipboard (Meta+V)**
 - The arrows walk the list from the search field, Enter copies the line, Delete removes it. Ctrl+P (or the pin) keeps a line at the top,
   and it stays when the history is cleared.

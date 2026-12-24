@@ -371,11 +371,10 @@ def main(args):
 def command(arg, args, target, screen_given):
     """`rice.py ARGS` (ARG its first word), --screen taken out."""
     if arg == "thumbs":
-        for w in walls.walls():
-            walls.thumb(w)
+        walls.make_thumbs(walls.walls())
     elif arg == "walls":      # the picker's list (file names, thumbnails built): one list of formats, walls.EXTS
+        walls.make_thumbs(walls.walls())
         for w in walls.walls():
-            walls.thumb(w)
             print(w.name)
     elif arg == "check":      # servicemenu.sh: can these files be wallpapers? names the ones that can't
         bad = [f"{f}: {why}" for f in args[1:] if (why := walls.unusable(Path(f).expanduser()))]

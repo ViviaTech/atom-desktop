@@ -351,14 +351,14 @@ def setup():
 
 # ---------------------------------------------------------------- what the picker shows
 def screens_info(ss=None):
-    """Screens left to right, for the picker: screens() plus each one's thumbnail, whether it drives the
-    theme, its hand-picked colours and its accent."""
+    """Screens left to right, for the picker: screens() plus where each one's thumbnail is (page() says which aren't made
+    yet), whether it drives the theme, its hand-picked colours and its accent."""
     cfg = util.settings()
     ss = screens.screens(cfg) if ss is None else ss
     lead, ovs = presets.lead_screen(ss), presets.overrides()
     mats = materials.of_screens(ss, cfg)
     for s in ss:
-        s["thumb"] = str(walls.thumb(Path(s["image"]))) if s["image"] else ""
+        s["thumb"] = str(walls.thumb_file(Path(s["image"]))) if s["image"] else ""
         s["lead"] = s["id"] == lead                     # its wallpaper drives the system theme
         s["overrides"] = ovs.get(s["id"], {})           # hand-picked colours
         s["keepColours"] = keeps_colours(s["id"], cfg)  # they stay with the next wallpaper
@@ -377,18 +377,27 @@ def presets_info(ss=None):
     out = []
     for p in presets.presets():
         plan = presets.plan(p, ss)
-        layout = [dict(e, thumb=str(walls.thumb(Path(e["image"]))) if Path(e["image"]).is_file() else "")
+        layout = [dict(e, thumb=str(walls.thumb_file(Path(e["image"]))) if Path(e["image"]).is_file() else "")
                   for e in p.get("layout", [])]
         out.append(dict(p, layout=layout, current=p["name"] == on,
                         overrides=any(e.get("overrides") for e in layout),
-                        thumbs={by_id[i]["name"]: str(walls.thumb(Path(w["image"])))
+                        thumbs={by_id[i]["name"]: str(walls.thumb_file(Path(w["image"])))
                                 for i, w in plan.items() if Path(w["image"]).is_file()},
                         plan={by_id[i]["name"]: {"how": w["how"], "from": w["from"]} for i, w in plan.items()}))
     return out
 
 
+def pictures(ss=None):
+    """Every picture the Theme page shows small: what the screens show first, then the saved looks' and the steps back's (those
+    still there), then the collection."""
+    ss = screens.screens() if ss is None else ss
+    used = [s["image"] for s in ss] + [e.get("image") for p in presets.presets() + undo.desks() for e in p.get("layout", [])]
+    return list(dict.fromkeys([Path(i) for i in used if i and Path(i).is_file()] + walls.walls()))
+
+
 def page():
-    """Everything the Theme page shows, in one go (one process instead of three)."""
+    """Everything the Theme page shows, in one go (one process instead of three), at once: it makes no pictures. `pending` are
+    the small ones that aren't there yet: `rice.py walls-index`, which the page starts beside this, makes them (walls.MADE)."""
     from . import bar, lock, modules, panel, selectors
     cfg = util.settings()
     ss = screens.screens()
@@ -400,7 +409,8 @@ def page():
     except OSError:
         current = ""
     return {"dir": str(walls.WALLDIR), "current": current,
-            "walls": [{"name": w.name, "path": str(w), "thumb": str(walls.thumb(w))} for w in walls.walls()],
+            "walls": [{"name": w.name, "path": str(w), "thumb": str(walls.thumb_file(w))} for w in walls.walls()],
+            "pending": [str(walls.thumb_file(i)) for i in pictures(ss) if not walls.has_thumb(i)],
             "screens": screens_info([dict(s) for s in ss]), "presets": presets_info(ss),
             "presetLen": presets.PRESET_LEN, "moods": list(palette.MOODS), "ui": ui_info(ds),
             "bar": bar.page(),                          # each screen's taskbar and the styles there are

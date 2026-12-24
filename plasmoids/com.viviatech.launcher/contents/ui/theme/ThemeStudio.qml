@@ -75,6 +75,14 @@ LensPage {
     }
     function screensOn(file) { return (model.screens || []).filter(s => fileName(s.image) === file).map(s => s.label) }
 
+    // ---------------------------------------------------------------- before the first answer (rice.py page, once a login):
+    // nothing is known yet, so nothing is said ("0", "none"): the sections stand greyed, and when it takes longer than
+    // a blink the header says what it's doing
+    readonly property bool reading: !model.page
+    property bool slow: false
+    Timer { running: ts.reading; interval: 400; onTriggered: ts.slow = true }
+    onReadingChanged: if (!reading && (!focused || focused.fkey === "sec:" + section)) enterSoon()
+
     // ---------------------------------------------------------------- the wallpapers (rice.py page + walls-index)
     WatchedJson { id: index; path: ts.home + "/.cache/rice/walls-index.json" }
     readonly property var hueNames: [[18, "Rose"], [45, "Red"], [72, "Orange"], [98, "Amber"], [125, "Yellow"], [165, "Green"], [205, "Teal"],
@@ -222,6 +230,7 @@ LensPage {
     function row(id) { return (model.rows || []).find(r => r.id === id) || null }
     function curName(id) { const r = row(id); const it = r ? r.items.find(x => x.current) : null; return it ? it.name : "" }
     function summary(id) {
+        if (reading) return ""
         if (id === "walls") return targetScreen ? wallName(fileName(targetScreen.image)) + (model.target === "all" ? " · every screen" : "") : ""
         if (id === "colours") return model.moodLabel() + " · intensity " + Math.round(model.intensity * 100) + "%"
         if (id === "looks") { const l = (model.page && model.page.presets) || []; return l.length ? l.length + " saved · " + l.map(p => p.name).join(", ") : "None yet" }
@@ -266,11 +275,13 @@ LensPage {
     // taskbar and the lock screen on what's in use
     firstKey: function () { return section === "taskbar" && model.barNow ? "bar:" + model.barNow.style : section === "lock" ? "lk:" + model.lockFace : section !== "walls" ? "" : !online ? "walls:grid" : onlineResults.length ? "on:grid" : "on:field" }
     readonly property var head: {
+        if (reading) return { title: sections.find(s => s.id === section).name, count: "", chip: false, tools: [],
+                              sub: model.unread ? "Couldn't read your wallpapers. Close this page and open it again to try once more." : slow ? "Reading your wallpapers…" : "" }
         const n = targetScreen ? "<b>" + wallName(fileName(targetScreen.image)) + "</b>" : ""
         if (section === "walls" && online) return { title: "Find more online", count: onlineResults.length ? String(onlineResults.length) : "", chip: true,
                                                     sub: "from wallhaven · scenery shaped for this screen, none you have",
                                                     tools: [["arrow_back", "Your wallpapers", "", "online:back"]].concat(onlineResults.length ? [["refresh", "More", "", "online:more"]] : []) }
-        if (section === "walls") return { title: "Wallpapers", count: String(allWalls.length), chip: true, sub: n + " is on it now · sorted by the accent each one gives",
+        if (section === "walls") return { title: "Wallpapers", count: String(allWalls.length), chip: true, sub: n + " is on it now" + (index.value ? " · sorted by the accent each one gives" : ""),
                                           tools: [["shuffle", "Shuffle", "Y", "walls:random"], ["folder_open", "Folder", "", "walls:folder"],
                                                   ["travel_explore", "Find more online", "", "walls:discover"]] }
         if (section === "colours") return { title: "Colours", count: "", chip: true, sub: "read from " + n, tools: [] }
@@ -340,7 +351,7 @@ LensPage {
             values = w && w.pal ? Object.assign({}, rice.values, w.pal) : null
         }
         deskPv = pv
-        preview(values, image, thumb)
+        preview(values, image, model.waiting.has(thumb) ? "" : thumb)
     }
 
     // ---------------------------------------------------------------- the keys (the host forwards them)
@@ -477,9 +488,20 @@ LensPage {
             Loader {
                 id: wallsLoader
                 anchors.fill: parent
-                active: ts.section === "walls"
+                active: ts.section === "walls" && !ts.reading
                 sourceComponent: ts.online ? onlineC : wallsC
                 onLoaded: ts.relensSoon()
+            }
+            Flow {          // where the cards will be
+                width: parent.width
+                spacing: ts.d(18)
+                opacity: ts.reading && ts.slow && !ts.model.unread ? 1 : 0
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: Tokens.ms(420) } }
+                Repeater {
+                    model: 8
+                    Rectangle { width: (body.width - 3 * ts.d(18)) / 4 - 0.5; height: width * 9 / 16; radius: ts.d(14); color: C.alpha(ts.look.fg, 0.05) }
+                }
             }
             LensBody {
                 id: otherBody
@@ -488,7 +510,7 @@ LensPage {
                 x: -pad
                 height: parent.height
                 contentRoom: parent.width
-                loaded: ts.section !== "walls"
+                loaded: ts.section !== "walls" && !ts.reading
                 sourceComponent: ts.section === "colours" ? coloursC : ts.section === "materials" ? materialsC : ts.section === "looks" ? looksC : ts.section === "launcher" ? launcherC
                                : ts.section === "desk" ? deskC : ts.section === "lock" ? lockC : ts.section === "taskbar" ? taskbarC : ts.section === "modules" ? modulesC : lightsC
             }

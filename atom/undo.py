@@ -42,6 +42,11 @@ def load():
     return {k: [s for s in h.get(k) or [] if isinstance(s, dict)] for k in ("steps", "redo")}
 
 
+def desks():
+    """The desks the steps go back to, as looks."""
+    return [s["desk"]["look"] for s in load()["steps"] if s.get("desk") and s["desk"].get("look")]
+
+
 def _save(h):
     util.save_json(_file(), {k: h[k][-KEEP:] for k in ("steps", "redo")}, indent=1, sync=True)
 

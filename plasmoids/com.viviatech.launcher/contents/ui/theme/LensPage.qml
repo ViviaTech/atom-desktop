@@ -94,7 +94,7 @@ Item {
         const l = lastKey[section]
         if (l && findKey(l)) return l
         const own = firstKey()
-        if (own) return own
+        if (own && findKey(own)) return own
         let best = null
         for (const f of regs) if (!f.inSide && f.visible) { const p = f.mapToItem(lp, 0, 0); if (!best || p.y < best.y - 1 || (Math.abs(p.y - best.y) <= 1 && p.x < best.x)) best = { f: f, x: p.x, y: p.y } }
         return best ? best.f.fkey : "sec:" + section

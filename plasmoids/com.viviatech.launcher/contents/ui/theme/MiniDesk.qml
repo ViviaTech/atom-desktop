@@ -37,7 +37,7 @@ Kirigami.ShadowedRectangle {
             shadowBlur: md.d(8)
             sourceWidth: 240
             opacity: md.dim ? 0.55 : 1
-            source: md.thumbs[s.name] ? "file://" + md.thumbs[s.name] : ""
+            source: md.studio.model.pic(md.thumbs[s.name])
         }
     }
 }

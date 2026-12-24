@@ -39,6 +39,7 @@ Item {
             anchors.margins: side.d(2)
             clip: true
             RectangularShadow {
+                visible: desk.scrs.length > 0
                 readonly property var at: desk.lightAt
                 width: at.w; height: side.d(110)
                 x: at.x - width / 2 + side.d(14); y: desk.y + side.d(40) - height / 2
@@ -146,7 +147,7 @@ Item {
                             shadowBlur: side.d(12)
                             asynchronous: false
                             sourceWidth: 320
-                            source: (sc.pv || sc.s.thumb) ? "file://" + (sc.pv || sc.s.thumb) : ""
+                            source: side.studio.model.pic(sc.pv || sc.s.thumb)
                         }
                         Rectangle {     // the others, dimmed (the pointer on one lifts it)
                             anchors.fill: parent; radius: side.d(7)

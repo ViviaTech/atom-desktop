@@ -49,6 +49,7 @@ Item {
     property int rev: 0
     property string pageRaw: ""
     property string lightsRaw: ""
+    property bool unread: false             // rice.py page didn't answer
     property var liveQueue: ({})            // per-key waiting live edits: key -> { key, argv, opts }
     readonly property bool hasLive: Object.keys(liveQueue).length > 0
     signal changed(string did)
@@ -80,6 +81,15 @@ Item {
         return draft["slider:tsize"] !== undefined ? Number(draft["slider:tsize"]) : (ownOn ? Number(ownRaw) : (ui.size || 1))
     }
 
+    // the small pictures still on their way (page.pending, less what the page's background job has made since: rice.py
+    // walls-index). pic(thumb) is a picture's address, "" while it isn't there: its card fills in when it is
+    WatchedJson { id: madeFile; path: sh.home + "/.cache/rice/thumbs.json"; active: ((tm.page && tm.page.pending) || []).length > 0 }
+    readonly property var waiting: {
+        const p = (page && page.pending) || [], made = new Set(p.length && madeFile.value ? madeFile.value.made || [] : [])
+        return new Set(p.filter(t => !made.has(t)))
+    }
+    function pic(thumb) { return thumb && !waiting.has(thumb) ? "file://" + thumb : "" }
+
     readonly property var screens: page ? page.screens : []
     readonly property var modules: page && page.modules ? page.modules : []
     // the ones there is something of to see: their look is chosen here, everything else about a module in Atom Settings
@@ -95,6 +105,7 @@ Item {
             const kind = (source.match(/#(\w+)(?: \d+)?$/) || [])[1]
             // the same answer as last time changes nothing (the stage asks on every opening)
             if (kind === "tpage") {
+                tm.unread = !out && !tm.page
                 if (out && out !== tm.pageRaw) {
                     try {
                         tm.page = JSON.parse(out)

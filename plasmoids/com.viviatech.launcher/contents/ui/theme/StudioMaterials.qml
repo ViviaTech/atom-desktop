@@ -43,7 +43,7 @@ Column {
     Scenes {
         id: scenes
         studio: mc.studio
-        wallpaper: mc.studio.targetThumb ? "file://" + mc.studio.targetThumb : ""
+        wallpaper: mc.studio.model.pic(mc.studio.targetThumb)
         light: !!mc.tp.light
         w: placesRow.picW; h: placesRow.picH
     }

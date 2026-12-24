@@ -16,7 +16,7 @@ Column {
     // the screen the cards show: the one being edited, else this one
     readonly property string screen: model.target === "all" ? studio.screenName : model.target
     readonly property var given: { const s = (model.lockData && model.lockData.screens) || {}; return s[screen] || s[(model.lockData || {}).main] || null }
-    readonly property string thumb: { const s = (model.screens || []).find(x => x.name === screen); return s && s.thumb ? "file://" + s.thumb : "" }
+    readonly property string thumb: { const s = (model.screens || []).find(x => x.name === screen); return s ? model.pic(s.thumb) : "" }
     readonly property real cardGap: studio.cd(18)
     readonly property int cardCols: Math.max(2, Math.min(4, Math.floor((width + cardGap) / (d(330) + cardGap))))
     readonly property real cardW: Math.min(d(430), (width - cardGap * (cardCols - 1)) / cardCols)
