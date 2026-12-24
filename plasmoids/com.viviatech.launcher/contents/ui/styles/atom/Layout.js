@@ -13,7 +13,7 @@ const HINTS_RESERVE = 74           // bottom Hints band (34 + 26) + breathing ga
 // search). In focus the ring lifts out and its item grows (never past `max`); the other rings rest a little smaller.
 const SHELLS = [{ radius: 236, size: 66 }, { radius: 384, size: 62 }, { radius: 530, size: 58 }]
 const LONE = { radius: 325, size: 78, window: 12, reach: 430 }
-const DOCK = { focus: 1.6, max: 116, rest: 0.86, lift: 22 }
+const DOCK = { focus: 1.6, max: 116, rest: 0.86, hint: 1.25, lift: 22 }
 const WINDOW = 16           // how many of a long ring's items show at once
 const GAME = 104            // a game's round art
 

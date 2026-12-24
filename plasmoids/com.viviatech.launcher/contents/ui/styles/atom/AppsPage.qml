@@ -119,7 +119,7 @@ Item {
         if (atom.at === 0) return { where: [page.app ? page.app.name : "", (r.focusIndex + 1) + " of " + r.items.length], name: it.name, acts: [["A", it.open ? "Open" : it.fav ? (it.label) : "Run"]] }
         const letter = page.cat === 0 ? [it.name.charAt(0).toUpperCase()] : []
         return { where: [r.name, (r.focusIndex + 1) + " of " + r.items.length].concat(letter), name: it.name, desc: it.desc,
-                 acts: [["A", "Open"], ["X", "Options"]] }
+                 list: { items: r.items, at: r.focusIndex, view: atom, menu: !!it.model } }
     }
     function publish() { if (!page.visible || !page.stage) return; page.stage.caption = page.caption; page.stage.focusItem = null; page.stage.focusTint = page.tint }
     onCaptionChanged: publish()
@@ -129,7 +129,7 @@ Item {
         page.stage.pageApi = { act: i => i === 0 ? atom.launch() : atom.openOptions(), wheel: (dy, at) => atom.wheelAt(dy > 0 ? -1 : 1, at),
                                save: () => atom.save(), restore: f => atom.restore(f) }
         page.stage.hints = { pad: [["↕", "Turn"], ["↔", "Ring"], ["LT RT", "Letter"], ["A", "Open"], ["X", "Options"], ["LB RB", "Pages"], ["B", "Close"]],
-                             keys: [["↑ ↓", "Turn"], ["← →", "Ring"], ["PgUp PgDn", "Letter"], ["Enter", "Open"], ["Tab", "Pages"], ["Esc", "Close"]] }
+                             keys: [["↑ ↓", "Turn"], ["← →", "Ring"], ["PgUp PgDn", "Letter"], ["Enter", "Open"], ["Menu", "Options"], ["Tab", "Pages"], ["Esc", "Close"]] }
         page.actions = page.actionsOf(page.app)
     }
     onVisibleChanged: if (visible) { install(); publish() }

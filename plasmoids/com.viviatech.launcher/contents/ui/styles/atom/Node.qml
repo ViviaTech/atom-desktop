@@ -61,6 +61,16 @@ Item {
                    font.family: Tokens.font.icons; font.pixelSize: parent.width * 0.46 }
         }
     }
+    Rectangle {             // pointed out from the caption: its name is under the pointer
+        readonly property bool on: node.orbit.active && !node.focused && node.orbit.view.hint === node.at
+        anchors.centerIn: parent
+        width: parent.width * node.shownScale * 1.16 + node.orbit.d(14); height: width; radius: width / 2
+        color: "transparent"
+        border.width: Math.max(1.4, node.orbit.d(1.6)); border.color: C.alpha(node.pal.fg, 0.7)
+        opacity: on ? 1 : 0
+        visible: opacity > 0.01
+        Behavior on opacity { NumberAnimation { duration: Tokens.ms(160) } }
+    }
     Text {                  // its name, under it
         visible: !!(node.it && node.it.label)
         opacity: node.focused ? 0 : 1

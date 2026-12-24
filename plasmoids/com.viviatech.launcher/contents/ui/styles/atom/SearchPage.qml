@@ -33,7 +33,7 @@ Item {
         if (!page.query.trim()) return { where: ["Search"], name: "Type to search", desc: "Apps, settings, files, maths and units" }
         if (!it || !r) return { where: ["Search", "“" + page.query + "”"], name: "Nothing yet", desc: "Still looking" }
         return { where: ["Search", "“" + page.query + "”", (r.focusIndex + 1) + " of " + r.items.length], name: it.name, desc: it.desc || it.kind,
-                 acts: [["A", it.web ? "Search" : "Open"]].concat(it.roles ? [["X", "Options"]] : []) }
+                 list: { items: r.items, at: r.focusIndex, view: atom, menu: !!it.roles } }
     }
     function publish() {
         if (!page.visible || !page.stage) return
@@ -48,7 +48,7 @@ Item {
         if (!page.stage) return
         page.stage.pageApi = { act: i => i === 0 ? atom.launch() : atom.openOptions(), wheel: (dy, at) => atom.wheelAt(dy > 0 ? -1 : 1, at) }
         page.stage.hints = { pad: [["↕", "Turn"], ["A", "Open"], ["X", "Options"], ["Y", "Keyboard"], ["B", "Back"]],
-                             keys: [["↑ ↓", "Turn"], ["Enter", "Open"], ["Esc", "Back"]] }
+                             keys: [["↑ ↓", "Turn"], ["Enter", "Open"], ["Menu", "Options"], ["Esc", "Back"]] }
     }
     onVisibleChanged: if (visible) { install(); publish() }
     Component.onCompleted: { if (visible) { install(); publish() } }

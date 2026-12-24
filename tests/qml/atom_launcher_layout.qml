@@ -98,6 +98,13 @@ Item {
                     },
                 },
             ]
+            // a ring read as a list (Names.qml): the name in focus level with the slot, up to three either side
+            const long = ["Settings", "SuperLongUnbreakableApplicationIdentifierName2026", "NVIDIA X Server Settings", "A name of many words that takes two whole lines of the caption"]
+            const items = Array.from({ length: 12 }, (_, i) => ({ name: long[i % long.length], icon: "x" }))
+            for (const at of [0, 1, 3, 11])
+                samples.push({ label: "list-" + at, list: true, at: at,
+                    content: { where: ["All apps", (at + 1) + " of 12"], name: items[at].name, desc: "Show and control the realme 6 on this PC (scrcpy) with a very long subtitle",
+                               list: { items: items, at: at, view: null, menu: true } } })
             let failed = 0
             for (const c of cases) {
                 fakeStage.width = c.w
@@ -155,6 +162,12 @@ Item {
                     }
                     if (painted >= atomLeft - 12) {
                         console.warn("layout FAIL", c.tag, s.label, "painted", painted.toFixed(1), "too close to atomLeft", atomLeft.toFixed(1))
+                        failed++
+                    }
+                    if (!s.list) continue
+                    const mid = cap.y + cap.children.find(x => x.visible && x.middle !== undefined).middle
+                    if (cap.y < lay.topBarBottom || cap.y + cap.height > c.h - lay.hintsReserve + 0.5 || Math.abs(mid - lay.atomY) > 1) {
+                        console.warn("layout FAIL", c.tag, s.label, "from", cap.y.toFixed(1), "to", (cap.y + cap.height).toFixed(1), "the name at", mid.toFixed(1), "the slot at", lay.atomY.toFixed(1))
                         failed++
                     }
                 }

@@ -156,7 +156,7 @@ were judged by a fresh pair of eyes, and the choice is noted here.
 - [x] B20 (4): Search offers the same web search twice.
 - [x] B8 (4): The key hints at the bottom of the launcher fade into the wallpaper.
 - [x] F15 (4): Esc on the Theme page leaves you in the launcher, even if you came from the desktop.
-- [ ] F19 (3): In Atom's launcher only the picked app or result has a name.
+- [x] F19 (3): In Atom's launcher only the picked app or result has a name.
 - [x] B27 (4): In any language but English, the launcher's categories lose their icons.
 - [ ] R1 (4): A click on empty space doesn't close the launcher.
 

@@ -7,6 +7,7 @@ import Rice
 // and a page's tools under them (the Games page's library buttons). It slides in a little whenever its content
 // changes. content: { where: [strong, ...], name, logo, desc, facts: [[value, label, swatch?]], acts: [[pad, label]],
 // tools: [[icon, label]] }; a click on an act or a tool calls stage.act(i) / stage.tool(i).
+// With `list` in it (a ring that shows only icons: Apps, the search) it's the ring read as a list instead: Names.qml.
 Item {
     id: cap
     required property var stage
@@ -18,10 +19,12 @@ Item {
     readonly property real uiK: 1
     x: cap.stage.side
     readonly property real minY: cap.stage.topBarBottom + (cap.stage.cd ? cap.stage.cd(16) : cap.d(16))
-    readonly property real maxY: Math.max(minY, cap.stage.height - (cap.stage.hintsReserve || cap.d(76)) - col.height)
-    y: Math.max(minY, Math.min(maxY, cap.stage.atomAt.y - col.height / 2))
+    readonly property real lowest: cap.stage.height - (cap.stage.hintsReserve || cap.d(76))
+    readonly property real maxY: Math.max(minY, lowest - height)
+    readonly property bool listed: !!cap.content.list
+    y: Math.max(minY, Math.min(maxY, cap.stage.atomAt.y - (listed ? names.middle : col.height / 2)))
     width: cap.stage.capWidth
-    height: col.height
+    height: listed ? names.height : col.height
     function chip(padKey) {
         const i = cap.stage.input
         return cap.stage.padTaken ? "" : i === "pad" ? padKey : i === "keys" ? ({ A: "Enter", X: "Menu", Y: "Y" }[padKey] || padKey) : ""
@@ -41,52 +44,38 @@ Item {
                 if (c && c.visible) walk(c, ox + c.x)
             }
         }
-        walk(col, cap.x)
+        walk(listed ? names : col, cap.x)
         return right
     }
     property int swaps: 0
-    onContentChanged: { swaps++; slide.restart() }
+    property string kind: ""                // (a list that moves on slides by itself: Names.qml)
+    onContentChanged: {
+        const k = content.list ? "list " + ((content.where || [])[0] || "") : ""
+        swaps++
+        if (!k || k !== kind) { slide.restart(); if (k) names.settle() }
+        kind = k
+    }
     property real slideT: 1
     NumberAnimation { id: slide; target: cap; property: "slideT"; from: 0; to: 1; duration: Tokens.ms(280); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn }
 
+    Names {
+        id: names
+        cap: cap
+        width: parent.width
+        visible: cap.listed
+        content: cap.listed ? cap.content : ({})
+        opacity: cap.slideT
+        transform: Translate { x: (1 - cap.slideT) * -cap.d(22) }
+    }
+
     Column {
         id: col
+        visible: !cap.listed
         width: parent.width
         spacing: 0
         opacity: cap.slideT
         transform: Translate { x: (1 - cap.slideT) * -cap.d(22) }
-        Flow {              // where you are
-            width: col.width
-            spacing: cap.d(10)
-            bottomPadding: cap.d(18) * cap.uiK
-            Repeater {
-                model: cap.content.where || []
-                Item {
-                    id: whereItem
-                    required property var modelData
-                    required property int index
-                    TextMetrics {
-                        id: whereTm
-                        text: String(whereItem.modelData)
-                        font.family: Tokens.font.ui
-                        font.weight: whereItem.index === 0 ? Font.DemiBold : Font.Medium
-                        font.pixelSize: Math.max(12, cap.d(16) * cap.uiK)
-                    }
-                    width: Math.min(col.width, Math.ceil(whereTm.advanceWidth) + 2)
-                    height: whereTxt.implicitHeight
-                    Text {
-                        id: whereTxt
-                        width: parent.width
-                        text: whereTm.text
-                        elide: Text.ElideRight
-                        color: whereItem.index === 0 ? cap.rice.fg : cap.rice.fgDim
-                        style: cap.rice.light ? Text.Raised : Text.Normal
-                        styleColor: C.alpha(cap.rice.surfaceLowest, 0.85)
-                        font: whereTm.font
-                    }
-                }
-            }
-        }
+        Where { cap: cap; width: col.width; words: cap.content.where || []; bottomPadding: cap.d(18) * cap.uiK }
         Image {             // a game's own logo (soft dark shadow on light themes so white Steam logos stay legible)
             visible: !!cap.content.logo && status === Image.Ready
             source: cap.content.logo || ""
@@ -107,23 +96,12 @@ Item {
             }
         }
         Item { width: 1; height: cap.content.logo ? cap.d(18) * cap.uiK : 0 }
-        Text {              // the name: Hubot Sans, as big as two lines allow (never overflowing col.width)
-            id: name
+        BigName {
+            cap: cap
             visible: !cap.content.logo
             width: col.width
             text: cap.content.name || ""
-            color: cap.rice.fg
-            wrapMode: Text.Wrap
-            maximumLineCount: 2
-            elide: Text.ElideRight
-            lineHeight: 1.02
-            fontSizeMode: Text.HorizontalFit
-            minimumPixelSize: Math.max(18, Math.round(cap.d(40) * cap.fitK))
-            font.pixelSize: Math.max(24, Math.round(cap.d(88) * cap.fitK))
-            font.family: cap.stage.wideFamily
-            font.variableAxes: cap.stage.wide(125, 680)
-            font.letterSpacing: -cap.d(0.8) * cap.fitK
-            bottomPadding: cap.d(14) * cap.uiK
+            bottomPadding: cap.d(14)
         }
         Text {
             visible: !!cap.content.desc

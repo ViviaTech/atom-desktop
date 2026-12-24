@@ -34,6 +34,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   launcher's Home.
 - The key hints at the bottom are easy to read over any wallpaper.
 - The Apps page has its categories' icons in every language.
+- **Atom's launcher names what's next to your pick**: on Apps and in the search the names before and after it read as a list, each
+  with its icon. Turning the ring moves the list; pointing at a name lights its icon, a click opens it, a right click has its menu.
 
 **Game Keeper**
 - Each game has a switch, **Let Game Keeper tune it**, in its panel and in Settings. While Steam is open the change waits, and

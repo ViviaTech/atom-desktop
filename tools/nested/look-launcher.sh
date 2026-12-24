@@ -12,11 +12,12 @@
 #                                                   '{"keys":{"material":"satin","tint":"accent"}}')
 #     open | meta            open it (the jewel; meta = the launcher shortcut)
 #     key:CODE               a key (evdev codes: 108 down, 103 up, 105 left, 106 right, 28 enter, 1 esc, 15 tab)
-#     type:TEXT  wait:MS  move:X,Y  click  clickat:X,Y (a move, then the click: fresh surface)  rclick  wheel:N  drag:X1,Y1,X2,Y2  glide:X1,Y1,X2,Y2,MS (no button)
+#     type:TEXT  wait:MS  move:X,Y  click  clickat:X,Y (a move, then the click: fresh surface)  rclick  rclickat:X,Y  wheel:N  drag:X1,Y1,X2,Y2  glide:X1,Y1,X2,Y2,MS (no button)
 #     power                  click the power button (the power page over the launcher)
 #     theme                  click the palette (Theme page);  shot:NAME   a screenshot (OUTDIR/NAME.png)
 #     pad:BUTTONS            a pretend gamepad (tools/nested/pad.py: south east dpad-down ...), if built
 #     osk:JSON               the on-screen keyboard, as the controller's daemon talks to it ({"osk":"show"}, {"osk":"press","held":true} ...)
+#     post:TOPIC=JSON        a message on the shell's Bus
 #     fullscreen:MS          a fullscreen app comes up for so long, then goes (the closed launcher gives its graphics back)
 #     log:WORDS              a mark in the log
 # Coordinates are logical, on the nested screen. OUTDIR also gets plasmashell.log.
@@ -169,12 +170,14 @@ while read -r s; do
         clickat:*) $F move $(echo "${s#clickat:}" | tr ',' ' ') click wait 120 ;;
         click)   $F click wait 120 ;;
         rclick)  $F click right wait 300 ;;
+        rclickat:*) $F move $(echo "${s#rclickat:}" | tr ',' ' ') wait 150 click right wait 300 ;;
         wheel:*) $F wheel "${s#wheel:}" wait 100 ;;
         drag:*)  $F drag $(echo "${s#drag:}" | tr ',' ' ') ;;
         glide:*) $F glide $(echo "${s#glide:}" | tr ',' ' ') ;;
         pad:*)   python3 "$REPO/tools/nested/pad.py" ${s#pad:} ;;
         shot:*)  shot "${s#shot:}" ;;
         osk:*)   qdbus6 org.kde.plasmashell /Atom org.viviatech.Atom.Post pad "${s#osk:}" >/dev/null ;;
+        post:*)  p=${s#post:}; qdbus6 org.kde.plasmashell /Atom org.viviatech.Atom.Post "${p%%=*}" "${p#*=}" >/dev/null ;;
         fullscreen:*) printf 'import QtQuick\nWindow { visibility: Window.FullScreen; visible: true; color: "black" }\n' > "$N/full.qml"
                  qml6 "$N/full.qml" >/dev/null 2>&1 & fs=$!; $F wait "${s#fullscreen:}"; kill $fs; $F wait 700 ;;
         log:*)   ;;

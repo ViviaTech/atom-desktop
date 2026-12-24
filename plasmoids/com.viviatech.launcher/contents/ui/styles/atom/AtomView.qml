@@ -35,6 +35,7 @@ Item {
     readonly property Item ring: (rep.count, rep.itemAt(at))
     readonly property int ringCount: rep.count
     readonly property var focusItem: ring ? ring.focusItem : null
+    property int hint: -1                   // an item of the ring you're on to point out (its name in the caption is under the pointer)
     signal launched(var item)
     signal options(var item, Item delegate)
 
@@ -164,6 +165,13 @@ Item {
         mode = "slot"
     }
     function launch() { if (focusItem) launched(focusItem) }
+    // an item of the ring you're on by its name in the caption (Names.qml)
+    function launchAt(i) { if (ring && ring.items[i]) launched(ring.items[i]) }
+    function optionsAt(i, delegate) {
+        if (!ring || !ring.items[i]) return
+        if (Shell.debug) console.warn("ATOM atom options", ring.items[i].name)
+        options(ring.items[i], delegate)
+    }
     function openOptions() { if (ring && focusItem) options(focusItem, ring.focusDelegate) }
 
     Core { id: core; view: av; item: av.focusItem; tint: av.tint }

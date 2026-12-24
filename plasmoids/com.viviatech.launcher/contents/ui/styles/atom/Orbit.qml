@@ -86,7 +86,7 @@ Item {
 
     // ------------------------------------------------------------------ the sizes
     function focusScale(it) { return Math.min(L.DOCK.focus, Math.max(1, L.DOCK.max / ((it && it.big) || size))) }
-    function scaleOf(i) { return !active ? L.DOCK.rest : i === focusIndex ? focusScale(items[i]) : 1 }
+    function scaleOf(i) { return !active ? L.DOCK.rest : i === focusIndex ? focusScale(items[i]) : i === view.hint ? L.DOCK.hint : 1 }
     function shown() { const out = []; for (let s = 0; s < rep.count; s++) { const n = rep.itemAt(s); if (n && n.visible) out.push(n) } return out }
 
     Repeater {

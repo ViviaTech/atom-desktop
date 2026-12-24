@@ -1,7 +1,8 @@
 #!/bin/bash
 # What a search finds and opens, in both launcher styles side by side, one of them in Portuguese: the web once and last, a
 # keyword kept beside it, a word nothing answers to, Atom's own places (the clipboard opens its panel, Theme its page),
-# Esc on a page that was opened from outside the launcher, and the menu's categories told by their icons, not their names.
+# Esc on a page that was opened from outside the launcher, the menu's categories told by their icons, not their names, and
+# the names round the one in focus in Atom's (a click opens one).
 # Nothing found is ever opened but Atom's own places. Exit 0 = all good.
 #   tools/nested/test-search.sh [OUT_DIR]      (copies the logs and shots there too)
 set -u
@@ -57,7 +58,13 @@ mark themeesc; $F key 1 wait 700 key 1 wait 1400
 mark door;     page themeOpen; sleep 2.6; $F key 1 wait 700 key 1 wait 1400
 mark manager;  page managerOpen; sleep 2.6; shot s-manager; $F key 1 wait 700 key 1 wait 1400
 mark launcher; qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu; sleep 1.8; $F key 106 wait 500; shot s-hints
-mark inside;   $F type clipboard wait 1500; shot s-inside; $F key 1 wait 400 key 1 wait 600 key 1 wait 900
+mark inside;   $F type clipboard wait 1500; shot s-inside
+if [ "$T_STYLE" = atom ]; then     # the ring reads as a list: the second result, then a click on the first one's name
+    mark names; $F key 108 wait 900; shot s-names
+    at=$(grep -o 'ATOM names .* of -1 [^|]* at [0-9]* [0-9]*' "$L" | tail -1 | grep -o '[0-9]* [0-9]*$')
+    mark nameclick; $F move ${at:-5 5} wait 300 click wait 1600; shot s-nameclick
+fi
+$F key 1 wait 400 key 1 wait 600 key 1 wait 900
 mark end
 stop_plasma
 I
@@ -95,6 +102,12 @@ for style in ("atom", "simplified"):
         seen = stage.findall(part(step))
         check(seen[-1:] == ["closed"], f"{style}: {what}", seen)
     check(found("inside")[:1] == ["Atom: Clipboard"], f"{style}: Atom's places are in the launcher's own search too", found("inside"))
+    if style == "atom":
+        said = re.findall(r'ATOM names "(.*?)" of (.*)', part("inside"))
+        check(said and said[-1][0] == "Clipboard" and said[-1][1].startswith("+1 "), "atom: its neighbours have their names, none before the first", said[-1:])
+        said = re.findall(r'ATOM names "(.*?)" of (.*)', part("names"))
+        check(said and said[-1][1].startswith("-1 Clipboard at "), "atom: a turn moves the list", said[-1:])
+        check("ATOM found open atom/clipboard" in part("nameclick"), "atom: a click on a name opens it")
     cats = json.loads((re.findall(r"ATOM launcher categories (\[.*\])", log) or ["[]"])[-1])
     check(len(cats) > 5 and sum(c.split()[1] == "folder" for c in cats) <= 1, f"{style}: every category has its icon", cats)
     print("     " + ", ".join(cats))
