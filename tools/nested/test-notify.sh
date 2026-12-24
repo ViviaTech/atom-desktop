@@ -40,6 +40,7 @@ source "$ATOM_NESTED/env.sh"
 start_plasma 7
 qml6 "$REPO/tools/nested/app.qml" >> "$N/out/app.log" 2>&1 & app=$!
 for i in $(seq 30); do grep -q "island a at" "$L" && break; sleep 0.3; done
+for i in $(seq 30); do grep -q "app active true" "$N/out/app.log" && break; sleep 0.3; done      # (its window is up)
 step() { mark "$1"; echo "## $1" >> "$N/out/app.log"; }
 step "focus app";      $F move 800 450 click wait 300 type "a" wait 300
 echo "server: $(busctl --user status org.freedesktop.Notifications 2>&1 | grep -E '^Comm=')" >> "$N/out/app.log"

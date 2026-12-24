@@ -41,6 +41,7 @@ source "$ATOM_NESTED/env.sh"
 start_plasma 7
 qml6 "$REPO/tools/nested/app.qml" >> "$N/out/app.log" 2>&1 & app=$!
 for i in $(seq 30); do grep -q "island a at" "$L" && break; sleep 0.3; done
+for i in $(seq 30); do grep -q "app active true" "$N/out/app.log" && break; sleep 0.3; done      # (its window is up)
 C=$(grep -o 'ATOM island control at [0-9]* [0-9]*' "$L" | tail -1 | awk '{print $5, $6}')
 [ -n "$C" ] || C="1560 877"
 step() { mark "$1"; echo "## $1" >> "$N/out/app.log"; }
