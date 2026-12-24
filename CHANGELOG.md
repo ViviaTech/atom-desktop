@@ -43,6 +43,7 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   starts on the option in use.
 - Small grey text on KDE pages is at least 12 pixels and as light as on Atom's own (Region & Language, Bluetooth,
   Desktop Effects).
+- No thin frame around a whole page any more.
 
 **HDR**
 - The Control Center has an HDR switch when a screen that's on can do it. With several, its arrow opens a page to switch each

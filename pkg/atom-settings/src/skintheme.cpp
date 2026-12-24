@@ -578,6 +578,7 @@ scrollbar {
         &:hovered, &:pressed { background-color: %12; border: none; } }
 }
 scrollview.framed-background { background-color: rgba(0, 0, 0, 0); border-color: rgba(0, 0, 0, 0); }
+frame, listview, treeview, tableview, columnview, scrollview { &:visual-focus { border: none; } }
 )")
         .arg(rgbaCssHex(accent),
              rgbaCssHex(onAccent),

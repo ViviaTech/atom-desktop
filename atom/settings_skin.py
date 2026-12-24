@@ -194,6 +194,7 @@ scrollbar {{
         &:hovered, &:pressed {{ background-color: {_rgba(t["accent"], 0.8)}; border: none; }} }}
 }}
 scrollview.framed-background {{ background-color: rgba(0, 0, 0, 0); border-color: rgba(0, 0, 0, 0); }}
+frame, listview, treeview, tableview, columnview, scrollview {{ &:visual-focus {{ border: none; }} }}
 """
 
 
