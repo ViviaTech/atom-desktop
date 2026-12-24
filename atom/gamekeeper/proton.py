@@ -166,7 +166,7 @@ def busy(spec=DW):
     """Why updating now would be unsafe (a game running), or None."""
     games = steam.running_games()
     if games:
-        return f"a game is running (app {', '.join(games)})"
+        return " and ".join(steam.app_name(g) for g in games) + (" are" if len(games) > 1 else " is") + " running"
     latest = compat_dir() / spec["latest"]
     if steam.processes_using(latest):
         return f"{spec['latest']} is in use"
@@ -246,10 +246,10 @@ def rollback(st, spec=DW):
     base = compat_dir()
     latest, prev = base / spec["latest"], base / spec["previous"]
     if not prev.is_dir():
-        raise RuntimeError(f"no '{spec['previous']}' to roll back to")
+        raise RuntimeError("The build before it isn't there any more")
     why = busy(spec)
     if why:
-        raise RuntimeError(f"not now: {why}")
+        raise RuntimeError(f"Not now: {why}")
     bad, good = installed_tag(latest), installed_tag(prev)
     tmp = base / ".gamekeeper-swap"
     os.rename(latest, tmp)

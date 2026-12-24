@@ -391,7 +391,7 @@ class ProtonSwap(unittest.TestCase):
         steam.running_games = lambda: {"3513350": 1}
         r = proton.update({})
         self.assertFalse(r["changed"])
-        self.assertIn("game is running", r["why"])
+        self.assertIn("is running", r["why"])
 
     def test_bad_checksum_keeps_old(self):
         self.sha = "0" * 128
@@ -425,6 +425,7 @@ class Ui(unittest.TestCase):
 		"9200"
 		{
 			"LastPlayed"		"1790000000"
+			"LaunchOptions"		"gamekeeper run %command%"
 		}
 	} } } }
 }
@@ -452,7 +453,7 @@ class Ui(unittest.TestCase):
         names = [g["name"] for g in data["games"]]
         self.assertEqual(names[:2], ["New Game", "Old Game"])
         self.assertNotIn("Proton 9.0", names)                                 # (a tool, not a game)
-        self.assertEqual(data["games"][0]["state"], "Not handed over")
+        self.assertEqual([(g["state"], g["tuned"], g["can"]) for g in data["games"][:2]], [("Tuned", True, True), ("Not tuned", False, True)])
 
     def test_menu_for_a_game(self):
         st = paths.load_state()
@@ -487,6 +488,111 @@ class Ui(unittest.TestCase):
             self.assertEqual(len(ui.notices(st)), 1)          # (the panel still lists it)
         finally:
             session.unlink()
+
+
+class Tune(unittest.TestCase):
+    """The switch that lets Game Keeper tune a game, and what its notices offer."""
+
+    def setUp(self):
+        root = Path(os.environ["GK_STEAM_ROOT"])
+        self.cfg = root / "userdata/7/config/localconfig.vdf"
+        self.cfg.parent.mkdir(parents=True, exist_ok=True)
+        self.cfg.write_text(LOCALCONFIG)
+        self.before = self.cfg.read_text()
+        self.state = paths.STATE.read_text() if paths.STATE.exists() else None
+        paths.save_state({})
+        self.steam = mock.patch.object(steam, "steam_running", return_value=False)
+        self.running = self.steam.start()
+        self.quiet = contextlib.redirect_stdout(io.StringIO())
+        self.quiet.__enter__()
+
+    def tearDown(self):
+        self.quiet.__exit__(None, None, None)
+        self.steam.stop()
+        shutil.rmtree(self.cfg.parent.parent)
+        if self.state is not None:
+            paths.STATE.write_text(self.state)
+
+    def options(self):
+        return steam.get_launch_options("3513350")[str(self.cfg)]
+
+    def test_on_and_back(self):
+        self.assertEqual(ui.tuning({}, "3513350")["state"], "Not tuned")
+        cli.tune("3513350", True)
+        self.assertIn("gamekeeper run", self.options())
+        self.assertEqual(ui.tuning(paths.load_state(), "3513350")["state"], "Tuned")
+        cli.tune("3513350", False)
+        self.assertEqual(self.cfg.read_text(), self.before)
+
+    def test_changed_since_only_our_words_go(self):
+        cli.tune("3513350", True)
+        steam.set_launch_options("3513350", "FOO=1 " + self.options() + " -novid")
+        cli.tune("3513350", False)
+        self.assertEqual(self.options(), "FOO=1 %command% -novid")
+
+    def test_waits_for_steam_to_close_both_ways(self):
+        self.running.return_value = True
+        cli.tune("3513350", True)
+        self.assertEqual(self.cfg.read_text(), self.before)
+        t = ui.tuning(paths.load_state(), "3513350")
+        self.assertEqual((t["tuned"], t["soon"], t["state"]), (True, True, "Tuned once Steam closes"))
+        cli.tune("3513350", False)                          # (taken back before Steam closed)
+        self.assertEqual(ui.tuning(paths.load_state(), "3513350")["soon"], False)
+        cli.tune("3513350", True)
+        self.running.return_value = False
+        cli.apply_pending()
+        self.assertEqual(ui.tuning(paths.load_state(), "3513350")["state"], "Tuned")
+        self.running.return_value = True
+        cli.tune("3513350", False)
+        t = ui.tuning(paths.load_state(), "3513350")
+        self.assertEqual((t["tuned"], t["soon"]), (False, True))
+        self.running.return_value = False
+        cli.apply_pending()
+        self.assertEqual(self.options(), "PROTON_ENABLE_WAYLAND=1 game-performance %command%")
+        self.assertFalse(paths.load_state().get("pending_unadopt"))
+
+    def test_a_game_steam_never_ran(self):
+        self.assertFalse(ui.tuning({}, "42")["can"])
+        with self.assertRaises(SystemExit):
+            cli.tune("42", True)
+
+    def test_the_broken_caches_notice_is_fixed_by_tuning(self):
+        st = {"cache_warned": {"3513350": "2026-01-02 10:00"},
+              "notices": [{"when": "2026-01-02 10:00", "title": "X: Steam's shader cache broke", "appid": "3513350",
+                           "body": "It isn't launched through Game Keeper. To fix: close Steam, then run gamekeeper adopt 3513350"}]}
+        paths.save_state(st)
+        n = ui.notices(paths.load_state())[0]
+        self.assertEqual(n["action"], {"do": "tune", "label": "Fix it"})
+        self.assertNotIn("gamekeeper", n["body"])
+        self.running.return_value = True
+        cli.tune("3513350", True)
+        n = ui.notices(paths.load_state())[0]
+        self.assertEqual((n.get("action"), n["done"]), (None, "Fixed once Steam closes"))
+        self.running.return_value = False
+        cli.apply_pending()
+        self.assertIn("3513350", paths.load_state()["private_cache"])       # (its own cache with it: that's the fix)
+        ns = ui.notices(paths.load_state())
+        self.assertEqual([n["title"][-29:] for n in ns], ["keeps its own shader cache now"[-29:]])
+
+    def test_a_proton_update_can_be_undone(self):
+        title = "DW-Proton updated: dwproton-1 → dwproton-2"
+        st = {"proton": {"DW-Proton": {"installed": "dwproton-2", "previous": "dwproton-1"}},
+              "notices": [{"title": title, "body": 'Notes.\nOld build kept as "DW-Proton Previous"; undo with: gamekeeper rollback'},
+                          {"title": "DW-Proton updated: dwproton-0 → dwproton-1", "body": "Old"}]}
+        a, b = ui.notices(st)
+        self.assertEqual((a["action"]["do"], a["body"]), ("rollback", "Notes."))
+        self.assertNotIn("action", b)                       # (only the newest)
+        st["proton"]["DW-Proton"] = {"installed": "dwproton-1", "previous": "dwproton-2", "skip_tag": "dwproton-2"}
+        self.assertIn("Undone", ui.notices(st)[0]["done"])
+
+    def test_no_text_tells_to_run_a_command(self):
+        here = Path(__file__).resolve().parent.parent
+        self.assertNotRegex((here / "atom/gamekeeper/check.py").read_text(), r"run gamekeeper|undo with")
+        self.assertNotRegex((here / "qml/AtomSettings/AtomPadPage.qml").read_text(), r"run gamekeeper|gamekeeper report")
+
+    def test_launch_options_read_in_one_pass(self):
+        self.assertEqual(steam._launch_options_in(LOCALCONFIG),
+                         {"3513350": "PROTON_ENABLE_WAYLAND=1 game-performance %command%", "4508340": None})
 
 
 class Kill(unittest.TestCase):

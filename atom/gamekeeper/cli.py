@@ -77,11 +77,11 @@ def adopt(appid, dry=False):
 
 
 def apply_pending(wait=0):
-    """Apply adoptions queued while Steam was running (path unit + timer).
+    """Apply what was queued while Steam was running, games handed over and given back (path unit + timer).
     wait: seconds to wait for a closing Steam to finish exiting."""
     st = paths.load_state()
-    pending = list((st.get("pending_adopt") or {}))
-    if not pending:
+    pending, back = list(st.get("pending_adopt") or {}), list(st.get("pending_unadopt") or {})
+    if not pending and not back:
         return 0
     deadline = time.time() + wait
     while steam.steam_running():
@@ -91,23 +91,70 @@ def apply_pending(wait=0):
     for appid in pending:
         try:
             adopt(appid)
-            paths.notify("Game Keeper", f"{steam.app_name(appid)} now launches through Game Keeper.")
+            paths.notify("Game Keeper", f"{steam.app_name(appid)} is tuned from its next start.")
         except (SystemExit, Exception) as e:
             paths.log(f"pending adopt {appid} failed: {e}")
             with paths.edit_state() as st:
                 st.setdefault("pending_adopt", {}).pop(appid, None)
+    for appid in back:
+        try:
+            unadopt(appid)
+            paths.notify("Game Keeper", f"{steam.app_name(appid)} starts the way it did before Game Keeper.")
+        except (SystemExit, Exception) as e:
+            paths.log(f"pending unadopt {appid} failed: {e}")
+            with paths.edit_state() as st:
+                st.setdefault("pending_unadopt", {}).pop(appid, None)
     return 0
 
 
+RUN = re.compile(r"(?:\S*/)?gamekeeper run\s+")
+
+
+def without_us(cur, adopted):
+    """The launch options without Game Keeper: what they were, unless they were changed since (then only its own
+    words go)."""
+    if adopted and cur == adopted.get("new"):
+        return adopted.get("original") or ""
+    return RUN.sub("", cur, count=1)
+
+
 def unadopt(appid):
-    st = paths.load_state()
-    a = (st.get("adopted") or {}).get(str(appid))
-    if not a:
+    appid = str(appid)
+    a = (paths.load_state().get("adopted") or {}).get(appid)
+    cur = next((v for v in steam.get_launch_options(appid).values() if "gamekeeper" in (v or "")), None)
+    if cur is None and not a:
         raise SystemExit(f"app {appid} was not adopted by gamekeeper")
-    steam.set_launch_options(appid, a["original"])
+    if cur is not None:
+        if steam.steam_running():
+            with paths.edit_state() as st:
+                st.setdefault("pending_unadopt", {})[appid] = time.strftime("%Y-%m-%d %H:%M")
+            print("Steam is running: it is applied right after Steam closes")
+            return 0
+        old = without_us(cur, a)
+        steam.set_launch_options(appid, old)
+        print(f"restored launch options: {old or '(empty)'}")
     with paths.edit_state() as st:
-        (st.get("adopted") or {}).pop(str(appid), None)
-    print(f"restored launch options: {a['original'] or '(empty)'}")
+        for k in ("adopted", "pending_adopt", "pending_unadopt"):
+            (st.get(k) or {}).pop(appid, None)
+    return 0
+
+
+def tune(appid, on):
+    """The switch of the panel and of Settings: the game starts through Game Keeper, or as it did before. While Steam
+    runs it waits for it to close; the other way round takes a waiting change back. A game whose shader cache Steam
+    broke gets its own with it (check.py only gives one when it breaks again)."""
+    appid = str(appid)
+    with paths.edit_state() as st:
+        for k in ("pending_adopt", "pending_unadopt"):
+            (st.get(k) or {}).pop(appid, None)
+    if on != steam.launches_tuned(appid):
+        adopt(appid) if on else unadopt(appid)
+    if on:
+        with paths.edit_state() as st:
+            when = (st.get("cache_warned") or {}).get(appid)
+            if when and appid not in (st.get("private_cache") or {}):
+                st.setdefault("private_cache", {})[appid] = {"since": time.strftime("%Y-%m-%d %H:%M"),
+                                                             "reason": f"Steam's shader cache broke ({when})"}
     return 0
 
 
@@ -126,11 +173,14 @@ def main(argv=None):
     s0.add_argument("--json", action="store_true", help="as JSON (Atom Settings reads it)")
     r = sub.add_parser("report", help="summary of a game's last session")
     r.add_argument("target", nargs="?", help="appid or session .json (default: newest)")
-    a = sub.add_parser("adopt", help="switch a game's launch options to gamekeeper (Steam closed)")
+    a = sub.add_parser("adopt", help="switch a game's launch options to gamekeeper (waits for Steam to close)")
     a.add_argument("appid")
     a.add_argument("--dry-run", action="store_true")
-    u = sub.add_parser("unadopt", help="restore a game's original launch options (Steam closed)")
+    u = sub.add_parser("unadopt", help="restore a game's original launch options (waits for Steam to close)")
     u.add_argument("appid")
+    tn = sub.add_parser("tune", help="let Game Keeper tune a game, or not (waits for Steam to close)")
+    tn.add_argument("appid")
+    tn.add_argument("mode", choices=["on", "off"])
     sub.add_parser("rollback", help="swap DW-Proton Latest and Previous")
     sub.add_parser("_pending", help=argparse.SUPPRESS)
     pc = sub.add_parser("cache", help="private NVIDIA cache for a game: on|off")
@@ -170,12 +220,17 @@ def main(argv=None):
         return apply_pending(wait=30)
     if ns.cmd == "unadopt":
         return unadopt(ns.appid)
+    if ns.cmd == "tune":
+        return tune(ns.appid, ns.mode == "on")
     if ns.cmd == "rollback":
         with paths.lock() as ok:
             if not ok:
-                raise SystemExit("a gamekeeper check is running; try again in a minute")
+                raise SystemExit("Game Keeper is looking for updates right now: try again in a minute")
             with paths.edit_state() as st:
-                bad, good = proton.rollback(st)
+                try:
+                    bad, good = proton.rollback(st)
+                except RuntimeError as e:
+                    raise SystemExit(str(e)) from None
         print(f"DW-Proton Latest is now {good} again ({bad} kept as Previous and skipped "
               "until a newer release comes out)")
         return 0

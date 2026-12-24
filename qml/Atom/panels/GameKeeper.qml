@@ -4,14 +4,17 @@ import org.kde.plasma.workspace.dbus as DBus
 import org.kde.taskmanager as TaskManager
 import Atom
 import Rice
+import "parts"
 
 // Game Keeper outside games (Shell kind "gamekeeper", on the sheet; the Atom lab's side panel, studies/gamekeeper.html
 // v3): the game to continue (the one played last, its art, the last session Game Keeper logged), the others played
-// lately with what Game Keeper does for each, Game Keeper's notices, the controller's mode (Automatic / Desktop /
-// Game, kept in settings.json as Settings' Game Keeper page does) and a way to Settings. Opened from the Control
-// Center's controller button for now (the taskbar rework will give it its own place). Data: `gamekeeper panel
-// --json` (atom/gamekeeper/ui.py) and the controller daemon's Status. Keys (and the pad, in desktop mode): Up/Down
-// walk it, Left/Right the modes, Enter picks, Esc closes.
+// lately, each with the switch that lets Game Keeper tune it (it waits for Steam to close), Game Keeper's notices with
+// what they offer ("Fix it", "Undo"), the controller's mode (Automatic / Desktop / Game, kept in settings.json as
+// Settings' Game Keeper page does) and a way to Settings. Where the sheet has no room for all of it, the middle
+// scrolls: the head, the controller and its hint stay whole. Opened from the Control Center's controller button for
+// now (the taskbar rework will give it its own place). Data: `gamekeeper panel --json` (atom/gamekeeper/ui.py) and the
+// controller daemon's Status. Keys (and the pad, in desktop mode): Up/Down walk it, Right a game's switch (Left back),
+// Left/Right the modes, Enter picks, Esc closes.
 FocusScope {
     id: gk
     property RicePalette ricePalette: null
@@ -27,8 +30,11 @@ FocusScope {
     readonly property color lens: C.mix(pal.fg, pal.primary, 0.12)
     readonly property string root: sh.home + "/.config/plasma-rice"
 
+    property real maxHeight: 100000             // the room the sheet has (Sheet.qml sets it)
+    readonly property real middle: Math.min(col.implicitHeight, Math.max(u(120), maxHeight - headH - foot.implicitHeight))
     implicitWidth: u(560)
-    implicitHeight: col.implicitHeight
+    readonly property real headH: headRow.height + u(8)
+    implicitHeight: headH + middle + foot.implicitHeight
 
     // ------------------------------------------------------------------ data
     property var info: ({})                     // gamekeeper panel --json
@@ -42,10 +48,13 @@ FocusScope {
     property string modeNow: modeSaved
     onModeSavedChanged: modeNow = modeSaved
 
+    function load() { sh.exec("gkpanel", [root + "/bin/gamekeeper", "panel", "--json"]) }
     function enter() {
-        sel = 0
+        sel = 0; atSwitch = false; rested = Qt.point(-1, -1)
+        view.contentY = 0
+        said = {}
         modeNow = modeSaved
-        sh.exec("gkpanel", [root + "/bin/gamekeeper", "panel", "--json"])
+        load()
         const r = DBus.SessionBus.asyncCall({ service: "org.viviatech.AtomPad", path: "/Pad", iface: "org.viviatech.AtomPad",
                                               member: "Status", arguments: [] })
         r.finished.connect(() => {
@@ -59,9 +68,14 @@ FocusScope {
     RiceShell {
         id: sh
         onNewData: (source, d) => {
+            const ran = /#gk(tune|undo)-(.*)$/.exec(source)
             if (source.indexOf("#gkpanel") >= 0) {
                 if (Shell.debug) console.warn("ATOM gamekeeper panel data", String(d["stdout"] || "").length, "bytes", String(d["stderr"] || "").slice(-300))
                 try { gk.info = JSON.parse(d["stdout"] || "{}") || {} } catch (e) { console.warn("ATOM gamekeeper panel: bad data", e) }
+                gk.asked = {}
+            } else if (ran) {
+                if (Number(d["exit code"])) gk.say(ran[1] === "tune" ? ran[2] : "undo", String(d["stderr"] || "").trim().split("\n").pop() || "That didn't work")
+                gk.load()
             }
             disconnectSource(source)
         }
@@ -69,8 +83,31 @@ FocusScope {
     function file(p) { return p ? "file://" + p : "" }
     onInfoChanged: if (Shell.debug) console.warn("ATOM gamekeeper panel games", (info.games || []).length, "notices", (info.notices || []).length)
     onSelChanged: if (Shell.debug) console.warn("ATOM gamekeeper sel", sel)
+    onAtSwitchChanged: if (Shell.debug) console.warn("ATOM gamekeeper switch", atSwitch, "of", sel)
+
+    // what a switch or a button was just asked, until the data says it: appid -> tuned or not; and what went wrong with
+    // one: appid (or "undo") -> words
+    property var asked: ({})
+    property var said: ({})
+    function say(key, words) { const o = Object.assign({}, said); o[key] = words; said = o }
+    function tuned(g) { return asked[g.appid] !== undefined ? asked[g.appid] : g.tuned === true }
+    function stateOf(g) { return said[g.appid] || (g.can === false ? "Start it once from Steam to have it tuned" : asked[g.appid] !== undefined && asked[g.appid] !== g.tuned ? (asked[g.appid] ? "Tuning…" : "Putting it back…") : g.state || "") }
 
     // ------------------------------------------------------------------ what it does
+    function tune(appid, on) {
+        const a = Object.assign({}, asked); a[appid] = on; asked = a
+        say(appid, "")
+        if (Shell.debug) { console.warn("ATOM gamekeeper run tune", appid, on ? "on" : "off"); return }
+        sh.exec("gktune-" + appid, [root + "/bin/gamekeeper", "tune", appid, on ? "on" : "off"])
+    }
+    function flip(g) { if (g && g.can !== false) tune(g.appid, !tuned(g)) }
+    function act(n) {
+        if (!n || !n.action || !n.action.do) return
+        if (n.action.do === "tune") { if (asked[n.appid] === undefined) tune(n.appid, true); return }
+        say("undo", "")
+        if (Shell.debug) { console.warn("ATOM gamekeeper run", n.action.do); return }
+        sh.exec("gkundo-", [root + "/bin/gamekeeper", "rollback"])
+    }
     function play(g) {
         if (!g) return
         Shell.close()
@@ -106,21 +143,42 @@ FocusScope {
     readonly property int firstMode: firstNote + notes.length
     readonly property int settingsAt: firstMode + 3
     property int sel: 0
+    property bool atSwitch: false               // the focus is on that game's switch, not on the game
+    readonly property bool selGame: sel < firstNote
+    function go(at) { sel = Math.max(0, Math.min(settingsAt, at)); if (!selGame) atSwitch = false; Qt.callLater(reveal) }
+    // (the pointer: a game, or its switch)
+    // Only a pointer that moved takes the focus: not one that rests while the list scrolls under it, or the sheet grows
+    property point rested: Qt.point(-1, -1)
+    function point(at, sw, area, m) {
+        const p = area.mapToGlobal(m.x, m.y), first = rested.x < 0
+        if (Math.abs(p.x - rested.x) + Math.abs(p.y - rested.y) < 1) return
+        rested = p
+        if (first) return
+        sel = at; atSwitch = sw === true
+    }
+    function reveal() {
+        const it = sel < firstGame ? contCard : sel < firstNote ? gameRows.itemAt(sel - firstGame) : sel < firstMode ? noteRows.itemAt(sel - firstNote) : null
+        if (!it || !view.interactive) return
+        const g = u(sel === 0 ? 60 : 10), y = it.mapToItem(col, 0, 0).y
+        view.contentY = Math.max(0, Math.min(view.contentHeight - view.height, Math.max(y + it.height + g - view.height, Math.min(view.contentY, y - g))))
+    }
     readonly property var modes: [["sports_esports", "Automatic", "auto"], ["mouse", "Desktop", "desktop"], ["stadia_controller", "Game", "game"]]
     function pick() {
-        if (sel < firstGame) play(cont)
-        else if (sel < firstNote) play(rest[sel - firstGame])
-        else if (sel < firstMode) return
+        const g = sel < firstGame ? cont : rest[sel - firstGame]
+        if (selGame) { if (atSwitch) flip(g); else play(g) }
+        else if (sel < firstMode) act(notes[sel - firstNote])
         else if (sel < settingsAt) setMode(modes[sel - firstMode][2])
         else openSettings()
     }
     Keys.onPressed: event => {
         const k = event.key
         const inModes = sel >= firstMode && sel < settingsAt
-        if (k === Qt.Key_Down) sel = inModes ? settingsAt : Math.min(settingsAt, sel + 1)
-        else if (k === Qt.Key_Up) sel = sel === settingsAt ? firstMode + Math.max(0, modes.findIndex(m => m[2] === modeNow)) : inModes ? Math.max(0, firstMode - 1) : Math.max(0, sel - 1)
-        else if (k === Qt.Key_Right && inModes) sel = Math.min(settingsAt - 1, sel + 1)
-        else if (k === Qt.Key_Left && inModes) sel = Math.max(firstMode, sel - 1)
+        const mode0 = firstMode + Math.max(0, modes.findIndex(m => m[2] === modeNow))
+        if (k === Qt.Key_Down) go(inModes ? settingsAt : sel + 1 === firstMode ? mode0 : sel + 1)
+        else if (k === Qt.Key_Up) go(sel === settingsAt ? mode0 : inModes ? firstMode - 1 : sel - 1)
+        else if (k === Qt.Key_Right && inModes) go(Math.min(settingsAt - 1, sel + 1))
+        else if (k === Qt.Key_Left && inModes) go(Math.max(firstMode, sel - 1))
+        else if ((k === Qt.Key_Right || k === Qt.Key_Left) && selGame) atSwitch = k === Qt.Key_Right
         else if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Space) pick()
         else return
         event.accepted = true
@@ -153,12 +211,9 @@ FocusScope {
         Behavior on opacity { NumberAnimation { duration: Tokens.ms(170) } }
     }
 
-    Column {
-        id: col
-        width: gk.width
-
         // the head
         Row {
+            id: headRow
             width: parent.width
             spacing: gk.u(14)
             Rectangle {
@@ -209,14 +264,32 @@ FocusScope {
             }
         }
 
+    Flickable {
+      id: view
+      readonly property real rim: gk.u(6)       // (room for the focus ring's sides: it clips when it scrolls)
+      x: -rim; y: gk.headH
+      width: gk.width + 2 * rim
+      height: gk.middle
+      contentWidth: width
+      contentHeight: col.implicitHeight
+      interactive: contentHeight > height + 1
+      clip: interactive
+      boundsBehavior: Flickable.StopAtBounds
+      Behavior on contentY { enabled: !view.moving && gk.visible; NumberAnimation { duration: Tokens.base; easing.type: Tokens.move } }
+      Column {
+        id: col
+        x: view.rim
+        width: gk.width
+        bottomPadding: view.rim
+
         // the game to continue
-        Cap { k: gk; text: "CONTINUE"; visible: !!gk.cont }
+        Cap { k: gk; text: "CONTINUE"; visible: !!gk.cont; topPadding: gk.u(16) }
         Item {
             id: contCard
             visible: !!gk.cont
             width: parent.width
             height: visible ? gk.u(200) : 0
-            Ring { k: gk; on: gk.sel === 0 && !!gk.cont; r: gk.u(22) }
+            Ring { k: gk; on: gk.sel === 0 && !!gk.cont && !gk.atSwitch; r: gk.u(22) }
             Item {
                 id: contArt
                 anchors.fill: parent
@@ -245,7 +318,7 @@ FocusScope {
             Rectangle { id: contMask; anchors.fill: parent; radius: gk.u(22); visible: false; layer.enabled: true }
             MultiEffect { anchors.fill: parent; source: contArt; maskEnabled: true; maskSource: contMask; autoPaddingEnabled: false }
             Column {
-                anchors { left: parent.left; leftMargin: gk.u(22); right: playPill.left; rightMargin: gk.u(14); bottom: parent.bottom; bottomMargin: gk.u(20) }
+                anchors { left: parent.left; leftMargin: gk.u(22); right: parent.right; rightMargin: gk.u(22); bottom: playPill.top; bottomMargin: gk.u(12) }
                 spacing: gk.u(7)
                 Text {
                     width: parent.width
@@ -256,7 +329,7 @@ FocusScope {
                 }
                 Text {
                     width: parent.width
-                    text: gk.cont ? [gk.cont.when, gk.cont.last, gk.cont.tag === "Own cache" ? "its own shader cache" : ""].filter(x => x).join(" · ") : ""
+                    text: gk.cont ? [gk.cont.when, gk.cont.last, gk.cont.tag === "own cache" ? "its own shader cache" : gk.cont.tag].filter(x => x).join(" · ") : ""
                     color: Qt.rgba(1, 1, 1, 0.78)
                     elide: Text.ElideRight
                     font.family: Tokens.font.ui; font.pixelSize: gk.u(13.5)
@@ -280,12 +353,36 @@ FocusScope {
                 }
             }
             MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                        onEntered: gk.sel = 0; onClicked: gk.play(gk.cont) }
+                        onPositionChanged: m => gk.point(0, false, this, m); onClicked: gk.play(gk.cont) }
+            Rectangle {         // its switch, over the picture
+                anchors { right: playPill.left; rightMargin: gk.u(10); verticalCenter: playPill.verticalCenter }
+                visible: !!gk.cont && gk.cont.can !== false
+                width: contTune.implicitWidth + 2 * gk.u(14); height: playPill.height; radius: height / 2
+                color: Qt.rgba(0, 0, 0, 0.45)
+                border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.22)
+                Ring { k: gk; on: gk.sel === 0 && gk.atSwitch; r: height / 2 }
+                Row {
+                    id: contTune
+                    anchors.centerIn: parent
+                    spacing: gk.u(10)
+                    Text { anchors.verticalCenter: parent.verticalCenter; color: "white"; font.family: Tokens.font.ui; font.weight: Font.Medium; font.pixelSize: gk.u(13)
+                           text: gk.cont ? (gk.said[gk.cont.appid] || (gk.cont.soon ? gk.cont.state : "Tuned")) : "" }
+                    Toggle { anchors.verticalCenter: parent.verticalCenter; pal: gk.pal; ui: gk.ui; on: !!gk.cont && gk.tuned(gk.cont) }
+                }
+                MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onPositionChanged: m => gk.point(0, true, this, m); onClicked: gk.flip(gk.cont) }
+            }
         }
 
         // the others played lately
-        Cap { k: gk; text: "YOUR GAMES"; visible: gk.rest.length > 0 }
+        Item {
+            visible: gk.rest.length > 0
+            width: parent.width; height: visible ? gamesCap.height : 0
+            Cap { id: gamesCap; k: gk; text: "YOUR GAMES" }
+            Text { anchors { right: parent.right; rightMargin: gk.u(12); baseline: gamesCap.baseline } text: "Let Game Keeper tune it"; color: gk.pal.fgDim; font.family: Tokens.font.ui; font.pixelSize: gk.u(12.5) }
+        }
         Repeater {
+            id: gameRows
             model: gk.rest
             delegate: Item {
                 id: grow
@@ -294,9 +391,9 @@ FocusScope {
                 readonly property int at: gk.firstGame + index
                 width: col.width
                 height: gk.u(70)
-                Rectangle { anchors.fill: parent; radius: gk.u(18); color: gk.sel === grow.at ? gk.ink2 : "transparent"
+                Rectangle { anchors.fill: parent; radius: gk.u(18); color: gk.sel === grow.at ? gk.atSwitch ? gk.ink : gk.ink2 : "transparent"
                             Behavior on color { ColorAnimation { duration: Tokens.ms(170) } } }
-                Ring { k: gk; on: gk.sel === grow.at }
+                Ring { k: gk; on: gk.sel === grow.at && !gk.atSwitch }
                 Item {
                     id: thumb
                     x: gk.u(8); anchors.verticalCenter: parent.verticalCenter
@@ -316,40 +413,46 @@ FocusScope {
                                   visible: thumbImg.status === Image.Ready }
                 }
                 Column {
-                    anchors { left: thumb.right; leftMargin: gk.u(16); right: tag.left; rightMargin: gk.u(10); verticalCenter: parent.verticalCenter }
+                    anchors { left: thumb.right; leftMargin: gk.u(16); right: sw.left; rightMargin: gk.u(10); verticalCenter: parent.verticalCenter }
                     spacing: gk.u(4)
                     Text { width: parent.width; text: grow.modelData.name; color: gk.pal.fg; elide: Text.ElideRight
                            font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: gk.u(15.5) }
-                    Text { width: parent.width; text: [grow.modelData.when, grow.modelData.state].filter(x => x).join(" · ")
+                    Text { width: parent.width; text: [grow.modelData.when, gk.stateOf(grow.modelData), grow.modelData.tag].filter(x => x).join(" · ")
                            color: gk.pal.fgDim; elide: Text.ElideRight; font.family: Tokens.font.ui; font.pixelSize: gk.u(13) }
                 }
-                Rectangle {
-                    id: tag
-                    anchors { right: parent.right; rightMargin: gk.u(12); verticalCenter: parent.verticalCenter }
-                    visible: !!grow.modelData.tag
-                    width: visible ? tagText.implicitWidth + 2 * gk.u(11) : 0
-                    height: gk.u(28)
-                    radius: height / 2
-                    color: gk.ink
-                    Text { id: tagText; anchors.centerIn: parent; text: grow.modelData.tag || ""; color: gk.pal.fgDim
-                           font.family: Tokens.font.ui; font.weight: Font.Medium; font.pixelSize: gk.u(12.5) }
-                }
                 MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                            onEntered: gk.sel = grow.at; onClicked: gk.play(grow.modelData) }
+                            onPositionChanged: m => gk.point(grow.at, false, this, m); onClicked: gk.play(grow.modelData) }
+                Item {
+                    id: sw
+                    anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+                    width: gk.u(38) + 2 * gk.u(12)
+                    enabled: grow.modelData.can !== false
+                    opacity: enabled ? 1 : 0.4
+                    Ring { k: gk; on: gk.sel === grow.at && gk.atSwitch; anchors.fill: swt; anchors.margins: -gk.u(5); r: swt.radius + gk.u(2.5) }
+                    Toggle { id: swt; anchors.centerIn: parent; pal: gk.pal; ui: gk.ui; on: gk.tuned(grow.modelData) }
+                    Accessible.role: Accessible.CheckBox
+                    Accessible.name: "Let Game Keeper tune " + grow.modelData.name
+                    Accessible.checked: swt.on
+                    MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                onPositionChanged: m => gk.point(grow.at, true, this, m); onClicked: gk.flip(grow.modelData) }
+                }
             }
         }
 
         // what Game Keeper said
         Cap { k: gk; text: "NOTICES"; visible: gk.notes.length > 0 }
         Repeater {
+            id: noteRows
             model: gk.notes
             delegate: Item {
                 id: nrow
                 required property var modelData
                 required property int index
                 readonly property int at: gk.firstNote + index
+                readonly property bool offers: !!(modelData.action && modelData.action.do) && !(modelData.action.do === "tune" && gk.asked[modelData.appid] !== undefined)
+                readonly property string outcome: (modelData.action && modelData.action.do === "rollback" && gk.said.undo) || (modelData.action && modelData.action.do === "tune" && gk.said[modelData.appid]) || modelData.done || ""
                 width: col.width
-                height: nText.implicitHeight + 2 * gk.u(11)
+                height: Math.max(nText.implicitHeight, nDo.visible ? nDo.height : 0) + 2 * gk.u(11)
                 Rectangle { anchors.fill: parent; radius: gk.u(16); color: gk.sel === nrow.at ? gk.ink2 : "transparent" }
                 Ring { k: gk; on: gk.sel === nrow.at; r: gk.u(16) }
                 Text {
@@ -362,17 +465,36 @@ FocusScope {
                 }
                 Column {
                     id: nText
-                    anchors { left: nIcon.right; leftMargin: gk.u(14); right: parent.right; rightMargin: gk.u(14) }
+                    anchors { left: nIcon.right; leftMargin: gk.u(14); right: nDo.visible ? nDo.left : parent.right; rightMargin: gk.u(14) }
                     y: gk.u(11)
                     spacing: gk.u(3)
                     Text { width: parent.width; text: nrow.modelData.title; color: gk.pal.fg; wrapMode: Text.Wrap
                            font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: gk.u(14.5) }
-                    Text { width: parent.width; text: nrow.modelData.body; color: gk.pal.fgDim; wrapMode: Text.Wrap; maximumLineCount: 2
+                    Text { width: parent.width; text: nrow.modelData.body; color: gk.pal.fgDim; wrapMode: Text.Wrap; maximumLineCount: 5
                            elide: Text.ElideRight; font.family: Tokens.font.ui; font.pixelSize: gk.u(13) }
+                    Text { visible: text !== ""; width: parent.width; text: nrow.outcome; color: gk.pal.fg; wrapMode: Text.Wrap
+                           font.family: Tokens.font.ui; font.weight: Font.Medium; font.pixelSize: gk.u(13) }
                 }
-                MouseArea { anchors.fill: parent; hoverEnabled: true; onEntered: gk.sel = nrow.at }
+                MouseArea { anchors.fill: parent; hoverEnabled: true; onPositionChanged: m => gk.point(nrow.at, false, this, m) }
+                Push {
+                    id: nDo
+                    anchors { right: parent.right; rightMargin: gk.u(12); verticalCenter: parent.verticalCenter }
+                    visible: nrow.offers
+                    pal: gk.pal; ui: gk.ui
+                    strong: gk.sel === nrow.at
+                    text: nrow.modelData.action ? nrow.modelData.action.label || "" : ""
+                    onClicked: gk.act(nrow.modelData)
+                }
             }
         }
+
+      }
+    }
+
+    Column {
+        id: foot
+        y: gk.headH + gk.middle
+        width: gk.width
 
         // the controller
         Cap { k: gk; text: "CONTROLLER" }
@@ -405,15 +527,19 @@ FocusScope {
                                font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: gk.u(14) }
                     }
                     MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                onEntered: gk.sel = mode.at; onClicked: gk.setMode(mode.modelData[2]) }
+                                onPositionChanged: m => gk.point(mode.at, false, this, m); onClicked: gk.setMode(mode.modelData[2]) }
                 }
             }
         }
         Text {
+            id: hint
             width: parent.width - gk.u(8)
             x: gk.u(6)
             topPadding: gk.u(11)
-            text: gk.modeNow === "auto" ? "In a game, hold Guide for the game menu: the pointer, your windows, closing a game that froze."
+            height: topPadding + 2 * lines.height       // (two lines, whatever it says: nothing moves as the words change)
+            TextMetrics { id: lines; font: hint.font; text: "Ag" }
+            text: gk.atSwitch ? "A tuned game starts with the settings its Proton build needs, at full power. While Steam is open the change waits: it's made as soon as Steam closes."
+                : gk.modeNow === "auto" ? "In a game, hold Guide for the game menu: the pointer, your windows, closing a game that froze."
                 : gk.modeNow === "desktop" ? "The controller drives the desktop everywhere, games too. Hold View and Menu to give a game its buttons."
                 : "The controller is left to whatever window is in front. Hold View and Menu to get the pointer back for one."
             color: gk.pal.fgDim
@@ -443,7 +569,7 @@ FocusScope {
                        font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: gk.u(14.5) }
             }
             MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                        onEntered: gk.sel = gk.settingsAt; onClicked: gk.openSettings() }
+                        onPositionChanged: m => gk.point(gk.settingsAt, false, this, m); onClicked: gk.openSettings() }
         }
     }
 }

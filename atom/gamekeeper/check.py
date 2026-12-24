@@ -81,7 +81,7 @@ def step_proton(st, cfg, out, note):
         body = (notes + "\n" if notes else "")
         if comps:
             body += ", ".join(comps) + ": shaders recompile once. "
-        body += "Old build kept as \"DW-Proton Previous\"; undo with: gamekeeper rollback"
+        body += "The build before it is kept: Game Keeper can put it back."
         note(f"DW-Proton updated: {r['from']} → {r['to']}", body)
 
 
@@ -115,8 +115,8 @@ def step_caches(st, cfg, out, note, data):
             warned[appid] = time.strftime("%Y-%m-%d %H:%M")
             out.append(f"{name}: cache broken, not launched via gamekeeper")
             note(f"{name}: Steam's shader cache broke",
-                 f"{reason}. It isn't launched through Game Keeper, so nothing was changed. "
-                 f"To fix: close Steam, then run gamekeeper adopt {appid}", appid)
+                 "It can stutter at every start until it has a cache of its own (a Steam bug). "
+                 "To fix it, open Game Keeper from the Control Center.", appid)
 
 
 def step_home_cache(st, cfg, out, note):

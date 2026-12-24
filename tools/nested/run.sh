@@ -73,7 +73,7 @@ stop_plasma() { kill \$PLASMA_PID \$KAMD_PID 2>/dev/null; sleep 1; }
 pkill() { echo "nested tests: kill by PID (pkill would reach the user's session)" >&2; return 1; }
 killall() { pkill; }
 mark() { echo "qml: ATOM ## \$* \$(( \$(date +%s%3N) % 100000 ))" >> "\$L"; }
-shot() { spectacle -b -n -f -o "\$N/out/\$1.png" >/dev/null 2>&1; }
+shot() { timeout 10 spectacle -b -n -f -o "\$N/out/\$1.png" >/dev/null 2>&1; }
 # ATOM_NESTED_SCALE=1.15: the outputs at a fractional scale (KWin's own --scale only makes a virtual output bigger)
 if [ -n "\${ATOM_NESTED_SCALE:-}" ]; then
     for o in \$(seq 0 \$(( \${ATOM_NESTED_OUTPUTS:-1} - 1 ))); do kscreen-doctor "output.Virtual-\$o.scale.\$ATOM_NESTED_SCALE" >/dev/null 2>&1; done

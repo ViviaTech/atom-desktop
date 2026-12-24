@@ -294,17 +294,54 @@ def localconfigs():
     return sorted((paths.steam_root() / "userdata").glob("*/config/localconfig.vdf"))
 
 
+def _launch_options_in(text):
+    """{appid: launch options or None} of every app a localconfig.vdf knows, in one pass (find_app_block's rules)."""
+    out, stack, pending = {}, [], None
+    for kind, val, _, _ in _tokens(text):
+        if kind == "s":
+            if pending is None:
+                pending = val
+                continue
+            if len(stack) >= 3 and pending.lower() == "launchoptions" and [k.lower() for k in stack[-3:-1]] == ["steam", "apps"]:
+                out[stack[-1]] = vdf_unescape(val)
+            pending = None
+        elif kind == "{":
+            if pending is None:
+                raise ValueError("VDF block without a key")
+            stack.append(pending)
+            pending = None
+            if len(stack) >= 3 and [k.lower() for k in stack[-3:-1]] == ["steam", "apps"]:
+                out.setdefault(stack[-1], None)
+        else:
+            if not stack:
+                raise ValueError("unbalanced VDF")
+            stack.pop()
+    return out
+
+
+_read = {}          # localconfig path -> ((mtime, size), its launch options): read once for a whole list of games
+
+
 def get_launch_options(appid):
     """{localconfig path: value or None} for users that have the app."""
     out = {}
     for f in localconfigs():
         try:
-            b = find_app_block(_read_vdf(f), appid)
+            st = f.stat()
+            key = (st.st_mtime_ns, st.st_size)
+            if _read.get(f, (None,))[0] != key:
+                _read[f] = (key, _launch_options_in(_read_vdf(f)))
         except (OSError, ValueError):
             continue
-        if b:
-            out[str(f)] = b["launch"][2] if b["launch"] else None
+        apps = _read[f][1]
+        if str(appid) in apps:
+            out[str(f)] = apps[str(appid)]
     return out
+
+
+def launches_tuned(appid):
+    """Does Steam start the game through Game Keeper (its launch options say `gamekeeper run`)?"""
+    return "gamekeeper" in " ".join(v or "" for v in get_launch_options(appid).values())
 
 
 def set_launch_options(appid, value):

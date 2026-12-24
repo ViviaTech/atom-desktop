@@ -4,7 +4,7 @@ import json
 import re
 from pathlib import Path
 
-from . import paths, profiles, proton, steam
+from . import paths, profiles, proton, steam, ui
 from .paths import human_bytes as hb
 
 
@@ -28,15 +28,18 @@ def summary():
     apps = steam.installed_apps()
     merged = steam.merged_caches()
     private = st.get("private_cache") or {}
-    pending = st.get("pending_adopt") or {}
     roles = {proton.DW["latest"]: "latest", proton.DW["previous"]: "previous"}
     tools = [{"name": t.name, "version": proton.tool_versions(t).get("proton") or "",
               "role": roles.get(t.name, "")} for t in steam.compat_tool_dirs()]
     games = []
-    for appid, g in (data.get("games") or {}).items():
-        lo = " ".join(v or "" for v in steam.get_launch_options(appid).values())
+    known = data.get("games") or {}
+    for appid in list(known) + [a for a in ui.by_last_played(apps) if a not in known]:
+        g = known.get(appid) or {}
+        how = ui.tuning(st, appid)
         done = [s for s in _sessions(appid) if s.get("summary")]
-        if appid in private:
+        if not how["tuned"]:
+            cache = ""
+        elif appid in private:
             own = paths.CACHE_DIR / "nvidia" / appid
             size = steam.dir_bytes(own) if own.is_dir() else 0
             cache = f"Own cache · {hb(size)}" if size else "Own cache, from the next launch"
@@ -45,7 +48,7 @@ def summary():
         else:
             cache = ""
         games.append({"appid": appid, "name": g.get("name") or steam.app_name(appid, apps),
-                      "handed": "gamekeeper" in lo, "queued": appid in pending, "cache": cache,
+                      **how, "cache": cache,
                       "last": done[-1]["summary"].get("headline", "") if done else "",
                       "lastStarted": done[-1].get("started", "") if done else ""})
     near = st.get("near_limit") or {}
@@ -57,7 +60,7 @@ def summary():
         "proton": tools,
         "games": games,
         "nearLimit": [{"appid": a, "name": steam.app_name(a, apps), "size": hb(b)}
-                      for a, b in near.items() if a not in (data.get("games") or {})],
+                      for a, b in near.items() if a not in known],
     }
 
 

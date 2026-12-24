@@ -2,7 +2,7 @@
 // Edits stage into AtomBackend.dirty and commit via the footer's explicit Apply pill.
 // It's also where people learn the controller: the View + Menu card on top and the button lists
 // (keep them in step with bin/pad.py's docstring and the launcher's onButton). Steam games: Game Keeper's
-// options (atom/gamekeeper/options.py has the same keys and defaults) and the games handed over to it.
+// options (atom/gamekeeper/options.py has the same keys and defaults) and the games it tunes.
 import QtQuick
 import QtQuick.Layouts
 import AtomSkin 1.0
@@ -766,7 +766,7 @@ Item {
                     Layout.maximumWidth: 1000
                     Layout.topMargin: 8
                     text: padPage.keeper.steam === true
-                        ? "Game Keeper watches Steam's Proton builds and shader caches, and tunes the games you hand over to it."
+                        ? "Game Keeper watches Steam's Proton builds and shader caches, and tunes the games you turn on below."
                           + (padPage.keeperLine.length > 0 ? "\n" + padPage.keeperLine : "")
                         : "Steam isn't installed here: these wait for it."
                     color: Skin.ink2 ?? "#a9b1d6"
@@ -802,7 +802,7 @@ Item {
                     opt: "cacheWatch"
                     glyph: "cached"
                     title: "Steam's shader cache"
-                    subtitle: "NVIDIA: Steam's cache breaks past 4 GiB. Say so, and give games handed over their own"
+                    subtitle: "NVIDIA: Steam's cache breaks past 4 GiB. Say so, and give the games it tunes their own"
                 }
 
                 KeeperHeading { text: "OPT-IN"; note: "Off until you switch them on: they change things outside Atom." }
@@ -827,8 +827,8 @@ Item {
                 }
 
                 KeeperHeading {
-                    text: "GAMES HANDED OVER"
-                    note: "Games whose Steam launch options start with gamekeeper run %command%. To hand one over, run gamekeeper adopt and the game's app id (it waits for Steam to close)."
+                    text: "GAMES IT TUNES"
+                    note: "A tuned game starts with the settings its Proton build needs, and these. Turn a game on in the list; while Steam is open the change waits, and it's made as soon as Steam closes."
                 }
 
                 KeeperRow {
@@ -846,7 +846,7 @@ Item {
                     opt: "sessionLog"
                     glyph: "monitoring"
                     title: "Session log"
-                    subtitle: "GPU heat and clocks, CPU, shader compiling: gamekeeper report"
+                    subtitle: "GPU heat and clocks, CPU, shader compiling: the last one shows under each game"
                 }
 
                 KeeperRow {
@@ -861,6 +861,7 @@ Item {
                 Repeater {
                     model: padPage.keeper.games || []
                     delegate: AtomListRow {
+                        id: gameRow
                         required property var modelData
                         Layout.fillWidth: true
                         Layout.maximumWidth: 1000
@@ -868,11 +869,21 @@ Item {
                         quiet: true
                         glyph: "sports_esports"
                         title: modelData.name || modelData.appid
-                        subtitle: modelData.last ? "Last time: " + modelData.last : "No session yet"
-                        valueText: modelData.queued ? "Waits for Steam to close"
-                            : (modelData.handed ? (modelData.cache || "") : "Not in its launch options")
-                        valueSub: modelData.queued ? (modelData.cache || "") : ""
+                        subtitle: [modelData.can === false ? "Start it once from Steam to have it tuned" : modelData.soon ? modelData.state : "",
+                                   modelData.cache || "", modelData.last ? "Last time: " + modelData.last : ""].filter(x => x).join("\n") || modelData.state
                         sectionItem: secKeeper
+
+                        AtomToggle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            nav: padPage.nav
+                            fkey: "keeper:game:" + gameRow.modelData.appid
+                            enabled: gameRow.modelData.can !== false
+                            tip: gameRow.title
+                            help: "Let Game Keeper tune it"
+                            checked: AtomBackend.tuning[gameRow.modelData.appid] ?? gameRow.modelData.tuned === true
+                            sectionItem: secKeeper
+                            onToggled: nextVal => AtomBackend.tuneGame(gameRow.modelData.appid, nextVal)
+                        }
                     }
                 }
             }

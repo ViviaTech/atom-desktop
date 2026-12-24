@@ -12,6 +12,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QProcess>
+#include <QTimer>
 #include <QtConcurrent/QtConcurrentRun>
 #include <algorithm>
 #include <cmath>
@@ -200,7 +201,7 @@ AtomBackend::ProbeData AtomBackend::probeSync(const QString &repoRoot)
         }
     }
 
-    // 4. Game Keeper's status (Proton builds, games handed over, last sessions)
+    // 4. Game Keeper's status (Proton builds, the games and whether it tunes them, last sessions)
     const QString keeperBin = QDir(repoRoot).filePath(QStringLiteral("bin/gamekeeper"));
     if (QFileInfo::exists(keeperBin)) {
         const QString out = runPython({keeperBin, QStringLiteral("status"), QStringLiteral("--json")}, 4000);
@@ -675,6 +676,23 @@ void AtomBackend::setKeeperOption(const QString &key, bool value)
     Q_EMIT keeperChanged();
 }
 
+// Let Game Keeper tune a game, or not (`gamekeeper tune`, when the changes are applied: it waits for Steam to close)
+void AtomBackend::tuneGame(const QString &appid, bool on)
+{
+    const QVariantList games = m_liveKeeper.value(QStringLiteral("games")).toList();
+    const bool now = std::any_of(games.cbegin(), games.cend(), [&appid](const QVariant &g) {
+        const QVariantMap m = g.toMap();
+        return m.value(QStringLiteral("appid")).toString() == appid && m.value(QStringLiteral("tuned")).toBool();
+    });
+    if (now == on) {
+        m_tuning.remove(appid);
+    } else {
+        m_tuning.insert(appid, on);
+    }
+    recomputeDirty();
+    Q_EMIT keeperChanged();
+}
+
 // {city (staged), showHolidays, systemCity, systemRegion}, what the two fields hold (cityField, regionField), and about the
 // last text typed: cityState ("looking", "found", "unknown", "offline") with cityText (what was found, or asked for), and
 // regionUnknown (the text no region goes by).
@@ -796,6 +814,9 @@ void AtomBackend::recomputeDirty()
     }
 
     if (!isDirty) {
+        isDirty = !m_tuning.isEmpty();
+    }
+    if (!isDirty) {
         isDirty = m_stagedPlace != m_livePlace;
     }
     if (!isDirty) {
@@ -898,6 +919,16 @@ void AtomBackend::applyChanges()
             }
         }});
     }
+    for (auto it = m_tuning.cbegin(); it != m_tuning.cend(); ++it) {
+        const QString id = it.key();
+        const bool last = std::next(it) == m_tuning.cend();
+        steps.append({{QStringLiteral("tune"), id, it.value().toBool() ? QStringLiteral("on") : QStringLiteral("off")}, {}, [this, id, last]() {
+            m_tuning.remove(id);
+            if (last) {                 // (whether it's done or waits for Steam to close: its status says)
+                QTimer::singleShot(0, this, &AtomBackend::reload);
+            }
+        }, QStringLiteral("bin/gamekeeper")});
+    }
     // a module's options before its mode: one that starts here starts with them
     for (auto it = m_modules.cbegin(); it != m_modules.cend(); ++it) {
         QStringList values;
@@ -963,7 +994,7 @@ void AtomBackend::runSteps(QList<Step> steps)
         proc->deleteLater();
         if (status != QProcess::NormalExit || code != 0) {
             const QStringList said = QString::fromUtf8(proc->readAllStandardError()).trimmed().split(QLatin1Char('\n'));
-            endApply(said.last().isEmpty() ? QStringLiteral("rice.py %1 failed").arg(step.args.join(QLatin1Char(' ')))
+            endApply(said.last().isEmpty() ? QStringLiteral("%1 %2 failed").arg(step.script, step.args.join(QLatin1Char(' ')))
                                            : said.last());
             return;
         }
@@ -971,7 +1002,7 @@ void AtomBackend::runSteps(QList<Step> steps)
         runSteps(steps);
     });
     proc->start(QStringLiteral("python3"),
-                QStringList{QDir(m_repoRoot).filePath(QStringLiteral("rice.py"))} + step.args);
+                QStringList{QDir(m_repoRoot).filePath(step.script)} + step.args);
     proc->write(step.input);
     proc->closeWriteChannel();
 }
@@ -1002,6 +1033,7 @@ void AtomBackend::discardChanges()
     m_stagedBattery = m_liveBattery;
     m_stagedPad = m_livePad;
     m_stagedKeeper = m_liveKeeper;
+    m_tuning.clear();
     ++m_cityLookup;
     m_stagedPlace = m_livePlace;
     for (const QString &k : {QStringLiteral("cityState"), QStringLiteral("cityText"), QStringLiteral("regionUnknown")}) {

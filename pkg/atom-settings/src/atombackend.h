@@ -18,6 +18,7 @@ class AtomBackend : public QObject
     Q_PROPERTY(QVariantMap battery READ battery NOTIFY batteryChanged)
     Q_PROPERTY(QVariantMap pad READ pad NOTIFY padChanged)
     Q_PROPERTY(QVariantMap keeper READ keeper NOTIFY keeperChanged)
+    Q_PROPERTY(QVariantMap tuning READ tuning NOTIFY keeperChanged)      // games switched here, not applied yet: app id -> tuned
     Q_PROPERTY(QVariantMap place READ place NOTIFY placeChanged)
     Q_PROPERTY(QVariantMap modules READ modules NOTIFY modulesChanged)
     Q_PROPERTY(QVariantMap doors READ doors NOTIFY doorsChanged)
@@ -31,6 +32,7 @@ public:
     QVariantMap battery() const { return m_stagedBattery; }
     QVariantMap pad() const { return m_stagedPad; }
     QVariantMap keeper() const { return m_stagedKeeper; }
+    QVariantMap tuning() const { return m_tuning; }
     QVariantMap place() const;          // the weather's city and the holidays' region (staged), and what they come to
     QVariantMap modules() const;        // the optional modules' own options: {id: {name, sections, config (staged), ...}}
     QVariantMap doors() const { return m_doors; }
@@ -42,6 +44,7 @@ public:
     Q_INVOKABLE void setBatteryOption(const QString &key, const QVariant &value);
     Q_INVOKABLE void setPadOption(const QString &key, const QVariant &value);
     Q_INVOKABLE void setKeeperOption(const QString &key, bool value);
+    Q_INVOKABLE void tuneGame(const QString &appid, bool on);
     Q_INVOKABLE void setCity(const QString &text);          // looked up first; "" is the time zone's
     Q_INVOKABLE void setHolidays(const QString &text);      // a country or region by name or code; "" the system's, "none"
     Q_INVOKABLE void setModuleOption(const QString &id, const QString &key, const QVariant &value);
@@ -109,6 +112,7 @@ private:
         QStringList args;
         QByteArray input;
         std::function<void()> done;
+        QString script = QStringLiteral("rice.py");
     };
     void refresh(const QString &script) const;      // one of bin/'s fetchers, now and in its own time
     void runSteps(QList<Step> steps);
@@ -124,6 +128,7 @@ private:
     QVariantMap m_stagedPad;
     QVariantMap m_liveKeeper;      // Game Keeper's options (settings.json "gamekeeper") + its status
     QVariantMap m_stagedKeeper;
+    QVariantMap m_tuning;
     QVariantMap m_livePlace;       // {city, holidays} as settings.json has them, "" for none of one's own
     QVariantMap m_stagedPlace;
     QVariantMap m_placeInfo;       // what the page says about them

@@ -47,6 +47,15 @@ cat > "$t/inner.sh" <<'I'
 #!/bin/bash
 source "$ATOM_NESTED/env.sh"
 echo simplified > "$N/config/atom-test-style"
+# (two notices with something to offer, in the session's own state: a Proton build to undo, a broken shader cache)
+[ -L "$N/state" ] || [ -L "$N/state/rice" ] || { mkdir -p "$N/state/rice/gamekeeper"; cat > "$N/state/rice/gamekeeper/state.json" <<'S'
+{"proton": {"DW-Proton": {"installed": "dwproton-11.0-20", "previous": "dwproton-11.0-19"}},
+ "notices": [{"when": "2026-12-21 18:15", "icon": "system_update_alt", "title": "DW-Proton updated: dwproton-11.0-19 → dwproton-11.0-20",
+              "body": "Added stubs for kernel32 APIs.\nOld build kept as \"DW-Proton Previous\"; undo with: gamekeeper rollback"},
+             {"when": "2026-12-14 00:04", "icon": "cached", "appid": "1", "title": "A Game: Steam's shader cache broke",
+              "body": "It isn't launched through Game Keeper. To fix: close Steam, then run gamekeeper adopt 1"}]}
+S
+}
 start_plasma 7
 qml6 "$REPO/tools/nested/app.qml" >> "$N/out/app.log" 2>&1 & app=$!
 for i in $(seq 30); do grep -q "island a at" "$L" && break; sleep 0.3; done
@@ -77,7 +86,9 @@ C=$(grep -o 'ATOM island control at [0-9]* [0-9]*' "$L" | tail -1 | awk '{print 
 step "open control [$C]"; $F move ${C:-1500 877} click wait 1600
 G=$(grep -o 'ATOM control button gamekeeper at [0-9]* [0-9]*' "$L" | tail -1 | awk '{print $(NF-1), $NF}')
 step "game keeper [$G]";  $F move ${G:-1400 400} click wait 1500; shot gk-panel
-step "panel keys";        $F move 200 150 wait 100 key 108 wait 200 key 108 wait 200; shot gk-keys
+step "panel keys";        $F move 200 150 wait 100 key 108 wait 250; $F key 106 wait 400; shot gk-switch; $F key 28 wait 500; shot gk-tuned; $F key 105 wait 200
+step "panel notice";      for i in 1 2 3 4 5 6; do $F key 108 wait 250; grep "ATOM gamekeeper sel" "$L" | tail -1 | grep -q "sel 6" && break; done; $F wait 300; shot gk-notice; $F key 28 wait 500
+step "panel end";         for i in 1 2; do $F key 108 wait 250; done; shot gk-end
 step "panel esc";         $F key 1 wait 800
 step "a steam game";      qdbus6 org.kde.plasmashell /Atom org.viviatech.Atom.Post pad "{\"action\":\"gamemenu\",\"input\":\"pad\",\"pad\":true,\"window\":{\"id\":\"\",\"pid\":$app,\"cls\":\"steam_app_3513350\",\"caption\":\"Wuthering Waves\",\"screen\":\"Virtual-0\"}}" >/dev/null
                           $F wait 2500; shot gm-art; $F key 1 wait 700
@@ -113,6 +124,9 @@ between "a click on Resume closed it"            "click resume" "open control" '
 notbetween "nothing ran when it shouldn't have"  "focus app" "hold through" 'ATOM gamemenu run'
 between "the controller button opened Game Keeper's panel" "game keeper" "panel keys" 'shell kind "gamekeeper"'
 between "...with its data"                       "game keeper" "panel esc" 'ATOM gamekeeper panel games'
+between "Right goes to a game's switch, Enter turns it (dry)" "panel keys" "panel notice" 'ATOM gamekeeper run tune [0-9]* o[nf]'
+between "Enter on a notice fixes what it says (dry)" "panel notice" "panel end" 'ATOM gamekeeper run tune 1 on'
+between "the keys go through to Settings"         "panel end" "panel esc" 'ATOM gamekeeper sel 10'
 n=$(sed -n "/ATOM ## panel keys/,/ATOM ## panel esc/p" "$L" | grep -c 'ATOM gamekeeper sel')
 [ "$n" -ge 2 ] && echo "ok   the keys walk it" || { echo "FAIL the keys walk it"; fail=1; }
 errs=$(grep -E "GameMenu|GameKeeper|Pad.qml|Shell.qml|Control.qml" "$L" | grep -E "Error|TypeError|ReferenceError|Cannot|Unable|not a type|is not defined|Could not set|Binding loop|Invalid property|no panel for" | sort -u | head)

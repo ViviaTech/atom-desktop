@@ -257,14 +257,52 @@ def _sessions(appid=None):
     return sorted(out, key=lambda m: m.get("start") or 0)
 
 
+def tuning(st, appid):
+    """How a game starts, for the panel's and Settings' switches: {"tuned": what it is or will be, "soon": it waits for
+    Steam to close, "can": Steam knows the game (it keeps launch options only for what ran once), "state": in words}."""
+    a = str(appid)
+    tuned = steam.launches_tuned(a)
+    on, off = a in (st.get("pending_adopt") or {}) and not tuned, a in (st.get("pending_unadopt") or {}) and tuned
+    return {"tuned": (tuned or on) and not off, "soon": on or off, "can": bool(steam.get_launch_options(a)),
+            "state": "Tuned once Steam closes" if on else "As before once Steam closes" if off else "Tuned" if tuned else "Not tuned"}
+
+
+UPDATED = re.compile(r"^DW-Proton updated: .*→ (\S+)$")
+BROKE = "Steam's shader cache broke"
+COMMAND = re.compile(r'\s*Old build kept as "DW-Proton Previous"; undo with: gamekeeper rollback\s*$')    # (kept by older versions)
+
+
+def _offer(n, st):
+    """What a notice offers to do about it: `action` {"do", "label"} for a button, or `done`, what came of it."""
+    m = UPDATED.match(n.get("title", ""))
+    if m:
+        n["body"] = COMMAND.sub("", n.get("body", ""))
+        mem = (st.get("proton") or {}).get("DW-Proton") or {}
+        if mem.get("skip_tag") == m.group(1):
+            n["done"] = "Undone: the build before it is back"
+        elif mem.get("installed") == m.group(1) and mem.get("previous"):
+            n["action"] = {"do": "rollback", "label": "Undo"}
+    elif n.get("title", "").endswith(BROKE) and n.get("appid"):
+        n["body"] = "A Steam bug: the game can stutter at every start. With a shader cache of its own it only does the first time."
+        t = tuning(st, n["appid"])
+        if t["soon"] and t["tuned"]:
+            n["done"] = "Fixed once Steam closes"
+        elif not t["tuned"]:
+            n["action"] = {"do": "tune", "label": "Fix it"}
+    return n
+
+
 def notices(st=None, appid=None):
     """Game Keeper's notices, newest first: what check.py said (kept in the state) and what the state implies (a game
-    that keeps its own cache from now on). With appid: only the ones about that game that still matter, i.e. no session
-    of it has ended since (the first session after a change is the one it's about)."""
+    that keeps its own cache from now on), each with what it offers (_offer). With appid: only the ones about that game
+    that still matter, i.e. no session of it has ended since (the first session after a change is the one it's about)."""
     st = paths.load_state() if st is None else st
-    out = [dict(n) for n in st.get("notices") or []]
+    out = [_offer(dict(n), st) for n in st.get("notices") or []]
     names = {}
     for a, p in (st.get("private_cache") or {}).items():
+        if not steam.launches_tuned(a):
+            continue                # (its own cache is Game Keeper's: it starts without)
+        out = [n for n in out if not (n.get("appid") == a and n.get("title", "").endswith(BROKE))]      # (that was the fix)
         if not any(n.get("appid") == a and "cache" in n.get("title", "").lower() for n in out):
             names.setdefault(a, steam.app_name(a))
             body = ("Steam's merged cache broke past 4 GiB, so the stutter at the start came back every launch. "
@@ -394,8 +432,7 @@ def menu(pid=None, appid=None):
         session = running[-1] if running else None
         if session and g["root"] and session.get("start") and (_started(g["root"]) or 0) > session["start"] + 30:
             session = None          # (a session file left behind by a crash: not this run)
-        lo = " ".join(v or "" for v in steam.get_launch_options(a).values())
-        data["keeper"] = "gamekeeper" in lo
+        data["keeper"] = steam.launches_tuned(a)
         if a in (st.get("private_cache") or {}):
             data["cache"] = "Own shader cache"
     if session:
@@ -434,6 +471,16 @@ def _ago(ts):
     return time.strftime("%-d %b", t)
 
 
+TOOLS = {"228980"}          # (Steamworks Common Redistributables and the like: not games)
+
+
+def by_last_played(apps, times=None, first=()):
+    """The installed games' ids, the ones played last first (`first` before them all), without Proton and the like."""
+    times = played() if times is None else times
+    return sorted((a for a in apps if a not in TOOLS and not apps[a]["name"].lower().startswith(("proton", "steam linux runtime", "steamworks"))),
+                  key=lambda a: (a in first, (times.get(a) or {}).get("lastPlayed", 0)), reverse=True)
+
+
 def panel(limit=5):
     """The side panel's data: installed Steam games by when they were last played (the first is the one to continue),
     Game Keeper's state for each, the running ones, and the notices."""
@@ -442,25 +489,16 @@ def panel(limit=5):
     times = played()
     running = steam.running_games()
     private = st.get("private_cache") or {}
-    pending = st.get("pending_adopt") or {}
     merged = steam.merged_caches()
-    tools = {"228980"}          # (Steamworks Common Redistributables and the like: not games)
-    recent = sorted((a for a in apps if a not in tools and not apps[a]["name"].lower().startswith(("proton", "steam linux runtime", "steamworks"))),
-                    key=lambda a: (a in running, (times.get(a) or {}).get("lastPlayed", 0)), reverse=True)[:limit]
+    recent = by_last_played(apps, times, running)[:limit]
     games = []
     for a in recent:
         t = times.get(a) or {}
-        lo = " ".join(v or "" for v in steam.get_launch_options(a).values())
         done = [s for s in _sessions(a) if s.get("summary")]
         last = done[-1] if done else None
-        if a in pending:
-            state, tag = "Joins Game Keeper once Steam closes", "Own cache next" if a in private else ""
-        elif "gamekeeper" in lo:
-            state = "Kept by Game Keeper"
-            tag = "Own cache" if a in private else ""
-        else:
-            state, tag = "Not handed over", ""
-        if a in merged and merged[a] >= steam.GIB4 and a not in private:
+        how = tuning(st, a)
+        tag = "own cache" if a in private and how["tuned"] and not how["soon"] else ""
+        if a in merged and merged[a] >= steam.GIB4 and not tag:
             tag = f"Steam's cache {hb(merged[a])}"
         summary = ""
         if last:
@@ -472,6 +510,7 @@ def panel(limit=5):
             summary = " · ".join(bits)
         games.append({"appid": a, "name": apps[a]["name"], "art": art(a), "lastPlayed": t.get("lastPlayed", 0),
                       "when": "Playing now" if a in running else _ago(t.get("lastPlayed")), "played": t.get("played", 0),
-                      "state": state, "tag": tag, "running": a in running, "last": summary})
-    return {"games": games, "notices": [{k: n.get(k, "") for k in ("icon", "title", "body", "when")} for n in notices(st)[:4]],
+                      **how, "tag": tag, "running": a in running, "last": summary})
+    return {"games": games, "notices": [{k: n.get(k, "") for k in ("icon", "title", "body", "when", "appid", "action", "done")}
+                                          for n in notices(st)[:4]],
             "steam": paths.steam_root().joinpath("steamapps").is_dir()}
