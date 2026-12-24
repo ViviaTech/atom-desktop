@@ -56,7 +56,7 @@ Item {
         if (s < 86400) return Math.floor(s / 3600) + " h ago"
         if (s < 2 * 86400) return "Yesterday"
         if (s < 7 * 86400) return Math.floor(s / 86400) + " days ago"
-        return Qt.formatDate(new Date(t * 1000), "MMM d")
+        return Region.date(new Date(t * 1000), "d MMM")
     }
     readonly property var caption: {
         const it = atom.focusItem, r = atom.ring

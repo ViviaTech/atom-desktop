@@ -56,7 +56,7 @@ WallpaperItem {
         visible: face.status !== Loader.Ready && !root.prompted
         anchors.horizontalCenter: parent.horizontalCenter
         y: parent.height * 0.16
-        text: Qt.formatTime(root.now, "HH:mm")
+        text: Qt.locale().toString(root.now, Qt.locale().timeFormat(Locale.ShortFormat))
         color: "white"
         style: Text.Outline
         styleColor: "#40000000"

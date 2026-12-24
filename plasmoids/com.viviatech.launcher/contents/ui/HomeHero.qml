@@ -46,7 +46,7 @@ Item {
         if (s < 86400) return Math.round(s / 3600) + " h ago"
         if (s < 172800) return "yesterday"
         if (s < 86400 * 30) return Math.round(s / 86400) + " days ago"
-        return new Date(ts * 1000).toLocaleDateString(Qt.locale(), "d MMM")
+        return Region.date(new Date(ts * 1000), "d MMM")
     }
     readonly property var meta: {
         if (!item) return []

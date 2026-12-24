@@ -218,9 +218,9 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             leftPadding: bar.d(14)
             spacing: bar.d(5)
-            Text { anchors.right: parent.right; text: Qt.formatTime(bar.stage.now, "HH:mm"); color: bar.rice.fg
+            Text { anchors.right: parent.right; text: Region.time(bar.stage.now); color: bar.rice.fg
                    font.family: bar.stage.wideFamily; font.pixelSize: bar.d(34); font.variableAxes: bar.stage.wide(118, 500); font.features: { "tnum": 1 } }
-            Text { anchors.right: parent.right; text: Qt.formatDate(bar.stage.now, "dddd d MMMM"); color: bar.rice.fgDim; font.family: Tokens.font.ui; font.pixelSize: bar.d(13.5) }
+            Text { anchors.right: parent.right; text: Region.date(bar.stage.now, "dddd d MMMM"); color: bar.rice.fgDim; font.family: Tokens.font.ui; font.pixelSize: bar.d(13.5) }
         }
     }
 }

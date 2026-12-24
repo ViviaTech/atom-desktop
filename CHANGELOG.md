@@ -6,6 +6,11 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 
 ## Unreleased
 
+**Your region**
+- **Dates, times and temperatures follow your region** (Settings > Region & Language) on the taskbar, the desk, the calendar, the
+  launcher and the lock screen: a 12- or 24-hour clock, the day or the month first, the week's first day, °C or °F. Names of
+  days and months are in your desktop's language. It takes a new login, as with KDE's own.
+
 **After an install**
 - **The desktop says what to do first**: a card with what your next login still brings, and four things to try: the launcher,
   the top edge, the look and the Control Center (or your controller, when one is connected). Each opens the real thing, and

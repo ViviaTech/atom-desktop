@@ -181,8 +181,8 @@ PlasmoidItem {
     }
     function at(ts) {
         const t = new Date(ts * 1000), today = new Date();
-        const hm = Qt.formatTime(t, "HH:mm");
-        return t.toDateString() === today.toDateString() ? hm : Qt.formatDate(t, "ddd") + " " + hm;
+        const hm = Region.time(t);
+        return t.toDateString() === today.toDateString() ? hm : Region.date(t, "ddd") + " " + hm;
     }
     function ago(s) {
         if (s < 90) return "just now";

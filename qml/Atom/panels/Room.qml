@@ -127,7 +127,7 @@ FocusScope {
                 Text {
                     visible: card.clock
                     anchors.centerIn: parent
-                    text: Qt.formatTime(clockTick.now, "hh:mm")
+                    text: Qt.formatTime(clockTick.now, "hh:mm")      // (as the pixel screen itself draws it)
                     color: "#5aaaff"
                     font.family: Tokens.font.mono
                     font.pixelSize: Math.round(parent.height * 0.62)

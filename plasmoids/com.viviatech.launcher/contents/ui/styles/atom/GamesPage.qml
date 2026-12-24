@@ -160,7 +160,7 @@ LensPage {
         const hrs = g.played >= 90 ? (Math.round(g.played / 6) / 10) + " h" : g.played > 0 ? g.played + " min" : ""
         const facts = []
         if (hrs) facts.push([hrs, "played"])
-        if (g.lastPlayed) facts.push([Qt.formatDate(new Date(g.lastPlayed * 1000), "MMM d"), "last session"])
+        if (g.lastPlayed) facts.push([Region.date(new Date(g.lastPlayed * 1000), "d MMM"), "last session"])
         facts.push([g.steam ? "Steam" : "Other", "store"])
         return { where: [store ? name : "All games", (at + 1) + " of " + games.length], name: g.name, logo: g.logo || "", facts: facts, acts: [["A", "Play"], ["X", "Options"]] }
     }

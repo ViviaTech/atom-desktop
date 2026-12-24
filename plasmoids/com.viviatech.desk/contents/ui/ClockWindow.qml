@@ -54,7 +54,6 @@ DeskWindow {
     readonly property int timeSize: Math.round(stacked ? bh * 0.27 : bh * 0.36)
     readonly property int dateSize: Math.max(10, Math.round(stacked ? bh * 0.045 : bh * 0.062))
     readonly property int statusSize: Math.max(10, Math.round(stacked ? bh * 0.042 : bh * 0.058))
-    readonly property var loc: Qt.locale("en_GB")
     readonly property int align: right ? Qt.AlignRight : Qt.AlignLeft
     // room for the shadow inside the window: on fractional scales the compositor stretches a window's
     // last pixel column, so anything drawn there (a shadow) shows as a hard line
@@ -302,7 +301,7 @@ DeskWindow {
                         horizontalItemAlignment: cw.right ? Grid.AlignRight : Grid.AlignLeft
                         Text {
                             id: hh
-                            text: Qt.formatTime(cw.d.now, "HH")
+                            text: Region.hours(cw.d.now)
                             color: cw.ink
                             font.family: Tokens.font.display
                             font.weight: Font.Bold
@@ -318,7 +317,7 @@ DeskWindow {
                         }
                         Text {
                             id: mm
-                            text: Qt.formatTime(cw.d.now, "mm")
+                            text: Region.minutes(cw.d.now)
                             color: cw.ink
                             font.family: Tokens.font.display
                             font.weight: Font.ExtraLight
@@ -328,8 +327,8 @@ DeskWindow {
                     Text {
                         id: date
                         transform: Translate { y: cw.infoShift }
-                        readonly property string long: cw.d.now.toLocaleDateString(cw.loc, "dddd  ·  d MMMM").toUpperCase()
-                        readonly property string short: cw.d.now.toLocaleDateString(cw.loc, "ddd  ·  d MMM").toUpperCase()
+                        readonly property string long: Region.date(cw.d.now, "dddd  ·  d MMMM").toUpperCase()
+                        readonly property string short: Region.date(cw.d.now, "ddd  ·  d MMM").toUpperCase()
                         visible: cw.keeps("date")
                         Layout.alignment: cw.align
                         Layout.topMargin: cw.stacked ? -Math.round(cw.timeSize * 0.04) : -Math.round(cw.timeSize * 0.1)
@@ -364,7 +363,7 @@ DeskWindow {
                             anchors.verticalCenter: parent.verticalCenter
                             width: Math.min(implicitWidth, col.width - cw.statusSize * 2.2)
                             elide: Text.ElideRight
-                            text: [cw.d.weather ? cw.d.weather.now.temp + "°  " + W.word(cw.d.weather.now.code) : ""].concat(cw.parts)
+                            text: [cw.d.weather ? Region.temp(cw.d.weather.now.temp) + "°  " + W.word(cw.d.weather.now.code) : ""].concat(cw.parts)
                                   .filter(s => s !== "").join("   ·   ")
                             color: cw.ink
                             font.family: Tokens.font.ui
@@ -414,7 +413,7 @@ DeskWindow {
                                 spacing: Math.round(cw.statusSize * 0.3)
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: parent.modelData.h
+                                    text: Region.hour(parent.modelData.h)
                                     color: cw.inkDim
                                     font.family: Tokens.font.ui
                                     font.pixelSize: Math.round(cw.statusSize * 0.85)
@@ -428,7 +427,7 @@ DeskWindow {
                                 }
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: parent.modelData.temp + "°"
+                                    text: Region.temp(parent.modelData.temp) + "°"
                                     color: cw.ink
                                     font.family: Tokens.font.ui
                                     font.weight: Font.DemiBold

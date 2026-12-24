@@ -62,8 +62,8 @@ PlasmoidItem {
         return null
     }
 
-    toolTipMainText: Qt.formatDate(now, "dddd, d MMMM yyyy")
-    toolTipSubText: soon ? "Soon: " + soon.title + " at " + Qt.formatTime(new Date(soon.start), "HH:mm") : "Calendar" + Hotkeys.after("calendar")
+    toolTipMainText: Region.date(now, "dddd, d MMMM yyyy")
+    toolTipSubText: soon ? "Soon: " + soon.title + " at " + Region.time(new Date(soon.start)) : "Calendar" + Hotkeys.after("calendar")
     preferredRepresentation: compactRepresentation
 
     compactRepresentation: Island {
@@ -82,11 +82,11 @@ PlasmoidItem {
             visible: ctx.upright
             anchors.centerIn: parent
             Repeater {
-                model: ["HH", "mm"]
+                model: [Region.hours(root.now), Region.minutes(root.now)]
                 Text {
                     required property string modelData
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: Qt.formatTime(root.now, modelData)
+                    text: modelData
                     color: compact.open ? pal.primary : pal.fg
                     font.family: "Inter Display"
                     font.weight: Font.Bold
@@ -99,7 +99,7 @@ PlasmoidItem {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 topPadding: Math.round(4 * root.ui)
-                text: Qt.formatDate(root.now, "d MMM").replace(/\.$/, "")
+                text: Region.date(root.now, "d MMM")
                 color: compact.open ? C.alpha(pal.primary, 0.8) : pal.fgDim
                 font.family: Tokens.font.ui
                 font.weight: Font.Medium
@@ -126,7 +126,7 @@ PlasmoidItem {
             // the date steps back (dimmer, lighter)
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: Qt.formatDate(root.now, "ddd d")
+                text: Region.date(root.now, "ddd d")
                 color: compact.open ? C.alpha(pal.primary, 0.8) : pal.fgDim
                 font.family: "Inter Display"
                 font.weight: Font.Medium
@@ -135,7 +135,7 @@ PlasmoidItem {
             }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: Qt.formatTime(root.now, "HH:mm")
+                text: Region.time(root.now)
                 color: compact.open ? pal.primary : pal.fg
                 font.family: "Inter Display"
                 font.weight: Font.Bold

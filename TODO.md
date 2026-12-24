@@ -213,4 +213,6 @@ were judged by a fresh pair of eyes, and the choice is noted here.
 - [ ] F21 (4): The atom command uses other names than the screens do.
 - [ ] M10 (3): Setting larger text changes nothing in Atom's own panels, launcher or taskbar.
 - [ ] M7 (3): A screen reader finds nothing to read in Atom's own panels.
-- [ ] M6 (3): Atom only speaks English, and dates and units can't be changed.
+- [x] M6 (3): Dates and units can't be changed.
+- [ ] M6, the rest: Atom only speaks English. Needs every shown text to go through one translation function, page by page;
+      Portuguese first.
