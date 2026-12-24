@@ -12,7 +12,6 @@ import org.kde.plasma.extras as PlasmaExtras
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.private.kicker as Kicker
 import org.kde.plasma.plasma5support as P5Support
-import org.kde.plasma.workspace.dbus as DBus
 import Atom
 import Atom.Native
 import Rice
@@ -114,13 +113,7 @@ PlasmoidItem {
         if (Shell.debug) console.warn("ATOM find", action, JSON.stringify(query), "open", Shell.kind, Date.now() % 100000)
         if (action === "toggle" && Shell.kind === "launcher") { Shell.close("launcher"); return }
         if (action === "clipboard") {
-            const reply = DBus.SessionBus.asyncCall({ service: "org.kde.klipper", path: "/klipper", iface: "org.kde.klipper.klipper",
-                                                      member: "getClipboardContents", arguments: [] })
-            reply.finished.connect(() => {
-                const v = reply.isError ? "" : reply.value
-                reply.destroy()
-                root.find("query", String((v && typeof v === "object" && "value" in v) ? v.value : (v ?? "")).split("\n")[0])
-            })
+            root.find("query", String(Notify.clipboard.currentText || "").split("\n")[0].trim())
             return
         }
         const st = stages.objectAt(0)?.item

@@ -1,6 +1,6 @@
 #!/bin/bash
 # What a search finds and opens, in both launcher styles side by side, one of them in Portuguese: the web once and last, a
-# keyword kept beside it, a word nothing answers to, Atom's own places (the clipboard opens its panel, Theme its page),
+# keyword kept beside it, a word nothing answers to, what's on the clipboard, Atom's own places (the clipboard opens its panel, Theme its page),
 # Esc on a page that was opened from outside the launcher, the menu's categories told by their icons, not their names, and
 # the names round the one in focus in Atom's (a click opens one).
 # Nothing found is ever opened but Atom's own places. Exit 0 = all good.
@@ -52,6 +52,7 @@ mark hello;    ask hello; sleep 2.2; shot s-hello
 mark keyword;  ask "gh: atom"; sleep 1.5; shot s-keyword
 mark nothing;  ask z; sleep 0.8; ask zzzqqq; sleep 2; shot s-nothing
 mark down;     ask a; sleep 1.5; $F key 108 wait 120 key 108 wait 120 key 108 wait 400; shot s-down
+mark pasted;   echo -n "firefox and more" | wl-copy; sleep 0.8; qdbus6 org.kde.krunner /App org.kde.krunner.App.displayWithClipboardContents; sleep 1.5
 mark place;    ask clipb; sleep 1.5; shot s-place; $F key 28 wait 1600; shot s-clipboard; $F key 1 wait 900
 mark theme;    ask wallpapers; sleep 1.5; $F key 28 wait 2600; shot s-theme
 mark themeesc; $F key 1 wait 700 key 1 wait 1400
@@ -93,6 +94,7 @@ for style in ("atom", "simplified"):
     rows = found("keyword")
     check(sum(r.startswith("Web: ") for r in rows) == 2, f"{style}: a keyword's own row beside it", rows)
     check(found("nothing") == ["Web: Search the web"], f"{style}: nothing found leaves only the web", found("nothing"))
+    check('ATOM search asks "firefox and more"' in part("pasted") or 'found "firefox and more"' in part("pasted"), f"{style}: what's copied can be searched for", part("pasted")[-300:])
     check(found("place")[:1] == ["Atom: Clipboard"], f"{style}: the clipboard is the first match", found("place"))
     check("ATOM found open atom/clipboard" in part("place") and re.search(r"ATOM sheet at clipboard", part("place")), f"{style}: and it opens")
     stage = re.compile(r"ATOM (?:atom )?stage \S+ phase (\w+)")

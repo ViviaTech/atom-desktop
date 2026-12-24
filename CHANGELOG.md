@@ -37,6 +37,13 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - **Atom's launcher names what's next to your pick**: on Apps and in the search the names before and after it read as a list, each
   with its icon. Turning the ring moves the list; pointing at a name lights its icon, a click opens it, a right click has its menu.
 
+**The clipboard (Meta+V)**
+- The arrows walk the list from the search field, Enter copies the line, Delete removes it. Ctrl+P (or the pin) keeps a line at the top,
+  and it stays when the history is cleared.
+- Copied pictures show as pictures, files by their name. (KDE's clipboard only keeps pictures if you let it.)
+- Removing a line and "Clear history" can be undone for a few seconds, and a search that finds nothing says so.
+- Searching for what's on the clipboard (Alt+Shift+F2) works again.
+
 **Power**
 - **Ctrl+Alt+Del and the PC's power button open Atom's power page**, not KDE's log-out screen (which still comes up by itself if
   the desktop isn't running).
