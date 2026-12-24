@@ -106,10 +106,9 @@ QString padModeLabel(const QString &mode)
 
 } // namespace
 
-AtomBackend::AtomBackend(const QString &repoRoot, const QString &themeShotPath, QObject *parent)
+AtomBackend::AtomBackend(const QString &repoRoot, QObject *parent)
     : QObject(parent)
     , m_repoRoot(repoRoot)
-    , m_themeShotPath(themeShotPath)
 {
     // Populate sensible defaults immediately so QML never renders empty on frame 1
     m_liveBattery = QVariantMap{
@@ -466,36 +465,6 @@ void AtomBackend::rebuildDoors(const ProbeData &data)
                  : emptyChannel ? QStringLiteral("%1 channel · %2 · nothing released on it yet").arg(chanLabel, ver)
                  : QStringLiteral("%1 channel · %2 · up to date").arg(chanLabel, ver));
 
-    const QVariantList themeParts{
-        QVariantMap{{QStringLiteral("id"), QStringLiteral("walls")}, {QStringLiteral("tab"), QStringLiteral("walls")},
-                    {QStringLiteral("glyph"), QStringLiteral("image")},
-                    {QStringLiteral("name"), QStringLiteral("Wallpapers")}, {QStringLiteral("desc"), QStringLiteral("Every screen's picture, from yours or wallhaven")}},
-        QVariantMap{{QStringLiteral("id"), QStringLiteral("colours")}, {QStringLiteral("tab"), QStringLiteral("colours")},
-                    {QStringLiteral("glyph"), QStringLiteral("palette")},
-                    {QStringLiteral("name"), QStringLiteral("Colours")}, {QStringLiteral("desc"), QStringLiteral("Automatic from the wallpaper, or yours")}},
-        QVariantMap{{QStringLiteral("id"), QStringLiteral("materials")}, {QStringLiteral("tab"), QStringLiteral("materials")},
-                    {QStringLiteral("glyph"), QStringLiteral("texture")},
-                    {QStringLiteral("name"), QStringLiteral("Materials")}, {QStringLiteral("desc"), QStringLiteral("What the surfaces are made of")}},
-        QVariantMap{{QStringLiteral("id"), QStringLiteral("taskbar")}, {QStringLiteral("tab"), QStringLiteral("taskbar")},
-                    {QStringLiteral("glyph"), QStringLiteral("dock_to_bottom")},
-                    {QStringLiteral("name"), QStringLiteral("Taskbar")}, {QStringLiteral("desc"), QStringLiteral("Its style and size, and the way to arrange it")}},
-        QVariantMap{{QStringLiteral("id"), QStringLiteral("looks")}, {QStringLiteral("tab"), QStringLiteral("looks")},
-                    {QStringLiteral("glyph"), QStringLiteral("bookmarks")},
-                    {QStringLiteral("name"), QStringLiteral("Saved looks")}, {QStringLiteral("desc"), QStringLiteral("Themes to come back to")}},
-        QVariantMap{{QStringLiteral("id"), QStringLiteral("launcher")}, {QStringLiteral("tab"), QStringLiteral("launcher")},
-                    {QStringLiteral("glyph"), QStringLiteral("apps")},
-                    {QStringLiteral("name"), QStringLiteral("Launcher")}, {QStringLiteral("desc"), QStringLiteral("Its style, its size and its selector")}},
-        QVariantMap{{QStringLiteral("id"), QStringLiteral("desktop")}, {QStringLiteral("tab"), QStringLiteral("desktop")},
-                    {QStringLiteral("glyph"), QStringLiteral("desktop_windows")},
-                    {QStringLiteral("name"), QStringLiteral("Desktop")}, {QStringLiteral("desc"), QStringLiteral("The top bar and the desk's clocks")}},
-        QVariantMap{{QStringLiteral("id"), QStringLiteral("lights")}, {QStringLiteral("tab"), QStringLiteral("lights")},
-                    {QStringLiteral("glyph"), QStringLiteral("keyboard")},
-                    {QStringLiteral("name"), QStringLiteral("Lighting")}, {QStringLiteral("desc"), QStringLiteral("The keyboards' colours")}},
-        QVariantMap{{QStringLiteral("id"), QStringLiteral("modules")}, {QStringLiteral("tab"), QStringLiteral("modules")},
-                    {QStringLiteral("glyph"), QStringLiteral("extension")},
-                    {QStringLiteral("name"), QStringLiteral("Modules")}, {QStringLiteral("desc"), QStringLiteral("How the ones you see look")}},
-    };
-
     const QVariantList managerCards{
         QVariantMap{{QStringLiteral("id"), QStringLiteral("updates")}, {QStringLiteral("glyph"), QStringLiteral("update")},
                     {QStringLiteral("name"), QStringLiteral("Updates")}, {QStringLiteral("desc"), updateDesc}},
@@ -509,20 +478,9 @@ void AtomBackend::rebuildDoors(const ProbeData &data)
 
     m_doors = QVariantMap{
         // Flat top-level keys consumed by AtomDoorPage.qml & AtomFeaturesPage.qml
-        {QStringLiteral("themeShot"), m_themeShotPath},
-        {QStringLiteral("themeSummary"), QStringLiteral("Wallpapers, colours, launcher, desktop, lighting")},
         {QStringLiteral("version"), ver},
         {QStringLiteral("updateState"), updateDesc},
         {QStringLiteral("healthState"), QStringLiteral("Run doctor health checks")},
-        {QStringLiteral("theme"), QVariantMap{
-            {QStringLiteral("id"), QStringLiteral("atom_theme")},
-            {QStringLiteral("title"), QStringLiteral("Theme")},
-            {QStringLiteral("openLabel"), QStringLiteral("Open the Theme page")},
-            {QStringLiteral("shortcut"), QStringList{QStringLiteral("Meta"), QStringLiteral("Shift"), QStringLiteral("W")}},
-            {QStringLiteral("where"), QStringLiteral("the launcher")},
-            {QStringLiteral("shot"), m_themeShotPath},
-            {QStringLiteral("parts"), themeParts},
-        }},
         {QStringLiteral("manager"), QVariantMap{
             {QStringLiteral("id"), QStringLiteral("atom_manager")},
             {QStringLiteral("title"), QStringLiteral("Atom Manager")},

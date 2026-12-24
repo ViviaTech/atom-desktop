@@ -27,7 +27,8 @@ class RouterTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         t = Path(self.tmp.name)
         plugins = t / "plugins"
-        for rel in (f"plasma/kcms/systemsettings/{HOSTED}.so", f"plasma/kcms/systemsettings_qwidgets/{WIDGETS}.so",
+        for rel in (f"plasma/kcms/systemsettings/{HOSTED}.so", "plasma/kcms/systemsettings/kcm_icons.so",
+                    f"plasma/kcms/systemsettings_qwidgets/{WIDGETS}.so",
                     f"plasma/kcms/{INFO}.so"):
             (plugins / rel).parent.mkdir(parents=True, exist_ok=True)
             (plugins / rel).write_bytes(b"")
@@ -78,10 +79,15 @@ class RouterTests(unittest.TestCase):
 
     def test_look_pages_open_the_theme_page(self):
         for kcm, tab in (("kcm_wallpaper", "walls"), ("kcm_colors", "colours"), ("kcm_lookandfeel", "looks"),
-                         ("kcm_desktoptheme", "materials"), ("kcm_icons", "looks")):
+                         ("kcm_desktoptheme", "materials")):
             r = self.assertRoute(["systemsettings", kcm], "theme", tab)
             self.assertEqual(r["argv"][0], str(ROOT / "bin/wallpapers.sh"))
         self.assertRoute(["kcmshell6", "colors"], "theme", "colours")
+
+    def test_what_atom_has_no_choice_for_opens_kdes_own_page(self):
+        self.assertRoute(["systemsettings", "kcm_icons"], "atom", "kcm_icons")
+        for splash in ("kcm_splashscreen", "kcm_plymouth"):
+            self.assertRoute(["systemsettings", splash], "kde", splash)
 
     def test_pages_atom_cant_host_get_one_kcmshell6_window(self):
         k = self.bins["kcmshell6"]
@@ -137,7 +143,8 @@ class RouterTests(unittest.TestCase):
 
 class LookPagesInStepTests(unittest.TestCase):
     def test_router_looks_are_atom_settings_hidden_pages(self):
-        """The look pages the router sends to the Theme page are the ones Atom Settings leaves off its rail."""
+        """The look pages the router sends to the Theme page and the splash screens are the ones Atom Settings leaves off
+        its rail."""
         src = (ROOT / "pkg/atom-settings/src/settingshost.cpp").read_text()
         block = src[src.index("bool isHiddenKcm"):]
         block = block[:block.index("};")]
@@ -146,8 +153,28 @@ class LookPagesInStepTests(unittest.TestCase):
         looks = router[router.index("LOOKS = {"):]
         looks = set(re.findall(r'"(kcm_[a-z_]+)":', looks[:looks.index("}")]))
         self.assertTrue(looks)
+        looks |= set(re.findall(r'"(kcm_[a-z_]+)"', re.search(r"UNLISTED = \{.*\}", router)[0]))
         not_looks = {"kcm_landingpage", "kcm_cellular_network"}         # hidden for other reasons (start page, phones)
         self.assertEqual(looks, {h for h in hidden if h not in not_looks and not h.startswith("kcm_mobile_")})
+
+    def test_every_section_asked_for_is_one_the_theme_page_has(self):
+        """The router's sections, Atom Settings' cards and its links are ones the launcher takes and the page knows,
+        and the page has no section without a card."""
+        def between(path, start, end):
+            text = (ROOT / path).read_text()
+            text = text[text.index(start):]
+            return text[:text.index(end)]
+        launcher = "plasmoids/com.viviatech.launcher/contents/ui"
+        settings = ROOT / "qml/AtomSettings"
+        taken = set(re.findall(r'"(\w+)"', between(f"{launcher}/main.qml", '["walls"', "].indexOf(note.tab)")))
+        known = dict(re.findall(r'(\w+): "(\w+)"', between(f"{launcher}/theme/ThemeStudio.qml", "{ walls:", "}[rowId]")))
+        sections = set(re.findall(r'id: "(\w+)"', between(f"{launcher}/theme/ThemeStudio.qml", "property var sections", "]")))
+        cards = set(re.findall(r'id: "(\w+)"', between("qml/AtomSettings/AtomDoorPage.qml", "themeCards", "]")))
+        links = {t for f in settings.glob("*.qml") for t in re.findall(r'openThemeDoor\("(\w+)"\)', f.read_text())}
+        routed = set(re.findall(r'": "(\w+)"', between("bin/settings-route", "LOOKS = {", "}")))
+        self.assertIn("lock", links)
+        self.assertEqual(cards | links | routed, (cards | links | routed) & taken & set(known))
+        self.assertEqual({known[c] for c in cards}, sections)
 
 
 class SessionPathTests(unittest.TestCase):

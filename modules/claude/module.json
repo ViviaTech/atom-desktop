@@ -2,7 +2,7 @@
   "id": "claude",
   "tier": "optional",
   "name": "Claude + Clawd",
-  "subtitle": "Session & weekly rings, Clawd in the bar, on its roof & the desk clock, hooks",
+  "subtitle": "How much of your Claude limits you've used, and Clawd on the bar",
   "icon": "smart_toy",
   "accent": "#d97757",
   "bar_slot": "meters",
@@ -85,10 +85,10 @@
     },
     {
       "key": "alerts",
-      "label": "80% / 95% alerts",
+      "label": "Warn me near a limit",
       "type": "bool",
       "default": true,
-      "desc": "Send a desktop notification once per window when Claude usage crosses 80% or 95%."
+      "desc": "A notification when 80% of a limit is used, and another at 95%."
     }
   ]
 }

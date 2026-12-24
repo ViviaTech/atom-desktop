@@ -26,7 +26,7 @@ class AtomBackend : public QObject
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
 
 public:
-    AtomBackend(const QString &repoRoot, const QString &themeShotPath, QObject *parent = nullptr);
+    AtomBackend(const QString &repoRoot, QObject *parent = nullptr);
 
     QVariantList features() const;
     QVariantMap battery() const { return m_stagedBattery; }
@@ -119,7 +119,6 @@ private:
     void endApply(const QString &error);
 
     QString m_repoRoot;
-    QString m_themeShotPath;
     QList<FeatureSpec> m_features;
 
     QVariantMap m_liveBattery;

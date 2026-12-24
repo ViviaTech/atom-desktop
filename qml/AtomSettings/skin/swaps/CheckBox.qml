@@ -4,6 +4,7 @@
 import QtQuick
 import QtQuick.Templates as T
 import AtomSkin 1.0
+import "../AtomParts/Words.js" as Words
 
 T.CheckBox {
     id: control
@@ -103,7 +104,7 @@ T.CheckBox {
         id: contentText
         visible: control.hasLabel
         leftPadding: control.hasLabel ? (44 + control.spacing) : 0
-        text: control.text
+        text: Words.plain(control.text)
         color: Skin.ink ?? "#e6e8f0"
         opacity: control.enabled ? 1.0 : 0.45
         font: control.font

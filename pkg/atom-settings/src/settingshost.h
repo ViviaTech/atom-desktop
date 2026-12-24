@@ -38,10 +38,10 @@ class SettingsHost : public QObject
     Q_PROPERTY(bool needsSave READ needsSave NOTIFY needsSaveChanged)
     Q_PROPERTY(bool representsDefaults READ representsDefaults NOTIFY representsDefaultsChanged)
     Q_PROPERTY(bool canDefaults READ canDefaults NOTIFY canDefaultsChanged)
+    Q_PROPERTY(bool waitsForApply READ waitsForApply NOTIFY canDefaultsChanged)
     Q_PROPERTY(QVariantList pageActions READ pageActions NOTIFY pageActionsChanged)
     Q_PROPERTY(QString activeScreenName READ activeScreenName WRITE setActiveScreenName NOTIFY activeScreenNameChanged)
     Q_PROPERTY(QString repoRoot READ repoRoot CONSTANT)
-    Q_PROPERTY(QString themeShotPath READ themeShotPath CONSTANT)
 
 public:
     struct Options {
@@ -79,13 +79,13 @@ public:
     bool needsSave() const;
     bool representsDefaults() const;
     bool canDefaults() const;
+    bool waitsForApply() const;         // the page has an Apply; without one it saves whatever is pressed at once
     QVariantList pageActions() const { return m_pageActions; }
 
     QString activeScreenName() const { return m_activeScreenName; }
     void setActiveScreenName(const QString &name);
 
     QString repoRoot() const { return m_repoRoot; }
-    QString themeShotPath() const { return m_themeShotPath; }
 
     Q_INVOKABLE QVariantMap pageInfo(const QString &pageId) const;
     Q_INVOKABLE QVariantMap search(const QString &query) const;
@@ -100,6 +100,10 @@ public:
     Q_INVOKABLE void defaultsPage();
     Q_INVOKABLE void popSubPage();
     Q_INVOKABLE void triggerPageAction(int index);
+    // Does the open page of KDE's have a question of its own before it removes something?
+    Q_INVOKABLE bool asksItself() const;
+    // What a line of a KDE page is for, when Atom put it there ("" when it's someone else's)
+    Q_INVOKABLE QString atomsOwn(const QString &name) const;
     Q_INVOKABLE void openWidgetsPage(const QString &pageId);
     Q_INVOKABLE void refreshValues(const QString &pageId = QString());
     Q_INVOKABLE void prepareQuit();
@@ -156,10 +160,10 @@ private:
     void discoverMetadata();
     QVariantList modulePages();
     void buildSearchIndex();
-    QString resolveThemeShotPath() const;
     bool tryLoadKcm(const KPluginMetaData &md, QString &errorOut, const QVariantList &args);
     void extractPageActions();
     void updateSubPageState();
+    void keepIconTheme();
 
     std::shared_ptr<QQmlEngine> m_engine;
     UrlInterceptor *m_interceptor = nullptr;
@@ -173,7 +177,6 @@ private:
     QStringList m_args;
     bool m_grabMode = false;
     bool m_noSkin = false;
-    QString m_themeShotPath;
 
     QVariantList m_groups;
     QHash<QString, QVariantMap> m_pagesById;

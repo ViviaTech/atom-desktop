@@ -18,7 +18,10 @@
 #include <QMetaObject>
 #include <QProcess>
 #include <QQmlListReference>
+#include <QQmlProperty>
+#include <QRegularExpression>
 #include <QSet>
+#include <QStandardPaths>
 #include <QTimer>
 #include <QtConcurrent/QtConcurrentRun>
 #include <algorithm>
@@ -59,7 +62,6 @@ bool isHiddenKcm(const QString &id)
         QStringLiteral("kcm_wallpaper"),
         QStringLiteral("kcm_splashscreen"),
         QStringLiteral("kcm_plymouth"),
-        QStringLiteral("kcm_icons"),
         QStringLiteral("kcm_landingpage"),
         QStringLiteral("kcm_mobile_power"),
         QStringLiteral("kcm_cellular_network"),
@@ -172,7 +174,6 @@ SettingsHost::SettingsHost(std::shared_ptr<QQmlEngine> engine,
     , m_args(opts.initialArgs)
     , m_grabMode(opts.grabMode)
     , m_noSkin(opts.noSkin)
-    , m_themeShotPath(resolveThemeShotPath())
 {
     discoverMetadata();
     buildSearchIndex();
@@ -182,25 +183,6 @@ SettingsHost::SettingsHost(std::shared_ptr<QQmlEngine> engine,
 SettingsHost::~SettingsHost()
 {
     prepareQuit();
-}
-
-QString SettingsHost::resolveThemeShotPath() const
-{
-    const QStringList candidates{
-        QDir(m_repoRoot).filePath(QStringLiteral("assets/theme-page.jpg")),
-        QDir(m_repoRoot).filePath(QStringLiteral("docs/showcase/theme-launcher.jpg")),
-        QDir(m_repoRoot).filePath(QStringLiteral("docs/theme-page.jpg")),
-        QDir::home().filePath(QStringLiteral("Projects/personal/atom-lab/assets/theme-page.jpg")),
-    };
-    for (const QString &p : candidates) {
-        if (QFileInfo::exists(p)) {
-            return p;
-        }
-    }
-    if (m_skinTheme && !m_skinTheme->currentWallpaper().isEmpty() && QFileInfo::exists(m_skinTheme->currentWallpaper())) {
-        return m_skinTheme->currentWallpaper();
-    }
-    return {};
 }
 
 void SettingsHost::discoverMetadata()
@@ -308,7 +290,7 @@ void SettingsHost::discoverMetadata()
                      QStringLiteral("The controller, and Steam games kept tuned"),
                      false, true, 50, QStringLiteral("game keeper,gamekeeper,games,controller,gamepad,xbox,pad,pointer,scroll,deadzone,osk,keyboard,couch,steam,proton,shader,cache")),
         makeAtomPage(QStringLiteral("atom_place"), QStringLiteral("Weather & calendar"), QStringLiteral("partly_cloudy_day"),
-                     QStringLiteral("Your city for the weather, your country for the holidays"),
+                     QStringLiteral("Where you are: its weather and its holidays"),
                      false, true, 60, QStringLiteral("weather,city,town,place,location,forecast,calendar,holidays,country,region,bank holiday")),
     };
     atomPages += modulePages();
@@ -590,11 +572,12 @@ void SettingsHost::buildSearchIndex()
     addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("Wallpapers & colours"), QStringLiteral("wallhaven mood accent palette preset"));
     addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("Taskbar"), QStringLiteral("panel dock bar style islands bubbles drawer size widgets edit"));
     addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("Launcher & desktop look"), QStringLiteral("backdrop materials glass blur top bar clock"));
+    addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("Lock screen look"), QStringLiteral("lockscreen style face clock depth password"));
     addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("Keyboard lighting"), QStringLiteral("rgb asus razer keyboard"));
     addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("How modules look"), QStringLiteral("optional modules extensions addons meters custom widgets"));
     addEntry(QStringLiteral("atom_manager"), QStringLiteral("Atom Manager"), QStringLiteral("Updates & release channel"), QStringLiteral("stable beta alpha rollback changelog"));
     addEntry(QStringLiteral("atom_manager"), QStringLiteral("Atom Manager"), QStringLiteral("System health (doctor)"), QStringLiteral("checks diagnostics bug report"));
-    addEntry(QStringLiteral("atom_features"), QStringLiteral("This machine"), QStringLiteral("Tiling (Krohnkite)"), QStringLiteral("auto tiling window layout"));
+    addEntry(QStringLiteral("atom_features"), QStringLiteral("This machine"), QStringLiteral("Tiling"), QStringLiteral("krohnkite side by side auto tiling window layout"));
     addEntry(QStringLiteral("atom_features"), QStringLiteral("This machine"), QStringLiteral("Boot & login theme"), QStringLiteral("limine plymouth splash plasmalogin"));
     addEntry(QStringLiteral("atom_features"), QStringLiteral("This machine"), QStringLiteral("TV Focus & Room lights"), QStringLiteral("tv display switch room smart lights connector"));
     addEntry(QStringLiteral("atom_battery"), QStringLiteral("While it's on"), QStringLiteral("Battery saver actions"), QStringLiteral("60hz keyboard lights power save unplug"));
@@ -1010,6 +993,75 @@ void SettingsHost::unloadPage()
     }
 }
 
+bool SettingsHost::waitsForApply() const
+{
+    return m_kcm && m_kcm->buttons().testFlag(KAbstractConfigModule::Apply);
+}
+
+bool SettingsHost::asksItself() const
+{
+    const QObject *page = m_activeSubUi ? m_activeSubUi.data() : m_activeMainUi.data();
+    if (!page) {
+        return false;
+    }
+    static const QRegularExpression named(QStringLiteral("^(Forget|Remove|Delete|Confirm)\\w*(Dialog|Prompt|Modal|Sheet)"));
+    static const QRegularExpression removes(QStringLiteral("(^|-)(delete|remove)(-|$)"));
+    for (const auto objects = page->findChildren<QObject *>(); const QObject *o : objects) {
+        if (named.match(QString::fromLatin1(o->metaObject()->className())).hasMatch()) {
+            return true;
+        }
+        const QQmlListReference actions(const_cast<QObject *>(o), "customFooterActions");
+        for (qsizetype i = 0; actions.canAt() && i < actions.count(); ++i) {
+            if (removes.match(QQmlProperty::read(actions.at(i), QStringLiteral("icon.name")).toString()).hasMatch()) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+QString SettingsHost::atomsOwn(const QString &name) const
+{
+    if (name.isEmpty()) {
+        return QString();
+    }
+    // Files of the session (Autostart): Atom marks its own
+    const QString config = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
+    for (const char *sub : {"/plasma-workspace/env", "/plasma-workspace/shutdown", "/autostart"}) {
+        for (const auto files = QDir(config + QLatin1String(sub)).entryInfoList(QDir::Files); const QFileInfo &fi : files) {
+            QFile f(fi.filePath());
+            if (!f.open(QIODevice::ReadOnly)) {
+                continue;
+            }
+            const QByteArray text = f.read(8192);
+            if (!text.contains("X-AtomPlasma")
+                || (fi.fileName() != name && !text.contains("\nName=" + name.toUtf8() + '\n'))) {
+                continue;
+            }
+            return fi.fileName() == QLatin1String("atom-shims.sh")
+                ? QStringLiteral("This is Atom's own: with it, whatever opens KDE's settings opens Atom Settings.")
+                : QStringLiteral("This is Atom's own, and Atom needs it.");
+        }
+    }
+    // Its scripts and effects for the windows say what they do
+    const QString data = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+    for (const char *sub : {"/kwin/scripts", "/kwin/effects"}) {
+        for (const auto dirs = QDir(data + QLatin1String(sub)).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot); const QFileInfo &d : dirs) {
+            QFile f(d.filePath() + QStringLiteral("/metadata.json"));
+            if (!f.open(QIODevice::ReadOnly)) {
+                continue;
+            }
+            const QByteArray text = f.readAll();
+            const QJsonObject plugin = QJsonDocument::fromJson(text).object().value(QLatin1String("KPlugin")).toObject();
+            if (plugin.value(QLatin1String("Name")).toString() == name && text.contains("Atom Desktop")) {
+                return QStringLiteral("This is Atom's own. ") + plugin.value(QLatin1String("Description")).toString()
+                    + QLatin1Char('.');
+            }
+        }
+    }
+    return QString();
+}
+
 void SettingsHost::extractPageActions()
 {
     m_actionObjects.clear();
@@ -1041,41 +1093,42 @@ void SettingsHost::extractPageActions()
         }
     }
 
-    // Also inspect Kirigami.Page actions.main / actions.left / actions.right if present on older pages
-    for (QObject *act : rawActions) {
-        if (!act) {
-            continue;
-        }
+    const auto describe = [this](QObject *act) -> QVariantMap {
         const QVariant visVar = act->property("visible");
-        if (visVar.isValid() && !visVar.toBool()) {
-            continue;
-        }
-        const QVariant sepVar = act->property("separator");
-        if (sepVar.isValid() && sepVar.toBool()) {
-            continue;
+        if ((visVar.isValid() && !visVar.toBool()) || act->property("separator").toBool()) {
+            return {};
         }
         QString text = act->property("text").toString().trimmed();
         text.remove(QLatin1Char('&'));
         if (text.isEmpty()) {
-            continue;
+            return {};
         }
-        const bool enabled = !act->property("enabled").isValid() || act->property("enabled").toBool();
-        const bool checkable = act->property("checkable").toBool();
-        const bool checked = act->property("checked").toBool();
-        const QString tooltip = act->property("tooltip").toString();
-        const QString icon = extractIconName(act);
-
         const int idx = static_cast<int>(m_actionObjects.size());
         m_actionObjects.append(act);
-        m_pageActions.append(QVariantMap{
+        return QVariantMap{
             {QStringLiteral("index"), idx},
             {QStringLiteral("text"), text},
-            {QStringLiteral("icon"), icon},
-            {QStringLiteral("tooltip"), tooltip},
-            {QStringLiteral("enabled"), enabled},
-            {QStringLiteral("checkable"), checkable},
-            {QStringLiteral("checked"), checked},
-        });
+            {QStringLiteral("icon"), extractIconName(act)},
+            {QStringLiteral("tooltip"), act->property("tooltip").toString()},
+            {QStringLiteral("enabled"), !act->property("enabled").isValid() || act->property("enabled").toBool()},
+            {QStringLiteral("checkable"), act->property("checkable").toBool()},
+            {QStringLiteral("checked"), act->property("checked").toBool()},
+        };
+    };
+    for (QObject *act : std::as_const(rawActions)) {
+        QVariantMap action = act ? describe(act) : QVariantMap();
+        if (action.isEmpty()) {
+            continue;
+        }
+        QVariantList choices;               // an action with a menu ("Add New": an application, a script...)
+        const QQmlListReference children(act, "children");
+        for (qsizetype i = 0; children.canAt() && i < children.count(); ++i) {
+            if (const QVariantMap c = describe(children.at(i)); !c.isEmpty()) {
+                choices.append(c);
+            }
+        }
+        action.insert(QStringLiteral("choices"), choices);
+        m_pageActions.append(action);
     }
 
     Q_EMIT pageActionsChanged();
@@ -1117,8 +1170,30 @@ void SettingsHost::applyPage()
         return;
     }
     m_kcm->save();
+    if (m_activePageId == QLatin1String("kcm_icons")) {
+        keepIconTheme();
+    }
     emitStateSignals();
     refreshValues(m_activePageId);
+}
+
+// Atom makes its settings' icon_theme active with every new look (atom/icons.py): what was picked on KDE's page is that now
+void SettingsHost::keepIconTheme()
+{
+    const KConfig globals(QStringLiteral("kdeglobals"));
+    const QString theme = globals.group(QStringLiteral("Icons")).readEntry("Theme", QString());
+    if (theme.isEmpty()) {
+        return;
+    }
+    QProcess patch;
+    patch.start(QStringLiteral("python3"), {QDir(m_repoRoot).filePath(QStringLiteral("rice.py")), QStringLiteral("settings"),
+                                            QStringLiteral("patch")});
+    patch.write(QJsonDocument(QJsonObject{{QStringLiteral("icon_theme"), theme}}).toJson(QJsonDocument::Compact));
+    patch.closeWriteChannel();
+    if (!patch.waitForFinished(5000) || patch.exitCode() != 0) {
+        qWarning("AtomSettings: the icon theme isn't in Atom's settings, the next look puts the old one back: %s",
+                 patch.readAllStandardError().constData());
+    }
 }
 
 void SettingsHost::discardPage()

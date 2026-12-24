@@ -28,6 +28,10 @@ UrlInterceptor::UrlInterceptor(const QString &repoRoot)
     addQrc(QStringLiteral("swaps/KdeInlineMessage.qml"),
            QStringLiteral("qrc:/qt/qml/org/kde/kirigami/controls/InlineMessage.qml?kde"));
 
+    addLocal(QStringLiteral("kirigami/delegates/TitleSubtitle.qml"), QStringLiteral("TitleSubtitle.qml"));
+    addQrc(QStringLiteral("swaps/KdeTitleSubtitle.qml"),
+           QStringLiteral("qrc:/qt/qml/org/kde/kirigami/delegates/TitleSubtitle.qml?kde"));
+
     // Kirigami Forms (KDE's new Kirigami.Form API — 13 pages including Night Light, Accessibility, Touchpad, etc.)
     const QString formsDir = QDir(repoRoot).filePath(
         QStringLiteral("qml/AtomSettings/skin/org/kde/kirigami/forms/private/atom"));
@@ -63,6 +67,9 @@ UrlInterceptor::UrlInterceptor(const QString &repoRoot)
     addLocal(QStringLiteral("org/kde/union/RadioButton.qml"), QStringLiteral("RadioButton.qml"));
     addQrc(QStringLiteral("swaps/KdeRadioButton.qml"),
            QStringLiteral("qrc:/qt/qml/org/kde/union/RadioButton.qml?kde"));
+    addLocal(QStringLiteral("org/kde/union/Label.qml"), QStringLiteral("Label.qml"));
+    addQrc(QStringLiteral("swaps/KdeLabel.qml"),
+           QStringLiteral("qrc:/qt/qml/org/kde/union/Label.qml?kde"));
 }
 
 QUrl UrlInterceptor::intercept(const QUrl &url, DataType type)

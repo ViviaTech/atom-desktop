@@ -56,6 +56,33 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   is as it was.
 - "Switch user" and consoles: while another session is on the screen, the controller is no longer read by yours.
 
+**Atom Settings**
+- On KDE's pages (startup programs, Bluetooth, shortcuts, windows and the rest) the highlight never starts on a button that
+  removes, resets or disconnects something, and what removes or resets asks first, with "Keep it" highlighted. What
+  belongs to Atom says so. "Add New" on the Autostart page opens its list with the keys and a controller too.
+- The answers to one question stay together under it, on every page of KDE's (Window Behaviour, General Behaviour,
+  Mouse and others had them spread over two columns).
+- No more `<html>` or stray `&` in names and labels (Sound, Window Behaviour).
+- The highlight is a ring and nothing else, so what is filled is what is chosen, and a page with a choice at its top
+  starts on the option in use.
+- Small grey text on KDE pages is at least 12 pixels and as light as on Atom's own (Region & Language, Bluetooth,
+  Desktop Effects).
+- No thin frame around a whole page any more.
+- The Theme page there no longer shows an old picture of the desktop: a card for each part of the look instead, as on
+  Atom Manager's.
+- The arrow keys and the controller's D-pad walk every page of KDE's. They got stuck on its first control before, or changed
+  a list's choice in passing (how long until the screen locks, for one). A field or a number is typed in after Enter.
+- The lock screen's look can be reached: "Lock screen" on the Theme page there, "How it looks" on Screen Locking, and
+  the search.
+- KDE's galleries (pointers, sounds, window decorations, icons) work with the keys and a controller: the highlight walks the
+  cards, Enter picks one, and long lists scroll along.
+- KDE's Icons page is in Settings again, and Atom keeps what you pick there: it used to lead to "Saved looks", which has no
+  icons. The two splash screens' pages open as KDE's own when something asks for them.
+- Features says in plain words what each part does for you, and in full in a small window. A part's own name only shows when
+  something it needs is missing. The Claude and Gemini pages' switches read the same way.
+- Atom's own pages open with the highlight on their first option instead of in the list on the left, and the sentence at
+  the bottom no longer runs under Apply in a small window.
+
 **HDR**
 - The Control Center has an HDR switch when a screen that's on can do it. With several, its arrow opens a page to switch each
   one on its own. `rice.py hdr` does the same.

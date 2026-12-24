@@ -182,7 +182,7 @@ int main(int argc, char **argv)
 
     SettingsHost host(engine, &interceptor, &skinTheme, hostOpts);
     DisplayBackend displayBackend(&skinTheme);
-    AtomBackend atomBackend(repoRoot, host.themeShotPath());
+    AtomBackend atomBackend(repoRoot);
 
     QObject::connect(&displayBackend, &DisplayBackend::applied, &host, [&host]() {
         host.refreshValues(QStringLiteral("kcm_kscreen"));
@@ -219,9 +219,10 @@ int main(int argc, char **argv)
             _exit(1);
         }
 
-        const QByteArray bareQml =
+        QByteArray bareQml =
             "import QtQuick\n"
             "import AtomSettingsBackend 1.0\n"
+            "import \"AUDITDIR\"\n"
             "Window {\n"
             "    id: win\n"
             "    visible: true\n"
@@ -230,11 +231,16 @@ int main(int argc, char **argv)
             "    color: \"transparent\"\n"
             "    title: Host.activePageId\n"
             "    Item { id: slot; anchors.fill: parent }\n"
+            "    Audit { id: audit }\n"
+            "    function look(list) { return audit.run(Host.activeMainUi, slot, list) }\n"
+            "    function nextTab() { return audit.nextTab(Host.activeMainUi) }\n"
             "    Component.onCompleted: {\n"
             "        const ui = Host.activeMainUi\n"
             "        if (ui) { ui.parent = slot; ui.anchors.fill = slot }\n"
             "    }\n"
             "}\n";
+
+        bareQml.replace("AUDITDIR", QUrl::fromLocalFile(QDir(repoRoot).filePath(QStringLiteral("qml/AtomSettings"))).toEncoded());
 
         QQmlComponent comp(engine.get());
         comp.setData(bareQml, QUrl(QStringLiteral("qrc:/atom-settings/ConformanceHost.qml")));
@@ -253,7 +259,7 @@ int main(int argc, char **argv)
         }
 
         const int waitMs = !grabPath.isEmpty() ? grabMs : 800;
-        QTimer::singleShot(waitMs, &app, [win, grabPath, conformanceId, &host]() {
+        QTimer::singleShot(waitMs, &app, [win, grabPath, conformanceId, noSkin, &host]() {
             if (!grabPath.isEmpty()) {
                 const QImage img = win->grabWindow();
                 QDir().mkpath(QFileInfo(grabPath).absolutePath());
@@ -261,13 +267,34 @@ int main(int argc, char **argv)
                 std::fprintf(stdout, "GRAB %s %dx%d dpr %.2f\n",
                              qPrintable(grabPath), img.width(), img.height(), img.devicePixelRatio());
             }
-            if (host.usedFallback()) {
-                std::fprintf(stdout, "LOAD_OK %s FALLBACK\n", qPrintable(conformanceId));
-            } else {
-                std::fprintf(stdout, "LOAD_OK %s\n", qPrintable(conformanceId));
+            const auto finish = [conformanceId, &host]() {
+                std::fprintf(stdout, "LOAD_OK %s%s\n", qPrintable(conformanceId), host.usedFallback() ? " FALLBACK" : "");
+                std::fflush(nullptr);
+                _exit(0);
+            };
+            if (noSkin) {
+                finish();
             }
-            std::fflush(nullptr);
-            _exit(0);
+            // What qml/AtomSettings/Audit.qml finds wrong on the page, tab by tab (ATOM_SETTINGS_AUDIT=list: and what the
+            // keys reach)
+            auto *tabs = new QTimer(win);
+            tabs->setInterval(400);
+            const auto look = [win, tabs, finish]() {
+                QVariant found;
+                QMetaObject::invokeMethod(win, "look", Q_RETURN_ARG(QVariant, found),
+                                          Q_ARG(QVariant, qEnvironmentVariable("ATOM_SETTINGS_AUDIT") == QLatin1String("list")));
+                for (const auto lines = found.toString().split(QLatin1Char('\n'), Qt::SkipEmptyParts); const QString &l : lines) {
+                    std::fprintf(stdout, "AUDIT %s\n", qPrintable(l));
+                }
+                QVariant more;
+                QMetaObject::invokeMethod(win, "nextTab", Q_RETURN_ARG(QVariant, more));
+                if (!more.toBool()) {
+                    finish();
+                }
+            };
+            QObject::connect(tabs, &QTimer::timeout, win, look);
+            tabs->start();
+            look();
         });
 
         return app.exec();

@@ -13,10 +13,10 @@ AtomListRow {
 
     readonly property string mode: String(feature.mode || "auto").toLowerCase()
     readonly property string page: feature.settingsPage ? "atom_" + feature.settingsPage : ""
-    readonly property string found: feature.found || (feature.detected === false ? "not found" : "available")
+    readonly property string missing: feature.detected === false ? " · " + (feature.found || "not found") : ""
     readonly property string statusLine: mode === "off" ? "Off"
-        : feature.active !== false ? "On · " + found
-        : feature.detected === false ? "Off · " + found
+        : feature.active !== false ? "On" + missing
+        : missing ? "Off" + missing
         : "Off until you turn it on"
     readonly property var modes: [
         { id: "auto", label: "Auto", help: "On when the machine has what it needs." },
@@ -32,14 +32,11 @@ AtomListRow {
     Text {
         visible: !row.titleText
         anchors.verticalCenter: parent.verticalCenter
-        width: Math.max(180, implicitWidth)
-        horizontalAlignment: Text.AlignRight
         rightPadding: 8
         text: row.statusLine
         color: Skin.ink2 ?? "#a9b1d6"
         font.family: Skin.uiFont || "Inter"
         font.pixelSize: 14
-        elide: Text.ElideRight
     }
 
     Row {

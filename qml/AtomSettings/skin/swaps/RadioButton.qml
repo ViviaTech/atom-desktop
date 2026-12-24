@@ -4,6 +4,7 @@
 import QtQuick
 import QtQuick.Templates as T
 import AtomSkin 1.0
+import "../AtomParts/Words.js" as Words
 
 T.RadioButton {
     id: control
@@ -13,8 +14,7 @@ T.RadioButton {
     readonly property real atomLensRadius: hasLabel ? 21 : 11
 
     hoverEnabled: true
-    leftPadding: hasLabel ? 18 : 0
-    rightPadding: hasLabel ? 18 : 0
+    padding: hasLabel ? 18 : 0          // (a page's own leftPadding or rightPadding counts on it)
     topPadding: hasLabel ? 9 : 0
     bottomPadding: hasLabel ? 9 : 0
     spacing: 0
@@ -24,7 +24,7 @@ T.RadioButton {
     font.weight: Font.Medium
 
     implicitWidth: hasLabel
-        ? (leftPadding + radioLab.implicitWidth + rightPadding)
+        ? Math.ceil(leftPadding + radioLab.implicitWidth + rightPadding)
         : 22
     implicitHeight: hasLabel
         ? Math.max(42, radioLab.implicitHeight + 18)
@@ -72,7 +72,7 @@ T.RadioButton {
     contentItem: Text {
         id: radioLab
         visible: control.hasLabel
-        text: control.text
+        text: Words.plain(control.text)
         color: control.checked ? (Skin.surfaceLowest ?? "#12131a") : (Skin.ink ?? "#e6e8f0")
         opacity: control.enabled ? 1.0 : 0.45
         font: control.font

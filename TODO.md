@@ -110,16 +110,16 @@ were judged by a fresh pair of eyes, and the choice is noted here.
 
 ### 16a. Atom Settings
 
-- [ ] B29 (1): Opening Settings › Autostart and pressing Enter deletes the first entry.
-- [ ] F5 (2): In Settings, the answers to one question are spread over the page.
-- [ ] B14 (3): Code shows through in Settings: “<html>Speakers</html>”, “&Click raises focused window”.
-- [ ] F7 (3): On a module's page you can't tell which of Auto, On and Off is chosen.
-- [ ] B15 (4): A thin purple frame is drawn around whole pages in Settings.
-- [ ] B16 (3): Small grey text on KDE's pages is hard to read.
-- [ ] B17 (4): Settings shows an old picture of the Theme page.
-- [ ] B11 (4): Asking for icons or the splash screen in Settings opens a page that has neither.
-- [ ] F4 (4): The lock screen's look can't be reached from Settings.
-- [ ] F9 (4): Features explains itself with the names of its parts.
+- [x] B29 (1): Opening Settings › Autostart and pressing Enter deletes the first entry.
+- [x] F5 (2): In Settings, the answers to one question are spread over the page.
+- [x] B14 (3): Code shows through in Settings: “<html>Speakers</html>”, “&Click raises focused window”.
+- [x] F7 (3): On a module's page you can't tell which of Auto, On and Off is chosen.
+- [x] B15 (4): A thin purple frame is drawn around whole pages in Settings.
+- [x] B16 (3): Small grey text on KDE's pages is hard to read.
+- [x] B17 (4): Settings shows an old picture of the Theme page.
+- [x] B11 (4): Asking for icons or the splash screen in Settings opens a page that has neither.
+- [x] F4 (4): The lock screen's look can't be reached from Settings.
+- [x] F9 (4): Features explains itself with the names of its parts.
 
 ### 16b. Control Center, Wi-Fi and Bluetooth, Game Keeper
 

@@ -2,7 +2,7 @@
   "id": "voice",
   "tier": "optional",
   "name": "Voice Agent",
-  "subtitle": "Call it by name from anywhere: it talks, checks your system and hands real work to Claude Code",
+  "subtitle": "Say its name and ask: it answers aloud and gets things done",
   "icon": "graphic_eq",
   "accent": "#5ec8e5",
   "order": 40,

@@ -5,6 +5,7 @@ import QtQuick.Effects
 // a fine line in the layer's ink, and a soft glow round it. A style's own look gets the same two properties.
 //   mark   the motion's mark: x, y, w, h, radius, opacity (all live)
 //   look   the SelectorLayer drawing it: part (glow | ring | both), ink, line, glow, blur, spread, hairline
+// With "both" the layer lies over the content: the glow is only outside the ring then, the item inside keeps its colours.
 Item {
     id: mk
     property var mark: null
@@ -21,12 +22,25 @@ Item {
     readonly property real line: look ? look.line : 0
 
     RectangularShadow {
-        visible: mk.glowPart && mk.look.glow.a > 0
+        visible: mk.glowPart && !mk.ringPart && mk.look.glow.a > 0
         anchors.fill: parent
         radius: mk.r
         blur: mk.look ? mk.look.blur : 0
         spread: mk.look ? mk.look.spread : 0
         color: mk.look ? mk.look.glow : "transparent"
+    }
+    Repeater {
+        model: mk.glowPart && mk.ringPart && mk.look.glow.a > 0 ? 8 : 0
+        Rectangle {
+            required property int index
+            readonly property real step: mk.look.blur / 16
+            anchors.fill: parent
+            anchors.margins: -(index + 1) * step
+            radius: mk.r + (index + 1) * step
+            color: "transparent"
+            border.width: step
+            border.color: Qt.alpha(mk.look.glow, mk.look.glow.a * Math.pow(1 - index / 8, 2))
+        }
     }
     Rectangle {
         visible: mk.ringPart

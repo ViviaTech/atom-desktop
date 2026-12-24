@@ -7,6 +7,7 @@ import QtQuick.Layouts
 import AtomSkin 1.0
 import AtomSettingsBackend 1.0
 import "controls"
+import "Nav.js" as Nav
 
 Item {
     id: pageView
@@ -40,6 +41,14 @@ Item {
     readonly property var kcmHostInst: kcmLoader.item
     readonly property Item kcmSlotItem: kcmHostInst ? kcmHostInst.activeKcmSlot : null
     readonly property Item activeKcmObject: kcmHostInst ? kcmHostInst.currentKcmItem : null
+
+    function doAction(act) {        // (one with a menu asks which)
+        const choices = act.choices || []
+        if (choices.length > 0)
+            nav.openCustomPicker(act.text, choices.map(c => c.text), -1, i => { if (choices[i]) doAction(choices[i]) })
+        else
+            nav.askFirst(act, () => Host.triggerPageAction(act.index))
+    }
 
     implicitWidth: 960
     implicitHeight: pageCol.implicitHeight + 40
@@ -125,7 +134,8 @@ Item {
                         help: ""
                         primaryStyle: modelData.checkable === true && modelData.checked === true
                         buttonEnabled: modelData.enabled !== false
-                        onTriggered: Host.triggerPageAction(modelData.index)
+                        takes: Nav.takesAway(modelData)
+                        onTriggered: pageView.doAction(modelData)
                     }
                 }
 
@@ -144,8 +154,8 @@ Item {
                         const opts = pageView.overflowActions.map(a => String(a.text || ""))
                         if (pageView.nav && typeof pageView.nav.openCustomPicker === "function") {
                             pageView.nav.openCustomPicker("Page actions", opts, -1, idx => {
-                                if (idx >= 0 && idx < pageView.overflowActions.length)
-                                    Host.triggerPageAction(pageView.overflowActions[idx].index)
+                                const act = pageView.overflowActions[idx]
+                                if (act) pageView.doAction(act)
                             })
                         }
                     }
@@ -162,6 +172,7 @@ Item {
                     text: "Defaults"
                     tip: "Defaults"
                     help: "Restore this page's default values."
+                    takes: "resets"
                     onTriggered: Host.defaultsPage()
                 }
             }
@@ -254,6 +265,22 @@ Item {
                 nav: pageView.nav
                 pageData: pageView.pageData
             }
+        }
+
+        // Screen Locking: the lock screen's look is on the Theme page
+        AtomListRow {
+            visible: pageView.pid === "kcm_screenlocker" && !pageView.inSubPage
+            Layout.fillWidth: true
+            Layout.maximumWidth: 1000
+            Layout.topMargin: 20
+            nav: pageView.nav
+            fkey: "a:kcm_screenlocker:look"
+            heroAct: true
+            glyph: "palette"
+            title: "How it looks"
+            subtitle: "The lock screen's styles are on the Theme page"
+            trailingGlyph: "north_east"
+            onTriggered: AtomBackend.openThemeDoor("lock")
         }
 
         Loader {

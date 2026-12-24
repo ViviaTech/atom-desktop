@@ -12,6 +12,7 @@ import QtQuick.Layouts
 import AtomSkin 1.0
 import AtomSettingsBackend 1.0
 import "controls"
+import "Nav.js" as Nav
 
 Item {
     id: kcmHost
@@ -278,6 +279,28 @@ Item {
                 anchors.top: parent.top
                 height: kcmHost.measureKcmHeight(Host.activeSubUi)
                 visible: Host.activeSubUi !== null
+            }
+
+            // A click on something that removes or resets asks first, as the keys do (Main.qml askFirst): this lies over
+            // the page, and is there only where such a button is.
+            MouseArea {
+                id: asker
+                anchors.fill: parent
+                property Item under: null
+                containmentMask: QtObject {
+                    function contains(point: point): bool {
+                        const pt = asker.mapToItem(kcmHost.activeKcmSlot, point.x, point.y)
+                        asker.under = Nav.askerAt(kcmHost.activeKcmSlot, pt.x, pt.y)
+                        return asker.under !== null
+                    }
+                }
+                onClicked: {
+                    const button = under
+                    if (!button) return
+                    kcmHost.nav.setInput("pointer")
+                    kcmHost.nav.setFocusMark(button, { scroll: false, quiet: true })
+                    kcmHost.nav.askFirst(button, () => kcmHost.nav.pressKcm(button))
+                }
             }
         }
     }

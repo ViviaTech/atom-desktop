@@ -43,6 +43,12 @@ class SettingsSkinTests(unittest.TestCase):
         self.assertIn("--combobox-popup-background-color: rgba(244, 245, 248, 1);", light_css)
         self.assertNotEqual(dark_css, light_css)
 
+    def test_a_page_in_focus_has_no_frame(self):
+        """Neither in this copy of the skin's CSS nor in the one Settings writes itself."""
+        no_frame = "scrollview { &:visual-focus { border: none; } }"
+        self.assertIn(no_frame, settings_skin.union_css(DARK_PALETTE))
+        self.assertIn(no_frame, (ROOT / "pkg/atom-settings/src/skintheme.cpp").read_text())
+
     def test_glass_scheme_makes_only_window_and_view_transparent(self):
         text = settings_skin.glass_scheme(DARK_PALETTE)
         self.assertIn("ColorScheme=AtomGlass", text)

@@ -55,6 +55,7 @@ Item {
         else if (focusAction === "group" || focusAction === "page" || focusAction === "res" || focusAction === "sub" || focusAction === "home")
             list.push({ kind: "ok", label: "Open" })
         else if (focusAction === "tog") list.push({ kind: "ok", label: "Switch" })
+        else if (focusAction === "number") list.push({ kind: "ok", label: "Change" })
         else if (focusAction && focusAction !== "none") list.push({ kind: "ok", label: "Choose" })
 
         if (focusZone === "main" && inPage && !inSearch && hasMultipleSections)
@@ -120,7 +121,7 @@ Item {
         Text {
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignVCenter
-            textFormat: Text.RichText
+            textFormat: Text.StyledText     // (rich text can't be shortened: it would run under Apply)
             elide: Text.ElideRight
             color: Skin.ink2 ?? "#a9b1d6"
             font.family: Skin.uiFont || "Inter"
@@ -130,7 +131,7 @@ Item {
                 const tip = foot.escHtml(foot.captionTip)
                 const help = foot.escHtml(foot.captionHelp)
                 if (!tip && !help) return ""
-                return (tip ? ("<b style=\"color:" + inkHex + ";font-weight:650\">" + tip + "</b>" + (help ? "  " : "")) : "") + help
+                return (tip ? ("<font color=\"" + inkHex + "\"><b>" + tip + "</b></font>" + (help ? "&nbsp; " : "")) : "") + help
             }
         }
 

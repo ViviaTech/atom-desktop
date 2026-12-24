@@ -2,7 +2,7 @@
   "id": "gemini",
   "tier": "optional",
   "name": "Gemini",
-  "subtitle": "Horizon usage meter & Antigravity gravity waves",
+  "subtitle": "How much of your Gemini limits you've used, on the bar",
   "icon": "auto_awesome",
   "accent": "#9b72cb",
   "bar_slot": "meters",
@@ -41,24 +41,24 @@
     {
       "key": "ripples",
       "look": true,
-      "label": "Gravity waves",
+      "label": "Waves while it works",
       "type": "bool",
       "default": true,
-      "desc": "Emit soft spacetime gravity waves around the Gemini star while Antigravity is working."
+      "desc": "Soft waves spread from the star while Antigravity is working."
     },
     {
       "key": "alerts",
-      "label": "80% / 95% alerts",
+      "label": "Warn me near a limit",
       "type": "bool",
       "default": true,
-      "desc": "Send a desktop notification once per window when Gemini usage crosses 80% or 95%."
+      "desc": "A notification when 80% of a limit is used, and another at 95%."
     },
     {
       "key": "show_3p",
-      "label": "Shared Claude/GPT pool",
+      "label": "Antigravity's Claude and GPT limits",
       "type": "bool",
       "default": false,
-      "desc": "Also show Antigravity's shared Claude & GPT quota buckets inside the Gemini popup."
+      "desc": "The Gemini popup also shows how much is left of the Claude and GPT models in Antigravity."
     }
   ]
 }

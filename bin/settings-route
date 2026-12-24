@@ -38,10 +38,10 @@ LOOKS = {
     "kcm_colors": "colours",
     "kcm_desktoptheme": "materials",
     "kcm_lookandfeel": "looks",
-    "kcm_icons": "looks",
-    "kcm_splashscreen": "looks",
-    "kcm_plymouth": "looks",
 }
+# The splash screens: Atom has its own and nothing to choose for them, so they're no pages of Atom Settings (the same test
+# holds that). Asked for by name, KDE's own page opens.
+UNLISTED = {"kcm_splashscreen", "kcm_plymouth"}
 HOME_PAGES = {"kcm_landingpage"}                      # KDE's start page -> Atom Settings' own start
 HOSTED = "plasma/kcms/systemsettings"                # the QML pages Atom Settings loads
 # where kcmshell6 finds the rest (Qt Widgets pages, Info Center's, decoration and style configs, the trash)
@@ -71,6 +71,8 @@ def kind_of(module):
             return "look", name
         if name in HOME_PAGES:
             return "home", name
+        if name in UNLISTED:
+            return "kcmshell", name
     dirs = plugin_dirs()
     for nss, kind in (((HOSTED,), "hosted"), (ELSEWHERE, "kcmshell")):
         for name in names:

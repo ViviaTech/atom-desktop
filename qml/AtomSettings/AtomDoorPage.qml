@@ -1,8 +1,7 @@
-// Atom Door page (Theme & Atom Manager) matching guide/10-door.jpg & settings-final.html .door.
-// Doors open pages that live inside the launcher via AtomBackend.openThemeDoor / openManagerDoor.
+// Atom Door page (Theme, Atom Manager): a card for each part of what is behind the door, and the way in.
+// The pages live inside the launcher: AtomBackend.openThemeDoor / openManagerDoor.
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Effects
 import AtomSkin 1.0
 import AtomSettingsBackend 1.0
 import "controls"
@@ -15,31 +14,25 @@ Item {
 
     readonly property bool isTheme: doorId === "atom_theme"
     readonly property var doorsData: AtomBackend.doors || ({})
-    readonly property string shotPath: {
-        const raw = doorsData.themeShot || Host.themeShotPath || ""
-        if (!raw) return ""
-        return raw.indexOf("://") >= 0 ? raw : ("file://" + raw)
-    }
 
-    readonly property var themeParts: (doorsData.theme && doorsData.theme.parts && doorsData.theme.parts.length)
-        ? doorsData.theme.parts
-        : [
-            { tab: "walls", glyph: "image", name: "Wallpapers", desc: "Every screen's picture, from yours or wallhaven" },
-            { tab: "colours", glyph: "palette", name: "Colours", desc: "Automatic from the wallpaper, or yours" },
-            { tab: "materials", glyph: "texture", name: "Materials", desc: "What the surfaces are made of" },
-            { tab: "taskbar", glyph: "dock_to_bottom", name: "Taskbar", desc: "Its style and size, and the way to arrange it" },
-            { tab: "looks", glyph: "bookmarks", name: "Saved looks", desc: "Themes to come back to" },
-            { tab: "launcher", glyph: "apps", name: "Launcher", desc: "Its style, its size and its selector" },
-            { tab: "desktop", glyph: "desktop_windows", name: "Desktop", desc: "The top bar and the desk's clocks" },
-            { tab: "lights", glyph: "keyboard", name: "Lighting", desc: "The keyboards' colours" },
-            { tab: "modules", glyph: "extension", name: "Modules", desc: "How the ones you see look" }
-        ]
-
+    // What there is behind the door, one card each (`id`: the Theme page's section, Atom Manager's)
+    readonly property var themeCards: [
+        { id: "walls", glyph: "image", name: "Wallpapers", desc: "Every screen's picture, from yours or wallhaven" },
+        { id: "colours", glyph: "palette", name: "Colours", desc: "Automatic from the wallpaper, or yours" },
+        { id: "materials", glyph: "texture", name: "Materials", desc: "What the surfaces are made of" },
+        { id: "taskbar", glyph: "dock_to_bottom", name: "Taskbar", desc: "Its style and size, and the way to arrange it" },
+        { id: "looks", glyph: "bookmarks", name: "Saved looks", desc: "Themes to come back to" },
+        { id: "launcher", glyph: "apps", name: "Launcher", desc: "Its style, its size and its selector" },
+        { id: "desktop", glyph: "desktop_windows", name: "Desktop", desc: "The top bar and the desk's clocks" },
+        { id: "lock", glyph: "lock", name: "Lock screen", desc: "Its style, and the clock behind the scenery" },
+        { id: "lights", glyph: "keyboard", name: "Lighting", desc: "The keyboards' colours" },
+        { id: "modules", glyph: "extension", name: "Modules", desc: "How the ones you see look" }
+    ]
     readonly property var managerCards: [
-        { section: "updates", glyph: "update", name: "Updates", desc: doorsData.updateState || "Version, release channel and updates" },
-        { section: "health", glyph: "health_and_safety", name: "Health", desc: doorsData.healthState || "Every check passes" },
-        { section: "credits", glyph: "favorite", name: "Credits", desc: "Who made Atom, what it stands on" },
-        { section: "system", glyph: "memory", name: "System", desc: "This machine, ready for a bug report" }
+        { id: "updates", glyph: "update", name: "Updates", desc: doorsData.updateState || "Version, release channel and updates" },
+        { id: "health", glyph: "health_and_safety", name: "Health", desc: doorsData.healthState || "Every check passes" },
+        { id: "credits", glyph: "favorite", name: "Credits", desc: "Who made Atom, what it stands on" },
+        { id: "system", glyph: "memory", name: "System", desc: "This machine, ready for a bug report" }
     ]
 
     implicitWidth: 1000
@@ -55,112 +48,16 @@ Item {
         }
         spacing: 36
 
-        // Left column: Theme page screenshot OR Manager 2x2 cards
+        // Left column: the cards, two by two
         Item {
             Layout.fillWidth: true
-            Layout.minimumWidth: 260
+            Layout.minimumWidth: 230
             Layout.alignment: Qt.AlignTop
             implicitWidth: 640
-            implicitHeight: doorPage.isTheme ? shotFrame.implicitHeight : mgrGrid.implicitHeight
+            implicitHeight: cardGrid.implicitHeight
 
-            // Theme preview screenshot (Image + MultiEffect mask, NEVER ShadowedTexture)
-            Item {
-                id: shotFrame
-                visible: doorPage.isTheme
-                anchors {
-                    left: parent.left
-                    right: parent.right
-                    top: parent.top
-                }
-                implicitHeight: Math.round(width * 0.5625)
-                height: implicitHeight
-
-                RectangularShadow {
-                    anchors.fill: parent
-                    radius: 20
-                    blur: 42
-                    offset.y: 16
-                    color: Qt.rgba(0, 0, 0, 0.36)
-                }
-
-                Rectangle {
-                    anchors.fill: parent
-                    radius: 20
-                    color: Skin.panel ?? Qt.rgba(0.08, 0.08, 0.12, 0.52)
-                }
-
-                Rectangle {
-                    id: shotMask
-                    anchors.fill: parent
-                    radius: 20
-                    visible: false
-                    layer.enabled: true
-                }
-
-                Image {
-                    id: themeShotImg
-                    anchors.fill: parent
-                    source: doorPage.isTheme ? doorPage.shotPath : ""
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                    visible: status === Image.Ready
-                    layer.enabled: true
-                    layer.effect: MultiEffect {
-                        maskEnabled: true
-                        maskSource: shotMask
-                        maskThresholdMin: 0.5
-                        maskSpreadAtMin: 1.0
-                    }
-                }
-
-                // Stylized fallback if themeShot image is unavailable
-                Column {
-                    visible: themeShotImg.status !== Image.Ready
-                    anchors.centerIn: parent
-                    spacing: 12
-
-                    Rectangle {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: 64
-                        height: 64
-                        radius: 32
-                        gradient: Gradient {
-                            orientation: Gradient.Horizontal
-                            GradientStop { position: 0; color: Skin.primary ?? "#7aa2f7" }
-                            GradientStop { position: 1; color: Skin.tertiary ?? "#bb9af7" }
-                        }
-                        Text {
-                            anchors.centerIn: parent
-                            text: "palette"
-                            color: "#ffffff"
-                            font.family: Skin.iconFont || "Material Symbols Rounded"
-                            font.pixelSize: 32
-                            font.variableAxes: ({ "opsz": 48, "wght": 400 })
-                        }
-                    }
-
-                    Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: doorPage.doorsData.themeSummary || "Atom Theme Studio"
-                        color: Skin.ink2 ?? "#a9b1d6"
-                        font.family: Skin.uiFont || "Inter"
-                        font.pixelSize: 15
-                    }
-                }
-
-                Rectangle {
-                    anchors.fill: parent
-                    radius: 20
-                    color: "transparent"
-                    border.width: 1
-                    border.color: Skin.rim ?? Qt.rgba(1, 1, 1, 0.11)
-                }
-            }
-
-            // Atom Manager 2x2 cards
             Grid {
-                id: mgrGrid
-                visible: !doorPage.isTheme
+                id: cardGrid
                 anchors {
                     left: parent.left
                     right: parent.right
@@ -171,13 +68,13 @@ Item {
                 rowSpacing: 14
 
                 Repeater {
-                    model: !doorPage.isTheme ? doorPage.managerCards : []
+                    model: doorPage.isTheme ? doorPage.themeCards : doorPage.managerCards
                     delegate: Item {
                         id: mCard
                         required property int index
                         required property var modelData
 
-                        width: (mgrGrid.width - (mgrGrid.columns - 1) * mgrGrid.columnSpacing) / mgrGrid.columns
+                        width: (cardGrid.width - (cardGrid.columns - 1) * cardGrid.columnSpacing) / cardGrid.columns
                         height: Math.max(96, mRow.implicitHeight + 28)
 
                         Rectangle {
@@ -256,24 +153,27 @@ Item {
                             id: mMark
                             anchors.fill: parent
                             nav: doorPage.nav
-                            fkey: "d:atom_manager:c" + mCard.index
+                            fkey: "d:" + doorPage.doorId + ":c" + mCard.index
                             zone: "main"
                             actionKind: "opt"
                             tip: mCard.modelData.name
                             help: mCard.modelData.desc
                             lensRadius: 18
-                            onActivated: AtomBackend.openManagerDoor(mCard.modelData.section)
+                            onActivated: {
+                                if (doorPage.isTheme) AtomBackend.openThemeDoor(mCard.modelData.id)
+                                else AtomBackend.openManagerDoor(mCard.modelData.id)
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Right side column: primary open pill + shortcut keys + Theme sub-rows
+        // Right side column: primary open pill + shortcut keys
         ColumnLayout {
             readonly property real sideW: Math.min(380, Math.max(270, Math.round(doorRow.width * 0.42)))
             Layout.preferredWidth: sideW
-            Layout.minimumWidth: 260
+            Layout.minimumWidth: 230
             Layout.maximumWidth: 380
             Layout.fillWidth: false
             Layout.alignment: Qt.AlignTop
@@ -345,23 +245,6 @@ Item {
                     color: Skin.ink2 ?? "#a9b1d6"
                     font.family: Skin.uiFont || "Inter"
                     font.pixelSize: 14
-                }
-            }
-
-            // Theme tab direct-open rows
-            Repeater {
-                model: doorPage.isTheme ? doorPage.themeParts : []
-                delegate: AtomListRow {
-                    required property int index
-                    required property var modelData
-                    Layout.fillWidth: true
-                    nav: doorPage.nav
-                    fkey: "d:atom_theme:" + index
-                    glyph: modelData.glyph
-                    title: modelData.name
-                    subtitle: modelData.desc
-                    trailingGlyph: "north_east"
-                    onTriggered: AtomBackend.openThemeDoor(modelData.tab)
                 }
             }
         }
