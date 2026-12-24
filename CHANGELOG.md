@@ -52,6 +52,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   the search.
 - KDE's galleries (pointers, sounds, window decorations, icons) work with the keys and a controller: the highlight walks the
   cards, Enter picks one, and long lists scroll along.
+- KDE's Icons page is in Settings again, and Atom keeps what you pick there: it used to lead to "Saved looks", which has no
+  icons. The two splash screens' pages open as KDE's own when something asks for them.
 
 **HDR**
 - The Control Center has an HDR switch when a screen that's on can do it. With several, its arrow opens a page to switch each

@@ -62,7 +62,6 @@ bool isHiddenKcm(const QString &id)
         QStringLiteral("kcm_wallpaper"),
         QStringLiteral("kcm_splashscreen"),
         QStringLiteral("kcm_plymouth"),
-        QStringLiteral("kcm_icons"),
         QStringLiteral("kcm_landingpage"),
         QStringLiteral("kcm_mobile_power"),
         QStringLiteral("kcm_cellular_network"),
@@ -1171,8 +1170,30 @@ void SettingsHost::applyPage()
         return;
     }
     m_kcm->save();
+    if (m_activePageId == QLatin1String("kcm_icons")) {
+        keepIconTheme();
+    }
     emitStateSignals();
     refreshValues(m_activePageId);
+}
+
+// Atom makes its settings' icon_theme active with every new look (atom/icons.py): what was picked on KDE's page is that now
+void SettingsHost::keepIconTheme()
+{
+    const KConfig globals(QStringLiteral("kdeglobals"));
+    const QString theme = globals.group(QStringLiteral("Icons")).readEntry("Theme", QString());
+    if (theme.isEmpty()) {
+        return;
+    }
+    QProcess patch;
+    patch.start(QStringLiteral("python3"), {QDir(m_repoRoot).filePath(QStringLiteral("rice.py")), QStringLiteral("settings"),
+                                            QStringLiteral("patch")});
+    patch.write(QJsonDocument(QJsonObject{{QStringLiteral("icon_theme"), theme}}).toJson(QJsonDocument::Compact));
+    patch.closeWriteChannel();
+    if (!patch.waitForFinished(5000) || patch.exitCode() != 0) {
+        qWarning("AtomSettings: the icon theme isn't in Atom's settings, the next look puts the old one back: %s",
+                 patch.readAllStandardError().constData());
+    }
 }
 
 void SettingsHost::discardPage()

@@ -163,6 +163,7 @@ private:
     bool tryLoadKcm(const KPluginMetaData &md, QString &errorOut, const QVariantList &args);
     void extractPageActions();
     void updateSubPageState();
+    void keepIconTheme();
 
     std::shared_ptr<QQmlEngine> m_engine;
     UrlInterceptor *m_interceptor = nullptr;
