@@ -42,7 +42,7 @@ Item {
                                 enter: () => studio.setSection(studio.section, true) }
         page.stage.hints = { pad: [], keys: [] }
         page.stage.caption = { where: [], name: "" }
-        if (page.stage.launcher.themeRow) Qt.callLater(() => studio.openSection(page.stage.launcher.themeRow))
+        if (page.stage.launcher.themeRow) Qt.callLater(() => { if (studio && studio.openSection) studio.openSection(page.stage.launcher.themeRow) })      // (closed again before then: no studio)
     }
     Component.onDestruction: if (page.stage) { page.stage.previewValues = null; page.stage.focusItem = null }
 }

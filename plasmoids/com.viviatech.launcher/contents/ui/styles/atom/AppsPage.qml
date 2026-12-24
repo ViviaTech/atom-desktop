@@ -18,18 +18,19 @@ Item {
     readonly property var cats: {
         if (!page.lc) return []
         const out = []
-        for (const c of page.lc.categories) if (c.label !== "Recent") out.push({ name: c.label === "All" ? "All apps" : c.label, glyph: c.icon, label: c.label, model: c.model })
+        for (const c of page.lc.categories) if (c.id !== "recent") out.push({ id: c.id, name: c.label, glyph: c.icon, label: c.label, model: c.model })
         return out
     }
     property int cat: 0
-    function catIndex(it) { return it ? page.cats.findIndex(c => c.label === it.label) : -1 }   // (by name: the rings hold copies)
+    function catIndex(it) { return it ? page.cats.findIndex(c => c.id === it.id) : -1 }   // (by id: the rings hold copies)
     readonly property string catLabel: page.cats[page.cat] ? page.cats[page.cat].label : ""
+    readonly property string catId: page.cats[page.cat] ? page.cats[page.cat].id : ""
     // a category's apps, already harvested and sorted by HomeModel (zero hidden QML delegates);
     // strip HomeModel's `art` object so Node renders every app by its icon
     readonly property var apps: {
         page.stage.home.rev
         const byCat = page.stage.home.byCat
-        const list = (byCat && byCat[page.catLabel]) || []
+        const list = (byCat && byCat[page.catId]) || []
         return list.map(a => ({ key: a.key, name: a.name, desc: a.desc, icon: a.icon, model: a.model, row: a.row, roles: a.roles }))
     }
     // the app the actions are for: the one at the apps ring's focus (kept while the focus is on the actions)
@@ -117,7 +118,7 @@ Item {
             desc: it.model && it.model.count === 1 ? "1 app" : (it.model ? it.model.count : 0) + " apps", acts: [["A", "Show"]] }
         if (atom.at === 0) return { where: [page.app ? page.app.name : "", (r.focusIndex + 1) + " of " + r.items.length], name: it.name, acts: [["A", it.open ? "Open" : it.fav ? (it.label) : "Run"]] }
         const letter = page.cat === 0 ? [it.name.charAt(0).toUpperCase()] : []
-        return { where: [r.name === "All" ? "All apps" : r.name, (r.focusIndex + 1) + " of " + r.items.length].concat(letter), name: it.name, desc: it.desc,
+        return { where: [r.name, (r.focusIndex + 1) + " of " + r.items.length].concat(letter), name: it.name, desc: it.desc,
                  acts: [["A", "Open"], ["X", "Options"]] }
     }
     function publish() { if (!page.visible || !page.stage) return; page.stage.caption = page.caption; page.stage.focusItem = null; page.stage.focusTint = page.tint }

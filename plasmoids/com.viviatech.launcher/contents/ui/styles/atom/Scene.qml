@@ -5,7 +5,7 @@ import Rice
 // Atom's scene, under everything: the backdrop chosen on the Theme page (Atom Backdrop, the power page's too), pulled a
 // little out of focus as the launcher opens (a slow zoom, picture styles only: KWin's live blur can't be scaled), a
 // game's art (always sharp, uniform across every material) while a game has the focus, a gradient from the top edge
-// under the top bar and a shade on the left under the caption; matte's grain over it all. (No light round the whole
+// under the top bar, one from the bottom under the hints and a shade on the left under the caption; matte's grain over it all. (No light round the whole
 // atom in the focus's colour since the lab's round 5: the user found it too much while choosing; that colour lives in
 // the core.)
 Item {
@@ -140,6 +140,20 @@ Item {
             orientation: Gradient.Horizontal
             GradientStop { position: 0; color: C.alpha(scene.stage.look.surfaceLowest, M.lerp(0.55, 0.46, scene.lightGame)) }
             GradientStop { position: 1; color: C.alpha(scene.stage.look.surfaceLowest, 0) }
+        }
+    }
+    // and along the bottom, under the hints, while they show
+    Rectangle {
+        anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+        height: scene.stage.d(190)
+        opacity: scene.stage.topO * (scene.stage.finder || !scene.stage.keysShown ? 0 : 1)
+        visible: opacity > 0.004
+        Behavior on opacity { enabled: scene.stage.phase === "open"; NumberAnimation { duration: Tokens.ms(260) } }
+        gradient: Gradient {
+            GradientStop { position: 0; color: C.alpha(scene.stage.look.surfaceLowest, 0) }
+            GradientStop { position: 0.3; color: C.alpha(scene.stage.look.surfaceLowest, 0.16) }
+            GradientStop { position: 0.65; color: C.alpha(scene.stage.look.surfaceLowest, 0.6) }
+            GradientStop { position: 1; color: C.alpha(scene.stage.look.surfaceLowest, 0.74) }
         }
     }
     // matte's grain, last (it dithers the bands of a blurred picture; sampled sharp)

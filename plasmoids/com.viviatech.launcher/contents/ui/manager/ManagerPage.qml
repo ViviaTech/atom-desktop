@@ -989,7 +989,7 @@ LensPage {
         width: mp.width - 2 * mp.sideMargin
         hints: {
             const f = mp.focused, pad = mp.padHints
-            return [[pad ? ["A"] : ["Enter"], f ? f.act : "Choose"], [pad ? ["LB", "RB"] : ["Tab"], "Section"], [pad ? ["B"] : ["Esc"], f && !f.inSide ? "Back" : "Close"]]
+            return [[pad ? ["A"] : ["Enter"], f ? f.act : "Choose"], [pad ? ["LB", "RB"] : ["Tab"], "Section"], [pad ? ["B"] : ["Esc"], mp.launcher.door === "manager" && (!f || f.inSide) ? "Close" : "Back"]]
         }
     }
     LensNews { page: mp }

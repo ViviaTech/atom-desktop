@@ -508,7 +508,7 @@ LensPage {
         if (f && (f.look || String(f.fkey).startsWith("acc:"))) out.push([pad ? ["X"] : ["Menu"], "More"])
         if (!pad && (walls || ["colours", "materials", "taskbar"].indexOf(section) >= 0)) out.push([["PgUp", "PgDn"], "Screen"])
         out.push([pad ? ["LB", "RB"] : ["Tab"], "Section"])
-        out.push([pad ? ["B"] : ["Esc"], f && !f.inSide ? "Back" : "Close"])
+        out.push([pad ? ["B"] : ["Esc"], launcher.door === "theme" && (!f || f.inSide) ? "Close" : "Back"])
         return out
     }
 
@@ -582,7 +582,7 @@ LensPage {
         model.reload()
         sh.connectSource('python3 "$HOME/.config/plasma-rice/rice.py" walls-index #windex')     // (only new or changed files)
         if (targetScreen) wallFile = fileName(targetScreen.image)
-        Qt.callLater(() => focusKey("walls:grid", "jump"))
+        Qt.callLater(() => { if (ts && ts.focusKey) ts.focusKey("walls:grid", "jump") })      // (the page can be gone by then)
     }
     Component.onDestruction: preview(null, "", "")
 }

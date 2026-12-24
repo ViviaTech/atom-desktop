@@ -426,7 +426,7 @@ Window {
     // the on-screen keyboard, with a search a controller opened (and gone with it: closed, launched, power page over it)
     readonly property bool typing: searching && !finder && !powerOver && (phase === "opening" || phase === "open")
     onTypingChanged: Pad.forSearch(screenName, typing && input === "pad")
-    onPageChanged: ensurePageMade()
+    onPageChanged: { ensurePageMade(); if (launcher.door !== page) launcher.door = "" }
     function pageLoaded(name) { if (Shell.debug) console.warn("ATOM atom page made", name, Date.now() - pageAsked, "ms") }
     function setPage(p) {
         if (p === page) return
@@ -441,6 +441,7 @@ Window {
         setPage(tabs[(i + dd + tabs.length) % tabs.length])
     }
     function toggleTheme() { setPage(page === "theme" ? pageBefore : "theme") }
+    function leavePage() { if (launcher.door === page) launcher.close(); else setPage(pageBefore) }      // (out of Theme or Atom Manager)
     // Atom Manager (the gear at the bottom right, F1, the pad's View): at a section ("updates" from the banner)
     property string managerAt: ""
     function toggleManager(sec) {
@@ -745,7 +746,7 @@ Window {
         }
         // the Theme page first (it walks its own parts; B/Esc it doesn't take leaves it)
         if ((page === "theme" || page === "manager") && !searching && pageApi && pageApi.key && pageApi.key(event)) { event.accepted = true; return }
-        if (k === Qt.Key_Escape) { if (searching) closeSearch(); else if (page === "theme" || page === "manager") setPage(pageBefore); else launcher.close(); event.accepted = true; return }
+        if (k === Qt.Key_Escape) { if (searching) closeSearch(); else if (page === "theme" || page === "manager") leavePage(); else launcher.close(); event.accepted = true; return }
         if (searching) {        // the query takes letters, spaces and Backspace; the arrows and Enter go to the results
             if (k === Qt.Key_Backspace) { launcher.query = launcher.query.slice(0, -1); event.accepted = true; return }
             if (event.text && event.text.length && event.text >= " " && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {

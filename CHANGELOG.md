@@ -23,6 +23,18 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - Over a bright window, the small text in panels stays readable on every see-through material.
 - A panel never covers the taskbar it came from: if it's too tall for the screen, it scrolls, or puts part of itself beside the rest.
 
+**The launcher and the search**
+- Type a word on the desktop and the search has all of it: the first letter used to get lost.
+- **Atom's own places are in the search**: the clipboard, the Control Center, the calendar, notifications, the system's meters, Game
+  Keeper, the Theme page, Atom Manager and Power, by their name or what you'd call them ("wallpapers", "cpu", "restart").
+- "Search the web" is there once, always last, on the engine picked in KDE's settings. Shortcuts such as "gh: atom" keep their own row.
+- In the Simplified launcher the big card is always the match that's lit, the list follows the arrows, and after a search from the
+  desktop the keys work the next time it opens.
+- The Theme page or Atom Manager opened with a shortcut or from Settings: Esc takes you back to what you were doing, not to the
+  launcher's Home.
+- The key hints at the bottom are easy to read over any wallpaper.
+- The Apps page has its categories' icons in every language.
+
 **Game Keeper**
 - Each game has a switch, **Let Game Keeper tune it**, in its panel and in Settings. While Steam is open the change waits, and
   it's made as soon as Steam closes. Off puts the game back as it was. No more commands to type.

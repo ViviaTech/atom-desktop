@@ -20,7 +20,7 @@ Item {
     visible: false
 
     property var pages: []
-    property var byCat: ({})            // category label -> name-sorted items (shared by Atom AppsPage)
+    property var byCat: ({})            // category id -> name-sorted items (shared by Atom AppsPage)
     property int rev: 0                 // bumps whenever the pages are rebuilt
     readonly property string home: String(StandardPaths.writableLocation(StandardPaths.HomeLocation)).replace(/^file:\/\//, "")
     WatchedJson { id: data; path: hm.home + "/.cache/rice/launcher.json"; onChanged: hm.schedule() }
@@ -87,19 +87,19 @@ Item {
     }
     function rebuild() {
         const C = hm.launcher.categories
-        const byLabel = {}
+        const by = {}           // category id -> its items
         for (let i = 0; i < cats.count; i++) {
             const h = cats.objectAt(i)
-            if (h && C[i]) byLabel[C[i].label] = h.read().map(o => hm.itemOf(o, C[i].model))
+            if (h && C[i]) by[C[i].id] = h.read().map(o => hm.itemOf(o, C[i].model))
         }
         const pins = favs.read().map(o => hm.itemOf(o, hm.launcher.favorites))
         const pinned = new Set(pins.map(p => p.key))
-        const all = byLabel["All"] || []
+        const all = by.all || []
         // (what you used lately, but not a game with a cover: the Games row just below has it, latest first)
-        const covered = new Set((byLabel["Games"] || []).filter(a => a.art && a.art.portrait).map(a => a.key))
-        const recent = (byLabel["Recent"] || []).filter(a => !pinned.has(a.key) && !covered.has(a.key)).slice(0, 10)
+        const covered = new Set((by.games || []).filter(a => a.art && a.art.portrait).map(a => a.key))
+        const recent = (by.recent || []).filter(a => !pinned.has(a.key) && !covered.has(a.key)).slice(0, 10)
         // games: the menu's Games category, those with Steam's art first (the most recently played first)
-        const games = (byLabel["Games"] || []).map(a => Object.assign(a, { game: true }))
+        const games = (by.games || []).map(a => Object.assign(a, { game: true }))
         const byLast = (a, b) => (b.last || 0) - (a.last || 0)
         const covers = games.filter(a => a.art && a.art.portrait).sort(byLast)
         const tools = games.filter(a => !(a.art && a.art.portrait)).sort(byLast)
@@ -107,7 +107,6 @@ Item {
         const homeTools = tools.filter(a => !shown.has(a.key))
         for (const a of covers.concat(homeTools)) shown.add(a.key)
         const most = all.filter(a => a.score > 0 && !shown.has(a.key)).sort((a, b) => b.score - a.score).slice(0, 14)
-        const skip = new Set(["All", "Recent"])
         const pages = [
             { id: "home", label: "Home", rows: [
                 row("jump", "", "square", pins, { extra: recent, labeled: true }),
@@ -115,8 +114,8 @@ Item {
                 row("tools", "Launchers & tools", "square", homeTools, { labeled: true }),
                 row("most", "Most used", "square", most, { labeled: true }),
             ]},
-            { id: "apps", label: "Apps", rows: C.filter(c => !skip.has(c.label)).map(c =>
-                row("cat-" + c.label, c.label, "square", byLabel[c.label] || [], { labeled: true, count: true })) },
+            { id: "apps", label: "Apps", rows: C.filter(c => c.id !== "all" && c.id !== "recent").map(c =>
+                row("cat-" + c.id, c.label, "square", by[c.id] || [], { labeled: true, count: true })) },
             { id: "games", label: "Games", rows: [
                 row("library", "Library", "poster", covers.length ? covers : tools, { count: true }),
                 row("tools", "Launchers & tools", "square", covers.length ? tools : [], { labeled: true, count: true }),
@@ -124,7 +123,7 @@ Item {
         ]
         for (const p of pages) p.rows = p.rows.filter(r => r.items.length)
         const sortedCats = {}
-        for (const k in byLabel) sortedCats[k] = byLabel[k].slice().sort((a, b) => a.name.localeCompare(b.name))
+        for (const k in by) sortedCats[k] = by[k].slice().sort((a, b) => a.name.localeCompare(b.name))
         hm.byCat = sortedCats
         hm.pages = pages
         hm.rev++

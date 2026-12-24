@@ -13,12 +13,13 @@ Item {
     required property var stage
     readonly property Item plate: finderCard
     readonly property var rice: finderRoot.stage ? finderRoot.stage.look : null
-    readonly property var runner: finderRoot.stage ? finderRoot.stage.launcher.runnerModel : null
     readonly property string query: finderRoot.stage ? finderRoot.stage.launcher.query : ""
     function d(px) { return finderRoot.stage ? finderRoot.stage.d(px) : px }
 
-    property var results: []
-    property int selectedIndex: 0
+    // what the launcher found and which of it is selected (the launcher's: SearchList.qml, main.qml)
+    readonly property var results: finderRoot.visible && finderRoot.stage ? finderRoot.stage.launcher.found : []
+    readonly property int selectedIndex: finderRoot.stage ? finderRoot.stage.launcher.selIndex : 0
+    onSelectedIndexChanged: resList.positionViewAtIndex(selectedIndex, ListView.Contain)
     readonly property bool hasQuery: query.trim().length > 0
     readonly property bool hasResults: hasQuery && results.length > 0
     readonly property real plateW: Math.min(d(720), width * 0.64)
@@ -43,94 +44,21 @@ Item {
         queryInput.focus = false
     }
     function moveSel(delta) {
-        if (!results.length) return
-        selectedIndex = Math.max(0, Math.min(results.length - 1, selectedIndex + delta))
-        resList.positionViewAtIndex(selectedIndex, ListView.Contain)
+        if (results.length) finderRoot.stage.launcher.selectFound(Math.max(0, Math.min(results.length - 1, selectedIndex + delta)))
     }
-    function openItem(it) {
-        if (!it || !finderRoot.stage) return
-        if (it.web) {
-            Qt.openUrlExternally("https://duckduckgo.com/?q=" + encodeURIComponent(finderRoot.query))
-            finderRoot.stage.launcher.close(true)
-            return
-        }
-        finderRoot.stage.launcher.launch(it.model, it.row)
-    }
-    function activateSel() {
-        if (results.length && selectedIndex >= 0 && selectedIndex < results.length) {
-            openItem(results[selectedIndex])
-        } else if (hasQuery) {
-            openItem({ web: true })
-        }
-    }
+    function openItem(it) { if (it && finderRoot.stage) finderRoot.stage.launcher.openFound(it) }
+    function activateSel() { if (finderRoot.stage) finderRoot.stage.launcher.activateSelection() }
     function optionsSel() {
-        if (!results.length || selectedIndex < 0 || selectedIndex >= results.length) return
-        const it = results[selectedIndex]
-        const dl = resList.itemAtIndex(selectedIndex)
-        if (it && it.model && !it.web && dl) finderRoot.stage.launcher.menu.openFor(dl, it.model, it.row)
+        const it = results[selectedIndex], dl = resList.itemAtIndex(selectedIndex)
+        if (it && it.roles && dl) finderRoot.stage.launcher.menu.openFor(dl, it.model, it.row)
     }
 
-    // Harvest KRunner matches grouped by runner into a single ranked list (same source as SearchPage)
-    Repeater {
-        id: groups
-        model: finderRoot.visible ? finderRoot.runner : null
-        delegate: Item {
-            required property int index
-            readonly property var matches: finderRoot.runner ? finderRoot.runner.modelForRow(index) : null
-            readonly property string groupName: matches ? String(matches.name || "") : ""
-            readonly property alias rows: rowRep
-            Repeater {
-                id: rowRep
-                model: parent.matches
-                delegate: Item {
-                    required property var model
-                    readonly property string name: String(model.display || "")
-                    readonly property var icon: model.decoration
-                    readonly property string desc: String(model.description || "")
-                }
-                onCountChanged: if (finderRoot.visible) settle.restart()
-            }
-        }
-        onCountChanged: if (finderRoot.visible) settle.restart()
-    }
-    Connections {
-        target: finderRoot.runner
-        enabled: finderRoot.visible && !!finderRoot.runner
-        function onQueryFinished() { settle.restart() }
-    }
-    onQueryChanged: if (finderRoot.visible) {
-        if (!query.trim()) { results = []; selectedIndex = 0 }
-        else settle.restart()
-    }
-    onVisibleChanged: {
-        if (visible) {
-            settle.restart()
-        } else {
-            settle.stop()
-            results = []
-            selectedIndex = 0
-        }
-    }
-    Timer { id: settle; interval: 40; onTriggered: if (finderRoot.visible) finderRoot.collect() }
-    function collect() {
-        if (!hasQuery) {
-            results = []
-            selectedIndex = 0
-            return
-        }
-        const out = []
-        for (let g = 0; g < groups.count; g++) {
-            const gi = groups.itemAt(g)
-            if (!gi || !gi.rows) continue
-            for (let i = 0; i < gi.rows.count && out.length < 39; i++) {
-                const r = gi.rows.itemAt(i)
-                if (r && r.name) out.push({ name: r.name, icon: r.icon, desc: r.desc || "", kind: gi.groupName, model: gi.matches, row: i })
-            }
-        }
-        out.push({ name: "Search the web", icon: "internet-web-browser", desc: "“" + query + "” on DuckDuckGo", kind: "Web", web: true })
-        results = out
-        selectedIndex = 0
-        resList.positionViewAtBeginning()
+    // the pointer picks a row only when it moves itself: rows scrolling under a resting pointer say "moved" too
+    property var pointerAt: null
+    function really(area, mouse) {
+        const g = area.mapToGlobal(mouse.x, mouse.y), was = pointerAt
+        pointerAt = g
+        return !!was && (Math.abs(g.x - was.x) > 0.5 || Math.abs(g.y - was.y) > 0.5)
     }
 
     // Any click outside the plate dismisses the finder
@@ -337,6 +265,7 @@ Item {
                 id: rowItem
                 required property int index
                 readonly property var entry: finderRoot.results[index] || ({ name: "", desc: "", icon: "", kind: "" })
+                readonly property var roles: entry.roles         // (the launcher's menu reads them off it)
                 readonly property bool sel: finderRoot.selectedIndex === index
                 width: resList.width
                 height: finderRoot.rowH
@@ -355,6 +284,13 @@ Item {
                     height: width
                     roundToIconSize: false
                     source: rowItem.entry.icon || ""
+                    Text {          // one of Atom's own places
+                        anchors.centerIn: parent
+                        text: rowItem.entry.glyph || ""
+                        color: finderRoot.rice.primary
+                        font.family: Tokens.font.icons
+                        font.pixelSize: finderRoot.d(28)
+                    }
                 }
 
                 Column {
@@ -429,11 +365,11 @@ Item {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
-                    onPositionChanged: if (!rowItem.sel) finderRoot.selectedIndex = rowItem.index
+                    onPositionChanged: mouse => { if (finderRoot.really(rowMa, mouse) && !rowItem.sel) finderRoot.stage.launcher.selectFound(rowItem.index) }
                     onClicked: mouse => {
-                        finderRoot.selectedIndex = rowItem.index
+                        finderRoot.stage.launcher.selectFound(rowItem.index)
                         if (mouse.button === Qt.RightButton) {
-                            if (rowItem.entry.model && !rowItem.entry.web)
+                            if (rowItem.entry.roles)
                                 finderRoot.stage.launcher.menu.openFor(rowItem, rowItem.entry.model, rowItem.entry.row)
                         } else {
                             finderRoot.openItem(rowItem.entry)

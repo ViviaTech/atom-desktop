@@ -3,22 +3,30 @@ import QtQuick.Effects
 import org.kde.kirigami as Kirigami
 import Rice
 
-// Atom Home's search results (KRunner, through the launcher's RunnerModel): the selected match large on the
-// left (a card in its icon's colour: its name, what it is, and Enter), every match grouped by kind on the
-// right. The launcher keeps the selection (selGroup, selRow; the arrows walk it); the pointer selects what
-// it's over, a click launches, a right click opens the match's menu.
+// Atom Home's search results (what the launcher found: SearchList.qml): the selected one large on the left (a card in
+// its icon's colour: its name, what it is, and Enter), every one grouped by kind on the right. The launcher keeps the
+// selection (selIndex; the arrows walk it); the pointer selects what it's over, a click launches, a right click opens
+// the match's menu.
 Item {
     id: hs
     required property var launcher
     required property RicePalette rice
     property real unit: 1
     function u(n) { return Math.round(n * unit) }
-    readonly property var runner: launcher.runnerModel
-    property var sel: null                  // the selected match: { name, desc, icon } (its delegate fills it in)
-    readonly property bool hasResults: list.contentHeight > hs.u(20)
+    readonly property var found: launcher.found
+    readonly property var sel: found[launcher.selIndex] ?? null        // the one the card shows: always the one that's lit
+    readonly property bool hasResults: found.length > 0
     readonly property real contentH: hasResults ? Math.max(card.height, list.contentHeight) : 0   // (the finder's card fits it)
 
-    ImagePalette { id: colors; source: hs.sel ? hs.sel.icon : "" }
+    // the pointer picks a row only when it moves itself: rows scrolling under a resting pointer say "moved" too
+    property var pointerAt: null
+    function really(area, mouse) {
+        const g = area.mapToGlobal(mouse.x, mouse.y), was = pointerAt
+        pointerAt = g
+        return !!was && (Math.abs(g.x - was.x) > 0.5 || Math.abs(g.y - was.y) > 0.5)
+    }
+
+    ImagePalette { id: colors; source: hs.sel ? hs.sel.icon ?? "" : "" }
     readonly property color tint: C.appTint(colors, rice.primary)
 
     // ---- the selected match, large
@@ -42,7 +50,14 @@ Item {
             x: hs.u(26); y: hs.u(26)
             width: hs.u(84); height: width
             roundToIconSize: false
-            source: hs.sel ? hs.sel.icon : ""
+            source: hs.sel ? hs.sel.icon ?? "" : ""
+            Text {      // one of Atom's own places
+                anchors.centerIn: parent
+                text: hs.sel ? hs.sel.glyph ?? "" : ""
+                color: "#ffffff"
+                font.family: Tokens.font.icons
+                font.pixelSize: hs.u(68)
+            }
         }
         Column {
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: hs.u(26) }
@@ -61,7 +76,7 @@ Item {
             Text {
                 width: parent.width
                 visible: text !== ""
-                text: hs.sel ? hs.sel.desc : ""
+                text: hs.sel ? hs.sel.desc || hs.sel.kind : ""
                 elide: Text.ElideRight
                 color: C.alpha("#ffffff", 0.72)
                 font.family: Tokens.font.ui
@@ -78,7 +93,7 @@ Item {
                     anchors.centerIn: parent
                     spacing: hs.u(8)
                     Text { anchors.verticalCenter: parent.verticalCenter; text: "keyboard_return"; color: "#0a0d13"; font.family: Tokens.font.icons; font.pixelSize: hs.u(20) }
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: "Open"; color: "#0a0d13"; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: hs.u(15) }
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: hs.sel && hs.sel.web ? "Search" : "Open"; color: "#0a0d13"; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: hs.u(15) }
                 }
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hs.launcher.activateSelection() }
             }
@@ -91,20 +106,25 @@ Item {
         anchors { left: card.right; leftMargin: hs.u(22); right: parent.right; top: parent.top; bottom: parent.bottom }
         clip: true
         boundsBehavior: Flickable.StopAtBounds
-        model: hs.runner
+        model: hs.found.length
         spacing: 0
+        cacheBuffer: 10000          // (every row is made, so its height is the real one)
         opacity: hs.launcher.searching ? 0.6 : 1
         Behavior on opacity { NumberAnimation { duration: Tokens.base } }
+        // the arrows bring the selected row into sight, with the name of its kind if it's the first of it
+        Connections {
+            target: hs.launcher
+            function onSelIndexChanged() { if (hs.launcher.selIndex === 0) list.positionViewAtBeginning(); else list.positionViewAtIndex(hs.launcher.selIndex, ListView.Contain) }
+        }
         delegate: Column {
             id: group
             required property int index
-            required property var model
-            readonly property var matches: hs.runner ? hs.runner.modelForRow(index) : null
+            readonly property var entry: hs.found[index] ?? ({ name: "", desc: "", kind: "" })
+            readonly property bool first: index === 0 || (hs.found[index - 1] ?? entry).kind !== entry.kind
             width: list.width
-            visible: rows.count > 0
-            height: visible ? implicitHeight : 0
             Text {
-                text: String(group.matches ? group.matches.name : "").toUpperCase()
+                visible: group.first
+                text: String(group.entry.kind).toUpperCase()
                 leftPadding: hs.u(14)
                 topPadding: hs.u(12)
                 bottomPadding: hs.u(6)
@@ -114,79 +134,78 @@ Item {
                 font.pixelSize: hs.u(13)
                 font.letterSpacing: hs.u(1.2)
             }
-            Repeater {
-                id: rows
-                model: group.matches
-                delegate: Rectangle {
-                    id: match
-                    required property int index
-                    required property var model
-                    readonly property bool selected: hs.launcher.selGroup === group.index && hs.launcher.selRow === index
-                    width: group.width
-                    height: hs.u(62)
-                    radius: hs.u(16)
-                    // the selection is a lit row (a glass fill and a hairline), hover a fainter one: never a
-                    // ring (that read as a text field)
-                    color: selected ? C.alpha(hs.rice.fg, 0.12) : mm.containsMouse ? C.alpha(hs.rice.fg, 0.05) : "transparent"
-                    border.width: selected ? 1 : 0
-                    border.color: C.alpha(hs.rice.edge, 0.18)
-                    Behavior on color { ColorAnimation { duration: Tokens.fast } }
-                    function publish() { hs.sel = { name: String(match.model.display || ""), desc: String(match.model.description || group.matches.name || ""), icon: match.model.decoration } }
-                    onSelectedChanged: if (selected) publish()
-                    Component.onCompleted: if (selected) publish()
-                    Row {
-                        anchors { left: parent.left; leftMargin: hs.u(16); verticalCenter: parent.verticalCenter }
-                        spacing: hs.u(14)
-                        Kirigami.Icon {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: hs.u(36); height: width
-                            roundToIconSize: false
-                            source: match.model.decoration
-                        }
-                        Column {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: match.width - hs.u(130)
-                            Text {
-                                width: parent.width
-                                text: match.model.display
-                                elide: Text.ElideRight
-                                color: hs.rice.fg
-                                font.family: Tokens.font.ui
-                                font.weight: Font.DemiBold
-                                font.pixelSize: hs.u(17)
-                            }
-                            Text {
-                                width: parent.width
-                                visible: text !== ""
-                                text: match.model.description || ""
-                                elide: Text.ElideRight
-                                color: hs.rice.fgDim
-                                font.family: Tokens.font.ui
-                                font.pixelSize: hs.u(14.5)
-                            }
+            Rectangle {
+                id: match
+                readonly property var roles: group.entry.roles          // (the launcher's menu reads them off it)
+                readonly property bool selected: hs.launcher.selIndex === group.index
+                width: group.width
+                height: hs.u(62)
+                radius: hs.u(16)
+                // the selection is a lit row (a glass fill and a hairline), hover a fainter one: never a
+                // ring (that read as a text field)
+                color: selected ? C.alpha(hs.rice.fg, 0.12) : mm.containsMouse ? C.alpha(hs.rice.fg, 0.05) : "transparent"
+                border.width: selected ? 1 : 0
+                border.color: C.alpha(hs.rice.edge, 0.18)
+                Behavior on color { ColorAnimation { duration: Tokens.fast } }
+                Row {
+                    anchors { left: parent.left; leftMargin: hs.u(16); verticalCenter: parent.verticalCenter }
+                    spacing: hs.u(14)
+                    Kirigami.Icon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: hs.u(36); height: width
+                        roundToIconSize: false
+                        source: group.entry.icon ?? ""
+                        Text {
+                            anchors.centerIn: parent
+                            text: group.entry.glyph ?? ""
+                            color: hs.rice.primary
+                            font.family: Tokens.font.icons
+                            font.pixelSize: hs.u(28)
                         }
                     }
-                    Rectangle {     // what Enter does, on the selected row
-                        anchors { right: parent.right; rightMargin: hs.u(14); verticalCenter: parent.verticalCenter }
-                        width: hs.u(30); height: hs.u(24); radius: hs.u(7)
-                        color: "transparent"
-                        border.width: 1
-                        border.color: C.alpha(hs.rice.fg, 0.22)
-                        opacity: match.selected ? 1 : 0
-                        Behavior on opacity { NumberAnimation { duration: Tokens.fast } }
-                        Text { anchors.centerIn: parent; text: "keyboard_return"; color: hs.rice.fgDim; font.family: Tokens.font.icons; font.pixelSize: hs.u(16) }
-                    }
-                    MouseArea {
-                        id: mm
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton
-                        onPositionChanged: if (!match.selected) { hs.launcher.selGroup = group.index; hs.launcher.selRow = match.index }
-                        onClicked: mouse => {
-                            if (mouse.button === Qt.RightButton) hs.launcher.menu.openFor(match, group.matches, match.index)
-                            else hs.launcher.launch(group.matches, match.index)
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: match.width - hs.u(130)
+                        Text {
+                            width: parent.width
+                            text: group.entry.name
+                            elide: Text.ElideRight
+                            color: hs.rice.fg
+                            font.family: Tokens.font.ui
+                            font.weight: Font.DemiBold
+                            font.pixelSize: hs.u(17)
                         }
+                        Text {
+                            width: parent.width
+                            visible: text !== ""
+                            text: group.entry.desc
+                            elide: Text.ElideRight
+                            color: hs.rice.fgDim
+                            font.family: Tokens.font.ui
+                            font.pixelSize: hs.u(14.5)
+                        }
+                    }
+                }
+                Rectangle {     // what Enter does, on the selected row
+                    anchors { right: parent.right; rightMargin: hs.u(14); verticalCenter: parent.verticalCenter }
+                    width: hs.u(30); height: hs.u(24); radius: hs.u(7)
+                    color: "transparent"
+                    border.width: 1
+                    border.color: C.alpha(hs.rice.fg, 0.22)
+                    opacity: match.selected ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: Tokens.fast } }
+                    Text { anchors.centerIn: parent; text: "keyboard_return"; color: hs.rice.fgDim; font.family: Tokens.font.icons; font.pixelSize: hs.u(16) }
+                }
+                MouseArea {
+                    id: mm
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onPositionChanged: mouse => { if (hs.really(mm, mouse) && !match.selected) hs.launcher.selectFound(group.index) }
+                    onClicked: mouse => {
+                        if (mouse.button !== Qt.RightButton) hs.launcher.openFound(group.entry)
+                        else if (group.entry.roles) hs.launcher.menu.openFor(match, group.entry.model, group.entry.row)
                     }
                 }
             }

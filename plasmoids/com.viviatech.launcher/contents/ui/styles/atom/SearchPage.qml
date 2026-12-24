@@ -3,56 +3,17 @@ import org.kde.kirigami as Kirigami
 import Rice
 import "Layout.js" as L
 
-// Atom's search: KRunner's matches (the launcher's runner: apps, settings, files, maths, units...) on one ring round the
-// core, the best in the slot (up/down turn it, Enter or a click opens), and "Search the web" always last (KDE's default
-// web shortcut is unset here: DuckDuckGo, as KDE falls back to). The stage owns the query (typing anywhere adds to it).
+// Atom's search: what the launcher found (SearchList: apps, Atom's places, settings, files, maths, units, the web last) on
+// one ring round the core, the best in the slot (up/down turn it, Enter or a click opens). The stage owns the query (typing
+// anywhere adds to it).
 Item {
     id: page
     required property var stage
     anchors.fill: parent
-    readonly property var runner: page.stage ? page.stage.launcher.runnerModel : null
     readonly property string query: page.stage ? page.stage.launcher.query : ""
     property var results: []
-
-    // every group's matches, read through delegates (one list, rebuilt a beat after anything changes)
-    Repeater {
-        id: groups
-        model: page.visible ? page.runner : null
-        delegate: Item {
-            required property int index
-            readonly property var matches: page.runner ? page.runner.modelForRow(index) : null
-            readonly property string groupName: matches ? String(matches.name || "") : ""
-            readonly property alias rows: rowRep
-            Repeater {
-                id: rowRep
-                model: parent.matches
-                delegate: Item {
-                    required property var model
-                    readonly property string name: String(model.display || "")
-                    readonly property var icon: model.decoration
-                    readonly property string desc: String(model.description || "")
-                }
-                onCountChanged: if (page.visible) settle.restart()
-            }
-        }
-        onCountChanged: if (page.visible) settle.restart()
-    }
-    Connections { target: page.runner; enabled: page.visible; function onQueryFinished() { settle.restart() } }
-    onQueryChanged: if (page.visible) settle.restart()
-    Timer { id: settle; interval: 60; onTriggered: if (page.visible) page.collect() }
-    function collect() {
-        const out = []
-        for (let g = 0; g < groups.count; g++) {
-            const gi = groups.itemAt(g)
-            if (!gi || !gi.rows) continue
-            for (let i = 0; i < gi.rows.count && out.length < 39; i++) {
-                const r = gi.rows.itemAt(i)
-                if (r && r.name) out.push({ name: r.name, icon: r.icon, desc: r.desc || gi.groupName, kind: gi.groupName, model: gi.matches, row: i })
-            }
-        }
-        if (page.query.trim()) out.push({ name: "Search the web", icon: "internet-web-browser", desc: "“" + page.query + "” on DuckDuckGo", kind: "Web", web: true })
-        page.results = out
-    }
+    readonly property var found: page.visible && page.stage ? page.stage.launcher.found : null
+    onFoundChanged: if (found) results = found
 
     AtomView {
         id: atom
@@ -61,13 +22,9 @@ Item {
         shells: page.results.length ? [L.lone("Results", page.results)] : []
         tint: page.tint
         onLaunched: it => page.open(it)
-        onOptions: (it, dl) => { if (it && it.model && !it.web && dl) page.stage.launcher.menu.openFor(dl, it.model, it.row) }
+        onOptions: (it, dl) => { if (it && it.roles && dl) page.stage.launcher.menu.openFor(dl, it.model, it.row) }
     }
-    function open(it) {
-        if (!it) return
-        if (it.web) { Qt.openUrlExternally("https://duckduckgo.com/?q=" + encodeURIComponent(page.query)); page.stage.launcher.close(true); return }
-        page.stage.launcher.launch(it.model, it.row)
-    }
+    function open(it) { if (it) page.stage.launcher.openFound(it) }
     ImagePalette { id: colours; source: page.visible && atom.focusItem ? atom.focusItem.icon : "" }
     readonly property color tint: C.appTint(colours, page.stage ? page.stage.look.primary : "#888888")
 
@@ -75,8 +32,8 @@ Item {
         const it = atom.focusItem, r = atom.ring
         if (!page.query.trim()) return { where: ["Search"], name: "Type to search", desc: "Apps, settings, files, maths and units" }
         if (!it || !r) return { where: ["Search", "“" + page.query + "”"], name: "Nothing yet", desc: "Still looking" }
-        return { where: ["Search", "“" + page.query + "”", (r.focusIndex + 1) + " of " + r.items.length], name: it.name, desc: it.desc,
-                 acts: [["A", it.web ? "Search" : "Open"]].concat(it.web ? [] : [["X", "Options"]]) }
+        return { where: ["Search", "“" + page.query + "”", (r.focusIndex + 1) + " of " + r.items.length], name: it.name, desc: it.desc || it.kind,
+                 acts: [["A", it.web ? "Search" : "Open"]].concat(it.roles ? [["X", "Options"]] : []) }
     }
     function publish() {
         if (!page.visible || !page.stage) return
@@ -93,8 +50,8 @@ Item {
         page.stage.hints = { pad: [["↕", "Turn"], ["A", "Open"], ["X", "Options"], ["Y", "Keyboard"], ["B", "Back"]],
                              keys: [["↑ ↓", "Turn"], ["Enter", "Open"], ["Esc", "Back"]] }
     }
-    onVisibleChanged: if (visible) { install(); collect(); publish() }
-    Component.onCompleted: { if (visible) { install(); collect(); publish() } }
+    onVisibleChanged: if (visible) { install(); publish() }
+    Component.onCompleted: { if (visible) { install(); publish() } }
     Connections {
         target: page.stage
         enabled: page.visible

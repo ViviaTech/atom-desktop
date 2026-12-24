@@ -134,7 +134,7 @@ were judged by a fresh pair of eyes, and the choice is noted here.
 - [x] B23 (3): Over a bright window, the small text in panels almost disappears.
 - [x] H3 (3): Game Keeper's advice is a terminal command, and it's cut off.
 - [x] B6 (4): The Game Keeper panel covers the taskbar and cuts its last line.
-- [ ] M8 (3): What you copied before is hidden behind Meta+V. (Its button is in the Control Center; the launcher's search comes with 16d.)
+- [x] M8 (3): What you copied before is hidden behind Meta+V.
 
 ### 16c. Notifications, and keys for the panels
 
@@ -151,13 +151,13 @@ were judged by a fresh pair of eyes, and the choice is noted here.
 
 ### 16d. Search and the launcher
 
-- [ ] B4 (2): Typing on the desktop always loses the first letter.
-- [ ] B5 (2): Searching for something that doesn't exist offers an app you didn't ask for.
-- [ ] B20 (4): Search offers the same web search twice.
-- [ ] B8 (4): The key hints at the bottom of the launcher fade into the wallpaper.
-- [ ] F15 (4): Esc on the Theme page leaves you in the launcher, even if you came from the desktop.
+- [x] B4 (2): Typing on the desktop always loses the first letter.
+- [x] B5 (2): Searching for something that doesn't exist offers an app you didn't ask for.
+- [x] B20 (4): Search offers the same web search twice.
+- [x] B8 (4): The key hints at the bottom of the launcher fade into the wallpaper.
+- [x] F15 (4): Esc on the Theme page leaves you in the launcher, even if you came from the desktop.
 - [ ] F19 (3): In Atom's launcher only the picked app or result has a name.
-- [ ] B27 (4): In any language but English, the launcher's categories lose their icons.
+- [x] B27 (4): In any language but English, the launcher's categories lose their icons.
 - [ ] R1 (4): A click on empty space doesn't close the launcher.
 
 ### 16e. The Theme page, with batch 15

@@ -333,6 +333,7 @@ Window {
         launchFly.visible = false
         searchOpen = false
         searchP = 0
+        searchLayer.query.focus = false        // (or the hidden field has the keys the next time it opens: Esc and the arrows did nothing)
         if (!wanted) { managing = false; tab = 0; tabBefore = 0 }
         if (stage.active && !wanted) handBack()
     }
@@ -582,7 +583,7 @@ Window {
         managing = true
         if (Shell.debug) console.warn("ATOM home manager", managerAt || "updates")
     }
-    onManagingChanged: if (!managing) Qt.callLater(() => keys.forceActiveFocus())
+    onManagingChanged: if (!managing) { if (launcher.door === "manager" && wanted) launcher.door = ""; Qt.callLater(() => keys.forceActiveFocus()) }
     // the page under it goes while it's open (only the backdrop stays), as it does for the search
     property real manageP: managing ? 1 : 0
     Behavior on manageP { NumberAnimation { duration: Tokens.ms(320); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn } }
@@ -625,6 +626,8 @@ Window {
         const at = b => { const q = b.mapToItem(null, b.width / 2, b.height / 2); return Math.round(screenObj.virtualX + q.x) + " " + Math.round(screenObj.virtualY + topGap + q.y) }
         console.warn("ATOM home tabs at", Math.round(screenObj.virtualX + tabsP.x), Math.round(screenObj.virtualY + topGap + tabsP.y), "search at", at(topBar.searchButton), "theme at", at(topBar.themeButton), "power at", at(topBar.powerButton))
     }
+    // (opened from outside on the Theme page or Atom Manager: on to anything else, it's the launcher like any other time)
+    onTabChanged: if (tab !== themeTab && launcher.door === "theme") launcher.door = ""
     function setTab(i) {
         if (i !== themeTab) i = (i + 3) % 3
         if (i === tab) return
@@ -1111,9 +1114,9 @@ Window {
                             color: "transparent"
                             border.width: 1
                             border.color: C.alpha(stage.rice.fg, 0.22)
-                            Text { id: kt; anchors.centerIn: parent; text: modelData[0]; color: stage.rice.fgDim; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: stage.u(13) }
+                            Text { id: kt; anchors.centerIn: parent; text: modelData[0]; color: stage.rice.fg; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: stage.u(13) }
                         }
-                        Text { anchors.verticalCenter: parent.verticalCenter; text: modelData[1]; color: stage.rice.muted; font.family: Tokens.font.ui; font.weight: Font.Medium; font.pixelSize: stage.u(14.5) }
+                        Text { anchors.verticalCenter: parent.verticalCenter; text: modelData[1]; color: stage.rice.fgDim; font.family: Tokens.font.ui; font.weight: Font.Medium; font.pixelSize: stage.u(14.5) }
                     }
                 }
             }
@@ -1273,12 +1276,12 @@ Window {
         const k = event.key
         if (k === Qt.Key_F1 && !searchOpen) { toggleManager(""); event.accepted = true; return }
         if (managing) {         // (Atom Manager has the keys: B/Esc out of its sections closes it)
-            if (!(managerLoader.item && managerLoader.item.key(event)) && k === Qt.Key_Escape) managing = false
+            if (!(managerLoader.item && managerLoader.item.key(event)) && k === Qt.Key_Escape) { if (launcher.door === "manager") launcher.close(); else managing = false }
             event.accepted = true
             return
         }
         if (theming && !searchOpen && pageState().line !== "top" && studio && studio.key(event)) { event.accepted = true; return }
-        if (k === Qt.Key_Escape) { if (searchOpen) closeSearch(); else if (theming) setTab(tabBefore); else launcher.close(); event.accepted = true; return }
+        if (k === Qt.Key_Escape) { if (searchOpen) closeSearch(); else if (theming && launcher.door !== "theme") setTab(tabBefore); else launcher.close(); event.accepted = true; return }
         if (k === Qt.Key_Tab) { setTab(theming ? tabBefore : tab + 1); event.accepted = true; return }
         if (k === Qt.Key_Backtab) { setTab(theming ? tabBefore : tab - 1); event.accepted = true; return }
         if (k === Qt.Key_Left) { step(-1, 0); event.accepted = true; return }

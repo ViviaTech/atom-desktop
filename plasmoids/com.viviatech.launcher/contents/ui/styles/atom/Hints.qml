@@ -3,7 +3,8 @@ import Atom.Native
 import Rice
 
 // Atom's hints, bottom left: what the controls do on this page, for the input in use only (stage.input: the pad's
-// letters, the keys, NOTHING for the pointer: the user, 2026-11-23). stage.hints = { pad: [["LB RB", "Pages"], ...],
+// letters, the keys, NOTHING for the pointer: the user, 2026-11-23), in the full text colour over the scene's shade along
+// the bottom (Scene.qml: they're for someone who doesn't know the keys yet). stage.hints = { pad: [["LB RB", "Pages"], ...],
 // keys: [["Tab", "Pages"], ...] } (the page sets it); on the top bar its own; every page adds the way up to it.
 Row {
     id: hints
@@ -36,10 +37,10 @@ Row {
                 Rectangle { required property string modelData
                             width: Math.max(height, kt.implicitWidth + hints.d(12)); height: hints.d(26); radius: hints.d(8)
                             anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-                            color: "transparent"; border.width: Math.max(1, hints.d(1.5)); border.color: C.alpha(hints.rice.fg, 0.34)
-                            Text { id: kt; anchors.centerIn: parent; text: modelData; color: hints.rice.fgDim; font.family: Tokens.font.ui; font.weight: Font.Bold; font.pixelSize: hints.d(12.5) } }
+                            color: "transparent"; border.width: Math.max(1, hints.d(1.5)); border.color: C.alpha(hints.rice.fg, 0.5)
+                            Text { id: kt; anchors.centerIn: parent; text: modelData; color: hints.rice.fg; font.family: Tokens.font.ui; font.weight: Font.Bold; font.pixelSize: hints.d(12.5) } }
             }
-            Text { anchors.verticalCenter: parent.verticalCenter; text: String(modelData[1]); color: hints.rice.fgDim; font.family: Tokens.font.ui; font.pixelSize: hints.d(14.5) }
+            Text { anchors.verticalCenter: parent.verticalCenter; text: String(modelData[1]); color: hints.rice.fg; font.family: Tokens.font.ui; font.pixelSize: hints.d(14.5) }
         }
     }
 }

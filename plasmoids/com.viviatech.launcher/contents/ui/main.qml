@@ -137,6 +137,9 @@ PlasmoidItem {
     function run(cmd) { sh.connectSource(cmd + " #run") }      // a fixed set of commands: fixed names (RiceShell)
 
     // Atom Home's Theme page (the stage watches themeAsk) and Atom Manager (watches managerAsk)
+    // door: the page the launcher was opened on from outside it ("theme" by Meta+Shift+W or from Atom Settings, "manager"):
+    // leaving that page closes the launcher, whose Home was never asked for. The stage empties it on the way to another page
+    property string door: ""
     property int themeAsk: 0
     property string themeRow: ""
     function openTheme(row) { themeRow = row || ""; themeAsk++ }
@@ -147,6 +150,8 @@ PlasmoidItem {
     // Atom.Native Bus before opening the launcher: read and clear in-process (zero shell fork on normal opens)
     onShownChanged: {
         if (root.shown && !root.stageReady) root.stageReady = true
+        if (root.shown && Shell.debug) console.warn("ATOM launcher categories", JSON.stringify(root.categories.map(c => c.id + " " + c.icon + " " + c.label)))
+        root.door = ""
         Qt.callLater(root.takeStyle)        // a launcher style chosen while it was open applies once it's closed
         if (root.shown) {
             const note = Bus.get("themeOpen")
@@ -155,7 +160,7 @@ PlasmoidItem {
                 const age = note.at ? Date.now() / 1000 - Number(note.at) : 0
                 if (age <= 5 && ["walls", "colours", "materials", "taskbar", "looks", "launcher", "desktop", "desk", "lock", "lights", "modules"].indexOf(note.tab) >= 0) {
                     const tab = note.tab
-                    Qt.callLater(() => root.openTheme(tab))
+                    Qt.callLater(() => { root.openTheme(tab); root.door = "theme" })
                 }
             }
             const mnote = Bus.get("managerOpen")
@@ -164,7 +169,7 @@ PlasmoidItem {
                 const mage = mnote.at ? Date.now() / 1000 - Number(mnote.at) : 0
                 const sec = String(mnote.sec || mnote.section || "updates")
                 if (mage <= 5 && ["updates", "health", "credits", "system"].indexOf(sec) >= 0) {
-                    Qt.callLater(() => root.openManager(sec))
+                    Qt.callLater(() => { root.openManager(sec); root.door = "manager" })
                 }
             }
         }
@@ -214,13 +219,19 @@ PlasmoidItem {
     readonly property var ownFavorites: ownRootModel ? ownRootModel.favoritesModel : null
     readonly property var favorites: host.ownFavorites
 
-    // chips: All, Recent, then the menu's categories
-    readonly property var catIcons: ({
-        "all applications": "apps", "recent applications": "history", "development": "code",
-        "education": "school", "games": "sports_esports", "graphics": "palette", "internet": "language",
-        "multimedia": "play_circle", "office": "description", "science": "science", "settings": "tune",
-        "system": "settings", "utilities": "construction", "help": "help", "lost & found": "inventory_2"
+    // All, Recent, then the menu's categories: { id, label, icon, model }. The menu's labels are in the user's language, so
+    // which category one is comes from its icon's name (applications-games: "games")
+    readonly property var catGlyphs: ({
+        development: "code", education: "school", games: "sports_esports", graphics: "palette", internet: "language", network: "language",
+        multimedia: "play_circle", office: "description", science: "science", engineering: "science", toys: "toys", utilities: "construction",
+        accessories: "construction", system: "settings", settings: "tune", help: "help", other: "inventory_2"
     })
+    function catId(iconName) {
+        const n = String(iconName || "").replace(/-symbolic$/, "")
+        if (/^help-/.test(n)) return "help"
+        if (/^preferences-/.test(n)) return "settings"
+        return n.replace(/^applications-/, "")
+    }
     property var ownCategories: []
     readonly property var categories: host.ownCategories
     property int category: 0
@@ -233,9 +244,13 @@ PlasmoidItem {
             const m = R.modelForRow(i)
             const label = String(R.data(R.index(i, 0), Qt.DisplayRole) || "")
             if (!m || !label) continue                      // separator
-            if (m.description === "KICKER_ALL_MODEL") all = { label: "All", icon: "apps", model: m }
-            else if (i === 0) recent = { label: "Recent", icon: "history", model: m }
-            else out.push({ label: label, icon: catIcons[label.toLowerCase()] || "folder", model: m })
+            if (m.description === "KICKER_ALL_MODEL") all = { id: "all", label: "All apps", icon: "apps", model: m }
+            else if (i === 0) recent = { id: "recent", label: "Recent", icon: "history", model: m }
+            else {
+                const what = catId(R.data(R.index(i, 0), Qt.DecorationRole))
+                // (a menu of the user's own can give two categories one icon: each keeps an id of its own)
+                out.push({ id: out.some(c => c.id === what) ? what + "-" + i : what, label: label, icon: catGlyphs[what] || "folder", model: m })
+            }
         }
         ownCategories = [all, recent].filter(c => c && c.model.count > 0).concat(out)
         if (category >= ownCategories.length) category = 0
@@ -253,6 +268,9 @@ PlasmoidItem {
     readonly property var homeModel: host.ownHomeModel
 
     // Lazy KRunner: zero runner plugins load at login; instantiated once on the host upon first search
+    // (the runner's groups come in this order, one per runner: SearchList goes by it)
+    readonly property var runnerIds: ["krunner_services", "krunner_systemsettings", "calculator", "unitconverter",
+                                      "krunner_sessions", "krunner_powerdevil", "locations", "baloosearch", "krunner_webshortcuts"]
     property bool runnerWanted: false
     property string hostQuery: ""
     function ensureRunner() {
@@ -274,8 +292,7 @@ PlasmoidItem {
             favoritesModel: root.ownFavorites
             mergeResults: false
             query: root.hostQuery
-            runners: ["krunner_services", "krunner_systemsettings", "calculator", "unitconverter",
-                      "krunner_sessions", "krunner_powerdevil", "locations", "baloosearch", "krunner_webshortcuts"]
+            runners: root.runnerIds
         }
     }
     Kicker.DragHelper { id: dragHelper; dragIconSize: Kirigami.Units.iconSizes.medium }
@@ -290,7 +307,7 @@ PlasmoidItem {
         if (Shell.debug) console.warn("ATOM search asks", JSON.stringify(query), Date.now() % 100000)
         if (query !== "") ensureRunner()
         if (host) host.hostQuery = query
-        selGroup = 0; selRow = 0; Qt.callLater(fixSelection)
+        selIndex = 0; selMoved = false; openNext = false
         awaiting = query !== ""; awaitCap.restart()
     }
     // KRunner is still working on this query. The model debounces before it starts, so a query
@@ -300,37 +317,71 @@ PlasmoidItem {
     Timer { id: awaitCap; interval: 4000; onTriggered: root.awaiting = false }
     readonly property bool searching: query !== "" && (awaiting || !!(runnerModel && runnerModel.querying))
 
-    // keyboard selection in the results: (group, row), kept on a row that exists
-    property int selGroup: 0
-    property int selRow: 0
-    function groupCount(g) { const m = runnerModel ? runnerModel.modelForRow(g) : null; return m ? m.count : 0 }
-    function fixSelection() {
-        if (!runnerModel) return
-        if (groupCount(selGroup) > selRow) return
-        for (let g = 0; g < runnerModel.count; g++)
-            if (groupCount(g) > 0) { selGroup = g; selRow = 0; return }
+    // what the search found, one list for every style (SearchList.qml), and the entry selected in it (a style may keep its own)
+    SearchList { id: searchList; launcher: root; active: root.shown }
+    readonly property var found: searchList.results
+    property int selIndex: 0
+    property bool selMoved: false           // by the user: it stays on its entry while more comes in
+    property string selKey: ""
+    property bool openNext: false           // Enter came before anything was found: the first match opens as it arrives
+    onFoundChanged: {
+        const i = selMoved ? found.findIndex(f => f.key === selKey) : 0
+        selIndex = Math.max(0, i)
+        if (i < 0) selMoved = false
+        if (openNext && found.length) { openNext = false; Qt.callLater(activateSelection) }
     }
-    function moveSelection(d) {
-        if (!runnerModel) return
-        fixSelection()
-        let g = selGroup, r = selRow + d
-        while (g >= 0 && g < runnerModel.count) {
-            if (r >= 0 && r < groupCount(g)) { selGroup = g; selRow = r; return }
-            g += d
-            r = d > 0 ? 0 : groupCount(g) - 1
-        }
+    function selectFound(i) {
+        if (i < 0 || i >= found.length) return
+        selIndex = i; selKey = found[i].key; selMoved = true
     }
-    function activateSelection() {
-        if (!runnerModel) return
-        fixSelection()
-        const m = runnerModel.modelForRow(selGroup)
-        if (m && selRow < m.count) launch(m, selRow)
-    }
+    function moveSelection(d) { selectFound(selIndex + d) }
+    function activateSelection() { if (found.length) openFound(found[selIndex]); else openNext = query.trim() !== "" }
     Connections {
         target: root.runnerModel
         enabled: !!root.runnerModel
-        function onCountChanged() { Qt.callLater(root.fixSelection) }
-        function onQueryFinished() { root.awaiting = false; Qt.callLater(root.fixSelection) }
+        function onQueryFinished() { root.awaiting = false }
+    }
+
+    // open one of them
+    function openFound(it) {
+        if (!it) return
+        if (Shell.debug) console.warn("ATOM found open", it.key)
+        if (it.place) openPlace(it.place)
+        else if (it.model) launch(it.model, it.row)
+        else if (it.web) {
+            Qt.openUrlExternally("https://duckduckgo.com/?q=" + encodeURIComponent(query.trim()))
+            close(true)
+        }
+    }
+    // one of Atom's own places: a panel on this screen, the power page, or a page of this launcher
+    function openPlace(id) {
+        const scr = Shell.screen || myScreenName, st = stages.objectAt(0)?.item
+        if (id === "power") { openPower(null); return }
+        if (id === "theme" || id === "manager") {
+            if (st && !(Shell.args && Shell.args.searchOnly)) {
+                st.closeSearch()
+                if (id === "theme") openTheme("walls"); else openManager("updates")
+            } else {            // from the search alone: it goes, then the launcher opens on that page
+                Bus.set(id === "theme" ? "themeOpen" : "managerOpen", { tab: "walls", sec: "updates", at: Date.now() / 1000 })
+                reopen.screen = scr
+                close(true)
+                reopen.restart()
+            }
+            return
+        }
+        Shell.open(id, scr, Shell.island(id, scr) ?? Shell.statusIsland(scr))
+    }
+    Timer {
+        id: reopen
+        property string screen: ""
+        interval: 60
+        repeat: true
+        onTriggered: {
+            const st = stages.objectAt(0)?.item
+            if (st && st.phase && st.phase !== "closed") return
+            stop()
+            if (!Shell.busy) Shell.open("launcher", screen, Shell.island("launcher", screen), { input: "keys" })
+        }
     }
 
     function launch(model, row) {
