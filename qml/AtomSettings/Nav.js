@@ -184,6 +184,93 @@ function collectKcmFocusables(kcmRoot, winRoot) {
     return out
 }
 
+function wordsOf(item) {
+    return cleanLabel((item && (item.text || (item.action && item.action.text))) || "")
+}
+
+function iconOf(item) {
+    try {
+        const ic = item.icon
+        return String((typeof ic === "string" ? ic : ic && (ic.name || ic.source)) || "")
+    } catch (e) {
+        return ""
+    }
+}
+
+// What pressing a button (or a page's action: { text, icon }) takes from the person: "removes", "resets", "undoes" (clears,
+// disconnects...) or "" for nothing. Read from its icon's name, else its words, whatever the page: no list of pages.
+function takesAway(item) {
+    if (!item || item.checkable === true) return ""
+    if (item.takes !== undefined) return item.takes             // Atom's own buttons say it themselves
+    if (item.clicked === undefined && item.index === undefined) return ""       // (neither a button nor a page's action)
+    const icon = iconOf(item).replace(/^.*\//, "").replace(/\.\w+$/, "")
+    const words = wordsOf(item)
+    if (/(^|-)undo(-|$)/.test(icon)) return /\breset\b/i.test(words) ? "resets" : "undoes"
+    if (/(^|-)(delete|remove|trash|shred|uninstall)(-|$)/.test(icon)) return "removes"
+    if (/(^|-)(reset|revert|restore-defaults)(-|$)/.test(icon)) return "resets"
+    if (/(^|-)(clear|disconnect)(-|$)/.test(icon)) return "undoes"
+    if (icon) return ""
+    if (/^(delete|remove|uninstall|forget|erase|wipe)\b/i.test(words)) return "removes"
+    if (/^(reset|revert|restore)\b/i.test(words)) return "resets"
+    if (/^(clear|discard|disconnect|undo)\b/i.test(words)) return "undoes"
+    return ""
+}
+
+// These ask first (Main.qml askFirst). What only undoes or clears doesn't, but the highlight never starts on it either
+function asksFirst(item) {
+    const t = takesAway(item)
+    return t === "removes" || t === "resets"
+}
+
+// The name of the list row a button is in ("" outside one)
+function rowNameOf(item) {
+    for (let p = item ? item.parent : null, up = 0; p && up < 12; p = p.parent, up++)
+        if (p.clicked !== undefined && typeof p.text === "string" && p.text.trim().length > 0) return cleanLabel(p.text)
+    return ""
+}
+
+// The button of the page under a point that asks first, or null (KcmHostView: the pointer asks like the keys)
+function askerAt(item, x, y, depth) {
+    if (!item || !item.visible || !item.enabled || (depth || 0) > 40) return null
+    if (asksFirst(item)) return item.contains(Qt.point(x, y)) ? item : null
+    if (item.clip && (x < 0 || y < 0 || x > item.width || y > item.height)) return null
+    const kids = item.children
+    for (let i = kids ? kids.length - 1 : -1; i >= 0; i--) {
+        const pt = item.mapToItem(kids[i], x, y)
+        const found = askerAt(kids[i], pt.x, pt.y, (depth || 0) + 1)
+        if (found) return found
+    }
+    return null
+}
+
+// Where the highlight starts on a page: its topmost control (the first of its row, before a field to type in), else its
+// actions at the top, and never on something that takes away (null: there's nothing else)
+function entry(cands, rootItem) {
+    let bestCand = null
+    let best = null
+    let bestField = 0
+    let hero = null
+    for (let i = 0; i < cands.length; i++) {
+        const c = cands[i]
+        if (takesAway(c.isKcm ? c.item : c.target)) continue
+        if (c.heroAct) {
+            hero = hero || c
+            continue
+        }
+        const b = boxIn(c.item, rootItem)
+        if (!b) continue
+        const sameRow = best && b.cy > best.edgeTop && b.cy < best.edgeBottom && best.cy > b.edgeTop && best.cy < b.edgeBottom
+        const field = c.isKcm && actionKindOfKcm(c.item) === "field" ? 1 : 0
+        const order = sameRow ? (field - bestField || b.edgeLeft - best.edgeLeft) : best ? b.edgeTop - best.edgeTop : -1
+        if (order < 0) {
+            best = b
+            bestField = field
+            bestCand = c
+        }
+    }
+    return bestCand || hero
+}
+
 function findSiblingHelpText(item) {
     let container = item ? item.parent : null
     for (let up = 0; up < 3 && container; up++) {
@@ -251,7 +338,11 @@ function harvestCaption(item) {
     if (!help)
         help = stripHtml(findSiblingHelpText(item))
 
-    if (help === tip) help = ""
+    if (takesAway(item) === "removes") {        // which one, before it's gone
+        const row = rowNameOf(item)
+        if (row && tip.indexOf(row) < 0) tip = tip ? tip + ": " + row : row
+    }
+    if (help === tip || (help && tip.indexOf(help + ":") === 0)) help = ""
     return { tip: tip, help: help }
 }
 
@@ -259,7 +350,8 @@ function actionKindOfKcm(item) {
     if (!item) return "opt"
     const name = typeNameOf(item)
     if (name.indexOf("Slider") >= 0 || name.indexOf("Dial") >= 0) return "ruler"
-    if (name.indexOf("TextField") >= 0 || name.indexOf("TextArea") >= 0 || name.indexOf("TextInput") >= 0 || name.indexOf("TextEdit") >= 0) return "field"
+    if (name.indexOf("TextField") >= 0 || name.indexOf("SearchField") >= 0 || name.indexOf("TextArea") >= 0
+        || name.indexOf("TextInput") >= 0 || name.indexOf("TextEdit") >= 0) return "field"
     if (name.indexOf("CheckBox") >= 0 || name.indexOf("Switch") >= 0) return "tog"
     if (name.indexOf("ComboBox") >= 0 && item.editable === true) return "field"
     return "opt"

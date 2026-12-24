@@ -16,6 +16,7 @@ Item {
     property Item lensTarget: null
     property real lensRadius: 16
     property bool heroAct: false
+    property string takes: ""
     property Item sectionItem: null
     property var parentRowMark: null
     property bool interactiveMouse: true

@@ -4,6 +4,7 @@
 //   * "unsaved":     Unsaved changes confirmation (Cancel, Discard, Apply)
 //   * "keepDisplay": 15-second live countdown ("Keep these display settings?", Go back + Keep; focus starts on Keep)
 //   * "failed":      What couldn't be saved and why; the changes stay on the page
+//   * "ask":         Before a KDE page removes or resets something (Keep it + the verb; focus starts on Keep it)
 //   * "picker":      Scrollable radio option list (focus starts on currentIndex)
 import QtQuick
 import QtQuick.Layouts
@@ -17,7 +18,7 @@ Item {
 
     required property var nav
     property bool open: false
-    property string mode: ""                // "unsaved" | "keepDisplay" | "failed" | "picker"
+    property string mode: ""                // "unsaved" | "keepDisplay" | "failed" | "ask" | "picker"
     property bool instantMotion: false
 
     // "unsaved" payload
@@ -25,6 +26,11 @@ Item {
 
     // "failed" payload
     property string failedReason: ""
+
+    // "ask" payload
+    property string askTitle: ""
+    property string askBody: ""
+    property string askYes: ""
 
     // "keepDisplay" payload
     property string keepSummary: ""
@@ -41,6 +47,8 @@ Item {
     signal keepConfirmed()
     signal keepReverted()
     signal failedDismissed()
+    signal askKept()
+    signal askAgreed()
     signal pickerChosen(int index)
     signal pickerDismissed()
 
@@ -52,6 +60,7 @@ Item {
         if (mode === "keepDisplay") return "m:keep"
         if (mode === "unsaved") return "m:apply"
         if (mode === "failed") return "m:back"
+        if (mode === "ask") return "m:keepit"
         if (mode === "picker") {
             const idx = Math.max(0, Math.min((pickerOptions || []).length - 1, pickerCurrentIndex))
             return "m:opt:" + idx
@@ -77,6 +86,7 @@ Item {
         if (mode === "unsaved") unsavedCancel()
         else if (mode === "keepDisplay") keepReverted()
         else if (mode === "failed") failedDismissed()
+        else if (mode === "ask") askKept()
         else if (mode === "picker") pickerDismissed()
     }
 
@@ -163,14 +173,14 @@ Item {
                         ? "Unsaved changes"
                         : modal.mode === "failed"
                             ? "Not everything was saved"
-                            : modal.pickerTitle
+                            : modal.mode === "ask" ? modal.askTitle : modal.pickerTitle
                 color: Skin.ink ?? "#e6e8f0"
                 font.family: Skin.wideFont || "Hubot Sans"
                 font.pixelSize: 32
                 font.weight: Font.DemiBold
                 font.variableAxes: ({ "wdth": 110, "wght": 650 })
                 lineHeight: 1.08
-                wrapMode: Text.WordWrap
+                wrapMode: Text.WrapAtWordBoundaryOrAnywhere     // (a file's name can be long)
             }
 
             // Body copy
@@ -194,6 +204,7 @@ Item {
                     }
                     if (modal.mode === "failed")
                         return modal.failedReason + "\n\nWhat wasn't saved is still on the page."
+                    if (modal.mode === "ask") return modal.askBody
                     return "Pick one option from the list below."
                 }
             }
@@ -227,7 +238,8 @@ Item {
                             zone: "modal"
                             compact: true
                             chosen: isCurrent
-                            glyph: isCurrent ? "radio_button_checked" : "radio_button_unchecked"
+                            glyph: isCurrent ? "radio_button_checked"
+                                : modal.pickerCurrentIndex < 0 ? "chevron_right" : "radio_button_unchecked"
                             title: modelData
                             tip: modelData
                             help: ""
@@ -283,6 +295,35 @@ Item {
                     help: "Your changes are still there to apply again."
                     primaryStyle: true
                     onTriggered: modal.failedDismissed()
+                }
+            }
+
+            // Mode: something is about to go
+            Row {
+                visible: modal.mode === "ask"
+                Layout.alignment: Qt.AlignRight
+                Layout.topMargin: 6
+                spacing: 10
+
+                AtomPill {
+                    nav: modal.nav
+                    fkey: "m:goahead"
+                    zone: "modal"
+                    glyph: modal.askYes.indexOf("Reset") === 0 ? "restart_alt" : "delete"
+                    text: modal.askYes
+                    tip: modal.askYes
+                    onTriggered: modal.askAgreed()
+                }
+
+                AtomPill {
+                    nav: modal.nav
+                    fkey: "m:keepit"
+                    zone: "modal"
+                    text: "Keep it"
+                    tip: "Keep it"
+                    help: "Nothing changes."
+                    primaryStyle: true
+                    onTriggered: modal.askKept()
                 }
             }
 

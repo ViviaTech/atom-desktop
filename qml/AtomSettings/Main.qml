@@ -74,6 +74,8 @@ Window {
         return null
     }
 
+    readonly property Item kcmSlot: inPage && !inSearch && pageViewLoader.item ? pageViewLoader.item.kcmSlotItem : null
+
     readonly property bool inSearch: searchQuery.trim().length > 0
     readonly property bool inPage: currentPageId.length > 0
 
@@ -185,6 +187,7 @@ Window {
     property string topFromKey: ""
     property string beforeSearchKey: ""
     property string beforeModalKey: ""
+    property Item beforeModalItem: null     // the page's control that had it (KDE's have no key)
     property real lastPtrX: -9999
     property real lastPtrY: -9999
 
@@ -242,7 +245,9 @@ Window {
         const t = focusedTarget
         if (!t) return { tip: "", help: "" }
         if (t.isFocusMark) return { tip: t.tip || "", help: t.help || "" }
-        return Nav.harvestCaption(t)
+        const cap = Nav.harvestCaption(t)
+        const own = Nav.takesAway(t) === "removes" ? Host.atomsOwn(Nav.rowNameOf(t)) : ""
+        return own ? { tip: cap.tip, help: own } : cap
     }
 
     function markByKey(key, allowFading) {
@@ -279,8 +284,8 @@ Window {
         }
 
         // Merge live KDE KCM focusables when in "main" on a KCM page
-        if (!inModal && (!zoneFilter || zoneFilter === "main") && inPage && !inSearch && pageViewLoader.item && pageViewLoader.item.kcmSlotItem) {
-            const kcmCands = Nav.collectKcmFocusables(pageViewLoader.item.kcmSlotItem, winBox)
+        if (!inModal && (!zoneFilter || zoneFilter === "main") && kcmSlot) {
+            const kcmCands = Nav.collectKcmFocusables(kcmSlot, winBox)
             for (let j = 0; j < kcmCands.length; j++)
                 out.push(kcmCands[j])
         }
@@ -348,8 +353,11 @@ Window {
             if (z === "main") viewMemKey[activeViewKey] = k
         }
 
-        // Hand real Qt activeFocus to KDE KCM controls, or return to keyScope for Atom marks
-        if (!target.isFocusMark) {
+        // Hand real Qt activeFocus to KDE KCM controls, or return to keyScope for Atom marks (and for what asks first:
+        // with the focus, a button takes Space and Enter itself)
+        if (!target.isFocusMark && Nav.asksFirst(target)) {
+            takeKeys()
+        } else if (!target.isFocusMark) {
             try { target.forceActiveFocus(Qt.TabFocusReason) } catch (e) {}
         } else if (target.fkey !== "t:search") {
             topBar.blurSearchInput()
@@ -391,7 +399,21 @@ Window {
     property Item typingField: null
     function endTyping() {
         if (typingField) typingField.release()      // (a focus scope gives the keyboard back to the child that had it)
+        takeKeys()
+    }
+
+    // The keys come here again, not to the control of a page that had them
+    function takeKeys() {
+        for (let i = 0; i < 12 && activeFocusItem && activeFocusItem !== keyScope && Nav.isAncestor(keyScope, activeFocusItem); i++)
+            activeFocusItem.focus = false
         keyScope.forceActiveFocus()
+    }
+
+    // KDE's own Tab order can still reach a button that asks first: the highlight goes along, the keys stay here
+    onActiveFocusItemChanged: {
+        const it = activeFocusItem
+        if (!it || modalSheet.open || !Nav.asksFirst(it) || !kcmSlot || !Nav.isAncestor(kcmSlot, it)) return
+        Qt.callLater(() => { if (it && win.activeFocusItem === it) win.setFocusMark(it) })
     }
 
     // Real pointer move only (content scrolling under a stationary cursor never moves the lens)
@@ -437,26 +459,14 @@ Window {
             const mc = activeCandidates("modal")
             return mc.length > 0 ? mc[0].target : null
         }
-        // Main zone: remembered key for this view -> first non-hero item -> first item
+        // Main zone: remembered key for this view, else where the page starts (Nav.entry)
         const memKey = viewMemKey[activeViewKey]
         if (memKey) {
             const mm = markByKey(memKey)
             if (mm && mm.zone === "main") return mm
         }
-        const mainCands = activeCandidates("main")
-        let bestCand = null
-        let bestTop = Infinity
-        for (let i = 0; i < mainCands.length; i++) {
-            const c = mainCands[i]
-            if (c.heroAct) continue
-            const b = Nav.boxIn(c.item, winBox)
-            if (b && b.edgeTop < bestTop) {
-                bestTop = b.edgeTop
-                bestCand = c
-            }
-        }
-        if (bestCand) return bestCand.target
-        return mainCands.length > 0 ? mainCands[0].target : null
+        const start = Nav.entry(activeCandidates("main"), winBox)
+        return start ? start.target : null
     }
 
     function moveFocus(dir) {
@@ -496,7 +506,8 @@ Window {
             return
         }
         if (dir === "right" && z === "rail") {
-            const m = entryTarget("main")
+            const all = activeCandidates("main")
+            const m = entryTarget("main") || (all.length > 0 ? all[0].target : null)
             if (m) setFocusMark(m)
             return
         }
@@ -538,14 +549,18 @@ Window {
             cur.activated(how || inputMode)
             return
         }
-        // Live KDE KCM control activation
+        askFirst(cur, () => pressKcm(cur))
+    }
+
+    // Live KDE KCM control activation
+    function pressKcm(cur) {
         try {
             if (typeof cur.atomActivate === "function") {
                 cur.atomActivate()
             } else if (typeof cur.atomOpenPicker === "function") {
                 cur.atomOpenPicker()
-            } else if (typeof cur.animateClick === "function") {
-                cur.animateClick()
+            } else if (typeof cur.click === "function") {
+                cur.click()             // (animateClick only clicks a button at the left edge of its row: Qt 6.12)
             } else if (typeof cur.toggle === "function") {
                 cur.toggle()
             } else if (typeof cur.clicked === "function") {
@@ -556,6 +571,28 @@ Window {
         } catch (e) {
             console.warn("AtomSettings KCM activate error:", e)
         }
+    }
+
+    // What a page of KDE's removes or resets with one press asks first, with the highlight on keeping it, unless KDE asks
+    // itself. `item`: the button, or a page's action ({ text, icon, index }); `then` does it.
+    property var askedThen: null
+    function askFirst(item, then) {
+        const takes = Nav.asksFirst(item) ? Nav.takesAway(item) : ""
+        const row = item.parent ? Nav.rowNameOf(item) : ""
+        const own = takes === "removes" ? Host.atomsOwn(row) : ""
+        const words = Nav.wordsOf(item)
+        if (!takes || (!own && (/(…|\.\.\.)$/.test(words) || Host.asksItself()))) {
+            then()
+            return
+        }
+        askedThen = then
+        const verb = takes === "resets" ? "Reset" : /^delete\b/i.test(words) ? "Delete" : "Remove"
+        modalSheet.askTitle = row && words.indexOf(row) < 0 ? verb + " “" + row + "”?" : (words || verb + " this") + "?"
+        modalSheet.askBody = (own ? own + "\n\n" : "") + (Host.waitsForApply
+            ? "It may happen right away, before Apply, with no way back."
+            : "It happens right away: this page has no Apply, and no way back.")
+        modalSheet.askYes = own ? verb + " anyway" : verb
+        openModalMode("ask")
     }
 
     // Section jump (Tab / Shift+Tab / LB / RB)
@@ -831,7 +868,7 @@ Window {
         repeat: false
         onTriggered: {
             if (!modalSheet.open) return
-            keyScope.forceActiveFocus()
+            win.takeKeys()
             const pk = modalSheet.preferredFocusKey()
             const t = (pk ? win.markByKey(pk, true) : null) || win.entryTarget("modal")
             if (t) win.setFocusMark(t, { quiet: true, scroll: true })
@@ -840,11 +877,13 @@ Window {
     }
 
     function openModalMode(modeName) {
-        if (!modalSheet.open)
+        if (!modalSheet.open) {
             beforeModalKey = targetKeyOf(focusedTarget)
+            beforeModalItem = focusedTarget && !focusedTarget.isFocusMark ? focusedTarget : null
+        }
         modalSheet.mode = modeName
         modalSheet.open = true
-        keyScope.forceActiveFocus()
+        takeKeys()
         Qt.callLater(() => {
             const pk = modalSheet.preferredFocusKey()
             const t = (pk ? markByKey(pk, true) : null) || entryTarget("modal")
@@ -859,7 +898,8 @@ Window {
         pickerBridgeTarget = null
         pickerCustomCallback = null
         Qt.callLater(() => {
-            const back = beforeModalKey ? markByKey(beforeModalKey) : null
+            const was = beforeModalItem && Nav.isItemShowing(beforeModalItem, winBox) ? beforeModalItem : null
+            const back = beforeModalKey ? markByKey(beforeModalKey) : was
             setFocusMark(back || entryTarget(inPage ? "main" : "rail"), { quiet: true, scroll: false })
         })
     }
@@ -869,7 +909,7 @@ Window {
         pickerCustomCallback = callback
         modalSheet.pickerTitle = title || "Choose"
         modalSheet.pickerOptions = options || []
-        modalSheet.pickerCurrentIndex = currentIdx >= 0 ? currentIdx : 0
+        modalSheet.pickerCurrentIndex = currentIdx          // (-1: a list of things to do, none of them chosen)
         openModalMode("picker")
     }
 
@@ -1553,6 +1593,18 @@ Window {
                 }
 
                 onFailedDismissed: win.closeModalAndRestore()
+
+                onAskKept: {
+                    win.askedThen = null
+                    win.closeModalAndRestore()
+                }
+                onAskAgreed: {
+                    const fn = win.askedThen
+                    win.askedThen = null
+                    win.beforeModalItem = null          // (it goes with what it removes)
+                    win.closeModalAndRestore()
+                    if (typeof fn === "function") fn()
+                }
 
                 onKeepConfirmed: {
                     DisplayBackend.keepChanges()

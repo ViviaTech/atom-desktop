@@ -219,9 +219,10 @@ int main(int argc, char **argv)
             _exit(1);
         }
 
-        const QByteArray bareQml =
+        QByteArray bareQml =
             "import QtQuick\n"
             "import AtomSettingsBackend 1.0\n"
+            "import \"AUDITDIR\"\n"
             "Window {\n"
             "    id: win\n"
             "    visible: true\n"
@@ -230,11 +231,15 @@ int main(int argc, char **argv)
             "    color: \"transparent\"\n"
             "    title: Host.activePageId\n"
             "    Item { id: slot; anchors.fill: parent }\n"
+            "    Audit { id: audit }\n"
+            "    function look(list) { return audit.run(Host.activeMainUi, slot, list) }\n"
             "    Component.onCompleted: {\n"
             "        const ui = Host.activeMainUi\n"
             "        if (ui) { ui.parent = slot; ui.anchors.fill = slot }\n"
             "    }\n"
             "}\n";
+
+        bareQml.replace("AUDITDIR", QUrl::fromLocalFile(QDir(repoRoot).filePath(QStringLiteral("qml/AtomSettings"))).toEncoded());
 
         QQmlComponent comp(engine.get());
         comp.setData(bareQml, QUrl(QStringLiteral("qrc:/atom-settings/ConformanceHost.qml")));
@@ -253,13 +258,22 @@ int main(int argc, char **argv)
         }
 
         const int waitMs = !grabPath.isEmpty() ? grabMs : 800;
-        QTimer::singleShot(waitMs, &app, [win, grabPath, conformanceId, &host]() {
+        QTimer::singleShot(waitMs, &app, [win, grabPath, conformanceId, noSkin, &host]() {
             if (!grabPath.isEmpty()) {
                 const QImage img = win->grabWindow();
                 QDir().mkpath(QFileInfo(grabPath).absolutePath());
                 img.save(grabPath);
                 std::fprintf(stdout, "GRAB %s %dx%d dpr %.2f\n",
                              qPrintable(grabPath), img.width(), img.height(), img.devicePixelRatio());
+            }
+            // What qml/AtomSettings/Audit.qml finds wrong on the page (ATOM_SETTINGS_AUDIT=list: and what the keys reach)
+            if (!noSkin) {
+                QVariant found;
+                QMetaObject::invokeMethod(win, "look", Q_RETURN_ARG(QVariant, found),
+                                          Q_ARG(QVariant, qEnvironmentVariable("ATOM_SETTINGS_AUDIT") == QLatin1String("list")));
+                for (const auto lines = found.toString().split(QLatin1Char('\n'), Qt::SkipEmptyParts); const QString &l : lines) {
+                    std::fprintf(stdout, "AUDIT %s\n", qPrintable(l));
+                }
             }
             if (host.usedFallback()) {
                 std::fprintf(stdout, "LOAD_OK %s FALLBACK\n", qPrintable(conformanceId));

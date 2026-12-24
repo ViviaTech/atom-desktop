@@ -18,7 +18,10 @@
 #include <QMetaObject>
 #include <QProcess>
 #include <QQmlListReference>
+#include <QQmlProperty>
+#include <QRegularExpression>
 #include <QSet>
+#include <QStandardPaths>
 #include <QTimer>
 #include <QtConcurrent/QtConcurrentRun>
 #include <algorithm>
@@ -1010,6 +1013,75 @@ void SettingsHost::unloadPage()
     }
 }
 
+bool SettingsHost::waitsForApply() const
+{
+    return m_kcm && m_kcm->buttons().testFlag(KAbstractConfigModule::Apply);
+}
+
+bool SettingsHost::asksItself() const
+{
+    const QObject *page = m_activeSubUi ? m_activeSubUi.data() : m_activeMainUi.data();
+    if (!page) {
+        return false;
+    }
+    static const QRegularExpression named(QStringLiteral("^(Forget|Remove|Delete|Confirm)\\w*(Dialog|Prompt|Modal|Sheet)"));
+    static const QRegularExpression removes(QStringLiteral("(^|-)(delete|remove)(-|$)"));
+    for (const auto objects = page->findChildren<QObject *>(); const QObject *o : objects) {
+        if (named.match(QString::fromLatin1(o->metaObject()->className())).hasMatch()) {
+            return true;
+        }
+        const QQmlListReference actions(const_cast<QObject *>(o), "customFooterActions");
+        for (qsizetype i = 0; actions.canAt() && i < actions.count(); ++i) {
+            if (removes.match(QQmlProperty::read(actions.at(i), QStringLiteral("icon.name")).toString()).hasMatch()) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+QString SettingsHost::atomsOwn(const QString &name) const
+{
+    if (name.isEmpty()) {
+        return QString();
+    }
+    // Files of the session (Autostart): Atom marks its own
+    const QString config = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
+    for (const char *sub : {"/plasma-workspace/env", "/plasma-workspace/shutdown", "/autostart"}) {
+        for (const auto files = QDir(config + QLatin1String(sub)).entryInfoList(QDir::Files); const QFileInfo &fi : files) {
+            QFile f(fi.filePath());
+            if (!f.open(QIODevice::ReadOnly)) {
+                continue;
+            }
+            const QByteArray text = f.read(8192);
+            if (!text.contains("X-AtomPlasma")
+                || (fi.fileName() != name && !text.contains("\nName=" + name.toUtf8() + '\n'))) {
+                continue;
+            }
+            return fi.fileName() == QLatin1String("atom-shims.sh")
+                ? QStringLiteral("This is Atom's own: with it, whatever opens KDE's settings opens Atom Settings.")
+                : QStringLiteral("This is Atom's own, and Atom needs it.");
+        }
+    }
+    // Its scripts and effects for the windows say what they do
+    const QString data = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+    for (const char *sub : {"/kwin/scripts", "/kwin/effects"}) {
+        for (const auto dirs = QDir(data + QLatin1String(sub)).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot); const QFileInfo &d : dirs) {
+            QFile f(d.filePath() + QStringLiteral("/metadata.json"));
+            if (!f.open(QIODevice::ReadOnly)) {
+                continue;
+            }
+            const QByteArray text = f.readAll();
+            const QJsonObject plugin = QJsonDocument::fromJson(text).object().value(QLatin1String("KPlugin")).toObject();
+            if (plugin.value(QLatin1String("Name")).toString() == name && text.contains("Atom Desktop")) {
+                return QStringLiteral("This is Atom's own. ") + plugin.value(QLatin1String("Description")).toString()
+                    + QLatin1Char('.');
+            }
+        }
+    }
+    return QString();
+}
+
 void SettingsHost::extractPageActions()
 {
     m_actionObjects.clear();
@@ -1041,41 +1113,42 @@ void SettingsHost::extractPageActions()
         }
     }
 
-    // Also inspect Kirigami.Page actions.main / actions.left / actions.right if present on older pages
-    for (QObject *act : rawActions) {
-        if (!act) {
-            continue;
-        }
+    const auto describe = [this](QObject *act) -> QVariantMap {
         const QVariant visVar = act->property("visible");
-        if (visVar.isValid() && !visVar.toBool()) {
-            continue;
-        }
-        const QVariant sepVar = act->property("separator");
-        if (sepVar.isValid() && sepVar.toBool()) {
-            continue;
+        if ((visVar.isValid() && !visVar.toBool()) || act->property("separator").toBool()) {
+            return {};
         }
         QString text = act->property("text").toString().trimmed();
         text.remove(QLatin1Char('&'));
         if (text.isEmpty()) {
-            continue;
+            return {};
         }
-        const bool enabled = !act->property("enabled").isValid() || act->property("enabled").toBool();
-        const bool checkable = act->property("checkable").toBool();
-        const bool checked = act->property("checked").toBool();
-        const QString tooltip = act->property("tooltip").toString();
-        const QString icon = extractIconName(act);
-
         const int idx = static_cast<int>(m_actionObjects.size());
         m_actionObjects.append(act);
-        m_pageActions.append(QVariantMap{
+        return QVariantMap{
             {QStringLiteral("index"), idx},
             {QStringLiteral("text"), text},
-            {QStringLiteral("icon"), icon},
-            {QStringLiteral("tooltip"), tooltip},
-            {QStringLiteral("enabled"), enabled},
-            {QStringLiteral("checkable"), checkable},
-            {QStringLiteral("checked"), checked},
-        });
+            {QStringLiteral("icon"), extractIconName(act)},
+            {QStringLiteral("tooltip"), act->property("tooltip").toString()},
+            {QStringLiteral("enabled"), !act->property("enabled").isValid() || act->property("enabled").toBool()},
+            {QStringLiteral("checkable"), act->property("checkable").toBool()},
+            {QStringLiteral("checked"), act->property("checked").toBool()},
+        };
+    };
+    for (QObject *act : std::as_const(rawActions)) {
+        QVariantMap action = act ? describe(act) : QVariantMap();
+        if (action.isEmpty()) {
+            continue;
+        }
+        QVariantList choices;               // an action with a menu ("Add New": an application, a script...)
+        const QQmlListReference children(act, "children");
+        for (qsizetype i = 0; children.canAt() && i < children.count(); ++i) {
+            if (const QVariantMap c = describe(children.at(i)); !c.isEmpty()) {
+                choices.append(c);
+            }
+        }
+        action.insert(QStringLiteral("choices"), choices);
+        m_pageActions.append(action);
     }
 
     Q_EMIT pageActionsChanged();

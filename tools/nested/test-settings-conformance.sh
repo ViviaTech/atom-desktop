@@ -2,10 +2,13 @@
 # Conformance test for Atom Settings' skin across EVERY installed KDE QML settings page.
 # Discovers QML KCMs at runtime (never hardcoded), loads each in the nested KWin session
 # twice (baseline --no-skin vs full Atom skin), and fails if the skin breaks or falls back
-# on any page that loads in KDE.
+# on any page that loads in KDE, or if qml/AtomSettings/Audit.qml finds something wrong on the skinned page:
+# an answer that isn't under its question, a text with its tags or & showing, a highlight that would start on
+# something that removes. Six pages at a time (JOBS).
 #
 #   tools/nested/test-settings-conformance.sh [kcm_id ...]
 #   OUT=/tmp/conformance tools/nested/test-settings-conformance.sh
+#   ATOM_SETTINGS_AUDIT=list ...: the logs (OUT/skin/ID.log) also say what the keys reach on each page
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
@@ -42,33 +45,41 @@ for f in palette.json palette-HDMI-A-1.json palette-eDP-1.json; do
     fi
 done
 
-for mode in kde skin; do
-    mkdir -p "$CONFORMANCE_OUT/$mode"
-    for m in $CONFORMANCE_IDS; do
-        extra=()
-        if [ "$mode" = "kde" ]; then
-            extra+=(--no-skin)
-        fi
-        timeout 25 "$CONFORMANCE_BIN" "${extra[@]}" --conformance "$m" --width 1112 --height 760 \
-            > "$CONFORMANCE_OUT/$mode/$m.log" 2>&1
-        echo "exit $?" >> "$CONFORMANCE_OUT/$mode/$m.log"
+# Something of the person's own on the Autostart page: its crosses come first there
+mkdir -p "$N/config/autostart" "$N/config/plasma-workspace/env"
+printf '[Desktop Entry]\nType=Application\nName=Test app\nExec=true\n' > "$N/config/autostart/test-app.desktop"
+printf '#!/bin/sh\n' > "$N/config/plasma-workspace/env/test.sh"
+chmod +x "$N/config/plasma-workspace/env/test.sh"
+
+page() {        # MODE ID
+    local extra=()
+    [ "$1" = kde ] && extra+=(--no-skin)
+    timeout 25 "$CONFORMANCE_BIN" "${extra[@]}" --conformance "$2" --width 1112 --height 760 \
+        > "$CONFORMANCE_OUT/$1/$2.log" 2>&1
+    echo "exit $?" >> "$CONFORMANCE_OUT/$1/$2.log"
+}
+mkdir -p "$CONFORMANCE_OUT/kde" "$CONFORMANCE_OUT/skin"
+for m in $CONFORMANCE_IDS; do
+    for mode in kde skin; do
+        while [ "$(jobs -rp | wc -l)" -ge "${JOBS:-6}" ]; do wait -n; done
+        page "$mode" "$m" &
     done
 done
+wait
 INNER
 chmod +x "$inner"
 
 ATOM_NESTED_W=2560 ATOM_NESTED_H=1440 ATOM_NESTED_SCALE=1.15 "$here/run.sh" "$inner" 1800
 
-python3 - "$out" <<'EOF'
+python3 - "$out" $ids <<'EOF'
 import re
 import sys
 from pathlib import Path
 
 out = Path(sys.argv[1])
-rows, broken, fallbacks = [], [], []
+rows, broken, fallbacks, audited = [], [], [], []
 
-for log in sorted((out / "skin").glob("*.log")):
-    m = log.stem
+for m in sys.argv[2:]:
 
     def parse(mode):
         p = out / mode / f"{m}.log"
@@ -84,10 +95,11 @@ for log in sorted((out / "skin").glob("*.log")):
         code = code_m.group(1) if code_m else "?"
         ok = load_ok and code == "0"
         why = fail_m.group(1)[:120] if fail_m else f"exit {code}"
-        return ok, fb, why, warns
+        audit = [l[6:] for l in t.splitlines() if l.startswith(("AUDIT split", "AUDIT raw", "AUDIT start"))]
+        return ok, fb, why, warns, audit
 
-    k_ok, _, k_why, _ = parse("kde")
-    s_ok, s_fb, s_why, warns = parse("skin")
+    k_ok, _, k_why, _, _ = parse("kde")
+    s_ok, s_fb, s_why, warns, audit = parse("skin")
     if k_ok and not s_ok:
         mark = "SKIN BREAKS IT"
         broken.append(m)
@@ -103,6 +115,9 @@ for log in sorted((out / "skin").glob("*.log")):
         line += f"  ({s_why})"
     if warns:
         line += "".join(f"\n    {w}" for w in warns[:5])
+    if audit:
+        audited.append(m)
+        line += "".join(f"\n    {a}" for a in audit)
     rows.append(line)
 
 total = len(rows)
@@ -110,12 +125,13 @@ ok_cnt = sum(1 for r in rows if "  skin ok  " in r and "FALLBACK" not in r)
 summary = (
     f"{ok_cnt}/{total} pages load cleanly with skin; "
     f"fallbacks: {', '.join(fallbacks) or 'none'}; "
-    f"broken by skin: {', '.join(broken) or 'none'}"
+    f"broken by skin: {', '.join(broken) or 'none'}; "
+    f"wrong on the page: {', '.join(audited) or 'none'}"
 )
 (out / "summary.txt").write_text(summary + "\n\n" + "\n".join(rows) + "\n")
 print(summary)
 for r in rows:
     if "ok" not in r or "\n" in r:
         print(r)
-sys.exit(1 if broken or fallbacks else 0)
+sys.exit(1 if broken or fallbacks or audited else 0)
 EOF

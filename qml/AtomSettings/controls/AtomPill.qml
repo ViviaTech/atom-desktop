@@ -20,6 +20,7 @@ Item {
     property bool glowing: false            // soft Skin.primary glow (active dirty Apply button)
     property bool dim: false                // opacity 0.36 when inactive/clean
     property bool heroAct: false
+    property string takes: ""               // what pressing it takes away (Nav.takesAway): the highlight never starts on it
     property bool fillFullWidth: false
     property bool buttonEnabled: true
     property var parentRowMark: null
@@ -91,6 +92,7 @@ Item {
         tip: pill.tip
         help: pill.help
         heroAct: pill.heroAct
+        takes: pill.takes
         lensRadius: pill.height / 2
         parentRowMark: pill.parentRowMark
         sectionItem: pill.sectionItem

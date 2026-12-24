@@ -32,6 +32,11 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   is as it was.
 - "Switch user" and consoles: while another session is on the screen, the controller is no longer read by yours.
 
+**Atom Settings**
+- On KDE's pages (startup programs, Bluetooth, shortcuts, windows and the rest) the highlight never starts on a button that
+  removes, resets or disconnects something, and what removes or resets asks first, with "Keep it" highlighted. What
+  belongs to Atom says so. "Add New" on the Autostart page opens its list with the keys and a controller too.
+
 **HDR**
 - The Control Center has an HDR switch when a screen that's on can do it. With several, its arrow opens a page to switch each
   one on its own. `rice.py hdr` does the same.
