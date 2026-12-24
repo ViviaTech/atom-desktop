@@ -68,8 +68,12 @@ Item {
     readonly property size want: content ? Qt.size(Math.ceil(content.implicitWidth) + 2 * pad,
                                                    Math.ceil(content.implicitHeight) + 2 * pad)
                                          : Qt.size(0, 0)
+    // Its island at the foot of the screen: the sheet goes above it, never over it. A content that can be too tall for that
+    // room declares `maxHeight` (and scrolls in it), and `fromTop` when what it adds goes under what's there, not over it.
+    readonly property bool above: island.y + island.height / 2 > bounds.y + bounds.height / 2
+    readonly property real roomH: above ? Math.max(Math.min(bounds.height, pad * 12), Math.min(bounds.height, island.y - gap - bounds.y)) : bounds.height
     readonly property rect target: {
-        const w = Math.min(want.width, bounds.width), h = Math.min(want.height, bounds.height)
+        const w = Math.min(want.width, bounds.width), h = Math.min(want.height, roomH)
         const cx = island.x + island.width / 2
         const x = Math.max(bounds.x, Math.min(bounds.x + bounds.width - w, cx - w / 2))
         const y = Math.max(bounds.y, island.y - gap - h)
@@ -142,6 +146,8 @@ Item {
             // every panel takes: ricePalette, screenName, ui (from props), kind and args (what it was opened with)
             s.setSource(panels[k] || "", Object.assign({ kind: k, args: Shell.args }, props))
             if (!s.item) { console.warn("Atom.Sheet: no panel for", k); return false }
+            if (s.item.maxHeight !== undefined) s.item.maxHeight = Qt.binding(() => Math.max(0, sheet.roomH - 2 * sheet.pad))
+            if (s.item.fromTop !== undefined) s.item.fromTop = Qt.binding(() => !sheet.above)
             s.item.opacity = 0
         }
         slots[front].leave()
@@ -268,7 +274,7 @@ Item {
                 property real heldW: 0
                 property real heldH: 0
                 width: held ? heldW : item ? Math.min(item.implicitWidth, Math.max(0, sheet.bounds.width - 2 * sheet.pad)) : 0
-                height: held ? heldH : item ? Math.min(item.implicitHeight, Math.max(0, sheet.bounds.height - 2 * sheet.pad)) : 0
+                height: held ? heldH : item ? Math.min(item.implicitHeight, Math.max(0, sheet.roomH - 2 * sheet.pad)) : 0
                 // centred in the glass, on whole pixels: it rides along as the glass glides and grows
                 x: Math.round(sheet.sx + (sheet.sw - width) / 2) - clipper.x
                 y: Math.round(sheet.sy + (sheet.sh - height) / 2) - clipper.y
