@@ -162,20 +162,20 @@ were judged by a fresh pair of eyes, and the choice is noted here.
 
 ### 16e. The Theme page, with batch 15
 
-- [ ] M9 (2): Nothing on the Theme page can be undone.
-- [ ] F23 (2): A saved look is overwritten or deleted with one press, without asking.
-- [ ] R3 (4): Colours you picked by hand go away with the next wallpaper.
-- [ ] B28 (2): The first time, the Theme page is empty for up to half a minute.
-- [ ] B3 (3): When the depth effect can't download, it shows a raw command.
-- [ ] H7 (3): “It needs a one-time setup first” doesn't say which, or how.
+- [x] M9 (2): Nothing on the Theme page can be undone.
+- [x] F23 (2): A saved look is overwritten or deleted with one press, without asking.
+- [x] R3 (4): Colours you picked by hand go away with the next wallpaper.
+- [x] B28 (2): The first time, the Theme page is empty for up to half a minute.
+- [x] B3 (3): When the depth effect can't download, it shows a raw command.
+- [x] H7 (3): “It needs a one-time setup first” doesn't say which, or how.
 - [ ] F13 (3): The materials all look alike on their cards.
 - [ ] F14 (3): Nothing says how far a choice on the Theme page reaches.
 - [ ] F17 (3): The strip at the top of the screen is set up inside the settings of the taskbar's app icons.
-- [ ] F18 (3): A saved look doesn't show or say what it will change.
-- [ ] H10 (3): Some looks can only be changed by editing a file, icons first of all.
+- [x] F18 (3): A saved look doesn't show or say what it will change.
+- [x] H10 (3): Some looks can only be changed by editing a file, icons first of all.
 - [ ] I1 (3): Show the real panel in a material while you're choosing it.
 - [ ] F12 (3): The same setting has different names and units on the Theme page and in the taskbar editor.
-- [ ] F16 (4): Seven words for “choose this” and five for “the normal value”.
+- [x] F16 (4): Seven words for “choose this” and five for “the normal value”.
 
 ### 16f. The taskbar and its editor
 

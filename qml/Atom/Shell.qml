@@ -309,7 +309,7 @@ QtObject {
     }
     function island(k, scr) { return islands[scr + "/" + k] ?? null }
     // The open panel on a screen (screen -> the rect it comes to rest at, global logical px): what stands on the desktop
-    // there steps aside (Clawd on a roof).
+    // there steps aside.
     property var sheets: ({})
     function setSheet(scr, r) {
         if (!r && !sheets[scr]) return
