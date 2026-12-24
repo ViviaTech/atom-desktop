@@ -377,7 +377,7 @@ def setup():
         changes.write(DOLPHIN_USER_RC, DOLPHIN_RC.read_text(), ours=("mainToolBar",) if ours else ())
         made_for = DOLPHIN_RC_FOR.read_text().strip() if DOLPHIN_RC_FOR.exists() else ""
         if made_for != dolphin_version()[0]:
-            util.warn("Dolphin is %s, the rice toolbar was made for %s: run `apps.py dolphin-refresh`, then setup",
+            util.warn("Dolphin is %s, Atom's toolbar for it was made for %s: run `~/.config/plasma-rice/bin/apps.py dolphin-refresh`, then `atom setup`",
                       dolphin_version()[0], made_for or "an unknown version")
     for name, groups in setup_keys():
         kde.kde_set(name, groups)

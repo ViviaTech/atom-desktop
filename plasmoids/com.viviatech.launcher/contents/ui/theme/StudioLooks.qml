@@ -17,9 +17,9 @@ Column {
     readonly property var row: studio.row("looks")
     readonly property var looks: row ? row.items.filter(x => x.kind === "look") : []
     readonly property var steps: studio.model.steps.filter(s => s.desk && s.desk.look).reverse()
-    function clock(at) {        // "14:32", and the day when that isn't today
+    function clock(at) {        // 14:32 or 2:32 PM, and the day when that isn't today
         const t = new Date(at * 1000)
-        return (t.toDateString() === new Date().toDateString() ? "" : Qt.formatDate(t, "ddd") + " ") + Qt.formatTime(t, "HH:mm")
+        return (t.toDateString() === new Date().toDateString() ? "" : Region.date(t, "ddd") + " ") + Region.time(t)
     }
     readonly property var save: row ? row.items.find(x => x.kind === "save") : null
 

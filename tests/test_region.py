@@ -8,7 +8,6 @@ from pathlib import Path
 from tests.test_atombar import RUNNER, run
 
 ROOT = Path(__file__).resolve().parent.parent
-LATER = ("contents/ui/ThemeModel.qml", "theme/StudioLock.qml", "theme/StudioLooks.qml")       # (being rebuilt: with its merge)
 
 
 @unittest.skipUnless(RUNNER, "needs qmltestrunner (qt6-declarative)")
@@ -27,7 +26,7 @@ class Everywhere(unittest.TestCase):
         files = subprocess.run(["git", "ls-files", "*.qml"], cwd=ROOT, capture_output=True, text=True).stdout.split()
         found = []
         for f in files:
-            if f.startswith(("tests/", "tools/")) or f.endswith(LATER):
+            if f.startswith(("tests/", "tools/")):
                 continue
             for n, line in enumerate((ROOT / f).read_text().splitlines(), 1):
                 for m in re.finditer(r"Qt\.format(?:Date|Time|DateTime)\([^\"]*\"([^\"]*)\"|toLocale(?:Date|Time)?String\(|[\"]en_GB[\"]", line):

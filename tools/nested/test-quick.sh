@@ -68,11 +68,12 @@ else
     sleep 2
     qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript 'locked = false' >/dev/null; sleep 1
     python3 "$REPO/rice.py" bar edit >> "$N/out/app.log" 2>&1; sleep 2.5
-    $F move 2030 1226 wait 300 move 2031 1227 wait 200 click wait 900
-    $F move 1890 332 wait 300 move 1891 333 wait 200 click wait 2500; shot alternatives
+    # (the keys: along the bar to the status widget, its options, and down to Alternatives)
+    for k in 106 106 127; do $F key $k wait 450; done; shot options
+    $F key 108 wait 400 key 28 wait 2500; shot alternatives
     say() { qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript 'var p = panelById(1); p.currentConfigGroup = ["General"]; print(JSON.stringify({widgets: p.widgets().map(w => [w.id, w.type]), layout: JSON.parse(p.readConfig("Layout"))}))'; }
     { echo -n "before "; say; } >> "$N/out/app.log"
-    $F move 1942 1088 wait 300 move 1942 1090 wait 300 click wait 2500; shot swapped
+    $F move 1964 1156 wait 300 move 1966 1159 wait 300 click wait 2500; shot swapped
     { echo -n "after "; say; } >> "$N/out/app.log"
 fi
 kill $fake; stop_plasma

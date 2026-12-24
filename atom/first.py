@@ -159,7 +159,7 @@ def colours():
     try:
         theme.pick("restore", "all")
     except SystemExit as e:
-        raise Stop(f"Some of it didn't take the colours: {str(e.code).removeprefix('rice.py: not applied: ')}. "
+        raise Stop(f"Some of it didn't take the colours: {str(e.code).removeprefix('atom: not applied: ')}. "
                    "Do this again; if it stays, `atom doctor` says more.") from None
 
 

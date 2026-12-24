@@ -130,6 +130,7 @@ class OneWayBack(Desk):
                ("the wallpaper's own colours", ["theme", "reset", "--screen", "DP-1"], "Undone: the wallpaper's own colours"),
                ("a material", ["material", "--screen", "DP-1", "--part", "taskbar", "liquid"], "Undone: the new material"),
                ("a material's option", ["material", "modifier", "taskbar", "tint", "primary"], "Undone: the material's new options"),
+               ("a material by its id", ["material", "--id", "--screen", "DP-1", "--part", "taskbar", "liquid"], "Undone: the new material"),
                ("the taskbar", ["bar", "style", "bubbles"], "Undone: the new taskbar"),
                ("a taskbar copied", ["bar", "copy", "--screen", "DP-1"], "Undone: the taskbar's copies"),
                ("the launcher's size", ["launcher", "size", "1.5"], "Undone: the launcher's new size"),

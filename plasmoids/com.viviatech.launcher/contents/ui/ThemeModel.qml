@@ -243,7 +243,7 @@ LookModel {
     function deletePreset(name) { run("delete:" + name, riceCmd(["look", "delete", name])) }
     function suggestName() {
         const used = (page ? page.presets : []).map(p => p.name)
-        const base = Qt.formatDate(new Date(), "MMM d").toLowerCase()
+        const base = Region.date(new Date(), "d MMM").toLowerCase()
         let n = base, i = 2
         while (used.indexOf(n) >= 0) n = base + " " + i++
         return n.slice(0, nameLen)

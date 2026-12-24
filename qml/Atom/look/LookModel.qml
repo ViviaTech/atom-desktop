@@ -282,16 +282,16 @@ Item {
     // `style` on the places `parts` of the screens edited
     function wear(style, parts) {
         setDraft("material", { target: target, parts: parts, style: style })
-        run("live:material", riceCmd(["material", "--screen", target, "--part", parts.join(","), style]), { draftKeys: ["material"] })
+        run("live:material", riceCmd(["material", "--id", "--screen", target, "--part", parts.join(","), style]), { draftKeys: ["material"] })
     }
     // a parameter let go at v: Atom Prefs reads it back from the settings (every surface and card wearing it
     // follows), KWin gets it with the windows' file
     function setMaterialParam(mid, pid, v) {
-        run("live:mparam:" + mid + ":" + pid, riceCmd(["material", "set", mid, pid, String(v)]), { noReload: true })
+        run("live:mparam:" + mid + ":" + pid, riceCmd(["material", "set", "--id", mid, pid, String(v)]), { noReload: true })
     }
     // what a place (a part, "taskbar_docked" or "keys") adds to its material, on the screens edited: read back live
     // through Prefs.adds()
-    function placeCmd(area, rest) { return riceCmd(["material", "modifier"].concat(target === "all" ? [] : ["--screen", target], [area], rest)) }
+    function placeCmd(area, rest) { return riceCmd(["material", "modifier", "--id"].concat(target === "all" ? [] : ["--screen", target], [area], rest)) }
     function setPlace(area, key, v) { run("live:place:" + area + ":" + key, placeCmd(area, [key, String(v)]), { noReload: true }) }
     function resetPlace(area) { run("live:place:" + area + ":reset", placeCmd(area, ["reset"]), { noReload: true }) }
     // the mixes (Prefs.mixes: live, no reload needed but for what the screens wear)

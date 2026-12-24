@@ -660,7 +660,7 @@ def rest(u, copy_stays):
     return out
 
 
-USAGE = "usage: rice.py uninstall [--dry-run] [--purge] [--yes]"
+USAGE = "usage: atom uninstall [--dry-run] [--purge] [--yes]"
 
 
 def main(args):
@@ -674,7 +674,7 @@ def main(args):
     plan = Undo(dry=True, purge=purge)
     found, stays = run(plan), own_copy()
     if "--dry-run" in args:
-        print("What `rice.py uninstall` would do:")
+        print("What `atom uninstall` would do:")
         for name, done in found.items():
             print("\n".join([f"  {name}:", *(f"    {x}" for x in done)] if done else [f"  {name}: nothing"]))
         for d in PURGE * purge:

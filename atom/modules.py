@@ -26,7 +26,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import caps, util
+from . import caps, told, util
 from .util import HOME, ROOT
 
 TIERS = ("native", "optional", "user")
@@ -371,7 +371,7 @@ def problems(cfg=None):
             bad = f"{mid}.config"
         if bad:
             out.append((f"\"modules.{bad}\" in the settings is ignored: it should be an object",
-                        f"rice.py modules mode {mid} auto|on|off, or put it right in {util.SETTINGS}"))
+                        f"atom modules mode {mid} auto|on|off, or put it right in {util.SETTINGS}"))
     return out
 
 
@@ -942,8 +942,12 @@ def set_option(mod_id, key, raw_value, apply_live=True):
     return set_options(mod_id, {key: raw_value}, apply_live=apply_live)[key]
 
 
+def _named(mod_id):
+    return (get(mod_id) or {"name": mod_id})["name"]
+
+
 def _switch(mod_id, raw_mode):
-    """`modules enable|disable|toggle|mode`: what it came to as JSON. A part that didn't follow is named there, on
+    """`modules enable|disable|toggle|mode`: what it came to (told.py). A part that didn't follow is named there, on
     stderr (the Theme page shows its last line) and by the exit status."""
     failed = []
     try:
@@ -956,9 +960,10 @@ def _switch(mod_id, raw_mode):
             keys.wake()             # (a key it brought works at once, not from the next login)
         except Exception as e:
             util.warn("modules, %s's key: %s: %s", mod_id, type(e).__name__, e)
-    print(json.dumps({"id": mod_id, "enabled": on, "mode": mode(mod_id)} | ({"failed": failed} if failed else {})))
+    if not (failed and told.in_words()):        # (in words the line below says both)
+        told.answer({"id": mod_id, "enabled": on, "mode": mode(mod_id)} | ({"failed": failed} if failed else {}), told.module(_named(mod_id)))
     if failed:
-        raise SystemExit(f"{mod_id} is {'on' if on else 'off'}, but " + "; ".join(failed))
+        raise SystemExit(f"{_named(mod_id)} is {'on' if on else 'off'}, but " + "; ".join(failed))
 
 
 def main(args):
@@ -968,22 +973,22 @@ def main(args):
         if len(args) >= 3 and args[1] == "--tier":
             t = args[2].strip().lower()
             tiers = None if t == "all" else tuple(x.strip() for x in t.split(",") if x.strip())
-        print(json.dumps({"dir": str(USER_DIR), "modules": state_list(tiers=tiers)}))
+        told.answer({"dir": str(USER_DIR), "modules": state_list(tiers=tiers)}, told.modules)
     elif sub in ("enable", "disable", "toggle"):
         if len(args) < 2:
-            raise SystemExit(f"rice.py modules {sub} <id>")
+            raise SystemExit(f"atom modules {sub} <id>")
         mid = args[1]
         on = True if sub == "enable" else False if sub == "disable" else not is_enabled(mid)
         _switch(mid, "on" if on else "off")
     elif sub == "mode":
         if len(args) < 3:
-            raise SystemExit("rice.py modules mode <id> auto|on|off")
+            raise SystemExit("atom modules mode <id> auto|on|off")
         _switch(args[1], args[2])
     elif sub == "set":
         if len(args) < 4 or len(args) % 2:
-            raise SystemExit("rice.py modules set <id> <key> <value> [<key> <value> ...]")
+            raise SystemExit("atom modules set <id> <key> <value> [<key> <value> ...]")
         vals = set_options(args[1], dict(zip(args[2::2], args[3::2])))
-        print(json.dumps({"id": args[1], "values": vals} if len(vals) > 1
-                         else {"id": args[1], "key": args[2], "value": vals[args[2]]}))
+        told.answer({"id": args[1], "values": vals} if len(vals) > 1 else {"id": args[1], "key": args[2], "value": vals[args[2]]},
+                    told.options(_named(args[1])))
     else:
-        raise SystemExit("rice.py modules list [--tier native|optional|user|all]|enable|disable|toggle|mode|set ...")
+        raise SystemExit("atom modules list [--tier native|optional|user|all]|enable|disable|toggle|mode|set ...")

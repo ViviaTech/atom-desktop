@@ -1,5 +1,5 @@
 #!/bin/sh
-# servicemenu.sh here|all|add FILE...   Dolphin's "Rice" actions on images
+# servicemenu.sh here|all|add FILE...   Dolphin's "Atom" actions on images
 # (~/.local/share/kio/servicemenus/rice.desktop)
 #   here  set it as this screen's wallpaper and re-theme from it (the screen Dolphin is on)
 #   all   the same on every screen

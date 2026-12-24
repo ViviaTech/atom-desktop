@@ -136,7 +136,7 @@ def index_theme():
         if head:
             sections[head.group(1)] = block
     dirs = [d for d in sections if d.endswith("/places") and d.count("/") == 1]
-    body = ["[Icon Theme]", "Name=Papirus-Rice", "Comment=Papirus-Dark with wallpaper-coloured folders",
+    body = ["[Icon Theme]", "Name=Atom's coloured set", "Comment=Papirus-Dark with wallpaper-coloured folders",
             "Inherits=Papirus-Dark,breeze-dark,hicolor", "Directories=" + ",".join(dirs), ""]
     body += [sections[d].strip() + "\n" for d in dirs]
     return "\n".join(body)

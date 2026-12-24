@@ -92,19 +92,19 @@ def checks():
     out += lock.doctor() + login_keyboard()
     for src, link in kwin.packages():
         kind = "script" if link.parent.name == "scripts" else "effect"
-        out.append((_linked(link, src), f"KWin {kind} {src.name}", "rice.py setup"))
+        out.append((_linked(link, src), f"KWin {kind} {src.name}", "atom setup"))
     for name, on in kwin.KWIN_SCRIPTS.items():
         r = util.run("qdbus6", "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.isScriptLoaded", name, quiet=True)
         loaded = r is not None and r.stdout.strip() == "true"
         out.append((loaded == on, f"KWin script {name} " + ("running" if loaded else "not running"),
-                    "rice.py setup (or: qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.start)"))
+                    "atom setup (or: qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.start)"))
         if name == "rice_islands" and on and loaded:
             connected = kwin.islands_connected()
             if connected is not None and (connected or not displays.asleep()):      # (asleep: no bar has asked yet)
                 out.append((connected,
                             "KWin script rice_islands reaches plasmashell"
                             + ("" if connected else " (Bus 'bar' is empty — stale KWin script in memory?)"),
-                            "rice.py setup"))
+                            "atom setup"))
     cfg = util.settings()
     mod_units = modules.all_module_units()
     inactive = modules.inactive_units() | {"atom-plasma-updater.service"}
@@ -129,15 +129,15 @@ def checks():
                     f"ln -sf {f} {UNITS / f.name} && systemctl --user enable --now {f.name}"))
     env = DROPIN.read_text() if DROPIN.exists() else ""
     out.append(("QML_XHR_ALLOW_FILE_READ=1" in env and "QML_XHR_ALLOW_FILE_WRITE=1" in env,
-                "plasmashell may read/write the rice's files (QML_XHR_ALLOW_FILE_*)",
+                "plasmashell may read and write Atom's files (QML_XHR_ALLOW_FILE_*)",
                 f"write {DROPIN} (see README), then relog"))
     out.append(("QML_IMPORT_PATH=" in env and "plasma-rice/qml" in env,
                 "plasmashell finds the shell's QML (QML_IMPORT_PATH: qml/Atom, Atom.Native)",
-                "rice.py install && systemctl --user daemon-reload && systemctl --user restart plasma-plasmashell"))
+                "atom install && systemctl --user daemon-reload && systemctl --user restart plasma-plasmashell"))
     ks_env = KSPLASH_DROPIN.read_text() if KSPLASH_DROPIN.exists() else ""
     out.append(("QML_XHR_ALLOW_FILE_READ=1" in ks_env,
-                "KSplash reads the rice's palette & frost directly (QML_XHR_ALLOW_FILE_READ=1)",
-                "rice.py install && systemctl --user daemon-reload"))
+                "KSplash reads Atom's palette and frost itself (QML_XHR_ALLOW_FILE_READ=1)",
+                "atom install && systemctl --user daemon-reload"))
     out.append((shell_loads(), "the shell loads (Atom and Atom.Native import offscreen)",
                 f"{ROOT / 'pkg/atom-native/build.sh'} (after a Qt or Frameworks upgrade: rebuild it)"))
     out.append((not install.native_stale(), "Atom.Native is built for this Qt, from the current sources",
@@ -145,12 +145,12 @@ def checks():
     if (ROOT / "pkg/atom-glass/CMakeLists.txt").exists():
         kw_env = install.KWIN_DROPIN.read_text() if install.KWIN_DROPIN.exists() else ""
         out.append(("QT_PLUGIN_PATH=" in kw_env, "KWin finds Atom's live glass effect (QT_PLUGIN_PATH)",
-                    "rice.py install && systemctl --user daemon-reload, then relog"))
+                    "atom install && systemctl --user daemon-reload, then relog"))
         out.append((not install.glass_stale(), "the live glass effect is built for this KWin, from the current sources",
                     f"{ROOT / 'pkg/atom-glass/build.sh'}, then relog"))
         off = builds.glass_off()
         out.append((not off, "the live glass isn't held back" + (": KWin went down three times in a row with it, so it keeps "
-                    "itself off until its next build" if off else ""), "rice.py builds glass on (to try it again)"))
+                    "itself off until its next build" if off else ""), "atom builds glass on (to try it again)"))
         r = util.run("qdbus6", "org.kde.KWin", "/Effects", "org.kde.kwin.Effects.isEffectLoaded", "atom_glass",
                      quiet=True)
         if r is not None and r.stdout.strip() in ("true", "false"):
@@ -159,12 +159,12 @@ def checks():
                         ": not loaded (it loads at login; KWin refuses one built for another KWin version)"),
                         f"{ROOT / 'pkg/atom-glass/build.sh'}, then relog"))
     if (ROOT / "bin/atom").exists():
-        out.append((_linked(install.ATOM_BIN, ROOT / "bin/atom"), "CLI entrypoint ~/.local/bin/atom", "rice.py install"))
+        out.append((_linked(install.ATOM_BIN, ROOT / "bin/atom"), "CLI entrypoint ~/.local/bin/atom", "atom install"))
     if (ROOT / "pkg/atom-settings/CMakeLists.txt").exists():
         out.append((not install.settings_stale(), "Atom Settings is built from the current sources",
                     f"{ROOT / 'pkg/atom-settings/build.sh'}"))
         union_css = settings_skin.default_union_dir() / "contents/css/style.css"
-        out.append((union_css.exists(), "Atom Settings Union style is generated", "rice.py restore"))
+        out.append((union_css.exists(), "Atom Settings Union style is generated", "atom restore"))
     if (ROOT / "bin/settings-route").exists():
         linked = all(_linked(install.SHIMS / t, ROOT / "bin/settings-route") for t in install.SHIM_TOOLS)
         live = install.shims_on_path()
@@ -172,10 +172,10 @@ def checks():
                     "KDE's settings open in Atom (systemsettings, kcmshell6 -> bin/settings-route)"
                     + ("" if linked and install.SHIM_ENV.exists() else ": the stand-ins aren't installed")
                     + (": not on the session's PATH yet (it's set at login)" if live is False else ""),
-                    "rice.py install, then log out and back in"))
+                    "atom install, then log out and back in"))
     out.extend(bar.checks())             # (a bar on every screen; Atom's bars run, in their style)
     tpl = bar.TEMPLATES / bar.TEMPLATE_ID / "contents/layout.js"
-    out.append((tpl.exists(), "Add Panel offers the Atom Taskbar (layout template)", "rice.py install"))
+    out.append((tpl.exists(), "Add Panel offers the Atom Taskbar (layout template)", "atom install"))
     # KRunner is the launcher's finder: plasmashell holds KRunner's bus name, KRunner's own daemon never starts
     r = util.run("systemctl", "--user", "is-enabled", "plasma-krunner.service", quiet=True)
     masked = r is not None and r.stdout.strip() == "masked"
@@ -204,7 +204,7 @@ def checks():
             out.append((not on, f"Wi-Fi {i} at full speed (power save off; the battery saver never touches it)"
                         + (": power save is ON (seconds-long stalls on hotspots)" if on else ""),
                         WIFI_FIX.replace("IFACE", i)))
-    out.append(((migrate.version() or 0) >= migrate.VERSION, f"saved state version {migrate.version() or 'none yet'}", "rice.py restore"))
+    out.append(((migrate.version() or 0) >= migrate.VERSION, f"saved state version {migrate.version() or 'none yet'}", "atom restore"))
     return out
 
 

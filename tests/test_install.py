@@ -257,7 +257,7 @@ class SwitchingAModule(unittest.TestCase):
         self.assertEqual(json.loads(out.getvalue()),
                          {"id": "acme", "enabled": True, "mode": "on",
                           "failed": ["its enable hook failed: Job failed. See the journal."]})
-        self.assertEqual(str(e.exception), "acme is on, but its enable hook failed: Job failed. See the journal.")
+        self.assertEqual(str(e.exception), "Acme is on, but its enable hook failed: Job failed. See the journal.")
         self.broken = ()
         out = io.StringIO()
         with contextlib.redirect_stdout(out):

@@ -3,7 +3,7 @@
     {
       "name": "Plasma and Qt",
       "items": [
-        {"name": "KDE Plasma", "pkg": "plasma-workspace", "what": "the desktop the rice lives in", "license": "LGPL-2.0-or-later", "url": "https://kde.org/plasma-desktop/"},
+        {"name": "KDE Plasma", "pkg": "plasma-workspace", "what": "the desktop Atom lives in", "license": "LGPL-2.0-or-later", "url": "https://kde.org/plasma-desktop/"},
         {"name": "KWin", "pkg": "kwin", "what": "the compositor: effects, scripts, blur", "license": "GPL-2.0-or-later", "url": "https://invent.kde.org/plasma/kwin"},
         {"name": "Qt Quick", "pkg": "qt6-declarative", "what": "every part of the shell is drawn with it", "license": "LGPL-3.0-only", "url": "https://www.qt.io"},
         {"name": "Kirigami", "pkg": "kirigami", "what": "icons and shared pieces", "license": "LGPL-2.0-only", "url": "https://develop.kde.org/frameworks/kirigami/"},
@@ -44,7 +44,7 @@
       "name": "Type and icons",
       "items": [
         {"name": "Inter", "pkg": "inter-font", "what": "the interface's type", "license": "OFL-1.1", "url": "https://rsms.me/inter/", "by": "Rasmus Andersson"},
-        {"name": "Hubot Sans", "what": "names, numbers and the time (comes with the rice)", "license": "OFL-1.1", "url": "https://github.com/github/hubot-sans", "by": "GitHub"},
+        {"name": "Hubot Sans", "what": "names, numbers and the time (comes with Atom)", "license": "OFL-1.1", "url": "https://github.com/github/hubot-sans", "by": "GitHub"},
         {"name": "Material Symbols", "pkg": "ttf-material-symbols-variable", "what": "every icon", "license": "Apache-2.0", "url": "https://fonts.google.com/icons", "by": "Google"},
         {"name": "JetBrains Mono Nerd Font", "pkg": "ttf-jetbrains-mono-nerd", "what": "terminals and numbers", "license": "OFL-1.1", "url": "https://www.nerdfonts.com"}
       ]

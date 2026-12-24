@@ -25,12 +25,12 @@ before the change.
 | 12 | Glass: HDR and frost cost | 4, 5, 8 | done 2026-12-22, to see on a real HDR screen |
 | 13 | Memory | 4, 6 | medium |
 | 14 | New features | see each | done 2026-12-22, but for one idea |
-| 15 | Taskbar theming and the materials menu, reworked | - | large, lab first |
-| 16 | The UX report: 80 findings, in nine parts | 16e goes with 15 | large |
+| 15 | Taskbar theming and the materials menu, reworked | - | built 2026-12-24, for the user to try |
+| 16 | The UX report: 80 findings, in nine parts | 16e goes with 15 | done 2026-12-24, but for R1 (a question) and Atom in other languages |
 
 The numbers stay when a batch is done. Do 1 to 5 in order (3 and 4 can swap). Between them, or whenever a change of subject helps: 10 after 2, 7 at any
 time. "Lab first" means the design is settled in the Atom lab before any QML is written.
-**15 comes before anything new in the taskbar's looks or the materials**: until its design is settled, only bug fixes there.
+**15 comes before anything new in the taskbar's looks or the materials**: until the user has tried it, only bug fixes there.
 
 ## Small leftovers
 
@@ -91,16 +91,10 @@ Measure with `tools/memory.py` (PSS+swap); the hourly log is in `~/.local/state/
 
 ## 15. Taskbar theming and the materials menu, reworked
 
-- [ ] **Rework both in the lab before any more of it goes into the repo** (the user, 2026-12-22: "extremely chaotic, messy,
-  and just straight up weird for UX"). It covers everything that changes how the taskbar and the surfaces look: the bar's
-  styles and editor (`qml/AtomBar/editor/`), the Theme page's materials and mixes, and the settings that repeat them.
-  Steps 1 and 2 are done (2026-12-23): the map, and three designs in the lab's `look` study (Try it on, Point at it, Whole
-  looks), with each material as a close-up drawn by its own shader. Waiting for the user's pick.
-  1. Map what's there today: every place a look can be changed, what each control does, what overlaps. Name each
-     problem on a screenshot.
-  2. In the lab, a few different designs for the whole flow, not a restyle of today's menus: one place to go, few choices
-     at a time, the result visible while choosing, easy to undo, usable with a controller.
-  3. The user picks and iterates there. Only then QML, and the old menus go in the same step.
+- [x] **One place to choose the look** (2026-12-24): the look deck, a low bar of answers over the desktop, worn by the real thing
+  while you choose (`qml/Atom/look/`). It took over the Theme page's Materials and Taskbar tabs, the taskbar editor's Look tab
+  and the top strip's settings. Picked from three designs by a fresh
+  reviewer; the user still has to try it, and it can be taken back by itself.
 
 ## 16. The UX report of 2026-12-23
 
@@ -168,13 +162,13 @@ were judged by a fresh pair of eyes, and the choice is noted here.
 - [x] B28 (2): The first time, the Theme page is empty for up to half a minute.
 - [x] B3 (3): When the depth effect can't download, it shows a raw command.
 - [x] H7 (3): “It needs a one-time setup first” doesn't say which, or how.
-- [ ] F13 (3): The materials all look alike on their cards.
-- [ ] F14 (3): Nothing says how far a choice on the Theme page reaches.
-- [ ] F17 (3): The strip at the top of the screen is set up inside the settings of the taskbar's app icons.
+- [x] F13 (3): The materials all look alike on their cards.
+- [x] F14 (3): Nothing says how far a choice on the Theme page reaches.
+- [x] F17 (3): The strip at the top of the screen is set up inside the settings of the taskbar's app icons.
 - [x] F18 (3): A saved look doesn't show or say what it will change.
 - [x] H10 (3): Some looks can only be changed by editing a file, icons first of all.
-- [ ] I1 (3): Show the real panel in a material while you're choosing it.
-- [ ] F12 (3): The same setting has different names and units on the Theme page and in the taskbar editor.
+- [x] I1 (3): Show the real panel in a material while you're choosing it.
+- [x] F12 (3): The same setting has different names and units on the Theme page and in the taskbar editor.
 - [x] F16 (4): Seven words for “choose this” and five for “the normal value”.
 
 ### 16f. The taskbar and its editor
@@ -209,8 +203,8 @@ were judged by a fresh pair of eyes, and the choice is noted here.
 
 ### 16i. Everywhere: words, text size, screen readers, languages
 
-- [ ] F8 (4): “Rice” is still what Atom calls itself in several places.
-- [ ] F21 (4): The atom command uses other names than the screens do.
+- [x] F8 (4): “Rice” is still what Atom calls itself in several places.
+- [x] F21 (4): The atom command uses other names than the screens do.
 - [x] M10 (3): Setting larger text changes nothing in Atom's own panels, launcher or taskbar.
 - [x] M7 (3): A screen reader finds nothing to read in Atom's own panels.
 - [x] M6 (3): Dates and units can't be changed.

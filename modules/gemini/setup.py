@@ -48,7 +48,7 @@ def _doctor():
         "ok": not todo,
         "what": "Antigravity tells Gemini when it's active (hooks in ~/.gemini/config/hooks.json)"
                 + (f": {'; '.join(todo)}" if todo else ""),
-        "fix": "rice.py install",
+        "fix": "atom install",
     }]
 
 

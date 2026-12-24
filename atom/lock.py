@@ -702,7 +702,7 @@ def doctor():
     have = kde.kde_read(HOME / ".config/kscreenlockerrc").get(("Greeter",), {}).get("WallpaperPlugin")
     was = util.load_json(WORKS, {}) or {}
     exe = greeter()
-    out = [(have == PLUGIN, "the lock screen is Atom's", "rice.py lockscreen " + current())]
+    out = [(have == PLUGIN, "the lock screen is Atom's", "atom lockscreen " + current())]
     if exe and was.get("stamp") == _stamp(exe):
         out.append((bool(was.get("ok")), "Plasma's lock screen opens Atom's part of it", "see ~/.local/state/rice/rice.log"))
     return out
@@ -728,5 +728,5 @@ def main(args):
             print("Plasma's lock screen didn't open Atom's on a try, so Plasma's own stays (see ~/.local/state/rice/rice.log)", file=sys.stderr)
             return 1
         return 0
-    print("rice.py lockscreen [" + "|".join([*(f["id"] for f in faces()), PLASMA]) + "] | depth on|off|auto")
+    print("atom lockscreen [" + "|".join([*(f["id"] for f in faces()), PLASMA]) + "] | depth on|off|auto")
     return 1

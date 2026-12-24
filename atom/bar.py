@@ -651,7 +651,7 @@ def layout_template(cfg=None):
                         "EnabledByDefault": True, "Id": TEMPLATE_ID, "License": "GPL-3.0-or-later",
                         "Name": "Atom Taskbar", "Website": "https://viviatechnologies.com/atom/"},
             "X-Plasma-ContainmentCategories": ["panel"], "X-Plasma-Shell": "plasmashell"}
-    js = ("// Atom Taskbar (written by `rice.py install` from atom/bar.py: edits here are replaced)\n"
+    js = ("// Atom Taskbar (written by `atom install` from atom/bar.py: edits here are replaced)\n"
           + layout_script(default_template(cfg), create={}, style="islands"))
     return {"metadata.json": json.dumps(meta, indent=4) + "\n", "contents/layout.js": js}
 
@@ -679,7 +679,7 @@ def checks(ss=None):
     atom = [b for b in listed if b["kind"] == "atom"]
     kinds = f"{len(atom)} Atom, {len(listed) - len(atom)} KDE's"
     if any(b["screen"] == 0 for b in listed) and not any(b["screen"] == 0 for b in atom):
-        kinds += " (the main screen's is KDE's: `rice.py bar convert --yes`, then `rice.py bar layout default`, makes it Atom's)"
+        kinds += " (the main screen's is KDE's: `atom bar convert --yes`, then `atom bar layout default`, makes it Atom's)"
     out.append((True, f"bars: {kinds}", ""))
     reg, cfg = _registry(), util.settings()
     on = {b["screen"] for b in listed}
@@ -688,8 +688,8 @@ def checks(ss=None):
             continue
         meant = s["id"] in reg["declined"] or not (cfg.get("bar") or {}).get("new_screens", True)
         out.append((meant, f"screen {s['name']} has no bar"
-                    + (f" (on purpose; `rice.py bar new --screen {s['name']}` makes one)" if meant else ""),
-                    "rice.py screens-changed (or Add Panel > Atom Taskbar)"))
+                    + (f" (on purpose; `atom bar new --screen {s['name']}` makes one)" if meant else ""),
+                    "atom screens-changed (or Add Panel > Atom Taskbar)"))
     for b in atom:
         h = health(b["id"])
         if h is None and displays.asleep():
@@ -699,7 +699,7 @@ def checks(ss=None):
                         "journalctl --user -u plasma-plasmashell | grep -i atombar"))
         elif h.get("failed"):
             out.append((False, f"Atom bar {b['id']}: the style {h.get('wanted')!r} didn't load (using {h.get('style')})",
-                        f"rice.py bar style --bar {b['id']} islands"))
+                        f"atom bar style --bar {b['id']} islands"))
     return out
 
 
@@ -925,30 +925,30 @@ WINDOW_KEYS = {"location": str, "alignment": str, "lengthMode": str, "offset": i
                "minimumLength": int, "maximumLength": int, "thickness": int, "hiding": str, "opacity": str,
                "floating": "bool", "floatingApplets": "bool", "screen": str, "focusShortcut": str}
 
-USAGE = """rice.py bar                                  every bar: id, screen, edge, kind, style, islands
-rice.py bar style [--bar ID|all] [--screen NAME] [NAME]
+USAGE = """atom bar                                  every bar: id, screen, edge, kind, style, islands
+atom bar style [--bar ID|all] [--screen NAME] [NAME]
                                              the bar style (NAME a bar style) or the taskbar material (a material)
-rice.py bar option [--bar ID|all] [--screen NAME] [KEY=VALUE...]
+atom bar option [--bar ID|all] [--screen NAME] [KEY=VALUE...]
                                              its style's options (none named: what they are)
-rice.py bar copy [--bar ID | --screen NAME] [--to NAME]
+atom bar copy [--bar ID | --screen NAME] [--to NAME]
                                              that bar on every other screen, or on one: islands, style, settings
-rice.py bar follow [on|off]                   the islands on the pointer's screen alone, or on every screen
-rice.py bar new-screens [on|off]              whether a new screen gets a taskbar
-rice.py bar layout [--bar ID]                 a bar's islands as a template (JSON, widget plugin names)
-rice.py bar layout --list                     the arrangements there are (Atom's, Centred, Quiet, a style's own)
-rice.py bar layout [--bar ID|all] [--screen NAME] NAME|FILE
+atom bar follow [on|off]                      the islands on the pointer's screen alone, or on every screen
+atom bar new-screens [on|off]                 whether a new screen gets a taskbar
+atom bar layout [--bar ID]                    a bar's islands as a template (JSON, widget plugin names)
+atom bar layout --list                        the arrangements there are (Atom's, Centred, Quiet, a style's own)
+atom bar layout [--bar ID|all] [--screen NAME] NAME|FILE
                                              lays it out again: an arrangement, or a template file. Widgets it
                                              doesn't name wait out of sight on the bar, for the next one
-rice.py bar set [--bar ID|all] KEY=VALUE...   Plasma's window settings ({keys})
-rice.py bar new [--screen NAME] [--edge EDGE] [--thickness PX] [--style NAME]
+atom bar set [--bar ID|all] KEY=VALUE...      Plasma's window settings ({keys})
+atom bar new [--screen NAME] [--edge EDGE] [--thickness PX] [--style NAME]
                                              a new Atom bar from today's template
-rice.py bar convert [--bar ID] [--yes]          KDE's panel as an Atom bar: the plan, or with --yes done (a
+atom bar convert [--bar ID] [--yes]             KDE's panel as an Atom bar: the plan, or with --yes done (a
                                              backup first; the widgets move over with their settings)
-rice.py bar convert --undo [DIR]              back to the newest (or DIR's) backup (restarts plasmashell)
-rice.py bar edit [--bar ID | --screen NAME]   Atom's taskbar editor on that bar (else where the islands are)
-rice.py bar edit --done                       closes it
-rice.py bar catalog [--json]                  what the editor's shelves offer: widgets, bar styles, materials
-rice.py bar gpus [busiest|each]               the GPU rings""".format(keys=", ".join(WINDOW_KEYS))
+atom bar convert --undo [DIR]                 back to the newest (or DIR's) backup (restarts plasmashell)
+atom bar edit [--bar ID | --screen NAME]      Atom's taskbar editor on that bar (else where the islands are)
+atom bar edit --done                          closes it
+atom bar catalog [--json]                     what the editor's shelves offer: widgets, bar styles, materials
+atom bar gpus [busiest|each]                  the GPU rings""".format(keys=", ".join(WINDOW_KEYS))
 
 
 def parse_values(pairs):
@@ -1094,7 +1094,7 @@ def command(args, out=print):
         key = "follow" if verb == "follow" else "new_screens"
         if args:
             if args[0] not in ("on", "off"):
-                raise ValueError(f"rice.py bar {verb} on|off")
+                raise ValueError(f"atom bar {verb} on|off")
             util.patch_settings({"bar": {key: args[0] == "on"}})
         out("on" if (util.settings().get("bar") or {}).get(key, True) is not False else "off")
         return 0
@@ -1131,7 +1131,7 @@ def command(args, out=print):
         which = _take(args, "--bar") or "all"
         values = parse_values(args)
         if not values:
-            raise ValueError("rice.py bar set [--bar ID|all] KEY=VALUE...")
+            raise ValueError("atom bar set [--bar ID|all] KEY=VALUE...")
         if which != "all":
             _atom_ids(which, bars())
         window(which, values)
@@ -1153,7 +1153,7 @@ def command(args, out=print):
             if "error" in plan:
                 raise ValueError(plan["error"])
             out(describe_plan(plan))
-            out("(rice.py bar convert --bar %s --yes does it; a backup of the panels goes first)" % plan["id"])
+            out("(atom bar convert --bar %s --yes does it; a backup of the panels goes first)" % plan["id"])
             return 0
         r = convert(which)
         out(json.dumps(r))
@@ -1173,7 +1173,7 @@ def command(args, out=print):
             atom = _on_screen(name, atom)
         if not atom:
             raise ValueError("no Atom bar" + (f" {which}" if which is not None else f" on {name}" if name else "")
-                             + " (rice.py bar convert makes one of KDE's panel)")
+                             + " (atom bar convert makes one of KDE's panel)")
         # (no bar named: the editor opens where the islands are, else on the main screen's bar)
         post({"bar": atom[0]["id"] if (which is not None or name is not None) else "here", "op": "edit"})
         return 0

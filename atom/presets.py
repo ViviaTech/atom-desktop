@@ -70,7 +70,10 @@ def save_presets(ps):
 
 
 def preset_name(name):
-    name = " ".join(str(name).split())[:PRESET_LEN]
+    whole = " ".join(str(name).split())
+    name = whole[:PRESET_LEN].rstrip()
+    if name != whole:
+        print(f"(a name is {PRESET_LEN} letters at most: “{name}”)", file=sys.stderr)
     if not name:
         sys.exit("a look needs a name")
     return name

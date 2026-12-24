@@ -148,7 +148,7 @@ def tend(wait=False):
             _say("Atom didn't fit the system update", "\n".join(
                 f"{WHAT[p]} didn't build for {here}." for p in new)
                 + ("\nThe glass shows the wallpaper until it does." if "atom-glass" in new else "")
-                + "\nrice.py builds tells more.")
+                + "\natom builds tells more.")
         if take_in():
             out.append("the live glass runs")
         off = glass_off()
@@ -171,7 +171,7 @@ def main(args):
     elif args == ["glass", "on"]:
         print("the live glass runs" if glass_on() else "the live glass loads at the next login")
     else:
-        raise util.Refused("rice.py builds [tend [--wait] | glass on]")
+        raise util.Refused("atom builds [tend [--wait] | glass on]")
 
 
 def status():
@@ -186,5 +186,5 @@ def status():
                                          if (notes.get("failed") or {}).get(pkg) == here else ""))
     if glass_off():
         lines.append("the live glass keeps itself off: KWin went down three times in a row with it "
-                     f"(since {time.strftime('%Y-%m-%d %H:%M', time.localtime(glass_off()))}). rice.py builds glass on: try again")
+                     f"(since {time.strftime('%Y-%m-%d %H:%M', time.localtime(glass_off()))}). atom builds glass on: try again")
     return lines

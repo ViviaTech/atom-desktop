@@ -321,7 +321,7 @@ class Command(unittest.TestCase):
     def test_unknown_verb_shows_the_usage(self):
         with self.assertRaises(ValueError) as e:
             self.cmd("fly")
-        self.assertIn("rice.py bar set", str(e.exception))
+        self.assertIn("atom bar set", str(e.exception))
 
 
 class FakeShell:

@@ -255,4 +255,4 @@ def main(args):
     elif sub == "info":
         print(json.dumps(info()))
     else:
-        raise SystemExit("rice.py manager [check|doctor]")
+        raise SystemExit("atom manager [check|doctor]")

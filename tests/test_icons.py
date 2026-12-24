@@ -102,5 +102,5 @@ class Icons(unittest.TestCase):
         self.assertEqual(util.settings()["icon_theme"], "zed")
         self.assertIn("* zed", self.command()[1])
         self.assertIn("Papirus icon theme first", self.command(icons.ATOMS)[0])     # it isn't there: said, and nothing changes
-        self.assertIn("rice.py icons", self.command("nope")[0])
+        self.assertIn("atom icons", self.command("nope")[0])
         self.assertEqual(util.settings()["icon_theme"], "zed")

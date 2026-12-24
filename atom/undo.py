@@ -66,6 +66,7 @@ def _names(args, *flags):
 def change(args, target="focused"):
     """What `rice.py ARGS` (its --screen taken out: `target`) changes of the look: keep()'s arguments, or None when it
     changes none of it (or asks for something else)."""
+    args = [a for a in args if a != "--id"]             # (a material by its id: the Theme page's way of saying the same)
     arg, sub, n = (args + ["", ""])[0], (args + ["", ""])[1], len(args)
     key = lambda *w: " ".join(w + (target,))
     if arg == "look" and sub == "wear" and n > 2:
@@ -440,9 +441,9 @@ def main(args):
     elif len(args) == 1 or len(args) == 2 and args[1].isdigit():
         said, failed = undo(int(args[1]) if len(args) == 2 else None)
     else:
-        return "rice.py undo [ID | --list]   (what it goes back to: --list)\nrice.py redo"
+        return "atom undo [ID | --list]   (what it goes back to: --list)\natom redo"
     if said is None:
         return f"nothing to {args[0]}"
     print(said)
-    return f"rice.py: not applied: {', '.join(failed)} (see {util.LOG_FILE})" if failed else 0
+    return f"atom: not applied: {', '.join(failed)} (see {util.LOG_FILE})" if failed else 0
 

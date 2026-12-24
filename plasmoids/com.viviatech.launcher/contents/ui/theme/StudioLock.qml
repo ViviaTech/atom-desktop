@@ -97,8 +97,8 @@ Column {
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: parent.height * 0.16
                 spacing: lc.picH * 0.02
-                Text { anchors.horizontalCenter: parent.horizontalCenter; text: Qt.formatTime(lc.now, "HH:mm"); color: "white"; font.family: Tokens.font.ui; font.pixelSize: lc.picH * 0.13 }
-                Text { anchors.horizontalCenter: parent.horizontalCenter; text: Qt.locale("en_GB").toString(lc.now, "dddd, d MMMM"); color: "white"; font.family: Tokens.font.ui; font.pixelSize: lc.picH * 0.045 }
+                Text { anchors.horizontalCenter: parent.horizontalCenter; text: Region.time(lc.now); color: "white"; font.family: Tokens.font.ui; font.pixelSize: lc.picH * 0.13 }
+                Text { anchors.horizontalCenter: parent.horizontalCenter; text: Region.date(lc.now, "dddd, d MMMM"); color: "white"; font.family: Tokens.font.ui; font.pixelSize: lc.picH * 0.045 }
             }
         }
     }

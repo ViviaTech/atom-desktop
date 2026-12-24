@@ -76,7 +76,7 @@ def konsole(p, lk=None):
                 f"[Color{i}Intense]", f"Color={c(bright)}", ""]
     out += ["[Foreground]", f"Color={c(p['on_surface'])}", "", "[ForegroundFaint]",
             f"Color={c(p['on_surface_variant'])}", "", "[ForegroundIntense]", f"Color={c(p['on_surface'])}", "",
-            "[General]", "Blur=true", "ColorRandomization=false", "Description=Rice (wallpaper)",
+            "[General]", "Blur=true", "ColorRandomization=false", "Description=Atom (the wallpaper's colours)",
             f"Opacity={lk['opacity']}", "Wallpaper=", ""]
     return "\n".join(out)
 

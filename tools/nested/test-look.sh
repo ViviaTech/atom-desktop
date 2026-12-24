@@ -180,9 +180,9 @@ if part == "dry":
     want("     on this screen", runs("style") == ["bar style --screen Virtual-0 bubbles"], runs("style"))
     m = last("material")
     want("Down, Right: another material, worn at once", (m.get("question"), ((m.get("trying") or {}).get("materials") or {}).get("taskbar"), m.get("input")) == ("material", "satin", "keys"), m)
-    want("     its command", runs("material") == ["material --screen Virtual-0 --part taskbar satin"], runs("material"))
+    want("     its command", runs("material") == ["material --id --screen Virtual-0 --part taskbar satin"], runs("material"))
     e = last("every")
-    want("E: every screen", e.get("on") == "all" and runs("every") == ["material --screen all --part taskbar aurora"], (e.get("on"), runs("every")))
+    want("E: every screen", e.get("on") == "all" and runs("every") == ["material --id --screen all --part taskbar aurora"], (e.get("on"), runs("every")))
     want("Down to Fine tune", last("fine").get("question") == "fine" and bool(last("fine").get("stop")), at(last("fine"), "question", "stop"))
     c = last("own colour")
     want("Colour, walked to its end: Enter opens a colour of your own", c.get("card") == ["colour"] and any("tint tertiary" in r for r in runs("own colour")), (c.get("card"), runs("own colour")))
@@ -196,7 +196,7 @@ if part == "dry":
     p = last("pad")
     want("a controller: right, with its own hints", (p.get("input"), p.get("lit")) == ("pad", "bubbles"), at(p, "input", "lit"))
     p = last("pad every")
-    want("Y: every screen; down, right: a material", (p.get("on"), p.get("question")) == ("all", "material") and "material --screen all --part taskbar satin" in runs("pad every"),
+    want("Y: every screen; down, right: a material", (p.get("on"), p.get("question")) == ("all", "material") and "material --id --screen all --part taskbar satin" in runs("pad every"),
          (at(p, "on", "question", "lit"), runs("pad every")))
     want("RB, LB, LB: the surfaces", [k for i, k in enumerate(x["tab"] for x in states("pad on")) if not i or k != states("pad on")[i - 1]["tab"]] == ["strip", "taskbar", "whole"],
          [x["tab"] for x in states("pad on")])

@@ -1,186 +1,186 @@
 #!/usr/bin/env python3
 """Atom Desktop: set a wallpaper and re-theme the desktop from it.
 
-    rice.py <image>          set a specific image
-    rice.py next|prev        step through the wallpaper collection (settings wallpaper_dir)
-    rice.py random           pick a random one
-    rice.py restore          re-apply the current wallpaper's theme
-    rice.py screens-changed  after screens are plugged in, out or moved (atom-displayd runs it): every screen
-                             gets the whole rice (wallpaper, desk, bar, tiling, palette; atom/reconcile.py)
-    rice.py settings patch [JSON]
+    atom <image>             set a specific image
+    atom next|prev           step through the wallpaper collection (settings wallpaper_dir)
+    atom random              pick a random one
+    atom restore             re-apply the current wallpaper's theme
+    atom screens-changed     after screens are plugged in, out or moved (atom-displayd runs it): every screen
+                             gets all of Atom (wallpaper, desk, bar, tiling, palette; atom/reconcile.py)
+    atom settings patch [JSON]
                              change settings.json by a JSON object (here or on stdin): only the keys it names, null
                              takes one out (Atom Settings' Apply, the on-screen keyboard's size)
-    rice.py setup            the one-shot settings that don't follow the wallpaper (window chrome, Dolphin,
+    atom setup               the one-shot settings that don't follow the wallpaper (window chrome, Dolphin,
                              Darkly): run once, and again only to put them back
-    rice.py thumbs           (re)build picker thumbnails
-    rice.py walls            the picker's list: wallpaper file names, one per line (thumbnails built)
-    rice.py material [--screen NAME|all] [--part taskbar,launcher,sheets,windows,keyboard] solid|satin|aurora|matte|
-                             clear|liquid|none
-                             what the surfaces are made of, per screen (atom/materials.py): Solid, Satin, Aurora,
-                             Sanded glass (matte), Blur (clear), Liquid glass or Clear (none), on the taskbar, the
-                             launcher (and power page), the panels (sheets), the windows (apps, notifications, the
-                             game menu, Atom Settings) and the on-screen keyboard. --screen: a connector or display
-                             id (default: every screen); --part: default all. No NAME: what each screen wears.
-                             Settings materials.<display id>
-    rice.py material modifier [--screen NAME] PLACE KEY VALUE|auto
+    atom thumbs              (re)build picker thumbnails
+    atom walls               the picker's list: wallpaper file names, one per line (thumbnails built)
+    atom material [--screen NAME|all] [PLACE] [NAME]
+                             what the surfaces are made of, per screen: Solid, Satin, Aurora, Sanded glass, Blur, Liquid
+                             glass or Clear (or one of yours), on a PLACE: taskbar, launcher (and the power page), panels,
+                             windows (apps, notifications, the game menu, Atom Settings), keyboard, or everywhere
+                             (default). `atom material taskbar blur`. --screen: a connector or display id (default: every
+                             screen). No NAME: what each screen wears. Settings materials.<display id>, by id: solid,
+                             satin, aurora, matte (Sanded glass), clear (Blur), liquid, none (Clear); with --id, NAME is one
+                             of those; --part PLACE,PLACE: the places as the settings name them (panels: sheets)
+    atom material modifier [--screen NAME] PLACE KEY VALUE|auto
                              what a place (a part, taskbar_docked or the keyboard's keys) adds to its material: readable
                              on|off (keep text readable), tint surface|accent|primary|tertiary|#rrggbb, amount 0..1,
                              frost 0..24 (Liquid glass, px), outline 0..1 and material NAME (the keys); PLACE reset;
                              nothing: as they are. Settings material_places
-    rice.py material mix [--screen NAME] [save NAME PLACE | wear ID PLACE | remove ID]
+    atom material mix [--screen NAME] [save NAME PLACE | wear ID PLACE | remove ID]
                              a material and what a place adds to it, kept under a name to wear on any place (without
                              --screen: saved from the main screen, worn on every one); nothing: the ones there are.
                              Settings material_mixes
-    rice.py material add PATH   check a material of your own (a folder with material.json + material.glsl, or
+    atom material add PATH      check a material of your own (a folder with material.json + material.glsl, or
                              one .glsl file with its manifest; qml/Atom/materials/README.md), build it for Atom
                              and KWin, keep it in ~/.config/atom-plasma/materials/<id> (the same id again replaces it)
-    rice.py material check PATH   the same checks and builds, keeping nothing
-    rice.py material list [--json]   every material there is (* = worn somewhere; yours marked)
-    rice.py material remove ID   forget one of yours (screens wearing it go back to what they'd wear without it)
-    rice.py material set ID PARAM VALUE|default   a material's parameter (settings material_params.<id>)
-    rice.py material sync    rebuild your materials that changed or were built for an older Atom
-    rice.py bar [list]       every bar: id, Plasma screen, edge, style (or KDE's panel), its islands
-    rice.py bar style [--bar ID|all] [NAME]
+    atom material check PATH      the same checks and builds, keeping nothing
+    atom material list [--json]      every material there is (* = worn somewhere; yours marked)
+    atom material remove ID      forget one of yours (screens wearing it go back to what they'd wear without it)
+    atom material set ID PARAM VALUE|default      a material's parameter (settings material_params.<id>)
+    atom material sync       rebuild your materials that changed or were built for an older Atom
+    atom bar [list]          every bar: id, Plasma screen, edge, style (or KDE's panel), its islands
+    atom bar style [--bar ID|all] [NAME]
                              an Atom bar's style (qml/AtomBar/styles/<id>, or one of yours in
                              ~/.config/atom-plasma/bar-styles/<id>), applied live; a material NAME instead =
                              material --part taskbar NAME (every screen, or --screen S); no NAME lists them
-    rice.py bar layout [--bar ID] [default|FILE]
+    atom bar layout [--bar ID] [default|FILE]
                              no FILE: an Atom bar's islands as a template (JSON, widget plugin names); default or
                              a template FILE lays it out again (its widgets reused, missing ones added, others
                              kept in its stash: nothing is removed)
-    rice.py bar set [--bar ID|all] KEY=VALUE...
+    atom bar set [--bar ID|all] KEY=VALUE...
                              Plasma's window settings of Atom bars, through each bar's bridge: location,
                              alignment, lengthMode, offset, length, minimumLength, maximumLength, thickness,
                              hiding, opacity, floating, floatingApplets, screen (a connector), focusShortcut
-    rice.py bar new [--screen NAME] [--edge bottom|top|left|right] [--thickness PX] [--style NAME]
+    atom bar new [--screen NAME] [--edge bottom|top|left|right] [--thickness PX] [--style NAME]
                              a new Atom bar from today's template (default: the main screen's bottom edge)
-    rice.py keys [--json]    Atom's keys that work anywhere (KDE's shortcut service has them): set KEY 'Meta+G' [--take: from
+    atom keys [--json]       Atom's keys that work anywhere (KDE's shortcut service has them): set KEY 'Meta+G' [--take: from
                              whoever has it], clear KEY, reset KEY|--all, run KEY (atom/keys.py)
-    rice.py backdrop NAME    = material --part launcher NAME (every screen; legacy `noise` and `rice.py blur` too)
-    rice.py selector [NAME]  the focus's highlight (launcher pages, Atom Settings): fade (default; lands in place) or
+    atom backdrop NAME       = material --part launcher NAME (every screen; legacy `noise` and `atom blur` too)
+    atom selector [NAME]     the focus's highlight (launcher pages, Atom Settings): fade (default; lands in place) or
                              glide (travels), or a style of yours in ~/.config/atom-plasma/selectors/<id>; no
                              NAME lists them (* = in use); settings selector.style
-    rice.py lockscreen [NAME | depth on|off|auto]
+    atom lockscreen [NAME | depth on|off|auto]
                              the lock screen's face, over the wallpaper and under Plasma's own prompt: monument
                              (default; the time as wide as the screen), still, orbit, one of yours in
                              ~/.config/atom-plasma/lock-faces/<id>, or plasma (Plasma's own picture and clock); no
                              NAME lists them (* = in use). depth: the time behind the wallpaper's foreground (auto:
                              as the desk clock's depth effect); settings lock.face, lock.depth
-    rice.py launcher size F  the launcher's own size, apart from the taskbar's (ui): 1 = each screen's standard
+    atom launcher size F     the launcher's own size, apart from the taskbar's (ui): 1 = each screen's standard
                              size (how big a pixel looks from where you sit); settings launcher.size
-    rice.py launcher style NAME   which launcher opens: simplified (rows under a hero) or atom (the apps as an
+    atom launcher style NAME      which launcher opens: simplified (rows under a hero) or atom (the apps as an
                              atom); any folder of the launcher's ui/styles/ with a Stage.qml is a style; settings
                              launcher.style, applied at the next opening
-    rice.py top size F       the top strip's own size (and the shelf of windows it opens), apart from the taskbar's: 1 =
+    atom top size F          the top strip's own size (and the shelf of windows it opens), apart from the taskbar's: 1 =
                              each screen's standard size; settings top.size, applied live
-    rice.py top strip [KEY=VALUE...]
+    atom top strip [KEY=VALUE...]
                              the strip at the top of every screen: show on|off, look pills|line, height 3..16, names,
                              pictures and music on|off (what the open shelf shows), order name|screen|recent, hold MS (how
                              long to push over a fullscreen window); nothing: as it is (atom/strip.py)
-    rice.py desk backing [off|auto|always]
+    atom desk backing [off|auto|always]
                              the desk clock's backing, a soft frost behind its text: auto (default) shows it
                              only where the wallpaper under the clock is busy or too bright to read on;
                              settings desk.backing, applied live; no mode: the one in use
-    rice.py desk date [auto|short|long|off]
+    atom desk date [auto|short|long|off]
                              the desk clock's date: auto (default) the full one, short on a portrait screen's
                              stacked clock or where the full one doesn't fit; short ("FRI · 18 DEC") always; long
                              ("FRIDAY · 18 DECEMBER") wherever it fits; off: no date. settings desk.date, live
-    rice.py desk music [on|off]
+    atom desk music [on|off]
                              what's playing, on the desk: the card on one screen's clock and a line under the others'
                              (default on). settings desk.music
-    rice.py icons [--json | NAME]
+    atom icons [--json | NAME]
                              the icon themes there are (* the one in use), or this one from now on: Papirus-Rice is Atom's
                              coloured set, its folders follow the wallpaper. settings icon_theme (atom/icons.py)
-    rice.py bar gpus [busiest|each]
+    atom bar gpus [busiest|each]
                              the taskbar's GPU rings: busiest (default) one ring for the busiest awake GPU; each:
                              a ring per GPU, a sleeping one's empty and dimmed. settings bar.gpus, applied live
-    rice.py walls-index      every wallpaper as the theme engine sees it (mood, hue, the palette it would make), for
+    atom walls-index         every wallpaper as the theme engine sees it (mood, hue, the palette it would make), for
                              Atom's Theme page: ~/.cache/rice/walls-index.json, only new or changed files analysed
-    rice.py launcher-data    the launcher's own data (~/.cache/rice/launcher.json): Steam's art for the
+    atom launcher-data       the launcher's own data (~/.cache/rice/launcher.json): Steam's art for the
                              installed games, when each app was last used and how much (atom/home.py)
-    rice.py check FILE...    can these be wallpapers (format and readable)? names the ones that can't
-    rice.py wallpaper-dir    where the collection is
-    rice.py page             everything the Theme page shows, as one JSON (wallpapers, screens, themes)
-    rice.py screens          JSON list of screens and their wallpapers (for the picker)
-    rice.py install [--dry-run]
+    atom check FILE...       can these be wallpapers (format and readable)? names the ones that can't
+    atom wallpaper-dir       where the collection is
+    atom page                everything the Theme page shows, as one JSON (wallpapers, screens, themes)
+    atom screens             JSON list of screens and their wallpapers (for the picker)
+    atom install [--dry-run]
                              put every piece where Plasma, KWin and systemd look for it (links into this repo,
                              units, plasmashell's environment, shortcuts); safe to re-run; exits non-zero when a
                              step failed, naming it (atom/install.py)
-    rice.py first-run        the end of a new install: the running desktop becomes Atom's (taskbar, colours from the
+    atom first-run           the end of a new install: the running desktop becomes Atom's (taskbar, colours from the
                              wallpaper that's there, shortcuts). What's done isn't done again (atom/first.py)
-    rice.py welcome [open]   the first steps after an install, and what a new login still brings (atom/welcome.py)
-    rice.py uninstall [--dry-run] [--purge] [--yes]
+    atom welcome [open]      the first steps after an install, and what a new login still brings (atom/welcome.py)
+    atom uninstall [--dry-run] [--purge] [--yes]
                              Atom goes and KDE's own desktop comes back as it was: it says what it will do and asks
                              first; what you changed since stays. --dry-run: every change it would make, making none;
                              --purge: your settings, saved looks and caches of Atom go too (atom/uninstall.py)
-    rice.py doctor           is the rice whole here? the machine's capabilities and features (settings
+    atom doctor              is Atom whole here? the machine's capabilities and features (settings
                              `features` {name: auto|on|off}), the displays, and every installed piece
-    rice.py builds [tend [--wait] | glass on]
+    atom builds [tend [--wait] | glass on]
                              Atom's compiled parts after a system update: what each was built for; tend builds again
                              what another KWin or Qt outgrew (displayd runs it at login and when KWin is updated;
                              --wait: once the update is over); glass on: the live glass again, after it kept itself
                              off because KWin crashed three times in a row with it (atom/builds.py)
-    rice.py modules [list [--tier native|optional|user|all]]
+    atom modules [list [--tier native|optional|user|all]]
                              JSON: every module, whether it's on and its options (modules/README.md)
-    rice.py modules enable|disable|toggle ID, modules mode ID auto|on|off, modules set ID KEY VALUE
+    atom modules enable|disable|toggle ID, modules mode ID auto|on|off, modules set ID KEY VALUE
                              switch a module, or one of its options; exits non-zero naming what didn't start
-    rice.py version          Atom's version
-    rice.py manager [check|doctor]
+    atom version             Atom's version
+    atom manager [check|doctor]
                              JSON for Atom Manager (the launcher's settings page): version, updates, the
                              machine, features, credits; check asks the repo's home first (atom/manager.py)
-    rice.py update check|start|channel|rollback ...
+    atom update check|start|channel|rollback ...
                              the updater: releases on your channel (stable, beta, alpha), updating in the
                              background with a backup and a rollback (atom/updater.py has the whole story)
-    rice.py release VERSION [--critical SUMMARY]
+    atom release VERSION [--critical SUMMARY]
                              for maintainers: set the version, date the changelog, commit, tag vVERSION
                              (annotated; --critical marks it a security fix); pushing is yours
-    rice.py ui show          JSON: the UI size settings and every screen's size (standard and effective)
-    rice.py ui set [--auto true|false] [--size F] [--screen X --own F|--own auto]
+    atom ui show             JSON: the UI size settings and every screen's size (standard and effective)
+    atom ui set [--auto true|false] [--size F] [--screen X --own F|--own auto]
                              the UI size: automatic (each screen's standard size x the overall size) or one
                              size everywhere; --own sets (or clears) one screen's own size; applied live
-    rice.py tiling toggle|tile|float|status [--screen focused|<output>|<display id>]
+    atom tiling toggle|tile|float|status [--screen focused|<output>|<display id>]
                              auto-tiling per screen (Krohnkite; floating unless a screen is set to tile;
                              default screen: the focused window's)
-    rice.py displays [--json|--fix|--ask]
+    atom displays [--json|--fix|--ask]
                              the monitors: identity, size, UI size, whether they're arranged soundly (overlaps,
                              gaps); --fix applies the proposed arrangement, --ask offers it in a notification
-    rice.py hdr [status|probe|on|off|toggle] [CONNECTOR...]
+    atom hdr [status|probe|on|off|toggle] [CONNECTOR...]
                              HDR on HDR-capable displays (kscreen-doctor; also a Control Center tile): status/probe
                              prints JSON (probe refreshes hdr.json); on/off/toggle switches the named displays (or all)
-    rice.py tv-focus [on|off|toggle|status|sync|probe] [--tv ID|CONN|NAME] [--keep-windows] [--rgb]
+    atom tv-focus [on|off|toggle|status|sync|probe] [--tv ID|CONN|NAME] [--keep-windows] [--rgb]
                              TV focus mode: disable all non-TV displays (saving & restoring the layout and
                              windows) so the TV gets the stage (bin/tv-focus.py; also a Control Center tile)
-    rice.py look save|load|delete <name>     (`preset`, its old name, works too)
+    atom look save|load|delete <name>        (`preset`, its old name, works too)
                              saved looks: every screen's wallpaper (and the one that drives the
                              theme) under a short name, to switch whole looks at once
-    rice.py look edit [TAB] [--screen NAME]
+    atom look edit [TAB] [--screen NAME]
                              try looks on the desktop itself: whole, taskbar, strip, launcher, panels, windows or
                              keyboard; without --screen, where the taskbar's islands are
-    rice.py look wear [NAME] a look that comes with Atom, on --screen or every screen: the taskbar's style and what every
+    atom look wear [NAME] a look that comes with Atom, on --screen or every screen: the taskbar's style and what every
                              surface is made of; your wallpaper and colours stay. No NAME: the ones there are
-    rice.py looks            JSON list of the saved looks, with thumbnails (for the picker)
-    rice.py theme show       JSON for the Theme page: a screen's mood, wallpaper swatches, accents
+    atom looks               JSON list of the saved looks, with thumbnails (for the picker)
+    atom theme show          JSON for the Theme page: a screen's mood, wallpaper swatches, accents
                              (auto and current) and its overrides
-    rice.py theme set [--mood M|auto] [--primary HEX] [--secondary HEX] [--tertiary HEX]
+    atom theme set [--mood M|auto] [--primary HEX] [--secondary HEX] [--tertiary HEX]
                       [--intensity F]
                              hand-picked colours for a screen (--screen, default focused; or all),
                              re-themed live. They last until a new wallpaper is picked on that
                              screen, unless they're kept (`theme keep on`) or saved (`look save`)
-    rice.py theme reset      back to the wallpaper's own colours
-    rice.py theme keep on|off
+    atom theme reset         back to the wallpaper's own colours
+    atom theme keep on|off
                              a screen's hand-picked colours stay with its next wallpaper (default off); settings
                              displays.<display id>.keep_colours
-    rice.py undo [ID | --list]
+    atom undo [ID | --list]
                              back to how the desk was before the last change of its look (a wallpaper, colours, a
                              material, a size, the launcher, a saved look loaded, replaced or deleted...), all of
                              it; again: the one before. The last six are kept: --list names them, ID goes back
                              to before that one (atom/undo.py)
-    rice.py redo             take an undo back
+    atom redo                take an undo back
 
     --screen all|focused|<output>   which screens get the wallpaper (default: focused,
                                     the one KWin reports as active; kglobalaccel caches
                                     a shortcut's Exec line until relogin, so this default
-                                    is what plain `rice.py next` shortcuts get)
+                                    is what plain `atom next` shortcuts get)
 
 Each screen keeps its own wallpaper. The last one picked drives the global theme
 (colour scheme, terminals, window borders); each bar's islands and the widgets on
@@ -211,7 +211,7 @@ points at size 1)}, displays {<display id>: {size}} (one screen's own size), ico
 display id whose desktop clock carries the music card and the modules' overlays; by default the only
 screen, else one beside the main bar's), weather {"city": ...} and calendar {"holidays": a country or region code, "none"} (without them the time zone's and the
 system's: atom/place.py), terminal {font, size, opacity, padding}, wallpaper_dir,
-wallhaven_* (wallhaven.py); what a module reads is in its folder. Display ids: `rice.py displays`. The current-wallpaper symlink is ~/.local/state/rice/wallpaper.
+wallhaven_* (wallhaven.py); what a module reads is in its folder. Display ids: `atom displays`. The current-wallpaper symlink is ~/.local/state/rice/wallpaper.
 """
 import difflib
 import json
@@ -219,21 +219,71 @@ import re
 import sys
 from pathlib import Path
 
-from atom import displays, presets, screens, theme, tiling, undo, util, walls
+from atom import displays, presets, screens, theme, tiling, told, undo, util, walls
+
+
+def usage():
+    """[(its commands, its lines)] of the usage above, in order: "    atom COMMAND ..." and what's under it."""
+    out = []
+    for line in __doc__.split("\n    --screen all|focused|")[0].splitlines()[2:]:
+        first = re.match(r"    atom ([a-z][a-z|-]*|<image>)", line)
+        if first:
+            out.append((first[1].split("|"), []))
+        out[-1][1].append(line)
+    return out
 
 
 def commands():
     """Every command, as the usage above names them."""
-    words = [w for first in re.findall(r"^    rice\.py ([a-z][a-z|-]*)", __doc__, re.M) for w in first.split("|")]
-    return list(dict.fromkeys(words))
+    return list(dict.fromkeys(w for words, _ in usage() for w in words if w[0] != "<"))
 
 
-def no_command(arg=""):
-    """What to say to no command, or to one there isn't: the commands, and last the one that was probably meant."""
-    near = difflib.get_close_matches(arg, commands(), 1)
-    return ("rice.py COMMAND ..., or an image to make it the wallpaper. The commands (rice.py --help explains them):\n  "
-            + " ".join(commands())
-            + (f"\nno command {arg!r}" + (f": did you mean {near[0]}?" if near else "") if arg else ""))
+# `atom` by itself: what a person wants from it most (test_cli.py: each one there is)
+FIRST = (
+    ("The wallpaper and what follows it", (("PICTURE", "make a picture the wallpaper"), ("next", "the next one (prev, random too)"), ("undo", "take the last change of the look back"))),
+    ("How it looks", (("look edit", "try looks on the desktop itself"), ("look wear", "the looks that come with Atom"), ("look save NAME", "keep the desktop as it is now (look load NAME)"),
+                      ("material taskbar blur", "what a surface is made of"), ("bar style", "the taskbar's styles"), ("bar edit", "arrange the taskbar"))),
+    ("The machine", (("modules", "Atom's features, on and off"), ("keys", "the keys that work anywhere"), ("displays", "the screens and how they stand"), ("tv-focus", "only the TV"))),
+    ("Looking after it", (("update check", "is there a new Atom?"), ("doctor", "is every piece in place?"), ("uninstall", "KDE's own desktop again"))),
+)
+
+
+def overview():
+    out = ["Atom Desktop, from a terminal. Most of it is also in the launcher and in Settings.", ""]
+    for title, rows in FIRST:
+        out += [title] + told.table([["  atom " + c, what] for c, what in rows], "   ") + [""]
+    return "\n".join(out + ["atom help COMMAND explains one, atom help all everything."])
+
+
+def help_for(words):
+    """`atom help [COMMAND...|all]`"""
+    if words[:1] == ["all"]:
+        return __doc__
+    if not words:
+        return overview()
+    want = {"preset": "look", "presets": "looks"}.get(words[0], words[0])
+    found = [lines for names, lines in usage() if want in names]
+    if not found:
+        return no_command(words[0])
+    narrow = [ls for ls in found if len(words) > 1 and re.match(rf"    atom {re.escape(want)} \S*\b{re.escape(words[1])}\b", ls[0])]
+    return "\n".join(line for ls in narrow or found for line in ls).rstrip()
+
+
+def no_command(arg):
+    """What to say to a command there isn't: the one that was probably meant, else all of them."""
+    near = difflib.get_close_matches(arg, commands() + ["help"], 1)
+    if near:
+        return f"Atom has no command “{arg}”. Did you mean “{near[0]}”?" + ("" if near[0] == "help" else f"   (atom help {near[0]})")
+    return f"Atom has no command “{arg}”, and no picture is called that. There are:\n  " + " ".join(commands())
+
+
+def meant(what, word, there):
+    """"no material “blurr”: did you mean “Blur”?", or what there is."""
+    near = difflib.get_close_matches(word.lower(), [t.lower() for t in there], 1)
+    return f"no {what} “{word}”" + (f": did you mean “{next(t for t in there if t.lower() == near[0])}”?" if near else ". There are: " + ", ".join(there))
+
+
+PLACES = {"taskbar": "taskbar", "launcher": "launcher", "panels": "sheets", "windows": "windows", "keyboard": "keyboard"}      # (as said: as kept)
 
 
 def launcher_styles():
@@ -248,17 +298,22 @@ def bar_material(args, screen=None):
     if len(args) < 3 or args[:2] != ["bar", "style"] or "--bar" in args:
         return False
     from atom import bar, materials
-    return args[-1] not in bar.style_ids() and (screen is not None or bool(materials.valid(args[-1])))
+    return args[-1] not in bar.style_ids() and (screen is not None or bool(materials.find(args[-1])))
 
 
 def material_command(cmd, rest, screen=None):
     """rice.py material add|check|list|remove|set|sync (atom/material_kit.py: materials as plugins) modifier (what a
     place adds to its material, on `screen` or on every one) and mix (both under a name). Returns the exit status (0, or the message to exit with)."""
     from atom import material_kit as kit, materials
+    by_id, rest = "--id" in rest, [a for a in rest if a != "--id"]
+    mine = lambda name: (None if by_id else materials.find(name)) or name           # (a name on the Theme page, or an id)
+    area = lambda name: PLACES.get(name, name)
+    say = lambda v: "auto" if v in (None, "") else ("on" if v else "off") if isinstance(v, bool) else str(v)
+    adds = lambda title: lambda m: [f"{title}: " + "  ".join(f"{k} {say(v)}" for k, v in m.items())]
     try:
         if cmd in ("add", "check"):
             if len(rest) != 1:
-                return f"rice.py material {cmd} PATH  (a folder with material.json and material.glsl, or one .glsl file)"
+                return f"atom material {cmd} PATH  (a folder with material.json and material.glsl, or one .glsl file)"
             if cmd == "check":
                 mat, checked = kit.check(rest[0])
                 print(f"{mat['id']} ({mat['manifest']['name']}): builds for Atom"
@@ -268,7 +323,7 @@ def material_command(cmd, rest, screen=None):
             mid, info, checked = kit.add(rest[0])
             print(f"added {mid} ({info['name']}): built for Atom"
                   + (" and KWin" if checked else " (KWin's build not checked: needs glslangValidator)")
-                  + f"\n  wear it: rice.py material {mid}  (or on the Theme page)")
+                  + f"\n  wear it: atom material {mid}  (or on the Theme page)")
             if was_worn:            # (worn already: its new build goes under the windows too)
                 materials.refresh_windows()
             return 0
@@ -288,12 +343,12 @@ def material_command(cmd, rest, screen=None):
             return 0
         if cmd == "remove":
             if len(rest) != 1:
-                return "rice.py material remove ID"
-            mid = rest[0]
+                return "atom material remove ID"
+            mid = mine(rest[0])
             worn = materials.worn().get(mid)
             changed = materials.forget(mid)
             if not kit.remove(mid) and not changed:
-                return f"no material of yours called {mid!r}"
+                return f"no material of yours called “{rest[0]}”"
             print(f"removed {mid}")
             if worn:
                 print("  worn on " + ", ".join(f"{part} on {conn}" for conn, part in worn) + ": back to what they wore before")
@@ -301,10 +356,11 @@ def material_command(cmd, rest, screen=None):
             return 0
         if cmd == "set":
             if len(rest) != 3:
-                return "rice.py material set ID PARAM VALUE|default"
-            v = kit.set_param(rest[0], rest[1], rest[2])
-            print(f"{rest[0]} {rest[1]} = {v:g}")
-            if any(part == "windows" for _, part in materials.worn().get(rest[0], [])):
+                return "atom material set ID PARAM VALUE|default"
+            mid = mine(rest[0])
+            v = kit.set_param(mid, rest[1], rest[2])
+            print(f"{materials.name_of(mid)}: {rest[1]} = {v:g}")
+            if any(part == "windows" for _, part in materials.worn().get(mid, [])):
                 materials.refresh_windows()
             return 0
         ss, display = [], None
@@ -323,36 +379,36 @@ def material_command(cmd, rest, screen=None):
                 return 0
             util.hold_lock()        # (wearing one changes the palettes)
             if len(rest) == 3 and rest[0] == "save":
-                print(json.dumps(materials.save_mix(rest[1], rest[2], display or materials.main_id(ss), ss)))
+                told.answer(materials.save_mix(rest[1], area(rest[2]), display or materials.main_id(ss), ss), lambda m: [f"“{m['name']}” is one of your mixes now. Wear it with: atom material mix wear {m['id']} PLACE"])
                 return 0
             if len(rest) == 3 and rest[0] == "wear":
-                print(json.dumps(materials.wear_mix(rest[1], rest[2], display, ss)))
+                told.answer(materials.wear_mix(rest[1], area(rest[2]), display, ss), lambda m: [f"“{m['name']}” on the {rest[2]}"])
                 materials.apply()
                 return 0
             if len(rest) == 2 and rest[0] == "remove":
                 return 0 if materials.remove_mix(rest[1]) else f"no mix {rest[1]!r}"
-            return ("rice.py material mix [--screen NAME] [--json | save NAME PLACE | wear ID PLACE | remove ID]\n"
-                    f"       places: {', '.join(a for a in materials.AREAS if a != 'keys')}")
+            return ("atom material mix [--screen NAME] [--json | save NAME PLACE | wear ID PLACE | remove ID]\n"
+                    f"places: {', '.join(a for a in PLACES)}, taskbar_docked")
         if cmd == "modifier":
             if not rest or rest == ["--json"]:
                 found = materials.all_modifiers(None, display)
                 if rest:
                     print(json.dumps({a: dict(m, modified=materials.is_modified(a, None, display)) for a, m in found.items()}, indent=2))
                     return 0
-                say = lambda v: "auto" if v in (None, "") else ("on" if v else "off") if isinstance(v, bool) else str(v)
                 for a, m in found.items():
                     print(f"{a:<16} " + "  ".join(f"{k} {say(v)}" for k, v in m.items()))
                 return 0
             if len(rest) == 2 and rest[1] == "reset":
-                print(json.dumps(materials.reset_modifiers(rest[0], display)))
+                told.answer(materials.reset_modifiers(area(rest[0]), display), adds(rest[0]))
                 return 0
             if len(rest) == 3:
-                print(json.dumps(materials.set_modifier(rest[0], rest[1], rest[2], display)))
+                value = mine(rest[2]) if rest[1] == "material" else rest[2]
+                told.answer(materials.set_modifier(area(rest[0]), rest[1], value, display), adds(rest[0]))
                 return 0
-            return ("rice.py material modifier [--screen NAME] [--json]\n"
-                    "       rice.py material modifier [--screen NAME] PLACE KEY VALUE|auto\n"
-                    "       rice.py material modifier [--screen NAME] PLACE reset\n"
-                    f"       places: {', '.join(materials.AREAS)}; keys: {', '.join(materials.MODIFIERS)}")
+            return ("atom material modifier [--screen NAME] [--json]\n"
+                    "atom material modifier [--screen NAME] PLACE KEY VALUE|auto\n"
+                    "atom material modifier [--screen NAME] PLACE reset\n"
+                    f"places: {', '.join(PLACES)}, taskbar_docked, keys (the keyboard's); keys: {', '.join(materials.MODIFIERS)}")
         if cmd == "sync":
             errors = kit.sync()
             for mid, e in errors.items():
@@ -362,6 +418,9 @@ def material_command(cmd, rest, screen=None):
     except (kit.MaterialError, ValueError) as e:
         return f"material {cmd}: {e}"
     return 2
+
+
+TELLS = ("update", "modules", "theme", "ui", "screens", "looks", "hdr", "tiling")     # (atom/told.py: words in a terminal, JSON elsewhere)
 
 
 def main(args):
@@ -374,9 +433,13 @@ def main(args):
         del args[i:i + 2]
     args[:1] = [{"preset": "look", "presets": "looks"}.get(a, a) for a in args[:1]]       # (their names before)
     arg = args[0] if args else ""
-    if arg in ("-h", "--help", "help"):
-        print(__doc__)
+    if arg in ("", "-h", "--help", "help") or args[1:2] in (["--help"], ["-h"]):
+        words = [a for a in args if a not in ("-h", "--help", "help")]
+        print(help_for(words))
         return
+    if arg in TELLS and "--json" in args:
+        told.AS_JSON = True
+        args = [a for a in args if a != "--json"]
     util.STATE.mkdir(parents=True, exist_ok=True)
     undo.before(args, target)       # (a change of the look: the desk as it is, to come back to)
     try:
@@ -419,30 +482,41 @@ def command(arg, args, target, screen_given):
         where, name = screen_given or "all", None
         if where == "focused":
             where = theme.focused_output() or "all"
+        by_id, words = "--id" in rest, []
+        rest = [a for a in rest if a != "--id"]
         while rest:
             a = rest.pop(0)
             if a == "--part" and rest and arg == "material":
                 part = rest.pop(0)
+            elif arg == "material" and not by_id and not words and (a.lower() in ("everywhere", "all") or all(x in PLACES or x in materials.PARTS for x in a.lower().split(","))):
+                part = None if a.lower() in ("everywhere", "all") else ",".join(PLACES.get(x, x) for x in a.lower().split(","))
             else:
-                name = a
-        usage = ("rice.py material [--screen NAME|all] [--part " + ",".join(materials.PARTS) + "] " + "|".join(materials.ids())
-                 + "\n       rice.py material add|check|list|remove|set|sync|modifier|mix ...")
+                words.append(a)
+        name = " ".join(words) or None
         ss = screens.screens()
         if name is None and arg == "material":
             for s in ss:
                 m = materials.of(s["id"], util.settings(), materials.main_id(ss))
-                print(f"{s['name']:<10} " + "  ".join(f"{p} {m[p]}" for p in materials.PARTS))
+                print(f"{s['name']:<10} " + "  ".join(f"{place} {m[p] if by_id else materials.name_of(m[p])}" for place, p in PLACES.items()
+                                                       if not part or p in part.split(",")))
             sys.exit(0)
         parts = (part or ",".join(materials.PARTS)).split(",")
-        if not materials.valid(name or "") or any(p not in materials.PARTS for p in parts):
-            sys.exit(usage)
+        wrong = next((p for p in parts if p not in materials.PARTS), None)
+        if wrong is not None:
+            sys.exit(meant("place", wrong, list(PLACES)))
+        mid = (materials.valid if by_id else materials.find)(name or "")
+        if not mid and len(words) > 1 and materials.find(" ".join(words[1:])):
+            sys.exit(meant("place", words[0], list(PLACES)))
+        if not mid:
+            sys.exit(help_for(["material"]) if not name else meant("material", name, materials.ids() if by_id else [materials.name_of(m) for m in materials.ids()]))
         ids = [s["id"] for s in ss if where in ("all", s["name"], s["id"])]
         if not ids:
             sys.exit(f"no screen {where}: " + ", ".join(s["name"] for s in ss))
         util.hold_lock()
-        materials.choose(name, parts, ids, ss)
+        materials.choose(mid, parts, ids, ss)
         materials.apply(ss)
-        print(materials.valid(name))
+        places = "everywhere" if len(parts) == len(materials.PARTS) else "on the " + " and the ".join(p for p, i in PLACES.items() if i in parts)
+        print(mid if by_id else f"{materials.name_of(mid)} {places}" + ("" if len(ids) == len(ss) else ", on " + ", ".join(s["name"] for s in ss if s["id"] in ids)))
     elif arg == "selector":         # the focus's highlight style (Rice Selector; Atom Prefs reads it live)
         from atom import selectors
         if len(args) < 2:
@@ -450,7 +524,7 @@ def command(arg, args, target, screen_given):
             for st in selectors.discover():
                 print(("* " if st["id"] == now else "  ") + f"{st['id']:<12} {st['name']}" + ("" if st["builtin"] else "  (yours)"))
         elif not selectors.choose(args[1]):
-            sys.exit("rice.py selector " + "|".join(st["id"] for st in selectors.discover()))
+            sys.exit("atom selector " + "|".join(st["id"] for st in selectors.discover()))
         else:
             print(args[1])
     elif arg == "lockscreen":       # Atom's part of Plasma's lock screen (atom/lock.py)
@@ -467,7 +541,7 @@ def command(arg, args, target, screen_given):
         print("\n".join(f"{k} {strip.say(k, v)}" for k, v in strip.now().items()))
     elif arg == "top":              # its size (palettes' _topScale: Glimpse reads them live)
         if len(args) < 3 or args[1] != "size":
-            sys.exit("rice.py top size F   (1 = the standard size on every screen)\nrice.py top strip [KEY=VALUE...]")
+            sys.exit("atom top size F   (1 = the standard size on every screen)\natom top strip [KEY=VALUE...]")
         try:
             v = round(max(screens.TOP_RANGE[0], min(screens.TOP_RANGE[1], float(args[2]))), 2)
         except ValueError:
@@ -485,7 +559,7 @@ def command(arg, args, target, screen_given):
                  ("bar", "gpus"): (gpus.RINGS, gpus.rings_mode)}
         key = (arg, args[1] if len(args) > 1 else "")
         if key not in known or (len(args) > 2 and args[2] not in known[key][0]):
-            sys.exit("\n".join(f"rice.py {s} {k} [{'|'.join(v[0])}]" for (s, k), v in known.items() if s == arg))
+            sys.exit("\n".join(f"atom {s} {k} [{'|'.join(v[0])}]" for (s, k), v in known.items() if s == arg))
         current = known[key][1]
         if len(args) == 2:
             print(current(util.settings()))
@@ -506,13 +580,13 @@ def command(arg, args, target, screen_given):
     elif arg == "launcher" and len(args) >= 2 and args[1] == "style":   # which launcher opens (read live, at the next opening)
         styles = launcher_styles()
         if len(args) < 3 or args[2] not in styles:
-            sys.exit("rice.py launcher style " + "|".join(styles))
+            sys.exit("atom launcher style " + "|".join(styles))
         util.patch_settings({"launcher": {"style": args[2]}})
         print(args[2])
     elif arg == "launcher":         # the launcher's own size (Atom Home reads settings.json live)
         if len(args) < 3 or args[1] != "size":
-            sys.exit("rice.py launcher size F   (1 = the standard size on every screen)\n"
-                     "rice.py launcher style " + "|".join(launcher_styles()))
+            sys.exit("atom launcher size F   (1 = the standard size on every screen)\n"
+                     "atom launcher style " + "|".join(launcher_styles()))
         try:
             v = round(max(0.6, min(2.0, float(args[2]))), 2)
         except ValueError:
@@ -541,17 +615,17 @@ def command(arg, args, target, screen_given):
             if one:
                 targets = [one]
         if sub == "status":
-            print(json.dumps(displays.hdr_state(displays.probe()), indent=2, ensure_ascii=False))
+            told.answer(displays.hdr_state(displays.probe()), told.hdr)
         elif sub == "probe":
-            print(json.dumps(displays.write_hdr(), indent=2, ensure_ascii=False))
+            told.answer(displays.write_hdr(), told.hdr)
         elif sub in ("on", "off", "toggle"):
             want = True if sub == "on" else False if sub == "off" else None
             ok, state, err = displays.set_hdr(targets, want)
-            print(json.dumps(state, indent=2, ensure_ascii=False))
+            told.answer(state, told.hdr)
             if not ok:
                 sys.exit(err)
         else:
-            sys.exit("rice.py hdr [status|probe|on|off|toggle] [CONNECTOR...]")
+            sys.exit("atom hdr [status|probe|on|off|toggle] [CONNECTOR...]")
     elif arg == "tv-focus":
         import subprocess
         r = subprocess.run([sys.executable, str(util.ROOT / "bin/tv-focus.py"), *args[1:]])
@@ -579,23 +653,23 @@ def command(arg, args, target, screen_given):
     elif arg == "ui":
         sub = args[1] if len(args) > 1 else "show"
         if sub == "show":
-            print(json.dumps(theme.ui_info()))
+            told.answer(theme.ui_info(), told.sizes)
         elif sub == "set":
             theme.ui_set(args, None if target == "focused" and "--own" not in args else target)
         else:
-            sys.exit("rice.py ui show|set ...")
+            sys.exit("atom ui show|set ...")
     elif arg == "tiling":
         sub = args[1] if len(args) > 1 else "status"
         if sub == "status":
-            print(json.dumps(tiling.state()))
+            told.answer(tiling.state(), told.tiling)
         elif sub in ("toggle", "tile", "float"):
             print(tiling.set_mode(target, sub))
         else:
-            sys.exit("rice.py tiling toggle|tile|float|status [--screen X]")
+            sys.exit("atom tiling toggle|tile|float|status [--screen X]")
     elif arg == "screens":
-        print(json.dumps(theme.screens_info()))
+        told.answer(theme.screens_info(), told.screens)
     elif arg == "looks":
-        print(json.dumps(theme.presets_info()))
+        told.answer(theme.presets_info(), told.looks)
     elif arg == "screens-changed":     # plugged in or out: palettes, bars and borders follow (com.viviatech.desk asks)
         theme.screens_changed()
     elif arg == "setup":
@@ -607,7 +681,7 @@ def command(arg, args, target, screen_given):
     elif arg == "look":
         sub, name = (args[1:3] + ["", ""])[:2]
         if sub not in ("save", "load", "delete", "wear", "edit") or sub == "edit" and name not in ("", *presets.PLACES):
-            sys.exit(f"rice.py look save|load|delete <name>\nrice.py look wear [NAME]\nrice.py look edit [{'|'.join(presets.PLACES)}]")
+            sys.exit(f"atom look save|load|delete <name>\natom look wear [NAME]\natom look edit [{'|'.join(presets.PLACES)}]")
         if sub == "edit":           # (qml/Atom/look: the shell opens it)
             from atom import bar
             bar.post({"op": "edit", "tab": name, "screen": "" if screen_given in (None, "focused", "all") else screen_given}, "look")
@@ -636,7 +710,7 @@ def command(arg, args, target, screen_given):
             theme.pick("", target, preset=name)
     elif arg == "settings":     # Atom Settings' Apply: only the keys it names change, null takes one out
         if args[1:2] != ["patch"] or len(args) > 3:
-            sys.exit("rice.py settings patch [JSON]   (a JSON object, here or on stdin, merged into settings.json)")
+            sys.exit("atom settings patch [JSON]   (a JSON object, here or on stdin, merged into settings.json)")
         try:
             patch = json.loads(args[2]) if len(args) > 2 else json.load(sys.stdin)
         except ValueError as e:

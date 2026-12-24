@@ -57,7 +57,7 @@ from pathlib import Path
 
 # Everything an update uses is imported here, before it starts: once the code has moved, an import would bring the new
 # version's module into this process, next to the old ones it already runs.
-from . import caps, changes, kwin, manager, modules, util
+from . import caps, changes, kwin, manager, modules, told, util
 from .util import CACHE, HOME, ROOT, STATE
 from .version import CHANNELS, OPEN, Version, allowed, default_channel, newest
 
@@ -1128,21 +1128,21 @@ def main(args):
     sub = args[0] if args else "check"
     force = "--force" in args
     if sub == "check":
-        print(json.dumps(check(do_fetch="--offline" not in args, notify="--notify" in args)))
+        told.answer(check(do_fetch="--offline" not in args, notify="--notify" in args), told.update)
     elif sub == "start":
         msg = start(force=force)
-        print(json.dumps({"started": not msg, "message": msg}))
+        told.answer({"started": not msg, "message": msg}, told.started("Updating in the background; your desktop restarts at the end."))
     elif sub == "apply":
         if len(args) < 2:
-            raise SystemExit("rice.py update apply TAG [--force]")
+            raise SystemExit("atom update apply TAG [--force]")
         res = apply(args[1], force=force)
         sys.exit(0 if res.get("state") == "done" else 1)
     elif sub == "channel":
         set_channel(args[1] if len(args) > 1 else "")
-        print(json.dumps(check(do_fetch=False)))
+        told.answer(check(do_fetch=False), told.update)
     elif sub == "rollback" and "--background" in args:
         msg = background(["rollback"], "Atom Desktop going back to the version before")
-        print(json.dumps({"started": not msg, "message": msg}))
+        told.answer({"started": not msg, "message": msg}, told.started("Going back in the background; your desktop restarts at the end."))
     elif sub == "rollback":
         try:
             print(rollback())

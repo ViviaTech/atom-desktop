@@ -185,7 +185,7 @@ PlasmoidItem {
         }
     }
 
-    toolTipMainText: (systemPanel === "quick" ? "Quick settings" : "Control Center") + Hotkeys.after("control")
+    toolTipMainText: "Control Center" + Hotkeys.after("control")
     toolTipSubText: compactRepresentationItem ? compactRepresentationItem.says : ""
     preferredRepresentation: compactRepresentation
 

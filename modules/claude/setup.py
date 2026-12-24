@@ -51,7 +51,7 @@ def _doctor():
         "ok": not todo,
         "what": "Claude Code tells Clawd what it's doing (hooks in ~/.claude/settings.json)"
                 + (f": {'; '.join(todo)}" if todo else ""),
-        "fix": "rice.py install, then restart Claude Code",
+        "fix": "atom install, then restart Claude Code",
     }]
 
 

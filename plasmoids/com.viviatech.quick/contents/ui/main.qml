@@ -6,7 +6,7 @@ import org.kde.plasma.private.volume as Vol
 import Atom
 import Rice
 
-// Quick settings: the system's glyphs without your apps' icons, and a small panel (Atom panels/Control.qml, kind
+// The small Control Center: the system's glyphs without your apps' icons, and a small panel (Atom panels/Control.qml, kind
 // "quick": this screen's brightness, the sound, four switches, a way on to the whole control center). The lighter
 // alternative to the status island (com.viviatech.status): the same role (X-Plasma-Provides), so Plasma's "Show
 // Alternatives" swaps one for the other. The wheel over it is the volume.
@@ -19,7 +19,7 @@ PlasmoidItem {
     readonly property var sink: { const s = Vol.PreferredDevice.sink; return s && s.name !== "auto_null" ? s : null }
     Vol.GlobalConfig { id: conf }
 
-    toolTipMainText: "Quick settings" + Hotkeys.after("quick")
+    toolTipMainText: "Control Center" + Hotkeys.after("quick")
     toolTipSubText: "Sound, brightness, Wi-Fi, Bluetooth\nWheel: the volume"
     preferredRepresentation: compactRepresentation
 

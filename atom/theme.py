@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import apps, changes, depth, displays, icons, kde, kwin, materials, palette, presets, screens, settings_skin, terminals, tokens, undo, util, walls
+from . import apps, changes, depth, displays, icons, kde, kwin, materials, palette, presets, screens, settings_skin, terminals, told, tokens, undo, util, walls
 from .util import HOME, ROOT, STATE
 
 OV_KEYS = ("mood", "primary", "secondary", "tertiary", "intensity")
@@ -19,7 +19,7 @@ SPLASH_PALETTE = HOME / ".local/share/plasma/look-and-feel/com.viviatech.rice/co
 def fail(msg):
     """Stop before anything changed, and say why where it was asked from (a shortcut or Dolphin has no terminal)."""
     util.notify("Theme not changed", msg, icon="dialog-error")
-    sys.exit(f"rice.py: {msg}")
+    sys.exit(f"atom: {msg}")
 
 
 def focused_output():
@@ -82,7 +82,7 @@ def theme_command(sub, target, args):
     set/reset change the hand-picked colours and re-theme everything from the wallpapers as they are; keep on|off:
     whether they stay with the next wallpaper."""
     if sub not in ("show", "set", "reset", "keep") or sub == "keep" and args[2:] not in (["on"], ["off"]):
-        sys.exit("rice.py theme show|set|reset|keep on|off")
+        sys.exit("atom theme show|set|reset|keep on|off")
     if sub != "show":
         util.hold_lock()        # before overrides.json is read: a re-theme running now may be writing it
     ss, cfg = screens.screens(), util.settings()
@@ -97,7 +97,7 @@ def theme_command(sub, target, args):
             sys.exit(f"no screen named {target!r} (have: {', '.join(s['name'] for s in ss)})")
         pickd = ss[:1]              # KWin's active output isn't one of the mapped screens
     if sub == "show":
-        print(json.dumps(theme_show(pickd[0], cfg) if target != "all" else [theme_show(s, cfg) for s in ss]))
+        told.answer(theme_show(pickd[0], cfg) if target != "all" else [theme_show(s, cfg) for s in ss], told.colours)
         return
     if sub == "keep":
         util.patch_settings({"displays": {s["id"]: {"keep_colours": True if args[2] == "on" else None} for s in pickd}})
@@ -175,7 +175,7 @@ def icons_command(args):
         return 0
     t = next((t for t in there if t["id"].lower() == args[1].lower()), None)
     if len(args) != 2 or not t:
-        return "rice.py icons [--json | NAME]   (the ones there are: rice.py icons)"
+        return "atom icons [--json | NAME]   (the ones there are: atom icons)"
     if t["missing"]:
         return "Atom's coloured set is made of the Papirus icons: install the Papirus icon theme first"
     util.hold_lock()
@@ -314,7 +314,7 @@ def pick(arg, target="focused", preset=""):
         undo.offer("Theme updated", f"Your look “{preset}”" if preset else " · ".join(filter(None, (img.name, where))) + (f"\n{lost}" if lost else ""),
                    icon=walls.thumb(img))   # not the full image: plasmashell decodes the icon
     if failed:
-        sys.exit(f"rice.py: not applied: {', '.join(failed)} (see {util.LOG_FILE})")
+        sys.exit(f"atom: not applied: {', '.join(failed)} (see {util.LOG_FILE})")
 
 
 def screens_changed():

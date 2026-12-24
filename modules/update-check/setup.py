@@ -112,7 +112,7 @@ def _doctor():
     return [{
         "ok": not todo,
         "what": "Update check reminder hook in ~/.claude/settings.json" + (f": {'; '.join(todo)}" if todo else ""),
-        "fix": "rice.py install",
+        "fix": "atom install",
     }]
 
 

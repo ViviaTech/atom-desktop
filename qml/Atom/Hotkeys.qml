@@ -61,7 +61,7 @@ QtObject {
     }
     function press(k) {
         const scr = Shell.home(Qt.application.screens[0].name), here = Shell.statusIsland(scr)
-        // (a bar with Quick settings in place of the status island: that's its control center)
+        // (a bar with the small panel in place of the status island: that's its control center)
         if (k === "control" && !Shell.island("control", scr) && Shell.island("quick", scr)) k = "quick"
         Shell.toggle(k, scr, Shell.island(k, scr) ?? here)
     }

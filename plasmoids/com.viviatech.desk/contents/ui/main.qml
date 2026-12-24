@@ -100,7 +100,7 @@ PlasmoidItem {
         onTriggered: {
             root.iconLayer = root.findIconLayer()
             if (root.iconLayer) root.iconLayer.anchors.topMargin = Qt.binding(() => root.iconInset)
-            else if (++root.iconTries === 20) console.warn("rice desk: no desktop icon layer to move on", root.screenName)
+            else if (++root.iconTries === 20) console.warn("atom desk: no desktop icon layer to move on", root.screenName)
         }
     }
 

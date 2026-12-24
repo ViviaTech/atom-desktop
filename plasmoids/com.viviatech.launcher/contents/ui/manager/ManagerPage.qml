@@ -673,7 +673,7 @@ LensPage {
                         icon: modelData.icon
                         text: modelData.name
                         chosen: mp.channel === modelData.id
-                        act: chosen ? "Choose" : "Switch to " + modelData.name
+                        act: chosen ? Words.use(true) : "Switch to " + modelData.name
                         desc: "<b>" + modelData.name + "</b> " + modelData.what + (mp.isOpen(modelData.id) ? "" : " Empty for now: Atom is alpha-only.")
                         onActivated: mp.setChannel(modelData.id)
                     }
@@ -874,7 +874,7 @@ LensPage {
                         studio: mp
                         width: cr.cardW
                         fkey: "who:" + index
-                        act: link ? "Open their page" : "Choose"
+                        act: link ? "Open their page" : ""
                         desc: "<b>" + modelData.name + "</b> " + modelData.role + " · in " + modelData.commits + " commits"
                         onActivated: mp.openUrl(link, modelData.name + "'s page")
                         Row {
@@ -1019,7 +1019,7 @@ LensPage {
                 studio: mp
                 width: Math.min(parent.width, mp.d(940))
                 fkey: "sys:features"
-                act: "Choose"
+                act: ""
                 readonly property var list: (mp.info && mp.info.features) || []
                 desc: "<b>Features</b> " + list.filter(f => f.on).length + " of " + list.length + " on · each is auto, on or off under features in ~/.config/atom-plasma/settings.json"
                 Grid {
@@ -1055,7 +1055,7 @@ LensPage {
         width: mp.width - 2 * mp.sideMargin
         hints: {
             const f = mp.focused, pad = mp.padHints
-            return [[pad ? ["A"] : ["Enter"], f ? f.act : "Choose"], [pad ? ["LB", "RB"] : ["Tab"], "Section"], [pad ? ["B"] : ["Esc"], mp.launcher.door === "manager" && (!f || f.inSide) ? "Close" : "Back"]]
+            return (f && f.act ? [[pad ? ["A"] : ["Enter"], f.act]] : []).concat([[pad ? ["LB", "RB"] : ["Tab"], "Section"], [pad ? ["B"] : ["Esc"], mp.launcher.door === "manager" && (!f || f.inSide) ? "Close" : "Back"]])
         }
     }
     LensNews { page: mp }

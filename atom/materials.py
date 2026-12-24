@@ -88,6 +88,21 @@ def valid(name):
     return name if name in MATERIALS or name in material_kit.user_ids() else None
 
 
+def _bare(name):
+    return re.sub(r"[^a-z0-9]", "", str(name).lower())
+
+
+def find(name):
+    """What a person types, as an id: a name on the Theme page (Blur, Sanded glass, Clear; the case and the spaces don't
+    matter) before an id, as the id of Blur is `clear`. None: no such material."""
+    have = {mid: m[0] for mid, m in MATERIALS.items()} | {mid: i.get("name", mid) for mid, i in material_kit.infos().items() if mid not in MATERIALS}
+    return next((mid for mid, n in have.items() if _bare(n) == _bare(name) and valid(mid)), None) or valid(str(name).lower()) or valid(name)
+
+
+def name_of(mid):
+    return MATERIALS[mid][0] if mid in MATERIALS else material_kit.infos().get(mid, {}).get("name", mid)
+
+
 def ids():
     """Every material there is: Atom's own (the Theme page's order), then yours by name."""
     return list(MATERIALS) + [m for m in material_kit.infos() if m not in MATERIALS]

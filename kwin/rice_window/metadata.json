@@ -8,7 +8,7 @@
         "Icon": "preferences-system-windows-effect-scale",
         "Id": "rice_window",
         "License": "GPL-3.0-or-later",
-        "Name": "Rice window motion",
+        "Name": "Atom's window motion",
         "Website": "https://viviatechnologies.com/atom/"
     },
     "X-KDE-Ordering": 60,

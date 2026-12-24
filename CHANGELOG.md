@@ -36,6 +36,18 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - The System, Network, Storage and usage panels follow the screen's size as the others do (on a TV they were small), and scroll
   when they're taller than the screen.
 
+**The `atom` command**
+- **It speaks the pages' names**: `atom material taskbar blur`, `atom material "sanded glass"`, `atom material panels clear`. One
+  change to know: `clear` is now the Theme page's Clear, as `blur` is its Blur (before, `clear` meant Blur).
+- **It answers in words** in a terminal: updates, features, colours, sizes, screens, looks, HDR, tiling. With `--json` or into a
+  pipe the answers are the JSON they were.
+- `atom` alone says the everyday commands, `atom help hdr` explains one, `atom help all` lists every one. A mistyped word gets the
+  one you probably meant.
+
+**Names**
+- Atom calls itself Atom everywhere you can read it: widgets, effects, the terminal's colours, Dolphin's menu, every message. The
+  status icons' panel is the Control Center, the small one too.
+
 **After an install**
 - **The desktop says what to do first**: a card with what your next login still brings, and four things to try: the launcher,
   the top edge, the look and the Control Center (or your controller, when one is connected). Each opens the real thing, and

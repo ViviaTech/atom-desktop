@@ -7,7 +7,7 @@
         "Icon": "view-split-left-right",
         "Id": "rice_islands",
         "License": "GPL-3.0-or-later",
-        "Name": "Rice islands",
+        "Name": "Atom's taskbar islands",
         "Website": "https://viviatechnologies.com/atom/"
     },
     "X-Plasma-API": "declarativescript",

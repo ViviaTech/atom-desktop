@@ -30,7 +30,7 @@ curl -fsSL https://raw.githubusercontent.com/ViviaTech/atom-desktop/main/install
 
 It takes the newest release on your channel and checks its signature before anything in it runs, checks the system (KDE Plasma on Wayland, a Plasma version this release supports), installs what's missing (one password prompt; AUR packages build in a terminal you can watch), puts every piece in place and turns the desktop you're in into Atom's: its taskbar on every screen (KDE's own panel makes way, one you changed stays unless you say otherwise), its launcher, notifications and shortcuts, and the colours of the wallpaper you have. It asks one thing, whose weather and holidays to show, with your time zone's city and your country as the answer (Enter takes it; Atom Settings › Weather & calendar changes it any time). If it stops halfway, it says why; run it again and it goes on from there. At the end it names what waits for your next login, and the optional parts that need your password (the login screen, the boot splash). It starts you on the Alpha channel (`ATOM_CHANNEL=beta` or `stable` before `sh` picks another).
 
-**Updates** come through Atom Manager (the gear at the launcher's bottom right). Releases are stable (`1.2.0`, fixes `1.2.1`), beta (`1.3.0-beta.1`) or alpha (`1.3.0-alpha.4`); a channel takes its own and every steadier one. **For now Atom is alpha-only:** it changes daily (refactors, fixes and polish land every day), so every release is an alpha and Beta and Stable stay empty until it's polished. Releases are signed, and your copy only takes the ones signed with the key it already has. An update keeps your build as a backup branch, installs what the new version needs, rebuilds what's compiled, restarts the shell, and goes back by itself, settings and desktop layout included, if the desktop doesn't come back (for 30 days, "Go back…" in Atom Manager does the same by hand). A build with changes of your own asks first. A clone on any branch but `atom-release` is a developer copy: the updater reports releases but never touches it (`rice.py update` has the commands).
+**Updates** come through Atom Manager (the gear at the launcher's bottom right). Releases are stable (`1.2.0`, fixes `1.2.1`), beta (`1.3.0-beta.1`) or alpha (`1.3.0-alpha.4`); a channel takes its own and every steadier one. **For now Atom is alpha-only:** it changes daily (refactors, fixes and polish land every day), so every release is an alpha and Beta and Stable stay empty until it's polished. Releases are signed, and your copy only takes the ones signed with the key it already has. An update keeps your build as a backup branch, installs what the new version needs, rebuilds what's compiled, restarts the shell, and goes back by itself, settings and desktop layout included, if the desktop doesn't come back (for 30 days, "Go back…" in Atom Manager does the same by hand). A build with changes of your own asks first. A clone on any branch but `atom-release` is a developer copy: the updater reports releases but never touches it (`atom help update` has the commands).
 
 **Uninstall:** `atom uninstall` puts back what was there before Atom: KDE's panel, its settings, shortcuts and window effects, KRunner. It says what it will do and asks first (`--dry-run` lists every change and makes none). What you changed yourself since then stays, and it names it; wallpapers and pictures are never touched. Your Atom settings and saved looks stay for another time unless you say `--purge`. What only your password can undo (the login screen, the boot splash and menu, packages) it lists as commands to paste.
 
@@ -71,9 +71,9 @@ Blur leaves windows as they are; with Liquid glass each see-through window wears
 what really lies behind it.
 
 ```sh
-rice.py material                                      what each screen wears
-rice.py material [--screen NAME|all] [--part taskbar,launcher,sheets,windows,keyboard] solid|satin|aurora|matte|clear|liquid|none
-rice.py material mix save NAME PLACE | wear ID PLACE | remove ID
+atom material                                         what each screen wears
+atom material [--screen NAME|all] [PLACE] MATERIAL    atom material taskbar "liquid glass" (no place: everywhere)
+atom material mix save NAME PLACE | wear ID PLACE | remove ID
 ```
 
 ---
@@ -84,7 +84,7 @@ rice.py material mix save NAME PLACE | wear ID PLACE | remove ID
 - **One set of islands, on the screen you're on.** Every screen has a bar, but the islands show on one at a time: the screen the pointer rests on, unless a fullscreen window (a game, a movie) covers it; then the free screen with the most pixels, the nearest on a tie (none at all when every screen is fullscreen). They follow the pointer at once, with a quick fade (`kwin/rice_islands`, a KWin script; hidden bars keep their place, so no window ever resizes). The islands are notches on the screen's bottom edge, rounded only at the top; the launcher jewel and the clock sit flush in the screen's corners. Five of them: the launcher, your Glimpse pins, the meters (enabled AI usage modules + CPU/RAM/GPU rings), the status island (tray apps, system state, tiling, power) and the clock.
 - **The bar docks under a window.** When a window is maximized or touches the bar, the islands fuse smoothly over 260 ms into one full-width docked bar that meets the window's edge: gaps fill with the docked floor, corners straighten, and optical glass layers fade gracefully into the floor. When the window lets go, the islands separate again.
 - **Bars fit their screen.** When a bar needs more room than its screen has (e.g. moving from a desk monitor to the laptop panel), pinned apps that don't fit fold into a folder tile that opens them in a popup, and come back as soon as there's room.
-- **Monitors are known by their EDID** (maker, model, serial), not by connector. A monitor keeps its colours, size and place in your themes when it moves to another port (`./rice.py displays`).
+- **Monitors are known by their EDID** (maker, model, serial), not by connector. A monitor keeps its colours, size and place in your themes when it moves to another port (`atom displays`).
 - **Odd arrangements get flagged.** Overlapping or disconnected monitors are flagged with a notification and a one-click fix chip on the Theme page.
 - **UI size is standardised.** Each screen gets the size that looks the same from where you sit (calculated from pixel density and viewing distance), larger with the system's text size. The Theme page has the launcher's size, and Try it on the taskbar's and the top strip's (what suits each screen, or one size everywhere).
 
@@ -96,7 +96,7 @@ Atom is organized into three explicit tiers behind one unified registry (`atom/m
 
 1. **Atom Core (Tier 1)** — Always-on desktop shell, pure design system (`qml/Rice/`), morphing sheets & GPU glass shaders (`qml/Atom/`, `pkg/atom-native/`), adaptive OKLab theme engine & EDID display reconciler (`atom/`, `bin/displayd.py`), standalone System Settings host (`pkg/atom-settings/`, `qml/AtomSettings/`), and release/rollback updater (`atom/updater.py`).
 2. **Native Modules (Tier 2)** — First-party desktop capabilities woven into Core and managed in **Settings → Atom → Features** (`auto | on | off`): `tiling`, `keyboard_lights`, `battery_saver`, `boot_theme`, `login_theme`, `gamekeeper`, `tv_focus`, `depth`, and `room` (a device-agnostic Smart Room Lighting connector driven by user-local drivers in `~/.config/atom-plasma/room.json`).
-3. **Optional & Drop-In Modules (Tier 3)** — Self-contained integrations under `modules/<id>/` (`claude`, `gemini`, `voice`, `update_check`) plus user drop-in modules in `~/.config/atom-plasma/modules/<id>/`, managed in **Settings → Atom → Features** or via `atom modules` (`rice.py modules`). Atom Core never names one.
+3. **Optional & Drop-In Modules (Tier 3)** — Self-contained integrations under `modules/<id>/` (`claude`, `gemini`, `voice`, `update_check`) plus user drop-in modules in `~/.config/atom-plasma/modules/<id>/`, managed in **Settings → Atom → Features** or with `atom modules`. Atom Core never names one.
 
 Underneath, the rest is KDE's: KWin (the compositor), the session and login manager, KDE Frameworks, the KDE apps, and plasmashell, whose panels hold Atom's bars.
 
@@ -188,7 +188,7 @@ The bar's widgets are islands, and their panels all open on one morphing sheet p
 
 - **Launcher** (*Atom's* & *Simplified*, opened via the jewel or `Meta`): minimizes the current screen's windows into their pins and opens under the top band. **Atom's** arranges your apps as orbital rings around a glass core (up/down turns a ring, left/right steps rings, wheel turns, games as banners); **Simplified** presents rows of tiles under a hero banner. Typing searches immediately. The shared **Theme page** puts your live desk map, Wallpapers (sorted by accent hue with mood filters + built-in Wallhaven search), Colours, Materials, Saved looks, Launcher, Taskbar, Desktop, Lock screen, Lighting, and Modules all on one screen.
 - **Finder** (KRunner replacement): `Alt+Space`, `Alt+F2`, Search key, or typing on the bare desktop opens search on a floating frosted plate over your windows (`Alt+Shift+F2` searches the clipboard).
-- **Atom Manager** (bottom-right gear, `F1`, or controller `View`): version & channel updater, `rice.py doctor` health checks with fixes, credits, and machine diagnostics.
+- **Atom Manager** (bottom-right gear, `F1`, or controller `View`): version & channel updater, `atom doctor` health checks with fixes, credits, and machine diagnostics.
 - **Power** (power button on the status island or launcher): a circular backdrop ripple (with curved optical meniscus in Liquid glass) spreads across every monitor and presents session actions.
 - **Game controller & On-Screen Keyboard** (`bin/pad.py`, `atom-plasma-pad` service): full couch/TV desktop control with D-pad/stick navigation, automatic pause while a game has focus, and a themed on-screen keyboard (`pkg/atom-pad-im` input method supporting full layouts & accents), on the lock screen too. Signing in after a restart with nothing but a controller: `bin/boot.py login-keyboard` (once, with your password) puts a keyboard for it on Plasma's login screen.
 - **Atom Settings** (`pkg/atom-settings/`, `qml/AtomSettings/`): standalone C++20/Qt6/KF6 System Settings host that discovers and hosts KDE QML KCMs at runtime via `KQuickConfigModuleLoader`, applies Atom's glass skin (`UrlInterceptor` + generated Union CSS + per-process color scheme), provides explicit Apply/Discard semantics, a custom `DisplayPage`, and Atom's native module pages (`Features`, `Battery saver`, `Controller`).
@@ -220,6 +220,7 @@ Each native module supports `auto` (on when the machine has what it needs), `on`
 `atom install` links `~/.local/bin/atom` as the canonical CLI (`rice.py` remains 100% compatible as a shim):
 
 ```
+atom | atom help COMMAND | atom help all                        the everyday commands, one explained, all of them
 atom next|prev|random|<image> [--screen focused|all|<output>]   set wallpaper and re-theme from it
 atom look save|load|delete <name>                               saved looks: the whole Theme page but Modules
 atom look edit [whole|taskbar|strip|launcher|panels|windows|keyboard]    try looks on: a deck over the desktop
@@ -227,7 +228,7 @@ atom look wear [NAME]                                           the looks that c
 atom undo [ID | --list] | atom redo                             the last change of the look back, all of it (and that again)
 atom theme show|set|reset ...                                   hand-picked colours & mood per screen
 atom theme keep on|off [--screen S|all]                         they stay with the screen's next wallpaper (off)
-atom material [--screen S|all] [--part P,...] [NAME]            each screen's taskbar, launcher & windows material
+atom material [--screen S|all] [PLACE] [MATERIAL]               what surfaces are made of: atom material taskbar blur
 atom modules list [--tier native|optional|user|all]             inspect tiered modules
 atom modules mode <id> auto|on|off | enable|disable|set ...     toggle & configure native or optional modules
 atom launcher style simplified|atom | launcher size F           launcher style and scale
@@ -245,6 +246,8 @@ atom displays [--fix]                                           monitors, arrang
 atom install | first-run | doctor                               every piece in place, the running desktop, verify
 atom uninstall [--dry-run] [--purge]                            KDE's own desktop back, as it was before Atom
 ```
+
+In a terminal they answer in words; with `--json`, or into a pipe, the ones with something to tell answer in JSON.
 
 Shortcuts: `Meta` opens the launcher; `Meta+V` clipboard history; `Meta+S` Control Center; `Meta+N` notifications; `Meta+C` calendar; `Meta+Alt+N` / `B` next or previous wallpaper; `Meta+Alt+Shift+N` random wallpaper; `Meta+Shift+W` Theme page; `Meta+Alt+T` auto-tiling toggle; `Meta+I` Atom Settings. A key you already use for something else stays yours; Atom Settings › Atom's keys lists them all as they are now, and changes them (`atom keys` does too).
 

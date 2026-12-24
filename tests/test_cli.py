@@ -1,6 +1,7 @@
 """rice.py's command line: what isn't a command, a known word or a picture never reaches the wallpaper."""
 import contextlib
 import io
+import json
 import re
 import sys
 import tempfile
@@ -34,15 +35,73 @@ class CommandLine(unittest.TestCase):
                 said = e.code
         return said, pick.call_args and pick.call_args.args
 
-    def test_nothing_or_a_typo_prints_the_usage(self):
-        for args in ((), ("--screen", "all"), ("restor",), ("wat",), ("--fix",), ("nxt", "--screen", "all")):
+    def test_a_typo_never_reaches_the_wallpaper(self):
+        for args in (("restor",), ("wat",), ("--fix",), ("nxt", "--screen", "all")):
             said, picked = self.run_cli(*args)
             self.assertIsNone(picked, args)
             self.assertIsInstance(said, str, args)          # (a message: exit status 1)
-            self.assertIn("screens-changed", said)
-        self.assertTrue(self.run_cli("restor")[0].endswith("\nno command 'restor': did you mean restore?"))
-        self.assertTrue(self.run_cli("doctro")[0].endswith("did you mean doctor?"))
-        self.assertTrue(self.run_cli("qqqqqq")[0].endswith("\nno command 'qqqqqq'"))
+            self.assertIn("Atom has no command", said)
+        self.assertIn("“restor”. Did you mean “restore”?", self.run_cli("restor")[0])
+        self.assertIn("Did you mean “doctor”?", self.run_cli("doctro")[0])
+        self.assertNotIn("walls-index", self.run_cli("doctro")[0])       # (the one that was meant, not all of them)
+        self.assertIn("walls-index", self.run_cli("qqqqqq")[0])
+
+    def out(self, *args):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            rice.main(list(args))
+        return out.getvalue()
+
+    def test_help_says_what_there_is_and_explains_one(self):
+        for args in ((), ("--screen", "all"), ("help",)):
+            text = self.out(*args)
+            self.assertIn("atom look edit", text)
+            self.assertLess(len(text.splitlines()), 40)
+        for _, rows in rice.FIRST:                                      # (nothing on it that isn't there)
+            for words, _ in rows:
+                self.assertIn(words.split()[0], ["PICTURE", *rice.commands()])
+        self.assertTrue(self.out("help", "hdr").startswith("    atom hdr"))
+        self.assertEqual(self.out("hdr", "--help"), self.out("help", "hdr"))
+        self.assertEqual(self.out("help", "bar", "gpus").count("atom bar"), 1)
+        self.assertGreater(self.out("help", "bar").count("atom bar"), 5)
+        self.assertIn("atom release", self.out("help", "all"))
+
+    def test_the_word_rice_is_nobody_s_business(self):
+        """What the command prints says Atom (paths and ids keep their names)."""
+        text = rice.__doc__.split("Writes / applies:")[0]
+        self.assertEqual(re.findall(r".*(?<![\w./~-])rice(?![\w/.-]).*|.*rice\.py.*", text), [])
+
+    def test_materials_by_the_names_on_the_page(self):
+        from atom import materials
+        for said, is_ in (("Blur", "clear"), ("clear", "none"), ("Clear", "none"), ("sanded glass", "matte"), ("Sanded-Glass", "matte"), ("matte", "matte"),
+                          ("liquid", "liquid"), ("none", "none"), ("blurr", None), ("", None)):
+            self.assertEqual(materials.find(said), is_, said)
+        ss = [{"name": "DP-1", "id": "A"}, {"name": "DP-2", "id": "B"}]
+        for args, mid, parts, ids in ((("taskbar", "blur"), "clear", ["taskbar"], ["A", "B"]), (("panels,launcher", "Sanded", "glass", "--screen", "DP-2"), "matte", ["sheets", "launcher"], ["B"]),
+                                      (("clear",), "none", list(materials.PARTS), ["A", "B"]), (("everywhere", "satin"), "satin", list(materials.PARTS), ["A", "B"]),
+                                      (("--id", "--part", "sheets", "clear"), "clear", ["sheets"], ["A", "B"])):
+            with mock.patch.object(rice.screens, "screens", return_value=ss), mock.patch.object(materials, "choose") as choose, mock.patch.object(materials, "apply"), \
+                    mock.patch.object(util, "hold_lock"):
+                self.assertEqual(self.run_cli("material", *args)[0], None, args)
+            self.assertEqual(choose.call_args.args[:3], (mid, parts, ids), args)
+        with mock.patch.object(rice.screens, "screens", return_value=ss):
+            self.assertEqual(self.run_cli("material", "blurr")[0], "no material “blurr”: did you mean “Blur”?")
+            self.assertEqual(self.run_cli("material", "taskbr", "blur")[0], "no place “taskbr”: did you mean “taskbar”?")
+
+    def test_words_in_a_terminal_and_json_elsewhere(self):
+        from atom import told
+        st = {"mode": "managed", "current": "1.0.0", "latest": "1.1.0", "newer": True, "available": True, "channel": "beta", "summary": "Rounder corners", "blockers": [], "warnings": []}
+        said = lambda tty, as_json=False: self.said(lambda: told.answer(st, told.update), tty, as_json)
+        self.assertEqual(said(True).splitlines(), ["Atom Desktop 1.1.0 is out; you have 1.0.0.", "  Rounder corners", "Update with: atom update start"])
+        self.assertEqual(json.loads(said(False)), st)
+        self.assertEqual(json.loads(said(True, True)), st)
+
+    def said(self, run, tty, as_json):
+        from atom import told
+        out = io.StringIO()
+        out.isatty = lambda: tty
+        with contextlib.redirect_stdout(out), mock.patch.object(told, "AS_JSON", as_json):
+            run()
+        return out.getvalue()
 
     def test_the_known_words_and_pictures_still_work(self):
         for word in ("next", "prev", "random", "restore"):

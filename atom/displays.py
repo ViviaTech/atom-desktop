@@ -620,7 +620,7 @@ def report(ds, cfg):
                      + (f" · scale {d['seamFree']:g} would avoid sub-pixel seams" if d["seamFree"] else ""))
     lines.append("arrangement: " + (describe(s["issues"], ds) or "fine"))
     if s["fix"]:
-        lines.append(f"fix: kscreen-doctor {s['fix']}   (rice.py displays --fix)")
+        lines.append(f"fix: kscreen-doctor {s['fix']}   (atom displays --fix)")
     return "\n".join(lines)
 
 

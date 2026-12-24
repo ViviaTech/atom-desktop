@@ -10,7 +10,7 @@ something it didn't make (a file in the way is reported, not replaced).
   kwin       its drop-in (it finds the live glass effect, built per user by pkg/atom-glass/build.sh)
   shortcuts  command launchers (Meta+Alt+N / B / Shift+N: next, previous, random wallpaper; Meta+Shift+W the
              Theme page; Meta+Alt+T tiling; Meta+Esc Game Keeper's game menu)
-             and the Dolphin "Rice" menu for images; keys are only bound where nothing is bound yet
+             and the Dolphin "Atom" menu for images; keys are only bound where nothing is bound yet
   cli        ~/.local/bin/atom linked to bin/atom (with rice.py kept as a backwards-compatible entrypoint);
              ~/.local/bin/gamekeeper to bin/gamekeeper (Steam launch options call it) and Game Keeper's
              path unit (it watches each Steam user's localconfig.vdf)
@@ -439,7 +439,7 @@ def systemsettings_desktop():
 def servicemenu():
     menu = ROOT / "bin/servicemenu.sh"
     return ("[Desktop Entry]\nType=Service\nMimeType=image/jpeg;image/png;image/webp;\nActions=here;all;add;\n"
-            "X-KDE-Submenu=Rice\nIcon=preferences-desktop-wallpaper\nX-AtomPlasma=true\n\n"
+            "X-KDE-Submenu=Atom\nIcon=preferences-desktop-wallpaper\nX-AtomPlasma=true\n\n"
             "[Desktop Action here]\nName=Wallpaper for this screen (re-theme)\nIcon=preferences-desktop-wallpaper\n"
             f"Exec={menu} here %f\n\n"
             "[Desktop Action all]\nName=Wallpaper for all screens (re-theme)\nIcon=preferences-desktop-display\n"
@@ -598,8 +598,8 @@ def install(dry=False):
     if steps := root_steps(cfg):
         out += ["", "if you want them (these ask for your password):"] + [f"  {cmd:<44} # {what}" for cmd, what in steps]
     if p.failed:
-        out += ["", "didn't work (put it right, then run rice.py install again):"] + [f"  {x}" for x in p.failed]
+        out += ["", "didn't work (put it right, then run atom install again):"] + [f"  {x}" for x in p.failed]
     else:
-        out.append("then: log out and in once (plasmashell's environment, shortcuts). On a new copy, `rice.py first-run` puts the "
+        out.append("then: log out and in once (plasmashell's environment, shortcuts). On a new copy, `atom first-run` puts the "
                    "taskbar, the colours and the keys in place, now")
     return "\n".join(out), p.failed

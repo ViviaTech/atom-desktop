@@ -8,7 +8,7 @@
         "Icon": "preferences-system-windows-effect-fadingpopups",
         "Id": "rice_popups",
         "License": "GPL-3.0-or-later",
-        "Name": "Rice popups",
+        "Name": "Atom's menus and tooltips",
         "Website": "https://viviatechnologies.com/atom/"
     },
     "X-KDE-Ordering": 60,

@@ -109,7 +109,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.maximumWidth: 1000
                     Layout.topMargin: 4
-                    text: "Yours go in ~/.config/atom-plasma/modules, a folder each with its module.json; then run rice.py install."
+                    text: "Yours go in ~/.config/atom-plasma/modules, a folder each with its module.json; then run “atom install” in a terminal."
                     color: Skin.ink2 ?? "#a9b1d6"
                     font.family: Skin.uiFont || "Inter"
                     font.pixelSize: 14
