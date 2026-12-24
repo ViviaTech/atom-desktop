@@ -8,6 +8,7 @@
 #   place   on an Atom bar: no hint comes up under a card; a panel opened over a card's spot sends it aside, and back
 #   keys    Meta+S and Meta+N open and close their panels, Meta+C stays with what has it; a key given on KDE's page works and
 #           is in the hint; the System panel's tabs and button are reached with them too
+#   quiet   Do Not Disturb, yours or one an app asks for, holds the cards but not a critical one; the list has them all
 #   tools/nested/test-news.sh [PART...]            exit 0 = all good
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -143,6 +144,14 @@ place)
     app '{"take":"b"}'; $F wait 900
     step alone;   rest; hints; shot alone
     ;;
+quiet)
+    own() { kwriteconfig6 --notify --file plasmanotifyrc --group DoNotDisturb --key Until "$@"; $F wait 700; }
+    step own;     own "2099,1,1,0,0,0"; app "{\"say\":\"a\",\"title\":\"Held\",\"text\":\"by you\",$ana}"; $F wait 1500
+    step critical; app '{"say":"c","app":"Battery","title":"Plug in now","text":"4 % left","critical":true}'; $F wait 1500; shot quiet; app '{"take":"c"}'
+    step over;    own --delete ""; app "{\"say\":\"b\",\"title\":\"Shown\",\"text\":\"again\",$ana}"; $F wait 1500; app '{"take":"b"}'; $F wait 900
+    step app;     app '{"hush":true}'; app "{\"say\":\"d\",\"title\":\"Held\",\"text\":\"by an app\",$ana}"; $F wait 1500
+    step list;    press "$(island apps)" 1500; shot quiet-list
+    ;;
 keys)
     chord() { $F keydown $META wait 60 key $1 wait 60 keyup $META wait "${2:-1300}"; }
     app '{"say":"b","app":"Battery","title":"Plug in now","text":"4 % left"}'; $F wait 8500
@@ -166,7 +175,7 @@ step end
 kill $page $newsapp; stop_plasma
 I
 chmod +x "$t/inner.sh"
-parts=("$@"); [ $# -gt 0 ] || parts=(job reply list undo place keys)
+parts=("$@"); [ $# -gt 0 ] || parts=(job reply list undo place quiet keys)
 for p in "${parts[@]}"; do
     rc=appletsrc keys=
     [[ $p = place || $p = keys ]] && rc=appletsrc-place
@@ -223,6 +232,13 @@ for p in "${parts[@]}"; do
         first=$(grep "ATOM card at card" "$L" | head -1 | awk '{print $(NF-1), $NF}'); aside=$(where aside)
         [ -n "$aside" ] && [ "$aside" != "$first" ]; ok "a panel sends it aside ($first to $aside)" $? 0
         ok "and it comes back" "$(where back)" "$first" ;;
+    quiet)
+        hasnt "Do Not Disturb holds a card" own "ATOM card at" "$L"
+        has "but not a critical one" critical "ATOM card at card Plug in now" "$L"
+        has "cards again once it's over" over "ATOM card at card Shown" "$L"
+        hasnt "an app may ask for it too" app "ATOM card at" "$L"
+        ok "the list has them" "$(between list "$L" | grep -o "ATOM news at message [0-9]*" | sort -u | wc -l)" 2
+        has "their buttons too" list "ATOM news at Reply" "$L" ;;
     keys)
         has "Meta+N opens the notifications" news 'shell kind "apps"' "$L"
         has "and closes them" again 'shell kind ""' "$L"

@@ -35,6 +35,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - With a panel open, new notifications stand beside it instead of over it, and go back to their place when it closes.
 - An app without an icon gets the same bell everywhere: on the card, in the list and on the taskbar.
 - The taskbar's hints no longer come up under a notification.
+- **Do Not Disturb really holds them**: cards still came up while it was on. Only urgent ones do now, and the rest wait in the list. An app
+  that asks for quiet (a presentation, a shared screen) gets it too.
 
 **Keys for the panels**
 - Meta+S opens the Control Center, Meta+N the notifications and Meta+C the calendar. A key you already use stays yours; they're on KDE's

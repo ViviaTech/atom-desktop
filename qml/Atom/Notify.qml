@@ -4,6 +4,7 @@ import org.kde.notificationmanager as NM
 import org.kde.plasma.private.clipboard as Clip
 import Rice
 import "news.js" as News
+import "panels/parts/quiet.js" as Quiet
 
 // The notifications' memory, for the whole shell: the history (every notification still around, newest first) grouped by
 // app, the file copies and other jobs under way, and which apps have news you haven't seen: an app's notifications count
@@ -35,6 +36,24 @@ QtObject {
         groupMode: NM.Notifications.GroupDisabled
         sortMode: NM.Notifications.SortByDate
         sortOrder: Qt.DescendingOrder
+    }
+
+    // Do Not Disturb: yours (the control center), one an app asks for (a presentation, a shared screen), or two screens
+    // showing the same. Plasma leaves it to the shell to say so: it's what the cards go by, and what apps are told.
+    property NM.Settings settings: NM.Settings {}
+    property int quietTick: 0                   // (yours ends by itself: looked at again then)
+    readonly property bool quiet: {
+        void quietTick
+        return Quiet.on(settings.notificationsInhibitedUntil, new Date()) || settings.notificationsInhibitedByApplication
+            || (settings.inhibitNotificationsWhenScreensMirrored && settings.screensMirrored)
+    }
+    onQuietChanged: { NM.Server.inhibited = quiet; if (Shell.debug) console.warn("ATOM quiet", quiet) }
+    property Timer quietEnds: Timer {
+        readonly property var until: n.settings.notificationsInhibitedUntil
+        running: n.quiet && Quiet.on(until, new Date())
+        repeat: true                            // (a day at most: longer than a timer can count)
+        interval: running ? Math.max(1000, Math.min(86400000, until - new Date() + 500)) : 1000
+        onTriggered: n.quietTick++
     }
 
     // Klipper (the clipboard's history, Meta+V) lives as long as something holds its model: with the stock
@@ -215,5 +234,5 @@ QtObject {
                     n.markSeen(g.key)
         }
     }
-    Component.onCompleted: schedule()
+    Component.onCompleted: { NM.Server.inhibited = quiet; schedule() }
 }

@@ -8,6 +8,7 @@ It reads one JSON object a line from a FIFO:
   {"say": "ana1", "app": "ZapZap", "icon": "...", "title": "Ana", "text": "...", "reply": true, "buttons": {"read": "Mark as read"}}
       (also "entry", "default": true, "critical": true, "timeout": ms)
   {"take": "ana1"}      the app takes it back
+  {"hush": true}        it asks for no notifications
   {"job": "copy", "title": "Copying", "app": "Dolphin", "icon": "system-file-manager", ...}    a new job; the rest goes to update
   {"update": "copy", "processedBytes": 1, "totalBytes": 2, "speed": 3, "percent": 50, "descriptionValue1": "/a", "destUrl": "file:///b"}
   {"end": "copy", "error": 0, "text": ""}
@@ -58,6 +59,8 @@ def main():
             ids[m["say"]] = notes.Notify(m.get("app", ""), 0, m.get("icon", ""), m.get("title", ""), m.get("text", ""),
                                          dbus.Array(actions, signature="s"), dbus.Dictionary(hints, signature="sv"), m.get("timeout", -1))
             say("news sent", m["say"], ids[m["say"]])
+        elif "hush" in m:       # (as a presentation does; it holds while this app runs)
+            notes.Inhibit("org.kde.dolphin", "Presenting", dbus.Dictionary({}, signature="sv"))
         elif "take" in m:
             notes.CloseNotification(ids[m["take"]])
         elif "job" in m:

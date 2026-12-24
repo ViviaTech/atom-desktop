@@ -65,7 +65,7 @@ Item {
         blacklistedDesktopEntries: settings.popupBlacklistedApplications
         blacklistedNotifyRcNames: settings.popupBlacklistedServices
     }
-    readonly property bool quiet: NM.Server.inhibited
+    readonly property bool quiet: Notify.quiet
     // bumped on every change of the model: a new row's text arrives after the row itself, and the chat
     // grouping below reads rows by hand (data() isn't tracked by bindings)
     property int rev: 0
