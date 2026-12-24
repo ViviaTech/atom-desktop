@@ -791,6 +791,7 @@ Window {
 
         pageFocusTimer.stayInRail = !!o.stay
         pageFocusTimer.targetPid = pid
+        pageFocusTimer.tries = 0
         pageFocusTimer.restart()
     }
 
@@ -799,7 +800,10 @@ Window {
         interval: 60
         property bool stayInRail: false
         property string targetPid: ""
+        property int tries: 0           // a page of Atom's has its rows once its values are read: the rail waits for them
         onTriggered: {
+            if (tries > 0 && (win.currentPageId !== targetPid || modalSheet.open || win.targetKeyOf(win.focusedTarget) !== "r:p:" + targetPid))
+                return                  // (the person moved on)
             if (win.pendingSettingTarget) {
                 const st = win.pendingSettingTarget
                 win.pendingSettingTarget = null
@@ -818,7 +822,8 @@ Window {
             if (m) win.setFocusMark(m)
             else {
                 const rm = win.markByKey("r:p:" + targetPid)
-                if (rm) win.setFocusMark(rm, { quiet: true })
+                if (rm && tries === 0) win.setFocusMark(rm, { quiet: true })
+                if (++tries < 25) restart()
             }
         }
     }
