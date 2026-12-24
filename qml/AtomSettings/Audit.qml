@@ -4,6 +4,7 @@
 //   raw      a text that shows its marks: tags, or the & of an underlined key
 //   small    a text under 12 px
 //   start    the highlight would start on something that removes, resets or undoes
+//   unreached  something a pointer can press and the keys never get to
 // `run` gives a line for each, and with `list` what the keys can reach on the page; `nextTab` opens the page's next tab.
 import QtQuick
 import QtQuick.Templates as T
@@ -97,6 +98,17 @@ QtObject {
             + Nav.iconOf(t.item) + "] " + Nav.takesAway(t.item)
         const first = Nav.entry(targets, root)
         if (first && Nav.takesAway(first.item)) out.push("start: " + words(first))
+        // what a pointer can press and the keys never get to
+        const met = item => { for (let p = item; p; p = p.parent) if (targets.some(t => t.item === p)) return true; return false }
+        const deaf = (node, depth) => {
+            if (!node || depth > 40 || !node.visible || node.opacity <= 0.01) return
+            if (node instanceof T.AbstractButton && node.enabled && node.hoverEnabled && node.width > 4 && node.height > 4 && !met(node)
+                && !Nav.isContextualHelp(node, Nav.typeNameOf(node)))
+                out.push("unreached: " + Nav.typeNameOf(node).split("_")[0] + " \"" + Nav.harvestCaption(node).tip + "\"")
+            const kids = node.children
+            for (let i = 0; kids && i < kids.length; i++) deaf(kids[i], depth + 1)
+        }
+        deaf(ui, 0)
         if (list) {
             out.push("first " + (first ? words(first) : "nothing"))
             for (const t of targets) out.push("target " + words(t))

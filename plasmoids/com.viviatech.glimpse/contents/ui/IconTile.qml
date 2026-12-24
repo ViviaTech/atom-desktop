@@ -202,7 +202,7 @@ Item {
         }
         PlasmaExtras.MenuItem {
             visible: menu.url !== ""
-            text: g.hasLauncher(menu.url) ? i18n("Unpin from bar") : i18n("Pin to bar")
+            text: g.hasLauncher(menu.url) ? i18n("Unpin from the taskbar") : i18n("Pin to the taskbar")
             icon: g.hasLauncher(menu.url) ? "window-unpin" : "window-pin"
             onClicked: g.hasLauncher(menu.url) ? g.removeLauncher(menu.url) : g.addLauncher(menu.url)
         }

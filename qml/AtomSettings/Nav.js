@@ -159,6 +159,16 @@ function galleryOf(item) {
     return view && view.cellWidth !== undefined && view.currentItem !== undefined ? view : null
 }
 
+// A row of one of KDE's lists that a click does something with. KDE gives the keyboard to the list, not to its rows, so
+// they say nothing of it themselves; one that isn't for clicking has its hover off. Its own buttons are inside it
+function isListRow(item) {
+    if (item.clicked === undefined || item.down === undefined || item.hoverEnabled !== true) return false
+    for (let p = item.parent, up = 0; p && up < 4; p = p.parent, up++)
+        if (p.currentIndex !== undefined && p.contentY !== undefined && p.highlightFollowsCurrentItem !== undefined)
+            return p.cellWidth === undefined
+    return false
+}
+
 // Collect live interactive focus targets inside a hosted KDE KCM
 function collectKcmFocusables(kcmRoot, winRoot) {
     const out = []
@@ -176,13 +186,14 @@ function collectKcmFocusables(kcmRoot, winRoot) {
 
         const isAtomChip = (node.atomKcmTarget === true)
         const gallery = node.enabled ? galleryOf(node) : null
-        const canFocus = isAtomChip || gallery !== null || (node.activeFocusOnTab === true && node.enabled === true && !isContainerNotLeaf(node, name))
+        const listRow = gallery === null && node.enabled && isListRow(node)
+        const canFocus = isAtomChip || gallery !== null || listRow || (node.activeFocusOnTab === true && node.enabled === true && !isContainerNotLeaf(node, name))
 
         if (canFocus && node.width > 4 && node.height > 4) {
             const b = boxIn(node, winRoot)
             if (b && b.w > 4 && b.h > 4 && b.edgeRight > 0 && b.edgeLeft < winW && b.edgeBottom > -2000 && b.edgeTop < winH + 4000) {
                 const chosen = (node.atomChosen === true) || (node.checked === true && name.indexOf("Radio") >= 0)
-                    || (gallery !== null && gallery.currentItem === node)
+                    || (gallery !== null && gallery.currentItem === node) || (listRow && node.highlighted === true)
                 const groupTag = node.atomGroupTag || ("p:" + String(rowOf(node) || node.parent))
                 out.push({
                     target: node,
@@ -194,7 +205,7 @@ function collectKcmFocusables(kcmRoot, winRoot) {
                     isKcm: true
                 })
                 // Do not descend into leaf controls (except chip-mode ComboBox which failed canFocus above)
-                if (gallery === null) return
+                if (gallery === null && !listRow) return
             }
         }
 

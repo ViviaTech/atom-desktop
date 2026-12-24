@@ -29,6 +29,7 @@ Item {
         { place: "gamekeeper", name: "Game Keeper", glyph: "sports_esports", desc: "Your games' tuning and what it found", words: "games tuning proton steam", module: true },
         { place: "theme", name: "Theme", glyph: "palette", desc: "Wallpapers, colours, saved looks and the desk's clocks", words: "wallpapers colours colors looks appearance customize personalize" },
         { place: "look:taskbar", name: "Taskbar look", glyph: "dock_to_bottom", desc: "Its style, corners, spacing and size, tried on it", words: "style islands corners size appearance" },
+        { place: "bareditor", name: "Edit the taskbar", glyph: "dashboard_customize", desc: "What's on it and where: add, move, remove", words: "taskbar widgets panel bar customize pins" },
         { place: "look:material", name: "Materials", glyph: "texture", desc: "What the taskbar, panels and windows are made of, tried on them", words: "glass blur liquid transparent satin aurora" },
         { place: "look:strip", name: "Top strip", glyph: "toolbar", desc: "The strip at the top of the screens: its look, size and what's in it", words: "glimpse windows pills top bar" },
         { place: "manager", name: "Atom Manager", glyph: "deployed_code", desc: "Updates and health", words: "updates health version credits about" },

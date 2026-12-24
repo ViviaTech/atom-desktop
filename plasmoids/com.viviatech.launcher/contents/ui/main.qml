@@ -353,6 +353,7 @@ PlasmoidItem {
         const scr = Shell.screen || myScreenName, st = stages.objectAt(0)?.item
         if (id === "power") { openPower(null); return }
         if (id === "welcome") { Welcome.show(scr); return }
+        if (id === "bareditor") { Bus.send("atombar", { bar: "here", op: "edit" }); return }
         if (id.startsWith("look:")) { const tab = id.slice(5); Shell.tryOn(tab === "material" ? "taskbar" : tab, scr, tab === "material" ? { ask: tab } : null); return }
         if (id === "theme" || id === "manager") {
             if (st && !(Shell.args && Shell.args.searchOnly)) {
@@ -426,6 +427,8 @@ PlasmoidItem {
     PlasmaExtras.Menu {
         id: ctx
         property var target: null          // { model, row, favoriteId }
+        // KDE's names for what Atom's bar does, by the actions' ids (a Plasma that renames them shows its own text)
+        readonly property var names: ({ addToTaskManager: "Pin to the taskbar", addToPanel: "Put on the taskbar as a widget", addToDesktop: "Put on the desktop" })
         // item: the delegate, whose `model` has Kicker's roles by name (favoriteId, actionList): no role
         // numbers, which are Kicker's private enum and can move in a Plasma release
         function openFor(item, model, row) {
@@ -445,7 +448,7 @@ PlasmoidItem {
                 if (gap) addMenuItem(menuItem.createObject(ctx, { separator: true }))
                 gap = false
                 shown++
-                addMenuItem(menuItem.createObject(ctx, { text: a.text, icon: a.icon || "", enabled: !a.disabled, act: a }))
+                addMenuItem(menuItem.createObject(ctx, { text: ctx.names[a.actionId] ?? a.text, icon: a.icon || "", enabled: !a.disabled, act: a }))
             }
             open(0, item.height + Math.round(10 * root.s))      // under it (the tile it belongs to stays in sight)
         }

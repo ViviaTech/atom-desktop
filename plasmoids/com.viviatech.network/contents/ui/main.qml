@@ -126,7 +126,7 @@ PlasmoidItem {
                                 Layout.fillWidth: true
                                 spacing: Tokens.space.md
                                 Repeater {
-                                    model: [{ icon: "arrow_downward", label: "Down", tint: "primary" }, { icon: "arrow_upward", label: "Up", tint: "tertiary" }]
+                                    model: [{ icon: "arrow_downward", label: "down", tint: "primary" }, { icon: "arrow_upward", label: "up", tint: "tertiary" }]
                                     RowLayout {
                                         id: way
                                         required property var modelData
@@ -146,6 +146,7 @@ PlasmoidItem {
                                             Text {
                                                 Layout.fillWidth: true
                                                 text: root.size(root.num(way.index ? up : down)) + "/s"
+                                                Accessible.name: text + " " + way.modelData.label
                                                 color: pal.fg
                                                 font.family: Tokens.font.ui
                                                 font.weight: Font.Bold
@@ -154,7 +155,7 @@ PlasmoidItem {
                                             }
                                             Text {
                                                 Layout.fillWidth: true
-                                                text: root.size(root.num(way.index ? upAll : downAll)) + " since startup"
+                                                text: root.size(root.num(way.index ? upAll : downAll)) + " " + way.modelData.label + " since startup"
                                                 elide: Text.ElideRight
                                                 color: pal.muted
                                                 font.family: Tokens.font.ui

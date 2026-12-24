@@ -188,7 +188,7 @@ Item {
             onClicked: { lb.launch(true); lb.acted() }
         }
         PlasmaExtras.MenuItem {
-            text: i18n("Unpin from bar")
+            text: i18n("Unpin from the taskbar")
             icon: "window-unpin"
             onClicked: lb.g.removeLauncherAt(lb.index)
         }

@@ -174,7 +174,10 @@ Item {
                     tip: "Defaults"
                     help: "Restore this page's default values."
                     takes: "resets"
-                    onTriggered: Host.defaultsPage()
+                    // (a page with Apply only shows them until you press it; one without takes them at once)
+                    onTriggered: Host.waitsForApply ? Host.defaultsPage()
+                        : pageView.nav.askOwn({ title: "Put this page's defaults back?", yes: "Reset", body: "It happens right away: this page has no Apply, and no way back." },
+                                              () => Host.defaultsPage())
                 }
             }
         }

@@ -47,6 +47,9 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 **Names**
 - Atom calls itself Atom everywhere you can read it: widgets, effects, the terminal's colours, Dolphin's menu, every message. The
   status icons' panel is the Control Center, the small one too.
+- **Every list in Settings works with the keys and a controller**: the rows of Accessibility, Shortcuts, Window scripts, Search, Autostart
+  and Background services, which only the mouse reached. "Defaults" asks first on a page that has no Apply.
+- The launcher's right-click menu says "Pin to the taskbar"; its search finds the taskbar's editor ("edit taskbar", "widgets").
 
 **After an install**
 - **The desktop says what to do first**: a card with what your next login still brings, and four things to try: the launcher,

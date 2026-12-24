@@ -4,7 +4,7 @@
 # twice (baseline --no-skin vs full Atom skin), and fails if the skin breaks or falls back
 # on any page that loads in KDE, or if qml/AtomSettings/Audit.qml finds something wrong on the skinned page:
 # an answer that isn't under its question, a text with its tags or & showing or under 12 px, a highlight that would
-# start on something that removes. Six pages at a time (JOBS).
+# start on something that removes, something the keys never get to. Six pages at a time (JOBS).
 #
 #   tools/nested/test-settings-conformance.sh [kcm_id ...]
 #   OUT=/tmp/conformance tools/nested/test-settings-conformance.sh
@@ -68,7 +68,7 @@ done
 wait
 # On a busy machine a page can be looked at before it's laid out: one with something wrong is looked at again, alone
 for m in $CONFORMANCE_IDS; do
-    grep -qE '^AUDIT (split|raw|small|start)' "$CONFORMANCE_OUT/skin/$m.log" && page skin "$m"
+    grep -qE '^AUDIT (split|raw|small|start|unreached)' "$CONFORMANCE_OUT/skin/$m.log" && page skin "$m"
 done
 true
 INNER
@@ -100,7 +100,8 @@ for m in sys.argv[2:]:
         code = code_m.group(1) if code_m else "?"
         ok = load_ok and code == "0"
         why = fail_m.group(1)[:120] if fail_m else f"exit {code}"
-        audit = [l[6:] for l in t.splitlines() if l.startswith(("AUDIT split", "AUDIT raw", "AUDIT small", "AUDIT start"))]
+        audit = [l[6:] for l in t.splitlines() if l.startswith(("AUDIT split", "AUDIT raw", "AUDIT small", "AUDIT start", "AUDIT unreached"))
+                 and not (l.startswith("AUDIT unreached") and (m.startswith("kcm_mobile_") or m == "kcm_nighttime"))]      # (phones' pages; the map's zoom)
         return ok, fb, why, warns, audit
 
     k_ok, _, k_why, _, _ = parse("kde")
