@@ -1,7 +1,8 @@
 #!/bin/bash
 # Glimpse's resting band is ONE window (band + strip), in a nested Plasma: it keeps its strip free of maximized
 # windows, a click on its see-through corners reaches the app under them, resting on the strip opens nothing, pushing
-# against the edge opens the band, and leaving the band closes it. Exit 0 = all good.
+# against the edge opens the band, and leaving the band closes it. The corner over a maximized window's buttons is the
+# window's: a pointer thrown there opens nothing, and a click closes the window. Exit 0 = all good.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 t=$(mktemp -d)
@@ -70,7 +71,15 @@ $F move 700 $((top - 3)) wait 900; mark rested; shot rested
 # one pointer for both: each call of fakein plugs a mouse in and out again, and a mouse that's gone never says it left
 $F move 720 0 wait 1500 move 720 700 wait 1700 & mouse=$!
 sleep 1; mark pushed; shot pushed; sleep 1.2; mark left; shot left; wait $mouse
-kill $app; stop_plasma
+# thrown at the corner: it meets the edge on the way, then runs along it
+$F move 900 500 wait 300 glide 900 500 1300 0 60 glide 1300 0 1599 0 40 wait 700 & mouse=$!
+sleep 1; mark thrown; shot corner; wait $mouse
+mark still; $F move 1300 400 wait 200 move 1300 0 wait 700 move 1300 700 wait 900; mark edge
+$F move 1590 0 wait 300 click wait 900
+kill -0 $app 2>/dev/null && echo "app still there" >> "$N/out/state.log"
+mark closed
+$F move 1300 400 wait 200 move 1590 0 wait 800 & mouse=$!; sleep 0.9; mark free; shot free; wait $mouse
+kill $app 2>/dev/null; stop_plasma
 I
 chmod +x "$t/inner.sh"
 N=$("$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" 120 | tail -1)
@@ -84,8 +93,14 @@ check "one window along the top edge, taller than its strip" \
 check "a maximized window keeps clear of the strip"       "$([ "${top:-0}" -gt 2 ] && echo 1)"
 check "a click under the strip is the app's"              "$(grep -c 'app pressed 700 4$' "$N/out/app.log")"
 check "resting on the strip opens nothing"                "$(sed '/## rested/,$d' "$L" | grep -c 'glimpse opens' | grep -c '^0$')"
-check "pushing the edge opens the band, once"             "$(grep -c 'glimpse opens' "$L")"
+check "pushing the edge opens the band, once"             "$(sed '/## left/,$d' "$L" | grep -c 'glimpse opens')"
 check "leaving the band closes it"                       "$(sed '/## left/,$d' "$L" | grep -c 'glimpse closes')"
+part() { sed -n "/## $1/,/## $2/p" "$L"; }
+check "thrown at a window's corner, nothing opens"      "$(part left still | grep -c 'glimpse opens' | grep -c '^0$')"
+check "elsewhere on the edge it does"                    "$(part still edge | grep -c 'glimpse opens')"
+check "a click in the corner closes the window"          "$(part edge closed | grep -c 'glimpse corner closes')"
+check "and it's gone"                                    "$(grep -c 'app still there' "$N/out/state.log" | grep -c '^0$')"
+check "with no window there the corner opens the band"  "$(part closed free | grep -c 'glimpse opens')"
 if grep -E "(TypeError|ReferenceError|Cannot assign|is not a function|not a type)" "$L" | grep -i glimpse; then fail=1; fi
 echo "logs: $N/out"
 exit $fail

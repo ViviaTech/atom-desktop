@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Shapes
 import QtQuick.Window
+import QtCore
 import org.kde.plasma.plasmoid
 import org.kde.kirigami as Kirigami
 import org.kde.taskmanager as TaskManager
@@ -212,7 +213,8 @@ PlasmoidItem {
     readonly property var scanRoles: {
         const R = TaskManager.AbstractTasksModel
         return [R.IsWindow, R.IsMinimized, R.IsActive, R.IsDemandingAttention, R.AppId, R.LauncherUrlWithoutIcon,
-                R.ScreenGeometry, R.Geometry, R.IsFullScreen, R.IsMaximized, R.IsGroupParent, R.WinIdList]
+                R.ScreenGeometry, R.Geometry, R.IsFullScreen, R.IsMaximized, R.IsGroupParent, R.WinIdList,
+                R.VirtualDesktops, R.IsOnAllVirtualDesktops]
     }
     function relevant(roles) {
         return !roles || roles.length === 0 || roles.some(r => scanRoles.indexOf(r) >= 0)
@@ -351,11 +353,21 @@ PlasmoidItem {
         return !!g && g.x <= s.x + 1 && g.y <= s.y + 1
             && g.x + g.width >= s.x + s.width - 1 && g.y + g.height >= s.y + s.height - 1
     }
+    TaskManager.VirtualDesktopInfo {
+        id: desktops
+        function shows(idx) {
+            const R = TaskManager.AbstractTasksModel
+            return allTasks.data(idx, R.IsOnAllVirtualDesktops) === true || Array.from(allTasks.data(idx, R.VirtualDesktops) || []).some(d => String(d) === String(currentDesktop))
+        }
+        onCurrentDesktopChanged: root.scheduleScan()
+    }
     // runs on every model change (titles change often): only publish what actually changed
     function scan() {
         const R = TaskManager.AbstractTasksModel
         const map = {}
         let fs = false
+        let corner = ""
+        const cx = buttons.side === "left" ? myGeometry.x + 12 : myGeometry.x + myGeometry.width - 12, cy = myGeometry.y + stripHeight + 12
         let top = true          // allTasks is most recent first: the first window on this screen is on top
         for (let i = 0; i < allTasks.count; i++) {
             const idx = allTasks.index(i, 0)
@@ -376,6 +388,12 @@ PlasmoidItem {
                 fs = allTasks.data(idx, R.IsFullScreen) === true
                     || (allTasks.data(idx, R.IsMaximized) !== true && covers(allTasks.data(idx, R.Geometry), myGeometry))
             }
+            // the window whose corner is right under the strip's
+            const g = allTasks.data(idx, R.Geometry)
+            if (!corner && !min && g && cx >= g.x && cx < g.x + g.width && cy >= g.y && cy < g.y + g.height && desktops.shows(idx)) {
+                const flush = g.y <= myGeometry.y + stripHeight + 1 && (buttons.side === "left" ? g.x <= myGeometry.x + 1 : g.x + g.width >= myGeometry.x + myGeometry.width - 1)
+                corner = flush ? String((allTasks.data(idx, R.WinIdList) || [])[0] || "") : "-"      // (another window over that spot: nobody's)
+            }
         }
         const key = JSON.stringify(map)
         if (key !== runningKey) {
@@ -383,6 +401,8 @@ PlasmoidItem {
             running = map
         }
         if (fs !== fsMode) fsMode = fs
+        if (corner === "-" || fs || !buttons.side) corner = ""
+        if (corner !== cornerWindow) { cornerWindow = corner; if (Shell.debug) console.warn("ATOM glimpse corner", corner ? "a window's" : "free") }
         tick++
     }
 
@@ -526,6 +546,63 @@ PlasmoidItem {
         if (shelfOpen) return
         edgeX = x
         openNow()
+    }
+    // The corner over a window's buttons is the window's: with one flush with the edge there (maximized, or tiled into the
+    // corner), the band doesn't open over them, and a click in the very corner closes it, as its own button just below would.
+    // Only where Close is the outermost button of the title bars; `buttons` is KWin's setting of them.
+    property var buttons: ({ side: "right", count: 3 })         // the corner Close is in ("": in none), and how many are there
+    property string cornerWindow: ""                            // the window that has that corner (its id), "" for none
+    readonly property real cornerClose: snap(34 * topScale)     // (less than a button: never Close for a click on the next one)
+    readonly property real cornerWide: cornerWindow ? Math.max(cornerClose, buttons.count * snap(44 * topScale)) : 0
+    function toCorner(x) { return buttons.side === "left" ? x : myGeometry.width - x }        // how far from it
+    function readButtons(ini) {
+        const at = (group, key, usual) => {
+            const g = ("\n" + ini).split("\n[" + group + "]\n")[1]
+            const m = g === undefined ? null : new RegExp("^" + key + "=(.*)$", "m").exec(g.split("\n[")[0])
+            return m ? m[1].trim() : usual
+        }
+        const right = at("org.kde.kdecoration2", "ButtonsOnRight", "HIAX"), left = at("org.kde.kdecoration2", "ButtonsOnLeft", "MS")
+        const bare = at("Windows", "BorderlessMaximizedWindows", "false") === "true"          // (no title bar, no buttons)
+        const side = bare ? "" : right.endsWith("X") ? "right" : left.startsWith("X") ? "left" : ""
+        const next = { side: side, count: (side === "left" ? left : right).length }
+        if (next.side !== buttons.side || next.count !== buttons.count) { buttons = next; scheduleScan() }
+    }
+    readonly property string kwinrcPath: String(StandardPaths.writableLocation(StandardPaths.GenericConfigLocation)).replace(/^file:\/\//, "") + "/kwinrc"
+    FileWatch {
+        path: root.kwinrcPath
+        onChanged: kwinrc.restart()
+    }
+    Timer {
+        id: kwinrc
+        interval: 200
+        running: true
+        onTriggered: {
+            const x = new XMLHttpRequest()
+            x.onreadystatechange = () => { if (x.readyState === XMLHttpRequest.DONE && root) root.readButtons(x.responseText || "") }
+            x.open("GET", "file://" + root.kwinrcPath)
+            x.send()
+        }
+    }
+    function closeCorner() {
+        const R = TaskManager.AbstractTasksModel
+        for (let i = 0; i < allTasks.count; i++) {
+            const idx = allTasks.index(i, 0)
+            if (String((allTasks.data(idx, R.WinIdList) || [])[0]) !== cornerWindow) continue
+            if (Shell.debug) console.warn("ATOM glimpse corner closes", allTasks.data(idx, Qt.DisplayRole))
+            allTasks.requestClose(idx)
+            return
+        }
+    }
+    // A pointer thrown at the corner meets the edge on the way and runs along it: the band waits for as long as it's still
+    // on its way there. (No corner of a window's, or a pointer that stays: it opens at once, as everywhere.)
+    property real edgeAt: 0
+    Timer { id: edgeHold; interval: 90; onTriggered: if (root.stripHovered) root.edgeTouched(root.edgeAt) }
+    function edgeMet(x) {
+        const d = toCorner(x)
+        if (!cornerWindow || d > myGeometry.width / 2) { edgeTouched(x); return }
+        if (d <= cornerWide) { edgeHold.stop(); edgeAt = x; return }
+        if (!edgeHold.running || d < toCorner(edgeAt) - 6) edgeHold.restart()
+        edgeAt = x
     }
     // a screen whose top edge carries on into another screen (stacked monitors) has no edge to push
     // against: the pointer passes through. There, resting on the strip for dwellDelay opens the band
@@ -721,17 +798,31 @@ PlasmoidItem {
             MouseArea {
                 width: parent.width; height: root.stripHeight
                 hoverEnabled: true
+                readonly property real toCorner: containsMouse && root.cornerWindow ? root.toCorner(mouseX) : 1e6
                 onContainsMouseChanged: {
                     root.stripHover(containsMouse)
-                    if (containsMouse && mouseY < 1) root.edgeTouched(mouseX)
+                    if (!containsMouse) edgeHold.stop()
+                    if (containsMouse && mouseY < 1) root.edgeMet(mouseX)
                     if (containsMouse && root.topShared) { root.stripX = mouseX; stripDwell.restart() }
                     else stripDwell.stop()
                 }
                 onPositionChanged: mouse => {
                     root.stripX = mouse.x
-                    if (mouse.y < 1) root.edgeTouched(mouse.x)
+                    if (mouse.y < 1) root.edgeMet(mouse.x)
                 }
-                onClicked: mouse => { root.edgeX = mouse.x; root.openNow() }
+                onClicked: mouse => {
+                    const d = root.toCorner(mouse.x)
+                    if (root.cornerWindow && d <= root.cornerWide) { if (d <= root.cornerClose) root.closeCorner(); return }
+                    root.edgeX = mouse.x; root.openNow()
+                }
+                Rectangle {     // the corner that closes the window lights up under the pointer (its button is just below)
+                    x: root.buttons.side === "left" ? 0 : parent.width - width
+                    width: root.cornerClose; height: parent.height
+                    opacity: parent.toCorner <= root.cornerClose ? 1 : 0
+                    visible: opacity > 0
+                    Behavior on opacity { NumberAnimation { duration: Tokens.fast } }
+                    color: C.alpha(root.pal.red, 0.9)
+                }
             }
         }
     }

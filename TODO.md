@@ -197,7 +197,7 @@ were judged by a fresh pair of eyes, and the choice is noted here.
 - [x] H4 (2): Connecting a calendar means running a script with a secret address.
 - [x] B9 (4): Turning the calendar to another month leaves the old day beside it.
 - [x] B30 (4): The music card on the desktop cuts the title while half of it is empty.
-- [ ] B31 (3): The top right corner opens the strip instead of closing the window.
+- [x] B31 (3): The top right corner opens the strip instead of closing the window.
 - [ ] F20 (3): Right-clicking the desktop offers KDE's wallpaper window, not Atom's.
 
 ### 16h. The first steps, and updates

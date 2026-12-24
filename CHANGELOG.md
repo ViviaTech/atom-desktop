@@ -53,6 +53,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 
 **The desktop and the top strip**
 - The music card shows the whole title: the words run its full width, and the buttons slide in over their end under the pointer.
+- **The top corner closes a maximized window**: throw the pointer there and click. The strip no longer opens over a window's buttons, or
+  while the pointer is on its way to the corner. Everywhere else along the edge it opens as before.
 
 **Power**
 - **Ctrl+Alt+Del and the PC's power button open Atom's power page**, not KDE's log-out screen (which still comes up by itself if
