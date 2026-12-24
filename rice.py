@@ -278,9 +278,9 @@ def no_command(arg):
 
 
 def meant(what, word, there):
-    """"no material “blurr”: did you mean “Blur”?", or what there is."""
+    """"No material is called “blurr”. Did you mean “Blur”?", or what there is."""
     near = difflib.get_close_matches(word.lower(), [t.lower() for t in there], 1)
-    return f"no {what} “{word}”" + (f": did you mean “{next(t for t in there if t.lower() == near[0])}”?" if near else ". There are: " + ", ".join(there))
+    return f"No {what} is called “{word}”." + (f" Did you mean “{next(t for t in there if t.lower() == near[0])}”?" if near else " There are: " + ", ".join(there))
 
 
 PLACES = {"taskbar": "taskbar", "launcher": "launcher", "panels": "sheets", "windows": "windows", "keyboard": "keyboard"}      # (as said: as kept)

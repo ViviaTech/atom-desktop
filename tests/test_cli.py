@@ -84,8 +84,8 @@ class CommandLine(unittest.TestCase):
                 self.assertEqual(self.run_cli("material", *args)[0], None, args)
             self.assertEqual(choose.call_args.args[:3], (mid, parts, ids), args)
         with mock.patch.object(rice.screens, "screens", return_value=ss):
-            self.assertEqual(self.run_cli("material", "blurr")[0], "no material “blurr”: did you mean “Blur”?")
-            self.assertEqual(self.run_cli("material", "taskbr", "blur")[0], "no place “taskbr”: did you mean “taskbar”?")
+            self.assertEqual(self.run_cli("material", "blurr")[0], "No material is called “blurr”. Did you mean “Blur”?")
+            self.assertEqual(self.run_cli("material", "taskbr", "blur")[0], "No place is called “taskbr”. Did you mean “taskbar”?")
 
     def test_words_in_a_terminal_and_json_elsewhere(self):
         from atom import told
