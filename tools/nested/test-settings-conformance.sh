@@ -3,8 +3,8 @@
 # Discovers QML KCMs at runtime (never hardcoded), loads each in the nested KWin session
 # twice (baseline --no-skin vs full Atom skin), and fails if the skin breaks or falls back
 # on any page that loads in KDE, or if qml/AtomSettings/Audit.qml finds something wrong on the skinned page:
-# an answer that isn't under its question, a text with its tags or & showing, a highlight that would start on
-# something that removes. Six pages at a time (JOBS).
+# an answer that isn't under its question, a text with its tags or & showing or under 12 px, a highlight that would
+# start on something that removes. Six pages at a time (JOBS).
 #
 #   tools/nested/test-settings-conformance.sh [kcm_id ...]
 #   OUT=/tmp/conformance tools/nested/test-settings-conformance.sh
@@ -95,7 +95,7 @@ for m in sys.argv[2:]:
         code = code_m.group(1) if code_m else "?"
         ok = load_ok and code == "0"
         why = fail_m.group(1)[:120] if fail_m else f"exit {code}"
-        audit = [l[6:] for l in t.splitlines() if l.startswith(("AUDIT split", "AUDIT raw", "AUDIT start"))]
+        audit = [l[6:] for l in t.splitlines() if l.startswith(("AUDIT split", "AUDIT raw", "AUDIT small", "AUDIT start"))]
         return ok, fb, why, warns, audit
 
     k_ok, _, k_why, _, _ = parse("kde")

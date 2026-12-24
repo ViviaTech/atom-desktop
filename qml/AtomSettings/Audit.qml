@@ -2,6 +2,7 @@
 // settings page once it's loaded with Atom's skin, whatever the page is:
 //   split    an answer that doesn't stand under its own question (in another column, or under another question)
 //   raw      a text that shows its marks: tags, or the & of an underlined key
+//   small    a text under 12 px
 //   start    the highlight would start on something that removes, resets or undoes
 // `run` gives a line for each, and with `list` what the keys can reach on the page; `nextTab` opens the page's next tab.
 import QtQuick
@@ -58,6 +59,8 @@ QtObject {
             if (typeof node.text === "string" && node.textFormat !== undefined && node.width > 1 && node.height > 1) {
                 const seen = shows(node.text, node.textFormat)
                 if (seen) out.push("raw " + seen + ": " + node.text)
+                if (node.fontInfo && node.text.trim().length > 0 && node.fontInfo.pixelSize < 12)
+                    out.push("small " + node.fontInfo.pixelSize + " px: " + node.text.split("\n")[0].slice(0, 60))
             }
             const kids = node.children
             for (let i = 0; kids && i < kids.length; i++) walk(kids[i], depth + 1)

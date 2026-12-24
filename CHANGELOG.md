@@ -41,6 +41,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - No more `<html>` or stray `&` in names and labels (Sound, Window Behaviour).
 - The highlight is a ring and nothing else, so what is filled is what is chosen, and a page with a choice at its top
   starts on the option in use.
+- Small grey text on KDE pages is at least 12 pixels and as light as on Atom's own (Region & Language, Bluetooth,
+  Desktop Effects).
 
 **HDR**
 - The Control Center has an HDR switch when a screen that's on can do it. With several, its arrow opens a page to switch each
