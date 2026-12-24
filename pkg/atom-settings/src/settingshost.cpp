@@ -175,7 +175,6 @@ SettingsHost::SettingsHost(std::shared_ptr<QQmlEngine> engine,
     , m_args(opts.initialArgs)
     , m_grabMode(opts.grabMode)
     , m_noSkin(opts.noSkin)
-    , m_themeShotPath(resolveThemeShotPath())
 {
     discoverMetadata();
     buildSearchIndex();
@@ -185,25 +184,6 @@ SettingsHost::SettingsHost(std::shared_ptr<QQmlEngine> engine,
 SettingsHost::~SettingsHost()
 {
     prepareQuit();
-}
-
-QString SettingsHost::resolveThemeShotPath() const
-{
-    const QStringList candidates{
-        QDir(m_repoRoot).filePath(QStringLiteral("assets/theme-page.jpg")),
-        QDir(m_repoRoot).filePath(QStringLiteral("docs/showcase/theme-launcher.jpg")),
-        QDir(m_repoRoot).filePath(QStringLiteral("docs/theme-page.jpg")),
-        QDir::home().filePath(QStringLiteral("Projects/personal/atom-lab/assets/theme-page.jpg")),
-    };
-    for (const QString &p : candidates) {
-        if (QFileInfo::exists(p)) {
-            return p;
-        }
-    }
-    if (m_skinTheme && !m_skinTheme->currentWallpaper().isEmpty() && QFileInfo::exists(m_skinTheme->currentWallpaper())) {
-        return m_skinTheme->currentWallpaper();
-    }
-    return {};
 }
 
 void SettingsHost::discoverMetadata()

@@ -182,7 +182,7 @@ int main(int argc, char **argv)
 
     SettingsHost host(engine, &interceptor, &skinTheme, hostOpts);
     DisplayBackend displayBackend(&skinTheme);
-    AtomBackend atomBackend(repoRoot, host.themeShotPath());
+    AtomBackend atomBackend(repoRoot);
 
     QObject::connect(&displayBackend, &DisplayBackend::applied, &host, [&host]() {
         host.refreshValues(QStringLiteral("kcm_kscreen"));

@@ -42,7 +42,6 @@ class SettingsHost : public QObject
     Q_PROPERTY(QVariantList pageActions READ pageActions NOTIFY pageActionsChanged)
     Q_PROPERTY(QString activeScreenName READ activeScreenName WRITE setActiveScreenName NOTIFY activeScreenNameChanged)
     Q_PROPERTY(QString repoRoot READ repoRoot CONSTANT)
-    Q_PROPERTY(QString themeShotPath READ themeShotPath CONSTANT)
 
 public:
     struct Options {
@@ -87,7 +86,6 @@ public:
     void setActiveScreenName(const QString &name);
 
     QString repoRoot() const { return m_repoRoot; }
-    QString themeShotPath() const { return m_themeShotPath; }
 
     Q_INVOKABLE QVariantMap pageInfo(const QString &pageId) const;
     Q_INVOKABLE QVariantMap search(const QString &query) const;
@@ -162,7 +160,6 @@ private:
     void discoverMetadata();
     QVariantList modulePages();
     void buildSearchIndex();
-    QString resolveThemeShotPath() const;
     bool tryLoadKcm(const KPluginMetaData &md, QString &errorOut, const QVariantList &args);
     void extractPageActions();
     void updateSubPageState();
@@ -179,7 +176,6 @@ private:
     QStringList m_args;
     bool m_grabMode = false;
     bool m_noSkin = false;
-    QString m_themeShotPath;
 
     QVariantList m_groups;
     QHash<QString, QVariantMap> m_pagesById;
