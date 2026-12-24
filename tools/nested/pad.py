@@ -38,7 +38,7 @@ def said():
         print("done", flush=True)
 
 
-# (one with a name of its own is bin/pad.py's alone: Atom.Native's Gamepad only counts "Atom test pad")
+# (a nested session of its own has its own name for it: tools/nested/run.sh)
 with UInput(caps, name=os.environ.get("ATOM_PAD_TEST_NAME", "Atom test pad"), vendor=0x1209, product=0x0001, version=1) as ui:
     time.sleep(1.2)                     # the rice rescans /dev/input 400 ms after a node appears
     hold, gap = 0.06, 0.35

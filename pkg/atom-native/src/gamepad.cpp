@@ -142,10 +142,12 @@ void Gamepad::open(const QString &path)
     // Steam runs repeats every press of the real pad (Steam Input reads it through hidraw), so reading both made
     // each D-pad step count twice and the stick walk the focus while it moved the pointer. Real pads only, as
     // bin/pad.py does; Bluetooth pads are uhid (/devices/virtual/misc/uhid/) and stay. The test pad
-    // (tools/nested/pad.py) is a uinput device the tests rely on: it counts.
+    // (tools/nested/pad.py) is a uinput device the tests rely on: it counts, by its session's name for it when several
+    // run side by side (tools/nested/run.sh).
     const QString sysfs = QFileInfo(QStringLiteral("/sys/class/input/") + QFileInfo(path).fileName()
                                     + QStringLiteral("/device")).canonicalFilePath();
-    const bool testPad = id.vendor == 0x1209 && id.product == 0x0001 && qstrcmp(name, "Atom test pad") == 0;
+    static const QByteArray testName = qEnvironmentVariable("ATOM_PAD_TEST_NAME", QStringLiteral("Atom test pad")).toUtf8();
+    const bool testPad = id.vendor == 0x1209 && id.product == 0x0001 && testName == name;
     if (sysfs.contains(QLatin1String("/devices/virtual/input/")) && !testPad) {
         ::close(fd);
         return;
