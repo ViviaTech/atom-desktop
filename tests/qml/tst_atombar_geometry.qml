@@ -94,6 +94,29 @@ TestCase {
         compare(G.fitStep(spec, fits).step, 0)                                   // a hidden widget counts for nothing
     }
 
+    function test_squeeze() {
+        compare(G.squeeze(1000, 900, 1), 1)                 // it fits: whole
+        compare(G.squeeze(1000, 1000.4, 1), 1)              // (as near as fitStep takes it)
+        compare(G.squeeze(1000, 1250, 1), 0.8)
+        compare(G.squeeze(1000, 5000, 1), 0.6)              // never too small to use
+        compare(G.squeeze(0, 1250, 1), 1)                   // not laid out yet
+        compare(G.squeeze(1000, 995, 0.8), 0.8)             // no nibbling back
+        compare(G.squeeze(1000, 700, 0.8), 1)               // room again
+        // a bar whose needs are part fixed (gaps), part drawn: it settles, on something that fits, and stays there
+        for (const [length, fixed, drawn] of [[1000, 100, 1100], [800, 60, 1000], [1000, 300, 760]]) {
+            let s = 1, moves = 0
+            for (let i = 0; i < 20; i++) {
+                const n = G.squeeze(length, fixed + drawn * s, s)
+                if (n !== s) moves++
+                s = n
+            }
+            verify(fixed + drawn * s <= length + 0.5, length + ": fits at " + s)
+            verify(fixed + drawn * s > length * 0.96, length + ": no smaller than it must (" + s + ")")
+            verify(moves <= 6, length + ": settles (" + moves + ")")
+            compare(G.squeeze(length, fixed + drawn * s, s), s)
+        }
+    }
+
     function test_short_of_room_items_shrink_to_their_minimum() {
         // 4 + 100 + 2 + 50 + 4 = 160 natural; item 1 may go down to 40 (slack 60), item 2 to 30 (slack 20)
         const zones = { start: [{ id: "a", items: [it(1, 100, { min: 40 }), it(2, 50, { min: 30 })] }] }

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Window
 import org.kde.plasma.plasmoid
+import org.kde.plasma.core as PlasmaCore
 import Atom
 import Atom.Native
 
@@ -17,6 +18,7 @@ PlasmoidItem {
         id: probe
         Layout.minimumWidth: 0; Layout.preferredWidth: 0; Layout.maximumWidth: 0
         Layout.minimumHeight: 0; Layout.preferredHeight: 0
+        Layout.maximumHeight: Plasmoid.formFactor === PlasmaCore.Types.Vertical ? 0 : Infinity
         property string last: ""
         function layout() {
             let p = probe.parent

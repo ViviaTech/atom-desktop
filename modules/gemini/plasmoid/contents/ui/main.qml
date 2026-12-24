@@ -23,7 +23,10 @@ PlasmoidItem {
     function hoverPanel() { portal.hover() }
 
     RicePalette { id: pal; output: Screen.name }
-    readonly property real uiScale: pal.uiScale
+    readonly property BarContext ctx: fit.context
+    // on a bar at the screen's side: the star over its two lines, no countdown (the tooltip has it); short of room, the lines
+    readonly property bool upright: ctx.upright
+    readonly property real uiScale: pal.uiScale * ctx.grow
 
     // The module's live settings (Atom.Prefs watches ~/.config/atom-plasma/settings.json)
     readonly property bool moduleOn: Prefs.moduleEnabled("gemini", true)
@@ -109,7 +112,8 @@ PlasmoidItem {
 
     toolTipMainText: "Gemini"
     toolTipSubText: hasData
-        ? "5-hour " + Math.round(session.pct) + "%  ·  Weekly " + Math.round(weekly.pct) + "%\n" + statusLine
+        ? "5-hour " + Math.round(session.pct) + "%  ·  Weekly " + Math.round(weekly.pct) + "%"
+          + (resetAt > 0 ? "\nThe 5 hours start anew in " + resetText : "") + "\n" + statusLine
         : statusLine
     preferredRepresentation: compactRepresentation
 
@@ -133,17 +137,25 @@ PlasmoidItem {
         }
         TextMetrics { id: cdWidest; font: cdFont.font; text: "0h 00m" }
         readonly property real starBox: Math.round(28 * root.uiScale)
-        readonly property real barsW: Math.round(40 * root.uiScale)
+        readonly property bool starOn: !root.upright || fit.step < 2
+        readonly property real barsW: Math.round((root.upright ? 26 : 40) * root.uiScale)
         readonly property real cdW: Tokens.space.sm * root.uiScale + Math.ceil(cdWidest.advanceWidth)
-        readonly property real padL: Tokens.space.md * root.uiScale
-        readonly property real padR: Tokens.space.sm * root.uiScale
-        readonly property real bare: padL + starBox + Tokens.space.xs * root.uiScale + barsW + cdW + padR
-        readonly property var fitWidths: root.shown ? [bare, bare, bare] : [0, 0, 0]
+        readonly property real padL: (root.upright ? root.ctx.padStart : Tokens.space.md) * root.uiScale
+        readonly property real padR: (root.upright ? root.ctx.padEnd : Tokens.space.sm) * root.uiScale
+        readonly property real lines: padL + bars.implicitHeight + padR             // (standing: the two lines alone)
+        readonly property real bare: root.upright ? lines + starBox + Tokens.space.xs * root.uiScale
+                                                  : padL + starBox + Tokens.space.xs * root.uiScale + barsW + cdW + padR
+        readonly property var fitWidths: !root.shown ? [0] : root.upright ? [bare, bare, lines] : [bare]
+        readonly property real along: root.shown ? Math.ceil(starOn ? bare : lines) : 0
 
-        Layout.minimumWidth: root.shown ? Math.ceil(bare) : 0
-        Layout.preferredWidth: Layout.minimumWidth
+        Layout.minimumWidth: root.upright ? 0 : along
+        Layout.preferredWidth: root.upright ? -1 : along
         Layout.maximumWidth: root.shown ? -1 : 0
-        Layout.fillHeight: true
+        Layout.minimumHeight: root.upright ? along : 0
+        Layout.preferredHeight: root.upright ? along : -1
+        Layout.maximumHeight: root.shown ? -1 : 0
+        Layout.fillHeight: !root.upright
+        Layout.fillWidth: root.upright
 
         onClicked: mouse => {
             if (mouse.button === Qt.MiddleButton) Qt.openUrlExternally("https://gemini.google.com/")
@@ -153,7 +165,7 @@ PlasmoidItem {
 
         // Hairline divider between Gemini and the widget to its right (sysstats / next module)
         Rectangle {
-            visible: root.shown
+            visible: root.shown && !root.upright
             x: compact.width - compact.padR + Math.round((compact.padR + 6 + Tokens.space.md * root.uiScale) / 2)
             anchors.verticalCenter: parent.verticalCenter
             width: 1
@@ -161,16 +173,20 @@ PlasmoidItem {
             color: C.alpha(pal.fg, 0.18)
         }
 
-        RowLayout {
-            x: compact.padL
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 0
+        GridLayout {
+            id: row
+            flow: root.upright ? GridLayout.TopToBottom : GridLayout.LeftToRight
+            x: root.upright ? (compact.width - width) / 2 : compact.padL
+            y: root.upright ? compact.padL : (compact.height - height) / 2
+            columnSpacing: 0
+            rowSpacing: 0
 
             // 4-point Gemini star with quadrupole gravity wave field behind it
             Item {
+                visible: compact.starOn
                 Layout.preferredWidth: compact.starBox
                 Layout.preferredHeight: compact.starBox
-                Layout.alignment: Qt.AlignVCenter
+                Layout.alignment: Qt.AlignCenter
 
                 GravityWave {
                     anchors.centerIn: parent
@@ -197,8 +213,10 @@ PlasmoidItem {
 
             // Dual horizon light-bars (top: 5-hour session, bottom: weekly)
             Column {
-                Layout.leftMargin: Tokens.space.xs * root.uiScale
-                Layout.alignment: Qt.AlignVCenter
+                id: bars
+                Layout.leftMargin: root.upright ? 0 : Tokens.space.xs * root.uiScale
+                Layout.topMargin: root.upright && compact.starOn ? Tokens.space.xs * root.uiScale : 0
+                Layout.alignment: Qt.AlignCenter
                 spacing: Math.round(5 * root.uiScale)
                 HorizonMeter {
                     width: compact.barsW
@@ -236,6 +254,7 @@ PlasmoidItem {
 
             // Tabular reset countdown
             Text {
+                visible: !root.upright
                 Layout.leftMargin: Tokens.space.sm * root.uiScale
                 Layout.preferredWidth: compact.cdW - Tokens.space.sm * root.uiScale
                 Layout.alignment: Qt.AlignVCenter

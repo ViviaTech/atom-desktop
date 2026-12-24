@@ -224,3 +224,16 @@ function fitStep(spec, fits, last) {
     }
     return { step: step, needs: needs }
 }
+
+// When the widgets don't fit even at the last step (a very thick bar on a short edge), what they draw gets smaller
+// instead of running into each other: how much of its size it keeps, 1 down to `least`. `needs` is the natural length
+// at the last step with the share `now` in use. Taking size back never asks for more room than there is (what doesn't
+// grow along is counted as if it did), and only a real step is taken, so this settles.
+function squeeze(length, needs, now, least) {
+    const low = least === undefined ? 0.6 : least
+    const s = _num(now, 1) > 0 ? _num(now, 1) : 1
+    if (!(length > 0) || !(needs > 0))
+        return s
+    const want = Math.max(low, Math.min(1, Math.floor(s * length / needs * 100) / 100))
+    return needs > length + 0.5 ? Math.min(s, want) : want >= s + 0.02 || want === 1 ? want : s
+}

@@ -22,6 +22,7 @@ Item {
     property var panels: ({})                   // kind -> url of its content
     property rect island: Qt.rect(0, 0, 0, 0)   // the island it grows from (this item's coordinates)
     property rect bounds: Qt.rect(0, 0, width, height)     // where it may go
+    property var sideBar: null      // the bar its island is on, when that stands on a side of the screen: {edge, x, y, width, height}
     property real gap: 12                       // between the panel and the island's top
     property real pad: Tokens.space.lg          // around the content
     property real radius: Tokens.radius.xl
@@ -68,19 +69,30 @@ Item {
     readonly property size want: content ? Qt.size(Math.ceil(content.implicitWidth) + 2 * pad,
                                                    Math.ceil(content.implicitHeight) + 2 * pad)
                                          : Qt.size(0, 0)
-    // Its island at the foot of the screen: the sheet goes above it, never over it. A content that can be too tall for that
+    // Its island at the foot of the screen: the sheet goes above it, never over it; at the top, under it. A content that can be too tall for that
     // room declares `maxHeight` (and scrolls in it), and `fromTop` when what it adds goes under what's there, not over it.
     // One that isn't an island's (the first steps) says `middle`: in the middle of the screen, a little above it.
+    // On a bar at the screen's side (`sideBar`) it stands beside the bar, level with its island: it grows down from an island
+    // in the upper half, up from one in the lower.
     readonly property bool middle: !!content && content.middle === true
-    readonly property bool above: !middle && island.y + island.height / 2 > bounds.y + bounds.height / 2
-    readonly property real roomH: above ? Math.max(Math.min(bounds.height, pad * 12), Math.min(bounds.height, island.y - gap - bounds.y)) : bounds.height
+    readonly property bool low: island.y + island.height / 2 > bounds.y + bounds.height / 2
+    readonly property bool above: !middle && !sideBar && low
+    readonly property real roomH: above ? Math.max(Math.min(bounds.height, pad * 12), Math.min(bounds.height, island.y - gap - bounds.y))
+                                   : middle || sideBar ? bounds.height : bounds.y + bounds.height - under
+    readonly property real under: Math.max(bounds.y, island.y + island.height + gap)       // (hanging from a taskbar at the top)
     readonly property rect target: {
         const w = Math.min(want.width, bounds.width), h = Math.min(want.height, roomH)
         if (middle)
             return Qt.rect(Math.round(bounds.x + (bounds.width - w) / 2), Math.round(bounds.y + (bounds.height - h) * 0.4), w, h)
+        if (sideBar) {
+            const sx = sideBar.edge === "left" ? Math.max(bounds.x, sideBar.x + sideBar.width + gap) : Math.min(bounds.x + bounds.width, sideBar.x - gap) - w
+            const sy = low ? island.y + island.height - h : island.y
+            return Qt.rect(Math.round(Math.max(bounds.x, Math.min(bounds.x + bounds.width - w, sx))),
+                           Math.round(Math.max(bounds.y, Math.min(bounds.y + bounds.height - h, sy))), w, h)
+        }
         const cx = island.x + island.width / 2
         const x = Math.max(bounds.x, Math.min(bounds.x + bounds.width - w, cx - w / 2))
-        const y = Math.max(bounds.y, island.y - gap - h)
+        const y = above ? Math.max(bounds.y, island.y - gap - h) : under
         return Qt.rect(Math.round(x), Math.round(y), w, h)
     }
     function islandRadius() { return Math.min(island.height, island.width) / 2 }
@@ -151,7 +163,7 @@ Item {
             s.setSource(panels[k] || "", Object.assign({ kind: k, args: Shell.args }, props))
             if (!s.item) { console.warn("Atom.Sheet: no panel for", k); return false }
             if (s.item.maxHeight !== undefined) s.item.maxHeight = Qt.binding(() => Math.max(0, sheet.roomH - 2 * sheet.pad))
-            if (s.item.fromTop !== undefined) s.item.fromTop = Qt.binding(() => !sheet.above)
+            if (s.item.fromTop !== undefined) s.item.fromTop = Qt.binding(() => sheet.sideBar ? !sheet.low : !sheet.above)
             s.item.opacity = 0
         }
         slots[front].leave()

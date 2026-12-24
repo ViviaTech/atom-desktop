@@ -13,6 +13,11 @@ import QtQuick.Layouts
 //              islands stands); 0 = unknown
 //   restReach  the same in the bar's resting look (not docked): what to size content off, so docking only re-centres
 //              it; 0 = unknown (KDE's panel: the widget knows its own padding)
+//   grow       how much bigger (or smaller) the bar was made than its screen's size asks (1: as it asks): a widget draws what's
+//              on the bar at its uiScale x this, its panel at its uiScale
+//   upright    the bar stands on the screen's left or right edge: a widget is one icon wide there, its parts one under the other
+//   padStart, padEnd  the room a small widget leaves before and after what it draws (px at scale 1): more at its island's ends,
+//              where the round corners are, than between neighbours
 //   docked     the bar wears its docked look (a window touches it or is maximized on its screen)
 //   hides      the bar slides away at times (auto hide, dodge): nothing of the widget's may stay standing on it in a
 //              window of its own
@@ -74,6 +79,10 @@ QtObject {
     }
     readonly property real reach: ctx.atom ? (ctx.bar ? ctx.bar.reach : 0) : (ctx.panelLayout ? ctx.panelLayout.height : 0)
     readonly property real restReach: ctx.atom && ctx.bar ? ctx.bar.restReach : 0
+    readonly property real grow: ctx.atom && ctx.bar ? ctx.bar.grow : 1
+    readonly property bool upright: ctx.atom ? !!ctx.bar && !ctx.bar.horizontal : !!ctx.panelLayout && ctx.panelLayout.flow === GridLayout.TopToBottom
+    readonly property real padStart: ctx.islandInfo && ctx.islandInfo.first === ctx.slot.appletId ? Tokens.space.md : Tokens.space.xs
+    readonly property real padEnd: ctx.islandInfo && ctx.islandInfo.last === ctx.slot.appletId ? Tokens.space.md : Tokens.space.xs
     readonly property bool docked: ctx.atom ? !!ctx.bar && ctx.bar.docked : !!(ctx.panelElement && ctx.panelElement.touchingWindow)
     readonly property bool hides: ctx.atom && ctx.bar ? ctx.bar.hides : false
     readonly property Item barStyle: ctx.atom && ctx.bar ? ctx.bar.style : null

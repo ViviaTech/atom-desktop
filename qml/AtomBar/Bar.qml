@@ -54,7 +54,7 @@ Item {
         const o = bar.mapToItem(null, 0, 0)
         if (o.x !== bar.scenePos.x || o.y !== bar.scenePos.y)
             bar.scenePos = Qt.point(o.x, o.y)
-        const p = Qt.point(bar.win.x - Screen.virtualX + o.x, bar.win.y - Screen.virtualY + o.y)
+        const p = Qt.point(bar.win.x - Screen.virtualX + o.x, bar.win.y - Screen.virtualY + bar.pushed + o.y)
         if (p.x !== bar.origin.x || p.y !== bar.origin.y)
             bar.origin = p
     }
@@ -65,6 +65,9 @@ Item {
         function onWidthChanged() { bar.measureOrigin() }
         function onHeightChanged() { bar.measureOrigin() }
     }
+    readonly property real pushed: Shell.pushedBy(bar.win, bar.screenName)     // (down, by the strip along the screen's top)
+    onPushedChanged: bar.measureOrigin()
+    onIslandInfoChanged: Shell.moved()
     onScreenNameChanged: bar.relayout()
     onOriginChanged: bar.relayout()             // (moved along its edge: is it in the screen's corners?)
 
@@ -81,6 +84,9 @@ Item {
     readonly property var globalRect: bar.win && bar.width > 0 && bar.height > 0
         ? { x: Screen.virtualX + bar.origin.x, y: Screen.virtualY + bar.origin.y, width: bar.width, height: bar.height }
         : null
+    // on a side of the screen: panels and message cards stand beside it (Shell.sideBars)
+    readonly property var sideRect: bar.globalRect && !bar.horizontal ? Object.assign({ screen: bar.screenName, edge: bar.edgeName }, bar.globalRect) : null
+    onSideRectChanged: Shell.setSideBar(bar.applet.id, bar.sideRect)
     readonly property bool overflowing: !!bar.globalRect && Windows.overflowsBar(bar.globalRect, bar.edgeName, 2)
     readonly property bool tiled: Windows.tiled[bar.screenName] === true
     readonly property bool docks: !bar.style || bar.style.docks
@@ -138,6 +144,7 @@ Item {
     Component.onDestruction: {
         Bus.set("atombar:" + bar.applet.id, null)
         Bars.remove(bar)
+        Shell.setSideBar(bar.applet.id, null)
     }
     Loader {
         id: styleLoader
@@ -165,6 +172,14 @@ Item {
     // how far the islands reach from the screen's edge now, and in the bar's resting (not docked) look
     readonly property real reach: Math.max(0, bar.thickness - bar.metrics.insetFar)
     readonly property real restReach: Math.max(0, bar.thickness - (bar.metrics.insetFarRest ?? bar.metrics.insetFar))
+    // how much bigger (or smaller) the bar was made than its screen's size asks (atom/panel.py bar_thickness: a pixel or two
+    // off it is only the screen's scale): what's drawn on it grows along (Rice/BarContext.qml)
+    readonly property real grow: {
+        const asked = Tokens.bar.px * bar.pal.uiScale
+        const made = !(bar.thickness > 0) || !(asked > 0) || Math.abs(bar.thickness - asked) < 3 ? 1 : Math.max(0.6, Math.min(2.5, bar.thickness / asked))
+        return made * bar.squeeze
+    }
+    property real squeeze: 1                    // (less when even the last fit step is too long: geometry.js squeeze)
     // the band the islands (and their widgets) take across the bar
     readonly property real crossStart: bar.edgeAtEnd ? bar.metrics.insetFar : bar.metrics.insetNear
     readonly property real crossLength: Math.max(0, bar.thickness - bar.metrics.insetFar - bar.metrics.insetNear)
@@ -447,13 +462,14 @@ Item {
         bar.anyFill = fill
         bar.measureOrigin()
         bar.geo = G.place({ length: bar.length, zones: zones, metrics: bar.metrics, rtl: bar.rtl && bar.horizontal })
-        // the fit step (Rice/BarFit.qml): along a horizontal bar, from the widgets' riceFit widths
-        const fit = bar.horizontal ? G.fitStep({ length: bar.length, zones: zones, metrics: bar.metrics },
-                                               id => bar.slots[id] ? bar.slots[id].fitWidths : null)
-                                   : { step: 0, needs: [] }
+        // the fit step (Rice/BarFit.qml), from the widgets' riceFit lengths along the bar
+        const fit = G.fitStep({ length: bar.length, zones: zones, metrics: bar.metrics }, id => bar.slots[id] ? bar.slots[id].fitWidths : null)
         if (fit.step !== bar.fitStep)
             bar.fitStep = fit.step
         bar.fitNeeds = fit.needs
+        const squeeze = G.squeeze(bar.length, fit.needs[fit.needs.length - 1], bar.squeeze)
+        if (squeeze !== bar.squeeze)
+            bar.squeeze = squeeze
         const moving = bar.setTargets(bar.geo)
         bar.syncIslands()
         if (!moving)
@@ -492,7 +508,7 @@ Item {
     //   order / count: its place among the islands that show (t = order / (count - 1): 0 at the bar's start, 1 at
     //   its end); x, y, w, h: its rect on the bar (across: the islands' band); atStart / atEnd: it touches the bar's
     //   start / end; cornerStart / cornerEnd: ...and that end of the bar is the screen's corner (a corner notch);
-    //   items: its applet ids; shownItems: how many of them show.
+    //   items: its applet ids; shownItems: how many of them show, first / last: the first and the last of those.
     property var islandInfo: ({})
     ListModel { id: islandModel }               // {islandId}: one surface per island that shows, kept by id
     function syncIslands() {
@@ -508,9 +524,10 @@ Item {
         // does the bar run into the screen's corners? (a bar shorter than its screen doesn't)
         const lo = bar.horizontal ? bar.origin.x : bar.origin.y
         const span = bar.horizontal ? bar.screenSize.width : bar.screenSize.height
-        const touchesLo = lo <= 0.5, touchesHi = lo + bar.length >= span - 0.5
+        const touchesLo = lo - (bar.horizontal ? 0 : bar.pushed) <= 0.5, touchesHi = lo + bar.length >= span - 0.5
         shown.forEach((s, i) => {
             const along = s.g.pos, len = s.g.len
+            const on = s.isl.items.filter(a => { const g = bar.geo.items[a]; return g && g.len > 0 })
             info[s.isl.id] = {
                 id: s.isl.id, zone: s.zone, order: i, count: n, t: n > 1 ? i / (n - 1) : 0,
                 x: bar.horizontal ? along : bar.crossStart, y: bar.horizontal ? bar.crossStart : along,
@@ -518,7 +535,7 @@ Item {
                 atStart: along <= 0.5, atEnd: along + len >= bar.length - 0.5,
                 cornerStart: along <= 0.5 && touchesLo, cornerEnd: along + len >= bar.length - 0.5 && touchesHi,
                 items: s.isl.items.slice(),
-                shownItems: s.isl.items.filter(a => { const g = bar.geo.items[a]; return g && g.len > 0 }).length,
+                shownItems: on.length, first: on.length ? on[0] : -1, last: on.length ? on[on.length - 1] : -1,
                 props: s.isl.props || {}
             }
         })
@@ -567,7 +584,7 @@ Item {
                       style: bar.style ? bar.styleId : "", options: bar.styleOptions, screen: bar.screenName,
                       docked: bar.docked, held: bar.holding, immutable: bar.applet.immutable, opacityMode: bar.opacityMode,
                       plasmaOpaque: bar.plasmaOpaque, overflowing: bar.overflowing, tiled: bar.tiled,
-                      blur: bar.style ? bar.style.blurShapes.length : 0, fitStep: bar.fitStep, glideFrames: bar.glideFrames,
+                      blur: bar.style ? bar.style.blurShapes.length : 0, fitStep: bar.fitStep, squeeze: bar.squeeze, glideFrames: bar.glideFrames,
                       fitNeeds: bar.fitNeeds.map(n => Math.round(n)),
                       origin: [Math.round(bar.origin.x), Math.round(bar.origin.y)],
                       panel: bar.bridge ? bar.bridge.state : null, islands: [] }

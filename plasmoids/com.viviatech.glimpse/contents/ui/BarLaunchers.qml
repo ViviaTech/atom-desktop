@@ -11,6 +11,7 @@ import Rice
 // On a bar too wide for its screen (Rice/BarFit.qml, step 3) the pins give way: as many as fit stay,
 // the rest fold into a folder tile (a 2x2 peek at its apps) that opens them in a popup. The panel
 // hands this widget whatever room is left, so it folds exactly as far as it has to, live.
+// On a bar at the screen's side they stand under each other, their marks on the side of the screen's edge.
 // A panel representation: nothing in here may loop smoothly.
 Item {
     id: bar
@@ -21,29 +22,40 @@ Item {
     // bar's height less its top padding, atom/panel.py BAR_PAD: 6 above, 2 past the bottom): docked, the padding
     // goes and the island grows to the floor's top, and the pins only re-centre in it instead of growing. An Atom
     // bar says that height itself (Rice BarContext.restReach)
-    readonly property real freeH: bar.g.fit.context.restReach > 0 ? bar.g.fit.context.restReach
-                                  : Window.window ? Math.min(height, Window.window.height - 4) : height
-    readonly property int iconSize: Math.max(16, Math.min(Math.round(Kirigami.Units.iconSizes.medium * g.uiScale * 1.6), Math.round(freeH * 0.78)))
-    readonly property int pinW: iconSize + Math.round(iconSize * 0.08)
+    readonly property BarContext ctx: bar.g.fit.context
+    readonly property bool upright: ctx.upright
+    readonly property real freeH: ctx.restReach > 0 ? ctx.restReach
+                                  : Window.window ? (upright ? Math.min(width, Window.window.width - 4) : Math.min(height, Window.window.height - 4)) : (upright ? width : height)
+    readonly property int iconSize: Math.max(16, Math.min(Math.round(Kirigami.Units.iconSizes.medium * g.uiScale * ctx.grow * 1.6), Math.round(freeH * 0.78)))
+    // a pin's room along the bar
+    readonly property int pinW: iconSize + Math.round(iconSize * (upright ? 0.16 : 0.08))
+    readonly property real ends: upright ? Math.round(5 * g.uiScale * ctx.grow) : 0     // (before the first and after the last)
     readonly property int count: g.launchers.count
+    // the screen's edge the bar stands on, "" when it lies along the top or the bottom
+    readonly property string side: !upright ? "" : Plasmoid.location === PlasmaCore.Types.RightEdge ? "right" : "left"
     // every pin, 1 px apart; folded as far as it goes: one pin and the folder
-    readonly property real natural: count > 0 ? count * (pinW + 1) - 1 : 0
-    readonly property real tightest: count > 2 ? 2 * pinW + 1 : natural
+    readonly property real natural: count > 0 ? count * (pinW + 1) - 1 + 2 * ends : 0
+    readonly property real tightest: count > 2 ? 2 * pinW + 1 + 2 * ends : natural
     // what this widget takes at each fit step (g.riceFit, for BarFit)
     readonly property var fitWidths: [natural, natural, natural, tightest]
     // pins fold only from step 3: until then the numbers on the right go first
     readonly property bool folding: g.fit.step >= 3
-    Layout.fillHeight: true
+    Layout.fillHeight: !upright
+    Layout.fillWidth: upright
     // whole pixels: the panel sizes a widget to the floor of a fractional width but keeps the room,
     // and the island's glass then parts at the joint (a hairline of wallpaper)
-    Layout.minimumWidth: Math.ceil(folding ? tightest : natural)
-    Layout.preferredWidth: Math.ceil(natural)
-    Layout.maximumWidth: Math.ceil(natural)
+    Layout.minimumWidth: upright ? 0 : Math.ceil(folding ? tightest : natural)
+    Layout.preferredWidth: upright ? -1 : Math.ceil(natural)
+    Layout.maximumWidth: upright ? Infinity : Math.ceil(natural)
+    Layout.minimumHeight: upright ? Math.ceil(folding ? tightest : natural) : 0
+    Layout.preferredHeight: upright ? Math.ceil(natural) : -1
+    Layout.maximumHeight: upright ? Math.ceil(natural) : Infinity
 
     // how many pins the room holds: all, or as many as fit beside the folder (which takes 2 at least)
     readonly property int shown: {
-        if (!folding || count <= 2 || width >= natural - 0.5) return count
-        const slots = Math.floor((width + 1) / (pinW + 1))
+        const room = upright ? height : width
+        if (!folding || count <= 2 || room >= natural - 0.5) return count
+        const slots = Math.floor((room - 2 * ends + 1) / (pinW + 1))
         return Math.max(1, Math.min(count - 2, slots - 1))
     }
     readonly property int foldedCount: count - shown
@@ -80,17 +92,20 @@ Item {
             drop.acceptProposedAction()
         }
     }
-    Row {
+    Grid {
         id: launcherRow
-        anchors.verticalCenter: parent.verticalCenter
+        columns: bar.upright ? 1 : -1
+        rows: bar.upright ? -1 : 1
+        y: bar.upright ? Math.max(bar.ends, Math.round((bar.height - height) / 2)) : 0     // (folded: a little room is left over)
         spacing: 1
         Repeater {
             model: bar.g.launchers
             delegate: PinTile {
                 g: bar.g
                 iconSize: bar.iconSize
-                width: bar.pinW
-                height: bar.height
+                side: bar.side
+                width: bar.upright ? bar.width : bar.pinW
+                height: bar.upright ? bar.pinW : bar.height
                 visible: index < bar.shown
             }
         }
@@ -99,8 +114,8 @@ Item {
         Item {
             id: folder
             visible: bar.foldedCount > 0
-            width: bar.pinW
-            height: bar.height
+            width: bar.upright ? bar.width : bar.pinW
+            height: bar.upright ? bar.pinW : bar.height
 
             Rectangle {     // hover, as on a pin
                 anchors.centerIn: parent
@@ -145,9 +160,8 @@ Item {
             }
             Rectangle {     // something in the folder runs: one dot (red: it wants attention)
                 visible: bar.foldedState.running || bar.foldedState.attention
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 2
+                x: bar.side === "left" ? 2 : bar.side === "right" ? parent.width - width - 2 : (parent.width - width) / 2
+                y: bar.side ? (parent.height - height) / 2 : parent.height - height - 2
                 width: 4; height: 4; radius: 2
                 color: bar.foldedState.attention ? bar.g.cRed : C.alpha(bar.g.cFg, 0.75)
             }
@@ -182,7 +196,8 @@ Item {
         sourceComponent: PlasmaCore.PopupPlasmaWindow {
             id: win
             visualParent: folder
-            popupDirection: Plasmoid.location === PlasmaCore.Types.TopEdge ? Qt.BottomEdge : Qt.TopEdge
+            popupDirection: bar.side === "left" ? Qt.RightEdge : bar.side === "right" ? Qt.LeftEdge
+                            : Plasmoid.location === PlasmaCore.Types.TopEdge ? Qt.BottomEdge : Qt.TopEdge
             animated: true
             removeBorderStrategy: Plasmoid.location === PlasmaCore.Types.Floating
                 ? PlasmaCore.AppletPopup.AtScreenEdges

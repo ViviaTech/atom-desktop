@@ -61,6 +61,8 @@ MouseArea {
         }
     }
     onXChanged: Qt.callLater(place)
+    onYChanged: Qt.callLater(place)
+    Connections { target: Shell; function onLaidChanged() { isl.place() } }
     onWidthChanged: Qt.callLater(place)
     onHeightChanged: Qt.callLater(place)
     onVisibleChanged: if (visible) Qt.callLater(place)

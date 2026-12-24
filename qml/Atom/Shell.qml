@@ -235,7 +235,12 @@ QtObject {
     }
     function toggle(k, scr, anchorRect, a) {
         if (debug) console.warn("ATOM toggle", k, "open:", kind, "closed", Date.now() - closedAt, "ms ago:", closedKind)
-        if (kind === k && screen === scr) { close(); return }
+        if (kind === k && screen === scr) {
+            // (the pointer went to this island to click it and the open panel was quicker, moving there by itself: the click
+            // meant "open", so it stays)
+            if (Date.now() - followedAt > 600) close()
+            return
+        }
         if (closedKind === k && closedScreen === scr && Date.now() - closedAt < 300) return
         open(k, scr, anchorRect, a)
     }
@@ -252,13 +257,16 @@ QtObject {
         const n = hoverNext
         if (hoverWait.running && n && n.k === k && n.scr === scr) hoverWait.stop()
     }
+    property double followedAt: 0           // when the panel last moved to an island because the pointer rested there
     property var hoverNext: null            // { k, scr, anchor, args } of the island the pointer rests on
     property Timer hoverWait: Timer {
         interval: 70
         onTriggered: {
             const n = shell.hoverNext
-            if (n && shell.kind && !(shell.kind in shell.solo) && shell.kind !== n.k && shell.screen === n.scr)
+            if (n && shell.kind && !(shell.kind in shell.solo) && shell.kind !== n.k && shell.screen === n.scr) {
                 shell.open(n.k, n.scr, n.anchor, n.args)
+                shell.followedAt = Date.now()
+            }
         }
     }
     // kinds that never follow the pointer (and never open by it): their own surfaces, not the sheet; and the first steps,
@@ -300,6 +308,10 @@ QtObject {
         islands = next
         if (debug) logIsland(key, r)
     }
+    // A bar laid its islands out again (or was pushed down by the strip): each says where it is now, once that has settled
+    property int laid: 0
+    function moved() { movedWait.restart() }
+    property Timer movedWait: Timer { interval: 150; onTriggered: shell.laid++ }
     function forget(k, scr) {
         const key = scr + "/" + k
         if (!(key in islands)) return
@@ -308,6 +320,24 @@ QtObject {
         islands = next
     }
     function island(k, scr) { return islands[scr + "/" + k] ?? null }
+    // The bars standing on a side of a screen (bar id -> { screen, edge: "left" | "right", x, y, width, height }, global
+    // logical px): what grows out of one of their islands stands beside the bar, not over it. A bar that lies along the
+    // top or the bottom isn't here.
+    property var sideBars: ({})
+    function setSideBar(id, b) {
+        const old = sideBars[id]
+        if (!b && !old || b && old && ["screen", "edge", "x", "y", "width", "height"].every(k => old[k] === b[k])) return
+        const next = Object.assign({}, sideBars)
+        if (b) next[id] = b
+        else delete next[id]
+        sideBars = next
+    }
+    // the side bar a spot is on (a rect in global logical px), or null
+    function sideBarAt(r, scr) {
+        if (!r) return null
+        const cx = r.x + r.width / 2, cy = r.y + r.height / 2
+        return Object.values(sideBars).find(b => b.screen === scr && cx >= b.x && cx <= b.x + b.width && cy >= b.y && cy <= b.y + b.height) ?? null
+    }
     // The open panel on a screen (screen -> the rect it comes to rest at, global logical px): what stands on the desktop
     // there steps aside.
     property var sheets: ({})
@@ -337,6 +367,7 @@ QtObject {
         const c = cards[scr]
         if (!c || !item || !item.visible) return false
         const r = rectOf(item, 0, 0, item.width, item.height), room = 140      // (a hint is centred on its item, about this wide each way)
+        if (sideBarAt(r, scr)) return r.y - 30 < c.y + c.height && c.y < r.y + r.height + 30       // (beside it, on a bar at the side)
         return r.x - room < c.x + c.width && c.x < r.x + r.width + room && Math.abs(r.y - (c.y + c.height)) < 200
     }
     // where the system's glyphs are on a screen, whichever panel they open (SystemIsland)
@@ -362,12 +393,18 @@ QtObject {
     // (2026-11-16, a monitor coming back after a power cut moved the 1440p from x 0 to 2400 and its bar's items
     // still mapped as if at 0: what stands on an island's roof stood on the 4K). The item's place in its window plus the
     // window's offset in its own screen, clamped to that screen (a bar filling the width sits at 0).
+    // (and a bar at the top or on a side starts under the strip along the screen's top edge, which has that room for
+    // itself: KWin moves the bar down without a word to it)
+    function pushedBy(win, scr) {
+        const strip = win && win.thickness !== undefined && win.location !== undefined && win.location !== 4 ? island("strip", scr) : null      // (4: Plasma's BottomEdge)
+        return strip ? strip.height : 0
+    }
     function rectOf(item, x, y, width, height) {
         const win = item.Window.window, s = win ? win.screen : null
-        if (!s) { const g = item.mapToGlobal(x, y); return { x: g.x, y: g.y, width: width, height: height } }
+        if (!s) { const g = item.mapToGlobal(x, y); return { x: g.x, y: g.y + pushedBy(win, item.Screen.name), width: width, height: height } }
         const p = item.mapToItem(null, x, y)
         const inside = (v, room) => Math.max(0, Math.min(v, Math.max(0, room)))
         return { x: s.virtualX + inside(win.x - s.virtualX, s.width - win.width) + p.x,
-                 y: s.virtualY + inside(win.y - s.virtualY, s.height - win.height) + p.y, width: width, height: height }
+                 y: s.virtualY + inside(win.y - s.virtualY, s.height - win.height) + pushedBy(win, s.name) + p.y, width: width, height: height }
     }
 }

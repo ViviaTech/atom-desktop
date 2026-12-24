@@ -112,6 +112,12 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - On a light desktop the usage rings and lines are dark on pale: they were grey on grey.
 - Gemini's meter comes to the taskbar when there's something to show, and says how to get there instead of "0% used".
 - Clawd sits down in his seat while a panel covers his spot on the taskbar, and climbs back up after.
+- **The taskbar works on the left and right edges.** Everything stays on it, standing up: the clock on two lines, meters as
+  rings (point at one for its name and number), a clear mark by each open app, Clawd in his seat. Pinned apps that don't fit go
+  into a folder, and panels open beside the bar.
+- **A bigger taskbar is bigger all over**: meters, status icons and the clock grow with it, not only the app icons.
+- With the taskbar at the top, messages come up under it (they were above the screen's edge, out of sight), and so do panels.
+- Clicking another spot on the taskbar while a panel is open opens that one. It often just closed what was open.
 
 **Power**
 - **Ctrl+Alt+Del and the PC's power button open Atom's power page**, not KDE's log-out screen (which still comes up by itself if

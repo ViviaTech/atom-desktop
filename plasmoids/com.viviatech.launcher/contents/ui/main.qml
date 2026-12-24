@@ -45,6 +45,7 @@ PlasmoidItem {
     // the bar is docked (a window touches it or is maximized on its screen: its islands flatten, square): the
     // Atom Bar says so, or on KDE's panel Plasma's own panel item (Panel.qml touchingWindow)
     BarContext { id: barCtx; widget: root }
+    readonly property real barScale: root.s * barCtx.grow       // (the emblem's: the stage is the whole screen's)
     readonly property bool docked: barCtx.docked
     // the bar this jewel sits on (global logical px; Plasma places its panel windows itself, so Qt knows
     // where they are): the stage covers it with the wallpaper while open
@@ -468,16 +469,19 @@ PlasmoidItem {
         kind: "launcher"
         args: ({ input: "pointer" })        // (opened by a click: in the pointer's look, no key hints)
         // a pill, not a square: the bar's one wide, accent-filled island (the bar's islands style: qml/AtomBar/styles/islands)
-        Layout.minimumWidth: Math.round(emblem.implicitWidth * 1.8 * root.s)
+        Layout.minimumWidth: barCtx.upright ? 0 : Math.round(emblem.implicitWidth * 1.8 * root.barScale)
         Layout.preferredWidth: Layout.minimumWidth
-        Layout.fillHeight: true
+        Layout.minimumHeight: barCtx.upright ? Math.round(emblem.implicitHeight * 1.5 * root.barScale) : 0
+        Layout.preferredHeight: Layout.minimumHeight
+        Layout.fillHeight: !barCtx.upright
+        Layout.fillWidth: barCtx.upright
         Emblem {
             id: emblem
             anchors.centerIn: parent
             hovered: compact.containsMouse
             pressed: compact.pressed
             open: root.shown
-            scale: root.s * 1.12       // vector, stays crisp
+            scale: root.barScale * 1.12       // vector, stays crisp
             // light on the accent fill: a white core and orbits with a breath of the tertiary,
             // candy satellites
             c1: "#ffffff"
@@ -495,8 +499,8 @@ PlasmoidItem {
             anchors.fill: parent
             anchors.margins: barCtx.inset
             clip: true
-            readonly property real sw: Math.max(2, Math.round(2.5 * root.s))
-            readonly property bool vertical: !!barCtx.bar && !barCtx.bar.horizontal
+            readonly property real sw: Math.max(2, Math.round(2.5 * root.barScale))
+            readonly property bool vertical: barCtx.upright
             readonly property bool far: !barCtx.bar || barCtx.bar.edgeAtEnd         // (the screen's edge is below / to the right)
             // on past the edges the island is flush with, where the clip hides it
             readonly property real past: barCtx.notch ? ringEdge.radius + ring.sw + 1 : 0

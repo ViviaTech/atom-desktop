@@ -68,6 +68,11 @@ Window {
         if (!r || !screenObj) return Qt.rect(width / 2 - 24, height - 56, 48, 40)
         return Qt.rect(r.x - screenObj.virtualX, r.y - screenObj.virtualY, r.width, r.height)
     }
+    // the bar at the screen's side a spot is on, in this window's coordinates (Shell.sideBars), or null
+    function localSideBar(r) {
+        const b = r && screenObj ? Shell.sideBarAt(r, screenName) : null
+        return b ? { edge: b.edge, x: b.x - screenObj.virtualX, y: b.y - screenObj.virtualY, width: b.width, height: b.height } : null
+    }
     // follow the switchboard: open, glide to another island, switch content, close
     function sync() {
         if (mine) sheet.present(Shell.kind, local(Shell.anchor))
@@ -85,6 +90,7 @@ Window {
         id: sheet
         anchors.fill: parent
         panels: win.panels
+        sideBar: win.localSideBar(Qt.rect(sheet.island.x + (win.screenObj?.virtualX ?? 0), sheet.island.y + (win.screenObj?.virtualY ?? 0), sheet.island.width, sheet.island.height))
         readonly property real margin: Math.round(Tokens.space.md * win.ui)
         bounds: Qt.rect(margin, Math.round(Tokens.space.xl * win.ui), win.width - 2 * margin,
                         win.height - Math.round(Tokens.space.xl * win.ui) - margin)
@@ -130,6 +136,7 @@ Window {
         ui: win.ui
         readonly property var statusIsland: Shell.statusIsland(win.screenName)
         island: statusIsland ? win.local(statusIsland) : Qt.rect(win.width - Math.round(64 * win.ui), win.height - Math.round(52 * win.ui), Math.round(48 * win.ui), Math.round(36 * win.ui))
+        sideBar: win.localSideBar(statusIsland)
         blocked: sheet.shown && sheet.kind === "apps"
         avoid: sheet.shown && sheet.phase !== "closing" && !blocked ? sheet.target : null
         // an answer typed on a card takes the keyboard, and gives it back to the window that had it (or the open panel)

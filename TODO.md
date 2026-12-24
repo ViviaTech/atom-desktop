@@ -179,8 +179,8 @@ were judged by a fresh pair of eyes, and the choice is noted here.
 
 ### 16f. The taskbar and its editor
 
-- [ ] B21 (3): A taskbar on the left or right edge loses most of what's on it.
-- [ ] B22 (4): Making the taskbar bigger in the editor only makes the app icons bigger.
+- [x] B21 (3): A taskbar on the left or right edge loses most of what's on it.
+- [x] B22 (4): Making the taskbar bigger in the editor only makes the app icons bigger.
 - [x] F3 (4): The taskbar editor calls the same thing by two names and shows its file name.
 - [x] H5 (4): Three rows of the taskbar editor can never be used.
 - [x] B10 (4): Text in the taskbar editor that sits on the wallpaper is hard to read.
