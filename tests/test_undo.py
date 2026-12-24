@@ -154,6 +154,16 @@ class OneWayBack(Desk):
                 self.assertIsNone(self.rice("undo")[1])
                 self.assertEqual(self.files(), before)
 
+    def test_the_icons(self):
+        there = [{"id": i, "name": i, "atoms": False, "missing": False, "samples": []} for i in ("breeze-dark", "char-white")]
+        util.patch_settings({"icon_theme": "breeze-dark"})
+        before = self.files()
+        with mock.patch.object(theme.icons, "installed", lambda accent="": there), mock.patch.object(theme.icons, "apply") as used:
+            self.assertIsNone(self.rice("icons", "char-white")[1])
+            self.assertEqual((util.settings()["icon_theme"], used.call_args.args[1]), ("char-white", "char-white"))
+            self.assertEqual(self.rice("undo"), ("Undone: the new icons", None))
+        self.assertEqual(self.files(), before)
+
     def test_a_loaded_look_replaces_everything_and_undo_brings_everything_back(self):
         self.pick(GREEN, "all")
         for args in (["material", "liquid"], ["bar", "style", "bubbles"], ["launcher", "size", "1.4"], ["selector", "glide"],
