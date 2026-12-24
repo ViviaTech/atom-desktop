@@ -12,13 +12,12 @@ Focusable {
     property real max: 2.0
     property real step: 0.05
     property real def: 1
-    property string defLabel: "Standard"
     property var fmt: function (v) { return v.toFixed(2) + "×" }
     property bool freezesStudio: false
     signal commit(real v)
     slider: true
     readonly property bool atDefault: Math.abs(shown - def) <= step / 4
-    act: rest.running ? "Apply" : (atDefault ? defLabel : "Reset")
+    act: rest.running ? "Apply" : (atDefault ? Words.normal : "Reset")
     readonly property var lk: studio.look
     property real shown: value
     property bool moving: false
@@ -111,7 +110,7 @@ Focusable {
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width
                 elide: Text.ElideRight
-                text: sl.defLabel + "\n" + sl.fmt(sl.def)
+                text: Words.normal + "\n" + sl.fmt(sl.def)
                 color: defMa.containsMouse && !sl.atDefault ? sl.lk.fg : sl.lk.fgDim
                 lineHeight: 1.15
                 font.family: Tokens.font.ui; font.pixelSize: sl.sd(14)

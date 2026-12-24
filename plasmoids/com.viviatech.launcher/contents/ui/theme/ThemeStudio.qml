@@ -21,6 +21,8 @@ import ".."             // ThemeModel (what it shows, the commands that apply it
 // The host gives: the launcher, the ThemeModel, the screen's palette (rice), the palette to draw with (look: the host
 // previews through it), its unit and where its content starts; it forwards its keys, the wheel and the pad's Y, and
 // takes the keys back when an editor closes (giveKeys) or the focus goes up past the top (leave).
+// What was changed is said with its Undo (Ctrl+Z, and Ctrl+Shift+Z for Redo, at any time; on a controller the menu button ≡
+// while it's there: start()).
 LensPage {
     id: ts
     required property var launcher
@@ -73,6 +75,14 @@ LensPage {
     }
     function screensOn(file) { return (model.screens || []).filter(s => fileName(s.image) === file).map(s => s.label) }
 
+    // ---------------------------------------------------------------- before the first answer (rice.py page, once a login):
+    // nothing is known yet, so nothing is said ("0", "none"): the sections stand greyed, and when it takes longer than
+    // a blink the header says what it's doing
+    readonly property bool reading: !model.page
+    property bool slow: false
+    Timer { running: ts.reading; interval: 400; onTriggered: ts.slow = true }
+    onReadingChanged: if (!reading && (!focused || focused.fkey === "sec:" + section)) enterSoon()
+
     // ---------------------------------------------------------------- the wallpapers (rice.py page + walls-index)
     WatchedJson { id: index; path: ts.home + "/.cache/rice/walls-index.json" }
     readonly property var hueNames: [[18, "Rose"], [45, "Red"], [72, "Orange"], [98, "Amber"], [125, "Yellow"], [165, "Green"], [205, "Teal"],
@@ -94,6 +104,7 @@ LensPage {
         return list
     }
     function wallByFile(f) { return allWalls.find(w => w.file === f) || null }
+    function colourOf(e) { const w = wallByFile(fileName(e.image)); return (w && w.pal) || {} }     // what a screen's wallpaper gives by itself
     function wallName(f) { const w = wallByFile(f); return w ? w.name : f }
     property string filter: "all"
     signal wallsFiltered()
@@ -178,6 +189,30 @@ LensPage {
     function startTyping(field) { typingField = field; field.forceActiveFocus(); field.cursorPosition = field.text.length }
     function stopTyping() { if (!typingField) return; const f = typingField; typingField = null; f.focus = false; giveKeys() }
     function north() { if (section !== "walls") return false; shuffle(); return true }
+    function start() { return takeOffer() }
+
+    // ---------------------------------------------------------------- the way back
+    Connections {
+        target: ts.model
+        function onChanged(did) { ts.sayWith(did, "Undo", { keys: "Ctrl Z", pad: "≡" }, () => ts.model.undo()) }
+        function onTurned(words, back) {
+            if (back) ts.sayWith(words, "Redo", { keys: "Ctrl Shift Z", pad: "≡" }, () => ts.model.redo())
+            else ts.sayWith(words, "Undo", { keys: "Ctrl Z", pad: "≡" }, () => ts.model.undo())
+        }
+    }
+    function goBack(step) { offer = null; if (step ? step.id : model.steps.length) model.undo(step ? step.id : 0); else say("Nothing to undo") }
+    // the desk a step goes back to, as a saved look's item: its card and the preview
+    function stepLook(s) {
+        const thumbs = {}, list = (s.desk.look && s.desk.look.layout) || []
+        let here = list.find(e => e.main) || list[0]
+        for (const e of list) {
+            const scr = (model.screens || []).find(x => x.id === e.id)
+            if (scr) thumbs[scr.name] = e.thumb
+            if (scr && scr.name === screenName) here = e
+        }
+        return { step: s, image: here ? here.image : "", colours: here ? here.colours : null, preset: { thumbs: thumbs } }
+    }
+    function goForth() { offer = null; if (model.redos.length) model.redo(); else say("Nothing to redo") }
 
     // ---------------------------------------------------------------- the sections
     readonly property var sections: [
@@ -196,6 +231,7 @@ LensPage {
     function row(id) { return (model.rows || []).find(r => r.id === id) || null }
     function curName(id) { const r = row(id); const it = r ? r.items.find(x => x.current) : null; return it ? it.name : "" }
     function summary(id) {
+        if (reading) return ""
         if (id === "walls") return targetScreen ? wallName(fileName(targetScreen.image)) + (model.target === "all" ? " · every screen" : "") : ""
         if (id === "colours") return model.moodLabel() + " · intensity " + Math.round(model.intensity * 100) + "%"
         if (id === "looks") { const l = (model.page && model.page.presets) || []; return l.length ? l.length + " saved · " + l.map(p => p.name).join(", ") : "None yet" }
@@ -209,7 +245,7 @@ LensPage {
                                    "clock backing " + model.backingName(model.backingValue).toLowerCase()].join(" · ")
         if (id === "lock") return [model.lockName(model.lockFace), model.lockDepth ? "behind the scenery" : ""].filter(Boolean).join(" · ")
         if (id === "lights") { const k = (model.lights && model.lights.devices) || []; model.draft
-            return k.length ? k.filter(x => x.ready && Object.assign({}, x.settings || {}, model.kbDraft(x.id)).on !== false).length + " of " + k.length + " keyboards on" : "No keyboards" }
+            return k.some(x => x.connected && !x.ready) ? "A keyboard to set up" : k.length ? k.filter(x => x.ready && Object.assign({}, x.settings || {}, model.kbDraft(x.id)).on !== false).length + " of " + k.length + " keyboards on" : "No keyboards" }
         if (id === "modules") { const m = model.lookModules; model.draft
             if (!m.length) return "None installed"
             const on = m.filter(x => { const d = model.modDraft(x.id); return d.enabled !== undefined ? !!d.enabled : !!x.enabled })
@@ -238,13 +274,15 @@ LensPage {
     }
     // the focus lands in the wallpapers on the grid (in Find more online: its results, else the search field), in the
     // taskbar and the lock screen on what's in use
-    firstKey: function () { return section === "taskbar" && model.barNow ? "bar:" + model.barNow.style : section === "lock" ? "lk:" + model.lockFace : section !== "walls" ? "" : !online ? "walls:grid" : onlineResults.length ? "on:grid" : "on:field" }
+    firstKey: function () { return section === "desk" ? "icons:Papirus-Rice" : section === "taskbar" && model.barNow ? "bar:" + model.barNow.style : section === "lock" ? "lk:" + model.lockFace : section !== "walls" ? "" : !online ? "walls:grid" : onlineResults.length ? "on:grid" : "on:field" }
     readonly property var head: {
+        if (reading) return { title: sections.find(s => s.id === section).name, count: "", chip: false, tools: [],
+                              sub: model.unread ? "Couldn't read your wallpapers. Close this page and open it again to try once more." : slow ? "Reading your wallpapers…" : "" }
         const n = targetScreen ? "<b>" + wallName(fileName(targetScreen.image)) + "</b>" : ""
         if (section === "walls" && online) return { title: "Find more online", count: onlineResults.length ? String(onlineResults.length) : "", chip: true,
                                                     sub: "from wallhaven · scenery shaped for this screen, none you have",
                                                     tools: [["arrow_back", "Your wallpapers", "", "online:back"]].concat(onlineResults.length ? [["refresh", "More", "", "online:more"]] : []) }
-        if (section === "walls") return { title: "Wallpapers", count: String(allWalls.length), chip: true, sub: n + " is on it now · sorted by the accent each one gives",
+        if (section === "walls") return { title: "Wallpapers", count: String(allWalls.length), chip: true, sub: n + " is on it now" + (index.value ? " · sorted by the accent each one gives" : ""),
                                           tools: [["shuffle", "Shuffle", "Y", "walls:random"], ["folder_open", "Folder", "", "walls:folder"],
                                                   ["travel_explore", "Find more online", "", "walls:discover"]] }
         if (section === "colours") return { title: "Colours", count: "", chip: true, sub: "read from " + n, tools: [] }
@@ -256,7 +294,7 @@ LensPage {
         if (section === "looks") return { title: "Saved looks", count: String(((model.page && model.page.presets) || []).length), chip: false,
                                           sub: "Everything on this page but Modules, in one step · the one in focus previews on your desk", tools: [] }
         if (section === "launcher") return { title: "Launcher", count: "", chip: false, sub: "Every screen · what it is made of lives in Materials", tools: [] }
-        if (section === "desk") return { title: "Desktop", count: "", chip: false, sub: "Every screen · the bar on top and the desk's clocks", tools: [] }
+        if (section === "desk") return { title: "Desktop", count: "", chip: false, sub: "Every screen · the icons, the bar on top and the desk's clocks", tools: [] }
         if (section === "lock") return { title: "Lock screen", count: "", chip: false, sub: "Every screen · the picture and the time on it, before Plasma asks for the password",
                                          tools: [["lock", "Lock now", "", "lock:now"]] }
         if (section === "modules") return { title: "Modules", count: String(model.lookModules.length), chip: false,
@@ -311,17 +349,19 @@ LensPage {
             pv = Object.assign({}, p.thumbs || {})
             image = f.look.image || ""; thumb = (p.thumbs || {})[screenName] || ""
             const w = wallByFile(fileName(image))
-            values = w && w.pal ? Object.assign({}, rice.values, w.pal) : null
+            values = w && w.pal ? Object.assign({}, rice.values, w.pal, f.look.colours || {}) : null
         }
         deskPv = pv
-        preview(values, image, thumb)
+        preview(values, image, model.waiting.has(thumb) ? "" : thumb)
     }
 
     // ---------------------------------------------------------------- the keys (the host forwards them)
     function key(event) {
         if (accentEd.open || naming.open) return false
-        const k = event.key
-        if (k === Qt.Key_Left) move(-1, 0)
+        const k = event.key, ctrl = event.modifiers & Qt.ControlModifier
+        if (ctrl && (k === Qt.Key_Y || k === Qt.Key_Z && (event.modifiers & Qt.ShiftModifier))) goForth()
+        else if (ctrl && k === Qt.Key_Z) goBack()
+        else if (k === Qt.Key_Left) move(-1, 0)
         else if (k === Qt.Key_Right) move(1, 0)
         else if (k === Qt.Key_Up) move(0, -1)
         else if (k === Qt.Key_Down) move(0, 1)
@@ -346,8 +386,8 @@ LensPage {
 
     // ---------------------------------------------------------------- the editors and menus it opens
     function editAccent(it, at) { if (it && at) accentEd.openFor(it, at) }
-    function saveLook(at) {     // (its name stays short: 10 characters, rice.py's rule)
-        naming.openAt(at, model.suggestName(), { title: "Save this look", note: "Every screen's wallpaper and colours, under a short name.", save: n => model.savePreset(n) })
+    function saveLook(at) {
+        naming.openAt(at, model.suggestName(), { title: "Save this look", note: "Everything on this page but Modules, under a name.", most: model.nameLen, save: n => model.savePreset(n) })
     }
     function lookMenu(it, at) { lookMenuObj.it = it; lookMenuObj.visualParent = at; lookMenuObj.open(0, at.height + d(10)) }
     function saveMix(at, mat, area) {
@@ -449,9 +489,20 @@ LensPage {
             Loader {
                 id: wallsLoader
                 anchors.fill: parent
-                active: ts.section === "walls"
+                active: ts.section === "walls" && !ts.reading
                 sourceComponent: ts.online ? onlineC : wallsC
                 onLoaded: ts.relensSoon()
+            }
+            Flow {          // where the cards will be
+                width: parent.width
+                spacing: ts.d(18)
+                opacity: ts.reading && ts.slow && !ts.model.unread ? 1 : 0
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: Tokens.ms(420) } }
+                Repeater {
+                    model: 8
+                    Rectangle { width: (body.width - 3 * ts.d(18)) / 4 - 0.5; height: width * 9 / 16; radius: ts.d(14); color: C.alpha(ts.look.fg, 0.05) }
+                }
             }
             LensBody {
                 id: otherBody
@@ -460,7 +511,7 @@ LensPage {
                 x: -pad
                 height: parent.height
                 contentRoom: parent.width
-                loaded: ts.section !== "walls"
+                loaded: ts.section !== "walls" && !ts.reading
                 sourceComponent: ts.section === "colours" ? coloursC : ts.section === "materials" ? materialsC : ts.section === "looks" ? looksC : ts.section === "launcher" ? launcherC
                                : ts.section === "desk" ? deskC : ts.section === "lock" ? lockC : ts.section === "taskbar" ? taskbarC : ts.section === "modules" ? modulesC : lightsC
             }
@@ -500,12 +551,12 @@ LensPage {
         width: ts.width - 2 * ts.sideMargin
     }
     readonly property var hints: {
-        const f = focused, a = f ? f.act : "Choose", pad = padHints, walls = section === "walls"
+        const f = focused, a = f ? f.act : Words.use(false), pad = padHints, walls = section === "walls"
         const out = []
         if (f && f.slider) out.push([pad ? ["◀", "▶"] : ["←", "→"], "Adjust"])
         out.push([pad ? ["A"] : ["Enter"], a])
         if (pad && walls) out.push([["Y"], "Shuffle"])
-        if (f && (f.look || String(f.fkey).startsWith("acc:"))) out.push([pad ? ["X"] : ["Menu"], "More"])
+        if (f && (f.look && !f.look.step || /^acc:(primary|secondary|tertiary)$/.test(f.fkey))) out.push([pad ? ["X"] : ["Menu"], "More"])
         if (!pad && (walls || ["colours", "materials", "taskbar"].indexOf(section) >= 0)) out.push([["PgUp", "PgDn"], "Screen"])
         out.push([pad ? ["LB", "RB"] : ["Tab"], "Section"])
         out.push([pad ? ["B"] : ["Esc"], launcher.door === "theme" && (!f || f.inSide) ? "Close" : "Back"])
@@ -535,7 +586,7 @@ LensPage {
     PlasmaExtras.Menu {
         id: lookMenuObj
         property var it: null
-        PlasmaExtras.MenuItem { text: "Load"; icon: "view-refresh"; onClicked: if (lookMenuObj.it) ts.model.apply(lookMenuObj.it) }
+        PlasmaExtras.MenuItem { text: Words.use(false); icon: "view-refresh"; onClicked: if (lookMenuObj.it) ts.model.apply(lookMenuObj.it) }
         PlasmaExtras.MenuItem { text: "Save the current look over it"; icon: "document-save"; onClicked: if (lookMenuObj.it) ts.model.savePreset(lookMenuObj.it.name) }
         PlasmaExtras.MenuItem { separator: true }
         PlasmaExtras.MenuItem { text: "Delete"; icon: "edit-delete"; onClicked: if (lookMenuObj.it) ts.model.deletePreset(lookMenuObj.it.name) }

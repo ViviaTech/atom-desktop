@@ -38,7 +38,6 @@ Column {
                 name: modelData.name
                 current: !!modelData.current
                 desc: "<b>" + modelData.name + "</b> " + modelData.desc
-                act: modelData.current ? "In use" : "Switch to it"
                 onActivated: lc.studio.model.apply(modelData)
                 RoundPic {
                     studio: lc.studio
@@ -94,7 +93,7 @@ Column {
         }
     }
     Item { width: 1; height: lc.d(28) }
-    StudioCap { studio: lc.studio; text: "Size"; note: "on each screen's standard size" }
+    StudioCap { studio: lc.studio; text: "Size"; note: "on each screen's normal size" }
     Item { width: 1; height: lc.d(12) }
     StudioSlider {
         visible: !!lc.size
@@ -105,7 +104,6 @@ Column {
         value: lc.studio.model.lsizeValue
         min: lc.size ? lc.size.min : 0.6; max: lc.size ? lc.size.max : 2.0; step: lc.size ? lc.size.step : 0.05
         def: lc.size ? lc.size.def : 1
-        defLabel: "Standard"
         desc: "<b>Launcher size</b> This launcher and its pages on every screen. Left and right to change it."
         onCommit: v => lc.studio.slide(lc.size, v)
     }
@@ -128,7 +126,6 @@ Column {
                 note: modelData.user ? "yours" : ""
                 current: !!modelData.current
                 desc: "<b>" + modelData.name + "</b> " + modelData.desc
-                act: modelData.current ? "In use" : "Use this selector"
                 onActivated: lc.studio.model.apply(modelData)
                 RoundPic {
                     studio: lc.studio

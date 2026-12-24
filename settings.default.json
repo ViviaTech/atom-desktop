@@ -9,7 +9,7 @@
   "backdrop": {"style": "matte"},
   "selector": {"style": "fade"},
   "lock": {"face": "monument", "depth": "auto"},
-  "desk": {"backing": "auto", "date": "auto"},
+  "desk": {"backing": "auto", "date": "auto", "music": "on"},
   "bar": {"gpus": "busiest"},
   "features": {}
 }

@@ -50,7 +50,6 @@ Column {
                 note: auto ? "from the wallpaper" : ""
                 current: !!modelData.current
                 desc: "<b>" + modelData.name + "</b> " + (auto ? "The wallpaper's own mood and accents, read when it's set." : cs.moodWords[modelData.mood] || "")
-                act: "Use"
                 onActivated: cs.studio.model.apply(modelData)
                 Loader {
                     active: mc.auto
@@ -59,7 +58,7 @@ Column {
                         radius: cs.d(14)
                         fill: C.alpha(cs.lk.surfaceHigh, 0.6)
                         shadowBlur: cs.d(14)
-                        source: cs.studio.targetThumb ? "file://" + cs.studio.targetThumb : ""
+                        source: cs.studio.model.pic(cs.studio.targetThumb)
                     }
                 }
                 Kirigami.ShadowedRectangle {
@@ -98,7 +97,7 @@ Column {
                 width: cs.d(150); height: col.height
                 lensItem: disc
                 lensRadius: disc.width / 2
-                desc: "<b>" + modelData.name + "</b> Pick your own to mismatch on purpose; a new wallpaper on that screen brings the automatic one back."
+                desc: "<b>" + modelData.name + "</b> Pick your own to mismatch on purpose; " + (cs.studio.model.keepColours ? "it stays with the next wallpaper." : "a new wallpaper on that screen brings the automatic one back.")
                 act: "Edit colour"
                 onActivated: cs.studio.editAccent(Object.assign({}, modelData, { hex: C.hex(sw.c) }), disc)
                 onMenu: activated()
@@ -139,6 +138,17 @@ Column {
             act: "Reset"
             onActivated: cs.studio.model.resetAccents()
         }
+        StudioChip {
+            studio: cs.studio
+            y: cs.d(25)
+            fkey: "acc:keep"
+            icon: chosen ? "lock" : "lock_open"
+            text: "Keep with the next wallpaper"
+            chosen: cs.studio.model.keepColours
+            desc: "<b>Keep with the next wallpaper</b> " + (chosen ? "On: the mood, accents and intensity you picked stay when the wallpaper changes." : "Off: a new wallpaper brings its own colours.")
+            act: chosen ? "Turn off" : "Turn on"
+            onActivated: cs.studio.model.setKeepColours(!chosen)
+        }
     }
     Item { width: 1; height: cs.d(40) }
     StudioCap { studio: cs.studio; text: "Intensity"; note: "how strongly the accents show" }
@@ -149,7 +159,6 @@ Column {
         fkey: "sl:int"
         value: cs.studio.model.intensity
         min: 0.3; max: 1.5; step: 0.1; def: 1
-        defLabel: "Standard"
         fmt: function (v) { return Math.round(v * 100) + "%" }
         desc: "<b>Intensity</b> Calmer or stronger accents. Left and right to change it."
         onCommit: v => cs.studio.model.setIntensity(v)

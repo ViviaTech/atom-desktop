@@ -1,0 +1,424 @@
+"""The way back (atom/undo.py): what rice.py changes of the look, undone and redone, ends in the very files it began with.
+rice.py's own commands run, in throwaway folders; the desktop is a stand-in (its screens and taskbars are data, a re-theme
+is only noted). The real thing: tools/nested/test-undo.sh."""
+import contextlib
+import copy
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+import rice  # noqa: E402
+from atom import bar, kde, lock, materials, modules, panel, presets, screens, theme, undo, util, walls  # noqa: E402
+
+BLUE, RED, GREEN = "blue.png", "red.png", "green.png"
+
+
+class Desk(unittest.TestCase):
+    """Two screens with a wallpaper and a taskbar each, colours picked by hand on the first."""
+
+    def setUp(self):
+        self.t = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.state = self.t / "state"
+        self.walls = self.t / "walls"
+        for d in (self.state, self.walls, self.t / "config"):
+            d.mkdir()
+        from PIL import Image
+        for n in (BLUE, RED, GREEN):
+            Image.new("RGB", (32, 18), n.partition(".")[0]).save(self.walls / n)
+        self.ss = [{"id": i, "name": c, "label": c, "screen": n, "main": n == 0, "x": 1600 * n, "y": 0, "w": 1600, "h": 900,
+                    "ui": 1.0, "comfort": 1.0, "desktops": [n], "image": str(self.walls / BLUE), "display": {"portrait": False, "name": c}}
+                   for n, (i, c) in enumerate((("Q", "DP-1"), ("L", "eDP-1")))]
+        win = {"location": "bottom", "alignment": "center", "lengthMode": "fill", "hiding": "none", "opacity": "adaptive",
+               "floating": False, "floatingApplets": False, "offset": 0, "minimumLength": 1600, "maximumLength": 1600}
+        self.bars = [{"id": n + 10, "kind": "atom", "type": bar.CONTAINER, "screen": n, "geometry": [0, 0, 1600, 900], "location": "bottom",
+                      "height": 48, "order": "", "style": "islands", "styleOptions": "", "window": dict(win), "widgets": [{"id": 5, "type": w}],
+                      "layout": json.dumps({"version": 1, "zones": {"start": [{"id": "a", "items": [5]}], "center": [], "end": []}, "stash": []})}
+                     for n, w in enumerate(("com.viviatech.clock", "com.viviatech.sysstats"))]
+        self.ran = []
+
+        def ran(name, out=None):
+            return lambda *a, **k: self.ran.append(name) or out
+
+        def set_images(targets, img):
+            for t in targets:
+                next(s for s in self.ss if s["id"] == t["id"])["image"] = str(img)
+
+        def set_config(ids, values):
+            for b in self.bars:
+                if b["id"] in ids:
+                    b.update({"style": values.get("Style", b["style"]), "styleOptions": values.get("StyleOptions", b["styleOptions"])})
+            return ids
+
+        def lay_out(i, t, style=None):
+            b = next(b for b in self.bars if b["id"] == i)
+            types = [w for isl in t["zones"]["start"] for w in isl["widgets"]] + t["stash"]
+            b["widgets"] = [{"id": n, "type": w} for n, w in enumerate(types)]
+            n = len(types) - len(t["stash"])
+            b["layout"] = json.dumps({"version": 1, "zones": {"start": [{"id": "a", "items": list(range(n))}], "center": [], "end": []},
+                                      "stash": list(range(n, len(types)))})
+            return {"id": i}
+
+        for obj, name, value in (
+                (util, "SETTINGS", self.t / "config/settings.json"), (util, "STATE", self.state), (util, "_locks", {}),
+                (presets, "PRESETS", self.state / "presets.json"), (presets, "OVERRIDES", self.state / "overrides.json"),
+                (presets, "LEAD", self.state / "theme-screen"), (presets, "LIGHTS", self.state / "rgb.json"),
+                (presets, "CURRENT", self.state / "wallpaper"), (walls, "CURRENT", self.state / "wallpaper"),
+                (walls, "WALLDIR", self.walls), (walls, "THUMBS", self.t / "thumbs"),
+                (screens, "screens", lambda *a: copy.deepcopy(self.ss)), (screens, "set_images", set_images), (screens, "retop", ran("top")),
+                (theme, "retheme", ran("theme", [])), (theme, "focused_output", lambda: "DP-1"), (theme, "apply_rgb", ran("lights")),
+                (theme.tokens, "write", ran("")), (kde, "set_lockscreen", ran("")), (walls, "thumb", lambda i: walls.thumb_file(i)),
+                (bar, "bars", lambda: copy.deepcopy(self.bars)), (bar, "set_config", set_config), (bar, "apply", lay_out),
+                (bar, "backup", lambda: self.t), (panel, "ensure_bars", ran("bars")), (lock, "start", ran("lock")), (lock, "sync", ran("lock")),
+                (materials, "apply", ran("materials")), (undo.subprocess, "Popen", ran("offer")), (undo, "_kept", None)):
+            self.enterContext(mock.patch.object(obj, name, value))
+        self.addCleanup(self.unlock)
+        walls.set_current(self.walls / BLUE)
+        presets.set_lead("Q")
+        util.save_json(util.SETTINGS, {"launcher": {"size": 1.1}, "displays": {"L": {"size": 1.2}}, "other": {"kept": 1}})
+        presets.save_overrides({"Q": {"mood": "neon", "primary": "#ff0066"}})
+        util.save_json(presets.LIGHTS, {"razer": {"brightness": 40}})
+
+    def files(self):
+        """All there is of the look: the files word for word (but for an empty section left in the settings), the screens'
+        wallpapers, the taskbars."""
+        texts = {f.name: util.text(f) for f in (presets.OVERRIDES, presets.LEAD, presets.PRESETS, presets.LIGHTS)}
+        texts["settings"] = {k: v for k, v in json.loads(util.text(util.SETTINGS)).items() if v != {}}
+        return texts, presets.current_wallpaper(), [s["image"] for s in self.ss], [(bar.look(b), bar.template_of(b)) for b in self.bars]
+
+    def unlock(self):
+        while util._locks:
+            util._locks.popitem()[1].close()
+
+    def rice(self, *args):
+        """`rice.py ARGS`: (what it printed, why it failed or None)"""
+        out, undo._kept = io.StringIO(), None
+        self.unlock()
+        self.ran.clear()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                rice.main(list(args))
+                code = None
+            except SystemExit as e:
+                code = e.code or None
+        return out.getvalue().strip(), code
+
+    def later(self, seconds=undo.SAME + 1):
+        """As if the last change had been a while ago."""
+        h = undo.load()
+        for s in h["steps"]:
+            s["at"] -= seconds
+            s["last"] -= seconds
+        undo._save(h)
+
+    def pick(self, name, screen="DP-1"):
+        said, code = self.rice(str(self.walls / name), "--screen", screen)
+        self.assertIsNone(code)
+
+
+class OneWayBack(Desk):
+    CHANGES = (("a wallpaper, which takes the picked colours along", ["{red}", "--screen", "all"], "Undone: the new wallpaper"),
+               ("the shortcut's next", ["next"], "Undone: the new wallpaper"),
+               ("a mood", ["theme", "set", "--screen", "eDP-1", "--mood", "void"], "Undone: the new mood"),
+               ("the wallpaper's own colours", ["theme", "reset", "--screen", "DP-1"], "Undone: the wallpaper's own colours"),
+               ("a material", ["material", "--screen", "DP-1", "--part", "taskbar", "liquid"], "Undone: the new material"),
+               ("a material's option", ["material", "modifier", "taskbar", "tint", "primary"], "Undone: the material's new options"),
+               ("the taskbar", ["bar", "style", "bubbles"], "Undone: the new taskbar"),
+               ("a taskbar copied", ["bar", "copy", "--screen", "DP-1"], "Undone: the taskbar's copies"),
+               ("the launcher's size", ["launcher", "size", "1.5"], "Undone: the launcher's new size"),
+               ("the launcher", ["launcher", "style", "atom"], "Undone: the new launcher"),
+               ("a screen's own size", ["ui", "set", "--size", "1.3"], "Undone: the taskbar's new size"),
+               ("the top bar", ["top", "size", "1.4"], "Undone: the top bar's new size"),
+               ("the clock", ["desk", "date", "off"], "Undone: the clock's new date"),
+               ("the music on the desk", ["desk", "music", "off"], "Undone: the change to music on the desk"),
+               ("the selector", ["selector", "glide"], "Undone: the new selector"),
+               ("the lock screen", ["lockscreen", "orbit"], "Undone: the new lock screen"))
+
+    def test_every_change_comes_back_whole_and_goes_again(self):
+        for name, args, says in self.CHANGES:
+            with self.subTest(name), mock.patch("atom.reconcile.run"):
+                before = self.files()
+                self.assertIsNone(self.rice(*(a.format(red=self.walls / RED) for a in args))[1])
+                after = self.files()
+                self.assertNotEqual(after, before)
+                self.assertEqual(self.rice("undo"), (says, None))
+                self.assertEqual(self.files(), before)
+                self.assertIsNone(self.rice("redo")[1])
+                self.assertEqual(self.files(), after)
+                self.assertIsNone(self.rice("undo")[1])
+                self.assertEqual(self.files(), before)
+
+    def test_the_icons(self):
+        there = [{"id": i, "name": i, "atoms": False, "missing": False, "samples": []} for i in ("breeze-dark", "char-white")]
+        util.patch_settings({"icon_theme": "breeze-dark"})
+        before = self.files()
+        with mock.patch.object(theme.icons, "installed", lambda accent="": there), mock.patch.object(theme.icons, "apply") as used:
+            self.assertIsNone(self.rice("icons", "char-white")[1])
+            self.assertEqual((util.settings()["icon_theme"], used.call_args.args[1]), ("char-white", "char-white"))
+            self.assertEqual(self.rice("undo"), ("Undone: the new icons", None))
+        self.assertEqual(self.files(), before)
+
+    def test_a_loaded_look_replaces_everything_and_undo_brings_everything_back(self):
+        self.pick(GREEN, "all")
+        for args in (["material", "liquid"], ["bar", "style", "bubbles"], ["launcher", "size", "1.4"], ["selector", "glide"],
+                     ["look", "save", "green"]):
+            self.assertIsNone(self.rice(*args)[1])
+        self.pick(RED)
+        self.rice("theme", "set", "--screen", "DP-1", "--primary", "#123456")
+        self.rice("bar", "style", "drawer")
+        self.rice("lockscreen", "still")
+        self.later()
+        before = self.files()
+        self.assertIsNone(self.rice("look", "load", "green")[1])
+        self.assertEqual([s["image"] for s in self.ss], [str(self.walls / GREEN)] * 2)
+        self.assertEqual(undo.load()["steps"][-1]["did"], "“green” is on")
+        self.assertEqual(self.rice("undo"), ("Undone: “green”", None))
+        self.assertEqual(self.files(), before)
+
+    def test_the_picked_colours_that_went_with_the_wallpaper_are_said_and_come_back(self):
+        self.pick(RED)
+        self.assertEqual(presets.overrides(), {})
+        self.assertIn("The colours you picked went with the old one", undo.load()["steps"][-1]["did"])
+        self.assertIn("offer", self.ran)                                # (the notification has the button)
+        self.rice("undo")
+        self.assertEqual(presets.overrides(), {"Q": {"mood": "neon", "primary": "#ff0066"}})
+        self.pick(RED, "eDP-1")                                         # (none picked on that one)
+        self.assertEqual(undo.load()["steps"][-1]["did"], "New wallpaper")
+
+    def test_the_keyboards_lighting(self):
+        self.rice("theme", "set", "--mood", "void")
+        util.save_json(presets.LIGHTS, {"razer": {"brightness": 90}})
+        self.rice("undo")
+        self.assertEqual(presets.lights(), {"razer": {"brightness": 40}})
+
+    def test_a_module_there_is_something_of_to_see(self):
+        before = self.files()
+        with mock.patch.object(modules, "_sync_units", lambda *a: []), \
+                mock.patch.object(modules, "_sync_hooks", lambda *a: []), mock.patch.object(modules, "refresh_desk"):
+            self.rice("modules", "enable", "depth")
+            self.assertTrue(modules.is_enabled("depth"))
+            self.assertEqual(self.rice("undo"), ("Undone: the change to Depth effect", None))
+            self.assertFalse(modules.is_enabled("depth"))
+        self.assertEqual(self.files(), before)
+
+    def test_a_screen_unplugged_since_is_left_alone(self):
+        self.pick(RED, "all")
+        gone = self.ss.pop()
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual(([s["image"] for s in self.ss], gone["image"]), ([str(self.walls / BLUE)], str(self.walls / RED)))
+
+    def test_a_wallpaper_deleted_since_leaves_its_screen_as_it_is(self):
+        self.pick(RED, "eDP-1")
+        self.pick(GREEN, "eDP-1")
+        self.later()
+        self.pick(BLUE, "eDP-1")
+        (self.walls / GREEN).unlink()
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual(self.ss[1]["image"], str(self.walls / BLUE))
+
+
+class Steps(Desk):
+    def whats(self):
+        return [s["what"] for s in undo.load()["steps"]]
+
+    def test_a_slider_dragged_is_one_step(self):
+        before = self.files()
+        for v in ("1.15", "1.2", "1.25", "1.3"):
+            self.rice("launcher", "size", v)
+        self.assertEqual(self.whats(), ["the launcher's new size"])
+        self.rice("undo")
+        self.assertEqual(self.files(), before)
+
+    def test_walking_the_wallpapers_is_one_step_a_while_later_another(self):
+        for _ in range(3):
+            self.rice("next")
+        self.assertEqual(len(self.whats()), 1)
+        self.later()
+        self.rice("random")
+        self.assertEqual(len(self.whats()), 2)
+        self.rice("theme", "set", "--mood", "void")         # (something else in between is a step of its own)
+        self.rice("next")
+        self.assertEqual(self.whats()[-2:], ["the new mood", "the new wallpaper"])
+
+    def test_only_the_last_few_are_kept(self):
+        for n in range(undo.KEEP + 3):
+            self.rice("launcher", "size", f"1.{n}")
+            self.later()
+        self.assertEqual(len(self.whats()), undo.KEEP)
+
+    def test_back_to_an_older_one_is_one_undo(self):
+        before = self.files()
+        self.pick(RED)
+        self.rice("launcher", "size", "1.4")
+        self.rice("bar", "style", "bubbles")
+        after = self.files()
+        first = undo.load()["steps"][0]["id"]
+        self.assertEqual(self.rice("undo", str(first)), ("Back to before the new wallpaper", None))
+        self.assertEqual((self.files(), self.whats()), (before, []))
+        self.assertEqual(self.rice("redo")[1], None)
+        self.assertEqual(self.files(), after)
+        self.assertEqual(len(self.whats()), 3)
+
+    def test_a_change_after_an_undo_ends_the_redo(self):
+        self.rice("launcher", "size", "1.4")
+        self.rice("undo")
+        self.rice("selector", "glide")
+        self.assertEqual(self.rice("redo")[1], "nothing to redo")
+
+    def test_what_changed_nothing_is_no_step(self):
+        self.assertEqual(self.rice("undo")[1], "nothing to undo")
+        self.assertIsNotNone(self.rice("look", "load", "nosuch")[1])
+        self.assertIsNotNone(self.rice("selector", "nosuch")[1])
+        self.assertIsNotNone(self.rice("/not/there.png")[1])
+        self.assertEqual(self.whats(), [])
+        self.rice("selector", "glide")
+        self.rice("launcher", "size", "1.1")                # (as it was)
+        self.assertEqual(self.rice("undo")[0], "Undone: the new selector")
+
+    def test_a_question_keeps_nothing(self):
+        for args in (["selector"], ["material"], ["material", "list"], ["bar"], ["desk", "date"], ["lockscreen"], ["looks"]):
+            with mock.patch.object(theme, "presets_info", lambda: []):
+                self.rice(*args)
+        self.assertFalse(undo._file().exists())
+
+    def test_a_desk_that_cant_be_read_is_no_reason_not_to_change_it(self):
+        with mock.patch.object(undo, "desk_now", side_effect=RuntimeError("no plasmashell")):
+            self.assertIsNone(self.rice("launcher", "size", "1.4")[1])
+        self.assertEqual(util.settings()["launcher"]["size"], 1.4)
+
+    def test_a_broken_file_starts_over(self):
+        undo._file().write_text("{nope")
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.rice("launcher", "size", "1.4")
+        self.assertEqual(len(self.whats()), 1)
+
+
+class SavedLooks(Desk):
+    def names(self):
+        return [p["name"] for p in presets.presets()]
+
+    def test_replaced_and_deleted_looks_come_back_as_they_were(self):
+        for n in ("prof", "black"):
+            self.rice("look", "save", n)
+        before = self.files()
+        self.pick(RED, "all")
+        self.assertIsNone(self.rice("look", "save", "Prof")[1])
+        self.assertEqual(undo.load()["steps"][-1]["did"], "Replaced “Prof”")
+        self.assertEqual(self.rice("undo"), ("“Prof” is as it was", None))
+        self.rice("look", "delete", "prof")
+        self.assertEqual((self.names(), undo.load()["steps"][-1]["did"]), (["black"], "Deleted “prof”"))
+        self.assertEqual(self.rice("undo"), ("“prof” is back", None))
+        self.assertEqual(self.names(), ["prof", "black"])               # (in its place)
+        self.assertEqual(self.files()[0]["presets.json"], before[0]["presets.json"])
+        self.assertEqual([s["image"] for s in self.ss], [str(self.walls / RED)] * 2)       # (the desk itself: untouched)
+
+    def test_the_commands_old_name(self):
+        self.assertIsNone(self.rice("preset", "save", "mine")[1])
+        self.assertEqual((self.names(), undo.load()["steps"][-1]["did"]), (["mine"], "Saved “mine”"))
+
+    def test_a_new_one(self):
+        self.rice("look", "save", "mine")
+        self.assertEqual(self.rice("undo"), ("“mine” isn't saved any more", None))
+        self.assertEqual(self.names(), [])
+        self.rice("redo")
+        self.assertEqual(self.names(), ["mine"])
+
+    def test_a_look_holds_the_lock_screen_the_icons_and_its_colours(self):
+        util.save_json(self.state / "palette-DP-1.json", {"primary": "#ff0066", "fg": "#eeeeee", "_mood": "neon", "outline": "#333333"})
+        util.patch_settings({"lock": {"face": "still", "depth": False}, "icon_theme": "breeze-dark"})
+        self.rice("look", "save", "Late evening, two screens")
+        look = presets.presets()[0]
+        self.assertEqual(look["name"], "Late evening, two screen")        # (24 characters)
+        self.assertEqual((look["settings"]["lock"], look["values"]), ({"face": "still", "depth": False}, {"icon_theme": "breeze-dark"}))
+        self.assertEqual([e["colours"] for e in look["layout"]], [{"primary": "#ff0066", "fg": "#eeeeee"}, {}])
+        self.assertEqual(presets.current_theme(self.ss, presets.overrides()), look["name"])
+        for change, mine in (({"icon_theme": "Papirus"}, "icon_theme"), ({"lock": {"face": "plasma"}}, "lock")):
+            util.patch_settings(change)
+            self.assertEqual(presets.current_theme(self.ss, presets.overrides()), "", mine)
+        self.assertIsNone(self.rice("look", "load", look["name"])[1])
+        cfg = util.settings()
+        self.assertEqual((cfg["lock"], cfg["icon_theme"]), ({"face": "still", "depth": False}, "breeze-dark"))
+
+    def test_a_look_with_plasmas_lock_screen_takes_atoms_off(self):
+        util.patch_settings({"lock": {"face": "plasma"}})
+        self.rice("look", "save", "plain")
+        util.patch_settings({"lock": {"face": "still"}})
+        self.rice("look", "load", "plain")
+        self.assertIn("lock", self.ran)
+        self.rice("look", "load", "plain")
+        self.assertNotIn("lock", self.ran)              # (it's off already)
+
+    def test_a_look_from_before_leaves_the_rest_as_it_is(self):
+        self.rice("look", "save", "old")
+        ps = presets.presets()
+        del ps[0]["values"], ps[0]["settings"]["lock"]
+        presets.save_presets(ps)
+        util.patch_settings({"lock": {"face": "orbit"}, "icon_theme": "Papirus"})
+        self.assertIsNone(self.rice("look", "load", "old")[1])
+        self.assertEqual((util.settings()["lock"]["face"], util.settings()["icon_theme"]), ("orbit", "Papirus"))
+
+    def test_each_one_deleted_is_a_step_and_an_older_desk_brings_them_back_too(self):
+        for n in ("a", "b"):
+            self.rice("look", "save", n)
+        self.later()
+        self.pick(RED)
+        self.rice("look", "delete", "a")
+        self.rice("look", "delete", "b")
+        step = undo.load()["steps"][-3]["id"]
+        self.assertEqual(self.rice("undo", str(step)), ("Back to before the new wallpaper", None))
+        self.assertEqual((self.names(), self.ss[0]["image"]), (["a", "b"], str(self.walls / BLUE)))
+
+    def test_the_steps_never_show_among_the_users_looks(self):
+        self.pick(RED)
+        self.assertEqual(presets.presets(), [])
+
+
+class KeptColours(Desk):
+    def test_a_new_wallpaper_takes_the_colours_unless_theyre_kept(self):
+        mine = {"mood": "neon", "primary": "#ff0066"}
+        self.assertIsNone(self.rice("theme", "keep", "on", "--screen", "DP-1")[1])
+        self.pick(RED, "all")
+        self.assertEqual(presets.overrides(), {"Q": mine})
+        self.rice("random", "--screen", "all")
+        self.assertEqual(presets.overrides(), {"Q": mine})
+        info = {s["id"]: s["keepColours"] for s in theme.screens_info(copy.deepcopy(self.ss))}
+        self.assertEqual(info, {"Q": True, "L": False})
+        self.rice("undo")                                               # (the lock stays: it's no part of the desk)
+        self.assertTrue(theme.keeps_colours("Q"))
+        self.rice("theme", "keep", "off", "--screen", "DP-1")
+        self.assertEqual(json.loads(util.text(util.SETTINGS))["displays"], {"L": {"size": 1.2}, "Q": {}})
+        self.pick(GREEN, "all")
+        self.assertEqual(presets.overrides(), {})
+
+
+class Asking(unittest.TestCase):
+    """util.ask against a stand-in notify-send."""
+
+    def ask(self, script, wait=5):
+        with tempfile.TemporaryDirectory() as t:
+            for name, text in {"notify-send": script, "busctl": f'echo "$@" > {t}/closed'}.items():
+                f = Path(t) / name
+                f.write_text("#!/bin/sh\n" + text)
+                f.chmod(0o755)
+            with mock.patch.dict(os.environ, {"PATH": f"{t}:/usr/bin"}):
+                said = util.ask("Theme", "Theme updated", "x", {"undo": "Undo"}, icon="i", tag="wallpaper", wait=wait)
+            return said, util.text(Path(t) / "closed")
+
+    def test_the_answer(self):
+        self.assertEqual(self.ask("echo 12; echo undo"), ("undo", ""))
+        self.assertEqual(self.ask("echo 12"), ("", ""))
+
+    def test_nobody_answers_and_the_notification_goes(self):
+        said, closed = self.ask("echo 12; exec sleep 5", wait=0.5)
+        self.assertEqual(said, "")
+        self.assertIn("CloseNotification u 12", closed)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -43,6 +43,47 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - **Atom's launcher names what's next to your pick**: on Apps and in the search the names before and after it read as a list, each
   with its icon. Turning the ring moves the list; pointing at a name lights its icon, a click opens it, a right click has its menu.
 
+**The Theme page: Undo**
+- **Every change of your look can be taken back**: the message that says what happened has an Undo, for ten seconds, and Ctrl+Z
+  works at any time (Ctrl+Shift+Z does it again). With a controller it's the menu button (≡) while the message is there.
+- Undo brings all of it back: every screen's wallpaper, the colours you picked, materials, taskbars, sizes, the launcher, the
+  lock screen and the lighting. A slider you dragged or a list you walked is one step.
+- The desk from before your last few changes stays under Saved looks ("Before the new wallpaper, 14:32"), one press away. They go by
+  themselves, and never mix with your own looks.
+- A saved look you saved over or deleted comes back the same way.
+- The wallpaper shortcuts too: the notification has an Undo.
+- **Keep with the next wallpaper**: a small lock beside the accents. Your own colours still go when the wallpaper changes, unless you
+  lock them; the notification says so when they do.
+- In a terminal: `atom undo`, `atom undo --list`, `atom redo`.
+
+**Saved looks**
+- A look's card is drawn from the look itself: its wallpapers, its colours, its taskbar and its materials. Two looks on the same
+  wallpaper are two different cards, and a line under each says what's in it.
+- Names can have 24 letters.
+- A look holds the lock screen and the icons too. Looks you saved before say what they don't have; what's not in a look stays as it is.
+
+**The Theme page: opens at once**
+- The first time you open it, everything is there right away and the wallpapers' pictures fill in as they're made: with 170
+  wallpapers it was empty for up to half a minute, and said there were none.
+
+**The Theme page: icons, and music on the desk**
+- **Icons** are under Desktop: Atom's coloured set, whose folders follow the wallpaper, and every icon theme you have installed, each
+  shown by a few of its own. KDE's Icons page still works, and Atom keeps what you pick there.
+- **Music on the desk**, there too: off keeps what's playing off the desktop. The panel on the taskbar still has it.
+- In a terminal: `atom icons`, `atom icons <name>`, `atom desk music on|off`.
+
+**The Theme page: the same words everywhere**
+- What picks something is always called "Use", the value a setting has by itself always "Normal", and a saved look always a look.
+- In a terminal: `atom look save|load|delete <name>` (`atom preset` still works).
+
+**The depth effect**
+- Without a connection it says so in words, with a button to try again, and it goes on by itself once you're online. A full disk
+  is said too.
+
+**Keyboard lights**
+- A Razer keyboard Atom can't light yet has a button, **Set up**: it asks for your password once, and the keys light up. Until then the
+  page draws them dark.
+
 **The clipboard (Meta+V)**
 - The arrows walk the list from the search field, Enter copies the line, Delete removes it. Ctrl+P (or the pin) keeps a line at the top,
   and it stays when the history is cleared.

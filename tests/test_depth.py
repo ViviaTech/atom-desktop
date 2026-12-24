@@ -1,6 +1,9 @@
 """The desk clock's depth effect (atom/depth.py, bin/depth.py): Plasma's wallpaper fit, the depth planes, the
 placement behind a foreground (and the refusals), the mask's edges, the results in the palettes, and the
 native module. No model runs here: the depth maps are drawn."""
+import fcntl
+import importlib.util
+import io
 import json
 import os
 import shutil
@@ -8,7 +11,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -351,6 +356,83 @@ class Module(unittest.TestCase):
         s = json.loads(out)
         self.assertIn("installed", s)
         self.assertIn("enabled", s)
+
+
+class Job(unittest.TestCase):
+    """bin/depth.py's job when it can't have what it needs. The setup and nm-online are stand-ins."""
+
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location("depth_job", ROOT / "bin/depth.py")
+        self.job = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.job)
+        self.t = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.slept, self.tries, self.want = [], [], True
+        for obj, name, v in ((depth, "DIR", self.t), (depth, "STATUS", self.t / "status.json"), (depth, "QUEUE", self.t / "queue.json"),
+                             (self.job, "LOCK", self.t / "job.lock"), (self.job, "WAITING", self.t / "waiting.lock"), (self.job, "AGAIN", self.t / "again"),
+                             (self.job, "wanted", lambda: self.want), (os, "nice", lambda n: None), (util, "warn", self.warn)):
+            self.enterContext(mock.patch.object(obj, name, v))
+        self.enterContext(mock.patch.object(self.job.time, "sleep", self.slept.append))
+        self.enterContext(mock.patch.dict(os.environ, PATH=str(self.t)))
+        self.log = []
+        self.nm(0)
+
+    def warn(self, msg, *args):
+        self.log.append(msg % args)
+
+    def nm(self, code):
+        (self.t / "nm-online").write_text(f"#!/bin/sh\nexit {code}\n")
+        (self.t / "nm-online").chmod(0o755)
+
+    def run_with(self, *errors):
+        """The job, its setup failing with each of `errors` in turn, then working."""
+        left = list(errors)
+
+        def setup():
+            self.tries.append(depth.status().get("why"))
+            if left:
+                raise left.pop(0)
+        with mock.patch.object(self.job, "setup", setup):
+            return self.job.job()
+
+    PIP = subprocess.CalledProcessError(1, ["/home/x/python", "-m", "pip"], stderr=b"WARNING: Retrying after connection broken by "
+                                        b"'NewConnectionError: Failed to establish a new connection: [Errno -3] Temporary failure in name resolution'\n"
+                                        b"ERROR: No matching distribution found for numpy==2.3.5")
+
+    def test_it_goes_on_by_itself_once_theres_a_connection(self):
+        gone = urllib.error.URLError(OSError(-3, "Temporary failure in name resolution"))
+        self.assertEqual(self.run_with(self.PIP, gone, TimeoutError("The read operation timed out")), 0)
+        self.assertEqual(self.tries, [None, "offline", "offline", "offline"])
+        self.assertEqual(self.slept, [60, 120, 240])                    # (there seems to be one, and nothing comes: less and less often)
+        self.assertEqual((depth.status()["state"], depth.status()["why"]), ("ready", ""))
+
+    def test_words_for_the_page_and_the_rest_for_the_log(self):
+        self.want = False                                               # (turned off meanwhile: it doesn't go on)
+        for e, why in ((self.PIP, "offline"), (OSError(28, "No space left on device"), "disk"),
+                       (subprocess.CalledProcessError(1, "pip", stderr=b"ERROR: No matching distribution found for numpy==2.3.5"), "setup"),
+                       (urllib.error.HTTPError("https://x", 404, "Not Found", {}, None), "setup"), (RuntimeError("checksum mismatch"), "setup")):
+            with self.subTest(str(e)):
+                self.tries.clear()
+                self.log.clear()
+                self.assertEqual(self.run_with(e), 1)
+                s = depth.status()
+                self.assertEqual((s["state"], s["why"], s["message"]), ("error", why, self.job.SAYS[why]))
+                self.assertEqual(len(self.tries), 1)
+                self.assertIn(str(e), self.log[0])
+
+    def test_try_again_doesnt_wait_for_the_one_that_waits(self):
+        with open(self.job.WAITING, "w") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            self.assertEqual(self.run_with(self.PIP), 1)                # (one waits already: this one says so and is gone)
+            self.assertEqual(self.run_with(), 0)
+        self.assertEqual(self.slept, [])
+
+    def test_a_download_that_breaks_off(self):
+        class Half(io.BytesIO):
+            headers = {"Content-Length": "100"}
+        with mock.patch.object(self.job.urllib.request, "urlopen", lambda *a, **k: Half(b"x" * 40)), self.assertRaises(ConnectionError) as c:
+            self.job.download("https://x/model", self.t / "m/model", "0", 100)
+        self.assertEqual(self.job.failed("setup", c.exception), "offline")
+        self.assertFalse((self.t / "m/model").exists())
 
 
 if __name__ == "__main__":

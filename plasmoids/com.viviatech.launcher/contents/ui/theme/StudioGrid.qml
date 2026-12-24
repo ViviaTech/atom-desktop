@@ -15,7 +15,7 @@ Item {
     property var list: []
     property int index: 0
     property string fkey: "grid"
-    property string act: "Choose"
+    property string act: Words.use(false)
     property var thumbOf: function (it) { return it.thumb }
     property var badgesOf: function (it) { return [] }
     property var dotOf: function (it) { return "" }
@@ -29,6 +29,7 @@ Item {
     property real aspect: 9 / 16
     property int pixels: 360                // how wide its pictures are decoded
     property Component plain: null
+    property bool filling: false            // its pictures are still being made: each fades in as it comes
     readonly property var lk: studio.look
     readonly property alias focusRegion: region
     function d(px) { return studio.d(px) }
@@ -131,6 +132,7 @@ Item {
                     fill: C.alpha(sg.lk.surfaceHigh, 0.5)
                     shadowBlur: sg.d(14)
                     sourceWidth: sg.pixels
+                    fadeIn: sg.filling
                     source: tile.it ? sg.urlOf(sg.thumbOf(tile.it)) : ""
                 }
                 Loader {

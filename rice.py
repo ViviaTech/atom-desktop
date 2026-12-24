@@ -81,6 +81,12 @@
                              the desk clock's date: auto (default) the full one, short on a portrait screen's
                              stacked clock or where the full one doesn't fit; short ("FRI · 18 DEC") always; long
                              ("FRIDAY · 18 DECEMBER") wherever it fits; off: no date. settings desk.date, live
+    rice.py desk music [on|off]
+                             what's playing, on the desk: the card on one screen's clock and a line under the others'
+                             (default on). settings desk.music
+    rice.py icons [--json | NAME]
+                             the icon themes there are (* the one in use), or this one from now on: Papirus-Rice is Atom's
+                             coloured set, its folders follow the wallpaper. settings icon_theme (atom/icons.py)
     rice.py bar gpus [busiest|each]
                              the taskbar's GPU rings: busiest (default) one ring for the busiest awake GPU; each:
                              a ring per GPU, a sleeping one's empty and dimmed. settings bar.gpus, applied live
@@ -140,18 +146,27 @@
     rice.py tv-focus [on|off|toggle|status|sync|probe] [--tv ID|CONN|NAME] [--keep-windows] [--rgb]
                              TV focus mode: disable all non-TV displays (saving & restoring the layout and
                              windows) so the TV gets the stage (bin/tv-focus.py; also a Control Center tile)
-    rice.py preset save|load|delete <name>
-                             presets: every screen's wallpaper (and the one that drives the
+    rice.py look save|load|delete <name>     (`preset`, its old name, works too)
+                             saved looks: every screen's wallpaper (and the one that drives the
                              theme) under a short name, to switch whole looks at once
-    rice.py presets          JSON list of the presets, with thumbnails (for the picker)
+    rice.py looks            JSON list of the saved looks, with thumbnails (for the picker)
     rice.py theme show       JSON for the Theme page: a screen's mood, wallpaper swatches, accents
                              (auto and current) and its overrides
     rice.py theme set [--mood M|auto] [--primary HEX] [--secondary HEX] [--tertiary HEX]
                       [--intensity F]
                              hand-picked colours for a screen (--screen, default focused; or all),
                              re-themed live. They last until a new wallpaper is picked on that
-                             screen, unless saved: `preset save` keeps them (a preset is a theme)
+                             screen, unless they're kept (`theme keep on`) or saved (`look save`)
     rice.py theme reset      back to the wallpaper's own colours
+    rice.py theme keep on|off
+                             a screen's hand-picked colours stay with its next wallpaper (default off); settings
+                             displays.<display id>.keep_colours
+    rice.py undo [ID | --list]
+                             back to how the desk was before the last change of its look (a wallpaper, colours, a
+                             material, a size, the launcher, a saved look loaded, replaced or deleted...), all of
+                             it; again: the one before. The last six are kept: --list names them, ID goes back
+                             to before that one (atom/undo.py)
+    rice.py redo             take an undo back
 
     --screen all|focused|<output>   which screens get the wallpaper (default: focused,
                                     the one KWin reports as active; kglobalaccel caches
@@ -195,7 +210,7 @@ import re
 import sys
 from pathlib import Path
 
-from atom import displays, presets, screens, theme, tiling, util, walls
+from atom import displays, presets, screens, theme, tiling, undo, util, walls
 
 
 def commands():
@@ -210,12 +225,6 @@ def no_command(arg=""):
     return ("rice.py COMMAND ..., or an image to make it the wallpaper. The commands (rice.py --help explains them):\n  "
             + " ".join(commands())
             + (f"\nno command {arg!r}" + (f": did you mean {near[0]}?" if near else "") if arg else ""))
-
-
-def is_image(arg):
-    """Does `arg` say a file (one that's there, or a path or picture's name that isn't) rather than a command?"""
-    p = Path(arg).expanduser()
-    return "/" in arg or p.suffix.lower() in walls.EXTS or p.is_file()
 
 
 def launcher_styles():
@@ -354,18 +363,28 @@ def main(args):
             sys.exit("--screen takes all, focused or an output name")
         target = screen_given = args[i + 1]
         del args[i:i + 2]
+    args[:1] = [{"preset": "look", "presets": "looks"}.get(a, a) for a in args[:1]]       # (their names before)
     arg = args[0] if args else ""
     if arg in ("-h", "--help", "help"):
         print(__doc__)
         return
     util.STATE.mkdir(parents=True, exist_ok=True)
+    undo.before(args, target)       # (a change of the look: the desk as it is, to come back to)
+    try:
+        command(arg, args, target, screen_given)
+    except SystemExit as e:
+        if e.code:
+            undo.settle()
+        raise
 
+
+def command(arg, args, target, screen_given):
+    """`rice.py ARGS` (ARG its first word), --screen taken out."""
     if arg == "thumbs":
-        for w in walls.walls():
-            walls.thumb(w)
+        walls.make_thumbs(walls.walls())
     elif arg == "walls":      # the picker's list (file names, thumbnails built): one list of formats, walls.EXTS
+        walls.make_thumbs(walls.walls())
         for w in walls.walls():
-            walls.thumb(w)
             print(w.name)
     elif arg == "check":      # servicemenu.sh: can these files be wallpapers? names the ones that can't
         bad = [f"{f}: {why}" for f in args[1:] if (why := walls.unusable(Path(f).expanduser()))]
@@ -441,9 +460,10 @@ def main(args):
         print(v)
     elif arg == "desk" or (arg == "bar" and len(args) >= 2 and args[1] == "gpus"):
         # the desk clock's backing and date, the taskbar's GPU rings (the widgets read them live through Atom Prefs)
-        from atom import gpus, layout
+        from atom import gpus, layout, modules
         known = {("desk", "backing"): (layout.BACKINGS, layout.backing_mode),
                  ("desk", "date"): (layout.DATES, layout.date_mode),
+                 ("desk", "music"): (screens.MUSIC, screens.music_mode),
                  ("bar", "gpus"): (gpus.RINGS, gpus.rings_mode)}
         key = (arg, args[1] if len(args) > 1 else "")
         if key not in known or (len(args) > 2 and args[2] not in known[key][0]):
@@ -453,7 +473,11 @@ def main(args):
             print(current(util.settings()))
             sys.exit(0)
         util.patch_settings({arg: {key[1]: args[2]}})
+        if key[1] == "music":           # (which clock carries it is in the screens' palettes)
+            modules.refresh_desk(util.settings())
         print(args[2])
+    elif arg == "icons":
+        sys.exit(theme.icons_command(args))
     elif arg == "bar":              # Atom bars: list, style, layout, window settings, new (atom/bar.py)
         from atom import bar
         try:
@@ -552,7 +576,7 @@ def main(args):
             sys.exit("rice.py tiling toggle|tile|float|status [--screen X]")
     elif arg == "screens":
         print(json.dumps(theme.screens_info()))
-    elif arg == "presets":
+    elif arg == "looks":
         print(json.dumps(theme.presets_info()))
     elif arg == "screens-changed":     # plugged in or out: palettes, bars and borders follow (com.viviatech.desk asks)
         theme.screens_changed()
@@ -560,10 +584,12 @@ def main(args):
         theme.setup()
     elif arg == "theme":
         theme.theme_command(args[1] if len(args) > 1 else "show", target, args)
-    elif arg == "preset":
+    elif arg in ("undo", "redo"):
+        sys.exit(undo.main(args))
+    elif arg == "look":
         sub, name = (args[1:3] + ["", ""])[:2]
         if sub not in ("save", "load", "delete"):
-            sys.exit("rice.py preset save|load|delete <name>")
+            sys.exit("rice.py look save|load|delete <name>")
         util.hold_lock()
         if sub == "save":
             presets.preset_save(name, screens.screens())
@@ -602,7 +628,7 @@ def main(args):
     elif arg in ("version", "--version"):
         import atom
         print(f"Atom Desktop {atom.__version__}")
-    elif arg in ("next", "prev", "random", "restore") or is_image(arg):
+    elif arg in ("next", "prev", "random", "restore") or walls.is_image(arg):
         theme.pick(arg, target)
     else:
         sys.exit(no_command(arg))

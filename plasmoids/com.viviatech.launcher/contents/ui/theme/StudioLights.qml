@@ -4,7 +4,8 @@ import Rice
 
 // The Theme page's Lighting: every keyboard side by side, each on its own: a picture of its keys as they shine now,
 // the screen whose colours it wears, its effect (the screen-following styles, its own effects, "Your colour" opens
-// the colour editor at it, Off), its brightness, and a switch.
+// the colour editor at it, Off), its brightness, and a switch. One Atom may not light yet is drawn dark, with the button
+// that sets it up.
 Item {
     id: lt
     required property Item studio
@@ -43,7 +44,7 @@ Item {
                 function hash(i) { return (i * 2654435761) % 97 }
                 function keyColour(i) {
                     const x = (i % 17) / 16
-                    if (fx === "off") return C.alpha(lt.lk.fg, 0.06)
+                    if (fx === "off" || !dev.ready) return C.alpha(lt.lk.fg, 0.06)
                     if (fx === "gradient") return C.mix(c0, c1, x)
                     if (fx === "starlight") return hash(i) % 5 === 0 ? (i % 2 ? c0 : c1) : C.alpha(lt.lk.fg, 0.08)
                     if (fx === "spectrum" || fx === "wave") return Qt.hsla(x * 0.85, 0.8, 0.6, 1)
@@ -102,9 +103,23 @@ Item {
                 }
                 Text {
                     visible: !kc.dev.ready
+                    width: parent.width
                     topPadding: lt.d(14)
-                    text: kc.dev.connected ? "It needs a one-time setup first." : "Not connected."
+                    text: kc.dev.connected ? "Atom can't light it yet: your system keeps its lights to itself until a small rule allows it. That's done once." : "Not connected."
+                    wrapMode: Text.WordWrap; lineHeight: 1.2
                     color: lt.lk.fgDim; font.family: Tokens.font.ui; font.pixelSize: lt.d(15)
+                }
+                Item { visible: setUp.visible; width: 1; height: lt.d(16) }
+                StudioChip {
+                    id: setUp
+                    visible: !kc.dev.ready && !!kc.dev.connected
+                    studio: lt.studio
+                    fkey: "kset:" + kc.dev.id
+                    icon: "key"
+                    text: "Set up (asks for your password)"
+                    desc: "<b>Set up</b> The password prompt comes up on the desktop, so this page closes. Then the keys light up."
+                    act: "Set up"
+                    onActivated: lt.studio.model.setupKeyboard()
                 }
                 Column {
                     visible: !!kc.dev.ready
@@ -124,7 +139,6 @@ Item {
                                 text: modelData[1]
                                 chosen: (kc.ds.follow || "lead") === modelData[0]
                                 desc: "<b>" + modelData[1] + "</b> The " + kc.shortName.toLowerCase() + " keyboard wears " + (modelData[0] === "lead" ? "the theme's screen's" : "the " + modelData[1] + "'s") + " colours."
-                                act: "Follow it"
                                 onActivated: lt.studio.model.setFollow(kc.dev.id, modelData[0])
                             }
                         }
@@ -146,7 +160,7 @@ Item {
                                 dots: kc.dotsOf(modelData)
                                 chosen: !!modelData.current
                                 desc: "<b>" + modelData.name + "</b> " + (modelData.desc || "")
-                                act: modelData.kind === "accent" ? "Pick its colour" : "Use"
+                                act: modelData.kind === "accent" ? "Pick its colour" : Words.use(chosen)
                                 onActivated: modelData.kind === "accent" ? lt.studio.editAccent(modelData, ec) : lt.studio.model.apply(modelData)
                             }
                         }
@@ -160,7 +174,6 @@ Item {
                         fkey: "sl:kb:" + kc.dev.id
                         value: kc.ds.brightness ?? 0
                         min: 0; max: 100; step: 5; def: 60
-                        defLabel: "Usual"
                         fmt: function (v) { return Math.round(v) + "%" }
                         desc: "<b>Brightness</b> How bright the " + kc.shortName.toLowerCase() + " keyboard shines. Left and right to change it."
                         onCommit: v => lt.studio.model.setKbBright(kc.dev.id, v)

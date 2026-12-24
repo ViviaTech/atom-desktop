@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Effects
+import Rice
 
 // A picture with rounded corners and a soft shadow: an Image cut by a mask (MultiEffect). A grid passes one shared
 // mask (`mask`, the tiles' size) so its tiles don't each make their own.
@@ -14,6 +15,7 @@ Item {
     property real shadowBlur: 14
     property color fill: "transparent"
     property bool asynchronous: true
+    property bool fadeIn: false             // it comes up gently once it's there
     property Item mask: null
     property real border: 0
     property color borderColor: "transparent"
@@ -30,6 +32,8 @@ Item {
         fillMode: Image.PreserveAspectCrop
         sourceSize.width: ri.sourceWidth
         asynchronous: ri.asynchronous
+        opacity: status === Image.Ready || !ri.fadeIn ? 1 : 0
+        Behavior on opacity { enabled: ri.fadeIn; NumberAnimation { duration: Tokens.ms(320) } }
         layer.enabled: true
         layer.effect: MultiEffect { maskEnabled: true; maskSource: ri.mask || ownMask.item; maskThresholdMin: 0.5; maskSpreadAtMin: 1.0 }
     }

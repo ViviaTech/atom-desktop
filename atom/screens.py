@@ -266,6 +266,15 @@ def media_screen(ss, cfg):
     return max(near, key=area)["name"]
 
 
+MUSIC = ("on", "off")
+
+
+def music_mode(cfg=None):
+    """settings desk.music: what's playing shows on the desk (the music card, and a line under the other clocks), or not."""
+    v = str(((cfg or {}).get("desk") or {}).get("music", "on")).lower()
+    return v if v in MUSIC else "on"
+
+
 TOP_SIZE = 1.05    # the top bar's own size on each screen's standard size (settings top.size)
 TOP_RANGE = (0.6, 2.0)
 
@@ -370,7 +379,8 @@ def apply_screens(ss, cfg, fallback):
         img = Path(s["image"]) if s["image"] else None
         is_media = s["name"] == music
         desk = {
-            "media": is_media,
+            "media": is_media and music_mode(cfg) == "on",
+            "music": music_mode(cfg) == "on",
             **{k: is_media and v for k, v in desk_mods.items()},
             "overlays": desk_ovs if is_media else [],
             "theme": theme_name,

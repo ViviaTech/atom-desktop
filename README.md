@@ -220,13 +220,17 @@ Each native module supports `auto` (on when the machine has what it needs), `on`
 
 ```
 atom next|prev|random|<image> [--screen focused|all|<output>]   set wallpaper and re-theme from it
-atom preset save|load|delete <name>                             saved looks: the whole Theme page but Modules
+atom look save|load|delete <name>                               saved looks: the whole Theme page but Modules
+atom undo [ID | --list] | atom redo                             the last change of the look back, all of it (and that again)
 atom theme show|set|reset ...                                   hand-picked colours & mood per screen
+atom theme keep on|off [--screen S|all]                         they stay with the screen's next wallpaper (off)
 atom material [--screen S|all] [--part P,...] [NAME]            each screen's taskbar, launcher & windows material
 atom modules list [--tier native|optional|user|all]             inspect tiered modules
 atom modules mode <id> auto|on|off | enable|disable|set ...     toggle & configure native or optional modules
 atom launcher style simplified|atom | launcher size F           launcher style and scale
 atom ui show|set ... | top size F                               taskbar and top bar sizing
+atom icons [NAME]                                               the icon themes there are, or the one in use from now on
+atom desk music on|off | desk date|backing ...                  what the desk's clocks show
 atom walls-index                                                index wallpapers (mood, hue, palette)
 bin/pad.py status | mode auto|desktop|game                      game controller daemon (atom-plasma-pad.service)
 bin/boot.py login-keyboard [--remove] [--dry-run]               sign in with a controller on the login screen (needs root)
@@ -247,7 +251,7 @@ Shortcuts: `Meta` opens the launcher; `Meta+V` clipboard history; `Meta+S` Contr
 | Path | What |
 | --- | --- |
 | `bin/atom`, `rice.py` | Canonical `atom` CLI entrypoint (symlinked to `~/.local/bin/atom`) and backwards-compatible `rice.py` implementation |
-| `atom/` | Python engine: unified tiered module registry (`modules.py`), capabilities (`caps.py`), displays & reconciler, OKLab palettes & presets, KDE/KWin/apps theming, the bars (`bar.py`, `panel.py`), updater, install, doctor |
+| `atom/` | Python engine: unified tiered module registry (`modules.py`), capabilities (`caps.py`), displays & reconciler, OKLab palettes, saved looks, KDE/KWin/apps theming, the bars (`bar.py`, `panel.py`), updater, install, doctor |
 | `modules/` | Self-contained built-in Optional Modules (`claude/`, `gemini/`, `voice/`, `update-check/`), each with its own `module.json`, `setup.py`, and optional `plasmoid/`, `qml/`, `bin/`, `systemd/` plus [modules/README.md](modules/README.md) |
 | `bin/` | Core helper scripts for units, widgets, and shortcuts: `atom`, `displayd.py`, `rgb.py`, `pad.py`, `tv-focus.py`, `weather.py`, `agenda.py`, `wallhaven.py`, `battery-saver.py`, `settings-route` (KDE's `systemsettings`/`kcmshell6` calls -> Atom Settings) |
 | `qml/Rice/` | Pure Design System & generic primitives (`import Rice`): generated `Tokens`, per-screen `RicePalette`, `WatchedJson`, `PortalHost`, `RiceShell`, `BarFit`, colour/motion helpers (`C`, `M`) |

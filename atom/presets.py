@@ -1,8 +1,9 @@
 """Themes (presets, "saved looks"): everything the Theme page sets but Modules, under a short name: every
 screen's wallpaper, hand-picked colours, materials (and what each place adds to its own), taskbar style (with its
 options, edge and length: how it looks, never which widgets are on it) and own taskbar size, the screen that drives
-the theme, the launcher's style and size, the selector, the top bar's and taskbar's sizes and the keyboards'
-lighting; and the hand-picked colours themselves (overrides), per display.
+the theme, the launcher's style and size, the selector, the top bar's and taskbar's sizes, the lock screen, the icons and the
+keyboards' lighting; and the hand-picked colours themselves (overrides), per display. Beside that each screen's `colours` as
+they were, for its card only (the Theme page draws a look from what it holds: LookCard.qml).
 
 Everything here is keyed by display id (atom/displays.py: the monitor's EDID identity), not by connector, so
 a monitor keeps its colours and its place in a theme when it moves to another port.
@@ -32,11 +33,14 @@ OVERRIDES = STATE / "overrides.json"    # {display id: {mood, primary, secondary
 LEAD = STATE / "theme-screen"           # the display id whose wallpaper drives the global theme
 FORMAT = 2                              # presets.json entries: 1 = {screens: {connector: image}}, 2 = layout
 
-PRESET_LEN = 10     # names stay short: they're chips in the picker
+PRESET_LEN = 24     # the longest name: one line under its card
 LIGHTS = STATE / "rgb.json"             # the keyboards' lighting (bin/rgb.py)
-# the settings a look keeps (settings.json section -> keys): the Theme page's Launcher and Desktop
+# the settings a look keeps (settings.json section -> keys): the Theme page's Launcher, Desktop and Lock screen; and those that
+# are no section (a look's `values`)
 LOOK_SETTINGS = {"launcher": ("style", "size"), "selector": ("style",), "top": ("size",), "ui": ("size", "auto"),
-                 "desk": ("backing", "date"), "bar": ("gpus",)}
+                 "desk": ("backing", "date", "music"), "bar": ("gpus",), "lock": ("face", "depth")}
+LOOK_VALUES = ("icon_theme",)
+CARD_COLOURS = ("primary", "secondary", "tertiary", "surfaceLowest", "fg")
 
 
 def presets():
@@ -50,7 +54,7 @@ def save_presets(ps):
 def preset_name(name):
     name = " ".join(str(name).split())[:PRESET_LEN]
     if not name:
-        sys.exit("a preset needs a name")
+        sys.exit("a look needs a name")
     return name
 
 
@@ -69,6 +73,12 @@ def look_settings(cfg):
     """The settings a look keeps, as they are now (defaults included: loading it brings them back exactly)."""
     return {sec: {k: (cfg.get(sec) or {})[k] for k in keys if k in (cfg.get(sec) or {})}
             for sec, keys in LOOK_SETTINGS.items()}
+
+
+def colours(connector):
+    """The colours screen `connector` wears now, as much of them as a look's card shows."""
+    p = util.load_json(util.STATE / f"palette-{connector}.json")
+    return {k: p[k] for k in CARD_COLOURS if k in p} if isinstance(p, dict) else {}
 
 
 def look_params(worn, cfg=None):
@@ -121,15 +131,13 @@ def lights():
     return v if isinstance(v, dict) else {}
 
 
-def preset_save(name, ss, cfg=None):
-    """Every screen as it is now (wallpaper, place, hand-picked colours, materials, own taskbar size), the one
-    driving the global theme, the look's settings and the keyboards' lighting; a preset with the same name
-    (any case) is replaced in place, keeping its entries for monitors that aren't plugged in now."""
-    name = preset_name(name)
-    cfg = util.settings() if cfg is None else cfg
+def look_now(name, ss, cfg):
+    """The desk as it is, as a look called `name`: every screen (wallpaper, place, hand-picked colours, materials,
+    taskbar, own size), the one driving the global theme, the look's settings and the keyboards' lighting. None when no
+    screen shows a wallpaper."""
     shown = [s for s in ss if s["image"]]
     if not shown:
-        sys.exit("no wallpapers to save")
+        return None
     ovs, lead = overrides(), lead_screen(ss)
     mats = materials.of_screens(ss, cfg)
     own = cfg.get("displays") or {}
@@ -145,20 +153,31 @@ def preset_save(name, ss, cfg=None):
         e["size"] = (own.get(s["id"]) or {}).get("size")                # None: it follows the taskbar size
         if s["id"] in bars:
             e["bar"] = bars[s["id"]]
+        e["colours"] = colours(s["name"])
         layout.append(e)
     theme = current_wallpaper()
     lead_entry = next((e for e in layout if e["id"] == lead), None)
     entry = {"name": name, "format": FORMAT, "layout": layout,
              "theme": theme if any(e["image"] == theme for e in layout) else layout[0]["image"],
-             "settings": look_settings(cfg), "lights": lights(),
+             "settings": look_settings(cfg), "values": {k: cfg[k] for k in LOOK_VALUES if k in cfg}, "lights": lights(),
              "material_params": look_params((e["materials"] for e in layout), cfg)}
     entry["lead"] = lead if lead_entry and lead_entry["image"] == entry["theme"] else \
         next(e["id"] for e in layout if e["image"] == entry["theme"])
+    return entry
+
+
+def preset_save(name, ss, cfg=None):
+    """The desk as it is (look_now) among the saved looks; one with the same name (any case) is replaced in place,
+    keeping its entries for monitors that aren't plugged in now."""
+    name = preset_name(name)
+    entry = look_now(name, ss, util.settings() if cfg is None else cfg)
+    if not entry:
+        sys.exit("no wallpapers to save")
     ps = presets()
     old = find_preset(ps, name)
     if old:
         # saved again on fewer screens: the monitors that aren't plugged in keep what the theme had for them
-        here = {e["id"] for e in layout}
+        here = {e["id"] for e in entry["layout"]}
         entry["layout"] += [e for e in old.get("layout", []) if e.get("id") not in here]
         ps[ps.index(old)] = entry
     else:
@@ -219,6 +238,7 @@ def apply_look(p, want, cfg):
             if k in LOOK_SETTINGS.get(sec, ()) and (cfg.get(sec) or {}).get(k) != v:
                 cfg.setdefault(sec, {})[k] = v
                 sized = sized or sec == "ui"
+    cfg.update({k: v for k, v in (p.get("values") or {}).items() if k in LOOK_VALUES})
     mats = cfg.setdefault("materials", {})
     for i, w in want.items():
         m = _look_materials(w)
@@ -256,6 +276,8 @@ def look_matches(p, want, ss, cfg):
     for sec, vals in (p.get("settings") or {}).items():
         if any(k in LOOK_SETTINGS.get(sec, ()) and now.get(sec, {}).get(k) != v for k, v in (vals or {}).items()):
             return False
+    if any(k in LOOK_VALUES and cfg.get(k) != v for k, v in (p.get("values") or {}).items()):
+        return False
     worn = materials.of_screens(ss, cfg)
     if not all(worn.get(i, {}).get(part) == v for i, w in want.items() for part, v in _look_materials(w).items()):
         return False

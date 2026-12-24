@@ -20,6 +20,8 @@ Focusable {
     desc: "<b>" + sec.name + "</b> " + studio.summary(sec.id)
     act: "Open"
     onActivated: studio.setSection(sec.id, true)
+    opacity: studio.reading ? 0.45 : 1
+    Behavior on opacity { NumberAnimation { duration: Tokens.ms(420) } }
     Rectangle {
         anchors.fill: parent
         radius: ri.studio.d(18)
@@ -39,7 +41,7 @@ Focusable {
                 fill: C.alpha(ri.lk.surfaceHigh, 0.6)
                 border: ri.studio.d(1.5); borderColor: C.alpha(ri.lk.fg, 0.3)
                 sourceWidth: 96
-                source: ri.studio.targetThumb ? "file://" + ri.studio.targetThumb : ""
+                source: ri.studio.model.pic(ri.studio.targetThumb)
             }
         }
         Item {      // Colours: its three accents
@@ -72,6 +74,6 @@ Focusable {
         width: parent.width - x - ri.studio.d(14)
         spacing: ri.studio.d(6)
         Text { text: ri.sec.name; color: ri.lk.fg; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: ri.studio.d(19) }
-        Text { width: parent.width; text: ri.studio.summary(ri.sec.id); elide: Text.ElideRight; color: ri.lk.fgDim; font.family: Tokens.font.ui; font.pixelSize: ri.studio.d(14.5) }
+        Text { width: parent.width; text: ri.studio.summary(ri.sec.id) || " "; elide: Text.ElideRight; color: ri.lk.fgDim; font.family: Tokens.font.ui; font.pixelSize: ri.studio.d(14.5) }
     }
 }

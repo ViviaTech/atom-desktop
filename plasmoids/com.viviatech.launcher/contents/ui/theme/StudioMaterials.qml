@@ -43,7 +43,7 @@ Column {
     Scenes {
         id: scenes
         studio: mc.studio
-        wallpaper: mc.studio.targetThumb ? "file://" + mc.studio.targetThumb : ""
+        wallpaper: mc.studio.model.pic(mc.studio.targetThumb)
         light: !!mc.tp.light
         w: placesRow.picW; h: placesRow.picH
     }
@@ -68,7 +68,7 @@ Column {
                 fkey: "mp:" + modelData.id
                 lensItem: shot
                 lensRadius: mc.d(14)
-                act: "Choose its material"
+                act: "Show its material"
                 desc: "<b>" + modelData.name + "</b> " + mc.studio.cap1(modelData.what) + ": " + (mc.model.materialNames[wears] || "") + " " + mc.on + "."
                 onActivated: if (!chosen) { mc.model.materialInner = false; mc.model.materialPlace = modelData.id }
                 RoundPic {
@@ -120,7 +120,7 @@ Column {
             fkey: "mat:everywhere"
             icon: "select_all"
             text: mc.info.name + " everywhere"
-            act: "Use it everywhere"
+            act: "Use everywhere"
             desc: "<b>" + mc.info.name + " everywhere</b> Puts it on all five, " + mc.on + "."
             onActivated: mc.model.wear(mc.mat, mc.model.places.map(p => p.id))
         }
@@ -146,7 +146,6 @@ Column {
                 note: modelData.user ? "Yours" : ""
                 current: mc.mat === modelData.style
                 desc: "<b>" + modelData.name + "</b> " + modelData.desc + (modelData.user && modelData.author ? " By " + modelData.author + "." : "")
-                act: current ? "In use" : "Wear it"
                 onActivated: if (!current || mc.all) mc.model.apply(modelData)
                 RoundPic {
                     studio: mc.studio
@@ -186,7 +185,6 @@ Column {
                 name: modelData.name
                 current: Prefs.wearsMix(modelData, on, mc.tp, mc.mat)
                 desc: "<b>" + modelData.name + "</b> Your mix: " + mc.told(modelData) + "." + (mc.studio.moreKey ? " " + mc.studio.moreKey + " for more." : "")
-                act: current ? "In use" : "Wear it"
                 onActivated: if (!current || mc.all) mc.model.wearMix(modelData, on)
                 onMenu: mc.studio.mixMenu(modelData, on, mix)
                 RicePalette { id: mixPal; given: true; values: Prefs.valuesWith(mc.tp, mix.on, mix.modelData) }
@@ -304,7 +302,6 @@ Column {
                         fkey: "mo:keys:" + modelData.id
                         text: modelData.name
                         chosen: mc.adds.material === modelData.id
-                        act: "Use it for the keys"
                         desc: "<b>" + modelData.name + "</b> " + modelData.desc
                         onActivated: mc.model.setPlace("keys", "material", modelData.id || "auto")
                     }
@@ -317,7 +314,7 @@ Column {
                 width: parent.width
                 spacing: mc.d(10)
                 Repeater {
-                    model: [["", "Its own"], ["surface", "Surface"], ["accent", "Accent"], ["primary", "Primary"], ["tertiary", "Tertiary"]]
+                    model: [["", Words.normal], ["surface", "Surface"], ["accent", "Accent"], ["primary", "Primary"], ["tertiary", "Tertiary"]]
                     StudioChip {
                         required property var modelData
                         studio: mc.studio
@@ -325,7 +322,6 @@ Column {
                         text: modelData[1]
                         dots: modelData[0] ? [Prefs.tintColor(modelData[0], mc.tp)] : mc.liquid && !mc.keys ? [mc.own.color] : []
                         chosen: mc.adds.tint === modelData[0]
-                        act: "Use this colour"
                         desc: "<b>" + modelData[1] + "</b> " + (modelData[0] ? "The screen's " + ({ surface: "darkest surface", accent: "darkest surface with a breath of its accent",
                                                                  primary: "main accent", tertiary: "third accent" })[modelData[0]] + ", so it follows the wallpaper."
                                                                : mc.keys ? "The keys' own grey." : mc.info.name + " with no colour added.")
@@ -358,7 +354,6 @@ Column {
                 fkey: "mo:amount"
                 value: mc.adds.amount !== null ? mc.adds.amount : own
                 min: 0; max: 1; step: 0.02; def: own
-                defLabel: "Its own"
                 fmt: function (v) { return Math.round(Number(v) * 100) + "%" }
                 desc: mc.keys ? "<b>Solid</b> How much of the keyboard behind them the keys cover."
                               : "<b>Amount</b> How much of the colour lies over what's behind. Left and right to change it."
@@ -375,7 +370,6 @@ Column {
                 fkey: "mo:frost"
                 value: mc.adds.frost !== null ? mc.adds.frost : own
                 min: 0; max: 24; step: 1; def: own
-                defLabel: "Its own"
                 fmt: function (v) { return Math.round(Number(v)) + " px" }
                 desc: "<b>Frost</b> How blurred what's behind the glass is: clear at 0, only its colours at the end."
                 onCommit: v => mc.model.setPlace(mc.area, "frost", Math.abs(v - own) < 0.05 ? "auto" : v)
@@ -391,7 +385,6 @@ Column {
                 fkey: "mo:outline"
                 value: mc.adds.outline !== null ? mc.adds.outline : own
                 min: 0; max: 1; step: 0.05; def: own
-                defLabel: "Its own"
                 fmt: function (v) { return Math.round(Number(v) * 100) + "%" }
                 desc: "<b>Outline</b> How strong the line round each key is."
                 onCommit: v => mc.model.setPlace("keys", "outline", Math.abs(v - own) < 0.005 ? "auto" : v)
@@ -422,7 +415,6 @@ Column {
                     fkey: "mo:own:" + prm.modelData.id
                     value: Prefs.materialParams(mc.mat)[["x", "y", "z", "w"][prm.index]]
                     min: prm.modelData.min; max: prm.modelData.max; step: prm.modelData.step; def: prm.modelData.default
-                    defLabel: "Default"
                     fmt: function (v) { return Number(v).toFixed(prm.modelData.step < 0.1 ? 2 : prm.modelData.step < 1 ? 1 : 0) }
                     desc: "<b>" + mc.info.name + " · " + prm.modelData.name + "</b> The material's own: it changes everywhere " + mc.info.name + " is worn."
                     onCommit: v => mc.model.setMaterialParam(mc.mat, prm.modelData.id, v)

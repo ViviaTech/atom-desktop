@@ -474,7 +474,8 @@ class DeskLayout(unittest.TestCase):
         repo = Path(__file__).resolve().parent.parent
         dflt = json.loads((repo / "settings.default.json").read_text())
         self.assertEqual((layout.date_mode(dflt), gpus.rings_mode(dflt)), ("auto", "busiest"))
-        self.assertIn("date", presets.LOOK_SETTINGS["desk"])
+        self.assertEqual([S.music_mode(c) for c in ({}, {"desk": {"music": "Off"}}, {"desk": {"music": "loud"}}, dflt)], ["on", "off", "on", "on"])
+        self.assertLessEqual({"date", "music"}, set(presets.LOOK_SETTINGS["desk"]))
         self.assertIn("gpus", presets.LOOK_SETTINGS["bar"])
 
 

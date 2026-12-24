@@ -10,6 +10,9 @@
     rgb.py set <ID|all> [--mode auto|manual] [--style S] [--follow lead|<output>] [--effect E]
                         [--colour HEX] [--colour2 HEX] [--brightness 0..100] [--on true|false]
                                 change a keyboard's settings and light it
+    rgb.py setup                the one step a Razer keyboard needs before Atom may light it: a system rule, put in place
+                                through pkexec (it asks for the password, on the desktop or in the terminal), then its
+                                light. Says how it went: in the terminal, else in a notification (the Lighting tab's button)
     rgb.py watch                the keyboards go dark while every screen is off (DPMS: idle, Turn Off Screen,
                                 a locked session going dark) and get back the brightness they had when the
                                 screens wake. Runs as atom-plasma-rgb-watch.service
@@ -18,8 +21,8 @@ Keyboards (ID):
     laptop   the ASUS laptop's own, one zone, through asusd (asusctl; its D-Bus policy lets wheel and users
              in, so no root)
     razer    a Razer keyboard, every key, over hidraw with the protocol OpenRazer documents (90-byte HID
-             feature reports): needs /etc/udev/rules.d/70-atom-plasma-rgb.rules (RULE below), which gives the
-             logged-in user the device and starts atom-plasma-rgb.service when it connects
+             feature reports): needs /etc/udev/rules.d/70-atom-plasma-rgb.rules (RULE below; `rgb.py setup`), which
+             gives the logged-in user the device and starts atom-plasma-rgb.service when it connects
 
 Automatic follows a screen's palette (palette-<output>.json; "lead" is the screen that drives the theme):
 solid = its primary, gradient = primary -> tertiary across the keys (like the bar's outline), breathe and
@@ -42,7 +45,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # (bin/..: the atom package)
-from atom import displays, palette, util  # noqa: E402
+from atom import displays, palette, undo, util  # noqa: E402
 from atom.util import CACHE, STATE  # noqa: E402
 
 SETTINGS = STATE / "rgb.json"
@@ -72,6 +75,12 @@ DEVICE_STYLES = {"laptop": ["solid", "breathe"], "razer": ["gradient", "solid", 
 # Razer keyboards: USB product id -> name, key matrix, the interface its lighting listens on, transaction id
 # (from OpenRazer's driver and daemon)
 RAZER = {0x0293: {"name": "Razer BlackWidow V4 X", "rows": 6, "cols": 22, "iface": 2, "txn": 0x1F}}
+
+# What `setup` has root do, the same words every time (nothing from the user or their files is in them): the rule for
+# every keyboard above, put in place whole, and udev told to use it for what's plugged in already
+ROOT_STEP = (f"umask 022 && mkdir -p {os.path.dirname(RULE_PATH)} && printf '%s\\n' " + " ".join(f"'{RULE % pid}'" for pid in RAZER)
+             + f" > {RULE_PATH}.new && mv -f {RULE_PATH}.new {RULE_PATH} && udevadm control --reload"
+             " && udevadm trigger --subsystem-match=hidraw")
 
 
 # ---------------------------------------------------------------- settings
@@ -365,27 +374,51 @@ def razer_apply(effect, colours, s, found, look=True, level=True):
 
 # ---------------------------------------------------------------- the keyboards
 def devices():
-    """[{id, name, connected, ready, why, rule}] for the keyboards this machine has."""
+    """[{id, name, connected, ready, why}] for the keyboards this machine has."""
     out = []
     asus = asus_present()
     out.append({"id": "laptop", "name": asus_name() if asus else "Laptop keyboard", "zones": "one zone",
-                "connected": asus, "ready": asus, "why": "" if asus else "asusd isn't running", "rule": ""})
+                "connected": asus, "ready": asus, "why": "" if asus else "asusd isn't running"})
     found = razer_find()
     if found:
-        pid, info, path = found
+        _, info, path = found
         ok = os.access(path, os.R_OK | os.W_OK)
         out.append({"id": "razer", "name": info["name"], "zones": "every key", "connected": True, "ready": ok,
-                    "why": "" if ok else "needs a one-time setup", "rule": "" if ok else RULE % pid,
-                    "setup": "" if ok else setup_command(pid)})
+                    "why": "" if ok else "needs a one-time setup"})
     else:
         out.append({"id": "razer", "name": "Razer keyboard", "zones": "every key", "connected": False,
-                    "ready": False, "why": "not connected", "rule": ""})
+                    "ready": False, "why": "not connected"})
     return out
 
 
-def setup_command(pid):
-    return (f"sudo tee {RULE_PATH} >/dev/null <<'EOF'\n{RULE % pid}\nEOF\n"
-            "sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=hidraw")
+def setup(wait=8):
+    """The Razer's system rule, then its light: (it shines, how it went in words). `wait`: seconds for udev to hand it over."""
+    razer = lambda: next(d for d in devices() if d["id"] == "razer")
+    d = razer()
+    if not d["connected"]:
+        return False, "No Razer keyboard that Atom knows is connected."
+    if not d["ready"]:
+        try:
+            r = subprocess.run(["pkexec", "/bin/sh", "-c", ROOT_STEP], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, check=False)
+        except OSError as e:
+            r = subprocess.CompletedProcess([], 127, stderr=str(e))
+        if r.returncode in (126, 127):      # (pkexec's own: the prompt was closed; a wrong password, or nobody to ask for it)
+            util.log("keyboard setup: pkexec: %s", (r.stderr or "").strip())
+            return False, "It isn't set up: " + ("no password was given." if r.returncode == 126 else "the system didn't allow it.")
+        if r.returncode:
+            util.warn("keyboard setup: %s", (r.stderr or "").strip())
+            return False, "It isn't set up: the system rule couldn't be put in place. The reason is in Atom's log."
+        end = time.monotonic() + wait
+        while not d["ready"] and time.monotonic() < end:
+            time.sleep(0.2)
+            d = razer()
+        if not d["ready"]:
+            return False, "Nearly there: unplug the keyboard and plug it in again."
+    with util.locked("rgb"):
+        if errors := apply(load(), "razer", force=True):
+            util.warn("keyboard setup: %s", "; ".join(errors))
+            return False, "It's set up, but it didn't light. Unplug it and plug it in again."
+    return True, "Its keys wear your colours now."
 
 
 def lit(s):
@@ -601,9 +634,17 @@ def main():
     if cmd == "watch":
         watch()
         return
+    if cmd == "setup":
+        ok, says = setup()
+        if not sys.stdout.isatty():
+            util.notify(next(d for d in devices() if d["id"] == "razer")["name"], says, icon="input-keyboard", tag="keyboard")
+        print(says)
+        sys.exit(not ok)
     if cmd not in ("apply", "set"):
         sys.exit(__doc__)
     try:
+        if cmd == "set":
+            undo.before(["keyboard", *args[1:]])        # (the desk as it is, to come back to: rice.py undo)
         with util.locked("rgb"):        # (hotplug, a re-theme, the tab and the watcher can all run at once)
             run(cmd, args)
     except util.Refused as e:
