@@ -18,8 +18,8 @@ chmod +x "$E"/*
 say() { echo "$1: $(ls "$E" | tr '\n' ' ')" >> "$N/out/files.txt"; }
 "$ATOM_SETTINGS_BIN" --width 1500 --height 860 kcm_autostart > "$N/out/settings.log" 2>&1 & app=$!
 sleep 4; shot start
-$F key 28 wait 600; shot start-enter; say start; $F key 1 wait 400          # Add New, and out of it
-$F key 108 wait 400; shot cross; $F key 28 wait 600; shot ask-atom; say asked
+$F key 28 wait 600; shot start-enter; say start                             # on the first one's row, which does nothing
+$F key 106 wait 400; shot cross; $F key 28 wait 600; shot ask-atom; say asked
 $F key 28 wait 600; say kept                                                # (Enter again: Keep it)
 $F key 108 wait 300 key 57 wait 600; shot ask; say space
 $F key 105 wait 300; shot ask-remove; $F key 28 wait 1500; shot removed; say removed
