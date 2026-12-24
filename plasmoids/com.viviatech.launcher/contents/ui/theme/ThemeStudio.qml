@@ -241,7 +241,7 @@ LensPage {
         if (id === "launcher") return [curName("lstyle"), model.sizeText(model.lsizeValue), curName("selector")].filter(Boolean).join(" · ")
         if (id === "taskbar") return !model.barNow ? "Atom's isn't on this screen"
                                      : [model.barStyle ? model.barStyle.name : model.barNow.style, model.sizeText(model.tsizeValue)].join(" · ")
-        if (id === "desk") return ["Top bar " + model.sizeText(model.topSizeValue), "date " + model.dateName(model.dateValue).toLowerCase(),
+        if (id === "desk") return ["Date " + model.dateName(model.dateValue).toLowerCase(),
                                    "clock backing " + model.backingName(model.backingValue).toLowerCase()].join(" · ")
         if (id === "lock") return [model.lockName(model.lockFace), model.lockDepth ? "behind the scenery" : ""].filter(Boolean).join(" · ")
         if (id === "lights") { const k = (model.lights && model.lights.devices) || []; model.draft
@@ -252,7 +252,13 @@ LensPage {
             return on.length + " of " + m.length + " on" + (on.length ? " · " + on.map(x => x.name).join(", ") : "") }
         return ""
     }
+    // Taskbar and Materials are tried on the desktop itself, on the screen being edited: the look deck comes, the launcher goes
+    function tryOn(id) {
+        if (Shell.debug) console.warn("ATOM theme try", id)
+        Shell.tryOn("taskbar", model.target === "all" ? screenName : model.target, { ask: id === "materials" ? "material" : "", all: model.target === "all" })
+    }
     function setSection(id, enter) {
+        if (enter && (id === "materials" || id === "taskbar")) { tryOn(id); return }
         if (id !== "walls") online = false
         if (id !== section) {
             section = id
@@ -273,8 +279,8 @@ LensPage {
                      desktop: "desk", desk: "desk", lock: "lock", lights: "lights", modules: "modules" }[rowId] || "walls", true)
     }
     // the focus lands in the wallpapers on the grid (in Find more online: its results, else the search field), in the
-    // taskbar and the lock screen on what's in use
-    firstKey: function () { return section === "desk" ? "icons:Papirus-Rice" : section === "taskbar" && model.barNow ? "bar:" + model.barNow.style : section === "lock" ? "lk:" + model.lockFace : section !== "walls" ? "" : !online ? "walls:grid" : onlineResults.length ? "on:grid" : "on:field" }
+    // lock screen on what's in use
+    firstKey: function () { return section === "desk" ? "icons:Papirus-Rice" : section === "lock" ? "lk:" + model.lockFace : section !== "walls" ? "" : !online ? "walls:grid" : onlineResults.length ? "on:grid" : "on:field" }
     readonly property var head: {
         if (reading) return { title: sections.find(s => s.id === section).name, count: "", chip: false, tools: [],
                               sub: model.unread ? "Couldn't read your wallpapers. Close this page and open it again to try once more." : slow ? "Reading your wallpapers…" : "" }
@@ -287,14 +293,13 @@ LensPage {
                                                   ["travel_explore", "Find more online", "", "walls:discover"]] }
         if (section === "colours") return { title: "Colours", count: "", chip: true, sub: "read from " + n, tools: [] }
         if (section === "materials") return { title: "Materials", count: "", chip: true, tools: [],
-                                              sub: model.target === "all" ? "what you choose goes to every screen" : "what this screen's surfaces are made of" }
+                                              sub: "tried on the desktop itself" }
         if (section === "taskbar") return { title: "Taskbar", count: "", chip: true,
-                                            sub: model.target === "all" ? "what you choose goes to every screen's" : "how it looks here · what's on it, you arrange on the bar itself",
-                                            tools: model.barNow ? [["edit", "Edit taskbar", "", "bar:edit"]] : [] }
+                                            sub: "tried on the desktop itself", tools: [] }
         if (section === "looks") return { title: "Saved looks", count: String(((model.page && model.page.presets) || []).length), chip: false,
                                           sub: "Everything on this page but Modules, in one step · the one in focus previews on your desk", tools: [] }
         if (section === "launcher") return { title: "Launcher", count: "", chip: false, sub: "Every screen · what it is made of lives in Materials", tools: [] }
-        if (section === "desk") return { title: "Desktop", count: "", chip: false, sub: "Every screen · the icons, the bar on top and the desk's clocks", tools: [] }
+        if (section === "desk") return { title: "Desktop", count: "", chip: false, sub: "Every screen · the icons and the desk's clocks", tools: [] }
         if (section === "lock") return { title: "Lock screen", count: "", chip: false, sub: "Every screen · the picture and the time on it, before Plasma asks for the password",
                                          tools: [["lock", "Lock now", "", "lock:now"]] }
         if (section === "modules") return { title: "Modules", count: String(model.lookModules.length), chip: false,
@@ -390,11 +395,6 @@ LensPage {
         naming.openAt(at, model.suggestName(), { title: "Save this look", note: "Everything on this page but Modules, under a name.", most: model.nameLen, save: n => model.savePreset(n) })
     }
     function lookMenu(it, at) { lookMenuObj.it = it; lookMenuObj.visualParent = at; lookMenuObj.open(0, at.height + d(10)) }
-    function saveMix(at, mat, area) {
-        naming.openAt(at, model.suggestMix(mat), { title: "Keep this mix", note: "The material and its options here, to wear on any place.", most: 20,
-                                                   save: n => model.saveMix(n, area) })
-    }
-    function mixMenu(it, area, at) { mixMenuObj.it = it; mixMenuObj.area = area; mixMenuObj.visualParent = at; mixMenuObj.open(0, at.height + d(10)) }
 
     Connections { target: ts.model; function onStatusChanged() { if (ts.model.status) ts.say(ts.model.status) } }
 
@@ -472,7 +472,6 @@ LensPage {
                                                                   "walls:discover": "Look on wallhaven for more, shaped for this screen.", "online:back": "Back to the wallpapers you have.",
                                                                   "online:more": "The next ones it found.",
                                                                   "lock:now": "Locks the screen, to see it for real.",
-                                                                  "bar:edit": "Opens the taskbar editor on that screen: add, move and remove what's on the bar.",
                                                                   "modules:settings": "Opens Settings on Features: every module, Atom's own and yours, on or off." })[modelData[3]]
                         act: modelData[1]
                         onActivated: ts.toolDo(modelData[3])
@@ -512,8 +511,8 @@ LensPage {
                 height: parent.height
                 contentRoom: parent.width
                 loaded: ts.section !== "walls" && !ts.reading
-                sourceComponent: ts.section === "colours" ? coloursC : ts.section === "materials" ? materialsC : ts.section === "looks" ? looksC : ts.section === "launcher" ? launcherC
-                               : ts.section === "desk" ? deskC : ts.section === "lock" ? lockC : ts.section === "taskbar" ? taskbarC : ts.section === "modules" ? modulesC : lightsC
+                sourceComponent: ts.section === "colours" ? coloursC : ts.section === "materials" || ts.section === "taskbar" ? tryC : ts.section === "looks" ? looksC : ts.section === "launcher" ? launcherC
+                               : ts.section === "desk" ? deskC : ts.section === "lock" ? lockC : ts.section === "modules" ? modulesC : lightsC
             }
             NumberAnimation on opacity { id: bodyIn; from: 0; to: 1; duration: Tokens.ms(420); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn }
         }
@@ -523,12 +522,11 @@ LensPage {
     Component { id: wallsC; StudioWalls { studio: ts } }
     Component { id: onlineC; StudioOnline { studio: ts } }
     Component { id: coloursC; StudioColours { studio: ts } }
-    Component { id: materialsC; StudioMaterials { studio: ts } }
+    Component { id: tryC; StudioTry { studio: ts } }
     Component { id: looksC; StudioLooks { studio: ts } }
     Component { id: launcherC; StudioLauncher { studio: ts } }
     Component { id: deskC; StudioDesktop { studio: ts } }
     Component { id: lockC; StudioLock { studio: ts } }
-    Component { id: taskbarC; StudioTaskbar { studio: ts } }
     Component { id: lightsC; StudioLights { studio: ts } }
     Component { id: modulesC; StudioModules { studio: ts } }
 
@@ -590,15 +588,6 @@ LensPage {
         PlasmaExtras.MenuItem { text: "Save the current look over it"; icon: "document-save"; onClicked: if (lookMenuObj.it) ts.model.savePreset(lookMenuObj.it.name) }
         PlasmaExtras.MenuItem { separator: true }
         PlasmaExtras.MenuItem { text: "Delete"; icon: "edit-delete"; onClicked: if (lookMenuObj.it) ts.model.deletePreset(lookMenuObj.it.name) }
-    }
-    PlasmaExtras.Menu {
-        id: mixMenuObj
-        property var it: null
-        property string area: ""
-        PlasmaExtras.MenuItem { text: "Wear it"; icon: "view-refresh"; onClicked: if (mixMenuObj.it) ts.model.wearMix(mixMenuObj.it, mixMenuObj.area) }
-        PlasmaExtras.MenuItem { text: "Save what's here over it"; icon: "document-save"; onClicked: if (mixMenuObj.it) ts.model.saveMix(mixMenuObj.it.name, mixMenuObj.area) }
-        PlasmaExtras.MenuItem { separator: true }
-        PlasmaExtras.MenuItem { text: "Delete"; icon: "edit-delete"; onClicked: if (mixMenuObj.it) ts.model.removeMix(mixMenuObj.it.id) }
     }
 
     RiceShell {

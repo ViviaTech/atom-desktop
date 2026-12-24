@@ -348,6 +348,7 @@ def ui_set(args, screen=None):
         return args[i + 1] if i + 1 < len(args) else ""
 
     util.hold_lock()
+    chosen = []
     with util.edit_settings() as cfg:
         ui = cfg.setdefault("ui", {})
         if "--auto" in args:
@@ -357,6 +358,7 @@ def ui_set(args, screen=None):
                 ui["size"] = round(max(0.5, min(2.5, float(val("--size")))), 2)
             except ValueError:
                 sys.exit("--size is a number (1 = the standard size)")
+            chosen.append("*")
         if "--own" in args:
             ds = displays.probe()
             key = screen or focused_output()
@@ -373,7 +375,10 @@ def ui_set(args, screen=None):
                 except ValueError:
                     sys.exit("--own is a number or auto")
             cfg["displays"] = {k: v for k, v in cfg["displays"].items() if v}
-    from . import reconcile
+            chosen.append(d.id)
+    from . import bar, reconcile
+    if chosen:
+        bar.take_size(chosen)
     reconcile.run()
 
 
@@ -448,6 +453,7 @@ def page():
             "pending": [str(walls.thumb_file(i)) for i in pictures(ss) if not walls.has_thumb(i)],
             "screens": screens_info([dict(s) for s in ss]), "presets": presets_info(ss),
             "presetLen": presets.PRESET_LEN, "moods": list(palette.MOODS), "ui": ui_info(ds),
+            "ready": presets.READY,                     # the looks that come with Atom
             "bar": bar.page(),                          # each screen's taskbar and the styles there are
             "top": {"size": screens.top_size(cfg)},     # (read after screens(): it migrates settings)
             "modules": modules.state_list(cfg, tiers=modules.EXTERNAL_TIERS),

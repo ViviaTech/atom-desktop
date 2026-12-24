@@ -1,7 +1,7 @@
 {
   "format": 1,
   "name": "Solid",
-  "description": "Fully opaque, tuned to the screen's palette: nothing behind ever shows.",
+  "description": "Solid: nothing behind it ever shows.",
   "author": "ViVia Technologies",
   "kind": "opaque",
   "inputs": ["palette"],

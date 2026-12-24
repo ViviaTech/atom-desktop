@@ -46,10 +46,11 @@ By hand (developers): clone anywhere, then `./rice.py install --dry-run`, `./ric
 
 Every screen has five places, each wearing a material of its own: the **taskbar**, the **launcher** (and the power page),
 the **panels** (the sheets that grow out of the bar), the **windows** (apps, Atom Settings, notifications, the game menu)
-and the **on-screen keyboard**. The Theme page's *Materials* shows them on pictures of the real thing: pick the place, then
-the material, then its options there (its colour and how much of it, the frost, the brightness, text kept readable). A
-material with its options can be kept under a name, a **mix**, and worn on any place of any screen. With `All screens`
-chosen a pick goes to every screen. Saved looks keep them.
+and the **on-screen keyboard**. **Try it on** (`atom look edit`, or *Materials* and *Taskbar* on the Theme page) is where they're
+chosen, on the desktop itself: a low deck above the taskbar, and what you light is worn at once by the real thing, for this
+screen or every one. Its *Fine tune* has the rest (its colour and how much of it, the frost, the brightness, text kept
+readable). A material with its options can be kept under a name, a **mix**, and worn on any place of any screen. Saved looks
+keep them.
 
 | Material | Key | Description |
 | :--- | :--- | :--- |
@@ -85,7 +86,7 @@ rice.py material mix save NAME PLACE | wear ID PLACE | remove ID
 - **Bars fit their screen.** When a bar needs more room than its screen has (e.g. moving from a desk monitor to the laptop panel), pinned apps that don't fit fold into a folder tile that opens them in a popup, and come back as soon as there's room.
 - **Monitors are known by their EDID** (maker, model, serial), not by connector. A monitor keeps its colours, size and place in your themes when it moves to another port (`./rice.py displays`).
 - **Odd arrangements get flagged.** Overlapping or disconnected monitors are flagged with a notification and a one-click fix chip on the Theme page.
-- **UI size is standardised.** Each screen gets the size that looks the same from where you sit (calculated from pixel density and viewing distance), larger with the system's text size. The Theme page provides 0.05× tick sliders for Launcher size, Top bar size, and Taskbar size (Automatic per screen or uniform everywhere).
+- **UI size is standardised.** Each screen gets the size that looks the same from where you sit (calculated from pixel density and viewing distance), larger with the system's text size. The Theme page has the launcher's size, and Try it on the taskbar's and the top strip's (what suits each screen, or one size everywhere).
 
 ---
 
@@ -161,10 +162,10 @@ it, while Atom draws the rest.
   [qml/AtomBar/styles/README.md](qml/AtomBar/styles/README.md).
 - **The taskbar editor.** Right-click a bar, **Edit Taskbar…** (or `atom bar edit`): the screen becomes a
   showroom around the bar. Drag widgets and islands along it, off it to remove them, or bring new ones in from the
-  Widgets shelf; pick the bar style and material from the deck; Undo/Redo (`Ctrl+Z`), Done. Keys and a controller
+  Widgets shelf; put it on another edge or make it shorter; Undo/Redo (`Ctrl+Z`), Done. Keys and a controller
   work everywhere in it. KDE's own panel settings stay a click away inside it (*Classic panel settings*).
-- **How each screen's bar looks** is on the Theme page too (*Taskbar*): its style, the style's options, its size, and
-  "Copy to every screen". Saved looks keep it.
+- **How each screen's bar looks** is tried on (`atom look edit taskbar`, the editor's *Look*, the Theme page's *Taskbar*): its
+  style, material, corners, spacing and size. Saved looks keep it.
 - **Your own panels stay yours.** Atom never touches a KDE panel you made; Atom's widgets work on those too.
   `atom bar convert` turns one into an Atom bar if you want (a backup first; `--undo` brings it back). Bars from
   Atom before 2.0 (KDE's panel with Panel Colorizer) switch on their own.
@@ -221,6 +222,8 @@ Each native module supports `auto` (on when the machine has what it needs), `on`
 ```
 atom next|prev|random|<image> [--screen focused|all|<output>]   set wallpaper and re-theme from it
 atom look save|load|delete <name>                               saved looks: the whole Theme page but Modules
+atom look edit [whole|taskbar|strip|launcher|panels|windows|keyboard]    try looks on: a deck over the desktop
+atom look wear [NAME]                                           the looks that come with Atom
 atom undo [ID | --list] | atom redo                             the last change of the look back, all of it (and that again)
 atom theme show|set|reset ...                                   hand-picked colours & mood per screen
 atom theme keep on|off [--screen S|all]                         they stay with the screen's next wallpaper (off)
@@ -228,7 +231,8 @@ atom material [--screen S|all] [--part P,...] [NAME]            each screen's ta
 atom modules list [--tier native|optional|user|all]             inspect tiered modules
 atom modules mode <id> auto|on|off | enable|disable|set ...     toggle & configure native or optional modules
 atom launcher style simplified|atom | launcher size F           launcher style and scale
-atom ui show|set ... | top size F                               taskbar and top bar sizing
+atom ui show|set ... | top size F                               taskbar and top strip sizing
+atom top strip [show=on|off look=pills|line ...]                the strip of open windows at the top of the screens
 atom icons [NAME]                                               the icon themes there are, or the one in use from now on
 atom desk music on|off | desk date|backing ...                  what the desk's clocks show
 atom walls-index                                                index wallpapers (mood, hue, palette)

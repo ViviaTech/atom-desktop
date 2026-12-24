@@ -4,7 +4,7 @@ import Atom
 // The shell's own surfaces on one screen (Shell.host() makes a set per screen, docs/taskbar/README.md R8): the sheet
 // its panels morph on (SheetWindow), the on-screen keyboard (KeyboardWindow, its own surface so it can appear above
 // the lock screen without exposing panels or notifications), its part of the power overlay (PowerWindow) and Game
-// Keeper's game menu over a game there (GameMenu, only while that module is on). They belong to the screen, not to a
+// Keeper's game menu over a game there (GameMenu, only while that module is on), and the look deck while it's open. They belong to the screen, not to a
 // bar: a screen with no bar, or with two, still has exactly one of each. (A bar's own things, such as a docked floor,
 // stay with the bar.)
 QtObject {
@@ -46,6 +46,28 @@ QtObject {
             required property var modelData
             screenObj: modelData
         }
+    }
+    // the look deck (look/LookWindow.qml): loaded when it's opened here, gone once it's closed and has nothing left to do
+    property bool lookUp: false
+    property Component lookWindow: null
+    function lookAsked() {
+        if (Shell.kind !== "look" || Shell.screen !== surfaces.name)
+            return
+        if (!surfaces.lookWindow)
+            surfaces.lookWindow = Qt.createComponent(Qt.resolvedUrl("look/LookWindow.qml"))
+        if (surfaces.lookWindow.status === Component.Error)
+            console.warn("the look deck:", surfaces.lookWindow.errorString())
+        surfaces.lookUp = true
+    }
+    property Connections lookWatch: Connections {
+        target: Shell
+        function onKindChanged() { surfaces.lookAsked() }
+        function onScreenChanged() { surfaces.lookAsked() }
+    }
+    property Instantiator look: Instantiator {
+        model: surfaces.lookUp ? surfaces.here : []
+        delegate: surfaces.lookWindow
+        onObjectAdded: (index, o) => o.gone.connect(() => { surfaces.lookUp = false })
     }
     // made only once the module is on
     property Instantiator gameMenu: Instantiator {

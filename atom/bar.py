@@ -72,7 +72,7 @@ def style_ids():
     return [s["id"] for s in styles()]
 
 
-# Plasma's own values for the window settings a style may bring (qml/AtomBar/editor/edit.js PLASMA)
+# Plasma's own values for the window settings a style may bring
 WINDOW_PLAIN = {"floating": False, "floatingApplets": False, "lengthMode": "fill", "alignment": "center",
                 "hiding": "none", "opacity": "adaptive"}
 
@@ -86,7 +86,7 @@ def style_panel(sid):
 
 def style_window(old, new):
     """What a change of style sets on the bar's window: the new one's settings, and Plasma's own back for those only
-    the old one had set (edit.js styleWindow() is the same)."""
+    the old one had set."""
     return {**{k: WINDOW_PLAIN[k] for k in style_panel(old) if k in WINDOW_PLAIN}, **style_panel(new)}
 
 
@@ -385,13 +385,13 @@ def set_style(ids, style, options=None):
     return done
 
 
-def post(command):
-    """Sends one command to the bars over the Bus (topic `atombar`, qml/AtomBar/Bar.qml command()):
+def post(command, topic=TOPIC):
+    """Sends one command to the bars over the Bus (topic `atombar`, qml/AtomBar/Bar.qml command(); or another `topic`):
     {bar: id | "all", op, ...}. Fire and forget: the bars log what they did under Shell.debug."""
     import dbus
     bus = dbus.Interface(dbus.SessionBus().get_object("org.kde.plasmashell", "/Atom", introspect=False),
                          "org.viviatech.Atom")
-    bus.Post(TOPIC, json.dumps(command), timeout=10)
+    bus.Post(topic, json.dumps(command), timeout=10)
 
 
 def window(bar, values):
@@ -405,15 +405,23 @@ def window(bar, values):
 
 def _registry():
     """made: {display id: the bar Atom made for it}; declined: the displays whose bar the user deleted; sizes:
-    {bar: the thickness Atom gave it last} (a bar with another one was resized by hand); seen: every panel's id at the
-    last look."""
+    {bar: the thickness Atom gave it last} (a bar with another one was resized by hand); chosen: the displays a size was
+    chosen for since the last look (take_size()); seen: every panel's id at the last look."""
     r = util.load_own(REGISTRY, {})
     return {"made": dict(r.get("made") or {}), "declined": list(r.get("declined") or []),
-            "sizes": dict(r.get("sizes") or {}), "seen": list(r.get("seen") or [])}
+            "sizes": dict(r.get("sizes") or {}), "chosen": list(r.get("chosen") or []), "seen": list(r.get("seen") or [])}
 
 
 def _save_registry(reg):
     util.save_json(REGISTRY, reg)
+
+
+def take_size(ids):
+    """A size was chosen for the displays `ids` ("*": every one that has none of its own): at the next look their bars
+    take it, one resized by hand too."""
+    reg = _registry()
+    reg["chosen"] = sorted({*reg["chosen"], *ids})
+    _save_registry(reg)
 
 
 def _replaced(ids, seen):
@@ -424,7 +432,8 @@ def _replaced(ids, seen):
 
 def ensure(ss, cfg=None):
     """Bars for screens `ss` (screens.screens()). Every Atom bar on a present screen takes its screen's thickness,
-    unless it was resized by hand (back at its screen's own size, it follows again). One of Atom's bars from before
+    unless it was resized by hand (it follows again back at its screen's own size, or once a size is chosen for the
+    screen: take_size()). One of Atom's bars from before
     2.0 (KDE's panel with Panel Colorizer) on a present screen is converted (convert(), the main screen's first, the
     others in its style). A screen with no bar gets one like the main screen's (its islands, style and style options;
     today's bar when the main screen has none), unless settings `bar.new_screens` is false or that display's bar was
@@ -439,6 +448,12 @@ def ensure(ss, cfg=None):
     ask = lambda: json.loads(_shell(util.script("atombar-ensure", container=CONTAINER, heights=heights,
                                                 sizes=reg["sizes"], colorizer=COLORIZER)) or "{}")
     found = ask()
+    own = cfg.get("displays") or {}
+    chosen = {s["screen"] for s in ss if s["id"] in reg["chosen"] or "*" in reg["chosen"] and "size" not in (own.get(s["id"]) or {})}
+    if byhand := [p["id"] for p in found.get("panels", []) if p["screen"] in chosen and p["type"] == CONTAINER and "follows" not in p]:
+        reg["sizes"] = {k: v for k, v in reg["sizes"].items() if int(k) not in byhand}
+        found = ask()
+    reg["chosen"] = []
     made, main = [], None
     # Atom's bars from before (KDE's panel + Panel Colorizer, which Atom no longer drives): they switch, the main
     # screen's first (a backup first, as for every conversion)
@@ -459,7 +474,7 @@ def ensure(ss, cfg=None):
     ids = {p["id"] for p in panels}
     taken = {p["screen"] for p in panels}
     if panels and _replaced(ids, reg["seen"]):
-        reg = {"made": {}, "declined": [], "sizes": {}, "seen": []}
+        reg = {"made": {}, "declined": [], "sizes": {}, "chosen": [], "seen": []}
     for did, cid in list(reg["made"].items()):         # (bars Atom made that are gone: the user deleted them)
         if cid not in ids:
             del reg["made"][did]

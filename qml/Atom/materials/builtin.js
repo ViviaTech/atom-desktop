@@ -10,7 +10,7 @@ var MATERIALS = {
     "solid": {
         "id": "solid",
         "name": "Solid",
-        "description": "Fully opaque, tuned to the screen's palette: nothing behind ever shows.",
+        "description": "Solid: nothing behind it ever shows.",
         "author": "ViVia Technologies",
         "kind": "opaque",
         "builtin": true,
@@ -33,7 +33,7 @@ var MATERIALS = {
     "satin": {
         "id": "satin",
         "name": "Satin",
-        "description": "Opaque, with a brighter sheen and fine grain.",
+        "description": "Solid, with a sheen and fine grain.",
         "author": "ViVia Technologies",
         "kind": "opaque",
         "builtin": true,
@@ -56,7 +56,7 @@ var MATERIALS = {
     "aurora": {
         "id": "aurora",
         "name": "Aurora",
-        "description": "Opaque, a soft mesh of the wallpaper's three accents.",
+        "description": "Solid, washed with the wallpaper's three colours.",
         "author": "ViVia Technologies",
         "kind": "opaque",
         "builtin": true,
@@ -88,7 +88,7 @@ var MATERIALS = {
     "matte": {
         "id": "matte",
         "name": "Sanded glass",
-        "description": "A live blur of whatever is behind, under fine frosted grain.",
+        "description": "What's behind it, blurred, under fine grain.",
         "author": "ViVia Technologies",
         "kind": "live",
         "builtin": true,
@@ -111,7 +111,7 @@ var MATERIALS = {
     "clear": {
         "id": "clear",
         "name": "Blur",
-        "description": "A pure live blur of whatever is behind, windows included.",
+        "description": "What's behind it, blurred.",
         "author": "ViVia Technologies",
         "kind": "live",
         "builtin": true,
@@ -131,7 +131,7 @@ var MATERIALS = {
     "none": {
         "id": "none",
         "name": "Clear",
-        "description": "True transparency: whatever lies behind shows straight through.",
+        "description": "What's behind it, sharp, a little darker.",
         "author": "ViVia Technologies",
         "kind": "transparent",
         "builtin": true,

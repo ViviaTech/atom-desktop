@@ -6,6 +6,21 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 
 ## Unreleased
 
+**Try it on**
+- **Your desktop's look is chosen on your desktop**: a low deck above the taskbar, one question at a time. Along its top what
+  you're dressing (the whole look, the taskbar, the top strip, the launcher, the panels, windows, the keyboard), and the answers
+  in a row: what you light is worn at once by the real thing. What you leave on stays; Undo takes it back.
+- The launcher, the Control Center and the keyboard come up behind it while you choose theirs.
+- **Whole looks come with Atom** now: six to walk through, your own saved ones beside them, and what you wore lately.
+- A material's picture shows what it does: a corner of a panel over your wallpaper and a page of text.
+- "This screen" or "Every screen" is always in sight, and only there when there's a choice.
+- The top strip's settings are together: pills, a line or nothing, its size, the names, the pictures, the music. The app icons'
+  own settings keep only what's about the icons.
+- One home for each thing: the taskbar's editor is for what's on the bar and where it is; its Look tab, and Materials and
+  Taskbar on the Theme page, lead here. So does the search ("materials", "taskbar look", "top strip"), and `atom look edit`.
+- A size you choose counts for a taskbar you once made bigger by hand, too.
+- With the mouse, the keys or a controller (LB RB, the D-pad, X to undo, Y for the screens, B).
+
 **Your region**
 - **Dates, times and temperatures follow your region** (Settings > Region & Language) on the taskbar, the desk, the calendar, the
   launcher and the lock screen: a 12- or 24-hour clock, the day or the month first, the week's first day, °C or °F. Names of

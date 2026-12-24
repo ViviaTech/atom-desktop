@@ -71,8 +71,12 @@
     rice.py launcher style NAME   which launcher opens: simplified (rows under a hero) or atom (the apps as an
                              atom); any folder of the launcher's ui/styles/ with a Stage.qml is a style; settings
                              launcher.style, applied at the next opening
-    rice.py top size F       the top bar's own size (Glimpse's band), apart from the taskbar's: 1 = each
-                             screen's standard size; settings top.size, applied live
+    rice.py top size F       the top strip's own size (and the shelf of windows it opens), apart from the taskbar's: 1 =
+                             each screen's standard size; settings top.size, applied live
+    rice.py top strip [KEY=VALUE...]
+                             the strip at the top of every screen: show on|off, look pills|line, height 3..16, names,
+                             pictures and music on|off (what the open shelf shows), order name|screen|recent, hold MS (how
+                             long to push over a fullscreen window); nothing: as it is (atom/strip.py)
     rice.py desk backing [off|auto|always]
                              the desk clock's backing, a soft frost behind its text: auto (default) shows it
                              only where the wallpaper under the clock is busy or too bright to read on;
@@ -149,6 +153,11 @@
     rice.py look save|load|delete <name>     (`preset`, its old name, works too)
                              saved looks: every screen's wallpaper (and the one that drives the
                              theme) under a short name, to switch whole looks at once
+    rice.py look edit [TAB] [--screen NAME]
+                             try looks on the desktop itself: whole, taskbar, strip, launcher, panels, windows or
+                             keyboard; without --screen, where the taskbar's islands are
+    rice.py look wear [NAME] a look that comes with Atom, on --screen or every screen: the taskbar's style and what every
+                             surface is made of; your wallpaper and colours stay. No NAME: the ones there are
     rice.py looks            JSON list of the saved looks, with thumbnails (for the picker)
     rice.py theme show       JSON for the Theme page: a screen's mood, wallpaper swatches, accents
                              (auto and current) and its overrides
@@ -447,9 +456,18 @@ def command(arg, args, target, screen_given):
     elif arg == "lockscreen":       # Atom's part of Plasma's lock screen (atom/lock.py)
         from atom import lock
         sys.exit(lock.main(args[1:]))
-    elif arg == "top":              # the top bar's own size (palettes' _topScale: Glimpse reads them live)
+    elif arg == "top" and args[1:2] == ["strip"]:       # the strip as it is on every screen (each taskbar reads the file live)
+        from atom import strip
+        try:
+            values = strip.parse(args[2:])
+        except ValueError as e:
+            sys.exit(f"top strip: {e}")
+        if values:
+            strip.choose(values)
+        print("\n".join(f"{k} {strip.say(k, v)}" for k, v in strip.now().items()))
+    elif arg == "top":              # its size (palettes' _topScale: Glimpse reads them live)
         if len(args) < 3 or args[1] != "size":
-            sys.exit("rice.py top size F   (1 = the standard size on every screen)")
+            sys.exit("rice.py top size F   (1 = the standard size on every screen)\nrice.py top strip [KEY=VALUE...]")
         try:
             v = round(max(screens.TOP_RANGE[0], min(screens.TOP_RANGE[1], float(args[2]))), 2)
         except ValueError:
@@ -588,9 +606,28 @@ def command(arg, args, target, screen_given):
         sys.exit(undo.main(args))
     elif arg == "look":
         sub, name = (args[1:3] + ["", ""])[:2]
-        if sub not in ("save", "load", "delete"):
-            sys.exit("rice.py look save|load|delete <name>")
+        if sub not in ("save", "load", "delete", "wear", "edit") or sub == "edit" and name not in ("", *presets.PLACES):
+            sys.exit(f"rice.py look save|load|delete <name>\nrice.py look wear [NAME]\nrice.py look edit [{'|'.join(presets.PLACES)}]")
+        if sub == "edit":           # (qml/Atom/look: the shell opens it)
+            from atom import bar
+            bar.post({"op": "edit", "tab": name, "screen": "" if screen_given in (None, "focused", "all") else screen_given}, "look")
+            return
+        if sub == "wear" and not name:
+            print("\n".join(f"{r['id']:<16} {r['name']:<16} {r['desc']}" for r in presets.READY))
+            return
         util.hold_lock()
+        if sub == "wear":
+            r, ss = presets.ready(name), screens.screens()
+            where = screen_given or "all"
+            where = theme.focused_output() or "all" if where == "focused" else where
+            ids = [s["id"] for s in ss if where in ("all", s["name"], s["id"])]
+            if not r or not ids:
+                sys.exit(f"no screen {where}" if r else f"Atom has no look {name!r}: " + ", ".join(x["id"] for x in presets.READY))
+            presets.wear_ready(r, ids, ss)
+            from atom import materials
+            materials.apply(ss)
+            print(r["name"])
+            return
         if sub == "save":
             presets.preset_save(name, screens.screens())
         elif sub == "delete":

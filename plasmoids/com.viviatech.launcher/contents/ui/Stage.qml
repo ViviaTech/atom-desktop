@@ -107,7 +107,7 @@ Window {
     // (and beneath the power page opened from it: it stays, its content steps back: powerOver)
     readonly property bool wanted: Shell.screen === screenName
                                    && (Shell.kind === "launcher" || (!!Shell.under && Shell.under.kind === "launcher" && Shell.under.screen === screenName))
-    readonly property bool powerOver: wanted && Shell.kind === "power"
+    readonly property bool powerOver: wanted && (Shell.kind === "power" || Shell.kind === "look")      // (or the look deck: it only looks at it)
     // the content steps back while the power page is over it, and comes forward as it folds away (a beat
     // after: the power page's actions leave first), on the calm curves: one room, the content changing
     property real coverP: 0
@@ -118,7 +118,7 @@ Window {
         coverWait.duration = powerOver ? 0 : Tokens.ms(230)
         coverMove.duration = powerOver ? Tokens.ms(220) : Tokens.ms(460)
         coverMove.easing.bezierCurve = powerOver ? Tokens.calmOut : Tokens.calmIn
-        coverMove.to = powerOver ? 1 : 0
+        coverMove.to = powerOver && Shell.kind === "power" ? 1 : 0
         coverAnim.start()
         if (!powerOver) Qt.callLater(() => keys.forceActiveFocus())
         if (Shell.debug) console.warn("ATOM stage", screenName, powerOver ? "under the power page" : "back from the power page")
@@ -1112,7 +1112,7 @@ Window {
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: stage.u(26)
                 spacing: stage.u(24)
-                opacity: stage.topO * (stage.pointerMode || stage.theming ? 0 : 1) * (1 - stage.manageP)       // the pointer in use: they'd only be in the way (the Theme page has its own)
+                opacity: stage.topO * (stage.pointerMode || stage.theming || Shell.kind === "look" ? 0 : 1) * (1 - stage.manageP)       // the pointer in use: they'd only be in the way (the Theme page has its own)
                 Behavior on opacity { enabled: stage.phase === "open"; NumberAnimation { duration: Tokens.ms(300) } }
                 Repeater {
                     model: Gamepad.inUse ? [["✥", "Move"], ["A", "Open"], ["X", "Options"], ["LB  RB", "Switch"], ["Y", "Theme"], ["B", "Close"]]
@@ -1315,7 +1315,7 @@ Window {
     // the controller's buttons with no key of their own (Atom.Native Gamepad: the rest arrive as keys)
     Connections {
         target: Gamepad
-        enabled: stage.wanted && stage.phase === "open"
+        enabled: stage.wanted && !stage.powerOver && stage.phase === "open"
         function onButton(name) {
             if (name === "select" && !stage.powerOver) { stage.toggleManager(""); return }     // (View: Atom Manager)
             if (name === "start" && stage.theming && stage.studio && stage.studio.start()) return      // (the Theme page's ≡: Undo)

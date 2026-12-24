@@ -15,7 +15,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import rice  # noqa: E402
-from atom import bar, kde, lock, materials, modules, panel, presets, screens, theme, undo, util, walls  # noqa: E402
+from atom import bar, kde, lock, materials, modules, panel, presets, screens, strip, theme, undo, util, walls  # noqa: E402
 
 BLUE, RED, GREEN = "blue.png", "red.png", "green.png"
 
@@ -75,7 +75,7 @@ class Desk(unittest.TestCase):
                 (theme, "retheme", ran("theme", [])), (theme, "focused_output", lambda: "DP-1"), (theme, "apply_rgb", ran("lights")),
                 (theme.tokens, "write", ran("")), (kde, "set_lockscreen", ran("")), (walls, "thumb", lambda i: walls.thumb_file(i)),
                 (bar, "bars", lambda: copy.deepcopy(self.bars)), (bar, "set_config", set_config), (bar, "apply", lay_out),
-                (bar, "backup", lambda: self.t), (panel, "ensure_bars", ran("bars")), (lock, "start", ran("lock")), (lock, "sync", ran("lock")),
+                (bar, "window", ran("window")), (bar, "REGISTRY", self.state / "bars.json"), (bar, "backup", lambda: self.t), (panel, "ensure_bars", ran("bars")), (lock, "start", ran("lock")), (lock, "sync", ran("lock")),
                 (materials, "apply", ran("materials")), (undo.subprocess, "Popen", ran("offer")), (undo, "_kept", None)):
             self.enterContext(mock.patch.object(obj, name, value))
         self.addCleanup(self.unlock)
@@ -89,6 +89,7 @@ class Desk(unittest.TestCase):
         """All there is of the look: the files word for word (but for an empty section left in the settings), the screens'
         wallpapers, the taskbars."""
         texts = {f.name: util.text(f) for f in (presets.OVERRIDES, presets.LEAD, presets.PRESETS, presets.LIGHTS)}
+        texts["strip"] = strip.now()
         texts["settings"] = {k: v for k, v in json.loads(util.text(util.SETTINGS)).items() if v != {}}
         return texts, presets.current_wallpaper(), [s["image"] for s in self.ss], [(bar.look(b), bar.template_of(b)) for b in self.bars]
 
@@ -134,10 +135,13 @@ class OneWayBack(Desk):
                ("the launcher's size", ["launcher", "size", "1.5"], "Undone: the launcher's new size"),
                ("the launcher", ["launcher", "style", "atom"], "Undone: the new launcher"),
                ("a screen's own size", ["ui", "set", "--size", "1.3"], "Undone: the taskbar's new size"),
-               ("the top bar", ["top", "size", "1.4"], "Undone: the top bar's new size"),
+               ("the top bar", ["top", "size", "1.4"], "Undone: the top strip's new size"),
                ("the clock", ["desk", "date", "off"], "Undone: the clock's new date"),
                ("the music on the desk", ["desk", "music", "off"], "Undone: the change to music on the desk"),
                ("the selector", ["selector", "glide"], "Undone: the new selector"),
+               ("one of Atom's looks, on one screen", ["look", "wear", "clear-water", "--screen", "eDP-1"], "Undone: “Clear water”"),
+               ("one of Atom's looks, everywhere", ["look", "wear", "Bare desk"], "Undone: “Bare desk”"),
+               ("the top strip", ["top", "strip", "look=line", "names=on"], "Undone: the change to the top strip"),
                ("the lock screen", ["lockscreen", "orbit"], "Undone: the new lock screen"))
 
     def test_every_change_comes_back_whole_and_goes_again(self):

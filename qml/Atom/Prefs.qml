@@ -63,9 +63,14 @@ Item {
     }
     readonly property var materials: ["solid", "satin", "aurora", "matte", "clear", "liquid", "none"].concat(Object.keys(userMaterials))
     function materialInfo(id) { return BuiltinMaterials.MATERIALS[id] || userMaterials[id] || null }
+    // What's being tried on (look/LookDeck.qml), worn at once: the command that keeps it follows, and then this goes.
+    // { on: a screen's name or "all", materials: { part: id }, adds: { area: all that's chosen there }, bar: { option: value },
+    //   params: { material: { param: value } } }, or null
+    property var trying: null
+    function tried(what, screen) { return trying && trying[what] && screen && (trying.on === "all" || trying.on === screen) ? trying[what] : null }
     function materialParams(id) {
         const i = materialInfo(id)
-        const own = (value.material_params || {})[id] || {}
+        const own = Object.assign({}, (value.material_params || {})[id] || {}, (trying && trying.params || {})[id] || {})
         const v = [0, 0, 0, 0]
         const ps = i && i.params ? i.params : []
         for (let k = 0; k < ps.length && k < 4; k++) {
@@ -102,7 +107,8 @@ Item {
     }
     function adds(area, pal) {
         const v = (pal && pal.values) || ({}), t = v._places || places, d = v._display ? v._display.id : ""     // (_places: a mix's picture, tools/nested)
-        const raw = Object.assign({}, t[area] || {}, d && t[d] && t[d][area] ? t[d][area] : {})
+        const on = tried("adds", pal && pal.output)
+        const raw = on && on[area] ? on[area] : Object.assign({}, t[area] || {}, d && t[d] && t[d][area] ? t[d][area] : {})
         const num = (v, hi) => typeof v === "number" && isFinite(v) ? Math.max(0, Math.min(hi, v)) : null
         const s = String(raw.tint || ""), m = raw.material ? materialInfo(raw.material) : null
         return {
@@ -221,6 +227,9 @@ Item {
         return { color: l.color, alpha: l.alpha * k, frost: mat === "liquid" && a.frost === null ? (overflowing ? 12 : Math.round(4 + 10 * busy)) * k : 0 }
     }
     function material(pal, part) {
+        const on = tried("materials", pal && pal.output)
+        if (on && materials.indexOf(on[part]) >= 0)
+            return on[part]
         const all = pal && pal.values && pal.values._materials ? pal.values._materials : ({})
         // (a palette from before the panels and the keyboard had their own)
         const m = all[part] || all[part === "sheets" ? "taskbar" : part === "keyboard" ? "windows" : part]

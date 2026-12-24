@@ -1,7 +1,7 @@
 """The way back from a change of the look. Before a command changes it (rice.py's verbs and `rgb.py set`: the ones
 `change()` knows), the desk is kept as it is; `rice.py undo` wears it again, all of it: every screen's wallpaper and
-hand-picked colours, the materials, the taskbars, the sizes, the launcher, the selector, the lock screen, the icons and the
-keyboards' lighting. `rice.py redo` takes an undo back.
+hand-picked colours, the materials, the taskbars, the top strip, the sizes, the launcher, the selector, the lock screen, the
+icons and the keyboards' lighting. `rice.py redo` takes an undo back.
 
 ~/.local/state/rice/undo.json: {"steps": [oldest .. newest], "redo": [...]}, the last KEEP of them. A step:
   id, key            what kind of change: the same kind again within SAME seconds is the same step (a slider dragged, a
@@ -19,7 +19,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import presets, screens, util, walls
+from . import presets, screens, strip, util, walls
 
 KEEP = 6
 SAME = 20           # seconds
@@ -68,7 +68,10 @@ def change(args, target="focused"):
     changes none of it (or asks for something else)."""
     arg, sub, n = (args + ["", ""])[0], (args + ["", ""])[1], len(args)
     key = lambda *w: " ".join(w + (target,))
-    if arg == "look" and n > 2:
+    if arg == "look" and sub == "wear" and n > 2:
+        r = presets.ready(args[2])
+        return {"key": key("look wear")} | _one(f"“{r['name']}”", f"“{r['name']}” is on") if r else None
+    if arg == "look" and sub in ("load", "save", "delete") and n > 2:
         name = f"“{presets.preset_name(args[2])}”"
         if sub == "load":
             return {"key": "look load"} | _one(name, name + " is on")
@@ -98,7 +101,9 @@ def change(args, target="focused"):
     if arg == "lockscreen" and n > 1 and sub != "sync":
         return {"key": "lockscreen depth"} | _one("the lock screen's depth effect") if sub == "depth" else {"key": "lockscreen"} | _one("the new lock screen")
     if arg == "top" and sub == "size" and n > 2:
-        return {"key": "top size"} | _one("the top bar's new size")
+        return {"key": "top size"} | _one("the top strip's new size")
+    if arg == "top" and sub == "strip" and n > 2:
+        return {"key": " ".join(["top strip", *(a.split("=")[0] for a in args[2:])])} | _one("the change to the top strip", "The top strip is changed")
     if arg == "icons" and n == 2 and sub != "--json":
         return {"key": "icons"} | _one("the new icons")
     if arg == "desk" and sub == "music" and n > 2:
@@ -238,7 +243,7 @@ def desk_now(modules=(), bars=False):
         e["thumb"] = str(walls.thumb_file(Path(e["image"])))
     desk = {"look": look, "settings": {p: _get(own, p) for p in SETTINGS}, "sizes": _sizes(own), "overrides": presets.overrides(),
             "lead": util.text(presets.LEAD).strip(), "theme": presets.current_wallpaper(), "lights": presets.lights(),
-            "modules": {i: _module(own, i) for i in modules}}
+            "strip": strip.now(), "modules": {i: _module(own, i) for i in modules}}
     if bars:
         from . import bar
         by_screen = {s["screen"]: s["id"] for s in ss}
@@ -256,7 +261,7 @@ def _differs(now, desk):
     """What's another in the two desks: names of their parts, the settings' own paths, "images" and "taskbars"."""
     from . import bar
     out = {p for p, v in desk["settings"].items() if now["settings"].get(p) != v}
-    out |= {k for k in ("sizes", "overrides", "lead", "theme", "lights", "modules", "bars") if k in desk and now.get(k) != desk[k]}
+    out |= {k for k in ("sizes", "overrides", "lead", "theme", "lights", "strip", "modules", "bars") if k in desk and now.get(k) != desk[k]}
     a, b = ({e["id"]: e for e in (d["look"] or {}).get("layout", ())} for d in (now, desk))
     both = [i for i in b if i in a]
     if any(a[i]["image"] != b[i]["image"] for i in both):
@@ -299,6 +304,8 @@ def _wear(desk, now):
     if "lights" in other:
         with util.locked("rgb"):
             util.save_choices(presets.LIGHTS, desk["lights"])
+    if "strip" in other:
+        strip.choose(desk["strip"])
     ss, cfg = screens.screens(), util.settings()
     saved = {e["id"]: e for e in (desk["look"] or {}).get("layout", ())}
     for s in ss:

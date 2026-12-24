@@ -72,9 +72,10 @@ measures are logical px, and motion stays calm (Rice `Spring`, `Tokens.ms()` for
 - `panel`: Plasma's settings it needs, set once when it's picked and put back when another style is
   (`location`, `alignment` left|center|right, `lengthMode` fill|fit|custom, `hiding` none|autohide|dodgewindows|
   windowsgobelow, `opacity` adaptive|opaque|translucent, `floating`, `floatingApplets`).
-- `options`: what the editor's Style tab lets you change; a style reads them in `options`. Types: `enum` (`values`),
-  `bool`, `number` (`min`, `max`, `step`, `unit`). They stay with the bar when the style changes, so the same key in two
-  styles (`gap`, `corner`) keeps its choice; a value a style doesn't know means its default.
+- `options`: what the look deck lets you change (`corner` and `gap` as questions of their own, the rest in its Fine
+  tune); a style reads them in `options`. Types: `enum` (`values`), `bool`, `number` (`min`, `max`, `step`, `unit`). They
+  stay with the bar when the style changes, so the same key in two styles (`gap`, `corner`) keeps its choice; a value a
+  style doesn't know means its default.
 - `island`: the same for one island (its `props`; `role: "jewel"` is the launcher's).
 - `layout`: the arrangement of widgets it goes well with (`rice.py bar layout --list`): the editor's Bar tab says so.
 - `layouts`: arrangements of its own, offered while the style is on: `[{"id", "name", "description", "zones": {"start":

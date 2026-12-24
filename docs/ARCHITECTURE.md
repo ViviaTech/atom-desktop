@@ -35,6 +35,7 @@ It splits cleanly into three halves that communicate through watched JSON state,
 | `qml/AtomSettings/` | Standalone Atom Settings UI, custom `DisplayPage`, native module pages (`AtomFeaturesPage`, `AtomBatteryPage`, `AtomPadPage`), and Union/Kirigami skin overrides. |
 | `pkg/` | Native builds: `atom-native` (`Atom.Native` QML C++ plugin: `BlurBehind`, `InputMask`, `Bus`, `FileWatch`, `Tray`, `KRunner`, `Gamepad`, `WindowRest`, `LiveGlass`), `atom-glass` (C++23; the KWin effect `atom_glass` + its Wayland protocol `atom_glass_v1`: Liquid Glass drawn over the live screen, see below), `atom-settings` (C++20/Qt6/KF6 settings host), `atom-pad-im` (Wayland text input method), plus optional PKGBUILDs. |
 | `plasmoids/` | Core Plasma 6 widgets (`com.viviatech.{bar,launcher,glimpse,desk,clock,status,quick,sysstats,network,storage,session,tiling,button,shell}`; `bar` is the panel container, `button` any bar button: `atom/buttons.py`). |
+| `qml/Atom/look/` | The look deck ("Try it on"): `LookWindow` (its window), `LookDeck`, `Answer`, `FineTune`, the pictures (`Swatch`, `Sketch`, `LookCard`), and `LookModel`: what's worn, what there is, how it's put on (the launcher's `ThemeModel` is one). See "The look deck" below. |
 | `qml/AtomBar/` | Atom's bar (`import AtomBar`): the container's QML (`Bar`, `model.js`, `geometry.js`), bar styles (`styles/<id>/`), the taskbar editor (`Editor`, `editor/`). See "The bar" below. |
 | `kwin/` | `rice_islands` KWin script (tracks pointer/fullscreen to show islands on one screen at a time) plus `rice_window` and `rice_popups` motion effects. |
 | `lnf/` | Look-and-feel package (`com.viviatech.rice`): splash, and the layout a new profile starts with (Atom's bar). |
@@ -57,7 +58,7 @@ User settings live in `~/.config/atom-plasma/settings.json` over `settings.defau
 ### Materials are plugins
 
 Every material but Liquid glass is a plugin: a folder with `material.json` (name, kind, the inputs it reads,
-up to four parameters with ranges for the Theme page, how surfaces and windows veil it) and `material.glsl`, one
+up to four parameters with ranges for the look deck, how surfaces and windows veil it) and `material.glsl`, one
 function `vec4 atomMaterial(AtomMaterial m)` returning non-linear sRGB. The contract is
 [qml/Atom/materials/README.md](../qml/Atom/materials/README.md). Atom's own six live there in the same format;
 yours go in `~/.config/atom-plasma/materials/<id>/` (`atom material add|check|list|remove|set|sync`;
@@ -99,7 +100,18 @@ yours go in `~/.config/atom-plasma/materials/<id>/` (`atom material add|check|li
 - **The desk clock (`com.viviatech.desk`, `atom/layout.py`).** `layout.place()` picks the clock's spot per screen from the covered wallpaper (maps per 8 px cell in `analyse`, scored by `box_scores`/`calm_scores`; another mode passes its own `scorer`) and reports `busy`, `contrast`, `backing` and `stacked` with it (cached by `screens.py` into the palette's `_layout`). `ClockWindow.qml` is that box plus a clear margin: under the text a soft frost backing (the screen's `_glassFull`, masked by the blurred outline of the text's rows) shows per settings `desk.backing` (`off`, `auto` = where the layout says `backing`, `always`; `Prefs.deskBacking`, Theme › Desktop); the hours stack over the minutes on portrait screens, and on tiny ones the rows under the time drop from the last (`kept`). Its `front` item is the seam for layers drawn over everything, lined up with the wallpaper by `placed` and `screenSize`.
 - **The clock's depth effect (native module `depth`, `atom/depth.py`, `bin/depth.py`; opt-in).** Research and model choice: `docs/research/depth-clock.md`. Turning it on (`rice.py modules enable depth`, Theme › Desktop) builds a venv (`~/.local/share/atom-plasma/depth/venv`, pinned by `atom/data/depth-requirements.txt`) and downloads Depth Anything V2 Small (int8 ONNX, pinned URL + sha256). `screens.screen_palette` only reads finished results (`depth.lookup`) and `apply_screens` queues the screens without one (`depth.request`); the job (`bin/depth.py job`: one at a time, nice, progress in `~/.cache/rice/depth/status.json`) computes per wallpaper, screen size and scale: depth on the wallpaper as Plasma covers and crops it (`depth.fit`), the depth's planes (Otsu), a spot behind a nearer layer by Apple-like rules (`depth.choose`, else the plain layout), and a soft mask at device pixels snapped to the picture (guided filter). It writes `_layout` (`arrangement: "depth"`) and `_depth` (`mask`, `box`, `region` in device px, `scale`) into the palettes still showing that wallpaper. `ClockWindow.qml` then puts the date and status line above the time (by `Translate`, keeping the column's measures) and cuts the time, its shadow and backing out where the mask is (`stage`'s layer, an inverted `MultiEffect` mask), so the wallpaper under the window shows through: no second copy of the wallpaper has to match Plasma's resampling, only the soft mask lines up. It is native rather than an optional module because it changes the clock's placement and drawing in Core, which optional modules can't; its weight (the venv and model) is downloaded only when it's on.
 - **The system meters (`com.viviatech.sysstats`).** CPU and RAM come from ksystemstats; the GPUs are Atom's own (`atom/gpus.py`, `bin/gpus.py`, the widget's `Gpus.qml`). They are found at runtime, any number and vendor, by PCI address (never `cardN`, which changes between boots): `bin/gpus.py find` runs once per session and lists, per GPU, the sysfs files readable without root (amdgpu's busy %, VRAM or an APU's carve-out + GTT, hwmon temperature and power; Intel's clock, for an estimated load) or that it is read through `nvidia-smi`. The shown bar reads those files with `XMLHttpRequest` each tick, `power/runtime_status` first: a runtime-suspended GPU is reported asleep and nothing else of it is read, since reading it would wake it. `nvidia-smi` runs only for awake NVIDIA GPUs, an idle one at most every 20 s, so the reads never keep a laptop's dGPU awake (ksystemstats' NVIDIA reader keeps `nvidia-smi dmon` running, which does). The bar shows one GPU ring, the busiest awake GPU's (its width never changes as GPUs wake and sleep; no ring without a GPU that tells its load); the popup lists every GPU.
-- **The launcher (`com.viviatech.launcher`).** Supports pluggable styles (`ui/styles/<name>/Stage.qml`, including `atom` and `simplified`) sharing `HomeModel`, `ThemeModel`, `ThemeStudio` (Wallpapers, Colours, Saved looks, Launcher, Desktop, Lighting, Modules), and `Atom Manager`.
+- **The look deck (`qml/Atom/look/`, Shell kind `look`).** The one place for how the desktop looks: a low deck over the real
+  desktop, clear of the taskbar it changes. Doors: `rice.py look edit [TAB]` (Bus `look`), the Theme page's Materials and
+  Taskbar, the taskbar editor's Look tab, the search's places, the app icons' own dialog (all `Shell.tryOn()`).
+  - Its window is made on the screen it's asked for, when it's asked for, and goes with it (`ScreenSurfaces.lookUp`).
+  - What's lit is worn at once and in QML alone: `Prefs.trying` ({on: a screen or "all", materials, adds, bar}: every surface
+    already asks Prefs what it wears) and `Bar.styleOverride`. Its command (`rice.py material|bar|ui|top|look wear`) follows once
+    the light rests, and what was tried on goes as soon as the files say the same. A walked row is one step of `atom undo`.
+  - The launcher, the Control Center and the keyboard come up behind it on their tabs (`Shell.showBehind()`): the real ones,
+    without the keys. On Windows the open ones wear it, or a sample if there are none.
+  - A material's picture is a corner of a surface over the same bit of wallpaper and page, drawn by its own shader (`Swatch`).
+  - `tools/nested/look-deck.sh` takes pictures of it, `tools/nested/test-look.sh` walks it.
+- **The launcher (`com.viviatech.launcher`).** Supports pluggable styles (`ui/styles/<name>/Stage.qml`, including `atom` and `simplified`) sharing `HomeModel`, `ThemeModel`, `ThemeStudio` (Wallpapers, Colours, Saved looks, Launcher, Desktop, Lighting, Modules; Materials and Taskbar lead to the look deck), and `Atom Manager`.
 
 ---
 
@@ -127,6 +139,8 @@ global shortcuts.
   bar stays live and is edited in place; the widget shelf comes from runtime metadata (`atom/widgets.py`); changes
   go to the bar over the Bus topic `atombar` (`edit`, `set`, `done`, `adopt`, `rehome`), with undo. KDE's panel
   settings stay reachable inside it ("Classic panel settings").
+- **Where it is and what it looks like are two places.** The editor has what's on the bar, its edge, length and visibility;
+  its style, material, shapes and size are the look deck's (the editor's Look tab leads there).
 - **The user's own panels stay theirs.** Atom never changes a KDE panel it didn't make; Atom's widgets work there
   too (the 0 px `com.viviatech.shell` host gives them the shell's surfaces).
 - **Why inside Plasma's panel** (decided 2026-12-18): Atom drawing its own layer-shell bar windows would lose the

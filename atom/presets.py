@@ -40,6 +40,24 @@ LIGHTS = STATE / "rgb.json"             # the keyboards' lighting (bin/rgb.py)
 LOOK_SETTINGS = {"launcher": ("style", "size"), "selector": ("style",), "top": ("size",), "ui": ("size", "auto"),
                  "desk": ("backing", "date", "music"), "bar": ("gpus",), "lock": ("face", "depth")}
 LOOK_VALUES = ("icon_theme",)
+# The looks that come with Atom: the taskbar's style and shape, and what every surface is made of. They leave the wallpaper and
+# its colours alone, so they're worn over any (`rice.py look wear ID`).
+_every = lambda m, **other: {**{p: m for p in materials.PARTS}, **other}
+READY = (
+    {"id": "solid-ground", "name": "Solid ground", "desc": "Islands at the screen's edge. Nothing shows through anything.",
+     "bar": {"style": "islands", "options": {"corner": "soft", "gap": "normal"}}, "materials": _every("solid")},
+    {"id": "clear-water", "name": "Clear water", "desc": "Drops of glass that bend what's behind them, far apart.",
+     "bar": {"style": "bubbles", "options": {"corner": "pill", "gap": "wide"}}, "materials": _every("liquid")},
+    {"id": "frosted-glass", "name": "Frosted glass", "desc": "One bar from side to side; everything is blurred under fine grain.",
+     "bar": {"style": "full", "options": {"gap": "normal"}}, "materials": _every("matte")},
+    {"id": "northern-light", "name": "Northern light", "desc": "Round islands washed with the wallpaper's three colours.",
+     "bar": {"style": "islands", "options": {"corner": "round", "gap": "wide"}}, "materials": _every("aurora")},
+    {"id": "soft-silk", "name": "Soft silk", "desc": "Floating groups with a sheen, close together.",
+     "bar": {"style": "bubbles", "options": {"corner": "soft", "gap": "tight"}}, "materials": _every("satin")},
+    {"id": "bare-desk", "name": "Bare desk", "desc": "The taskbar steps aside for your windows; what's left is clear.",
+     "bar": {"style": "drawer", "options": {"corner": "round", "gap": "tight"}},
+     "materials": _every("none", windows="clear", keyboard="clear")},
+)
 CARD_COLOURS = ("primary", "secondary", "tertiary", "surfaceLowest", "fg")
 
 
@@ -129,6 +147,28 @@ def lights():
     """The keyboards' lighting as rgb.py keeps it ({} = its defaults)."""
     v = util.load_json(LIGHTS)
     return v if isinstance(v, dict) else {}
+
+
+# what `rice.py look edit` opens on (qml/Atom/look)
+PLACES = ("whole", "taskbar", "strip", "launcher", "panels", "windows", "keyboard")
+
+
+def ready(name):
+    """The look of Atom's called `name` (its id or its name), or None."""
+    return next((r for r in READY if str(name).lower() in (r["id"], r["name"].lower())), None)
+
+
+def wear_ready(r, ids, ss):
+    """Atom's look `r` on the screens `ids` (display ids): each surface as its material comes, the taskbar in its style."""
+    from . import bar
+    materials.wear(r["materials"], ids, ss)
+    with util.edit_settings() as cfg:
+        for i in ids:
+            materials.wear_chosen(cfg, i, {})
+    on = {s["screen"] for s in ss if s["id"] in ids}
+    bars = [b["id"] for b in bar.bars() if b["kind"] == "atom" and b["screen"] in on]
+    if bars:
+        bar.set_style(bars, r["bar"]["style"], r["bar"]["options"])
 
 
 def look_now(name, ss, cfg):

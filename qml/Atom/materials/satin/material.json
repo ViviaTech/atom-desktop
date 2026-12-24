@@ -1,7 +1,7 @@
 {
   "format": 1,
   "name": "Satin",
-  "description": "Opaque, with a brighter sheen and fine grain.",
+  "description": "Solid, with a sheen and fine grain.",
   "author": "ViVia Technologies",
   "kind": "opaque",
   "inputs": ["palette"],

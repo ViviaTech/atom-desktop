@@ -30,7 +30,7 @@ Window {
     color: "transparent"
     flags: Qt.FramelessWindowHint
     visible: !!screenObj && !Windows.isFullscreen(screenName) && !handingBack && kept
-    readonly property bool needed: Shell.near(screenName) || mine || sheet.phase !== "closed" || toasts.busy
+    readonly property bool needed: Shell.near(screenName) || up || sheet.phase !== "closed" || toasts.busy
     property bool kept: true
     onNeededChanged: {
         if (needed) { linger.stop(); kept = true }
@@ -62,6 +62,9 @@ Window {
 
     // a panel of ours is open on this screen
     readonly property bool mine: Shell.kind !== "" && Shell.screen === screenName && (Shell.kind in panels)
+    // ...or up behind the look deck, there to be looked at: above the deck, and it takes no keys
+    readonly property var behind: Shell.behind && Shell.behind.screen === screenName && (Shell.behind.kind in panels) ? Shell.behind : null
+    readonly property bool up: mine || !!behind
     // the island it grows from, in this window's coordinates; given none, or an empty one (its widget isn't laid
     // out: it would drag the sheet to the screen's edge), the status island, else the bottom centre
     function local(r) {
@@ -76,15 +79,17 @@ Window {
     }
     // follow the switchboard: open, glide to another island, switch content, close
     function sync() {
-        if (mine) sheet.present(Shell.kind, local(Shell.anchor))
+        if (behind) sheet.present(behind.kind, Qt.rect(width / 2 - 24, behind.floor, 48, 1))
+        else if (mine) sheet.present(Shell.kind, local(Shell.anchor))
         else sheet.dismiss()
     }
     Connections {
         target: Shell
         function onKindChanged() { win.sync() }
+        function onBehindChanged() { win.sync() }
         function onScreenChanged() { win.sync() }
         function onAnchorChanged() { if (win.mine) win.sync() }
-        function onPanelsChanged() { if (win.mine && sheet.phase === "closed") win.sync() }
+        function onPanelsChanged() { if (win.up && sheet.phase === "closed") win.sync() }
     }
 
     Sheet {
@@ -94,7 +99,7 @@ Window {
         sideBar: win.localSideBar(Qt.rect(sheet.island.x + (win.screenObj?.virtualX ?? 0), sheet.island.y + (win.screenObj?.virtualY ?? 0), sheet.island.width, sheet.island.height))
         readonly property real margin: Math.round(Tokens.space.md * win.ui)
         bounds: Qt.rect(margin, Math.round(Tokens.space.xl * win.ui), win.width - 2 * margin,
-                        win.height - Math.round(Tokens.space.xl * win.ui) - margin)
+                        (win.behind ? win.behind.floor : win.height) - Math.round(Tokens.space.xl * win.ui) - margin)
         gap: Math.round(Tokens.space.md * win.ui)
         pad: Math.round(Tokens.space.lg * win.ui)
         radius: Math.round(Tokens.radius.xl * win.ui)
@@ -107,7 +112,7 @@ Window {
         liveGlass: LiveGlass.available
         props: ({ ricePalette: pal, screenName: win.screenName, ui: win.ui })
         onPhaseChanged: {
-            if (phase === "opening") { win.wantsKeys = true; win.activatePending = true }
+            if (phase === "opening") { if (!win.behind) { win.wantsKeys = true; win.activatePending = true } }
             else if (phase === "closing" || phase === "closed") {
                 if (phase === "closing" && win.active && !toasts.answering) Windows.giveBack()
                 win.wantsKeys = toasts.answering; win.activatePending = false
@@ -164,7 +169,7 @@ Window {
 
     InputMask {
         window: win
-        shapes: (sheet.shown ? [sheet.shape] : []).concat(toasts.shapes)
+        shapes: (sheet.shown && !win.behind ? [sheet.shape] : []).concat(toasts.shapes)
         onShapesChanged: {
             maskFrame.restart()
             if (Shell.debug && shapes.length === 0) console.warn("ATOM mask empty", Date.now() % 100000)

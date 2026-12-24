@@ -315,7 +315,7 @@ def pick(game, hold=None, choice=None, osk=False, shell="", locked=False):
         return "game"
     if osk:
         return "osk"
-    if shell in ("launcher", "power", "bareditor"):
+    if shell in ("launcher", "power", "bareditor", "look"):
         return "shell"
     return "desktop"
 

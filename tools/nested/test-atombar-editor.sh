@@ -4,7 +4,8 @@
 # window open, then the editor opened by `rice.py bar edit` (the window goes, the room comes in), the keys walking the
 # bar, a widget grabbed and moved and the move undone, a widget removed (Delete) and undone and removed again, an
 # island dragged by its tag, a widget dragged off the bar, a widget brought in from the Widgets shelf with the keys,
-# the bar's own edge dragged for its size and its end for its length (both undone), the deck's tabs, and Done: the window comes back and the removed widget leaves for good (Plasma's own "remove").
+# the bar's own edge dragged for its size and its end for its length (both undone), the deck's tabs, and Done: the window comes back and the removed widget leaves for good (Plasma's own "remove"). Opened
+# again, its Look tab leads to the look deck (qml/Atom/look/).
 # The editor logs its state under Shell.debug ("ATOM editor {...}"), the bar its islands ("ATOM bar 1 {...}").
 #   tools/nested/test-atombar-editor.sh [OUT_DIR]      (copies the log and shots there too)
 set -u
@@ -148,15 +149,10 @@ if [ "$idx" -ge 0 ]; then for _ in $(seq 1 "$idx"); do $F key 108 wait 60; done;
 sleep 0.5
 mark "bring"; K key 28; sleep 1.5; shot bringing
 mark "brought"; K key 28
-# the deck's tabs (Tab: Style, Bar, the selection)
-mark "tab style"; K key 15
+# the deck's tabs (Tab: into the one shown, Bar; then Look)
 mark "tab bar"; K key 15; shot deck-bar
-mark "tab back"; K key 1
-# a style from the deck: three rows down is Full (after Islands, Bubbles and Drawer; the bar tries each on), Enter picks it with
-# its window settings, one undo takes both back
-mark "to styles"; K key 15 key 15; sleep 0.3; for _ in 1 2 3; do K key 108; done; sleep 1; shot style-tried
-mark "style picked"; K key 28; sleep 1.5; shot style-picked
-mark "style undone"; K keydown 29 key 44 keyup 29; sleep 1.5; K key 1
+mark "tab look"; K key 15; shot deck-look
+mark "tab back"; K key 15 key 1
 # Done (Esc from the bench): the window comes back, the clock leaves for good
 mark "done"; K key 1; sleep 2; shot done
 kw "answer('after, minimized: ' + workspace.windowList().filter(w => w.caption === 'user app').map(w => w.minimized).join(','))" >> "$N/out/app.log"
@@ -165,6 +161,8 @@ js 'print("widgets after " + panelById(1).widgets().map(w => w.type).join(","))'
 mark "edit mode"; python3 -c "import dbus; dbus.Interface(dbus.SessionBus().get_object('org.kde.plasmashell', '/PlasmaShell'), 'org.freedesktop.DBus.Properties').Set('org.kde.PlasmaShell', 'editMode', dbus.Boolean(True))" >> "$N/out/app.log" 2>&1; sleep 2
 $F move 1100 1226 wait 200 move 1101 1227 wait 300 click wait 2500       # a click on the bar in edit mode
 echo "edit mode after the click: $(qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.editMode)" >> "$N/out/app.log"
+# its Look tab, Enter: the editor makes way for the look deck
+mark "the look"; K key 15 key 15 key 28; sleep 2.5; shot look
 mark "edit mode done"; K key 1; sleep 2
 kill $app
 stop_plasma
@@ -209,7 +207,7 @@ if oe:
     check("the room leaves the bar's strip open", abs(oe["strip"][1] - 1200) <= 2 and abs(oe["strip"][3] - 52) <= 2, oe["strip"])
     check("a tag for every island, a card for the screen", oe["tags"] == 6 and oe["cards"] == 1, (oe["tags"], oe["cards"]))
     check("the Widgets shelf has the catalog", oe["shelf"] >= 10, oe["shelf"])
-    check("the deck shows the Style tab", oe["tab"] == "style" and oe["deck"] > 0, (oe["tab"], oe["deck"]))
+    check("the deck shows the Bar tab", oe["tab"] == "bar" and oe["deck"] > 0, (oe["tab"], oe["deck"]))
     check("the focus starts on the bar's first widget", oe["zone"] == "bench" and oe["item"] == 2, (oe["zone"], oe["item"]))
 check("the screen's window steps back", "editing, minimized: true" in app, re.findall(r"editing, minimized: \S*", app))
 w = ed("walk")
@@ -263,15 +261,9 @@ check("Enter on a shelf widget brings it to the bar, held", bt is not None and b
       (bt and bt["held"], re.findall(r"ATOM editor bring.*", log)))
 check("dropped, it has an island of its own", br is not None and any(x[1] == "com.atom.test.islandc" for i in br["islands"] for x in i["items"]),
       order(br))
-ts, tb = ed("tab style"), ed("tab bar")
-check("Tab walks the deck's tabs", ts is not None and tb is not None and ts["zone"] == "deck" and tb["tab"] != ts["tab"] and tb["deck"] > 0,
-      (ts and ts["tab"], tb and tb["tab"]))
-tr, sp, su = ed("to styles"), bar("style picked"), bar("style undone")
-check("the bar tries the focused style on", tr is not None and tr["tab"] == "style" and bool(tr["override"]), tr and (tr["tab"], tr["row"], tr["override"]))
-check("Enter picks it, with its window settings", sp is not None and sp["style"] == tr["override"] != "islands"
-      and (sp["style"] != "full" or sp["panel"]["opacity"] == "opaque"), sp and (sp["style"], sp["panel"]))
-check("Ctrl+Z takes both back", su is not None and su["style"] == "islands" and su["panel"]["opacity"] == "adaptive"
-      and su["panel"]["hiding"] == "none", su and (su["style"], su["panel"]))
+tb, tl = ed("tab bar"), ed("tab look")
+check("Tab goes into the deck, then walks its tabs", tb is not None and tl is not None and (tb["zone"], tb["tab"], tl["tab"]) == ("deck", "bar", "look")
+      and tl["deck"] > 0, (tb and (tb["zone"], tb["tab"]), tl and tl["tab"]))
 dn = phase("done")
 gone = re.search(r"ATOM editor done 1 (\{.*\})", log)
 check("Done ends the session, the put-away widget leaves for good", gone is not None and 9 in json.loads(gone.group(1))["removed"], gone and gone.group(0))
@@ -281,6 +273,10 @@ check("Plasma removed KDE's clock; the brought widget stays", "org.kde.plasma.di
 em = phase("edit mode")
 check("a click on the bar in Plasma's edit mode opens the editor (and ends the edit mode)", "ATOM editor open 1" in em
       and "edit mode after the click: false" in app, (em[:200], re.findall(r"edit mode after.*", app)))
+lk = phase("the look")
+at = [json.loads(m) for m in re.findall(r"ATOM look (\{.*\})", lk)]
+check("the Look tab leads to the look deck, on this bar", "ATOM editor done 1" in lk and bool(at) and at[-1]["tab"] == "taskbar" and at[-1]["screen"] == "Virtual-0",
+      (at[-1:], re.findall(r"ATOM editor done.*", lk)))
 after = open(f"{N}/out/appletsrc.after").read() if os.path.exists(f"{N}/out/appletsrc.after") else ""
 check("the clock's config is gone from the appletsrc", "plugin=org.kde.plasma.digitalclock" not in after, "")
 errs = [l for l in log.splitlines() if ("AtomBar" in l or "com.viviatech.bar" in l)
