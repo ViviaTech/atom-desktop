@@ -36,6 +36,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - On KDE's pages (startup programs, Bluetooth, shortcuts, windows and the rest) the highlight never starts on a button that
   removes, resets or disconnects something, and what removes or resets asks first, with "Keep it" highlighted. What
   belongs to Atom says so. "Add New" on the Autostart page opens its list with the keys and a controller too.
+- The answers to one question stay together under it, on every page of KDE's (Window Behaviour, General Behaviour,
+  Mouse and others had them spread over two columns).
 
 **HDR**
 - The Control Center has an HDR switch when a screen that's on can do it. With several, its arrow opens a page to switch each

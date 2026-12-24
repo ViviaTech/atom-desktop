@@ -16,13 +16,21 @@ FT.FormEntry {
     readonly property real __textLabelWidth: 0
     readonly property bool isAtomWide: root.fullWidth || (root.contentItem ? (root.contentItem.implicitWidth > 460) : false)
 
+    // One of a question's answers (FormGroup's questionComp shows the title, above all of them)
+    property bool inQuestion: false
+    readonly property string shownTitle: mnemonicHelper.Primitives.MnemonicData.plainTextLabel || root.title
+
     Layout.fillWidth: true
-    implicitWidth: Math.max(contentCol.implicitWidth, 120)
+    implicitWidth: inQuestion ? Math.max(controlRow.implicitWidth, Math.min(subText.implicitWidth, 320))
+        : Math.max(contentCol.implicitWidth, 120)
     implicitHeight: entryVisible ? contentCol.implicitHeight : 0
     Layout.preferredHeight: implicitHeight
     Layout.minimumHeight: implicitHeight
     opacity: entryVisible ? 1 : 0
     clip: !entryVisible
+
+    // Only the "i" of a help text: it stays beside what it explains, the rest goes to the far side
+    readonly property bool helpOnly: root.trailingItems.length === 1 && root.trailingItems[0].toolTipText !== undefined
 
     readonly property bool entryVisible: {
         if (root.contentItem && root.contentItem.visible) return true
@@ -100,7 +108,7 @@ FT.FormEntry {
         AtomLabel {
             id: entryTitle
             Layout.fillWidth: true
-            labelText: mnemonicHelper.Primitives.MnemonicData.plainTextLabel || root.title
+            labelText: root.inQuestion ? "" : root.shownTitle
             topSpace: 18
             bottomSpace: 10
         }
@@ -108,7 +116,7 @@ FT.FormEntry {
         RowLayout {
             id: controlRow
             Layout.fillWidth: true
-            Layout.topMargin: entryTitle.hasContent ? 0 : 12
+            Layout.topMargin: entryTitle.hasContent || root.inQuestion ? 0 : 12
             spacing: 12
 
             RowLayout {
@@ -144,7 +152,7 @@ FT.FormEntry {
 
             Item {
                 Layout.fillWidth: !contentSlot.Layout.fillWidth
-                visible: trailingBox.visible
+                visible: trailingBox.visible && !root.helpOnly
             }
 
             RowLayout {
@@ -153,6 +161,11 @@ FT.FormEntry {
                 spacing: 8
                 Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
                 children: root.trailingItems
+            }
+
+            Item {
+                Layout.fillWidth: true
+                visible: root.helpOnly && !contentSlot.Layout.fillWidth
             }
         }
 
