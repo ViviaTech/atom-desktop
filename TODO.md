@@ -26,6 +26,7 @@ before the change.
 | 13 | Memory | 4, 6 | medium |
 | 14 | New features | see each | done 2026-12-22, but for one idea |
 | 15 | Taskbar theming and the materials menu, reworked | - | large, lab first |
+| 16 | The UX report: 80 findings, in nine parts | 16e goes with 15 | large |
 
 The numbers stay when a batch is done. Do 1 to 5 in order (3 and 4 can swap). Between them, or whenever a change of subject helps: 10 after 2, 7 at any
 time. "Lab first" means the design is settled in the Atom lab before any QML is written.
@@ -100,3 +101,116 @@ Measure with `tools/memory.py` (PSS+swap); the hourly log is in `~/.local/state/
   2. In the lab, a few different designs for the whole flow, not a restyle of today's menus: one place to go, few choices
      at a time, the result visible while choosing, easy to undo, usable with a controller.
   3. The user picks and iterates there. Only then QML, and the old menus go in the same step.
+
+## 16. The UX report of 2026-12-23
+
+80 findings from using every part of Atom in a sandbox (the user, 2026-12-24: fix all of them). The number after the name is how
+much it hurts: 1 blocks or loses something, 2 hurts daily, 3 noticeable, 4 polish. Where a design had to be chosen, three drafts
+were judged by a fresh pair of eyes, and the choice is noted here.
+
+### 16a. Atom Settings
+
+- [ ] B29 (1): Opening Settings › Autostart and pressing Enter deletes the first entry.
+- [ ] F5 (2): In Settings, the answers to one question are spread over the page.
+- [ ] B14 (3): Code shows through in Settings: “<html>Speakers</html>”, “&Click raises focused window”.
+- [ ] F7 (3): On a module's page you can't tell which of Auto, On and Off is chosen.
+- [ ] B15 (4): A thin purple frame is drawn around whole pages in Settings.
+- [ ] B16 (3): Small grey text on KDE's pages is hard to read.
+- [ ] B17 (4): Settings shows an old picture of the Theme page.
+- [ ] B11 (4): Asking for icons or the splash screen in Settings opens a page that has neither.
+- [ ] F4 (4): The lock screen's look can't be reached from Settings.
+- [ ] F9 (4): Features explains itself with the names of its parts.
+
+### 16b. Control Center, Wi-Fi and Bluetooth, Game Keeper
+
+- [ ] F1 (1): You can't join a new Wi-Fi network with a password.
+- [ ] M1 (3): A new Bluetooth device can't be paired from the Control Center.
+- [ ] B25 (4): The Bluetooth button names a device that isn't on its list.
+- [ ] B1 (3): The Wi-Fi button never shows which network you're on.
+- [ ] F2 (3): Buttons with only an icon never say what they do.
+- [ ] H1 (4): The Control Center leaves half its right side empty when nothing is playing.
+- [ ] M3 (3): Do Not Disturb is only on or off: no “for an hour”, no “until tomorrow”.
+- [ ] M4 (3): The Control Center can't be arranged, and has no VPN or airplane mode.
+- [ ] B23 (3): Over a bright window, the small text in panels almost disappears.
+- [ ] H3 (3): Game Keeper's advice is a terminal command, and it's cut off.
+- [ ] B6 (4): The Game Keeper panel covers the taskbar and cuts its last line.
+- [ ] M8 (3): What you copied before is hidden behind Meta+V.
+
+### 16c. Notifications, and keys for the panels
+
+- [ ] B18 (2): A notification over a light window can't be read.
+- [ ] H11 (2): A file copy shows only a bar: not what, how long, or a way to stop it.
+- [ ] B12 (3): A notification from an app without an icon leaves loose dots on the taskbar.
+- [ ] B13 (3): A notification covers the panel you're reading.
+- [ ] H8 (3): The list of past notifications hides part of what it counts.
+- [ ] M11 (3): You can't answer a message from its notification.
+- [ ] B19 (4): Taskbar hints and notifications land on the same spot, one through the other.
+- [ ] F10 (4): The bell opens a page called “Apps”.
+- [ ] F11 (4): “Clear all” throws every notification away at once, with no way back.
+- [ ] F22 (3): No key opens the Control Center, the calendar or the notifications.
+
+### 16d. Search and the launcher
+
+- [ ] B4 (2): Typing on the desktop always loses the first letter.
+- [ ] B5 (2): Searching for something that doesn't exist offers an app you didn't ask for.
+- [ ] B20 (4): Search offers the same web search twice.
+- [ ] B8 (4): The key hints at the bottom of the launcher fade into the wallpaper.
+- [ ] F15 (4): Esc on the Theme page leaves you in the launcher, even if you came from the desktop.
+- [ ] F19 (3): In Atom's launcher only the picked app or result has a name.
+- [ ] B27 (4): In any language but English, the launcher's categories lose their icons.
+- [ ] R1 (4): A click on empty space doesn't close the launcher.
+
+### 16e. The Theme page, with batch 15
+
+- [ ] M9 (2): Nothing on the Theme page can be undone.
+- [ ] F23 (2): A saved look is overwritten or deleted with one press, without asking.
+- [ ] R3 (4): Colours you picked by hand go away with the next wallpaper.
+- [ ] B28 (2): The first time, the Theme page is empty for up to half a minute.
+- [ ] B3 (3): When the depth effect can't download, it shows a raw command.
+- [ ] H7 (3): “It needs a one-time setup first” doesn't say which, or how.
+- [ ] F13 (3): The materials all look alike on their cards.
+- [ ] F14 (3): Nothing says how far a choice on the Theme page reaches.
+- [ ] F17 (3): The strip at the top of the screen is set up inside the settings of the taskbar's app icons.
+- [ ] F18 (3): A saved look doesn't show or say what it will change.
+- [ ] H10 (3): Some looks can only be changed by editing a file, icons first of all.
+- [ ] I1 (3): Show the real panel in a material while you're choosing it.
+- [ ] F12 (3): The same setting has different names and units on the Theme page and in the taskbar editor.
+- [ ] F16 (4): Seven words for “choose this” and five for “the normal value”.
+
+### 16f. The taskbar and its editor
+
+- [ ] B21 (3): A taskbar on the left or right edge loses most of what's on it.
+- [ ] B22 (4): Making the taskbar bigger in the editor only makes the app icons bigger.
+- [ ] F3 (4): The taskbar editor calls the same thing by two names and shows its file name.
+- [ ] H5 (4): Three rows of the taskbar editor can never be used.
+- [ ] B10 (4): Text in the taskbar editor that sits on the wallpaper is hard to read.
+- [ ] B26 (3): On a light desktop the usage rings on the taskbar are grey on grey.
+- [ ] H2 (3): The Gemini popup says “0% used, fresh window ready” when it knows nothing.
+- [ ] B2 (4): Clawd's feet stick out under an open sheet.
+
+### 16g. Power, clipboard, calendar, the desk and the top strip
+
+- [ ] B24 (3): Ctrl+Alt+Del and the PC's power button open KDE's log-out screen, not Atom's.
+- [ ] M5 (3): The power page can't hibernate or switch user, and doesn't warn about others.
+- [ ] B7 (3): The names and key hints on the power page are too faint to read.
+- [ ] H9 (2): The clipboard list can only be walked with the mouse.
+- [ ] H4 (2): Connecting a calendar means running a script with a secret address.
+- [ ] B9 (4): Turning the calendar to another month leaves the old day beside it.
+- [ ] B30 (4): The music card on the desktop cuts the title while half of it is empty.
+- [ ] B31 (3): The top right corner opens the strip instead of closing the window.
+- [ ] F20 (3): Right-clicking the desktop offers KDE's wallpaper window, not Atom's.
+
+### 16h. The first steps, and updates
+
+- [ ] H6 (2): A new install ends in silence: nothing on the desktop says what to do first.
+- [ ] I2 (4): One card with all of Atom's keys.
+- [ ] F6 (3): Display, Sound and Wi-Fi take a hunt through Settings.
+- [ ] M2 (3): There's no button to go back to the version before an update.
+
+### 16i. Everywhere: words, text size, screen readers, languages
+
+- [ ] F8 (4): “Rice” is still what Atom calls itself in several places.
+- [ ] F21 (4): The atom command uses other names than the screens do.
+- [ ] M10 (3): Setting larger text changes nothing in Atom's own panels, launcher or taskbar.
+- [ ] M7 (3): A screen reader finds nothing to read in Atom's own panels.
+- [ ] M6 (3): Atom only speaks English, and dates and units can't be changed.
