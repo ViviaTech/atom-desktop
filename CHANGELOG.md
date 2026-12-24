@@ -66,6 +66,10 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - **Music on the desk**, there too: off keeps what's playing off the desktop. The panel on the taskbar still has it.
 - In a terminal: `atom icons`, `atom icons <name>`, `atom desk music on|off`.
 
+**Keyboard lights**
+- A Razer keyboard Atom can't light yet has a button, **Set up**: it asks for your password once, and the keys light up. Until then the
+  page draws them dark.
+
 **The clipboard (Meta+V)**
 - The arrows walk the list from the search field, Enter copies the line, Delete removes it. Ctrl+P (or the pin) keeps a line at the top,
   and it stays when the history is cleared.

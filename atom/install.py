@@ -466,7 +466,7 @@ def root_steps(cfg):
     if caps.feature("boot_theme", cfg):
         out += [(f"{at}/bin/boot.py plymouth", "Atom's boot splash"), (f"{at}/bin/boot.py limine", "Atom's boot menu")]
     if found["razer"]:
-        out.append((f"{at}/bin/rgb.py status", "the rule a Razer keyboard's lights need, if it's missing"))
+        out.append((f"{at}/bin/rgb.py setup", "Atom lights your Razer keyboard"))
     return out
 
 

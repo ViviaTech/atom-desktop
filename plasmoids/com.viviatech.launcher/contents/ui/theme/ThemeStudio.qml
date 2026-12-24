@@ -245,7 +245,7 @@ LensPage {
                                    "clock backing " + model.backingName(model.backingValue).toLowerCase()].join(" · ")
         if (id === "lock") return [model.lockName(model.lockFace), model.lockDepth ? "behind the scenery" : ""].filter(Boolean).join(" · ")
         if (id === "lights") { const k = (model.lights && model.lights.devices) || []; model.draft
-            return k.length ? k.filter(x => x.ready && Object.assign({}, x.settings || {}, model.kbDraft(x.id)).on !== false).length + " of " + k.length + " keyboards on" : "No keyboards" }
+            return k.some(x => x.connected && !x.ready) ? "A keyboard to set up" : k.length ? k.filter(x => x.ready && Object.assign({}, x.settings || {}, model.kbDraft(x.id)).on !== false).length + " of " + k.length + " keyboards on" : "No keyboards" }
         if (id === "modules") { const m = model.lookModules; model.draft
             if (!m.length) return "None installed"
             const on = m.filter(x => { const d = model.modDraft(x.id); return d.enabled !== undefined ? !!d.enabled : !!x.enabled })

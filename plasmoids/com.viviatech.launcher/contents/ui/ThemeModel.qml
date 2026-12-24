@@ -412,6 +412,13 @@ Item {
         setDraft("kb:" + id + ":on", on)
         run("live:kbon:" + id, ["python3", sh.home + "/.config/plasma-rice/bin/rgb.py", "set", id, "--on", String(on)])
     }
+    // A keyboard's one-time setup: the password prompt is a window on the desktop, so the launcher makes way for it; how it
+    // went comes as a notification (rgb.py setup)
+    function setupKeyboard() {
+        if (Shell.debug) { console.warn("ATOM theme keyboard setup"); return }
+        sh.connectSource('setsid -f python3 "$HOME/.config/plasma-rice/bin/rgb.py" setup >/dev/null 2>&1 #kbsetup')
+        launcher.close(true)
+    }
     // Modules: on or off, and the options that change how they look (`look` in their module.json)
     function setModuleEnabled(id, on) {
         setDraft("mod:" + id + ":enabled", !!on)
