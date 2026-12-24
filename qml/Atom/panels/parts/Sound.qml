@@ -5,10 +5,10 @@ import org.kde.plasma.private.mpris as Mpris
 import Rice
 import "audio.js" as Audio
 
-// The control center's sound (plasma-pa's QML module, MPRIS through Plasma's mpris2 model): the output and, under
-// it, the apps playing (one row per app; an app with several streams, like a browser's tabs, opens to one row per
-// stream, each named by what it plays: audio.js), then the input with who is listening. Its pill opens the
-// devices page (`openDevices`).
+// The control center's sound (plasma-pa's QML module, MPRIS through Plasma's mpris2 model): the apps playing (one row
+// per app; an app with several streams, like a browser's tabs, opens to one row per stream, each named by what it plays:
+// audio.js), then the microphone while someone listens. The output's own level isn't drawn here: the panel's tall slider
+// shows it (`output`).
 //
 // The list never changes shape under a slider being dragged: streams that come or go meanwhile wait until it is let
 // go (and a stream that ended keeps its row until then). Volumes go up to 150 % when plasma-pa's "Raise maximum
@@ -16,14 +16,11 @@ import "audio.js" as Audio
 // `dry` (tests, Shell.debug): nothing is set, each change is logged ("ATOM control volume ...").
 Card {
     id: snd
-    property bool only: false               // the output's volume alone, no caption
     property bool dry: false
     property Item focusItem: null           // the panel's key focus (a Level shows it on its knob)
-    signal openDevices()
-    title: only ? "" : "Sound"
-    action: only ? "" : "Devices"
-    actionIcon: snd.formIcon(snd.sink)
-    onActionClicked: snd.openDevices()
+    title: "App volumes"
+    readonly property bool busy: rowsModel.count > 0 || listeners.length > 0        // there's something in it to show
+    readonly property Item output: out      // the output's level, for the panel's tall slider
 
     readonly property int normal: 65536                 // PulseAudio's 100 %
     Vol.GlobalConfig { id: conf }
@@ -222,7 +219,7 @@ Card {
     // ------------------------------------------------------------------ the look
     Level {
         id: out
-        visible: !!snd.sink
+        visible: false
         Layout.fillWidth: true
         pal: snd.pal; ui: snd.ui
         focused: snd.focusItem === out
@@ -236,27 +233,8 @@ Card {
         onMoved: v => snd.setVol(snd.sink, v)
         onIconClicked: if (snd.sink) snd.setMute(snd.sink, !snd.sink.muted)
     }
-    RowLayout {         // no device to play on
-        visible: !snd.sink
-        Layout.fillWidth: true
-        Layout.preferredHeight: snd.u(40)
-        spacing: snd.u(12)
-        Rectangle {
-            implicitWidth: snd.u(36); implicitHeight: implicitWidth; radius: implicitWidth / 2
-            color: C.alpha(snd.pal.fg, 0.06)
-            Text { anchors.centerIn: parent; text: "volume_off"; color: snd.pal.muted; font.family: Tokens.font.icons; font.pixelSize: snd.u(19) }
-        }
-        Text {
-            Layout.fillWidth: true
-            text: "No output device"
-            color: snd.pal.muted
-            font.family: Tokens.font.ui
-            font.pixelSize: snd.u(12)
-        }
-    }
-
     Repeater {
-        model: snd.only ? null : rowsModel
+        model: rowsModel
         delegate: Level {
             id: row
             required property string rid
@@ -300,7 +278,7 @@ Card {
 
     Level {
         id: mic
-        visible: !!snd.source && !snd.only
+        visible: !!snd.source && snd.listeners.length > 0
         Layout.fillWidth: true
         Layout.topMargin: snd.u(4)
         pal: snd.pal; ui: snd.ui

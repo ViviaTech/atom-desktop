@@ -29,6 +29,14 @@ TestCase {
         compare(Walk.nearest(app, 1, ss, 0, -1, 2), 4)
     }
 
+    function test_a_row_across_reaches_every_column() {
+        // a header across both columns (-1): Up reaches it from either, Down from it goes to what's right under
+        const head = box(300, -50, 34, 34), ss = stops().concat([{ box: head, col: -1 }])
+        compare(Walk.nearest(tileB, 0, ss, 0, -1, 2), 6)
+        compare(Walk.nearest(out, 1, ss, 0, -1, 2), 6)
+        compare(Walk.nearest(head, -1, ss, 0, 1, 2), 1)
+    }
+
     function test_left_and_right_cross_the_columns() {
         const ss = stops()
         compare(Walk.nearest(tileA, 0, ss, 1, 0, 2), 1)            // its neighbour first

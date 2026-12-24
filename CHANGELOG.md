@@ -6,6 +6,30 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 
 ## Unreleased
 
+**The Control Center**
+- It's laid out anew: tall sliders for the volume and the brightness beside Wi-Fi, Bluetooth and Do Not Disturb, and
+  your switches as round buttons under them. No half of it stays empty any more.
+- **Join a Wi-Fi network right there**: its password is asked for in the list, with a button to see it, and it says when
+  it's wrong. Open and hidden networks too, and it tells you when the Wi-Fi is off or nothing is in reach. The Wi-Fi button shows
+  the network you're on, and so does the network's name in its panel on the taskbar.
+- **Pair a Bluetooth device right there**: "Add a device" looks for what's near, shows the code to compare, and says so when it
+  didn't work. Everything that's connected is on the list.
+- Do Not Disturb for an hour, until the evening, until tomorrow, or until you turn it off.
+- New switches: VPN (with a list when you have several), and airplane mode on laptops.
+- **Arrange**: put the switches in your own order, and hide the ones you never use. With the mouse, the keys or a controller.
+- A button that is only an icon says its name after a moment, with the mouse and with the keys.
+- What you copied before has a button at the top (Meta+V still opens it).
+- The microphone's level is on the Sound devices page.
+- Over a bright window, the small text in panels stays readable on every see-through material.
+- A panel never covers the taskbar it came from: if it's too tall for the screen, it scrolls, or puts part of itself beside the rest.
+
+**Game Keeper**
+- Each game has a switch, **Let Game Keeper tune it**, in its panel and in Settings. While Steam is open the change waits, and
+  it's made as soon as Steam closes. Off puts the game back as it was. No more commands to type.
+- Its notices have a button: "Fix it" when Steam broke a game's shader cache (the game gets one of its own), "Undo" when a new
+  Proton build made things worse.
+- On a smaller screen its panel scrolls, and nothing in it is cut off any more.
+
 **Turning the PC off**
 - Shut down and Restart always end with the PC off or restarted. With a game open (or any program that blocks a
   shutdown) KDE closed the desktop, was refused the power off, and left a black screen with the PC still on. Atom now

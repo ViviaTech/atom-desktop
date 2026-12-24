@@ -123,18 +123,18 @@ were judged by a fresh pair of eyes, and the choice is noted here.
 
 ### 16b. Control Center, Wi-Fi and Bluetooth, Game Keeper
 
-- [ ] F1 (1): You can't join a new Wi-Fi network with a password.
-- [ ] M1 (3): A new Bluetooth device can't be paired from the Control Center.
-- [ ] B25 (4): The Bluetooth button names a device that isn't on its list.
-- [ ] B1 (3): The Wi-Fi button never shows which network you're on.
-- [ ] F2 (3): Buttons with only an icon never say what they do.
-- [ ] H1 (4): The Control Center leaves half its right side empty when nothing is playing.
-- [ ] M3 (3): Do Not Disturb is only on or off: no “for an hour”, no “until tomorrow”.
-- [ ] M4 (3): The Control Center can't be arranged, and has no VPN or airplane mode.
-- [ ] B23 (3): Over a bright window, the small text in panels almost disappears.
-- [ ] H3 (3): Game Keeper's advice is a terminal command, and it's cut off.
-- [ ] B6 (4): The Game Keeper panel covers the taskbar and cuts its last line.
-- [ ] M8 (3): What you copied before is hidden behind Meta+V.
+- [x] F1 (1): You can't join a new Wi-Fi network with a password.
+- [x] M1 (3): A new Bluetooth device can't be paired from the Control Center.
+- [x] B25 (4): The Bluetooth button names a device that isn't on its list.
+- [x] B1 (3): The Wi-Fi button never shows which network you're on.
+- [x] F2 (3): Buttons with only an icon never say what they do.
+- [x] H1 (4): The Control Center leaves half its right side empty when nothing is playing.
+- [x] M3 (3): Do Not Disturb is only on or off: no “for an hour”, no “until tomorrow”.
+- [x] M4 (3): The Control Center can't be arranged, and has no VPN or airplane mode.
+- [x] B23 (3): Over a bright window, the small text in panels almost disappears.
+- [x] H3 (3): Game Keeper's advice is a terminal command, and it's cut off.
+- [x] B6 (4): The Game Keeper panel covers the taskbar and cuts its last line.
+- [ ] M8 (3): What you copied before is hidden behind Meta+V. (Its button is in the Control Center; the launcher's search comes with 16d.)
 
 ### 16c. Notifications, and keys for the panels
 

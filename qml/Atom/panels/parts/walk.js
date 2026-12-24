@@ -4,7 +4,7 @@
 
 // the nearest stop from `a` (in column `col`) in a direction (dx, dy: one of them +-1): one in line with it (above,
 // below, beside) before any off to the side, then the distance along the way, then the centres (so a wide row under
-// two tiles picks the nearer one); Up/Down stay in their column. Returns its index, or -1.
+// two tiles picks the nearer one); Up/Down stay in their column (-1: a row across all of them). Returns its index, or -1.
 function nearest(a, col, stops, dx, dy, tol) {
     const t = tol || 0
     let best = -1, score = Infinity
@@ -14,7 +14,7 @@ function nearest(a, col, stops, dx, dy, tol) {
         const along = dx > 0 ? b.x - (a.x + a.width) : dx < 0 ? a.x - (b.x + b.width)
                     : dy > 0 ? b.y - (a.y + a.height) : a.y - (b.y + b.height)
         if (along < -t) continue
-        if (dy !== 0 && s.col !== col) continue
+        if (dy !== 0 && s.col !== col && s.col !== -1 && col !== -1) continue
         const off = dx !== 0 ? Math.max(0, b.y - (a.y + a.height), a.y - (b.y + b.height))
                              : Math.max(0, b.x - (a.x + a.width), a.x - (b.x + b.width))
         const mid = dx !== 0 ? Math.abs((b.y + b.height / 2) - (a.y + a.height / 2)) : Math.abs((b.x + b.width / 2) - (a.x + a.width / 2))
@@ -24,7 +24,7 @@ function nearest(a, col, stops, dx, dy, tol) {
     return best
 }
 
-// groups in reading order (the left column, then the right one, each top to bottom): [{col, y}] -> their indexes
+// groups in reading order (the rows across, then each column from the left, top to bottom): [{col, y}] -> their indexes
 function readingOrder(groups) {
     return groups.map((g, i) => i).sort((p, q) => groups[p].col - groups[q].col || groups[p].y - groups[q].y)
 }

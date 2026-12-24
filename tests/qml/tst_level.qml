@@ -46,7 +46,7 @@ Item {
             return null
         }
         function at(t, f) { return t.mapToItem(lvl, f * t.width, t.height / 2) }
-        function init() { lvl.held = false; lvl.settle = 400; lvl.throttle = 0; lvl.max = 1; lvl.floor = 0; lvl.writable = true; model.lag = 120; model.reset(0.4); wait(50) }
+        function init() { lvl.core.held = false; lvl.settle = 400; lvl.throttle = 0; lvl.max = 1; lvl.floor = 0; lvl.writable = true; model.lag = 120; model.reset(0.4); wait(50) }
 
         function test_drag_ignores_late_answers() {
             const t = track(); verify(t)

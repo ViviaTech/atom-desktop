@@ -14,21 +14,29 @@ import Rice
 import "parts"
 import "parts/walk.js" as Walk
 import "parts/hdr.js" as Hdr
+import "parts/quiet.js" as Quiet
+import "parts/order.js" as Order
+import "parts/devices.js" as Bt
 
-// The control center (the status island's panel), in two columns of groups:
-//   left:  the header (battery or date, Game Keeper, settings, power), the quick toggles (Wi-Fi, Bluetooth, Do Not
-//          Disturb, night light, the power profile, the battery saver, TV focus, HDR, modules' own), then the screens'
-//          brightness (parts/Screens.qml: this screen first);
-//   right: what's playing, the sound (parts/Sound.qml: the output and the apps on it, one row per app with its
-//          streams named by what they play, then the input), the room's lights when home (their pill: the Room
-//          panel).
-// The light one (kind "quick": Quick settings, or the status island's own setting) is one column of the same: four
-// switches, this screen's brightness, the output's volume, and "All controls", which grows it into the whole.
-// Wi-Fi, Bluetooth, HDR (when several HDR-capable screens are lit) and the sound devices open their own page in place
-// (the sheet reshapes around it, as narrow as
+// The control center (the status island's panel), one mosaic that keeps its places:
+//   the header  the battery or the date, then arrange, the clipboard, Game Keeper, settings, power;
+//   the mosaic  Wi-Fi and Bluetooth as wide tiles with their names, the other switches as labelled circles (Do Not Disturb,
+//               night light, a VPN, airplane mode, the power profile, the battery saver, TV focus, HDR, modules' own), and
+//               beside them this screen's brightness and the volume as two tall sliders, each with its way on (the other
+//               screens; the sound devices);
+//   the extras  only while there's something: what's playing, the apps' volumes (parts/Sound.qml), the room's lights (their
+//               pill: the Room panel). They come between the header and the mosaic on a bottom taskbar (the sheet grows
+//               up: what's learned stays put), under it on a top one; when the screen isn't tall enough, the last two go
+//               beside it.
+// The light one (kind "quick": Quick settings, or the status island's own setting) is the mosaic with its first three
+// circles, and "All controls", which grows it into the whole.
+// Which switches show and in what order: the pencil's page (parts/Arrange.qml), settings control.order and control.hidden.
+// Wi-Fi (parts/Networks.qml), Bluetooth (parts/Devices.qml), Do Not Disturb's times, the VPNs, the screens, HDR (when several
+// HDR-capable screens are lit) and the sound devices open their own page in place (the sheet reshapes around it, as narrow as
 // the page's column: no empty glass either side; the main page, a full width, slides out clipped). Esc steps
 // back, then closes. Under Shell.debug (the nested tests) nothing applies: radios, toggles, volumes and
-// brightness only log ("ATOM control run ...", "ATOM control volume ..."): they are the user's REAL ones.
+// brightness only log ("ATOM control run ...", "ATOM control volume ..."): they are the user's REAL ones. (With a stand-in
+// NetworkManager and BlueZ on the test's own bus, tools/nested/radios.py, Shell.standInRadios lets those two really run.)
 FocusScope {
     id: cc
     property RicePalette ricePalette: null
@@ -39,30 +47,48 @@ FocusScope {
     readonly property RicePalette pal: ricePalette
     function u(n) { return Math.round(n * ui) }
 
-    readonly property real colW: u(370)
+    readonly property real colW: u(470)
     readonly property bool light: kind === "quick"
-    readonly property real w: light ? colW : 2 * colW + u(24)
-    property string page: ""                    // "" (main), "wifi", "bt", "audio", "hdr"
+    property real maxHeight: 100000             // the room the sheet has (Sheet.qml sets it)
+    property bool fromTop: false                // it hangs from a taskbar at the top
+    // everything in one column, or the extras beside the mosaic: on the side away from its island, so the mosaic stays put
+    readonly property bool wide: extras.any && head.implicitHeight + (musicCard.shows ? musicCard.implicitHeight + main.spacing : 0) + extras.implicitHeight + mosaic.implicitHeight + 2 * main.spacing > maxHeight
+    readonly property bool islandLeft: !!Shell.anchor && Shell.anchor.x + Shell.anchor.width / 2 < Screen.virtualX + Screen.width / 2
+    readonly property real w: wide ? 2 * colW + u(20) : colW
+    property string page: ""                    // "" (main), "wifi", "bt", "dnd", "vpn", "screens", "audio", "hdr", "arrange"
     implicitWidth: page === "" ? w : pageCol.width
-    implicitHeight: page === "" ? main.implicitHeight : pageCol.implicitHeight
+    implicitHeight: page === "" ? main.implicitHeight : pageCol.fullHeight
     Behavior on implicitHeight { enabled: false }
 
-    function enter() { page = ""; keyed = false; focusItem = null; night.read(); if (!light) { room.refresh(); tvProbe(); hdrProbe() } forceActiveFocus() }
+    function enter() {
+        page = ""; keyed = false; grabbed = null; focusItem = null; hintGone(null)
+        night.read(); tick++
+        if (!saveSoon.running) arrangeWant = null
+        if (!light) { room.refresh(); tvProbe(); hdrProbe() }
+        forceActiveFocus()
+    }
     function back() { page = "" }
 
     // ------------------------------------------------------------------ the keys (and a game pad: D-pad, A, B, X, LB/RB)
-    // The focus walks the panel's stops: every shown item with `focusStop` (the tiles, the levels, the cards' pills,
-    // the round buttons, the pages' rows), each with activate() (Enter, Space, the pad's A: a toggle, a mute, a
-    // button), maybe menu() (the Menu key, the pad's X: a tile's page, an app's streams) and, a level, stepBy()
-    // (Left/Right). Up/Down go to the nearest stop that way in the same column; Left/Right too, across the columns,
-    // unless a level has the focus (it steps instead); Tab and Ctrl+Tab (the pad's RB) go to the next group,
+    // The focus walks the panel's stops: every shown item with `focusStop` (the tiles, the circles, the levels, the cards'
+    // pills, the round buttons, the pages' rows), each with activate() (Enter, Space, the pad's A: a toggle, a mute, a
+    // button), maybe menu() (the Menu key, the pad's X: a tile's page, an app's streams, the tall volume's mute) and, a
+    // level, stepBy() (Left/Right). Up/Down go to the nearest stop that way in the same column (`stopCol` of the block it's
+    // in; -1: a row across them all); Left/Right too, across the columns, unless a level has the focus (it steps instead).
+    // A tall slider is passed over until Enter picks it up (`grabbed`): then Up/Down change it, until Enter or Esc puts it
+    // down; a row of the arranging page is picked up with the Menu key. Tab and Ctrl+Tab (the pad's RB) go to the next group,
     // Shift+Tab (LB) back. The first key only shows where the focus is. The ring is Rice's Selector (the user's style)
     // and shows only while the keys are in use: the pointer moving hides it. Esc steps back from a page (the focus
-    // returns to what opened it), then closes.
+    // returns to what opened it), then closes. A field being typed in (parts/Field.qml) has the keys to itself, and gives
+    // them back with Up, Down, Tab, Enter and Esc.
     property Item focusItem: null
     property bool keyed: false
     property Item opener: null
+    property Item grabbed: null
     onPageChanged: {
+        grabbed = null
+        hintGone(null)
+        focusName = ""
         if (Shell.debug) console.warn("ATOM control page", page || "main")
         if (page !== "") { opener = focusItem; focusItem = null }
         else { focusItem = opener; opener = null }
@@ -84,24 +110,33 @@ FocusScope {
         return out
     }
     function boxOf(it) { return it.mapToItem(cc, 0, 0, it.width, it.height) }
-    // the column (main page: 0 left, 1 right) and the group (a block of its column) a stop is in
+    // the column and the group a stop is in: the block of the page around it that says so (`stopCol`)
     function placeOf(it) {
-        let c = it
-        while (c.parent && c.parent !== cc.stopRoot && c.parent.parent !== cc.stopRoot) c = c.parent
-        if (cc.page !== "") return { col: 0, group: c.parent === cc.stopRoot ? cc.stopRoot : c }     // (a page's rows: one group)
-        return { col: !cc.light && c.parent === rightCol ? 1 : 0, group: c }
+        for (let c = it; c && c !== cc.stopRoot; c = c.parent) if (c.stopCol !== undefined) return { col: c.stopCol, group: c }
+        return { col: 0, group: cc.stopRoot }
     }
     function home() {
         const ss = stopsIn(stopRoot)
         if (page === "") return ss.find(s => s.stopKind === "tile") || ss[0] || null
-        return ss.find(s => s.stopKind === "row" && s.on) || ss.find(s => s.stopKind === "row") || ss[0] || null
+        return ss.find(s => s.stopKind === "row" && s.on) || ss.find(s => s.stopKind !== "button" && s.stopKind !== "field") || ss[2] || ss[0] || null
     }
     function refocus(how) {
         if (!stopRoot.visible) return           // (a page fading in: its stops show once it does, see below)
         const ss = stopsIn(stopRoot)
-        if (!focusItem || ss.indexOf(focusItem) < 0) focusItem = home()
+        if (!focusItem || ss.indexOf(focusItem) < 0) {
+            // (a field that went: back to the row it was in; a row made anew: the one of its name)
+            let up = focusItem ? focusItem.parent : null
+            while (up && ss.indexOf(up) < 0) up = up.parent
+            focusItem = up || (focusName ? ss.find(s => nameOf(s) === focusName) : null) || home()
+        }
         relens(how || "jump")
     }
+    property string focusName: ""
+    function nameOf(it) { return String(it.label || it.title || it.stopLabel || "") }
+    // the keys come back from a field, or go to one
+    function takeKeys() { cc.forceActiveFocus(); refocus("key") }
+    readonly property Item typingIn: { const a = cc.Window.activeFocusItem; return a && a.parent && a.parent.stopKind === "field" ? a.parent : null }
+    onTypingInChanged: if (typingIn) { focusItem = typingIn; relens("key") }
     Connections {
         target: cc.stopRoot
         function onVisibleChanged() { if (cc.stopRoot.visible) Qt.callLater(cc.refocus, "appear") }
@@ -128,16 +163,17 @@ FocusScope {
         return order[i].stops.slice().sort((p, q) => boxOf(p).y - boxOf(q).y || boxOf(p).x - boxOf(q).x)[0]
     }
     function go(it) { if (it) { focusItem = it; relens("key") } }
-    Keys.onPressed: event => {
-        const k = event.key
+    function put() { grabbed = null }
+    Keys.onPressed: event => { if (!typingIn) event.accepted = press(event.key) }
+    function press(k) {
         if (k === Qt.Key_Escape) {
-            if (page) { back(); event.accepted = true } else event.accepted = false
-            return
+            if (grabbed) { put(); return true }
+            if (page) { back(); return true }
+            return false
         }
         const known = [Qt.Key_Up, Qt.Key_Down, Qt.Key_Left, Qt.Key_Right, Qt.Key_Tab, Qt.Key_Backtab,
                        Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space, Qt.Key_Menu].indexOf(k) >= 0
-        if (!known) return
-        event.accepted = true
+        if (!known) return false
         const ss = stopsIn(stopRoot)
         if (!keyed || !focusItem || ss.indexOf(focusItem) < 0) {
             // the first key shows where the focus is (Tab already goes on)
@@ -145,10 +181,16 @@ FocusScope {
             const was = keyed
             keyed = true                // (the ring shows: onKeyedChanged)
             if (was) relens("appear")
-            if (k !== Qt.Key_Tab && k !== Qt.Key_Backtab) return
+            if (k !== Qt.Key_Tab && k !== Qt.Key_Backtab) return true
         }
         const f = focusItem
-        if (!f) return
+        if (!f) return true
+        const enter = k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Space
+        if (grabbed) {
+            if (grabbed === f && (k === Qt.Key_Up || k === Qt.Key_Down)) { f.stepBy(k === Qt.Key_Up ? 1 : -1); relensSoon.restart(); return true }
+            put()
+            if (enter || (k === Qt.Key_Menu && f.stopKind === "mover")) return true
+        }
         const steps = f.stopKind === "level" && f.writable !== false
         if (k === Qt.Key_Up) go(neighbour(f, 0, -1))
         else if (k === Qt.Key_Down) go(neighbour(f, 0, 1))
@@ -156,16 +198,19 @@ FocusScope {
         else if (k === Qt.Key_Right) { if (steps) f.stepBy(1); else go(neighbour(f, 1, 0)) }
         else if (k === Qt.Key_Tab) go(nextGroup(1))
         else if (k === Qt.Key_Backtab) go(nextGroup(-1))
-        else if (k === Qt.Key_Menu) { if (f.menu) f.menu() }
+        else if (k === Qt.Key_Menu) { if (f.stopKind === "mover") { if (f.holds) grabbed = f } else if (f.menu) f.menu() }
+        else if (f.stopKind === "pillar") { if (f.usable) grabbed = f }
         else if (f.activate) f.activate()
         relensSoon.restart()
+        return true
     }
+    onGrabbedChanged: if (Shell.debug) console.warn("ATOM control", grabbed ? "picked up " + (grabbed.stopLabel || "") : "put down")
     // the pointer moving hides the ring (by its place on the screen: a still pointer under a reshaping sheet doesn't)
     HoverHandler {
         property point last: Qt.point(-1, -1)
         onPointChanged: {
             const p = point.scenePosition
-            if (Math.abs(p.x - last.x) + Math.abs(p.y - last.y) > 3) { if (last.x >= 0) cc.keyed = false; last = p }
+            if (Math.abs(p.x - last.x) + Math.abs(p.y - last.y) > 3) { if (last.x >= 0) { cc.keyed = false; cc.put() } last = p }
         }
     }
     onKeyedChanged: {
@@ -173,8 +218,12 @@ FocusScope {
         relens("appear")
     }
     onFocusItemChanged: {
-        if (!focusItem) { relens("jump"); return }
-        if (Shell.debug) console.warn("ATOM control focus", focusItem.stopKind, JSON.stringify(String(focusItem.label || focusItem.title || focusItem.stopLabel || "")))
+        hintGone(null)
+        if (grabbed && grabbed !== focusItem) put()
+        if (!focusItem) { relens("jump"); if (keyed) Qt.callLater(cc.refocus, "key"); return }
+        focusName = nameOf(focusItem)
+        if (keyed && focusItem.hint) hintOn(focusItem)
+        if (Shell.debug) console.warn("ATOM control focus", focusItem.stopKind, JSON.stringify(focusName))
     }
 
     // the ring: on its stop, following it while the panel reshapes (rows growing in, a page)
@@ -182,18 +231,37 @@ FocusScope {
     function relens(how) {
         const it = focusItem
         if (!keyed || !it || !it.visible) { sel.hide(); return }
-        const r = boxOf(it)
+        reveal(it)
+        const r = boxOf(it.ringItem || it)
         if (!(r.width > 0) || !(r.height > 0)) return
         const g = cc.u(4)
-        const rad = it.radius !== undefined ? it.radius : Math.min(r.height / 2, cc.u(16))
+        const ring = it.ringItem || it
+        const rad = ring.radius !== undefined ? ring.radius : Math.min(r.height / 2, cc.u(16))
         sel.place({ x: r.x - g, y: r.y - g, w: r.width + 2 * g, h: r.height + 2 * g, radius: rad + g }, how || "key", it, 0, true)
     }
     Timer { id: relensSoon; interval: Tokens.slow; onTriggered: cc.relens("key") }
+    // scrolled into what shows, where a page or the whole is taller than its room
+    function reveal(it) {
+        const f = page === "" ? mainView : pageView
+        if (!f.interactive) return
+        let inside = false
+        for (let c = it; c; c = c.parent) if (c === f.contentItem) { inside = true; break }
+        if (!inside) return
+        const r = it.mapToItem(f.contentItem, 0, 0, it.width, it.height), g = cc.u(10)
+        const y = Math.max(0, Math.min(f.contentHeight - f.height, Math.max(r.y + r.height + g - f.height, Math.min(f.contentY, r.y - g))))
+        if (Math.abs(y - f.contentY) > 0.5) f.contentY = y
+    }
+
+    // ------------------------------------------------------------------ the name of a button that is only an icon, after a short rest
+    property Item hintAt: null
+    function hintOn(it) { hintAt = it; hintSoon.restart() }
+    function hintGone(it) { if (!it || hintAt === it) { hintAt = null; hintSoon.stop(); tip.up = false } }
+    Timer { id: hintSoon; interval: 450; onTriggered: if (cc.hintAt && cc.hintAt.visible) tip.show(cc.hintAt) }
     Connections {
         target: cc.focusItem
         ignoreUnknownSignals: true
-        function onYChanged() { cc.relens("key") }
-        function onHeightChanged() { cc.relens("key") }
+        function onYChanged() { cc.relens("key"); relensSoon.restart() }
+        function onHeightChanged() { cc.relens("key"); relensSoon.restart() }
     }
     onImplicitHeightChanged: relens("key")
 
@@ -217,34 +285,70 @@ FocusScope {
         if (Shell.debug) { console.warn("ATOM control run", what); return }
         fn()
     }
+    // ...the radios' (a test may have its own NetworkManager and BlueZ: then they really run)
+    function radio(what, fn) {
+        if (Shell.debug) console.warn("ATOM control run", what)
+        if (!Shell.debug || Shell.standInRadios) fn()
+    }
     // Atom Settings at a page, through Atom's settings router (by path: the session's PATH may not have its shims)
     function settings(page) { run('"$HOME/.config/plasma-rice/bin/systemsettings"' + (page ? " " + page : ""), "settings") }
 
     PlasmaNM.EnabledConnections { id: radios }
-    PlasmaNM.NetworkStatus { id: netStatus }
+    PlasmaNM.WirelessStatus { id: wifiStatus }
+    PlasmaNM.AvailableDevices { id: cards }
     PlasmaNM.Handler { id: nmHandler }
-    readonly property string netName: {
-        const s = String(netStatus.activeConnections || "")
-        const line = s.split("\n").find(l => l.trim()) || ""
-        return line.replace(/^.*?:\s*/, "").replace(/\s*\(.*$/, "").trim()
+    PlasmaNM.NetworkModel { id: nets }
+    // the network it's on, by its own name (a cable has none here)
+    readonly property string netName: String(wifiStatus.wifiSSID || "")
+    // the VPNs set up here (WireGuard ones too): [{ name, path, dev, spec, on, busy }]
+    property var vpns: []
+    Instantiator {
+        id: vpnRows
+        model: nets
+        delegate: QtObject {
+            required property var model
+            readonly property bool vpn: model.Type === PlasmaNM.Enums.Vpn || model.Type === 19      // (NetworkManagerQt's WireGuard: the enum here stops before)
+            readonly property string key: vpn ? [model.ConnectionPath, model.Name, model.ConnectionState, model.DevicePath].join("|") : ""
+            onKeyChanged: Qt.callLater(cc.reVpn)
+        }
+        onObjectAdded: Qt.callLater(cc.reVpn)
+        onObjectRemoved: Qt.callLater(cc.reVpn)
     }
+    function reVpn() {
+        const out = []
+        for (let i = 0; i < vpnRows.count; i++) {
+            const o = vpnRows.objectAt(i), m = o ? o.model : null
+            if (!o || !o.vpn || !m.ConnectionPath) continue
+            const st = m.ConnectionState
+            out.push({ name: String(m.ItemUniqueName || m.Name), path: m.ConnectionPath, dev: String(m.DevicePath || ""), spec: String(m.SpecificPath || ""),
+                       on: st === PlasmaNM.Enums.Activated, busy: st === PlasmaNM.Enums.Activating })
+        }
+        out.sort((p, q) => p.name.localeCompare(q.name))
+        if (JSON.stringify(out) !== JSON.stringify(vpns)) vpns = out
+    }
+    readonly property var vpnOn: vpns.filter(v => v.on || v.busy)
+    function flipVpn(v) {
+        if (v.on || v.busy) radio("vpn off " + v.name, () => nmHandler.deactivateConnection(v.path, v.dev))
+        else radio("vpn on " + v.name, () => nmHandler.activateConnection(v.path, v.dev, v.spec))
+    }
+    readonly property bool airplane: PlasmaNM.Configuration.airplaneModeEnabled === true
 
     readonly property var bt: BluezQt.Manager
-    readonly property var btDevices: Array.prototype.slice.call(bt.devices || [])     // a QML list: as an array
-    readonly property var btConnected: btDevices.filter(d => d.connected)
 
     Batt.PowerProfilesControl { id: profiles; isSilent: true }
     readonly property var profileNames: ({ "power-saver": "Power saver", "balanced": "Balanced", "performance": "Performance" })
     readonly property var profileIcons: ({ "power-saver": "eco", "balanced": "balance", "performance": "speed" })
 
     NM.Settings { id: notifySettings }
-    readonly property bool dnd: {
-        const u = notifySettings.notificationsInhibitedUntil
-        return !!u && !isNaN(u) && u > new Date()
-    }
-    function setDnd(on) {
-        notifySettings.notificationsInhibitedUntil = on ? new Date(Date.now() + 1000 * 3600 * 24 * 365 * 10) : undefined
-        if (!on) notifySettings.revokeApplicationInhibitions()
+    property int tick: 0                        // (Do Not Disturb's end: asked again when it comes)
+    readonly property var dndUntil: notifySettings.notificationsInhibitedUntil
+    readonly property bool dnd: { void tick; return Quiet.on(dndUntil, new Date()) }
+    readonly property string dndLabel: { void tick; return Quiet.label(dndUntil, new Date(), cc.clock, d => Qt.locale().toString(d, "ddd")) }
+    function clock(d) { return Qt.locale().toString(d, Qt.locale().timeFormat(Locale.ShortFormat)) }
+    Timer { running: cc.visible && cc.dnd && !Quiet.forever(cc.dndUntil, new Date()); interval: cc.dnd ? Math.max(1000, Math.min(86400000, cc.dndUntil - new Date() + 500)) : 1000; onTriggered: cc.tick++ }
+    function setDnd(until) {
+        notifySettings.notificationsInhibitedUntil = until || undefined
+        if (!until) notifySettings.revokeApplicationInhibitions()
         notifySettings.save()
     }
 
@@ -371,53 +475,66 @@ FocusScope {
     readonly property var roomExtraIds: JSON.parse(roomExtraKey)
     NowPlaying { id: music; ticking: false }
 
-    // a row of a list page
-    component Row2: Rectangle {
-        id: r2
-        property var pal
-        property real ui: 1
-        property string glyph: ""
-        property string iconName: ""
-        property string title: ""
-        property string sub: ""
-        property bool on: false
-        signal clicked()
-        readonly property bool focusStop: visible
-        readonly property string stopKind: "row"
-        function activate() { r2.clicked() }
-        Layout.fillWidth: true
-        implicitHeight: Math.round(52 * ui)
-        radius: Math.round(16 * ui)
-        color: on ? C.alpha(pal.primary, r2m.containsMouse ? 0.26 : 0.18) : C.alpha(pal.fg, r2m.containsMouse ? 0.09 : 0.04)
-        border.width: on ? 1 : 0
-        border.color: C.alpha(pal.primary, 0.5)
-        Behavior on color { ColorAnimation { duration: Tokens.fast } }
-        Text {
-            id: r2g
-            visible: r2.glyph !== ""
-            x: Math.round(14 * r2.ui)
-            anchors.verticalCenter: parent.verticalCenter
-            text: r2.glyph
-            color: r2.on ? r2.pal.primary : r2.pal.fgDim
-            font.family: Tokens.font.icons
-            font.pixelSize: Math.round(20 * r2.ui)
+    // ------------------------------------------------------------------ the switches: what each says and does now
+    // id -> { name (in the arranging list), icon, label, on, more (it has a page), busy, here (it can show now), why (when it
+    // can't), must (it shows whatever was chosen: the way back out), press(), open() }
+    readonly property var sw: {
+        const o = {}
+        o.dnd = { name: "Do Not Disturb", icon: dnd ? "do_not_disturb_on" : "notifications", label: dndLabel, on: dnd, more: true, here: true,
+                  press: () => act("dnd " + (dnd ? "off" : "on"), () => setDnd(dnd ? null : Quiet.options(new Date()).pop().until)), open: () => page = "dnd" }
+        o.night = { name: "Night light", icon: "nightlight", label: "Night light", on: night.on, here: true, press: () => act("night", () => night.set(!night.on)) }
+        o.vpn = { name: "VPN", icon: "vpn_key", label: vpnOn.length === 1 ? vpnOn[0].name : vpnOn.length ? vpnOn.length + " VPNs" : vpns.length === 1 ? vpns[0].name : "VPN", on: vpnOn.length > 0,
+                  busy: vpnOn.some(v => v.busy), more: vpns.length > 1, here: vpns.length > 0, why: "shows once one is set up",
+                  press: () => { if (vpnOn.length) vpnOn.forEach(v => flipVpn(v)); else if (vpns.length === 1) flipVpn(vpns[0]); else page = "vpn" }, open: () => page = "vpn" }
+        o.airplane = { name: "Airplane mode", icon: airplane ? "flight" : "airplanemode_inactive", label: "Airplane mode", on: airplane, here: airplane || (hasBattery && cards.wirelessDeviceAvailable),
+                       why: "shows on laptops", press: () => act("airplane " + (airplane ? "off" : "on"), () => { nmHandler.enableAirplaneMode(!airplane); PlasmaNM.Configuration.airplaneModeEnabled = !airplane }) }
+        const profs = (profiles.profiles || []).map(x => x.Profile || x.profile || x), prof = profiles.activeProfile || "balanced"
+        o.power = { name: "Power profile", icon: profileIcons[prof] || "balance", label: profileNames[prof] || prof, on: prof !== "balanced", here: profs.length > 0, why: "not on this computer",
+                    press: () => {       // power saver -> balanced -> performance -> power saver
+                        const order = ["power-saver", "balanced", "performance"].filter(p => profs.indexOf(p) >= 0), next = order[(order.indexOf(prof) + 1) % order.length]
+                        if (next) act("profile " + next, () => profiles.setProfile(next))
+                    } }
+        o.saver = { name: "Battery saver", icon: "eco", label: "Battery saver", on: saverOn, here: unplugged || saverOn, must: saverOn, why: "shows on battery",
+                    press: () => { if (saverOn || unplugged) act("battery-saver", () => run('python3 "$HOME/.config/plasma-rice/bin/battery-saver.py" ' + (saverOn ? "off" : "on"))) } }
+        // (while on it always shows, even with the feature switched off since: the way back)
+        o.tv = { name: "TV focus", icon: "tv", label: "TV focus", on: tvOn, here: tvOn || (tvReady && Prefs.moduleEnabled("tv_focus", true)), must: tvOn, why: "shows with a TV plugged in", press: () => tvFocus(!tvOn) }
+        o.hdr = { name: "HDR", icon: hdrOn ? "hdr_on" : "hdr_off", label: "HDR", on: hdrOn, busy: hdrBusy, more: hdrScreens.length > 1, here: hdrScreens.length > 0, why: "shows with an HDR screen",
+                  press: () => toggleHdr(), open: () => page = "hdr" }
+        for (const m of moduleTiles) {      // modules' own quick toggles (manifest ui.control_tile): the whole module on or off
+            // the answer shows at once; the settings file catches up when rice.py has written it
+            const id = m.id, shown = moduleWant[id] !== undefined ? moduleWant[id] : Prefs.moduleEnabled(id, m.default)
+            o["module:" + id] = { name: m.label, icon: shown ? m.icon : m.offIcon, label: m.label, on: shown, busy: moduleWant[id] !== undefined, here: true,
+                                  press: () => act("module " + id, () => setModule(id, !shown)) }
         }
-        Kirigami.Icon {
-            id: r2i
-            visible: r2.glyph === "" && r2.iconName !== ""
-            x: Math.round(12 * r2.ui)
-            anchors.verticalCenter: parent.verticalCenter
-            width: Math.round(24 * r2.ui); height: width
-            source: r2.iconName
-        }
-        Column {
-            anchors { left: parent.left; leftMargin: Math.round(48 * r2.ui); right: parent.right; rightMargin: Math.round(12 * r2.ui); verticalCenter: parent.verticalCenter }
-            Text { width: parent.width; text: r2.title; elide: Text.ElideRight; color: r2.pal.fg; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: Math.round(13 * r2.ui) }
-            Text { width: parent.width; visible: text !== ""; text: r2.sub; elide: Text.ElideRight; color: r2.pal.muted; font.family: Tokens.font.ui; font.pixelSize: Math.round(11 * r2.ui) }
-        }
-        MouseArea { id: r2m; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: r2.clicked() }
+        return o
     }
-
+    // their order and which ones show (settings control: rice.py settings patch); what's just been arranged shows at once
+    property var arrangeWant: null
+    readonly property var arranged: arrangeWant || Prefs.value.control || ({})
+    readonly property var order: Order.arrange(["dnd", "night", "vpn", "airplane", "power", "saver", "tv", "hdr"].concat(moduleTiles.map(m => "module:" + m.id)), arranged.order, arranged.hidden)
+    function wears(id) { return !Array.isArray(arranged.hidden) || arranged.hidden.indexOf(id) < 0 }
+    // (a string: the circles keep their items while only what they say changes)
+    readonly property string roundKey: { const ids = order.filter(e => sw[e.id] && sw[e.id].here && (e.shown || sw[e.id].must)).map(e => e.id); return JSON.stringify(light ? ids.slice(0, 3) : ids) }
+    readonly property var rounds: JSON.parse(roundKey)
+    readonly property var arrangeItems: page !== "arrange" ? [] : [
+        { id: "wifi", icon: "wifi", label: "Wi-Fi", note: "always first", shown: wears("wifi"), fixed: true },
+        { id: "bt", icon: "bluetooth", label: "Bluetooth", note: "", shown: wears("bt"), fixed: true }
+    ].concat(order.map(e => ({ id: e.id, icon: sw[e.id].icon, label: sw[e.id].name, note: sw[e.id].here ? "" : sw[e.id].why || "", shown: e.shown, fixed: false })))
+    function arrange(change) {
+        arrangeWant = Object.assign({ order: order.map(e => e.id), hidden: Array.isArray(arranged.hidden) ? arranged.hidden : [] }, change)
+        saveSoon.restart()
+    }
+    Timer {
+        id: saveSoon
+        interval: 600
+        onTriggered: {
+            const w = cc.arrangeWant
+            if (!w) return
+            const patch = JSON.stringify({ control: { order: w.order.length ? w.order : null, hidden: w.hidden.length ? w.hidden : null } })
+            if (Shell.debug) { console.warn("ATOM control arranged", patch); return }
+            sh.exec("arrange", [sh.home + "/.config/plasma-rice/rice.py", "settings", "patch", patch])
+        }
+    }
 
     // a list page's caption (Output, Input)
     component Caption: Text {
@@ -425,7 +542,7 @@ FocusScope {
         property real ui: 1
         Layout.topMargin: Math.round(6 * ui)
         Layout.leftMargin: Math.round(4 * ui)
-        color: pal.muted
+        color: pal.fgDim
         font.family: Tokens.font.ui
         font.weight: Font.DemiBold
         font.pixelSize: Math.round(11 * ui)
@@ -442,27 +559,38 @@ FocusScope {
     }
 
     // ------------------------------------------------------------------ the main page
-    GridLayout {
+    Flickable {
+      id: mainView
+      anchors.fill: parent
+      contentWidth: width
+      contentHeight: main.implicitHeight
+      interactive: cc.page === "" && contentHeight > height + 1
+      clip: interactive
+      boundsBehavior: Flickable.StopAtBounds
+      visible: main.opacity > 0.01
+    Item {
         id: main
-        x: Math.round((cc.width - width) / 2)       // (centred: the sheet narrows round a page as this fades out)
+        readonly property real spacing: cc.u(12)
+        x: Math.round((mainView.width - width) / 2)       // (centred: the sheet narrows round a page as this fades out)
         width: cc.w
-        columns: cc.light ? 1 : 2
-        columnSpacing: cc.u(24)
-        rowSpacing: cc.u(12)
+        height: implicitHeight
+        implicitHeight: Math.max(mainCol.implicitHeight, cc.wide ? extras.implicitHeight : 0)
         visible: opacity > 0.01
         opacity: cc.page === "" ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Tokens.base; easing.type: Tokens.move } }
         transform: Translate { x: cc.page === "" ? 0 : -cc.u(24); Behavior on x { NumberAnimation { duration: Tokens.slow; easing.type: Tokens.grow } } }
 
-      // the controls
       ColumnLayout {
-        id: leftCol
-        Layout.preferredWidth: cc.colW
-        Layout.alignment: Qt.AlignTop
-        spacing: cc.u(12)
+        id: mainCol
+        x: cc.wide && !cc.islandLeft ? cc.w - width : 0        // (beside it, the extras are on the side away from the island)
+        y: cc.fromTop ? 0 : main.height - height
+        width: cc.colW
+        spacing: main.spacing
 
-        // the header: the battery, settings, power
+        // the header: the battery (or the date), and the ways on
         RowLayout {
+            id: head
+            readonly property int stopCol: -1
             Layout.fillWidth: true
             spacing: cc.u(8)
             Text {
@@ -483,9 +611,9 @@ FocusScope {
                 font.pixelSize: cc.u(13)
             }
             Repeater {
-                // (Game Keeper's panel: here until the taskbar rework gives it its own place)
-                model: (!cc.light && Prefs.moduleEnabled("gamekeeper", Prefs.moduleEnabled("gamepad", true)) ? [{ glyph: "sports_esports", tip: "Game Keeper", act: "gamekeeper" }] : [])
-                       .concat([{ glyph: "settings", tip: "System Settings", act: "settings" }, { glyph: "power_settings_new", tip: "Power", act: "power" }])
+                model: (cc.light ? [] : [{ glyph: "edit", tip: "Arrange", act: "arrange" }, { glyph: "content_paste", tip: "Clipboard", act: "clipboard" }])
+                       .concat(!cc.light && Prefs.moduleEnabled("gamekeeper", Prefs.moduleEnabled("gamepad", true)) ? [{ glyph: "sports_esports", tip: "Game Keeper", act: "gamekeeper" }] : [])
+                       .concat([{ glyph: "settings", tip: "Settings", act: "settings" }, { glyph: "power_settings_new", tip: "Power", act: "power" }])
                 delegate: Rectangle {
                     id: hb
                     required property var modelData
@@ -497,10 +625,14 @@ FocusScope {
                     readonly property bool focusStop: visible
                     readonly property string stopKind: "button"
                     readonly property string stopLabel: hb.modelData.tip
+                    readonly property string hint: hb.modelData.tip
+                    Accessible.role: Accessible.Button
+                    Accessible.name: hb.modelData.tip
                     function activate() {
-                        if (hb.modelData.act === "settings") { Shell.close(); cc.settings("") }
-                        else if (hb.modelData.act === "gamekeeper") Shell.open("gamekeeper", cc.screenName, Shell.anchor)
-                        else Shell.open("power", cc.screenName, Shell.anchor)
+                        const a = hb.modelData.act
+                        if (a === "arrange") cc.page = "arrange"
+                        else if (a === "settings") { Shell.close(); cc.settings("") }
+                        else Shell.open(a, cc.screenName, Shell.anchor)
                     }
                     color: C.alpha(cc.pal.fg, hm.containsMouse ? 0.13 : 0.06)
                     Behavior on color { ColorAnimation { duration: Tokens.fast } }
@@ -517,148 +649,20 @@ FocusScope {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: hb.activate()
+                        onContainsMouseChanged: containsMouse ? cc.hintOn(hb) : cc.hintGone(hb)
                     }
                 }
             }
         }
 
-        // the toggles
-        GridLayout {
-            Layout.fillWidth: true
-            columns: 2
-            rowSpacing: cc.u(8)
-            columnSpacing: cc.u(8)
-            Tile {
-                Layout.fillWidth: true
-                pal: cc.pal; ui: cc.ui
-                icon: radios.wirelessEnabled ? "wifi" : "wifi_off"
-                label: "Wi-Fi"
-                sub: !radios.wirelessEnabled ? "Off" : cc.netName || "On"
-                on: radios.wirelessEnabled
-                more: true
-                onToggled: cc.act("wifi", () => nmHandler.enableWireless(!radios.wirelessEnabled))
-                onOpened: { if (!Shell.debug) nmHandler.requestScan(""); cc.page = "wifi" }
-            }
-            Tile {
-                Layout.fillWidth: true
-                pal: cc.pal; ui: cc.ui
-                icon: cc.bt.bluetoothOperational ? (cc.btConnected.length ? "bluetooth_connected" : "bluetooth") : "bluetooth_disabled"
-                label: "Bluetooth"
-                sub: !cc.bt.bluetoothOperational ? "Off" : cc.btConnected.length ? cc.btConnected.map(d => d.name).join(", ") : "On"
-                on: cc.bt.bluetoothOperational
-                more: true
-                onToggled: cc.act("bluetooth", () => cc.bt.bluetoothBlocked = !cc.bt.bluetoothBlocked)
-                onOpened: cc.page = "bt"
-            }
-            Tile {
-                Layout.fillWidth: true
-                pal: cc.pal; ui: cc.ui
-                icon: cc.dnd ? "do_not_disturb_on" : "notifications"
-                label: "Do Not Disturb"
-                sub: cc.dnd ? "Silenced" : "Off"
-                on: cc.dnd
-                onToggled: cc.act("dnd", () => cc.setDnd(!cc.dnd))
-            }
-            Tile {
-                Layout.fillWidth: true
-                pal: cc.pal; ui: cc.ui
-                icon: "nightlight"
-                label: "Night light"
-                sub: night.on ? "Warm" : "Off"
-                on: night.on
-                onToggled: cc.act("night", () => night.set(!night.on))
-            }
-            Tile {
-                Layout.fillWidth: true
-                visible: !cc.light && (profiles.profiles || []).length > 0
-                pal: cc.pal; ui: cc.ui
-                readonly property string prof: profiles.activeProfile || "balanced"
-                icon: cc.profileIcons[prof] || "balance"
-                label: "Power profile"
-                sub: cc.profileNames[prof] || prof
-                on: prof !== "balanced"
-                onToggled: {       // power saver -> balanced -> performance -> power saver
-                    const order = ["power-saver", "balanced", "performance"].filter(p => (profiles.profiles || []).some(x => (x.Profile || x.profile || x) === p))
-                    const next = order[(order.indexOf(prof) + 1) % order.length]
-                    if (next) cc.act("profile " + next, () => profiles.setProfile(next))
-                }
-            }
-            Tile {
-                Layout.fillWidth: true
-                visible: !cc.light && (cc.unplugged || cc.saverOn)
-                pal: cc.pal; ui: cc.ui
-                icon: "eco"
-                label: "Battery saver"
-                sub: cc.saverOn ? "On" : "Off"
-                on: cc.saverOn
-                onToggled: if (cc.saverOn || cc.unplugged) cc.act("battery-saver", () => cc.run('python3 "$HOME/.config/plasma-rice/bin/battery-saver.py" ' + (cc.saverOn ? "off" : "on")))
-            }
-            Tile {
-                Layout.fillWidth: true
-                // (while on it always shows, even with the feature switched off since: the way back)
-                visible: !cc.light && (cc.tvOn || (cc.tvReady && Prefs.moduleEnabled("tv_focus", true)))
-                pal: cc.pal; ui: cc.ui
-                icon: "tv"
-                label: "TV focus"
-                sub: cc.tvOn ? (cc.tvSeen && cc.tvSeen.name ? "Only " + cc.tvSeen.name : "Only the TV") : "Off"
-                on: cc.tvOn
-                onToggled: cc.tvFocus(!cc.tvOn)
-            }
-            Tile {
-                Layout.fillWidth: true
-                visible: !cc.light && cc.hdrScreens.length > 0
-                pal: cc.pal; ui: cc.ui
-                icon: cc.hdrOn ? "hdr_on" : "hdr_off"
-                label: "HDR"
-                sub: cc.hdrSub
-                on: cc.hdrOn
-                more: cc.hdrScreens.length > 1
-                busy: cc.hdrBusy
-                onToggled: cc.toggleHdr()
-                onOpened: cc.page = "hdr"
-            }
-            Repeater {      // modules' own quick toggles (manifest ui.control_tile): the whole module on or off
-                model: cc.light ? [] : cc.moduleTiles
-                Tile {
-                    id: mt
-                    required property var modelData
-                    readonly property bool live: Prefs.moduleEnabled(modelData.id, modelData.default)
-                    // the answer shows at once; the settings file catches up when rice.py has written it
-                    readonly property bool shown: cc.moduleWant[modelData.id] !== undefined ? cc.moduleWant[modelData.id] : live
-                    Layout.fillWidth: true
-                    pal: cc.pal; ui: cc.ui
-                    icon: shown ? modelData.icon : modelData.offIcon
-                    label: modelData.label
-                    sub: shown ? modelData.onSub : modelData.offSub
-                    on: shown
-                    busy: cc.moduleWant[modelData.id] !== undefined
-                    onToggled: cc.act("module " + modelData.id, () => cc.setModule(modelData.id, !shown))
-                }
-            }
-        }
-
-        // the screens' brightness
-        Screens {
-            Layout.fillWidth: true
-            pal: cc.pal; ui: cc.ui
-            screenName: cc.screenName
-            only: cc.light
-            dry: Shell.debug
-            focusItem: cc.focusItem
-        }
-      }
-
-      // what's going on: playing, the sound, the room
-      ColumnLayout {
-        id: rightCol
-        Layout.preferredWidth: cc.colW
-        Layout.alignment: Qt.AlignTop
-        spacing: cc.u(12)
-
         // what's playing
         Rectangle {
-            Layout.fillWidth: true
-            visible: !cc.light && music.present
+            id: musicCard
+            readonly property bool shows: !cc.light && music.present
+            parent: cc.fromTop ? musicAfter : musicBefore
+            width: cc.colW; height: implicitHeight
+            visible: shows
+            readonly property int stopCol: -1
             implicitHeight: cc.u(72)
             radius: cc.u(18)
             color: C.alpha(cc.pal.fg, 0.055)
@@ -708,21 +712,197 @@ FocusScope {
             }
         }
 
-        // the sound: the output, the apps on it, the input
+        Item { id: musicBefore; visible: musicCard.shows && !cc.fromTop; Layout.fillWidth: true; implicitHeight: musicCard.implicitHeight }
+        Item { id: beforeMosaic; visible: extras.any && !cc.wide && !cc.fromTop; Layout.fillWidth: true; implicitHeight: extras.implicitHeight }
+
+        // the mosaic: what you came for, always in the same places
+        RowLayout {
+            id: mosaic
+            Layout.fillWidth: true
+            spacing: cc.u(8)
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignTop
+                spacing: cc.u(8)
+                ColumnLayout {
+                    readonly property int stopCol: 0
+                    Layout.fillWidth: true
+                    visible: cc.wears("wifi") || cc.wears("bt")
+                    spacing: cc.u(8)
+                    Tile {
+                        id: wifiTile
+                        visible: cc.wears("wifi")
+                        Layout.fillWidth: true
+                        pal: cc.pal; ui: cc.ui
+                        icon: radios.wirelessEnabled && cards.wirelessDeviceAvailable ? "wifi" : "wifi_off"
+                        label: "Wi-Fi"
+                        sub: !cards.wirelessDeviceAvailable ? "No Wi-Fi card" : !radios.wirelessEnabled ? "Off" : cc.netName || "Not connected"
+                        on: radios.wirelessEnabled && cards.wirelessDeviceAvailable
+                        more: true
+                        onToggled: if (cards.wirelessDeviceAvailable) cc.radio("wifi", () => nmHandler.enableWireless(!radios.wirelessEnabled)); else opened()
+                        onOpened: cc.page = "wifi"
+                    }
+                    Tile {
+                        id: btTile
+                        visible: cc.wears("bt")
+                        Layout.fillWidth: true
+                        pal: cc.pal; ui: cc.ui
+                        icon: btPage.on ? (btPage.connected ? "bluetooth_connected" : "bluetooth") : "bluetooth_disabled"
+                        label: "Bluetooth"
+                        sub: btPage.on ? btPage.summary : "Off"
+                        on: btPage.on
+                        more: true
+                        onToggled: cc.setBt(!btPage.on)
+                        onOpened: cc.page = "bt"
+                    }
+                }
+                Rectangle {     // the other switches
+                    readonly property int stopCol: 0
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: cc.rounds.length > 0
+                    implicitHeight: circles.implicitHeight + 2 * cc.u(13)
+                    radius: cc.u(18)
+                    color: C.alpha(cc.pal.fg, cc.pal.light ? 0.05 : 0.035)
+                    border.width: 1
+                    border.color: C.alpha(cc.pal.edge, Tokens.alpha.outline)
+                    GridLayout {
+                        id: circles
+                        anchors { left: parent.left; right: parent.right; margins: cc.u(6); verticalCenter: parent.verticalCenter }
+                        columns: 3
+                        uniformCellWidths: true
+                        rowSpacing: cc.u(11)
+                        columnSpacing: cc.u(2)
+                        Repeater {
+                            model: cc.rounds
+                            Round {
+                                required property string modelData
+                                readonly property var s: cc.sw[modelData] || ({})
+                                Layout.fillWidth: true
+                                pal: cc.pal; ui: cc.ui
+                                icon: s.icon || ""
+                                label: s.label || ""
+                                on: s.on === true
+                                more: s.more === true
+                                busy: s.busy === true
+                                onToggled: s.press()
+                                onOpened: if (s.open) s.open()
+                            }
+                        }
+                    }
+                }
+            }
+            ColumnLayout {      // this screen's brightness
+                id: brightCol
+                readonly property int stopCol: 1
+                visible: screens.usable
+                Layout.fillHeight: true
+                Layout.preferredWidth: cc.u(70); Layout.maximumWidth: cc.u(70)
+                spacing: cc.u(8)
+                Pillar {
+                    id: brightPillar
+                    Layout.fillWidth: true; Layout.fillHeight: true
+                    pal: cc.pal; ui: cc.ui
+                    name: "Brightness"
+                    level: screens.mine
+                    icon: "brightness_6"
+                    grabbed: cc.grabbed === brightPillar
+                    onHoveredChanged: hovered ? cc.hintOn(brightPillar) : cc.hintGone(brightPillar)
+                }
+                Push {
+                    visible: !cc.light && screens.count > 1
+                    Layout.fillWidth: true
+                    small: true
+                    pal: cc.pal; ui: cc.ui
+                    text: "Screens"
+                    onClicked: cc.page = "screens"
+                }
+            }
+            ColumnLayout {      // the volume
+                readonly property int stopCol: 2
+                Layout.fillHeight: true
+                Layout.preferredWidth: cc.u(70); Layout.maximumWidth: cc.u(70)
+                spacing: cc.u(8)
+                Pillar {
+                    id: volPillar
+                    Layout.fillWidth: true; Layout.fillHeight: true
+                    pal: cc.pal; ui: cc.ui
+                    name: "Volume"
+                    level: sound.sink ? sound.output : null
+                    icon: sound.volIcon(sound.sink)
+                    none: "No output device"
+                    grabbed: cc.grabbed === volPillar
+                    onHoveredChanged: hovered ? cc.hintOn(volPillar) : cc.hintGone(volPillar)
+                }
+                Push {
+                    visible: !cc.light
+                    Layout.fillWidth: true
+                    small: true
+                    pal: cc.pal; ui: cc.ui
+                    text: "Devices"
+                    onClicked: cc.page = "audio"
+                }
+            }
+        }
+
+        Item { id: musicAfter; visible: musicCard.shows && cc.fromTop; Layout.fillWidth: true; implicitHeight: musicCard.implicitHeight }
+        Item { id: afterMosaic; visible: extras.any && !cc.wide && cc.fromTop; Layout.fillWidth: true; implicitHeight: extras.implicitHeight }
+
+        // the light one's way on: the same sheet grows into the whole control center
+        Rectangle {
+            id: all
+            readonly property int stopCol: -1
+            visible: cc.light
+            readonly property bool focusStop: visible
+            readonly property string stopKind: "button"
+            readonly property string stopLabel: "All controls"
+            function activate() { cc.openAll() }
+            Layout.fillWidth: true
+            implicitHeight: cc.u(38)
+            radius: height / 2
+            color: C.alpha(cc.pal.fg, allM.pressed ? 0.13 : allM.containsMouse ? 0.1 : 0.05)
+            Behavior on color { ColorAnimation { duration: Tokens.fast } }
+            Row {
+                anchors.centerIn: parent
+                spacing: cc.u(6)
+                Text { anchors.verticalCenter: parent.verticalCenter; text: "All controls"; color: cc.pal.fg; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: cc.u(12) }
+                Text { anchors.verticalCenter: parent.verticalCenter; text: "open_in_full"; color: cc.pal.fgDim; font.family: Tokens.font.icons; font.pixelSize: cc.u(15) }
+            }
+            MouseArea { id: allM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: all.activate() }
+            Timer {     // (the nested tests click it: where it sits once the sheet has settled)
+                running: Shell.debug && cc.light; interval: 1200
+                onTriggered: { const q = Shell.rectOf(all, 0, 0, all.width, all.height); console.warn("ATOM control button all at", Math.round(q.x + q.width / 2), Math.round(q.y + q.height / 2)) }
+            }
+        }
+      }
+
+      // the extras: only while there's something (in their place in the column, or beside it)
+      ColumnLayout {
+        id: extras
+        readonly property bool any: !cc.light && (sound.busy || room.present)
+        parent: cc.wide ? main : cc.fromTop ? afterMosaic : beforeMosaic
+        visible: any
+        x: cc.wide && cc.islandLeft ? cc.w - width : 0
+        y: cc.wide && !cc.fromTop ? main.height - height : 0
+        width: cc.colW
+        spacing: cc.u(12)
+
+        // the apps' volumes, and the microphone while someone listens
         Sound {
             id: sound
+            readonly property int stopCol: -1
+            visible: busy
             Layout.fillWidth: true
             pal: cc.pal; ui: cc.ui
-            only: cc.light
             dry: Shell.debug
             focusItem: cc.focusItem
-            onOpenDevices: cc.page = "audio"
         }
 
         // the room's lights (when local drivers answer): levels here, everything else on the Room panel
         Card {
             Layout.fillWidth: true
-            visible: !cc.light && room.present
+            visible: room.present
+            readonly property int stopCol: -1
             pal: cc.pal; ui: cc.ui
             title: room.roomTitle
             action: "Colours & more"
@@ -790,39 +970,30 @@ FocusScope {
             }
         }
 
-        // the light one's way on: the same sheet grows into the whole control center
-        Rectangle {
-            id: all
-            visible: cc.light
-            readonly property bool focusStop: visible
-            readonly property string stopKind: "button"
-            readonly property string stopLabel: "All controls"
-            function activate() { cc.openAll() }
-            Layout.fillWidth: true
-            implicitHeight: cc.u(38)
-            radius: height / 2
-            color: C.alpha(cc.pal.fg, allM.pressed ? 0.13 : allM.containsMouse ? 0.1 : 0.05)
-            Behavior on color { ColorAnimation { duration: Tokens.fast } }
-            Row {
-                anchors.centerIn: parent
-                spacing: cc.u(6)
-                Text { anchors.verticalCenter: parent.verticalCenter; text: "All controls"; color: cc.pal.fg; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: cc.u(12) }
-                Text { anchors.verticalCenter: parent.verticalCenter; text: "open_in_full"; color: cc.pal.fgDim; font.family: Tokens.font.icons; font.pixelSize: cc.u(15) }
-            }
-            MouseArea { id: allM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: all.activate() }
-            Timer {     // (the nested tests click it: where it sits once the sheet has settled)
-                running: Shell.debug && cc.light; interval: 1200
-                onTriggered: { const q = Shell.rectOf(all, 0, 0, all.width, all.height); console.warn("ATOM control button all at", Math.round(q.x + q.width / 2), Math.round(q.y + q.height / 2)) }
-            }
-        }
       }
+
+    }
     }
 
-    // ------------------------------------------------------------------ the pages (Wi-Fi, Bluetooth, sound devices)
+    // ------------------------------------------------------------------ the pages
+    function setBt(on) {
+        act("bluetooth " + (on ? "on" : "off"), () => {
+            bt.bluetoothBlocked = !on
+            for (const a of Array.prototype.slice.call(bt.adapters || [])) a.powered = on      // (one switched off on its own)
+        })
+    }
     ColumnLayout {
         id: pageCol
+        // what it shows: a page on its way out keeps its rows until it's gone
+        property string at: ""
+        Connections { target: cc; function onPageChanged() { if (cc.page !== "") pageCol.at = cc.page } }
+        onVisibleChanged: if (!visible && cc.page === "") at = ""
+        readonly property var titles: ({ wifi: "Wi-Fi", bt: "Bluetooth", dnd: "Do Not Disturb", vpn: "VPN", screens: "Screens", audio: "Sound devices", hdr: "HDR", arrange: "Arrange" })
+        readonly property var kcms: ({ wifi: "kcm_networkmanagement", bt: "kcm_bluetooth", dnd: "kcm_notifications", vpn: "kcm_networkmanagement", screens: "kcm_kscreen", audio: "kcm_pulseaudio", hdr: "kcm_kscreen" })
+        readonly property real fullHeight: pageHead.implicitHeight + spacing + pageBody.implicitHeight
         x: Math.round((cc.width - width) / 2)
-        width: cc.colW + cc.u(60)
+        width: cc.u(430)
+        height: cc.height
         spacing: cc.u(10)
         visible: opacity > 0.01
         opacity: cc.page !== "" ? 1 : 0
@@ -830,6 +1001,7 @@ FocusScope {
         transform: Translate { x: cc.page !== "" ? 0 : cc.u(24); Behavior on x { NumberAnimation { duration: Tokens.slow; easing.type: Tokens.grow } } }
 
         RowLayout {
+            id: pageHead
             Layout.fillWidth: true
             spacing: cc.u(8)
             Rectangle {
@@ -845,17 +1017,22 @@ FocusScope {
             }
             Text {
                 Layout.fillWidth: true
-                text: cc.page === "wifi" ? "Wi-Fi" : cc.page === "bt" ? "Bluetooth" : cc.page === "hdr" ? "HDR" : "Sound devices"
+                text: pageCol.titles[pageCol.at] || ""
                 color: cc.pal.fg
                 font.family: Tokens.font.display
                 font.weight: Font.DemiBold
                 font.pixelSize: cc.u(18)
             }
             Rectangle {     // more settings for this page
+                id: moreBtn
+                visible: !!pageCol.kcms[pageCol.at]
                 readonly property bool focusStop: visible
                 readonly property string stopKind: "button"
                 readonly property string stopLabel: "More settings"
-                function activate() { Shell.close(); cc.settings(cc.page === "wifi" ? "kcm_networkmanagement" : cc.page === "bt" ? "kcm_bluetooth" : cc.page === "hdr" ? "kcm_kscreen" : "kcm_pulseaudio") }
+                readonly property string hint: "More settings"
+                Accessible.role: Accessible.Button
+                Accessible.name: stopLabel
+                function activate() { Shell.close(); cc.settings(pageCol.kcms[pageCol.at]) }
                 implicitWidth: cc.u(34); implicitHeight: implicitWidth; radius: implicitWidth / 2
                 color: C.alpha(cc.pal.fg, kcmM.containsMouse ? 0.13 : 0.06)
                 Text { anchors.centerIn: parent; text: "tune"; color: cc.pal.fg; font.family: Tokens.font.icons; font.pixelSize: cc.u(18) }
@@ -865,60 +1042,103 @@ FocusScope {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: parent.activate()
+                    onContainsMouseChanged: containsMouse ? cc.hintOn(moreBtn) : cc.hintGone(moreBtn)
                 }
             }
         }
 
-        // Wi-Fi: the networks around, the known ones connect with a click (others: System Settings)
-        PlasmaNM.NetworkModel { id: nets }
-        PlasmaNM.AppletProxyModel { id: netList; sourceModel: cc.page === "wifi" ? nets : null }
-        Repeater {
-            model: cc.page === "wifi" ? netList : null
-            delegate: Row2 {
-                required property var model
-                readonly property bool wifi: model.Type === PlasmaNM.Enums.Wireless
-                readonly property bool active: model.ConnectionState === PlasmaNM.Enums.Activated
-                readonly property bool busy: model.ConnectionState === PlasmaNM.Enums.Activating
-                visible: wifi
-                Layout.preferredHeight: wifi ? implicitHeight : 0
-                pal: cc.pal; ui: cc.ui
-                glyph: model.Signal > 70 ? "signal_wifi_4_bar" : model.Signal > 45 ? "network_wifi_3_bar" : model.Signal > 20 ? "network_wifi_2_bar" : "network_wifi_1_bar"
-                title: model.ItemUniqueName || model.Name
-                sub: active ? "Connected" : busy ? "Connecting…" : model.ConnectionPath ? "Saved" : (model.SecurityType > 0 ? "Secured" : "Open")
-                on: active
-                onClicked: {
-                    if (active) cc.act("wifi off " + model.Name, () => nmHandler.deactivateConnection(model.ConnectionPath, model.DevicePath))
-                    else if (model.ConnectionPath) cc.act("wifi on " + model.Name, () => nmHandler.activateConnection(model.ConnectionPath, model.DevicePath, model.SpecificPath))
-                    else { Shell.close(); cc.settings("kcm_networkmanagement") }
-                }
-            }
-        }
+      Flickable {
+        id: pageView
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        contentWidth: width
+        contentHeight: pageBody.implicitHeight
+        interactive: contentHeight > height + 1
+        clip: interactive
+        boundsBehavior: Flickable.StopAtBounds
+        Connections { target: pageCol; function onAtChanged() { pageView.contentY = 0 } }
+       ColumnLayout {
+        id: pageBody
+        width: pageView.width
+        spacing: cc.u(8)
 
-        // Bluetooth: the paired devices, a click connects or disconnects
+        Networks {
+            visible: pageCol.at === "wifi"
+            Layout.fillWidth: true
+            pal: cc.pal; ui: cc.ui
+            source: nets
+            showing: pageCol.at === "wifi"
+            radio: radios.wirelessEnabled
+            device: cards.wirelessDeviceAvailable
+            act: cc.radio
+            log: Shell.debug
+            onMore: { Shell.close(); cc.settings("kcm_networkmanagement") }
+            onTurnOn: cc.radio("wifi", () => nmHandler.enableWireless(true))
+            onLeave: event => { cc.takeKeys(); cc.keyed = true; cc.press(event.key) }
+            onDone: cc.takeKeys()
+        }
+        Devices {
+            id: btPage
+            visible: pageCol.at === "bt"
+            Layout.fillWidth: true
+            pal: cc.pal; ui: cc.ui
+            showing: pageCol.at === "bt" && cc.visible
+            act: cc.radio
+            log: Shell.debug
+            onTurnOn: cc.setBt(true)
+        }
+        // Do Not Disturb: until when
         Repeater {
-            model: cc.page === "bt" ? cc.btDevices.filter(d => d.paired) : []
-            delegate: Row2 {
+            model: pageCol.at === "dnd" ? Quiet.options(new Date()).concat(cc.dnd ? [{ id: "off", title: "Turn it off", until: null }] : []) : []
+            delegate: PanelRow {
                 required property var modelData
                 pal: cc.pal; ui: cc.ui
-                iconName: modelData.icon || "bluetooth"
-                title: modelData.name
-                sub: modelData.connected ? "Connected" + (modelData.battery ? "  ·  " + modelData.battery.percentage + "%" : "") : "Not connected"
-                on: modelData.connected
-                onClicked: cc.act("bt " + modelData.name, () => modelData.connected ? modelData.disconnectFromDevice() : modelData.connectToDevice())
+                glyph: ({ hour: "timelapse", evening: "wb_twilight", morning: "bedtime", forever: "do_not_disturb_on", off: "notifications" })[modelData.id]
+                title: modelData.title
+                sub: modelData.id === "hour" || modelData.id === "morning" || modelData.id === "evening" ? "Until " + cc.clock(modelData.until) : ""
+                quiet: modelData.id === "off"
+                onClicked: { cc.act("dnd " + modelData.id, () => cc.setDnd(modelData.until)); cc.back() }
             }
         }
-        Text {
-            visible: cc.page === "bt" && !cc.bt.bluetoothOperational
-            text: "Bluetooth is off"
-            color: cc.pal.muted
-            font.family: Tokens.font.ui
-            font.pixelSize: cc.u(13)
+        Repeater {
+            model: pageCol.at === "vpn" ? cc.vpns.map(v => v.path) : []
+            delegate: PanelRow {
+                required property string modelData
+                readonly property var v: cc.vpns.find(x => x.path === modelData) || ({ name: "", on: false, busy: false })
+                pal: cc.pal; ui: cc.ui
+                glyph: "vpn_key"
+                title: v.name
+                sub: v.on ? "Connected" : v.busy ? "Connecting…" : "Not connected"
+                on: v.on
+                onClicked: cc.flipVpn(v)
+            }
+        }
+        // every screen's brightness (this screen's is the main page's tall slider too)
+        Screens {
+            id: screens
+            visible: pageCol.at === "screens"
+            Layout.fillWidth: true
+            pal: cc.pal; ui: cc.ui
+            screenName: cc.screenName
+            dry: Shell.debug
+            focusItem: cc.focusItem
+        }
+        Arrange {
+            visible: pageCol.at === "arrange"
+            Layout.fillWidth: true
+            pal: cc.pal; ui: cc.ui
+            items: cc.arrangeItems
+            grabbed: cc.grabbed
+            keyed: cc.keyed
+            onOrder: ids => cc.arrange({ order: ids })
+            onShow: (id, on) => cc.arrange({ hidden: Order.toggle(cc.arranged.hidden, id, on) })
+            onReset: cc.arrange({ order: [], hidden: [] })
         }
 
         // HDR: one row per HDR-capable enabled screen (this screen first); a click switches that screen
         Repeater {
-            model: cc.page === "hdr" ? cc.hdrConnectors : []
-            delegate: Row2 {
+            model: pageCol.at === "hdr" ? cc.hdrConnectors : []
+            delegate: PanelRow {
                 required property string modelData
                 readonly property var scr: cc.hdrScreens.find(s => s.connector === modelData)
                     || ({ connector: modelData, name: modelData, label: "", internal: false, tv: false, hdr: false, here: false })
@@ -931,18 +1151,18 @@ FocusScope {
             }
         }
         Text {
-            visible: cc.page === "hdr" && cc.hdrScreens.length === 0
+            visible: pageCol.at === "hdr" && cc.hdrScreens.length === 0
             text: "No HDR-capable screens"
-            color: cc.pal.muted
+            color: cc.pal.fgSmall
             font.family: Tokens.font.ui
             font.pixelSize: cc.u(13)
         }
 
         // sound devices: pick where it plays, then where it listens
-        Caption { visible: cc.page === "audio"; pal: cc.pal; ui: cc.ui; text: "Output" }
+        Caption { visible: pageCol.at === "audio"; pal: cc.pal; ui: cc.ui; text: "Output" }
         Repeater {
-            model: cc.page === "audio" ? sinks : null
-            delegate: Row2 {
+            model: pageCol.at === "audio" ? sinks : null
+            delegate: PanelRow {
                 required property var model
                 readonly property var po: model.PulseObject
                 readonly property bool real: !!po && po.name !== "auto_null"
@@ -956,10 +1176,10 @@ FocusScope {
                 onClicked: if (po) cc.act("output " + po.name, () => po.default = true)
             }
         }
-        Caption { visible: cc.page === "audio"; pal: cc.pal; ui: cc.ui; text: "Input" }
+        Caption { visible: pageCol.at === "audio"; pal: cc.pal; ui: cc.ui; text: "Input" }
         Repeater {
-            model: cc.page === "audio" ? sources : null
-            delegate: Row2 {
+            model: pageCol.at === "audio" ? sources : null
+            delegate: PanelRow {
                 required property var model
                 readonly property var po: model.PulseObject
                 // (a monitor is an output's copy, not a microphone)
@@ -975,8 +1195,53 @@ FocusScope {
                 onClicked: if (po) cc.act("input " + po.name, () => po.default = true)
             }
         }
+        Level {     // (its own level: on the main page only while something listens)
+            id: micLvl
+            visible: pageCol.at === "audio" && !!sound.source
+            Layout.fillWidth: true
+            pal: cc.pal; ui: cc.ui
+            focused: cc.focusItem === micLvl
+            icon: !sound.source || sound.source.muted ? "mic_off" : "mic"
+            label: "Microphone level"
+            sub: sound.source && sound.source.muted ? "muted" : ""
+            value: sound.source ? sound.source.volume / sound.normal : 0
+            max: sound.maxVol; step: sound.step
+            dim: !!sound.source && sound.source.muted
+            writable: !!sound.source && sound.source.volumeWritable !== false
+            onMoved: v => sound.setVol(sound.source, v)
+            onIconClicked: if (sound.source) sound.setMute(sound.source, !sound.source.muted)
+        }
+       }
+      }
         Vol.SinkModel { id: sinks }
         Vol.SourceModel { id: sources }
+    }
+
+    // the name of a button that is only an icon
+    Rectangle {
+        id: tip
+        property bool up: false
+        property string text: ""
+        z: 5
+        function show(it) {
+            const r = cc.boxOf(it)
+            text = String(it.hint || it.stopLabel || "")
+            if (!text) return
+            const w = tipText.implicitWidth + 2 * cc.u(10), h = tipText.implicitHeight + 2 * cc.u(5)
+            x = Math.round(Math.max(0, Math.min(cc.width - w, r.x + r.width / 2 - w / 2)))
+            y = Math.round(it.stopKind !== "pillar" && r.y + r.height + cc.u(6) + h <= cc.height ? r.y + r.height + cc.u(6) : Math.max(0, r.y - h - cc.u(6)))
+            up = true
+            if (Shell.debug) console.warn("ATOM control hint", JSON.stringify(text))
+        }
+        width: tipText.implicitWidth + 2 * cc.u(10); height: tipText.implicitHeight + 2 * cc.u(5)
+        radius: cc.u(9)
+        color: cc.pal.surfaceHighest
+        border.width: 1
+        border.color: C.alpha(cc.pal.edge, 0.16)
+        visible: opacity > 0.01
+        opacity: up ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: Tokens.fast } }
+        Text { id: tipText; anchors.centerIn: parent; text: tip.text; color: cc.pal.fg; font.family: Tokens.font.ui; font.weight: Font.Medium; font.pixelSize: cc.u(12) }
     }
 
     SelectorLayer {             // the focus ring, over everything

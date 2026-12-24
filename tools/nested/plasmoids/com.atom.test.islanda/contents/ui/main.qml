@@ -26,6 +26,11 @@ PlasmoidItem {
             x.onreadystatechange = () => { if (x.readyState === XMLHttpRequest.DONE) { const v = String(x.responseText || "").trim(); if (v) Shell.styleOverride = v } }
             x.open("GET", StandardPaths.writableLocation(StandardPaths.GenericConfigLocation) + "/atom-test-style")
             x.send()
+            // the radios are the test's own (radios.py on the nested session's own system bus: test-radios.sh writes this)
+            const r = new XMLHttpRequest()
+            r.onreadystatechange = () => { if (r.readyState === XMLHttpRequest.DONE) Shell.standInRadios = String(r.responseText || "").trim() === "stand-in" }
+            r.open("GET", StandardPaths.writableLocation(StandardPaths.GenericConfigLocation) + "/atom-test-radios")
+            r.send()
         }
         Island { id: isl; anchors.fill: parent; kind: "demo"
             onClicked: console.warn("ATOM-TEST island a clicked", JSON.stringify(globalRect()))

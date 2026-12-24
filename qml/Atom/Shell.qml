@@ -49,6 +49,7 @@ QtObject {
     property double lastWeatherAt: 0        // throttle desk weather.py refreshes across screens
     property double lastAgendaAt: 0         // throttle clock agenda.py refreshes across screens
     property bool debug: false              // tests: log every transition (console.warn "ATOM")
+    property bool standInRadios: false      // tests: NetworkManager and BlueZ are the test's own (tools/nested/radios.py): they really run
     property bool quitting: false
     property Connections appWatch: Connections { target: Qt.application; function onAboutToQuit() { shell.quitting = true } }
     property string styleOverride: ""       // tests: the nested session's launcher style (its config's atom-test-style)

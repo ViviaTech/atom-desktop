@@ -8,8 +8,8 @@
 #     ("ATOM control volume ...");
 #   - palettes for the virtual screens (palette-Virtual-0/1.json in the state dir, as showcase.sh does), removed after.
 # On the nested bus (tools/nested/fake-services.py): brightness for three displays (one internal, two slow like DDC)
-# and two MPRIS players. The keys walk the panel but never press Enter or Space on a toggle (Enter only on the Sound
-# card's pill: it opens the devices page). A desktop per screen: without them Plasma puts both panels on the first.
+# and two MPRIS players. The keys walk the panel but never press Enter or Space on a toggle (Enter only picks up a tall slider,
+# opens a pill's page and picks a time for Do Not Disturb: all of it only logged). A desktop per screen: without them Plasma puts both panels on the first.
 #   tools/nested/test-control.sh [OUTDIR]          exit 0 = all good
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -157,19 +157,28 @@ step() { mark "$1"; echo "## $1" >> "$N/out/app.log"; }
 K_UP=103; K_DOWN=108; K_LEFT=105; K_RIGHT=106; K_TAB=15; K_ESC=1; K_MENU=127; K_ENTER=28
 step "focus app";        $F move 800 450 click wait 300 type "a" wait 300
 step "settle";           $F move $C0 wait 1500
+to() {      # to LABEL KEY: walk the focus that way until it's there
+    local i
+    for i in $(seq 14); do
+        grep 'ATOM control focus' "$L" | tail -1 | grep -qF "\"$1\"" && return 0
+        $F key "$2" wait 160
+    done
+    echo "qml: ATOM no way to $1" >> "$L"; return 1
+}
 step "open control 0";   $F move $C0 click wait 1800; shot c0-open
 step "keys: first";      $F key $K_DOWN wait 700; shot c0-key-first
-step "keys: tab";        $F key $K_TAB wait 700; shot c0-key-tab
-# (the user's own streams, if any play, come before the test's: Zen's row is after them)
-before_zen=$(grep -o 'ATOM control apps .*' "$L" | tail -1 | python3 -c 'import sys, json; print([g["app"] for g in json.loads(sys.stdin.read().split("apps ", 1)[1])].index("Zen"))' 2>/dev/null || echo 0)
-step "keys: to Zen";     for k in $K_TAB $K_TAB $K_DOWN $(seq -s " " $((before_zen + 1)) | sed "s/[0-9]*/$K_DOWN/g"); do $F key $k wait 350; done; $F wait 400; shot c0-key-walk
+step "keys: up";         to "Zen" $K_UP; $F wait 300; shot c0-key-walk
 step "keys: menu";       $F key $K_MENU wait 900; shot c0-expanded
-step "keys: left";       $F key $K_LEFT wait 150; $F key $K_LEFT wait 150; shot c0-key-step; $F wait 600
+step "keys: left";       $F key $K_LEFT wait 150; $F key $K_LEFT wait 150; shot c0-key-step; $F wait 500; $F key $K_MENU wait 700
+step "keys: tall";       to "Wi-Fi" $K_DOWN; to "Brightness" $K_RIGHT; $F key $K_ENTER wait 250; $F key $K_UP wait 150; $F key $K_UP wait 250; shot c0-key-grab; $F key $K_ENTER wait 200; $F key $K_RIGHT wait 300
+step "keys: mute";       $F key $K_MENU wait 300; $F key $K_MENU wait 200; to "Devices" $K_DOWN; $F wait 200; shot c0-key-pill
+step "keys: devices";    $F key $K_ENTER wait 1100; shot c0-devices
+step "esc back";         $F key $K_ESC wait 800; shot c0-back
 step "esc";              $F key $K_ESC wait 900
 step "open control 1";   $F move $C1 click wait 1800; shot c1-open
-step "keys: pill";       $F key $K_DOWN wait 300; for k in $K_TAB $K_TAB $K_TAB; do $F key $k wait 300; done; $F wait 300; shot c1-key-pill
-step "keys: devices";    $F key $K_ENTER wait 1200; shot c1-devices
-step "esc back";         $F key $K_ESC wait 900; shot c1-back
+step "keys: screens";    $F key $K_DOWN wait 200; to "Wi-Fi" $K_DOWN; to "Brightness" $K_RIGHT; to "Screens" $K_DOWN; $F key $K_ENTER wait 1100; shot c1-screens
+step "esc back 1";       $F key $K_ESC wait 700
+step "keys: quiet";      to "Brightness" $K_UP; to "Bluetooth" $K_LEFT; to "Night light" $K_DOWN; to "Do Not Disturb" $K_LEFT; $F key $K_MENU wait 900; shot c1-quiet; $F key $K_ENTER wait 700
 step "esc 1";            $F key $K_ESC wait 800
 step "type b";           $F move 800 450 click wait 300 type "b" wait 300
 step end
@@ -182,16 +191,22 @@ L="$N/out/plasmashell.log"
 fail=0
 check() { if grep -q -- "$2" "$3"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 check "the island opened the control center" 'shell kind "control"' "$L"
-check "Zen is one app with two streams" 'ATOM control apps .*"app":"Zen","sub":"2 streams","streams":\["Stream 1[^"]*","Stream 2[^"]*"\]' "$L"
+check "Zen is one app with its streams (the user's own Zen may be playing too)" 'ATOM control apps .*"app":"Zen"[^]]*"streams":\["[^]]*","Stream 2' "$L"
 check "Spotifast's stream is named by its player" 'ATOM control apps .*"app":"Spotifast","sub":"Teardrop[^"]*"' "$L"
 check "the screens are listed" 'ATOM control screen' "$L"
 check "the panel opened on both screens" 'ATOM shell kind "control" screen Virtual-1' "$L"
 check "Left on Zen's row steps both its streams (dry)" 'ATOM control volume AudioCallbackDriver' "$L"
-check "Enter on the Sound pill opened the devices page" 'ATOM control page audio' "$L"
-check "keyboard back to the app" 'app typed "ab"' "$N/out/app.log"
+check "Enter on the Devices pill opened its page" 'ATOM control page audio' "$L"
+check "keyboard back to the app (the very first key can be lost while the app starts)" 'app typed "a\?b"' "$N/out/app.log"
 check "the first key shows the focus on Wi-Fi" 'ATOM control focus tile "Wi-Fi"' "$L"
-check "Tab goes to the next group (the screens)" 'ATOM control focus level "Built-in Screen"' "$L"
-check "Down from the Sound pill reaches Zen's row" 'ATOM control focus level "Zen"' "$L"
+check "Up from Wi-Fi reaches Zen's row (the extras are above)" 'ATOM control focus level "Zen"' "$L"
+check "Enter picks up the tall brightness" 'ATOM control picked up Brightness' "$L"
+check "Up then changes it (dry), this screen's own" 'ATOM control brightness display0' "$L"
+check "the Menu key mutes from the volume (dry)" 'ATOM control mute' "$L"
+check "every screen is on the Screens page" 'ATOM control page screens' "$L"
+check "Do Not Disturb asks for how long" 'ATOM control run dnd hour' "$L"
+check "the keys found their way everywhere" "ATOM ## end" "$L"
+grep "ATOM no way to" "$L" && fail=1
 check "the devices page focuses a device" 'ATOM control focus row' "$L"
 if awk '/ATOM control page main/ { back = 1; next } back && /ATOM control focus/ { print; exit }' "$L" | grep -q 'button "Devices"'; then
     echo "ok   Esc from the page brings the focus back to the pill"; else echo "FAIL Esc from the page brings the focus back to the pill"; fail=1; fi

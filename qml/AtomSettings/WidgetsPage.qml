@@ -62,7 +62,7 @@ Item {
                 text: {
                     const inkHex = String(Qt.lighter(Skin.ink ?? "#e6e8f0", 1)).slice(0, 7)
                     const extra = (widgetsPage.pageData && widgetsPage.pageData.id === "kcm_networkmanagement")
-                        ? " Joining a network is on the bar's Control panel; this page edits connections."
+                        ? " To join a network, open Wi-Fi in the Control Center, on the taskbar; this page edits the ones you've saved."
                         : ""
                     return "<b style=\"color:" + inkHex + "\">KDE draws this page with its older toolkit</b>, so it opens in its own window, in KDE's look." + extra
                 }

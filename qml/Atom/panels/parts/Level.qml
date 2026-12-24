@@ -5,15 +5,7 @@ import Rice
 // A level of the control center (a volume, a screen's brightness, a light): an icon that can be a button (mute),
 // a name with a word after it, the value, and a smooth slider; with `more`, a chevron (a group's own rows).
 //
-// `value` is the model's (1 = 100 %). It may sit above `max` (a stream raised elsewhere): the slider then reaches
-// up to it and the 100 % mark shows, and stepping up never brings it down. The slider reports `moved(v)`:
-//   - while it is held (dragged, or stepped by the wheel or the keys) and for `settle` ms after (longer while the
-//     model is still catching up, up to `settleMax`), it shows what was set and ignores the model, so a model that
-//     answers late (PulseAudio's echoes, a slow DDC monitor) never pulls the knob back mid-drag; then it follows
-//     the model again (a change made elsewhere shows at once);
-//   - `throttle` (ms) spaces the reports (a DDC monitor takes ~50 ms a write); the last one always goes out at
-//     release;
-//   - its range is frozen while held, so the knob stays under the pointer.
+// `value` is the model's (1 = 100 %); how it's held, stepped, spaced and let go: LevelState.qml. It reports `moved(v)`.
 // Keys come from the panel (it owns the focus): stepBy(+1 / -1), and the icon's action (iconClicked).
 Item {
     id: lvl
@@ -47,70 +39,23 @@ Item {
     function u(n) { return Math.round(n * ui) }
     implicitHeight: u(compact ? 40 : 44)
 
-    // ------------------------------------------------------------------ the state
-    property bool held: false               // the user's value shows, not the model's
-    property real pos: 0                    // that value
-    property real heldRange: 1
-    readonly property bool holding: held
-    readonly property real shown: held ? pos : value
-    readonly property real range: held ? heldRange : Math.max(max, value)
-    readonly property real frac: range > 0 ? Math.max(0, Math.min(1, shown / range)) : 0
-    property real pending: -1
-    property real wheelAcc: 0
-
-    function hold() {
-        if (!held) { heldRange = Math.max(max, value); pos = value; held = true; lvl.began() }
-        settleTimer.stop()
-        waited = 0
+    // ------------------------------------------------------------------ the state (LevelState: a Pillar can show the same one)
+    readonly property LevelState core: LevelState {
+        parent: lvl
+        value: lvl.value; max: lvl.max; step: lvl.step; floor: lvl.floor
+        throttle: lvl.throttle; settle: lvl.settle; writable: lvl.writable
+        onBegan: lvl.began()
+        onMoved: v => lvl.moved(v)
     }
-    function letGo() { waited = 0; settleTimer.restart() }
-    // let go once the model has caught up with what was set: while its answers are still coming in (a backlog would
-    // walk the knob through them) it waits, up to `settleMax`; a model standing still elsewhere (it didn't take the
-    // value, or something else set it) shows at once
-    property int settleMax: 2500
-    property int waited: 0
-    property double valueAt: 0
-    onValueChanged: valueAt = Date.now()
-    Timer {
-        id: settleTimer
-        interval: lvl.settle
-        onTriggered: {
-            lvl.waited += interval
-            const behind = Math.abs(lvl.value - lvl.pos) > 0.004, moving = Date.now() - lvl.valueAt < 300
-            if (behind && moving && lvl.waited < lvl.settleMax) { interval = 120; restart(); return }
-            interval = Qt.binding(() => lvl.settle)
-            lvl.held = false
-        }
-    }
-
-    // set from the slider: shows now, reports now or at the throttle's next beat
-    function send(v) {
-        pos = v
-        if (lvl.throttle <= 0) { lvl.moved(v); return }
-        pending = v
-        if (!gate.running) { flush(); gate.restart() }
-    }
-    function flush() { if (pending >= 0) { const v = pending; pending = -1; lvl.moved(v) } }
-    Timer { id: gate; interval: Math.max(1, lvl.throttle); onTriggered: if (lvl.pending >= 0) { lvl.flush(); restart() } }
-
-    function clampV(v) { return Math.max(floor, Math.min(heldRange, v)) }
-    // one step up or down (keys, the wheel): to the next step on the grid, never above `max` going up (and never
-    // down from a value already above it), never below `floor`
-    function stepBy(dir) {
-        if (!writable || dir === 0) return
-        hold()
-        const s = step > 0 ? step : 0.05, base = shown
-        let v
-        if (dir > 0) {
-            if (base >= max - 1e-6) { letGo(); return }
-            v = Math.min(max, (Math.floor(base / s + 1e-6) + 1) * s)
-        } else {
-            v = Math.max(floor, (Math.ceil(base / s - 1e-6) - 1) * s)
-        }
-        v = Math.round(v * 10000) / 10000
-        if (Math.abs(v - base) > 1e-6) { send(v); flush() }
-        letGo()
-    }
+    readonly property bool holding: core.held
+    readonly property real shown: core.shown
+    readonly property real range: core.range
+    readonly property real frac: core.frac
+    function hold() { core.hold() }
+    function letGo() { core.letGo() }
+    function send(v) { core.send(v) }
+    function flush() { core.flush() }
+    function stepBy(dir) { core.stepBy(dir) }
     function activate() { if (lvl.iconActs) lvl.iconClicked() }
     function menu() { if (lvl.more) lvl.opened() }
 
@@ -177,7 +122,7 @@ Item {
             width: Math.max(0, words.width - name.width - words.spacing)
             text: lvl.sub
             elide: Text.ElideRight
-            color: lvl.pal.muted
+            color: lvl.pal.fgSmall
             font.family: Tokens.font.ui
             font.pixelSize: lvl.u(11)
         }
@@ -187,7 +132,7 @@ Item {
         anchors { right: track.right; top: parent.top; topMargin: lvl.u(lvl.compact ? 1 : 2) }
         text: lvl.valueText
         // above 100 %: the value says so (no colour of its own beyond the palette's warning)
-        color: lvl.shown > 1.005 && !lvl.dim ? lvl.pal.warn : lvl.pal.muted
+        color: lvl.shown > 1.005 && !lvl.dim ? lvl.pal.warn : lvl.pal.fgSmall
         font.family: Tokens.font.ui
         font.features: { "tnum": 1 }
         font.pixelSize: lvl.u(11)
@@ -237,20 +182,12 @@ Item {
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             preventStealing: true
-            function at(mx) { return lvl.clampV((mx - lvl.u(10)) / track.width * lvl.heldRange) }
+            function at(mx) { return lvl.core.clampV((mx - lvl.u(10)) / track.width * lvl.core.heldRange) }
             onPressed: mouse => { lvl.hold(); lvl.send(at(mouse.x)) }
             onPositionChanged: mouse => { if (pressed) lvl.send(at(mouse.x)) }
             onReleased: { lvl.flush(); lvl.letGo() }
             onCanceled: { lvl.flush(); lvl.letGo() }
-            onWheel: wheel => {
-                // a notch is 120; a touchpad sends many small ones: a step per notch's worth
-                lvl.wheelAcc += wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : -wheel.angleDelta.x
-                while (Math.abs(lvl.wheelAcc) >= 120) {
-                    const d = lvl.wheelAcc > 0 ? 1 : -1
-                    lvl.wheelAcc -= d * 120
-                    lvl.stepBy(d)
-                }
-            }
+            onWheel: wheel => lvl.core.wheel(wheel)
         }
     }
     Item {

@@ -67,7 +67,7 @@ Rectangle {
             visible: text !== ""
             text: tile.sub
             elide: Text.ElideRight
-            color: tile.on ? C.mix(tile.pal.fg, tile.pal.primary, 0.35) : tile.pal.muted
+            color: tile.on ? C.mix(tile.pal.fg, tile.pal.primary, 0.2) : tile.pal.fgSmall
             font.family: Tokens.font.ui
             font.pixelSize: tile.u(11)
         }

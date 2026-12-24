@@ -1,6 +1,6 @@
 """The Control Center's sliders and apps, offscreen with qmltestrunner.
 
-Sliders (qml/Atom/panels/parts/Level.qml), offscreen with qmltestrunner against a stand-in
+Sliders (qml/Atom/panels/parts/Level.qml and LevelState.qml), offscreen with qmltestrunner against a stand-in
 model that answers late (tests/qml/tst_level.qml): real pointer drags, the wheel and the keys' steps.
 
 What it guards (each was a bug of the old slider): the knob jumping back mid-drag as late answers came in; a model
@@ -54,6 +54,13 @@ class Levels(unittest.TestCase):
 
     def test_hdr(self):
         out = run("tst_hdr.qml")
+        text = out.stdout + out.stderr
+        self.assertIn("Totals:", text, text[-3000:])
+        self.assertEqual(out.returncode, 0, "\n".join(l for l in text.splitlines() if l.startswith(("FAIL", "   ", "Totals")))[-3000:])
+
+    def test_logic(self):
+        """Which Bluetooth devices it names, until when Do Not Disturb lasts, the switches' order (tst_control_logic.qml)."""
+        out = run("tst_control_logic.qml")
         text = out.stdout + out.stderr
         self.assertIn("Totals:", text, text[-3000:])
         self.assertEqual(out.returncode, 0, "\n".join(l for l in text.splitlines() if l.startswith(("FAIL", "   ", "Totals")))[-3000:])

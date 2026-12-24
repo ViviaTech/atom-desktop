@@ -40,7 +40,7 @@ Rectangle {
                 Layout.fillWidth: true
                 text: card.title
                 elide: Text.ElideRight
-                color: card.pal.muted
+                color: card.pal.fgDim
                 font.family: Tokens.font.ui
                 font.weight: Font.DemiBold
                 font.pixelSize: card.u(11)

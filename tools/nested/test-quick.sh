@@ -59,7 +59,7 @@ if [ "$T_WHAT" = quick ]; then
     sleep 1.5
     mark "wheel"; $F move $Q wait 400 wheel -15 wait 200 wheel -15 wait 500
     mark "open"; $F move $Q click wait 1800; shot light
-    mark "keys"; $F key 108 wait 500; for i in 1 2 3 4; do $F key 108 wait 400; done; shot light-keys
+    mark "keys"; $F key 108 wait 500; for k in 108 108 106 106 108; do $F key $k wait 350; done; shot light-keys
     mark "all"; $F key 28 wait 1800; shot whole
     mark "closed"; $F move $Q wait 300 click wait 1200
     mark "again"; $F move $Q click wait 1500
@@ -80,15 +80,15 @@ I
 chmod +x "$t/inner.sh"
 run() {         # (each run's files kept apart: the next one starts from an empty folder)
     local n
-    n=$(PAL="$pal" T="$t" T_WHAT=$1 ATOM_NESTED_W=2560 ATOM_NESTED_H=1440 ATOM_NESTED_SCALE=1.15 "$here/run.sh" --plasma "$t/$1" "$t/inner.sh" 120 | tail -1)
+    n=$(PAL="$pal" T="$t" T_WHAT=$1 ATOM_NESTED_ID=$1 ATOM_NESTED_W=2560 ATOM_NESTED_H=1440 ATOM_NESTED_SCALE=1.15 "$here/run.sh" --plasma "$t/$1" "$t/inner.sh" 120 | tail -1)
     mkdir -p "$out/$1" && cp "$n"/out/* "$out/$1/"
 }
 out=${copy_to:-$t/out}
-run quick
-run status
-python3 - "$out" <<'PY'
+run quick & sleep 1
+run status & wait          # (side by side)
+python3 - "$out" "$(pactl get-default-sink 2>/dev/null)" <<'PY'
 import json, re, sys
-out = sys.argv[1]
+out, sink = sys.argv[1:3]
 log = open(f"{out}/quick/plasmashell.log", errors="replace").read()
 app = open(f"{out}/status/app.log", errors="replace").read()
 def phase(name):
@@ -98,18 +98,21 @@ def check(name, ok, info=""):
     global fail
     print(("ok   " if ok else "FAIL ") + name + (("   " + str(info)) if info and not ok else ""))
     fail |= not ok
-def width(ph, kind):
-    m = re.search(rf"ATOM sheet at {kind} \d+ \d+ (\d+) (\d+)", phase(ph))
-    return int(m.group(1)) if m else 0
-check("the wheel is the volume (dry)", len(re.findall(r"ATOM quick volume \d+", phase("wheel"))) == 2, phase("wheel")[:300])
+turns = len(re.findall(r"ATOM quick volume \d+", phase("wheel")))
+if sink in ("", "auto_null"):       # (the PC has no sound output now, a TV off for instance: nothing to turn)
+    check("the wheel does nothing without a sound output", turns == 0, phase("wheel")[:300])
+else:
+    check("the wheel is the volume (dry)", turns == 2, phase("wheel")[:300])
 check("a click opens the light control center", 'ATOM shell kind "quick"' in phase("open"), phase("open")[:300])
 check("no tray, no TV probe, no modules in it", "ATOM control run" not in phase("open"))
 keys = re.findall(r'ATOM control focus (\w+) "([^"]*)"', phase("open") + phase("keys"))
-check("the keys walk it: switches, one screen, the output, All controls",
-      [k[0] for k in keys] == ["tile", "tile", "level", "level", "button"] and keys[-1][1] == "All controls", keys)
-check("this screen's brightness alone", sum(k[1] in ("Built-in Screen", "Mi TV") for k in keys) == 1, keys)
-check("Enter grows it into the whole", 'ATOM shell kind "control"' in phase("all") and width("all", "control") > 1.7 * width("open", "quick") > 0,
-      (width("open", "quick"), width("all", "control")))
+check("the keys walk it: Wi-Fi, Bluetooth, a switch, the brightness or the volume, All controls",
+      keys[0] == ("tile", "Wi-Fi") and keys[1] == ("tile", "Bluetooth") and any(k[0] == "pillar" for k in keys) and keys[-1][1] == "All controls", keys)
+def height(ph, kind):
+    m = re.search(rf"ATOM sheet at {kind} \d+ \d+ (\d+) (\d+)", phase(ph))
+    return int(m.group(2)) if m else 0
+check("Enter grows it into the whole", 'ATOM shell kind "control"' in phase("all") and height("all", "control") > height("open", "quick") > 0,
+      (height("open", "quick"), height("all", "control")))
 check("its island closes that too", 'ATOM shell kind ""' in phase("closed") and 'kind "quick"' not in phase("closed"), phase("closed")[:300])
 check("and opens the light one again", 'ATOM shell kind "quick"' in phase("again"), phase("again")[:300])
 check("Esc closes it", 'ATOM shell kind ""' in phase("esc"), phase("esc")[:300])
