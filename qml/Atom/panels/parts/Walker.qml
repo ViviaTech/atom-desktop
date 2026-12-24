@@ -119,11 +119,13 @@ Item {
     onKeyedChanged: {
         if (Shell.debug && log) console.warn("ATOM", log, "keys", keyed ? "on " + (focusItem ? nameOf(focusItem) : "") : "off")
         if (!keyed) was = null
+        else Reader.stop(focusItem)
         relens("appear")
     }
     onFocusItemChanged: {
         if (!focusItem) { relens("jump"); if (keyed) Qt.callLater(w.refocus); return }
         focusName = nameOf(focusItem)
+        if (keyed) Reader.stop(focusItem)
         if (Shell.debug && log && keyed) console.warn("ATOM", log, "focus", focusItem.stopKind || "stop", JSON.stringify(focusName))
     }
 

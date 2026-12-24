@@ -24,6 +24,10 @@ Item {
     property color textColor: solid ? palette.surfaceLowest
                             : interactive ? (hot || selected ? palette.fg : palette.fgDim) : tint
     signal clicked(var mouse)
+    Accessible.role: interactive ? Accessible.RadioButton : Accessible.StaticText
+    Accessible.name: chip.text || chip.tooltip
+    Accessible.checked: chip.selected
+    Accessible.onPressAction: if (chip.interactive) chip.clicked({ button: Qt.LeftButton })
 
     readonly property bool hovered: mouse.containsMouse
     readonly property bool hot: interactive && (hovered || activeFocus)

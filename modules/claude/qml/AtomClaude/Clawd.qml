@@ -595,6 +595,9 @@ Item {
         anchors.fill: parent
         enabled: root.interactive
         hoverEnabled: root.interactive
+        Accessible.role: Accessible.Button
+        Accessible.name: "Clawd"
+        Accessible.onPressAction: root.poke()
         cursorShape: Qt.PointingHandCursor
         onEntered: root.greet()
         onPositionChanged: mouse => root.lookAt(mouse.x / width)

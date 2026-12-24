@@ -26,6 +26,11 @@ Item {
     Kirigami.ImageColors { id: colors; source: lb.model.decoration }
     property bool launching: false
     width: iconSize + 12
+    Accessible.role: Accessible.Button
+    Accessible.name: model.AppName || model.display || ""
+    Accessible.description: attention ? i18n("Wants your attention") : focused ? i18n("In front")
+                          : count ? i18np("1 window", "%1 windows", count) : i18n("Not running")
+    Accessible.onPressAction: lb.press()
     onCountChanged: {
         if (count > 0 && launching) { launching = false; arrive.restart() }
     }
@@ -37,6 +42,11 @@ Item {
         else g.launcherTasks.requestActivate(idx)
         launching = lb.count === 0     // single-window apps never show a second one
         launchTimeout.restart()
+    }
+    function press() {
+        if (count === 0) launch(false)
+        else g.actOnApp(model.AppId, model.LauncherUrlWithoutIcon)
+        acted()
     }
     Timer { id: launchTimeout; interval: 6000; onTriggered: lb.launching = false }
 
@@ -163,8 +173,8 @@ Item {
             acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
             onClicked: mouse => {
                 if (mouse.button === Qt.RightButton) { menu.openRelative(); return }
-                if (mouse.button === Qt.MiddleButton || lb.count === 0) lb.launch(mouse.button === Qt.MiddleButton)
-                else lb.g.actOnApp(lb.model.AppId, lb.model.LauncherUrlWithoutIcon)
+                if (mouse.button !== Qt.MiddleButton) { lb.press(); return }
+                lb.launch(true)
                 lb.acted()
             }
         }

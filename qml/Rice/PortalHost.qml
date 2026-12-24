@@ -51,7 +51,7 @@ QtObject {
         if (registered === shownOn) return
         if (registered) Shell.unportal(registered, kind, popup)
         registered = shownOn
-        if (registered) Shell.portal(registered, kind, popup)
+        if (registered) { Shell.portal(registered, kind, popup); if (!ownIsland) Shell.setName(kind, String(widget.toolTipMainText || "").split("  ·  ")[0]) }
     }
     onShownOnChanged: register()
     Component.onCompleted: register()

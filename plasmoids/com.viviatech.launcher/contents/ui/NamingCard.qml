@@ -75,6 +75,7 @@ FocusScope {
                 border.color: C.alpha(nc.rice.primary, field.activeFocus ? 0.9 : 0.3)
                 TextInput {
                     id: field
+                    Accessible.name: nc.what.title || "A name"
                     anchors { fill: parent; leftMargin: nc.u(20); rightMargin: nc.u(20) }
                     verticalAlignment: TextInput.AlignVCenter
                     maximumLength: nc.most
@@ -97,6 +98,9 @@ FocusScope {
                 anchors.right: parent.right
                 spacing: nc.u(10)
                 Rectangle {
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "Cancel"
+                    Accessible.onPressAction: nc.cancel()
                     height: nc.u(40); width: cr.implicitWidth + nc.u(32); radius: height / 2
                     color: C.alpha(nc.rice.fg, cm.containsMouse ? 0.16 : 0.09)
                     border.width: 1; border.color: C.alpha(nc.rice.edge, 0.14)
@@ -104,6 +108,9 @@ FocusScope {
                     MouseArea { id: cm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: nc.cancel() }
                 }
                 Rectangle {
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "Save"
+                    Accessible.onPressAction: nc.save()
                     height: nc.u(40); width: sr.implicitWidth + nc.u(32); radius: height / 2
                     color: nc.rice.light ? nc.rice.fg : "#f3f6fb"
                     opacity: field.text.trim() ? 1 : 0.5

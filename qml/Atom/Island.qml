@@ -21,9 +21,17 @@ MouseArea {
     readonly property bool own: kind !== "" && Shell.kind === kind
     readonly property bool open: kind !== "" && Shell.screen === screenName && (own || (Shell.kind !== "" && !!Shell.args && Shell.args.from === kind))
 
+    // for a screen reader: only an island in a widget of several says it (a widget that's one island has Plasma's: its tooltip)
+    property string name: ""
+    Accessible.ignored: name === ""
+    Accessible.role: Accessible.Button
+    Accessible.name: name
+    Accessible.onPressAction: press()
+
     hoverEnabled: true
     function globalRect() { return Shell.rectOf(isl, -reach, -reach, width + 2 * reach, height + 2 * reach) }
-    onClicked: {
+    onClicked: press()
+    function press() {
         if (!kind) return
         if (open && !own) Shell.close()
         else Shell.toggle(kind, screenName, globalRect(), args)

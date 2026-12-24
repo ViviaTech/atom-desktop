@@ -29,6 +29,20 @@ Item {
     signal activated(string how)
     signal nudged(int delta)
 
+    // for a screen reader, every control's name, role and state come from here
+    property string valueText: ""           // a ruler's, in words
+    property bool isOn: chosen              // a switch's (`chosen` also counts for the arrows' way: Nav.best)
+    Accessible.ignored: !focusEnabled
+    Accessible.role: actionKind === "tog" ? Accessible.CheckBox : actionKind === "ruler" ? Accessible.Slider : actionKind === "opt" ? Accessible.RadioButton
+                   : actionKind === "page" || actionKind === "group" ? Accessible.PageTab : actionKind === "none" ? Accessible.StaticText : Accessible.Button
+    Accessible.name: tip
+    Accessible.description: [help, valueText].filter(w => w).join(" · ")
+    Accessible.checked: isOn
+    Accessible.onPressAction: activated("keys")
+    Accessible.onToggleAction: activated("keys")
+    Accessible.onIncreaseAction: nudged(1)
+    Accessible.onDecreaseAction: nudged(-1)
+
     Component.onCompleted: if (nav && typeof nav.registerMark === "function") nav.registerMark(mark)
     Component.onDestruction: if (nav && typeof nav.unregisterMark === "function") nav.unregisterMark(mark)
 

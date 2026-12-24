@@ -1,4 +1,5 @@
 import QtQuick
+import Atom
 import QtQuick.Effects
 import Rice
 
@@ -189,6 +190,10 @@ Item {
                     required property int index
                     readonly property bool lit: index === 0
                     readonly property bool keyed: cap.stage.capFocus === index
+                    onKeyedChanged: if (keyed) Reader.stop(act)
+                    Accessible.role: Accessible.Button
+                    Accessible.name: String(modelData[1])
+                    Accessible.onPressAction: cap.stage.act(index)
                     readonly property string chipText: cap.chip(String(act.modelData[0]))
                     TextMetrics {
                         id: actChipTm
@@ -242,6 +247,10 @@ Item {
                     required property var modelData
                     required property int index
                     readonly property bool keyed: cap.stage.capFocus === (cap.content.acts || []).length + index
+                    onKeyedChanged: if (keyed) Reader.stop(tool)
+                    Accessible.role: Accessible.Button
+                    Accessible.name: String(modelData[1])
+                    Accessible.onPressAction: cap.stage.tool(index)
                     TextMetrics {
                         id: toolLblTm
                         text: String(tool.modelData[1])

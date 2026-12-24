@@ -156,6 +156,7 @@ Item {
         actionKind: "ruler"
         tip: ruler.tip
         help: ruler.help
+        valueText: ruler.formattedValue
         lensRadius: 16
         interactiveMouse: false
         sectionItem: ruler.sectionItem

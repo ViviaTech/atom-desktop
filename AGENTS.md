@@ -68,6 +68,7 @@ Follow these rules on **every** change:
    - Existing user settings (`~/.config/atom-plasma/settings.json`), state (`~/.local/state/rice/`), caches (`~/.cache/rice/`), and CLI entrypoints (`rice.py`) must remain compatible or migrate cleanly through `atom/migrate.py`.
 5. **Preserve product invariants.**
    - **Controller-first UX:** Every shell surface, launcher page, and settings page stays navigable by D-pad/gamepad with visible focus and input-mode hints.
+   - **Everything says its name:** whatever can be pressed has `Accessible.role`, `name` and `onPressAction`, and what moves the focus tells `Atom.Reader` (`tools/nested/test-reader.sh` checks it as a screen reader would).
    - **Calm, uniform visual language:** Modern minimal sci-fi, wallpaper-driven palette roles (no hardcoded accent colours), critically damped springs, no ruled-line clutter.
    - **Connectivity safety:** Battery/power features must never enable Wi-Fi power save, PCIe ASPM/runtime PM on network cards, or rfkill/BT tricks.
 6. **Check [TODO.md](TODO.md) before changing code.**

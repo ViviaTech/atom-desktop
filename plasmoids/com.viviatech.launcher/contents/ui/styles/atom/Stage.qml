@@ -43,6 +43,7 @@ Window {
     transientParent: null
     color: "transparent"
     flags: Qt.FramelessWindowHint
+    title: Shell.nameOf("launcher")
     // Stay mapped once warmed so subsequent opens & screen switches skip Wayland surface creation +
     // GPU texture re-upload (~4 ms instead of ~130 ms). Unmaps immediately for games/fullscreen or
     // 10 min idle so WindowRest frees VRAM and games keep direct scan-out.
@@ -198,6 +199,8 @@ Window {
                          "atom", atomL + ".." + Math.round(atomAt.x + atomRadius), "gap", atomL - capR)
         }
         if (Shell.debug && phase === "open" && finder) console.warn("ATOM atom finder open")
+        if (phase === "open") Reader.watch(stage.contentItem)
+        else Reader.unwatch(stage.contentItem)
         if (phase === "open") {
             perfReport("opening")
             if (!launcher.runnerModel) launcher.ensureRunner()
@@ -697,6 +700,15 @@ Window {
     property string zone: "page"                // page | top
     property int topAt: 0
     readonly property var topItems: ["jewel", "home", "apps", "games", "search", "theme", "power"].concat(launcher.unplugged || launcher.saverOn ? ["saver"] : [])
+    // for a screen reader: what the keys are on, as they move
+    readonly property string onto: {
+        if (phase !== "open" || !keysShown || finder || page === "theme" || page === "manager" || capFocus >= 0) return ""
+        if (zone === "top")
+            return { jewel: page === "home" ? "Close the launcher, button" : "Home, button", home: "Home, page", apps: "Apps, page", games: "Games, page", search: "Search, button",
+                     theme: "Theme, button", power: "Power, button", saver: "Battery saver, switch, " + (launcher.saverShown ? "on" : "off") }[topItems[topAt]] || ""
+        return caption.name ? [caption.name].concat(searching ? [caption.desc || "", (caption.where || [])[2] || ""] : caption.where || []).filter(w => typeof w === "string" && w).join(", ") : ""
+    }
+    onOntoChanged: if (onto) Reader.say(topBar, onto)
     readonly property string topKeyed: zone === "top" && keysShown ? topItems[topAt] || "" : ""
     function enterTop(at) {
         zone = "top"

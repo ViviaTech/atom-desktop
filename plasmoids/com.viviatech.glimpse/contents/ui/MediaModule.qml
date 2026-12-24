@@ -132,6 +132,10 @@ Item {
         Item {
             id: info
             anchors.verticalCenter: parent.verticalCenter
+            Accessible.role: Accessible.Button
+            Accessible.name: [media.track, media.artist].filter(w => w).join(", ")
+            Accessible.description: media.player ? media.player.identity || "" : ""
+            Accessible.onPressAction: if (media.player && media.player.canRaise) media.player.Raise()
             width: Math.min(g.px(190), titleText.implicitWidth)
             height: titleText.height + g.px(5) + 2
             Text {
@@ -175,17 +179,20 @@ Item {
             spacing: 0
             MediaButton {
                 glyph: "skip_previous"
+                name: i18n("Previous")
                 enabled: media.player ? media.player.canGoPrevious : false
                 onClicked: media.player.Previous()
             }
             MediaButton {
                 glyph: media.playing ? "pause" : "play_arrow"
+                name: media.playing ? i18n("Pause") : i18n("Play")
                 big: true
                 enabled: media.player ? (media.playing ? media.player.canPause : media.player.canPlay) : false
                 onClicked: media.playing ? media.player.Pause() : media.player.Play()
             }
             MediaButton {
                 glyph: "skip_next"
+                name: i18n("Next")
                 enabled: media.player ? media.player.canGoNext : false
                 onClicked: media.player.Next()
             }
@@ -197,7 +204,11 @@ Item {
         id: btn
         property string glyph
         property bool big: false
+        property string name: ""
         signal clicked()
+        Accessible.role: Accessible.Button
+        Accessible.name: name
+        Accessible.onPressAction: if (enabled) btn.clicked()
         width: media.g.px(big ? 28 : 24)
         height: media.h - 2 * media.pad
         opacity: enabled ? 1 : 0.35

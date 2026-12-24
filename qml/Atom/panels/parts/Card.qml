@@ -39,6 +39,8 @@ Rectangle {
             Text {
                 Layout.fillWidth: true
                 text: card.title
+                Accessible.role: Accessible.Heading
+                Accessible.name: card.title
                 elide: Text.ElideRight
                 color: card.pal.fgDim
                 font.family: Tokens.font.ui
@@ -54,6 +56,10 @@ Rectangle {
                 readonly property string stopKind: "button"
                 readonly property string stopLabel: card.action
                 function activate() { card.actionClicked() }
+                Accessible.role: Accessible.Button
+                Accessible.name: card.action
+                Accessible.description: card.title
+                Accessible.onPressAction: activate()
                 implicitWidth: actRow.implicitWidth + 2 * card.u(10)
                 implicitHeight: card.u(26)
                 radius: height / 2

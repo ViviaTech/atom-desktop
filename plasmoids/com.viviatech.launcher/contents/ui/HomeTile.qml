@@ -36,6 +36,10 @@ Item {
     signal pointerOut()
     signal menu()
     signal pinToggle()
+    Accessible.role: Accessible.Button
+    Accessible.name: item ? item.name || item.title || "" : ""
+    Accessible.description: item && item.desc ? item.desc : ""
+    Accessible.onPressAction: tile.activated()
 
     readonly property bool focused: current && rowActive
     readonly property bool pointerOn: pointerMode && (hit.containsMouse || corner.hot)
@@ -315,6 +319,9 @@ Item {
         property bool shown: true
         readonly property bool hot: cbm.containsMouse
         signal clicked()
+        Accessible.role: Accessible.Button
+        Accessible.name: tip
+        Accessible.onPressAction: cb.clicked()
         visible: shown
         width: Math.round(28 * unit); height: width; radius: width / 2
         color: hot ? Qt.rgba(0.06, 0.07, 0.1, 0.96) : Qt.rgba(0.06, 0.07, 0.1, 0.86)

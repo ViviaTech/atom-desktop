@@ -34,6 +34,7 @@ Window {
     transientParent: null
     color: "transparent"
     flags: Qt.FramelessWindowHint
+    title: wanted ? Shell.nameOf("gamemenu") : ""
     visible: phase !== "closed"
 
     LayerShell.Window.scope: "utility"      // (a known scope: an unknown one makes KWin call it a normal window)
@@ -93,6 +94,8 @@ Window {
         outClock.restart()
     }
     onPhaseChanged: {
+        if (phase === "closed") Reader.unwatch(content)
+        else Reader.watch(content)
         if (phase === "closed") restTimer.restart()
         else { restTimer.stop(); idle = false }
         if (Shell.debug) console.warn("ATOM gamemenu", screenName, "phase", phase)
@@ -163,6 +166,8 @@ Window {
     readonly property string toolsLine: tools.map(t => t.id === "shot" ? "Screenshot" : t.id === "overlay" ? "overlay" : t.id === "hud" ? "MangoHud" : "record").join(" · ")
     property string view: "tiles"               // tiles | windows | tools
     property int sel: 0
+    readonly property string onto: { const it = phase === "open" ? items[sel] : null; return it ? [it.label || it.title, it.sub, "button"].filter(w => w).join(", ") : "" }
+    onOntoChanged: if (onto) Reader.say(col, onto)
     property var wins: []                       // the Windows row: { desk } | { ids, title, sub, icon }
     readonly property var items: view === "tiles" ? acts : view === "tools" ? tools : wins
     readonly property int cols: view === "tiles" ? 4 : Math.max(1, items.length)
@@ -597,6 +602,10 @@ Window {
                             readonly property bool ringing: danger && gm.holding
                             width: grid.cellW
                             height: row ? gm.u(196) : gm.u(138)
+                            Accessible.role: Accessible.Button
+                            Accessible.name: modelData.label || modelData.title || ""
+                            Accessible.description: danger && !row ? "Hold to force it to quit" : modelData.sub || ""
+                            Accessible.onPressAction: if (!danger) gm.act(index)
                             transform: Translate { y: tile.lit ? -gm.u(2) : 0; Behavior on y { NumberAnimation { duration: Tokens.ms(170); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn } } }
 
                             RectangularShadow {     // its light, when focused

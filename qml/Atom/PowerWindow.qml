@@ -35,6 +35,7 @@ Window {
     transientParent: null
     color: "transparent"
     flags: Qt.FramelessWindowHint
+    title: wanted ? Shell.nameOf("power") : ""
     visible: phase !== "closed"
 
     LayerShell.Window.scope: "utility"      // a known scope: an unknown one makes KWin call it a normal window (outlined, rounded)
@@ -197,6 +198,8 @@ Window {
     property var can: ({ hibernate: false, "switch": false, others: [] })
     property var actions: Session.pick(can)
     property int sel: 0
+    readonly property string onto: wasLead && phase !== "closed" && phase !== "closing" && actions[sel] ? actions[sel].label : ""
+    onOntoChanged: if (onto) Reader.say(content, onto + ", button")
     function learn(c) {
         if (pretend) return
         can = c
@@ -251,6 +254,7 @@ Window {
         countP = held ? 1 : 0
         if (!held) countdown.restart()
         if (Shell.debug) console.warn("ATOM power confirm", a.id, held ? "held: " + company : "")
+        Reader.say(content, held ? company + " and could lose unsaved work. Enter to go on, Escape to cancel" : a.doing + " in " + Math.ceil(confirmMs / 1000) + " seconds. Escape to cancel")
     }
     function cancelCount() {
         if (counting < 0) return
@@ -389,6 +393,9 @@ Window {
                         readonly property real rad: Math.round(pw.tile * 0.273)
                         width: size
                         height: size + pw.u(16) + lbl.implicitHeight
+                        Accessible.role: Accessible.Button
+                        Accessible.name: modelData.label
+                        Accessible.onPressAction: pw.act(index)
                         opacity: pw.actV[index] ?? 0
                         transform: Translate { y: (1 - (pw.actV[btn.index] ?? 0)) * pw.u(30) }
 
@@ -560,6 +567,8 @@ Window {
         resting: pw.phase === "closed" && (pw.idle || !!(Shell.bar && Shell.bar.covered && Shell.bar.covered.length))
     }
     onPhaseChanged: {
+        if (phase === "closed") Reader.unwatch(content)
+        else Reader.watch(content)
         if (phase === "closed") restTimer.restart()
         else { restTimer.stop(); idle = false }
         if (!Shell.debug) return

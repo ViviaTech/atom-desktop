@@ -66,6 +66,9 @@ Item {
             readonly property var roles: it ? it.roles : null           // (the launcher's menu reads them off it)
             readonly property bool shown: !!it && (off < 0 ? -off <= nl.up : off <= nl.down)
             readonly property bool lit: ma.containsMouse
+            Accessible.role: Accessible.Button
+            Accessible.name: it ? String(it.name || "") : ""
+            Accessible.onPressAction: nl.list.view.launchAt(nl.at + off)
             // it comes out of the name's place, or in from the list's end: soft there
             readonly property bool coming: off * nl.glide < 0 ? Math.abs(off) === 1 : Math.abs(off) === (off < 0 ? nl.up : nl.down)
             visible: shown
@@ -129,6 +132,9 @@ Item {
             least: 46
             width: parent.width
             text: nl.content.name || ""
+            Accessible.role: Accessible.Button
+            Accessible.name: text
+            Accessible.onPressAction: nl.cap.stage.act(0)
             MouseArea {
                 width: Math.min(parent.width, parent.paintedWidth); height: parent.height
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -149,6 +155,9 @@ Item {
         }
         Rectangle {         // its menu, for the pointer
             id: more
+            Accessible.role: Accessible.Button
+            Accessible.name: "Options"
+            Accessible.onPressAction: nl.cap.stage.act(1)
             readonly property bool wanted: !!(nl.list && nl.list.menu) && nl.cap.stage.input === "pointer"
             visible: opacity > 0.01
             opacity: wanted ? 1 : 0

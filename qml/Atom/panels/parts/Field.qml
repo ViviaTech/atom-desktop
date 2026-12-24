@@ -29,8 +29,6 @@ Rectangle {
         else input.selectAll()      // (what's there, tried once, goes with the next letter)
     }
     function menu() { if (fd.secret) fd.shown = !fd.shown }
-    Accessible.role: Accessible.EditableText
-    Accessible.name: fd.placeholder
 
     Layout.fillWidth: true
     implicitHeight: u(38)
@@ -40,6 +38,7 @@ Rectangle {
     border.color: input.activeFocus ? C.alpha(pal.primary, 0.8) : C.alpha(pal.edge, Tokens.alpha.outline)
     TextInput {
         id: input
+        Accessible.name: fd.placeholder
         anchors { left: parent.left; leftMargin: fd.u(16); right: eye.left; rightMargin: fd.u(6); top: parent.top; bottom: parent.bottom }
         verticalAlignment: TextInput.AlignVCenter
         clip: true

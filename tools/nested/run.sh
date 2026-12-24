@@ -92,6 +92,9 @@ as=()
 if [ -z "${ATOM_NESTED_LIVE:-}" ] && [ -d "$installed" ] && [ "$(realpath "$installed")" != "$(realpath "$repo")" ] && command -v bwrap >/dev/null; then
     as=(bwrap --dev-bind / / --bind "$repo" "$(realpath "$installed")" --die-with-parent)
 fi
+# (Atom Settings looks in ~/.local/lib before the import path: the built module stands there too)
+native="$HOME/.local/lib/qt6/qml/Atom/Native"
+[ ${#as[@]} -gt 0 ] && [ -d "${ATOM_NESTED_QML:-}/Atom/Native" ] && [ -d "$native" ] && as+=(--ro-bind "$(realpath "$ATOM_NESTED_QML/Atom/Native")" "$native")
 lock=(--no-lockscreen)
 if [ -n "${ATOM_NESTED_LOCK:-}" ]; then
     command -v bwrap >/dev/null || { echo "ATOM_NESTED_LOCK needs bwrap" >&2; exit 2; }

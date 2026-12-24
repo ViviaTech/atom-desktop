@@ -61,6 +61,10 @@ Item {
 
     Accessible.role: Accessible.Slider
     Accessible.name: lvl.label
+    Accessible.description: lvl.sub
+    Accessible.onPressAction: lvl.activate()
+    Accessible.onIncreaseAction: lvl.stepBy(1)
+    Accessible.onDecreaseAction: lvl.stepBy(-1)
 
     // ------------------------------------------------------------------ the look
     Rectangle {     // the icon (a button)

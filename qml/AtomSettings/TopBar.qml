@@ -174,6 +174,7 @@ Item {
 
                     TextInput {
                         id: searchInput
+                        Accessible.name: "Search"
                         anchors {
                             left: parent.left
                             right: parent.right
@@ -236,6 +237,9 @@ Item {
 
                     MouseArea {
                         id: clearMouse
+                        Accessible.role: Accessible.Button
+                        Accessible.name: "Clear the search"
+                        Accessible.onPressAction: topBar.searchCleared()
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
@@ -268,6 +272,9 @@ Item {
 
                 MouseArea {
                     id: minMouse
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "Minimize"
+                    Accessible.onPressAction: if (topBar.hostWindow) topBar.hostWindow.showMinimized()
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
@@ -296,7 +303,11 @@ Item {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: {
+                    Accessible.role: Accessible.Button
+                    Accessible.name: topBar.hostWindow && topBar.hostWindow.visibility === Window.Maximized ? "Restore" : "Maximize"
+                    Accessible.onPressAction: size()
+                    onClicked: size()
+                    function size() {
                         if (!topBar.hostWindow) return
                         if (topBar.hostWindow.visibility === Window.Maximized)
                             topBar.hostWindow.showNormal()
@@ -324,6 +335,9 @@ Item {
 
                 MouseArea {
                     id: closeMouse
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "Close"
+                    Accessible.onPressAction: topBar.closeRequested()
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor

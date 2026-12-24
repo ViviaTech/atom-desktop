@@ -66,6 +66,10 @@ FocusScope {
                 required property int index
                 Layout.fillWidth: true
                 implicitHeight: Math.round(26 * sw.ui)
+                Accessible.role: Accessible.RadioButton
+                Accessible.name: "Colour " + (index + 1) + " of " + sw.colours.length
+                Accessible.checked: sw.current === index
+                Accessible.onPressAction: sw.picked(index)
                 Rectangle {
                     anchors.centerIn: parent
                     width: Math.round(22 * sw.ui); height: width; radius: width / 2
@@ -95,6 +99,10 @@ FocusScope {
         signal picked()
         function u(n) { return Math.round(n * ui) }
         implicitHeight: cardCol.implicitHeight + u(14)
+        Accessible.role: Accessible.RadioButton
+        Accessible.name: card.title
+        Accessible.checked: card.selected
+        Accessible.onPressAction: card.picked()
         radius: u(12)
         color: C.alpha(pal.fg, cm.pressed ? 0.1 : cm.containsMouse ? 0.075 : 0.04)
         border.width: selected ? u(2) : 1
@@ -302,6 +310,10 @@ FocusScope {
                         Text {
                             required property var modelData
                             text: modelData.text
+                            Accessible.role: Accessible.RadioButton
+                            Accessible.name: text
+                            Accessible.checked: lights.lampSpeed === modelData.id
+                            Accessible.onPressAction: lights.setLampSpeed(modelData.id)
                             color: lights.lampSpeed === modelData.id ? rp.pal.primary : spm.containsMouse ? rp.pal.fg : rp.pal.muted
                             font.family: Tokens.font.ui
                             font.weight: lights.lampSpeed === modelData.id ? Font.DemiBold : Font.Medium

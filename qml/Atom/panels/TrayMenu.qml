@@ -65,6 +65,9 @@ FocusScope {
             Rectangle {
                 visible: tm.stack.length > 1
                 implicitWidth: tm.u(28); implicitHeight: implicitWidth; radius: implicitWidth / 2
+                Accessible.role: Accessible.Button
+                Accessible.name: "Back"
+                Accessible.onPressAction: tm.stack = tm.stack.slice(0, -1)
                 color: C.alpha(tm.pal.fg, backM.containsMouse ? 0.13 : 0.06)
                 Text { anchors.centerIn: parent; text: "arrow_back"; color: tm.pal.fg; font.family: Tokens.font.icons; font.pixelSize: tm.u(16) }
                 MouseArea { id: backM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tm.stack = tm.stack.slice(0, -1) }
@@ -102,6 +105,11 @@ FocusScope {
                 readonly property bool hasSubmenu: !!model.hasSubmenu
                 Layout.fillWidth: true
                 implicitHeight: separator ? tm.u(11) : tm.u(36)
+                function press() { if (separator || !on) return; if (hasSubmenu) tm.openSub(index); else tm.run(index) }
+                Accessible.role: separator ? Accessible.Separator : checkable ? Accessible.CheckBox : Accessible.MenuItem
+                Accessible.name: text + (hasSubmenu ? ", more" : "")
+                Accessible.checked: checked
+                Accessible.onPressAction: press()
                 Rectangle {
                     visible: entry.separator
                     anchors.centerIn: parent
@@ -167,10 +175,7 @@ FocusScope {
                     enabled: !entry.separator && entry.on
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        if (entry.hasSubmenu) tm.openSub(entry.index)
-                        else tm.run(entry.index)
-                    }
+                    onClicked: entry.press()
                 }
             }
         }

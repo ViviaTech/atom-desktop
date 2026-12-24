@@ -78,6 +78,9 @@ Rectangle {
         Text {          // clear
             visible: input.text.length > 0 && !field.busy
             text: "close"
+            Accessible.role: Accessible.Button
+            Accessible.name: "Clear"
+            Accessible.onPressAction: { input.clear(); input.forceActiveFocus() }
             color: clear.pressed ? field.accent : clear.containsMouse ? field.palette.fg : field.palette.muted
             font.family: Tokens.font.icons
             font.pixelSize: 16

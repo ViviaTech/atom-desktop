@@ -47,7 +47,11 @@ Item {
         property bool lit
         property bool keyed
         property color hot: bar.rice.fg
+        property string name: ""
         signal clicked()
+        Accessible.role: Accessible.Button
+        Accessible.name: name
+        Accessible.onPressAction: pb.clicked()
         width: bar.d(52); height: width
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
         Rectangle { anchors.fill: parent; radius: width / 2; color: C.alpha(bar.rice.fg, pbm.containsMouse || pb.lit ? 0.12 : 0)
@@ -64,12 +68,16 @@ Item {
         Rectangle {         // the jewel: the rice's emblem on the accent
             width: bar.d(52); height: width; radius: width / 2
             anchors.verticalCenter: parent.verticalCenter
+            Accessible.role: Accessible.Button
+            Accessible.name: bar.stage.page !== "home" ? "Home" : "Close the launcher"
+            Accessible.onPressAction: go()
+            function go() { if (bar.stage.page !== "home") bar.stage.setPage("home"); else bar.stage.launcher.close() }
             gradient: Gradient { orientation: Gradient.Horizontal
                 GradientStop { position: 0; color: bar.rice.primary } GradientStop { position: 1; color: bar.rice.tertiary } }
             Emblem { anchors.centerIn: parent; scale: parent.width * 0.62 / 34; hovered: jm.containsMouse; pressed: jm.pressed
                      c1: "#ffffff"; c2: C.mix(bar.rice.tertiary, "#ffffff", 0.55); c3: C.mix(bar.rice.red, "#ffffff", 0.15); c4: C.mix(bar.rice.teal, "#ffffff", 0.15); glow: "#ffffff" }
             MouseArea { id: jm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                        onClicked: bar.stage.page !== "home" ? bar.stage.setPage("home") : bar.stage.launcher.close() }
+                        onClicked: parent.go() }
             KeyRing { on: bar.stage.topKeyed === "jewel" }
         }
         Glyph { text: "LB"; visible: bar.stage.input === "pad" }
@@ -94,6 +102,10 @@ Item {
                         id: tab
                         required property string modelData
                         required property int index
+                        Accessible.role: Accessible.PageTab
+                        Accessible.name: modelData
+                        Accessible.checked: tabs.on === index
+                        Accessible.onPressAction: bar.stage.setPage(bar.stage.tabs[index])
                         width: tt.implicitWidth + bar.d(32); height: bar.height
                         Text { id: tt; anchors.centerIn: parent; text: tab.modelData
                                color: tabs.on === tab.index || tabs.keyed === tab.index || tm.containsMouse ? bar.rice.fg : bar.rice.fgDim
@@ -194,16 +206,24 @@ Item {
                     }
                 }
             }
+            Accessible.role: Accessible.Button
+            Accessible.name: "Search"
+            Accessible.onPressAction: if (!field.on) bar.stage.openSearch("")
             MouseArea { id: fm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.IBeamCursor; onClicked: if (!field.on) bar.stage.openSearch("") }
             KeyRing { on: bar.stage.topKeyed === "search" }
         }
-        Plain { id: themeBtn; icon: "palette"; lit: bar.stage.page === "theme"; keyed: bar.stage.topKeyed === "theme"; onClicked: bar.stage.toggleTheme() }
-        Plain { id: powerBtn; icon: "power_settings_new"; hot: bar.rice.bad; keyed: bar.stage.topKeyed === "power"; onClicked: bar.stage.openPowerHere() }
+        Plain { id: themeBtn; icon: "palette"; name: "Theme"; lit: bar.stage.page === "theme"; keyed: bar.stage.topKeyed === "theme"; onClicked: bar.stage.toggleTheme() }
+        Plain { id: powerBtn; icon: "power_settings_new"; name: "Power"; hot: bar.rice.bad; keyed: bar.stage.topKeyed === "power"; onClicked: bar.stage.openPowerHere() }
         Rectangle {         // the battery saver, while the laptop runs on battery
             id: saverPill
             visible: bar.stage.launcher.unplugged || bar.stage.launcher.saverOn
             anchors.verticalCenter: parent.verticalCenter
             height: bar.d(46); width: sr.implicitWidth + bar.d(32); radius: height / 2
+            Accessible.role: Accessible.CheckBox
+            Accessible.name: "Battery saver"
+            Accessible.description: Math.round(sr.charge) + "% battery"
+            Accessible.checked: bar.stage.launcher.saverShown
+            Accessible.onPressAction: if (!bar.stage.launcher.saverBusy) bar.stage.launcher.setSaver(!bar.stage.launcher.saverShown)
             color: bar.stage.launcher.saverShown ? C.alpha(bar.rice.green, 0.22) : C.alpha(bar.rice.fg, sm.containsMouse ? 0.14 : 0.08)
             Row { id: sr; anchors.centerIn: parent; spacing: bar.d(6)
                 readonly property real charge: Number(bar.stage.launcher.batt["Percent"]) || 0

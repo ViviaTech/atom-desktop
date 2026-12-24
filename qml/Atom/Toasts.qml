@@ -51,6 +51,7 @@ Item {
     }
     readonly property bool here: home === screenName || (home === "" && screenName !== "")
     readonly property bool busy: here && popups.count > 0       // cards to show: the window must be up
+    onBusyChanged: if (busy) Reader.watch(stack); else Reader.unwatch(stack)
 
     NM.Settings { id: settings }
     NM.Notifications {
@@ -232,12 +233,21 @@ Item {
                 width: stack.width
                 height: visible ? body.implicitHeight : 0
                 onLeadChanged: Qt.callLater(cards.recount)
-                Component.onCompleted: { Qt.callLater(cards.recount); if (shown) { grow.restart(); popups.playSoundHint(popups.index(index, 0)) } }
+                Component.onCompleted: { Qt.callLater(cards.recount); tell(); if (shown) { grow.restart(); popups.playSoundHint(popups.index(index, 0)) } }
                 Component.onDestruction: {
                     toasts.remeasureSoon()     // a gone card may not move the others (no new positioning)
                     if (toasts.answerCard === card) toasts.answer(null, false)
                 }
-                onShownChanged: if (shown && !leaving) grow.restart()
+                onShownChanged: { if (shown && !leaving) grow.restart(); tell() }
+                // for a screen reader: each message as it comes
+                property bool told: false
+                function tell() {
+                    if (!shown || told || isJob) return
+                    told = true
+                    Reader.say(card, [model.applicationName, model.summary, News.plain(model.body || "")].filter(w => w).join(". "))
+                }
+                Accessible.role: Accessible.Grouping
+                Accessible.name: [model.applicationName, model.summary].filter(w => w).join(": ")
 
                 // Its buttons stay good for as long as the message is around (Notify.putAway): left to itself, Plasma takes
                 // them away after a minute or so
@@ -402,6 +412,9 @@ Item {
                                 }
                                 Rectangle {     // close (a running job's card only goes to the list)
                                     implicitWidth: toasts.u(20); implicitHeight: implicitWidth; radius: implicitWidth / 2
+                                    Accessible.role: Accessible.Button
+                                    Accessible.name: "Dismiss"
+                                    Accessible.onPressAction: card.leave(true)
                                     opacity: hold.hovered ? 1 : 0
                                     Behavior on opacity { NumberAnimation { duration: Tokens.fast } }
                                     color: C.alpha(toasts.pal.fg, xm.containsMouse ? 0.16 : 0.08)

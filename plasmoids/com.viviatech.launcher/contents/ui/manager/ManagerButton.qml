@@ -28,6 +28,9 @@ Item {
         spacing: mb.d(12)
         Rectangle {         // the banner: a security fix is waiting
             visible: mb.critical
+            Accessible.role: Accessible.Button
+            Accessible.name: "Critical update"
+            Accessible.onPressAction: mb.open("updates")
             anchors.verticalCenter: parent.verticalCenter
             height: mb.d(40); width: bRow.width + mb.d(30); radius: height / 2
             color: C.alpha(mb.look.bad, bm.containsMouse ? 0.34 : 0.24)
@@ -50,6 +53,9 @@ Item {
             Text { id: gt; anchors.centerIn: parent; text: mb.glyph; color: mb.look.fgDim; font.family: Tokens.font.ui; font.weight: Font.Bold; font.pixelSize: mb.d(12.5) }
         }
         Item {
+            Accessible.role: Accessible.Button
+            Accessible.name: "Atom Manager" + (mb.available ? ", an update waits" : "")
+            Accessible.onPressAction: mb.open(mb.critical ? "updates" : "")
             width: mb.d(52); height: width
             anchors.verticalCenter: parent.verticalCenter
             Rectangle {

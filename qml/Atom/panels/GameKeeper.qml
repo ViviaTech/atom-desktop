@@ -82,8 +82,15 @@ FocusScope {
     }
     function file(p) { return p ? "file://" + p : "" }
     onInfoChanged: if (Shell.debug) console.warn("ATOM gamekeeper panel games", (info.games || []).length, "notices", (info.notices || []).length)
-    onSelChanged: if (Shell.debug) console.warn("ATOM gamekeeper sel", sel)
-    onAtSwitchChanged: if (Shell.debug) console.warn("ATOM gamekeeper switch", atSwitch, "of", sel)
+    onSelChanged: { if (Shell.debug) console.warn("ATOM gamekeeper sel", sel); Reader.say(gk, spoken()) }
+    onAtSwitchChanged: { if (Shell.debug) console.warn("ATOM gamekeeper switch", atSwitch, "of", sel); Reader.say(gk, spoken()) }
+    // for a screen reader: what the focus is on
+    function spoken() {
+        const g = sel < firstGame ? cont : rest[sel - firstGame], n = notes[sel - firstNote]
+        return selGame ? !g ? "" : atSwitch ? "Let Game Keeper tune " + g.name + ", switch, " + (tuned(g) ? "on" : "off") : g.name + ", " + (g.running ? "show it" : "play") + ", " + stateOf(g)
+             : sel < firstMode ? n.title + ", " + n.body
+             : sel < settingsAt ? "Controller: " + modes[sel - firstMode][1] + (modes[sel - firstMode][2] === modeNow ? ", chosen" : "") : "Settings, button"
+    }
 
     // what a switch or a button was just asked, until the data says it: appid -> tuned or not; and what went wrong with
     // one: appid (or "undo") -> words
@@ -286,6 +293,10 @@ FocusScope {
         Cap { k: gk; text: "CONTINUE"; visible: !!gk.cont; topPadding: gk.u(16) }
         Item {
             id: contCard
+            Accessible.role: Accessible.Button
+            Accessible.name: gk.cont ? (gk.cont.running ? "Show " : "Play ") + gk.cont.name : ""
+            Accessible.description: gk.cont ? gk.stateOf(gk.cont) : ""
+            Accessible.onPressAction: gk.play(gk.cont)
             visible: !!gk.cont
             width: parent.width
             height: visible ? gk.u(200) : 0
@@ -358,6 +369,11 @@ FocusScope {
                 anchors { right: playPill.left; rightMargin: gk.u(10); verticalCenter: playPill.verticalCenter }
                 visible: !!gk.cont && gk.cont.can !== false
                 width: contTune.implicitWidth + 2 * gk.u(14); height: playPill.height; radius: height / 2
+                Accessible.role: Accessible.CheckBox
+                Accessible.name: gk.cont ? "Let Game Keeper tune " + gk.cont.name : ""
+                Accessible.checked: !!gk.cont && gk.tuned(gk.cont)
+                Accessible.onPressAction: gk.flip(gk.cont)
+                Accessible.onToggleAction: gk.flip(gk.cont)
                 color: Qt.rgba(0, 0, 0, 0.45)
                 border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.22)
                 Ring { k: gk; on: gk.sel === 0 && gk.atSwitch; r: height / 2 }
@@ -389,6 +405,10 @@ FocusScope {
                 required property var modelData
                 required property int index
                 readonly property int at: gk.firstGame + index
+                Accessible.role: Accessible.Button
+                Accessible.name: (modelData.running ? "Show " : "Play ") + modelData.name
+                Accessible.description: [modelData.when, gk.stateOf(modelData)].filter(x => x).join(", ")
+                Accessible.onPressAction: gk.play(modelData)
                 width: col.width
                 height: gk.u(70)
                 Rectangle { anchors.fill: parent; radius: gk.u(18); color: gk.sel === grow.at ? gk.atSwitch ? gk.ink : gk.ink2 : "transparent"
@@ -433,6 +453,8 @@ FocusScope {
                     Accessible.role: Accessible.CheckBox
                     Accessible.name: "Let Game Keeper tune " + grow.modelData.name
                     Accessible.checked: swt.on
+                    Accessible.onPressAction: gk.flip(grow.modelData)
+                    Accessible.onToggleAction: gk.flip(grow.modelData)
                     MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                 onPositionChanged: m => gk.point(grow.at, true, this, m); onClicked: gk.flip(grow.modelData) }
                 }
@@ -510,6 +532,10 @@ FocusScope {
                     readonly property bool chosen: gk.modeNow === modelData[2]
                     readonly property int at: gk.firstMode + index
                     width: modeRow.implicitWidth + 2 * gk.u(17)
+                    Accessible.role: Accessible.RadioButton
+                    Accessible.name: "Controller: " + modelData[1]
+                    Accessible.checked: chosen
+                    Accessible.onPressAction: gk.setMode(modelData[2])
                     height: gk.u(40)
                     radius: height / 2
                     color: chosen ? gk.pal.fg : gk.ink
@@ -554,6 +580,9 @@ FocusScope {
         Rectangle {
             id: setPill
             width: setRow.implicitWidth + 2 * gk.u(18)
+            Accessible.role: Accessible.Button
+            Accessible.name: "Settings"
+            Accessible.onPressAction: gk.openSettings()
             height: gk.u(42)
             radius: height / 2
             color: gk.sel === gk.settingsAt ? gk.ink2 : gk.ink

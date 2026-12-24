@@ -19,6 +19,9 @@ Item {
     property bool iconLast: false       // the glyph after the label (external links: open_in_new)
     property real size: 30
     signal clicked()
+    Accessible.role: Accessible.Button
+    Accessible.name: pill.text || pill.tooltip
+    Accessible.onPressAction: if (!pill.busy) pill.clicked()
 
     readonly property bool hovered: mouse.containsMouse
     readonly property bool hot: (hovered || activeFocus) && !busy

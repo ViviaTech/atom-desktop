@@ -215,6 +215,7 @@ FocusScope {
     }
     onKeyedChanged: {
         if (Shell.debug) console.warn("ATOM control keys", keyed ? "on" : "off")
+        if (keyed) Reader.stop(focusItem)
         relens("appear")
     }
     onFocusItemChanged: {
@@ -222,6 +223,7 @@ FocusScope {
         if (grabbed && grabbed !== focusItem) put()
         if (!focusItem) { relens("jump"); if (keyed) Qt.callLater(cc.refocus, "key"); return }
         focusName = nameOf(focusItem)
+        if (keyed) Reader.stop(focusItem)
         if (keyed && focusItem.hint) hintOn(focusItem)
         if (Shell.debug) console.warn("ATOM control focus", focusItem.stopKind, JSON.stringify(focusName))
     }
@@ -628,6 +630,7 @@ FocusScope {
                     readonly property string hint: hb.modelData.tip
                     Accessible.role: Accessible.Button
                     Accessible.name: hb.modelData.tip
+                    Accessible.onPressAction: activate()
                     function activate() {
                         const a = hb.modelData.act
                         if (a === "arrange") cc.page = "arrange"
@@ -695,6 +698,9 @@ FocusScope {
                         readonly property bool focusStop: visible
                         readonly property string stopKind: "button"
                         readonly property string stopLabel: ["Previous", "Play or pause", "Next"][mb.modelData.a]
+                        Accessible.role: Accessible.Button
+                        Accessible.name: stopLabel
+                        Accessible.onPressAction: activate()
                         function activate() { mb.modelData.a === 0 ? music.prev() : mb.modelData.a === 1 ? music.toggle() : music.next() }
                         width: cc.u(mb.modelData.a === 1 ? 38 : 32); height: width; radius: width / 2
                         anchors.verticalCenter: parent.verticalCenter
@@ -856,6 +862,9 @@ FocusScope {
             readonly property bool focusStop: visible
             readonly property string stopKind: "button"
             readonly property string stopLabel: "All controls"
+            Accessible.role: Accessible.Button
+            Accessible.name: stopLabel
+            Accessible.onPressAction: activate()
             function activate() { cc.openAll() }
             Layout.fillWidth: true
             implicitHeight: cc.u(38)
@@ -1009,6 +1018,9 @@ FocusScope {
                 readonly property bool focusStop: visible
                 readonly property string stopKind: "button"
                 readonly property string stopLabel: "Back"
+                Accessible.role: Accessible.Button
+                Accessible.name: stopLabel
+                Accessible.onPressAction: activate()
                 function activate() { cc.back() }
                 implicitWidth: cc.u(34); implicitHeight: implicitWidth; radius: implicitWidth / 2
                 color: C.alpha(cc.pal.fg, backM.containsMouse ? 0.13 : 0.06)
@@ -1032,6 +1044,7 @@ FocusScope {
                 readonly property string hint: "More settings"
                 Accessible.role: Accessible.Button
                 Accessible.name: stopLabel
+                Accessible.onPressAction: activate()
                 function activate() { Shell.close(); cc.settings(pageCol.kcms[pageCol.at]) }
                 implicitWidth: cc.u(34); implicitHeight: implicitWidth; radius: implicitWidth / 2
                 color: C.alpha(cc.pal.fg, kcmM.containsMouse ? 0.13 : 0.06)

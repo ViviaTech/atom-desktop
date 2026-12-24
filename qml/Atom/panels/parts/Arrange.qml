@@ -53,6 +53,12 @@ ColumnLayout {
             readonly property string stopLabel: it.label
             readonly property bool holds: !it.fixed
             function activate() { ar.show(sid, !it.shown) }
+            Accessible.role: Accessible.CheckBox
+            Accessible.name: it.label
+            Accessible.description: it.note
+            Accessible.checked: it.shown
+            Accessible.onPressAction: activate()
+            Accessible.onToggleAction: activate()
             function stepBy(dir) { ar.order(Order.move(ar.ids, sid, -dir)) }
             Layout.fillWidth: true
             implicitHeight: ar.u(44)

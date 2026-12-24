@@ -32,6 +32,12 @@ Item {
     readonly property color tint: C.appTint(colors, g.cFg)
     Kirigami.ImageColors { id: colors; source: tile.model.decoration }
 
+    Accessible.role: Accessible.Button
+    Accessible.name: appName
+    Accessible.description: active ? i18n("In front") : minimizedHere ? i18n("Minimized") : away ? i18n("On another screen")
+                          : i18np("1 window", "%1 windows", count)
+    Accessible.onPressAction: g.actOnTile(tasks, srcIndex)
+
     property real pop: 0                    // 0 = hidden, 1 = in place
     property int delay: 0
     readonly property int iconY: Math.round((g.barH - g.iconSize) / 2) - 1

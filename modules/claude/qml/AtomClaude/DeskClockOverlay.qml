@@ -120,6 +120,10 @@ Item {
         Behavior on opacity { NumberAnimation { duration: Tokens.base; easing.type: Tokens.enter } }
         Behavior on scale { NumberAnimation { duration: Tokens.slow; easing.type: Easing.OutBack } }
 
+        Accessible.role: Accessible.Button
+        Accessible.name: ov.updateTitle
+        Accessible.ignored: !shown
+        Accessible.onPressAction: if (shown) cachy.done()
         property real kick: 1
         transform: Scale { origin.x: ov.toRight ? bubble.width : 0; origin.y: bubble.height / 2; xScale: bubble.kick; yScale: bubble.kick }
         function tapped() {

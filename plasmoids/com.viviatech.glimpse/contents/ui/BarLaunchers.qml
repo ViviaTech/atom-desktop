@@ -114,6 +114,10 @@ Item {
         Item {
             id: folder
             visible: bar.foldedCount > 0
+            Accessible.role: Accessible.Button
+            Accessible.name: i18np("1 more pinned app", "%1 more pinned apps", bar.foldedCount)
+            Accessible.description: bar.foldedCount > 0 ? bar.foldedNames() : ""
+            Accessible.onPressAction: bar.folderOpen = !bar.folderOpen
             width: bar.upright ? bar.width : bar.pinW
             height: bar.upright ? bar.pinW : bar.height
 

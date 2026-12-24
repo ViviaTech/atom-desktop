@@ -92,6 +92,7 @@ FocusScope {
         list.currentIndex = i
         litLine = i >= 0 && i < shown.rowCount() ? String(shown.data(shown.index(i, 0), roles.uuid)) : ""
         list.positionViewAtIndex(i, ListView.Contain)
+        if (list.currentItem) Reader.stop(list.currentItem)
     }
     Connections {
         target: cb.history
@@ -132,6 +133,9 @@ FocusScope {
     component Act: Text {                   // a small button of words
         id: act
         signal clicked()
+        Accessible.role: Accessible.Button
+        Accessible.name: act.text
+        Accessible.onPressAction: act.clicked()
         color: actMa.containsMouse ? cb.pal.fg : cb.pal.primary
         font.family: Tokens.font.ui
         font.weight: Font.DemiBold
@@ -142,7 +146,11 @@ FocusScope {
     component Tool: Text {                  // a glyph on a line, there with the highlight
         id: tool
         property bool on: true
+        property string name: ""
         signal clicked()
+        Accessible.role: Accessible.Button
+        Accessible.name: tool.name
+        Accessible.onPressAction: tool.clicked()
         width: cb.u(26); height: cb.u(26)
         horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
         opacity: on ? 1 : 0
@@ -182,6 +190,7 @@ FocusScope {
                 font.family: Tokens.font.ui
                 font.pixelSize: cb.u(14)
                 focus: true
+                Accessible.name: "Search what you copied"
                 Keys.onPressed: event => cb.key(event)
                 Text {
                     anchors.fill: parent
@@ -227,6 +236,9 @@ FocusScope {
                 readonly property bool star: !!model.starred
                 readonly property bool lit: ListView.isCurrentItem
                 readonly property bool latest: index === (cb.query ? -1 : cb.pinned)
+                Accessible.role: Accessible.ListItem
+                Accessible.name: (picture ? "A picture" : files.length ? files.map(name).join(", ") : text.slice(0, 200)) + (star ? ", pinned" : "")
+                Accessible.onPressAction: cb.take(uuid)
                 function pin() { model.starred = !model.starred }
                 function drop() { cb.forget([uuid], "Removed") }
                 function name(url) { let s = url.replace(/\/+$/, "").split("/").pop(); try { s = decodeURIComponent(s) } catch (e) { void e } return s }
@@ -295,8 +307,8 @@ FocusScope {
                 Row {                       // pin it, forget it
                     id: tools
                     anchors { right: parent.right; rightMargin: cb.u(8); verticalCenter: parent.verticalCenter }
-                    Tool { text: "push_pin"; on: entry.lit || entry.star; font.variableAxes: ({ "FILL": entry.star ? 1 : 0 }); onClicked: entry.pin() }
-                    Tool { text: "close"; on: entry.lit; onClicked: entry.drop() }
+                    Tool { text: "push_pin"; name: entry.star ? "Unpin" : "Pin"; on: entry.lit || entry.star; font.variableAxes: ({ "FILL": entry.star ? 1 : 0 }); onClicked: entry.pin() }
+                    Tool { text: "close"; name: "Remove"; on: entry.lit; onClicked: entry.drop() }
                 }
             }
             Said {

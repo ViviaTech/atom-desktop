@@ -32,6 +32,11 @@ Item {
     implicitHeight: u(200)
     Accessible.role: Accessible.Slider
     Accessible.name: pl.name
+    Accessible.description: level ? level.label : none
+    Accessible.onPressAction: menu()
+    Accessible.onIncreaseAction: stepBy(1)
+    Accessible.onDecreaseAction: stepBy(-1)
+    readonly property string valueText: level ? Math.round(core.shown * 100) + "%" : ""
 
     Rectangle {
         anchors.fill: parent

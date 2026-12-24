@@ -51,6 +51,7 @@ Item {
 
     TextInput {
         id: input
+        Accessible.name: field.tip || field.placeholder
         anchors { fill: parent; leftMargin: 18; rightMargin: 18 }
         verticalAlignment: TextInput.AlignVCenter
         clip: true

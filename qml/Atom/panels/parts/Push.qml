@@ -18,6 +18,7 @@ Rectangle {
     function activate() { ps.clicked() }
     Accessible.role: Accessible.Button
     Accessible.name: ps.text
+    Accessible.onPressAction: ps.clicked()
 
     implicitWidth: words.implicitWidth + 2 * u(small ? 8 : 14)
     implicitHeight: u(small ? 28 : 34)

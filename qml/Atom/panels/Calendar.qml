@@ -94,6 +94,13 @@ FocusScope {
         sh.exec("settings", [String(StandardPaths.writableLocation(StandardPaths.HomeLocation)).replace(/^file:\/\//, "") + "/.config/plasma-rice/bin/systemsettings", "atom_place"])
     }
 
+    // for a screen reader: "Friday, 25 December 2026, today, Christmas Day, 2 events"
+    function dayName(d) {
+        const k = key(d), n = (byDay[k] || []).length
+        return [Region.date(d, "dddd, d MMMM yyyy"), k === key(now) ? "today" : "", holidays[k] || "", n ? n + (n === 1 ? " event" : " events") : ""].filter(w => w).join(", ")
+    }
+    onSelectedChanged: Reader.say(cal, dayName(selected))
+
     // the sheet calls this as the panel comes in: back to today, fresh data
     function enter() {
         today()
@@ -142,6 +149,10 @@ FocusScope {
                     required property var modelData
                     readonly property bool away: cal.month.getMonth() !== cal.now.getMonth() || cal.month.getFullYear() !== cal.now.getFullYear()
                     visible: modelData.act !== 0 || away
+                    Accessible.role: Accessible.Button
+                    Accessible.name: ["Previous month", "Today", "Next month"][modelData.act + 1]
+                    Accessible.onPressAction: go()
+                    function go() { if (modelData.act === 0) cal.today(); else cal.turn(modelData.act) }
                     implicitHeight: cal.u(30)
                     implicitWidth: modelData.label ? navText.implicitWidth + cal.u(20) : implicitHeight
                     radius: implicitHeight / 2
@@ -161,7 +172,7 @@ FocusScope {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: nav.modelData.act === 0 ? cal.today() : cal.turn(nav.modelData.act)
+                        onClicked: nav.go()
                     }
                 }
             }
@@ -175,6 +186,7 @@ FocusScope {
                     width: cal.cell
                     horizontalAlignment: Text.AlignHCenter
                     text: modelData.letter
+                    Accessible.ignored: true        // (each day says its own)
                     color: modelData.weekend ? cal.pal.tertiary : cal.pal.muted
                     opacity: 0.8
                     font.family: Tokens.font.ui
@@ -213,6 +225,9 @@ FocusScope {
                         readonly property var evs: cal.byDay[k] || []
                         width: cal.cell
                         height: cal.cell
+                        Accessible.role: Accessible.Button
+                        Accessible.name: Reader.on ? cal.dayName(date) : ""
+                        Accessible.onPressAction: cal.pick(date)
                         Rectangle {
                             anchors.centerIn: parent
                             width: cal.cell - cal.u(6); height: width; radius: width / 2

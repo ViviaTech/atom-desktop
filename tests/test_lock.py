@@ -255,7 +255,8 @@ class Plugin(unittest.TestCase):
     def test_the_faces_import_nothing_of_the_shells(self):
         for f in LOCK.rglob("*.qml"):
             for i in re.findall(r"^import (\S+)", f.read_text(), re.M):
-                self.assertIn(i, ("QtQuick", "QtQuick.Effects", '"../../parts"'), f)
+                self.assertIn(i, ("QtQuick", "QtQuick.Effects", '"../../parts"', '"../../Rice/Region.js"'), f)
+        self.assertNotIn(".import", (util.ROOT / "qml/Rice/Region.js").read_text())     # (plain, on its own)
 
     def test_shaders(self):
         for frag in LOCK.rglob("*.frag"):

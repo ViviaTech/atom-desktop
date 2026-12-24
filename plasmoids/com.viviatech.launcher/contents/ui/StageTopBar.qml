@@ -44,6 +44,9 @@ Item {
         property bool lit
         property color hot: topBar.rice.fg
         signal clicked()
+        Accessible.role: Accessible.Button
+        Accessible.name: tip
+        Accessible.onPressAction: pb.clicked()
         width: topBar.u(56); height: width
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
         Rectangle { anchors.fill: parent; radius: width / 2; color: C.alpha(topBar.rice.fg, pbm.containsMouse || pb.lit ? 0.12 : 0)
@@ -99,6 +102,10 @@ Item {
                         required property string modelData
                         required property int index
                         readonly property bool on: topBar.stage.tab === index
+                        Accessible.role: Accessible.PageTab
+                        Accessible.name: modelData
+                        Accessible.checked: on
+                        Accessible.onPressAction: topBar.stage.setTab(index)
                         width: tabText.implicitWidth + topBar.u(34)
                         height: topBar.stage.barH
                         Text {
@@ -157,6 +164,9 @@ Item {
         Rectangle {         // the search field (typing anywhere searches too)
             id: searchBtn
             readonly property bool focused: topBar.keyOn === "search"
+            Accessible.role: Accessible.Button
+            Accessible.name: "Search"
+            Accessible.onPressAction: topBar.stage.openSearch("")
             width: searchRow.implicitWidth + topBar.u(44); height: topBar.u(56); radius: height / 2
             anchors.verticalCenter: parent.verticalCenter
             color: C.alpha(sm2.containsMouse ? topBar.rice.fg : topBar.rice.surfaceLowest, sm2.containsMouse ? 0.12 : 0.38)
@@ -181,6 +191,11 @@ Item {
             visible: topBar.stage.launcher.unplugged || topBar.stage.launcher.saverOn
             anchors.verticalCenter: parent.verticalCenter
             height: topBar.u(52)
+            Accessible.role: Accessible.CheckBox
+            Accessible.name: "Battery saver"
+            Accessible.description: Math.round(saverRow.charge) + "% battery"
+            Accessible.checked: topBar.stage.launcher.saverShown
+            Accessible.onPressAction: if (!topBar.stage.launcher.saverBusy) topBar.stage.launcher.setSaver(!topBar.stage.launcher.saverShown)
             width: saverRow.implicitWidth + topBar.u(36)
             radius: height / 2
             color: topBar.stage.launcher.saverShown ? C.alpha(topBar.rice.green, 0.22) : C.alpha(topBar.rice.fg, sm.containsMouse ? 0.14 : 0.08)

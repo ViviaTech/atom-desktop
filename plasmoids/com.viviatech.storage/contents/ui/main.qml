@@ -95,6 +95,15 @@ PlasmoidItem {
                         GlassCard {
                             id: card
                             required property var modelData
+                            function open() {
+                                portal.close()
+                                if (Shell.debug) console.warn("ATOM storage open", modelData.path)
+                                else sh.exec("storage", ["xdg-open", modelData.path])
+                            }
+                            Accessible.role: Accessible.Button
+                            Accessible.name: "Open " + (modelData.name || modelData.path)
+                            Accessible.description: Disks.size(modelData.used) + " of " + Disks.size(modelData.size) + " used"
+                            Accessible.onPressAction: open()
                             Layout.fillWidth: true
                             implicitHeight: col.implicitHeight + 2 * Tokens.space.md
                             palette: pal
@@ -151,11 +160,7 @@ PlasmoidItem {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    portal.close()
-                                    if (Shell.debug) console.warn("ATOM storage open", card.modelData.path)
-                                    else sh.exec("storage", ["xdg-open", card.modelData.path])
-                                }
+                                onClicked: card.open()
                             }
                         }
                     }

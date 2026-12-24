@@ -13,6 +13,11 @@ Rectangle {
     property bool small: false
     signal clicked()
     function u(n) { return Math.round(n * ui) }
+    property string name: text              // what a screen reader says (a chip that's only a glyph has to say it)
+    Accessible.role: Accessible.RadioButton
+    Accessible.name: chip.name
+    Accessible.checked: chip.selected
+    Accessible.onPressAction: chip.clicked()
 
     implicitHeight: u(small ? 26 : 30)
     implicitWidth: row.implicitWidth + u(small ? 18 : 24)

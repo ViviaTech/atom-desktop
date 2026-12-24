@@ -60,6 +60,7 @@ Item {
         actionKind: "tog"
         tip: tog.tip || tog.text
         help: tog.help
+        isOn: tog.checked
         lensRadius: tog.height / 2
         parentRowMark: tog.parentRowMark
         sectionItem: tog.sectionItem

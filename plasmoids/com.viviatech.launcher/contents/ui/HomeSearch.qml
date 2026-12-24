@@ -1,4 +1,5 @@
 import QtQuick
+import Atom
 import QtQuick.Effects
 import org.kde.kirigami as Kirigami
 import Rice
@@ -16,6 +17,7 @@ Item {
     readonly property var found: launcher.found
     readonly property var sel: found[launcher.selIndex] ?? null        // the one the card shows: always the one that's lit
     readonly property bool hasResults: found.length > 0
+    onSelChanged: if (sel) Reader.say(hs, sel.name + ", " + sel.kind + (sel.desc ? ", " + sel.desc : ""))
     readonly property real contentH: hasResults ? Math.max(card.height, list.contentHeight) : 0   // (the finder's card fits it)
 
     // the pointer picks a row only when it moves itself: rows scrolling under a resting pointer say "moved" too
@@ -84,6 +86,9 @@ Item {
             }
             Item { width: 1; height: hs.u(10) }
             Rectangle {
+                Accessible.role: Accessible.Button
+                Accessible.name: hs.sel && hs.sel.web ? "Search" : "Open"
+                Accessible.onPressAction: hs.launcher.activateSelection()
                 width: goRow.implicitWidth + hs.u(40)
                 height: hs.u(44)
                 radius: height / 2
@@ -138,6 +143,10 @@ Item {
                 id: match
                 readonly property var roles: group.entry.roles          // (the launcher's menu reads them off it)
                 readonly property bool selected: hs.launcher.selIndex === group.index
+                Accessible.role: Accessible.ListItem
+                Accessible.name: group.entry.name
+                Accessible.description: group.entry.desc || ""
+                Accessible.onPressAction: hs.launcher.openFound(group.entry)
                 width: group.width
                 height: hs.u(62)
                 radius: hs.u(16)

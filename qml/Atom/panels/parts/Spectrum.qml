@@ -24,6 +24,13 @@ Item {
     signal moved(real v)
     function u(n) { return Math.round(n * ui) }
     implicitHeight: u(40)
+    readonly property real minimumValue: from
+    readonly property real maximumValue: to
+    Accessible.role: Accessible.Slider
+    Accessible.name: sp.label
+    Accessible.description: sp.valueText
+    Accessible.onIncreaseAction: sp.moved(Math.min(sp.to, sp.value + sp.step))
+    Accessible.onDecreaseAction: sp.moved(Math.max(sp.from, sp.value - sp.step))
     readonly property real frac: to > from ? Math.max(0, Math.min(1, (value - from) / (to - from))) : 0
 
     Text {

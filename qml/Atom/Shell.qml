@@ -36,6 +36,19 @@ QtObject {
         p[k] = url
         panels = p
     }
+    // a panel's name in words (its window's title: what a screen reader says as it opens). A widget's own panel has its
+    // widget's (Rice/PortalHost.qml)
+    property var names: ({
+        launcher: "Launcher", power: "Power", gamemenu: "Game menu", bareditor: "Edit the taskbar", control: "Control Center", quick: "Control Center",
+        calendar: "Calendar", clipboard: "Clipboard", room: "Room", gamekeeper: "Game Keeper", apps: "Notifications", welcome: "First steps", traymenu: "Menu"
+    })
+    function nameOf(k) { return names[k] || "" }
+    function setName(k, name) {
+        if (!name || names[k]) return
+        const n = Object.assign({}, names)
+        n[k] = name
+        names = n
+    }
 
     // the open panel ("" = none), the screen it's on, the island it grew from ({ x, y, width, height },
     // global logical px) and anything the panel was opened with (e.g. the notification group to show)

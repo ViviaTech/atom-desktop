@@ -21,6 +21,12 @@ Rectangle {
     readonly property string stopKind: "tile"
     function activate() { tile.toggled() }
     function menu() { if (tile.more) tile.opened() }
+    Accessible.role: Accessible.CheckBox
+    Accessible.name: tile.label
+    Accessible.description: tile.sub
+    Accessible.checked: tile.on
+    Accessible.onPressAction: tile.toggled()
+    Accessible.onToggleAction: tile.toggled()
 
     implicitHeight: u(58)
     radius: u(18)

@@ -14,6 +14,14 @@ Item {
     signal picked(int hue, int sat)
     function u(n) { return Math.round(n * ui) }
     implicitHeight: u(56)
+    readonly property int value: hue
+    readonly property int minimumValue: 0
+    readonly property int maximumValue: 359
+    Accessible.role: Accessible.Slider
+    Accessible.name: "Colour"
+    Accessible.description: sat + "% strong"
+    Accessible.onIncreaseAction: hf.picked((hf.hue + 10) % 360, hf.sat)
+    Accessible.onDecreaseAction: hf.picked((hf.hue + 350) % 360, hf.sat)
 
     Rectangle {
         anchors.fill: parent

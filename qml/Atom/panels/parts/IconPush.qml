@@ -24,6 +24,7 @@ Item {
     function activate() { ib.clicked() }
     Accessible.role: Accessible.Button
     Accessible.name: ib.label
+    Accessible.onPressAction: ib.clicked()
 
     implicitWidth: u(size)
     implicitHeight: u(size)

@@ -22,6 +22,9 @@ Item {
     activeFocusOnTab: true
     Keys.onReturnPressed: clicked()
     Keys.onSpacePressed: clicked()
+    Accessible.role: Accessible.Button
+    Accessible.name: btn.tooltip || btn.text
+    Accessible.onPressAction: btn.clicked()
 
     Rectangle {
         id: face
@@ -41,8 +44,9 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             text: btn.icon
             color: btn.checked || btn.hovered ? btn.accent : btn.palette.fg
-            // the distance-field renderer ignores variable font axes, so the glyph renders natively
-            renderType: Text.NativeRendering
+            // (the distance-field renderer ignores variable font axes: a filled glyph renders natively, which a scaled panel
+            // shows by its pixels)
+            renderType: btn.filled ? Text.NativeRendering : Text.QtRendering
             font.variableAxes: btn.filled ? ({ "FILL": 1 }) : ({})
             font.family: Tokens.font.icons
             font.pixelSize: Math.round(btn.size * 0.56)

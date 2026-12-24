@@ -23,6 +23,9 @@ Item {
     readonly property real shownScale: scaleS.value
     // the lens round it when it has the focus: its size at rest there x 1.16 (+ the view's margin)
     readonly property real lensSize: width * orbit.focusScale(it) * 1.16
+    Accessible.role: Accessible.Button
+    Accessible.name: it ? it.name || it.label || "" : ""
+    Accessible.onPressAction: node.orbit.clicked(node.at)
     width: orbit.d(it && it.big ? it.big : orbit.size) * orbit.view.itemBoost
     height: width
     z: focused ? 2 : 1

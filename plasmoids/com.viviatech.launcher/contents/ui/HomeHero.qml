@@ -227,6 +227,9 @@ Item {
         property real unit: 1
         function u(n) { return Math.round(n * unit) }
         signal clicked()
+        Accessible.role: Accessible.Button
+        Accessible.name: text || tip
+        Accessible.onPressAction: pill.clicked()
         readonly property bool hot: pm.containsMouse
         height: pill.u(52)
         width: bright ? row.implicitWidth + pill.u(54) : height

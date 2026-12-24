@@ -21,6 +21,7 @@ singleton Notify 1.0 Notify.qml
 singleton Hotkeys 1.0 Hotkeys.qml
 singleton DeskMenu 1.0 DeskMenu.qml
 singleton Welcome 1.0 Welcome.qml
+singleton Reader 1.0 Reader.qml
 WelcomePill 1.0 WelcomePill.qml
 News 1.0 news.js
 Toasts 1.0 Toasts.qml

@@ -42,6 +42,7 @@ Window {
     transientParent: null
     color: "transparent"
     flags: Qt.FramelessWindowHint
+    title: Shell.nameOf("launcher")
     // Stay mapped once warmed so subsequent opens & screen switches skip Wayland surface creation +
     // GPU texture re-upload. Unmaps immediately for games/fullscreen or 10 min idle (WindowRest).
     property bool warmed: false
@@ -194,6 +195,8 @@ Window {
     onPhaseChanged: {
         if (Shell.debug) console.warn("ATOM stage", screenName, "phase", phase, Date.now() % 100000)
         if (Shell.debug && phase === "open") { logFocus(); logLayout() }
+        if (phase === "open") Reader.watch(stage.contentItem)
+        else Reader.unwatch(stage.contentItem)
         if (phase === "open") {
             if (!launcher.runnerModel) launcher.ensureRunner()
             if (dataWanted) {
@@ -613,6 +616,17 @@ Window {
         function onThemeAskChanged() { stage.openTheme(stage.launcher.themeRow) }
         function onManagerAskChanged() { stage.openManager(stage.launcher.managerSec) }
     }
+    // for a screen reader: what the keys are on, as they move
+    readonly property string onto: {
+        if (phase !== "open" || pointerMode || searchOpen || theming && pageState().line !== "top") return ""
+        focusRev
+        if (pageState().line === "top")
+            return { tab0: "Home, page", tab1: "Apps, page", tab2: "Games, page", search: "Search, button", theme: "Theme, button", power: "Power, button", back: "Back, button" }[topItems[pageState().top]] || ""
+        const it = currentItem, r = rowObj(pageState().row)
+        return it ? [it.name || it.title || "", r && r.title, Math.min(idxOf(r.id), slotsOf(pageState().row) - 1) + 1 + " of " + slotsOf(pageState().row)].filter(w => w).join(", ") : ""
+    }
+    onOntoChanged: if (onto) Reader.say(room, onto)
+
     function logFocus(from) {
         const it = currentItem
         console.warn("ATOM home tab", tab, "row", pageState().row, "item", it ? (it.name || it.key || "") : "-", from ? "(" + from + ")" : "")

@@ -123,6 +123,10 @@ Item {
         readonly property bool away: !here         // on another screen: a little smaller and darker
         readonly property real aspect: strip.aspects[index] ?? 1.6
         readonly property bool hovered: hover.hovered
+        Accessible.role: Accessible.Button
+        Accessible.name: card.title
+        Accessible.description: [minimized ? i18n("Minimized") : "", away ? i18n("On another screen") : ""].filter(w => w).join(", ")
+        Accessible.onPressAction: card.g.actOn(strip.tasks, card.idx)
         width: Math.round(strip.th * aspect) + 2 * strip.cpad
         height: strip.cardH
         scale: away ? 0.92 : 1
@@ -235,6 +239,10 @@ Item {
             opacity: card.hovered ? 1 : 0
             visible: opacity > 0
             Behavior on opacity { NumberAnimation { duration: Tokens.fast } }
+            Accessible.role: Accessible.Button
+            Accessible.name: i18n("Close")
+            Accessible.description: card.title
+            Accessible.onPressAction: strip.tasks.requestClose(card.idx)
             color: closeArea.containsMouse ? card.g.cRed : C.alpha(card.g.cPanel, 0.88)
             border.width: 1
             border.color: C.alpha(g.pal.edge, Tokens.alpha.outline)

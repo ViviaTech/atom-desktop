@@ -128,6 +128,7 @@ Item {
 
             TextInput {
                 id: queryInput
+                Accessible.name: "Search"
                 anchors.left: searchIcon.right
                 anchors.leftMargin: finderRoot.d(14)
                 anchors.right: rightControls.left
@@ -225,6 +226,9 @@ Item {
 
                 Rectangle {
                     visible: queryInput.text.length > 0
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "Clear"
+                    Accessible.onPressAction: { queryInput.text = ""; finderRoot.focusInput() }
                     anchors.verticalCenter: parent.verticalCenter
                     width: finderRoot.d(28); height: width; radius: width / 2
                     color: finderRoot.rice ? C.alpha(finderRoot.rice.fg, clearMa.containsMouse ? 0.16 : 0.08) : "transparent"
@@ -267,6 +271,11 @@ Item {
                 readonly property var entry: finderRoot.results[index] || ({ name: "", desc: "", icon: "", kind: "" })
                 readonly property var roles: entry.roles         // (the launcher's menu reads them off it)
                 readonly property bool sel: finderRoot.selectedIndex === index
+                onSelChanged: if (sel) Reader.say(rowItem, entry.name + ", " + entry.kind + (entry.desc ? ", " + entry.desc : ""))
+                Accessible.role: Accessible.ListItem
+                Accessible.name: entry.name
+                Accessible.description: entry.desc || ""
+                Accessible.onPressAction: finderRoot.stage.launcher.openFound(entry)
                 width: resList.width
                 height: finderRoot.rowH
                 radius: finderRoot.d(14)

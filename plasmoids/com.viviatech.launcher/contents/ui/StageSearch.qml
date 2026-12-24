@@ -77,6 +77,7 @@ Item {
         }
         TextInput {
             id: queryField
+            Accessible.name: "Search"
             anchors { left: lens.right; leftMargin: searchLayer.stage.u(14); right: busy.left; rightMargin: searchLayer.stage.u(12); top: parent.top; bottom: parent.bottom }
             verticalAlignment: TextInput.AlignVCenter
             opacity: M.clamp((searchLayer.stage.searchP - 0.45) / 0.55)

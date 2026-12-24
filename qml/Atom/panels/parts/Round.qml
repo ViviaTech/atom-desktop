@@ -24,6 +24,8 @@ Item {
     Accessible.role: Accessible.CheckBox
     Accessible.name: rd.label
     Accessible.checked: rd.on
+    Accessible.onPressAction: rd.toggled()
+    Accessible.onToggleAction: rd.toggled()
 
     implicitWidth: u(90)
     implicitHeight: disc.height + u(5) + words.height

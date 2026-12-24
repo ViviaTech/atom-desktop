@@ -124,6 +124,10 @@ PlasmoidItem {
                         readonly property string stopKind: "app"
                         readonly property string stopLabel: "app " + appId
                         readonly property int ringGap: 1
+                        Accessible.role: Accessible.Button
+                        Accessible.name: row.name
+                        Accessible.description: row.detail
+                        Accessible.onPressAction: activate()
                         function activate() {
                             if (itemIsMenu) { root.appMenu(row); return }
                             if (Shell.debug) console.warn("ATOM apps pick", appId)
@@ -299,6 +303,7 @@ PlasmoidItem {
                     anchors.fill: parent
                     kind: "apps"
                     args: ({ group: Notify.unseen[0] ? Notify.unseen[0].key : "" })
+                    name: Notify.unseen.map(u => u.name + ": " + u.unread + " new").join(", ")
                     cursorShape: Qt.PointingHandCursor
                 }
             }
@@ -422,6 +427,10 @@ PlasmoidItem {
                     active: !Shell.underCards(app, root.myScreenName)
                     mainText: inStack ? "" : lines[0]
                     subText: inStack ? "" : lines.slice(1).join("\n")
+                    Accessible.role: Accessible.Button
+                    Accessible.name: lines[0]
+                    Accessible.ignored: inStack
+                    Accessible.onPressAction: area.press(Qt.LeftButton, area.width / 2, area.height / 2)
                     Rectangle {
                         anchors.centerIn: parent
                         width: root.u(31); height: width; radius: width / 2
@@ -449,11 +458,12 @@ PlasmoidItem {
                         hoverEnabled: true
                         acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                         function globalRect() { return Shell.rectOf(area, 0, 0, width, height) }
-                        onClicked: mouse => {
-                            if (Shell.debug) console.warn("ATOM tray click", app.appId, mouse.button, "window", Windows.windowOf(app.pid, app.names))
-                            const p = mapToGlobal(mouse.x, mouse.y)
-                            if (mouse.button === Qt.MiddleButton) Tray.secondaryActivate(app.index, p.x, p.y)
-                            else if (mouse.button === Qt.RightButton || app.itemIsMenu) {
+                        onClicked: mouse => press(mouse.button, mouse.x, mouse.y)
+                        function press(button, x, y) {
+                            if (Shell.debug) console.warn("ATOM tray click", app.appId, button, "window", Windows.windowOf(app.pid, app.names))
+                            const p = mapToGlobal(x, y)
+                            if (button === Qt.MiddleButton) Tray.secondaryActivate(app.index, p.x, p.y)
+                            else if (button === Qt.RightButton || app.itemIsMenu) {
                                 if (app.hasMenu) Shell.toggle("traymenu", Screen.name, globalRect(), { key: app.key })
                                 else Tray.contextMenu(app.index, p.x, p.y)
                             }
@@ -490,6 +500,7 @@ PlasmoidItem {
                     id: stackIsland
                     anchors.fill: parent
                     kind: "apps"
+                    name: apps.history ? "Notifications" : "In the background"
                     cursorShape: Qt.PointingHandCursor
                 }
             }
@@ -499,6 +510,7 @@ PlasmoidItem {
         Island {
             id: roomBtn
             kind: "room"
+            name: RoomLight.roomTitle
             visible: RoomLight.present && !Shell.taken("room", root.myScreenName)
             Layout.preferredWidth: root.upright ? -1 : root.u(32)
             Layout.preferredHeight: root.upright ? root.u(36) : -1
@@ -557,6 +569,7 @@ PlasmoidItem {
             ui: root.ui
             upright: root.upright
             kind: root.systemPanel
+            name: "Control Center, " + says.replace(/  ·  /g, ", ")
             Layout.fillHeight: !root.upright
             Layout.fillWidth: root.upright
             Layout.preferredWidth: root.upright ? -1 : implicitWidth

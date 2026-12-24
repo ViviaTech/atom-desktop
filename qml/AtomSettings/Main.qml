@@ -253,6 +253,17 @@ Window {
         return own ? { tip: cap.tip, help: own } : cap
     }
 
+    // for a screen reader: what the focus is on, and what became of it (switched, moved along)
+    readonly property string spoken: {
+        const t = focusedTarget
+        if (!focusReady || !t || inputMode === "pointer" || typingField || typingInPage) return ""
+        const kind = targetActionOf(t), on = t.isFocusMark ? t.isOn : t.checked === true, cap = focusedCaption
+        const said = { tog: on ? "switch, on" : "switch, off", ruler: "slider, " + (t.isFocusMark ? t.valueText : Math.round((t.value ?? 0) * 100) / 100), field: "text field",
+                       opt: on ? "chosen" : "", page: "page", group: "group", none: "" }[kind] ?? "button"
+        return [cap.tip, cap.help === "On" || cap.help === "Off" ? "" : cap.help, said].filter(w => w).join(", ")
+    }
+    onSpokenChanged: if (spoken) Reader.say(winBox, spoken)
+
     function markByKey(key, allowFading) {
         if (!key) return null
         for (let i = 0; i < registeredMarks.length; i++) {
@@ -1240,6 +1251,7 @@ Window {
 
     // ======================== GAMEPAD (Atom.Native) ========================
     Component.onCompleted: {
+        Reader.watch(winBox)
         PickerBridge.hostActive = true
         syncScreenName()
 

@@ -11,6 +11,9 @@ Rectangle {
     required property RicePalette rice
     property bool glowing: false            // in flight: it lights its way
     signal clicked()
+    Accessible.role: Accessible.Button
+    Accessible.name: "Close the launcher"
+    Accessible.onPressAction: jc.clicked()
     radius: height / 2
     gradient: Gradient {
         orientation: Gradient.Horizontal

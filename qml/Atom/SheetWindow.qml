@@ -26,6 +26,7 @@ Window {
     height: screenObj ? screenObj.height : 0
     onScreenChanged: if (screenObj && screen?.name !== screenObj.name) screen = screenObj
     transientParent: null
+    title: mine ? Shell.nameOf(Shell.kind) : ""
     color: "transparent"
     flags: Qt.FramelessWindowHint
     visible: !!screenObj && !Windows.isFullscreen(screenName) && !handingBack && kept
@@ -112,6 +113,8 @@ Window {
                 win.wantsKeys = toasts.answering; win.activatePending = false
             }
             if (phase === "closed" && win.active && !toasts.answering) win.handBack()
+            if (phase === "closed") Reader.unwatch(sheet)
+            else Reader.watch(sheet)
             if (phase === "open" && Shell.debug) console.warn("ATOM sheet live glass", glassLive)
         }
     }

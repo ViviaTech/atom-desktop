@@ -28,6 +28,7 @@ Rectangle {
     Accessible.role: Accessible.Button
     Accessible.name: row.title
     Accessible.description: row.sub
+    Accessible.onPressAction: row.clicked()
 
     Layout.fillWidth: true
     implicitHeight: u(52) + (body.visible ? body.implicitHeight + u(12) : 0)

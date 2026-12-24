@@ -14,6 +14,9 @@ Rectangle {
     property bool focused: false            // the keys are on it (the top bar's line)
     property bool lit: false                // what it opens is open
     signal clicked()
+    Accessible.role: Accessible.Button
+    Accessible.name: tip
+    Accessible.onPressAction: tb.clicked()
     readonly property bool hot: ma.containsMouse
     width: height
     height: Math.round(52 * unit)

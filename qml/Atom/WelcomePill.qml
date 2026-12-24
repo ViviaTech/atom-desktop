@@ -100,6 +100,7 @@ Window {
                 MouseArea { id: cross; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Welcome.finish() }
                 Accessible.role: Accessible.Button
                 Accessible.name: "Done with the first steps"
+                Accessible.onPressAction: Welcome.finish()
             }
         }
     }
