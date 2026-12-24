@@ -292,6 +292,17 @@ function findSiblingHelpText(item) {
 }
 
 // Harvest tip + help caption from a KDE KCM control for the bottom footer bar
+// The first words written in `item`, `but` aside: what a bare switch is about, in a row that has no name of its own
+function firstTextIn(item, but, depth) {
+    if (!item || item === but || !item.visible || depth > 4) return ""
+    if (item.contentWidth !== undefined && typeof item.text === "string" && item.text.trim()) return Words.label(item.text)
+    for (let i = 0; i < item.children.length; i++) {
+        const t = firstTextIn(item.children[i], but, depth + 1)
+        if (t) return t
+    }
+    return ""
+}
+
 function harvestCaption(item) {
     if (!item) return { tip: "", help: "" }
     if (typeof item.atomTip === "string" && item.atomTip.length > 0) {
@@ -323,6 +334,8 @@ function harvestCaption(item) {
         }
     }
 
+    if (!tip) tip = rowNameOf(item) || firstTextIn(item.parent, item, 0)
+
     try {
         if (item.ToolTip && typeof item.ToolTip.text === "string" && item.ToolTip.text.trim().length > 0)
             help = Words.plain(item.ToolTip.text)
@@ -351,7 +364,22 @@ function actionKindOfKcm(item) {
         || name.indexOf("TextInput") >= 0 || name.indexOf("TextEdit") >= 0) return "field"
     if (name.indexOf("CheckBox") >= 0 || name.indexOf("Switch") >= 0) return "tog"
     if (name.indexOf("ComboBox") >= 0 && item.editable === true) return "field"
+    if (name.indexOf("SpinBox") >= 0) return "number"
     return "opt"
+}
+
+// What has the keys on a page of KDE's only while it's typed in or set (Main.qml typingInPage)
+function takesTyping(item) {
+    const kind = actionKindOfKcm(item)
+    return kind === "field" || kind === "number"
+}
+
+// A shortcut's button while it waits for the new one
+function isRecording(item) {
+    if (!item || item.checked !== true) return false
+    for (let p = item, up = 0; p && up < 4; p = p.parent, up++)
+        if (typeNameOf(p).indexOf("KeySequence") >= 0) return true
+    return false
 }
 
 // KCM Focus Handover: returns true when the focused KDE control must receive the key directly

@@ -20,6 +20,13 @@ Item {
             Btn { id: props; x: 400; text: "See properties"; icon.name: "document-properties" }
             Btn { id: cross; x: 440; text: "Remove entry"; icon.name: "edit-delete-remove" }
         }
+        Row {
+            T.CheckBox { id: bare; width: 20; height: 20; indicator: Text { text: "check" } }
+            Column { Text { text: "Blur" } Text { text: "Blurs what's behind" } }
+        }
+        T.ComboBox { id: list; model: ["one", "two"]; width: 200; height: 30 }
+        T.ComboBox { id: typedList; editable: true; width: 200; height: 30 }
+        T.SpinBox { id: number; editable: true; width: 200; height: 30 }
         T.RadioButton { id: speakers; text: "<html>Speakers &amp; <b>TV</b></html>"; width: 200; height: 30 }
     }
 
@@ -68,10 +75,14 @@ Item {
             compare(Nav.entry([option(props, false, "mode"), option(cross, true, "mode"), others], page).item, cross)
             compare(Nav.entry([option(props, false, "mode"), option(cross, false, "mode"), others], page).item, props)
         }
+        function test_only_fields_and_numbers_are_typed_in() {
+            compare([number, typedList, list, speakers, props].map(Nav.takesTyping), [true, true, false, false, false])
+        }
         function test_the_row_is_named() {
             compare(Nav.rowNameOf(cross), "mine.sh")
             compare(Nav.harvestCaption(cross).tip, "Remove entry: mine.sh")
             compare(Nav.harvestCaption(props).tip, "See properties")
+            compare(Nav.harvestCaption(bare).tip, "Blur")
         }
         function test_caption_has_no_marks() { compare(Nav.harvestCaption(speakers).tip, "Speakers & TV") }
         function test_the_button_under_the_pointer() {

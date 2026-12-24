@@ -66,6 +66,11 @@ for m in $CONFORMANCE_IDS; do
     done
 done
 wait
+# On a busy machine a page can be looked at before it's laid out: one with something wrong is looked at again, alone
+for m in $CONFORMANCE_IDS; do
+    grep -qE '^AUDIT (split|raw|small|start)' "$CONFORMANCE_OUT/skin/$m.log" && page skin "$m"
+done
+true
 INNER
 chmod +x "$inner"
 

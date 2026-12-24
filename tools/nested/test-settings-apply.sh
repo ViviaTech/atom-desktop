@@ -23,7 +23,7 @@ echo '{"pad": {"speed": 1500}, "mine": 1}' > "$C"
 save() { cp "$C" "$N/out/$1.json"; }
 "$ATOM_SETTINGS_BIN" --width 1500 --height 860 atom_battery > "$N/out/settings.log" 2>&1 & app=$!
 sleep 5
-$F key 28 wait 400                                              # the keyboard lights' switch
+$F key 106 wait 300 key 28 wait 400                                # from the first switch to the keyboard lights'
 echo '{"launcher": {"size": 1.2}}' | python3 "$REPO/rice.py" settings patch
 $F keydown 29 key 31 keyup 29 wait 1500; shot applied; save applied
 $F key 28 wait 300; echo '{"pad": {"speed": 15' > "$C"          # a hand edit gone wrong

@@ -353,12 +353,10 @@ Window {
             if (z === "main") viewMemKey[activeViewKey] = k
         }
 
-        // Hand real Qt activeFocus to KDE KCM controls, or return to keyScope for Atom marks (and for what asks first:
-        // with the focus, a button takes Space and Enter itself)
-        if (!target.isFocusMark && Nav.asksFirst(target)) {
+        // The keys stay here, whatever the highlight is on: with the keyboard's focus, a button of KDE's takes Space and
+        // Enter itself, a list the arrows, and their page scrolls with them. A field has them only while it's typed in.
+        if (!target.isFocusMark) {
             takeKeys()
-        } else if (!target.isFocusMark) {
-            try { target.forceActiveFocus(Qt.TabFocusReason) } catch (e) {}
         } else if (target.fkey !== "t:search") {
             topBar.blurSearchInput()
             endTyping()
@@ -409,16 +407,24 @@ Window {
         keyScope.forceActiveFocus()
     }
 
-    // KDE's own Tab order can still reach a button that asks first: the highlight goes along, the keys stay here
+    // A field or a number box of a KDE page has the keys: a click or Enter starts it, Enter or Esc ends it
+    readonly property bool typingInPage: !!kcmSlot && Nav.isAncestor(kcmSlot, activeFocusItem) && Nav.takesTyping(activeFocusItem)
+
+    // A page of KDE's gives the focus to what's clicked, or to what it likes when it opens: with the highlight in the page
+    // the keys come back here, and it goes along to a button that asks first
     onActiveFocusItemChanged: {
         const it = activeFocusItem
-        if (!it || modalSheet.open || !Nav.asksFirst(it) || !kcmSlot || !Nav.isAncestor(kcmSlot, it)) return
-        Qt.callLater(() => { if (it && win.activeFocusItem === it) win.setFocusMark(it) })
+        if (!it || modalSheet.open || !kcmSlot || !Nav.isAncestor(kcmSlot, it) || Nav.takesTyping(it)) return
+        Qt.callLater(() => {
+            if (!it || win.activeFocusItem !== it || Nav.isRecording(it)) return
+            if (Nav.asksFirst(it)) win.setFocusMark(it)
+            else if (win.targetZoneOf(win.focusedTarget) === "main") win.takeKeys()
+        })
     }
 
     // Real pointer move only (content scrolling under a stationary cursor never moves the lens)
     function pointerMovedOn(mark, wx, wy) {
-        if (!mark || !mark.focusEnabled || typingField) return      // (a nudge of the mouse doesn't end the typing)
+        if (!mark || !mark.focusEnabled || typingField || typingInPage) return      // (a nudge of the mouse doesn't end the typing)
         if (modalSheet.open && mark.zone !== "modal") return
         if (!modalSheet.open && mark.zone === "modal") return
         if (Math.abs(wx - lastPtrX) < 1.5 && Math.abs(wy - lastPtrY) < 1.5) return
@@ -486,6 +492,11 @@ Window {
                 cur.nudged(dir === "right" ? 1 : -1)
                 return
             }
+            const was = cur.value
+            if (dir === "right") cur.increase()
+            else cur.decrease()
+            if (cur.value !== was) cur.moved()
+            return
         }
 
         // Spatial search inside current zone
@@ -549,13 +560,19 @@ Window {
             cur.activated(how || inputMode)
             return
         }
+        if (typingInPage) {
+            takeKeys()
+            return
+        }
         askFirst(cur, () => pressKcm(cur))
     }
 
     // Live KDE KCM control activation
     function pressKcm(cur) {
         try {
-            if (typeof cur.atomActivate === "function") {
+            if (Nav.takesTyping(cur)) {
+                cur.forceActiveFocus(Qt.TabFocusReason)
+            } else if (typeof cur.atomActivate === "function") {
                 cur.atomActivate()
             } else if (typeof cur.atomOpenPicker === "function") {
                 cur.atomOpenPicker()
@@ -660,9 +677,8 @@ Window {
             clearSearch(true)
             return
         }
-        // Release text typing focus inside a KCM back to the spatial lens
-        if (focusedTarget && !focusedTarget.isFocusMark && win.activeFocusItem && Nav.actionKindOfKcm(win.activeFocusItem) === "field") {
-            keyScope.forceActiveFocus()
+        if (typingInPage) {
+            takeKeys()
             return
         }
         const z = targetZoneOf(focusedTarget)
@@ -1535,7 +1551,7 @@ Window {
                 inputMode: win.inputMode
                 modalOpen: modalSheet.open
                 modalIsKeep: modalSheet.mode === "keepDisplay"
-                typingActive: topBar.searchField.activeFocus || win.typingField !== null || (win.focusedTarget && !win.focusedTarget.isFocusMark && Nav.actionKindOfKcm(win.focusedTarget) === "field")
+                typingActive: topBar.searchField.activeFocus || win.typingField !== null || win.typingInPage
                 searchTyping: topBar.searchField.activeFocus
                 focusZone: win.targetZoneOf(win.focusedTarget)
                 focusAction: win.targetActionOf(win.focusedTarget)

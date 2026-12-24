@@ -55,6 +55,7 @@ Item {
         else if (focusAction === "group" || focusAction === "page" || focusAction === "res" || focusAction === "sub" || focusAction === "home")
             list.push({ kind: "ok", label: "Open" })
         else if (focusAction === "tog") list.push({ kind: "ok", label: "Switch" })
+        else if (focusAction === "number") list.push({ kind: "ok", label: "Change" })
         else if (focusAction && focusAction !== "none") list.push({ kind: "ok", label: "Choose" })
 
         if (focusZone === "main" && inPage && !inSearch && hasMultipleSections)
