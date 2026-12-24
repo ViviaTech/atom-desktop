@@ -53,7 +53,6 @@ Column {
                 current: ic.model.iconTheme === t.id
                 desc: "<b>" + name + "</b> " + (t.missing ? "Folders in the wallpaper's colour. It's made of the Papirus icons: install the Papirus icon theme first."
                                               : t.atoms ? "The Papirus icons, with folders in the wallpaper's colour." : "Installed on this computer.")
-                act: current ? "In use" : "Use"
                 onActivated: if (t.missing) ic.studio.say("Install the Papirus icon theme first"); else ic.model.setIcons(t.id)
                 Plate { opacity: card.t.missing ? 0.5 : 1 }
                 Row {

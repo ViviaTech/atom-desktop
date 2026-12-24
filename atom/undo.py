@@ -68,10 +68,10 @@ def change(args, target="focused"):
     changes none of it (or asks for something else)."""
     arg, sub, n = (args + ["", ""])[0], (args + ["", ""])[1], len(args)
     key = lambda *w: " ".join(w + (target,))
-    if arg == "preset" and n > 2:
+    if arg == "look" and n > 2:
         name = f"“{presets.preset_name(args[2])}”"
         if sub == "load":
-            return {"key": "preset load"} | _one(name, name + " is on")
+            return {"key": "look load"} | _one(name, name + " is on")
         if sub in ("save", "delete"):
             there = presets.find_preset(presets.presets(), presets.preset_name(args[2]))
             did = "Deleted " if sub == "delete" else "Replaced " if there else "Saved "

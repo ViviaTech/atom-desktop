@@ -50,7 +50,6 @@ Column {
                 note: auto ? "from the wallpaper" : ""
                 current: !!modelData.current
                 desc: "<b>" + modelData.name + "</b> " + (auto ? "The wallpaper's own mood and accents, read when it's set." : cs.moodWords[modelData.mood] || "")
-                act: "Use"
                 onActivated: cs.studio.model.apply(modelData)
                 Loader {
                     active: mc.auto
@@ -160,7 +159,6 @@ Column {
         fkey: "sl:int"
         value: cs.studio.model.intensity
         min: 0.3; max: 1.5; step: 0.1; def: 1
-        defLabel: "Standard"
         fmt: function (v) { return Math.round(v * 100) + "%" }
         desc: "<b>Intensity</b> Calmer or stronger accents. Left and right to change it."
         onCommit: v => cs.studio.model.setIntensity(v)

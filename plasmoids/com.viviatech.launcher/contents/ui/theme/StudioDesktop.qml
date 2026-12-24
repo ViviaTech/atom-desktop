@@ -26,7 +26,6 @@ Column {
         value: dc.studio.model.topSizeValue
         min: dc.topSize ? dc.topSize.min : 0.6; max: dc.topSize ? dc.topSize.max : 2.0; step: dc.topSize ? dc.topSize.step : 0.05
         def: dc.topSize ? dc.topSize.def : 1.05
-        defLabel: "Default"
         desc: "<b>Top bar size</b> Its strip and the window shelf it opens. Left and right to change it."
         onCommit: v => dc.studio.slide(dc.topSize, v)
     }
@@ -45,7 +44,6 @@ Column {
                 icon: modelData.icon
                 text: modelData.name
                 chosen: dc.studio.model.backingValue === modelData.mode
-                act: "Use this"
                 desc: "<b>Clock backing: " + modelData.name + "</b> " + modelData.desc
                 onActivated: dc.studio.model.setBacking(modelData.mode)
             }
@@ -66,7 +64,6 @@ Column {
                 icon: modelData.icon
                 text: modelData.name
                 chosen: dc.studio.model.dateValue === modelData.mode
-                act: "Use this"
                 desc: "<b>Clock date: " + modelData.name + "</b> " + modelData.desc
                 onActivated: dc.studio.model.setDate(modelData.mode)
             }

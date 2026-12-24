@@ -12,6 +12,7 @@ Focusable {
     property string count: ""
     property string pad: ""             // a pad button that does it too (Y: Shuffle)
     property bool chosen: false
+    act: Words.use(chosen)
     readonly property var lk: studio.look
     width: row.width + studio.d(38)
     height: studio.d(46)

@@ -40,7 +40,6 @@ Column {
                 words: pic.words
                 current: !!modelData.current
                 desc: "<b>" + modelData.name + "</b> " + pic.holds + (lc.studio.moreKey ? " " + lc.studio.moreKey + " for more." : "")
-                act: "Load"
                 property var look: modelData
                 onActivated: lc.studio.model.apply(modelData)
                 onMenu: lc.studio.lookMenu(modelData, card)

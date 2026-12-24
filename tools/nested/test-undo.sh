@@ -75,7 +75,7 @@ R "$W/dusk.png" --screen all
 R theme set --screen Virtual-0 --mood neon --primary '#ff5577'
 R bar style --bar all bubbles
 R material --screen Virtual-0 --part taskbar satin
-R preset save first
+R look save first
 back
 state start
 shot start
@@ -85,11 +85,11 @@ R bar style --screen Virtual-0 drawer;  state bar;  R undo;  state start.bar
 R ui set --size 1.25;  state size;  R undo;  state start.size
 R material --screen Virtual-1 liquid;  state material;  R undo;  state start.material
 R next --screen all;  R next --screen all;  R theme set --mood void;  state walked;  R undo;  R undo;  state start.walked
-R "$W/moss.png" --screen all;  R selector glide;  R launcher size 1.4;  R bar style --bar all drawer;  R preset save second
+R "$W/moss.png" --screen all;  R selector glide;  R launcher size 1.4;  R bar style --bar all drawer;  R look save second
 back
 state second
-R preset load first;  state loaded;  R undo;  state second.loaded
-R preset delete first;  state deleted;  R undo;  state second.deleted
+R look load first;  state loaded;  R undo;  state second.loaded
+R look delete first;  state deleted;  R undo;  state second.deleted
 else                            # on the Theme page
 state page
 themes() {

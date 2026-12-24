@@ -157,7 +157,7 @@ class OneWayBack(Desk):
     def test_a_loaded_look_replaces_everything_and_undo_brings_everything_back(self):
         self.pick(GREEN, "all")
         for args in (["material", "liquid"], ["bar", "style", "bubbles"], ["launcher", "size", "1.4"], ["selector", "glide"],
-                     ["preset", "save", "green"]):
+                     ["look", "save", "green"]):
             self.assertIsNone(self.rice(*args)[1])
         self.pick(RED)
         self.rice("theme", "set", "--screen", "DP-1", "--primary", "#123456")
@@ -165,7 +165,7 @@ class OneWayBack(Desk):
         self.rice("lockscreen", "still")
         self.later()
         before = self.files()
-        self.assertIsNone(self.rice("preset", "load", "green")[1])
+        self.assertIsNone(self.rice("look", "load", "green")[1])
         self.assertEqual([s["image"] for s in self.ss], [str(self.walls / GREEN)] * 2)
         self.assertEqual(undo.load()["steps"][-1]["did"], "“green” is on")
         self.assertEqual(self.rice("undo"), ("Undone: “green”", None))
@@ -263,7 +263,7 @@ class Steps(Desk):
 
     def test_what_changed_nothing_is_no_step(self):
         self.assertEqual(self.rice("undo")[1], "nothing to undo")
-        self.assertIsNotNone(self.rice("preset", "load", "nosuch")[1])
+        self.assertIsNotNone(self.rice("look", "load", "nosuch")[1])
         self.assertIsNotNone(self.rice("selector", "nosuch")[1])
         self.assertIsNotNone(self.rice("/not/there.png")[1])
         self.assertEqual(self.whats(), [])
@@ -272,7 +272,7 @@ class Steps(Desk):
         self.assertEqual(self.rice("undo")[0], "Undone: the new selector")
 
     def test_a_question_keeps_nothing(self):
-        for args in (["selector"], ["material"], ["material", "list"], ["bar"], ["desk", "date"], ["lockscreen"], ["presets"]):
+        for args in (["selector"], ["material"], ["material", "list"], ["bar"], ["desk", "date"], ["lockscreen"], ["looks"]):
             with mock.patch.object(theme, "presets_info", lambda: []):
                 self.rice(*args)
         self.assertFalse(undo._file().exists())
@@ -295,21 +295,25 @@ class SavedLooks(Desk):
 
     def test_replaced_and_deleted_looks_come_back_as_they_were(self):
         for n in ("prof", "black"):
-            self.rice("preset", "save", n)
+            self.rice("look", "save", n)
         before = self.files()
         self.pick(RED, "all")
-        self.assertIsNone(self.rice("preset", "save", "Prof")[1])
+        self.assertIsNone(self.rice("look", "save", "Prof")[1])
         self.assertEqual(undo.load()["steps"][-1]["did"], "Replaced “Prof”")
         self.assertEqual(self.rice("undo"), ("“Prof” is as it was", None))
-        self.rice("preset", "delete", "prof")
+        self.rice("look", "delete", "prof")
         self.assertEqual((self.names(), undo.load()["steps"][-1]["did"]), (["black"], "Deleted “prof”"))
         self.assertEqual(self.rice("undo"), ("“prof” is back", None))
         self.assertEqual(self.names(), ["prof", "black"])               # (in its place)
         self.assertEqual(self.files()[0]["presets.json"], before[0]["presets.json"])
         self.assertEqual([s["image"] for s in self.ss], [str(self.walls / RED)] * 2)       # (the desk itself: untouched)
 
+    def test_the_commands_old_name(self):
+        self.assertIsNone(self.rice("preset", "save", "mine")[1])
+        self.assertEqual((self.names(), undo.load()["steps"][-1]["did"]), (["mine"], "Saved “mine”"))
+
     def test_a_new_one(self):
-        self.rice("preset", "save", "mine")
+        self.rice("look", "save", "mine")
         self.assertEqual(self.rice("undo"), ("“mine” isn't saved any more", None))
         self.assertEqual(self.names(), [])
         self.rice("redo")
@@ -318,7 +322,7 @@ class SavedLooks(Desk):
     def test_a_look_holds_the_lock_screen_the_icons_and_its_colours(self):
         util.save_json(self.state / "palette-DP-1.json", {"primary": "#ff0066", "fg": "#eeeeee", "_mood": "neon", "outline": "#333333"})
         util.patch_settings({"lock": {"face": "still", "depth": False}, "icon_theme": "breeze-dark"})
-        self.rice("preset", "save", "Late evening, two screens")
+        self.rice("look", "save", "Late evening, two screens")
         look = presets.presets()[0]
         self.assertEqual(look["name"], "Late evening, two screen")        # (24 characters)
         self.assertEqual((look["settings"]["lock"], look["values"]), ({"face": "still", "depth": False}, {"icon_theme": "breeze-dark"}))
@@ -327,35 +331,35 @@ class SavedLooks(Desk):
         for change, mine in (({"icon_theme": "Papirus"}, "icon_theme"), ({"lock": {"face": "plasma"}}, "lock")):
             util.patch_settings(change)
             self.assertEqual(presets.current_theme(self.ss, presets.overrides()), "", mine)
-        self.assertIsNone(self.rice("preset", "load", look["name"])[1])
+        self.assertIsNone(self.rice("look", "load", look["name"])[1])
         cfg = util.settings()
         self.assertEqual((cfg["lock"], cfg["icon_theme"]), ({"face": "still", "depth": False}, "breeze-dark"))
 
     def test_a_look_with_plasmas_lock_screen_takes_atoms_off(self):
         util.patch_settings({"lock": {"face": "plasma"}})
-        self.rice("preset", "save", "plain")
+        self.rice("look", "save", "plain")
         util.patch_settings({"lock": {"face": "still"}})
-        self.rice("preset", "load", "plain")
+        self.rice("look", "load", "plain")
         self.assertIn("lock", self.ran)
-        self.rice("preset", "load", "plain")
+        self.rice("look", "load", "plain")
         self.assertNotIn("lock", self.ran)              # (it's off already)
 
     def test_a_look_from_before_leaves_the_rest_as_it_is(self):
-        self.rice("preset", "save", "old")
+        self.rice("look", "save", "old")
         ps = presets.presets()
         del ps[0]["values"], ps[0]["settings"]["lock"]
         presets.save_presets(ps)
         util.patch_settings({"lock": {"face": "orbit"}, "icon_theme": "Papirus"})
-        self.assertIsNone(self.rice("preset", "load", "old")[1])
+        self.assertIsNone(self.rice("look", "load", "old")[1])
         self.assertEqual((util.settings()["lock"]["face"], util.settings()["icon_theme"]), ("orbit", "Papirus"))
 
     def test_each_one_deleted_is_a_step_and_an_older_desk_brings_them_back_too(self):
         for n in ("a", "b"):
-            self.rice("preset", "save", n)
+            self.rice("look", "save", n)
         self.later()
         self.pick(RED)
-        self.rice("preset", "delete", "a")
-        self.rice("preset", "delete", "b")
+        self.rice("look", "delete", "a")
+        self.rice("look", "delete", "b")
         step = undo.load()["steps"][-3]["id"]
         self.assertEqual(self.rice("undo", str(step)), ("Back to before the new wallpaper", None))
         self.assertEqual((self.names(), self.ss[0]["image"]), (["a", "b"], str(self.walls / BLUE)))

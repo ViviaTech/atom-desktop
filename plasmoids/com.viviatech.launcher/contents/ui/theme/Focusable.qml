@@ -1,4 +1,5 @@
 import QtQuick
+import Rice
 
 // A part of a LensPage the focus can rest on: it registers with the page (LensPage walks every registered part
 // spatially with the keys and a pad's D-pad) and the page's one lens goes round it, or round lensItem. The pointer
@@ -10,7 +11,7 @@ Item {
     required property Item studio
     property string fkey: ""
     property string desc: ""            // the footer's line (styled text: "<b>Name</b> what it does")
-    property string act: "Choose"       // what A does, for the hints
+    property string act: Words.use(false)       // what A does, for the hints
     property Item lensItem: f
     property real lensRadius: studio.d(12)
     property real lensGap: studio.d(6)

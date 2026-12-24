@@ -66,6 +66,10 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - **Music on the desk**, there too: off keeps what's playing off the desktop. The panel on the taskbar still has it.
 - In a terminal: `atom icons`, `atom icons <name>`, `atom desk music on|off`.
 
+**The Theme page: the same words everywhere**
+- What picks something is always called "Use", the value a setting has by itself always "Normal", and a saved look always a look.
+- In a terminal: `atom look save|load|delete <name>` (`atom preset` still works).
+
 **The depth effect**
 - Without a connection it says so in words, with a button to try again, and it goes on by itself once you're online. A full disk
   is said too.

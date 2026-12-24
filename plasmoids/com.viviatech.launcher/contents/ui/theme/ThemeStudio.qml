@@ -551,7 +551,7 @@ LensPage {
         width: ts.width - 2 * ts.sideMargin
     }
     readonly property var hints: {
-        const f = focused, a = f ? f.act : "Choose", pad = padHints, walls = section === "walls"
+        const f = focused, a = f ? f.act : Words.use(false), pad = padHints, walls = section === "walls"
         const out = []
         if (f && f.slider) out.push([pad ? ["◀", "▶"] : ["←", "→"], "Adjust"])
         out.push([pad ? ["A"] : ["Enter"], a])
@@ -586,7 +586,7 @@ LensPage {
     PlasmaExtras.Menu {
         id: lookMenuObj
         property var it: null
-        PlasmaExtras.MenuItem { text: "Load"; icon: "view-refresh"; onClicked: if (lookMenuObj.it) ts.model.apply(lookMenuObj.it) }
+        PlasmaExtras.MenuItem { text: Words.use(false); icon: "view-refresh"; onClicked: if (lookMenuObj.it) ts.model.apply(lookMenuObj.it) }
         PlasmaExtras.MenuItem { text: "Save the current look over it"; icon: "document-save"; onClicked: if (lookMenuObj.it) ts.model.savePreset(lookMenuObj.it.name) }
         PlasmaExtras.MenuItem { separator: true }
         PlasmaExtras.MenuItem { text: "Delete"; icon: "edit-delete"; onClicked: if (lookMenuObj.it) ts.model.deletePreset(lookMenuObj.it.name) }

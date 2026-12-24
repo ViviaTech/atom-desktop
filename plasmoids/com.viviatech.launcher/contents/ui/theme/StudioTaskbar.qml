@@ -67,7 +67,6 @@ Column {
                 note: modelData.builtin ? "" : "yours"
                 current: !!tc.model.barNow && tc.model.barNow.style === modelData.id
                 desc: "<b>" + modelData.name + "</b> " + modelData.description
-                act: current ? "In use" : "Use this style"
                 onActivated: tc.model.setBarStyle(modelData.id)
                 RoundPic {
                     studio: tc.studio
@@ -115,7 +114,6 @@ Column {
                         fkey: "bo:" + opt.o.key + ":" + v
                         text: opt.o.type === "bool" ? (v ? "On" : "Off") : tc.words(v)
                         chosen: opt.now === v
-                        act: "Use this"
                         desc: "<b>" + (opt.o.label || opt.o.key) + ": " + text + "</b> " + (tc.model.barStyle ? "for the style " + tc.model.barStyle.name : "")
                         onActivated: tc.model.setBarOption(opt.o.key, v)
                     }
@@ -130,7 +128,6 @@ Column {
                 min: opt.o.min ?? 0; max: opt.o.max ?? 100; step: opt.o.step ?? 1
                 def: Number(opt.o.default) || 0
                 fmt: v => v + (opt.o.unit ? " " + opt.o.unit : "")
-                defLabel: "Default"
                 desc: "<b>" + (opt.o.label || opt.o.key) + "</b> Left and right to change it."
                 onCommit: v => tc.model.setBarOption(opt.o.key, v)
             }
@@ -151,7 +148,6 @@ Column {
             value: tc.model.tsizeValue
             min: tc.size ? tc.size.min : 0.6; max: tc.size ? tc.size.max : 2.0; step: tc.size ? tc.size.step : 0.05
             def: tc.size ? tc.size.def : 1
-            defLabel: tc.size ? tc.size.defLabel : "Standard"
             desc: "<b>Taskbar size</b> " + (tc.size ? tc.size.desc : "") + " Left and right to change it."
             onCommit: v => tc.studio.slide(tc.size, v)
         }
@@ -170,7 +166,7 @@ Column {
             fkey: "tg:uiauto"
             text: "Automatic"
             chosen: !!(tc.auto && tc.auto.on)
-            desc: "<b>Automatic</b> " + (chosen ? "On: each screen at its standard size × this." : "Off: this size on every screen.")
+            desc: "<b>Automatic</b> " + (chosen ? "On: each screen at its normal size × this." : "Off: this size on every screen.")
             onActivated: tc.model.tool("ui:auto")
         }
     }
@@ -193,7 +189,6 @@ Column {
                     icon: modelData.icon
                     text: modelData.name
                     chosen: tc.model.gpuRingsValue === modelData.mode
-                    act: "Use this"
                     desc: "<b>GPU rings: " + modelData.name + "</b> " + modelData.desc
                     onActivated: tc.model.setGpuRings(modelData.mode)
                 }

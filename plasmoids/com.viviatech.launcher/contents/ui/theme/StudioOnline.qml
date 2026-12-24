@@ -117,7 +117,7 @@ Item {
         list: on.studio.onlineResults
         index: on.studio.onlineIndex
         readonly property var cur: on.studio.onlineResults[on.studio.onlineIndex] || null
-        act: cur && on.studio.added(cur) ? "Set on " + on.studio.targetLabel : "Add to yours"
+        act: cur && on.studio.added(cur) ? Words.use(false) + " on " + on.studio.targetLabel : "Add to yours"
         badgesOf: function (it) { return it.res ? [it.res] : [] }
         stateOf: function (it) { const s = on.studio.adding[it.id]; return !s ? "" : s === "busy" ? "busy" : "done" }
         tagOf: function (it) { return (it.res || "") + (it.fav ? "  ·  ♥ " + it.fav : "") }

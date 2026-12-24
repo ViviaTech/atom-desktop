@@ -8,7 +8,7 @@ FocusScope {
     id: nc
     required property RicePalette rice
     property var what: ({})                 // { title, note, most: characters, save: name => ... }
-    readonly property int most: what.most || 10
+    readonly property int most: what.most || 24
     property real unit: 1
     function u(n) { return Math.round(n * unit) }
     property Item anchorItem: null

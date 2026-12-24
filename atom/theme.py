@@ -221,7 +221,7 @@ def preset_prepare(name, ss):
     A wallpaper that's gone or unusable leaves that screen as it is."""
     p = presets.find_preset(presets.presets(), name)
     if not p:
-        sys.exit(f"no preset named {name!r}")
+        sys.exit(f"there's no saved look called “{name}”")
     want = {i: w for i, w in presets.plan(p, ss).items() if not walls.unusable(Path(w["image"]))}
     if not want:
         sys.exit(f"none of {p['name']!r}'s wallpapers can be shown any more")

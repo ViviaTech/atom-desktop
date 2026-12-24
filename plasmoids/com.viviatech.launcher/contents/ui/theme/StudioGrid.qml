@@ -15,7 +15,7 @@ Item {
     property var list: []
     property int index: 0
     property string fkey: "grid"
-    property string act: "Choose"
+    property string act: Words.use(false)
     property var thumbOf: function (it) { return it.thumb }
     property var badgesOf: function (it) { return [] }
     property var dotOf: function (it) { return "" }

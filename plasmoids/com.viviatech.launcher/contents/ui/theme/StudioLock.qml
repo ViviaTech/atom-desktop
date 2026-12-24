@@ -38,7 +38,6 @@ Column {
         fkey: "lk:" + faceId
         current: lc.model.lockFace === faceId
         desc: "<b>" + name + "</b> " + about
-        act: current ? "In use" : "Use this one"
         onActivated: lc.model.setLockFace(faceId)
         RoundPic {
             studio: lc.studio

@@ -143,17 +143,17 @@
     rice.py tv-focus [on|off|toggle|status|sync|probe] [--tv ID|CONN|NAME] [--keep-windows] [--rgb]
                              TV focus mode: disable all non-TV displays (saving & restoring the layout and
                              windows) so the TV gets the stage (bin/tv-focus.py; also a Control Center tile)
-    rice.py preset save|load|delete <name>
-                             presets: every screen's wallpaper (and the one that drives the
+    rice.py look save|load|delete <name>     (`preset`, its old name, works too)
+                             saved looks: every screen's wallpaper (and the one that drives the
                              theme) under a short name, to switch whole looks at once
-    rice.py presets          JSON list of the presets, with thumbnails (for the picker)
+    rice.py looks            JSON list of the saved looks, with thumbnails (for the picker)
     rice.py theme show       JSON for the Theme page: a screen's mood, wallpaper swatches, accents
                              (auto and current) and its overrides
     rice.py theme set [--mood M|auto] [--primary HEX] [--secondary HEX] [--tertiary HEX]
                       [--intensity F]
                              hand-picked colours for a screen (--screen, default focused; or all),
                              re-themed live. They last until a new wallpaper is picked on that
-                             screen, unless they're kept (`theme keep on`) or saved (`preset save`)
+                             screen, unless they're kept (`theme keep on`) or saved (`look save`)
     rice.py theme reset      back to the wallpaper's own colours
     rice.py theme keep on|off
                              a screen's hand-picked colours stay with its next wallpaper (default off); settings
@@ -360,6 +360,7 @@ def main(args):
             sys.exit("--screen takes all, focused or an output name")
         target = screen_given = args[i + 1]
         del args[i:i + 2]
+    args[:1] = [{"preset": "look", "presets": "looks"}.get(a, a) for a in args[:1]]       # (their names before)
     arg = args[0] if args else ""
     if arg in ("-h", "--help", "help"):
         print(__doc__)
@@ -572,7 +573,7 @@ def command(arg, args, target, screen_given):
             sys.exit("rice.py tiling toggle|tile|float|status [--screen X]")
     elif arg == "screens":
         print(json.dumps(theme.screens_info()))
-    elif arg == "presets":
+    elif arg == "looks":
         print(json.dumps(theme.presets_info()))
     elif arg == "screens-changed":     # plugged in or out: palettes, bars and borders follow (com.viviatech.desk asks)
         theme.screens_changed()
@@ -582,10 +583,10 @@ def command(arg, args, target, screen_given):
         theme.theme_command(args[1] if len(args) > 1 else "show", target, args)
     elif arg in ("undo", "redo"):
         sys.exit(undo.main(args))
-    elif arg == "preset":
+    elif arg == "look":
         sub, name = (args[1:3] + ["", ""])[:2]
         if sub not in ("save", "load", "delete"):
-            sys.exit("rice.py preset save|load|delete <name>")
+            sys.exit("rice.py look save|load|delete <name>")
         util.hold_lock()
         if sub == "save":
             presets.preset_save(name, screens.screens())

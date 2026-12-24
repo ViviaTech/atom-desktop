@@ -5,7 +5,7 @@ import Rice
 // The Theme page's data and actions (look-free: ThemeStudio draws it, in every launcher style): what `rice.py page`
 // says (the collection, the screens, the saved looks, the moods, the size settings) and `rgb.py status` (the
 // keyboards), as rows of items by id (looks, walls, colours, materials, lsize, lstyle, selector, top, tsize, kb-<id>), and
-// the commands that change them (rice.py <image> / preset load / theme set / ui set / desk backing, rgb.py set). The desk
+// the commands that change them (rice.py <image> / look load / theme set / ui set / desk backing, rgb.py set). The desk
 // clock's backing is no row: `backings`, backingValue (Prefs.deskBacking, or the pick on its way) and setBacking(mode) (its
 // date and the taskbar's GPU rings alike: dates/dateValue/setDate, gpuRings/gpuRingsValue/setGpuRings); nor is
 // its depth effect: depthOn, depthInfo (page.depth), depthStatus (its job, bin/depth.py) and setDepth(on); nor the
@@ -183,7 +183,7 @@ Item {
     function apply(it) {
         if (!it || busy) return
         if (it.kind === "wall") run(it.key, riceCmd([it.path, "--screen", target]))
-        else if (it.kind === "look") run(it.key, riceCmd(["preset", "load", it.name]))
+        else if (it.kind === "look") run(it.key, riceCmd(["look", "load", it.name]))
         else if (it.kind === "colours-auto") run(it.key, riceCmd(["theme", "reset", "--screen", target]))
         else if (it.kind === "mood") run(it.key, riceCmd(["theme", "set", "--screen", target, "--mood", it.mood]))
         else if (it.slider) slide(it, it.v)
@@ -454,8 +454,8 @@ Item {
     function here() { const n = target === "all" ? screenName : target; return screens.find(s => s.name === n) || screens.find(s => s.name === screenName) || screens.find(s => s.main) || screens[0] || {} }
     // the saved looks: their names' length is rice.py's (it trims them the same way)
     readonly property int nameLen: (page && page.presetLen) || 24
-    function savePreset(name) { const n = String(name || "").trim().slice(0, nameLen); if (n) run("save", riceCmd(["preset", "save", n])) }
-    function deletePreset(name) { run("delete:" + name, riceCmd(["preset", "delete", name])) }
+    function savePreset(name) { const n = String(name || "").trim().slice(0, nameLen); if (n) run("save", riceCmd(["look", "save", n])) }
+    function deletePreset(name) { run("delete:" + name, riceCmd(["look", "delete", name])) }
     function suggestName() {
         const used = (page ? page.presets : []).map(p => p.name)
         const base = Qt.formatDate(new Date(), "MMM d").toLowerCase()
@@ -477,7 +477,7 @@ Item {
         else if (id === "modules:settings") openSettings("atom_features")
         else if (id === "bar:edit") editBar()
         else if (id === "lock:now") lockNow()
-        else if (id === "ui:auto") {        // the taskbar's size on each screen's standard size, or the same everywhere
+        else if (id === "ui:auto") {        // the taskbar's size on each screen's normal size, or the same everywhere
             const ui = page && page.ui || {}
             const on = !(draft["ui:auto"] ?? !!ui.auto)
             setDraft("ui:auto", on)
@@ -631,16 +631,16 @@ Item {
         // the sizes, each a slider in steps of 0.05 on each screen's standard size (how big a pixel looks from where
         // you sit): the launcher's, the top bar's, the taskbar's (ui: also the same size everywhere, "Automatic" off)
         const ui = page.ui || {}
-        const Sl = (key, kind, name, v, def, desc, meta, defLabel) => ({
+        const Sl = (key, kind, name, v, def, desc, meta) => ({
             kind: kind, key: key, slider: true, name: name, v: v,
             min: Math.min(0.6, Math.floor(v * 20) / 20),
             max: Math.max(2.0, Math.ceil(v * 20) / 20),
-            step: 0.05, def: def, defLabel: defLabel || "Standard", current: false, meta: meta, desc: desc,
+            step: 0.05, def: def, current: false, meta: meta, desc: desc,
         })
         const lnow = draft["slider:lsize"] ?? launcher.homeSize
         out.push({ id: "lsize", title: "Launcher size", items: [
-            Sl("lsize", "lsize", "Launcher size", lnow, 1.0, "This launcher and its pages on every screen, on each screen's standard size. The desktop keeps its own sizes.",
-               [sizeText(lnow), "Each screen's standard size × this"]) ] })
+            Sl("lsize", "lsize", "Launcher size", lnow, 1.0, "This launcher and its pages on every screen, on each screen's normal size. The desktop keeps its own sizes.",
+               [sizeText(lnow), "Each screen's normal size × this"]) ] })
         // which launcher this is (settings launcher.style): picking the other closes this one and opens it (main.qml restyle)
         const ls = Shell.styleOverride || Prefs.launcherStyle
         const L = (style, name, desc) => ({ kind: "launcherstyle", key: "lstyle:" + style, style: style, name: name, current: ls === style,
@@ -657,8 +657,8 @@ Item {
         // the top bar (Glimpse's band): its own size
         const tnow = draft["slider:top"] ?? ((page.top || {}).size || 1.05)
         out.push({ id: "top", title: "Top bar size", items: [
-            Sl("top", "top", "Top bar size", tnow, 1.05, "The bar at the top of every screen: its strip and the window shelf it opens, on each screen's standard size.",
-               [sizeText(tnow), "Each screen's standard size × this"], "Default") ] })
+            Sl("top", "top", "Top bar size", tnow, 1.05, "The bar at the top of every screen: its strip and the window shelf it opens, on each screen's normal size.",
+               [sizeText(tnow), "Each screen's normal size × this"]) ] })
         // the taskbar's size (its popups and the desk's clocks follow it). If the screen being edited has a size of its
         // own (displays.<id>.size), the slider edits that one; the "Its own size" toggle switches between the two.
         const uiScr = tm.uiScreen
@@ -672,16 +672,15 @@ Item {
             .map(x => String(x.label) + " keeps its own " + sizeText(x.own))
         const tsizeItem = Object.assign(Sl("tsize", "tsize", "Taskbar size", bnow, bDef,
                ownOn ? ("The " + ownLabel + "'s own size. Turn off Its own size to follow every screen.")
-                     : (auto ? "The taskbar, its popups and the desk's clocks, on each screen's standard size."
+                     : (auto ? "The taskbar, its popups and the desk's clocks, on each screen's normal size."
                              : "The taskbar, its popups and the desk's clocks, this size on every screen.")
                        + (otherOwn.length ? " (" + otherOwn.join(", ") + ".)" : ""),
-               [sizeText(bnow), ownOn ? (ownLabel + " only") : auto ? "Each screen's standard size × this" : "The same on every screen"],
-               ownOn ? "Standard" : auto ? "Standard" : "1×"),
+               [sizeText(bnow), ownOn ? (ownLabel + " only") : auto ? "Each screen's normal size × this" : "The same on every screen"]),
                { own: ownOn, screen: uiScr ? uiScr.name : screenName, screenLabel: ownLabel, otherOwn: otherOwn,
                  min: Math.min(0.8, Math.floor(bnow * 20) / 20), max: Math.max(1.8, Math.ceil(bnow * 20) / 20) })
         out.push({ id: "tsize", title: "Taskbar size", items: [tsizeItem],
             tools: [{ id: "ui:auto", kind: "toggle", icon: "auto_awesome", label: "Automatic", on: auto,
-                      tip: auto ? "On: each screen at its standard size × this" : "Off: this size on every screen" },
+                      tip: auto ? "On: each screen at its normal size × this" : "Off: this size on every screen" },
                     { id: "ui:own", kind: "toggle", icon: "desktop_windows", label: "Its own size", on: ownOn,
                       screenLabel: ownLabel,
                       tip: ownOn ? ("On: only the " + ownLabel + " uses this size") : ("Off: the " + ownLabel + " follows the global size") }] })

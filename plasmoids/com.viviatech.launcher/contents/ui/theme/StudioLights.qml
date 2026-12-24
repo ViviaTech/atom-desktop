@@ -139,7 +139,6 @@ Item {
                                 text: modelData[1]
                                 chosen: (kc.ds.follow || "lead") === modelData[0]
                                 desc: "<b>" + modelData[1] + "</b> The " + kc.shortName.toLowerCase() + " keyboard wears " + (modelData[0] === "lead" ? "the theme's screen's" : "the " + modelData[1] + "'s") + " colours."
-                                act: "Follow it"
                                 onActivated: lt.studio.model.setFollow(kc.dev.id, modelData[0])
                             }
                         }
@@ -161,7 +160,7 @@ Item {
                                 dots: kc.dotsOf(modelData)
                                 chosen: !!modelData.current
                                 desc: "<b>" + modelData.name + "</b> " + (modelData.desc || "")
-                                act: modelData.kind === "accent" ? "Pick its colour" : "Use"
+                                act: modelData.kind === "accent" ? "Pick its colour" : Words.use(chosen)
                                 onActivated: modelData.kind === "accent" ? lt.studio.editAccent(modelData, ec) : lt.studio.model.apply(modelData)
                             }
                         }
@@ -175,7 +174,6 @@ Item {
                         fkey: "sl:kb:" + kc.dev.id
                         value: kc.ds.brightness ?? 0
                         min: 0; max: 100; step: 5; def: 60
-                        defLabel: "Usual"
                         fmt: function (v) { return Math.round(v) + "%" }
                         desc: "<b>Brightness</b> How bright the " + kc.shortName.toLowerCase() + " keyboard shines. Left and right to change it."
                         onCommit: v => lt.studio.model.setKbBright(kc.dev.id, v)

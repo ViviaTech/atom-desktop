@@ -54,7 +54,7 @@ def save_presets(ps):
 def preset_name(name):
     name = " ".join(str(name).split())[:PRESET_LEN]
     if not name:
-        sys.exit("a preset needs a name")
+        sys.exit("a look needs a name")
     return name
 
 

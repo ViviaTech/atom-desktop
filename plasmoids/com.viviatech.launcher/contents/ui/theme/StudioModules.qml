@@ -161,7 +161,6 @@ Column {
                                         dots: modelData.dots || []
                                         chosen: choiceRow.curVal === String(modelData.value)
                                         desc: "<b>" + modelData.label + "</b> " + (choiceRow.opt.desc || "")
-                                        act: "Use"
                                         onActivated: mm.studio.model.setModuleOption(card.mod.id, choiceRow.opt.key, modelData.value)
                                     }
                                 }
