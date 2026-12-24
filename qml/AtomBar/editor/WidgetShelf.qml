@@ -50,7 +50,7 @@ Item {
     onRowsChanged: {
         rowModel.clear()
         for (const r of shelf.rows)
-            rowModel.append({ wid: r.id, name: r.name, icon: r.icon || "", symbol: r.symbol || "", group: r.group,
+            rowModel.append({ wid: r.id, name: r.name, about: r.description || "", icon: r.icon || "", symbol: r.symbol || "", group: r.group,
                               module: r.module || "", live: r.enabled !== false })
     }
     Component.onCompleted: shelf.rowsChanged()
@@ -160,6 +160,7 @@ Item {
             required property int index
             required property string wid
             required property string name
+            required property string about
             required property string icon
             required property string symbol
             required property string group
@@ -169,7 +170,7 @@ Item {
             readonly property bool off: !row.live
             readonly property bool store: row.wid === "_store"
             width: list.width
-            height: shelf.w.d(50)
+            height: shelf.w.d(row.about ? 58 : 50)
             Rectangle {
                 anchors.fill: parent
                 radius: shelf.w.d(14)
@@ -204,19 +205,32 @@ Item {
                     color: row.store ? shelf.w.primary : shelf.w.ink
                 }
             }
-            Text {
+            Column {
                 anchors.left: tile.right
                 anchors.leftMargin: shelf.w.d(14)
                 anchors.right: note.left
                 anchors.rightMargin: shelf.w.d(8)
                 anchors.verticalCenter: parent.verticalCenter
-                elide: Text.ElideRight
-                text: row.name
-                font.family: shelf.w.sans
-                font.pixelSize: shelf.w.d(15.5)
-                font.weight: Font.Medium
-                color: row.store ? shelf.w.primary : shelf.w.ink
-                opacity: row.off ? 0.45 : 1
+                spacing: shelf.w.d(1)
+                opacity: row.off ? 0.6 : 1
+                Text {
+                    width: parent.width
+                    elide: Text.ElideRight
+                    text: row.name
+                    font.family: shelf.w.sans
+                    font.pixelSize: shelf.w.d(15.5)
+                    font.weight: Font.Medium
+                    color: row.store ? shelf.w.primary : shelf.w.ink
+                }
+                Text {              // what it is
+                    width: parent.width
+                    visible: row.about !== ""
+                    elide: Text.ElideRight
+                    text: row.about
+                    font.family: shelf.w.sans
+                    font.pixelSize: shelf.w.d(12.5)
+                    color: shelf.w.ink2
+                }
             }
             Text {
                 id: note

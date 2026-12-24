@@ -54,27 +54,37 @@ Item {
                             : bench.w.box.y + bench.w.box.height - bench.w.d(40)
         width: bench.w.width - 2 * bench.w.d(60)
         height: bench.w.d(40)
-        Row {
-            spacing: bench.w.d(16)
+        Rectangle {
+            x: -bench.w.d(18)
             anchors.verticalCenter: parent.verticalCenter
+            width: words.width + bench.w.d(40)
+            height: bench.w.d(50)
+            radius: height / 2
+            color: bench.w.plate
+        }
+        Item {
+            id: words
+            width: sub.x + sub.implicitWidth
+            height: parent.height
             Text {
-                anchors.baseline: sub.baseline
+                id: whose
+                anchors.verticalCenter: parent.verticalCenter
                 text: "The " + bench.screenLabel + "'s taskbar"
                 font.family: bench.w.wide
                 font.pixelSize: bench.w.d(30)
                 font.weight: 650
                 font.variableAxes: ({ "wdth": 112, "wght": 650 })
                 color: bench.w.ink
-                style: Text.Raised
-                styleColor: C.alpha("#000000", 0.0)
             }
             Text {
                 id: sub
+                x: whose.implicitWidth + bench.w.d(16)
+                anchors.baseline: whose.baseline
                 text: bench.tags + (bench.tags === 1 ? " island" : " islands") + " · " + (bench.styleInfo ? bench.styleInfo.name : (bench.b ? bench.b.styleId : ""))
                       + " style · " + bench.materialName
                 font.family: bench.w.sans
                 font.pixelSize: bench.w.d(15)
-                color: bench.w.ink2
+                color: bench.w.ink
             }
         }
         // Undo, Redo, Done
@@ -93,14 +103,14 @@ Item {
                     width: btnRow.implicitWidth + bench.w.d(30)
                     height: bench.w.d(40)
                     radius: height / 2
-                    opacity: btn.off ? 0.4 : 1
                     color: btn.main ? (btnArea.containsMouse ? C.mix(bench.w.primary, "#ffffff", 0.12) : bench.w.primary)
-                                    : btnArea.containsMouse ? bench.w.glass2 : bench.w.glass1
+                                    : btnArea.containsMouse && !btn.off ? C.mix(bench.w.plate, bench.w.ink, 0.16) : bench.w.plate
                     border.width: btn.main ? 0 : 1
                     border.color: bench.w.rim
                     Row {
                         id: btnRow
                         anchors.centerIn: parent
+                        opacity: btn.off ? 0.62 : 1
                         spacing: bench.w.d(8)
                         Kirigami.Icon {
                             anchors.verticalCenter: parent.verticalCenter
@@ -137,19 +147,27 @@ Item {
     // ---- the zones' names (a horizontal bar) ----
     Repeater {
         model: bench.horiz ? [["Start", 0], ["Centre", 0.5], ["End", 1]] : []
-        delegate: Text {
+        delegate: Rectangle {
             id: zoneName
             required property var modelData
-            opacity: bench.w.sizing ? 0 : bench.shown * 0.9          // (the drag's own label is there)
-            readonly property real at: bench.w.barRect.x + bench.w.d(4) + (bench.w.barRect.width - 2 * bench.w.d(4)) * zoneName.modelData[1]
-            x: zoneName.at - zoneName.implicitWidth * zoneName.modelData[1]
-            y: bench.w.atBottom ? bench.inner - bench.w.d(84) : bench.inner + bench.w.d(66)
-            text: zoneName.modelData[0].toUpperCase()
-            font.family: bench.w.sans
-            font.pixelSize: Math.max(8, bench.w.d(11.5))
-            font.weight: Font.DemiBold
-            font.letterSpacing: bench.w.d(1.6)
-            color: bench.w.ink2
+            opacity: bench.w.sizing ? 0 : bench.shown          // (the drag's own label is there)
+            readonly property real edge: bench.w.d(8)           // (the tags' own margin)
+            x: bench.w.barRect.x + zoneName.edge + (bench.w.barRect.width - 2 * zoneName.edge - width) * zoneName.modelData[1]
+            y: bench.w.atBottom ? bench.inner - bench.w.d(88) : bench.inner + bench.w.d(64)
+            width: zoneText.implicitWidth + bench.w.d(20)
+            height: bench.w.d(24)
+            radius: height / 2
+            color: bench.w.plate
+            Text {
+                id: zoneText
+                anchors.centerIn: parent
+                text: zoneName.modelData[0].toUpperCase()
+                font.family: bench.w.sans
+                font.pixelSize: Math.max(8, bench.w.d(11.5))
+                font.weight: Font.DemiBold
+                font.letterSpacing: bench.w.d(1.6)
+                color: bench.w.ink
+            }
         }
     }
 
@@ -210,7 +228,7 @@ Item {
             height: tag.rr.height
             radius: height / 2
             color: tag.picked || tag.moving ? bench.w.primary : tag.hovered || tag.focused ? C.alpha(bench.w.pal.surfaceLowest, 0.82)
-                                                                                         : C.alpha(bench.w.pal.surfaceLowest, 0.6)
+                                                                                         : bench.w.plate
             border.width: tag.focused ? bench.w.d(2) : 1
             border.color: tag.focused ? bench.w.lens : bench.w.rim
             Text {

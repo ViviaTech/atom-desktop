@@ -3,11 +3,11 @@
     "KPlugin": {
         "Authors": [{ "Name": "ViVia Technologies" }],
         "Category": "System Information",
-        "Description": "Gemini 5-hour and weekly usage meter with Antigravity gravity waves",
+        "Description": "How much of your 5-hour and weekly Gemini allowance is used",
         "Icon": "auto-awesome",
         "Id": "com.viviatech.geminiusage",
         "License": "GPL-3.0-or-later",
-        "Name": "Gemini Usage",
+        "Name": "Gemini usage",
         "Version": "1.0",
         "Website": "https://viviatechnologies.com/atom/"
     },

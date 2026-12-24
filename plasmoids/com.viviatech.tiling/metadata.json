@@ -3,11 +3,11 @@
     "KPlugin": {
         "Authors": [{ "Name": "ViVia Technologies" }],
         "Category": "Windows and Tasks",
-        "Description": "Auto-tiling on or off for this screen",
+        "Description": "Windows arrange themselves on this screen, or float",
         "Icon": "view-grid",
         "Id": "com.viviatech.tiling",
         "License": "GPL-3.0-or-later",
-        "Name": "Tiling",
+        "Name": "Tiling switch",
         "Version": "1.0",
         "Website": "https://viviatechnologies.com/atom/"
     },

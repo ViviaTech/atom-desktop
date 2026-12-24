@@ -7,7 +7,7 @@
         "Icon": "network-connect",
         "Id": "com.viviatech.network",
         "License": "GPL-3.0-or-later",
-        "Name": "Network",
+        "Name": "Network speed",
         "Version": "1.0",
         "Website": "https://viviatechnologies.com/atom/"
     },

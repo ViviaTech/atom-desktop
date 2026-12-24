@@ -64,6 +64,14 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - **The top corner closes a maximized window**: throw the pointer there and click. The strip no longer opens over a window's buttons, or
   while the pointer is on its way to the corner. Everywhere else along the edge it opens as before.
 
+**The taskbar and its editor**
+- The editor calls things what you see: "App icons", "Power button", "Status icons", each with a line saying what it does, in the list
+  and when you pick one. No more file names.
+- Rows that could never be used are gone, and the words over the wallpaper are easy to read.
+- On a light desktop the usage rings and lines are dark on pale: they were grey on grey.
+- Gemini's meter comes to the taskbar when there's something to show, and says how to get there instead of "0% used".
+- Clawd sits down in his seat while a panel covers his spot on the taskbar, and climbs back up after.
+
 **Power**
 - **Ctrl+Alt+Del and the PC's power button open Atom's power page**, not KDE's log-out screen (which still comes up by itself if
   the desktop isn't running).

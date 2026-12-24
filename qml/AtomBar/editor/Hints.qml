@@ -19,6 +19,13 @@ Item {
         : (hints.pad ? [["LB RB", "deck"], ["A", "grab"], ["X", "options"], ["Y", "remove"], ["B", "done"]]
                      : [["Tab", "deck"], ["Enter", "grab"], ["Menu", "options"], ["Del", "remove"], ["Ctrl Z", "undo"], ["Esc", "done"]])
 
+    Rectangle {
+        anchors.centerIn: row
+        width: row.width + hints.w.d(36)
+        height: row.height + hints.w.d(18)
+        radius: height / 2
+        color: hints.w.plate
+    }
     Row {
         id: row
         spacing: hints.w.d(26)
@@ -55,7 +62,7 @@ Item {
                     text: hint.modelData[1]
                     font.family: hints.w.sans
                     font.pixelSize: hints.w.d(14.5)
-                    color: hints.w.ink2
+                    color: hints.w.ink
                 }
             }
         }

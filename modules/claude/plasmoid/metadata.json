@@ -3,11 +3,11 @@
     "KPlugin": {
         "Authors": [{ "Name": "ViVia Technologies" }],
         "Category": "System Information",
-        "Description": "Claude session (5h) and weekly usage limits",
+        "Description": "How much of your 5-hour and weekly Claude allowance is used; Clawd lives here",
         "Icon": "claude",
         "Id": "com.viviatech.claudeusage",
         "License": "GPL-3.0-or-later",
-        "Name": "Claude Usage",
+        "Name": "Claude usage",
         "Version": "2.0",
         "Website": "https://viviatechnologies.com/atom/"
     },

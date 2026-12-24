@@ -10,7 +10,7 @@ import "edit.js" as E
 
 // The deck (the taskbar editor's right shelf), in tabs (LB / RB, Tab): Style (the bar styles, focusing one shows it
 // on the bar; the screen's taskbar material), Bar (Plasma's window settings, written through the bar's PanelBridge:
-// only those the style honours, the rest "the style decides"; KDE's own dialog; this bar on every screen; back to how it was; delete) and the
+// only those the style honours; KDE's own dialog; this bar on every screen; back to how it was; delete) and the
 // selection (a widget: its settings, its alternatives, an island of its own, remove; an island: its role, its zone,
 // its widgets, remove). Rows are data (`rows`); keys walk them, Left / Right walk a row's chips.
 Item {
@@ -62,11 +62,11 @@ Item {
             for (const o of opts) {
                 const now = (b.styleOptions || {})[o.key] ?? o.default
                 if (o.type === "enum" || o.type === "bool")
-                    out.push({ type: "chips", key: "option:" + o.key, label: o.label || o.key, honoured: true, value: now,
+                    out.push({ type: "chips", key: "option:" + o.key, label: o.label || o.key, value: now,
                                options: o.type === "bool" ? [{ value: true, label: "On" }, { value: false, label: "Off" }]
                                       : (o.values || []).map(v => ({ value: v, label: String(v).charAt(0).toUpperCase() + String(v).slice(1) })) })
                 else if (o.type === "number")
-                    out.push({ type: "stepper", key: "option:" + o.key, label: o.label || o.key, honoured: true, value: Number(now) || 0,
+                    out.push({ type: "stepper", key: "option:" + o.key, label: o.label || o.key, value: Number(now) || 0,
                                min: o.min ?? 0, max: o.max ?? 100, step: o.step ?? 1, unit: o.unit ?? "" })
             }
             out.push({ type: "header", label: "Material" })
@@ -74,7 +74,7 @@ Item {
                        options: (Editor.catalog.materials || []).map(m => ({ value: m.id, label: m.name })) })
             out.push({ type: "info", label: "This screen's taskbar wears it", value: "" })
             for (const a of [["taskbar", "Keep text readable"], ["taskbar_docked", "…when it's docked"]])
-                out.push({ type: "chips", key: "readable:" + a[0], label: a[1], honoured: true,
+                out.push({ type: "chips", key: "readable:" + a[0], label: a[1],
                            value: Prefs.adds(a[0], deck.w.pal).readable ? "on" : "off",
                            options: [{ value: "on", label: "On" }, { value: "off", label: "Off" }] })
             if (Prefs.isModified("taskbar", deck.w.pal) || Prefs.isModified("taskbar_docked", deck.w.pal))
@@ -83,14 +83,15 @@ Item {
             const st = deck.bridge ? deck.bridge.state : {}
             const ways = (Editor.catalog.layouts || []).filter(a => !a.style || a.style === b.styleId)
             if (ways.length) {
-                out.push({ type: "chips", key: "arrange", label: "Widgets", honoured: true, value: E.arrangementOf(b.model, ways, Editor.pluginOf),
+                out.push({ type: "chips", key: "arrange", label: "Widgets", value: E.arrangementOf(b.model, ways, Editor.pluginOf),
                            options: ways.map(a => ({ value: a.id, label: a.name })) })
                 const suits = deck.style && deck.style.layout ? ways.find(a => a.id === deck.style.layout) : null
                 if (suits)
                     out.push({ type: "info", label: deck.style.name + " goes well with " + suits.name, value: "" })
             }
-            const chips = (key, label, what, options, value) =>
-                out.push({ type: "chips", key: key, label: label, honoured: deck.honours(what), options: options, value: value })
+            const chips = (key, label, what, options, value) => {
+                if (deck.honours(what)) out.push({ type: "chips", key: key, label: label, options: options, value: value })
+            }
             chips("location", "Position", "position", [{ value: "bottom", label: "Bottom" }, { value: "top", label: "Top" },
                                                        { value: "left", label: "Left" }, { value: "right", label: "Right" }], st.location)
             chips("lengthMode", "Length", "length", [{ value: "fill", label: "Fill" }, { value: "fit", label: "Fit" },
@@ -99,11 +100,11 @@ Item {
                 chips("alignment", "Alignment", "alignment", [{ value: "left", label: b.horizontal ? "Start" : "Top" },
                                                               { value: "center", label: "Centre" },
                                                               { value: "right", label: b.horizontal ? "End" : "Bottom" }], st.alignment)
-            if (st.lengthMode === "custom")
-                out.push({ type: "stepper", key: "length", label: "How long", honoured: deck.honours("length"), value: st.length || 0,
+            if (st.lengthMode === "custom" && deck.honours("length"))
+                out.push({ type: "stepper", key: "length", label: "How long", value: st.length || 0,
                            min: 160, max: Math.round(b.horizontal ? deck.w.width : deck.w.height), step: 40 })
-            out.push({ type: "stepper", key: "thickness", label: "Size", honoured: deck.honours("size"), value: st.thickness || 0,
-                       min: 24, max: 160, step: 2 })
+            if (deck.honours("size"))
+                out.push({ type: "stepper", key: "thickness", label: "Size", value: st.thickness || 0, min: 24, max: 160, step: 2 })
             chips("hiding", "Visibility", "visibility", [{ value: "none", label: "Always" }, { value: "autohide", label: "Auto hide" },
                                                          { value: "dodgewindows", label: "Dodge" },
                                                          { value: "windowsgobelow", label: "Below windows" }], st.hiding)
@@ -112,7 +113,6 @@ Item {
             chips("floating", "Floating", "floating", [{ value: "off", label: "Off" }, { value: "applets", label: "Islands" },
                                                        { value: "panel", label: "Whole bar" }],
                   st.floating ? "panel" : st.floatingApplets ? "applets" : "off")
-            out.push({ type: "info", label: "Focus shortcut", value: st.focusShortcut || "none" })
             if (Bars.list.length > 1)
                 out.push({ type: "action", key: "copy", label: deck.armed === "copy" ? "Press again: the others become like this one" : "Copy to every screen",
                            icon: "edit-copy" })
@@ -124,7 +124,7 @@ Item {
             const sel = deck.w.selected
             if (sel.kind === "item") {
                 const a = Number(sel.id), ap = deck.w.appletOf(a)
-                out.push({ type: "title", label: deck.w.nameOf(a), sub: ap ? String(ap.pluginName) : "", icon: ap ? String(ap.icon || "") : "" })
+                out.push({ type: "title", label: deck.w.nameOf(a), sub: deck.w.aboutOf(a), icon: ap ? String(ap.icon || "") : "" })
                 if (ap && ap.hasConfigurationInterface)
                     out.push({ type: "action", key: "configure", label: "Settings…", icon: "configure" })
                 if (deck.w.bar.slots[a] && deck.w.bar.slots[a].alternatives())
@@ -143,11 +143,11 @@ Item {
                     for (const f of (deck.style && deck.style.island) || []) {
                         if (f.type !== "enum")
                             continue
-                        out.push({ type: "chips", key: "prop:" + f.key, label: f.label || f.key, honoured: true,
+                        out.push({ type: "chips", key: "prop:" + f.key, label: f.label || f.key,
                                    options: f.values.map(v => ({ value: v, label: v === "" ? "Plain" : v.charAt(0).toUpperCase() + v.slice(1) })),
                                    value: String((isl.props || {})[f.key] ?? f.default ?? "") })
                     }
-                    out.push({ type: "chips", key: "zone", label: "Zone", honoured: true,
+                    out.push({ type: "chips", key: "zone", label: "Zone",
                                options: [{ value: "start", label: "Start" }, { value: "center", label: "Centre" }, { value: "end", label: "End" }],
                                value: at ? at.zone : "" })
                     out.push({ type: "header", label: "Its widgets" })
@@ -162,7 +162,7 @@ Item {
     readonly property int rowCount: deck.rows.length
     function focusable(r) {
         return !!r && (r.type === "style" || r.type === "action" || r.type === "item"
-                       || ((r.type === "chips" || r.type === "stepper") && r.honoured !== false)) && !r.off
+                       || r.type === "chips" || r.type === "stepper") && !r.off
     }
     // the focused row, kept on a focusable one
     function fixRow() {
@@ -208,10 +208,10 @@ Item {
             }
         } else if (k === Qt.Key_Left || k === Qt.Key_Right) {
             const dir = k === Qt.Key_Right ? 1 : -1
-            if (r && r.type === "chips" && r.honoured !== false) {
+            if (r && r.type === "chips") {
                 const n = deck.w.deckChip + dir
                 if (n >= 0 && n < r.options.length) { deck.w.deckChip = n; return }
-            } else if (r && r.type === "stepper" && r.honoured !== false) {
+            } else if (r && r.type === "stepper") {
                 deck.step(r, dir)
                 return
             }
@@ -235,7 +235,7 @@ Item {
     }
     function pick(r, value) {
         const b = deck.bar
-        if (!b || r.honoured === false)
+        if (!b)
             return
         if (r.key === "material") {
             Editor.rice("barmaterial", ["material", "--screen", deck.w.screenName, "--part", "taskbar", value])

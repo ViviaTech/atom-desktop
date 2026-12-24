@@ -68,7 +68,7 @@ measures are logical px, and motion stays calm (Rice `Spring`, `Tokens.ms()` for
 ```
 
 - `honours`: which of Plasma's panel settings mean something to it, of `position`, `alignment`, `length`, `size`,
-  `visibility`, `opacity` (when it docks) and `floating`. The editor offers those; the rest "the style decides".
+  `visibility`, `opacity` (when it docks) and `floating`. The editor offers those and leaves the rest out.
 - `panel`: Plasma's settings it needs, set once when it's picked and put back when another style is
   (`location`, `alignment` left|center|right, `lengthMode` fill|fit|custom, `hiding` none|autohide|dodgewindows|
   windowsgobelow, `opacity` adaptive|opaque|translucent, `floating`, `floatingApplets`).

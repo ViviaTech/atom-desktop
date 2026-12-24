@@ -3,11 +3,11 @@
     "KPlugin": {
         "Authors": [{ "Name": "ViVia Technologies" }],
         "Category": "System Information",
-        "Description": "The system's state, and a small panel for the sound, the brightness, Wi-Fi and Bluetooth: Status without your apps' icons",
+        "Description": "As Status icons, without your apps' icons and with a smaller panel",
         "Icon": "preferences-system",
         "Id": "com.viviatech.quick",
         "License": "GPL-3.0-or-later",
-        "Name": "Quick settings",
+        "Name": "Status icons, small panel",
         "Version": "1.0",
         "Website": "https://viviatechnologies.com/atom/"
     },

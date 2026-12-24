@@ -3,7 +3,7 @@
     "KPlugin": {
         "Authors": [{ "Name": "ViVia Technologies" }],
         "Category": "System Information",
-        "Description": "Draws the rice's panels (calendar, control center, session...) on one morphing surface per screen",
+        "Description": "Atom's panels (calendar, Control Center, power…) on a KDE panel",
         "Icon": "preferences-desktop-theme",
         "Id": "com.viviatech.shell",
         "License": "GPL-3.0-or-later",

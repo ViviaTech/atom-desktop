@@ -3,11 +3,11 @@
     "KPlugin": {
         "Authors": [{ "Name": "ViVia Technologies" }],
         "Category": "System Information",
-        "Description": "Your apps' tray icons and the system's state; opens the control center",
+        "Description": "Wi-Fi, Bluetooth, sound, battery and your apps' icons; opens the Control Center",
         "Icon": "preferences-system",
         "Id": "com.viviatech.status",
         "License": "GPL-3.0-or-later",
-        "Name": "Status",
+        "Name": "Status icons",
         "Version": "1.0",
         "Website": "https://viviatechnologies.com/atom/"
     },

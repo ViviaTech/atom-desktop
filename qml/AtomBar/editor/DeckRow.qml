@@ -14,9 +14,8 @@ Item {
     readonly property var r: row.modelData
     readonly property var w: row.host.w
     readonly property bool focused: row.w.zone === "deck" && row.w.deckRow === row.index
-    readonly property bool honoured: row.r.honoured !== false
     width: parent ? parent.width : 0
-    height: row.r.type === "title" ? row.w.d(70) : row.r.type === "header" ? row.w.d(36) : row.r.type === "style" ? row.w.d(92)
+    height: row.r.type === "title" ? Math.max(row.w.d(70), titleWords.implicitHeight + row.w.d(24)) : row.r.type === "header" ? row.w.d(36) : row.r.type === "style" ? row.w.d(92)
           : row.r.type === "chips" ? (row.r.label ? row.w.d(30) : 0) + chipFlow.height + row.w.d(14)
           : row.r.type === "stepper" ? row.w.d(84) : row.w.d(48)
 
@@ -57,6 +56,7 @@ Item {
             source: row.r.icon || ""
         }
         Column {
+            id: titleWords
             anchors.left: titleIcon.right
             anchors.leftMargin: row.r.icon ? row.w.d(14) : row.w.d(8)
             anchors.right: parent.right
@@ -74,7 +74,10 @@ Item {
             }
             Text {
                 width: parent.width
-                elide: Text.ElideMiddle
+                visible: text !== ""
+                wrapMode: Text.WordWrap
+                maximumLineCount: 3
+                elide: Text.ElideRight
                 text: row.r.sub || ""
                 font.family: row.w.sans
                 font.pixelSize: row.w.d(13)
@@ -173,7 +176,7 @@ Item {
         width: parent.width - row.w.d(12)
         spacing: row.w.d(6)
         Repeater {
-            model: row.r.type === "chips" && row.honoured ? row.r.options : []
+            model: row.r.type === "chips" ? row.r.options : []
             delegate: Rectangle {
                 id: chip
                 required property var modelData
@@ -208,16 +211,6 @@ Item {
                 }
             }
         }
-        Text {
-            visible: row.r.type === "chips" && !row.honoured
-            height: row.w.d(36)
-            verticalAlignment: Text.AlignVCenter
-            text: "the style decides"
-            font.family: row.w.sans
-            font.pixelSize: row.w.d(13.5)
-            font.italic: true
-            color: C.alpha(row.w.ink2, 0.8)
-        }
     }
 
     // ---- stepper ----
@@ -244,7 +237,6 @@ Item {
             x: row.w.d(6)
             y: row.w.d(34)
             spacing: row.w.d(10)
-            visible: row.honoured
             Repeater {
                 model: [-1, 0, 1]
                 delegate: Item {
@@ -280,16 +272,6 @@ Item {
                     }
                 }
             }
-        }
-        Text {
-            x: row.w.d(10)
-            y: row.w.d(40)
-            visible: !row.honoured
-            text: "the style decides"
-            font.family: row.w.sans
-            font.pixelSize: row.w.d(13.5)
-            font.italic: true
-            color: C.alpha(row.w.ink2, 0.8)
         }
     }
 

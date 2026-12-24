@@ -61,6 +61,7 @@ Window {
     readonly property color primary: palette.primary
     readonly property color lens: win.light ? C.mix(palette.primary, palette.fg, 0.3) : C.mix(palette.fg, palette.primary, 0.14)
     readonly property color panelColor: win.light ? C.alpha("#ffffff", 0.62) : C.alpha(palette.surfaceLowest, 0.58)
+    readonly property color plate: C.alpha(palette.surfaceLowest, win.light ? 0.74 : 0.64)     // under words that stand on the wallpaper
     readonly property color rim: C.alpha(win.ink, 0.11)
     readonly property color glass1: C.alpha(win.ink, 0.07)
     readonly property color glass2: C.alpha(win.ink, 0.12)
@@ -274,6 +275,12 @@ Window {
     function nameOf(a) {
         const ap = win.appletOf(a)
         return ap ? String(ap.title || ap.pluginName) : String(a)
+    }
+    // what it's for, in the catalog's words
+    function aboutOf(a) {
+        const ap = win.appletOf(a)
+        const e = ap ? (Editor.catalog.widgets || []).find(x => x.id === String(ap.pluginName)) : null
+        return e ? e.description : ""
     }
     function names() {
         const out = {}

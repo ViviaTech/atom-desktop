@@ -276,7 +276,7 @@ function arrangementOf(l, layouts, name) {
 // ---- names ----
 // what an island is called on its tag: its role, its id when it's one of the template's names, else its first
 // widget's name (`names`: applet id -> a widget's name)
-var KNOWN = { launcher: "Launcher", pins: "Pins", meters: "Meters", status: "Status", clock: "Clock" }
+var KNOWN = { launcher: "Launcher", pins: "App icons", meters: "Meters", status: "Status", clock: "Clock" }
 function islandName(isl, names) {
     if (!isl)
         return ""

@@ -7,7 +7,7 @@
         "Icon": "drive-harddisk",
         "Id": "com.viviatech.storage",
         "License": "GPL-3.0-or-later",
-        "Name": "Storage",
+        "Name": "Disk space",
         "Version": "1.0",
         "Website": "https://viviatechnologies.com/atom/"
     },

@@ -181,12 +181,12 @@ were judged by a fresh pair of eyes, and the choice is noted here.
 
 - [ ] B21 (3): A taskbar on the left or right edge loses most of what's on it.
 - [ ] B22 (4): Making the taskbar bigger in the editor only makes the app icons bigger.
-- [ ] F3 (4): The taskbar editor calls the same thing by two names and shows its file name.
-- [ ] H5 (4): Three rows of the taskbar editor can never be used.
-- [ ] B10 (4): Text in the taskbar editor that sits on the wallpaper is hard to read.
-- [ ] B26 (3): On a light desktop the usage rings on the taskbar are grey on grey.
-- [ ] H2 (3): The Gemini popup says “0% used, fresh window ready” when it knows nothing.
-- [ ] B2 (4): Clawd's feet stick out under an open sheet.
+- [x] F3 (4): The taskbar editor calls the same thing by two names and shows its file name.
+- [x] H5 (4): Three rows of the taskbar editor can never be used.
+- [x] B10 (4): Text in the taskbar editor that sits on the wallpaper is hard to read.
+- [x] B26 (3): On a light desktop the usage rings on the taskbar are grey on grey.
+- [x] H2 (3): The Gemini popup says “0% used, fresh window ready” when it knows nothing.
+- [x] B2 (4): Clawd's feet stick out under an open sheet.
 
 ### 16g. Power, clipboard, calendar, the desk and the top strip
 

@@ -233,10 +233,20 @@ Item {
         }
     }
 
+    Rectangle {
+        anchors.horizontalCenter: about.horizontalCenter
+        anchors.verticalCenter: about.verticalCenter
+        anchors.verticalCenterOffset: -room.w.d(2)      // (the room between lines is under each)
+        width: about.contentWidth + room.w.d(36)
+        height: about.contentHeight + room.w.d(16)
+        radius: Math.min(height / 2, room.w.d(22))
+        color: room.w.plate
+    }
     Text {
-        x: room.areaX
-        width: room.areaW
-        y: room.areaY + room.areaH + room.w.d(18)
+        id: about
+        x: room.areaX + room.w.d(18)
+        width: room.areaW - room.w.d(36)
+        y: room.areaY + room.areaH + room.w.d(26)
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
         text: room.cards > 1 ? "Every screen, every bar. Pick a screen to edit its taskbar; a lit edge takes this one there.\nNew screens get a taskbar like the main one."
@@ -244,6 +254,6 @@ Item {
         font.family: room.w.sans
         font.pixelSize: Math.max(10, room.w.d(15))
         lineHeight: 1.35
-        color: room.w.ink2
+        color: room.w.ink
     }
 }
