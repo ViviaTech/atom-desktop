@@ -3,6 +3,7 @@
 #   InputMask    the part of a window that takes the pointer (the rest lets clicks through to what's below)
 #   Bus          one message bus for every widget in the process, whatever QML engine loaded it
 #   KRunner      KRunner's place on the bus: its shortcut and the desktop's type-to-search open the launcher's search
+#   LogoutPrompt KDE's log-out screen's place on the bus: Ctrl+Alt+Del and the PC's power button open Atom's power page
 #   Gamepad      a game controller as the arrows, Enter, Escape, Tab: the launcher and the power overlay by pad
 #   Tray         the apps' tray icons (a StatusNotifierHost) and their menus (DBusMenu), for the status island
 #   LiveGlass    KWin draws Atom's liquid glass over what lies behind a window, other windows included
@@ -33,7 +34,9 @@ qt_add_qml_module(atomnative
         src/inputmask.h src/inputmask.cpp
         src/bus.h src/bus.cpp
         src/mimedata.h
+        src/busplace.h
         src/krunner.h src/krunner.cpp
+        src/logoutprompt.h src/logoutprompt.cpp
         src/regions.h src/regions.cpp
         src/tray.h src/tray.cpp
         src/gamepad.h src/gamepad.cpp

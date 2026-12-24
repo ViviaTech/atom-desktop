@@ -22,6 +22,7 @@ from gi.repository import GLib
 
 LOGIN = "org.freedesktop.login1"
 MANAGER = LOGIN + ".Manager"
+DM = "org.freedesktop.DisplayManager"
 SYSTEMD = "org.freedesktop.systemd1"
 PROPS = "org.freedesktop.DBus.Properties"
 RUN = Path(sys.argv[1])
@@ -73,9 +74,30 @@ class Logind(dbus.service.Object):
     def ListInhibitors(self):
         return dbus.Array([tuple(r) for r in blocks()], signature="(ssssuu)")
 
+    @dbus.service.method(MANAGER, out_signature="s")
+    def CanHibernate(self):
+        return "yes"
+
+    @dbus.service.method(MANAGER, out_signature="a(sussussbto)")
+    def ListSessionsEx(self):       # (RUN_DIR/sessions.json: [[id, uid, user, class], ...])
+        rows = json.loads((RUN / "sessions.json").read_text())
+        return dbus.Array([(i, uid, user, "seat0", 1, cls, "tty2", False, 0, "/s") for i, uid, user, cls in rows], signature="(sussussbto)")
+
     @dbus.service.method(PROPS, in_signature="ss", out_signature="v")
     def Get(self, iface, name):
         return {"PreparingForShutdown": dbus.Boolean(self.down)}[name]
+
+
+class Seat(dbus.service.Object):
+    """The login manager's seat."""
+
+    @dbus.service.method(DM + ".Seat")
+    def SwitchToGreeter(self):
+        say("seat SwitchToGreeter")
+
+    @dbus.service.method(PROPS, in_signature="ss", out_signature="v")
+    def Get(self, iface, name):
+        return {"CanSwitch": dbus.Boolean(True)}[name]
 
 
 class Units(dbus.service.Object):
@@ -127,10 +149,10 @@ def main():
         if str(RUN) not in os.environ.get(var, ""):
             sys.exit(f"{var} isn't the test's own bus: not running")
     system, session = dbus.SystemBus(), dbus.SessionBus()
-    names = [dbus.service.BusName(LOGIN, system), dbus.service.BusName(SYSTEMD, session),
+    names = [dbus.service.BusName(LOGIN, system), dbus.service.BusName(DM, system), dbus.service.BusName(SYSTEMD, session),
              dbus.service.BusName("org.kde.ksmserver", session), dbus.service.BusName("org.kde.KWin", session)]
     units = Units(session, "/org/freedesktop/systemd1")
-    objects = [Logind(system, "/org/freedesktop/login1"), units, Unit(session, "/org/freedesktop/systemd1/unit/session", units),
+    objects = [Logind(system, "/org/freedesktop/login1"), Seat(system, "/org/freedesktop/DisplayManager/Seat0"), units, Unit(session, "/org/freedesktop/systemd1/unit/session", units),
                Ksmserver(session, "/KSMServer"), Kwin(session, "/Session")]
     if "--helper" in sys.argv:
         names.append(dbus.service.BusName("org.kde.Shutdown", session))

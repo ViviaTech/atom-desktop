@@ -7,7 +7,7 @@ import "WatchSupport.js" as WatchSupport
 // unchanged file leaves `value` alone (a new object would re-run every binding on it), and a file read
 // half-written keeps the last good value until the next change.
 // The watch is Atom.Native's FileWatch where it exists (plasmashell): one inotify instance for the whole
-// process, no thread, a stat per change. Elsewhere (the splash, the logout screen, qml6 tests) a
+// process, no thread, a stat per change. Elsewhere (the splash, qml6 tests) a
 // FolderListModel on the folder: a thread and an inotify instance each, and the folder listed again on every
 // change in it (with 90 of them, plasmashell had 91 threads and 94 inotify instances; 2026-11-15).
 //

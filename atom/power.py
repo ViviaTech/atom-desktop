@@ -7,16 +7,18 @@ for that helper behind a black screen. The same for sleep: refused, and nothing 
 
   go(action)   what the power page runs. Another user's block (a system update) is named before anything closes; the
                user's own programs are about to be closed anyway. Sleep names what keeps the PC awake.
-  finish()     run at every end of the session (atom-plasma-power.service), whoever asked for it, KDE's own prompt
-               included. When KDE's helper was refused it asks again as soon as nothing blocks, closing what's left of the user's
-               own after a while. If the PC can't be turned off, or nobody noted what was asked, the helper goes: that ends the
-               session at the login screen, never at a black one.
+  can()        what this PC can do besides (hibernate, switch user) and who else is logged in, for the same page.
+  finish()     run at every end of the session (atom-plasma-power.service), whoever asked for it. When KDE's helper was
+               refused it asks again as soon as nothing blocks, closing what's left of the user's own after a while. If the PC
+               can't be turned off, or nobody noted what was asked, the helper goes: that ends the session at the login screen,
+               never at a black one.
 
-What was asked is noted in $XDG_RUNTIME_DIR/atom-power.ini by the power page (`note`) and by KDE's prompt in Atom's look
-(lnf/.../logout/Logout.qml). Everything here goes over D-Bus with busctl, so the tests put it on buses of their own."""
+What was asked is noted in $XDG_RUNTIME_DIR/atom-power.ini (`note`). Ctrl+Alt+Del and the PC's power button open the power page
+too (Atom.Native LogoutPrompt). Everything here goes over D-Bus with busctl, so the tests put it on buses of their own."""
 import configparser
 import json
 import os
+import pwd
 import signal
 import subprocess
 import time
@@ -27,12 +29,15 @@ from . import util
 NOTE = util.RUNTIME / "atom-power.ini"
 LOGIND = ("--system", "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager")
 BUS = ("--user", "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus")
+SEAT = ("--system", "org.freedesktop.DisplayManager", os.environ.get("XDG_SEAT_PATH") or "/org/freedesktop/DisplayManager/Seat0",
+        "org.freedesktop.DisplayManager.Seat")
 SYSTEMD = ("--user", "org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager")
 KDE = "org.kde.Shutdown"
 
 ASK = {"logout": "logout", "reboot": "logoutAndReboot", "shutdown": "logoutAndShutdown"}      # org.kde.Shutdown's
 END = {"reboot": ("CanReboot", "Reboot"), "shutdown": ("CanPowerOff", "PowerOff")}            # logind's
-WORDS = {"sleep": "Sleep", "reboot": "Restart", "shutdown": "Shut down"}
+SLEEP = {"sleep": "suspend", "hibernate": "hibernate"}                                        # systemctl's
+WORDS = {"sleep": "Sleep", "hibernate": "Hibernate", "reboot": "Restart", "shutdown": "Shut down"}
 
 SETTLE = 1.5        # KDE's helper leaves (a log out) or logind takes over within this, or it's stuck
 CLOSE = 6           # the user's programs that still block get this long to go by themselves...
@@ -105,20 +110,56 @@ def _offer(title, body, button):
 
 def go(action):
     """Do it, or say what's in the way (and offer to do it all the same: systemd asks for the password then)."""
-    if action in END or action == "sleep":
+    if action in END or action in SLEEP:
         mine = os.getuid()
-        held = [b for b in blocks("sleep" if action == "sleep" else "shutdown") if action == "sleep" or b.uid != mine]
+        held = [b for b in blocks("sleep" if action in SLEEP else "shutdown") if action in SLEEP or b.uid != mine]
         if held:
             util.log("power: %s waits for %s", action, "; ".join(map(says, held)))
-            title = "The PC is kept awake" if action == "sleep" else "Something has to finish first"
+            title = "The PC is kept awake" if action in SLEEP else "Something has to finish first"
             if _offer(title, "\n".join(map(says, held)), f"{WORDS[action]} anyway"):
-                verb = {"sleep": "suspend", "reboot": "reboot", "shutdown": "poweroff"}[action]
+                verb = SLEEP.get(action) or {"reboot": "reboot", "shutdown": "poweroff"}[action]
                 util.run("systemctl", verb, "--check-inhibitors=no", timeout=300)
             return True
-    if action == "sleep":
-        return util.run("systemctl", "suspend").returncode == 0
+    if action in SLEEP:
+        return util.run("systemctl", SLEEP[action]).returncode == 0
     note(action)
     return _bus("--user", KDE, "/Shutdown", KDE, ASK[action]) is not None
+
+
+def _people():
+    """The accounts of people on this PC (not the system's own)."""
+    return {p.pw_uid: p for p in pwd.getpwall() if 1000 <= p.pw_uid < 60000 and not p.pw_shell.endswith(("/nologin", "/false"))}
+
+
+def others():
+    """Who else is logged in, by name ("Ana"): turning the PC off closes what they have open."""
+    rows = _bus(*LOGIND, "ListSessionsEx")          # (id, uid, user, seat, leader, class, ...; systemd 256)
+    if isinstance(rows, list):
+        uids = {r[1] for r in rows if r[5] in ("user", "user-early")}
+    else:
+        rows = _bus(*LOGIND, "ListSessions")        # (id, uid, user, seat, path: the login screen's own user is in it too)
+        uids = {r[1] for r in rows if r[1] >= 1000} if isinstance(rows, list) else set()
+    names = []
+    for uid in sorted(uids - {os.getuid()}):
+        try:
+            p = pwd.getpwuid(uid)
+            names.append((p.pw_gecos.split(",")[0].split() or [p.pw_name])[0])
+        except KeyError:
+            names.append(str(uid))
+    return names
+
+
+def can():
+    """What the power page may offer besides what every PC does, and who else is logged in."""
+    them = others()
+    return {"hibernate": _bus(*LOGIND, "CanHibernate") in ("yes", "challenge"),
+            "switch": bool(them or len(_people()) > 1) and _prop(*SEAT, "CanSwitch") is True, "others": them}
+
+
+def switch():
+    """Somebody else's turn: this session stays as it is, locked, and the login screen comes up."""
+    util.run("loginctl", "lock-session")
+    return _bus(*SEAT, "SwitchToGreeter") is not None
 
 
 # ---------------------------------------------------------------- the session ended

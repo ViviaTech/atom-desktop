@@ -190,9 +190,9 @@ were judged by a fresh pair of eyes, and the choice is noted here.
 
 ### 16g. Power, clipboard, calendar, the desk and the top strip
 
-- [ ] B24 (3): Ctrl+Alt+Del and the PC's power button open KDE's log-out screen, not Atom's.
-- [ ] M5 (3): The power page can't hibernate or switch user, and doesn't warn about others.
-- [ ] B7 (3): The names and key hints on the power page are too faint to read.
+- [x] B24 (3): Ctrl+Alt+Del and the PC's power button open KDE's log-out screen, not Atom's.
+- [x] M5 (3): The power page can't hibernate or switch user, and doesn't warn about others.
+- [x] B7 (3): The names and key hints on the power page are too faint to read.
 - [ ] H9 (2): The clipboard list can only be walked with the mouse.
 - [ ] H4 (2): Connecting a calendar means running a script with a secret address.
 - [ ] B9 (4): Turning the calendar to another month leaves the old day beside it.

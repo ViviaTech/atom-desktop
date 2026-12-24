@@ -2,7 +2,9 @@
 # The power overlay (nested Plasma): the session island opens it, a ripple of blur spreads from the island,
 # you and the actions come up big; Esc closes it and the keyboard goes back; a click on the blur closes it
 # too. The arrows choose; Restart starts a countdown ring that Esc cancels and that, left alone, runs it; a
-# click on Sleep runs it at once. Nothing is run for real here (Shell.debug: "ATOM power run <id>").
+# click on Sleep runs it at once. What asks KDE for its log-out screen (Ctrl+Alt+Del, the power button) gets this page, on the
+# action asked for even with the pointer resting on another tile. With somebody else logged in, turning the PC off waits
+# for a second press. Nothing is run for real here (Shell.debug: "ATOM power run <id>").
 # Exit 0 = all good.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -46,7 +48,8 @@ for i in $(seq 30); do grep -q "island a at" "$L" && break; sleep 0.3; done
 S=$(grep -o 'ATOM island power at [0-9]* [0-9]*' "$L" | tail -1 | awk '{print $5, $6}')
 [ -n "$S" ] || S="1570 877"
 step() { mark "$1"; echo "## $1" >> "$N/out/app.log"; }
-step "focus app";     $F move 800 450 click wait 300 type "a" wait 300
+step "focus app";     $F move 800 450 click wait 300
+for i in $(seq 30); do grep -q "app active true" "$N/out/app.log" && break; sleep 0.2; done; $F type "a" wait 300
 step "open power";    $F move $S click wait 250; shot p-ripple; $F wait 900; shot p-open
 step "hover button";  $F move 800 560 wait 500; shot p-hover
 step "esc";           $F key 1 wait 700; shot p-closed
@@ -60,6 +63,12 @@ step "esc cancels";   $F key 1 wait 500; shot p-cancelled
 step "enter again";   $F key 28 wait 3800; shot p-ran
 X=$(grep -o 'ATOM power action sleep at [0-9]* [0-9]*' "$L" | tail -1 | awk '{print $(NF-1), $NF}')
 step "open, click sleep [$X]"; $F move $S click wait 1300 move ${X:-640 560} wait 300 click wait 900
+prompt() { qdbus6 org.kde.LogoutPrompt /LogoutPrompt "org.kde.LogoutPrompt.$1" >> "$N/out/app.log" 2>&1; }
+step "ctrl alt del";  prompt promptAll; $F wait 1300; shot p-asked
+step "asked to shut down"; prompt promptShutDown; $F wait 500 key 1 wait 900
+qdbus6 org.kde.plasmashell /Atom org.viviatech.Atom.Post powerCan '{"hibernate":true,"switch":true,"others":["Ana"]}'
+step "in company";    prompt promptReboot; $F wait 1300; shot p-company; $F key 28 wait 3800; shot p-held
+step "second press";  $F key 28 wait 900
 step end
 kill $app; stop_plasma
 I
@@ -78,6 +87,12 @@ between "Esc cancelled the ring"            "esc cancels" "enter again" 'ATOM po
 notbetween "...and left the overlay open"   "esc cancels" "enter again" 'phase closing'
 between "the ring ran out and restarted (dry)" "enter again" "open, click" 'ATOM power run reboot'
 between "a click on Sleep ran it at once (dry)" "open, click" "end" 'ATOM power run sleep'
+between "Ctrl+Alt+Del opens it"              "ctrl alt del" "asked to shut" 'ATOM power Virtual-0 phase open lead true'
+between "asked for on an action, it starts there" "asked to shut" "in company" 'ATOM power asked "shutdown"'
+between "with somebody else logged in, the ring waits" "in company" "second press" 'ATOM power confirm reboot held: Ana is logged in too'
+notbetween "...however long"                "in company" "second press" 'ATOM power run'
+between "and a second press goes on"        "second press" "end" 'ATOM power run reboot'
+grep -q "Service.*not\|Error" "$N/out/app.log" && { echo "FAIL the log-out screen's place is taken"; grep "Service.*not\|Error" "$N/out/app.log"; fail=1; } || echo "ok   the log-out screen's place is taken"
 notbetween "nothing ran when it shouldn't have" "focus app" "enter again" 'ATOM power run' 
 # the ripple's pacing (Shell.debug logs every open and close): no frame waits long, after the first opening (which
 # builds the overlay). Building its blur region was once quadratic in the ripple's radius: 100+ ms a frame.

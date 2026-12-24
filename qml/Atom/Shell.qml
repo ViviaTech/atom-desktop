@@ -145,7 +145,17 @@ QtObject {
             return
         shell.hosting = true
         shell.syncScreens()
+        LogoutPrompt.active = true
     }
+    // KDE's log-out screen was asked for (Ctrl+Alt+Del, the PC's power button, a program): the power page, on the action it
+    // was asked for ("" = just the page). Over the launcher when that's open. While it's open already, it only moves there.
+    function prompted(what) {
+        if (debug) console.warn("ATOM power asked", JSON.stringify(what))
+        if (kind === "power" && !what) return
+        open("power", (kind === "launcher" || kind === "power") && screen ? screen : home((bar && bar.pointer) || (Qt.application.screens[0] || {}).name),
+             null, { pick: what })
+    }
+    property Connections promptWatch: Connections { target: LogoutPrompt; function onRequested(what) { shell.prompted(what) } }
     property ListModel screenList: ListModel {}         // {name}
     function syncScreens() {
         if (!shell.hosting)

@@ -11,11 +11,14 @@ import Rice
 // style chosen on the Theme page: Atom Backdrop) and a veil of the palette's darkest surface spreads from the
 // power button that was pressed (or the screen's
 // centre) until it covers the screen, on every screen. On the screen it was opened from you come up big
-// (your face, a greeting, how long the machine has been up) over the session's actions as five tiles in
-// their tones: lock, sleep, log out, restart, shut down. The focused tile grows, wears the white ring and
-// glows in its tone. The ones that end the session confirm themselves: a ring runs round the tile for three
-// seconds (Enter again does it now, Esc cancels), then KDE ends the session as usual (no second
-// prompt; bin/power.py sees that the PC really goes off). Esc, a click on the blur or a second press fold it back into where it came from.
+// (your face, a greeting, how long the machine has been up) over the session's actions as tiles in
+// their tones: lock, sleep, log out, restart, shut down, and where the PC can (bin/power.py can) switch user and hibernate.
+// The focused tile grows, wears the white ring and glows in its tone. The ones that end the session confirm themselves: a
+// ring runs round the tile for three seconds (Enter again does it now, Esc cancels), then KDE ends the session as usual (no
+// second prompt; bin/power.py sees that the PC really goes off). With somebody else logged in, turning the PC off says who
+// and waits for that second press. Esc, a click on the blur or a second press fold it back into where it came from.
+// KDE's own log-out screen isn't used: what asks for it (Ctrl+Alt+Del, the PC's power button) opens this one
+// (Shell.prompted; args.pick: the action it starts on).
 // One clock per move with Motion.js tracks (the launcher lab's timings). Mapped only while open.
 // Under the nested tests (Shell.debug) nothing is run: "ATOM power run <id>" says what would have been.
 Window {
@@ -60,12 +63,12 @@ Window {
     property string phase: "closed"
     property real p: 0                          // the ripple: 0 = a point, 1 = the whole screen
     property real innerV: 0                     // you and the actions: 0 = gone, 1 = here
-    property var actV: [0, 0, 0, 0, 0]          // each action's own entrance
+    property var actV: []                       // each action's own entrance
     property point origin: Qt.point(width / 2, height / 2)
     readonly property int rippleMs: Tokens.ms(700)
     readonly property int staggerMs: Tokens.ms(36)
     readonly property int focusMs: Tokens.ms(380)
-    readonly property int openTotal: Math.round(rippleMs * 1.2 + 4 * staggerMs)
+    readonly property int openTotal: Math.round(rippleMs * 1.2 + (actions.length - 1) * staggerMs)
     readonly property int closeTotal: Math.round(rippleMs * 0.7)
     property real openT: 0
     property real closeT: 0
@@ -82,7 +85,7 @@ Window {
         const d = rippleMs, late = overHome ? d * 0.06 : 0      // (over the launcher: once its content has stepped back)
         p = M.track(t, 0, d, M.move)
         innerV = M.track(t, d * 0.3 + late, d * 0.9, M.enter)
-        actV = actV.map((_, i) => M.track(t, d * 0.4 + late + i * staggerMs, d * 0.8, M.enter))
+        actV = actions.map((_, i) => M.track(t, d * 0.4 + late + i * staggerMs, d * 0.8, M.enter))
     }
     function applyClose(t) {
         const d = closeTotal
@@ -99,13 +102,15 @@ Window {
         overHome = here && !!Shell.under && Shell.under.kind === "launcher" && Shell.under.screen === screenName
         closeClock.stop()
         cancelCount()
-        sel = 0
+        actions = Session.pick(can)
+        pointerAt = null
+        sel = Math.max(0, actions.findIndex(a => a.id === (here && Shell.args && Shell.args.pick)))
         greet = greeting(new Date().getHours())
-        if (here) sh.connectSource('cut -d" " -f1 /proc/uptime #up')
+        if (here) { sh.connectSource('cut -d" " -f1 /proc/uptime #up'); sh.connectSource(Session.CAN + " #can") }
         // the windows go, on every screen (as under the launcher): held at once (the launcher handing over keeps
         // them gone), minimized once this one holds the keyboard (its first frame), back when it closes
         if (here) for (const s of Qt.application.screens) Windows.hold(s.name, "power")
-        if (phase === "closed") { p = 0; innerV = 0; actV = [0, 0, 0, 0, 0]; openFrom = 0; phase = "opening"; waitFrame = true }
+        if (phase === "closed") { p = 0; innerV = 0; actV = []; openFrom = 0; phase = "opening"; waitFrame = true }
         else {      // it was folding away: carry on from where the ripple is
             let lo = 0, hi = rippleMs
             for (let k = 0; k < 20; k++) { const mid = (lo + hi) / 2; if (M.move(mid / rippleMs) < p) lo = mid; else hi = mid }
@@ -155,13 +160,13 @@ Window {
         anchors.fill: parent
         window: pw
         pal: pal
-        // (the launcher's material on this screen; pure shader source of truth, only dimming when opened over Home)
+        // (the launcher's material on this screen, dimmed: the names and the keys must read over any wallpaper)
         readonly property string mat: Prefs.material(pal, "launcher")
         style: pw.overHome ? "veil" : mat
         origin: pw.origin
         radius: pw.p >= 1 ? -1 : pw.r
         visible: pw.phase !== "closed" && pw.r > 0.5
-        veil: pw.overHome ? 0.38 : 0
+        veil: pw.overHome ? 0.38 : 0.46
     }
     // a click anywhere on the blur folds it away
     MouseArea {
@@ -183,27 +188,69 @@ Window {
         id: sh
         onNewData: (source, data) => {
             if (source.indexOf("#up") >= 0) pw.uptime = parseFloat(data["stdout"] ?? "0") || 0
+            if (source.indexOf("#can") >= 0) { try { pw.learn(JSON.parse(data["stdout"])) } catch (e) { console.warn("Atom power: what the PC can do is unknown:", e) } }
             disconnectSource(source)
         }
     }
-    readonly property var actions: Session.pick()
+    // what this PC can do, and who else is logged in: asked at every opening, kept for the next one. The tiles only change
+    // while none shows yet: they never move under a pointer
+    property var can: ({ hibernate: false, "switch": false, others: [] })
+    property var actions: Session.pick(can)
     property int sel: 0
+    function learn(c) {
+        if (pretend) return
+        can = c
+        if (innerV > 0.02 || phase !== "opening") return
+        const id = (actions[sel] || {}).id
+        actions = Session.pick(c)
+        sel = Math.max(0, actions.findIndex(a => a.id === id))
+    }
+    Connections {       // asked for again while it's open, on an action (Shell.prompted)
+        target: Shell
+        enabled: pw.lead && pw.counting < 0
+        function onArgsChanged() {
+            const i = pw.actions.findIndex(a => a.id === (Shell.args && Shell.args.pick))
+            if (i >= 0) pw.sel = i
+        }
+    }
+    Connections {       // (the nested tests: a PC with more people on it)
+        target: Bus
+        enabled: Shell.debug
+        function onMessage(topic, data) { if (topic === "powerCan") { pw.pretend = data; pw.can = data } }
+    }
+    property var pretend: null
+    readonly property string company: {
+        const o = can.others || []
+        return !o.length ? "" : o.length === 1 ? o[0] + " is logged in too" : o.length === 2 ? o[0] + " and " + o[1] + " are logged in too"
+             : o.length + " other people are logged in"
+    }
 
     // what a tile does: at once, or (ending the session) after its ring has gone round; again = now
     property int counting: -1
     property real countP: 0
+    readonly property bool held: counting >= 0 && !!actions[counting].pcOff && company !== ""       // no countdown: it waits for the second press
     readonly property int confirmMs: 3000       // a time to read, not an animation: not scaled by Tokens.ms
     NumberAnimation { id: countdown; target: pw; property: "countP"; from: 0; to: 1; duration: pw.confirmMs
                       onFinished: if (pw.counting >= 0 && pw.countP >= 1) pw.run(pw.actions[pw.counting]) }
+    // a tile under the pointer is chosen once the pointer moves: one that came up under a resting pointer isn't
+    property var pointerAt: null
+    function pointed(i, p) {
+        const moved = pointerAt && Math.abs(p.x - pointerAt.x) + Math.abs(p.y - pointerAt.y) > 1
+        pointerAt = p
+        if (moved && counting < 0) sel = i
+    }
+    readonly property string goWord: held ? actions[counting].label + " anyway" : "Now"
+    readonly property real tileGap: Math.min(u(30), width * 0.022)
+    readonly property real tile: Math.floor(Math.min(u(132), (width * 0.92 - (actions.length - 1) * tileGap) / Math.max(1, actions.length)))
     function act(i) {
         const a = actions[i]
         if (!a) return
         sel = i
         if (!a.confirms || counting === i) { run(a); return }
         counting = i
-        countP = 0
-        countdown.restart()
-        if (Shell.debug) console.warn("ATOM power confirm", a.id)
+        countP = held ? 1 : 0
+        if (!held) countdown.restart()
+        if (Shell.debug) console.warn("ATOM power confirm", a.id, held ? "held: " + company : "")
     }
     function cancelCount() {
         if (counting < 0) return
@@ -218,6 +265,18 @@ Window {
         Shell.close("power", true)              // (all: the launcher under it goes too)
         if (Shell.debug) { console.warn("ATOM power run", a.id); return }      // the nested tests: never for real
         sh.connectSource(cmd + " #run")         // a fixed set of commands: fixed names (RiceShell)
+    }
+
+    // a soft shade of the darkest surface behind a piece of text: it reads over a sharp picture too (Clear)
+    component Shade: RectangularShadow {
+        anchors.fill: parent
+        anchors.leftMargin: -pw.u(10); anchors.rightMargin: -pw.u(10)
+        anchors.topMargin: -pw.u(3); anchors.bottomMargin: -pw.u(3)
+        z: -1
+        radius: height / 2
+        blur: pw.u(26)
+        spread: pw.u(2)
+        color: C.alpha(pal.surfaceLowest, pal.light ? 0.8 : 0.5)
     }
 
     Item {
@@ -297,14 +356,17 @@ Window {
                 font.weight: Font.DemiBold
                 font.pixelSize: pw.u(42)
                 font.letterSpacing: -0.6 * pw.ui
+                Shade {}
             }
             Item { width: 1; height: pw.u(8) }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: pw.uptime ? "Up " + pw.dur(pw.uptime) + " · " + Qt.application.screens.length + (Qt.application.screens.length === 1 ? " screen" : " screens") : " "
-                color: pal.fgDim
+                text: pw.uptime ? "Up " + pw.dur(pw.uptime) + " · " + Qt.application.screens.length + (Qt.application.screens.length === 1 ? " screen" : " screens")
+                                  + (pw.company ? " · " + pw.company : "") : " "
+                color: pal.fg
                 font.family: Tokens.font.ui
                 font.pixelSize: pw.u(16)
+                Shade { visible: pw.uptime > 0 }
             }
             Item { width: 1; height: pw.u(64) }
 
@@ -312,7 +374,7 @@ Window {
             Row {
                 id: acts
                 anchors.horizontalCenter: parent.horizontalCenter
-                spacing: pw.u(30)
+                spacing: pw.tileGap
                 Repeater {
                     id: actsRep
                     model: pw.actions
@@ -323,12 +385,12 @@ Window {
                         readonly property color tone: pal[modelData.tone] ?? pal.primary
                         readonly property bool lit: pw.sel === index
                         readonly property bool counting: pw.counting === index
-                        readonly property real size: pw.u(132)
-                        readonly property real rad: pw.u(36)
+                        readonly property real size: pw.tile
+                        readonly property real rad: Math.round(pw.tile * 0.273)
                         width: size
                         height: size + pw.u(16) + lbl.implicitHeight
-                        opacity: pw.actV[index]
-                        transform: Translate { y: (1 - pw.actV[btn.index]) * pw.u(30) }
+                        opacity: pw.actV[index] ?? 0
+                        transform: Translate { y: (1 - (pw.actV[btn.index] ?? 0)) * pw.u(30) }
 
                         Item {
                             id: orb
@@ -385,7 +447,7 @@ Window {
                                 text: btn.modelData.icon
                                 color: btn.lit ? btn.tone : pal.fg
                                 font.family: Tokens.font.icons
-                                font.pixelSize: pw.u(50)
+                                font.pixelSize: Math.round(pw.tile * 0.38)
                                 rotation: btn.lit && btn.modelData.id === "shutdown" ? 90 : 0
                                 Behavior on rotation { NumberAnimation { duration: Tokens.ms(500); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn } }
                                 Behavior on color { ColorAnimation { duration: Tokens.ms(240) } }
@@ -419,18 +481,19 @@ Window {
                             anchors.horizontalCenter: orb.horizontalCenter
                             y: btn.size + pw.u(16)
                             text: btn.modelData.label
-                            color: btn.lit ? pal.fg : pal.fgDim
+                            color: pal.fg                   // (every name as clear as the chosen one's: the ring and the size show the choice)
                             font.family: Tokens.font.ui
                             font.weight: Font.DemiBold
                             font.pixelSize: pw.u(16)
-                            Behavior on color { ColorAnimation { duration: Tokens.ms(200) } }
+                            Shade {}
                         }
                         MouseArea {
                             id: m
                             anchors.fill: orb
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onEntered: if (pw.counting < 0) pw.sel = btn.index
+                            onEntered: pw.pointed(btn.index, mapToItem(null, mouseX, mouseY))
+                            onPositionChanged: mouse => pw.pointed(btn.index, mapToItem(null, mouse.x, mouse.y))
                             onClicked: pw.act(btn.index)
                         }
                         readonly property Item orbItem: orb
@@ -440,42 +503,48 @@ Window {
             Item { width: 1; height: pw.u(54) }
 
             // the keys; while a ring runs, what's about to happen
-            Row {
+            Item {
                 anchors.horizontalCenter: parent.horizontalCenter
-                spacing: pw.u(22)
-                Text {
-                    visible: pw.counting >= 0
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: pw.counting >= 0 ? pw.actions[pw.counting].doing + " in " + Math.max(1, Math.ceil(pw.confirmMs / 1000 * (1 - pw.countP))) + "…" : ""
-                    color: pal.fg
-                    font.family: Tokens.font.ui
-                    font.weight: Font.DemiBold
-                    font.pixelSize: pw.u(15)
-                }
-                Repeater {
-                    // (a controller's buttons once it's the one in use: Atom.Native Gamepad)
-                    model: Gamepad.inUse ? (pw.counting >= 0 ? [["A", "Now"], ["B", "Cancel"]] : [["✥", "Choose"], ["A", "Go"], ["B", "Back"]])
-                         : pw.counting >= 0 ? [["Enter", "Now"], ["Esc", "Cancel"]] : [["←→", "Choose"], ["Enter", "Go"], ["Esc", "Back"]]
-                    Row {
-                        required property var modelData
-                        spacing: pw.u(7)
-                        Rectangle {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: Math.max(pw.u(22), kt.implicitWidth + pw.u(12))
-                            height: pw.u(22)
-                            radius: modelData[0].length === 1 ? height / 2 : pw.u(6)
-                            color: "transparent"
-                            border.width: 1
-                            border.color: C.alpha(pal.fg, 0.2)
-                            Text { id: kt; anchors.centerIn: parent; text: modelData[0]; color: pal.fgDim; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: pw.u(11.5) }
-                        }
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: modelData[1]
-                            color: pw.counting >= 0 ? pal.fg : pal.muted
-                            font.family: Tokens.font.ui
-                            font.weight: pw.counting >= 0 ? Font.DemiBold : Font.Medium
-                            font.pixelSize: pw.u(pw.counting >= 0 ? 14 : 13)
+                width: keysRow.width
+                height: keysRow.height
+                Shade {}
+                Row {
+                    id: keysRow
+                    spacing: pw.u(22)
+                    Text {
+                        visible: pw.counting >= 0
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: pw.held ? pw.company + " and could lose unsaved work" : pw.counting >= 0 ? pw.actions[pw.counting].doing + " in " + Math.max(1, Math.ceil(pw.confirmMs / 1000 * (1 - pw.countP))) + "…" : ""
+                        color: pal.fg
+                        font.family: Tokens.font.ui
+                        font.weight: Font.DemiBold
+                        font.pixelSize: pw.u(15)
+                    }
+                    Repeater {
+                        // (a controller's buttons once it's the one in use: Atom.Native Gamepad)
+                        model: Gamepad.inUse ? (pw.counting >= 0 ? [["A", pw.goWord], ["B", "Cancel"]] : [["✥", "Choose"], ["A", "Go"], ["B", "Back"]])
+                             : pw.counting >= 0 ? [["Enter", pw.goWord], ["Esc", "Cancel"]] : [["←→", "Choose"], ["Enter", "Go"], ["Esc", "Back"]]
+                        Row {
+                            required property var modelData
+                            spacing: pw.u(7)
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: Math.max(pw.u(22), kt.implicitWidth + pw.u(12))
+                                height: pw.u(22)
+                                radius: modelData[0].length === 1 ? height / 2 : pw.u(6)
+                                color: "transparent"
+                                border.width: 1
+                                border.color: C.alpha(pal.fg, 0.5)
+                                Text { id: kt; anchors.centerIn: parent; text: modelData[0]; color: pal.fg; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: pw.u(11.5) }
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: modelData[1]
+                                color: pal.fg
+                                font.family: Tokens.font.ui
+                                font.weight: pw.counting >= 0 ? Font.DemiBold : Font.Medium
+                                font.pixelSize: pw.u(pw.counting >= 0 ? 14 : 13)
+                            }
                         }
                     }
                 }

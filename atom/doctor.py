@@ -186,6 +186,13 @@ def checks():
                 + ("" if masked else " (plasma-krunner.service isn't masked)")
                 + (" once a screen wakes" if waits else "" if owner == "plasmashell" else f" (org.kde.krunner is held by {owner or 'nobody'})"),
                 "systemctl --user mask --now plasma-krunner.service && systemctl --user restart plasma-plasmashell"))
+    # and Atom's power page is KDE's log-out screen (Ctrl+Alt+Del, the PC's power button): the same way
+    r = util.run("busctl", "--user", "status", "org.kde.LogoutPrompt", quiet=True)
+    owner = next((l.split("=", 1)[1] for l in (r.stdout.splitlines() if r else []) if l.startswith("Comm=")), "")
+    waits = not owner and displays.asleep()
+    out.append((owner == "plasmashell" or waits, "Ctrl+Alt+Del and the power button open Atom's power page"
+                + (" once a screen wakes" if waits else "" if owner == "plasmashell" else f" (org.kde.LogoutPrompt is held by {owner or 'nobody'})"),
+                "systemctl --user restart plasma-plasmashell"))
     out.extend(modules.doctor_checks(cfg))
     old = install.old_paths()
     out.append((not old, "nothing calls the scripts at their old place (they're in bin/)"

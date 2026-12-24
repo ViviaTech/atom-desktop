@@ -37,6 +37,14 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - **Atom's launcher names what's next to your pick**: on Apps and in the search the names before and after it read as a list, each
   with its icon. Turning the ring moves the list; pointing at a name lights its icon, a click opens it, a right click has its menu.
 
+**Power**
+- **Ctrl+Alt+Del and the PC's power button open Atom's power page**, not KDE's log-out screen (which still comes up by itself if
+  the desktop isn't running).
+- The page has **Switch user** and **Hibernate** where the PC can do them. With somebody else logged in it says who, and turning the
+  PC off waits for a second press.
+- Every name and key hint on it is easy to read over any wallpaper, and it no longer picks the action that happens to come up under a
+  resting pointer.
+
 **Game Keeper**
 - Each game has a switch, **Let Game Keeper tune it**, in its panel and in Settings. While Steam is open the change waits, and
   it's made as soon as Steam closes. Off puts the game back as it was. No more commands to type.

@@ -7,8 +7,8 @@
 //   Connections { target: KRunner; function onRequested(action, query) {...} }    action: display | query | clipboard
 //
 // It owns org.kde.krunner on the session bus while active; the real KRunner must not run (rice.py masks its
-// unit, plasma-krunner.service). If the name is taken when it turns active, it takes it the moment it's free.
-#include <QDBusServiceWatcher>
+// unit, plasma-krunner.service; busplace.h).
+#include "busplace.h"
 #include <QObject>
 #include <QStringList>
 #include <QVariantMap>
@@ -29,7 +29,7 @@ public:
     static KRunner *create(QQmlEngine *, QJSEngine *);
     bool active() const { return m_active; }
     void setActive(bool on);
-    bool owner() const { return m_owner; }
+    bool owner() const { return m_place.owner(); }
     void request(const QString &action, const QString &query = {});
 
 Q_SIGNALS:
@@ -39,11 +39,9 @@ Q_SIGNALS:
 
 private:
     explicit KRunner(QObject *parent = nullptr);
-    void claim();
     bool m_active = false;
-    bool m_owner = false;
     bool m_exported = false;
-    QDBusServiceWatcher *m_watcher = nullptr;
+    BusPlace m_place;
 };
 
 // /App, org.kde.krunner.App: what other programs call (and Plasma's desktop, until 6.7)

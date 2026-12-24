@@ -104,7 +104,7 @@ Item {
 
     // The file is watched and read without a process (WatchedJson: inotify + XMLHttpRequest; plasmashell runs
     // with QML_XHR_ALLOW_FILE_READ=1). rice.py replaces it on every wallpaper change, so every widget follows
-    // its screen at once. Without that variable (the logout screen, the splash) a read never answers, so
+    // its screen at once. Without that variable (the splash) a read never answers, so
     // after a short wait `cat` reads it through RiceShell (the screen's file, else the global palette.json).
     // An unchanged file leaves `values` alone: a new object re-runs every binding on the raw palette (the desk
     // layout, the rim stops, a module's art), and every palette re-reads at each colour scheme switch.

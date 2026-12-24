@@ -253,7 +253,7 @@ Shortcuts: `Meta` opens the launcher; `Meta+V` clipboard history; `Meta+Alt+N` /
 | `qml/AtomBar/` | Atom's bar (`import AtomBar`): the panel container's QML (`Bar`, the island model, geometry), bar styles (`styles/<id>/`), the taskbar editor (`Editor`, `editor/`) |
 | `qml/AtomSettings/` | Standalone System Settings UI, custom `DisplayPage`, Atom native module pages (`AtomFeaturesPage`, `AtomBatteryPage`, `AtomPadPage`), and Kirigami/Union skin components |
 | `plasmoids/` | Core Plasma 6 widgets (`com.viviatech.{bar,launcher,glimpse,desk,clock,status,quick,sysstats,network,storage,session,tiling,button,shell}`; `bar` is the panel container, `button` any bar button: `atom/buttons.py`) |
-| `lnf/` | Look-and-feel package (`com.viviatech.rice`): splash and logout screens, and the layout a new profile starts with (Atom's bar) |
+| `lnf/` | Look-and-feel package (`com.viviatech.rice`): splash, and the layout a new profile starts with (Atom's bar) |
 | `wallpapers/`, `qml/AtomLock/` | The lock screen: Atom's wallpaper plugin for Plasma's greeter, and the faces it shows the time with ([qml/AtomLock/README.md](qml/AtomLock/README.md)) |
 | `plasma-style/`, `kwin/`, `templates/`, `shell/` | Plasma Style generator, KWin effects & `rice_islands` script, config templates, shell rice |
 | `systemd/` | Core & native module user units (display watcher, updater, keyboard RGB, pad daemon) |

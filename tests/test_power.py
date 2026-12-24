@@ -3,6 +3,7 @@ power_host.py's logind: nothing here can reach the machine's."""
 import contextlib
 import json
 import os
+import pwd
 import re
 import shutil
 import subprocess
@@ -155,28 +156,49 @@ class EndOfTheSession(unittest.TestCase):
         self.assertFalse(power.NOTE.exists())
 
 
+    def test_what_the_page_may_offer(self):
+        self.host()
+        (self.dir / "sessions.json").write_text(json.dumps([["1", os.getuid(), "me", "user"], ["2", 60578, "greeter", "greeter"]]))
+        with mock.patch.object(power, "_people", return_value={os.getuid(): None}):
+            self.assertEqual(power.can(), {"hibernate": True, "switch": False, "others": []})       # (alone on it)
+        with mock.patch.object(power, "_people", return_value={os.getuid(): None, 1234: None}):
+            self.assertTrue(power.can()["switch"])
+        (self.dir / "sessions.json").write_text(json.dumps([["1", os.getuid(), "me", "user"], ["7", 0, "root", "user"], ["8", 0, "root", "user"]]))
+        self.assertEqual(power.others(), [(pwd.getpwuid(0).pw_gecos.split(",")[0].split() or ["root"])[0]])     # (once, however often)
+        run = util.run
+        with mock.patch.object(util, "run", side_effect=lambda *c, **kw: locked.append(c) if c[0] == "loginctl" else run(*c, **kw)):
+            locked = []                         # (never a real lock)
+            self.assertTrue(power.switch())
+        self.assertEqual(locked, [("loginctl", "lock-session")])
+        self.until(lambda: "seat SwitchToGreeter" in self.log.read_text())
+
+    def test_hibernate_names_what_keeps_the_pc_awake(self):
+        self.holding(60)
+        self.host()
+        with mock.patch.object(power, "_offer", return_value=False) as offer:
+            self.assertTrue(power.go("hibernate"))
+        self.assertEqual(offer.call_args[0][2], "Hibernate anyway")
+
+
 class Notes(unittest.TestCase):
     def test_both_ways_of_writing_it(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(power, "NOTE", Path(d) / "atom-power.ini"):
             self.assertIsNone(power.noted())
             power.note("reboot")
             self.assertEqual(power.noted(), "reboot")
-            power.NOTE.write_text("[General]\naction=shutdown\n")       # as QSettings writes it
+            power.NOTE.write_text("[General]\naction = shutdown\n")
             self.assertEqual(power.noted(), "shutdown")
             power.note("logout")
             self.assertIsNone(power.noted())
             power.arm()
             self.assertFalse(power.NOTE.exists())
 
-    def test_kdes_prompt_notes_it_in_the_same_place(self):
-        qml = (ROOT / "lnf/com.viviatech.rice/contents/logout/Logout.qml").read_text()
-        self.assertIn(f'StandardPaths.RuntimeLocation) + "/{power.NOTE.name}"', qml)
-        self.assertRegex(qml, r'note\.setValue\("action", id\); note\.sync\(\)')
-
     def test_the_power_page_falls_back_on_kde(self):
         js = (ROOT / "qml/Rice/SessionActions.js").read_text()
         for action, member in power.ASK.items():
             self.assertRegex(js, re.escape(f'now: POWER + "{action}" + KDE + "{member}"'))
+        for action in (*power.SLEEP, "switch"):
+            self.assertIn(f'cmd: POWER + "{action}', js)
 
 
 class GamesDontBlockIt(unittest.TestCase):

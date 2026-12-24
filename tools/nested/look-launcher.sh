@@ -18,6 +18,7 @@
 #     pad:BUTTONS            a pretend gamepad (tools/nested/pad.py: south east dpad-down ...), if built
 #     osk:JSON               the on-screen keyboard, as the controller's daemon talks to it ({"osk":"show"}, {"osk":"press","held":true} ...)
 #     post:TOPIC=JSON        a message on the shell's Bus
+#     prompt:METHOD          what asks KDE for its log-out screen (promptAll, promptShutDown ...): the power page
 #     fullscreen:MS          a fullscreen app comes up for so long, then goes (the closed launcher gives its graphics back)
 #     log:WORDS              a mark in the log
 # Coordinates are logical, on the nested screen. OUTDIR also gets plasmashell.log.
@@ -178,6 +179,7 @@ while read -r s; do
         shot:*)  shot "${s#shot:}" ;;
         osk:*)   qdbus6 org.kde.plasmashell /Atom org.viviatech.Atom.Post pad "${s#osk:}" >/dev/null ;;
         post:*)  p=${s#post:}; qdbus6 org.kde.plasmashell /Atom org.viviatech.Atom.Post "${p%%=*}" "${p#*=}" >/dev/null ;;
+        prompt:*) qdbus6 org.kde.LogoutPrompt /LogoutPrompt "org.kde.LogoutPrompt.${s#prompt:}" >/dev/null ;;
         fullscreen:*) printf 'import QtQuick\nWindow { visibility: Window.FullScreen; visible: true; color: "black" }\n' > "$N/full.qml"
                  qml6 "$N/full.qml" >/dev/null 2>&1 & fs=$!; $F wait "${s#fullscreen:}"; kill $fs; $F wait 700 ;;
         log:*)   ;;
