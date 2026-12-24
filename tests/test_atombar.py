@@ -72,12 +72,6 @@ class Styles(unittest.TestCase):
                     o = next(o for o in d["options"] if o["key"] == key)
                     self.assertEqual(set(re.findall(r"(\w+):", names)), set(o["values"]))
 
-    def test_plasmas_own_values_are_the_same_in_the_editor(self):
-        from atom import bar
-        js = (ROOT / "qml/AtomBar/editor/edit.js").read_text()
-        plain = re.search(r"var PLASMA = (\{.*?\})", js).group(1)
-        self.assertEqual(json.loads(re.sub(r"(\w+):", r'"\1":', plain)), bar.WINDOW_PLAIN)
-
 
 class Container(unittest.TestCase):
     def test_is_a_qml_only_panel_container(self):

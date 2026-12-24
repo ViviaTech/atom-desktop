@@ -72,7 +72,7 @@ def style_ids():
     return [s["id"] for s in styles()]
 
 
-# Plasma's own values for the window settings a style may bring (qml/AtomBar/editor/edit.js PLASMA)
+# Plasma's own values for the window settings a style may bring
 WINDOW_PLAIN = {"floating": False, "floatingApplets": False, "lengthMode": "fill", "alignment": "center",
                 "hiding": "none", "opacity": "adaptive"}
 
