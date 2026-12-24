@@ -2,7 +2,8 @@ import QtQuick
 import Atom
 import Rice
 
-// The Theme page's data and actions (look-free: ThemeStudio draws it, in every launcher style): what `rice.py page`
+// The Theme page's data and actions (look-free: ThemeStudio draws it, in every launcher style), on what it shares with the look deck
+// (Atom LookModel: the page, the commands and their queue, the way back, the taskbars, the materials): what `rice.py page`
 // says (the collection, the screens, the saved looks, the moods, the size settings) and `rgb.py status` (the
 // keyboards), as rows of items by id (looks, walls, colours, materials, lsize, lstyle, selector, top, tsize, kb-<id>), and
 // the commands that change them (rice.py <image> / look load / theme set / ui set / desk backing, rgb.py set). The desk
@@ -22,163 +23,33 @@ import Rice
 // own apart), and so do its options (Prefs.adds; setPlace).
 // Live edits (an accent's colour, the intensity, a slider, a keyboard's brightness) queue: one command runs at a time
 // and only the latest value waits behind it.
-Item {
+LookModel {
     id: tm
-    visible: false
     required property var launcher
     required property RicePalette rice
-    required property string screenName     // the launcher's screen: the one edited unless "all"
-    property var page: null                 // rice.py page
     property var lights: null               // rgb.py status
-    property string target: screenName      // an output name, or "all"
-    property string materialPlace: "taskbar"    // the place whose material is being chosen
-    property bool materialInner: false          // its other half: the taskbar docked, the keyboard's keys
-    // [{ id, name, inner: its other half's area }]: what a screen's surfaces are, each with a material of its own
-    readonly property var places: [
-        { id: "taskbar", name: "Taskbar", what: "the taskbar", inner: "taskbar_docked" },
-        { id: "launcher", name: "Launcher", what: "the launcher and the power page" },
-        { id: "sheets", name: "Panels", what: "the panels that open from the taskbar" },
-        { id: "windows", name: "Windows", what: "apps, notifications, the game menu and Atom Settings" },
-        { id: "keyboard", name: "Keyboard", what: "the on-screen keyboard", inner: "keys" },
-    ]
-    readonly property var place: places.find(p => p.id === materialPlace) || places[0]
-    readonly property string materialArea: materialInner && place.inner ? place.inner : place.id
-    property string busy: ""                // the key of what's being applied ("" = nothing)
-    property string status: ""              // what the last command said when it failed
+    property string lightsRaw: ""
     property var rows: []
     property int rev: 0
-    property string pageRaw: ""
-    property string lightsRaw: ""
-    property bool unread: false             // rice.py page didn't answer
-    property var liveQueue: ({})            // per-key waiting live edits: key -> { key, argv, opts }
-    readonly property bool hasLive: Object.keys(liveQueue).length > 0
-    signal changed(string did)
-    signal turned(string words, bool back)
-    property double ranAt: 0                // when the last command began (seconds)
-    WatchedJson { id: undoFile; path: sh.home + "/.local/state/rice/undo.json" }
-    readonly property var steps: (undoFile.value && undoFile.value.steps) || []
-    readonly property var redos: (undoFile.value && undoFile.value.redo) || []
-    function undo(id) { if (steps.length) { draft = ({}); run("live:undo", riceCmd(id ? ["undo", String(id)] : ["undo"])) } }
-    function redo() { if (redos.length) { draft = ({}); run("live:redo", riceCmd(["redo"])) } }
-    // (the file's watch answers a moment after the command that wrote it)
-    Timer {
-        id: tellTimer
-        interval: 150
-        onTriggered: { const s = tm.steps[tm.steps.length - 1]; if (s && s.last >= tm.ranAt - 0.2) tm.changed(s.did) }
-    }
-    property var activeDraftKeys: []
-    property bool activeNoReload: false
-    property var draft: ({})                // values shown while they're on their way: { "accent:primary": "#hex", intensity, "kb:<id>:<key>" }
-    // Dedicated reactive slider values so sliding never forces tm.build() to recreate GPU-shader card Repeaters
+    // Dedicated reactive slider values so sliding never forces build() to recreate GPU-shader card Repeaters
     readonly property real lsizeValue: draft["slider:lsize"] !== undefined ? Number(draft["slider:lsize"]) : launcher.homeSize
-    readonly property real topSizeValue: draft["slider:top"] !== undefined ? Number(draft["slider:top"]) : ((page && page.top && page.top.size) ? Number(page.top.size) : 1.05)
-    // the screen whose own taskbar size can be set: the one being edited (every screen: none)
-    readonly property var uiScreen: target === "all" ? null : ((page && page.ui && page.ui.screens) || []).find(s => s.name === target) || null
-    readonly property real tsizeValue: {
-        const ui = (page && page.ui) || {}
-        const ownRaw = draft["ui:own"] !== undefined ? draft["ui:own"] : (uiScreen ? uiScreen.own : null)
-        const ownOn = ownRaw !== null && ownRaw !== undefined && Number(ownRaw) > 0
-        return draft["slider:tsize"] !== undefined ? Number(draft["slider:tsize"]) : (ownOn ? Number(ownRaw) : (ui.size || 1))
-    }
-
-    // the small pictures still on their way (page.pending, less what the page's background job has made since: rice.py
-    // walls-index). pic(thumb) is a picture's address, "" while it isn't there: its card fills in when it is
-    WatchedJson { id: madeFile; path: sh.home + "/.cache/rice/thumbs.json"; active: ((tm.page && tm.page.pending) || []).length > 0 }
-    readonly property var waiting: {
-        const p = (page && page.pending) || [], made = new Set(p.length && madeFile.value ? madeFile.value.made || [] : [])
-        return new Set(p.filter(t => !made.has(t)))
-    }
-    function pic(thumb) { return thumb && !waiting.has(thumb) ? "file://" + thumb : "" }
-
-    readonly property var screens: page ? page.screens : []
     readonly property var modules: page && page.modules ? page.modules : []
     // the ones there is something of to see: their look is chosen here, everything else about a module in Atom Settings
     readonly property var lookModules: modules.filter(m => m.plasmoid || (m.schema || []).some(o => o.look))
     readonly property var missingBarModules: page && page.missingBarModules ? page.missingBarModules : []
-    readonly property var targets: target === "all" ? screens : screens.filter(s => s.name === target)
-    readonly property string targetLabel: target === "all" ? "every screen" : "the " + ((screens.find(s => s.name === target) || {}).label || target)
-
+    keptDrafts: ["slider:lsize"]            // (until onHomeSizeChanged drops it: no snap back while the settings are read)
     RiceShell {
         id: sh
         onNewData: (source, data) => {
             const out = data["stdout"] ?? ""
-            const kind = (source.match(/#(\w+)(?: \d+)?$/) || [])[1]
-            // the same answer as last time changes nothing (the stage asks on every opening)
-            if (kind === "tpage") {
-                tm.unread = !out && !tm.page
-                if (out && out !== tm.pageRaw) {
-                    try {
-                        tm.page = JSON.parse(out)
-                        tm.pageRaw = out
-                        // (a material on its way is in the page now)
-                        if (tm.draft.material !== undefined && !/^(material|mix):/.test(tm.busy)) {
-                            const d = Object.assign({}, tm.draft); delete d.material; tm.draft = d
-                        }
-                        const scrs = (tm.page && tm.page.screens) || []
-                        if (tm.target !== "all" && scrs.length && !scrs.some(s => s.name === tm.target)) {
-                            const fallback = scrs.find(s => s.name === tm.screenName) || scrs.find(s => s.main) || scrs[0]
-                            if (fallback) tm.target = fallback.name
-                        }
-                        tm.build()
-                    } catch (e) { }
-                }
-            }
-            else if (kind === "ticons") { try { tm.iconThemes = JSON.parse(out).themes } catch (e) { tm.iconThemes = tm.iconThemes || [] } }
+            const kind = (source.match(/#(\w+)$/) || [])[1]
+            if (kind === "ticons") { try { tm.iconThemes = JSON.parse(out).themes } catch (e) { tm.iconThemes = tm.iconThemes || [] } }
             else if (kind === "tlights") { if (out && out !== tm.lightsRaw) try { tm.lights = JSON.parse(out); tm.lightsRaw = out; tm.build() } catch (e) { } }
-            else if (kind === "tapply") {
-                const code = data["exit code"] ?? 0
-                const failedKeys = tm.activeDraftKeys
-                const skipReload = tm.activeNoReload
-                tm.activeDraftKeys = []
-                tm.activeNoReload = false
-                tm.status = code !== 0 ? String(data["stderr"] ?? "").trim().split("\n").pop() : ""
-                if (code !== 0 && failedKeys.length) {
-                    const d = Object.assign({}, tm.draft)
-                    for (const dk of failedKeys) delete d[dk]
-                    tm.draft = d
-                    tm.build()
-                }
-                const back = tm.busy === "live:undo"
-                if (back || tm.busy === "live:redo") { if (code === 0) tm.turned(String(data["stdout"] ?? "").trim().split("\n").pop(), back) }
-                else if (code === 0) tellTimer.restart()
-                tm.busy = ""
-                const nextKeys = Object.keys(tm.liveQueue)
-                if (nextKeys.length) {
-                    const nk = nextKeys[0]
-                    const next = tm.liveQueue[nk]
-                    const q = Object.assign({}, tm.liveQueue)
-                    delete q[nk]
-                    tm.liveQueue = q
-                    tm.run(next.key, next.argv, next.opts)
-                } else if (!skipReload) {
-                    tm.reload()
-                }
-            }
             disconnectSource(source)
         }
     }
-    function reload() {
-        sh.connectSource('python3 "$HOME/.config/plasma-rice/rice.py" page #tpage')
-        sh.connectSource('python3 "$HOME/.config/plasma-rice/bin/rgb.py" status #tlights')
-    }
-    function riceCmd(args) { return ["python3", sh.home + "/.config/plasma-rice/rice.py"].concat(args) }
-    function run(key, argv, opts) {
-        if (busy) {
-            if (key.startsWith("live:")) {
-                const q = Object.assign({}, liveQueue)
-                q[key] = { key: key, argv: argv, opts: opts || null }
-                liveQueue = q
-            }
-            return
-        }
-        if (Shell.debug) { console.warn("ATOM theme run", argv.slice(1).join(" ")); return }   // the nested tests: never for real
-        busy = key
-        ranAt = Date.now() / 1000
-        activeDraftKeys = (opts && opts.draftKeys) || []
-        activeNoReload = !!(opts && opts.noReload)
-        status = ""
-        sh.exec("tapply", argv)
-    }
+    onReloading: sh.connectSource('python3 "$HOME/.config/plasma-rice/bin/rgb.py" status #tlights')
+    onFresh: build()
     // what Enter (or the bright pill) does to an item
     function apply(it) {
         if (!it || busy) return
@@ -203,27 +74,6 @@ Item {
     }
 
     // ------------------------------------------------------------------ live edits and the rows' tools
-    function setDraft(k, v, rebuild) {
-        const d = Object.assign({}, draft)
-        d[k] = v
-        draft = d
-        if (rebuild !== false) build()
-    }
-    function dropDraft(k, v) { if (draft[k] !== undefined && Math.abs(draft[k] - v) < 0.001) { const d = Object.assign({}, draft); delete d[k]; draft = d } }
-    // a size slider let go at v (on its steps): shown at once, applied in the background (the latest per key waits)
-    function slide(it, v) {
-        if (!it || !it.slider) return
-        v = Math.round(Math.round(Math.max(it.min, Math.min(it.max, v)) / it.step) * it.step * 100) / 100
-        const dk = "slider:" + it.key
-        // Do not call build() here: sliders bind to reactive lsizeValue/topSizeValue/tsizeValue so card Repeaters stay alive
-        setDraft(dk, v, false)
-        const argv = it.key === "lsize" ? ["launcher", "size", String(v)]
-                   : it.key === "top" ? ["top", "size", String(v)]
-                   : it.own ? ["ui", "set", "--screen", it.screen || screenName, "--own", String(v)]
-                   : ["ui", "set", "--size", String(v)]
-        run("live:" + it.key, riceCmd(argv), { draftKeys: [dk], noReload: it.key === "lsize" })
-    }
-    function sizeText(v) { return Number(v).toFixed(2) + "×" }
     // the desk clock's backing (settings desk.backing, read live by the desk through Prefs.deskBacking): a soft frost
     // behind the clock's text, never, where the spot under it is busy (layout.py measures it), or always
     readonly property var backings: [
@@ -254,66 +104,7 @@ Item {
         setDraft("date", mode, false)
         run("live:date", riceCmd(["desk", "date", mode]), { draftKeys: ["date"], noReload: true })
     }
-    // the taskbar's GPU rings (settings bar.gpus, read live by sysstats through Prefs.barGpus): offered on machines
-    // with two or more GPUs that can tell their load (Shell.gpus: what sysstats found)
-    readonly property int gpuCount: Shell.gpus && Shell.gpus.found && Shell.gpus.found.gpus
-        ? Shell.gpus.found.gpus.filter(g => g.smi || (g.missing || []).indexOf("load") < 0).length : 0
-    readonly property var gpuRings: [
-        { mode: "busiest", name: "The busiest", icon: "stadia_controller",
-          desc: "One GPU ring on the taskbar, for whichever GPU is working hardest; the popup lists them all." },
-        { mode: "each", name: "One per GPU", icon: "view_week",
-          desc: "A ring for each GPU on the taskbar, a sleeping one's empty and dimmed." },
-    ]
-    readonly property string gpuRingsValue: draft.gpus !== undefined ? draft.gpus : Prefs.barGpus
-    function setGpuRings(mode) {
-        if (gpuRingsValue === mode) return
-        setDraft("gpus", mode, false)
-        run("live:gpus", riceCmd(["bar", "gpus", mode]), { draftKeys: ["gpus"], noReload: true })
-    }
-    // The taskbars (page.bar = rice.py bar: { styles, screens: { name: { bar, bars, widgets, style, options } },
-    // newScreens, follow }): the style and its options go to the screens edited; what's on the bars is arranged on
-    // them, in Atom's taskbar editor (editBar).
-    readonly property var barInfo: page && page.bar ? page.bar : ({ styles: [], screens: {}, newScreens: true, follow: true })
-    readonly property var barStyles: barInfo.styles || []
-    readonly property int barCount: Object.keys(barInfo.screens || {}).length
-    // the bar shown: the screen's being edited (every screen: the launcher's own, then any)
-    readonly property string barScreen: {
-        const have = barInfo.screens || {}
-        for (const n of [target === "all" ? screenName : target, target === "all" ? (Object.keys(have)[0] || "") : ""]) if (have[n]) return n
-        return ""
-    }
-    readonly property var barNow: {
-        const b = (barInfo.screens || {})[barScreen]
-        if (!b) return null
-        const d = draft.bar
-        if (!d || (d.target !== "all" && d.target !== barScreen)) return b
-        return Object.assign({}, b, d.style ? { style: d.style } : {}, { options: Object.assign({}, b.options || {}, d.options || {}) })
-    }
-    readonly property var barStyle: barNow ? barStyles.find(s => s.id === barNow.style) || null : null
-    function barOption(o) { const v = ((barNow && barNow.options) || {})[o.key]; return v === undefined ? o.default : v }
-    function barArgs() { return target === "all" ? ["--bar", "all"] : ["--screen", target] }
-    function draftBar(change) {
-        const d = draft.bar && draft.bar.target === target ? draft.bar : { target: target, options: {} }
-        setDraft("bar", Object.assign({}, d, change), false)
-    }
-    function setBarStyle(id) {
-        if (!barNow || barNow.style === id) return
-        draftBar({ style: id })
-        run("live:barstyle", riceCmd(["bar", "style"].concat(barArgs(), [id])), { draftKeys: ["bar"] })
-    }
-    function setBarOption(key, v) {
-        if (!barNow || !barStyle) return
-        const o = Object.assign({}, (draft.bar && draft.bar.target === target && draft.bar.options) || {}); o[key] = v
-        draftBar({ options: o })
-        run("live:baropt:" + key, riceCmd(["bar", "option"].concat(barArgs(), [key + "=" + v])), { draftKeys: ["bar"] })
-    }
-    readonly property bool barFollow: draft.follow !== undefined ? draft.follow : Prefs.barFollow
-    function setBarFollow(on) { setDraft("follow", on, false); run("live:barfollow", riceCmd(["bar", "follow", on ? "on" : "off"]), { draftKeys: ["follow"], noReload: true }) }
-    readonly property bool barNewScreens: draft.newScreens !== undefined ? draft.newScreens : barInfo.newScreens !== false
-    function setBarNewScreens(on) { setDraft("newScreens", on, false); run("live:barnew", riceCmd(["bar", "new-screens", on ? "on" : "off"]), { draftKeys: ["newScreens"] }) }
-    // this screen's bar on every other screen: its islands, its style and its settings (each keeps its size)
-    function copyBar() { if (barScreen) run("live:barcopy", riceCmd(["bar", "copy", "--screen", barScreen])) }
-    // Atom's taskbar editor, on that bar: the launcher makes way
+    // Atom's taskbar editor, on the bar shown: the launcher makes way
     function editBar() {
         if (!barScreen) return
         if (Shell.debug) { console.warn("ATOM theme run", ["bar", "edit", "--screen", barScreen].join(" ")); return }
@@ -450,8 +241,6 @@ Item {
         run("live:accent", riceCmd(["theme", "set", "--screen", target, "--" + role, "auto"]))
     }
     readonly property real intensity: { const d = draft.intensity; if (d !== undefined) return d; const ov = here().overrides || {}; return ov.intensity !== undefined && ov.intensity !== "auto" ? Number(ov.intensity) : 1 }
-    // the screen whose colours are shown: the one being edited (every screen: the launcher's own)
-    function here() { const n = target === "all" ? screenName : target; return screens.find(s => s.name === n) || screens.find(s => s.name === screenName) || screens.find(s => s.main) || screens[0] || {} }
     // the saved looks: their names' length is rice.py's (it trims them the same way)
     readonly property int nameLen: (page && page.presetLen) || 24
     function savePreset(name) { const n = String(name || "").trim().slice(0, nameLen); if (n) run("save", riceCmd(["look", "save", n])) }
@@ -498,94 +287,18 @@ Item {
             run("live:uiown", riceCmd(["ui", "set", "--screen", sc.name, "--own", on ? String(v) : "auto"]))
         }
     }
-    // a fresh answer from rice.py / rgb.py replaces what was shown while on its way
-    onPageRawChanged: if (!busy && !hasLive) {
-        // Keep in-flight Prefs-watched lsize draft until onHomeSizeChanged drops it (avoids 60ms WatchedJson snap-back)
-        const d = {}
-        if (draft["slider:lsize"] !== undefined) d["slider:lsize"] = draft["slider:lsize"]
-        draft = d
-    }
     onLightsRawChanged: if (!busy && !hasLive) {       // the keyboards' answer replaces what was shown on its way
         const d = {}; for (const k in draft) if (!k.startsWith("kb:")) d[k] = draft[k]; draft = d
     }
 
-    function screenLabel(name) { const sc = screens.find(x => x.name === name || x.id === name); return sc ? sc.label : name }
     function moodLabel() { const ov = here().overrides || {}; return ov.mood ? ov.mood[0].toUpperCase() + ov.mood.slice(1) : "Automatic colours" }
     function kbDraft(id) {
         const o = {}
         for (const k of ["on", "mode", "style", "effect", "follow", "brightness", "colour"]) if (draft["kb:" + id + ":" + k] !== undefined) o[k] = draft["kb:" + id + ":" + k]
         return o
     }
-    // every material there is, live from Atom Prefs (Atom's own, then yours as `atom material add` built them: one
-    // added shows up at once), each { id, name, desc, kind, builtin, author, animated, params: [{ id, name, min,
-    // max, step, default }] }. Liquid glass isn't a field material: its entry is here.
-    readonly property var materialCatalog: Prefs.materials.map(id => {
-        const i = Prefs.materialInfo(id)
-        return i ? { id: id, name: i.name, desc: i.description || "", kind: i.kind, builtin: !!i.builtin, author: i.author || "",
-                     animated: !!i.animated, params: i.params || [] }
-                 : { id: id, name: "Liquid glass", desc: "Glass that bends what's behind it at its rim, windows included.",
-                     kind: "live", builtin: true, author: "", animated: false, params: [] }
-    })
-    readonly property var materialNames: {
-        const o = { noise: "Grain" }
-        for (const m of materialCatalog) o[m.id] = m.name
-        return o
-    }
-    // `style` on the places `parts` of the screens edited
-    function wear(style, parts) {
-        if (busy) return
-        setDraft("material", { target: target, parts: parts, style: style })
-        run("material:" + style, riceCmd(["material", "--screen", target, "--part", parts.join(","), style]), { draftKeys: ["material"] })
-    }
-    // a parameter let go at v: Atom Prefs reads it back from the settings (every surface and card wearing it
-    // follows), KWin gets it with the windows' file
-    function setMaterialParam(mid, pid, v) {
-        run("live:mparam:" + mid + ":" + pid, riceCmd(["material", "set", mid, pid, String(v)]), { noReload: true })
-    }
-    // what a place (a part, "taskbar_docked" or "keys") adds to its material, on the screens edited: read back live
-    // through Prefs.adds()
-    function placeCmd(area, rest) { return riceCmd(["material", "modifier"].concat(target === "all" ? [] : ["--screen", target], [area], rest)) }
-    function setPlace(area, key, v) { run("live:place:" + area + ":" + key, placeCmd(area, [key, String(v)]), { noReload: true }) }
-    function resetPlace(area) { run("live:place:" + area + ":reset", placeCmd(area, ["reset"]), { noReload: true }) }
-    // the mixes (Prefs.mixes: live, no reload needed but for what the screens wear)
-    function wearMix(m, area) {
-        if (busy) return
-        setDraft("material", { target: target, parts: [materialPlace], style: m.material })
-        run("mix:" + m.id, riceCmd(["material", "mix"].concat(target === "all" ? [] : ["--screen", target], ["wear", m.id, area])), { draftKeys: ["material"] })
-    }
-    function saveMix(name, area) {
-        const n = String(name || "").trim()
-        if (n) run("live:mix", riceCmd(["material", "mix", "--screen", target === "all" ? screenName : target, "save", n, area]), { noReload: true })
-    }
-    function removeMix(id) { run("live:mix", riceCmd(["material", "mix", "remove", id]), { noReload: true }) }
-    function suggestMix(mat) {
-        const base = materialNames[mat] || "Mix", used = Prefs.mixes.map(m => m.name.toLowerCase())
-        let i = 1
-        while (used.indexOf((base + " " + i).toLowerCase()) >= 0) i++
-        return base + " " + i
-    }
-    // what a screen wears, with a pick on its way shown already
-    function wearing(s) {
-        const m = Object.assign({}, (s && s.materials) || {})
-        const d = draft.material
-        if (d && s && (d.target === "all" || d.target === s.name)) for (const p of d.parts) m[p] = d.style
-        return m
-    }
-    // the names of the materials the edited screens wear on the places `ps`, each once
-    function materialsOn(ps) {
-        const out = []
-        for (const s of targets) for (const p of ps) { const n = materialNames[wearing(s)[p]]; if (n && out.indexOf(n) < 0) out.push(n) }
-        return out
-    }
     // ------------------------------------------------------------------ the rows
     function fileName(p) { return p ? String(p).split("/").pop() : "" }
-    // the part of look `p` that goes on screen `name`
-    function lookOn(p, name) {
-        const l = p.layout || [], pl = p.plan && p.plan[name]
-        return l.find(e => pl && e.id === pl.from) || l.find(e => e.main) || l[0] || null
-    }
-    // this desk as a look: what saving it would keep, as far as its card shows it
-    readonly property var deskLook: ({ layout: screens.map(s => Object.assign({}, s, { materials: wearing(s), bar: (barInfo.screens || {})[s.name] })) })
     function build() {
         if (!page) return
         const out = []
@@ -722,7 +435,6 @@ Item {
         rows = out
         rev++
     }
-    onTargetChanged: build()
     // Dropping slider:lsize does not call build() so GPU-shader cards stay instantiated while zooming
     Connections { target: tm.launcher; function onHomeSizeChanged() { tm.dropDraft("slider:lsize", tm.launcher.homeSize) } }
     Connections {
@@ -736,7 +448,5 @@ Item {
         function onModulesChanged() { if (tm.draft.depth !== undefined && tm.draft.depth === Prefs.moduleEnabled("depth", false)) { const d = Object.assign({}, tm.draft); delete d.depth; tm.draft = d } }
         function onDeskBackingChanged() { if (tm.draft.backing === Prefs.deskBacking) { const d = Object.assign({}, tm.draft); delete d.backing; tm.draft = d } }
         function onDeskDateChanged() { if (tm.draft.date === Prefs.deskDate) { const d = Object.assign({}, tm.draft); delete d.date; tm.draft = d } }
-        function onBarFollowChanged() { if (tm.draft.follow === Prefs.barFollow) { const d = Object.assign({}, tm.draft); delete d.follow; tm.draft = d } }
-        function onBarGpusChanged() { if (tm.draft.gpus === Prefs.barGpus) { const d = Object.assign({}, tm.draft); delete d.gpus; tm.draft = d } }
     }
 }

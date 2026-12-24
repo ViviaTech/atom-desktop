@@ -12,6 +12,12 @@ Frost 1.0 Frost.qml
 PowerWindow 1.0 PowerWindow.qml
 GameMenu 1.0 GameMenu.qml
 Backdrop 1.0 Backdrop.qml
+LookModel 1.0 look/LookModel.qml
+LookCard 1.0 look/LookCard.qml
+RoundImage 1.0 look/RoundImage.qml
+NamingCard 1.0 look/NamingCard.qml
+AccentEditor 1.0 look/AccentEditor.qml
+ColourSlider 1.0 look/ColourSlider.qml
 Material 1.0 Material.qml
 LiquidGlass 1.0 LiquidGlass.qml
 FloorWindow 1.0 FloorWindow.qml

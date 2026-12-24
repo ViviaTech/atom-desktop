@@ -11,7 +11,7 @@ import Rice
 // before a part was kept, draws what it has. In words: `words` (what it looks like) and `holds` (what it brings back).
 Kirigami.ShadowedRectangle {
     id: card
-    required property Item studio
+    required property var studio
     required property var look
     property bool dim: false
     readonly property var lk: studio.look
