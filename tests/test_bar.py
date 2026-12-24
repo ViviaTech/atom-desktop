@@ -487,6 +487,18 @@ class Ensure(unittest.TestCase):
         for ui in (1.0, 1.2):                                           # (at login, and at another UI size)
             bar.ensure([screen(0, "A", ui=ui), screen(1, "B", ui=ui)], TILING_ON)
             self.assertEqual((height(3), height(new)), (60, 30))
+        # a size chosen for its screen counts for it too, from then on; the other screen's is still the user's
+        bar.take_size(["A"])
+        for ui, h in ((1.2, 52), (1.0, 43)):
+            bar.ensure([screen(0, "A", ui=ui), screen(1, "B", ui=ui)], TILING_ON)
+            self.assertEqual((height(3), height(new)), (h, 30))
+        resize(3, 60)
+        bar.take_size(["*"])                                            # (every screen without a size of its own)
+        bar.ensure(ss, dict(TILING_ON, displays={"B": {"size": 1.0}}))
+        self.assertEqual((height(3), height(new)), (43, 30))
+        resize(3, 60)
+        bar.ensure(ss, TILING_ON)
+        self.assertEqual(height(3), 60)
         # back at its screen's size it follows again; the other one is still the user's
         resize(3, 52)
         bar.ensure([screen(0, "A", ui=1.2), screen(1, "B", ui=1.2)], TILING_ON)

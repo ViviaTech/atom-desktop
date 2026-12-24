@@ -75,7 +75,7 @@ class Desk(unittest.TestCase):
                 (theme, "retheme", ran("theme", [])), (theme, "focused_output", lambda: "DP-1"), (theme, "apply_rgb", ran("lights")),
                 (theme.tokens, "write", ran("")), (kde, "set_lockscreen", ran("")), (walls, "thumb", lambda i: walls.thumb_file(i)),
                 (bar, "bars", lambda: copy.deepcopy(self.bars)), (bar, "set_config", set_config), (bar, "apply", lay_out),
-                (bar, "window", ran("window")), (bar, "backup", lambda: self.t), (panel, "ensure_bars", ran("bars")), (lock, "start", ran("lock")), (lock, "sync", ran("lock")),
+                (bar, "window", ran("window")), (bar, "REGISTRY", self.state / "bars.json"), (bar, "backup", lambda: self.t), (panel, "ensure_bars", ran("bars")), (lock, "start", ran("lock")), (lock, "sync", ran("lock")),
                 (materials, "apply", ran("materials")), (undo.subprocess, "Popen", ran("offer")), (undo, "_kept", None)):
             self.enterContext(mock.patch.object(obj, name, value))
         self.addCleanup(self.unlock)
