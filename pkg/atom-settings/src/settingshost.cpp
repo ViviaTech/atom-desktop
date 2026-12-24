@@ -290,8 +290,8 @@ void SettingsHost::discoverMetadata()
                      QStringLiteral("The controller, and Steam games kept tuned"),
                      false, true, 50, QStringLiteral("game keeper,gamekeeper,games,controller,gamepad,xbox,pad,pointer,scroll,deadzone,osk,keyboard,couch,steam,proton,shader,cache")),
         makeAtomPage(QStringLiteral("atom_place"), QStringLiteral("Weather & calendar"), QStringLiteral("partly_cloudy_day"),
-                     QStringLiteral("Where you are: its weather and its holidays"),
-                     false, true, 60, QStringLiteral("weather,city,town,place,location,forecast,calendar,holidays,country,region,bank holiday")),
+                     QStringLiteral("Where you are, and your calendars"),
+                     false, true, 60, QStringLiteral("weather,city,town,place,location,forecast,calendar,events,appointments,google calendar,outlook,icloud,ical,holidays,country,region,bank holiday")),
     };
     atomPages += modulePages();
 
@@ -582,6 +582,7 @@ void SettingsHost::buildSearchIndex()
     addEntry(QStringLiteral("atom_features"), QStringLiteral("This machine"), QStringLiteral("TV Focus & Room lights"), QStringLiteral("tv display switch room smart lights connector"));
     addEntry(QStringLiteral("atom_battery"), QStringLiteral("While it's on"), QStringLiteral("Battery saver actions"), QStringLiteral("60hz keyboard lights power save unplug"));
     addEntry(QStringLiteral("atom_place"), QStringLiteral("Weather"), QStringLiteral("The weather's city"), QStringLiteral("place location town forecast temperature"));
+    addEntry(QStringLiteral("atom_place"), QStringLiteral("Your calendars"), QStringLiteral("Connect a calendar"), QStringLiteral("google outlook icloud nextcloud proton ical ics webcal events appointments agenda account"));
     addEntry(QStringLiteral("atom_place"), QStringLiteral("Holidays"), QStringLiteral("Whose public holidays the calendar shows"), QStringLiteral("country region bank holiday day off"));
     addEntry(QStringLiteral("atom_pad"), QStringLiteral("Game and desktop"), QStringLiteral("Switch between the game and the desktop"), QStringLiteral("view menu hold game mode desktop pointer mouse launcher frozen stuck exit escape quit"));
     addEntry(QStringLiteral("atom_pad"), QStringLiteral("Mode"), QStringLiteral("Controller mode"), QStringLiteral("automatic desktop game mode xbox"));

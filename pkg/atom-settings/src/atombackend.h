@@ -20,6 +20,8 @@ class AtomBackend : public QObject
     Q_PROPERTY(QVariantMap keeper READ keeper NOTIFY keeperChanged)
     Q_PROPERTY(QVariantMap tuning READ tuning NOTIFY keeperChanged)      // games switched here, not applied yet: app id -> tuned
     Q_PROPERTY(QVariantMap place READ place NOTIFY placeChanged)
+    Q_PROPERTY(QVariantList calendars READ calendars NOTIFY calendarsChanged)
+    Q_PROPERTY(QVariantMap calendarLook READ calendarLook NOTIFY calendarsChanged)
     Q_PROPERTY(QVariantMap modules READ modules NOTIFY modulesChanged)
     Q_PROPERTY(QVariantMap doors READ doors NOTIFY doorsChanged)
     Q_PROPERTY(bool dirty READ dirty NOTIFY dirtyChanged)
@@ -34,6 +36,8 @@ public:
     QVariantMap keeper() const { return m_stagedKeeper; }
     QVariantMap tuning() const { return m_tuning; }
     QVariantMap place() const;          // the weather's city and the holidays' region (staged), and what they come to
+    QVariantList calendars() const { return m_stagedCalendars; }       // {id, name, server, ok, error, events; fresh, gone: to apply}
+    QVariantMap calendarLook() const { return m_calendarLook; }         // the address typed last: {looking, error, text}
     QVariantMap modules() const;        // the optional modules' own options: {id: {name, sections, config (staged), ...}}
     QVariantMap doors() const { return m_doors; }
     bool dirty() const { return m_dirty; }
@@ -47,6 +51,8 @@ public:
     Q_INVOKABLE void tuneGame(const QString &appid, bool on);
     Q_INVOKABLE void setCity(const QString &text);          // looked up first; "" is the time zone's
     Q_INVOKABLE void setHolidays(const QString &text);      // a country or region by name or code; "" the system's, "none"
+    Q_INVOKABLE void connectCalendar(const QString &address);           // looked at first; what isn't a calendar isn't kept
+    Q_INVOKABLE void removeCalendar(const QString &id, bool remove);
     Q_INVOKABLE void setModuleOption(const QString &id, const QString &key, const QVariant &value);
     Q_INVOKABLE void applyChanges();
     Q_INVOKABLE void discardChanges();
@@ -59,6 +65,7 @@ Q_SIGNALS:
     void padChanged();
     void keeperChanged();
     void placeChanged();
+    void calendarsChanged();
     void modulesChanged();
     void doorsChanged();
     void dirtyChanged();
@@ -98,6 +105,7 @@ private:
         QJsonObject padStatus;
         QJsonObject keeperStatus;
         QJsonObject managerStatus;
+        QJsonArray calendars;           // the connected ones (atom/calendars.py), without their addresses
         QJsonObject place;              // where the system says this is (atom/place.py)
     };
 
@@ -114,6 +122,7 @@ private:
         std::function<void()> done;
         QString script = QStringLiteral("rice.py");
     };
+    void lookAtCalendar(const QString &address);
     void refresh(const QString &script) const;      // one of bin/'s fetchers, now and in its own time
     void runSteps(QList<Step> steps);
     void endApply(const QString &error);
@@ -131,6 +140,11 @@ private:
     QVariantMap m_livePlace;       // {city, holidays} as settings.json has them, "" for none of one's own
     QVariantMap m_stagedPlace;
     QVariantMap m_placeInfo;       // what the page says about them
+    QVariantList m_liveCalendars;
+    QVariantList m_stagedCalendars;
+    QVariantMap m_calendarLook;
+    QMap<QString, QString> m_calendarAddresses;     // those of the fresh ones: id -> address, until they're saved
+    int m_calendarAsked = 0;       // the newest look: an older answer is dropped
     int m_cityLookup = 0;          // the newest one: an older answer is dropped
     QMap<QString, ModuleOptions> m_modules;
     QVariantMap m_doors;

@@ -162,12 +162,13 @@ AtomBackend::ProbeData AtomBackend::probeSync(const QString &repoRoot)
     // 1. The settings as Atom reads them, the tiered module registry, capabilities and version
     const QString pyCode = QStringLiteral(
         "import json, sys; sys.path.insert(0, sys.argv[1]); "
-        "import atom; from atom import caps, modules, place, util; "
+        "import atom; from atom import calendars, caps, modules, place, util; "
         "print(json.dumps({"
         "'settings': util.settings(), "
         "'version': getattr(atom, '__version__', ''), "
         "'found': caps.found(), "
         "'place': place.here(), "
+        "'calendars': calendars.here(), "
         "'native': modules.state_list(tiers=('native',)), "
         "'optional': modules.state_list(tiers=modules.EXTERNAL_TIERS)"
         "}))");
@@ -178,6 +179,7 @@ AtomBackend::ProbeData AtomBackend::probeSync(const QString &repoRoot)
         data.version = obj.value(QStringLiteral("version")).toString();
         data.capsFound = obj.value(QStringLiteral("found")).toObject().toVariantMap();
         data.place = obj.value(QStringLiteral("place")).toObject();
+        data.calendars = obj.value(QStringLiteral("calendars")).toArray();
         data.nativeModules = obj.value(QStringLiteral("native")).toArray();
         data.optionalModules = obj.value(QStringLiteral("optional")).toArray();
     }
@@ -432,9 +434,16 @@ void AtomBackend::applyProbe(const ProbeData &data)
         {QStringLiteral("systemRegion"), Holidays::nameOf(Holidays::regionOf(data.place.value(QStringLiteral("country")).toString()))},
     };
 
+    m_liveCalendars = data.calendars.toVariantList();
+    m_stagedCalendars = m_liveCalendars;
+    m_calendarAddresses.clear();
+    m_calendarLook.clear();
+    ++m_calendarAsked;
+
     rebuildDoors(data);
     recomputeDirty();
 
+    Q_EMIT calendarsChanged();
     Q_EMIT featuresChanged();
     Q_EMIT batteryChanged();
     Q_EMIT padChanged();
@@ -730,9 +739,94 @@ void AtomBackend::setHolidays(const QString &text)
     Q_EMIT placeChanged();
 }
 
+// What's at an address, before anything is kept: bin/agenda.py reads the calendar there and says its name, or what is wrong.
+// The address goes in by standard input (it's a password to the calendar: every program sees an argument).
+void AtomBackend::connectCalendar(const QString &address)
+{
+    const int asked = ++m_calendarAsked;
+    if (address.trimmed().isEmpty()) {
+        m_calendarLook.clear();
+        Q_EMIT calendarsChanged();
+        return;
+    }
+    m_calendarLook = {{QStringLiteral("looking"), true}, {QStringLiteral("text"), address}};
+    Q_EMIT calendarsChanged();
+    const auto wrong = [this, asked, address](const QString &why) {
+        if (asked == m_calendarAsked) {
+            m_calendarLook = {{QStringLiteral("error"), why}, {QStringLiteral("text"), address}};
+            Q_EMIT calendarsChanged();
+        }
+    };
+    auto *proc = new QProcess(this);
+    connect(proc, &QProcess::errorOccurred, this, [proc, wrong](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart) {
+            proc->deleteLater();
+            wrong(QStringLiteral("Python can't be started."));
+        }
+    });
+    connect(proc, &QProcess::finished, this, [this, proc, asked, wrong]() {
+        proc->deleteLater();
+        const QVariantMap found = QJsonDocument::fromJson(proc->readAllStandardOutput()).object().toVariantMap();
+        const QString id = found.value(QStringLiteral("id")).toString();
+        if (id.isEmpty()) {
+            wrong(found.value(QStringLiteral("error"), QStringLiteral("It can't be looked at right now.")).toString());
+            return;
+        }
+        if (asked != m_calendarAsked) {
+            return;
+        }
+        const bool have = std::any_of(m_stagedCalendars.cbegin(), m_stagedCalendars.cend(), [&id](const QVariant &c) {
+            return c.toMap().value(QStringLiteral("id")).toString() == id;
+        });
+        if (have) {
+            wrong(QStringLiteral("That one is on the list already."));
+            return;
+        }
+        m_calendarAddresses.insert(id, found.value(QStringLiteral("url")).toString());
+        m_calendarLook.clear();
+        m_stagedCalendars.append(QVariantMap{
+            {QStringLiteral("id"), id},
+            {QStringLiteral("name"), found.value(QStringLiteral("name"))},
+            {QStringLiteral("server"), found.value(QStringLiteral("server"))},
+            {QStringLiteral("events"), found.value(QStringLiteral("events"))},
+            {QStringLiteral("ok"), true},
+            {QStringLiteral("fresh"), true},
+        });
+        recomputeDirty();
+        Q_EMIT calendarsChanged();
+    });
+    proc->start(QStringLiteral("python3"), {QDir(m_repoRoot).filePath(QStringLiteral("bin/agenda.py")), QStringLiteral("look")});
+    proc->write(address.toUtf8());
+    proc->closeWriteChannel();
+}
+
+// A saved one is only marked, so it can be taken back until Apply (its address is hard to come by a second time).
+void AtomBackend::removeCalendar(const QString &id, bool remove)
+{
+    for (qsizetype i = 0; i < m_stagedCalendars.size(); ++i) {
+        QVariantMap c = m_stagedCalendars.at(i).toMap();
+        if (c.value(QStringLiteral("id")).toString() != id) {
+            continue;
+        }
+        if (m_calendarAddresses.remove(id)) {
+            m_stagedCalendars.removeAt(i);
+        } else {
+            if (remove) {
+                c.insert(QStringLiteral("gone"), true);
+            } else {
+                c.remove(QStringLiteral("gone"));
+            }
+            m_stagedCalendars[i] = c;
+        }
+        break;
+    }
+    recomputeDirty();
+    Q_EMIT calendarsChanged();
+}
+
 void AtomBackend::recomputeDirty()
 {
-    bool isDirty = false;
+    bool isDirty = m_stagedCalendars != m_liveCalendars;
     for (const FeatureSpec &f : std::as_const(m_features)) {
         if (f.stagedMode != f.liveMode) {
             isDirty = true;
@@ -877,6 +971,30 @@ void AtomBackend::applyChanges()
             }
         }});
     }
+    if (m_stagedCalendars != m_liveCalendars) {
+        QJsonArray add, remove;
+        QVariantList left;
+        for (const QVariant &v : std::as_const(m_stagedCalendars)) {
+            QVariantMap c = v.toMap();
+            const QString id = c.value(QStringLiteral("id")).toString();
+            if (c.contains(QStringLiteral("gone"))) {
+                remove.append(id);
+                continue;
+            }
+            if (c.remove(QStringLiteral("fresh"))) {
+                add.append(QJsonObject{{QStringLiteral("url"), m_calendarAddresses.value(id)},
+                                       {QStringLiteral("name"), c.value(QStringLiteral("name")).toString()}});
+            }
+            left.append(c);
+        }
+        steps.append({{QStringLiteral("connect")},
+                      QJsonDocument(QJsonObject{{QStringLiteral("add"), add}, {QStringLiteral("remove"), remove}}).toJson(QJsonDocument::Compact),
+                      [this, left]() {
+            m_liveCalendars = m_stagedCalendars = left;
+            m_calendarAddresses.clear();
+            refresh(QStringLiteral("bin/agenda.py"));
+        }, QStringLiteral("bin/agenda.py")});
+    }
     for (auto it = m_tuning.cbegin(); it != m_tuning.cend(); ++it) {
         const QString id = it.key();
         const bool last = std::next(it) == m_tuning.cend();
@@ -975,6 +1093,7 @@ void AtomBackend::endApply(const QString &error)
     Q_EMIT padChanged();
     Q_EMIT keeperChanged();
     Q_EMIT placeChanged();
+    Q_EMIT calendarsChanged();
     Q_EMIT modulesChanged();
     if (error.isEmpty()) {
         Q_EMIT applied();
@@ -997,10 +1116,15 @@ void AtomBackend::discardChanges()
     for (const QString &k : {QStringLiteral("cityState"), QStringLiteral("cityText"), QStringLiteral("regionUnknown")}) {
         m_placeInfo.remove(k);
     }
+    ++m_calendarAsked;
+    m_stagedCalendars = m_liveCalendars;
+    m_calendarAddresses.clear();
+    m_calendarLook.clear();
     for (ModuleOptions &m : m_modules) {
         m.staged = m.live;
     }
     recomputeDirty();
+    Q_EMIT calendarsChanged();
     Q_EMIT featuresChanged();
     Q_EMIT batteryChanged();
     Q_EMIT padChanged();

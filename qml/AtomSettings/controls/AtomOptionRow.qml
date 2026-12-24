@@ -8,7 +8,7 @@ Item {
     id: row
 
     required property var nav
-    required property var option            // {key, label, desc, type, default, options?, min?, max?, step?, placeholder?}
+    required property var option            // {key, label, desc, type, default, options?, min?, max?, step?, placeholder?, limit?, retries?}
     required property var value
     property string fkey: ""
     property Item sectionItem: null
@@ -100,6 +100,8 @@ Item {
                     help: typing ? "Enter keeps it, Esc puts it back." : "Type it in."
                     value: String(row.value ?? "")
                     placeholder: String(row.option.placeholder || "")
+                    limit: Number(row.option.limit || 200)
+                    retries: row.option.retries === true
                     sectionItem: row.sectionItem
                     onEdited: text => row.picked(text)
                 }

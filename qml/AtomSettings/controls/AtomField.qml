@@ -13,6 +13,9 @@ Item {
     property string help: ""
     property string value: ""
     property string placeholder: ""
+    property int limit: 200
+    property bool retries: false        // Enter on the same text tries it again (an address nobody answered at)
+    property bool kept: false
     property Item sectionItem: null
     readonly property bool typing: input.activeFocus
 
@@ -27,6 +30,7 @@ Item {
         input.selectAll()
     }
     function finish(keep) {
+        kept = keep
         if (!keep) input.text = value
         nav.endTyping()
     }
@@ -56,7 +60,7 @@ Item {
         font.family: Skin.uiFont || "Inter"
         font.pixelSize: 15
         font.weight: Font.Medium
-        maximumLength: 200
+        maximumLength: field.limit
         selectByMouse: true
 
         Keys.onPressed: event => {
@@ -76,7 +80,9 @@ Item {
             deselect()
             if (field.nav && field.nav.typingField === field) field.nav.typingField = null
             text = text.trim()
-            if (text === field.value) return
+            const again = field.retries && field.kept && text.length > 0
+            field.kept = false
+            if (text === field.value && !again) return
             field.edited(text)
             text = field.value          // (what became of it: "bavaria" is "Germany, Bavaria" now)
         }
