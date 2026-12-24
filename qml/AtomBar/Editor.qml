@@ -266,32 +266,6 @@ QtObject {
         if (ed.added.indexOf(Number(id)) < 0)
             ed.added = ed.added.concat([Number(id)])
     }
-    function setStyle(id) {
-        const c = ed.bar.applet.configuration
-        if (String(c.Style || "islands") === id)
-            return
-        // a style sets the Plasma values it needs when picked (README decision 3), and only then
-        // (and the old one's go with it)
-        const of = x => ((ed.catalog.styles || []).find(s => s.id === x) || {}).panel
-        const win = E.styleWindow(of(String(c.Style || "islands")), of(id))
-        ed.change(() => {
-            c.Style = id
-            c.writeConfig()
-            if (Object.keys(win).length && ed.bar.bridge)
-                ed.bar.bridge.set(win)
-        })
-    }
-    // one of the style's options (style.json `options`)
-    function setOption(key, value) {
-        const c = ed.bar.applet.configuration
-        const o = Object.assign({}, ed.bar.styleOptions)
-        o[key] = value
-        ed.change(() => {
-            c.StyleOptions = JSON.stringify(o)
-            c.writeConfig()
-        })
-    }
-
     // ---- the end ----
     function finish() {
         if (!ed.open || !ed.bar)

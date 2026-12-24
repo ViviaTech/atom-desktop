@@ -3,7 +3,7 @@
 A material is what Atom's surfaces are made of: the taskbar's islands, the launcher (and the power page), the
 sheets, notifications, the on-screen keyboard and the game menu, and, drawn by KWin, the space under see-through
 app windows. Each screen wears three (one for its taskbar, one for its launcher, one for its windows); pick them on
-the Theme page (Materials) or with `atom material NAME`.
+the look deck (`atom look edit`) or with `atom material NAME`.
 
 Every material is a **field as big as the screen**, and every surface wearing it shows its own cut of that field,
 so the islands, the launcher and the windows of one screen wear exactly the same material.
@@ -36,9 +36,9 @@ Check it, build it and keep it:
 
 ```
 atom material add ~/Downloads/ember          # checks it, builds it for Atom and for KWin, keeps it
-atom material ember                          # wear it everywhere (or pick it on the Theme page)
+atom material ember                          # wear it everywhere (or pick it: atom look edit)
 atom material list                           # every material there is (* = worn somewhere)
-atom material set ember glow 0.8             # a parameter (or on the Theme page, under the cards)
+atom material set ember glow 0.8             # a parameter (or in the look deck, Fine tune)
 atom material remove ember
 ```
 
@@ -60,7 +60,7 @@ vec4 atomMaterial(AtomMaterial m) { ... }
 | key | | |
 |---|---|---|
 | `format` | `1` | |
-| `name` | required | as the Theme page shows it (up to 32 characters) |
+| `name` | required | as the look deck shows it (up to 32 characters) |
 | `description` | | one sentence, on its card |
 | `author` | | |
 | `kind` | `"opaque"` (default) | a field you compute: it hides whatever is behind; Atom dithers it against banding |
@@ -68,7 +68,7 @@ vec4 atomMaterial(AtomMaterial m) { ... }
 | | `"live"` | it lies over KWin's live blur of whatever is behind, windows included: its alpha lets the blur show |
 | | `"transparent"` | true transparency with no blur behind: its alpha lets whatever is behind show sharp |
 | `inputs` | `["palette"]` | what it reads besides the palette: `"frost"`, `"wallpaper"`, `"time"` (see below) |
-| `params` | `[]` | up to 4: `{"id": "glow", "name": "Glow", "min": 0, "max": 1, "step": 0.05, "default": 0.6}` (`step`: at most 100 from `min` to `max`, default 20; each one a slider on the Theme page, under the cards) |
+| `params` | `[]` | up to 4: `{"id": "glow", "name": "Glow", "min": 0, "max": 1, "step": 0.05, "default": 0.6}` (`step`: at most 100 from `min` to `max`, default 20; each one a slider in the look deck, Fine tune) |
 | `grain` | `0` | Atom's fine grain over it (0..1; Sanded glass 0.05, Satin 0.075) |
 | `veilScale` | `1` | how much of a surface's veil (the palette's darkest surface laid over it so text reads) it takes: Aurora 0.42, so its colours stay |
 | `surfaces` | `{"veil": 0}` | the veil on surfaces carrying icons and text: the bar's islands, the sheets, the keyboard |

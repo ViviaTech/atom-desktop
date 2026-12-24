@@ -187,7 +187,7 @@ Item {
                    : ["ui", "set", "--size", String(v)]
         run("live:" + it.key, riceCmd(argv), { draftKeys: [dk], noReload: it.key === "lsize" })
     }
-    function sizeText(v) { return Number(v).toFixed(2) + "×" }
+    function sizeText(v) { return Words.times(v) }
     // the strip at the top of every screen (atom/strip.py: every taskbar shares ~/.local/state/rice/glimpse.json, live)
     WatchedJson { id: stripFile; path: sh.home + "/.local/state/rice/glimpse.json" }
     readonly property var strip: Object.assign({ showStrip: true, glimpseStyle: "pills", stripHeight: 8, showNames: false, thumbnails: true, showMedia: true,

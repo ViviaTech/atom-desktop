@@ -8,11 +8,11 @@ import AtomBar
 import "../model.js" as L
 import "edit.js" as E
 
-// The deck (the taskbar editor's right shelf), in tabs (LB / RB, Tab): Style (the bar styles, focusing one shows it
-// on the bar; the screen's taskbar material), Bar (Plasma's window settings, written through the bar's PanelBridge:
-// only those the style honours; KDE's own dialog; this bar on every screen; back to how it was; delete) and the
-// selection (a widget: its settings, its alternatives, an island of its own, remove; an island: its role, its zone,
-// its widgets, remove). Rows are data (`rows`); keys walk them, Left / Right walk a row's chips.
+// The deck (the taskbar editor's right shelf), in tabs (LB / RB, Tab): Bar (what's on it and where it is: Plasma's window
+// settings, written through the bar's PanelBridge: only those the style honours; KDE's own dialog; this bar on every
+// screen; back to how it was; delete), Look (what it looks like now, and the way to where that's chosen, qml/Atom/look/) and
+// the selection (a widget: its settings, its alternatives, an island of its own, remove; an island: its role, its zone, its
+// widgets, remove). Rows are data (`rows`); keys walk them, Left / Right walk a row's chips.
 Item {
     id: deck
     required property var host                  // the EditorWindow
@@ -27,8 +27,8 @@ Item {
     readonly property real shown: deck.w.enter(220, 560)
     opacity: deck.shown
 
-    readonly property var tabs: deck.w.selected ? ["style", "bar", "selected"] : ["style", "bar"]
-    onTabsChanged: if (deck.tabs.indexOf(deck.w.tab) < 0) deck.w.tab = "style"
+    readonly property var tabs: deck.w.selected ? ["bar", "look", "selected"] : ["bar", "look"]
+    onTabsChanged: if (deck.tabs.indexOf(deck.w.tab) < 0) deck.w.tab = "bar"
     readonly property string selName: !deck.w.selected ? "" : deck.w.selected.kind === "island" ? deck.w.islandName(deck.w.selected.id)
                                                                                                : deck.w.nameOf(Number(deck.w.selected.id))
 
@@ -39,7 +39,6 @@ Item {
         // (no catalog yet, or a style without the list: everything)
         return !deck.style || !deck.style.honours || deck.style.honours.indexOf(what) >= 0
     }
-    readonly property string material: deck.w.pal ? Prefs.material(deck.w.pal, "taskbar") : ""
 
     // ---- the rows ----
     property string armed: ""                   // an action waiting for its second press (delete the bar, copy it)
@@ -50,35 +49,12 @@ Item {
         const b = deck.bar
         if (!b)
             return out
-        if (t === "style") {
-            const own = String(b.applet.configuration.Style || "islands")     // (not the one being tried on)
-            for (const s of deck.styles)
-                out.push({ type: "style", key: s.id, label: s.name, sub: s.description, current: s.id === own, preview: s.preview || {} })
-            if (!deck.styles.length)
-                out.push({ type: "info", label: "Looking for styles…", value: "" })
-            const opts = (deck.style && deck.style.options) || []
-            if (opts.length)
-                out.push({ type: "header", label: deck.style.name })
-            for (const o of opts) {
-                const now = (b.styleOptions || {})[o.key] ?? o.default
-                if (o.type === "enum" || o.type === "bool")
-                    out.push({ type: "chips", key: "option:" + o.key, label: o.label || o.key, value: now,
-                               options: o.type === "bool" ? [{ value: true, label: "On" }, { value: false, label: "Off" }]
-                                      : (o.values || []).map(v => ({ value: v, label: String(v).charAt(0).toUpperCase() + String(v).slice(1) })) })
-                else if (o.type === "number")
-                    out.push({ type: "stepper", key: "option:" + o.key, label: o.label || o.key, value: Number(now) || 0,
-                               min: o.min ?? 0, max: o.max ?? 100, step: o.step ?? 1, unit: o.unit ?? "" })
-            }
-            out.push({ type: "header", label: "Material" })
-            out.push({ type: "chips", key: "material", label: "", value: deck.material,
-                       options: (Editor.catalog.materials || []).map(m => ({ value: m.id, label: m.name })) })
-            out.push({ type: "info", label: "This screen's taskbar wears it", value: "" })
-            for (const a of [["taskbar", "Keep text readable"], ["taskbar_docked", "…when it's docked"]])
-                out.push({ type: "chips", key: "readable:" + a[0], label: a[1],
-                           value: Prefs.adds(a[0], deck.w.pal).readable ? "on" : "off",
-                           options: [{ value: "on", label: "On" }, { value: "off", label: "Off" }] })
-            if (Prefs.isModified("taskbar", deck.w.pal) || Prefs.isModified("taskbar_docked", deck.w.pal))
-                out.push({ type: "action", key: "resetBarLayers", label: "The material as it comes", icon: "edit-undo" })
+        if (t === "look") {
+            const s = deck.style
+            if (s)
+                out.push({ type: "style", key: s.id, label: s.name, sub: s.description, preview: s.preview || {} })
+            out.push({ type: "action", key: "look", label: "Try its look on…", icon: "draw-brush" })
+            out.push({ type: "info", label: "Style, material, corners, spacing and size", value: "" })
         } else if (t === "bar") {
             const st = deck.bridge ? deck.bridge.state : {}
             const ways = (Editor.catalog.layouts || []).filter(a => !a.style || a.style === b.styleId)
@@ -103,8 +79,6 @@ Item {
             if (st.lengthMode === "custom" && deck.honours("length"))
                 out.push({ type: "stepper", key: "length", label: "How long", value: st.length || 0,
                            min: 160, max: Math.round(b.horizontal ? deck.w.width : deck.w.height), step: 40 })
-            if (deck.honours("size"))
-                out.push({ type: "stepper", key: "thickness", label: "Size", value: st.thickness || 0, min: 24, max: 160, step: 2 })
             chips("hiding", "Visibility", "visibility", [{ value: "none", label: "Always" }, { value: "autohide", label: "Auto hide" },
                                                          { value: "dodgewindows", label: "Dodge" },
                                                          { value: "windowsgobelow", label: "Below windows" }], st.hiding)
@@ -161,7 +135,7 @@ Item {
     }
     readonly property int rowCount: deck.rows.length
     function focusable(r) {
-        return !!r && (r.type === "style" || r.type === "action" || r.type === "item"
+        return !!r && (r.type === "action" || r.type === "item"
                        || r.type === "chips" || r.type === "stepper") && !r.off
     }
     // the focused row, kept on a focusable one
@@ -179,14 +153,8 @@ Item {
     onRowsChanged: Qt.callLater(deck.fixRow)
     Connections {
         target: deck.w
-        function onZoneChanged() { if (deck.w.zone === "deck") { deck.fixRow(); deck.previewFocus() } else deck.w.preview("") }
-        function onDeckRowChanged() { deck.previewFocus() }
+        function onZoneChanged() { if (deck.w.zone === "deck") deck.fixRow() }
         function onTabChanged() { Qt.callLater(deck.fixRow) }
-    }
-    // a focused style shows on the bar (until another is focused, it's picked, or the deck is left)
-    function previewFocus() {
-        const r = deck.rows[deck.w.deckRow]
-        deck.w.preview(deck.w.zone === "deck" && r && r.type === "style" && !r.current ? r.key : "")
     }
     function chipIndex(r) {
         const i = r.options.findIndex(o => o.value === r.value)
@@ -228,23 +196,14 @@ Item {
         const v = Math.max(r.min, Math.min(r.max, Number(r.value) + dir * r.step))
         if (v === r.value)
             return
-        if (r.key.indexOf("option:") === 0)
-            Editor.setOption(r.key.slice(7), v)
-        else
-            Editor.setWindow(r.key === "length" ? { minimumLength: v, maximumLength: v, length: v } : { thickness: v })
+        Editor.setWindow({ minimumLength: v, maximumLength: v, length: v })
     }
     function pick(r, value) {
         const b = deck.bar
         if (!b)
             return
-        if (r.key === "material") {
-            Editor.rice("barmaterial", ["material", "--screen", deck.w.screenName, "--part", "taskbar", value])
-        } else if (r.key === "arrange") {
+        if (r.key === "arrange") {
             Editor.arrange(value)
-        } else if (r.key.indexOf("option:") === 0) {
-            Editor.setOption(r.key.slice(7), value)
-        } else if (r.key.indexOf("readable:") === 0) {
-            Editor.rice("barlayer", ["material", "modifier", "--screen", deck.w.screenName, r.key.slice(9), "readable", value])
         } else if (r.key === "floating") {
             Editor.setWindow(value === "panel" ? { floating: true } : { floating: false, floatingApplets: value === "applets" })
         } else if (r.key === "zone") {
@@ -266,17 +225,15 @@ Item {
         const b = deck.bar
         if (!b)
             return
-        if (r.type === "style") {
-            Editor.setStyle(r.key)
-            deck.w.preview("")
-            return
-        }
         if (r.type === "item") {
             deck.w.select("item", Number(r.key))
             return
         }
         const sel = deck.w.selected
         switch (r.key) {
+        case "look":                            // (the editor closes: one thing over the screen at a time)
+            Shell.tryOn("taskbar", deck.w.screenName)
+            break
         case "classic":
             Editor.done()
             Qt.callLater(() => { const a = b.applet.internalAction("configure"); if (a) a.trigger() })
@@ -325,11 +282,6 @@ Item {
             deck.w.focusIsland = sel.id
             deck.w.removeFocused()
             break
-        case "resetBarLayers":
-            for (const a of ["taskbar", "taskbar_docked"])
-                if (Prefs.isModified(a, deck.w.pal))
-                    Editor.rice("barlayer-" + a, ["material", "modifier", "--screen", deck.w.screenName, a, "reset"])
-            break
         }
     }
 
@@ -368,7 +320,7 @@ Item {
                 Text {
                     id: tabText
                     anchors.centerIn: parent
-                    text: tabChip.modelData === "style" ? "Style" : tabChip.modelData === "bar" ? "Bar"
+                    text: tabChip.modelData === "look" ? "Look" : tabChip.modelData === "bar" ? "Bar"
                         : (deck.selName.length > 16 ? deck.selName.slice(0, 15) + "…" : deck.selName)
                     font.family: tabChip.on ? deck.w.wide : deck.w.sans
                     font.pixelSize: tabChip.on ? deck.w.d(19) : deck.w.d(15)

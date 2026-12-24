@@ -139,7 +139,6 @@ Window {
         if (win.held)
             win.cancel()
         win.sizing = null
-        win.preview("")
         win.closing = true
         openClock.stop()
         Windows.restore(win.screenName, "bareditor")
@@ -228,7 +227,7 @@ Window {
     property int focusItem: 0
     property string focusIsland: ""
     property int widgetIndex: 0
-    property string tab: "style"                // the deck's: style | bar | selected
+    property string tab: "bar"                  // the deck's: bar | look | selected
     property int deckRow: 0
     property int deckChip: 0
     property int roomIndex: 0
@@ -365,7 +364,6 @@ Window {
         if (win.zone !== "bench") {
             win.zone = "bench"
             win.addTarget = null
-            win.preview("")
         } else if (win.level === "island") {
             win.level = "item"
         } else {
@@ -424,11 +422,10 @@ Window {
     function nextTab(dir) {
         const tabs = deck.tabs
         const i = tabs.indexOf(win.tab)
-        win.tab = tabs[(i + dir + tabs.length) % tabs.length]
+        if (win.zone === "deck") win.tab = tabs[(i + dir + tabs.length) % tabs.length]      // (from elsewhere: into the one shown)
         win.deckRow = 0
         win.deckChip = 0
         win.zone = "deck"
-        win.preview("")
     }
     // X: what the focus is, in the deck
     function options() {
@@ -651,13 +648,14 @@ Window {
     function sizeTo(pt) {
         const s = win.sizing, st = win.bridge.state, b = win.barRect
         if (s.which === "inner") {
-            const t = E.sizeAt(st.thickness + win.away(pt) - win.away(s.from), (Editor.catalog.sizes || {})[win.screenName] || 0)
+            const its = (Editor.catalog.sizes || {})[win.screenName] || { now: 0, normal: 0 }
+            const t = E.sizeAt(st.thickness + win.away(pt) - win.away(s.from), its.now)
             const more = t.px - st.thickness
             const r = win.atBottom ? Qt.rect(b.x, b.y - more, b.width, b.height + more)
                     : win.atTop ? Qt.rect(b.x, b.y, b.width, b.height + more)
                     : win.atLeft ? Qt.rect(b.x, b.y, b.width + more, b.height) : Qt.rect(b.x - more, b.y, b.width + more, b.height)
             win.sizing = Object.assign({}, s, { rect: r, values: { thickness: t.px },
-                                                label: t.px + " px" + (t.own ? " · this screen's size" : "") })
+                                                label: (its.normal > 0 ? Words.times(t.px / its.normal) : t.px + " px") + (t.own ? " · this screen's size" : "") })
             return
         }
         const a = win.horizontal ? b.x : b.y, z = a + (win.horizontal ? b.width : b.height)
@@ -753,12 +751,6 @@ Window {
     }
     property var dragging: null                 // a shelf widget under the pointer: {name, icon, symbol}
 
-    // ---- the deck's style preview: the focused style on the bar until one is picked ----
-    function preview(styleId) {
-        if (win.bar && win.bar.styleOverride !== styleId)
-            win.bar.styleOverride = styleId
-    }
-
     // ---- the log (nested tests) ----
     function report() {
         if (!Shell.debug || !win.bar)
@@ -774,12 +766,12 @@ Window {
                                    alignment: win.bridge.alignment, offset: win.bridge.offset } : null,
             bringing: win.bringing ? win.bringing.plugin : "", undo: Editor.history.length, redo: Editor.future.length,
             shelf: shelf.count, deck: deck.rowCount, tags: bench.tags, cards: roomView.cards,
-            style: win.bar.styleId, override: win.bar.styleOverride, strip: [win.strip.x, win.strip.y, win.strip.width, win.strip.height].map(Math.round)
+            style: win.bar.styleId, strip: [win.strip.x, win.strip.y, win.strip.width, win.strip.height].map(Math.round)
         }))
     }
     readonly property string reportKey: [win.zone, win.level, win.focusItem, win.focusIsland, win.tab, win.deckRow, win.deckChip,
                                          win.widgetIndex, win.roomIndex, JSON.stringify(win.selected), JSON.stringify(win.held ? [win.held.place, win.held.away] : null),
-                                         !!win.bringing, win.hoverEdge, win.sizing ? win.sizing.label : "", win.barRect.width, win.barRect.height, Editor.rev, win.progress >= 1, shelf.count, deck.rowCount, win.bar ? win.bar.styleOverride : ""].join("|")
+                                         !!win.bringing, win.hoverEdge, win.sizing ? win.sizing.label : "", win.barRect.width, win.barRect.height, Editor.rev, win.progress >= 1, shelf.count, deck.rowCount].join("|")
     onReportKeyChanged: if (Shell.debug) reportTimer.restart()
     Timer { id: reportTimer; interval: 60; onTriggered: win.report() }
 }

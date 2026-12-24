@@ -312,10 +312,11 @@ def materials():
 
 
 def sizes():
-    """{screen: the bar thickness its size asks for}: what a bar's edge catches on when it's dragged."""
+    """{screen: {now: the bar thickness its size asks for, what a bar's edge catches on when it's dragged; normal: what its
+    normal size would}}."""
     from . import panel, screens
     try:
-        return {s["name"]: panel.bar_thickness(s) for s in screens.screens()}
+        return {s["name"]: {"now": panel.bar_thickness(s), "normal": panel.BAR_PX * (s.get("comfort") or 1)} for s in screens.screens()}
     except (KeyError, OSError, ValueError) as e:
         util.log(f"bar catalog: no screen sizes: {e}")
         return {}

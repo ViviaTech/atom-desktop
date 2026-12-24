@@ -136,7 +136,7 @@ Item {
         return out.sort((a, b) => a.value - b.value)
     }
     function nearest(list, now) { const s = list.find(x => Math.abs(x[1] - now) < 0.02); return (s ? s[1] : now).toFixed(2) }
-    function time(at) { const t = new Date(at * 1000); return Qt.formatDateTime(t, t.toDateString() === new Date().toDateString() ? "hh:mm" : "ddd hh:mm") }
+    function time(at) { const t = new Date(at * 1000); return (t.toDateString() === new Date().toDateString() ? "" : Region.date(t, "ddd") + " ") + Region.time(t) }
     function answersNow() {
         switch (win.question) {
         case "ready": return looks.ready.map(r => ({ id: r.id, name: r.name, line: r.desc, kind: "look", value: looks.readyLook(r) }))

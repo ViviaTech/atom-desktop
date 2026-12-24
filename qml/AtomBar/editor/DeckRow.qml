@@ -4,7 +4,7 @@ import org.kde.kirigami as Kirigami
 import Rice
 import AtomBar
 
-// One row of the deck (Deck.qml `rows`): a title, a section header, a style card, a row of chips, a stepper, an
+// One row of the deck (Deck.qml `rows`): a title, a section header, the bar's style, a row of chips, a stepper, an
 // action, a line of information or one of an island's widgets.
 Item {
     id: row
@@ -19,19 +19,19 @@ Item {
           : row.r.type === "chips" ? (row.r.label ? row.w.d(30) : 0) + chipFlow.height + row.w.d(14)
           : row.r.type === "stepper" ? row.w.d(84) : row.w.d(48)
 
-    // focus and hover (rows that are one thing: style, action, widget)
+    // focus and hover (rows that are one thing: action, widget)
     Rectangle {
         anchors.fill: parent
-        visible: row.r.type === "style" || row.r.type === "action" || row.r.type === "item"
+        visible: row.r.type === "action" || row.r.type === "item"
         radius: row.w.d(16)
-        color: row.focused ? row.w.glass2 : row.r.current ? row.w.glass1 : whole.containsMouse ? row.w.glass1 : "transparent"
-        border.width: row.focused ? row.w.d(2) : row.r.current ? 1 : 0
-        border.color: row.focused ? row.w.lens : row.w.rim
+        color: row.focused ? row.w.glass2 : whole.containsMouse ? row.w.glass1 : "transparent"
+        border.width: row.focused ? row.w.d(2) : 0
+        border.color: row.w.lens
     }
     MouseArea {
         id: whole
         anchors.fill: parent
-        visible: row.r.type === "style" || row.r.type === "action" || row.r.type === "item"
+        visible: row.r.type === "action" || row.r.type === "item"
         enabled: !row.r.off
         hoverEnabled: true
         onClicked: {
@@ -39,7 +39,6 @@ Item {
             row.w.deckRow = row.index
             row.host.act(row.r)
         }
-        onContainsMouseChanged: if (containsMouse && row.r.type === "style") row.w.preview(row.r.current ? "" : row.r.key)
     }
 
     // ---- title ----
@@ -137,7 +136,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             spacing: row.w.d(5)
             Text {
-                text: (row.r.label || "") + (row.r.current ? "  ·  on" : "")
+                text: row.r.label || ""
                 font.family: row.w.sans
                 font.pixelSize: row.w.d(16)
                 font.weight: Font.DemiBold

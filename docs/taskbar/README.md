@@ -36,7 +36,7 @@ panel feature listed above, which would all need rebuilding.
 2. **Panel Colorizer is removed** (presets, config, the dependency). Atom draws everything itself.
 3. **One owner per setting.** Plasma owns the window settings (edge, alignment, length, size, visibility,
    opacity, floating, screen, focus shortcut) and each widget's own settings. Atom owns the look and the
-   structure: style, style options, islands, material, colours. Atom's editor writes Plasma's settings
+   structure: style, style options, islands, material, colours (the look: `qml/Atom/look/`). Atom's editor writes Plasma's settings
    through Plasma's own interface and never keeps a copy. Atom stops re-forcing thickness, floating and
    widget order on every screen change: it sets Plasma's values only when it creates a bar or when the user
    picks a style. After that, the user's changes stick.
@@ -60,7 +60,8 @@ panel feature listed above, which would all need rebuilding.
    id (modules declare buttons in their manifest; no widget per button). Applets on the bar but in no island
    sit in the **stash** (hidden: a disabled module's widget).
 7. **One door: Atom's editor, on the bar.** Right-click "Edit Taskbar" replaces KDE's "Show Panel
-   Configuration"; Plasma's global edit mode, the Theme page and Atom Settings all open the same editor. KDE's
+   Configuration"; Plasma's global edit mode, the Theme page and Atom Settings all open the same editor. What the bar looks
+   like has its own one door since 2026-12-24, the look deck; the editor keeps where things are, and leads there. KDE's
    own Panel Settings dialog stays reachable from inside the editor ("Classic panel settings"), and both
    always agree because they write the same values.
 8. **The editor takes over KDE's window settings now**, not later: the deck has the full Panel Settings
@@ -135,7 +136,7 @@ from `AtomBar` types. Python lives in `atom/bar.py` (replacing most of `atom/pan
   contract: `qml/AtomBar/styles/README.md`.
 - `style.json`: `id`, `name`, `description`, `honours` (Plasma options it uses), `panel` (Plasma values it
   sets when picked: floating, floatingApplets, lengthMode, alignment, visibility, opacity, size factor),
-  `options` (a schema the editor renders: key, type bool|enum|real|role, default, label, range), `island`
+  `options` (a schema the look deck renders: key, type bool|enum|real|role, default, label, range), `island`
   (island prop defaults and schema).
 - `Style.qml`: a `BarStyle` (base type in AtomBar with today's defaults, so a style overrides only what
   differs). Inputs: the BarContext (edge, horizontal, thickness, length, floating, opacity mode, visibility,
@@ -193,7 +194,7 @@ expandable"). Built: `qml/AtomBar/Editor.qml` (the session, singleton) + `qml/At
 - **Doors** (all open the same editor): the bar's right-click "Edit Taskbar…" (KDE's configure action is hidden on
   Atom bars); a click on the bar in Plasma's global edit mode (ends the edit mode); `rice.py bar edit [--bar ID |
   --screen NAME]` (Bus `atombar` op `edit`; no bar named = where the islands are). The Theme page's
-  Taskbar section leads there too (its Edit taskbar), and Atom Settings to that section. Locked widgets: the editor refuses.
+  Taskbar section leads there too (Arrange what's on it), as does the look deck (Fine tune, This taskbar: Arrange it), and Atom Settings to that section. Locked widgets: the editor refuses.
 - **The stage.** Shell kind `bareditor` (solo, like the power page): the screen's windows step back
   (`Windows.clear/restore`), the islands stay on that screen (`rice_islands` reads Bus "cover" `{screens, pin}`), and
   one layer-shell overlay (`editor/EditorWindow.qml`) covers everything but the bar's strip with the screen's
@@ -212,21 +213,22 @@ expandable"). Built: `qml/AtomBar/Editor.qml` (the session, singleton) + `qml/At
     whose config says which; Atom's own and the modules' `ui.bar_buttons`), KDE's and others' (Qt plugin metadata read from the ELF note for
     compiled ones), "Get new widgets…" = KDE's store). Click or drag a widget onto the bar: Plasma makes it as the
     widget explorer's drop does (`processMimeData`), `Bar.placeNext` puts it where it was asked, and it's held.
-  - the deck (`Deck.qml` + `DeckRow.qml`): tabs Style (style cards with a live preview on the bar, Material),
-    Bar (Plasma's window settings, only those the style honours; "Classic panel settings" opens KDE's dialog; back
-    to how it was; delete the bar with a second press), and the selection (a widget: its settings, alternatives, an
+  - the deck (`Deck.qml` + `DeckRow.qml`): tabs Bar (the arrangement; Plasma's window settings, only those the style
+    honours; "Classic panel settings" opens KDE's dialog; back to how it was; delete the bar with a second press), Look (its
+    style, and "Try its look on…": the look deck, ARCHITECTURE.md), and the selection (a widget: its settings, alternatives, an
     island of its own, remove; an island: its role chips from the style's island schema, its zone, its widgets,
     remove).
 - **The bar's own edges**: a grip on its inner edge (drag it for the size; it catches on the screen's own) and on its
   ends (the length: a bar that fills stays in the other corner, a centred one grows both ways, end to end fills
-  again). A ghost of the bar and its measure follow the drag, Esc drops it, Plasma gets the values on release. Only
-  what the style honours; the deck has the same as steppers for keys and the pad.
+  again). A ghost of the bar and its measure (the size in ×, as everywhere) follow the drag, Esc drops it, Plasma gets the
+  values on release. Only what the style honours. For keys and the pad the length is in the deck, the size in the look deck: a
+  size chosen there counts for a bar made bigger by hand too (`bar.take_size()`).
 - **History**: every change is a snapshot (layout, style, options, Plasma's window settings); undo/redo (Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y, the
   buttons). Removed widgets wait in the stash while editing (instant undo) and leave at Done through Plasma's own
   "remove" (KDE's notification still offers Undo); one brought in and removed again is destroyed.
 - **Controller and keys first**: arrows walk the bar (Up: a widget -> its island -> the shelf, room or deck above
   it), Enter/A grabs, arrows move it, Enter/A drops, Esc/B puts it back; Menu/X = options in the deck; Delete/Y
-  removes; Tab/LB/RB the deck's tabs; Esc/B steps back, then Done. Hints (`Hints.qml`) show only the input in use.
+  removes; Tab/LB/RB the deck, then its tabs; Esc/B steps back, then Done. Hints (`Hints.qml`) show only the input in use.
 - Nested: `tools/nested/test-atombar-editor.sh` (42 checks). Logs under Shell.debug: "ATOM editor {state}",
   "ATOM editor open|done|bring|catalog|run".
 - Not yet: RTL.
