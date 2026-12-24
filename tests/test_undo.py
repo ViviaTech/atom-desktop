@@ -136,6 +136,7 @@ class OneWayBack(Desk):
                ("a screen's own size", ["ui", "set", "--size", "1.3"], "Undone: the taskbar's new size"),
                ("the top bar", ["top", "size", "1.4"], "Undone: the top bar's new size"),
                ("the clock", ["desk", "date", "off"], "Undone: the clock's new date"),
+               ("the music on the desk", ["desk", "music", "off"], "Undone: the change to music on the desk"),
                ("the selector", ["selector", "glide"], "Undone: the new selector"),
                ("the lock screen", ["lockscreen", "orbit"], "Undone: the new lock screen"))
 
@@ -189,7 +190,7 @@ class OneWayBack(Desk):
     def test_a_module_there_is_something_of_to_see(self):
         before = self.files()
         with mock.patch.object(modules, "_sync_units", lambda *a: []), \
-                mock.patch.object(modules, "_sync_hooks", lambda *a: []), mock.patch.object(modules, "_refresh_desk"):
+                mock.patch.object(modules, "_sync_hooks", lambda *a: []), mock.patch.object(modules, "refresh_desk"):
             self.rice("modules", "enable", "depth")
             self.assertTrue(modules.is_enabled("depth"))
             self.assertEqual(self.rice("undo"), ("Undone: the change to Depth effect", None))

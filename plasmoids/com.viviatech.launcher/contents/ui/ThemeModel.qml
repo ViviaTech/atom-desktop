@@ -123,6 +123,7 @@ Item {
                     } catch (e) { }
                 }
             }
+            else if (kind === "ticons") { try { tm.iconThemes = JSON.parse(out).themes } catch (e) { tm.iconThemes = tm.iconThemes || [] } }
             else if (kind === "tlights") { if (out && out !== tm.lightsRaw) try { tm.lights = JSON.parse(out); tm.lightsRaw = out; tm.build() } catch (e) { } }
             else if (kind === "tapply") {
                 const code = data["exit code"] ?? 0
@@ -330,6 +331,20 @@ Item {
         if (depthOn === on) return
         setDraft("depth", on, false)
         run("live:depth", riceCmd(["modules", on ? "enable" : "disable", "depth"]), { draftKeys: ["depth"], noReload: true })
+    }
+    // the icons (rice.py icons, asked for by the section that shows them: null until it has answered) and the music on the desk
+    property var iconThemes: null
+    readonly property string iconTheme: draft.icons !== undefined ? draft.icons : page ? page.icons || "" : ""
+    function loadIcons() { sh.connectSource('python3 "$HOME/.config/plasma-rice/rice.py" icons --json #ticons') }
+    function setIcons(id) {
+        if (iconTheme === id) return
+        setDraft("icons", id, false)
+        run("live:icons", riceCmd(["icons", id]), { draftKeys: ["icons"] })
+    }
+    readonly property bool deskMusic: draft.music !== undefined ? draft.music : !page || page.music !== "off"
+    function setDeskMusic(on) {
+        setDraft("music", on, false)
+        run("live:music", riceCmd(["desk", "music", on ? "on" : "off"]), { draftKeys: ["music"] })
     }
     // the lock screen (page.lock: atom/lock.py): Atom's face on it or "plasma", its own depth effect's switch, and what it
     // was last given per screen (lockData), which the cards draw

@@ -95,7 +95,7 @@ DeskWindow {
     readonly property var music: d.player
     readonly property var parts: [
         d.desk.theme ? d.desk.theme : "",
-        !d.desk.media && music && music.present ? "♫  " + music.track + (music.artist ? " — " + music.artist : "") : ""
+        !d.desk.media && d.desk.music !== false && music && music.present ? "♫  " + music.track + (music.artist ? " — " + music.artist : "") : ""
     ].filter(s => s !== "")
 
     // ---- the depth effect: what the palette asks for (a mask made for this very box) and what's shown. The

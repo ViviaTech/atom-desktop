@@ -38,7 +38,7 @@ LIGHTS = STATE / "rgb.json"             # the keyboards' lighting (bin/rgb.py)
 # the settings a look keeps (settings.json section -> keys): the Theme page's Launcher, Desktop and Lock screen; and those that
 # are no section (a look's `values`)
 LOOK_SETTINGS = {"launcher": ("style", "size"), "selector": ("style",), "top": ("size",), "ui": ("size", "auto"),
-                 "desk": ("backing", "date"), "bar": ("gpus",), "lock": ("face", "depth")}
+                 "desk": ("backing", "date", "music"), "bar": ("gpus",), "lock": ("face", "depth")}
 LOOK_VALUES = ("icon_theme",)
 CARD_COLOURS = ("primary", "secondary", "tertiary", "surfaceLowest", "fg")
 

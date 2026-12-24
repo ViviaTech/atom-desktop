@@ -833,7 +833,8 @@ def doctor_checks(cfg=None):
     return out
 
 
-def _refresh_desk(cfg):
+def refresh_desk(cfg):
+    """What the desk's widgets show, from the settings as they are now (into the screens' palettes)."""
     try:
         from . import screens
         p = util.load_json(util.STATE / "palette.json")
@@ -900,7 +901,7 @@ def set_mode(mod_id, raw_mode, apply_live=True):
     if apply_live:
         failed = _sync_units(mod, on) + _sync_hooks(mod, on)
         if mod["desk"]:
-            _refresh_desk(full)
+            refresh_desk(full)
         if on:
             failed += _ensure_bar_widget(mod, full)
         if failed:
@@ -932,7 +933,7 @@ def set_options(mod_id, raw_values, apply_live=True):
         entry = _own_entry(cfg, mod["id"])
         entry["config"] = _section(entry, "config") | vals
     if apply_live and mod["desk"]:
-        _refresh_desk(util.settings())
+        refresh_desk(util.settings())
     return vals
 
 

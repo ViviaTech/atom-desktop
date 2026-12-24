@@ -79,6 +79,12 @@
                              the desk clock's date: auto (default) the full one, short on a portrait screen's
                              stacked clock or where the full one doesn't fit; short ("FRI · 18 DEC") always; long
                              ("FRIDAY · 18 DECEMBER") wherever it fits; off: no date. settings desk.date, live
+    rice.py desk music [on|off]
+                             what's playing, on the desk: the card on one screen's clock and a line under the others'
+                             (default on). settings desk.music
+    rice.py icons [--json | NAME]
+                             the icon themes there are (* the one in use), or this one from now on: Papirus-Rice is Atom's
+                             coloured set, its folders follow the wallpaper. settings icon_theme (atom/icons.py)
     rice.py bar gpus [busiest|each]
                              the taskbar's GPU rings: busiest (default) one ring for the busiest awake GPU; each:
                              a ring per GPU, a sleeping one's empty and dimmed. settings bar.gpus, applied live
@@ -450,9 +456,10 @@ def command(arg, args, target, screen_given):
         print(v)
     elif arg == "desk" or (arg == "bar" and len(args) >= 2 and args[1] == "gpus"):
         # the desk clock's backing and date, the taskbar's GPU rings (the widgets read them live through Atom Prefs)
-        from atom import gpus, layout
+        from atom import gpus, layout, modules
         known = {("desk", "backing"): (layout.BACKINGS, layout.backing_mode),
                  ("desk", "date"): (layout.DATES, layout.date_mode),
+                 ("desk", "music"): (screens.MUSIC, screens.music_mode),
                  ("bar", "gpus"): (gpus.RINGS, gpus.rings_mode)}
         key = (arg, args[1] if len(args) > 1 else "")
         if key not in known or (len(args) > 2 and args[2] not in known[key][0]):
@@ -462,7 +469,11 @@ def command(arg, args, target, screen_given):
             print(current(util.settings()))
             sys.exit(0)
         util.patch_settings({arg: {key[1]: args[2]}})
+        if key[1] == "music":           # (which clock carries it is in the screens' palettes)
+            modules.refresh_desk(util.settings())
         print(args[2])
+    elif arg == "icons":
+        sys.exit(theme.icons_command(args))
     elif arg == "bar":              # Atom bars: list, style, layout, window settings, new (atom/bar.py)
         from atom import bar
         try:

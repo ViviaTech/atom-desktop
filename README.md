@@ -229,6 +229,8 @@ atom modules list [--tier native|optional|user|all]             inspect tiered m
 atom modules mode <id> auto|on|off | enable|disable|set ...     toggle & configure native or optional modules
 atom launcher style simplified|atom | launcher size F           launcher style and scale
 atom ui show|set ... | top size F                               taskbar and top bar sizing
+atom icons [NAME]                                               the icon themes there are, or the one in use from now on
+atom desk music on|off | desk date|backing ...                  what the desk's clocks show
 atom walls-index                                                index wallpapers (mood, hue, palette)
 bin/pad.py status | mode auto|desktop|game                      game controller daemon (atom-plasma-pad.service)
 bin/boot.py login-keyboard [--remove] [--dry-run]               sign in with a controller on the login screen (needs root)

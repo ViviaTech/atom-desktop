@@ -152,12 +152,42 @@ def write_palettes(p, tp):
                           f"var colors = {json.dumps({k: v for k, v in p.items() if not k.startswith('_')})};\n")
 
 
+def palettes(ss, img, cfg):
+    """The global theme's palette, from `img` with its screen's hand-picked colours, and its dark twin: terminals and apps
+    stay dark."""
+    lead_ov = presets.overrides().get(presets.lead_screen(ss), {}) if ss else {}
+    p = walls.with_meta(walls.palette_for(img, cfg, lead_ov), img)
+    return p, walls.dark_twin(p, img, cfg, lead_ov)
+
+
+def icons_command(args):
+    """`rice.py icons [--json | NAME]`: the icon themes there are, or this one from now on."""
+    cfg = util.settings()
+    accent = lambda: palettes(screens.screens(), Path(walls.pick("restore")), cfg)[1]["primary"]
+    now = cfg.get("icon_theme", icons.ATOMS)
+    there = icons.installed(accent() if walls.CURRENT.exists() or walls.walls() else "")
+    if args[1:] == ["--json"]:
+        print(json.dumps({"themes": there}))
+        return 0
+    if len(args) == 1:
+        for t in there:
+            print("*" if t["id"] == now else " ", t["id"], "" if t["name"] == t["id"] else f"({t['name']})", "(needs the Papirus icons)" if t["missing"] else "")
+        return 0
+    t = next((t for t in there if t["id"].lower() == args[1].lower()), None)
+    if len(args) != 2 or not t:
+        return "rice.py icons [--json | NAME]   (the ones there are: rice.py icons)"
+    if t["missing"]:
+        return "Atom's coloured set is made of the Papirus icons: install the Papirus icon theme first"
+    util.hold_lock()
+    util.patch_settings({"icon_theme": t["id"]})
+    icons.apply(accent() if t["atoms"] else "", t["id"])
+    return 0
+
+
 def retheme(ss, img, cfg):
     """Everything from the theme-driving wallpaper `img` (with its screen's hand-picked colours). Each step
     stands alone: one that fails is logged and the others still run. Returns the failed steps."""
-    lead_ov = presets.overrides().get(presets.lead_screen(ss), {}) if ss else {}
-    p = walls.with_meta(walls.palette_for(img, cfg, lead_ov), img)
-    tp = walls.dark_twin(p, img, cfg, lead_ov)        # terminals and apps stay dark
+    p, tp = palettes(ss, img, cfg)
     steps = [
         # per-screen palettes first: the widgets re-read theirs when the colour scheme changes below
         ("screens", screens.apply_screens, ss, cfg, p),
@@ -168,7 +198,7 @@ def retheme(ss, img, cfg):
         ("login screen", stage_login, p, img),
         ("window borders", kwin.apply_kwin, p),
         ("Konsole", terminals.apply_konsole, tp),
-        ("icons", icons.apply, tp["primary"], cfg.get("icon_theme", "Papirus-Rice")),
+        ("icons", icons.apply, tp["primary"], cfg.get("icon_theme", icons.ATOMS)),
         ("apps", apps.apply, tp, materials.under_apps(ss, cfg, p)),
         ("keyboards", apply_rgb),
     ]
@@ -423,6 +453,8 @@ def page():
             "modules": modules.state_list(cfg, tiers=modules.EXTERNAL_TIERS),
             "depth": depth.info(cfg),                   # the desk clock's depth effect (Desktop section)
             "lock": lock.info(cfg),
+            "icons": cfg.get("icon_theme", icons.ATOMS),
+            "music": screens.music_mode(cfg),
             "selector": selectors.info(cfg),
             "missingBarModules": panel.missing_meter_plasmoids(cfg),
             "arrangement": {"problem": displays.describe(issues, ds), "fix": fix}}

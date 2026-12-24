@@ -26,10 +26,10 @@ SAME = 20           # seconds
 OFFER = 120         # seconds a notification's Undo waits for
 # the settings that make the look, as they're written (displays.<id>.size apart: that table has other things too)
 SETTINGS = ("launcher.style", "launcher.size", "selector.style", "top.size", "ui.auto", "ui.size", "ui.top", "desk.backing",
-            "desk.date", "bar.gpus", "bar.follow", "bar.new_screens", "bar.style", "backdrop.style", "lock.face", "lock.depth",
+            "desk.date", "desk.music", "bar.gpus", "bar.follow", "bar.new_screens", "bar.style", "backdrop.style", "lock.face", "lock.depth",
             "materials", "material_places", "surface_modifiers", "material_params", "material_mixes", "icon_theme", "desk_media")
 MATERIALS = ("materials", "material_places", "surface_modifiers", "material_params", "material_mixes", "bar.style", "backdrop.style")
-THEMED = ("icon_theme", "desk_media", "ui.auto", "ui.size", "ui.top")       # a change of these is a whole re-theme
+THEMED = ("icon_theme", "desk_media", "desk.music", "ui.auto", "ui.size", "ui.top")       # a change of these is a whole re-theme
 
 
 # ---------------------------------------------------------------- the steps
@@ -99,6 +99,10 @@ def change(args, target="focused"):
         return {"key": "lockscreen depth"} | _one("the lock screen's depth effect") if sub == "depth" else {"key": "lockscreen"} | _one("the new lock screen")
     if arg == "top" and sub == "size" and n > 2:
         return {"key": "top size"} | _one("the top bar's new size")
+    if arg == "icons" and n == 2 and sub != "--json":
+        return {"key": "icons"} | _one("the new icons")
+    if arg == "desk" and sub == "music" and n > 2:
+        return {"key": "desk music"} | _one("the change to music on the desk", "Music on the desk is " + args[2])
     if arg == "desk" and n > 2:
         return {"key": "desk " + sub} | _one(f"the clock's new {sub}")
     if arg == "launcher" and n > 2:

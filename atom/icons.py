@@ -1,8 +1,11 @@
-"""The icon theme. settings.json icon_theme is made active; when it's Papirus-Rice (an option, not the
-current pick: Tela-circle-dracula-dark is), that theme is built here: Papirus-Dark with folder icons in
+"""The icon theme. settings.json icon_theme is made active: any that's installed (installed(), which the Theme page's Icons
+shows), or Atom's coloured set, Papirus-Rice, which is built here: Papirus-Dark with folder icons in
 the Papirus colour closest to the wallpaper accent, in ~/.local/share/icons, so no root is needed
 (papirus-folders would rewrite /usr/share/icons instead)."""
+import configparser
+import functools
 import json
+import os
 import re
 from collections import Counter
 from pathlib import Path
@@ -15,6 +18,80 @@ SRC = Path("/usr/share/icons/Papirus")
 DST = Path.home() / ".local/share/icons/Papirus-Rice"
 STATE = Path.home() / ".local/state/rice/papirus-colors.json"
 SKIP = {"black", "white", "grey", "yaru"}   # neutral; only used for grey wallpapers
+ATOMS = "Papirus-Rice"                      # Atom's coloured set
+# what a theme's card shows, each by the names themes know it by
+SAMPLES = (("folder",), ("internet-web-browser", "web-browser", "firefox"), ("utilities-terminal", "org.kde.konsole"),
+           ("preferences-system", "systemsettings"))
+
+
+def folders():
+    """Where icon themes are (the icon theme specification's places, in its order)."""
+    env = os.environ
+    return [Path.home() / ".icons", Path(env.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "icons",
+            *(Path(d) / "icons" for d in (env.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":") if d)]
+
+
+@functools.cache
+def _theme(tid):
+    """Theme `tid` as its index.theme has it: {name, bases (where it is), dirs [(folder, size in px)], inherits}, or None when
+    there's none, or nothing in it but cursors."""
+    bases = list(dict.fromkeys(b.resolve() for f in folders() if (b := f / tid).is_dir()))
+    index = next((b / "index.theme" for b in bases if (b / "index.theme").is_file()), None)
+    ini = configparser.RawConfigParser(strict=False)
+    try:
+        ini.read_string(index.read_text(errors="replace") if index else "")
+        head = ini["Icon Theme"]
+    except (configparser.Error, OSError, KeyError):
+        return None
+    dirs = [d for k in ("directories", "scaleddirectories") for d in head.get(k, "").split(",") if d and ini.has_section(d)]
+    if not dirs:
+        return None
+
+    def px(d):
+        try:
+            return ini.getfloat(d, "size", fallback=0) * ini.getfloat(d, "scale", fallback=1)
+        except ValueError:
+            return 0
+    return {"name": head.get("name", tid), "bases": bases, "hidden": head.get("hidden", "").lower() == "true",
+            "dirs": [(d, px(d)) for d in dirs], "inherits": [i.strip() for i in head.get("inherits", "").split(",") if i.strip()]}
+
+
+def picture(tid, names, px=64, seen=None):
+    """The file of theme `tid`'s icon called one of `names`, the nearest to `px` it has, else one of the themes it inherits
+    from; "" when there's none."""
+    seen = set() if seen is None else seen
+    seen.add(tid)
+    t = _theme(tid)
+    if not t:
+        return ""
+    near = sorted(t["dirs"], key=lambda d: abs(d[1] - px))
+    for n in names:
+        for d, _ in near:
+            for b in t["bases"]:
+                for ext in ("svg", "png"):
+                    if (f := b / d / f"{n}.{ext}").is_file():
+                        return str(f)
+    return next((f for i in [*t["inherits"], "hicolor"] if i not in seen and (f := picture(i, names, px, seen))), "")
+
+
+def installed(accent=""):
+    """The icon themes there are to choose from, Atom's coloured set first (`missing` when the Papirus it's made of isn't
+    there): [{id, name, atoms, missing, samples: icon files}]. `accent`: what its folders would be coloured by."""
+    out = []
+    for tid in sorted({d.name for f in folders() if f.is_dir() for d in f.iterdir()} - {ATOMS, "hicolor", "default", "locolor"}):
+        t = _theme(tid)
+        if t and not t["hidden"] and (samples := [f for s in SAMPLES if (f := picture(tid, s))]):
+            out.append({"id": tid, "name": t["name"], "atoms": False, "missing": False, "samples": samples})
+    names = Counter(t["name"] for t in out)
+    for t in out:
+        if names[t["name"]] > 1:            # (a family of one name: its folder says which)
+            t["name"] = t["id"]
+    out.sort(key=lambda t: t["name"].lower())
+    there = (SRC / "index.theme").is_file()
+    mine = [f for s in SAMPLES if (f := picture("Papirus-Dark", s))]
+    if there and accent and (coloured := SRC / f"64x64/places/folder-{nearest(accent)}.svg").is_file():
+        mine[:1] = [str(coloured)]
+    return [{"id": ATOMS, "name": "Atom's coloured set", "atoms": True, "missing": not there, "samples": mine if there else []}] + out
 
 
 def papirus_colors():
@@ -78,10 +155,10 @@ def use_theme(theme):
             util.run("kwriteconfig6", "--file", "kdeglobals", "--group", "Icons", "--key", "Theme", theme)
 
 
-def apply(accent, theme="Papirus-Rice"):
+def apply(accent, theme=ATOMS):
     """Point the folder icons at the colour nearest `accent`. Returns (colour, changed).
     Any other theme (settings icon_theme) has fixed folder colours, so it is only made active."""
-    if theme != "Papirus-Rice":
+    if theme != ATOMS:
         use_theme(theme)
         return None, False
     if not (SRC / "index.theme").exists():

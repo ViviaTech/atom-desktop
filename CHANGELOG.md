@@ -60,6 +60,12 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - The first time you open it, everything is there right away and the wallpapers' pictures fill in as they're made: with 170
   wallpapers it was empty for up to half a minute, and said there were none.
 
+**The Theme page: icons, and music on the desk**
+- **Icons** are under Desktop: Atom's coloured set, whose folders follow the wallpaper, and every icon theme you have installed, each
+  shown by a few of its own. KDE's Icons page still works, and Atom keeps what you pick there.
+- **Music on the desk**, there too: off keeps what's playing off the desktop. The panel on the taskbar still has it.
+- In a terminal: `atom icons`, `atom icons <name>`, `atom desk music on|off`.
+
 **The clipboard (Meta+V)**
 - The arrows walk the list from the search field, Enter copies the line, Delete removes it. Ctrl+P (or the pin) keeps a line at the top,
   and it stays when the history is cleared.

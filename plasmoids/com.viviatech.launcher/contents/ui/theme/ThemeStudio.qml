@@ -274,7 +274,7 @@ LensPage {
     }
     // the focus lands in the wallpapers on the grid (in Find more online: its results, else the search field), in the
     // taskbar and the lock screen on what's in use
-    firstKey: function () { return section === "taskbar" && model.barNow ? "bar:" + model.barNow.style : section === "lock" ? "lk:" + model.lockFace : section !== "walls" ? "" : !online ? "walls:grid" : onlineResults.length ? "on:grid" : "on:field" }
+    firstKey: function () { return section === "desk" ? "icons:Papirus-Rice" : section === "taskbar" && model.barNow ? "bar:" + model.barNow.style : section === "lock" ? "lk:" + model.lockFace : section !== "walls" ? "" : !online ? "walls:grid" : onlineResults.length ? "on:grid" : "on:field" }
     readonly property var head: {
         if (reading) return { title: sections.find(s => s.id === section).name, count: "", chip: false, tools: [],
                               sub: model.unread ? "Couldn't read your wallpapers. Close this page and open it again to try once more." : slow ? "Reading your wallpapers…" : "" }
@@ -294,7 +294,7 @@ LensPage {
         if (section === "looks") return { title: "Saved looks", count: String(((model.page && model.page.presets) || []).length), chip: false,
                                           sub: "Everything on this page but Modules, in one step · the one in focus previews on your desk", tools: [] }
         if (section === "launcher") return { title: "Launcher", count: "", chip: false, sub: "Every screen · what it is made of lives in Materials", tools: [] }
-        if (section === "desk") return { title: "Desktop", count: "", chip: false, sub: "Every screen · the bar on top and the desk's clocks", tools: [] }
+        if (section === "desk") return { title: "Desktop", count: "", chip: false, sub: "Every screen · the icons, the bar on top and the desk's clocks", tools: [] }
         if (section === "lock") return { title: "Lock screen", count: "", chip: false, sub: "Every screen · the picture and the time on it, before Plasma asks for the password",
                                          tools: [["lock", "Lock now", "", "lock:now"]] }
         if (section === "modules") return { title: "Modules", count: String(model.lookModules.length), chip: false,
