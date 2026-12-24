@@ -30,11 +30,9 @@ PlasmoidItem {
     Sensors.Sensor { id: upAll; sensorId: "network/all/totalUpload"; updateRateLimit: 10000; enabled: root.panelOpen }
     PlasmaNM.NetworkStatus { id: netStatus }
     function num(s) { const v = Number(s.value); return isFinite(v) && v > 0 ? v : 0 }
-    // "Wi-Fi: Connected to Home" -> "Home"
-    readonly property string netName: {
-        const line = String(netStatus.activeConnections || "").split("\n").find(l => l.trim()) || ""
-        return line.replace(/^.*?:\s*/, "").replace(/^connected to\s+/i, "").replace(/\s*\(.*$/, "").trim()
-    }
+    PlasmaNM.WirelessStatus { id: wifi }
+    // the Wi-Fi network by its own name (never cut out of Plasma's sentence: that only worked in English), else a cable
+    readonly property string netName: String(wifi.wifiSSID || "") || (String(netStatus.activeConnections || "").trim() !== "" ? "Wired" : "")
 
     function level(v) { return v <= 2000 ? 0 : Math.min(100, 100 * Math.log(v / 2000) / Math.log(125e6 / 2000)) }
     function size(v) {
