@@ -5,9 +5,10 @@
 #   tools/suite.sh [REPO]       exit 0 = every job ran and passed; the logs stay when one didn't
 cd "${1:-$(dirname "$0")/..}" || exit 2
 O=$(mktemp -d /tmp/atomsuite.XXXX); export O
+mkdir "$O/home"         # (an empty home, as CI's: nothing of yours is read, or missed only there)
 one() {
     local s=$EPOCHREALTIME
-    env -u QML_XHR_ALLOW_FILE_READ -u QML_XHR_ALLOW_FILE_WRITE -u WAYLAND_DISPLAY nice -n 5 sh -c 'case $1 in
+    env -u QML_XHR_ALLOW_FILE_READ -u QML_XHR_ALLOW_FILE_WRITE -u WAYLAND_DISPLAY HOME="$O/home" nice -n 5 sh -c 'case $1 in
         *.py) exec python3 -m unittest discover -s tests -p "$1";;
         *) cd tests && PYTHONPATH=.. exec python3 -m unittest "$1";; esac' _ "$1" > "$O/$1.log" 2>&1
     echo "$? $(awk -v a="$s" -v b="$EPOCHREALTIME" 'BEGIN { printf "%.1f", b - a }') $1 $(grep -oE '^Ran [0-9]+' "$O/$1.log" | cut -c5-)" >> "$O/verdicts"

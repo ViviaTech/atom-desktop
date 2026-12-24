@@ -19,7 +19,7 @@ class AtomLauncherLayout(unittest.TestCase):
             os.environ,
             QT_QPA_PLATFORM="offscreen",
             QT_FORCE_STDERR_LOGGING="1",
-            QML_IMPORT_PATH=f"{ROOT / 'qml'}:{Path.home() / '.local/lib/qt6/qml'}",
+            QML_IMPORT_PATH=f"{ROOT / 'qml'}:{ROOT / 'pkg/atom-native/build/qml'}:{Path.home() / '.local/lib/qt6/qml'}",
         )
         r = subprocess.run(
             ["qml6", str(ROOT / "tests/qml/atom_launcher_layout.qml")],

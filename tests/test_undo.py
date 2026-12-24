@@ -75,7 +75,7 @@ class Desk(unittest.TestCase):
                 (theme, "retheme", ran("theme", [])), (theme, "focused_output", lambda: "DP-1"), (theme, "apply_rgb", ran("lights")),
                 (theme.tokens, "write", ran("")), (kde, "set_lockscreen", ran("")), (walls, "thumb", lambda i: walls.thumb_file(i)),
                 (bar, "bars", lambda: copy.deepcopy(self.bars)), (bar, "set_config", set_config), (bar, "apply", lay_out),
-                (bar, "window", ran("window")), (bar, "REGISTRY", self.state / "bars.json"), (bar, "backup", lambda: self.t), (panel, "ensure_bars", ran("bars")), (lock, "start", ran("lock")), (lock, "sync", ran("lock")),
+                (bar, "window", ran("window")), (bar, "REGISTRY", self.state / "bars.json"), (bar, "backup", lambda: self.t), (panel, "ensure_bars", ran("bars")), (lock, "WORKS", self.state / "lock-works.json"), (lock, "start", ran("lock")), (lock, "sync", ran("lock")),
                 (materials, "apply", ran("materials")), (undo.subprocess, "Popen", ran("offer")), (undo, "_kept", None)):
             self.enterContext(mock.patch.object(obj, name, value))
         self.addCleanup(self.unlock)
@@ -84,6 +84,7 @@ class Desk(unittest.TestCase):
         util.save_json(util.SETTINGS, {"launcher": {"size": 1.1}, "displays": {"L": {"size": 1.2}}, "other": {"kept": 1}})
         presets.save_overrides({"Q": {"mood": "neon", "primary": "#ff0066"}})
         util.save_json(presets.LIGHTS, {"razer": {"brightness": 40}})
+        util.save_json(lock.WORKS, {"ok": True})            # (Plasma's greeter has opened Atom's)
 
     def files(self):
         """All there is of the look: the files word for word (but for an empty section left in the settings), the screens'

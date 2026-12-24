@@ -21,7 +21,7 @@ jobs:
         run: |
           pacman -Syu --noconfirm --needed git openssh python python-pillow python-numpy python-dbus python-gobject \
             python-icalendar python-recurring-ical-events qt6-declarative kirigami libplasma plasma5support \
-            xorg-server-xvfb mesa fontconfig inter-font ttf-jetbrains-mono-nerd ttf-material-symbols-variable \
+            imagemagick xorg-server-xvfb mesa fontconfig inter-font ttf-jetbrains-mono-nerd ttf-material-symbols-variable \
             qt6-shadertools glslang python-pyqt6 plasma-integration plasma-workspace dbus hicolor-icon-theme
       - name: Install what the C++ and its linters need
         run: |
@@ -39,8 +39,9 @@ jobs:
       - name: Tests
         shell: bash
         run: xvfb-run -a python -m unittest discover -s tests -v 2>&1 | tee /tmp/tests.log
+      # (left out on purpose: a pretend controller for the whole machine, and a command only CachyOS has)
       - name: No test was skipped for a missing package or build
         run: |
-          if grep " skipped " /tmp/tests.log | grep -v RICE_DEVICE_TESTS; then exit 1; fi
+          if grep " skipped " /tmp/tests.log | grep -vE 'RICE_DEVICE_TESTS|CachyOS only'; then exit 1; fi
       - name: Lint the C++
         run: tools/lint-cpp.sh

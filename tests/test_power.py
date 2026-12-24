@@ -163,8 +163,9 @@ class EndOfTheSession(unittest.TestCase):
             self.assertEqual(power.can(), {"hibernate": True, "switch": False, "others": []})       # (alone on it)
         with mock.patch.object(power, "_people", return_value={os.getuid(): None, 1234: None}):
             self.assertTrue(power.can()["switch"])
-        (self.dir / "sessions.json").write_text(json.dumps([["1", os.getuid(), "me", "user"], ["7", 0, "root", "user"], ["8", 0, "root", "user"]]))
-        self.assertEqual(power.others(), [(pwd.getpwuid(0).pw_gecos.split(",")[0].split() or ["root"])[0]])     # (once, however often)
+        them = next(p for p in pwd.getpwall() if p.pw_uid != os.getuid())
+        (self.dir / "sessions.json").write_text(json.dumps([["1", os.getuid(), "me", "user"], ["7", them.pw_uid, "them", "user"], ["8", them.pw_uid, "them", "user"]]))
+        self.assertEqual(power.others(), [(them.pw_gecos.split(",")[0].split() or [them.pw_name])[0]])      # (once, however often)
         run = util.run
         with mock.patch.object(util, "run", side_effect=lambda *c, **kw: locked.append(c) if c[0] == "loginctl" else run(*c, **kw)):
             locked = []                         # (never a real lock)
