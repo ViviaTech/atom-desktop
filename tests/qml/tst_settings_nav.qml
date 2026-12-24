@@ -62,6 +62,12 @@ Item {
             compare(Nav.entry([cand(cross), cand(props, true)], page).item, props)      // else an action at the top
             compare(Nav.entry([cand(cross), cand(disconnect)], page), null)             // else nothing
         }
+        function test_start_on_the_option_in_use() {
+            const option = (item, chosen, group) => Object.assign(cand(item), { chosen: chosen, groupTag: group })
+            const others = option(speakers, true, "other")
+            compare(Nav.entry([option(props, false, "mode"), option(cross, true, "mode"), others], page).item, cross)
+            compare(Nav.entry([option(props, false, "mode"), option(cross, false, "mode"), others], page).item, props)
+        }
         function test_the_row_is_named() {
             compare(Nav.rowNameOf(cross), "mine.sh")
             compare(Nav.harvestCaption(cross).tip, "Remove entry: mine.sh")

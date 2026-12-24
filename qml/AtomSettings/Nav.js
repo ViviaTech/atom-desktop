@@ -133,6 +133,13 @@ function isContextualHelp(item, name) {
     return false
 }
 
+// The row of a question's answers a control is in (the skin's FormGroup), or null
+function rowOf(item) {
+    for (let p = item.parent, up = 0; p && up < 6; p = p.parent, up++)
+        if (p.entryRow === true) return p
+    return null
+}
+
 // Collect live interactive focus targets inside a hosted KDE KCM
 function collectKcmFocusables(kcmRoot, winRoot) {
     const out = []
@@ -155,7 +162,7 @@ function collectKcmFocusables(kcmRoot, winRoot) {
             const b = boxIn(node, winRoot)
             if (b && b.w > 4 && b.h > 4 && b.edgeRight > 0 && b.edgeLeft < winW && b.edgeBottom > -2000 && b.edgeTop < winH + 4000) {
                 const chosen = (node.atomChosen === true) || (node.checked === true && name.indexOf("Radio") >= 0)
-                const groupTag = node.atomGroupTag || (node.parent ? ("p:" + String(node.parent)) : "")
+                const groupTag = node.atomGroupTag || ("p:" + String(rowOf(node) || node.parent))
                 out.push({
                     target: node,
                     item: node,
@@ -240,12 +247,11 @@ function askerAt(item, x, y, depth) {
     return null
 }
 
-// Where the highlight starts on a page: its topmost control (the first of its row, before a field to type in), else its
-// actions at the top, and never on something that takes away (null: there's nothing else)
+// Where the highlight starts on a page: its topmost control (the first of its row), else its actions at the top, and
+// never on something that takes away (null: there's nothing else). Of several options to choose from, on the one in use.
 function entry(cands, rootItem) {
     let bestCand = null
     let best = null
-    let bestField = 0
     let hero = null
     for (let i = 0; i < cands.length; i++) {
         const c = cands[i]
@@ -257,15 +263,13 @@ function entry(cands, rootItem) {
         const b = boxIn(c.item, rootItem)
         if (!b) continue
         const sameRow = best && b.cy > best.edgeTop && b.cy < best.edgeBottom && best.cy > b.edgeTop && best.cy < b.edgeBottom
-        const field = c.isKcm && actionKindOfKcm(c.item) === "field" ? 1 : 0
-        const order = sameRow ? (field - bestField || b.edgeLeft - best.edgeLeft) : best ? b.edgeTop - best.edgeTop : -1
-        if (order < 0) {
+        if (!best || (sameRow ? b.edgeLeft < best.edgeLeft : b.edgeTop < best.edgeTop)) {
             best = b
-            bestField = field
             bestCand = c
         }
     }
-    return bestCand || hero
+    const group = bestCand ? bestCand.groupTag : ""
+    return (group && cands.find(c => c.chosen && c.groupTag === group)) || bestCand || hero
 }
 
 function findSiblingHelpText(item) {

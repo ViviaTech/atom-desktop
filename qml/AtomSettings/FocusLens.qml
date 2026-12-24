@@ -1,6 +1,7 @@
 // One focus lens for everything (keys, game controller, pointer): a rounded 2.5px ring in Skin.lens with a soft
-// Skin.primary glow, moved by the Rice Selector's style (Prefs.selectorStyle: the launcher's too), clipped to the
-// main/rail bands when scrolling. It follows its item every frame while the window is active (scrolls, layouts).
+// Skin.primary glow outside it (what it's on keeps its own colours: filled = chosen), moved by the Rice Selector's style
+// (Prefs.selectorStyle: the launcher's too), clipped to the main/rail bands when scrolling. It follows its item every
+// frame while the window is active (scrolls, layouts).
 import QtQuick
 import Atom
 import AtomSkin 1.0
