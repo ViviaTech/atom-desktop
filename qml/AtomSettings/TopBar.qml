@@ -17,6 +17,8 @@ Item {
     required property var nav
     property string searchText: ""
     property bool searchTyping: false
+    property bool startMode: false          // over the start page the search is as wide as the page
+    property bool instantMotion: false
 
     signal searchEdited(string text)
     signal searchStarted()
@@ -105,10 +107,11 @@ Item {
 
         Item { Layout.fillWidth: true }
 
-        // Search pill (330x42, radius 21)
+        // Search pill (330x42, radius 21); on the start page from the page's edge to the window's buttons
         Item {
             id: searchBox
-            Layout.preferredWidth: 330
+            Layout.preferredWidth: topBar.startMode ? Math.max(330, topBar.width - 580) : 330
+            Behavior on Layout.preferredWidth { enabled: !topBar.instantMotion; NumberAnimation { duration: Tokens.ms(380); easing.type: Easing.OutCubic } }
             Layout.preferredHeight: 42
             Layout.alignment: Qt.AlignVCenter
 
@@ -162,7 +165,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: parent.left
                         visible: searchInput.text.length === 0
-                        text: "Type to search"
+                        text: topBar.startMode ? "What do you want to change?" : "Type to search"
                         color: Skin.ink2 ?? "#a9b1d6"
                         font.family: Skin.uiFont || "Inter"
                         font.pixelSize: 15

@@ -23,6 +23,7 @@ class SettingsHost : public QObject
 
     Q_PROPERTY(QVariantList groups READ groups NOTIFY groupsChanged)
     Q_PROPERTY(QVariantMap values READ values NOTIFY valuesChanged)
+    Q_PROPERTY(QStringList recentPages READ recentPages NOTIFY recentPagesChanged)       // the ids opened last, newest first
     Q_PROPERTY(QString initialPage READ initialPage CONSTANT)
     Q_PROPERTY(QString initialGroup READ initialGroup CONSTANT)
     Q_PROPERTY(QString initialSearch READ initialSearch CONSTANT)
@@ -63,6 +64,8 @@ public:
 
     QVariantList groups() const { return m_groups; }
     QVariantMap values() const { return m_values; }
+    QStringList recentPages() const;
+    Q_INVOKABLE void pageOpened(const QString &pageId);
     QString initialPage() const { return m_initialPage; }
     QString initialGroup() const { return m_initialGroup; }
     QString initialSearch() const { return m_initialSearch; }
@@ -111,6 +114,7 @@ public:
 Q_SIGNALS:
     void groupsChanged();
     void valuesChanged();
+    void recentPagesChanged();
     void activePageChanged();
     void activePageIdChanged();
     void activeMainUiChanged();
@@ -184,6 +188,8 @@ private:
     QList<SettingIndexEntry> m_settingIndex;
     QList<ModuleOption> m_moduleOptions;
     QVariantMap m_values;
+    mutable QStringList m_recent;
+    mutable bool m_recentRead = false;
 
     QString m_activePageId;
     QPointer<KQuickConfigModule> m_kcm;

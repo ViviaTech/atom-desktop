@@ -56,7 +56,10 @@ Window {
     property bool focusReady: Host.grabMode === true
     property bool forceClosing: false
 
-    readonly property var allGroups: Host.groups || []
+    // what it opens on first (StartView: no pages of its own), then Atom's group and KDE's
+    readonly property var allGroups: [{ id: "start", name: "Start", pages: [] }].concat(Host.groups || [])
+    readonly property bool atStart: currentGroupId === "start" && !inPage
+    property bool fromStart: false          // the open page was opened from there: back leads there
     readonly property var currentGroupObj: {
         for (let i = 0; i < allGroups.length; i++)
             if (allGroups[i].id === currentGroupId) return allGroups[i]
@@ -765,7 +768,9 @@ Window {
                 if (targetGroup) break
             }
         }
+        if (!inPage) fromStart = currentGroupId === "start"
         if (targetGroup) currentGroupId = targetGroup
+        Host.pageOpened(pid)
 
         if (inSearch) {
             searchQuery = ""
@@ -842,13 +847,16 @@ Window {
         guardDirty(() => {
             saveCurrentScroll()
             if (inPage) Host.unloadPage()
-            const g = currentGroupId
+            const back = fromStart ? viewMemKey["home:start"] || "" : "", g = fromStart ? "start" : currentGroupId
+            fromStart = false
+            currentGroupId = g
             currentPageId = ""
             searchQuery = ""
             topBar.clearSearchInput()
             triggerMainTransition()
             Qt.callLater(() => {
-                const gm = markByKey("r:g:" + g)
+                // (both sides are still fading in)
+                const gm = (back && inputMode !== "pointer" ? markByKey(back, true) : null) || markByKey("r:g:" + g, true)
                 if (gm) setFocusMark(gm, { quiet: true })
             })
         })
@@ -1225,15 +1233,7 @@ Window {
         syncScreenName()
 
         // Initialize group / page / search from Host startup args
-        const gs = Host.groups || []
-        let startGroup = Host.initialGroup || ""
-        if (!startGroup) {
-            for (let i = 0; i < gs.length; i++) {
-                if (gs[i].id === "input-devices") { startGroup = gs[i].id; break }
-            }
-        }
-        if (!startGroup && gs.length > 1) startGroup = gs[1].id
-        if (!startGroup && gs.length > 0) startGroup = gs[0].id
+        const startGroup = Host.initialGroup || "start"
         currentGroupId = startGroup
 
         if (Host.initialPage && Host.initialPage.length > 0) {
@@ -1256,7 +1256,7 @@ Window {
 
         Qt.callLater(() => {
             if (!inPage) {
-                const startMark = markByKey("r:g:" + currentGroupId) || entryTarget("rail")
+                const startMark = (atStart ? entryTarget("main") : null) || markByKey("r:g:" + currentGroupId) || entryTarget("rail")
                 if (startMark) setFocusMark(startMark, { quiet: true, scroll: false })
             }
             keyScope.forceActiveFocus()
@@ -1425,6 +1425,8 @@ Window {
                 nav: win
                 searchText: win.searchQuery
                 searchTyping: searchField.activeFocus
+                startMode: win.atStart
+                instantMotion: win.instantMode
                 onSearchStarted: {
                     if (!win.inSearch)
                         win.beforeSearchKey = win.targetKeyOf(win.focusedTarget)
@@ -1517,10 +1519,9 @@ Window {
                         }
                         active: !win.inSearch && !win.inPage
                         visible: active
-                        sourceComponent: HomeView {
-                            nav: win
-                            groupData: win.currentGroupObj
-                        }
+                        sourceComponent: win.currentGroupId === "start" ? startC : homeC
+                        Component { id: startC; StartView { nav: win } }
+                        Component { id: homeC; HomeView { nav: win; groupData: win.currentGroupObj } }
                     }
 
                     Loader {

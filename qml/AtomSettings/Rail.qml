@@ -31,7 +31,7 @@ Item {
         const list = groups || []
         const out = []
         for (let i = 0; i < list.length; i++)
-            if (list[i].id !== "atom") out.push(list[i])
+            if (list[i].id !== "atom" && list[i].id !== "start") out.push(list[i])
         return out
     }
     readonly property var activeGroupObj: {
@@ -157,33 +157,58 @@ Item {
                 }
                 spacing: 2
 
-                // Panel header: small jewel + ATOM
-                Row {
+                // What Settings opens on
+                Item {
+                    id: startRow
                     Layout.fillWidth: true
-                    Layout.leftMargin: 12
-                    Layout.preferredHeight: 34
-                    spacing: 9
-
+                    implicitHeight: 48
+                    readonly property bool isOn: rail.currentGroupId === "start"
                     Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 14
-                        height: 14
-                        radius: 7
-                        gradient: Gradient {
-                            orientation: Gradient.Horizontal
-                            GradientStop { position: 0; color: Skin.primary ?? "#7aa2f7" }
-                            GradientStop { position: 1; color: Skin.tertiary ?? "#bb9af7" }
+                        anchors.fill: parent
+                        radius: 16
+                        color: startRow.isOn
+                            ? (Skin.glass2 ?? Qt.rgba(1, 1, 1, 0.12))
+                            : (startMark.hovered ? (Skin.glass ?? Qt.rgba(1, 1, 1, 0.07)) : "transparent")
+                        Behavior on color { ColorAnimation { duration: 140 } }
+                    }
+                    RowLayout {
+                        anchors { fill: parent; leftMargin: 14; rightMargin: 14 }
+                        spacing: 15
+                        Text {
+                            Layout.preferredWidth: 26
+                            horizontalAlignment: Text.AlignHCenter
+                            text: "home"
+                            color: Skin.ink2 ?? "#a9b1d6"
+                            font.family: Skin.iconFont || "Material Symbols Rounded"
+                            font.pixelSize: 24
+                            font.variableAxes: ({ "opsz": 24, "wght": 400 })
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: "Start"
+                            color: Skin.ink ?? "#e6e8f0"
+                            font.family: Skin.uiFont || "Inter"
+                            font.pixelSize: 17
+                            font.weight: Font.Medium
+                            elide: Text.ElideRight
                         }
                     }
-
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "ATOM"
-                        color: Skin.ink2 ?? "#a9b1d6"
-                        font.family: Skin.uiFont || "Inter"
-                        font.pixelSize: 12
-                        font.weight: Font.DemiBold
-                        font.letterSpacing: 1.15
+                    FocusMark {
+                        id: startMark
+                        anchors.fill: parent
+                        nav: rail.nav
+                        fkey: "r:g:start"
+                        zone: "rail"
+                        actionKind: "group"
+                        tip: "Start"
+                        help: "Wi-Fi, Bluetooth, the screens, sound and the pages you opened last"
+                        chosen: startRow.isOn
+                        lensRadius: 16
+                        focusEnabled: !rail.inPageMode
+                        onActivated: how => {
+                            if (rail.nav && typeof rail.nav.requestOpenGroup === "function")
+                                rail.nav.requestOpenGroup("start", how)
+                        }
                     }
                 }
 

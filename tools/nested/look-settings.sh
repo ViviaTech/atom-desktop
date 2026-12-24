@@ -57,7 +57,7 @@ for spec in $LOOK_SPECS; do
     name="${spec//:/_}"
     args=(--width 1906 --height 1100 --grab "$LOOK_OUT/$name.png" --grab-ms 2600)
     case "$spec" in
-        home)       args+=(--group input-devices) ;;
+        home)       ;;
         search:*)   args+=(--search "${spec#search:}") ;;
         group:*)    args+=(--group "${spec#group:}") ;;
         *)          args+=("$spec") ;;

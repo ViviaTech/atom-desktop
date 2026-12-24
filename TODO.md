@@ -204,7 +204,7 @@ were judged by a fresh pair of eyes, and the choice is noted here.
 
 - [ ] H6 (2): A new install ends in silence: nothing on the desktop says what to do first.
 - [ ] I2 (4): One card with all of Atom's keys.
-- [ ] F6 (3): Display, Sound and Wi-Fi take a hunt through Settings.
+- [x] F6 (3): Display, Sound and Wi-Fi take a hunt through Settings.
 - [x] M2 (3): There's no button to go back to the version before an update.
 
 ### 16i. Everywhere: words, text size, screen readers, languages

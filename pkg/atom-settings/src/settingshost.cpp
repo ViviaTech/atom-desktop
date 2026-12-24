@@ -20,6 +20,7 @@
 #include <QQmlListReference>
 #include <QQmlProperty>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QSet>
 #include <QStandardPaths>
 #include <QTimer>
@@ -70,6 +71,32 @@ bool isHiddenKcm(const QString &id)
         QStringLiteral("kcm_mobile_wifi"),
     };
     return hidden.contains(id) || id.startsWith(QLatin1String("kcm_mobile_"));
+}
+
+// What most people open Settings for: first in their group, before KDE's own order (one a Plasma release renames or drops
+// only loses its place)
+const QStringList &firstPages()
+{
+    static const QStringList first{
+        QStringLiteral("kcm_kscreen"), QStringLiteral("kcm_pulseaudio"), QStringLiteral("kcm_mouse"), QStringLiteral("kcm_keyboard"),
+        QStringLiteral("kcm_bluetooth"), QStringLiteral("kcm_networkmanagement"), QStringLiteral("kcm_fonts"), QStringLiteral("kcm_cursortheme"),
+        QStringLiteral("kcm_notifications"), QStringLiteral("kcm_componentchooser"), QStringLiteral("kcm_screenlocker"),
+        QStringLiteral("kcm_regionandlang"), QStringLiteral("kcm_powerdevilprofilesconfig"), QStringLiteral("kcm_users"),
+        QStringLiteral("kcm_autostart"),
+    };
+    return first;
+}
+
+int firstRank(const QString &id)
+{
+    const int i = firstPages().indexOf(id);
+    return i < 0 ? int(firstPages().size()) : i;
+}
+
+// The pages opened last, newest first, for the start page
+QString recentFile()
+{
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation)).filePath(QStringLiteral("atom-settings/recent.json"));
 }
 
 QVariantMap makeAtomPage(const QString &id, const QString &name, const QString &glyph, const QString &desc, bool door,
@@ -183,6 +210,38 @@ SettingsHost::SettingsHost(std::shared_ptr<QQmlEngine> engine,
 SettingsHost::~SettingsHost()
 {
     prepareQuit();
+}
+
+QStringList SettingsHost::recentPages() const
+{
+    if (!m_recentRead) {
+        m_recentRead = true;
+        QFile f(recentFile());
+        if (f.open(QIODevice::ReadOnly)) {
+            for (const QJsonArray list = QJsonDocument::fromJson(f.readAll()).array(); const QJsonValue &v : list) {
+                m_recent.append(v.toString());
+            }
+        }
+    }
+    return m_recent;
+}
+
+void SettingsHost::pageOpened(const QString &pageId)
+{
+    QStringList now = recentPages();
+    if (m_grabMode || pageId.isEmpty() || (!now.isEmpty() && now.first() == pageId)) {
+        return;
+    }
+    now.removeAll(pageId);
+    now.prepend(pageId);
+    m_recent = now.mid(0, 16);
+    QDir().mkpath(QFileInfo(recentFile()).path());
+    QSaveFile f(recentFile());
+    if (f.open(QIODevice::WriteOnly)) {
+        f.write(QJsonDocument(QJsonArray::fromStringList(m_recent)).toJson(QJsonDocument::Compact));
+        f.commit();
+    }
+    Q_EMIT recentPagesChanged();
 }
 
 void SettingsHost::discoverMetadata()
@@ -337,6 +396,9 @@ void SettingsHost::discoverMetadata()
         }
 
         std::sort(groupMods.begin(), groupMods.end(), [&](const RawModule &a, const RawModule &b) {
+            if (firstRank(a.id) != firstRank(b.id)) {
+                return firstRank(a.id) < firstRank(b.id);
+            }
             const int aw = (a.cat != top.id && categories.contains(a.cat)) ? categories.value(a.cat).weight : 0;
             const int bw = (b.cat != top.id && categories.contains(b.cat)) ? categories.value(b.cat).weight : 0;
             if (aw != bw) {
@@ -379,6 +441,7 @@ void SettingsHost::discoverMetadata()
                 {QStringLiteral("catWeight"), subWeight},
                 {QStringLiteral("weight"), rm.weight},
                 {QStringLiteral("keys"), rm.keys},
+                {QStringLiteral("first"), firstRank(rm.id) < firstPages().size()},
                 {QStringLiteral("group"), top.id},
                 {QStringLiteral("groupName"), top.name},
                 {QStringLiteral("ext"), rm.isWidgets},

@@ -25,14 +25,14 @@ Item {
         return names.length ? (names.join(", ") + (pagesList.length > 4 ? "…" : "")) : ""
     }
 
-    // Group pages into uncategorized-first, then KDE sub-categories in order of appearance
+    // The most used pages and those without a sub-category first, then KDE's sub-categories in order of appearance
     readonly property var buckets: {
         const order = [""]
         const map = { "": [] }
         const gid = groupData ? groupData.id : ""
         for (let i = 0; i < pagesList.length; i++) {
             const p = pagesList[i]
-            const key = (p.subCatName && p.subCat && p.subCat !== gid) ? String(p.subCatName) : ""
+            const key = (!p.first && p.subCatName && p.subCat && p.subCat !== gid) ? String(p.subCatName) : ""
             if (!map[key]) {
                 map[key] = []
                 order.push(key)

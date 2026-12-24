@@ -65,12 +65,21 @@ function best(curCand, candidates, dir, rootItem) {
 
     let winner = null
     let bestScore = Infinity
+    // left from a button inside a card: the card's other buttons, then the card itself
+    let holder = null
+    if (dir === "left") {
+        for (let i = 0; i < candidates.length; i++) {
+            const it = candidates[i] ? candidates[i].item : null
+            if (it && isAncestor(it, curItem) && (!holder || isAncestor(holder.item, it))) holder = candidates[i]
+        }
+    }
 
     for (let i = 0; i < candidates.length; i++) {
         const cand = candidates[i]
         if (!cand || !cand.item) continue
         const el = cand.item
         if (el === curItem || isAncestor(el, curItem)) continue
+        if (holder && !isAncestor(holder.item, el)) continue
         const own = isAncestor(curItem, el)             // (right from a card of a gallery: its own buttons first)
         if (own && dir !== "right") continue
         const c = boxIn(el, rootItem)
@@ -102,7 +111,7 @@ function best(curCand, candidates, dir, rootItem) {
             }
         }
     }
-    return winner
+    return winner || holder
 }
 
 function typeNameOf(item) {

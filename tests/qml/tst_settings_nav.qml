@@ -91,6 +91,7 @@ Item {
             const right = Nav.best(card(0), all, "right", page)
             compare([right.item.text, Nav.best(right, all, "right", page).item], ["Preview", gallery.itemAtIndex(1)])
             compare(Nav.best(card(2), all, "left", page).item, gallery.itemAtIndex(1))
+            compare(Nav.best(right, all, "left", page).item, gallery.itemAtIndex(0))
         }
         function test_only_fields_and_numbers_are_typed_in() {
             compare([number, typedList, list, speakers, props].map(Nav.takesTyping), [true, true, false, false, false])

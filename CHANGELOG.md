@@ -120,6 +120,10 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - "Switch user" and consoles: while another session is on the screen, the controller is no longer read by yours.
 
 **Atom Settings**
+- **It opens on what most people come for**: Wi-Fi, Bluetooth, Display, Sound, Look, Notifications, Power and Updates, each with how it
+  is now, a wide search over them and the pages you opened last under them. Wi-Fi and Bluetooth have their switch right there, and
+  Back from one of the pages comes back to its card.
+- In every group the pages used most come first (Display, Sound and Mouse before Drawing Tablet).
 - On KDE's pages (startup programs, Bluetooth, shortcuts, windows and the rest) the highlight never starts on a button that
   removes, resets or disconnects something, and what removes or resets asks first, with "Keep it" highlighted. What
   belongs to Atom says so. "Add New" on the Autostart page opens its list with the keys and a controller too.
