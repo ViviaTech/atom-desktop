@@ -313,18 +313,22 @@ Item {
 
     // ---- input ----
     property string input: "pointer"            // pointer | keys | pad
+    // The keys are its own while it's open. A window clicked beside it has them until the pointer or a controller is on the
+    // deck again; the bare desktop has nothing to do with them, and gives them straight back.
+    function takeKeys() { if (win.wanted && !win.window.active) win.window.requestActivate() }
+    Timer { interval: 160; running: win.wanted && win.progress > 0 && !win.window.active && Windows.activeScreen === ""; onTriggered: win.takeKeys() }
     HoverHandler {
         property point last: Qt.point(-1, -1)
         onPointChanged: {
             const p = point.position
-            if (last.x >= 0 && (Math.abs(p.x - last.x) > 2 || Math.abs(p.y - last.y) > 2)) win.input = "pointer"
+            if (last.x >= 0 && (Math.abs(p.x - last.x) > 2 || Math.abs(p.y - last.y) > 2)) { win.input = "pointer"; win.takeKeys() }
             last = p
         }
     }
     Connections {
         target: Gamepad
         enabled: win.wanted
-        function onButton(name) { win.input = "pad"; if (name === "north" && !win.overlaid) win.setAll(!win.all) }
+        function onButton(name) { win.input = "pad"; win.takeKeys(); if (name === "north" && !win.overlaid) win.setAll(!win.all) }
     }
     readonly property bool overlaid: naming.open || colour.open
     Item {
@@ -668,7 +672,8 @@ Item {
 
     // ---- tests: what it shows ----
     readonly property string state: JSON.stringify({ screen: win.screenName, tab: win.tab, question: win.question, answers: win.answers.map(a => a.id), lit: win.litId, used: win.usedId,
-        stop: fine.item ? fine.item.stop : "", on: looks.target, input: win.input, line: win.line, open: win.progress >= 1, trying: Prefs.trying, sample: sample.shown,
+        stop: fine.item ? fine.item.stop : "", on: looks.target, input: win.input, line: win.line, open: win.wanted && win.progress >= 1, trying: Prefs.trying, sample: sample.shown,
+        behind: (Shell.behind || Shell.under || { kind: "" }).kind,
         deck: [deck.x, deck.y, deck.width, deck.height].map(Math.round), steps: looks.steps.length })
     onStateChanged: if (Shell.debug) sayState.restart()
     Timer { id: sayState; interval: 60; onTriggered: console.warn("ATOM look", win.state) }
