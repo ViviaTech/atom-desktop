@@ -16,6 +16,7 @@ Item {
     property color warnColor: "#ff9e64"
     property color hotColor: "#f7768e"
     property real paceExtra: 1.5
+    property color ink: "white"             // the text colour of what it lies on: on a light look its colours go darker
 
     readonly property real clamped: Math.max(0, Math.min(100, isFinite(value) ? value : 0))
     readonly property real fillW: clamped <= 0 ? 0 : Math.max(height, Math.round(width * clamped / 100))
@@ -41,15 +42,15 @@ Item {
             radius: height / 2
             gradient: Gradient {
                 orientation: Gradient.Horizontal
-                GradientStop { position: 0.0; color: meter.hot ? meter.warnColor : "#4285f4" }
-                GradientStop { position: 0.52; color: meter.hot ? meter.hotColor : (meter.starStyle === "google4" ? "#34a853" : "#7c6cf6") }
-                GradientStop { position: 1.0; color: meter.hot ? meter.hotColor : (meter.starStyle === "google4" ? "#fbbc04" : "#d96570") }
+                GradientStop { position: 0.0; color: C.mark(meter.hot ? meter.warnColor : "#4285f4", meter.ink) }
+                GradientStop { position: 0.52; color: C.mark(meter.hot ? meter.hotColor : (meter.starStyle === "google4" ? "#34a853" : "#7c6cf6"), meter.ink) }
+                GradientStop { position: 1.0; color: C.mark(meter.hot ? meter.hotColor : (meter.starStyle === "google4" ? "#fbbc04" : "#d96570"), meter.ink) }
             }
         }
 
         // Soft luminous leading edge (not a circle/knob)
         Rectangle {
-            visible: fillClip.width > meter.height
+            visible: fillClip.width > meter.height && !C.onLight(meter.ink)
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.bottom: parent.bottom

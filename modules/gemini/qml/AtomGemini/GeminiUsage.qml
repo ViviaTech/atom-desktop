@@ -37,13 +37,13 @@ Item {
     WatchedJson {
         id: t3File
         path: gu.homeDir + "/.t3/caches/antigravity.json"
-        active: gu.active
+        active: gu.active || value === null         // (found once on every bar, or the widget would only come in as the islands do)
         onChanged: gu.now = Date.now() / 1000
     }
     WatchedJson {
         id: localFile
         path: gu.cacheDir + "/gemini-usage.json"
-        active: gu.active
+        active: gu.active || value === null
         onChanged: gu.now = Date.now() / 1000
     }
     // WatchedJson updates immediately when the cache file changes; this timer only advances `now`

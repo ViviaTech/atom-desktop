@@ -308,6 +308,20 @@ QtObject {
         islands = next
     }
     function island(k, scr) { return islands[scr + "/" + k] ?? null }
+    // The open panel on a screen (screen -> the rect it comes to rest at, global logical px): what stands on the desktop
+    // there steps aside (Clawd on a roof).
+    property var sheets: ({})
+    function setSheet(scr, r) {
+        if (!r && !sheets[scr]) return
+        const next = Object.assign({}, sheets)
+        if (r) next[scr] = r
+        else delete next[scr]
+        sheets = next
+    }
+    function underSheet(r, scr) {
+        const s = sheets[scr]
+        return !!s && !!r && s.x < r.x + r.width && r.x < s.x + s.width && s.y < r.y + r.height && r.y < s.y + s.height
+    }
     // Where a screen's notification cards are (screen -> a rect in global logical pixels; none: no entry), and whether they
     // sit over an item's spot on the bar: a hint there would come up under them, half of it showing.
     property var cards: ({})

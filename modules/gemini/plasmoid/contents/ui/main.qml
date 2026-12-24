@@ -54,6 +54,8 @@ PlasmoidItem {
     readonly property bool warm: limits.warm
     readonly property bool stale: limits.stale
     readonly property bool working: act.working
+    // on the taskbar once there's something to show (and in its editor, to be placed)
+    readonly property bool shown: moduleOn && (hasData || working || Shell.kind === "bareditor")
     readonly property bool hot: peak >= 88
 
     // Trigger 80% / 95% desktop alert script when thresholds are crossed
@@ -66,7 +68,7 @@ PlasmoidItem {
         }
     }
 
-    Plasmoid.status: !moduleOn ? PlasmaCore.Types.HiddenStatus
+    Plasmoid.status: !shown ? PlasmaCore.Types.HiddenStatus
                    : limited ? PlasmaCore.Types.NeedsAttentionStatus
                    : PlasmaCore.Types.ActiveStatus
 
@@ -95,7 +97,7 @@ PlasmoidItem {
         if (limits.celebrate) return "Fresh limits · ready to build."
         if (limited) return "Limit reached · recharging" + (limits.limitWin.reset ? " until " + at(limits.limitWin.reset) : ".")
         if (working) return act.tool ? "Antigravity active · " + act.tool : "Rippling · Antigravity active"
-        if (!hasData) return "Waiting for T3 Code or Gemini usage cache."
+        if (!hasData) return "No usage yet"
         if (peak >= 85) return "Running warm · consider pacing."
         if (warm) return "Moving briskly · ahead of even pace."
         return "Standing by · plenty of headroom."
@@ -117,7 +119,7 @@ PlasmoidItem {
     // ---------- compact bar widget ----------
     compactRepresentation: MouseArea {
         id: compact
-        visible: root.moduleOn
+        visible: root.shown
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton
 
@@ -136,11 +138,11 @@ PlasmoidItem {
         readonly property real padL: Tokens.space.md * root.uiScale
         readonly property real padR: Tokens.space.sm * root.uiScale
         readonly property real bare: padL + starBox + Tokens.space.xs * root.uiScale + barsW + cdW + padR
-        readonly property var fitWidths: root.moduleOn ? [bare, bare, bare] : [0, 0, 0]
+        readonly property var fitWidths: root.shown ? [bare, bare, bare] : [0, 0, 0]
 
-        Layout.minimumWidth: root.moduleOn ? Math.ceil(bare) : 0
+        Layout.minimumWidth: root.shown ? Math.ceil(bare) : 0
         Layout.preferredWidth: Layout.minimumWidth
-        Layout.maximumWidth: root.moduleOn ? -1 : 0
+        Layout.maximumWidth: root.shown ? -1 : 0
         Layout.fillHeight: true
 
         onClicked: mouse => {
@@ -151,7 +153,7 @@ PlasmoidItem {
 
         // Hairline divider between Gemini and the widget to its right (sysstats / next module)
         Rectangle {
-            visible: root.moduleOn
+            visible: root.shown
             x: compact.width - compact.padR + Math.round((compact.padR + 6 + Tokens.space.md * root.uiScale) / 2)
             anchors.verticalCenter: parent.verticalCenter
             width: 1
@@ -207,7 +209,8 @@ PlasmoidItem {
                     shimmer: root.working
                     animate: !root.covered
                     starStyle: root.starStyle
-                    trackColor: C.alpha(pal.fg, 0.14)
+                    ink: pal.fg
+                    trackColor: C.track(pal.fg)
                     paceColor: C.alpha(pal.fg, 0.62)
                     warnColor: pal.orange
                     hotColor: pal.red
@@ -222,7 +225,8 @@ PlasmoidItem {
                     shimmer: false
                     animate: !root.covered
                     starStyle: root.starStyle
-                    trackColor: C.alpha(pal.fg, 0.14)
+                    ink: pal.fg
+                    trackColor: C.track(pal.fg)
                     paceColor: C.alpha(pal.fg, 0.62)
                     warnColor: pal.orange
                     hotColor: pal.red
@@ -294,6 +298,7 @@ PlasmoidItem {
                         }
                         badge: Chip {
                             palette: pal
+                            visible: root.hasData || root.working
                             text: root.limited ? "limit" : root.working ? "active" : root.stale ? "idle" : "synced"
                             dot: true
                             pulse: root.working && root.panelOpen
@@ -305,6 +310,7 @@ PlasmoidItem {
                     // Horizon quota cards (stable model keys so delegates never rebuild on timer ticks)
                     Repeater {
                         model: {
+                            if (!root.hasData) return []
                             const list = [
                                 { key: "session", title: "Gemini · 5-hour", span: "5 hours" },
                                 { key: "weekly",  title: "Gemini · Weekly", span: "7 days" },
@@ -365,7 +371,8 @@ PlasmoidItem {
                                     shimmer: root.working && card.modelData.key === "session"
                                     animate: root.panelOpen
                                     starStyle: root.starStyle
-                                    trackColor: C.alpha(pal.fg, 0.10)
+                                    ink: pal.fg
+                                    trackColor: C.track(pal.fg, 0.10)
                                     paceColor: C.alpha(pal.fg, 0.78)
                                     warnColor: pal.orange
                                     hotColor: pal.red
@@ -397,19 +404,29 @@ PlasmoidItem {
                         }
                     }
 
+                    Text {              // (no data isn't nothing used)
+                        visible: !root.hasData
+                        Layout.fillWidth: true
+                        text: "Sign in to Antigravity, or to Gemini in T3 Code, and what you've used shows up here."
+                        wrapMode: Text.WordWrap
+                        color: pal.fg
+                        font.family: Tokens.font.ui
+                        font.pixelSize: Tokens.size.body
+                    }
+
                     // Footer
                     Rectangle {
+                        visible: root.hasData
                         Layout.fillWidth: true
                         implicitHeight: 1
                         color: C.alpha(pal.edge, Tokens.alpha.outline)
                     }
                     RowLayout {
+                        visible: root.hasData
                         Layout.fillWidth: true
                         spacing: Tokens.space.sm
                         Text {
-                            text: root.hasData
-                                ? "Updated " + root.ago(limits.updatedAgo) + (limits.sourceName ? "  ·  " + limits.sourceName : "")
-                                : "Waiting for ~/.t3/caches/antigravity.json"
+                            text: "Updated " + root.ago(limits.updatedAgo) + (limits.sourceName ? "  ·  " + limits.sourceName : "")
                             color: pal.fgDim
                             font.family: Tokens.font.ui
                             font.pixelSize: Tokens.size.label

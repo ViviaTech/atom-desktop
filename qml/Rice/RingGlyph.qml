@@ -14,6 +14,8 @@ Item {
     property color ink: "#ffffff"           // the screen's text colour (the ring's track is a breath of it)
     property bool asleep: false             // what it measures rests: the glyph dims
     property real ui: 1
+    readonly property color a: C.mark(from, ink)
+    readonly property color b: C.mark(to, ink)
     implicitWidth: 22 * ui
     implicitHeight: implicitWidth
 
@@ -22,15 +24,15 @@ Item {
         thickness: 2.5 * rg.ui
         instant: true       // a 1.1 s sweep per update kept the panel redrawing
         value: rg.value
-        from: rg.from
-        to: rg.to
-        track: C.alpha(rg.ink, 0.14)
+        from: rg.a
+        to: rg.b
+        track: C.track(rg.ink)
         showText: false
     }
     Text {
         anchors.centerIn: parent
         text: rg.icon
-        color: rg.asleep ? C.alpha(rg.from, 0.45) : rg.from
+        color: rg.asleep ? C.alpha(rg.a, C.onLight(rg.ink) ? 0.7 : 0.45) : rg.a
         font.family: Tokens.font.icons
         font.pixelSize: Math.round(12 * rg.ui)
     }

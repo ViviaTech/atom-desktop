@@ -46,6 +46,18 @@ function contrast(a, b) {
     const x = luminance(a), y = luminance(b);
     return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
+// A meter's marks (rings, bars) on a surface whose text colour is `ink`. On a dark one they're as they come. On a light
+// one (its ink is dark) the filled part gets as much ink as it takes to stand out from pale glass (3:1), and the empty
+// part a third of the ink.
+function onLight(ink) { return luminance(ink) < 0.3 }
+function mark(c, ink) {
+    if (!onLight(ink)) return c
+    const pale = grey(0.42)
+    let m = c
+    for (let k = 0.1; k < 1.05 && contrast(m, pale) < 3; k += 0.1) m = mix(c, ink, Math.min(1, k))
+    return m
+}
+function track(ink, a) { return alpha(ink, onLight(ink) ? 0.33 : a === undefined ? 0.14 : a) }
 // The grey of relative luminance Y
 function grey(Y) {
     const y = Math.max(0, Math.min(1, Y)), v = y <= 0.0031308 ? 12.92 * y : 1.055 * Math.pow(y, 1 / 2.4) - 0.055;

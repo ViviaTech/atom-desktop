@@ -341,9 +341,9 @@ PlasmoidItem {
                     thickness: parent.thick
                     instant: true    // a sweep per update would keep the panel redrawing
                     value: root.session.pct
-                    from: root.ringFrom(0, hot)
-                    to: root.ringTo(0, hot)
-                    track: C.alpha(pal.fg, 0.14)
+                    from: C.mark(root.ringFrom(0, hot), pal.fg)
+                    to: C.mark(root.ringTo(0, hot), pal.fg)
+                    track: C.track(pal.fg)
                     showText: false
                 }
                 Ring {
@@ -353,9 +353,9 @@ PlasmoidItem {
                     thickness: parent.thick
                     instant: true
                     value: root.weekly.pct
-                    from: root.ringFrom(1, hot)
-                    to: root.ringTo(1, hot)
-                    track: C.alpha(pal.fg, 0.14)
+                    from: C.mark(root.ringFrom(1, hot), pal.fg)
+                    to: C.mark(root.ringTo(1, hot), pal.fg)
+                    track: C.track(pal.fg)
                     showText: false
                 }
             }
@@ -436,7 +436,7 @@ PlasmoidItem {
     Connections { target: Shell; function onBarChanged() { remeasure.restart() } }
     onMyScreenChanged: remeasure.restart()
 
-    readonly property bool roofFree: root.roofAllowed && barSeen && !screenBusy && !!roofRect && !Windows.occupied(roofRect)
+    readonly property bool roofFree: root.roofAllowed && barSeen && !screenBusy && !!roofRect && !Windows.occupied(roofRect) && !Shell.underSheet(roofRect, myScreenName)
     property bool roofOk: false             // roofFree for a moment: a window dragged past doesn't bounce Clawd
     onRoofFreeChanged: { if (!roofFree) { roofSettle.stop(); roofOk = false } else roofSettle.restart() }
     Timer { id: roofSettle; interval: 450; onTriggered: root.roofOk = root.roofFree }

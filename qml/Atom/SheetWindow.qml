@@ -110,6 +110,10 @@ Window {
         }
     }
 
+    readonly property var over: sheet.shown && sheet.phase !== "closing" && screenObj && sheet.target.width > 0
+        ? { x: screenObj.virtualX + sheet.target.x, y: screenObj.virtualY + sheet.target.y, width: sheet.target.width, height: sheet.target.height } : null
+    onOverChanged: Shell.setSheet(screenName, over)
+
     // Closed with the keyboard still here (Esc, or its island clicked again): KWin keeps a layer surface
     // focused after it stops asking for the keyboard, and only re-picks the focus when a surface goes
     // away. So it goes away for a moment (once the sheet has finished closing) and comes straight back;
