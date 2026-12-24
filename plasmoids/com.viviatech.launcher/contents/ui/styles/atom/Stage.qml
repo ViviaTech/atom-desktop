@@ -111,14 +111,14 @@ Window {
     // ------------------------------------------------------------------ open / close (as the simplified stage)
     readonly property bool wanted: Shell.screen === screenName
                                    && (Shell.kind === "launcher" || (!!Shell.under && Shell.under.kind === "launcher" && Shell.under.screen === screenName))
-    readonly property bool powerOver: wanted && Shell.kind === "power"
+    readonly property bool powerOver: wanted && (Shell.kind === "power" || Shell.kind === "look")      // (or the look deck: it only looks at it)
     property real coverP: 0
     onPowerOverChanged: {
         coverAnim.stop()
         coverWait.duration = powerOver ? 0 : Tokens.ms(230)
         coverMove.duration = powerOver ? Tokens.ms(220) : Tokens.ms(460)
         coverMove.easing.bezierCurve = powerOver ? Tokens.calmOut : Tokens.calmIn
-        coverMove.to = powerOver ? 1 : 0
+        coverMove.to = powerOver && Shell.kind === "power" ? 1 : 0
         coverAnim.start()
         if (!powerOver) Qt.callLater(() => keys.forceActiveFocus())
     }
@@ -765,7 +765,7 @@ Window {
     }
     Connections {       // the pad's Y: the Theme page (in the search, the keyboard); its Menu (≡): the top bar
         target: Gamepad
-        enabled: stage.wanted && stage.phase === "open" && !stage.finder
+        enabled: stage.wanted && !stage.powerOver && stage.phase === "open" && !stage.finder
         function onButton(name) {
             stage.input = "pad"
             if (name === "start" && stage.page === "theme" && stage.pageApi && stage.pageApi.start && stage.pageApi.start()) return      // (its ≡: Undo)

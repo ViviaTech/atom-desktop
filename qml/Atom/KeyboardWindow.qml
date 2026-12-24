@@ -51,7 +51,7 @@ Window {
 
     InputMask {
         window: win
-        shapes: Pad.through ? [] : osk.shapes
+        shapes: Pad.through || osk.behind ? [] : osk.shapes
     }
     // (no blur under live liquid glass: KWin draws the glass itself from what is behind)
     BlurBehind {

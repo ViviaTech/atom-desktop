@@ -69,7 +69,10 @@ QtObject {
     property var barState: null
     property Connections barWatch: Connections {
         target: Bus
-        function onMessage(topic, data) { if (topic === "bar") shell.takeBar(data) }
+        function onMessage(topic, data) {
+            if (topic === "bar") shell.takeBar(data)
+            else if (topic === "look" && data && data.op === "edit") shell.tryOn(data.tab, data.screen)
+        }
     }
     function takeBar(v) {
         const next = v ?? null
@@ -115,12 +118,12 @@ QtObject {
     // The screens the shell's own full-screen surfaces cover: the launcher's (not its search-only finder, which
     // leaves the screen be). KWin's rice_islands script reads it (Bus Peek "cover") as it does a fullscreen
     // window: the bar's islands get out of the way, to another screen, as they do for a game. And the one screen
-    // whose bar must show wherever the pointer goes (`pin`): the taskbar editor's (its bar is its workbench).
+    // whose bar must show wherever the pointer goes (`pin`): the taskbar editor's (its bar is its workbench) and the look deck's.
     // `every`: the islands on every screen (Prefs.barFollow off).
     function updateCover() {
         const home = kind === "launcher" ? { screen: screen, args: args } : under && under.kind === "launcher" ? under : null
         const on = home && home.screen && !(home.args && home.args.searchOnly)
-        const next = { screens: on ? [home.screen] : [], pin: kind === "bareditor" ? screen : "", every: !Prefs.barFollow }
+        const next = { screens: on ? [home.screen] : [], pin: kind === "bareditor" || (kind === "look" && !under) ? screen : "", every: !Prefs.barFollow }
         const now = Bus.get("cover")
         if (JSON.stringify({ screens: now && now.screens ? now.screens : [], pin: now && now.pin ? now.pin : "", every: !!(now && now.every) }) !== JSON.stringify(next))
             Bus.set("cover", next)
@@ -133,7 +136,8 @@ QtObject {
         if (debug) console.warn("ATOM shell kind", JSON.stringify(kind), "screen", screen, Date.now() % 100000)
         // a game controller drives the full-screen ones as the keyboard does (Atom.Native Gamepad: read only
         // while one of them is open, never while a game is)
-        Gamepad.active = kind === "launcher" || kind === "power" || kind === "bareditor"
+        Gamepad.active = kind === "launcher" || kind === "power" || kind === "bareditor" || kind === "look"
+        if (kind !== "look") behind = null
     }
 
     // The shell's surfaces (sheet, power overlay, game menu: ScreenSurfaces), ONE set per screen, owned here and
@@ -233,6 +237,17 @@ QtObject {
         under = null
         kind = ""
     }
+    // The look deck (look/LookWindow.qml: how the desktop looks, tried on the desktop itself), on its tab `tab`
+    function tryOn(tab, scr) { open("look", scr || home(""), null, { tab: tab || "whole" }) }
+    // ...and what it has up behind it, dressed in what's being tried on: a panel or "keyboard" ({ kind, screen, floor: how far
+    // down the screen it may reach }), which take no keys there; the launcher is `under` it, as under the power page
+    property var behind: null
+    function showBehind(k, floor) {
+        if (kind !== "look") return
+        under = k === "launcher" ? { kind: k, screen: screen, args: ({}) } : null
+        behind = k && k !== "launcher" ? { kind: k, screen: screen, floor: floor } : null
+        updateCover()
+    }
     function toggle(k, scr, anchorRect, a) {
         if (debug) console.warn("ATOM toggle", k, "open:", kind, "closed", Date.now() - closedAt, "ms ago:", closedKind)
         if (kind === k && screen === scr) { close(); return }
@@ -263,7 +278,7 @@ QtObject {
     }
     // kinds that never follow the pointer (and never open by it): their own surfaces, not the sheet; and the first steps,
     // in the middle of the screen
-    readonly property var solo: ({ launcher: true, power: true, gamemenu: true, bareditor: true, welcome: true })
+    readonly property var solo: ({ launcher: true, power: true, gamemenu: true, bareditor: true, look: true, welcome: true })
 
     // portals: a bar widget whose popup content is its own (its data lives there) registers it here, per
     // screen, while it's shown there (Rice/PortalHost.qml does both); panels/Portal.qml makes it on the sheet, in the

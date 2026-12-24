@@ -26,7 +26,8 @@ Item {
     property real ui: 1
     function u(n) { return Math.round(n * ui) }
 
-    readonly property bool wanted: Pad.oskShown && Pad.oskScreen === screenName
+    readonly property var behind: Shell.behind && Shell.behind.kind === "keyboard" && Shell.behind.screen === screenName ? Shell.behind : null    // (to be looked at)
+    readonly property bool wanted: (Pad.oskShown && Pad.oskScreen === screenName) || !!behind
     property real p: wanted ? 1 : 0
     Behavior on p { NumberAnimation { duration: kb.wanted ? Tokens.ms(340) : Tokens.ms(200); easing.type: Easing.BezierSpline
                                       easing.bezierCurve: kb.wanted ? Tokens.calmIn : Tokens.calmOut } }
@@ -288,8 +289,8 @@ Item {
         readonly property real radius: Math.round(Tokens.radius.xl * kb.ui)
         width: 2 * pad + kb.cols * kb.unit - kb.gap
         height: head + kb.fnH + 5 * (kb.keyH + kb.gap) + kb.u(14) + hints.height + pad
-        x: Math.round(kb.put ? kb.edge + kb.put.x * kb.roomX : (kb.width - width) / 2)
-        y: Math.round(kb.put ? kb.edge + kb.put.y * kb.roomY : Math.max(kb.edge, kb.homeY))
+        x: Math.round(kb.put && !kb.behind ? kb.edge + kb.put.x * kb.roomX : (kb.width - width) / 2)
+        y: Math.round(kb.behind ? Math.max(kb.edge, kb.behind.floor - height - kb.u(24)) : kb.put ? kb.edge + kb.put.y * kb.roomY : Math.max(kb.edge, kb.homeY))
         readonly property bool glides: kb.shown && kb.p > 0.5 && !drag.active && !kb.corner
         Behavior on x { enabled: plate.glides; NumberAnimation { duration: Tokens.ms(360); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmMove } }
         Behavior on y { enabled: plate.glides; NumberAnimation { duration: Tokens.ms(360); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmMove } }
