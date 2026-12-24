@@ -41,9 +41,19 @@ Item {
     property color surfaceHighest: col("surface_highest")
     property color outline: col("outline")
     property color outlineVariant: col("outline_variant")
-    property color muted: col("muted")
+    property color muted: inkOn(col("muted"), 3)
     property color fg: col("on_surface")
     property color fgDim: col("on_surface_variant")
+    // the small words that say how something is (Off, Connected, Speakers)
+    property color fgSmall: inkOn(fgDim, 4.5)
+    // What the text lies on at its worst, where a surface knows it (see-through glass over a bright window: Atom Prefs.ground):
+    // the palest inks then go toward the text's own colour until they read there. null: the palette's own surfaces.
+    property var ground: null
+    function inkOn(c, want) {
+        if (!ground) return c
+        for (let k = 0; k < 1; k += 0.1) { const m = C.mix(c, fg, k); if (C.contrast(m, ground) >= want) return m }
+        return fg
+    }
     property color primary: col("primary")
     property color primaryInk: col("on_primary")
     property color secondary: col("secondary")

@@ -174,6 +174,15 @@ Item {
         else if (tint.alpha > 0) bg = C.mix(bg, C.rgb(tint.color), tint.alpha)
         return over(tint, { color: pal.surfaceLowest, alpha: readable(pal, bg) })
     }
+    // What a place's text lies on at its worst (a window as bright as the text behind see-through glass), with what the place adds
+    // and a card's own veil over it; null where nothing shows through, or what keeps text readable is off (RicePalette.ground)
+    function ground(area, mat, pal) {
+        if (!pal || !materialSeeThrough(mat) || !adds(area, pal).readable) return null
+        let bg = C.rgb(pal.light ? "#000000" : "#ffffff")
+        if (mat === "liquid") { const g = glass(area, pal, false); bg = C.mix(bg, C.rgb(g.color), g.amount) }
+        const c = coat(area, mat, pal)
+        return C.mix(C.mix(bg, C.rgb(c.color), c.alpha), pal.fg, 0.055)
+    }
     // The on-screen keyboard's keys (area "keys"), over its material: a fill (`color` at `alpha`; the special keys a little
     // less), an outline, a material of their own ("": none), and the ink that reads on them.
     readonly property var ownKeys: ({ amount: 0.45, outline: 0.1 })

@@ -236,6 +236,8 @@ class ShellSide(unittest.TestCase):
         """qml/Atom/Prefs.qml works out for the shell what atom/materials.py does for KWin and the CLI: what a place adds,
         the glass it wears, how much shade makes text readable."""
         import os
+
+        from atom import palette
         pals = {"dark": {"surface_lowest": "#0b0c12", "surface_high": "#262838", "on_surface": "#e6e6f0", "on_surface_variant": "#b0b0c0",
                          "primary": "#7aa2f7", "tertiary": "#e79182"},
                 "light": {"surface_lowest": "#fbfbff", "surface_high": "#e4e6ee", "on_surface": "#1a1b22", "on_surface_variant": "#44464f",
@@ -249,8 +251,10 @@ class ShellSide(unittest.TestCase):
         scene = """
 import QtQuick
 import "."
+import Rice
 Item {
     readonly property var given: %s
+    RicePalette { id: ink; property var on: dark; fg: on.fg }
     component Pal: QtObject {
         property var c; property bool light: false; property string display: ""
         readonly property var values: ({ _display: { id: display } })
@@ -274,6 +278,11 @@ Item {
                 const o = out[p.light ? "light" : "dark"] = { adds: {}, readable: [], tints: {}, card: Prefs.glass("launcher", p) }
                 for (const a of ["taskbar", "taskbar_docked", "launcher", "sheets", "windows", "keyboard", "keys"]) o.adds[a] = Prefs.adds(a, p)
                 for (const b of ["#ffffff", "#000000", "#808080"]) o.readable.push(Prefs.readable(p, b))
+                o.ground = {}
+                for (const m of ["solid", "satin", "clear", "none", "liquid"]) {
+                    ink.on = p; ink.ground = Prefs.ground("sheets", m, p)
+                    o.ground[m] = ink.ground ? [ink.ground, ink.inkOn(p.fgDim, 4.5), ink.inkOn(p.fgDim, 3)].map(c => String(Qt.color(c))) : null
+                }
                 for (const t of ["surface", "accent", "primary", "tertiary", "#123456"]) o.tints[t] = String(Qt.color(Prefs.tintColor(t, p)))
             }
             out.every = Prefs.adds("sheets", null)
@@ -306,6 +315,13 @@ Item {
                 self.assertEqual(g["adds"], materials.all_modifiers(settings, display), name)
                 for b, a in zip(("#ffffff", "#000000", "#808080"), g["readable"]):
                     self.assertAlmostEqual(a, materials.readable(p, b), delta=0.01, msg=(name, b))
+                # small text over see-through glass, a window as bright as the text behind it: it still reads
+                self.assertIsNone(g["ground"]["solid"])
+                for mat in ("clear", "none", "liquid"):
+                    self.assertIsNotNone(g["ground"][mat], (name, mat))
+                    ground, small, quiet = g["ground"][mat]
+                    self.assertGreaterEqual(palette.contrast(small, ground), 4.45, (name, mat, g["ground"][mat]))
+                    self.assertGreaterEqual(palette.contrast(quiet, ground), 2.95, (name, mat, g["ground"][mat]))
                 for tint, colour in g["tints"].items():
                     self.assertEqual(colour, materials.tint_color(tint, p), (name, tint))
                 self.assertEqual((g["card"]["color"], g["card"]["amount"], g["card"]["frost"]), materials.CARD[name == "light"])
