@@ -36,26 +36,30 @@ start_plasma 8
 news_start
 qml6 "$REPO/tools/nested/page.qml" $PAGE >> "$A" 2>&1 & page=$!
 $F move 500 400 wait 2500
+island() { grep -o "ATOM island $1 at [0-9]* [0-9]*" "$L" | tail -1 | awk '{print $5, $6}'; }
+at() { grep -o "ATOM news at $1 [0-9]* [0-9]*" "$L" | tail -1 | awk '{print $(NF-1), $NF}'; }
 for m in $MATERIALS; do
     material "$m"; sleep 1.2
     mark "$m"
     app '{"say":"a1","app":"ZapZap","icon":"com.rtosta.zapzap","title":"Ana","text":"Are we still on for tonight? I booked the table for half past eight, and the others said they come straight from work, so we might be six. Bring the photos from the summer if you find them.","reply":true,"buttons":{"read":"Mark as read"}}'
     app '{"say":"u1","app":"Updates","title":"14 updates are ready","text":"The system and 3 apps"}'
-    app '{"job":"copy","title":"Copying","totalFiles":1,"processedFiles":0,"totalBytes":4294967296,"processedBytes":1288490188,"speed":25165824,"percent":30,"descriptionLabel1":"Source","descriptionValue1":"/home/user/Videos/Holiday video.mkv","descriptionLabel2":"Destination","descriptionValue2":"/run/media/user/USB stick/Holiday video.mkv","destUrl":"file:///run/media/user/USB stick"}'
-    $F wait 1500; shot "$m-cards"
-    sheet stats; $F wait 700; shot "$m-over-panel"
-    sheet ""; $F wait 7500
-    for i in 1 2 3; do app "{\"say\":\"a1$i\",\"app\":\"ZapZap\",\"icon\":\"com.rtosta.zapzap\",\"title\":\"Rui\",\"text\":\"Sent you the file, number $i of a few\"}"; done
+    app '{"job":"copy","title":"Copying","totalFiles":1,"processedFiles":0,"totalBytes":4000000000,"processedBytes":1200000000,"speed":23300000,"percent":30,"descriptionLabel1":"Source","descriptionValue1":"/home/user/Videos/Holiday video.mkv","descriptionLabel2":"Destination","descriptionValue2":"/run/media/user/USB stick/Holiday video.mkv","destUrl":"file:///run/media/user/USB stick"}'
+    $F wait 1000; shot "$m-cards"
+    $F move $(island control) click wait 900; shot "$m-beside"
+    $F key 1 wait 300
+    for i in 1 2 3 4; do app "{\"say\":\"r$i\",\"app\":\"ZapZap\",\"icon\":\"com.rtosta.zapzap\",\"title\":\"Rui\",\"text\":\"Sent you the file, number $i of a few\",\"reply\":true,\"buttons\":{\"read\":\"Mark as read\"}}"; done
     app '{"say":"n1","app":"Discord","icon":"discord","title":"#general · Nuno","text":"pushed the new build, check it out when you have a minute"}'
-    $F wait 8500
-    sheet apps; $F wait 700; shot "$m-panel"
-    sheet ""; $F wait 500
+    $F wait 400
+    $F move $(island apps) click wait 1300; shot "$m-panel"
+    $F key 108 wait 150 key 108 wait 150 key 108 wait 150 key 28 wait 700; shot "$m-open"
+    $F key 28 wait 500 type "on my way" wait 300; shot "$m-answer"
+    $F key 1 wait 400 key 1 wait 500
     app '{"end":"copy"}'; $F wait 300
 done
 kill $page $newsapp; stop_plasma
 I
 chmod +x "$t/inner.sh"
-N=$(ATOM_NESTED_LOCK=1 ATOM_NESTED_ID=${ATOM_NESTED_ID:-looknews} "$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" $(( 60 + 35 * $(wc -w <<< "$MATERIALS") )) | tail -1)
+N=$(ATOM_NESTED_LOCK=1 ATOM_NESTED_ID=${ATOM_NESTED_ID:-looknews} "$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" $(( 60 + 25 * $(wc -w <<< "$MATERIALS") )) | tail -1)
 cp "$N"/out/*.png "$out/"
 grep -E "no panel for|TypeError|ReferenceError|Binding loop|Cannot|Unable" "$N/out/plasmashell.log" | grep -iE "atom|rice|viviatech" | sort -u | head
 echo "logs: $N/out"

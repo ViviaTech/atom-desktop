@@ -2,7 +2,7 @@
 # In their inner scripts, sourced after env.sh:
 #   A                the pretend apps' log
 #   palette          this session's own copy of $MAIN_PAL, for its screen
-#   material NAME    every surface in that material
+#   material NAME    every surface in that material, with what Atom adds to it by itself (not this machine's choices)
 #   news_start       newsapp.py, listening; app JSON: one line to it
 #   sheet KIND       opens a panel by the test probe ("" closes)
 A="${N:-}/out/app.log"
@@ -29,6 +29,7 @@ material() {
 import json, os, sys
 p = json.load(open(sys.argv[1]))
 p["_materials"] = {k: sys.argv[2] for k in ("taskbar", "launcher", "sheets", "windows", "keyboard")}
+p["_places"] = {}
 p["_wallFade"] = {"ms": 0, "curve": "Linear"}
 json.dump(p, open(sys.argv[1] + ".new", "w"))
 os.replace(sys.argv[1] + ".new", sys.argv[1])

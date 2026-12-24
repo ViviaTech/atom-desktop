@@ -1,16 +1,23 @@
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Layouts
+import QtQuick.Window
 import org.kde.kirigami as Kirigami
 import org.kde.kquickcontrolsaddons as KQCA
 import org.kde.notificationmanager as NM
 import Rice
+import "news.js" as News
+import "panels/parts"
 
 // A screen's notification cards (in its SheetWindow): they show on the screen you're working on (the
 // active window's; the main bar's when none), grow out of the status island (or the bar's corner),
 // settle in a stack above it, newest nearest the island, and fold back into it when they go. The same
 // app and sender (a chat) share one card with a count. Three at most; the rest wait behind "n more".
-// Hover holds a card; a click runs its default action; the actions are pills; jobs show their progress.
+// While a panel is open over that spot (`avoid`) they stand beside it, or above it, and slide back when it closes.
+// Hover holds a card; a click runs its default action; the actions are pills, an answer is typed in the card itself
+// (it stays up meanwhile; the window gives it the keyboard: `answering`), a job shows what it's doing, with Pause and
+// Stop. A card that goes leaves its message in the list, with its buttons (Notify.putAway); a running job's card can be
+// put away too: the job stays at the top of the list, and says when it's done.
 // Do Not Disturb holds everything but critical ones (they still go to the history and the beads).
 Item {
     id: toasts
@@ -18,7 +25,8 @@ Item {
     required property RicePalette pal
     property real ui: 1
     property rect island: Qt.rect(width - u(64), height - u(52), u(48), u(36))   // this window's coordinates (default: the bar's corner)
-    property bool blocked: false                // the apps' panel is open here: news goes there
+    property bool blocked: false                // the notifications' panel is open here: news goes there
+    property var avoid: null                    // the panel that's open here (this window's coordinates), or null
     property string material: ""                // the cards' material (Glass): the screen's windows material
     property size screenSize: Qt.size(width, height)    // (this window covers its screen)
     function u(n) { return Math.round(n * ui) }
@@ -30,6 +38,8 @@ Item {
     readonly property real groundAlpha: 0.94
     readonly property color ground: grounded ? C.mix(C.rgb(pal.light ? "#000000" : "#ffffff"), pal.surfaceLowest, groundAlpha)
                                              : Prefs.ground("windows", material, pal) || pal.surface
+
+    readonly property color dim: pal.inkOn(pal.fgDim, 4.5, ground)
 
     // the screen they show on: where the bar's islands are (they grow out of its status island; kwin/rice_islands
     // keeps the islands off a fullscreen game, so the cards stay off it too), else the active window's
@@ -72,11 +82,24 @@ Item {
         for (let i = row; i >= 0; i--) {
             if (i !== row && chatAt(i) !== chat) continue
             const ix = popups.index(i, 0)
-            if (closeIt) popups.close(ix); else popups.expire(ix)
+            // (a job under way can't be closed, only its card: Notify.jobs keeps it)
+            if (popups.data(ix, NM.Notifications.TypeRole) === NM.Notifications.JobType && !Notify.over(popups.data(ix, NM.Notifications.JobStateRole)))
+                popups.setData(ix, true, NM.Notifications.DismissedRole)
+            else if (closeIt) popups.close(ix)
+            else Notify.putAway(popups, ix)
         }
     }
+    // the message being answered (its id): its card stays, whatever comes; the window watches it for the keyboard
+    property var answeringId: -1
+    readonly property bool answering: answeringId !== -1
+    property Item answerCard: null
+    function answer(card, on) { answeringId = on ? card.model.notificationId : -1; answerCard = on ? card : null }
+    // the keyboard went elsewhere: an answer with nothing in it is given up, one half written waits
+    function keysLeft() { if (answerCard && !answerCard.typed) answer(null, false) }
     function chatAt(i) {
-        const ix = popups.index(i, 0)
+        const ix = popups.index(i, 0), id = popups.data(ix, NM.Notifications.IdRole)
+        if (popups.data(ix, NM.Notifications.TypeRole) === NM.Notifications.JobType) return "job|" + id
+        if (id === answeringId) return "answer|" + id       // (what comes from the same person meanwhile gets a card of its own)
         return String(popups.data(ix, NM.Notifications.DesktopEntryRole) || popups.data(ix, NM.Notifications.ApplicationNameRole) || "")
              + "|" + String(popups.data(ix, NM.Notifications.SummaryRole) || "")
     }
@@ -93,21 +116,55 @@ Item {
         }
         if (more.visible) { const p = more.mapToItem(toasts, 0, 0); out.push({ x: p.x, y: p.y, width: more.width, height: more.height, radius: more.height / 2 }) }
         shapes = out
+        tell()
     }
+    function report() {     // tests: each card (its title), and what can be pressed on it
+        const at = (what, it) => { const p = it.mapToGlobal(it.width / 2, it.height / 2); console.warn("ATOM card at", what, Math.round(p.x), Math.round(p.y)) }
+        const walk = it => { for (const c of it.children) { if (!c.visible) continue; if (c.focusStop) at(c.stopLabel, c); else walk(c) } }
+        for (const c of stack.children) if (c.isCard && c.visible && !c.leaving) { at("card " + (c.isJob ? "job" : c.model.summary), c); walk(c) }
+    }
+    // where they are, for the shell (Shell.underCards)
+    function tell() {
+        const s = Window.window ? Window.window.screen : null
+        if (!s || !shapes.length) { Shell.setCards(screenName, null); return }
+        const x = Math.min(...shapes.map(r => r.x)), y = Math.min(...shapes.map(r => r.y))
+        Shell.setCards(screenName, { x: s.virtualX + x, y: s.virtualY + y, width: Math.max(...shapes.map(r => r.x + r.width)) - x, height: Math.max(...shapes.map(r => r.y + r.height)) - y })
+    }
+    Component.onDestruction: Shell.setCards(screenName, null)
     Timer { id: remeasure; interval: 30; onTriggered: toasts.measure() }
     // again once the stack's move has played: measured mid-way, a card that slid down when another left kept
     // a shape over the bar (it took the status island's clicks until the next toast)
-    Timer { id: settled; interval: Tokens.ms(420) + 40; onTriggered: toasts.measure() }
+    Timer { id: settled; interval: Tokens.ms(420) + 40; onTriggered: { toasts.measure(); if (Shell.debug) toasts.report() } }
     function remeasureSoon() { remeasure.restart(); settled.restart() }
 
     // ------------------------------------------------------------------ the stack
     readonly property real cardW: u(380)
     readonly property real edgeRight: Math.min(width - u(12), island.x + island.width)    // (not "right": FINAL on every Item)
+    readonly property real homeX: Math.max(u(12), edgeRight - cardW)
+    // Where its foot stands: over the island; with a panel open there, on the side of it that has room for a card, else on
+    // top of it
+    readonly property point place: {
+        const a = avoid, foot = island.y - u(12), gap = u(12)
+        if (!a || a.x >= homeX + cardW + gap || a.x + a.width + gap <= homeX) return Qt.point(homeX, foot)
+        if (a.x + a.width + gap + cardW <= width - u(12)) return Qt.point(a.x + a.width + gap, foot)
+        if (a.x - gap - cardW >= u(12)) return Qt.point(a.x - gap - cardW, foot)
+        return Qt.point(homeX, Math.max(u(170), a.y - gap))
+    }
+    property real footX: place.x
+    property real footY: place.y
+    readonly property bool cardsUp: cards.shownCount > 0
+    Behavior on footX { enabled: toasts.cardsUp; NumberAnimation { duration: Tokens.ms(420); easing.type: Tokens.move } }
+    Behavior on footY { enabled: toasts.cardsUp; NumberAnimation { duration: Tokens.ms(420); easing.type: Tokens.move } }
+    onFootXChanged: remeasureSoon()
+    onFootYChanged: remeasureSoon()
+    property double now: Date.now()
+    Timer { running: toasts.busy; interval: 20000; repeat: true; triggeredOnStart: true; onTriggered: toasts.now = Date.now() }
+
     Column {
         id: stack
-        x: Math.max(toasts.u(12), toasts.edgeRight - toasts.cardW)
+        x: Math.round(toasts.footX)
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: toasts.height - toasts.island.y + toasts.u(12)
+        anchors.bottomMargin: toasts.height - Math.round(toasts.footY)
         width: toasts.cardW
         spacing: toasts.u(10)
         onPositioningComplete: toasts.remeasureSoon()
@@ -122,10 +179,10 @@ Item {
             height: toasts.u(28)
             width: moreText.implicitWidth + toasts.u(24)
             radius: height / 2
-            color: C.alpha(Tokens.neutral.dark, 0.88)
+            color: C.alpha(toasts.pal.surfaceLowest, toasts.groundAlpha)
             border.width: 1
             border.color: C.alpha(toasts.pal.edge, Tokens.alpha.outline)
-            Text { id: moreText; anchors.centerIn: parent; text: more.hidden + " more"; color: toasts.pal.fgDim; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: toasts.u(12) }
+            Text { id: moreText; anchors.centerIn: parent; text: more.hidden + " more"; color: toasts.dim; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: toasts.u(12) }
         }
 
         Repeater {
@@ -140,7 +197,7 @@ Item {
                 required property int index
                 required property var model
                 readonly property bool isCard: true
-                readonly property string chat: { toasts.rev; return String(model.desktopEntry || model.applicationName || "") + "|" + String(model.summary || "") }
+                readonly property string chat: { toasts.rev; toasts.answeringId; return toasts.chatAt(index) }
                 // later cards of the same chat absorb this one
                 readonly property int later: {
                     toasts.rev
@@ -156,42 +213,62 @@ Item {
                 }
                 readonly property bool lead: later === 0
                 readonly property bool isJob: model.type === NM.Notifications.JobType
+                readonly property bool jobOver: isJob && Notify.over(model.jobState)
+                readonly property bool jobFailed: jobOver && model.jobError > 0
                 readonly property bool critical: model.urgency === NM.Notifications.CriticalUrgency
+                readonly property bool canReply: model.hasReplyAction === true
+                readonly property bool answered: !isJob && toasts.answeringId === model.notificationId      // (an answer is being typed)
+                readonly property string typed: answerField.item ? answerField.item.text.trim() : ""
                 readonly property int slot: {          // 0 = nearest the island
                     toasts.rev
                     let n = 0
                     for (let i = index + 1; i < cards.count; i++) { const c = cards.itemAt(i); if (c && c.lead) n++ }
                     return n
                 }
-                readonly property bool shown: toasts.here && lead && slot < 3 && !toasts.blocked && (!toasts.quiet || critical)
+                readonly property bool shown: toasts.here && (answered || (lead && slot < 3)) && !toasts.blocked && (!toasts.quiet || critical)
                 visible: shown || leaving
                 width: stack.width
                 height: visible ? body.implicitHeight : 0
                 onLeadChanged: Qt.callLater(cards.recount)
                 Component.onCompleted: { Qt.callLater(cards.recount); if (shown) { grow.restart(); popups.playSoundHint(popups.index(index, 0)) } }
-                Component.onDestruction: toasts.remeasureSoon()     // a gone card may not move the others (no new positioning)
+                Component.onDestruction: {
+                    toasts.remeasureSoon()     // a gone card may not move the others (no new positioning)
+                    if (toasts.answerCard === card) toasts.answer(null, false)
+                }
                 onShownChanged: if (shown && !leaving) grow.restart()
 
-                // time: its own, or 6 s (critical ones stay); hover holds it
+                // Its buttons stay good for as long as the message is around (Notify.putAway): left to itself, Plasma takes
+                // them away after a minute or so
+                readonly property bool buttons: canReply || model.hasDefaultAction === true || (model.actionNames || []).length > 0
+                onButtonsChanged: if (buttons) Qt.callLater(() => { if (card) popups.stopTimeout(popups.index(card.index, 0)) })
+
+                // time: its own, or 6 s (critical ones stay, and a job that isn't done); hover holds it
                 property bool leaving: false
+                readonly property bool stays: critical || answered || (isJob && (!jobOver || jobFailed))
                 Timer {
                     id: life
                     interval: card.model.timeout > 0 ? card.model.timeout : 6500
-                    running: card.shown && !card.critical && !card.isJob && !hold.hovered && !card.leaving
+                    running: card.shown && !card.stays && !hold.hovered && !card.leaving
                     onTriggered: card.leave(false)
                 }
+                Timer {     // it never shows (Do Not Disturb, the list open): it's in the list
+                    interval: 100
+                    running: toasts.here && !card.shown && !card.leaving && (toasts.quiet || toasts.blocked) && !card.critical && !card.isJob
+                    onTriggered: Notify.putAway(popups, popups.index(card.index, 0))
+                }
                 function leave(closeIt) {
+                    if (toasts.answerCard === card) toasts.answer(null, false)
                     leaving = true
                     toasts.remeasureSoon()
                     fold.closeIt = closeIt
                     fold.restart()
                 }
 
-                // grows out of the island: from its rect to the card's
+                // grows out of the island: from its rect to the card's (beside a panel, out of the bar under it)
                 property real g: 1
                 readonly property point from: {
-                    const p = toasts.mapToItem(card, toasts.island.x + toasts.island.width / 2, toasts.island.y + toasts.island.height / 2)
-                    return p
+                    const aside = toasts.place.x !== toasts.homeX
+                    return toasts.mapToItem(card, aside ? toasts.place.x + toasts.cardW / 2 : toasts.island.x + toasts.island.width / 2, toasts.island.y + toasts.island.height / 2)
                 }
                 NumberAnimation { id: grow; target: card; property: "g"; from: 0; to: 1; duration: Tokens.ms(480); easing.type: Tokens.grow }
                 SequentialAnimation {
@@ -227,7 +304,7 @@ Item {
                         fillAlpha: 0.9
                         rimA: tint.c
                         rimB: tint.c
-                        rimAlpha: hold.hovered ? 0.7 : 0.4
+                        rimAlpha: hold.hovered || card.answered ? 0.7 : 0.4
                         Behavior on rimAlpha { NumberAnimation { duration: Tokens.fast } }
                         sheen: 0
                         lift: 0
@@ -255,10 +332,11 @@ Item {
                     Kirigami.ImageColors { id: colors; source: card.model.applicationIconName || card.model.desktopEntry || "" }
                     MouseArea {
                         anchors.fill: parent
+                        enabled: !card.answered && (!card.isJob || card.jobOver)
                         cursorShape: card.model.hasDefaultAction ? Qt.PointingHandCursor : Qt.ArrowCursor
                         onClicked: {
                             if (card.model.hasDefaultAction) popups.invokeDefaultAction(popups.index(card.index, 0))
-                            Notify.markSeen(Notify.keyOf(card.model.desktopEntry, card.model.applicationName))
+                            card.read()
                             card.leave(false)
                         }
                     }
@@ -288,13 +366,15 @@ Item {
                                 anchors.centerIn: parent
                                 visible: pic.null
                                 width: toasts.u(36); height: width
-                                source: card.model.iconName || card.model.applicationIconName || card.model.desktopEntry || "preferences-desktop-notification"
+                                source: News.icon(card.model.iconName, card.model.applicationIconName, card.model.desktopEntry)
+                                fallback: News.NOBODY
                             }
                             Kirigami.Icon {     // the app, small on the corner of a picture
                                 visible: !pic.null
                                 anchors { right: parent.right; bottom: parent.bottom; margins: -toasts.u(4) }
                                 width: toasts.u(20); height: width
                                 source: card.model.applicationIconName || card.model.desktopEntry || ""
+                                fallback: News.NOBODY
                             }
                         }
                         ColumnLayout {
@@ -312,12 +392,13 @@ Item {
                                     font.pixelSize: toasts.u(11)
                                 }
                                 Text {
-                                    text: Qt.formatTime(card.model.created || new Date(), "HH:mm")
+                                    visible: !card.isJob
+                                    text: News.when(card.model.created, toasts.now)
                                     color: tint.small
                                     font.family: Tokens.font.ui
                                     font.pixelSize: toasts.u(11)
                                 }
-                                Rectangle {     // close
+                                Rectangle {     // close (a running job's card only goes to the list)
                                     implicitWidth: toasts.u(20); implicitHeight: implicitWidth; radius: implicitWidth / 2
                                     opacity: hold.hovered ? 1 : 0
                                     Behavior on opacity { NumberAnimation { duration: Tokens.fast } }
@@ -328,6 +409,7 @@ Item {
                             }
                             Text {
                                 Layout.fillWidth: true
+                                visible: !card.isJob
                                 text: card.model.summary || ""
                                 elide: Text.ElideRight
                                 color: toasts.pal.fg
@@ -337,62 +419,76 @@ Item {
                             }
                             Text {
                                 Layout.fillWidth: true
-                                visible: text !== ""
+                                visible: text !== "" && !card.isJob
                                 text: card.model.body || ""
                                 textFormat: Text.StyledText
                                 wrapMode: Text.Wrap
                                 maximumLineCount: 3
                                 elide: Text.ElideRight
                                 linkColor: toasts.pal.inkOn(toasts.pal.primary, 4.5, toasts.ground)
-                                color: toasts.pal.inkOn(toasts.pal.fgDim, 4.5, toasts.ground)
+                                color: toasts.dim
                                 font.family: Tokens.font.ui
                                 font.pixelSize: toasts.u(13)
                             }
-                            Rectangle {     // a job's progress
-                                visible: card.isJob
+                            Loader {
                                 Layout.fillWidth: true
-                                Layout.topMargin: toasts.u(4)
-                                implicitHeight: toasts.u(6)
-                                radius: height / 2
-                                color: C.alpha(toasts.pal.fg, 0.1)
-                                Rectangle {
-                                    width: parent.width * Math.max(0, Math.min(1, (card.model.percentage || 0) / 100))
-                                    height: parent.height
-                                    radius: height / 2
-                                    color: toasts.pal.primary
-                                    Behavior on width { NumberAnimation { duration: Tokens.base } }
+                                active: card.isJob
+                                visible: active
+                                sourceComponent: JobLines {
+                                    pal: toasts.pal; ui: toasts.ui
+                                    dim: toasts.dim
+                                    says: Notify.jobText(card.model)
+                                    percent: card.model.percentage || 0
+                                    over: card.jobOver
+                                    failed: card.jobFailed
+                                    paused: Notify.paused(card.model.jobState)
+                                    canPause: card.model.suspendable === true
+                                    canStop: card.model.killable === true
+                                    onAsked: what => Notify.jobAct(popups, popups.index(card.index, 0), what)
                                 }
                             }
-                            Flow {      // its actions
+                            Flow {      // an answer, and its actions
+                                id: pills
                                 Layout.fillWidth: true
                                 Layout.topMargin: visible ? toasts.u(6) : 0
-                                visible: (card.model.actionLabels || []).length > 0
+                                visible: !card.answered && (card.canReply || (card.model.actionLabels || []).length > 0)
                                 spacing: toasts.u(6)
+                                Push {
+                                    visible: card.canReply
+                                    pal: toasts.pal; ui: toasts.ui; strong: true; icon: "reply"; implicitHeight: toasts.u(28)
+                                    text: card.model.replyActionLabel || "Reply"
+                                    onClicked: toasts.answer(card, true)
+                                }
                                 Repeater {
                                     model: card.model.actionLabels || []
-                                    delegate: Rectangle {
-                                        id: act
+                                    delegate: Push {
                                         required property int index
                                         required property string modelData
-                                        height: toasts.u(28)
-                                        width: actText.implicitWidth + toasts.u(22)
-                                        radius: height / 2
-                                        color: C.alpha(tint.c, am.containsMouse ? 0.3 : 0.18)
-                                        Behavior on color { ColorAnimation { duration: Tokens.fast } }
-                                        Text { id: actText; anchors.centerIn: parent; text: act.modelData; color: toasts.pal.fg; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: toasts.u(12) }
-                                        MouseArea {
-                                            id: am
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: { popups.invokeAction(popups.index(card.index, 0), card.model.actionNames[act.index]); card.leave(false) }
-                                        }
+                                        pal: toasts.pal; ui: toasts.ui; implicitHeight: toasts.u(28)
+                                        text: modelData
+                                        onClicked: { popups.invokeAction(popups.index(card.index, 0), card.model.actionNames[index]); card.read(); card.leave(false) }
                                     }
+                                }
+                            }
+                            Loader {        // the answer
+                                id: answerField
+                                Layout.fillWidth: true
+                                Layout.topMargin: toasts.u(6)
+                                active: card.answered
+                                visible: active
+                                sourceComponent: Answer {
+                                    pal: toasts.pal; ui: toasts.ui
+                                    small: toasts.dim
+                                    placeholder: card.model.replyPlaceholderText || "Answer " + (card.model.summary || "")
+                                    Component.onCompleted: start()
+                                    onSent: text => { popups.reply(popups.index(card.index, 0), text, NM.Notifications.None); card.read(); card.leave(true) }
+                                    onCancelled: toasts.answer(card, false)
                                 }
                             }
                         }
                     }
                 }
+                function read() { Notify.markSeen(Notify.keyOf(card.model.desktopEntry, card.model.applicationName)) }
             }
         }
     }

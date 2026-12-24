@@ -19,6 +19,7 @@ PlasmoidItem {
     id: root
 
     RicePalette { id: pal; output: Screen.name }
+    readonly property RicePalette screenPal: pal
     readonly property real ui: pal.uiScale
     function u(n) { return Math.round(n * ui) }
 
@@ -46,6 +47,7 @@ PlasmoidItem {
             anchors.fill: parent
             visible: parent.iconSource === ""
             source: visible ? parent.iconName : ""
+            fallback: News.NOBODY
         }
         Image {
             anchors.fill: parent
@@ -57,11 +59,11 @@ PlasmoidItem {
         }
     }
 
-    // ------------------------------------------------------------------ the apps' panel
-    // On the shell's sheet (Atom panels/Portal.qml makes it there, in this widget's context), grown out of
-    // the stack (or a bead: its app's group lit): the notifications by app (Atom Notify; a click runs one,
-    // ✕ clears an app's, Clear all), then one row per app in the stack: a click brings the app's window back
-    // (or opens the app), a right click (or ⋯) its menu, the middle button its second action.
+    // ------------------------------------------------------------------ the notifications' panel
+    // On the shell's sheet (Atom panels/Portal.qml makes it there, in this widget's context), grown out of the stack (or a
+    // bead: its app's newest message open): Atom's NewsPanel, and at its foot the apps in the stack, one quiet line: a
+    // click brings the app's window back (or opens the app), a right click (the pad's X) its menu, the middle button its
+    // second action, the wheel scrolls it.
     property Item stack: null                   // the bar's apps (the compact representation's)
     readonly property string myScreenName: root.Window.window ? Screen.name : ""
     readonly property bool appsOpen: Shell.kind === "apps" && Shell.screen === myScreenName
@@ -77,281 +79,99 @@ PlasmoidItem {
         else { Shell.close("apps"); const p = row.mapToGlobal(0, 0); Tray.contextMenu(row.index, p.x, p.y) }
     }
     property Component appsPopup: Component {
-        Item {
+        NewsPanel {
             id: ap
-            implicitWidth: root.u(360)
-            implicitHeight: apCol.implicitHeight + 2 * root.u(Tokens.space.lg)
-            readonly property string focusGroup: root.appsOpen && Shell.args ? (Shell.args.group || "") : ""
-            readonly property int quiet: root.stack ? root.stack.quiet : 0
-
-            PopupIn {
-                anchors.fill: parent
-                active: root.appsOpen
-                ricePalette: pal
-
-                ColumnLayout {
-                    id: apCol
-                    anchors { left: parent.left; right: parent.right; top: parent.top; margins: root.u(Tokens.space.lg) }
-                    spacing: root.u(Tokens.space.md)
-
-                    PopupHeader {
-                        Layout.fillWidth: true
-                        palette: pal
-                        title: "Apps"
-                        subtitle: [Notify.unreadTotal > 0 ? Notify.unreadTotal + " new" : Notify.groups.length > 0 ? "Nothing new" : "No notifications"]
-                                  .concat(ap.quiet > 0 ? [ap.quiet + " in the background"] : []).join("  ·  ")
-                    }
-
-                    // the notifications, by app, newest first
-                    RowLayout {
-                        Layout.fillWidth: true
-                        visible: Notify.groups.length > 0
-                        Text {
-                            Layout.fillWidth: true
-                            text: "Notifications"
-                            color: pal.muted
-                            font.family: Tokens.font.ui
-                            font.weight: Font.DemiBold
-                            font.pixelSize: root.u(11)
-                            font.capitalization: Font.AllUppercase
-                            font.letterSpacing: 0.6
+            focus: true
+            pal: root.screenPal; ui: root.ui
+            active: root.appsOpen
+            group: root.appsOpen && Shell.args ? (Shell.args.group || "") : ""
+            footed: !!root.stack && root.stack.quiet > 0
+            Flow {
+                id: rowsBox
+                width: parent.width
+                spacing: root.u(4)
+                readonly property int stopCol: 0
+                Repeater {
+                    id: rows
+                    model: Tray
+                    delegate: Rectangle {
+                        id: row
+                        required property int index
+                        required property string key
+                        required property string appId
+                        required property string title
+                        required property string tooltip
+                        required property string iconName
+                        required property string iconSource
+                        required property bool itemIsMenu
+                        required property bool hasMenu
+                        required property int pid
+                        // its icon on the bar: whether it's in the stack, and the names its window goes by
+                        readonly property Item twin: root.stack ? root.stack.icons.itemAt(index) : null
+                        visible: !!twin && twin.shown && twin.place.stack
+                        readonly property string name: root.appName(appId, title)
+                        readonly property string detail: {
+                            const _ = Windows.tasks.count
+                            const w = Windows.stateOf(pid, twin ? twin.names : [])
+                            const extra = String(tooltip || "").split("\n").filter(l => l && l.toLowerCase() !== name.toLowerCase())
+                            return [w === "minimized" ? "Minimized" : w ? "Open" : "In the tray"].concat(extra).join("  ·  ")
                         }
-                        Text {
-                            text: "Clear all"
-                            color: clearAllM.containsMouse ? pal.fg : pal.primary
-                            font.family: Tokens.font.ui
-                            font.weight: Font.DemiBold
-                            font.pixelSize: root.u(11)
-                            MouseArea { id: clearAllM; anchors.fill: parent; anchors.margins: -root.u(6); hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Notify.clearAll() }
+                        // the panel's keys and pad (Atom Walker)
+                        readonly property bool focusStop: visible
+                        readonly property string stopKind: "app"
+                        readonly property string stopLabel: "app " + appId
+                        readonly property int ringGap: 1
+                        function activate() {
+                            if (itemIsMenu) { root.appMenu(row); return }
+                            if (Shell.debug) console.warn("ATOM apps pick", appId)
+                            const p = mapToGlobal(width / 2, height / 2)
+                            Shell.close("apps")
+                            // the sheet has the focus, so the window comes back (or the app opens)
+                            if (!Windows.summon(pid, twin ? twin.names : [])) Tray.activate(index, p.x, p.y)
                         }
-                    }
-                    Flickable {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: Math.min(contentHeight, root.u(330))
-                        visible: Notify.groups.length > 0
-                        contentHeight: groupsCol.implicitHeight
-                        clip: true
-                        boundsBehavior: Flickable.StopAtBounds
-                        Column {
-                            id: groupsCol
-                            width: parent.width
+                        function menu() { root.appMenu(row) }
+                        width: rowLine.implicitWidth + root.u(20)
+                        height: root.u(34)
+                        radius: root.u(12)
+                        color: C.alpha(pal.fg, rowArea.pressed ? 0.1 : rowArea.containsMouse ? 0.07 : 0)
+                        Behavior on color { ColorAnimation { duration: Tokens.fast } }
+                        PlasmaCore.ToolTipArea {
+                            anchors.fill: parent
+                            mainText: row.name
+                            subText: row.detail
+                            MouseArea {
+                                id: rowArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                                onClicked: mouse => {
+                                    const p = mapToGlobal(mouse.x, mouse.y)
+                                    if (mouse.button === Qt.MiddleButton) Tray.secondaryActivate(row.index, p.x, p.y)
+                                    else if (mouse.button === Qt.RightButton) root.appMenu(row)
+                                    else row.activate()
+                                }
+                                onWheel: wheel => Tray.scroll(row.index, wheel.angleDelta.y || wheel.angleDelta.x, wheel.angleDelta.y === 0)
+                            }
+                        }
+                        Row {
+                            id: rowLine
+                            anchors.centerIn: parent
                             spacing: root.u(8)
-                            Repeater {
-                                id: groupCards
-                                model: Notify.groups
-                                delegate: Rectangle {
-                                    id: grp
-                                    required property var modelData
-                                    readonly property bool focused: ap.focusGroup === modelData.key
-                                    property Item closer: closeGlyph
-                                    width: groupsCol.width
-                                    implicitHeight: gcol.implicitHeight + root.u(16)
-                                    radius: root.u(16)
-                                    color: C.alpha(focused ? pal.primary : pal.fg, focused ? 0.12 : 0.045)
-                                    border.width: 1
-                                    border.color: focused ? C.alpha(pal.primary, 0.45) : C.alpha(pal.edge, Tokens.alpha.outline)
-                                    Column {
-                                        id: gcol
-                                        x: root.u(10); y: root.u(8)
-                                        width: parent.width - root.u(20)
-                                        spacing: root.u(4)
-                                        RowLayout {
-                                            width: parent.width
-                                            spacing: root.u(8)
-                                            Kirigami.Icon { implicitWidth: root.u(18); implicitHeight: implicitWidth; source: grp.modelData.icon }
-                                            Text {
-                                                Layout.fillWidth: true
-                                                text: grp.modelData.name + (grp.modelData.unread > 0 ? "  ·  " + grp.modelData.unread + " new" : "")
-                                                elide: Text.ElideRight
-                                                color: pal.fg
-                                                font.family: Tokens.font.ui
-                                                font.weight: Font.DemiBold
-                                                font.pixelSize: root.u(12)
-                                            }
-                                            Text {
-                                                id: closeGlyph
-                                                text: "close"
-                                                color: gx.containsMouse ? pal.fg : pal.muted
-                                                font.family: Tokens.font.icons
-                                                font.pixelSize: root.u(16)
-                                                MouseArea { id: gx; anchors.fill: parent; anchors.margins: -root.u(4); hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Notify.clearApp(grp.modelData.key) }
-                                            }
-                                        }
-                                        Repeater {
-                                            model: grp.modelData.items.slice(0, 3)
-                                            delegate: Rectangle {
-                                                id: item
-                                                required property var modelData
-                                                width: gcol.width
-                                                implicitHeight: icol.implicitHeight + root.u(10)
-                                                radius: root.u(10)
-                                                color: im.containsMouse ? C.alpha(pal.fg, 0.07) : "transparent"
-                                                Column {
-                                                    id: icol
-                                                    x: root.u(26); y: root.u(5)
-                                                    width: parent.width - root.u(54)
-                                                    Text { width: parent.width; text: item.modelData.summary; elide: Text.ElideRight; color: pal.fg; font.family: Tokens.font.ui; font.weight: Font.Medium; font.pixelSize: root.u(12) }
-                                                    Text { width: parent.width; visible: text !== ""; text: item.modelData.body; textFormat: Text.StyledText; elide: Text.ElideRight; maximumLineCount: 1; color: pal.fgDim; font.family: Tokens.font.ui; font.pixelSize: root.u(12) }
-                                                }
-                                                Text {
-                                                    anchors { right: parent.right; rightMargin: root.u(4); top: parent.top; topMargin: root.u(6) }
-                                                    text: Qt.formatTime(item.modelData.created, "HH:mm")
-                                                    color: pal.muted
-                                                    font.family: Tokens.font.ui
-                                                    font.pixelSize: root.u(10)
-                                                }
-                                                MouseArea {
-                                                    id: im
-                                                    anchors.fill: parent
-                                                    hoverEnabled: true
-                                                    cursorShape: item.modelData.hasDefault ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                                    onClicked: { if (item.modelData.hasDefault) { Notify.activate(item.modelData.row); Shell.close() } }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+                            AppIcon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: root.u(20); height: width
+                                iconName: row.iconName
+                                iconSource: row.iconSource
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: row.name
+                                color: pal.fgSmall
+                                font.family: Tokens.font.ui
+                                font.pixelSize: root.u(13)
                             }
                         }
-                    }
-
-                    // the quiet apps, one row each
-                    Text {
-                        Layout.fillWidth: true
-                        Layout.topMargin: Notify.groups.length > 0 ? root.u(4) : 0
-                        visible: ap.quiet > 0
-                        text: "In the background"
-                        color: pal.muted
-                        font.family: Tokens.font.ui
-                        font.weight: Font.DemiBold
-                        font.pixelSize: root.u(11)
-                        font.capitalization: Font.AllUppercase
-                        font.letterSpacing: 0.6
-                    }
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: root.u(6)
-                        Repeater {
-                            id: rows
-                            model: Tray
-                            delegate: Rectangle {
-                                id: row
-                                required property int index
-                                required property string key
-                                required property string appId
-                                required property string title
-                                required property string tooltip
-                                required property string iconName
-                                required property string iconSource
-                                required property bool itemIsMenu
-                                required property bool hasMenu
-                                required property int pid
-                                // its icon on the bar: whether it's in the stack, and the names its window goes by
-                                readonly property Item twin: root.stack ? root.stack.icons.itemAt(index) : null
-                                visible: !!twin && twin.shown && twin.place.stack
-                                readonly property string name: root.appName(appId, title)
-                                readonly property string detail: {
-                                    const _ = Windows.tasks.count
-                                    const w = Windows.stateOf(pid, twin ? twin.names : [])
-                                    const extra = String(tooltip || "").split("\n").filter(l => l && l.toLowerCase() !== name.toLowerCase())
-                                    return [w === "minimized" ? "Minimized" : w ? "Open" : "In the tray"].concat(extra).join("  ·  ")
-                                }
-                                readonly property bool lit: rowArea.containsMouse || moreArea.containsMouse
-                                Layout.fillWidth: true
-                                implicitHeight: root.u(50)
-                                radius: root.u(14)
-                                color: C.alpha(pal.fg, rowArea.pressed ? 0.1 : lit ? 0.07 : 0.035)
-                                border.width: 1
-                                border.color: C.alpha(pal.edge, Tokens.alpha.outline)
-                                Behavior on color { ColorAnimation { duration: Tokens.fast } }
-                                MouseArea {
-                                    id: rowArea
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-                                    onClicked: mouse => {
-                                        const p = mapToGlobal(mouse.x, mouse.y)
-                                        if (mouse.button === Qt.MiddleButton) { Tray.secondaryActivate(row.index, p.x, p.y); return }
-                                        if (mouse.button === Qt.RightButton || row.itemIsMenu) { root.appMenu(row); return }
-                                        if (Shell.debug) console.warn("ATOM apps pick", row.appId)
-                                        Shell.close("apps")
-                                        // the sheet has the focus, so the window comes back (or the app opens)
-                                        if (!Windows.summon(row.pid, row.twin ? row.twin.names : [])) Tray.activate(row.index, p.x, p.y)
-                                    }
-                                    onWheel: wheel => Tray.scroll(row.index, wheel.angleDelta.y || wheel.angleDelta.x, wheel.angleDelta.y === 0)
-                                }
-                                RowLayout {
-                                    anchors { fill: parent; leftMargin: root.u(12); rightMargin: root.u(8) }
-                                    spacing: root.u(12)
-                                    AppIcon {
-                                        Layout.preferredWidth: root.u(26)
-                                        Layout.preferredHeight: root.u(26)
-                                        iconName: row.iconName
-                                        iconSource: row.iconSource
-                                        scale: rowArea.pressed ? 0.92 : 1
-                                        Behavior on scale { NumberAnimation { duration: Tokens.fast } }
-                                    }
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: root.u(1)
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: row.name
-                                            elide: Text.ElideRight
-                                            color: pal.fg
-                                            font.family: Tokens.font.ui
-                                            font.weight: Font.DemiBold
-                                            font.pixelSize: root.u(13)
-                                        }
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: row.detail
-                                            elide: Text.ElideRight
-                                            color: pal.fgDim
-                                            font.family: Tokens.font.ui
-                                            font.pixelSize: root.u(11)
-                                        }
-                                    }
-                                    Text {      // its menu, for when a right click isn't what comes to mind
-                                        visible: row.hasMenu
-                                        Layout.preferredWidth: root.u(26)
-                                        horizontalAlignment: Text.AlignHCenter
-                                        text: "more_horiz"
-                                        color: moreArea.containsMouse ? pal.fg : row.lit ? pal.fgDim : pal.muted
-                                        font.family: Tokens.font.icons
-                                        font.pixelSize: root.u(18)
-                                        Behavior on color { ColorAnimation { duration: Tokens.fast } }
-                                        MouseArea {
-                                            id: moreArea
-                                            anchors.fill: parent
-                                            anchors.margins: -root.u(4)
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: root.appMenu(row)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            Timer {     // tests (Shell.debug): where each row is, once the sheet has grown
-                running: Shell.debug
-                interval: 900
-                onTriggered: {
-                    for (let i = 0; i < rows.count; i++) {
-                        const r = rows.itemAt(i)
-                        if (!r || !r.visible) continue
-                        const p = r.mapToGlobal(r.width / 2, r.height / 2)
-                        console.warn("ATOM apps row", r.appId, Math.round(p.x), Math.round(p.y))
-                    }
-                    for (let i = 0; i < groupCards.count; i++) {
-                        const g = groupCards.itemAt(i)
-                        if (!g) continue
-                        const p = g.closer.mapToGlobal(g.closer.width / 2, g.closer.height / 2)
-                        console.warn("ATOM apps group", g.modelData.key, "close", Math.round(p.x), Math.round(p.y), g.focused ? "lit" : "")
                     }
                 }
             }
@@ -370,7 +190,7 @@ PlasmoidItem {
         Layout.minimumWidth: Math.ceil(implicitWidth)
         Layout.preferredWidth: Layout.minimumWidth
         Layout.fillHeight: true
-        onWidthChanged: Qt.callLater(() => { if (roomBtn.visible) roomBtn.place(); sys.place() })
+        onWidthChanged: Qt.callLater(() => { if (roomBtn.visible) roomBtn.place(); if (stackIsland.visible) stackIsland.place(); sys.place() })
 
         Item { implicitWidth: root.u(Tokens.space.sm) }
 
@@ -381,7 +201,7 @@ PlasmoidItem {
         // app's window gets the focus.
         Item {
             id: beads
-            readonly property int n: Notify.unseen.length
+            readonly property int n: Notify.unseenOrder.count
             readonly property real slot: root.u(30)
             readonly property real step: root.u(17)      // (wider than the quiet stack's: each count stays readable)
             readonly property real rise: root.u(2)
@@ -398,11 +218,12 @@ PlasmoidItem {
             }
             Repeater {
                 id: beadIcons
-                model: Notify.unseen
+                model: Notify.unseenOrder
                 delegate: Item {
                     id: bead
-                    required property var modelData
+                    required property string gid
                     required property int index
+                    readonly property var app: Notify.info[gid] || null
                     width: beads.slot
                     height: beads.height
                     x: index * beads.step
@@ -414,7 +235,7 @@ PlasmoidItem {
                         id: beadIcon
                         anchors.centerIn: parent
                         width: root.u(22); height: width
-                        iconName: bead.modelData.icon
+                        iconName: bead.app ? bead.app.icon : ""
                         iconSource: ""
                     }
                     Rectangle {     // (a dark edge, so it stands apart from the icons under it)
@@ -424,7 +245,7 @@ PlasmoidItem {
                     }
                     Rectangle {     // how many, on its corner: a dot for one, then the number
                         id: news
-                        readonly property int count: bead.modelData.unread
+                        readonly property int count: bead.app ? bead.app.unread : 0
                         readonly property bool one: count < 2
                         anchors { horizontalCenter: beadIcon.right; verticalCenter: beadIcon.top; horizontalCenterOffset: -root.u(2); verticalCenterOffset: root.u(3) }
                         height: root.u(one ? 8 : 13)
@@ -449,6 +270,7 @@ PlasmoidItem {
             PlasmaCore.ToolTipArea {
                 anchors.fill: parent
                 z: 1000
+                active: !notesIsland.open && !Shell.underCards(beads, root.myScreenName)
                 mainText: beads.n === 1 ? (Notify.unseen[0] ? Notify.unseen[0].name : "") : beads.n + " apps with news"
                 subText: Notify.unseen.map(u => u.name + ": " + u.unread + " new").join("\n")
                 Island {
@@ -477,7 +299,7 @@ PlasmoidItem {
             property int loud: 0                        // icons on their own
             // the island opens the apps' panel, the notifications' home too: a lone quiet app is just an icon
             // unless there's history to reach, and with no quiet app at all a bell stands in for the stack
-            readonly property bool history: Notify.groups.length > 0
+            readonly property bool history: Notify.any
             readonly property bool stacked: quiet > 1 || (quiet === 1 && history)
             readonly property bool bell: quiet === 0 && history
             readonly property real stackWidth: quiet === 0 ? (bell ? slot : 0) : stacked ? slot + (quiet - 1) * step : slot
@@ -517,7 +339,8 @@ PlasmoidItem {
             }
 
             Rectangle {     // the stack's island lights up under the pointer, and in the accent while its panel is open
-                anchors { fill: stackIsland; topMargin: root.u(5); bottomMargin: root.u(5) }
+                anchors { left: parent.left; top: parent.top; bottom: parent.bottom; topMargin: root.u(5); bottomMargin: root.u(5) }
+                width: apps.stackWidth
                 visible: stackIsland.visible
                 radius: height / 2
                 color: C.alpha(stackIsland.open ? pal.primary : pal.fg, stackIsland.open ? 0.22 : stackIsland.pressed ? 0.12 : stackIsland.containsMouse ? 0.08 : 0)
@@ -567,6 +390,7 @@ PlasmoidItem {
                     Behavior on x { NumberAnimation { duration: apps.glide; easing.type: Tokens.grow } }
                     Behavior on y { NumberAnimation { duration: apps.glide; easing.type: Tokens.grow } }
                     readonly property var lines: String(tooltip || title).split("\n")
+                    active: !Shell.underCards(app, root.myScreenName)
                     mainText: inStack ? "" : lines[0]
                     subText: inStack ? "" : lines.slice(1).join("\n")
                     Rectangle {
@@ -624,15 +448,21 @@ PlasmoidItem {
                 font.pixelSize: root.u(22)
                 Behavior on color { ColorAnimation { duration: Tokens.fast } }
             }
-            // the stack, as one island over its icons: a click opens the apps' panel (root.appsPopup)
-            Island {
-                id: stackIsland
-                kind: "apps"
+            // the stack, as one island over its icons: a click opens the notifications' panel (root.appsPopup)
+            PlasmaCore.ToolTipArea {
                 visible: apps.stacked || apps.bell
                 z: 1000
                 width: apps.stackWidth
                 height: apps.height
-                cursorShape: Qt.PointingHandCursor
+                active: !stackIsland.open && !Shell.underCards(apps, root.myScreenName)
+                mainText: apps.history ? "Notifications" : "In the background"
+                subText: Notify.jobs.count > 0 ? Notify.jobs.count === 1 ? "A copy or another task is running" : Notify.jobs.count + " tasks" : ""
+                Island {
+                    id: stackIsland
+                    anchors.fill: parent
+                    kind: "apps"
+                    cursorShape: Qt.PointingHandCursor
+                }
             }
         }
         // smart room lighting (Atom RoomLight connector), shown only when local drivers answer: lit while any is on
@@ -675,7 +505,7 @@ PlasmoidItem {
             }
             PlasmaCore.ToolTipArea {
                 anchors.fill: parent
-                active: !roomBtn.open
+                active: !roomBtn.open && !Shell.underCards(roomBtn, root.myScreenName)
                 mainText: RoomLight.roomTitle
                 subText: RoomLight.summary + "\nMiddle-click: all on or off  ·  wheel: dim"
             }

@@ -4,7 +4,8 @@ import Rice
 
 // A bar widget's own popup on the shell's sheet: the widget registered its content (Shell.portal) and it
 // is made here, in the widget's context, so it keeps reading the widget's data (system stats, a module's
-// usage). Sized by the content's implicit size; gone with the panel.
+// usage). Sized by the content's implicit size (one that can be too tall declares `maxHeight` and scrolls in it, as any panel:
+// Sheet.qml); gone with the panel. A content that takes keys says `focus: true` on its root, and gets them.
 FocusScope {
     id: portal
     property RicePalette ricePalette: null
@@ -14,10 +15,15 @@ FocusScope {
     property var args: ({})
     readonly property Component content: Shell.portals[screenName + "/" + kind] || null
     property Item hosted: null
+    property real maxHeight: 0
     implicitWidth: hosted ? hosted.implicitWidth : 0
     implicitHeight: hosted ? hosted.implicitHeight : 0
     Item { id: holder; anchors.fill: parent }
-    Component.onCompleted: if (content) hosted = content.createObject(holder, { width: Qt.binding(() => holder.width) })
+    Component.onCompleted: {
+        if (!content) return
+        hosted = content.createObject(holder, { width: Qt.binding(() => holder.width) })
+        if (hosted && hosted.maxHeight !== undefined) hosted.maxHeight = Qt.binding(() => portal.maxHeight)
+    }
     Component.onDestruction: if (hosted) hosted.destroy()
     function enter() { forceActiveFocus() }
 }

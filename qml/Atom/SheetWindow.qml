@@ -102,10 +102,10 @@ Window {
         onPhaseChanged: {
             if (phase === "opening") { win.wantsKeys = true; win.activatePending = true }
             else if (phase === "closing" || phase === "closed") {
-                if (phase === "closing" && win.active) Windows.giveBack()
-                win.wantsKeys = false; win.activatePending = false
+                if (phase === "closing" && win.active && !toasts.answering) Windows.giveBack()
+                win.wantsKeys = toasts.answering; win.activatePending = false
             }
-            if (phase === "closed" && win.active) win.handBack()
+            if (phase === "closed" && win.active && !toasts.answering) win.handBack()
             if (phase === "open" && Shell.debug) console.warn("ATOM sheet live glass", glassLive)
         }
     }
@@ -127,16 +127,38 @@ Window {
         readonly property var statusIsland: Shell.statusIsland(win.screenName)
         island: statusIsland ? win.local(statusIsland) : Qt.rect(win.width - Math.round(64 * win.ui), win.height - Math.round(52 * win.ui), Math.round(48 * win.ui), Math.round(36 * win.ui))
         blocked: sheet.shown && sheet.kind === "apps"
+        avoid: sheet.shown && sheet.phase !== "closing" && !blocked ? sheet.target : null
+        // an answer typed on a card takes the keyboard, and gives it back to the window that had it (or the open panel)
+        onAnsweringChanged: {
+            if (answering) {
+                if (!win.mine) Windows.keysFrom = Windows.keyboardWindow()
+                win.wantsKeys = true
+                win.activatePending = true
+            } else if (win.mine) sheet.forceActiveFocus()
+            else if (sheet.phase === "closed" || sheet.phase === "closing") {
+                if (win.active) { Windows.giveBack(); keysHome.restart() }
+                win.wantsKeys = false
+                win.activatePending = false
+            }
+        }
         material: Prefs.material(pal, "windows")     // (notifications are windows: their material on this screen)
         screenSize: Qt.size(win.width, win.height)
     }
+    // (no window took it: there was none; see handBack)
+    Timer { id: keysHome; interval: 250; onTriggered: if (win.active && !win.mine && !toasts.answering && sheet.phase === "closed") win.handBack() }
     readonly property int unread: Notify.unreadTotal      // (starts the notifications' memory with the shell)
 
     InputMask {
         window: win
         shapes: (sheet.shown ? [sheet.shape] : []).concat(toasts.shapes)
-        onShapesChanged: if (Shell.debug && shapes.length === 0) console.warn("ATOM mask empty", Date.now() % 100000)
+        onShapesChanged: {
+            maskFrame.restart()
+            if (Shell.debug && shapes.length === 0) console.warn("ATOM mask empty", Date.now() % 100000)
+        }
     }
+    // Wayland takes a new input mask with the window's next frame, and what stands still draws none: without one, a card that
+    // had just come to rest took no clicks
+    Timer { id: maskFrame; interval: 20; onTriggered: win.update() }
     Item {      // tests: where a click on the surface itself lands (under the panels: on top it took their presses)
         anchors.fill: parent
         z: -1
@@ -149,6 +171,7 @@ Window {
     // a click anywhere else (another window, the bar) takes the keyboard away: the panel closes
     onActiveChanged: {
         if (Shell.debug) console.warn("ATOM sheet window", screenName, "active", active, Date.now() % 100000)
+        if (!active) toasts.keysLeft()
         if (!active && mine) Shell.close()
     }
 }

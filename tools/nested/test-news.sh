@@ -1,0 +1,149 @@
+#!/bin/bash
+# Notifications in a nested Plasma, with a pretend app that says what reaches it (newsapp.py). Four sessions side by side:
+#   job     a file copy says what and where to; Pause, Go on and Stop reach the app; its card put away, it's still in the list
+#   reply   an answer typed on the card: it stays through the pointer leaving, its time running out and another message;
+#           Enter sends it, Esc gives up; the page behind has the keyboard back both times
+#   list    a message keeps its buttons once its card has gone, opens in place, and answers; "more"; the keys; Delete
+#   undo    Clear all and one app's Clear close nothing for five seconds; Undo brings back the same list, new ones still new
+#   tools/nested/test-news.sh [PART...]            exit 0 = all good
+set -u
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$here/../.." && pwd)
+t=$(mktemp -d)
+trap 'rm -rf "$t"' EXIT
+export MAIN_PAL=$("$here/main-palette.sh") || exit 2
+{
+    printf '[Containments][1]\nactivityId=\nformfactor=2\nimmutability=1\nlastScreen=0\nlocation=4\nplugin=org.kde.panel\nwallpaperplugin=org.kde.image\n\n'
+    n=2; ids=""
+    for p in com.viviatech.shell com.atom.test.probe org.kde.plasma.panelspacer com.viviatech.status com.viviatech.clock; do
+        printf '[Containments][1][Applets][%s]\nimmutability=1\nplugin=%s\n\n' $n $p
+        ids="$ids${ids:+;}$n"; n=$((n + 1))
+    done
+    printf '[Containments][1][General]\nAppletOrder=%s\n' "$ids"
+} > "$t/appletsrc"
+cat > "$t/inner.sh" <<'I'
+#!/bin/bash
+source "$ATOM_NESTED/env.sh"
+source "$REPO/tools/nested/news.sh"
+palette
+kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor 0
+start_plasma 7
+news_start
+qml6 "$REPO/tools/nested/page.qml" >> "$A" 2>&1 & page=$!
+$F move 500 400 wait 1500 click wait 300
+step() { mark "$1"; echo "## $1" >> "$A"; }
+last() { tac "$L" | awk -v m="$1 " 'index($0, m) { print $(NF-1), $NF; exit }'; }
+island() { grep -o "ATOM island $1 at [0-9]* [0-9]*" "$L" | tail -1 | awk '{print $5, $6}'; }
+at() { last "ATOM news at $1"; }           # in the list
+card() { last "ATOM card at $1"; }         # on a card
+press() { [ -n "$1" ] && $F move $1 wait 150 click wait "${2:-600}"; }
+ana='"app":"ZapZap","icon":"com.rtosta.zapzap","reply":true,"buttons":{"read":"Mark as read"}'
+UP=103 DOWN=108 ENTER=28 ESC=1 DEL=111 TAB=15 MENU=127
+case $PART in
+job)
+    app '{"job":"copy","title":"Copying","totalFiles":1,"totalBytes":4000000000,"processedBytes":1200000000,"speed":23300000,"percent":30,"descriptionValue1":"/a/Holiday video.mkv","descriptionValue2":"/run/media/user/USB stick/Holiday video.mkv","destUrl":"file:///run/media/user/USB stick"}'
+    $F wait 1200; shot job
+    step pause;   press "$(card Pause)"
+    step goon;    press "$(card Pause)"           # (the same button)
+    step hide;    C=$(card "card job"); $F move $C wait 300; X=$(( ${C% *} + 166 )); Y=$(( ${C#* } - 38 )); $F move $X $Y wait 200 click wait 900; $F move 500 400 wait 300; shot job-hidden
+    step list;    press "$(island apps)" 1500; shot job-list
+    app '{"update":"copy","processedBytes":3000000000,"percent":75}'; $F wait 400
+    step stop;    press "$(at Stop)" 900
+    step fails;   app '{"job":"bad","title":"Copying","totalFiles":1,"totalBytes":100,"processedBytes":50,"percent":50,"descriptionValue1":"/a/b.iso","destUrl":"file:///x/Backup"}'; $F wait 800
+                  app '{"end":"bad","error":112,"text":"The disk is full."}'; $F wait 1200; shot job-failed
+    ;;
+reply)
+    app "{\"say\":\"a1\",\"title\":\"Ana\",\"text\":\"Are you coming tonight?\",$ana}"
+    $F wait 1200
+    step start;   press "$(card Reply)" 700
+    step type;    $F type "on my" wait 300
+                  app "{\"say\":\"a2\",\"title\":\"Ana\",\"text\":\"The others are here\",$ana}"
+                  $F move 500 300 wait 8000 type " way" wait 300; shot reply
+    step send;    $F key $ENTER wait 1000
+    step after;   $F type "p" wait 400
+    app "{\"say\":\"b1\",\"title\":\"Rui\",\"text\":\"And you?\",$ana}"; $F wait 1200
+    step again;   press "$(card Reply)" 700; $F type "no" wait 200
+    step giveup;  $F key $ESC wait 900
+    step after2;  $F type "q" wait 400; shot reply-after
+    ;;
+list)
+    for i in 1 2 3 4 5; do app "{\"say\":\"r$i\",\"title\":\"Rui\",\"text\":\"number $i\",$ana}"; done
+    app '{"say":"u","app":"Updates","title":"14 updates are ready","text":"The system and 3 apps"}'
+    $F wait 8500
+    step open;    press "$(island apps)" 1500; shot list
+    step keys;    $F key $DOWN wait 200 key $DOWN wait 200 key $DOWN wait 200 key $ENTER wait 700
+    step answer;  $F key $ENTER wait 400 type "fine" wait 200 key $ENTER wait 900
+    step more;    press "$(at "1 more")" 1100; shot list-more
+    step button;  press "$(at "message 1")" 1000; press "$(at "Mark as read")" 900
+    step delete;  $F key $DOWN wait 200 key $UP wait 200 key $DEL wait 700
+    step menu;    $F key $MENU wait 900
+    step esc;     $F key $ESC wait 700 type "z" wait 300
+    ;;
+undo)
+    for i in 1 2 3; do app "{\"say\":\"r$i\",\"title\":\"Rui\",\"text\":\"number $i\",$ana}"; done
+    app '{"say":"u","app":"Updates","title":"14 updates are ready","text":"The system and 3 apps"}'
+    $F wait 400
+    step open;    press "$(island apps)" 1500
+    step clear;   press "$(at "Clear all")" 1100; shot undo
+    step undo;    press "$(at Undo)" 1300; shot undone
+    step one;     press "$(at Clear)" 1100; shot undo-one
+    step wait;    $F wait 5200; shot undo-gone
+    step close;   $F key $ESC wait 500
+    ;;
+esac
+step end
+kill $page $newsapp; stop_plasma
+I
+chmod +x "$t/inner.sh"
+parts=("$@"); [ $# -gt 0 ] || parts=(job reply list undo)
+for p in "${parts[@]}"; do
+    PART=$p ATOM_NESTED_LOCK=1 ATOM_NESTED_ID="news-$p" "$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" 75 2>&1 | tail -1 > "$t/$p" &
+done
+wait
+fail=0
+ok() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: wanted '$3', got '$2'"; fail=1; fi; }
+# between NAME: the lines of FILE from step NAME to the next one
+between() { awk -v m="## $1" 'index($0, m) == 1 || index($0, "ATOM " m " ") { on = 1; next } /## / { on = 0 } on' "$2"; }
+has() { if between "$2" "$4" | grep -q -- "$3"; then echo "ok   $1"; else echo "FAIL $1: no '$3' in '$2'"; fail=1; fi; }
+hasnt() { if between "$2" "$4" | grep -q -- "$3"; then echo "FAIL $1: '$3' in '$2'"; fail=1; else echo "ok   $1"; fi; }
+for p in "${parts[@]}"; do
+    N=$(cat "$t/$p"); L="$N/out/plasmashell.log"; A="$N/out/app.log"
+    echo "-- $p   ($N/out)"
+    case $p in
+    job)
+        has "Pause on the card reaches the app" pause "job pause copy" "$A"
+        has "and Go on" goon "job resume copy" "$A"
+        hasnt "its card put away, the copy goes on" hide "job stop" "$A"
+        has "it's in the list still" list "ATOM news at Stop" "$L"
+        has "Stop in the list reaches the app" stop "job stop copy" "$A"
+        has "one that fails says so" fails "ATOM news at Dismiss" "$L" ;;
+    reply)
+        has "the answer is sent, whole" send "news reply a1 on my way" "$A"
+        hasnt "its card stayed up meanwhile" type "news closed a1" "$A"
+        has "the page has the keyboard back" after 'page typed "p"' "$A"
+        hasnt "Esc sends nothing" giveup "news reply" "$A"
+        has "and gives the keyboard back too" after2 'page typed "pq"' "$A" ;;
+    list)
+        has "the messages of cards that went keep their buttons" keys "ATOM news at Reply" "$L"
+        has "the keys walk to a message" keys 'ATOM news focus message' "$L"
+        has "answered, the focus goes to the next message" answer 'ATOM news focus message "message [0-9]"' "$L"
+        has "an answer from the list is sent" answer "news reply r[0-9] fine" "$A"
+        has "\"more\" shows the rest" more "ATOM news at message 1 " "$L"
+        has "a button in the list reaches the app" button "news action r1 read" "$A"
+        has "Delete puts one away" delete "news closed" "$A"
+        has "so does the Menu key (the pad's X)" menu "news closed" "$A"
+        has "Esc closes and gives the keyboard back" esc 'page typed "z"' "$A" ;;
+    undo)
+        has "Clear all offers a way back" clear "ATOM news at Undo" "$L"
+        hasnt "and closes nothing yet" clear "news closed" "$A"
+        hasnt "Undo: nothing was closed" undo "news closed" "$A"
+        order() { between "$1" "$L" | grep -o "ATOM news at message [0-9]*" | awk '{print $NF}' | tail -4 | paste -sd' '; }
+        ok "and the list is as it was" "$(order undo)" "$(order open)"
+        has "one app's Clear leaves the other" one "ATOM news at Undo" "$L"
+        has "five seconds later it's gone for good" wait "news closed r3" "$A"
+        hasnt "the other app's stay" wait "news closed u" "$A" ;;
+    esac
+    errs=$(grep -E "Toasts|Notify|News|Walker|Answer|JobLines|IconPush|status|Portal" "$L" | grep -E "Error|Cannot|Unable|not a type|is not defined|Could not set|Binding loop|Invalid property|no panel for" | sort -u | head)
+    [ -n "$errs" ] && { echo "$errs"; fail=1; }
+done
+exit $fail

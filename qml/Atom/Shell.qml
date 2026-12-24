@@ -292,6 +292,23 @@ QtObject {
         islands = next
     }
     function island(k, scr) { return islands[scr + "/" + k] ?? null }
+    // Where a screen's notification cards are (screen -> a rect in global logical pixels; none: no entry), and whether they
+    // sit over an item's spot on the bar: a hint there would come up under them, half of it showing.
+    property var cards: ({})
+    function setCards(scr, r) {
+        const old = cards[scr]
+        if (!r && !old || r && old && r.x === old.x && r.y === old.y && r.width === old.width && r.height === old.height) return
+        const next = Object.assign({}, cards)
+        if (r) next[scr] = r
+        else delete next[scr]
+        cards = next
+    }
+    function underCards(item, scr) {
+        const c = cards[scr]
+        if (!c || !item || !item.visible) return false
+        const r = rectOf(item, 0, 0, item.width, item.height), room = 140      // (a hint is centred on its item, about this wide each way)
+        return r.x - room < c.x + c.width && c.x < r.x + r.width + room && Math.abs(r.y - (c.y + c.height)) < 200
+    }
     // where the system's glyphs are on a screen, whichever panel they open (SystemIsland)
     function statusIsland(scr) { return island("control", scr) ?? island("quick", scr) }
 

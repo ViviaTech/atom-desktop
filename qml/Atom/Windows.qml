@@ -170,11 +170,13 @@ Item {
             if (Shell.kind === "") { w.shellBusy = false; return }
             // (just now counts: a surface can take the focus a moment before; windows still put away: the launcher is
             // coming back in its other style)
-            if (!w.shellBusy && !Object.keys(w.cleared).length) w.keysFrom = !w.hadKeys.at || Date.now() - w.hadKeys.at < 500 ? w.hadKeys.id : ""
+            if (!w.shellBusy && !Object.keys(w.cleared).length) w.keysFrom = w.keyboardWindow()
             w.shellBusy = true
         }
         function onHostingChanged() { if (Shell.hosting) w.recoverLater() }
     }
+    // the window that has the keyboard, or had it a moment ago
+    function keyboardWindow() { return !hadKeys.at || Date.now() - hadKeys.at < 500 ? hadKeys.id : "" }
     property bool shellBusy: false
     property double pickedAt: 0                 // when a window was last picked (a pin, a tray icon): it gets the keyboard
     function giveBack(fallback) {
