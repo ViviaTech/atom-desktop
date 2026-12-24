@@ -24,6 +24,7 @@ Item {
         { id: "looks", glyph: "bookmarks", name: "Saved looks", desc: "Themes to come back to" },
         { id: "launcher", glyph: "apps", name: "Launcher", desc: "Its style, its size and its selector" },
         { id: "desktop", glyph: "desktop_windows", name: "Desktop", desc: "The top bar and the desk's clocks" },
+        { id: "lock", glyph: "lock", name: "Lock screen", desc: "Its style, and the clock behind the scenery" },
         { id: "lights", glyph: "keyboard", name: "Lighting", desc: "The keyboards' colours" },
         { id: "modules", glyph: "extension", name: "Modules", desc: "How the ones you see look" }
     ]
@@ -50,7 +51,7 @@ Item {
         // Left column: the cards, two by two
         Item {
             Layout.fillWidth: true
-            Layout.minimumWidth: 260
+            Layout.minimumWidth: 230
             Layout.alignment: Qt.AlignTop
             implicitWidth: 640
             implicitHeight: cardGrid.implicitHeight
@@ -172,7 +173,7 @@ Item {
         ColumnLayout {
             readonly property real sideW: Math.min(380, Math.max(270, Math.round(doorRow.width * 0.42)))
             Layout.preferredWidth: sideW
-            Layout.minimumWidth: 260
+            Layout.minimumWidth: 230
             Layout.maximumWidth: 380
             Layout.fillWidth: false
             Layout.alignment: Qt.AlignTop

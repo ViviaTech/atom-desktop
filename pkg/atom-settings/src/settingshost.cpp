@@ -573,6 +573,7 @@ void SettingsHost::buildSearchIndex()
     addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("Wallpapers & colours"), QStringLiteral("wallhaven mood accent palette preset"));
     addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("Taskbar"), QStringLiteral("panel dock bar style islands bubbles drawer size widgets edit"));
     addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("Launcher & desktop look"), QStringLiteral("backdrop materials glass blur top bar clock"));
+    addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("Lock screen look"), QStringLiteral("lockscreen style face clock depth password"));
     addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("Keyboard lighting"), QStringLiteral("rgb asus razer keyboard"));
     addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("How modules look"), QStringLiteral("optional modules extensions addons meters custom widgets"));
     addEntry(QStringLiteral("atom_manager"), QStringLiteral("Atom Manager"), QStringLiteral("Updates & release channel"), QStringLiteral("stable beta alpha rollback changelog"));

@@ -26,6 +26,7 @@ Item {
     property bool quiet: false              // non-clickable container row (e.g. Atom Features)
     property bool compact: false            // minHeight 56 for modal picker lists
     property bool chosen: false
+    property bool heroAct: false            // (above the page's settings: the highlight doesn't start on it)
     property Item sectionItem: null
     default property alias trailingContent: trailingSlot.data
 
@@ -58,6 +59,7 @@ Item {
         tip: rowItem.tip
         help: rowItem.help
         chosen: rowItem.chosen
+        heroAct: rowItem.heroAct
         lensRadius: 16
         focusEnabled: !rowItem.quiet
         interactiveMouse: !rowItem.quiet

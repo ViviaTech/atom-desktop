@@ -267,6 +267,22 @@ Item {
             }
         }
 
+        // Screen Locking: the lock screen's look is on the Theme page
+        AtomListRow {
+            visible: pageView.pid === "kcm_screenlocker" && !pageView.inSubPage
+            Layout.fillWidth: true
+            Layout.maximumWidth: 1000
+            Layout.topMargin: 20
+            nav: pageView.nav
+            fkey: "a:kcm_screenlocker:look"
+            heroAct: true
+            glyph: "palette"
+            title: "How it looks"
+            subtitle: "The lock screen's styles are on the Theme page"
+            trailingGlyph: "north_east"
+            onTriggered: AtomBackend.openThemeDoor("lock")
+        }
+
         Loader {
             id: kcmLoader
             Layout.fillWidth: true

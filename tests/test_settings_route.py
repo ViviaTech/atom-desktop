@@ -149,6 +149,25 @@ class LookPagesInStepTests(unittest.TestCase):
         not_looks = {"kcm_landingpage", "kcm_cellular_network"}         # hidden for other reasons (start page, phones)
         self.assertEqual(looks, {h for h in hidden if h not in not_looks and not h.startswith("kcm_mobile_")})
 
+    def test_every_section_asked_for_is_one_the_theme_page_has(self):
+        """The router's sections, Atom Settings' cards and its links are ones the launcher takes and the page knows,
+        and the page has no section without a card."""
+        def between(path, start, end):
+            text = (ROOT / path).read_text()
+            text = text[text.index(start):]
+            return text[:text.index(end)]
+        launcher = "plasmoids/com.viviatech.launcher/contents/ui"
+        settings = ROOT / "qml/AtomSettings"
+        taken = set(re.findall(r'"(\w+)"', between(f"{launcher}/main.qml", '["walls"', "].indexOf(note.tab)")))
+        known = dict(re.findall(r'(\w+): "(\w+)"', between(f"{launcher}/theme/ThemeStudio.qml", "{ walls:", "}[rowId]")))
+        sections = set(re.findall(r'id: "(\w+)"', between(f"{launcher}/theme/ThemeStudio.qml", "property var sections", "]")))
+        cards = set(re.findall(r'id: "(\w+)"', between("qml/AtomSettings/AtomDoorPage.qml", "themeCards", "]")))
+        links = {t for f in settings.glob("*.qml") for t in re.findall(r'openThemeDoor\("(\w+)"\)', f.read_text())}
+        routed = set(re.findall(r'": "(\w+)"', between("bin/settings-route", "LOOKS = {", "}")))
+        self.assertIn("lock", links)
+        self.assertEqual(cards | links | routed, (cards | links | routed) & taken & set(known))
+        self.assertEqual({known[c] for c in cards}, sections)
+
 
 class SessionPathTests(unittest.TestCase):
     def test_login_script_puts_the_shims_first_once(self):
