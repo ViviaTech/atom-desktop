@@ -50,6 +50,12 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   lock them; the notification says so when they do.
 - In a terminal: `atom undo`, `atom undo --list`, `atom redo`.
 
+**Saved looks**
+- A look's card is drawn from the look itself: its wallpapers, its colours, its taskbar and its materials. Two looks on the same
+  wallpaper are two different cards, and a line under each says what's in it.
+- Names can have 24 letters.
+- A look holds the lock screen and the icons too. Looks you saved before say what they don't have; what's not in a look stays as it is.
+
 **The Theme page: opens at once**
 - The first time you open it, everything is there right away and the wallpapers' pictures fill in as they're made: with 170
   wallpapers it was empty for up to half a minute, and said there were none.

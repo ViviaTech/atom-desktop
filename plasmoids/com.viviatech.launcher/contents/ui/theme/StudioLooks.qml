@@ -3,8 +3,7 @@ import org.kde.kirigami as Kirigami
 import Atom
 import Rice
 
-// The Theme page's Saved looks: each one as its desk in miniature (every screen with the wallpaper it gives it), one
-// press loads it (the one in focus previews on the desk map and the page); X or a right click: load, save over,
+// The Theme page's Saved looks: each one drawn from what it holds (LookCard) and said in words, one press loads it (the one in focus previews on the desk map and the page); X or a right click: load, save over,
 // delete. Then "This desk", as it is now, to save as a new look (a name card opens at it), and the desks from before the
 // last few changes (ThemeModel steps: atom/undo.py keeps them, they go by themselves), to go back to in one press.
 Column {
@@ -38,14 +37,14 @@ Column {
                 picW: lc.cardW; picH: lc.cardH
                 fkey: "look:" + modelData.name
                 name: modelData.name
-                note: (modelData.layout || []).length + " screens"
+                words: pic.words
                 current: !!modelData.current
-                desc: "<b>" + modelData.name + "</b> Everything on this page but Modules, in one step: every screen's wallpaper, colours and materials, the launcher, the sizes and the lighting." + (lc.studio.moreKey ? " " + lc.studio.moreKey + " for more." : "")
+                desc: "<b>" + modelData.name + "</b> " + pic.holds + (lc.studio.moreKey ? " " + lc.studio.moreKey + " for more." : "")
                 act: "Load"
                 property var look: modelData
                 onActivated: lc.studio.model.apply(modelData)
                 onMenu: lc.studio.lookMenu(modelData, card)
-                MiniDesk { studio: lc.studio; anchors.fill: parent; thumbs: (card.modelData.preset && card.modelData.preset.thumbs) || {} }
+                LookCard { id: pic; studio: lc.studio; anchors.fill: parent; look: card.modelData.preset }
             }
         }
     }
@@ -58,14 +57,14 @@ Column {
         picW: lc.cardW; picH: lc.cardH
         fkey: "save"
         name: "Save this look"
-        desc: "<b>Save this look</b> Keep everything on this page but Modules under a short name."
+        desc: "<b>Save this look</b> Keep everything on this page but Modules under a name."
         act: "Save as…"
         onActivated: lc.studio.saveLook(saveCard)
-        MiniDesk {
+        LookCard {
             studio: lc.studio
             anchors.fill: parent
             dim: true
-            thumbs: { const o = {}; for (const s of (lc.studio.model.screens || [])) o[s.name] = s.thumb; return o }
+            look: lc.studio.model.deskLook
             Rectangle {
                 anchors.centerIn: parent
                 width: lc.d(64); height: width; radius: width / 2
@@ -90,11 +89,12 @@ Column {
                 fkey: "step:" + modelData.id
                 name: "Before " + modelData.what
                 note: lc.clock(modelData.at)
+                words: was.words
                 desc: "<b>" + name + "</b> The desk as it was then, all of it: what you changed since goes with it, and Undo brings it back."
                 act: "Go back"
                 property var look: lc.studio.stepLook(modelData)
                 onActivated: lc.studio.goBack(modelData)
-                MiniDesk { studio: lc.studio; anchors.fill: parent; thumbs: before.look.preset.thumbs }
+                LookCard { id: was; studio: lc.studio; anchors.fill: parent; look: before.modelData.desk.look }
             }
         }
     }

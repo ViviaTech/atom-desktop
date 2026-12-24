@@ -426,15 +426,16 @@ Item {
     readonly property real intensity: { const d = draft.intensity; if (d !== undefined) return d; const ov = here().overrides || {}; return ov.intensity !== undefined && ov.intensity !== "auto" ? Number(ov.intensity) : 1 }
     // the screen whose colours are shown: the one being edited (every screen: the launcher's own)
     function here() { const n = target === "all" ? screenName : target; return screens.find(s => s.name === n) || screens.find(s => s.name === screenName) || screens.find(s => s.main) || screens[0] || {} }
-    // presets: names up to 10 characters (rice.py trims them the same way)
-    function savePreset(name) { const n = String(name || "").trim().slice(0, 10); if (n) run("save", riceCmd(["preset", "save", n])) }
+    // the saved looks: their names' length is rice.py's (it trims them the same way)
+    readonly property int nameLen: (page && page.presetLen) || 24
+    function savePreset(name) { const n = String(name || "").trim().slice(0, nameLen); if (n) run("save", riceCmd(["preset", "save", n])) }
     function deletePreset(name) { run("delete:" + name, riceCmd(["preset", "delete", name])) }
     function suggestName() {
         const used = (page ? page.presets : []).map(p => p.name)
         const base = Qt.formatDate(new Date(), "MMM d").toLowerCase()
         let n = base, i = 2
         while (used.indexOf(n) >= 0) n = base + " " + i++
-        return n.slice(0, 10)
+        return n.slice(0, nameLen)
     }
     // A page of Atom Settings, which opens over the desktop: the launcher makes way. (setsid: this page's own commands
     // end with it.)
@@ -552,6 +553,13 @@ Item {
     }
     // ------------------------------------------------------------------ the rows
     function fileName(p) { return p ? String(p).split("/").pop() : "" }
+    // the part of look `p` that goes on screen `name`
+    function lookOn(p, name) {
+        const l = p.layout || [], pl = p.plan && p.plan[name]
+        return l.find(e => pl && e.id === pl.from) || l.find(e => e.main) || l[0] || null
+    }
+    // this desk as a look: what saving it would keep, as far as its card shows it
+    readonly property var deskLook: ({ layout: screens.map(s => Object.assign({}, s, { materials: wearing(s), bar: (barInfo.screens || {})[s.name] })) })
     function build() {
         if (!page) return
         const out = []
@@ -561,11 +569,11 @@ Item {
             kind: "look", key: "look:" + p.name, name: p.name, preset: p, current: !!p.current,
             layout: (p.layout || []).map(e => ({ x: e.x, y: e.y, w: e.w, h: e.h, main: e.main, thumb: e.thumb })),
             thumb: (p.thumbs && (p.thumbs[screenName] || Object.values(p.thumbs)[0])) || "",
-            image: (() => { const pl = p.plan && p.plan[screenName]; const e = (p.layout || []).find(x => pl && x.id === pl.from) || (p.layout || []).find(x => x.main) || (p.layout || [])[0]; return e ? e.image || "" : "" })(),
+            image: (tm.lookOn(p, screenName) || {}).image || "", colours: (tm.lookOn(p, screenName) || {}).colours || null,
             meta: [(p.layout || []).length + " screens", p.current ? "On screen now" : ""].filter(Boolean),
             desc: "Every screen's wallpaper and hand-picked colours, together. Screens it doesn't know mirror the main one.",
         }))
-        looks.push({ kind: "save", key: "save", name: "Save this look", meta: [], desc: "Keep everything on this page but Modules under a short name, to come back to in one step." })
+        looks.push({ kind: "save", key: "save", name: "Save this look", meta: [], desc: "Keep everything on this page but Modules under a name, to come back to in one step." })
         out.push({ id: "looks", title: "Saved looks", items: looks })
         // the collection
         const on = name => screens.filter(s => fileName(s.image) === name).map(s => s.label)

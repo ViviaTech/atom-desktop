@@ -202,8 +202,12 @@ def preset_prepare(name, ss):
              next((s["id"] for s in ss if s["main"] and s["id"] in want), next(iter(want))))
     presets.save_overrides({i: w["overrides"] for i, w in want.items() if w["overrides"]})
     # the rest of the look: its settings, the screens' materials and own taskbar sizes, the keyboards' lighting
+    from . import lock
+    atoms = lock.on()
     with util.edit_settings() as cfg:
         sized = presets.apply_look(p, want, cfg)
+    if atoms and not lock.on():         # (Plasma's own lock screen: Atom's goes; the re-theme brings Atom's)
+        lock.sync()
     try:
         presets.wear_bars(want, ss)
     except Exception as e:                  # (no plasmashell, or it refused: the rest of the look goes on)
@@ -362,7 +366,8 @@ def screens_info(ss=None):
         s["lead"] = s["id"] == lead                     # its wallpaper drives the system theme
         s["overrides"] = ovs.get(s["id"], {})           # hand-picked colours
         s["keepColours"] = keeps_colours(s["id"], cfg)  # they stay with the next wallpaper
-        s["accent"] = (util.load_json(STATE / f"palette-{s['name']}.json") or {}).get("primary", "")
+        s["colours"] = presets.colours(s["name"])
+        s["accent"] = s["colours"].get("primary", "")
         s["materials"] = mats[s["id"]]                  # what its taskbar, launcher and windows are made of
     return ss
 

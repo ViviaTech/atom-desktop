@@ -9,13 +9,14 @@ Focusable {
     id: card
     property string name: ""
     property string note: ""
+    property string words: ""               // a line or two under its name
     property bool current: false
     property real picW: studio.d(236)
     property real picH: studio.d(132)
     default property alias picture: pic.data
     readonly property var lk: studio.look
     width: picW
-    height: picH + studio.d(12) + label.height
+    height: picH + studio.d(12) + label.height + (words ? studio.d(4) + more.height : 0)
     lensItem: pic
     lensRadius: studio.d(14)
     Item {
@@ -38,5 +39,14 @@ Focusable {
         spacing: card.studio.d(8)
         Text { text: card.name; color: card.lk.fg; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: card.studio.d(16.5) }
         Text { visible: card.note !== ""; anchors.baseline: parent.children[0].baseline; text: card.note; color: card.lk.fgDim; font.family: Tokens.font.ui; font.pixelSize: card.studio.d(14) }
+    }
+    Text {
+        id: more
+        visible: card.words !== ""
+        y: label.y + label.height + card.studio.d(4)
+        width: card.picW
+        text: card.words
+        wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
+        color: card.lk.fgDim; font.family: Tokens.font.ui; font.pixelSize: card.studio.d(14); lineHeight: 1.15
     }
 }

@@ -104,6 +104,7 @@ LensPage {
         return list
     }
     function wallByFile(f) { return allWalls.find(w => w.file === f) || null }
+    function colourOf(e) { const w = wallByFile(fileName(e.image)); return (w && w.pal) || {} }     // what a screen's wallpaper gives by itself
     function wallName(f) { const w = wallByFile(f); return w ? w.name : f }
     property string filter: "all"
     signal wallsFiltered()
@@ -209,7 +210,7 @@ LensPage {
             if (scr) thumbs[scr.name] = e.thumb
             if (scr && scr.name === screenName) here = e
         }
-        return { step: s, image: here ? here.image : "", preset: { thumbs: thumbs } }
+        return { step: s, image: here ? here.image : "", colours: here ? here.colours : null, preset: { thumbs: thumbs } }
     }
     function goForth() { offer = null; if (model.redos.length) model.redo(); else say("Nothing to redo") }
 
@@ -348,7 +349,7 @@ LensPage {
             pv = Object.assign({}, p.thumbs || {})
             image = f.look.image || ""; thumb = (p.thumbs || {})[screenName] || ""
             const w = wallByFile(fileName(image))
-            values = w && w.pal ? Object.assign({}, rice.values, w.pal) : null
+            values = w && w.pal ? Object.assign({}, rice.values, w.pal, f.look.colours || {}) : null
         }
         deskPv = pv
         preview(values, image, model.waiting.has(thumb) ? "" : thumb)
@@ -385,8 +386,8 @@ LensPage {
 
     // ---------------------------------------------------------------- the editors and menus it opens
     function editAccent(it, at) { if (it && at) accentEd.openFor(it, at) }
-    function saveLook(at) {     // (its name stays short: 10 characters, rice.py's rule)
-        naming.openAt(at, model.suggestName(), { title: "Save this look", note: "Every screen's wallpaper and colours, under a short name.", save: n => model.savePreset(n) })
+    function saveLook(at) {
+        naming.openAt(at, model.suggestName(), { title: "Save this look", note: "Everything on this page but Modules, under a name.", most: model.nameLen, save: n => model.savePreset(n) })
     }
     function lookMenu(it, at) { lookMenuObj.it = it; lookMenuObj.visualParent = at; lookMenuObj.open(0, at.height + d(10)) }
     function saveMix(at, mat, area) {
