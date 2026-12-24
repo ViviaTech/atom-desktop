@@ -18,6 +18,8 @@ TOKENS = {
     # px sizes (QML font.pixelSize); the bars multiply by uiScale
     "size": {"caption": 10, "small": 11, "label": 12, "body": 13, "title": 15, "heading": 18,
              "display": 24, "hero": 32},
+    # a taskbar's thickness at UI size 1 (logical px): free islands and docked bar share the full strip
+    "bar": {"px": 43},
     # ms at normal speed; QML scales them by the system animation speed (kdeglobals AnimationDurationFactor)
     # morph / collapse: the shell's sheets growing out of an island and shrinking back; stagger: between
     # children entering one after another
@@ -69,6 +71,7 @@ def qml():
         f"    readonly property var space: {obj(t['space'])}",
         f"    readonly property var font: {obj(t['font'])}",
         f"    readonly property var size: {obj(t['size'])}",
+        f"    readonly property var bar: {obj(t['bar'])}",
         f"    readonly property var alpha: {obj(t['alpha'])}",
         f"    readonly property var neutral: {obj(t['neutral'])}",
         f"    readonly property var boot: {obj(t['boot'])}",

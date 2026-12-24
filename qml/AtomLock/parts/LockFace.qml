@@ -1,4 +1,5 @@
 import QtQuick
+import "../../Rice/Region.js" as Region
 
 // What every face of the lock screen starts from (qml/AtomLock/README.md has the contract): what it's given, and what
 // each of them works out of that.
@@ -22,12 +23,11 @@ Item {
     readonly property color ink: inkFor(place ? place.ink : "light")
     readonly property color accent: d ? d.primary : "#8ab4f8"
 
-    readonly property var words: Qt.locale("en_GB")
-    readonly property string hh: Qt.formatTime(now, "HH")
-    readonly property string mm: Qt.formatTime(now, "mm")
-    readonly property string date: words.toString(now, tall ? "ddd · d MMMM" : "dddd · d MMMM")
+    readonly property string hh: Region.hours(now, true)      // (always two digits: the faces place them)
+    readonly property string mm: Region.minutes(now)
+    readonly property string date: Region.date(now, tall ? "ddd · d MMMM" : "dddd · d MMMM")
     readonly property bool fresh: weather && weather.temp !== undefined && now.getTime() / 1000 - (weather.at || 0) < 10800
-    readonly property string sky: fresh ? Math.round(weather.temp) + "° " + (weather.sky || "") : ""
+    readonly property string sky: fresh ? Region.temp(weather.temp) + "° " + (weather.sky || "") : ""
 
     readonly property bool debug: !!(d && d.debug)      // (tools/nested/test-lock.sh)
     onAwayChanged: if (debug) console.warn("ATOM lock", id_, Screen.name, away ? "away" : "prompt")

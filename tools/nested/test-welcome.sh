@@ -116,7 +116,9 @@ else:
 check("it stays its moment when an app takes the keyboard", kinds("stolen") == [], kinds("stolen"))
 check("then it goes small, the app keeps the keyboard", kinds("folds") == [""], kinds("folds"))
 check("a click on the small one brings it back", kinds("back") == ["welcome"], kinds("back"))
-check("the keys walk its tiles", re.findall(r'ATOM welcome focus tile "([^"]*)"', phase("walk")) == ["Touch the top edge", "Open the Control Center", "Change the look", "Open the launcher"],
+# (a controller connected to this PC takes the Control Center's place on the card)
+pad = "Use your controller" in phase("walk")
+check("the keys walk its tiles", re.findall(r'ATOM welcome focus tile "([^"]*)"', phase("walk")) == ["Touch the top edge", "Use your controller" if pad else "Open the Control Center", "Change the look", "Open the launcher"],
       re.findall(r"ATOM welcome (?:keys|focus).*", phase("walk")))
 check("Open the launcher opens it", "launcher" in kinds("launcher"), kinds("launcher"))
 check("Touch the top edge shows the strip, for a moment", "ATOM glimpse opens" in phase("edge") and "ATOM glimpse closes" in phase("edge"), phase("edge")[:500])
@@ -126,7 +128,8 @@ check("a restarted plasmashell finds it small", kinds("restarted") == [] and "AT
 check("a click elsewhere leaves it small", kinds("outside") == ["welcome", ""], kinds("outside"))
 check("the next login brings it once more", kinds("relogin") == ["welcome"] and state.get("relogin", {}).get("logins") == 1, (kinds("relogin"), state.get("relogin")))
 check("Log out is the power page on that action, over nothing done yet", kinds("logout") == ["power", ""] and "ATOM power" in phase("logout"), phase("logout")[:900])
-check("Open the Control Center opens it", "control" in kinds("control") and "ATOM welcome tried control 4 of 4" in phase("control"), phase("control")[:500])
+if not pad:
+    check("Open the Control Center opens it", "control" in kinds("control") and "ATOM welcome tried control 4 of 4" in phase("control"), phase("control")[:500])
 check("`atom welcome open` brings it back", kinds("asked")[:1] == ["welcome"], kinds("asked"))
 check("Atom Manager has it", kinds("manager") == ["launcher"] and kinds("entry")[:1] == ["welcome"], (kinds("manager"), kinds("entry")))
 check("the cross ends it", "ATOM welcome done" in phase("cross") and state.get("end", {}).get("done") is True, (phase("cross")[:300], state.get("end")))

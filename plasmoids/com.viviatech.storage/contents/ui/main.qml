@@ -17,7 +17,8 @@ PlasmoidItem {
     readonly property bool panelOpen: portal.open
 
     RicePalette { id: pal; output: Screen.name }
-    readonly property real ui: pal.uiScale
+    readonly property BarContext ctx: fit.context
+    readonly property real ui: pal.uiScale * ctx.grow
 
     property var disks: []
     readonly property var worst: Disks.fullest(disks)
@@ -37,22 +38,30 @@ PlasmoidItem {
     Timer { interval: 300000; running: Shell.barShown(root.myScreenName); repeat: true; triggeredOnStart: true; onTriggered: root.read() }
 
     BarFit { id: fit; widget: root }
-    readonly property real barWidth: (2 * Tokens.space.xs + 22) * ui
-    readonly property var riceFit: [barWidth, barWidth, barWidth, barWidth, barWidth]
+    readonly property real barLength: (ctx.padStart + ring + ctx.padEnd) * ui      // (along the bar)
+    readonly property real ring: ctx.upright ? 26 : 22
+    readonly property var riceFit: [barLength]
     toolTipMainText: "Storage"
     toolTipSubText: disks.map(d => d.name + ": " + Disks.size(d.avail) + " free").join("\n")
     preferredRepresentation: compactRepresentation
 
     compactRepresentation: MouseArea {
         hoverEnabled: true
-        Layout.minimumWidth: Math.ceil(root.barWidth)       // (whole pixels, as every widget of the bar)
+        // (whole pixels, as every widget of the bar)
+        Layout.minimumWidth: root.ctx.upright ? 0 : Math.ceil(root.barLength)
         Layout.preferredWidth: Layout.minimumWidth
-        Layout.fillHeight: true
+        Layout.minimumHeight: root.ctx.upright ? Math.ceil(root.barLength) : 0
+        Layout.preferredHeight: Layout.minimumHeight
+        Layout.fillHeight: !root.ctx.upright
+        Layout.fillWidth: root.ctx.upright
         onClicked: portal.toggle()
         onContainsMouseChanged: if (containsMouse) portal.hover(); else portal.unhover()
         RingGlyph {
+            readonly property real off: (root.ctx.padStart - root.ctx.padEnd) * root.ui / 2
             anchors.centerIn: parent
-            ui: root.ui
+            anchors.horizontalCenterOffset: root.ctx.upright ? 0 : off
+            anchors.verticalCenterOffset: root.ctx.upright ? off : 0
+            ui: root.ui * root.ring / 22
             value: root.worst ? root.worst.percent : 0
             icon: "hard_drive"
             from: root.heat(value, "primary")

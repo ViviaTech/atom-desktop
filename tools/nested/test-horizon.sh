@@ -7,17 +7,18 @@
 # thinking, speak-1..3, fuse-1, fuse-2, ended. Exit 0 = all good.
 #   tools/nested/test-horizon.sh [OUT_DIR]      (copies the shots there too)
 set -u
+export ATOM_NESTED_LOCK=1       # (settings and state as a layer of the session's own: nothing real is written)
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 copy_to=${1:-}
 state="$HOME/.local/state/rice"
-main=${ATOM_MAIN_OUTPUT:-DP-3}
+main=$("$here/main-palette.sh") || exit 2
 [ -e "$state/palette-Virtual-0.json" ] && { echo "a palette-Virtual-0.json is already there: not touching it" >&2; exit 2; }
 strip=$(python3 - "$repo" "$state" "$main" <<'PY'
 import json, sys
 sys.path.insert(0, sys.argv[1])
 from atom import modules, panel
-p = json.load(open(f"{sys.argv[2]}/palette-{sys.argv[3]}.json"))
+p = json.load(open(sys.argv[3]))
 p.setdefault("_floor", panel.floor(p))
 p["_top"] = {"overlays": modules.top_overlays()}
 open(f"{sys.argv[2]}/palette-Virtual-0.json", "w").write(json.dumps(p, indent=2) + "\n")
@@ -27,7 +28,7 @@ PY
 )
 trap 'rm -f "$state/palette-Virtual-0.json"' EXIT
 
-wall=$(python3 -c "import json; print(json.load(open('$state/palette-$main.json'))['_wallpaper'])")
+wall=$(python3 -c "import json; print(json.load(open('$main'))['_wallpaper'])")
 t=$(mktemp -d)
 source "$here/bar-applets.sh"
 bar_applets 0 1 30 "$wall" "preferred://filemanager,applications:org.kde.konsole.desktop" > "$t/appletsrc"
@@ -51,6 +52,11 @@ cat > "$t/inner.sh" <<'I'
 source "$ATOM_NESTED/env.sh"
 printf '[PlasmaViews][Panel 1]\nfloating=0\n\n[PlasmaViews][Panel 1][Defaults]\nthickness=52\n\n' > "$N/config/plasmashellrc"
 mkdir -p "$N/cache/atom-voice-test"
+python3 - "$HOME/.config/atom-plasma/settings.json" <<'PY'      # (the module on: this session's own layer over the settings, below)
+import json, sys
+s = json.load(open(sys.argv[1])); s.setdefault("modules", {}).setdefault("voice", {}).update(mode="on", enabled=True)
+open(sys.argv[1], "w").write(json.dumps(s))
+PY
 say() {     # the agent's state file, as it writes it (temp file, then renamed): say STATE [level|follow-seconds]
     python3 - "$N/cache/atom-voice-test/state.json" "$@" <<'PY'
 import json, math, os, sys, time

@@ -25,6 +25,7 @@ Item {
     required property RicePalette pal
     property real ui: 1
     property rect island: Qt.rect(width - u(64), height - u(52), u(48), u(36))   // this window's coordinates (default: the bar's corner)
+    property var sideBar: null                  // the bar that island is on, when it stands on a side of the screen ({edge, x, width}), else null
     property bool blocked: false                // the notifications' panel is open here: news goes there
     property var avoid: null                    // the panel that's open here (this window's coordinates), or null
     property string material: ""                // the cards' material (Glass): the screen's windows material
@@ -140,15 +141,17 @@ Item {
     // ------------------------------------------------------------------ the stack
     readonly property real cardW: u(380)
     readonly property real edgeRight: Math.min(width - u(12), island.x + island.width)    // (not "right": FINAL on every Item)
-    readonly property real homeX: Math.max(u(12), edgeRight - cardW)
-    // Where its foot stands: over the island; with a panel open there, on the side of it that has room for a card, else on
+    readonly property real homeX: !sideBar ? Math.max(u(12), edgeRight - cardW)
+                                  : sideBar.edge === "left" ? sideBar.x + sideBar.width + u(12) : sideBar.x - u(12) - cardW
+    readonly property bool hangs: !sideBar && island.y + island.height / 2 < height / 2     // from a taskbar at the top: it grows down
+    // Where its foot stands (its top, when it hangs): over the island, or beside it on a bar at the screen's side; with a panel open there, on the side of it that has room for a card, else on
     // top of it
     readonly property point place: {
-        const a = avoid, foot = island.y - u(12), gap = u(12)
+        const a = avoid, gap = u(12), foot = sideBar ? Math.max(u(170), Math.min(height - gap, island.y + island.height)) : hangs ? island.y + island.height + gap : island.y - gap
         if (!a || a.x >= homeX + cardW + gap || a.x + a.width + gap <= homeX) return Qt.point(homeX, foot)
         if (a.x + a.width + gap + cardW <= width - u(12)) return Qt.point(a.x + a.width + gap, foot)
         if (a.x - gap - cardW >= u(12)) return Qt.point(a.x - gap - cardW, foot)
-        return Qt.point(homeX, Math.max(u(170), a.y - gap))
+        return Qt.point(homeX, hangs ? Math.min(height - u(170), a.y + a.height + gap) : Math.max(u(170), a.y - gap))
     }
     property real footX: place.x
     property real footY: place.y
@@ -163,8 +166,7 @@ Item {
     Column {
         id: stack
         x: Math.round(toasts.footX)
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: toasts.height - Math.round(toasts.footY)
+        y: Math.round(toasts.footY) - (toasts.hangs ? 0 : height)
         width: toasts.cardW
         spacing: toasts.u(10)
         onPositioningComplete: toasts.remeasureSoon()

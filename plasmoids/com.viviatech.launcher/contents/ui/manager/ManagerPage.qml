@@ -173,7 +173,7 @@ LensPage {
         say("Going back…")
         sh.exec("mback", ["python3", sh.home + "/.config/plasma-rice/rice.py", "update", "rollback", "--background"])
     }
-    function day(t) { return Qt.formatDate(new Date(t * 1000), "d MMMM") }
+    function day(t) { return Region.date(new Date(t * 1000), "d MMMM") }
     function setChannel(c) {
         if (c === channel) return
         if (Shell.debug) { console.warn("ATOM manager run channel", c); return }

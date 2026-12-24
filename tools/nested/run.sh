@@ -27,6 +27,7 @@
 #   L     plasmashell's log
 #   start_plasma / stop_plasma (by PID: never pkill here, a name also matches the user's processes),
 #   mark TEXT (a timestamped line in $L), shot NAME (screenshot to $N/out/NAME.png)
+unset LD_LIBRARY_PATH           # (a terminal inside an AppImage hands its own old libraries down: notify-send dies on them)
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)

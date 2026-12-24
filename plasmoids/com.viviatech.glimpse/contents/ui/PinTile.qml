@@ -14,6 +14,7 @@ Item {
     required property var model
     property var g                          // the Glimpse root
     property int iconSize: 32
+    property string side: ""                // the screen's edge the bar stands on ("left", "right"; "" = it lies)
     signal acted()                          // clicked through to an app (the folder closes)
     readonly property bool menuOpen: menu.status !== PlasmaExtras.Menu.Closed    // the folder stays open for it
 
@@ -44,7 +45,9 @@ Item {
         width: lb.iconSize + 8
         height: width
         radius: Tokens.radius.sm
-        color: C.alpha(lb.g.cFg, ma.pressed ? Tokens.alpha.press : ma.containsMouse ? Tokens.alpha.hover : 0)
+        // (standing, where the dash under it is small, the app in front has a ground of its own colour too)
+        color: ma.pressed || ma.containsMouse || !lb.side || !lb.focused ? C.alpha(lb.g.cFg, ma.pressed ? Tokens.alpha.press : ma.containsMouse ? Tokens.alpha.hover : 0)
+                                                                        : C.alpha(lb.tint, 0.2)
         Behavior on color { ColorAnimation { duration: Tokens.fast } }
     }
     Shape {          // "glow" mark
@@ -78,9 +81,12 @@ Item {
         Behavior on mag { SpringAnimation { spring: 4; damping: 0.5; epsilon: 0.002 } }
         scale: mag
         transform: [
-            Translate {
-                y: ma.containsMouse && !ma.pressed ? -2 : 0
-                Behavior on y { SpringAnimation { spring: 4; damping: 0.5; epsilon: 0.05 } }
+            Translate {     // (away from the screen's edge)
+                id: lift
+                property real by: ma.containsMouse && !ma.pressed ? 2 : 0
+                Behavior on by { SpringAnimation { spring: 4; damping: 0.5; epsilon: 0.05 } }
+                x: lb.side === "left" ? by : lb.side === "right" ? -by : 0
+                y: lb.side ? 0 : -by
             },
             Scale { id: arriveScale; origin.x: icon.width / 2; origin.y: icon.height }
         ]
@@ -105,10 +111,14 @@ Item {
             NumberAnimation { target: arriveScale; property: "xScale"; to: 1; duration: Tokens.slow; easing.type: Tokens.enter }
         }
     }
-    Row {            // "dots" mark: one per window (max 3); dash = focused
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 2
+    // its marks lie on the side of the screen's edge
+    function markX(w) { return lb.side === "right" ? lb.width - w - 2 : lb.side === "left" ? 2 : (lb.width - w) / 2 }
+    function markY(h) { return lb.side ? (lb.height - h) / 2 : lb.height - h - 2 }
+    Grid {           // "dots" mark: one per window (max 3); dash = focused
+        x: lb.markX(width)
+        y: lb.markY(height)
+        columns: lb.side ? 1 : -1
+        rows: lb.side ? -1 : 1
         spacing: 2
         visible: lb.g.cfg.launcherMark === "dots"
         Repeater {
@@ -116,11 +126,12 @@ Item {
             delegate: Rectangle {
                 required property int index
                 readonly property bool lead: index === 0 && lb.focused
-                width: lead ? 10 : 4
-                height: 4
+                property real span: lead ? (lb.side ? Math.round(lb.iconSize * 0.5) : 10) : 4
+                width: lb.side ? 4 : span
+                height: lb.side ? span : 4
                 radius: 2
                 color: lb.attention ? lb.g.cRed : lead ? Qt.lighter(lb.tint, 1.1) : C.alpha(lb.tint, 0.75)
-                Behavior on width { NumberAnimation { duration: Tokens.base; easing.type: Tokens.move } }
+                Behavior on span { NumberAnimation { duration: Tokens.base; easing.type: Tokens.move } }
                 Behavior on color { ColorAnimation { duration: Tokens.base } }
                 scale: 0
                 Component.onCompleted: popIn.start()
@@ -129,15 +140,15 @@ Item {
         }
     }
     Rectangle {      // "underline" mark
+        property real span: lb.focused ? lb.iconSize * 0.9 : lb.iconSize * 0.45
+        Behavior on span { NumberAnimation { duration: Tokens.base; easing.type: Tokens.move } }
         visible: lb.g.cfg.launcherMark === "underline" && lb.count > 0
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 2
-        width: lb.focused ? lb.iconSize * 0.9 : lb.iconSize * 0.45
-        height: 2
+        x: lb.markX(width)
+        y: lb.markY(height)
+        width: lb.side ? 2 : span
+        height: lb.side ? span : 2
         radius: 1
         color: lb.attention ? lb.g.cRed : lb.focused ? lb.tint : C.alpha(lb.tint, 0.6)
-        Behavior on width { NumberAnimation { duration: Tokens.base; easing.type: Tokens.move } }
     }
 
     PlasmaCore.ToolTipArea {

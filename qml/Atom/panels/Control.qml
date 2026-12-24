@@ -343,8 +343,8 @@ FocusScope {
     property int tick: 0                        // (Do Not Disturb's end: asked again when it comes)
     readonly property var dndUntil: notifySettings.notificationsInhibitedUntil
     readonly property bool dnd: { void tick; return Quiet.on(dndUntil, new Date()) }
-    readonly property string dndLabel: { void tick; return Quiet.label(dndUntil, new Date(), cc.clock, d => Qt.locale().toString(d, "ddd")) }
-    function clock(d) { return Qt.locale().toString(d, Qt.locale().timeFormat(Locale.ShortFormat)) }
+    readonly property string dndLabel: { void tick; return Quiet.label(dndUntil, new Date(), cc.clock, d => Region.date(d, "ddd")) }
+    function clock(d) { return Region.time(d) }
     Timer { running: cc.visible && cc.dnd && !Quiet.forever(cc.dndUntil, new Date()); interval: cc.dnd ? Math.max(1000, Math.min(86400000, cc.dndUntil - new Date() + 500)) : 1000; onTriggered: cc.tick++ }
     function setDnd(until) {
         notifySettings.notificationsInhibitedUntil = until || undefined
@@ -603,7 +603,7 @@ FocusScope {
                 Layout.fillWidth: true
                 readonly property int mins: Math.round((Number(cc.batt["Smoothed Remaining msec"]) || 0) / 60000)
                 text: cc.hasBattery ? cc.charge + "%" + (cc.charging ? "  ·  charging" : mins > 0 ? "  ·  " + Math.floor(mins / 60) + " h " + (mins % 60) + " min left" : "")
-                                    : Qt.formatDate(new Date(), "dddd, d MMMM")
+                                    : Region.date(new Date(), "dddd, d MMMM")
                 color: cc.pal.fg
                 elide: Text.ElideRight
                 font.family: Tokens.font.ui

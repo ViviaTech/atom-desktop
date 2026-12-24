@@ -58,9 +58,15 @@ QtObject {
     Component.onDestruction: if (registered) Shell.unportal(registered, kind, popup)
     // where its island is (for things that grow out of it unasked), once the bar's layout has settled
     signal placed()
+    function tell() { const r = ph.rect(); if (r && r.width > 0) Shell.place(ph.kind, ph.screenName, r) }
     property Timer settle: Timer {
         interval: 1500
         running: ph.shownOn !== "" && !ph.ownIsland
-        onTriggered: { const r = ph.rect(); if (r && r.width > 0) Shell.place(ph.kind, ph.screenName, r); ph.placed() }
+        onTriggered: { ph.tell(); ph.placed() }
+    }
+    property Connections follow: Connections {
+        target: Shell
+        enabled: ph.shownOn !== "" && !ph.ownIsland && !ph.settle.running
+        function onLaidChanged() { ph.tell() }
     }
 }

@@ -30,7 +30,8 @@ PlasmoidItem {
     RicePalette { id: pal; output: Screen.name }
     readonly property RicePalette screenPal: pal
     Account { id: me }
-    readonly property real uiScale: pal.uiScale
+    readonly property BarContext ctx: fit.context
+    readonly property real uiScale: pal.uiScale * ctx.grow
 
     RiceShell {
         id: sh
@@ -192,16 +193,28 @@ PlasmoidItem {
     }
 
     // ---------- fitting the bar (Rice/BarFit.qml): rings only, no numbers on the bar (the user, 2026-11-14:
-    // they live in the popup and the tooltip), so the same width at every step
+    // they live in the popup and the tooltip), so the same width at every step. A bar at the screen's side is shorter: short of
+    // room there, one ring stands for them all, whichever is highest
     BarFit { id: fit; widget: root }
-    readonly property real ringW: 22 * uiScale
-    readonly property real barWidth: {
-        const cells = barCount + (unplugged ? 1 : 0)
-        return 2 * Tokens.space.md * uiScale + cells * ringW + (cells - 1) * Tokens.space.sm * uiScale
+    readonly property real ringW: (ctx.upright ? 26 : 22) * uiScale
+    readonly property real gap: (ctx.upright ? 14 : Tokens.space.sm) * uiScale
+    readonly property real ends: ctx.upright ? (ctx.padStart + ctx.padEnd) * uiScale : 2 * Tokens.space.md * uiScale
+    readonly property int cells: barCount + (unplugged ? 1 : 0)
+    readonly property bool one: ctx.upright && fit.step >= 1 && cells > 1
+    readonly property var riceFit: ctx.upright ? [barLength(cells), barLength(1)] : [barLength(cells)]
+    function barLength(n) { return ends + n * ringW + (n - 1) * gap }
+    // the ring that stands for them all: the highest, or the battery's when it's low
+    readonly property int lead: {
+        if (unplugged && battery.value <= 20) return barCount
+        let at = 0
+        for (let i = 1; i < barStats.length; i++)
+            if (barStats[i].value > barStats[at].value) at = i
+        return at
     }
-    readonly property var riceFit: [barWidth, barWidth, barWidth, barWidth, barWidth]
+    property int pointed: -1            // the ring under the pointer: the tooltip starts with it
+    readonly property var pointedStat: pointed < 0 ? null : pointed < barCount ? barStats[pointed] : battery
 
-    toolTipMainText: "System"
+    toolTipMainText: pointedStat ? pointedStat.label + "  " + (pointedStat.asleep ? "asleep" : Math.round(pointedStat.value) + "%") : "System"
     // the GPUs each by name when there are several ("RTX 4060 asleep  ·  Radeon 680M 3%")
     toolTipSubText: stats.slice(0, 2).map(s => s.label + " " + Math.round(s.value) + "%")
                     .concat(gpus.list.length ? [gpus.summary()] : !gpus.ready && hasGpu ? ["GPU –"] : [])
@@ -212,19 +225,26 @@ PlasmoidItem {
     compactRepresentation: MouseArea {
         id: compact
         hoverEnabled: true
-        // the rings with the same side padding as every rice bar widget (root.barWidth)
+        // the rings with the same side padding as every rice bar widget (root.barLength)
         // whole pixels: the panel sizes a widget to the floor of a fractional width but keeps the room,
         // and the island's glass then parts at the joint (a hairline of wallpaper)
-        Layout.minimumWidth: Math.ceil(root.barWidth)
+        readonly property real along: Math.ceil(root.barLength(root.one ? 1 : root.cells))
+        Layout.minimumWidth: root.ctx.upright ? 0 : along
         Layout.preferredWidth: Layout.minimumWidth
-        Layout.fillHeight: true
+        Layout.minimumHeight: root.ctx.upright ? along : 0
+        Layout.preferredHeight: Layout.minimumHeight
+        Layout.fillHeight: !root.ctx.upright
+        Layout.fillWidth: root.ctx.upright
         onClicked: root.togglePanel()
         onContainsMouseChanged: if (containsMouse) root.hoverPanel(); else portal.unhover()
 
-        RowLayout {
+        GridLayout {
             id: row
             anchors.centerIn: parent
-            spacing: Tokens.space.sm * root.uiScale
+            anchors.verticalCenterOffset: root.ctx.upright ? (root.ctx.padStart - root.ctx.padEnd) * root.uiScale / 2 : 0
+            flow: root.ctx.upright ? GridLayout.TopToBottom : GridLayout.LeftToRight
+            columnSpacing: root.gap
+            rowSpacing: root.gap
             Repeater {
                 // a count: `stats` is a new array on every sensor update, and using it as the model
                 // destroyed and rebuilt (blank, then sweeping from 0) every ring each time.
@@ -234,14 +254,15 @@ PlasmoidItem {
                     id: cell
                     required property int index
                     readonly property var stat: (index < root.barCount ? root.barStats[index] : null) || root.battery     // (a ring more or less: one moment without)
-                    visible: index < root.barCount || (index === root.barCount && root.unplugged)
-                    ui: root.uiScale
+                    visible: root.one ? index === root.lead : index < root.barCount || (index === root.barCount && root.unplugged)
+                    ui: root.uiScale * (root.ctx.upright ? 26 / 22 : 1)
                     value: cell.stat.value
                     icon: cell.stat.icon
                     asleep: !!cell.stat.asleep
                     from: root.tint(cell.stat, cell.stat.from)
                     to: root.tint(cell.stat, cell.stat.to)
                     ink: pal.fg
+                    HoverHandler { onHoveredChanged: if (hovered) root.pointed = cell.index; else if (root.pointed === cell.index) root.pointed = -1 }
                 }
             }
         }

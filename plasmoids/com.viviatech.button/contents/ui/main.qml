@@ -15,7 +15,8 @@ PlasmoidItem {
     id: root
 
     RicePalette { id: pal; output: Screen.name }
-    readonly property real uiScale: pal.uiScale
+    BarContext { id: ctx; widget: root }
+    readonly property real uiScale: pal.uiScale * ctx.grow
     readonly property string screenName: Window.window ? Screen.name : ""
 
     readonly property string which: Plasmoid.configuration.button || ""
@@ -103,12 +104,14 @@ PlasmoidItem {
     compactRepresentation: Island {
         id: compact
         kind: root.panel
-        BarContext { id: ctx; widget: root }
         // the same side padding as every rice bar widget, in whole pixels (the panel sizes a widget to the floor of a
         // fractional width but keeps the room: a hairline of wallpaper)
-        Layout.minimumWidth: Math.ceil(glyph.implicitWidth + 2 * Tokens.space.md * root.uiScale)
+        Layout.minimumWidth: ctx.upright ? 0 : Math.ceil(glyph.implicitWidth + 2 * Tokens.space.md * root.uiScale)
         Layout.preferredWidth: Layout.minimumWidth
-        Layout.fillHeight: true
+        Layout.minimumHeight: ctx.upright ? Math.ceil(glyph.implicitHeight + (ctx.padStart + ctx.padEnd) * root.uiScale) : 0
+        Layout.preferredHeight: Layout.minimumHeight
+        Layout.fillHeight: !ctx.upright
+        Layout.fillWidth: ctx.upright
         cursorShape: Qt.PointingHandCursor
         onClicked: root.press()
         property real wheelRest: 0
@@ -123,7 +126,7 @@ PlasmoidItem {
         // among other widgets the island doesn't light up for one of them: the button does
         readonly property bool alone: !ctx.islandInfo || ctx.islandInfo.shownItems < 2
         Rectangle {
-            anchors.centerIn: parent
+            anchors.centerIn: glyph
             width: Math.round(31 * root.uiScale); height: width; radius: width / 2
             visible: !compact.alone
             color: C.alpha(compact.open ? pal.primary : pal.fg, compact.open ? 0.22 : compact.pressed ? 0.16 : compact.containsMouse ? 0.1 : 0)
@@ -132,6 +135,7 @@ PlasmoidItem {
         Text {
             id: glyph
             anchors.centerIn: parent
+            anchors.verticalCenterOffset: ctx.upright ? (ctx.padStart - ctx.padEnd) * root.uiScale / 2 : 0
             text: root.glyphName
             color: compact.open ? pal.primary : root.lit ? pal.fg : pal.muted
             opacity: root.waiting || (root.live && root.live.busy) ? 0.5 : 1

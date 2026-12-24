@@ -20,8 +20,11 @@ PlasmoidItem {
 
     RicePalette { id: pal; output: Screen.name }
     readonly property RicePalette screenPal: pal
-    readonly property real ui: pal.uiScale
+    BarContext { id: ctx; widget: root }
+    readonly property bool upright: ctx.upright             // on a bar at the screen's side: everything under each other
+    readonly property real ui: pal.uiScale * ctx.grow       // on the bar...
     function u(n) { return Math.round(n * ui) }
+    function pu(n) { return Math.round(n * pal.uiScale) }   // ...and in its panel
 
     // what a click on the system's glyphs opens: the control center, or its light version (its settings)
     readonly property string systemPanel: Plasmoid.configuration.panel === "quick" ? "quick" : "control"
@@ -82,14 +85,14 @@ PlasmoidItem {
         NewsPanel {
             id: ap
             focus: true
-            pal: root.screenPal; ui: root.ui
+            pal: root.screenPal; ui: pal.uiScale
             active: root.appsOpen
             group: root.appsOpen && Shell.args ? (Shell.args.group || "") : ""
             footed: !!root.stack && root.stack.quiet > 0
             Flow {
                 id: rowsBox
                 width: parent.width
-                spacing: root.u(4)
+                spacing: root.pu(4)
                 readonly property int stopCol: 0
                 Repeater {
                     id: rows
@@ -130,9 +133,9 @@ PlasmoidItem {
                             if (!Windows.summon(pid, twin ? twin.names : [])) Tray.activate(index, p.x, p.y)
                         }
                         function menu() { root.appMenu(row) }
-                        width: rowLine.implicitWidth + root.u(20)
-                        height: root.u(34)
-                        radius: root.u(12)
+                        width: rowLine.implicitWidth + root.pu(20)
+                        height: root.pu(34)
+                        radius: root.pu(12)
                         color: C.alpha(ap.pal.fg, rowArea.pressed ? 0.1 : rowArea.containsMouse ? 0.07 : 0)
                         Behavior on color { ColorAnimation { duration: Tokens.fast } }
                         PlasmaCore.ToolTipArea {
@@ -157,10 +160,10 @@ PlasmoidItem {
                         Row {
                             id: rowLine
                             anchors.centerIn: parent
-                            spacing: root.u(8)
+                            spacing: root.pu(8)
                             AppIcon {
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: root.u(20); height: width
+                                width: root.pu(20); height: width
                                 iconName: row.iconName
                                 iconSource: row.iconSource
                             }
@@ -169,7 +172,7 @@ PlasmoidItem {
                                 text: row.name
                                 color: ap.pal.fgSmall
                                 font.family: Tokens.font.ui
-                                font.pixelSize: root.u(13)
+                                font.pixelSize: root.pu(13)
                             }
                         }
                     }
@@ -179,20 +182,31 @@ PlasmoidItem {
     }
 
     toolTipMainText: (systemPanel === "quick" ? "Quick settings" : "Control Center") + Hotkeys.after("control")
-    toolTipSubText: "Network, sound, Bluetooth, battery"
+    toolTipSubText: compactRepresentationItem ? compactRepresentationItem.says : ""
     preferredRepresentation: compactRepresentation
 
-    compactRepresentation: RowLayout {
+    compactRepresentation: GridLayout {
         id: compact
-        spacing: root.u(4)
+        readonly property string says: sys.says
+        flow: root.upright ? GridLayout.TopToBottom : GridLayout.LeftToRight
+        columnSpacing: root.upright ? 0 : root.u(4)
+        rowSpacing: 0
         // whole pixels: the panel sizes a widget to the floor of a fractional width but keeps the room,
         // and the island's glass then parts at the joint (a hairline of wallpaper)
-        Layout.minimumWidth: Math.ceil(implicitWidth)
-        Layout.preferredWidth: Layout.minimumWidth
-        Layout.fillHeight: true
-        onWidthChanged: Qt.callLater(() => { if (roomBtn.visible) roomBtn.place(); if (stackIsland.visible) stackIsland.place(); sys.place() })
+        Layout.minimumWidth: root.upright ? 0 : Math.ceil(implicitWidth)
+        Layout.preferredWidth: root.upright ? -1 : Layout.minimumWidth
+        Layout.minimumHeight: root.upright ? Math.ceil(implicitHeight) : 0
+        Layout.preferredHeight: root.upright ? Layout.minimumHeight : -1
+        Layout.fillHeight: !root.upright
+        Layout.fillWidth: root.upright
+        function replace() { if (roomBtn.visible) roomBtn.place(); if (stackIsland.visible) stackIsland.place(); sys.place() }
+        onWidthChanged: Qt.callLater(compact.replace)
+        onHeightChanged: Qt.callLater(compact.replace)
 
-        Item { implicitWidth: root.u(Tokens.space.sm) }
+        Item {      // (standing, the glyphs bring half of the room between them along)
+            implicitWidth: root.upright ? 0 : root.u(Tokens.space.sm)
+            implicitHeight: root.upright ? root.u(Math.max(0, ctx.padStart - 7)) : 0
+        }
 
         // notifications: the apps with news you haven't seen (Atom Notify), stacked exactly as the quiet apps are
         // (resting on each other, one island: the user, 2026-11-15; they used to be beads that fanned out): each
@@ -205,14 +219,19 @@ PlasmoidItem {
             readonly property real slot: root.u(30)
             readonly property real step: root.u(17)      // (wider than the quiet stack's: each count stays readable)
             readonly property real rise: root.u(2)
+            property real along: n > 0 ? slot + (n - 1) * step : 0
+            Behavior on along { NumberAnimation { duration: apps.glide; easing.type: Tokens.grow } }
             visible: n > 0
-            Layout.fillHeight: true
-            Layout.rightMargin: visible ? root.u(6) : 0
-            Layout.preferredWidth: visible ? slot + (n - 1) * step : 0
-            Behavior on Layout.preferredWidth { NumberAnimation { duration: apps.glide; easing.type: Tokens.grow } }
+            Layout.fillHeight: !root.upright
+            Layout.fillWidth: root.upright
+            Layout.rightMargin: visible && !root.upright ? root.u(6) : 0
+            Layout.bottomMargin: visible && root.upright ? root.u(6) : 0
+            Layout.preferredWidth: root.upright ? -1 : along
+            Layout.preferredHeight: root.upright ? along : -1
             Rectangle {     // its island lights up under the pointer, and in the accent while the panel is open
-                anchors { fill: parent; topMargin: root.u(5); bottomMargin: root.u(5) }
-                radius: height / 2
+                readonly property real thin: root.u(5)
+                anchors { fill: parent; topMargin: root.upright ? 0 : thin; bottomMargin: anchors.topMargin; leftMargin: root.upright ? thin : 0; rightMargin: anchors.leftMargin }
+                radius: Math.min(width, height) / 2
                 color: C.alpha(notesIsland.open ? pal.primary : pal.fg, notesIsland.open ? 0.22 : notesIsland.pressed ? 0.12 : notesIsland.containsMouse ? 0.08 : 0)
                 Behavior on color { ColorAnimation { duration: Tokens.fast } }
             }
@@ -224,10 +243,12 @@ PlasmoidItem {
                     required property string gid
                     required property int index
                     readonly property var app: Notify.info[gid] || null
-                    width: beads.slot
-                    height: beads.height
-                    x: index * beads.step
-                    y: ((beads.n - 1) / 2 - index) * beads.rise
+                    readonly property real ahead: index * beads.step
+                    readonly property real aside: ((beads.n - 1) / 2 - index) * beads.rise
+                    width: root.upright ? beads.width : beads.slot
+                    height: root.upright ? beads.slot : beads.height
+                    x: root.upright ? aside : ahead
+                    y: root.upright ? ahead : aside
                     z: beads.n - index          // the lowest step in front, as the quiet apps'
                     Behavior on x { NumberAnimation { duration: apps.glide; easing.type: Tokens.grow } }
                     Behavior on y { NumberAnimation { duration: apps.glide; easing.type: Tokens.grow } }
@@ -291,7 +312,7 @@ PlasmoidItem {
             id: apps
             property alias icons: appIcons
             property alias island: stackIsland
-            readonly property real slot: root.u(32)
+            readonly property real slot: root.u(root.upright ? 36 : 32)
             readonly property real step: root.u(10)      // how much of a stacked icon shows past the one in front
             readonly property real rise: root.u(2)      // each step stands this much higher
             readonly property int glide: Tokens.ms(380)
@@ -302,12 +323,15 @@ PlasmoidItem {
             readonly property bool history: Notify.any
             readonly property bool stacked: quiet > 1 || (quiet === 1 && history)
             readonly property bool bell: quiet === 0 && history
-            readonly property real stackWidth: quiet === 0 ? (bell ? slot : 0) : stacked ? slot + (quiet - 1) * step : slot
-            property real shownWidth: stackWidth + loud * slot
-            Behavior on shownWidth { NumberAnimation { duration: apps.glide; easing.type: Tokens.grow } }
+            // (lengths: along the bar)
+            readonly property real stackLength: quiet === 0 ? (bell ? slot : 0) : stacked ? slot + (quiet - 1) * step : slot
+            property real shownLength: stackLength + loud * slot
+            Behavior on shownLength { NumberAnimation { duration: apps.glide; easing.type: Tokens.grow } }
             visible: quiet + loud > 0 || bell
-            Layout.fillHeight: true
-            Layout.preferredWidth: visible ? shownWidth : 0
+            Layout.fillHeight: !root.upright
+            Layout.fillWidth: root.upright
+            Layout.preferredWidth: root.upright ? -1 : visible ? shownLength : 0
+            Layout.preferredHeight: !root.upright ? -1 : visible ? shownLength : 0
             // who goes where: the stack first, in the tray's order, then the ones with news
             function relayout() {
                 let q = 0, l = 0
@@ -339,10 +363,13 @@ PlasmoidItem {
             }
 
             Rectangle {     // the stack's island lights up under the pointer, and in the accent while its panel is open
-                anchors { left: parent.left; top: parent.top; bottom: parent.bottom; topMargin: root.u(5); bottomMargin: root.u(5) }
-                width: apps.stackWidth
+                readonly property real thin: root.u(5)
+                x: root.upright ? thin : 0
+                y: root.upright ? 0 : thin
+                width: root.upright ? parent.width - 2 * thin : apps.stackLength
+                height: root.upright ? apps.stackLength : parent.height - 2 * thin
                 visible: stackIsland.visible
-                radius: height / 2
+                radius: Math.min(width, height) / 2
                 color: C.alpha(stackIsland.open ? pal.primary : pal.fg, stackIsland.open ? 0.22 : stackIsland.pressed ? 0.12 : stackIsland.containsMouse ? 0.08 : 0)
                 Behavior on color { ColorAnimation { duration: Tokens.fast } }
             }
@@ -382,10 +409,12 @@ PlasmoidItem {
                     property var place: ({ stack: true, i: 0 })
                     readonly property bool inStack: place.stack && apps.stacked     // drawn only: the island takes the pointer
                     visible: shown
-                    width: apps.slot
-                    height: apps.height
-                    x: !place.stack ? apps.stackWidth + place.i * apps.slot : inStack ? place.i * apps.step : 0
-                    y: inStack ? ((apps.quiet - 1) / 2 - place.i) * apps.rise : 0
+                    readonly property real ahead: !place.stack ? apps.stackLength + place.i * apps.slot : inStack ? place.i * apps.step : 0
+                    readonly property real aside: inStack ? ((apps.quiet - 1) / 2 - place.i) * apps.rise : 0
+                    width: root.upright ? apps.width : apps.slot
+                    height: root.upright ? apps.slot : apps.height
+                    x: root.upright ? aside : ahead
+                    y: root.upright ? ahead : aside
                     z: place.stack ? apps.quiet - place.i : 0      // the lowest step in front
                     Behavior on x { NumberAnimation { duration: apps.glide; easing.type: Tokens.grow } }
                     Behavior on y { NumberAnimation { duration: apps.glide; easing.type: Tokens.grow } }
@@ -438,8 +467,8 @@ PlasmoidItem {
 
             Text {      // no quiet app, only the notifications' history: the bell is the island
                 visible: apps.bell
-                width: apps.slot
-                height: apps.height
+                width: root.upright ? apps.width : apps.slot
+                height: root.upright ? apps.slot : apps.height
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 text: "notifications"
@@ -452,8 +481,8 @@ PlasmoidItem {
             PlasmaCore.ToolTipArea {
                 visible: apps.stacked || apps.bell
                 z: 1000
-                width: apps.stackWidth
-                height: apps.height
+                width: root.upright ? apps.width : apps.stackLength
+                height: root.upright ? apps.stackLength : apps.height
                 active: !stackIsland.open && !Shell.underCards(apps, root.myScreenName)
                 mainText: (apps.history ? "Notifications" : "In the background") + Hotkeys.after("apps")
                 subText: Notify.jobs.count > 0 ? Notify.jobs.count === 1 ? "A copy or another task is running" : Notify.jobs.count + " tasks" : ""
@@ -471,8 +500,10 @@ PlasmoidItem {
             id: roomBtn
             kind: "room"
             visible: RoomLight.present && !Shell.taken("room", root.myScreenName)
-            Layout.preferredWidth: root.u(32)
-            Layout.fillHeight: true
+            Layout.preferredWidth: root.upright ? -1 : root.u(32)
+            Layout.preferredHeight: root.upright ? root.u(36) : -1
+            Layout.fillHeight: !root.upright
+            Layout.fillWidth: root.upright
             cursorShape: Qt.PointingHandCursor
             property real wheelRest: 0
             onWheel: wheel => {
@@ -511,7 +542,7 @@ PlasmoidItem {
             }
         }
         Rectangle {     // between the apps and the system
-            visible: Tray.count > 0 || roomBtn.visible
+            visible: !root.upright && (Tray.count > 0 || roomBtn.visible)
             Layout.preferredWidth: 1
             Layout.preferredHeight: root.u(16)
             Layout.leftMargin: root.u(4)
@@ -524,11 +555,17 @@ PlasmoidItem {
             id: sys
             ricePalette: pal
             ui: root.ui
+            upright: root.upright
             kind: root.systemPanel
-            Layout.fillHeight: true
-            Layout.preferredWidth: implicitWidth
+            Layout.fillHeight: !root.upright
+            Layout.fillWidth: root.upright
+            Layout.preferredWidth: root.upright ? -1 : implicitWidth
+            Layout.preferredHeight: root.upright ? implicitHeight : -1
         }
-        Item { implicitWidth: root.u(Tokens.space.xs) }
+        Item {
+            implicitWidth: root.upright ? 0 : root.u(Tokens.space.xs)
+            implicitHeight: root.upright ? root.u(Math.max(0, ctx.padEnd - 7)) : 0
+        }
     }
     // never shown (the panels are the shell's), but a panel applet draws nothing without one
     fullRepresentation: Item {}

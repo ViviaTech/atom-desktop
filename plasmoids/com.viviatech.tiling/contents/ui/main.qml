@@ -14,7 +14,8 @@ PlasmoidItem {
     id: root
 
     RicePalette { id: pal; output: Screen.name }
-    readonly property real uiScale: pal.uiScale
+    BarContext { id: ctx; widget: root }
+    readonly property real uiScale: pal.uiScale * ctx.grow
     readonly property string screenName: Screen.name
 
     WatchedJson {
@@ -58,13 +59,17 @@ PlasmoidItem {
         // the same side padding as every rice bar widget
         // whole pixels: the panel sizes a widget to the floor of a fractional width but keeps the room,
         // and the island's glass then parts at the joint (a hairline of wallpaper)
-        Layout.minimumWidth: Math.ceil(glyph.implicitWidth + 2 * Tokens.space.md * root.uiScale)
+        Layout.minimumWidth: ctx.upright ? 0 : Math.ceil(glyph.implicitWidth + 2 * Tokens.space.md * root.uiScale)
         Layout.preferredWidth: Layout.minimumWidth
-        Layout.fillHeight: true
+        Layout.minimumHeight: ctx.upright ? Math.ceil(glyph.implicitHeight + (ctx.padStart + ctx.padEnd) * root.uiScale) : 0
+        Layout.preferredHeight: Layout.minimumHeight
+        Layout.fillHeight: !ctx.upright
+        Layout.fillWidth: ctx.upright
         onClicked: root.toggle()
         // it shares the status island: a hairline from the system's glyphs, in the 6 px the islands style leaves
         // between widgets (as the status island's own divider)
         Rectangle {
+            visible: !ctx.upright
             x: -3
             anchors.verticalCenter: parent.verticalCenter
             width: 1
@@ -74,6 +79,7 @@ PlasmoidItem {
         Text {
             id: glyph
             anchors.centerIn: parent
+            anchors.verticalCenterOffset: ctx.upright ? (ctx.padStart - ctx.padEnd) * root.uiScale / 2 : 0
             // tiles when tiling, two loose overlapping windows when floating
             text: root.tiled ? "grid_view" : "filter_none"
             color: root.tiled ? pal.primary : compact.containsMouse ? pal.fg : pal.fgDim

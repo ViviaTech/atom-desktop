@@ -202,7 +202,7 @@ Item {
             spacing: topBar.u(6)
             Text {
                 anchors.right: parent.right
-                text: Qt.formatTime(topBar.stage.now, "HH:mm")
+                text: Region.time(topBar.stage.now)
                 color: topBar.rice.fg
                 font.family: topBar.wideFamily
                 font.weight: Font.Medium
@@ -212,7 +212,7 @@ Item {
             }
             Text {
                 anchors.right: parent.right
-                text: Qt.formatDate(topBar.stage.now, "dddd d MMMM")
+                text: Region.date(topBar.stage.now, "dddd d MMMM")
                 color: topBar.rice.fgDim
                 font.family: Tokens.font.ui
                 font.pixelSize: topBar.u(14)

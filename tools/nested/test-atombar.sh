@@ -361,9 +361,10 @@ if made:
 br, brr, brb = reports("bridge"), reports("bridge read"), reports("bridge back")
 writes = re.findall(r"ATOM bar 1 wrote (\S+) (\{.*\})", phase("bridge"))
 pb = br[-1].get("panel") if br else None
+# (15: KWin puts it under the window strip along the top edge)
 check("the bridge writes Plasma's settings in one queue", 1 <= len(writes) <= 2 and all(w[0] == "ok" for w in writes)
       and bool(pb) and pb["location"] == "top" and pb["thickness"] == 44 and pb["opacity"] == "translucent"
-      and br[-1]["origin"][1] == 0 and br[-1]["thickness"] == 44, (writes, pb, br[-1]["origin"] if br else None))
+      and br[-1]["origin"][1] == 15 and br[-1]["thickness"] == 44, (writes, pb, br[-1]["origin"] if br else None))
 check("a key Plasma doesn't have is refused", "can't set colour" in phase("bridge"), "")
 check("the focus shortcut is the bar's own", bool(pb) and pb["focusShortcut"] == "Meta+Alt+B", pb and pb["focusShortcut"])
 check("the bar reads what KDE's side changed", bool(brr) and brr[-1]["panel"]["hiding"] == "dodgewindows",

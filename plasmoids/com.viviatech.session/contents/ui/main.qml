@@ -11,7 +11,8 @@ PlasmoidItem {
     id: root
 
     RicePalette { id: pal; output: Screen.name }
-    readonly property real uiScale: pal.uiScale
+    BarContext { id: ctx; widget: root }
+    readonly property real uiScale: pal.uiScale * ctx.grow
 
     toolTipMainText: "Session"
     toolTipSubText: "Lock, sleep, log out, restart, shut down"
@@ -23,12 +24,16 @@ PlasmoidItem {
         // the same side padding as every rice bar widget
         // whole pixels: the panel sizes a widget to the floor of a fractional width but keeps the room,
         // and the island's glass then parts at the joint (a hairline of wallpaper)
-        Layout.minimumWidth: Math.ceil(power.implicitWidth + 2 * Tokens.space.md * root.uiScale)
+        Layout.minimumWidth: ctx.upright ? 0 : Math.ceil(power.implicitWidth + 2 * Tokens.space.md * root.uiScale)
         Layout.preferredWidth: Layout.minimumWidth
-        Layout.fillHeight: true
+        Layout.minimumHeight: ctx.upright ? Math.ceil(power.implicitHeight + (ctx.padStart + ctx.padEnd) * root.uiScale) : 0
+        Layout.preferredHeight: Layout.minimumHeight
+        Layout.fillHeight: !ctx.upright
+        Layout.fillWidth: ctx.upright
         // it shares the status island: a hairline from what's before it, in the 6 px the islands style leaves
         // between widgets (as the status island's own divider)
         Rectangle {
+            visible: !ctx.upright
             x: -3
             anchors.verticalCenter: parent.verticalCenter
             width: 1
@@ -38,6 +43,7 @@ PlasmoidItem {
         Text {      // the island around it lights up on hover (the bar's style); the icon turns and warms
             id: power
             anchors.centerIn: parent
+            anchors.verticalCenterOffset: ctx.upright ? (ctx.padStart - ctx.padEnd) * root.uiScale / 2 : 0
             text: "power_settings_new"
             color: compact.containsMouse || compact.open ? pal.bad : pal.fg
             font.family: Tokens.font.icons

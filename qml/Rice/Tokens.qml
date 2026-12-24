@@ -9,6 +9,7 @@ QtObject {
     readonly property var space: ({ xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 })
     readonly property var font: ({ ui: "Inter", display: "Inter Display", mono: "JetBrainsMono Nerd Font", icons: "Material Symbols Rounded" })
     readonly property var size: ({ caption: 10, small: 11, label: 12, body: 13, title: 15, heading: 18, display: 24, hero: 32 })
+    readonly property var bar: ({ px: 43 })
     readonly property var alpha: ({ glass: 0.78, card: 0.55, hover: 0.08, press: 0.14, selected: 0.16, outline: 0.1, outlineStrong: 0.22, wash: 0.12, shadow: 0.45 })
     readonly property var neutral: ({ dark: "#12131a", light: "#f4f5f8" })
     readonly property var boot: ({ base: "#0c0d12", glow: "#191b25", fill: "#12131a", fg: "#e6e8f0", muted: "#8b90a5" })

@@ -13,6 +13,7 @@ import math
 import subprocess
 
 from . import palette, util
+from .tokens import TOKENS
 from .util import HOME
 
 TASKS = "com.viviatech.glimpse"               # Glimpse: pinned apps on the bar, open windows in its top strip
@@ -24,7 +25,7 @@ STATUS = "com.viviatech.status"               # the status island (tray icons, s
                                            # replaces Plasma's system tray
 mix = palette.mix_srgb     # the bar has always blended in sRGB
 DOCK_MS = 260              # free <-> docked (qml/AtomBar Bar.qml dockP, Atom FloorWindow)
-BAR_PX = 43                # a bar's thickness at UI size 1 (logical px): free islands and docked bar share the full strip
+BAR_PX = TOKENS["bar"]["px"]     # a bar's thickness at UI size 1 (logical px)
 FLOOR_ALPHA = 0.86         # the docked bar's floor
 
 

@@ -14,7 +14,8 @@ PlasmoidItem {
     id: root
 
     RicePalette { id: pal; output: Screen.name }
-    readonly property real ui: pal.uiScale
+    BarContext { id: ctx; widget: root }
+    readonly property real ui: pal.uiScale * ctx.grow
     readonly property var sink: { const s = Vol.PreferredDevice.sink; return s && s.name !== "auto_null" ? s : null }
     Vol.GlobalConfig { id: conf }
 
@@ -47,14 +48,18 @@ PlasmoidItem {
 
     compactRepresentation: Item {
         // (whole pixels: the panel keeps the room of a fractional width, a hairline of wallpaper)
-        Layout.minimumWidth: Math.ceil(sys.implicitWidth + 2 * Tokens.space.xs * root.ui)
+        Layout.minimumWidth: ctx.upright ? 0 : Math.ceil(sys.implicitWidth + 2 * Tokens.space.xs * root.ui)
         Layout.preferredWidth: Layout.minimumWidth
-        Layout.fillHeight: true
+        Layout.minimumHeight: ctx.upright ? Math.ceil(sys.implicitHeight + 2 * Tokens.space.xs * root.ui) : 0
+        Layout.preferredHeight: Layout.minimumHeight
+        Layout.fillHeight: !ctx.upright
+        Layout.fillWidth: ctx.upright
         SystemIsland {
             id: sys
             anchors.centerIn: parent
-            width: implicitWidth
-            height: parent.height
+            width: ctx.upright ? parent.width : implicitWidth
+            height: ctx.upright ? implicitHeight : parent.height
+            upright: ctx.upright
             ricePalette: pal
             ui: root.ui
             kind: "quick"

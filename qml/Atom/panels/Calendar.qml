@@ -121,7 +121,7 @@ FocusScope {
             Layout.fillWidth: true
             Layout.bottomMargin: cal.u(4)
             Text {
-                text: Qt.formatDate(cal.month, "MMMM")
+                text: Region.month(cal.month)
                 color: cal.pal.fg
                 font.family: Tokens.font.display
                 font.weight: Font.DemiBold
@@ -167,16 +167,15 @@ FocusScope {
             }
         }
 
-        Row {       // the week, Monday first
+        Row {       // the week, from the region's first day on
             Repeater {
-                model: ["M", "T", "W", "T", "F", "S", "S"]
+                model: Region.week()
                 Text {
-                    required property string modelData
-                    required property int index
+                    required property var modelData
                     width: cal.cell
                     horizontalAlignment: Text.AlignHCenter
-                    text: modelData
-                    color: index >= 5 ? cal.pal.tertiary : cal.pal.muted
+                    text: modelData.letter
+                    color: modelData.weekend ? cal.pal.tertiary : cal.pal.muted
                     opacity: 0.8
                     font.family: Tokens.font.ui
                     font.weight: Font.DemiBold
@@ -194,9 +193,9 @@ FocusScope {
                 columns: 7
                 opacity: 1
                 transform: Translate { id: shift }
-                // 42 days from the Monday on or before the 1st
+                // 42 days from the first day of the week the 1st is in
                 readonly property date first: {
-                    const d = new Date(cal.month), wd = (d.getDay() + 6) % 7
+                    const d = new Date(cal.month), wd = (d.getDay() - Region.firstDay() + 7) % 7
                     d.setDate(d.getDate() - wd)
                     return d
                 }
@@ -289,7 +288,7 @@ FocusScope {
         spacing: cal.u(10)
 
         Text {
-            text: cal.todayPicked ? "Today" : Qt.formatDate(cal.selected, "dddd")
+            text: cal.todayPicked ? "Today" : Region.date(cal.selected, "dddd")
             color: cal.pal.primary
             font.family: Tokens.font.ui
             font.weight: Font.DemiBold
@@ -299,7 +298,7 @@ FocusScope {
         }
         Text {
             Layout.topMargin: -cal.u(6)
-            text: Qt.formatDate(cal.selected, "d MMMM")
+            text: Region.date(cal.selected, "d MMMM")
             color: cal.pal.fg
             font.family: Tokens.font.display
             font.weight: Font.Light
@@ -364,7 +363,7 @@ FocusScope {
                         width: parent.width
                         elide: Text.ElideRight
                         text: (ev.modelData.allDay ? "All day"
-                            : Qt.formatTime(new Date(ev.modelData.start), "HH:mm") + " – " + Qt.formatTime(new Date(ev.modelData.end), "HH:mm"))
+                            : Region.time(new Date(ev.modelData.start)) + " – " + Region.time(new Date(ev.modelData.end)))
                             + (cal.feeds.length > 1 && ev.modelData.calendar ? "  ·  " + ev.modelData.calendar : "")
                         color: cal.pal.fgSmall
                         font.family: Tokens.font.ui
@@ -450,10 +449,10 @@ FocusScope {
                 if (!next) return ""
                 const s = new Date(next.start), mins = Math.round((s - cal.now) / 60000)
                 if (mins < 60) return "In " + Math.max(1, mins) + " min"
-                if (cal.key(s) === cal.key(cal.now)) return "At " + Qt.formatTime(s, "HH:mm")
+                if (cal.key(s) === cal.key(cal.now)) return "At " + Region.time(s)
                 const tm = new Date(cal.now); tm.setDate(tm.getDate() + 1)
-                if (cal.key(s) === cal.key(tm)) return "Tomorrow " + Qt.formatTime(s, "HH:mm")
-                return Qt.formatDate(s, "ddd d") + ", " + Qt.formatTime(s, "HH:mm")
+                if (cal.key(s) === cal.key(tm)) return "Tomorrow " + Region.time(s)
+                return Region.date(s, "ddd d") + ", " + Region.time(s)
             }
             visible: cal.todayPicked && next !== null
             Layout.fillWidth: true

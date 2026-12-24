@@ -153,16 +153,22 @@ from `AtomBar` types. Python lives in `atom/bar.py` (replacing most of `atom/pan
 
 - Each island's length = its items' sizes (applet Layout hints) + the style's padding; zones placed start /
   center / end with the style's gaps; vertical bars and right-to-left handled from the start.
-- Fitting: widgets keep publishing `riceFit` (their width at steps 0..4, see `qml/Rice/BarFit.qml`); the
-  container picks the first step that fits (BarFit's job moves into the container). Later: overflow into a
-  drawer island.
+- Fitting: widgets publish `riceFit` (their length along the bar at steps 0..4, see `qml/Rice/BarFit.qml`); the
+  container picks the first step that fits, on any edge. Pins that don't fit fold into a folder (step 3). If even the
+  last step is too long (a very thick bar on a short edge), everything is drawn smaller (`squeeze`, down to 0.6).
+- Size: what's on the bar grows with its thickness (`Bar.grow`: the thickness over what the screen's size asks); panels
+  keep the screen's size.
+- On the left or right edge a widget is one icon wide and its parts stand under each other: the clock on two lines,
+  meters as rings only (their names and numbers in the hints), marks of open apps on the screen's edge side.
+- Panels and message cards stand beside a bar on a side (`Shell.sideBars`), under one at the top.
 - Geometry is reported on the Bus (for nested tests) instead of screenshot diffs.
 
 ### 4.5 BarContext: the API for widgets
 
 Widgets get `AtomBar.Bars.of(item)` -> the BarContext of the bar they sit in: their island (rect, index,
 first / last / only), thickness and live island height, edge, horizontal, docked, editing, fit step, the
-style's metrics. It replaces today's reach-ins into KDE's private GridLayout (`qml/Rice/BarFit.qml`,
+style's metrics. On the bar a widget draws at `pal.uiScale * ctx.grow` (its panel at `pal.uiScale`); `ctx.upright` says
+the bar stands on a side; `ctx.padStart` / `padEnd` are the room to leave at its ends. It replaces today's reach-ins into KDE's private GridLayout (`qml/Rice/BarFit.qml`,
 `qml/Atom/LiquidBar.qml`, `plasmoids/com.viviatech.shell`, the Claude widget's `islandLiveH`, the launcher's
 rect), which break whenever KDE changes its container.
 
@@ -223,7 +229,7 @@ expandable"). Built: `qml/AtomBar/Editor.qml` (the session, singleton) + `qml/At
   removes; Tab/LB/RB the deck's tabs; Esc/B steps back, then Done. Hints (`Hints.qml`) show only the input in use.
 - Nested: `tools/nested/test-atombar-editor.sh` (42 checks). Logs under Shell.debug: "ATOM editor {state}",
   "ATOM editor open|done|bring|catalog|run".
-- Not yet: bars on vertical edges get only simple treatment, RTL.
+- Not yet: RTL.
 
 ### 4.8 Python and the rest of Atom
 

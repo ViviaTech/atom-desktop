@@ -28,7 +28,10 @@ PlasmoidItem {
 
     ClaudePalette { id: pal; output: Screen.name }
     readonly property var palValues: pal.values     // Clawd takes the raw palette (it has its own `pal`)
-    readonly property real uiScale: pal.uiScale
+    readonly property BarContext ctx: fit.context
+    // on a bar at the screen's side: Clawd in his seat over the rings, no countdown (the tooltip has it)
+    readonly property bool upright: ctx.upright
+    readonly property real uiScale: pal.uiScale * ctx.grow
 
     // The module's state (Atom.Prefs watches ~/.config/atom-plasma/settings.json live): disabling the
     // Claude module hides the bar widget, its roof window and pauses every file watcher immediately.
@@ -39,12 +42,16 @@ PlasmoidItem {
     //   clawd_overlay  "Unbound Clawd": the island's Clawd is drawn on the roof's layer (ClawdRoof), above the bar
     //                  and the windows, so the bar's top edge never cuts off his props and jumps
     //   clawd_roof     up onto the island's roof when the space above it is clear
-    readonly property bool seatOn: moduleOn && !!Prefs.moduleOpt("claude", "clawd_seat", true)
+    readonly property bool seatWanted: moduleOn && !!Prefs.moduleOpt("claude", "clawd_seat", true)
+    readonly property bool seatOn: seatWanted && !(upright && usageOn && fit.step >= 2)       // (short of room there, the rings stay)
     readonly property bool usageOn: moduleOn && !!Prefs.moduleOpt("claude", "usage_bar", true)
     readonly property bool barOn: seatOn || usageOn         // (neither: nothing of it on the bar)
-    // (a bar that slides away takes him with it: he sits in it, never on it nor drawn over it)
-    readonly property bool roofAllowed: barOn && !fit.context.hides && !!Prefs.moduleOpt("claude", "clawd_roof", true)
-    readonly property bool overlayOn: seatOn && !fit.context.hides && !!Prefs.moduleOpt("claude", "clawd_overlay", true)
+    // (a bar that slides away takes him with it: he sits in it, never on it nor drawn over it; and a roof to stand on is only
+    // there when the bar lies at the bottom)
+    readonly property bool hasRoof: !ctx.hides && Plasmoid.location === PlasmaCore.Types.BottomEdge
+    readonly property bool hangs: Plasmoid.location === PlasmaCore.Types.TopEdge
+    readonly property bool roofAllowed: barOn && hasRoof && !!Prefs.moduleOpt("claude", "clawd_roof", true)
+    readonly property bool overlayOn: seatOn && hasRoof && !!Prefs.moduleOpt("claude", "clawd_overlay", true)
     // ...and drawn there right now (the roof's window is up; while it isn't, the island draws him itself)
     readonly property bool overlaid: overlayOn && roof.visible
     onModuleOnChanged: if (!moduleOn && panelOpen) closePanel()
@@ -174,8 +181,8 @@ PlasmoidItem {
     }
     function at(ts) {
         const t = new Date(ts * 1000), today = new Date();
-        const hm = Qt.formatTime(t, "HH:mm");
-        return t.toDateString() === today.toDateString() ? hm : Qt.formatDate(t, "ddd") + " " + hm;
+        const hm = Region.time(t);
+        return t.toDateString() === today.toDateString() ? hm : Region.date(t, "ddd") + " " + hm;
     }
     function ago(s) {
         if (s < 90) return "just now";
@@ -189,7 +196,8 @@ PlasmoidItem {
     toolTipMainText: asking ? "Claude needs you" : updating ? String(updateInfo?.title ?? "Important Cachy update!") : "Claude"
     toolTipSubText: asking ? ask.msg + "\nOpen this to mark it done."
                   : updating ? String(updateInfo?.msg ?? "") + "\nOpen this for the report."
-                  : hasData ? "Session " + Math.round(session.pct) + "%  ·  Weekly " + Math.round(weekly.pct) + "%\n" + moodText
+                  : hasData ? "Session " + Math.round(session.pct) + "%  ·  Weekly " + Math.round(weekly.pct) + "%"
+                              + (resetAt > 0 ? "\nThe session starts anew in " + resetText : "") + "\n" + moodText
                             : "No usage data yet"
     preferredRepresentation: compactRepresentation
 
@@ -223,16 +231,17 @@ PlasmoidItem {
             font.features: { "tnum": 1 }
         }
         TextMetrics { id: cdWidest; font: cdFont.font; text: "0h 00m" }
-        readonly property real ringW: 22 * root.uiScale                                       // as the system rings
+        readonly property real ringW: (root.upright ? 26 : 22) * root.uiScale                  // as the system rings
         readonly property real cdW: Tokens.space.sm * root.uiScale + Math.ceil(cdWidest.advanceWidth)
-        readonly property real padL: Tokens.space.md * root.uiScale
-        readonly property real padR: Tokens.space.sm * root.uiScale
-        readonly property real seatW: mini.implicitWidth + Tokens.space.sm * root.uiScale      // Clawd's seat
+        // (lengths along the bar; "left" and "right" are over and under where it stands)
+        readonly property real padL: (root.upright ? root.ctx.padStart : Tokens.space.md) * root.uiScale
+        readonly property real padR: (root.upright ? root.ctx.padEnd : Tokens.space.sm) * root.uiScale
+        readonly property real seatW: (root.upright ? mini.implicitHeight : mini.implicitWidth) + Tokens.space.sm * root.uiScale      // Clawd's seat
         // either part can be off: the rings and the countdown ("Claude usage"), Clawd's seat ("Little Clawd")
-        readonly property real usageW: root.usageOn ? ringW + cdW : 0
-        readonly property real bare: padL + (root.seatOn ? seatW : 0) + usageW + padR
+        readonly property real usageW: !root.usageOn ? 0 : root.upright ? ringW : ringW + cdW
+        readonly property real bare: padL + (root.seatWanted ? seatW : 0) + usageW + padR
         // (BarFit plans with Clawd's seat open: the bar never has to refit when he goes up to the roof)
-        readonly property var fitWidths: root.barOn ? [bare, bare, bare] : [0, 0, 0]
+        readonly property var fitWidths: !root.barOn ? [0] : root.upright && root.usageOn ? [bare, bare, padL + usageW + padR] : [bare]
         readonly property real shown: bare
         // where Clawd stands on the roof, left of the island's right edge: over the middle of the rings, or
         // (no rings) right over his seat, which then stays open
@@ -246,10 +255,15 @@ PlasmoidItem {
         // (the stretch is on the island's left: its right edge, and the rings, stay put)
         // whole pixels: the panel sizes a widget to the floor of a fractional width but keeps the room,
         // and the island's glass then parts at the joint (a hairline of wallpaper)
-        Layout.minimumWidth: root.barOn ? Math.ceil(padL + seatW * root.seat + usageW + padR) : 0
-        Layout.preferredWidth: Layout.minimumWidth
+        readonly property real along: root.barOn ? Math.ceil(padL + seatW * root.seat + usageW + padR) : 0
+        Layout.minimumWidth: root.upright ? 0 : along
+        Layout.preferredWidth: root.upright ? -1 : along
         Layout.maximumWidth: root.barOn ? -1 : 0
-        Layout.fillHeight: true
+        Layout.minimumHeight: root.upright ? along : 0
+        Layout.preferredHeight: root.upright ? along : -1
+        Layout.maximumHeight: root.barOn ? -1 : 0
+        Layout.fillHeight: !root.upright
+        Layout.fillWidth: root.upright
         onClicked: mouse => {
             if (mouse.button === Qt.MiddleButton) Qt.openUrlExternally("https://claude.ai/settings/usage");
             else root.togglePanel();
@@ -271,30 +285,30 @@ PlasmoidItem {
         // the islands style's 6 px between widgets, the system rings' left padding)
         Rectangle {
             x: compact.width - compact.padR + Math.round((compact.padR + 6 + Tokens.space.md * root.uiScale) / 2)
-            visible: compact.width > 0.5
+            visible: compact.width > 0.5 && !root.upright
             anchors.verticalCenter: parent.verticalCenter
             width: 1
             height: Math.round(16 * root.uiScale)     // (as the status island's own divider)
             color: C.alpha(pal.fg, 0.18)
         }
-        RowLayout {
+        GridLayout {
             id: row
-            x: compact.padL            // (the seat shrinks itself as it closes)
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 0
+            flow: root.upright ? GridLayout.TopToBottom : GridLayout.LeftToRight
+            x: root.upright ? (compact.width - width) / 2 : compact.padL            // (the seat shrinks itself as it closes)
+            y: root.upright ? compact.padL : (compact.height - height) / 2
+            columnSpacing: 0
+            rowSpacing: 0
             Item {
                 id: seatBox
                 // Clawd's seat: it closes from the left, and Clawd keeps his place beside the rings, so
                 // the roof's jumps always aim at the spot he lands in
-                Layout.preferredWidth: compact.seatW * root.seat
-                Layout.preferredHeight: mini.implicitHeight
-                Layout.alignment: Qt.AlignVCenter
+                Layout.preferredWidth: root.upright ? mini.implicitWidth : compact.seatW * root.seat
+                Layout.preferredHeight: root.upright ? compact.seatW * root.seat : mini.implicitHeight
+                Layout.alignment: Qt.AlignCenter
                 Clawd {
                     id: mini
-                    anchors.right: parent.right
-                    anchors.rightMargin: Tokens.space.sm * root.uiScale
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.verticalCenterOffset: 1
+                    x: root.upright ? (parent.width - width) / 2 : parent.width - width - Tokens.space.sm * root.uiScale
+                    y: root.upright ? parent.height - height - Tokens.space.sm * root.uiScale : (parent.height - height) / 2 + (root.hangs ? 2 * root.uiScale : 1)
                     px: root.seatPx
                     continuous: false
                     mood: root.mood
@@ -332,7 +346,7 @@ PlasmoidItem {
             Item {
                 visible: root.usageOn
                 implicitWidth: compact.ringW; implicitHeight: implicitWidth
-                Layout.alignment: Qt.AlignVCenter
+                Layout.alignment: Qt.AlignCenter
                 readonly property real thick: 2.5 * root.uiScale
                 Ring {
                     id: outer
@@ -360,7 +374,7 @@ PlasmoidItem {
                 }
             }
             Text {
-                visible: root.usageOn
+                visible: root.usageOn && !root.upright
                 Layout.leftMargin: Tokens.space.sm * root.uiScale
                 Layout.preferredWidth: compact.cdW - Tokens.space.sm * root.uiScale
                 Layout.alignment: Qt.AlignVCenter
@@ -388,7 +402,13 @@ PlasmoidItem {
     readonly property real roofPx: 3.5 * uiScale
     // in his island he stays big (the user, 2026-11-14: he's the bar's whimsy), short of the roof's size
     // only so what he holds over his head still fits under the bar's top edge
-    readonly property real seatPx: 3 * uiScale
+    // (at the screen's top there is no room over him: a little smaller, or his hat goes under the edge;
+    // standing, he's as wide as the bar allows: 22 cells, whole device pixels each)
+    readonly property real seatPx: {
+        if (!upright) return (hangs ? 2.5 : 3) * uiScale
+        const w = root.Window.window, dpr = w && w.devicePixelRatio > 0 ? w.devicePixelRatio : 1
+        return Math.max(1, Math.floor((Tokens.bar.px * uiScale + 1) * dpr / 22)) / dpr
+    }
     readonly property real roofClawdW: 22 * roofPx
     readonly property real roofClawdH: 10 * roofPx
     property real islandH: 0                // the island's height (it stands on the screen's bottom edge)

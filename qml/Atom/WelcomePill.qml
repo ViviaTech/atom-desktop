@@ -42,8 +42,9 @@ Window {
         const s = screenObj
         if (!s) return null
         const i = Shell.island("launcher", screenName) ?? Shell.statusIsland(screenName)
-        const foot = i && i.y > s.virtualY + s.height * 0.75 ? i.y : s.virtualY + s.height
-        return { x: s.virtualX + gap, y: foot - gap - height, width: width, height: height }
+        const side = Object.values(Shell.sideBars).find(b => b.screen === screenName && b.edge === "left")
+        const foot = i && !Shell.sideBarAt(i, screenName) && i.y > s.virtualY + s.height * 0.75 ? i.y : s.virtualY + s.height
+        return { x: (side ? side.x + side.width : s.virtualX) + gap, y: foot - gap - height, width: width, height: height }
     }
     onSpotChanged: if (Shell.debug && spot) console.warn("ATOM welcome small at", Math.round(spot.x + spot.width / 2), Math.round(spot.y + spot.height / 2), "cross", Math.round(spot.x + spot.width - u(20)))
 
