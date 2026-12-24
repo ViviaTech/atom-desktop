@@ -31,6 +31,8 @@ Item {
     property string askTitle: ""
     property string askBody: ""
     property string askYes: ""
+    property string askNo: ""               // ("Keep it" without)
+    property string askGlyph: ""
 
     // "keepDisplay" payload
     property string keepSummary: ""
@@ -309,7 +311,7 @@ Item {
                     nav: modal.nav
                     fkey: "m:goahead"
                     zone: "modal"
-                    glyph: modal.askYes.indexOf("Reset") === 0 ? "restart_alt" : "delete"
+                    glyph: modal.askGlyph || (modal.askYes.indexOf("Reset") === 0 ? "restart_alt" : "delete")
                     text: modal.askYes
                     tip: modal.askYes
                     onTriggered: modal.askAgreed()
@@ -319,8 +321,8 @@ Item {
                     nav: modal.nav
                     fkey: "m:keepit"
                     zone: "modal"
-                    text: "Keep it"
-                    tip: "Keep it"
+                    text: modal.askNo || "Keep it"
+                    tip: text
                     help: "Nothing changes."
                     primaryStyle: true
                     onTriggered: modal.askKept()

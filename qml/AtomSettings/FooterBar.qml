@@ -22,6 +22,7 @@ Item {
     property bool modalIsKeep: false
     property bool typingActive: false
     property bool searchTyping: false
+    property bool keysListening: false      // (a new key is being pressed: it isn't for the page)
     property string focusZone: "rail"
     property string focusAction: "group"
     property bool inPage: false
@@ -45,6 +46,7 @@ Item {
             list.push({ kind: "back", label: modalIsKeep ? "Go back" : "Close" })
             return list
         }
+        if (keysListening) return [{ kind: "back", label: "Cancel" }]
         if (typingActive) {
             list.push({ kind: "ok", label: "Done" })
             list.push({ kind: "back", label: searchTyping ? "Clear" : "Done" })

@@ -89,7 +89,7 @@ Window {
             return true
         if (currentPageObj && (currentPageObj.door || currentPageObj.ext))
             return false
-        return true
+        return currentPageId !== "atom_keys"        // (a key is KDE's at once)
     }
 
     readonly property bool atomPage: currentPageId === "atom_features" || currentPageId === "atom_battery"
@@ -612,6 +612,17 @@ Window {
             ? "It may happen right away, before Apply, with no way back."
             : "It happens right away: this page has no Apply, and no way back.")
         modalSheet.askYes = own ? verb + " anyway" : verb
+        modalSheet.askNo = modalSheet.askGlyph = ""
+        openModalMode("ask")
+    }
+    // A question of one of Atom's own pages: { title, body, yes, no, glyph }, the highlight on "no"
+    function askOwn(q, then) {
+        askedThen = then
+        modalSheet.askTitle = q.title
+        modalSheet.askBody = q.body || ""
+        modalSheet.askYes = q.yes
+        modalSheet.askNo = q.no || ""
+        modalSheet.askGlyph = q.glyph || ""
         openModalMode("ask")
     }
 
@@ -1368,7 +1379,8 @@ Window {
             }
 
             // Typing any printable character anywhere starts Search immediately
-            if (!modalSheet.open && event.text && event.text.length === 1 && /\S/.test(event.text)) {
+            // (Backspace and Delete have a "text" of their own too, a control character)
+            if (!modalSheet.open && event.text && event.text.length === 1 && /[^\s\x00-\x1f\x7f]/.test(event.text)) {
                 event.accepted = true
                 win.setInput("keys")
                 win.flushRailSettle()
@@ -1575,6 +1587,7 @@ Window {
                 modalOpen: modalSheet.open
                 modalIsKeep: modalSheet.mode === "keepDisplay"
                 typingActive: topBar.searchField.activeFocus || win.typingField !== null || win.typingInPage
+                keysListening: win.currentPageId === "atom_keys" && AtomKeys.catching.length > 0
                 searchTyping: topBar.searchField.activeFocus
                 focusZone: win.targetZoneOf(win.focusedTarget)
                 focusAction: win.targetActionOf(win.focusedTarget)

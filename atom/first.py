@@ -200,8 +200,13 @@ def taskbar():
 
 
 def shortcuts():
-    given = bar.give_keys()
-    return ", ".join(k for k, _ in given) if given else None
+    from . import keys
+    given = [k for k, _ in bar.give_keys()]
+    try:
+        given += ["the wallpapers', tiling's and the game menu's"] if keys.wake() else []
+    except Exception as e:                      # (they come at the next login then, as `after` says)
+        util.warn("first run, the applications' keys: %s: %s", type(e).__name__, e)
+    return ", ".join(given) or None
 
 
 def all_screens():

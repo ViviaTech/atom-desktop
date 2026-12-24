@@ -104,7 +104,7 @@ function best(curCand, candidates, dir, rootItem) {
         } else {
             if (overlapY(r, c) <= 2) continue
             const gap = Math.max(0, dir === "right" ? (c.edgeLeft - r.edgeRight) : (r.edgeLeft - c.edgeRight))
-            const score = gap + Math.abs(c.cy - r.cy) * 0.6 - (own ? 1000 : 0)
+            const score = gap + Math.abs(c.cy - r.cy) * 0.6 - (own ? 1000 - (c.edgeLeft - r.edgeLeft) * 0.01 : 0)      // (its first one)
             if (score < bestScore) {
                 bestScore = score
                 winner = cand

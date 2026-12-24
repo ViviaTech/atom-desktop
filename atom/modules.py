@@ -949,6 +949,12 @@ def _switch(mod_id, raw_mode):
         on = set_mode(mod_id, raw_mode)
     except Incomplete as e:
         on, failed = e.on, e.failed
+    if on:
+        try:
+            from . import keys
+            keys.wake()             # (a key it brought works at once, not from the next login)
+        except Exception as e:
+            util.warn("modules, %s's key: %s: %s", mod_id, type(e).__name__, e)
     print(json.dumps({"id": mod_id, "enabled": on, "mode": mode(mod_id)} | ({"failed": failed} if failed else {})))
     if failed:
         raise SystemExit(f"{mod_id} is {'on' if on else 'off'}, but " + "; ".join(failed))

@@ -84,6 +84,10 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 **Keys for the panels**
 - Meta+S opens the Control Center, Meta+N the notifications and Meta+C the calendar. A key you already use stays yours; they're on KDE's
   Shortcuts page as "Atom Desktop", and the taskbar's hints show them.
+- **Every key of Atom's on one page**: Atom's keys, in Atom Settings, lists them by what they're for, as they really are now. Choose one
+  and press the keys you'd like instead; one that's in use says by what and only moves if you agree. Each can be tried, taken off or put
+  back, and `atom keys` does the same in a terminal.
+- The keys for wallpapers, tiling and the game menu work right after installing, without logging out first.
 - The notifications list and the System panel answer to the arrow keys and a controller. Delete (X on a controller) puts a message away.
 
 **Game Keeper**
@@ -123,6 +127,7 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - **It opens on what most people come for**: Wi-Fi, Bluetooth, Display, Sound, Look, Notifications, Power and Updates, each with how it
   is now, a wide search over them and the pages you opened last under them. Wi-Fi and Bluetooth have their switch right there, and
   Back from one of the pages comes back to its card.
+- Backspace or Delete on a page no longer starts a search for an invisible character.
 - In every group the pages used most come first (Display, Sound and Mouse before Drawing Tablet).
 - On KDE's pages (startup programs, Bluetooth, shortcuts, windows and the rest) the highlight never starts on a button that
   removes, resets or disconnects something, and what removes or resets asks first, with "Keep it" highlighted. What

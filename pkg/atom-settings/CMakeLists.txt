@@ -22,6 +22,7 @@ find_package(KF6ColorScheme REQUIRED)
 find_package(KF6I18n REQUIRED)
 find_package(KF6WindowSystem REQUIRED)
 find_package(KF6Holidays REQUIRED)
+find_package(KF6GuiAddons REQUIRED)
 
 add_executable(atom-settings
     src/main.cpp
@@ -37,6 +38,8 @@ add_executable(atom-settings
     src/displaybackend.cpp
     src/atombackend.h
     src/atombackend.cpp
+    src/atomkeys.h
+    src/atomkeys.cpp
     src/holidays.h
     src/holidays.cpp
     src/singleinstance.h
@@ -61,4 +64,5 @@ target_link_libraries(atom-settings PRIVATE
     KF6::I18n
     KF6::WindowSystem
     KF6::Holidays
+    KF6::GuiAddons
 )

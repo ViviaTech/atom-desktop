@@ -230,13 +230,14 @@ atom ui show|set ... | top size F                               taskbar and top 
 atom walls-index                                                index wallpapers (mood, hue, palette)
 bin/pad.py status | mode auto|desktop|game                      game controller daemon (atom-plasma-pad.service)
 bin/boot.py login-keyboard [--remove] [--dry-run]               sign in with a controller on the login screen (needs root)
+atom keys [set KEY 'Meta+G' [--take] | clear KEY | reset KEY|--all | run KEY]    Atom's keys that work anywhere
 atom tiling toggle|tile|float [--screen ...]                    auto-tiling per screen
 atom displays [--fix]                                           monitors, arrangement, sizes
 atom install | first-run | doctor                               every piece in place, the running desktop, verify
 atom uninstall [--dry-run] [--purge]                            KDE's own desktop back, as it was before Atom
 ```
 
-Shortcuts: `Meta` opens the launcher; `Meta+V` clipboard history; `Meta+S` Control Center; `Meta+N` notifications; `Meta+C` calendar; `Meta+Alt+N` / `B` next or previous wallpaper; `Meta+Alt+Shift+N` random wallpaper; `Meta+Shift+W` Theme page; `Meta+Alt+T` auto-tiling toggle; `Meta+I` Atom Settings. A key you already use for something else stays yours; change any of them on Settings' Shortcuts page.
+Shortcuts: `Meta` opens the launcher; `Meta+V` clipboard history; `Meta+S` Control Center; `Meta+N` notifications; `Meta+C` calendar; `Meta+Alt+N` / `B` next or previous wallpaper; `Meta+Alt+Shift+N` random wallpaper; `Meta+Shift+W` Theme page; `Meta+Alt+T` auto-tiling toggle; `Meta+I` Atom Settings. A key you already use for something else stays yours; Atom Settings › Atom's keys lists them all as they are now, and changes them (`atom keys` does too).
 
 ---
 

@@ -1,4 +1,5 @@
 #include "atombackend.h"
+#include "atomkeys.h"
 #include "displaybackend.h"
 #include "holidays.h"
 #include "settingshost.h"
@@ -183,6 +184,7 @@ int main(int argc, char **argv)
     SettingsHost host(engine, &interceptor, &skinTheme, hostOpts);
     DisplayBackend displayBackend(&skinTheme);
     AtomBackend atomBackend(repoRoot);
+    AtomKeys atomKeys(repoRoot);
 
     QObject::connect(&displayBackend, &DisplayBackend::applied, &host, [&host]() {
         host.refreshValues(QStringLiteral("kcm_kscreen"));
@@ -201,12 +203,14 @@ int main(int argc, char **argv)
     QQmlEngine::setObjectOwnership(&host, QQmlEngine::CppOwnership);
     QQmlEngine::setObjectOwnership(&displayBackend, QQmlEngine::CppOwnership);
     QQmlEngine::setObjectOwnership(&atomBackend, QQmlEngine::CppOwnership);
+    QQmlEngine::setObjectOwnership(&atomKeys, QQmlEngine::CppOwnership);
 
     qmlRegisterSingletonInstance("AtomSkin", 1, 0, "Skin", skinTheme.skinMap());
     qmlRegisterSingletonInstance("AtomSkin", 1, 0, "PickerBridge", &pickerBridge);
     qmlRegisterSingletonInstance("AtomSettingsBackend", 1, 0, "Host", &host);
     qmlRegisterSingletonInstance("AtomSettingsBackend", 1, 0, "DisplayBackend", &displayBackend);
     qmlRegisterSingletonInstance("AtomSettingsBackend", 1, 0, "AtomBackend", &atomBackend);
+    qmlRegisterSingletonInstance("AtomSettingsBackend", 1, 0, "AtomKeys", &atomKeys);
 
     // Conformance test mode: load a single KCM into a bare host window, report clearly, optional grab
     if (!conformanceId.isEmpty()) {

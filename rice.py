@@ -54,6 +54,8 @@
                              hiding, opacity, floating, floatingApplets, screen (a connector), focusShortcut
     rice.py bar new [--screen NAME] [--edge bottom|top|left|right] [--thickness PX] [--style NAME]
                              a new Atom bar from today's template (default: the main screen's bottom edge)
+    rice.py keys [--json]    Atom's keys that work anywhere (KDE's shortcut service has them): set KEY 'Meta+G' [--take: from
+                             whoever has it], clear KEY, reset KEY|--all, run KEY (atom/keys.py)
     rice.py backdrop NAME    = material --part launcher NAME (every screen; legacy `noise` and `rice.py blur` too)
     rice.py selector [NAME]  the focus's highlight (launcher pages, Atom Settings): fade (default; lands in place) or
                              glide (travels), or a style of yours in ~/.config/atom-plasma/selectors/<id>; no
@@ -581,6 +583,9 @@ def main(args):
     elif arg == "manager":
         from atom import manager
         manager.main(args[1:])
+    elif arg == "keys":             # Atom's keys, as KDE's shortcut service has them (atom/keys.py)
+        from atom import keys
+        sys.exit(keys.cli(args[1:]))
     elif arg == "modules":
         from atom import modules
         modules.main(args[1:])

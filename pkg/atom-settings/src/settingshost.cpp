@@ -342,6 +342,9 @@ void SettingsHost::discoverMetadata()
         makeAtomPage(QStringLiteral("atom_features"), QStringLiteral("Features"), QStringLiteral("toggle_on"),
                      QStringLiteral("The parts of Atom that can be on or off, each on its own"),
                      false, true, 30, QStringLiteral("features,native,modules,optional,extensions,addons,tiling,krohnkite,keyboard lights,boot,login,game keeper,gamekeeper,gamepad,tv focus,room,lights,capabilities")),
+        makeAtomPage(QStringLiteral("atom_keys"), QStringLiteral("Atom's keys"), QStringLiteral("keyboard_command_key"),
+                     QStringLiteral("The keys that work anywhere, and what they open"),
+                     false, true, 35, QStringLiteral("keys,shortcuts,hotkeys,keyboard,meta,super,windows key,bindings,launcher,search,clipboard,control center")),
         makeAtomPage(QStringLiteral("atom_battery"), QStringLiteral("Battery saver"), QStringLiteral("battery_saver"),
                      QStringLiteral("What changes while the laptop saves its battery"),
                      false, true, 40, QStringLiteral("battery,saver,power,refresh rate,60hz,laptop,unplug")),
@@ -644,6 +647,9 @@ void SettingsHost::buildSearchIndex()
     addEntry(QStringLiteral("atom_features"), QStringLiteral("This machine"), QStringLiteral("Boot & login theme"), QStringLiteral("limine plymouth splash plasmalogin"));
     addEntry(QStringLiteral("atom_features"), QStringLiteral("This machine"), QStringLiteral("TV Focus & Room lights"), QStringLiteral("tv display switch room smart lights connector"));
     addEntry(QStringLiteral("atom_battery"), QStringLiteral("While it's on"), QStringLiteral("Battery saver actions"), QStringLiteral("60hz keyboard lights power save unplug"));
+    addEntry(QStringLiteral("atom_keys"), QStringLiteral("Everywhere"), QStringLiteral("Keys for the launcher, the search and the panels"), QStringLiteral("shortcut hotkey meta super windows key control center notifications calendar clipboard power"));
+    addEntry(QStringLiteral("atom_keys"), QStringLiteral("The look"), QStringLiteral("Keys for the next wallpaper and the Theme page"), QStringLiteral("shortcut hotkey random previous background"));
+    addEntry(QStringLiteral("atom_keys"), QStringLiteral("Windows and games"), QStringLiteral("Keys for tiling and the game menu"), QStringLiteral("shortcut hotkey arrange windows"));
     addEntry(QStringLiteral("atom_place"), QStringLiteral("Weather"), QStringLiteral("The weather's city"), QStringLiteral("place location town forecast temperature"));
     addEntry(QStringLiteral("atom_place"), QStringLiteral("Your calendars"), QStringLiteral("Connect a calendar"), QStringLiteral("google outlook icloud nextcloud proton ical ics webcal events appointments agenda account"));
     addEntry(QStringLiteral("atom_place"), QStringLiteral("Holidays"), QStringLiteral("Whose public holidays the calendar shows"), QStringLiteral("country region bank holiday day off"));
