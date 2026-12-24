@@ -1,10 +1,11 @@
 #!/bin/bash
-# Notifications in a nested Plasma, with a pretend app that says what reaches it (newsapp.py). Four sessions side by side:
+# Notifications in a nested Plasma, with a pretend app that says what reaches it (newsapp.py). Sessions side by side:
 #   job     a file copy says what and where to; Pause, Go on and Stop reach the app; its card put away, it's still in the list
 #   reply   an answer typed on the card: it stays through the pointer leaving, its time running out and another message;
 #           Enter sends it, Esc gives up; the page behind has the keyboard back both times
 #   list    a message keeps its buttons once its card has gone, opens in place, and answers; "more"; the keys; Delete
 #   undo    Clear all and one app's Clear close nothing for five seconds; Undo brings back the same list, new ones still new
+#   place   on an Atom bar: no hint comes up under a card; a panel opened over a card's spot sends it aside, and back
 #   tools/nested/test-news.sh [PART...]            exit 0 = all good
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -21,10 +22,41 @@ export MAIN_PAL=$("$here/main-palette.sh") || exit 2
     done
     printf '[Containments][1][General]\nAppletOrder=%s\n' "$ids"
 } > "$t/appletsrc"
+cat > "$t/appletsrc-place" <<'A'
+[Containments][1]
+activityId=
+formfactor=2
+immutability=1
+lastScreen=0
+location=4
+plugin=com.viviatech.bar
+wallpaperplugin=org.kde.image
+
+[Containments][1][Applets][2]
+immutability=1
+plugin=com.atom.test.probe
+
+[Containments][1][Applets][4]
+immutability=1
+plugin=com.viviatech.status
+
+[Containments][1][Applets][5]
+immutability=1
+plugin=com.viviatech.clock
+
+[Containments][1][Applets][6]
+immutability=1
+plugin=com.viviatech.shell
+
+[Containments][1][General]
+AppletOrder=2;4;5;6
+Layout={"version":1,"zones":{"start":[{"id":"a","items":[2],"props":{}}],"center":[],"end":[{"id":"status","items":[4],"props":{}},{"id":"clock","items":[5],"props":{}}]},"stash":[6]}
+A
 cat > "$t/inner.sh" <<'I'
 #!/bin/bash
 source "$ATOM_NESTED/env.sh"
 source "$REPO/tools/nested/news.sh"
+[ $PART = place ] && printf '[PlasmaViews][Panel 1]\nfloating=0\n\n[PlasmaViews][Panel 1][Defaults]\nthickness=52\n' > "$N/config/plasmashellrc"
 palette
 kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor 0
 start_plasma 7
@@ -36,6 +68,8 @@ last() { tac "$L" | awk -v m="$1 " 'index($0, m) { print $(NF-1), $NF; exit }'; 
 island() { grep -o "ATOM island $1 at [0-9]* [0-9]*" "$L" | tail -1 | awk '{print $5, $6}'; }
 at() { last "ATOM news at $1"; }           # in the list
 card() { last "ATOM card at $1"; }         # on a card
+kw() { python3 -c "import sys; sys.path.insert(0, sys.argv[2]); from atom import kwinscript; print(kwinscript.run(sys.argv[1], answer=True))" "$1" "$REPO"; }
+hints() { echo "hints $(kw 'answer(workspace.stackingOrder.filter(w => w.tooltip && w.width > 1).length)')" >> "$A"; }
 press() { [ -n "$1" ] && $F move $1 wait 150 click wait "${2:-600}"; }
 ana='"app":"ZapZap","icon":"com.rtosta.zapzap","reply":true,"buttons":{"read":"Mark as read"}'
 UP=103 DOWN=108 ENTER=28 ESC=1 DEL=111 TAB=15 MENU=127
@@ -90,14 +124,25 @@ undo)
     step wait;    $F wait 5200; shot undo-gone
     step close;   $F key $ESC wait 500
     ;;
+place)
+    app '{"say":"b","app":"Battery","title":"Plug in now","text":"4 % left","critical":true}'
+    $F wait 1500; I=$(island control)
+    # (over the clock first: no leave reaches the bar in here, so the hover on it would never start anew)
+    rest() { $F move 1560 874 wait 300 move $I wait 200 move $(( ${I% *} + 2 )) ${I#* } wait 1600; }
+    step under;   rest; hints; shot under
+    step aside;   $F move $I wait 200 click wait 1600; shot aside
+    step back;    $F key $ESC wait 1600; shot back
+    app '{"take":"b"}'; $F wait 900
+    step alone;   rest; hints; shot alone
+    ;;
 esac
 step end
 kill $page $newsapp; stop_plasma
 I
 chmod +x "$t/inner.sh"
-parts=("$@"); [ $# -gt 0 ] || parts=(job reply list undo)
+parts=("$@"); [ $# -gt 0 ] || parts=(job reply list undo place)
 for p in "${parts[@]}"; do
-    PART=$p ATOM_NESTED_LOCK=1 ATOM_NESTED_ID="news-$p" "$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" 75 2>&1 | tail -1 > "$t/$p" &
+    PART=$p ATOM_NESTED_LOCK=1 ATOM_NESTED_ID="news-$p" "$here/run.sh" --plasma "$t/appletsrc$([ $p = place ] && echo -place)" "$t/inner.sh" 75 2>&1 | tail -1 > "$t/$p" &
 done
 wait
 fail=0
@@ -142,6 +187,13 @@ for p in "${parts[@]}"; do
         has "one app's Clear leaves the other" one "ATOM news at Undo" "$L"
         has "five seconds later it's gone for good" wait "news closed r3" "$A"
         hasnt "the other app's stay" wait "news closed u" "$A" ;;
+    place)
+        where() { between "$1" "$L" | grep "ATOM card at card" | tail -1 | awk '{print $(NF-1), $NF}'; }
+        has "no hint under a card" under "hints 0" "$A"
+        has "a hint again once it's gone" alone "hints 1" "$A"
+        first=$(grep "ATOM card at card" "$L" | head -1 | awk '{print $(NF-1), $NF}'); aside=$(where aside)
+        [ -n "$aside" ] && [ "$aside" != "$first" ]; ok "a panel sends it aside ($first to $aside)" $? 0
+        ok "and it comes back" "$(where back)" "$first" ;;
     esac
     errs=$(grep -E "Toasts|Notify|News|Walker|Answer|JobLines|IconPush|status|Portal" "$L" | grep -E "Error|Cannot|Unable|not a type|is not defined|Could not set|Binding loop|Invalid property|no panel for" | sort -u | head)
     [ -n "$errs" ] && { echo "$errs"; fail=1; }
