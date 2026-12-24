@@ -37,6 +37,19 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - **Atom's launcher names what's next to your pick**: on Apps and in the search the names before and after it read as a list, each
   with its icon. Turning the ring moves the list; pointing at a name lights its icon, a click opens it, a right click has its menu.
 
+**The Theme page: Undo**
+- **Every change of your look can be taken back**: the message that says what happened has an Undo, for ten seconds, and Ctrl+Z
+  works at any time (Ctrl+Shift+Z does it again). With a controller it's the menu button (≡) while the message is there.
+- Undo brings all of it back: every screen's wallpaper, the colours you picked, materials, taskbars, sizes, the launcher, the
+  lock screen and the lighting. A slider you dragged or a list you walked is one step.
+- The desk from before your last few changes stays under Saved looks ("Before the new wallpaper, 14:32"), one press away. They go by
+  themselves, and never mix with your own looks.
+- A saved look you saved over or deleted comes back the same way.
+- The wallpaper shortcuts too: the notification has an Undo.
+- **Keep with the next wallpaper**: a small lock beside the accents. Your own colours still go when the wallpaper changes, unless you
+  lock them; the notification says so when they do.
+- In a terminal: `atom undo`, `atom undo --list`, `atom redo`.
+
 **The clipboard (Meta+V)**
 - The arrows walk the list from the search field, Enter copies the line, Delete removes it. Ctrl+P (or the pin) keeps a line at the top,
   and it stays when the history is cleared.

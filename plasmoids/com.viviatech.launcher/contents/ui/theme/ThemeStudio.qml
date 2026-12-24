@@ -21,6 +21,8 @@ import ".."             // ThemeModel (what it shows, the commands that apply it
 // The host gives: the launcher, the ThemeModel, the screen's palette (rice), the palette to draw with (look: the host
 // previews through it), its unit and where its content starts; it forwards its keys, the wheel and the pad's Y, and
 // takes the keys back when an editor closes (giveKeys) or the focus goes up past the top (leave).
+// What was changed is said with its Undo (Ctrl+Z, and Ctrl+Shift+Z for Redo, at any time; on a controller the menu button ≡
+// while it's there: start()).
 LensPage {
     id: ts
     required property var launcher
@@ -178,6 +180,30 @@ LensPage {
     function startTyping(field) { typingField = field; field.forceActiveFocus(); field.cursorPosition = field.text.length }
     function stopTyping() { if (!typingField) return; const f = typingField; typingField = null; f.focus = false; giveKeys() }
     function north() { if (section !== "walls") return false; shuffle(); return true }
+    function start() { return takeOffer() }
+
+    // ---------------------------------------------------------------- the way back
+    Connections {
+        target: ts.model
+        function onChanged(did) { ts.sayWith(did, "Undo", { keys: "Ctrl Z", pad: "≡" }, () => ts.model.undo()) }
+        function onTurned(words, back) {
+            if (back) ts.sayWith(words, "Redo", { keys: "Ctrl Shift Z", pad: "≡" }, () => ts.model.redo())
+            else ts.sayWith(words, "Undo", { keys: "Ctrl Z", pad: "≡" }, () => ts.model.undo())
+        }
+    }
+    function goBack(step) { offer = null; if (step ? step.id : model.steps.length) model.undo(step ? step.id : 0); else say("Nothing to undo") }
+    // the desk a step goes back to, as a saved look's item: its card and the preview
+    function stepLook(s) {
+        const thumbs = {}, list = (s.desk.look && s.desk.look.layout) || []
+        let here = list.find(e => e.main) || list[0]
+        for (const e of list) {
+            const scr = (model.screens || []).find(x => x.id === e.id)
+            if (scr) thumbs[scr.name] = e.thumb
+            if (scr && scr.name === screenName) here = e
+        }
+        return { step: s, image: here ? here.image : "", preset: { thumbs: thumbs } }
+    }
+    function goForth() { offer = null; if (model.redos.length) model.redo(); else say("Nothing to redo") }
 
     // ---------------------------------------------------------------- the sections
     readonly property var sections: [
@@ -320,8 +346,10 @@ LensPage {
     // ---------------------------------------------------------------- the keys (the host forwards them)
     function key(event) {
         if (accentEd.open || naming.open) return false
-        const k = event.key
-        if (k === Qt.Key_Left) move(-1, 0)
+        const k = event.key, ctrl = event.modifiers & Qt.ControlModifier
+        if (ctrl && (k === Qt.Key_Y || k === Qt.Key_Z && (event.modifiers & Qt.ShiftModifier))) goForth()
+        else if (ctrl && k === Qt.Key_Z) goBack()
+        else if (k === Qt.Key_Left) move(-1, 0)
         else if (k === Qt.Key_Right) move(1, 0)
         else if (k === Qt.Key_Up) move(0, -1)
         else if (k === Qt.Key_Down) move(0, 1)
@@ -505,7 +533,7 @@ LensPage {
         if (f && f.slider) out.push([pad ? ["◀", "▶"] : ["←", "→"], "Adjust"])
         out.push([pad ? ["A"] : ["Enter"], a])
         if (pad && walls) out.push([["Y"], "Shuffle"])
-        if (f && (f.look || String(f.fkey).startsWith("acc:"))) out.push([pad ? ["X"] : ["Menu"], "More"])
+        if (f && (f.look && !f.look.step || /^acc:(primary|secondary|tertiary)$/.test(f.fkey))) out.push([pad ? ["X"] : ["Menu"], "More"])
         if (!pad && (walls || ["colours", "materials", "taskbar"].indexOf(section) >= 0)) out.push([["PgUp", "PgDn"], "Screen"])
         out.push([pad ? ["LB", "RB"] : ["Tab"], "Section"])
         out.push([pad ? ["B"] : ["Esc"], launcher.door === "theme" && (!f || f.inSide) ? "Close" : "Back"])

@@ -147,8 +147,17 @@
                       [--intensity F]
                              hand-picked colours for a screen (--screen, default focused; or all),
                              re-themed live. They last until a new wallpaper is picked on that
-                             screen, unless saved: `preset save` keeps them (a preset is a theme)
+                             screen, unless they're kept (`theme keep on`) or saved (`preset save`)
     rice.py theme reset      back to the wallpaper's own colours
+    rice.py theme keep on|off
+                             a screen's hand-picked colours stay with its next wallpaper (default off); settings
+                             displays.<display id>.keep_colours
+    rice.py undo [ID | --list]
+                             back to how the desk was before the last change of its look (a wallpaper, colours, a
+                             material, a size, the launcher, a saved look loaded, replaced or deleted...), all of
+                             it; again: the one before. The last six are kept: --list names them, ID goes back
+                             to before that one (atom/undo.py)
+    rice.py redo             take an undo back
 
     --screen all|focused|<output>   which screens get the wallpaper (default: focused,
                                     the one KWin reports as active; kglobalaccel caches
@@ -192,7 +201,7 @@ import re
 import sys
 from pathlib import Path
 
-from atom import displays, presets, screens, theme, tiling, util, walls
+from atom import displays, presets, screens, theme, tiling, undo, util, walls
 
 
 def commands():
@@ -207,12 +216,6 @@ def no_command(arg=""):
     return ("rice.py COMMAND ..., or an image to make it the wallpaper. The commands (rice.py --help explains them):\n  "
             + " ".join(commands())
             + (f"\nno command {arg!r}" + (f": did you mean {near[0]}?" if near else "") if arg else ""))
-
-
-def is_image(arg):
-    """Does `arg` say a file (one that's there, or a path or picture's name that isn't) rather than a command?"""
-    p = Path(arg).expanduser()
-    return "/" in arg or p.suffix.lower() in walls.EXTS or p.is_file()
 
 
 def launcher_styles():
@@ -356,7 +359,17 @@ def main(args):
         print(__doc__)
         return
     util.STATE.mkdir(parents=True, exist_ok=True)
+    undo.before(args, target)       # (a change of the look: the desk as it is, to come back to)
+    try:
+        command(arg, args, target, screen_given)
+    except SystemExit as e:
+        if e.code:
+            undo.settle()
+        raise
 
+
+def command(arg, args, target, screen_given):
+    """`rice.py ARGS` (ARG its first word), --screen taken out."""
     if arg == "thumbs":
         for w in walls.walls():
             walls.thumb(w)
@@ -557,6 +570,8 @@ def main(args):
         theme.setup()
     elif arg == "theme":
         theme.theme_command(args[1] if len(args) > 1 else "show", target, args)
+    elif arg in ("undo", "redo"):
+        sys.exit(undo.main(args))
     elif arg == "preset":
         sub, name = (args[1:3] + ["", ""])[:2]
         if sub not in ("save", "load", "delete"):
@@ -593,7 +608,7 @@ def main(args):
     elif arg in ("version", "--version"):
         import atom
         print(f"Atom Desktop {atom.__version__}")
-    elif arg in ("next", "prev", "random", "restore") or is_image(arg):
+    elif arg in ("next", "prev", "random", "restore") or walls.is_image(arg):
         theme.pick(arg, target)
     else:
         sys.exit(no_command(arg))

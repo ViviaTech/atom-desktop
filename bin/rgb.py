@@ -42,7 +42,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # (bin/..: the atom package)
-from atom import displays, palette, util  # noqa: E402
+from atom import displays, palette, undo, util  # noqa: E402
 from atom.util import CACHE, STATE  # noqa: E402
 
 SETTINGS = STATE / "rgb.json"
@@ -604,6 +604,8 @@ def main():
     if cmd not in ("apply", "set"):
         sys.exit(__doc__)
     try:
+        if cmd == "set":
+            undo.before(["keyboard", *args[1:]])        # (the desk as it is, to come back to: rice.py undo)
         with util.locked("rgb"):        # (hotplug, a re-theme, the tab and the watcher can all run at once)
             run(cmd, args)
     except util.Refused as e:

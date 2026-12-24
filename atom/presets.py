@@ -121,15 +121,13 @@ def lights():
     return v if isinstance(v, dict) else {}
 
 
-def preset_save(name, ss, cfg=None):
-    """Every screen as it is now (wallpaper, place, hand-picked colours, materials, own taskbar size), the one
-    driving the global theme, the look's settings and the keyboards' lighting; a preset with the same name
-    (any case) is replaced in place, keeping its entries for monitors that aren't plugged in now."""
-    name = preset_name(name)
-    cfg = util.settings() if cfg is None else cfg
+def look_now(name, ss, cfg):
+    """The desk as it is, as a look called `name`: every screen (wallpaper, place, hand-picked colours, materials,
+    taskbar, own size), the one driving the global theme, the look's settings and the keyboards' lighting. None when no
+    screen shows a wallpaper."""
     shown = [s for s in ss if s["image"]]
     if not shown:
-        sys.exit("no wallpapers to save")
+        return None
     ovs, lead = overrides(), lead_screen(ss)
     mats = materials.of_screens(ss, cfg)
     own = cfg.get("displays") or {}
@@ -154,11 +152,21 @@ def preset_save(name, ss, cfg=None):
              "material_params": look_params((e["materials"] for e in layout), cfg)}
     entry["lead"] = lead if lead_entry and lead_entry["image"] == entry["theme"] else \
         next(e["id"] for e in layout if e["image"] == entry["theme"])
+    return entry
+
+
+def preset_save(name, ss, cfg=None):
+    """The desk as it is (look_now) among the saved looks; one with the same name (any case) is replaced in place,
+    keeping its entries for monitors that aren't plugged in now."""
+    name = preset_name(name)
+    entry = look_now(name, ss, util.settings() if cfg is None else cfg)
+    if not entry:
+        sys.exit("no wallpapers to save")
     ps = presets()
     old = find_preset(ps, name)
     if old:
         # saved again on fewer screens: the monitors that aren't plugged in keep what the theme had for them
-        here = {e["id"] for e in layout}
+        here = {e["id"] for e in entry["layout"]}
         entry["layout"] += [e for e in old.get("layout", []) if e.get("id") not in here]
         ps[ps.index(old)] = entry
     else:

@@ -20,9 +20,9 @@ class CommandLine(unittest.TestCase):
         t = tempfile.TemporaryDirectory()
         self.addCleanup(t.cleanup)
         self.tmp = Path(t.name)
-        p = mock.patch.object(util, "STATE", self.tmp / "state")
-        p.start()
-        self.addCleanup(p.stop)
+        for p in (mock.patch.object(util, "STATE", self.tmp / "state"), mock.patch.object(rice.undo, "keep")):       # (the desk: tests/test_undo.py)
+            p.start()
+            self.addCleanup(p.stop)
 
     def run_cli(self, *args):
         """(the exit message or None, the wallpaper it would pick or None)"""

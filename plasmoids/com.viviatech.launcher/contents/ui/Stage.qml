@@ -1303,6 +1303,7 @@ Window {
         enabled: stage.wanted && stage.phase === "open"
         function onButton(name) {
             if (name === "select" && !stage.powerOver) { stage.toggleManager(""); return }     // (View: Atom Manager)
+            if (name === "start" && stage.theming && stage.studio && stage.studio.start()) return      // (the Theme page's ≡: Undo)
             if (name === "north" && stage.searchOpen) { Pad.forSearch(stage.screenName, !Pad.shownOn(stage.screenName)); return }
             if (name !== "north") return
             if (stage.theming && stage.studio && stage.studio.north()) return       // (the Theme page's Y: shuffle)

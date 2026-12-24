@@ -66,9 +66,12 @@ Item {
     function enterSoon() { enterTimer.restart() }               // into the section, once it's there
     function focusLater(k) { pendingKey = k; focusTimer.restart() }
     function refocus() { if (!focused) focusKey(entryKey(), "jump") }
-    // a part that goes out of sight with the focus on it (a switch that no longer applies) hands it to the nearest one
+    // a part that goes out of sight with the focus on it (a switch that no longer applies) hands it to the nearest one;
+    // one that is laid out anew (a list remade under it stands at 0,0 for a moment) keeps the lens on it
     Connections {
         target: lp.focused
+        function onXChanged() { lp.relensSoon() }
+        function onYChanged() { lp.relensSoon() }
         function onVisibleChanged() { if (!lp.focused.visible) hiddenTimer.restart() }
     }
     Timer {
@@ -237,6 +240,12 @@ Item {
     property string news: ""
     function say(t) { news = t; newsTimer.restart() }
     Timer { id: newsTimer; interval: 2400; onTriggered: lp.news = "" }
+    // news with something to do about it: { text, act: its button, keys: what else does it, run }. It stays for ten seconds, and
+    // comes back after a line said meanwhile
+    property var offer: null
+    function sayWith(text, act, keys, run) { news = ""; offer = { text: text, act: act, keys: keys, run: run }; offerTimer.restart() }
+    function takeOffer() { const o = offer; if (!o) return false; offer = null; o.run(); return true }
+    Timer { id: offerTimer; interval: 10000; onTriggered: lp.offer = null }
 
     // ---------------------------------------------------------------- the tests: where the parts sit
     property point origin: Qt.point(0, 0)   // the window's place on the desktop

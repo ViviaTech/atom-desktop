@@ -12,6 +12,9 @@ import Rice
 // lock screen: lockInfo (page.lock), lockFaces, lockFace, setLockFace, lockDepth, setLockDepth, lockNow; nor the taskbars: barInfo (page.bar), barNow, barStyles, setBarStyle, setBarOption, copyBar, editBar, setBarFollow, setBarNewScreens. Applying re-themes
 // the desktop, and the launcher with it: its palette follows. Under the nested tests (Shell.debug) nothing is run:
 // "ATOM theme run <args>" says what would have been.
+// The way back: every command keeps the desk as it was first (atom/undo.py; nothing to ask for here). `steps` are the last
+// few, oldest first ({ id, what, did, at, desk }), read live from their file; `changed(did)` says one was made, undo(id) and
+// redo() run, `turned(words, back)` says what they came to.
 // Items: { kind: look | save | wall | colours-auto | mood | accent | material | selector | launcherstyle | kb | lsize |
 // top | tsize, key, name, current, desc, ... }; the three sizes carry { slider: true, v, min, max, step, def } (slide(it, v)).
 // `target` is the screen being edited (or "all"): wallpapers, colours and materials go to it, and the colours shown
@@ -48,6 +51,20 @@ Item {
     property string lightsRaw: ""
     property var liveQueue: ({})            // per-key waiting live edits: key -> { key, argv, opts }
     readonly property bool hasLive: Object.keys(liveQueue).length > 0
+    signal changed(string did)
+    signal turned(string words, bool back)
+    property double ranAt: 0                // when the last command began (seconds)
+    WatchedJson { id: undoFile; path: sh.home + "/.local/state/rice/undo.json" }
+    readonly property var steps: (undoFile.value && undoFile.value.steps) || []
+    readonly property var redos: (undoFile.value && undoFile.value.redo) || []
+    function undo(id) { if (steps.length) { draft = ({}); run("live:undo", riceCmd(id ? ["undo", String(id)] : ["undo"])) } }
+    function redo() { if (redos.length) { draft = ({}); run("live:redo", riceCmd(["redo"])) } }
+    // (the file's watch answers a moment after the command that wrote it)
+    Timer {
+        id: tellTimer
+        interval: 150
+        onTriggered: { const s = tm.steps[tm.steps.length - 1]; if (s && s.last >= tm.ranAt - 0.2) tm.changed(s.did) }
+    }
     property var activeDraftKeys: []
     property bool activeNoReload: false
     property var draft: ({})                // values shown while they're on their way: { "accent:primary": "#hex", intensity, "kb:<id>:<key>" }
@@ -109,6 +126,9 @@ Item {
                     tm.draft = d
                     tm.build()
                 }
+                const back = tm.busy === "live:undo"
+                if (back || tm.busy === "live:redo") { if (code === 0) tm.turned(String(data["stdout"] ?? "").trim().split("\n").pop(), back) }
+                else if (code === 0) tellTimer.restart()
                 tm.busy = ""
                 const nextKeys = Object.keys(tm.liveQueue)
                 if (nextKeys.length) {
@@ -141,6 +161,7 @@ Item {
         }
         if (Shell.debug) { console.warn("ATOM theme run", argv.slice(1).join(" ")); return }   // the nested tests: never for real
         busy = key
+        ranAt = Date.now() / 1000
         activeDraftKeys = (opts && opts.draftKeys) || []
         activeNoReload = !!(opts && opts.noReload)
         status = ""
@@ -334,6 +355,12 @@ Item {
         }
         setDraft("accent:" + role, hex)
         run("live:accent", riceCmd(["theme", "set", "--screen", target, "--" + role, hex]))
+    }
+    // the hand-picked colours stay with the screen's next wallpaper (settings displays.<id>.keep_colours, off)
+    readonly property bool keepColours: draft.keepColours !== undefined ? draft.keepColours : targets.length > 0 && targets.every(s => s.keepColours)
+    function setKeepColours(on) {
+        setDraft("keepColours", on, false)
+        run("live:keepcolours", riceCmd(["theme", "keep", on ? "on" : "off", "--screen", target]), { draftKeys: ["keepColours"] })
     }
     // the three accents back to the wallpaper's, in one go
     function resetAccents() {
@@ -656,7 +683,10 @@ Item {
     Connections { target: tm.launcher; function onHomeSizeChanged() { tm.dropDraft("slider:lsize", tm.launcher.homeSize) } }
     Connections {
         target: Prefs
-        function onLauncherStyleChanged() { tm.build() }
+        function onLauncherStyleChanged() {
+            if (tm.busy === "live:undo" || tm.busy === "live:redo") tm.launcher.restyle(Prefs.launcherStyle)      // (the other launcher is back)
+            tm.build()
+        }
         function onSelectorStyleChanged() { tm.build() }
         function onUserMaterialsChanged() { tm.build() }
         function onModulesChanged() { if (tm.draft.depth !== undefined && tm.draft.depth === Prefs.moduleEnabled("depth", false)) { const d = Object.assign({}, tm.draft); delete d.depth; tm.draft = d } }

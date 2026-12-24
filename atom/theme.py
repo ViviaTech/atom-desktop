@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import apps, changes, depth, displays, icons, kde, kwin, materials, palette, presets, screens, settings_skin, terminals, tokens, util, walls
+from . import apps, changes, depth, displays, icons, kde, kwin, materials, palette, presets, screens, settings_skin, terminals, tokens, undo, util, walls
 from .util import HOME, ROOT, STATE
 
 OV_KEYS = ("mood", "primary", "secondary", "tertiary", "intensity")
@@ -70,11 +70,19 @@ def theme_show(s, cfg):
             "surface": cur["background"], "fg": cur["on_surface"]}
 
 
+def keeps_colours(display_id, cfg=None):
+    """Do this screen's hand-picked colours stay with a new wallpaper? (settings displays.<id>.keep_colours, off)"""
+    table = (util.settings() if cfg is None else cfg).get("displays")
+    d = table.get(display_id) if isinstance(table, dict) else None
+    return isinstance(d, dict) and d.get("keep_colours") is True
+
+
 def theme_command(sub, target, args):
-    """`rice.py theme show|set|reset [--screen X|all] [--mood M] [--primary HEX] ...`: show prints JSON;
-    set/reset change the hand-picked colours and re-theme everything from the wallpapers as they are."""
-    if sub not in ("show", "set", "reset"):
-        sys.exit("rice.py theme show|set|reset")
+    """`rice.py theme show|set|reset|keep [--screen X|all] [--mood M] [--primary HEX] ...`: show prints JSON;
+    set/reset change the hand-picked colours and re-theme everything from the wallpapers as they are; keep on|off:
+    whether they stay with the next wallpaper."""
+    if sub not in ("show", "set", "reset", "keep") or sub == "keep" and args[2:] not in (["on"], ["off"]):
+        sys.exit("rice.py theme show|set|reset|keep on|off")
     if sub != "show":
         util.hold_lock()        # before overrides.json is read: a re-theme running now may be writing it
     ss, cfg = screens.screens(), util.settings()
@@ -90,6 +98,9 @@ def theme_command(sub, target, args):
         pickd = ss[:1]              # KWin's active output isn't one of the mapped screens
     if sub == "show":
         print(json.dumps(theme_show(pickd[0], cfg) if target != "all" else [theme_show(s, cfg) for s in ss]))
+        return
+    if sub == "keep":
+        util.patch_settings({"displays": {s["id"]: {"keep_colours": True if args[2] == "on" else None} for s in pickd}})
         return
     ovs = presets.overrides()
     for s in pickd:
@@ -201,16 +212,22 @@ def preset_prepare(name, ss):
         if i != lead and by_id[i]["image"] != w["image"]:
             screens.set_images([by_id[i]], Path(w["image"]))
             by_id[i]["image"] = w["image"]
-    if sized:       # a taskbar size changed: the bars refit (as `rice.py ui set` does; the re-theme does the rest)
-        from . import panel
-        fresh = screens.screens()
-        try:
-            panel.ensure_bars(fresh, util.settings())
-        except Exception as e:
-            util.warn("bars: %s: %s", type(e).__name__, e)
-        for s in ss:        # each screen's UI size as the look has it, for the re-theme
-            s["ui"] = next((f["ui"] for f in fresh if f["id"] == s["id"]), s["ui"])
+    if sized:
+        refit(ss)
     return want[lead]["image"], by_id[lead]["name"], p["name"]
+
+
+def refit(ss):
+    """A taskbar size changed: the bars refit (as `rice.py ui set` does), and `ss` carry each screen's UI size as it is
+    now, for the re-theme that does the rest."""
+    from . import panel
+    fresh = screens.screens()
+    try:
+        panel.ensure_bars(fresh, util.settings())
+    except Exception as e:
+        util.warn("bars: %s: %s", type(e).__name__, e)
+    for s in ss:
+        s["ui"] = next((f["ui"] for f in fresh if f["id"] == s["id"]), s["ui"])
 
 
 def pick(arg, target="focused", preset=""):
@@ -233,17 +250,17 @@ def pick(arg, target="focused", preset=""):
                      portrait_screen=one["display"]["portrait"] if one else None)
     if why := walls.unusable(img):      # before anything changes: a file the palette can't read would leave a half theme
         fail(f"{img.name} {why}")
+    gone = []
     if arg != "restore" and chosen:
         if not preset:      # a new wallpaper: back to its own colours (a loaded preset brings its own)
-            presets.save_overrides({i: v for i, v in presets.overrides().items() if i not in {s["id"] for s in chosen}})
+            ovs = presets.overrides()
+            gone = [s["id"] for s in chosen if ovs.get(s["id"]) and not keeps_colours(s["id"])]
+            presets.save_overrides({i: v for i, v in ovs.items() if i not in gone})
         focused = focused_output()
         lead = one if one else next((s for s in chosen if s["name"] == focused), chosen[0])
         presets.set_lead(lead["id"])
     cfg = util.settings()
-    tmp = STATE / "wallpaper.tmp"
-    tmp.unlink(missing_ok=True)
-    tmp.symlink_to(img)
-    tmp.replace(walls.CURRENT)
+    walls.set_current(img)
 
     if arg != "restore":
         if ss:
@@ -257,8 +274,11 @@ def pick(arg, target="focused", preset=""):
     failed = retheme(ss, img, cfg)
     if arg != "restore":
         where = one["label"] if one and len(ss) > 1 else "all screens" if len(ss) > 1 else ""
-        util.notify("Theme updated", f"Preset “{preset}”" if preset else img.name + (f" · {where}" if where else ""),
-                    icon=walls.thumb(img))  # not the full image: plasmashell decodes the icon
+        lost = "The colours you picked went with the old one." if gone else ""
+        if gone:
+            undo.say("New wallpaper. " + lost)
+        undo.offer("Theme updated", f"Your look “{preset}”" if preset else " · ".join(filter(None, (img.name, where))) + (f"\n{lost}" if lost else ""),
+                   icon=walls.thumb(img))   # not the full image: plasmashell decodes the icon
     if failed:
         sys.exit(f"rice.py: not applied: {', '.join(failed)} (see {util.LOG_FILE})")
 
@@ -333,14 +353,15 @@ def setup():
 def screens_info(ss=None):
     """Screens left to right, for the picker: screens() plus each one's thumbnail, whether it drives the
     theme, its hand-picked colours and its accent."""
-    from . import materials
-    ss = screens.screens() if ss is None else ss
+    cfg = util.settings()
+    ss = screens.screens(cfg) if ss is None else ss
     lead, ovs = presets.lead_screen(ss), presets.overrides()
-    mats = materials.of_screens(ss)
+    mats = materials.of_screens(ss, cfg)
     for s in ss:
         s["thumb"] = str(walls.thumb(Path(s["image"]))) if s["image"] else ""
         s["lead"] = s["id"] == lead                     # its wallpaper drives the system theme
         s["overrides"] = ovs.get(s["id"], {})           # hand-picked colours
+        s["keepColours"] = keeps_colours(s["id"], cfg)  # they stay with the next wallpaper
         s["accent"] = (util.load_json(STATE / f"palette-{s['name']}.json") or {}).get("primary", "")
         s["materials"] = mats[s["id"]]                  # what its taskbar, launcher and windows are made of
     return ss

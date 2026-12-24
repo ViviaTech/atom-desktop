@@ -23,8 +23,27 @@ def walls():
     return sorted(p for p in WALLDIR.iterdir() if p.suffix.lower() in EXTS) if WALLDIR.is_dir() else []
 
 
+def is_image(arg):
+    """Does `arg` say a file (one that's there, or a path or picture's name that isn't) rather than a command?"""
+    p = Path(arg).expanduser()
+    return "/" in arg or p.suffix.lower() in EXTS or p.is_file()
+
+
+def set_current(img):
+    """`img` is the wallpaper the theme comes from."""
+    tmp = CURRENT.with_name("wallpaper.tmp")
+    tmp.unlink(missing_ok=True)
+    tmp.symlink_to(img)
+    tmp.replace(CURRENT)
+
+
+def thumb_file(img):
+    """Where `img`'s small picture is, made or not."""
+    return THUMBS / (img.stem + ".jpg")
+
+
 def thumb(img):
-    out = THUMBS / (img.stem + ".jpg")
+    out = thumb_file(img)
     if not out.exists() or out.stat().st_mtime < img.stat().st_mtime:
         util.make(out, "magick", str(img) + "[0]", "-resize", "480x270^", "-gravity", "center",
                   "-extent", "480x270", "-quality", "88")

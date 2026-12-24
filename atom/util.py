@@ -327,6 +327,24 @@ def notify(title, body, icon="preferences-desktop-theme", tag="wallpaper"):
     run("notify-send", "-a", "Theme", "-i", str(icon), "-h", f"string:x-canonical-private-synchronous:{tag}", title, body)
 
 
+def ask(app, title, body, actions, icon, tag, wait):
+    """A notification with buttons ({id: its words}): waits for the one picked, "" for none. After `wait` seconds it goes,
+    as nobody listens to its buttons any more."""
+    cmd = ["notify-send", "-a", app, "-i", str(icon), "-h", f"string:x-canonical-private-synchronous:{tag}", "--print-id",
+           *(f"--action={k}={words}" for k, words in actions.items()), title, body]
+    try:
+        out = subprocess.run(cmd, capture_output=True, timeout=wait).stdout
+        return (out.decode().split() + ["", ""])[1]
+    except subprocess.TimeoutExpired as e:
+        nid = (e.stdout or b"").split()
+        if nid and nid[0].isdigit():
+            run("busctl", "--user", "call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
+                "org.freedesktop.Notifications", "CloseNotification", "u", nid[0].decode(), quiet=True)
+    except OSError as e:
+        log("notify-send: %s", e)
+    return ""
+
+
 # ---------------------------------------------------------------- templates
 TEMPLATE = re.compile(r"\{\{(\w+)(\.rgb)?\}\}")
 

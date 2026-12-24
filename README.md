@@ -221,7 +221,9 @@ Each native module supports `auto` (on when the machine has what it needs), `on`
 ```
 atom next|prev|random|<image> [--screen focused|all|<output>]   set wallpaper and re-theme from it
 atom preset save|load|delete <name>                             saved looks: the whole Theme page but Modules
+atom undo [ID | --list] | atom redo                             the last change of the look back, all of it (and that again)
 atom theme show|set|reset ...                                   hand-picked colours & mood per screen
+atom theme keep on|off [--screen S|all]                         they stay with the screen's next wallpaper (off)
 atom material [--screen S|all] [--part P,...] [NAME]            each screen's taskbar, launcher & windows material
 atom modules list [--tier native|optional|user|all]             inspect tiered modules
 atom modules mode <id> auto|on|off | enable|disable|set ...     toggle & configure native or optional modules

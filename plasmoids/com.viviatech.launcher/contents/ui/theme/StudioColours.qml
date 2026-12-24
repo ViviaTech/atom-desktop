@@ -98,7 +98,7 @@ Column {
                 width: cs.d(150); height: col.height
                 lensItem: disc
                 lensRadius: disc.width / 2
-                desc: "<b>" + modelData.name + "</b> Pick your own to mismatch on purpose; a new wallpaper on that screen brings the automatic one back."
+                desc: "<b>" + modelData.name + "</b> Pick your own to mismatch on purpose; " + (cs.studio.model.keepColours ? "it stays with the next wallpaper." : "a new wallpaper on that screen brings the automatic one back.")
                 act: "Edit colour"
                 onActivated: cs.studio.editAccent(Object.assign({}, modelData, { hex: C.hex(sw.c) }), disc)
                 onMenu: activated()
@@ -138,6 +138,17 @@ Column {
             desc: "<b>Back to the wallpaper's</b> Drops the hand-picked accents."
             act: "Reset"
             onActivated: cs.studio.model.resetAccents()
+        }
+        StudioChip {
+            studio: cs.studio
+            y: cs.d(25)
+            fkey: "acc:keep"
+            icon: chosen ? "lock" : "lock_open"
+            text: "Keep with the next wallpaper"
+            chosen: cs.studio.model.keepColours
+            desc: "<b>Keep with the next wallpaper</b> " + (chosen ? "On: the mood, accents and intensity you picked stay when the wallpaper changes." : "Off: a new wallpaper brings its own colours.")
+            act: chosen ? "Turn off" : "Turn on"
+            onActivated: cs.studio.model.setKeepColours(!chosen)
         }
     }
     Item { width: 1; height: cs.d(40) }

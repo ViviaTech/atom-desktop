@@ -767,6 +767,7 @@ Window {
         enabled: stage.wanted && stage.phase === "open" && !stage.finder
         function onButton(name) {
             stage.input = "pad"
+            if (name === "start" && stage.page === "theme" && stage.pageApi && stage.pageApi.start && stage.pageApi.start()) return      // (its ≡: Undo)
             if (name === "start" && !stage.powerOver) { stage.zone === "top" ? stage.leaveTop() : stage.enterTop(); return }
             if (name === "select" && !stage.powerOver) { stage.toggleManager(""); return }        // (View: Atom Manager)
             if (name === "north" && stage.searching) { Pad.forSearch(stage.screenName, !Pad.shownOn(stage.screenName)); return }
