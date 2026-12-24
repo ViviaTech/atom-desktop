@@ -54,6 +54,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   cards, Enter picks one, and long lists scroll along.
 - KDE's Icons page is in Settings again, and Atom keeps what you pick there: it used to lead to "Saved looks", which has no
   icons. The two splash screens' pages open as KDE's own when something asks for them.
+- Features says in plain words what each part does for you, and in full in a small window. A part's own name only shows when
+  something it needs is missing. The Claude and Gemini pages' switches read the same way.
 
 **HDR**
 - The Control Center has an HDR switch when a screen that's on can do it. With several, its arrow opens a page to switch each

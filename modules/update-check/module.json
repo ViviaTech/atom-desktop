@@ -2,7 +2,7 @@
   "id": "update_check",
   "tier": "optional",
   "name": "Update Check",
-  "subtitle": "Daily Arch/CachyOS + CVE update advisor",
+  "subtitle": "Says each day which updates wait, and what to watch out for",
   "icon": "update",
   "accent": "#7aa2f7",
   "order": 50,

@@ -290,7 +290,7 @@ void SettingsHost::discoverMetadata()
                      QStringLiteral("The controller, and Steam games kept tuned"),
                      false, true, 50, QStringLiteral("game keeper,gamekeeper,games,controller,gamepad,xbox,pad,pointer,scroll,deadzone,osk,keyboard,couch,steam,proton,shader,cache")),
         makeAtomPage(QStringLiteral("atom_place"), QStringLiteral("Weather & calendar"), QStringLiteral("partly_cloudy_day"),
-                     QStringLiteral("Your city for the weather, your country for the holidays"),
+                     QStringLiteral("Where you are: its weather and its holidays"),
                      false, true, 60, QStringLiteral("weather,city,town,place,location,forecast,calendar,holidays,country,region,bank holiday")),
     };
     atomPages += modulePages();
@@ -577,7 +577,7 @@ void SettingsHost::buildSearchIndex()
     addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("How modules look"), QStringLiteral("optional modules extensions addons meters custom widgets"));
     addEntry(QStringLiteral("atom_manager"), QStringLiteral("Atom Manager"), QStringLiteral("Updates & release channel"), QStringLiteral("stable beta alpha rollback changelog"));
     addEntry(QStringLiteral("atom_manager"), QStringLiteral("Atom Manager"), QStringLiteral("System health (doctor)"), QStringLiteral("checks diagnostics bug report"));
-    addEntry(QStringLiteral("atom_features"), QStringLiteral("This machine"), QStringLiteral("Tiling (Krohnkite)"), QStringLiteral("auto tiling window layout"));
+    addEntry(QStringLiteral("atom_features"), QStringLiteral("This machine"), QStringLiteral("Tiling"), QStringLiteral("krohnkite side by side auto tiling window layout"));
     addEntry(QStringLiteral("atom_features"), QStringLiteral("This machine"), QStringLiteral("Boot & login theme"), QStringLiteral("limine plymouth splash plasmalogin"));
     addEntry(QStringLiteral("atom_features"), QStringLiteral("This machine"), QStringLiteral("TV Focus & Room lights"), QStringLiteral("tv display switch room smart lights connector"));
     addEntry(QStringLiteral("atom_battery"), QStringLiteral("While it's on"), QStringLiteral("Battery saver actions"), QStringLiteral("60hz keyboard lights power save unplug"));

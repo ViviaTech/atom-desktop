@@ -144,7 +144,8 @@ Item {
                 font.family: Skin.uiFont || "Inter"
                 font.pixelSize: 14
                 elide: Text.ElideRight
-                wrapMode: Text.NoWrap
+                wrapMode: Text.WordWrap
+                maximumLineCount: 3
             }
         }
 

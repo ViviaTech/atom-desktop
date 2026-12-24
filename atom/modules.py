@@ -40,7 +40,7 @@ NATIVE_MODULES = [
     {
         "id": "tiling",
         "name": "Tiling",
-        "subtitle": "Per-screen auto-tiling (Krohnkite), its bar toggle and Meta+Alt+T",
+        "subtitle": "Windows arrange themselves side by side (Meta+Alt+T)",
         "icon": "grid_view",
         "bar_slot": "status",
         "order": 10,
@@ -50,7 +50,7 @@ NATIVE_MODULES = [
     {
         "id": "keyboard_lights",
         "name": "Keyboard lights",
-        "subtitle": "Keyboard RGB in the screen's accents (ASUS laptops through asusd, Razer keyboards)",
+        "subtitle": "Your keyboard's lights follow the wallpaper's colours",
         "icon": "keyboard",
         "order": 30,
         "capabilities": [],
@@ -62,7 +62,7 @@ NATIVE_MODULES = [
     {
         "id": "battery_saver",
         "name": "Battery saver",
-        "subtitle": "The battery saver card on the launcher and Control Center (laptops)",
+        "subtitle": "One switch that makes the battery last longer",
         "icon": "battery_saver",
         "order": 40,
         "capabilities": ["battery"],
@@ -71,7 +71,7 @@ NATIVE_MODULES = [
     {
         "id": "boot_theme",
         "name": "Boot theme",
-        "subtitle": "Boot menu and splash theming (Limine + Plymouth)",
+        "subtitle": "The start-up menu and splash look like your desktop",
         "icon": "restart_alt",
         "order": 50,
         "capabilities": ["limine", "plymouth"],
@@ -79,7 +79,7 @@ NATIVE_MODULES = [
     {
         "id": "login_theme",
         "name": "Login theme",
-        "subtitle": "The login screen follows the theme (Plasma Login Manager)",
+        "subtitle": "The login screen looks like your desktop",
         "icon": "login",
         "order": 60,
         "capabilities": ["plasma_login"],
@@ -87,11 +87,11 @@ NATIVE_MODULES = [
     {
         "id": "gamekeeper",
         "name": "Game Keeper",
-        "subtitle": "Games and the couch: a controller drives the desktop, and Steam games stay tuned (Proton, shader caches)",
+        "subtitle": "Use the desktop with a controller, and Steam games stay tuned",
         "icon": "sports_esports",
         "order": 70,
         "capabilities_any": ["uinput", "steam"],
-        "capability_missing": "a game controller (/dev/uinput + evdev) or Steam",
+        "capability_missing": "controller support (uinput) or Steam",
         "systemd": ["atom-plasma-pad.service", "atom-plasma-gamekeeper.timer", "atom-plasma-gamekeeper-steam.path"],
         "systemd_inactive": ["atom-plasma-gamekeeper.service", "atom-plasma-gamekeeper-pending.service"],
         "unit_needs": {"atom-plasma-pad.service": ["uinput"],
@@ -104,7 +104,7 @@ NATIVE_MODULES = [
     {
         "id": "tv_focus",
         "name": "TV Focus",
-        "subtitle": "Single-TV display switch with EDID layout and window snapshot/restore",
+        "subtitle": "Everything moves to the TV, and back when you're done",
         "icon": "tv",
         "order": 80,
         "default_enabled": True,
@@ -116,7 +116,7 @@ NATIVE_MODULES = [
         # runtime (bin/depth.py builds them in their own venv); the Theme page's Desktop section turns it on
         "id": "depth",
         "name": "Depth effect",
-        "subtitle": "The wallpaper's foreground in front of the desk clock's time, as on phone lock screens",
+        "subtitle": "The desktop's clock stands behind the wallpaper's scenery",
         "icon": "layers",
         "order": 85,
         "default_enabled": False,
@@ -127,7 +127,7 @@ NATIVE_MODULES = [
     {
         "id": "room",
         "name": "Room",
-        "subtitle": "Smart room lighting connector and UI shell (local drivers in ~/.config/atom-plasma/room.json)",
+        "subtitle": "Your room's lights in the Control Center",
         "icon": "light",
         "order": 90,
         "capabilities": ["room_drivers"],
@@ -426,10 +426,10 @@ CAP_LABELS = {
     "limine": "Limine",
     "plymouth": "Plymouth",
     "plasma_login": "Plasma Login Manager",
-    "uinput": "/dev/uinput + evdev",
+    "uinput": "controller support (uinput)",
     "steam": "Steam",
     "steam_user": "a Steam login",
-    "room_drivers": "Local drivers (room.json)",
+    "room_drivers": "a driver for your lights (room.json)",
     "arch": "Arch/CachyOS",
 }
 
