@@ -18,6 +18,7 @@ FloorWindow 1.0 FloorWindow.qml
 ScreenSurfaces 1.0 ScreenSurfaces.qml
 singleton RoomLight 1.0 RoomLight.qml
 singleton Notify 1.0 Notify.qml
+News 1.0 news.js
 Toasts 1.0 Toasts.qml
 singleton Pad 1.0 Pad.qml
 Keyboard 1.0 Keyboard.qml
