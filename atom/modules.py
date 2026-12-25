@@ -8,7 +8,8 @@ Three-tier module model:
   2. Built-in optional modules (`tier: "optional"`): self-contained integrations under
      `<repo>/modules/<id>/module.json`.
   3. User drop-in modules (`tier: "user"`): standalone third-party modules under
-     `~/.config/atom-plasma/modules/<id>/module.json`.
+     `~/.config/atom-plasma/modules/<id>/module.json`. Off until switched on by hand, whatever their manifest says: until
+     then nothing of one is linked, started or loaded. What's Atom's (ids, widgets, QML modules, units) they can't bring.
 
 Every module shares one contract: tri-state `mode` (`auto | on | off`), capabilities (the machine's, which caps.py
 probes, and the module's own: `probes`), colours of its own in every palette (`colours`), the packages it needs (`packages`),
@@ -187,6 +188,45 @@ def _check_manifest(raw):
         raise ValueError("\"order\" should be a number") from None
 
 
+def within(folder, rel, what):
+    """`rel`, a path in a manifest, from the module's folder. Raises ValueError when it leads out of there."""
+    p = Path(folder) / rel
+    if not p.resolve().is_relative_to(Path(folder).resolve()):
+        raise ValueError(f"{what} should be a file in its own folder")
+    return p
+
+
+def _check_paths(raw, mdir):
+    ui = raw.get("ui") or {}
+    for k in ("desk_clock_qml", "top_qml"):
+        within(mdir, ui.get(k) or "", f"\"ui.{k}\"")
+    within(mdir, str(raw.get("setup") or "").strip(), "\"setup\"")
+    if not re.fullmatch(r"(\w[\w.-]*)?", str(raw.get("plasmoid") or "").strip()):
+        raise ValueError("\"plasmoid\" should be a widget's id")
+
+
+def _check_names(mod):
+    """Raises ValueError when a module of the user's brings something under a name of Atom's: it would take its place."""
+    ids, widgets, qml, units = {"atom"}, set(), set(), set()
+    for m in discover(("native", "optional")):
+        ids.update(_alias_keys(m["id"]))
+        widgets.add(m["plasmoid"])
+        qml.update(Path(q).name for q in m["qml_paths"])
+        units.update(m["systemd"] + m["systemd_inactive"] + [Path(u).name for u in m["systemd_paths"]])
+    widgets.update(d.name for d in (ROOT / "plasmoids").iterdir())
+    qml.update(d.name for d in (ROOT / "qml").iterdir())
+    units.update(f.name for f in (ROOT / "systemd").iterdir())
+    if mod["id"] in ids:
+        raise ValueError(f"the id {mod['id']!r} is Atom's: give it one of its own")
+    brings = Path(mod["plasmoid_path"]).is_relative_to(mod["dir"]) if mod["plasmoid_path"] else False
+    for taken, names, what in ((widgets, [mod["plasmoid"]] if brings else [], "widget"),
+                               (qml, [Path(q).name for q in mod["qml_paths"]], "QML module"),
+                               (units, mod["systemd"] + mod["systemd_inactive"] + [Path(u).name for u in mod["systemd_paths"]], "unit")):
+        for name in names:
+            if name in taken:
+                raise ValueError(f"the {what} {name} is Atom's: give it a name of its own")
+
+
 def _normalize_schema(raw_config):
     schema = []
     for opt in raw_config or []:
@@ -221,6 +261,7 @@ def _normalize_schema(raw_config):
 def _normalize_entry(raw, tier, builtin, mdir):
     """A manifest with its defaults filled in. Raises ValueError when it can't be used."""
     _check_manifest(raw)
+    _check_paths(raw, mdir)
     mid = str(raw.get("id") or mdir.name).strip().lower()
     if not mid or not all(c.isalnum() or c in "-_" for c in mid):
         raise ValueError(f"the id {mid!r} should be letters, digits, - and _")
@@ -305,8 +346,11 @@ def _load_manifest(path, builtin):
     else:
         tier = "user"
     try:
-        return _normalize_entry(raw, tier=tier, builtin=builtin, mdir=path.parent)
-    except (TypeError, AttributeError, KeyError, OSError) as e:       # (whatever _check_manifest doesn't know of)
+        mod = _normalize_entry(raw, tier=tier, builtin=builtin, mdir=path.parent)
+        if not builtin:
+            _check_names(mod)
+        return mod
+    except (TypeError, AttributeError, KeyError, OSError, RuntimeError) as e:       # (whatever _check_manifest doesn't know of)
         raise ValueError(str(e)) from e
 
 
@@ -517,7 +561,10 @@ def mode(mod_id, cfg=None):
 
 
 def auto_on(mod):
-    """What `auto` comes to for `mod`: its own default where it has one, else on where this machine has what it needs."""
+    """What `auto` comes to for `mod`: its own default where it has one, else on where this machine has what it needs. One
+    of the user's own runs only once it's switched on by hand."""
+    if mod["tier"] == "user":
+        return False
     own = mod.get("default_enabled")
     return own if isinstance(own, bool) else detected(mod)
 
@@ -533,6 +580,19 @@ def is_enabled(mod_id, cfg=None):
     if m == "off":
         return False
     return auto_on(mod) if mod else False
+
+
+def in_place(cfg=None):
+    """The modules whose widgets, QML and units are linked where the desktop finds them: Atom's, and the user's that are on."""
+    cfg = util.settings() if cfg is None else cfg
+    return [m for m in discover() if m["tier"] != "user" or is_enabled(m["id"], cfg)]
+
+
+def waiting(cfg=None):
+    """The user's modules nobody has decided about yet, in words (`atom install` says them)."""
+    cfg = util.settings() if cfg is None else cfg
+    return [f"your module {m['name']} is off until you switch it on: atom modules enable {m['id']}"
+            for m in discover(("user",)) if mode(m["id"], cfg) == "auto"]
 
 
 def module_config(mod_id, cfg=None):
@@ -846,7 +906,8 @@ def refresh_desk(cfg):
 
 
 def _ensure_bar_widget(mod, cfg):
-    """A module's QML and, for a meter, its widget on every bar. Returns what didn't work, in words."""
+    """A module's QML and widget where the desktop finds them and, for a meter, on every bar. Returns what didn't work, in
+    words."""
     failed = []
     qml_dest = HOME / ".local/lib/qt6/qml"
     for qp_str in mod.get("qml_paths") or ():
@@ -858,8 +919,6 @@ def _ensure_bar_widget(mod, cfg):
                 link.symlink_to(qp)
             except OSError as e:
                 failed.append(f"its QML isn't linked: {e}")
-    if not mod["plasmoid"] or mod["bar_slot"] != "meters":
-        return failed
     if mod["plasmoid_path"]:
         link = HOME / ".local/share/plasma/plasmoids" / mod["plasmoid"]
         if not link.exists():
@@ -868,6 +927,8 @@ def _ensure_bar_widget(mod, cfg):
                 link.symlink_to(Path(mod["plasmoid_path"]))
             except OSError as e:
                 failed.append(f"its widget isn't linked: {e}")
+    if not mod["plasmoid"] or mod["bar_slot"] != "meters":
+        return failed
     try:
         from . import panel
         if mod["plasmoid"] in panel.sync_meter_modules(cfg):
@@ -900,10 +961,10 @@ def set_mode(mod_id, raw_mode, apply_live=True):
     on = is_enabled(cid, full)
     if apply_live:
         failed = _sync_units(mod, on) + _sync_hooks(mod, on)
-        if mod["desk"]:
-            refresh_desk(full)
         if on:
             failed += _ensure_bar_widget(mod, full)
+        if mod["desk"] or (on and mod["tier"] == "user"):       # (one of yours may be new to the palettes, which list what it brings)
+            refresh_desk(full)
         if failed:
             raise Incomplete(on, failed)
     return on

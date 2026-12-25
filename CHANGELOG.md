@@ -28,6 +28,12 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - Clicks go through it: icons and the desktop's menu work under the digits. With icons on the desktop, the upper left stays theirs.
 - In a terminal: `atom desk clock`, `atom desk clock monument`.
 
+**Modules of your own**
+- **A module of your own waits for you**: one you put in `~/.config/atom-plasma/modules` is off until you switch it on in Settings >
+  Atom > Features (or `atom modules enable <id>`), and then everything it brings is put in place at once, without `atom install`.
+  If you had one running on Auto, switch it on once.
+- It keeps to its own folder, and an id, a widget or a unit of Atom's can't be used twice: `atom doctor` says which name to change.
+
 **Your region**
 - **Dates, times and temperatures follow your region** (Settings > Region & Language) on the taskbar, the desk, the calendar, the
   launcher and the lock screen: a 12- or 24-hour clock, the day or the month first, the week's first day, °C or °F. Names of

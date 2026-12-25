@@ -120,8 +120,103 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
         meters = panel.meter_plasmoids(include_disabled=True)
         self.assertEqual(meters, ["com.viviatech.claudeusage", "com.viviatech.geminiusage", "com.user.chatgpt"])
         from atom import bar
-        meters_isl = next(i for i in bar.default_template()["zones"]["end"] if i["id"] == "meters")
-        self.assertEqual(meters_isl["widgets"][-2:], ["com.user.chatgpt", "com.viviatech.sysstats"])
+        on_bar = lambda: next(i for i in bar.default_template()["zones"]["end"] if i["id"] == "meters")["widgets"]
+        self.assertNotIn("com.user.chatgpt", on_bar())              # (nobody has switched it on yet)
+        self.assertTrue(modules.set_mode("chatgpt", "on", apply_live=False))
+        self.assertEqual(on_bar()[-2:], ["com.user.chatgpt", "com.viviatech.sysstats"])
+
+    def drop_in(self, name, manifest=None, *files):
+        """A module of the user's in its folder, with (empty) files of its own."""
+        d = modules.USER_DIR / name
+        d.mkdir(parents=True)
+        (d / "module.json").write_text(json.dumps(manifest or {}))
+        for f in files:
+            (d / f).parent.mkdir(parents=True, exist_ok=True)
+            (d / f).write_text("")
+        return d
+
+    def test_a_module_of_yours_does_nothing_until_you_switch_it_on(self):
+        """Whatever its manifest says of itself: not enabled, not placed, none of its files in what the desktop loads."""
+        self.drop_in("orbit", {"name": "Orbit", "default_enabled": True, "plasmoid": "com.user.orbit", "systemd": ["orbit.service"],
+                               "desk": True, "setup": "setup.py", "lifecycle": ["install", "doctor"],
+                               "ui": {"desk_clock_qml": "Desk.qml", "top_qml": "Top.qml", "control_tile": {"label": "Orbit"},
+                                      "bar_buttons": [{"id": "go", "toggle": True}]}},
+                     "Desk.qml", "Top.qml", "setup.py", "plasmoid/metadata.json", "qml/Orbit/qmldir", "systemd/orbit.service")
+        from atom import buttons
+        mine = lambda things: [t for t in things if "orbit" in str(t).lower()]
+        for cfg in ({}, {"modules": {"orbit": {"mode": "auto"}}}):
+            self.assertEqual(modules.problems(cfg), [])
+            self.assertFalse(modules.is_enabled("orbit", cfg))
+            for things in (modules.in_place(cfg), modules.desk_overlays(cfg), modules.module_units(cfg)):
+                self.assertEqual(mine(things), [])
+            self.assertFalse(modules.desk_flags(cfg)["orbit"])
+            for listed in (modules.top_overlays(), modules.control_tiles(), buttons.every()):      # (they follow the live switch)
+                self.assertEqual([t["default"] for t in mine(listed)], [False])
+            self.assertEqual(modules.waiting(cfg), ["your module Orbit is off until you switch it on: atom modules enable orbit"])
+        on = {"modules": {"orbit": {"mode": "on"}}}
+        self.assertEqual(modules.waiting(on), [])
+        for things in (modules.in_place(on), modules.desk_overlays(on), modules.module_units(on)):
+            self.assertEqual(len(mine(things)), 1)
+        self.assertEqual(modules.waiting({"modules": {"orbit": {"mode": "off"}}}), [])
+
+    def test_switching_yours_on_puts_it_in_place(self):
+        """What `atom install` used to do for it, at once: its widget, its QML and its unit where the desktop finds them."""
+        from unittest import mock
+        self.drop_in("orbit", {"plasmoid": "com.user.orbit", "bar_slot": "status", "systemd": ["orbit.service"]},
+                     "plasmoid/metadata.json", "qml/Orbit/qmldir", "systemd/orbit.service")
+        ran = []
+        run = lambda *a, **k: ran.append(a) or mock.Mock(returncode=0, stdout="", stderr="")
+        places = [self.tmp / p for p in (".local/share/plasma/plasmoids/com.user.orbit", ".local/lib/qt6/qml/Orbit",
+                                         ".config/systemd/user/orbit.service")]
+        with mock.patch.object(modules, "HOME", self.tmp), mock.patch.object(util, "run", run), \
+             mock.patch.object(modules, "refresh_desk") as desk:
+            modules.set_mode("orbit", "auto")
+            self.assertEqual([p.is_symlink() for p in places], [False] * 3)
+            self.assertFalse(desk.called or any("enable" in a for a in ran))
+            self.assertTrue(modules.set_mode("orbit", "on"))
+        self.assertEqual([p.exists() for p in places], [True] * 3)
+        self.assertTrue(desk.called)                    # (the palettes list what it brings to the strip and the panels)
+        self.assertIn(("systemctl", "--user", "enable", "--now", "orbit.service"), ran)
+
+    def test_a_module_of_yours_stays_in_its_folder(self):
+        (self.tmp / "outside.qml").write_text("")
+        far = "../../outside.qml"
+        self.drop_in("a", {"ui": {"desk_clock_qml": far}})
+        self.drop_in("b", {"ui": {"top_qml": str(self.tmp / "outside.qml")}})
+        self.drop_in("c", {"setup": far})
+        self.drop_in("d", {"plasmoid": "../a"})
+        (self.drop_in("e", {"ui": {"top_qml": "Top.qml"}}) / "Top.qml").symlink_to(self.tmp / "outside.qml")
+        self.assertEqual(modules.discover("user"), [])
+        said = " ".join(w for w, _ in modules.problems({}))
+        for name in "abcde":
+            self.assertIn(f"module {name} is left out", said)
+        self.drop_in("f", {"ui": {"bar_buttons": [{"id": "x", "qml": far}, {"id": "y", "run": [far]}, {"id": "z", "toggle": True}]}})
+        from atom import buttons
+        got, bad = buttons.of(modules.get("f"))
+        self.assertEqual([b["key"] for b in got], ["f/z"])
+        self.assertEqual(len(bad), 2, bad)
+        real = self.tmp / "elsewhere"                     # (a folder that is itself a link, as when you work on one)
+        real.mkdir()
+        (real / "module.json").write_text('{"ui": {"top_qml": "Top.qml"}}')
+        (real / "Top.qml").write_text("")
+        (modules.USER_DIR / "g").symlink_to(real)
+        self.assertIn("g", [m["id"] for m in modules.discover("user")])
+
+    def test_a_module_of_yours_cant_take_the_place_of_atoms(self):
+        for i, mid in enumerate(("depth", "claude", "tv-focus", "gamepad", "update-check", "atom")):
+            self.drop_in(f"id{i}", {"id": mid, "name": "Not Atom's", "default_enabled": True})
+        self.drop_in("widget", {"plasmoid": "com.viviatech.clock"}, "plasmoid/metadata.json")
+        self.drop_in("widget2", {"plasmoid": "com.viviatech.claudeusage"}, "plasmoid/metadata.json")
+        self.drop_in("qml", {}, "qml/Atom/qmldir")
+        self.drop_in("qml2", {}, "qml/AtomClaude/qmldir")
+        self.drop_in("unit", {}, "systemd/atom-plasma-displayd.service")
+        self.drop_in("unit2", {"systemd": ["atom-plasma-power.service"]})
+        self.assertEqual(modules.discover("user"), [])
+        self.assertNotIn("Not Atom's", [m["name"] for m in modules.discover()])
+        self.assertEqual(len(modules.problems({})), 12)
+        self.assertTrue(all("is Atom's" in w for w, _ in modules.problems({})), modules.problems({}))
+        self.drop_in("fine", {"plasmoid": "com.viviatech.clock"})           # (one of Atom's widgets, as it is)
+        self.assertEqual([m["id"] for m in modules.discover("user")], ["fine"])
 
     def test_toggle_mode_and_options_persist_and_sync_with_caps(self):
         self.assertFalse(modules.set_enabled("claude", False, apply_live=False))

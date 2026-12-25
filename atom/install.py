@@ -486,8 +486,8 @@ def install(dry=False):
     p.unlink_stale(UNITS, ROOT / "modules")
     for d in sorted(x for x in core_plasmoids.iterdir() if x.is_dir()):
         p.link(HOME / ".local/share/plasma/plasmoids" / d.name, d)
-    # optional & user drop-in module plasmoids, QML modules and systemd units
-    for m in modules.discover():
+    # the modules' widgets, QML modules and systemd units (one of the user's own: once it's switched on)
+    for m in modules.in_place(cfg):
         if m["plasmoid"] and m["plasmoid_path"]:
             mp = Path(m["plasmoid_path"])
             if not mp.is_relative_to(core_plasmoids):
@@ -588,7 +588,7 @@ def install(dry=False):
     cmds, mods = missing()
     out = [("would " if dry else "") + x for x in p.done] or ["everything was in place"]
     out += [f"skipped: {b}" for b in p.blocked]
-    out += hook_notes
+    out += hook_notes + modules.waiting(cfg)
     rewritten = {APPS / f"{i}.desktop" for i in LAUNCHERS} | {APPS / "systemsettings.desktop", SERVICEMENUS / "rice.desktop"} | hook_rewritten
     for f, n, line in old_paths():
         if not (dry and f in rewritten):     # (a dry run hasn't rewritten its own files yet)

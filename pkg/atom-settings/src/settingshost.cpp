@@ -124,8 +124,8 @@ QVariantMap makeAtomPage(const QString &id, const QString &name, const QString &
     };
 }
 
-// The module.json files Atom reads (atom/modules.py discover(): the repo's, then the user's own, which replaces one with
-// the same id). One that can't be used is left out here as there, and `rice.py doctor` says why.
+// The module.json files Atom reads (atom/modules.py discover(): the repo's, then the user's own, which can't take the place
+// of one with the same id). One that can't be used is left out here as there, and `rice.py doctor` says why.
 QList<QJsonObject> moduleManifests(const QString &repoRoot)
 {
     QMap<QString, QJsonObject> byId;
@@ -142,6 +142,9 @@ QList<QJsonObject> moduleManifests(const QString &repoRoot)
                 continue;
             }
             const QString id = o.value(QStringLiteral("id")).toString(folder.fileName()).trimmed().toLower();
+            if (byId.contains(id)) {
+                continue;
+            }
             o.insert(QStringLiteral("id"), id);
             byId.insert(id, o);
         }

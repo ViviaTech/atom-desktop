@@ -59,9 +59,9 @@ def _button(raw, module, folder):
     if not isinstance(run, list) or not all(isinstance(a, str) for a in run):
         raise ValueError(f"\"run\" of the button {bid!r} should be a list of words")
     if run and "/" in run[0] and not run[0].startswith("/"):
-        run = [str(folder / run[0])] + run[1:]
+        run = [str(modules.within(folder, run[0], f"\"run\" of the button {bid!r}"))] + run[1:]
     qml = str(raw.get("qml") or "")
-    if qml and not (folder / qml).is_file():
+    if qml and not modules.within(folder, qml, f"\"qml\" of the button {bid!r}").is_file():
         raise ValueError(f"the button {bid!r} has no file {qml}")
     if not does and not qml:
         raise ValueError(f"the button {bid!r} does nothing (\"panel\", \"run\", \"toggle\" or \"qml\")")

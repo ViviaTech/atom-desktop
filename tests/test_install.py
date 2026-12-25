@@ -116,6 +116,11 @@ class Install(unittest.TestCase):
         (mod / "module.json").write_text(json.dumps({"id": "acme", "systemd": ["acme.service"], "setup": "gone.py",
                                                      "lifecycle": ["install"]}))
         r = self.run_install(fail="acme.service")
+        self.assertIn("your module Acme is off until you switch it on: atom modules enable acme", r.stdout)
+        self.assertNotIn("acme.service", r.stdout)                      # (nothing of it is placed or run before that)
+        self.assertFalse((self.home / ".config/systemd/user/acme.service").is_symlink())
+        self.settings({"modules": {"acme": {"mode": "on"}}})
+        r = self.run_install(fail="acme.service")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn(f"skipped: {self.home}/.local/bin/atom is in the way", r.stdout)
         self.assertRegex(r.stdout, r"skipped: run systemctl --user enable --now acme\.service: error: .*\(a module you added\)")

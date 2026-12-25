@@ -74,7 +74,9 @@ def checks():
     for d in sorted(p for p in core_plasmoids.iterdir() if p.is_dir()):
         out.append((_linked(PLASMOIDS / d.name, d), f"plasmoid {d.name}", f"ln -sfn {d} {PLASMOIDS / d.name}"))
     qml_user = HOME / ".local/lib/qt6/qml"
-    for m in modules.discover():
+    cfg = util.settings()
+    placed = modules.in_place(cfg)
+    for m in placed:
         if m["plasmoid"] and m["plasmoid_path"]:
             mp = Path(m["plasmoid_path"])
             if not mp.is_relative_to(core_plasmoids):
@@ -105,12 +107,11 @@ def checks():
                             "KWin script rice_islands reaches plasmashell"
                             + ("" if connected else " (Bus 'bar' is empty — stale KWin script in memory?)"),
                             "atom setup"))
-    cfg = util.settings()
     mod_units = modules.all_module_units()
     inactive = modules.inactive_units() | {"atom-plasma-updater.service"}
     unit_files = [f for f in sorted((ROOT / "systemd").glob("*")) if f.suffix in (".service", ".timer")]
     seen_units = {f.name for f in unit_files}
-    for m in modules.discover():
+    for m in placed:
         for u in m["systemd_paths"]:
             up = Path(u)
             if up.name not in seen_units:
