@@ -254,7 +254,7 @@ clock, icon themes, the selection ring, keyboard lights, login and boot in the p
 
 - [ ] **Pointer** (`kcm_cursortheme`): theme and size, with a real preview of every shape. Its page is where batch 19 lands.
 - [ ] **Window frames** (`kcm_kwindecoration`, Klassy's own dialog): the title bar's height, which buttons and on which side, corners,
-  border and shadow, the frame's material. Rounded corners and buttons are set once by `atom/kwin.py` and can't be chosen today.
+  border and shadow, the frame's material. `atom/kwin.py` sets the corners and buttons once; after that only KDE's and Klassy's own dialogs change them.
 - [ ] **Motion** (`kcm_animations`, `kcm_kwin_effects`): one speed for everything, how windows open, close, minimize and move, and
   switching desktops, each shown moving. A calm and a none.
 - [ ] **Fonts** (`kcm_fonts`, `kcm_fontinst`): the interface's, the fixed one and the clock's, seen on real text; installing one by dropping it in.
