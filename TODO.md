@@ -25,12 +25,15 @@ before the change.
 | 12 | Glass: HDR and frost cost | 4, 5, 8 | done 2026-12-22, to see on a real HDR screen |
 | 13 | Memory | 4, 6 | medium |
 | 14 | New features | see each | done 2026-12-22, but for one idea |
-| 15 | Taskbar theming and the materials menu, reworked | - | built 2026-12-24, for the user to try |
-| 16 | The UX report: 80 findings, in nine parts | 16e goes with 15 | done 2026-12-24, but for R1 (a question) and Atom in other languages |
+| 15 | Taskbar theming and the materials menu, reworked | - | tried 2026-12-25; unified UX rework in 17 |
+| 16 | The UX report: 80 findings, in nine parts | 16e goes with 15 | done 2026-12-24, but for Atom in other languages |
+| 17 | Unified desktop customization: taskbar, materials, desktop widgets, clock & depth | 15 | large (lab first) |
+| 18 | The rest of the theming: everything KDE still asks for in a window of its own | 17 | large, one part at a time |
+| 19 | Pointers: a framework for 2D and 3D ones, and the cat | 17 (its page), a spike first | very large |
 
 The numbers stay when a batch is done. Do 1 to 5 in order (3 and 4 can swap). Between them, or whenever a change of subject helps: 10 after 2, 7 at any
 time. "Lab first" means the design is settled in the Atom lab before any QML is written.
-**15 comes before anything new in the taskbar's looks or the materials**: until the user has tried it, only bug fixes there.
+**17 comes before anything new in the taskbar's editor, look deck, desktop widgets or desk clock**: lab first, settled with the user in the Atom lab before writing QML.
 
 ## Small leftovers
 
@@ -87,14 +90,14 @@ Measure with `tools/memory.py` (PSS+swap); the hourly log is in `~/.local/state/
 
 - [ ] **More layers in a mix.** A mix (2026-12-22) is a material with a colour, its amount, Liquid glass's frost and
   readable text. Two of the materials' own effects could go over any of them: Sanded glass's grain and Aurora's glow.
-  After 15, lab first, and only if the user wants them: both cost a pass on every surface, and KWin's windows need them too.
+  After 17, lab first, and only if the user wants them: both cost a pass on every surface, and KWin's windows need them too.
 
 ## 15. Taskbar theming and the materials menu, reworked
 
 - [x] **One place to choose the look** (2026-12-24): the look deck, a low bar of answers over the desktop, worn by the real thing
   while you choose (`qml/Atom/look/`). It took over the Theme page's Materials and Taskbar tabs, the taskbar editor's Look tab
-  and the top strip's settings. Picked from three designs by a fresh
-  reviewer; the user still has to try it, and it can be taken back by itself.
+  and the top strip's settings. User feedback (2026-12-25): the banner itself feels good, but its split from the taskbar editor
+  feels off and desktop widgets are unreachable — reworked into one unified customization flow in batch 17.
 
 ## 16. The UX report of 2026-12-23
 
@@ -152,7 +155,7 @@ were judged by a fresh pair of eyes, and the choice is noted here.
 - [x] F15 (4): Esc on the Theme page leaves you in the launcher, even if you came from the desktop.
 - [x] F19 (3): In Atom's launcher only the picked app or result has a name.
 - [x] B27 (4): In any language but English, the launcher's categories lose their icons.
-- [ ] R1 (4): A click on empty space doesn't close the launcher.
+- [x] R1 (4): A click on empty space doesn't close the launcher. Kept as it is, on purpose (the user, 2026-12-25): a right click does.
 
 ### 16e. The Theme page, with batch 15
 
@@ -210,3 +213,115 @@ were judged by a fresh pair of eyes, and the choice is noted here.
 - [x] M6 (3): Dates and units can't be changed.
 - [ ] M6, the rest: Atom only speaks English. Needs every shown text to go through one translation function, page by page;
       Portuguese first.
+
+## 17. Unified desktop customization: taskbar, materials, desktop widgets, clock & depth
+
+Lab first (the user, 2026-12-25): iterate on the whole UX in the Atom lab (`~/Projects/personal/atom-lab`) with the user
+before implementing anything in the repo. Right now desktop customization is split across disconnected surfaces: the look
+deck (`qml/Atom/look/`, whose low material/style selection banner feels good on its own), a separate taskbar editor
+(`qml/AtomBar/editor/`, connected only by abrupt mode-closing jumps via `FineTune.qml` "Arrange it" and `Deck.qml` "Try
+its look on…"), the Theme page's Desktop tab (`StudioDesktop.qml` for the clock and depth toggle), and Plasma's desktop
+widgets (buried under right-click › `Plasma Options` by `qml/Atom/DeskMenu.qml` / `pkg/atom-native/src/desktopmenu.cpp`,
+leaving no discoverable way to add or manage widgets on the desktop).
+
+- [ ] **One unified customization UI (lab first).** Bring desktop widgets, the desktop clock, taskbar style/customization
+  and materials into a single, cohesive UI over the live desktop — morphing between modes or using subpages, keeping what
+  already feels good about the look deck's banner while eliminating the awkward split between taskbar materials/style and
+  taskbar editing/arrangement.
+- [ ] **First-class desktop widgets ("widgets on screen") access.** Make adding, arranging and managing widgets on the
+  desktop itself immediately discoverable inside this unified customization UI (and reachable from the desktop right-click
+  menu), rather than hiding Plasma's widget explorer / desktop edit mode inside `Plasma Options`.
+- [ ] **Draggable desktop clock widget** (needs the unified desktop customization UI above). Let the user drag and place
+  the desktop clock directly on the desktop — both the quiet clock (`plasmoids/com.viviatech.desk/contents/ui/ClockWindow.qml`)
+  and lock-screen clock faces (`FaceWindow.qml`) — overriding the automatic spot from `atom/layout.py` / `atom/deskclock.py`
+  with a way to snap back to automatic placement (keeping legibility/backing checks and media card non-overlap working).
+  Automatic places stay out of the upper left; what's placed by hand can go anywhere (the user, 2026-12-25).
+- [ ] **Fine-tune the depth effect (depth placement)** (goes with the draggable clock and unified UI). Extend the depth
+  effect beyond the on/off toggle (`StudioDepth.qml`): let the user fine-tune depth placement live on the desktop — adjusting
+  the depth plane / cut threshold (which foreground layers stand in front of vs behind the clock, currently auto-picked in
+  `atom/depth.py` and `atom/lock.py`) alongside the clock's position, with live mask updates and a reset to automatic.
+
+## 18. The rest of the theming
+
+The user, 2026-12-25: Atom takes the theming of the whole system into its own hands. What we can't build ourselves we wrap, as with the
+taskbar, KWin and the widgets: KDE's setting and its files underneath, Atom's page and additions on top. Every item below becomes a place
+in batch 17's UI (the same controls, Undo, saved looks and "every screen"), never a page with its own rules. For each: found at runtime
+(never a hardcoded list), written through `kde.kde_set()` / `changes.tracked()` so Undo and uninstall know it, part of a saved look,
+and KDE's own page keeps working for whoever opens it.
+
+Already Atom's: wallpaper, colours, materials, the taskbar's looks, the top strip, the launcher, the lock screen's face, the desktop's
+clock, icon themes, the selection ring, keyboard lights, login and boot in the palette's colours.
+
+- [ ] **Pointer** (`kcm_cursortheme`): theme and size, with a real preview of every shape. Its page is where batch 19 lands.
+- [ ] **Window frames** (`kcm_kwindecoration`, Klassy's own dialog): the title bar's height, which buttons and on which side, corners,
+  border and shadow, the frame's material. Rounded corners and buttons are set once by `atom/kwin.py` and can't be chosen today.
+- [ ] **Motion** (`kcm_animations`, `kcm_kwin_effects`): one speed for everything, how windows open, close, minimize and move, and
+  switching desktops, each shown moving. A calm and a none.
+- [ ] **Fonts** (`kcm_fonts`, `kcm_fontinst`): the interface's, the fixed one and the clock's, seen on real text; installing one by dropping it in.
+- [ ] **Sounds** (`kcm_soundtheme`): the theme, which moments make one, hear them, how loud.
+- [ ] **App style** (`kcm_style`, GTK's, Kvantum): how buttons and lists look in apps, one choice that reaches Qt and GTK apps alike.
+- [ ] **The window switcher** (`kcm_kwintabbox`) and the volume and brightness pop-up: Atom's own, in its materials.
+- [ ] **Desktop icons** (KDE's folder view): shown or not, size, labels, sorting, the grid. Today only in KDE's "Desktop and Wallpaper".
+- [ ] **Wallpaper**: a slideshow (chosen pictures, how often, in what order), another per screen turned, moving wallpapers (video or a shader)
+  with a rest under full screens and on battery.
+- [ ] **Day and night**: two looks and when they swap (sunset, a time, by hand), with Night Light's warmth on the same page (`kcm_nightlight`,
+  `kcm_nighttime`).
+- [ ] **Which apps follow the wallpaper**: terminal, editor, browser, btop, MangoHud, GTK apps, each on or off, in one list. Today it's all or
+  nothing.
+- [ ] **Splash, login and boot** in one place, shown as they'll look (`kcm_splashscreen`, `kcm_plasmalogin`, `kcm_plymouth`; root steps ask once).
+- [ ] **KDE's global themes** (`kcm_lookandfeel`): applying one writes over most of Atom's choices. Offer it as a look to try on (what it would
+  change, listed), and a way back.
+- [ ] **More from the store**: KDE's "Get new" (KNewStuff) for pointers, icons, sounds and widgets inside our own page, with the size, the author
+  and what it runs before installing.
+
+## 19. Pointers: a framework for 2D and 3D ones, and the cat
+
+The user's idea, 2026-12-25. The product is **the framework**; pointers are what people make with it and share. We build one 3D pointer
+ourselves, the cat, as the benchmark and the test of it: if the framework can carry a cat, it can carry anything.
+
+The page has two halves, **2D pointers** and **3D pointers**. Both are folders you drop in (`~/.config/atom-plasma/pointers/<id>/`, with a
+manifest, as materials, bar styles and lock faces are), with a gallery, a live test area, options the pointer declares itself, and skins.
+
+- [ ] **A spike first: who draws it.** KWin's effect API has what's needed (checked in 6.8.4's headers: `hideCursor()`, `mouseChanged` with
+  the buttons, `cursorShapeChanged`, `cursorImage()`, `OffscreenQuickView`), so it's an effect beside `atom_glass`, not a window (Wayland
+  windows can't know where the pointer is). To measure: the lag against KWin's own pointer (it moves on a hardware plane, an effect's
+  doesn't), what drawing it costs at 144/160 Hz, and Qt Quick 3D inside KWin against a small glTF renderer of our own. A crash in it must
+  never take KWin along: off after one, back to the 2D pointer. To find out: how to know the shape's *name* (the API gives its picture).
+- [ ] **The triggers: one engine, read by every pointer, 2D or 3D.** The pointer's logic becomes named events and live values, and a pointer
+  only says what it does with them:
+  - Values: speed, acceleration, heading, how sharply it's turning, how long it has been still, clicks per second.
+  - Moving: starts, slow (up to X), fast (over X), a sudden dash, a sharp turn, stops, reaches an edge, changes screen.
+  - Buttons: left, right and middle down and up, double click, many clicks in a row, holding, dragging, dropping, the wheel.
+  - Under it: something clickable, text, a resize edge, something forbidden, something draggable.
+  - The system: loading, still for N seconds, typing, a full-screen game, a screenshot or recording.
+  Thresholds have one good default for all, and a pointer or its user can change them. Events have priorities and a least time, so quick
+  ones don't flicker (a dash interrupts a walk, a walk never interrupts a paw hit).
+- [ ] **2D pointers.** Today's cursor themes as they are, and on top, for any of them: colours from the wallpaper, size, a trail (length, width,
+  how long it stays, how it fades, colour), click effects (a ring, sparks, a press; separate from the pointer's own reaction), a glow,
+  growing when it's shaken. Also frame-by-frame pointers that answer the triggers without any 3D.
+- [ ] **3D pointers.** A rigged model (glTF) with its clips, a state machine in the manifest (state, clip, blend time, what leads out of it),
+  procedural layers on top (leaning into turns, feet that keep up with the speed, looking where it's going), a hotspot tied to a bone, light
+  from the wallpaper's palette, a soft shadow on what's below.
+- [ ] **Skins.** One pointer, many looks: textures, colours or a shader of its own, listed in the pointer's folder, each with a preview.
+- [ ] **The cat**, our benchmark. A fully rigged cat with procedural walking, running and idling:
+
+  | What the pointer does | What the cat does |
+  |---|---|
+  | Moves up to X | walks, then runs |
+  | Moves suddenly and fast | a quick leap |
+  | Turns sharply | stumbles over, and jumps back up |
+  | Left click | a paw hit |
+  | Many left clicks | scratches |
+  | Right click | jumps, with a double paw hit |
+  | Over something clickable | its ears stand up |
+  | Loading | its tail wiggles |
+  | Still | sits |
+  | Still for over 15 seconds | rests: a loaf, or curls up |
+
+  Skins: orange, black, white, and one that shows what a shader can do (liquid glass, rainbow, celestial).
+- [ ] **It's still a pointer.** What's under it can be hit exactly, always: the hotspot never moves with an animation, a small precise tip shows
+  over text and little targets, and it's never bigger than what it points at needs. Full-screen games and remote desktop get the plain
+  pointer. It rests on battery saver, honours reduced motion, and shows in screenshots and recordings when the pointer should.
+- [ ] **For the people who make them**: a contract (README, a schema, `rice.py pointer check DIR`), a workbench that plays every trigger by hand
+  and shows the state it's in, a budget it warns about (triangles, texture size, milliseconds a frame), and a small example of each kind.
+  A dropped-in pointer is data and shaders, never code that runs.
