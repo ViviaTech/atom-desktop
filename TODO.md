@@ -224,6 +224,11 @@ its look on…"), the Theme page's Desktop tab (`StudioDesktop.qml` for the cloc
 widgets (buried under right-click › `Plasma Options` by `qml/Atom/DeskMenu.qml` / `pkg/atom-native/src/desktopmenu.cpp`,
 leaving no discoverable way to add or manage widgets on the desktop).
 
+**Picked (the user, 2026-12-25): the lab's "Layers"** (`studies/customize.html`, round 2): the desktop comes apart into its
+layers, you pull one out and set it in a sheet beside the picture, one sheet deeper per step (taskbar › island › widget). One
+page for all of it, so it **replaces the Theme page** (`ThemeStudio.qml`) as well as the look deck and the taskbar editor:
+everything those do today must be in it before they go. Still iterated on in the lab; nothing here before the design is settled.
+
 - [ ] **One unified customization UI (lab first).** Bring desktop widgets, the desktop clock, taskbar style/customization
   and materials into a single, cohesive UI over the live desktop — morphing between modes or using subpages, keeping what
   already feels good about the look deck's banner while eliminating the awkward split between taskbar materials/style and
