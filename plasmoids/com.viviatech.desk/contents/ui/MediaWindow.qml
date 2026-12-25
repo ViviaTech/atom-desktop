@@ -1,7 +1,7 @@
 import QtQuick
 import Rice
 
-// Now playing, under the clock on one screen, only while something plays (MediaCard.qml is what's drawn). Its colours are
+// Now playing, beside the clock on one screen, only while something plays (MediaCard.qml is what's drawn). Its colours are
 // the screen's palette (a glass card, like the bar's islands).
 DeskWindow {
     id: mw
@@ -10,9 +10,10 @@ DeskWindow {
 
     HoverHandler { id: hover }
 
-    // flush with the clock's text above it (the clock keeps that much padding inside its window)
-    readonly property bool flushRight: d.lay ? d.lay.align === "right" : true
-    readonly property real inset: d.lay ? Math.round(Math.max(d.lay.clock.h * 0.07, 30)) : 0     // = ClockWindow.pad
+    // flush with the quiet clock's text above it (that clock keeps that much padding inside its window), or at its own place
+    // beside a face (`mediaAlign`: atom/deskclock.py)
+    readonly property bool flushRight: d.lay ? (d.lay.mediaAlign || d.lay.align) === "right" : true
+    readonly property real inset: d.lay && !d.lay.mediaAlign ? Math.round(Math.max(d.lay.clock.h * 0.07, 30)) : 0     // = ClockWindow.pad
     MediaCard {
         anchors.fill: parent
         anchors.leftMargin: mw.flushRight ? 0 : mw.inset

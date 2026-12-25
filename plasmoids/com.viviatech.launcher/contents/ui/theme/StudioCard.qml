@@ -11,6 +11,7 @@ Focusable {
     property string note: ""
     property string words: ""               // a line or two under its name
     property bool current: false
+    property bool tickLeft: false           // the tick in the other corner: the picture has something in this one
     act: Words.use(current)
     spoken: name
     Accessible.role: Accessible.RadioButton
@@ -32,7 +33,8 @@ Focusable {
     }
     Rectangle {         // the one in use
         visible: card.current
-        anchors.right: pic.right; anchors.top: pic.top; anchors.margins: card.studio.d(8)
+        x: card.tickLeft ? card.studio.d(8) : pic.width - width - card.studio.d(8)
+        y: card.studio.d(8)
         width: card.studio.d(28); height: width; radius: width / 2
         color: card.lk.primary
         Text { anchors.centerIn: parent; text: "check"; color: card.lk.surfaceLowest; font.family: Tokens.font.icons; font.weight: Font.Bold; font.pixelSize: card.studio.d(18) }

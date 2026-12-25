@@ -14,6 +14,7 @@ Item {
     property Item col: null
     property Item timeRow: null
     property bool hovered: false
+    readonly property var touch: [clawd, bubble]      // what takes the pointer (on a face of the clock the rest is the desktop's)
 
     anchors.fill: parent
 

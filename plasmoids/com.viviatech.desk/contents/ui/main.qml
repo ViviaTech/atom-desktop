@@ -7,7 +7,7 @@ import Atom
 import Rice
 
 // Atom Desk: the desktop's information layer, one per screen. A clock with the date and a status
-// line (weather · theme · music) on every screen, plus the music card and any enabled module desk
+// line (weather · theme · music) on every screen (the quiet one, ClockWindow, or a face, FaceWindow), plus the music card and any enabled module desk
 // overlays (`_desk.overlays`) on the designated desk screen. Everything is drawn in layer-shell
 // windows on the bottom layer (over the wallpaper, under every window), placed by rice.py in the
 // wallpaper's quiet zone (layout.py -> palette `_layout`; never the upper-left quadrant) in light
@@ -39,6 +39,9 @@ PlasmoidItem {
     }
     readonly property var lay: pal.values._layout ?? null
     readonly property var desk: pal.values._desk ?? ({})
+    // the face the clock wears (atom/deskclock.py), null: the quiet clock. One that doesn't load is left alone till the next start
+    property string broken: ""
+    readonly property var clock: { const c = pal.values._clock ?? null; return c && c.url && c.url !== broken ? c : null }
     readonly property bool ready: pal.loaded && lay !== null && qscreen !== null
 
     // ---- time, to the minute
@@ -112,6 +115,10 @@ PlasmoidItem {
     Instantiator {
         model: root.qscreen ? [root.qscreen] : []
         delegate: ClockWindow { d: root }
+    }
+    Instantiator {
+        model: root.qscreen ? [root.qscreen] : []
+        delegate: FaceWindow { d: root }
     }
     Instantiator {
         model: root.qscreen && root.desk.media === true ? [root.qscreen] : []

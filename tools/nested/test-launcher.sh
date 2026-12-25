@@ -48,6 +48,7 @@ printf 'simplified\n' > "$N/config/atom-test-style"     # this tests the simplif
 start_plasma 7
 qml6 "$REPO/tools/nested/app.qml" >> "$N/out/app.log" 2>&1 & app=$!
 for i in $(seq 30); do grep -q "island a at" "$L" && break; sleep 0.3; done
+for i in $(seq 40); do grep -q "app active true" "$N/out/app.log" && break; sleep 0.25; done      # (its window is up: without it the first letter opens the search)
 J=$(grep -o 'ATOM island launcher at [0-9]* [0-9]*' "$L" | tail -1 | awk '{print $5, $6}')
 [ -n "$J" ] || J="40 877"
 step() { mark "$1"; echo "## $1" >> "$N/out/app.log"; }
@@ -75,9 +76,9 @@ step "tab sections";    $F key 15 wait 700 key 15 wait 700 key 15 wait 700 key 1
 step "into Launcher";   $F key 106 wait 700 key 108 wait 800; shot l-slider              # its style, then down: the size slider
 step "slide";           $F key 106 wait 150 key 106 wait 1500; shot l-slid              # two steps up, applied after the pause
 step "to Desktop";      $F key 1 wait 600 key 15 wait 900                                  # Esc: to the sections (on Launcher), Tab: Desktop
-$F key 106 wait 700                                                                         # into it, then down to the clock backing
-for k in 1 2 3 4 5; do sed -n '/ATOM ## to Desktop/,$p' "$L" | grep -q 'ATOM theme focus bk:' && break; $F key 108 wait 500; done; shot l-desk
-step "backing";         $F key 28 wait 900; shot l-backing                                 # Enter: that choice (a dry run)
+$F key 106 wait 700                                                                         # into it (the clock in use), then down to the first chips under the clocks: their backing, or the date
+for k in 1 2 3 4 5; do sed -n '/ATOM ## to Desktop/,$p' "$L" | grep -q 'ATOM theme focus \(bk\|dt\):' && break; $F key 108 wait 500; done; shot l-desk
+step "chip";         $F key 28 wait 900; shot l-chip                                 # Enter: that choice (a dry run)
 step "to depth";        for k in 1 2 3 4; do sed -n '/ATOM ## to depth/,$p' "$L" | grep -q 'ATOM theme focus tg:depth' && break; $F key 108 wait 500; done; shot l-depth
 step "depth";           $F key 28 wait 900; shot l-depth-on                                # Enter: the depth effect's switch (a dry run)
 step "lock screen";     $F key 1 wait 600 key 15 wait 900 key 106 wait 700 key 106 wait 600 key 28 wait 900; shot l-lock   # Tab: Lock screen; into it (the face in use), the next one, Enter (a dry run)
@@ -105,7 +106,7 @@ step end
 kill $app; stop_plasma
 I
 chmod +x "$t/inner.sh"
-N=$("$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" 120 | tail -1)
+N=$("$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" 160 | tail -1)
 L="$N/out/plasmashell.log"
 fail=0
 check() { if grep -q -- "$2" "$3"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
@@ -127,13 +128,15 @@ after "Tab walked the sections"       "tab sections" 'ATOM theme section launche
 after "into the section, down to its slider" "into Launcher" 'ATOM theme focus sl:lsize (key)'
 after "Esc left the Theme page"     "theme back" 'ATOM home tab 0 row'
 after "Tab reached Desktop"           "to Desktop" 'ATOM theme section desk'
-after "...the keys walked down to the clock backing" "to Desktop" 'ATOM theme focus bk:'
-after "...and Enter chose it"         "backing" 'ATOM theme activate bk:'
-chip=$(sed -n '/ATOM ## backing/,$p' "$L" | grep -o 'ATOM theme activate bk:[a-z]*' | head -1 | cut -d: -f2)
-if [ -n "$chip" ] && [ "$chip" != "$("$here/../../rice.py" desk backing)" ]; then
-    after "...as a dry run of its command" "backing" "ATOM theme run .*rice.py desk backing $chip"
+after "...on the clock in use"        "to Desktop" 'ATOM theme focus ck:'
+kind=backing; key=bk; "$here/../../rice.py" desk clock | grep -q '^\* quiet' || { kind=date; key=dt; }     # (only the quiet clock has a backing)
+after "...the keys walked down to the clock's $kind" "to Desktop" "ATOM theme focus $key:"
+after "...and Enter chose it"         "chip" "ATOM theme activate $key:"
+chip=$(sed -n '/ATOM ## chip/,$p' "$L" | grep -o "ATOM theme activate $key:[a-z]*" | head -1 | cut -d: -f2)
+if [ -n "$chip" ] && [ "$chip" != "$("$here/../../rice.py" desk $kind)" ]; then
+    after "...as a dry run of its command" "chip" "ATOM theme run .*rice.py desk $kind $chip"
 fi
-after "down from the backing to the depth effect's switch" "to depth" 'ATOM theme focus tg:depth'
+after "down from there to the depth effect's switch" "to depth" 'ATOM theme focus tg:depth'
 after "...and Enter switched it (a dry run)" "depth" 'ATOM theme run .*rice.py modules \(enable\|disable\) depth'
 after "Tab reached Lock screen, on the face in use" "lock screen" 'ATOM theme focus lk:'
 after "...and Enter chose the next one (a dry run)" "lock screen" 'ATOM theme run .*rice.py lockscreen [a-z]*$'

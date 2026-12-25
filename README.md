@@ -192,6 +192,7 @@ The bar's widgets are islands, and their panels all open on one morphing sheet p
 - **Power** (power button on the status island or launcher): a circular backdrop ripple (with curved optical meniscus in Liquid glass) spreads across every monitor and presents session actions.
 - **Game controller & On-Screen Keyboard** (`bin/pad.py`, `atom-plasma-pad` service): full couch/TV desktop control with D-pad/stick navigation, automatic pause while a game has focus, and a themed on-screen keyboard (`pkg/atom-pad-im` input method supporting full layouts & accents), on the lock screen too. Signing in after a restart with nothing but a controller: `bin/boot.py login-keyboard` (once, with your password) puts a keyboard for it on Plasma's login screen.
 - **Atom Settings** (`pkg/atom-settings/`, `qml/AtomSettings/`): standalone C++20/Qt6/KF6 System Settings host that discovers and hosts KDE QML KCMs at runtime via `KQuickConfigModuleLoader`, applies Atom's glass skin (`UrlInterceptor` + generated Union CSS + per-process color scheme), provides explicit Apply/Discard semantics, a custom `DisplayPage`, and Atom's native module pages (`Features`, `Battery saver`, `Controller`).
+- **Desktop clock** (`atom desk clock quiet|monument|still|orbit`): small on a calm corner of the wallpaper, or one of the lock screen's faces: as wide as the screen and behind the scenery, grown, or in a ring of light. Clicks go through it to the desktop.
 - **Lock screen** (`atom lockscreen monument|still|orbit|plasma`): the wallpaper with the time as part of it, behind what's near in the picture if you like. Three faces, and your own ([qml/AtomLock/README.md](qml/AtomLock/README.md)). The password prompt stays Plasma's own, and Atom's part is tried in Plasma's lock screen before it's switched on.
 - **Status island, Notifications & Calendar**: replaces Plasma's system tray with stacked quiet icons, notification beads, a unified Control Center (Wi-Fi, Bluetooth, DND, night light, power profile, battery saver, per-app volume, per-screen brightness, media controls, and the optional user-configured Room connector), notification cards growing out of the status island (answer a message, pause or stop a copy, right there; the list keeps them all), your country's public holidays + Google Calendar (`bin/agenda.py`), and clipboard history on `Meta+V`.
 
@@ -235,6 +236,7 @@ atom launcher style simplified|atom | launcher size F           launcher style a
 atom ui show|set ... | top size F                               taskbar and top strip sizing
 atom top strip [show=on|off look=pills|line ...]                the strip of open windows at the top of the screens
 atom icons [NAME]                                               the icon themes there are, or the one in use from now on
+atom desk clock [quiet|monument|still|orbit]                    the desktop's clock
 atom desk music on|off | desk date|backing ...                  what the desk's clocks show
 atom walls-index                                                index wallpapers (mood, hue, palette)
 bin/pad.py status | mode auto|desktop|game                      game controller daemon (atom-plasma-pad.service)
@@ -267,7 +269,7 @@ Shortcuts: `Meta` opens the launcher; `Meta+V` clipboard history; `Meta+S` Contr
 | `qml/AtomSettings/` | Standalone System Settings UI, custom `DisplayPage`, Atom native module pages (`AtomFeaturesPage`, `AtomBatteryPage`, `AtomPadPage`), and Kirigami/Union skin components |
 | `plasmoids/` | Core Plasma 6 widgets (`com.viviatech.{bar,launcher,glimpse,desk,clock,status,quick,sysstats,network,storage,session,tiling,button,shell}`; `bar` is the panel container, `button` any bar button: `atom/buttons.py`) |
 | `lnf/` | Look-and-feel package (`com.viviatech.rice`): splash, and the layout a new profile starts with (Atom's bar) |
-| `wallpapers/`, `qml/AtomLock/` | The lock screen: Atom's wallpaper plugin for Plasma's greeter, and the faces it shows the time with ([qml/AtomLock/README.md](qml/AtomLock/README.md)) |
+| `wallpapers/`, `qml/AtomLock/` | The lock screen: Atom's wallpaper plugin for Plasma's greeter, and the faces it and the desktop's clock show the time with ([qml/AtomLock/README.md](qml/AtomLock/README.md)) |
 | `plasma-style/`, `kwin/`, `templates/`, `shell/` | Plasma Style generator, KWin effects & `rice_islands` script, config templates, shell rice |
 | `systemd/` | Core & native module user units (display watcher, updater, keyboard RGB, pad daemon) |
 | `pkg/` | Native builds (`atom-native` C++ QML plugin, `atom-glass` C++23 KWin effect for live glass, `atom-settings` C++20/Qt6/KF6 host, `atom-pad-im` Wayland IM) and optional PKGBUILDs |

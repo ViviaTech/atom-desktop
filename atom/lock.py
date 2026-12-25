@@ -266,14 +266,17 @@ def _behind(grid, t, rects, ys, xs):
     return np.where(ok, score, np.inf), sum(at(out, c) for c in cells) / sum(n)
 
 
-def _corner(grid, w, h, taken):
-    """The corner for the date and the weather: the calmest one whose ink reads, off the time (`taken`)."""
+def _corner(grid, w, h, taken, desk=False):
+    """The corner for the date and the weather: the calmest one whose ink reads, off the time (`taken`); never the
+    desktop's upper left."""
     bw, bh = (w * DATE[0], h * DATE[1]) if w >= h else (w * 0.5, h * 0.05)
     bw, bh = max(200, bw), max(60, bh)
     mx, my = w * SIDE, h * EDGE
     best = None
     for bottom in (True, False):
         for right in (True, False):
+            if desk and not bottom and not right:
+                continue
             x, y = w - mx - bw if right else mx, h - my - bh if bottom else my
             c = grid.cells((x, y, bw, bh))
             ink, contrast = _ink(grid.scene, c)
@@ -286,8 +289,9 @@ def _corner(grid, w, h, taken):
     return best[1]
 
 
-def _monument(grid, w, h):
-    """The digits as wide as the screen, or, off somebody who'd be under them, smaller or two over two beside them."""
+def _monument(grid, w, h, desk=False, free=False):
+    """The digits as wide as the screen, or, off somebody who'd be under them, smaller or two over two beside them.
+    `free`: clear of the upper-left quadrant, where the desktop's icons are (on a screen with room for that)."""
     import numpy as np
     full = digits(w, h, 0)[1]
     ts, best = grid.planes(0.08, 0.78), None
@@ -303,6 +307,10 @@ def _monument(grid, w, h):
         gap = max(0.0, min(w * 0.045, (w - wide) / 2))
         xs = np.unique(np.round(np.linspace(gap, w - wide - gap, 1 if w - wide - 2 * gap < w * 0.02 else 17) / grid.C).astype(int))
         ys, xs = (np.clip(v, 0, n - round(q / grid.C) - 2) for v, n, q in ((ys, grid.H, block), (xs, grid.W, wide)))
+        if free:
+            off = (xs[None, :] * grid.C >= w / 2) | (ys[:, None] * grid.C >= h / 2)
+            if not off.any():
+                continue
         base = (0.7 * (1 - f / full) + 0.35 * np.abs(ys[:, None] * grid.C - rest) / h
                 + 0.12 * np.abs(xs[None, :] * grid.C + wide / 2 - w / 2) / w)
         for t in [None, *ts]:
@@ -310,18 +318,22 @@ def _monument(grid, w, h):
             if t is None:
                 score = np.zeros_like(out)
             score = score + base + 1.05 * out
+            if free:
+                score = np.where(off, score, np.inf)
             i = np.unravel_index(np.argmin(score), score.shape)
             if np.isfinite(score[i]) and (best is None or score[i] < best[0]):
                 x, y = float(xs[i[1]] * grid.C), float(ys[i[0]] * grid.C)
                 best = (float(score[i]), t, f, [(r[0] + x, r[1] + y, r[2], r[3]) for r in rects], (x, y, wide, block))
+    if best is None:                                        # (a tall screen: nowhere beside the icons)
+        return _monument(grid, w, h, desk)
     score, t, f, rects, area = best
     light = float(np.mean([grid.scene.Y[grid.cells(r)].mean() for r in rects]))
     ink, contrast = _ink(grid.scene, grid.cells((*area[:3], area[3] * 0.7)), True)  # (it thins out below)
     return {"size": round(f, 1), "digits": [[round(v, 1) for v in r] for r in rects], "ink": ink, "light": round(light, 3),
-            "contrast": round(contrast, 2), "plane": t, "score": round(score, 3), "date": _corner(grid, w, h, area)}
+            "contrast": round(contrast, 2), "plane": t, "score": round(score, 3), "date": _corner(grid, w, h, area, desk)}
 
 
-def _still(grid, w, h):
+def _still(grid, w, h, desk=False):
     import numpy as np
     from . import layout
     tall, C = h > w, grid.C
@@ -345,6 +357,8 @@ def _still(grid, w, h):
     mx, my = min(round(w * SIDE / C), (nx - 1) // 2), min(round(h * EDGE / C), (ny - 1) // 2)
     ok = np.zeros(sr.shape, bool)
     ok[my:ny - my, mx:nx - mx] = True
+    if desk and (off := ok & ((xs >= grid.W / 2) | (ys >= grid.H / 2))).any():      # (the upper left is the icons')
+        ok = off
     y, x = (int(v) for v in np.unravel_index(np.argmin(np.where(ok, score, np.inf)), score.shape))
     align = "right" if right[y, x] else "left"
     m = layout.measure(grid.scene, x, y, bw, bh, align, tall, rows(align))
@@ -352,15 +366,20 @@ def _still(grid, w, h):
             "ink": m["ink"], "contrast": m["contrast"], "busy": m["busy"], "light": round(float(grid.scene.Y[y:y + bh, x:x + bw].mean()), 3), "plane": None}
 
 
-def _orbit(grid, w, h):
+def _orbit(grid, w, h, desk=False):
     R = ORBIT * eq_height(w, h)
     mx, my = R + w * 0.035, R + h * 0.055
     ts = grid.planes(0.1, 0.9)
     spots = []
+    x0, y0 = mx, my
+    if desk and w / 2 + R <= w - mx:                       # (the upper left is the icons': the right half, or the lower)
+        x0 = w / 2 + R
+    elif desk and h / 2 + R <= h - my:
+        y0 = h / 2 + R
     for i in range(13):
-        cx = mx + (w - 2 * mx) * i / 12 if w > 2 * mx else w / 2
+        cx = x0 + (w - mx - x0) * i / 12 if w > 2 * mx else w / 2
         for j in range(5):
-            cy = my + (h - 2 * my) * j / 4 if h > 2 * my else h / 2
+            cy = y0 + (h - my - y0) * j / 4 if h > 2 * my else h / 2
             for off in (0.0, -0.2, -0.38):                     # (the text may stand higher in the ring, off what's near)
                 ty = cy + off * R
                 text = grid.cells((cx - 0.70 * R, ty - 0.30 * R, 1.40 * R, 0.66 * R))
@@ -379,12 +398,51 @@ def _orbit(grid, w, h):
             "contrast": round(contrast, 2), "plane": t}
 
 
-def place(img, w, h, d=None):
+def place(img, w, h, d=None, desk="", scene=None):
     """Where each built-in face's time goes on wallpaper `img` on a w x h (logical px) screen; `d`: its depth map (0 far
-    .. 1 near), else nothing stands in front of anything. `plane`: the depth past which the picture covers the face."""
+    .. 1 near), else nothing stands in front of anything. `plane`: the depth past which the picture covers the face.
+    `desk`: on the desktop (DESK), where the upper left is left to the icons and the work: by Still and Orbit always, by
+    Monument, which takes the whole width, when there are icons ("icons"); with a place for the music card (`media`).
+    `scene`: the picture as layout.analyse() read it, when that's done already."""
     from . import layout
-    grid = _Grid(layout.analyse(img, w, h), d)
-    return {"monument": _monument(grid, w, h), "still": _still(grid, w, h), "orbit": _orbit(grid, w, h)}
+    grid = _Grid(scene or layout.analyse(img, w, h), d)
+    out = {"monument": _monument(grid, w, h, bool(desk), desk == "icons"), "still": _still(grid, w, h, bool(desk)),
+           "orbit": _orbit(grid, w, h, bool(desk))}
+    if desk:
+        o, s = out["orbit"], out["still"]["box"]
+        for face, taken in (("monument", [*out["monument"]["digits"], _rect(out["monument"]["date"])]), ("still", [_rect(s)]),
+                            ("orbit", [(o["x"] - o["r"], o["y"] - o["r"], 2 * o["r"], 2 * o["r"])])):
+            out[face]["media"] = _media(grid, w, h, taken)
+    return out
+
+
+DESK = ("desk", "icons")                # place()'s `desk`: a desktop without icons, with some
+
+
+def _rect(b):
+    return b["x"], b["y"], b["w"], b["h"]
+
+
+def _media(grid, w, h, taken):
+    """Where the music card goes beside a face on the desktop: in the calmest corner the time leaves, at the date's
+    margins; without one, on the calmest spot off it (`taken`: rectangles, logical px)."""
+    from . import layout
+    eh = eq_height(w, h)
+    mw, mh = round(eh * 16 / 9 * layout.MEDIA[0]), max(8 * grid.C, round(eh * layout.MEDIA[1]))
+    mx, my, gap = w * SIDE, h * EDGE, 0.02 * eh
+    best = None
+    for x, y, right in ((w - mx - mw, h - my - mh, True), (mx, h - my - mh, False), (w - mx - mw, my, True)):
+        if any(x < tx + tw + gap and tx < x + mw + gap and y < ty + th + gap and ty < y + mh + gap for tx, ty, tw, th in taken):
+            continue
+        score = float(grid.scene.cost[grid.cells((x, y, mw, mh))].mean())
+        if best is None or score < best[0]:
+            best = (score, x, y, right)
+    if best is None:
+        C = grid.C
+        cells = [(int(x // C), int(y // C), int(-(-tw // C)) + 1, int(-(-th // C)) + 1) for x, y, tw, th in taken]
+        cx, cy = layout.best_box(grid.scene.cost, round(mw / C), round(mh / C), cells)
+        best = (0, cx * C, cy * C, cx * C + mw / 2 > w / 2)
+    return {"x": round(best[1]), "y": round(best[2]), "w": mw, "h": mh, "align": "right" if best[3] else "left"}
 
 
 # ---------------------------------------------------------------------------------------------- what's on file
@@ -399,13 +457,14 @@ def key(img, s):
     return hashlib.sha1(raw.encode()).hexdigest()[:16]
 
 
-def _file(img, s, kind):
-    return CACHE / "lock" / f"{key(img, s)}-{kind}.json"
+def _file(img, s, kind, desk=""):
+    """(`desk`, here and below: the places on the desktop, as place() has it; atom/deskclock.py)"""
+    return CACHE / "lock" / f"{key(img, s)}-{desk + '-' if desk else ''}{kind}.json"
 
 
-def found(img, s):
+def found(img, s, desk=""):
     """What the depth job found for screen s with this wallpaper ({"places", "masks"}), None before it ran."""
-    r = util.load_json(_file(img, s, "depth"))
+    r = util.load_json(_file(img, s, "depth", desk))
     ok = isinstance(r, dict) and "places" in r and all(Path(m).is_file() for m in (r.get("masks") or {}).values())
     return r if ok else None
 
@@ -414,28 +473,33 @@ def places(img, s, cfg=None):
     """(places, masks) for screen s: the depth job's when it's wanted and done, else the plain ones (cached)."""
     if depth_on(cfg) and (r := found(img, s)):
         return r["places"], r["masks"]
-    f = _file(img, s, "plain")
+    return plain(img, s), {}
+
+
+def plain(img, s, desk="", scene=None):
+    """The places with nothing in front of the time, worked out once."""
+    f = _file(img, s, "plain", desk)
     p = util.load_json(f)
     if not isinstance(p, dict):
-        p = place(img, s["w"], s["h"])
+        p = place(img, s["w"], s["h"], desk=desk, scene=scene)
         util.save_json(f, p)
-    return p, {}
+    return p
 
 
-def compute(img, s, d):
+def compute(img, s, d, desk=""):
     """(the depth job) The places with depth map `d`, and at each one's plane the foreground's mask at the screen's
     device pixels: {"places", "masks": {face: PNG}}, kept on file."""
     from PIL import Image
     from . import depth
     pw, ph = depth.device_size(s["w"], s["h"], _scale(s))
-    got, masks, made = place(img, s["w"], s["h"], d), {}, {}
+    got, masks, made = place(img, s["w"], s["h"], d, desk), {}, {}
     for face, p in got.items():
         t = p.get("plane")
         if t is None:
             continue
         if t not in made:
             m = depth.mask(img, d, pw, ph, (0, 0, pw, ph), t, 0.12)
-            f = CACHE / "lock" / f"{key(img, s)}-{len(made)}.png"
+            f = CACHE / "lock" / f"{key(img, s)}-{desk + '-' if desk else ''}{len(made)}.png"
             f.parent.mkdir(parents=True, exist_ok=True)
             tmp = f.with_name(f.name + ".tmp.png")
             Image.merge("LA", (Image.new("L", (pw, ph), 255), Image.fromarray(m))).save(tmp)
@@ -443,7 +507,7 @@ def compute(img, s, d):
             made[t] = str(f)
         masks[face] = made[t]
     r = {"image": str(img), "places": got, "masks": masks}
-    util.save_json(_file(img, s, "depth"), r)
+    util.save_json(_file(img, s, "depth", desk), r)
     return r
 
 

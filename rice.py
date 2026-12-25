@@ -77,8 +77,11 @@
                              the strip at the top of every screen: show on|off, look pills|line, height 3..16, names,
                              pictures and music on|off (what the open shelf shows), order name|screen|recent, hold MS (how
                              long to push over a fullscreen window); nothing: as it is (atom/strip.py)
+    atom desk clock [NAME]   the desktop's clock: quiet (default; small, on a calm corner), or a face of the lock screen's:
+                             monument (as wide as the screen), still, orbit, one of yours in ~/.config/atom-plasma/lock-faces;
+                             no NAME lists them (* = in use). settings desk.clock
     atom desk backing [off|auto|always]
-                             the desk clock's backing, a soft frost behind its text: auto (default) shows it
+                             the quiet clock's backing, a soft frost behind its text: auto (default) shows it
                              only where the wallpaper under the clock is busy or too bright to read on;
                              settings desk.backing, applied live; no mode: the one in use
     atom desk date [auto|short|long|off]
@@ -192,7 +195,8 @@ Writes / applies:
     ~/.local/state/rice/palette.json            global palette (last wallpaper picked)
     ~/.local/state/rice/palette-<output>.json   per-screen palette for the widgets on that bar, with
                                                 `_layout` (where the desktop clock and music card sit on that
-                                                wallpaper) and `_desk` (com.viviatech.desk)
+                                                wallpaper), `_clock` (the face that clock wears) and `_desk`
+                                                (com.viviatech.desk)
     ~/.local/share/color-schemes/Rice{A,B}.colors  KDE colour scheme (alternated so
                                                 Plasma always sees a "new" scheme)
     ~/.local/share/konsole/Rice-<hash>.*        Konsole scheme + profile, hot-swapped into open sessions
@@ -551,9 +555,10 @@ def command(arg, args, target, screen_given):
         screens.retop()
         print(v)
     elif arg == "desk" or (arg == "bar" and len(args) >= 2 and args[1] == "gpus"):
-        # the desk clock's backing and date, the taskbar's GPU rings (the widgets read them live through Atom Prefs)
-        from atom import gpus, layout, modules
-        known = {("desk", "backing"): (layout.BACKINGS, layout.backing_mode),
+        # the desk clock's look, backing and date, the taskbar's GPU rings (the last three read live through Atom Prefs)
+        from atom import deskclock, gpus, layout, modules
+        known = {("desk", "clock"): ([f["id"] for f in deskclock.styles()], deskclock.current),
+                 ("desk", "backing"): (layout.BACKINGS, layout.backing_mode),
                  ("desk", "date"): (layout.DATES, layout.date_mode),
                  ("desk", "music"): (screens.MUSIC, screens.music_mode),
                  ("bar", "gpus"): (gpus.RINGS, gpus.rings_mode)}
@@ -561,11 +566,14 @@ def command(arg, args, target, screen_given):
         if key not in known or (len(args) > 2 and args[2] not in known[key][0]):
             sys.exit("\n".join(f"atom {s} {k} [{'|'.join(v[0])}]" for (s, k), v in known.items() if s == arg))
         current = known[key][1]
+        if len(args) == 2 and key[1] == "clock":
+            deskclock.show()
+            sys.exit(0)
         if len(args) == 2:
             print(current(util.settings()))
             sys.exit(0)
         util.patch_settings({arg: {key[1]: args[2]}})
-        if key[1] == "music":           # (which clock carries it is in the screens' palettes)
+        if key[1] in ("clock", "music"):    # (these are in the screens' palettes)
             modules.refresh_desk(util.settings())
         print(args[2])
     elif arg == "icons":

@@ -209,8 +209,9 @@ def work():
 
 def compute():
     """(in the venv) Every queued screen: its result (cached), then the palettes that still show that wallpaper get the
-    result's `_layout` and `_depth`, and the lock screen its own (atom/lock.py)."""
-    from atom import lock
+    result's `_layout` and `_depth` (or the face their clock wears: atom/deskclock.py), and the lock screen its own
+    (atom/lock.py)."""
+    from atom import deskclock, lock
     q = util.load_json(depth.QUEUE, {}) or {}
     stamp = depth.QUEUE.stat().st_mtime if depth.QUEUE.exists() else 0
     sess = functools.cache(lambda: depth.session(depth.model_path()))
@@ -219,7 +220,9 @@ def compute():
         img = s.get("image")
         if not img or not Path(img).is_file():
             continue
-        if s.get("desk", True):
+        if s.get("faces") and deskclock.found(img, s) is None:
+            lock.compute(img, s, depth.depth_of(img, s, sess), deskclock.variant())
+        if s.get("desk", True) or s.get("faces"):
             r = depth.lookup(img, s, force=True)
             if r is None:
                 t = time.monotonic()

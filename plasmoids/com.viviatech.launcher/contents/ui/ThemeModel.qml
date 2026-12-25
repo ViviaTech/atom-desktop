@@ -9,8 +9,8 @@ import Rice
 // the commands that change them (rice.py <image> / look load / theme set / ui set / desk backing, rgb.py set). The desk
 // clock's backing is no row: `backings`, backingValue (Prefs.deskBacking, or the pick on its way) and setBacking(mode) (its
 // date alike: dates/dateValue/setDate); nor is
-// its depth effect: depthOn, depthInfo (page.depth), depthStatus (its job, bin/depth.py) and setDepth(on); nor the
-// lock screen: lockInfo (page.lock), lockFaces, lockFace, setLockFace, lockDepth, setLockDepth, lockNow. Applying re-themes
+// its depth effect: depthOn, depthInfo (page.depth), depthStatus (its job, bin/depth.py) and setDepth(on); nor
+// how that clock looks: clockStyles, clockStyle, setClock(id), clockData; nor the lock screen: lockInfo (page.lock), lockFaces, lockFace, setLockFace, lockDepth, setLockDepth, lockNow. Applying re-themes
 // the desktop, and the launcher with it: its palette follows. Under the nested tests (Shell.debug) nothing is run:
 // "ATOM theme run <args>" says what would have been.
 // The way back: every command keeps the desk as it was first (atom/undo.py; nothing to ask for here). `steps` are the last
@@ -86,6 +86,20 @@ LookModel {
         if (backingValue === mode) return
         setDraft("backing", mode, false)
         run("live:backing", riceCmd(["desk", "backing", mode]), { draftKeys: ["backing"], noReload: true })
+    }
+    // how the desktop's clock looks (page.clock: atom/deskclock.py): the quiet one, whose backing that is, or a face of the
+    // lock screen's; and what the cards draw them with, per screen (clockData)
+    readonly property var clockInfo: page && page.clock ? page.clock : null
+    readonly property var clockStyles: clockInfo ? clockInfo.styles : []
+    readonly property string clockStyle: draft.clock !== undefined ? draft.clock : clockInfo ? clockInfo.current : "quiet"
+    readonly property bool clockQuiet: clockStyle === "quiet"
+    WatchedJson { id: clockLast; path: tm.clockInfo ? tm.clockInfo.last : "" }
+    readonly property var clockData: clockLast.value
+    function clockName(id) { const f = clockStyles.find(x => x.id === id); return f ? f.name : "" }
+    function setClock(id) {
+        if (clockStyle === id) return
+        setDraft("clock", id, false)
+        run("live:clock", riceCmd(["desk", "clock", id]), { draftKeys: ["clock"] })
     }
     // the desk clock's date (settings desk.date, read live through Prefs.deskDate)
     readonly property var dates: [

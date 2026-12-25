@@ -417,6 +417,7 @@ def palette_entries(r):
 def apply(results):
     """Put finished results in the palettes of the screens that still show their wallpaper (the desk reads
     its palette live; turned off meanwhile: nothing). results: [(screen, result)]."""
+    from . import deskclock
     if not results or not enabled():
         return 0
     util.hold_lock()
@@ -429,8 +430,10 @@ def apply(results):
         q = dict(p, **palette_entries(r))
         if q.get("_depth") is None:
             q.pop("_depth", None)
+        q = deskclock.dress(q, s, r["image"])
         if q != p:
             changed += util.write_if_changed(f, json.dumps(q, indent=2) + "\n")
+    deskclock.refresh()
     return changed
 
 
@@ -441,9 +444,9 @@ def info(cfg=None):
 
 
 def request(ss, cfg=None):
-    """Queue the screens that have no result yet, the desk clock's (`desk`) or the lock screen's (`lock`), and start the
-    background job (never waits for it)."""
-    from . import lock
+    """Queue the screens that have no result yet, the desk clock's (`desk`), its faces' (`faces`) or the lock screen's
+    (`lock`), and start the background job (never waits for it)."""
+    from . import deskclock, lock
     desk, locked = enabled(cfg), lock.depth_on(cfg)
     if not (desk or locked):
         return False
@@ -452,7 +455,8 @@ def request(ss, cfg=None):
         img = s.get("image")
         if not img or not s.get("w") or not s.get("h") or not Path(img).is_file():
             continue
-        need = {"desk": desk and lookup(img, s, cfg) is None, "lock": locked and lock.found(img, s) is None}
+        need = {"desk": desk and lookup(img, s, cfg) is None, "faces": desk and deskclock.found(img, s) is None,
+                "lock": locked and lock.found(img, s) is None}
         if any(need.values()):
             want.append({"name": s["name"], "image": str(img), "w": s["w"], "h": s["h"], **need,
                          "display": {"scale": float((s.get("display") or {}).get("scale", 1.0) or 1.0)}})

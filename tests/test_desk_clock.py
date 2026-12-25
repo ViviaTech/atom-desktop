@@ -3,6 +3,7 @@
 (the hourly strip first, then the status line, then the date), and its backing: a soft frost behind the text
 that shows where the layout asks for it (settings desk.backing auto), always, or never. The depth effect
 (palette `_depth`, atom/depth.py): the date above the time, and the time cut out where the foreground stands.
+And the same desk's clock as a face of the lock screen's (FaceWindow.qml, tests/qml/desk_face.qml).
 
 render() is also how a sheet of real clocks is made (the placement's before/after sheets)."""
 import json
@@ -27,7 +28,8 @@ Window {
     required property var d
     required property var modelData
     property var box: null
-    property rect inputArea
+    property var inputAreas: null
+    property bool shown: true
     readonly property var placed: box
     default property alias content: body.data
     x: box ? box.x : 0; y: box ? box.y : 0
@@ -39,6 +41,64 @@ Window {
     Item { id: body; anchors.fill: parent }
 }
 """
+OVERLAY = """import QtQuick
+// (a module's overlay: a figure on the clock, and a message)
+Item {
+    property var clockWindow: null
+    property var desk: null
+    property Item anchorItem: null
+    property Item col: null
+    property Item timeRow: null
+    readonly property var touch: [figure]
+    onClockWindowChanged: if (clockWindow) clockWindow.setNotice("test", { active: true, priority: 1, text: "A message", color: "#ff7d92", onClick: () => 1 })
+    Rectangle {
+        id: figure
+        width: 40; height: 40; color: "#d97757"
+        x: col && timeRow && anchorItem ? col.x + timeRow.x + anchorItem.x + anchorItem.width / 2 - 20 : 0
+        y: col && timeRow && clockWindow ? col.y + timeRow.y + Math.round(clockWindow.timeSize * 0.2) - 40 : 0
+    }
+}
+"""
+
+
+def stage(d):
+    """The desk's files and their stand-ins in folder `d`, for qml6 to run."""
+    for f in ("ClockWindow.qml", "FaceWindow.qml", "Notices.qml", "Weather.js"):
+        shutil.copy(DESK / f, d / f)
+    (d / "DeskWindow.qml").write_text(DESK_WINDOW)
+    (d / "Overlay.qml").write_text(OVERLAY)
+    for f in ("desk_clock.qml", "desk_face.qml"):
+        shutil.copy(ROOT / "tests/qml" / f, d / f)
+    (d / "Atom").mkdir()
+    (d / "Atom/qmldir").write_text("module Atom\nsingleton Prefs 1.0 Prefs.qml\n")
+    (d / "Atom/Prefs.qml").write_text(PREFS)
+    (d / "Rice").symlink_to(ROOT / "qml/Rice")
+
+
+# (the scenes read their inputs over file:// XHR: plasmashell has it allowed, a bare qml6 like CI's doesn't)
+ENV = dict(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="rhi", QSG_RHI_BACKEND="opengl", QT_FORCE_STDERR_LOGGING="1",
+           QML_XHR_ALLOW_FILE_READ="1")
+
+
+def render_face(clock, wall, out, shots=({},), quiet=None):
+    """The desk's clock as the face in `clock` (a palette's `_clock`) over `wall` (an image fitted to its screen): one picture
+    per dict of `shots` (what's set before it: tests/qml/desk_face.qml), saved to `out` with its number. Returns ([what it
+    said each time], stderr)."""
+    from PIL import Image
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        stage(d)
+        (d / "job.json").write_text(json.dumps({"clock": clock, "shots": list(shots), "out": str(d / "face"), "quiet": quiet,
+                                                "overlay": str(d / "Overlay.qml")}))
+        run = subprocess.run(["qml6", "-I", str(d), str(d / "desk_face.qml"), "--", str(d / "job.json")], env=dict(os.environ, **ENV),
+                             capture_output=True, text=True, timeout=60)
+        said = [json.loads(ln.split("face ", 1)[1]) for ln in run.stderr.splitlines() if "qml: face " in ln]
+        for i, got in enumerate(said):
+            if got["box"] and (d / f"face{i}.png").is_file():
+                im = Image.open(wall).convert("RGBA")
+                im.alpha_composite(Image.open(d / f"face{i}.png").convert("RGBA"), (got["box"]["x"], got["box"]["y"]))
+                im.convert("RGB").save(str(out).replace(".png", f"{i}.png"))
+    return said, run.stderr
 
 
 def render(lay, wall, frost, w, h, backing, out, depth=None, date="auto", notice=""):
@@ -49,22 +109,12 @@ def render(lay, wall, frost, w, h, backing, out, depth=None, date="auto", notice
     from PIL import Image
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
-        for f in ("ClockWindow.qml", "Weather.js"):
-            shutil.copy(DESK / f, d / f)
-        (d / "DeskWindow.qml").write_text(DESK_WINDOW)
-        shutil.copy(ROOT / "tests/qml/desk_clock.qml", d / "desk_clock.qml")
-        (d / "Atom").mkdir()
-        (d / "Atom/qmldir").write_text("module Atom\nsingleton Prefs 1.0 Prefs.qml\n")
-        (d / "Atom/Prefs.qml").write_text(PREFS)
-        (d / "Rice").symlink_to(ROOT / "qml/Rice")
+        stage(d)
         (d / "lay.json").write_text(json.dumps({k: v for k, v in lay.items() if not k.startswith("_")}))
         (d / "depth.json").write_text(json.dumps(depth))
-        # (the scene reads its inputs over file:// XHR: plasmashell has it allowed, a bare qml6 like CI's doesn't)
-        env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="rhi", QSG_RHI_BACKEND="opengl",
-                   QT_FORCE_STDERR_LOGGING="1", QML_XHR_ALLOW_FILE_READ="1")
         run = subprocess.run(["qml6", "-I", str(d), str(d / "desk_clock.qml"), "--", str(d / "lay.json"), str(wall),
                               str(frost), str(w), str(h), backing, str(d / "clock.png"),
-                              str(d / "depth.json") if depth else "", date, notice], env=env, capture_output=True, text=True,
+                              str(d / "depth.json") if depth else "", date, notice], env=dict(os.environ, **ENV), capture_output=True, text=True,
                              timeout=60)
         got = next((json.loads(ln.split("clock ", 1)[1]) for ln in run.stderr.splitlines() if "qml: clock " in ln), None)
         if got is not None:
@@ -231,6 +281,119 @@ class DeskClock(unittest.TestCase):
         got, im = self.shot(dict(lay, arrangement=None), w, h, "auto", "depth-plain", wall=wall_f, depth=dep)
         self.assertFalse(got["depth"])
         self.assertGreater(got["date"]["y"], got["time"]["y"])
+
+
+
+@unittest.skipUnless(shutil.which("qml6"), "needs qml6 (qt6-declarative)")
+class DeskFace(unittest.TestCase):
+    """The desk's clock as a face of the lock screen's: FaceWindow with what atom/deskclock.py would give it."""
+    W, H = 1600, 900
+
+    @classmethod
+    def setUpClass(cls):
+        import numpy as np
+        from PIL import Image
+        from atom import lock
+        cls.tmp = Path(tempfile.mkdtemp())
+        cls.wall = cls.tmp / "wall.png"
+        Image.new("RGB", (cls.W, cls.H), (30, 60, 110)).save(cls.wall)
+        cls.places = lock.place(cls.wall, cls.W, cls.H, desk="desk")
+        # what's near: the picture's lower half, in front of all of it
+        a = np.zeros((cls.H, cls.W), np.uint8)
+        a[cls.H // 2:] = 255
+        cls.mask = cls.tmp / "near.png"
+        Image.merge("LA", (Image.new("L", (cls.W, cls.H), 255), Image.fromarray(a))).save(cls.mask)
+        cls.faces = {f["id"]: Path(f["path"]).as_uri() for f in lock.faces()}
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def clock(self, face, url="", near=False, **place):
+        places = {k: dict(p, **(place if k == face else {})) for k, p in self.places.items()}
+        return {"face": face, "url": url or self.faces[face],
+                "d": {"w": self.W, "h": self.H, "primary": "#7aa2f7", "places": places,
+                      "masks": {face: self.mask.as_uri()} if near else {}}}
+
+    def draw(self, name, clock, *shots):
+        from PIL import Image
+        out = self.tmp / f"{name}.png"
+        said, err = render_face(clock, self.wall, out, shots or ({},))
+        self.assertEqual(len(said), len(shots) or 1, err)
+        return said, [Image.open(f).convert("RGB") if (f := self.tmp / f"{name}{i}.png").is_file() else None for i in range(len(said))], err
+
+    def clean(self, err):
+        self.assertEqual([ln for ln in err.splitlines() if "rror" in ln or "Warning" in ln or "not defined" in ln or "Unable" in ln], [], err)
+
+    def lit(self, im, box):
+        """The share of a box that isn't the plain wallpaper's any more."""
+        import numpy as np
+        a = np.asarray(im, int)[max(0, round(box[1])):round(box[1] + box[3]), max(0, round(box[0])):round(box[0] + box[2])]
+        return float((np.abs(a - (30, 60, 110)).sum(axis=2) > 60).mean())
+
+    def test_monument(self):
+        (one, two), (im, near), err = self.draw("monument", self.clock("monument"), {}, {"clock": self.clock("monument", near=True), "wait": 3600})
+        self.clean(err)
+        p = self.places["monument"]
+        for r in p["digits"]:
+            self.assertGreater(self.lit(im, r), 0.05)
+        self.assertEqual((one["time"], one["line"], one["areas"]), ("1936", "14° Overcast", []))           # (every click goes through it)
+        for r in [*p["digits"], (p["date"]["x"], p["date"]["y"], p["date"]["w"], p["date"]["h"])]:           # all of it is in the window
+            self.assertTrue(one["box"]["x"] <= r[0] and one["box"]["y"] <= r[1] and one["box"]["x"] + one["box"]["w"] >= r[0] + r[2]
+                            and one["box"]["y"] + one["box"]["h"] >= r[1] + r[3], (one["box"], r))
+        self.assertEqual(self.lit(im, (0, 0, self.W, 12)), 0)                                           # nothing round it is dimmed
+        self.assertEqual(im.getpixel((3, self.H - 3)), (30, 60, 110))
+        r = p["digits"][1]                                                                              # behind what's near
+        self.assertLess(self.lit(near, (r[0], self.H // 2 + 4, r[2], r[1] + r[3] - self.H // 2 - 4)), 0.005)
+        self.assertGreater(self.lit(near, (r[0], r[1], r[2], self.H // 2 - r[1] - 4)), 0.05)
+
+    def test_still_and_orbit_take_only_their_corner(self):
+        for face in ("still", "orbit"):
+            (got,), (im,), err = self.draw(face, self.clock(face), {})
+            self.clean(err)
+            self.assertLess(got["box"]["w"] * got["box"]["h"], 0.62 * self.W * self.H, face)
+            b = got["box"]
+            self.assertGreater(self.lit(im, (b["x"], b["y"], b["w"], b["h"])), 0.02, face)
+
+    def test_the_date_and_whats_playing(self):
+        said, _, err = self.draw("date", self.clock("still"), {"music": "Sparkle"}, {"date": "short"}, {"date": "off"})
+        self.clean(err)
+        self.assertEqual([s["date"] for s in said], ["Thursday · 17 December", "Thu · 17 Dec", ""])
+        self.assertEqual(said[0]["line"], "14° Overcast   ·   ♫  Sparkle")
+
+    def test_the_minute_goes_on_past_the_hour(self):
+        """Orbit's ring goes the short way round, and the window stays where it is."""
+        said, _, err = self.draw("minute", self.clock("orbit"), {"time": [19, 59]}, {"time": [20, 0], "wait": 550}, {"wait": 900})
+        self.clean(err)
+        self.assertEqual(said[0]["turn"], 354)
+        self.assertTrue(354 < said[1]["turn"] < 360, said[1])
+        self.assertEqual((said[2]["turn"] % 360, said[2]["time"]), (0, "2000"))
+        self.assertEqual(said[0]["box"], said[2]["box"])
+
+    def test_a_modules_figure_and_message(self):
+        for face in ("monument", "still", "orbit"):
+            (got,), (im,), err = self.draw("figure-" + face, self.clock(face), {"overlay": True})
+            self.clean(err)
+            self.assertEqual(got["message"], "A message")
+            message, figure = got["areas"]                                # what takes the pointer, in the window
+            p, b = got["perch"], got["box"]
+            self.assertAlmostEqual(b["x"] + figure["x"] + 20, p["x"] + p["w"] / 2, delta=2)        # on the digit's top, whole
+            self.assertAlmostEqual(b["y"] + figure["y"] + 40, p["y"], delta=2)
+            self.assertGreaterEqual(figure["y"], 0)
+            self.assertEqual(im.getpixel((round(p["x"] + p["w"] / 2), p["y"] - 20)), (0xd9, 0x77, 0x57))
+            self.assertLessEqual(message["y"] + message["h"], b["h"])
+            self.assertGreater(self.lit(im, (b["x"] + message["x"], b["y"] + message["y"], message["w"], message["h"])), 0.01, face)
+
+    def test_a_face_that_doesnt_load(self):
+        bad = self.tmp / "Bad.qml"
+        bad.write_text("import QtQuick\nNoSuchThing { }\n")
+        (got,), _, _ = self.draw("bad", self.clock("monument", bad.as_uri()), {})
+        self.assertEqual(got["broken"], bad.as_uri())                     # (main.qml gives the quiet clock its place back)
+
+    def test_back_to_the_quiet_one(self):
+        said, _, err = self.draw("gone", self.clock("still"), {}, {"gone": True, "wait": 500})
+        self.clean(err)
+        self.assertEqual([s["shown"] for s in said], [True, False])
 
 
 if __name__ == "__main__":

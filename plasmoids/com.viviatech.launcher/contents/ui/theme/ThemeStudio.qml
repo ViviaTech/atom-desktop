@@ -241,8 +241,8 @@ LensPage {
         if (id === "launcher") return [curName("lstyle"), model.sizeText(model.lsizeValue), curName("selector")].filter(Boolean).join(" · ")
         if (id === "taskbar") return !model.barNow ? "Atom's isn't on this screen"
                                      : [model.barStyle ? model.barStyle.name : model.barNow.style, model.sizeText(model.tsizeValue)].join(" · ")
-        if (id === "desk") return ["Date " + model.dateName(model.dateValue).toLowerCase(),
-                                   "clock backing " + model.backingName(model.backingValue).toLowerCase()].join(" · ")
+        if (id === "desk") return [model.clockName(model.clockStyle) + " clock",
+                                   "date " + model.dateName(model.dateValue).toLowerCase()].join(" · ")
         if (id === "lock") return [model.lockName(model.lockFace), model.lockDepth ? "behind the scenery" : ""].filter(Boolean).join(" · ")
         if (id === "lights") { const k = (model.lights && model.lights.devices) || []; model.draft
             return k.some(x => x.connected && !x.ready) ? "A keyboard to set up" : k.length ? k.filter(x => x.ready && Object.assign({}, x.settings || {}, model.kbDraft(x.id)).on !== false).length + " of " + k.length + " keyboards on" : "No keyboards" }
@@ -279,8 +279,8 @@ LensPage {
                      desktop: "desk", desk: "desk", lock: "lock", lights: "lights", modules: "modules" }[rowId] || "walls", true)
     }
     // the focus lands in the wallpapers on the grid (in Find more online: its results, else the search field), in the
-    // lock screen on what's in use
-    firstKey: function () { return section === "desk" ? "icons:Papirus-Rice" : section === "lock" ? "lk:" + model.lockFace : section !== "walls" ? "" : !online ? "walls:grid" : onlineResults.length ? "on:grid" : "on:field" }
+    // desktop and the lock screen on the clock in use
+    firstKey: function () { return section === "desk" ? "ck:" + model.clockStyle : section === "lock" ? "lk:" + model.lockFace : section !== "walls" ? "" : !online ? "walls:grid" : onlineResults.length ? "on:grid" : "on:field" }
     readonly property var head: {
         if (reading) return { title: sections.find(s => s.id === section).name, count: "", chip: false, tools: [],
                               sub: model.unread ? "Couldn't read your wallpapers. Close this page and open it again to try once more." : slow ? "Reading your wallpapers…" : "" }

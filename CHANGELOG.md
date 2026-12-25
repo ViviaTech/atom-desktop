@@ -21,6 +21,13 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - A size you choose counts for a taskbar you once made bigger by hand, too.
 - With the mouse, the keys or a controller (LB RB, the D-pad, X to undo, Y for the screens, B).
 
+**The desktop's clock**
+- **It can look like the lock screen's**: Monument (as wide as the screen, behind what's near in the wallpaper if the depth effect is
+  on), Still (large, on the calmest spot) or Orbit (a ring of light the minute goes round). Quiet is the small one you know. Pick it
+  on the Theme page under Desktop, where each is drawn on your own wallpaper. Faces you made for the lock screen are there too.
+- Clicks go through it: icons and the desktop's menu work under the digits. With icons on the desktop, the upper left stays theirs.
+- In a terminal: `atom desk clock`, `atom desk clock monument`.
+
 **Your region**
 - **Dates, times and temperatures follow your region** (Settings > Region & Language) on the taskbar, the desk, the calendar, the
   launcher and the lock screen: a 12- or 24-hour clock, the day or the month first, the week's first day, °C or °F. Names of

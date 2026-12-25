@@ -16,10 +16,16 @@ LockFace {
     }
     readonly property real rise: place ? place.size * 0.18 : 0
     readonly property bool light: !place || place.ink !== "dark"
+    readonly property rect dateRoom: {
+        const a = place ? place.date : null, high = Math.max(a ? a.h : 0, info.most)
+        return a ? Qt.rect(a.x, a.bottom ? a.y + a.h - high : a.y, a.w, high) : Qt.rect(0, 0, 0, 0)
+    }
+    bounds: place ? roomy(both(block, dateRoom), 24 * u) : Qt.rect(0, 0, width, height)
+    perch: cells.length < 4 ? Qt.rect(0, 0, 0, 0) : Qt.rect(cells[3][0], cells[3][1], cells[3][2], cells[3][3])
 
     Shade {
         anchors.fill: parent
-        depth: !face.light || !face.place ? 0 : Math.min(0.5, 0.26 + Math.max(0, 3 - face.place.contrast) * 0.14)
+        depth: !face.light || !face.place || face.desk ? 0 : Math.min(0.5, 0.26 + Math.max(0, 3 - face.place.contrast) * 0.14)
         opacity: Math.min(1, face.come * 2)
     }
     Item {
@@ -67,6 +73,8 @@ LockFace {
             fragmentShader: Qt.resolvedUrl("../../parts/cut.frag.qsb")
         }
         Info {
+            id: info
+            shaded: face_.desk
             readonly property var at: face.place ? face.place.date : null
             readonly property real up: face.eased(0.35, 1)
             face: face_

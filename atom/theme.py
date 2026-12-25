@@ -438,7 +438,7 @@ def pictures(ss=None):
 def page():
     """Everything the Theme page shows, in one go (one process instead of three), at once: it makes no pictures. `pending` are
     the small ones that aren't there yet: `rice.py walls-index`, which the page starts beside this, makes them (walls.MADE)."""
-    from . import bar, lock, modules, panel, selectors
+    from . import bar, deskclock, lock, modules, panel, selectors
     cfg = util.settings()
     ss = screens.screens()
     ds = displays.probe()
@@ -458,6 +458,7 @@ def page():
             "top": {"size": screens.top_size(cfg)},     # (read after screens(): it migrates settings)
             "modules": modules.state_list(cfg, tiers=modules.EXTERNAL_TIERS),
             "depth": depth.info(cfg),                   # the desk clock's depth effect (Desktop section)
+            "clock": deskclock.info(cfg),               # what the desktop's clock looks like (the same section)
             "lock": lock.info(cfg),
             "icons": cfg.get("icon_theme", icons.ATOMS),
             "music": screens.music_mode(cfg),

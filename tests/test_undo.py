@@ -139,6 +139,7 @@ class OneWayBack(Desk):
                ("a screen's own size", ["ui", "set", "--size", "1.3"], "Undone: the taskbar's new size"),
                ("the top bar", ["top", "size", "1.4"], "Undone: the top strip's new size"),
                ("the clock", ["desk", "date", "off"], "Undone: the clock's new date"),
+               ("the desktop's clock", ["desk", "clock", "monument"], "Undone: the desktop's new clock"),
                ("the music on the desk", ["desk", "music", "off"], "Undone: the change to music on the desk"),
                ("the selector", ["selector", "glide"], "Undone: the new selector"),
                ("one of Atom's looks, on one screen", ["look", "wear", "clear-water", "--screen", "eDP-1"], "Undone: “Clear water”"),
@@ -288,7 +289,7 @@ class Steps(Desk):
         self.assertEqual(self.rice("undo")[0], "Undone: the new selector")
 
     def test_a_question_keeps_nothing(self):
-        for args in (["selector"], ["material"], ["material", "list"], ["bar"], ["desk", "date"], ["lockscreen"], ["looks"]):
+        for args in (["selector"], ["material"], ["material", "list"], ["bar"], ["desk", "date"], ["desk", "clock"], ["lockscreen"], ["looks"]):
             with mock.patch.object(theme, "presets_info", lambda: []):
                 self.rice(*args)
         self.assertFalse(undo._file().exists())

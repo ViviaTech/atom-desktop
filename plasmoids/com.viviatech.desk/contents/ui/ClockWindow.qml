@@ -5,11 +5,11 @@ import Atom
 import Rice
 import "Weather.js" as W
 
-// The clock block, in the wallpaper's quiet zone: the time in two weights with the colon in the
-// accent, the date spaced out, one status line (weather · theme · music), an optional notice slot
-// populated by module overlays (`_desk.overlays`), and the next hours of weather on hover. Ink
-// (light or dark) and side (left or right) come from the layout (atom/layout.py), so it reads on
-// that spot of that wallpaper.
+// The quiet clock (settings desk.clock; the others are the lock screen's faces: FaceWindow): in the wallpaper's
+// quiet zone, the time in two weights with the colon in the accent, the date spaced out, one status line
+// (weather · theme · music), an optional notice slot populated by module overlays (`_desk.overlays`), and the
+// next hours of weather on hover. Ink (light or dark) and side (left or right) come from the layout
+// (atom/layout.py), so it reads on that spot of that wallpaper.
 //
 // Arrangements: side by side (HH:mm) on landscape screens; stacked on portrait ones (layout `stacked`:
 // the hours over the minutes, a short date). The date follows settings desk.date (Prefs.deskDate): "auto" as
@@ -42,7 +42,8 @@ DeskWindow {
                                                              area.x, area.y, modelData.width - area.x - area.w,
                                                              modelData.height - area.y - area.h)) : 0
     box: area ? { x: area.x - margin, y: area.y - margin, w: area.w + 2 * margin, h: area.h + 2 * margin } : null
-    inputArea: Qt.rect(frame.x, frame.y, frame.width, frame.height)
+    inputAreas: [Qt.rect(frame.x, frame.y, frame.width, frame.height)]
+    shown: !d.clock
 
     readonly property bool right: d.lay ? d.lay.align === "right" : true
     readonly property bool dark: d.lay ? d.lay.ink === "dark" : false
@@ -61,33 +62,11 @@ DeskWindow {
     readonly property size screenSize: Qt.size(modelData.width, modelData.height)
 
     // Generic notice slot populated by optional desk overlays (highest active priority wins)
-    property var notices: ({})
-    function setNotice(id, spec) {
-        const next = Object.assign({}, notices)
-        next[id] = spec
-        notices = next
-    }
-    function clearNotice(id) {
-        if (!(id in notices)) return
-        const next = Object.assign({}, notices)
-        delete next[id]
-        notices = next
-    }
-    readonly property var activeNotice: {
-        let best = null
-        for (const k in notices) {
-            const n = notices[k]
-            if (!n || !n.active || !n.text) continue
-            if (!best || (Number(n.priority) || 0) > (Number(best.priority) || 0)) best = n
-        }
-        return best
-    }
-    readonly property bool updateNoticeClaimed: {
-        for (const k in notices) {
-            if (notices[k] && notices[k].handlesUpdates === true) return true
-        }
-        return false
-    }
+    Notices { id: notices }
+    function setNotice(id, spec) { notices.set(id, spec) }
+    function clearNotice(id) { notices.clear(id) }
+    readonly property var activeNotice: notices.top
+    readonly property bool updateNoticeClaimed: notices.updatesClaimed
 
     // the status line: what's out there, which look this is, what's playing (the music card shows it
     // where it lives)
@@ -441,7 +420,7 @@ DeskWindow {
 
             // Dynamic optional desk clock overlays declared by enabled modules (`_desk.overlays`, outside shadow layer)
             Repeater {
-                model: cw.d.desk && cw.d.desk.overlays ? cw.d.desk.overlays : []
+                model: cw.shown && cw.d.desk && cw.d.desk.overlays ? cw.d.desk.overlays : []
                 delegate: Loader {
                     required property var modelData
                     anchors.fill: parent

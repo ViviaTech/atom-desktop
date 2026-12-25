@@ -9,7 +9,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from . import bar, depth, displays, kde, layout, lock, migrate, palette, panel, presets, util, walls
+from . import bar, depth, deskclock, displays, kde, layout, lock, migrate, palette, panel, presets, util, walls
 from .util import CACHE, HOME, STATE
 from .walls import palette_for, with_meta
 
@@ -236,7 +236,9 @@ def desk_layout(img, s):
         return json.loads(f.read_text())
     except (OSError, ValueError):
         pass
-    L = {k: v for k, v in layout.place(img, w, h).items() if not k.startswith("_")}     # (_cost, _scene: the maps)
+    placed = layout.place(img, w, h)
+    deskclock.prime(img, s, placed["_scene"])
+    L = {k: v for k, v in placed.items() if not k.startswith("_")}      # (_cost, _scene: the maps)
     util.write_if_changed(f, json.dumps(L))
     return L
 
@@ -344,7 +346,7 @@ def screen_palette(s, img, cfg, overrides=None, fallback=None, desk=None):
     g = glass(img, s)
     gf = glass_full(img, s)
     wf = wall_fit(img, s)
-    return dict(p, _glass=g, _glassBand=GLASS_BAND, _rim=rim(g, p), _glassFull=gf, _wallFit=wf,
+    p = dict(p, _glass=g, _glassBand=GLASS_BAND, _rim=rim(g, p), _glassFull=gf, _wallFit=wf,
                 _wallFade=kde.wallpaper_fade(),                              # the materials fade to a new wallpaper as Plasma's does
                 _backdrop=palette.zone_light(gf) if gf else {},             # how bright the launcher's backdrop gets under its text
                 _backdropSharp=palette.zone_light(img, aspect=s["w"] / s["h"]) if s.get("w") and s.get("h") else {},  # (no blur: the wallpaper itself)
@@ -358,6 +360,7 @@ def screen_palette(s, img, cfg, overrides=None, fallback=None, desk=None):
                 _desk=desk or {"media": False, "theme": ""},
                 _floor=panel.floor(p),                                      # the docked bar's floor (Atom FloorWindow)
                 _bar=bar.colors(p))                                         # the Atom Bar's styles' colours (qml/AtomBar)
+    return deskclock.dress(p, s, img, cfg)                                  # the face the desktop's clock wears (`_clock`)
 
 
 def apply_screens(ss, cfg, fallback):
@@ -391,6 +394,7 @@ def apply_screens(ss, cfg, fallback):
         pals[s["screen"]] = by_name[s["name"]] = p
     materials.write_windows(ss, by_name, cfg)          # the windows' material, for KWin (pkg/atom-glass)
     depth.request(ss, cfg)                             # the depth effect's job, for screens without a result yet
+    deskclock.publish(ss, by_name, cfg)                # (the Theme page's cards of the desktop's clock)
     lock.start(cfg)                                    # the lock screen follows by itself
     try:
         bars = bar.bars()

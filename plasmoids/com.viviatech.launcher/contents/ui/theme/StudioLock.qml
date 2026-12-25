@@ -17,88 +17,29 @@ Column {
     readonly property string screen: model.target === "all" ? studio.screenName : model.target
     readonly property var given: { const s = (model.lockData && model.lockData.screens) || {}; return s[screen] || s[(model.lockData || {}).main] || null }
     readonly property string thumb: { const s = (model.screens || []).find(x => x.name === screen); return s ? model.pic(s.thumb) : "" }
-    readonly property real cardGap: studio.cd(18)
-    readonly property int cardCols: Math.max(2, Math.min(4, Math.floor((width + cardGap) / (d(330) + cardGap))))
-    readonly property real cardW: Math.min(d(430), (width - cardGap * (cardCols - 1)) / cardCols)
-    readonly property real shape: given ? given.h / given.w : 9 / 16            // (a portrait screen's card is as tall as the others are wide)
-    readonly property real picW: shape > 1 ? cardW * 0.8 / shape : cardW
-    readonly property real picH: picW * shape
-    property date now: new Date()
-    Timer { interval: 10000; repeat: true; running: true; onTriggered: lc.now = new Date() }
 
     component Gap: Item { width: 1; height: lc.d(30) }
     component Below: Item { width: 1; height: lc.d(12) }
-    component Card: StudioCard {
-        id: card
-        property string faceId: ""
-        property string about: ""
-        default property alias inside: room.data
-        studio: lc.studio
-        picW: lc.picW; picH: lc.picH
-        fkey: "lk:" + faceId
-        current: lc.model.lockFace === faceId
-        desc: "<b>" + name + "</b> " + about
-        onActivated: lc.model.setLockFace(faceId)
-        RoundPic {
-            studio: lc.studio
-            anchors.fill: parent
-            Rectangle { anchors.fill: parent; color: lc.lk.surfaceLowest }
-            Image {
-                anchors.fill: parent
-                source: lc.given ? lc.given.picture : lc.thumb
-                sourceSize.width: Math.ceil(card.picW * 2)
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
-            }
-            Item { id: room; anchors.fill: parent }
-            Rectangle {
-                anchors.fill: parent; radius: lc.d(14); color: "transparent"
-                border.width: lc.d(1); border.color: Qt.rgba(1, 1, 1, lc.lk.light ? 0.30 : 0.14)
-            }
-        }
-    }
 
     StudioCap { studio: lc.studio; text: "Look"; note: "Plasma does the locking and asks for the password in all of them" }
     Below { }
-    Grid {
-        columns: lc.cardCols
-        columnSpacing: lc.cardGap
-        rowSpacing: lc.cardGap
-        Repeater {
-            model: lc.model.lockFaces
-            Card {
-                id: fc
-                required property var modelData
-                faceId: modelData.id
-                name: modelData.name
-                note: modelData.builtin ? "" : "yours"
-                about: modelData.description
-                Loader {        // the face itself, at its screen's size, made small
-                    readonly property var g: lc.given
-                    active: g !== null
-                    source: active ? "file://" + fc.modelData.path : ""
-                    width: g ? g.w : 0; height: g ? g.h : 0
-                    transformOrigin: Item.TopLeft
-                    scale: g ? fc.picW / g.w : 1
-                    onLoaded: {
-                        item.still = true
-                        item.small = true
-                        item.d = Qt.binding(() => lc.given)
-                        item.now = Qt.binding(() => lc.now)
-                    }
-                }
-            }
-        }
-        Card {
-            faceId: "plasma"
-            name: "Plasma's own"
-            about: "The lock screen your global theme brings, with the picture System Settings has for it."
+    StudioFaces {
+        id: cards
+        studio: lc.studio
+        faces: lc.model.lockFaces.concat([{ id: "plasma", name: "Plasma's own", builtin: true, path: "",
+                                            description: "The lock screen your global theme brings, with the picture System Settings has for it." }])
+        given: lc.given
+        thumb: lc.thumb
+        current: lc.model.lockFace
+        plainId: "plasma"
+        onChosen: id => lc.model.setLockFace(id)
+        plain: Item {
             Column {
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: parent.height * 0.16
-                spacing: lc.picH * 0.02
-                Text { anchors.horizontalCenter: parent.horizontalCenter; text: Region.time(lc.now); color: "white"; font.family: Tokens.font.ui; font.pixelSize: lc.picH * 0.13 }
-                Text { anchors.horizontalCenter: parent.horizontalCenter; text: Region.date(lc.now, "dddd, d MMMM"); color: "white"; font.family: Tokens.font.ui; font.pixelSize: lc.picH * 0.045 }
+                spacing: cards.picH * 0.02
+                Text { anchors.horizontalCenter: parent.horizontalCenter; text: Region.time(cards.now); color: "white"; font.family: Tokens.font.ui; font.pixelSize: Math.max(1, cards.picH * 0.13) }
+                Text { anchors.horizontalCenter: parent.horizontalCenter; text: Region.date(cards.now, "dddd, d MMMM"); color: "white"; font.family: Tokens.font.ui; font.pixelSize: Math.max(1, cards.picH * 0.045) }
             }
         }
     }
