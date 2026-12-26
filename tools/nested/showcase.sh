@@ -3,7 +3,7 @@
 # size and scale (2560x1440 @1.15), its bar as the rice lays it out (the islands, Clawd, the meters) at its real
 # thickness, the desk (clock, date, weather, Clawd), the launcher's Home and its Theme page, all in the palette
 # the theme engine computes for WALLPAPER (atom.screens.screen_palette, as a re-theme would). Nothing of the real
-# desktop changes: the palette is the virtual screen's, removed after. Nothing that acts is clicked (the bar's
+# desktop changes: the palette and the list of what stands on it are the virtual screen's, removed after. Nothing that acts is clicked (the bar's
 # islands drive the real machine): the launcher opens by its D-Bus call, the Theme page with a pretend pad's Y.
 #   tools/nested/showcase.sh WALLPAPER OUTDIR       -> OUTDIR/desk.png home.png game.png look.png (2560x1440; game = Home
 #                                                      with the first game focused, look = the Theme
@@ -17,29 +17,30 @@ wall=$(realpath "$1")
 out=$(realpath -m "$2")
 mkdir -p "$out"
 state="$HOME/.local/state/rice"
-pal="$state/palette-Virtual-0.json"
-[ -e "$pal" ] && { echo "a palette-Virtual-0.json is already there: not touching it" >&2; exit 2; }
+pal="$state/palette-Virtual-0.json" desk="$state/desktop-Virtual-0.json"
+for f in "$pal" "$desk"; do [ -e "$f" ] && { echo "$(basename "$f") is already there: not touching it" >&2; exit 2; }; done
 t=$(mktemp -d)
-trap 'rm -f "$pal" "$HOME"/.cache/rice/glass/Virtual-0-* "$HOME"/.cache/rice/glass-full/Virtual-0-*; rm -rf "$t"' EXIT
-python3 - "$repo" "$wall" "$pal" <<'P' || exit 1
+trap 'rm -f "$pal" "$desk" "$HOME"/.cache/rice/glass/Virtual-0-* "$HOME"/.cache/rice/glass-full/Virtual-0-*; rm -rf "$t"' EXIT
+python3 - "$repo" "$wall" "$pal" "$desk" <<'P' || exit 1
 import json, os, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from atom import screens, util
+from atom.desk import show
 ss = screens.screens()
 s = next((x for x in ss if x["main"]), ss[0])
 # as the nested screen (Virtual-0): the glass/frost cache keeps ONE file per screen name, so computing it as the
 # real main screen deleted that screen's live frost and glass (its palette then pointed at nothing; 2026-11-16)
-# at the nested screen's size and scale (2560x1440 @1.15), whatever the real main screen is: the desk's layout
+# at the nested screen's size and scale (2560x1440 @1.15), whatever the real main screen is: where its widgets stand
 # is in its screen's logical px (a 4K TV at 2.7 put the clock in the nested screen's upper-left quadrant)
-s = dict(s, name="Virtual-0", w=round(2560 / 1.15), h=round(1440 / 1.15),
+s = dict(s, name="Virtual-0", image=str(Path(sys.argv[2])), w=round(2560 / 1.15), h=round(1440 / 1.15),
          display=dict(s.get("display") or {}, scale=1.15, portrait=False))
 cfg = util.settings()
-if os.environ.get("ATOM_SHOWCASE_DEPTH"):          # (the depth effect on, for this palette only)
+if os.environ.get("ATOM_SHOWCASE_DEPTH"):          # (the depth effect on, for this picture only)
     cfg = dict(cfg, modules=dict(cfg.get("modules") or {}, depth={"mode": "on"}))
-p = screens.screen_palette(s, Path(sys.argv[2]), cfg,
-                           desk={"media": True, "clawd": True, "theme": ""})
+p = screens.screen_palette(s, Path(sys.argv[2]), cfg)
 Path(sys.argv[3]).write_text(json.dumps(p, indent=2) + "\n")
+util.save_json(Path(sys.argv[4]), show.made([s], cfg)["Virtual-0"])
 print("palette", p.get("_mood"), p["primary"], p["secondary"], p["tertiary"])
 P
 pins="preferred://filemanager,applications:org.kde.konsole.desktop,applications:zen.desktop,applications:discord.desktop,applications:steam.desktop,applications:com.microsoft.VSCode.desktop"

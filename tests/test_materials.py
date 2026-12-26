@@ -73,7 +73,7 @@ class Choose(unittest.TestCase):
     def test_a_pick_changes_only_what_it_names(self):
         options.put({"taskbar.material": "matte"})
         options.put({"windows.material": "solid"}, ["XMD-2"])
-        self.assertEqual(util.load_json(util.SETTINGS), {"version": 3, "taskbar": {"material": "matte"}, "screens": {"XMD-2": {"windows": {"material": "solid"}}}})
+        self.assertEqual(util.load_json(util.SETTINGS), {"version": 4, "taskbar": {"material": "matte"}, "screens": {"XMD-2": {"windows": {"material": "solid"}}}})
         options.put({"taskbar.material": "liquid"}, ["AUS-1"])       # (on one screen: the TV keeps what it wears)
         self.assertEqual([self.of(s["id"])["taskbar"] for s in SS], ["liquid", "matte"])
 
@@ -87,14 +87,14 @@ class Choose(unittest.TestCase):
         for bad in ({"taskbar.material": "glass"}, {"keyboard.keys.material": "liquid"}, {"windows.tint": "mauve"}, {"windows.amount": "lots"}, {"nowhere.tint": "primary"}):
             with self.assertRaises(ValueError, msg=bad):
                 options.put(bad)
-        self.assertEqual(util.load_json(util.SETTINGS), {"version": 3})
+        self.assertEqual(util.load_json(util.SETTINGS), {"version": 4})
 
     def test_a_material_thats_removed(self):
         api.write_settings({"windows": {"material": "gone"}, "materials": {"gone": {"p": 1}},
                             "screens": {"XMD-2": {"taskbar": {"material": "gone", "tint": "accent"}}}})
         self.assertEqual((self.of("XMD-2")["taskbar"], self.of("AUS-1")["windows"]), ("solid", "clear"))      # (as it comes, meanwhile)
         self.assertTrue(materials.forget("gone"))
-        self.assertEqual(util.load_json(util.SETTINGS), {"version": 3, "screens": {"XMD-2": {"taskbar": {"tint": "accent"}}}})
+        self.assertEqual(util.load_json(util.SETTINGS), {"version": 4, "screens": {"XMD-2": {"taskbar": {"tint": "accent"}}}})
         self.assertFalse(materials.forget("gone"))
 
     def test_window_contract(self):
@@ -167,7 +167,7 @@ class Choose(unittest.TestCase):
         options.put({f"windows.{k}": v for k, v in asit.items()}, ["XMD-2"])        # as it comes on one, the rest keep theirs
         self.assertEqual([now("XMD-2"), now("AUS-1")["amount"]], [asit, 0.1])
         options.put({f"windows.{k}": None for k in asit})
-        self.assertEqual(util.load_json(util.SETTINGS), {"version": 3})
+        self.assertEqual(util.load_json(util.SETTINGS), {"version": 4})
 
     def test_text_reads_over_a_window_behind(self):
         """The least shade that makes text reach 4.5:1 over the worst that can lie behind: none over what's dark already,
@@ -203,7 +203,7 @@ class ShellSide(unittest.TestCase):
                          "primary": "#7aa2f7", "tertiary": "#e79182"},
                 "light": {"surface_lowest": "#fbfbff", "surface_high": "#e4e6ee", "on_surface": "#1a1b22", "on_surface_variant": "#44464f",
                           "primary": "#2f5bd0", "tertiary": "#a23c2c"}}
-        cfg = {"version": 3, "panels": {"tint": "accent"}, "windows": {"readable": False, "frost": 40, "material": "liquid"},
+        cfg = {"version": 4, "panels": {"tint": "accent"}, "windows": {"readable": False, "frost": 40, "material": "liquid"},
                "keyboard": {"keys": {"material": "satin", "outline": 0.5, "amount": "x"}, "size": 9},
                "taskbar": {"material": "no such one", "docked": {"tint": "#FF8800"}}, "desk": {"date": "loud"}, "launcher": {"size": 1.2},
                "materials": {"aurora": {"glow": 7}}, "mixes": {"m": {"name": "M", "material": "liquid", "adds": {"frost": 4, "tint": "x", "amount": "auto"}}},

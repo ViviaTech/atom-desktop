@@ -5,11 +5,11 @@
   "version": "1.0",
   "atom": "2.0",
   "by": "You",
-  "line": "A small plant on the desktop's clock that grows with the day.",
+  "line": "A small plant on the desktop that grows with the day.",
   "icon": "potted_plant",
   "options": [
-    {"id": "shown", "type": "switch", "name": "On the clock", "default": true, "look": true},
-    {"id": "words", "type": "text", "name": "What it says", "line": "Under the time, for as long as something is written here.", "hint": "Drink some water", "look": true}
+    {"id": "shown", "type": "switch", "name": "On the desktop", "default": true, "look": true},
+    {"id": "words", "type": "text", "name": "What it says", "line": "Under the time, where it stands on a clock.", "hint": "Drink some water", "look": true}
   ],
   "brings": [{"kind": "figure", "when": "shown"}]
 }

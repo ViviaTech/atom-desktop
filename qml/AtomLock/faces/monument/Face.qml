@@ -2,10 +2,9 @@ import QtQuick
 import "../../parts"
 
 // Monument: the time as wide as the screen, thinning out downward, with the wallpaper's foreground in front of it.
-// Where the digits go, and which plane of the picture they stand on: atom/lock.py.
+// Where the digits go, and what of the picture stands in front of them: atom/faces.py.
 LockFace {
     id: face
-    id_: "monument"
     readonly property var cells: place ? place.digits : []
     readonly property rect block: {                 // the digits' room, with some below for them to come up from
         if (cells.length < 4) return Qt.rect(0, 0, 0, 0)
@@ -83,7 +82,7 @@ LockFace {
             width: at ? at.w : 0
             y: (at ? at.bottom ? at.y + at.h - height : at.y : 0) + (1 - up) * 14 * face_.u
             opacity: up
-            toRight: at ? at.align === "right" : false
+            lean: at && at.align === "right" ? 1 : 0
             ink: face_.inkFor(at ? at.ink : "light")
         }
     }

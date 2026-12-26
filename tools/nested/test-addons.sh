@@ -55,13 +55,14 @@ sys.path.insert(0, sys.argv[2])
 from atom import addons, bar, modules, options, screens, util
 s = screens.screens()[0]
 there = lambda p: sorted(f.name for f in Path(p).expanduser().glob("*") if "you" in f.name)
-print(json.dumps({"name": sys.argv[1], "on": [a.id for a in addons.every() if not a.own and modules.is_enabled(a)], "things": [t.key for k in addons.KINDS for t in addons.things(k) if not t.addon.own],
-                  "wears": {p: options.get(p, s["id"]) for p in ("taskbar.material", "panels.material", "desk.clock", "motion.ring")}, "style": [b.get("style") for b in bar.bars()],
+desk = util.load_json(util.STATE / "desktop-Virtual-0.json", {}).get("widgets") or []
+print(json.dumps({"name": sys.argv[1], "desk": {e["id"]: e.get("box") for e in desk}, "on": [a.id for a in addons.every() if not a.own and modules.is_enabled(a)], "things": [t.key for k in addons.KINDS for t in addons.things(k) if not t.addon.own],
+                  "wears": {p: options.get(p, s["id"]) for p in ("taskbar.material", "panels.material", "desk.clock.face", "motion.ring")}, "style": [b.get("style") for b in bar.bars()],
                   "links": there("~/.local/share/plasma/plasmoids") + there("~/.config/systemd/user") + there("~/.config/atom-plasma/addons"),
                   "left": [k for k in ("you",) if k in json.dumps(util.load_json(util.SETTINGS, {}))], "errors": [str(x) for x in addons.store.problems()]}))
 PY
 }
-# the taskbar's two, before the desktop starts (the other seven come while it runs)
+# the taskbar's two, before the desktop starts (the other eight come while it runs)
 for k in bar button; do R addon add "$EX/$k" --yes; done
 start_plasma 9
 js "desktops().forEach(d => { const g = screenGeometry(d.screen); if (!d.widgets('com.viviatech.desk').length) d.addWidget('com.viviatech.desk', g.width - 31, g.height - 31, 1, 1) }); locked = false" >/dev/null
@@ -69,7 +70,7 @@ R "$HOME/Pictures/Wallpapers/wall.png" --screen all
 settled 2; $F move 800 300 wait 1500
 state start; bar start; shot start
 mark adding
-for k in material face ring style figure strip switch; do R addon add "$EX/$k" --yes; done
+for k in material face ring style figure widget strip switch; do R addon add "$EX/$k" --yes; done
 settled 1; state added
 R modules set you.daylight from 0; R modules disable claude; settled 1.5
 mark strip; shot strip
@@ -88,6 +89,7 @@ mark face; R desk clock you.corner; settled 2.5; $F move 1590 300 wait 1500; sho
 R addon off you.corner; settled 2.5; state face-off; shot face-off
 R addon on you.corner; settled 2.5; shot face-on
 R modules set you.sprout words "Drink some water"; settled 1.5; shot figure
+mark widget; R desk add countdown; R set desk.you.countdown.what "Atom 3"; settled 1.5; $F move 1590 300 wait 1500; shot widget; state widget
 mark ring; R selector you.brackets; settled 1; state worn
 sheet control 2.2; $F key 15 wait 500 key 108 wait 700; shot ring; $F key 1 wait 900
 mark switch; R addon on you.awake; settled 0.5; R addon off you.awake; settled 0.5
@@ -96,7 +98,7 @@ R addon on you.cups; settled 1.5; bar on-again
 mark changed; echo "// somebody else's line" >> "$(readlink -f "$HOME/.config/atom-plasma/addons/you.cups/now")/plasmoid/contents/ui/main.qml"
 R addon list; settled 1.5; state changed; bar changed
 mark gone
-for k in cups downloads ember corner brackets slate sprout daylight awake; do R addon remove "you.$k"; done
+for k in cups downloads ember corner brackets slate sprout countdown daylight awake; do R addon remove "you.$k"; done
 settled 2.5; state gone; $F move 1590 300 wait 1500; shot gone
 stop_plasma
 I
@@ -124,9 +126,9 @@ def differ(a, b, box):                          # the share of a box (logical px
     x, y, w, h = (round(v * k) for v in box)
     p, q = (a[y:y + h, x:x + w] for a in pics)
     return float((np.abs(p - q).sum(axis=2) > 40).mean())
-NINE = ["you." + n for n in "awake brackets corner cups daylight downloads ember slate sprout".split()]
+TEN = ["you." + n for n in "awake brackets corner countdown cups daylight downloads ember slate sprout".split()]
 check("the taskbar's two are there as it starts", bar["start"]["3"] and bar["start"]["5"], bar)
-check("all nine are added, and all but one are on: it says so itself", S["added"]["on"] == [n for n in NINE if n != "you.awake"], S["added"]["on"])
+check("all ten are added, and all but one are on: it says so itself", S["added"]["on"] == [n for n in TEN if n != "you.awake"], S["added"]["on"])
 check("...nothing is said against any", not S["added"]["errors"], S["added"]["errors"])
 check("a piece of the top strip draws there", differ("start", "strip", (0, 0, 1600, 10)) > 0.005, differ("start", "strip", (0, 0, 1600, 10)))
 check("a click on the widget opens its own panel", 'ATOM shell kind "you.cups"' in log)
@@ -135,11 +137,14 @@ check("a button sees what happens in its folder", differ("cups-two", "button", (
 check("the material is worn everywhere it was asked to be", {S["material"]["wears"][k] for k in ("taskbar.material", "panels.material")} == {"you.ember"} and differ("button", "material", (1450, 858, 150, 42)) > 0.3,
       (S["material"]["wears"], differ("button", "material", (1450, 858, 150, 42))))
 check("the taskbar has the new style", S["worn"]["style"] == ["you.slate"] and bar["style"]["5"] != bar["start"]["5"], (S["worn"]["style"], bar))
-check("the clock's face and the ring too", (S["worn"]["wears"]["desk.clock"], S["worn"]["wears"]["motion.ring"]) == ("you.corner", "you.brackets"), S["worn"]["wears"])
+check("the clock's face and the ring too", (S["worn"]["wears"]["desk.clock.face"], S["worn"]["wears"]["motion.ring"]) == ("you.corner", "you.brackets"), S["worn"]["wears"])
 check("...the clock is another one", differ("style", "face", (900, 40, 700, 220)) > 0.02)
-check("...off, the clock is as it was; on again, it's there again, and the settings kept it", S["face-off"]["wears"]["desk.clock"] == S["start"]["wears"]["desk.clock"] and differ("style", "face-off", (900, 40, 700, 220)) < 0.01
+check("...off, the clock is as it was; on again, it's there again, and the settings kept it", S["face-off"]["wears"]["desk.clock.face"] == S["start"]["wears"]["desk.clock.face"] and differ("style", "face-off", (900, 40, 700, 220)) < 0.01
       and differ("face", "face-on", (900, 40, 700, 220)) < 0.02, (S["face-off"]["wears"], differ("style", "face-off", (900, 40, 700, 220)), differ("face", "face-on", (900, 40, 700, 220))))
 check("what the figure says shows under it", differ("face", "figure", (900, 200, 700, 120)) > 0.001, differ("face", "figure", (900, 200, 700, 120)))
+b = S["widget"]["desk"].get("you.countdown")
+box = b and (b["x"], b["y"], b["w"], b["h"])
+check("a widget stands on the desktop, where there was nothing", box and "you.countdown" not in S["face-off"]["desk"] and differ("figure", "widget", box) > 0.02, (S["widget"]["desk"], box and differ("figure", "widget", box)))
 check("the switch starts what it brings and stops it", [a for a in asked if "able --now" in a][:2] == ["--user enable --now you-awake.service", "--user disable --now you-awake.service"], asked)
 check("off: the widget is off the taskbar", not bar["off"]["5"] and bar["on-again"]["5"], bar)
 check("...its panel and the strip aren't there either", not {"you.cups", "you.daylight"} & set(S["off"]["things"]), S["off"]["things"])

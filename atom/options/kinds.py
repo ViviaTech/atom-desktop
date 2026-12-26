@@ -74,8 +74,13 @@ class Choice(Kind):
         self._of, self.there, self.dots, self.things = of, there, dots or {}, things
 
     @property
+    def fixed(self):
+        """Is it the same everywhere, whatever is installed?"""
+        return not callable(self._of)
+
+    @property
     def of(self):
-        return self._of() if callable(self._of) else self._of
+        return self._of if self.fixed else self._of()
 
     @property
     def empty(self):
@@ -104,7 +109,7 @@ class Choice(Kind):
         return "one of " + ", ".join(self.of)
 
     def js(self):
-        return {"kind": "choice"} | ({"there": self.there} if self.there else {} if callable(self._of) else {"of": list(self.of)})
+        return {"kind": "choice"} | ({"there": self.there} if self.there else {"of": list(self.of)} if self.fixed else {})
 
 
 class Installed(Choice):
@@ -211,6 +216,54 @@ class Text(Kind):
 
     def js(self):
         return {"kind": "text"}
+
+
+class Spot(Kind):
+    """Where something stands on a screen: "auto", or {"at": one of nine spots, "x", "y"}: how far from there, in design pixels
+    (atom/spots.py unit()), so it stands the same on a bigger screen. Off an edge that's inwards, off the middle right and down."""
+    empty = "auto"
+    AT = ("top left", "top", "top right", "left", "middle", "right", "bottom left", "bottom", "bottom right")
+    FAR = 4000
+
+    @staticmethod
+    def rest(at):
+        """How far from there it stands where nobody says: clear of the edges, the top strip and the taskbar."""
+        return {"at": at, "x": 80 if "left" in at or "right" in at else 0, "y": 70 if "top" in at else 110 if "bottom" in at else 0}
+
+    def near(self, v):
+        if v == "auto":
+            return v
+        if not isinstance(v, dict) or v.get("at") not in self.AT:
+            return None
+        far = [v.get(k, self.rest(v["at"])[k]) for k in "xy"]
+        if any(isinstance(n, bool) or not isinstance(n, (int, float)) or not math.isfinite(n) for n in far):
+            return None
+        return {"at": v["at"]} | {k: round(max(-self.FAR, min(self.FAR, n))) for k, n in zip("xy", far)}
+
+    def parse(self, text):
+        """"bottom right", or "bottom right 48 90" with how far from there."""
+        if isinstance(text, dict):
+            return super().parse(text)
+        words = re.findall(r"[a-z]+|-?\d+(?:\.\d+)?", str(text).lower().replace("center", "middle").replace("centre", "middle"))
+        said, far = {w for w in words if w.isalpha()}, [float(w) for w in words if not w.isalpha()]
+        if said == {"auto"} and not far:
+            return "auto"
+        at = next((a for a in self.AT if set(a.split()) == (said - {"middle"} or said)), None)
+        if at is None or len(far) not in (0, 2):
+            raise Wrong(self.takes())
+        return self.near({"at": at} | dict(zip("xy", far)))
+
+    def text(self, v):
+        return v if v == "auto" else f"{v['at']} {v['x']} {v['y']}"
+
+    def say(self, v):
+        return "where it's calm" if v == "auto" else v["at"]
+
+    def takes(self):
+        return f"auto, or one of {', '.join(self.AT)}, with how far from there if you like (bottom right 48 90)"
+
+    def js(self):
+        return {"kind": "spot", "far": self.FAR, "rest": {at: [self.rest(at)["x"], self.rest(at)["y"]] for at in self.AT}}
 
 
 class Data(Kind):

@@ -27,6 +27,8 @@ def another(o):
         return k.near(k.hi if o.default != k.hi else k.lo)
     if isinstance(k, kinds.Colour):
         return "#123456"
+    if isinstance(k, kinds.Spot):
+        return {"at": "bottom right", "x": 40, "y": 60}
     if isinstance(k, kinds.Data):
         return {"a": {"name": "A", "material": "satin", "adds": {}}} if isinstance(k.like, dict) else ["a"]
     return "101" if k.like else "words"
@@ -111,8 +113,8 @@ class Whose(unittest.TestCase):
         self.assertEqual([options.get("taskbar.material", s) for s in (None, "Q", "L", "new")], ["satin", "aurora", "satin", "satin"])
         self.assertEqual(options.get("taskbar.tint", "Q"), "")          # (one it can't be: the next that can)
         self.assertEqual(options.get("launcher.material"), "matte")
-        with self.assertRaisesRegex(options.Unknown, "did you mean desk.date"):
-            options.get("desk.dat")
+        with self.assertRaisesRegex(options.Unknown, "did you mean strip.order"):
+            options.get("strip.ordr")
 
     def test_everybodys_ends_a_screens_own_but_one_thats_unplugged_keeps_it(self):
         api.write_settings({"screens": {"Q": {"windows": {"tint": "accent"}}, "away": {"windows": {"tint": "primary"}}}})
@@ -143,7 +145,7 @@ class Whose(unittest.TestCase):
         self.assertEqual((options.own("ui.size", "L"), options.get("ui.size", "L")), (None, 1.3))
 
     def test_what_cant_be_changes_nothing(self):
-        for bad, where in (({"desk.date": "short", "strip.size": "big"}, None), ({"desk.nope": 1}, None), ({"desk.date": "short"}, ["Q"])):
+        for bad, where in (({"strip.order": "screen", "strip.size": "big"}, None), ({"desk.nope": 1}, None), ({"strip.order": "screen"}, ["Q"])):
             with self.assertRaises(ValueError):
                 options.put(bad, where)
         self.assertEqual(self.file(), {})
@@ -166,9 +168,9 @@ class Whose(unittest.TestCase):
 
     def test_whats_wrong_in_the_file(self):
         self.assertEqual(options.problems({}), [])
-        said = " | ".join(w for w, _ in options.problems({"version": 3, "desk": {"dat": 1, "date": "loud"}, "x": 1, "screens": {"Q": {"desk": {"date": "short"}, "ui": {"size": "big"}}}}))
-        for words in ("'desk.dat', which is none (did you mean desk.date?)", "desk.date is one of auto, short, long, off, not 'loud': Automatic is used",
-                      "'x'", "desk.date is the same on every screen: what Q has", "ui.size on Q is a number from 0.5 to 3.5"):
+        said = " | ".join(w for w, _ in options.problems({"version": 4, "strip": {"ordr": 1, "order": "loud"}, "x": 1, "screens": {"Q": {"strip": {"order": "screen"}, "ui": {"size": "big"}}}}))
+        for words in ("'strip.ordr', which is none (did you mean strip.order?)", "strip.order is one of name, screen, recent, not 'loud': Name is used",
+                      "'x'", "strip.order is the same on every screen: what Q has", "ui.size on Q is a number from 0.5 to 3.5"):
             self.assertIn(words, said)
 
 
@@ -188,13 +190,14 @@ class Commands(unittest.TestCase):
         return code or 0, out.getvalue().strip()
 
     def test_one(self):
-        self.assertEqual(self.run_("set", "desk.date", "Short"), (0, "short"))
-        self.assertEqual(self.run_("get", "desk.date"), (0, "auto   Automatic\n* short  Short\n  long   Full\n  off    Hidden"))
+        self.assertEqual(self.run_("set", "strip.order", "Screen"), (0, "screen"))
+        self.assertEqual(self.run_("get", "strip.order"), (0, "name    Name\n* screen  Screen\n  recent  Last used"))
+        self.assertEqual(self.run_("set", "strip.order", "name"), (0, "name"))
         self.assertEqual(self.run_("desk", "date", "default"), (0, "auto"))
         self.assertEqual(self.run_("bar", "follow", "off"), (0, "off"))
-        self.assertEqual(json.loads(util.SETTINGS.read_text()), {"version": 3, "taskbar": {"follow": False}})
-        self.assertEqual(self.run_("set", "desk.date", "loud")[0], "desk.date is one of auto, short, long, off, not 'loud'")
-        self.assertIn("did you mean desk.date", self.run_("set", "desk.dates", "short")[0])
+        self.assertEqual(json.loads(util.SETTINGS.read_text()), {"version": 4, "taskbar": {"follow": False}})
+        self.assertEqual(self.run_("set", "strip.order", "loud")[0], "strip.order is one of name, screen, recent, not 'loud'")
+        self.assertIn("did you mean strip.order", self.run_("set", "strip.orders", "screen")[0])
 
     def test_on_a_screen(self):
         self.run_("set", "windows.tint", "accent", screen="focused")
@@ -203,7 +206,7 @@ class Commands(unittest.TestCase):
         self.run_("set", "windows.tint", "none", screen="all")
         self.assertEqual(options.get("windows.tint", "L"), "")
         self.assertIn("no screen 'HDMI-9'", self.run_("set", "windows.tint", "accent", screen="HDMI-9")[0])
-        self.assertIn("the same on every screen", self.run_("set", "desk.date", "short", screen="DP-1")[0])
+        self.assertIn("the same on every screen", self.run_("set", "strip.order", "screen", screen="DP-1")[0])
 
     def test_all_of_a_section(self):
         self.assertEqual(json.loads(self.run_("get", "strip", "--json")[1])["strip.height"], 8)
@@ -270,21 +273,21 @@ class BackAndForth(test_undo.Desk):
 
 class Effects(test_undo.Desk):
     def test_each_thing_is_done_once(self):
-        for values, ran in (({"desk.date": "short", "launcher.size": 1.4, "motion.ring": "glide"}, []),            # (the shell reads them live)
-                            ({"desk.clock": "orbit", "desk.music": False}, ["desk"]), ({"windows.tint": "accent", "windows.frost": 3}, ["materials"]),
+        for values, ran in (({"strip.order": "screen", "launcher.size": 1.4, "motion.ring": "glide"}, []),         # (the shell reads them live)
+                            ({"desk.clock.face": "orbit", "desk.widgets": ["clock"]}, ["desk"]), ({"windows.tint": "accent", "windows.frost": 3}, ["materials"]),
                             ({"strip.size": 1.4}, ["top"]), ({"lock.face": "orbit"}, ["lock"]), ({"lights.razer.brightness": 3}, ["lights"]),
-                            ({"ui.size": 1.4, "desk.clock": "still", "strip.size": 1.2}, ["size"]),
-                            ({"ui.size": 1.1, "windows.frost": 5}, ["size", "materials"]), ({"desk.music": True, "windows.frost": 6}, ["desk", "materials"]),
-                            ({"colours.dark": 0.1, "desk.clock": "quiet", "windows.tint": ""}, ["theme"])):
+                            ({"ui.size": 1.4, "desk.clock.face": "still", "strip.size": 1.2}, ["size"]),
+                            ({"ui.size": 1.1, "windows.frost": 5}, ["size", "materials"]), ({"desk.widgets": ["clock", "music"], "windows.frost": 6}, ["desk", "materials"]),
+                            ({"colours.dark": 0.1, "desk.clock.face": "quiet", "windows.tint": ""}, ["theme"])):
             with self.subTest(values):
                 self.ran.clear()
                 options.change(values)
                 self.assertEqual([r for r in self.ran if r], ran)
 
     def test_nothing_changed_nothing_done(self):
-        options.change({"desk.clock": "orbit"})
+        options.change({"desk.clock.face": "orbit"})
         self.ran.clear()
-        self.assertEqual(options.change({"desk.clock": "orbit"}), ([], []))
+        self.assertEqual(options.change({"desk.clock.face": "orbit"}), ([], []))
         self.assertEqual(self.ran, [])
         self.assertEqual(effects.run([]), [])
 
@@ -305,9 +308,9 @@ OLD = {
     "pad": {"mode": "auto", "speed": 900}, "tv_focus": {"rgb": True}, "mine": {"kept": 1},
 }
 NEW = {
-    "version": 3, "colours": {"blue": 0.4, "dark": 0.03, "light": False}, "icons": {"set": "breeze-dark"}, "wallpaper": {"folder": "~/Pics"},
+    "version": 4, "colours": {"blue": 0.4, "dark": 0.03, "light": False}, "icons": {"set": "breeze-dark"}, "wallpaper": {"folder": "~/Pics"},
     "wallhaven": {"exclude": ["cars"]}, "ui": {"fit": True, "size": 1.2}, "strip": {"size": 1.1}, "launcher": {"style": "atom", "size": 1.3, "material": "matte"},
-    "motion": {"ring": "glide"}, "lock": {"face": "orbit", "depth": "on"}, "desk": {"clock": "monument", "music": False, "date": "short", "media": "L"},
+    "motion": {"ring": "glide"}, "lock": {"face": "orbit", "depth": "on"}, "desk": {"clock": {"face": "monument", "date": "short"}, "widgets": ["clock"], "media": "L"},
     "taskbar": {"gpus": "each", "follow": False, "new": False, "material": "satin", "docked": {"frost": 0}}, "panels": {"material": "satin", "tint": "accent"},
     "windows": {"material": "liquid"}, "keyboard": {"material": "liquid"},
     "materials": {"satin": {"sheen": 0.7}}, "mixes": {"night": {"name": "Night", "material": "liquid", "adds": {"frost": 9}}},
@@ -336,13 +339,13 @@ class Before(unittest.TestCase):
         self.assertEqual([w for w, _ in options.problems(got)], ["the settings have 'materials.satin.sheen', which is none", "the settings have 'mine.kept', which is none"])
 
     def test_the_oldest_kinds(self):
-        self.assertEqual(self.settings({}), {"version": 3})
+        self.assertEqual(self.settings({}), {"version": 4})
         # one material for all the bars, another for the launcher; a 0 or "" that was "nothing chosen"
         old = {"bar": {"style": "liquid"}, "blur": {"style": "noise"}, "ui": {"top": 1.05, "size": 1.2},
                "surface_modifiers": {"taskbar_docked": {"adaptive": False, "scrim": 0.0, "tint": "", "tintAlpha": 0.0, "frost": 0.0},
                                      "sheets": {"tint": "accent", "tintAlpha": 0.3, "frost": 6}}}
         self.assertEqual(self.settings(old), {
-            "version": 3, "taskbar": {"material": "liquid", "docked": {"readable": False}}, "launcher": {"material": "none"},
+            "version": 4, "taskbar": {"material": "liquid", "docked": {"readable": False}}, "launcher": {"material": "none"},
             "panels": {"material": "liquid", "tint": "accent", "amount": 0.3, "frost": 6}, "ui": {"size": 1.2}, "strip": {"size": 1.26}})
 
     def test_a_screen_unplugged_keeps_what_it_wore(self):
@@ -363,7 +366,17 @@ class Before(unittest.TestCase):
 
     def test_capitals_counted(self):
         self.assertEqual(self.settings({"desk": {"date": "Long", "backing": " ALWAYS"}, "wallhaven_categories": "010"}),
-                         {"version": 3, "desk": {"date": "long", "backing": "always"}, "wallhaven": {"categories": "010"}})
+                         {"version": 4, "desk": {"clock": {"date": "long", "back": "shade"}}, "wallhaven": {"categories": "010"}})
+
+    def test_the_desktop_of_format_3(self):
+        """The clock was the desktop's only widget, the music a switch of its own."""
+        got = lambda desk: self.settings({"version": 3, "desk": desk}).get("desk")
+        self.assertEqual(got({"clock": "monument"}), {"clock": {"face": "monument"}})
+        self.assertEqual(got({"music": False, "backing": "off", "media": "L"}), {"widgets": ["clock"], "clock": {"back": "none"}, "media": "L"})
+        self.assertEqual(got({"music": True, "date": "off", "backing": "auto"}), {"widgets": ["clock", "music"], "clock": {"date": "off", "back": "auto"}})
+        look = names.look({"name": "Night", "format": 3, "set": {"desk.clock": "orbit", "desk.music": True, "ui.size": 1.1}, "layout": [{"id": "Q", "set": {"windows.tint": ""}}]})
+        self.assertEqual(look, {"name": "Night", "format": 4, "set": {"desk.clock.face": "orbit", "desk.widgets": ["clock", "music"], "ui.size": 1.1},
+                                "layout": [{"id": "Q", "set": {"windows.tint": ""}}]})
 
     def test_every_places_name(self):
         """What a saved place was called is a place of today's."""
@@ -379,7 +392,7 @@ class Before(unittest.TestCase):
                           {"id": "L", "main": False, "x": -1536, "image": "/l.jpg", "size": 1.2, "materials": {"taskbar": "solid"},
                            "places": {"windows": {"tint": "primary", "amount": 0.4}, "keys": {"material": "satin"}}}]}
         got = names.look(old, self.base)
-        self.assertEqual((got["name"], got["format"], got["lead"]), ("Night", 3, "Q"))
+        self.assertEqual((got["name"], got["format"], got["lead"]), ("Night", 4, "Q"))
         self.assertEqual(got["set"], {"launcher.style": "atom", "launcher.size": 1.1, "strip.size": 1.4, "ui.size": 1.0, "ui.fit": True, "lock.face": "still",
                                       "lock.depth": "off", "icons.set": "zed", "lights.razer.brightness": 40, "materials.satin.sheen": 0.7})
         q, lap = got["layout"]

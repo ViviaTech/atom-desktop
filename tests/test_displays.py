@@ -393,18 +393,15 @@ class DeskLayout(unittest.TestCase):
 
     def test_shapes(self):
         from atom import layout
-        wide = layout.place(self.IMG, 2560, 1440)["clock"]
+        wide = api.place(self.IMG, 2560, 1440)["clock"]
         for w, h in ((1440, 2560), (800, 800), (3440, 1440), (1080, 1920), (1024, 600), (800, 480)):
-            L = layout.place(self.IMG, w, h)
+            L = api.place(self.IMG, w, h)
             self.assertEqual(L["stacked"], h > w, (w, h))
             c = L["clock"]
             self.assertTrue(c["h"] > c["w"] if h > w else c["w"] > c["h"], (w, h, c))
-            self.assertTrue(L["media"]["w"] > L["media"]["h"], (w, h, L["media"]))    # the music card stays wide
-            for box in (L["clock"], L["media"]):
-                self.assertTrue(0 <= box["x"] and box["x"] + box["w"] <= w, (w, h, box))
-                self.assertTrue(0 <= box["y"] and box["y"] + box["h"] <= h, (w, h, box))
+            self.assertTrue(0 <= c["x"] and c["x"] + c["w"] <= w and 0 <= c["y"] and c["y"] + c["h"] <= h, (w, h, c))
             self.assertGreaterEqual(c["h"], min(layout.MIN_H, h * 0.6) - layout.CELL, (w, h, c))   # tiny: still readable
-        ultra = layout.place(self.IMG, 3440, 1440)["clock"]
+        ultra = api.place(self.IMG, 3440, 1440)["clock"]
         self.assertEqual((ultra["w"], ultra["h"]), (wide["w"], wide["h"]))           # not stretched
 
     def test_backing_measures(self):
@@ -418,7 +415,7 @@ class DeskLayout(unittest.TestCase):
             Image.new("RGB", (640, 360), (20, 24, 40)).save(flat)
             rng = np.random.default_rng(1)
             Image.fromarray(rng.integers(0, 255, (360, 640, 3), dtype=np.uint8)).save(noise)
-            calm, busy = layout.place(flat, 1920, 1080), layout.place(noise, 1920, 1080)
+            calm, busy = api.place(flat, 1920, 1080), api.place(noise, 1920, 1080)
         self.assertLess(calm["busy"], 0.05)
         self.assertGreater(calm["contrast"], 10)
         self.assertEqual((calm["ink"], calm["backing"]), ("light", False))

@@ -3,14 +3,13 @@ import QtQuick.Layouts
 import QtQuick.Window
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
-import org.kde.ksysguard.sensors as Sensors
 import org.kde.plasma.plasma5support as P5Support
 import Atom
 import Rice
 
 // CPU / RAM / GPU as gradient rings, in the same style as the modules' meters, plus the battery while
 // unplugged. The popup adds each GPU, a three-minute history of each meter (tabs) and what uses the most of it
-// right now. GPUs are found at runtime, any number and vendor (Gpus.qml, atom/gpus.py): the bar's one GPU ring is
+// right now. GPUs are found at runtime, any number and vendor (Atom Vitals and Gpus, atom/gpus.py): the bar's one GPU ring is
 // the busiest awake GPU's (a fixed width whatever wakes or sleeps); none without a GPU that can tell its load. With
 // settings taskbar.gpus "each" (the look deck) the bar has a ring per such GPU instead, in the
 // order they were found, a sleeping one's empty with its glyph dimmed (still a fixed width); the popup keeps one.
@@ -38,70 +37,19 @@ PlasmoidItem {
         onNewData: (source, data) => {
             if (source.indexOf("#up") >= 0) root.uptime = parseFloat(data["stdout"] ?? "0") || 0;
             else if (source.indexOf("#top") >= 0) root.topProcs = root.parseTop(data["stdout"] ?? "");
-            else if (source.indexOf("#smi") >= 0) gpus.takeSmi(data["stdout"] ?? "");
-            else if (source.indexOf("#gpus") >= 0) root.tookGpus(data["stdout"] ?? "");
             disconnectSource(source);
         }
     }
     property real uptime: 0
     onPanelOpenChanged: if (panelOpen) sh.connectSource('cut -d" " -f1 /proc/uptime #up')
 
-    // a bar whose islands are on another screen (kwin/rice_islands) samples slowly: its graph stays filled
-    readonly property int rate: panelOpen ? 1000 : Shell.barShown(myScreenName) ? 2500 : 10000
-    Sensors.Sensor { id: cpu;     sensorId: "cpu/all/usage";               updateRateLimit: root.rate }
-    Sensors.Sensor { id: cpuTemp; sensorId: "cpu/all/averageTemperature";  updateRateLimit: root.rate }
-    Sensors.Sensor { id: mem;     sensorId: "memory/physical/usedPercent"; updateRateLimit: root.rate }
-    Sensors.Sensor { id: memUsed; sensorId: "memory/physical/used";        updateRateLimit: root.rate }
-    Sensors.Sensor { id: memTot;  sensorId: "memory/physical/total";       updateRateLimit: 60000 }
-    function num(s) { const v = Number(s.value); return isFinite(v) ? v : 0 }
-
-    // The GPUs (not ksystemstats: its NVIDIA reader keeps `nvidia-smi dmon` running, so a laptop's dGPU never
-    // sleeps). Found once per session by the first bar to show the islands (bin/gpus.py find) and shared by every
-    // bar through Shell.gpus with what was read of each; only the shown bar (or the open popup) reads them.
-    Gpus {
-        id: gpus
-        found: Shell.gpus ? Shell.gpus.found : null
-        memo: Shell.gpus ? Shell.gpus.memo : ({})
-        running: root.sampling || root.panelOpen
-        interval: root.panelOpen ? 1000 : 2500
-        eager: root.panelOpen
-        // one fixed command line while the same GPUs are awake: a repeating name for RiceShell
-        onSmi: argv => sh.connectSource(argv.map(a => sh.q(a)).join(" ") + " 2>/dev/null #smi")
-        onLost: { if (Shell.gpus) Shell.gpus.asked = false; root.findGpus() }
-    }
-    Component.onCompleted: {
-        if (!Shell.gpus) Shell.gpus = ({ found: null, memo: {}, asked: false })
-        if (root.sampling) root.findGpus()
-    }
-    function findGpus() {
-        const share = Shell.gpus
-        if (!share || share.asked) return
-        share.asked = true
-        sh.connectSource('python3 "$HOME/.config/plasma-rice/bin/gpus.py" find #gpus')
-    }
-    function tookGpus(out) {
-        let found = null
-        try { found = JSON.parse(out) } catch (e) { console.warn("sysstats: bin/gpus.py find:", e) }
-        Shell.gpus = ({ found: found && Array.isArray(found.gpus) ? found : { gpus: [], smi: null }, memo: {}, asked: true })
-    }
-    // a GPU ring while the GPUs aren't known yet (most machines have one: no widening a moment after login)
-    readonly property bool hasGpu: !gpus.ready || gpus.readable
-    readonly property int statCount: hasGpu ? 3 : 2
-    function gpuSub() {
-        const b = gpus.busiest
-        if (!b) return gpus.list.length && gpus.list.every(e => e.asleep) ? "asleep" : ""
-        const t = b.temp !== null ? Math.round(b.temp) + "°C" : ""
-        return gpus.list.length > 1 ? b.short + (t ? " · " + t : "") : t
-    }
-    readonly property var stats: [
-        { key: "cpu", label: "CPU", icon: "memory", value: num(cpu), from: "primary", to: "secondary",
-          sub: cpuTemp.value ? Math.round(num(cpuTemp)) + "°C" : "" },
-        { key: "mem", label: "RAM", icon: "memory_alt", value: num(mem), from: "secondary", to: "tertiary",
-          sub: (num(memUsed) / 1073741824).toFixed(1) + " / " + Math.round(num(memTot) / 1073741824) + " GB" },
-    ].concat(hasGpu ? [
-        { key: "gpu", label: "GPU", icon: "stadia_controller", value: gpus.load, from: "tertiary", to: "primary",
-          sub: gpuSub() },
-    ] : [])
+    // what they say (Atom Vitals). A bar whose islands are on another screen (kwin/rice_islands) samples slowly: its graph stays
+    // filled; only the shown bar (or the open popup) reads the GPUs
+    Vitals { id: vitals; running: root.sampling || root.panelOpen; eager: root.panelOpen }
+    readonly property Gpus gpus: vitals.gpus
+    readonly property bool hasGpu: vitals.hasGpu
+    readonly property var stats: vitals.stats
+    readonly property int statCount: stats.length
     // the bar's rings: `stats`, or with a ring per GPU (taskbar.gpus "each", 2+ GPUs that can tell their load) the GPU
     // one split, each GPU by its own load (0 asleep)
     readonly property var ringGpus: gpus.gpuList.filter(g => g.smi || g.missing.indexOf("load") < 0)
@@ -114,7 +62,7 @@ PlasmoidItem {
     }))
     readonly property int barCount: eachGpu ? 2 + ringGpus.length : statCount
     // the screen's own colour family; past 70 / 90 % the (harmonized) warning colours take over
-    function heat(v, base) { return v >= 90 ? pal.bad : v >= 70 ? pal.warn : pal[base] }
+    function heat(v, base) { return vitals.heat(v, base, pal) }
     // the battery the other way round: under 20 / 10 % charge
     function tint(stat, base) {
         return stat.key !== "bat" ? heat(stat.value, base) : stat.value <= 10 ? pal.bad : stat.value <= 20 ? pal.warn : pal[base];
@@ -147,15 +95,11 @@ PlasmoidItem {
     readonly property int samples: 90
     readonly property bool sampling: Shell.barShown(myScreenName)
     property var history: [[], [], []]
-    onSamplingChanged: {
-        if (sampling && Shell.stats) history = Shell.stats
-        if (sampling) findGpus()
-    }
+    onSamplingChanged: if (sampling && Shell.stats) history = Shell.stats
     Timer {
         interval: 2000; running: root.sampling; repeat: true; triggeredOnStart: true
         onTriggered: {
-            const now = [root.num(cpu), root.num(mem), gpus.load]
-            root.history = now.map((v, i) => root.history[i].concat([v]).slice(-root.samples))
+            root.history = vitals.loads.map((v, i) => root.history[i].concat([v]).slice(-root.samples))
             Shell.stats = root.history
         }
     }
@@ -538,7 +482,7 @@ PlasmoidItem {
                                             height: parent.height
                                             radius: 2
                                             readonly property real share: !proc.item ? 0
-                                                : root.tab === 1 ? Math.min(1, proc.item.value / Math.max(1, root.num(memTot) / 1073741824))
+                                                : root.tab === 1 ? Math.min(1, proc.item.value / Math.max(1, vitals.memory / 1073741824))
                                                 : Math.min(1, proc.item.value / 100)
                                             width: Math.max(height, parent.width * share)
                                             Behavior on width { NumberAnimation { duration: Tokens.base; easing.type: Tokens.move } }

@@ -12,7 +12,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from ..options.kinds import Choice, Colour, Data, Number, Switch, Text
-from ..options.table import DESK, Option
+from ..options.table import ALL, DESK, Option, things_of
 from ..util import ROOT
 from .kinds import KINDS
 from .reader import Reader, not_plain, shown
@@ -22,7 +22,7 @@ FILE = "addon.json"
 OWN_ID, ID = r"[a-z][a-z0-9_-]{0,31}", r"[a-z][a-z0-9-]{0,31}\.[a-z][a-z0-9-]{0,31}"
 THING = r"[a-z][a-z0-9_-]{0,31}"
 HOOKS = ("enable", "disable", "install", "uninstall", "doctor")
-SEEN = ("bar", "button", "figure", "strip", "panel")
+SEEN = ("bar", "button", "widget", "figure", "strip", "panel")
 
 
 class Bad(ValueError):
@@ -185,6 +185,11 @@ def _kind(r, t):
             r.bad("dots", "should be the colours beside a choice: {\"soft\": [\"#aabbcc\"]}")
             dots = {}
         return Choice(dict(of), dots=dots)
+    if t == "thing":            # (on the desktop, only what's made for it)
+        of = r.one_of("of", list(KINDS))
+        if not of:
+            r.bad("of", "should be the kind of thing it is one of: \"face\"")
+        return Choice(things_of(of, lambda t: "desktop" in t.more.get("where", ("desktop",))), things=of)
     if t == "number":
         lo, hi = r.number("min", 0, need=True), r.number("max", 1, need=True)
         step = r.number("step", 1 if float(lo).is_integer() and float(hi).is_integer() and hi - lo >= 4 else (hi - lo) / 20 or 1)
@@ -202,22 +207,26 @@ def _kind(r, t):
     return Text()
 
 
-TYPES = ("switch", "choice", "number", "text", "colour", "data")
+TYPES = ("switch", "choice", "thing", "number", "text", "colour", "data")
 SHOWN = ("switch", "choice")        # what the Theme page draws of a module's look; any other type is on its page in Atom Settings
 
 
-def options(r, key="options", at="", part="", said="", applies=""):
-    """The options a list of a manifest declares. `at`: what goes before each one's id in the settings."""
-    out, seen = [], set()
+def options(r, key="options", at="", part="", said="", applies="", whose=ALL, given=()):
+    """The options a list of a manifest declares, and those it has anyway (`given`). `at`: what goes before each one's id in the
+    settings."""
+    out, seen, has = [], set(), {g.path for g in given}
     for o in r.each(key):
         oid = o.text("id", like=r"[A-Za-z][A-Za-z0-9_]{0,31}", takes="a word of letters, digits and _", need=True)
         t = o.one_of("type", TYPES, "switch")
         kind = _kind(o, t)
-        given = o.any("default")
-        default = kind.empty if given is None else kind.near(given)
-        if default is None or t == "number" and default != given and given is not None:
-            o.bad("default", f"should be {kind.takes()}, not {given!r}")
-            default = kind.empty
+        first = o.any("default")
+        if t == "thing":        # (which there are isn't known yet: this is where they're read)
+            default = o.text("default", need=True)
+        else:
+            default = kind.empty if first is None else kind.near(first)
+            if default is None or t == "number" and default != first and first is not None:
+                o.bad("default", f"should be {kind.takes()}, not {first!r}")
+                default = kind.empty
         name, look = o.words("name", oid), o.flag("look") and t in SHOWN
         extra = dict(group=o.words("group"), hidden=o.flag("hidden"), hint=o.words("hint"), look=look)
         line, words = o.words("line"), o.words("words")
@@ -227,9 +236,12 @@ def options(r, key="options", at="", part="", said="", applies=""):
         if oid in seen:
             o.bad("id", f"{oid!r} is there twice")
             continue
+        if oid in has:
+            o.bad("id", f"every one of its kind has {oid!r} already: call it something else")
+            continue
         seen.add(oid)
-        out.append(Option(f"{at}.{oid}" if at else oid, kind, default, name, line, f"{said}: {name}" if said else "", words, part=part, applies=applies, **extra))
-    return tuple(out)
+        out.append(Option(oid, kind, default, name, line, words=words, **extra))
+    return tuple(replace(o, path=f"{at}.{o.path}" if at else o.path, said=f"{said}: {o.name}" if said else "", whose=whose, part=part, applies=applies) for o in (*out, *given))
 
 
 # ---------------------------------------------------------------- the whole of it
@@ -259,6 +271,8 @@ def _thing(r, addon):
             r.bad("kind", f"is missing: one of {', '.join(KINDS)}")
         return None
     k = KINDS[kind]
+    if kind == "widget" and re.search(r"-\d+$", r.text("id")):
+        r.bad("id", "can't end in a number: that's how a second one on the same screen is called")
     if k.own and not addon.own:
         r.bad("kind", f"a {k.name.lower()} can only be Atom's own, for now")
     tid = r.text("id", addon.id.rpartition(".")[2], like=THING, takes="a word of small letters, digits, - and _")
@@ -267,7 +281,7 @@ def _thing(r, addon):
     if not (addon.own and r.flag("built_in")):          # (one that Atom draws itself: the quiet clock, Liquid glass)
         t.file = r.file("file", k.file, need=bool(k.file)) if k.file or r.has("file") else None
     if k.keeps or not r.has("options"):
-        t.options = options(r, at=f"{k.keeps}.{t.key}", part=k.part, said=t.name, applies=k.applies) if k.keeps else ()
+        t.options = options(r, at=f"{k.keeps}.{t.key}", part=k.part, said=t.name, applies=k.applies, whose=k.whose, given=tuple(k.gives(t))) if k.keeps else ()
     elif kind == "style":
         t.options = options(r)          # (each taskbar keeps its own)
     else:

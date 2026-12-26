@@ -1,46 +1,44 @@
-"""The desk clock's depth effect: the wallpaper's foreground in front of the clock's time, as on the iPhone's
-and the Pixel's lock screens (native module `depth`, off by default; Theme page > Desktop > Depth effect).
+"""The depth effect: the wallpaper's foreground in front of what stands on it, as on the iPhone's and the Pixel's lock screens
+(native module `depth`, off by default; Theme page > Desktop > Depth effect).
 
     1. Depth. A monocular depth model (Depth Anything V2 Small, int8 ONNX, Apache-2.0, ~27 MB, downloaded only
        when the effect is turned on) reads the wallpaper as each screen shows it (covered and cropped the way
        Plasma's image wallpaper does, `fit`) -> relative depth, 0 far .. 1 near. Anime scenery rarely has one
        subject; depth sees its layers (a figure, a tree, a skyline, a railing) where subject segmenters see
        nothing (docs/research/depth-clock.md has the comparison).
-    2. Planes. The depth's natural splits (Otsu, two and three classes) are the planes the clock can stand on:
-       everything nearer than the plane is in front of the clock.
-    3. Placement. With the effect on, the clock may sit BEHIND the top of a nearer layer instead of in an empty
-       spot, the way Apple does it: the date and status line go above the time (ClockWindow's depth
-       arrangement), the foreground rises into the lower part of the digits, and only when
+    2. Planes. The depth's natural splits (Otsu, two and three classes) are the planes a thing can stand at:
+       everything nearer than the plane is in front of it.
+    3. Placement (atom/faces.py, atom/desk/place.py). The quiet clock may sit BEHIND the top of a nearer layer instead of in an
+       empty spot, the way Apple does it (`choose`): the date and status line go above the time, the foreground rises into the
+       lower part of the digits, and only when
          - it covers COVER of the digits (a sensible amount: some, never most),
          - the top of the digits stays clear and no digit loses more than SLOT of itself (the time stays
            readable),
          - the date and status line stay clear of it (they are drawn in front of everything),
          - its outline there is a real step in depth (an object), not a slope (the ground, a sea),
          - and the spot is not much busier than the plain clock's (SLACK).
-       Otherwise the plain clock, in its own spot (layout.place).
-    4. The mask. In front of the chosen plane, at the screen's device pixels for the clock's box, with soft
-       edges snapped to the picture's own edges by a guided filter: ClockWindow cuts the time out where the
-       foreground is, so the wallpaper Plasma draws shows through (the same picture as drawing the foreground
-       over the clock, without a second copy of the wallpaper that would have to match it to the pixel).
+       Otherwise the plain clock, in its own spot (layout.py). One that's told to stand behind what's near needs less.
+    4. The mask (`near`). In front of a plane, over the whole screen at its own pixels, with soft edges snapped to the picture's own
+       edges by a guided filter: whatever stands at that plane is cut out where the foreground is, so the wallpaper Plasma draws
+       shows through (the same picture as drawing the foreground over it, without a second copy of the wallpaper that would have to
+       match it to the pixel).
 
-Nothing here runs while theming: screens.py reads finished results (`lookup`) and queues the rest
-(`request`), and a background job (bin/depth.py, its own venv with onnxruntime; nice, a few threads) computes
-them, then rewrites only `_layout` and `_depth` in the screens' palettes. Results are cached per wallpaper,
-screen size and VERSION under ~/.cache/rice/depth/.
+Nothing here runs while theming: who places something reads what's on file (`there`, `near`) and queues the rest (`request`), and a
+background job (bin/depth.py, its own venv with onnxruntime; nice, a few threads) reads and makes it, then has the desktop and the
+lock screen placed again. Kept per wallpaper and screen size under ~/.cache/rice/depth/.
 
-    depth.py status                         the job's state (setup, download progress, results), as JSON
-    depth.py preview OUT.png IMG:WxH[@S] .. a sheet: the depth, the plane, the mask and a mock clock (venv)
+    depth.py status                         the job's state (setup, download progress), as JSON
 """
 import hashlib
-import json
 import os
+import time
 from pathlib import Path
 
-from . import util
+from . import spots, util
 from .util import CACHE, HOME, ROOT
 
 ID = "depth"
-VERSION = 2                     # bump when depth maps, planes, placement or masks change (cache keys)
+VERSION = 3                     # bump when the masks change (cache keys)
 INPUT = 518                     # the model's input: shorter side, in multiples of 14 (its patch)
 MODEL = {
     "name": "Depth Anything V2 Small",
@@ -58,18 +56,18 @@ DATA = HOME / ".local/share/atom-plasma/depth"
 VENV = DATA / "venv"
 MODELS = DATA / "models"
 REQUIREMENTS = ROOT / "atom/data/depth-requirements.txt"
-DIR = Path(os.environ.get("ATOM_DEPTH_CACHE") or CACHE / "depth")   # (tests and previews use their own)
+DIR = Path(os.environ.get("ATOM_DEPTH_CACHE") or CACHE / "depth")   # (tests use their own)
 STATUS = DIR / "status.json"    # the job's state, watched by the Theme page
 QUEUE = DIR / "queue.json"      # screens waiting for a result
 
-# The clock in its depth arrangement (ClockWindow.qml, `depthMode`), as shares of the clock box's height: the
+# The quiet clock in its depth arrangement (Quiet.qml, `depthMode`), as shares of the clock box's height: the
 # date and status line above, the time below. Keep in step with the QML.
 TIME_TOP = 0.55                 # the time row's top
-TIME_SIZE = 0.36                # its font size (as ClockWindow's timeSize)
+TIME_SIZE = 0.36                # its font size (as Quiet.qml's timeSize)
 DIGITS = (0.23, 0.98)           # Inter Display's digits inside the row, shares of the font size
 TIME_W = 2.35                   # the time's width, in font sizes (HH:mm, Bold / Light / ExtraLight)
 INFO = (0.12, 0.46)             # the date and status line
-PAD = 0.07                      # the box's inner margin (ClockWindow's pad: max(bh x PAD, 30 px))
+PAD = 0.07                      # the box's inner margin (Quiet.qml's pad: max(bh x PAD, 30 px))
 
 COVER = (0.08, 0.30)            # how much of the digits the foreground may cover (under 8 %: a beam or
                                 # a branch tip clipping the time, which reads as a glitch, not depth)
@@ -79,6 +77,7 @@ INFO_CLEAR = 0.03               # at most this much of the date and status line
 SHARP = 0.6                     # share of its outline in the digits that must be a real step in depth
 SLACK = 0.12                    # how much busier than the plain clock's spot a depth spot may be
 IDEAL = 0.16                    # the cover it likes best
+SEP = 0.12                      # how far apart what's near and what isn't are taken to be, for the masks' soft edge
 AGAINST = 0.03                  # a text side against the layout's rule for that spot (toward the screen's edge)
 
 
@@ -226,16 +225,17 @@ def footprint(cw, ch, align):
     tw = min(cw - 2 * pad, max(4, round(ch * TIME_SIZE * TIME_W)))
     d0 = round(ch * (TIME_TOP + TIME_SIZE * DIGITS[0]))
     d1 = max(d0 + 3, min(ch, round(ch * (TIME_TOP + TIME_SIZE * DIGITS[1]))))
-    x0 = pad if align == "left" else cw - pad - tw
+    x0 = pad if align == "left" else cw - pad - tw if align == "right" else (cw - tw) // 2
     return {"digits": (d0, d1, x0, x0 + tw),
             "info": (round(ch * INFO[0]), round(ch * INFO[1]), pad, cw - pad)}
 
 
-def choose(depth, cost, box, allowed, pull=0.08):
+def choose(depth, cost, box, allowed, pull=0.08, anyhow=False, sides=("left", "right")):
     """The best spot for a cw x ch clock box behind a foreground layer, or None.
 
     depth: float (H', W') at any resolution over the screen; cost: the layout's cost per cell (H x W);
-    box: (cw, ch) cells; allowed(x, y) -> bool grid mask (H-ch+1 x W-cw+1) of positions the layout allows.
+    box: (cw, ch) cells; allowed(x, y) -> bool grid mask (H-ch+1 x W-cw+1) of positions the layout allows; `sides`: which its
+    words may go by. `anyhow`: it was told to stand behind what's there, so less will do.
     Returns {"x", "y", "t", "sep", "cover", "score", "align"} (cells) for the best feasible spot."""
     import numpy as np
     from PIL import Image
@@ -267,7 +267,7 @@ def choose(depth, cost, box, allowed, pull=0.08):
         sharp = edge & (rng >= max(0.05, 0.35 * p["sep"]))
         ii_fg, ii_e, ii_s = _ii(fg), _ii(edge.astype(float)), _ii(sharp.astype(float))
         ii_c, ii_bg, ii_cbg = _ii(cost), _ii(1 - fg), _ii(cost * (1 - fg))
-        for align in ("left", "right"):
+        for align in sides:
             f = footprint(cw, ch, align)
             d0, d1, x0, x1 = f["digits"]
             n = (d1 - d0) * (x1 - x0)
@@ -283,13 +283,14 @@ def choose(depth, cost, box, allowed, pull=0.08):
             info = _sums(ii_fg, ys, xs, i0, i1, ix0, ix1) / ni
             edges = _sums(ii_e, ys, xs, d0, d1, x0, x1)
             sharpn = _sums(ii_s, ys, xs, d0, d1, x0, x1)
-            feas = ((cover >= COVER[0]) & (cover <= COVER[1]) & (top <= 0.05) & (slot <= SLOT)
+            feas = ((cover >= 0.02) & (cover <= 0.55) & (top <= 0.4) & (slot <= 0.8) & (edges >= 2)) if anyhow else \
+                   ((cover >= COVER[0]) & (cover <= COVER[1]) & (top <= 0.05) & (slot <= SLOT)
                     & (info <= INFO_CLEAR) & (edges >= 2) & (sharpn >= SHARP * edges))
             # how busy it is where the text sits: the date and status line, and the digits past the foreground
             busy = ((_sums(ii_c, ys, xs, i0, i1, ix0, ix1) + _sums(ii_cbg, ys, xs, d0, d1, x0, x1))
                     / np.maximum(ni + _sums(ii_bg, ys, xs, d0, d1, x0, x1), 1))
             # the side the layout would give this spot, or the other one for a little more
-            other = right if align == "left" else ~right
+            other = right if align == "left" else ~right if align == "right" else np.zeros_like(right)
             score = busy + pullv + 1.5 * (cover - IDEAL) ** 2 + np.where(other, AGAINST, 0)
             score = np.where(feas & ok, score, np.inf)
             i = np.unravel_index(np.argmin(score), score.shape)
@@ -301,7 +302,7 @@ def choose(depth, cost, box, allowed, pull=0.08):
 
 def plain_score(cost, x, y, cw, ch, align, pull=0.08):
     """The plain clock's spot scored like `choose` scores its own: how busy it is under the time and the date
-    and status line below it (ClockWindow's usual arrangement), plus the pull upward."""
+    and status line below it (Quiet.qml's usual arrangement), plus the pull upward."""
     H = cost.shape[0]
     f = footprint(cw, ch, align)
     _, _, x0, x1 = f["digits"]
@@ -340,13 +341,6 @@ def _box1(a, r, axis):
     return np.moveaxis((c[2 * r + 1:2 * r + 1 + n] - c[:n]) / (2 * r + 1), 0, axis)
 
 
-def region(box, scale):
-    """A logical box {x, y, w, h} in device pixels: (x0, y0, x1, y1), whole pixels covering it."""
-    import math
-    return (math.floor(box["x"] * scale), math.floor(box["y"] * scale),
-            math.ceil((box["x"] + box["w"]) * scale), math.ceil((box["y"] + box["h"]) * scale))
-
-
 def mask(img, depth, pw, ph, rect, t, sep):
     """The foreground in front of plane `t` inside device rect (x0, y0, x1, y1) of a pw x ph screen, 0..1,
     with soft edges that follow the picture's (uint8 array, rect's size)."""
@@ -368,20 +362,25 @@ def mask(img, depth, pw, ph, rect, t, sep):
     return (q * q * (3 - 2 * q) * 255 + 0.5).astype(np.uint8)
 
 
-# ---------------------------------------------------------------------------------------------- results
-
-def depth_key(img, pw, ph):
-    st = Path(img).stat()
-    return hashlib.sha1(f"{img}:{st.st_mtime}:{pw}x{ph}:{MODEL['sha256']}:{INPUT}".encode()).hexdigest()[:16]
-
-
-def result_key(img, s):
+def measure(scene, x, y, cw, ch, align):
+    """layout.measure for the depth arrangement: what's under the date and status line and the digits."""
+    import numpy as np
     from . import layout
-    st = Path(img).stat()
-    scale = float((s.get("display") or {}).get("scale", 1.0) or 1.0)
-    raw = f"{img}:{st.st_mtime}:{s['w']}x{s['h']}@{scale}:{VERSION}:{layout.VERSION}"
-    return hashlib.sha1(raw.encode()).hexdigest()[:16]
+    sub = layout.Scene.__new__(layout.Scene)        # (the same maps, cut to the box)
+    for k in ("cost", "L", "Yhi", "Ylo"):
+        setattr(sub, k, getattr(scene, k)[y:y + ch, x:x + cw])
+    f = footprint(cw, ch, align)
+    d0, d1, x0, x1 = f["digits"]
+    i0, i1, ix0, ix1 = f["info"]
+    text = [(x0, d0, x1, d1, 1.0), (ix0, i0, ix1, i1, 1.0)]
+    busy = float(layout._rect_means(layout._sums(sub.cost), text + [(0, 0, cw, ch, 0.12)], 1, 1)[0, 0])
+    yhi, ylo = (float(v[0, 0]) for v in layout.light_range(sub, text))
+    cl, cd = layout.contrast(yhi, ylo, "light"), layout.contrast(yhi, ylo, "dark")
+    ink = "dark" if cd > cl * 1.35 else "light"
+    return {"ink": ink, "busy": round(busy, 3), "contrast": round(float(np.where(ink == "dark", cd, cl)), 2)}
 
+
+# ---------------------------------------------------------------------------------------------- on file
 
 def model_path():
     return MODELS / MODEL["file"]
@@ -392,74 +391,66 @@ def enabled(cfg=None):
     return modules.is_enabled(ID, cfg)
 
 
-def lookup(img, s, cfg=None, force=False):
-    """The finished result for screen s showing `img` ({"layout", "depth"}: depth None = the plain clock stays
-    there), or None while there is none (the effect is off, or the job hasn't got to it). `force`: even off."""
-    if not img or not s.get("w") or not s.get("h") or not (force or enabled(cfg)):
-        return None
-    try:
-        r = util.load_json(DIR / f"{result_key(img, s)}.json")
-    except OSError:
-        return None
-    if not isinstance(r, dict) or "layout" not in r:
-        return None
-    if r.get("depth") and not Path(r["depth"].get("mask", "")).is_file():
-        return None
-    return r
-
-
-def palette_entries(r):
-    """What a result puts in its screen's palette: `_layout` (the clock's spot) and `_depth` (the mask), or
-    the plain clock's layout and no `_depth`."""
-    return {"_layout": r["layout"], "_depth": r.get("depth") or None}
-
-
-def apply(results):
-    """Put finished results in the palettes of the screens that still show their wallpaper (the desk reads
-    its palette live; turned off meanwhile: nothing). results: [(screen, result)]."""
-    from . import deskclock
-    if not results or not enabled():
-        return 0
-    util.hold_lock()
-    changed = 0
-    for s, r in results:
-        f = util.STATE / f"palette-{s['name']}.json"
-        p = util.load_json(f)
-        if not isinstance(p, dict) or str(p.get("_wallpaper") or "") != str(r.get("image")):
-            continue
-        q = dict(p, **palette_entries(r))
-        if q.get("_depth") is None:
-            q.pop("_depth", None)
-        q = deskclock.dress(q, s, r["image"])
-        if q != p:
-            changed += util.write_if_changed(f, json.dumps(q, indent=2) + "\n")
-    deskclock.refresh()
-    return changed
-
-
 def info(cfg=None):
     """For the Theme page: on or off, what turning it on downloads (MB) and whether that is here already."""
     return {"on": enabled(cfg), "modelMB": round(MODEL["size"] / 1e6), "runtimeMB": RUNTIME_MB,
             "installed": model_path().is_file() and (VENV / ".atom-depth").is_file()}
 
 
-def request(ss, cfg=None):
-    """Queue the screens that have no result yet, the desk clock's (`desk`), its faces' (`faces`) or the lock screen's
-    (`lock`), and start the background job (never waits for it)."""
-    from . import deskclock, lock
-    desk, locked = enabled(cfg), lock.depth_on(cfg)
-    if not (desk or locked):
-        return False
-    want = []
-    for s in ss:
-        img = s.get("image")
-        if not img or not s.get("w") or not s.get("h") or not Path(img).is_file():
-            continue
-        need = {"desk": desk and lookup(img, s, cfg) is None, "faces": desk and deskclock.found(img, s) is None,
-                "lock": locked and lock.found(img, s) is None}
-        if any(need.values()):
-            want.append({"name": s["name"], "image": str(img), "w": s["w"], "h": s["h"], **need,
-                         "display": {"scale": float((s.get("display") or {}).get("scale", 1.0) or 1.0)}})
+def _screen_size(s):
+    return device_size(s["w"], s["h"], spots.scale(s))
+
+
+def map_of(img, s):
+    """Where the depth of `img` as screen `s` shows it is kept, once it has been read."""
+    st, (pw, ph) = Path(img).stat(), _screen_size(s)
+    key = hashlib.sha1(f"{img}:{st.st_mtime}:{pw}x{ph}:{MODEL['sha256']}:{INPUT}".encode()).hexdigest()[:16]
+    return DIR / f"{key}-depth.png"
+
+
+def there(img, s):
+    return map_of(img, s).is_file()
+
+
+def depth_of(img, s, sess):
+    """The depth map of `img` as screen s shows it, from the cache or from the model (`sess`: a session, or a function
+    that opens one, called only when the model has to run)."""
+    (pw, ph), path = _screen_size(s), map_of(img, s)
+    if path.exists():
+        return load_depth(path)
+    d = estimate(sess() if callable(sess) else sess, picture(img, pw, ph, input_size(pw, ph)))
+    save_depth(d, path)
+    return d
+
+
+def near(img, s, plane):
+    """Where the picture of what's nearer than `plane` is kept: the whole screen in its own pixels, its alpha what stands in front.
+    Everything at that depth on that picture shares it, the lock screen's clock too."""
+    f = map_of(img, s)
+    return f.with_name(f"{f.name.removesuffix('-depth.png')}-{VERSION}-{round(plane * 1000)}.png")
+
+
+def make_near(img, s, plane, d):
+    """near(), made where it isn't (`d`: the picture's depth). A second or two."""
+    from PIL import Image
+    f = near(img, s, plane)
+    if not f.is_file():
+        pw, ph = _screen_size(s)
+        m = mask(img, d, pw, ph, (0, 0, pw, ph), plane, SEP)
+        tmp = f.with_name(f".{f.stem}.{os.getpid()}.png")
+        Image.merge("LA", (Image.new("L", (pw, ph), 255), Image.fromarray(m))).save(tmp, compress_level=1)
+        tmp.replace(f)
+    return f
+
+
+def lacks(img, s, planes):
+    """Is there something for the job to do: the picture's depth, or what's nearer than one of `planes`?"""
+    return not there(img, s) or any(not near(img, s, t).is_file() for t in planes)
+
+
+def request(ss):
+    """Queue the pictures of screens `ss` for the background job, and start it (never waits for it)."""
+    want = [{"name": s["name"], "image": str(s["image"]), "w": s["w"], "h": s["h"], "display": {"scale": spots.scale(s)}} for s in ss]
     if not want:
         return False
     with util.locked("depth-queue"):
@@ -468,6 +459,13 @@ def request(ss, cfg=None):
         util.save_json(QUEUE, {"screens": want + [s for s in old if s.get("name") not in names]})
     start()
     return True
+
+
+def tidy():
+    """What was made of pictures nobody has looked at for two weeks goes."""
+    for f in DIR.glob("*.png") if DIR.is_dir() else ():
+        if time.time() - f.stat().st_mtime > spots.OLD:
+            f.unlink(missing_ok=True)
 
 
 def start():
@@ -488,173 +486,3 @@ def set_status(**kv):
     s = dict(status(), **kv)
     util.save_json(STATUS, s)
     return s
-
-
-def depth_of(img, s, sess):
-    """The depth map of `img` as screen s shows it, from the cache or from the model (`sess`: a session, or a function
-    that opens one, called only when the model has to run)."""
-    pw, ph = device_size(s["w"], s["h"], float((s.get("display") or {}).get("scale", 1.0) or 1.0))
-    path = DIR / f"{depth_key(img, pw, ph)}-depth.png"
-    if path.exists():
-        return load_depth(path)
-    d = estimate(sess() if callable(sess) else sess, picture(img, pw, ph, input_size(pw, ph)))
-    save_depth(d, path)
-    return d
-
-
-def compute(img, s, sess, cfg=None):
-    """Screen s's result for `img` (runs the model if its depth isn't cached): {"layout", "depth"} or
-    {"layout", "depth": None} when the plain clock stays. Saves it under DIR."""
-    from PIL import Image
-    from . import layout
-    w, h = s["w"], s["h"]
-    scale = float((s.get("display") or {}).get("scale", 1.0) or 1.0)
-    pw, ph = device_size(w, h, scale)
-    d = depth_of(img, s, sess)
-    placed = layout.place(img, w, h)
-    cost, scene = placed["_cost"], placed["_scene"]
-    plain = {k: v for k, v in placed.items() if not k.startswith("_")}     # (as screens.desk_layout keeps it)
-    H, W = cost.shape
-    c = plain["clock"]
-    cw, ch, C = c["w"] // layout.CELL, c["h"] // layout.CELL, layout.CELL
-    out = {"version": VERSION, "image": str(img), "screen": s["name"], "layout": plain, "depth": None}
-    if h > w:                       # (portrait screens keep their own arrangement)
-        return _save(img, s, out)
-    ok = layout.allowed(W, H, cw, ch)          # (the layout's own rules: the clear area, never the upper left)
-    pick = choose(d, cost, (cw, ch), lambda ys, xs: ok)
-    if not pick or pick["score"] > plain_score(cost, c["x"] // C, c["y"] // C, cw, ch, plain["align"]) + SLACK:
-        return _save(img, s, out)
-    lay = place_at(scene, pick["x"], pick["y"], pick["align"], plain)
-    rect = region(lay["clock"], scale)
-    m = mask(img, d, pw, ph, rect, pick["t"], pick["sep"])
-    mpath = DIR / f"{result_key(img, s)}-mask.png"
-    tmp = mpath.with_name(mpath.name + ".tmp.png")
-    Image.merge("LA", (Image.new("L", (m.shape[1], m.shape[0]), 255), Image.fromarray(m))).save(tmp)
-    tmp.replace(mpath)
-    out["layout"] = lay
-    out["depth"] = {"mask": str(mpath), "box": lay["clock"], "region": list(rect), "scale": scale,
-                    "plane": round(pick["t"], 3), "cover": round(pick["cover"], 3), "align": pick["align"]}
-    return _save(img, s, out)
-
-
-def place_at(scene, x, y, align, plain):
-    """The layout with the clock at cell (x, y) in the depth arrangement: the music card moves only if the clock
-    now covers it; the ink, the measures and the backing are the new spot's (`measure`)."""
-    from . import layout
-    C = layout.CELL
-    c, m = plain["clock"], plain["media"]
-    cw, ch, mw, mh = c["w"] // C, c["h"] // C, m["w"] // C, m["h"] // C
-    lay = dict(plain, clock=dict(c, x=x * C, y=y * C), align=align, arrangement="depth")
-    mx, my = m["x"] // C, m["y"] // C
-    if mx < x + cw and x < mx + mw and my < y + ch and y < my + mh:
-        mx, my = layout.best_box(scene.cost, mw, mh, taken=[(x, y, cw, ch)])
-        lay["media"] = dict(m, x=mx * C, y=my * C)
-    lay.update(measure(scene, x, y, cw, ch, align))
-    lay["backing"] = layout.needs_backing(lay["busy"], lay["contrast"])
-    return lay
-
-
-def measure(scene, x, y, cw, ch, align):
-    """layout.measure for the depth arrangement: what's under the date and status line and the digits."""
-    import numpy as np
-    from . import layout
-    sub = layout.Scene.__new__(layout.Scene)        # (the same maps, cut to the box)
-    for k in ("cost", "L", "Yhi", "Ylo"):
-        setattr(sub, k, getattr(scene, k)[y:y + ch, x:x + cw])
-    f = footprint(cw, ch, align)
-    d0, d1, x0, x1 = f["digits"]
-    i0, i1, ix0, ix1 = f["info"]
-    text = [(x0, d0, x1, d1, 1.0), (ix0, i0, ix1, i1, 1.0)]
-    busy = float(layout._rect_means(layout._sums(sub.cost), text + [(0, 0, cw, ch, 0.12)], 1, 1)[0, 0])
-    yhi, ylo = (float(v[0, 0]) for v in layout.light_range(sub, text))
-    cl, cd = layout.contrast(yhi, ylo, "light"), layout.contrast(yhi, ylo, "dark")
-    ink = "dark" if cd > cl * 1.35 else "light"
-    return {"ink": ink, "busy": round(busy, 3), "contrast": round(float(np.where(ink == "dark", cd, cl)), 2)}
-
-
-def _save(img, s, out):
-    util.save_json(DIR / f"{result_key(img, s)}.json", out)
-    return out
-
-
-# ---------------------------------------------------------------------------------------------- preview
-
-def preview(out, specs, sess, width=960):
-    """A sheet: per IMG:WxH[@scale], the screen with the clock where the depth effect puts it (the time cut
-    out where the foreground is) or the plain clock, and the depth with the chosen plane beside it."""
-    import numpy as np
-    from PIL import Image, ImageDraw, ImageFont
-    rows = []
-    for spec in specs:
-        img, size = spec.rsplit(":", 1)
-        size, _, sc = size.partition("@")
-        w, h = map(int, size.split("x"))
-        scale = float(sc or 1)
-        s = {"name": "preview", "w": w, "h": h, "display": {"scale": scale}}
-        r = compute(img, s, sess)
-        pw, ph = device_size(w, h, scale)
-        k = width / pw
-        shot = picture(img, pw, ph, (width, round(ph * k)))
-        lay, dep = r["layout"], r["depth"]
-        c = lay["clock"]
-        bx, by, bw, bh = (round(v * scale * k) for v in (c["x"], c["y"], c["w"], c["h"]))
-        ink = (245, 245, 250) if lay["ink"] == "light" else (20, 22, 28)
-        text = Image.new("L", shot.size, 0)
-        info = Image.new("L", shot.size, 0)
-        dr, di = ImageDraw.Draw(text), ImageDraw.Draw(info)
-        def f(st, px):
-            face, index = _face(st)
-            return ImageFont.truetype(face, max(6, round(px)), index=index)
-        ts = bh * TIME_SIZE
-        pad = max(bh * PAD, 30 * scale * k)
-        right = lay["align"] == "right"
-        hh, mm = "19", "36"
-        parts = [(hh, f("Bold", ts)), (":", f("Light", ts)), (mm, f("ExtraLight", ts))]
-        tw = sum(fn.getlength(t) for t, fn in parts)
-        tx = bx + bw - pad - tw if right else bx + pad
-        ty = by + bh * (TIME_TOP if dep else 0.2)
-        for t, fn in parts:
-            dr.text((tx, ty), t, fill=255, font=fn)
-            tx += fn.getlength(t)
-        fd = f("DemiBold", bh * 0.062)
-        date = "WEDNESDAY  ·  17 DECEMBER"
-        dw = fd.getlength(date)
-        dy = by + bh * (0.13 if dep else 0.2 + TIME_SIZE * 1.12)
-        di.text((bx + bw - pad - dw if right else bx + pad, dy), date, fill=200, font=fd)
-        if dep:
-            m = Image.open(dep["mask"]).getchannel("A")
-            x0, y0, x1, y1 = dep["region"]
-            full = Image.new("L", (pw, ph), 0)
-            full.paste(m, (x0, y0))
-            full = full.resize(shot.size, Image.BILINEAR)
-            zone = Image.new("L", shot.size, 0)
-            ImageDraw.Draw(zone).rectangle((0, round(by + bh * TIME_TOP), shot.width, shot.height), fill=255)
-            cut = Image.fromarray((np.asarray(full, float) * np.asarray(zone, float) / 255).astype(np.uint8))
-            text = Image.fromarray((np.asarray(text, float) * (1 - np.asarray(cut, float) / 255)).astype(np.uint8))
-        shot.paste(Image.new("RGB", shot.size, ink), (0, 0), text)
-        shot.paste(Image.new("RGB", shot.size, ink), (0, 0), info)
-        d = ImageDraw.Draw(shot)
-        d.rectangle((bx, by, bx + bw, by + bh), outline=(80, 255, 160) if dep else (255, 200, 80))
-        dpath = DIR / f"{depth_key(img, pw, ph)}-depth.png"
-        dm = load_depth(dpath)
-        side = Image.fromarray((dm * 255).astype(np.uint8)).convert("RGB").resize((width // 2, round(ph * k / 2)))
-        if dep:
-            near = Image.fromarray(((dm > dep["plane"]) * 255).astype(np.uint8)).resize(side.size)
-            side.paste(Image.new("RGB", side.size, (255, 60, 90)), (0, 0), near.point(lambda v: v // 3))
-        label = (Path(img).name + "  " + (f"plane {dep['plane']} cover {dep['cover']}" if dep else "plain clock"))
-        row = Image.new("RGB", (width + side.width + 8, max(shot.height, side.height) + 18), (12, 12, 14))
-        row.paste(shot, (0, 18))
-        row.paste(side, (width + 8, 18))
-        ImageDraw.Draw(row).text((4, 2), label, fill=(255, 255, 255))
-        rows.append(row)
-    sheet = Image.new("RGB", (max(r.width for r in rows), sum(r.height + 6 for r in rows)), (0, 0, 0))
-    y = 0
-    for r in rows:
-        sheet.paste(r, (0, y))
-        y += r.height + 6
-    sheet.save(out)
-    return out
-
-
-def _face(style):
-    return util.font("Inter Display:style=" + style)

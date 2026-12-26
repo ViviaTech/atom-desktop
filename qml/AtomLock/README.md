@@ -25,17 +25,18 @@ clock's depth model (`atom/depth.py`), downloaded the first time; `auto` follows
 
 ## On the desktop
 
-The desktop's clock wears the same faces (Theme page, Desktop, or `atom desk clock NAME`; `desk.clock` in the settings).
-`quiet` is its own small clock, the default. There a face keeps off the upper left, where the shortcuts are; it stands behind
-the wallpaper's foreground when the clock's depth effect is on; every click goes through it to the desktop; and a face that
-doesn't load leaves the quiet clock there. `atom/deskclock.py` says which one and where, `FaceWindow.qml`
-(`plasmoids/com.viviatech.desk`) shows it.
+A clock on the desktop wears the same faces (Theme page, Desktop, or `atom set desk.clock.face NAME`); `quiet` is its own small
+one, the default. There a face keeps off the upper left, where the shortcuts are, unless somebody puts it there; it stands behind the
+wallpaper's foreground when the desktop's depth effect is on; every click goes through it to the desktop; and a face that doesn't load
+leaves the quiet clock there. `atom/desk` says which one and where, `widgets/clock/Widget.qml` (`plasmoids/com.viviatech.desk`) shows
+it.
 
 ## Making your own
 
 One of yours is an add-on that brings a `face` ([docs/ADDONS.md](../../docs/ADDONS.md); `atom addon new face you.corner` is a working
 one to start from). `"where": ["desktop"]` or `["lock"]` if it's only for one of the two; `"depth": true` if what's near in the picture
-may stand in front of it.
+may stand in front of it. Where it stands: `"like": "still"` (a calm spot for a clock of that size, the usual), `"monument"` or `"orbit"` give it
+the place that one would have; `"size": [400, 160]`, in design pixels, a calm spot of just that size.
 
 `Face.qml` starts from `LockFace`. Atom puts it beside the file, with everything else its own faces are made of (`parts/` here), as
 `AtomParts`: the greeter knows no module of Atom's.
@@ -46,9 +47,9 @@ import "AtomParts"
 
 LockFace {
     id: clock
-    id_: "still"                    // whose place to stand at (atom/lock.py places Atom's own faces)
     Text {
-        x: clock.place.box.x; y: clock.place.box.y
+        x: clock.place.box.x + (clock.place.box.w - width) * clock.lean
+        y: clock.place.box.y
         text: clock.hh + ":" + clock.mm
         color: clock.ink
         font.pixelSize: (clock.options.size ?? 120) * clock.u
@@ -62,7 +63,7 @@ It fills its screen and is given:
 | property  | what it is |
 |-----------|------------|
 | `options` | its own options, `{ size: 120 }` |
-| `d`       | this screen: `w`, `h`, `primary` (the palette's accent), `places` and `masks` by face id (`atom/lock.py`: `place()`) |
+| `d`       | this screen: `w`, `h`, `primary` (the palette's accent), `place` and `near` (below), `size` (the desktop's: as somebody made it larger) |
 | `weather` | `temp`, `sky`, `at`; `{}` without any. `face.sky` is the line to show ("16° Overcast"), empty when it's old |
 | `now`     | the time, every second |
 | `away`    | nobody's at it: the time shows. `false`: Plasma's prompt is over the picture, which it blurs |
@@ -78,9 +79,10 @@ and on the desktop also:
 | `aside`     | more for the weather's line (what's playing). `face.line` is both |
 | `notice`    | a message for under it, `{ text, color }`, or `null` (`parts/Info.qml` shows all of these) |
 
-and works out from those: `place` (its own place, `null` without one), `near` (the foreground's mask, a picture for the
+and works out from those: `place` (where it stands: `box`, `align`, `ink`, `contrast` and what Atom's face it's like draws by; `null`
+without one), `lean` (the side its words go by: 0 the left, 0.5 the middle, 1 the right), `near` (the foreground's mask, a picture for the
 whole screen whose alpha is what stands in front; `parts/cut.frag` cuts with it), `ink`, `accent`, `hh`, `mm`, `date`,
-`u` (a design pixel: 1 on a 2226×1252 screen), `come` (the way in, 0 to 1) and `eased(from, to)` for a part of it.
+`u` (a design pixel: 1 on a 2226×1252 screen, times its size), `come` (the way in, 0 to 1) and `eased(from, to)` for a part of it.
 
 For the desktop a face can say three things of itself: `bounds` (where it draws, at most: its window is no larger, the whole
 screen if you don't say; `roomy(rect, by)` and `both(a, b)` help; it mustn't change with the time), `perch` (the top of a
@@ -91,4 +93,4 @@ it (whoever passes by sees it; `aside` and `notice` are empty on the lock screen
 
 `tools/lock/sheet.py OUT.png --faces mine IMG...` draws faces on any wallpapers; `kscreenlocker_greet --testing` shows the
 real thing without locking. `tools/nested/test-lock.sh` runs Plasma's greeter on two screens with everything broken in turn,
-`tools/nested/test-desk-clock.sh` a desktop with each face.
+`tools/nested/test-desktop.sh` a desktop with each face.

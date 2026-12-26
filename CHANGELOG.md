@@ -6,6 +6,21 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 
 ## Unreleased
 
+**Widgets on the desktop**
+- **The desktop is a list of widgets now**, each screen's its own: the clock and the music you know, and with them the weather (the next
+  hours or the next days), the agenda and the system's rings. `atom desk add weather` puts one there, `atom desk` says what else
+  there is.
+- **Each finds its own place** in the wallpaper: a calm spot, in line with the clock, never over another one and never in the icons'
+  corner. Or say where: `atom desk move weather top left`. It stays there with every wallpaper, on every screen alike.
+- **Every one has a size, and something behind it if you like**: a soft shade where the picture is too busy to read on, or glass.
+- **As many clocks as you like**: `atom desk add clock` makes a second one with a face and a size of its own.
+- With the depth effect any of them can stand behind what's near in the picture: `atom set desk.weather.depth behind`.
+- Clawd can sit on another widget than the clock.
+- For makers: a widget for the desktop is one more thing an add-on can bring (`atom addon new widget marta.tides`). The shade, the glass,
+  the shadow, the depth and the figures come by themselves. What sat on the clock before (`desk_clock_qml`) is a `DeskFigure` now:
+  [docs/ADDONS.md](docs/ADDONS.md) says how.
+- Undo takes back one widget at a time, however quickly you put them there.
+
 **Every setting in one list**
 - **Each setting of Atom's is written down once**: its name, what it can be, what it is until you choose, and whether a screen can
   have its own. The pages, the terminal, Undo, the saved looks and the search all go by that list, so what one of them can change

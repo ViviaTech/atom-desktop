@@ -9,7 +9,7 @@ and Atom's own things are the same folders with the same file: what they can do,
 - [addon.json](#addonjson)
 - [Options](#options)
 - [What it can bring](#what-it-can-bring)
-- [On the taskbar](#on-the-taskbar) · [On the desktop's clock](#on-the-desktops-clock) · [In the strip at the top](#in-the-strip-at-the-top) · [Panels](#panels) · [Switches and what works in the background](#switches-and-what-works-in-the-background) · [Hooks](#hooks)
+- [On the taskbar](#on-the-taskbar) · [On the desktop](#on-the-desktop) · [In the strip at the top](#in-the-strip-at-the-top) · [Panels](#panels) · [Switches and what works in the background](#switches-and-what-works-in-the-background) · [Hooks](#hooks)
 - [What Atom hands your QML](#what-atom-hands-your-qml)
 - [Sharing it](#sharing-it)
 - [When something goes wrong](#when-something-goes-wrong)
@@ -43,7 +43,7 @@ screen wears one it's tried out on the side: one that doesn't open, or stops ans
 ## Making one
 
 ```
-atom addon new bar marta.tides              # a working example, as your own: bar, button, style, face, figure, strip, ring, material, panel, switch, service
+atom addon new bar marta.tides              # a working example, as your own: bar, button, style, widget, face, figure, strip, ring, material, panel, switch, service
 atom addon link tides                       # see it on your desktop, used from that folder
 atom addon check tides                      # does everything in it work?
 ```
@@ -153,8 +153,9 @@ a `name`, a `line`, an `icon`, `words`, and a `file`, where it isn't called as A
 | `bar` | a widget of the taskbar | `plasmoid/` | [cups](examples/bar) |
 | `button` | a button of the taskbar | none, or a `BarButton` | [downloads](examples/button) |
 | `style` | how a taskbar looks | `Style.qml` | [slate](examples/style) |
+| `widget` | something that stands on the desktop | `Widget.qml` | [countdown](examples/widget) |
 | `face` | how the time looks, on the desktop and the lock screen | `Face.qml` | [corner](examples/face) |
-| `figure` | something on the desktop's clock, or something it says there | `Figure.qml` | [sprout](examples/figure) |
+| `figure` | something that sits on a widget of the desktop, or something it says there | `Figure.qml` | [sprout](examples/figure) |
 | `strip` | something in the strip at the top of the screens | `Strip.qml` | [daylight](examples/strip) |
 | `ring` | how the focus is shown | `Motion.qml` | [brackets](examples/ring) |
 | `material` | what surfaces and windows are made of | `material.glsl` | [ember](examples/material) |
@@ -201,23 +202,61 @@ own. What makes it one of Atom's taskbar, all in [the example](examples/bar/plas
 `PortalHost { widget: root; kind: "marta.tides"; screenName: root.screenName; popup: root.popup }`, and `Shell.toggle(...)` or an Atom
 `Island` with the same `kind` opens it. `"keys": "Meta+T"` opens it from anywhere, if nobody has those keys.
 
-## On the desktop's clock
+## On the desktop
 
-A `figure` is on the desktop's clock, whichever face it wears. `"when": "shown"` names a switch of the add-on's options that takes it off.
-Its root fills the clock's window and is **handed what it has a property for**, and nothing else:
+A desktop is a list of widgets for every screen: the clock, the music, the weather, yours. Atom finds each a calm place in the picture, or
+it stands where somebody put it (`atom desk`). Around the widget Atom does everything that comes with standing there: the shade or
+the glass behind it, its shadow, what's near in the picture in front of it, the figures on it, coming and going. So a `widget` only draws
+itself.
+
+**A widget** says in its `addon.json` how much room it takes, in design pixels (a screen is about 2226 x 1252 of them, whatever it is):
+
+| field | |
+|---|---|
+| `size` | `[330, 150]`; or by one of its options that is a choice: `{"by": "span", "day": [330, 150], "week": [430, 158]}` |
+| `smallest` | the share of it that still reads (0.75), for where there's little room |
+| `perch` | `true`: a figure can sit on it |
+| `brief` | `true`: it can be a line of the clock's instead, by the choice "It shows" |
+| `depth` | `true`: it can stand behind what's near in the picture |
+| `back` | `false`: it draws its own background, so there's none to choose |
+
+Place, size, what's behind it and so on are options every widget has; its own `options` come beside them. Its root is a
+[`DeskWidget`](../qml/Atom/desk/DeskWidget.qml), which fills its place and is handed:
 
 | property | |
 |---|---|
-| `clockWindow` | the clock: `accent`, `dark`, `timeSize`, `setNotice()`, `clearNotice()` |
-| `desk` | the desktop: `pal` (the palette), `now`, `weather`, `player`, `screenName` |
-| `col`, `timeRow`, `anchorItem` | for one that stands on the digits: their places add up to its own. Several figures get a digit each |
-| `hovered` | the pointer is over the clock |
+| `options` | its own, as they're set |
+| `desk` | the desktop: `pal` (its colours), `now` (once a minute), `weather`, `player`, `theme`, `screen` (`name`, `w`, `h`) |
+| `u` | a design pixel here: everything is `N * u` |
+| `ink`, `inkDim`, `accent` | colours that read where it stands |
+| `lean`, `side` | the side its words go by: `x: (width - row.width) * lean`, `horizontalAlignment: side` |
+| `hovered`, `awake`, `still` | the pointer is on it; it can be seen (what costs anything waits for that); it's a picture of itself, so nothing moves |
 
-Under a face, only the items it names take clicks (`readonly property var touch: [item]`): every other click goes to the desktop.
+and can say of itself, where the usual isn't right:
 
-It can say something under the time: `clockWindow.setNotice("marta.tides", {active: true, priority: 1, text: "High tide at 14:20",
-color: "#4488cc", onClick: () => ...})`, and `clearNotice("marta.tides")` when it's over and in `Component.onDestruction`. One message
-is shown at a time, the highest `priority`.
+| property | |
+|---|---|
+| `shown` | `false`: there's nothing to show just now, so it fades away |
+| `line` | what it says in one line, for one with `brief` |
+| `touch` | the items that take the pointer. Every other click goes to the desktop |
+| `words`, `plate` | what a shade goes round (its rows of text), and a plate of glass (a rectangle) |
+| `perches` | what a figure can sit on: rectangles, by their top edge |
+
+Somebody can have it more than once, on every screen or on some of them, each with its own options.
+
+**A figure** sits on one of the widgets, whichever the person chose (by itself: the clock). `"when": "shown"` names a switch of the add-on's
+options that takes it off; with `"stands": false` it only has something to say. Its root is a
+[`DeskFigure`](../qml/Atom/desk/DeskFigure.qml), which covers its widget's window and is handed:
+
+| property | |
+|---|---|
+| `spot` | the edge it stands on, a rectangle. It may draw 104 design pixels over that, and 370 to either side |
+| `widget` | what it's on: its `ink`, `accent`, `lean`, `say()`, `hush()` |
+| `desk`, `options`, `u`, `hovered`, `awake`, `still` | as a widget has them |
+
+`touch: [item]` names what takes the pointer. It says something under the time of the clock it's on with `widget.say("marta.tides",
+{priority: 1, text: "High tide at 14:20", color: "#4488cc", onClick: () => ...})`, and `widget.hush("marta.tides")` when that's over and in
+`Component.onDestruction`. One message is shown at a time, the highest `priority`.
 
 ## In the strip at the top
 

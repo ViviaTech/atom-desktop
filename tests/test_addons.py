@@ -604,12 +604,21 @@ class Command(Home):
     def test_what_wears_it_goes_back_when_its_removed(self):
         """The clock's face, the lock screen's: as they were without it; other settings stay."""
         added.add(self.make(brings=[{"kind": "face", "options": [{"id": "size", "type": "number", "min": 1, "max": 9, "default": 5}]}]))
-        options.put({"faces.marta.tides.size": 7, "desk.clock": "marta.tides", "lock.face": "marta.tides", "desk.date": "off"})
-        self.assertEqual(commands.wearing(modules.get("marta.tides")), {"desk.clock": [None], "lock.face": [None]})
+        options.put({"faces.marta.tides.size": 7, "desk.clock.face": "marta.tides", "lock.face": "marta.tides", "desk.clock.date": "off"})
+        self.assertEqual(commands.wearing(modules.get("marta.tides")), {"desk.clock.face": [None], "lock.face": [None]})
         with mock.patch.object(bar, "bars", return_value=[]):
             self.assertEqual(len(self.atom("remove", "marta.tides")["did"]), 2)
         self.assertNotIn("marta", json.dumps(util.settings()))
-        self.assertEqual((options.get("desk.clock"), options.get("lock.face"), options.get("desk.date")), ("quiet", "monument", "off"))
+        self.assertEqual((options.get("desk.clock.face"), options.get("lock.face"), options.get("desk.clock.date")), ("quiet", "monument", "off"))
+
+    def test_its_widgets_leave_every_desktop(self):
+        added.add(self.make(brings=[{"kind": "widget", "size": [100, 100]}], files={"Widget.qml": "import Atom\nDeskWidget { }\n"}))
+        options.change({"desk.widgets": ["clock", "marta.tides"], "desk.marta.tides.size": 1.5}, None)
+        options.change({"desk.widgets": ["marta.tides", "marta.tides-2"], "desk.marta.tides-2.size": 0.5}, ["Q"], keep=True)
+        with mock.patch.object(bar, "bars", return_value=[]):
+            self.assertIn("the desktop is without it", self.atom("remove", "marta.tides")["did"])
+        self.assertNotIn("marta", json.dumps(util.settings()))
+        self.assertEqual((options.get("desk.widgets"), options.get("desk.widgets", "Q")), (["clock"], []))
 
     def test_a_screens_own_choice_stays_when_everybodys_goes(self):
         added.add(self.make("marta.ember", [{"kind": "material"}]))

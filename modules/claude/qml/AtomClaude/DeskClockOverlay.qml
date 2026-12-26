@@ -3,31 +3,18 @@ import Atom
 import Atom.Native
 import Rice
 
-// Desktop clock overlay for the optional `claude` module: stands Clawd on the minutes digits,
-// watches Claude usage/activity/check-ins and optional update-check notices, shows Clawd's speech
-// bubble, and publishes check-in / update text into the core clock's generic notice slot.
-Item {
+// Clawd on the desktop (the `claude` module's figure): he stands on whatever he's put on, by himself on the clock's minutes, watches
+// Claude's usage, activity and check-ins and the update check's news, holds up a speech bubble, and has his widget say what it's about.
+// Where the widget doesn't show such a message (it's no clock), the bubble says it.
+DeskFigure {
     id: ov
-    property var clockWindow: null
-    property var desk: null
-    property Item anchorItem: null
-    property Item col: null
-    property Item timeRow: null
-    property bool hovered: false
-    readonly property var touch: [clawd, bubble]      // what takes the pointer (on a face of the clock the rest is the desktop's)
-
-    anchors.fill: parent
-
-    readonly property bool ready: !!clockWindow && !!desk && !!anchorItem && !!col && !!timeRow
-    readonly property bool active: ready
-                                 && Prefs.moduleEnabled("claude")
-                                 && Prefs.moduleOpt("claude", "clawd_desk")
+    readonly property bool active: !!widget && !!desk && spot.width > 0
     readonly property bool updateModOn: Prefs.moduleEnabled("update_check")
-    readonly property bool dark: clockWindow ? clockWindow.dark : false
-    readonly property real statusSize: clockWindow ? clockWindow.statusSize : 12
-    readonly property bool toRight: clockWindow ? clockWindow.right : true
-    readonly property real bh: clockWindow ? clockWindow.bh : 200
-    readonly property real timeSize: clockWindow ? clockWindow.timeSize : 72
+    readonly property bool dark: widget ? widget.dark : false
+    readonly property real textSize: widget ? widget.textSize : 12
+    readonly property bool toRight: widget ? widget.toRight : true
+    readonly property color accent: widget ? widget.accent : "#7aa2f7"
+    touch: [clawd, bubble]
 
     ClaudeUsage { id: limits; active: ov.active }
     ClaudeActivity { id: claude; active: ov.active }
@@ -50,46 +37,20 @@ Item {
     readonly property string updateMsg: updating ? cachy.msg : ""
     readonly property string updateLevel: updating ? String(cachy.ask.level ?? "important") : ""
 
-    function publishNotice() {
-        if (!clockWindow || !clockWindow.setNotice) return
-        if (asking) {
-            clockWindow.setNotice("claude", {
-                active: true,
-                priority: 100,
-                handlesUpdates: true,
-                text: "!   " + askMsg,
-                color: dark ? "#b4233c" : "#ff7d92",
-                wrap: false,
-            })
-        } else if (updating) {
-            clockWindow.setNotice("claude", {
-                active: true,
-                priority: 50,
-                handlesUpdates: true,
-                text: updateMsg,
-                color: clockWindow.accent,
-                wrap: true,
-            })
-        } else {
-            clockWindow.setNotice("claude", {
-                active: false,
-                priority: 0,
-                handlesUpdates: ov.active,
-                text: "",
-                color: clockWindow.accent,
-                wrap: false,
-            })
-        }
+    // (he always speaks for the updates: the update check's own message then stays away)
+    function tell() {
+        if (!widget) return
+        widget.say("claude", Object.assign({ sees: ov.active ? ["updates"] : [], priority: asking ? 100 : 50 },
+            asking ? { text: "!   " + askMsg, color: String(dark ? "#b4233c" : "#ff7d92") } : updating ? { text: updateMsg, color: String(accent), wrap: true } : {}))
     }
-    onClockWindowChanged: publishNotice()
-    onActiveChanged: publishNotice()
-    onAskingChanged: publishNotice()
-    onAskMsgChanged: publishNotice()
-    onUpdatingChanged: publishNotice()
-    onUpdateMsgChanged: publishNotice()
-    onDarkChanged: publishNotice()
-    Component.onCompleted: publishNotice()
-    Component.onDestruction: if (clockWindow && clockWindow.clearNotice) clockWindow.clearNotice("claude")
+    onWidgetChanged: tell()
+    onActiveChanged: tell()
+    onAskingChanged: tell()
+    onAskMsgChanged: tell()
+    onUpdatingChanged: tell()
+    onUpdateMsgChanged: tell()
+    onAccentChanged: tell()
+    Component.onDestruction: if (widget) widget.hush("claude")
 
     readonly property string sky: {
         const w = desk ? desk.weather : null
@@ -105,15 +66,17 @@ Item {
         : nowDate.getMonth() === 11 && nowDate.getDate() <= 26 ? "xmas"
         : (nowDate.getMonth() === 11 && nowDate.getDate() === 31) || (nowDate.getMonth() === 0 && nowDate.getDate() === 1) ? "newyear" : ""
 
-    // Speech bubble Clawd holds up when update-check flagged an update
+    // the bubble he holds up: an update, and a check-in where nothing else says it
     Item {
         id: bubble
-        readonly property bool shown: ov.updating && clawd.visible
+        readonly property bool asks: ov.asking && !!ov.widget && !ov.widget.speaks
+        readonly property bool shown: (ov.updating || asks) && clawd.visible
+        readonly property string words: asks ? ov.askMsg : ov.updateTitle
         readonly property color fill: ov.dark ? Tokens.neutral.dark : Tokens.neutral.light
-        width: Math.round(tag.implicitWidth + icon.implicitWidth + ov.statusSize * 2.1)
-        height: Math.round(ov.statusSize * 2.2)
-        x: ov.toRight ? clawd.x - width - ov.statusSize * 0.7 : clawd.x + clawd.width + ov.statusSize * 0.7
-        y: Math.max(ov.statusSize * 0.4, clawd.y + clawd.height * 0.3 - height / 2)
+        width: Math.round(tag.width + icon.implicitWidth + ov.textSize * 2.1)
+        height: Math.round(ov.textSize * 2.2)
+        x: ov.toRight ? clawd.x - width - ov.textSize * 0.7 : clawd.x + clawd.width + ov.textSize * 0.7
+        y: Math.max(ov.textSize * 0.4, clawd.y + clawd.height * 0.3 - height / 2)
         opacity: shown ? 1 : 0
         visible: opacity > 0.01
         scale: shown ? 1 : 0.7
@@ -122,9 +85,10 @@ Item {
         Behavior on scale { NumberAnimation { duration: Tokens.slow; easing.type: Easing.OutBack } }
 
         Accessible.role: Accessible.Button
-        Accessible.name: ov.updateTitle
+        Accessible.name: words
         Accessible.ignored: !shown
-        Accessible.onPressAction: if (shown) cachy.done()
+        Accessible.onPressAction: if (shown) done()
+        function done() { if (asks) checkIn.done(); else cachy.done() }
         property real kick: 1
         transform: Scale { origin.x: ov.toRight ? bubble.width : 0; origin.y: bubble.height / 2; xScale: bubble.kick; yScale: bubble.kick }
         function tapped() {
@@ -143,7 +107,7 @@ Item {
             width: parent.width; height: parent.height
             radius: height / 2
             color: "transparent"
-            border.width: Math.max(1, Math.round(ov.statusSize * 0.12))
+            border.width: Math.max(1, Math.round(ov.textSize * 0.12))
             border.color: ov.desk ? ov.desk.pal.red : "#ff5555"
             opacity: 0
             visible: opacity > 0
@@ -167,43 +131,45 @@ Item {
         }
         Row {
             anchors.centerIn: parent
-            spacing: Math.round(ov.statusSize * 0.35)
+            spacing: Math.round(ov.textSize * 0.35)
             Text {
                 id: icon
                 anchors.verticalCenter: parent.verticalCenter
                 readonly property color base: !ov.desk ? "#7aa2f7"
                                             : ov.updateLevel === "urgent" ? ov.desk.pal.red
                                             : ov.updateLevel === "important" ? ov.desk.pal.orange : ov.desk.pal.primary
-                text: ov.updateLevel === "urgent" ? "gpp_maybe" : "upgrade"
+                text: bubble.asks ? "front_hand" : ov.updateLevel === "urgent" ? "gpp_maybe" : "upgrade"
                 color: ov.dark ? C.mix(base, "#ffffff", 0.1) : C.mix(base, "#000000", 0.25)
                 font.family: Tokens.font.icons
-                font.pixelSize: Math.round(ov.statusSize * 1.35)
+                font.pixelSize: Math.round(ov.textSize * 1.35)
             }
             Text {
                 id: tag
                 anchors.verticalCenter: parent.verticalCenter
-                text: ov.updateTitle
+                width: Math.min(implicitWidth, 300 * ov.u)
+                elide: Text.ElideRight
+                text: bubble.words
                 color: ov.dark ? Tokens.neutral.light : Tokens.neutral.dark
                 font.family: Tokens.font.ui
                 font.weight: Font.Bold
-                font.pixelSize: ov.statusSize
+                font.pixelSize: ov.textSize
             }
         }
         MouseArea {
             anchors.fill: parent
             enabled: bubble.shown
             cursorShape: Qt.PointingHandCursor
-            onClicked: cachy.done()
+            onClicked: bubble.done()
         }
     }
 
-    // Clawd standing on the minutes digits (outside the clock's shadow layer so pixel art stays crisp)
+    // himself (outside his widget's shadow, so his pixels stay crisp)
     Clawd {
         id: clawd
         visible: ov.active
-        px: Math.max(2, Math.floor(ov.bh * 0.18 / 11))
-        x: ov.ready ? ov.col.x + ov.timeRow.x + ov.anchorItem.x + ov.anchorItem.width / 2 - width / 2 : 0
-        y: ov.ready ? ov.col.y + ov.timeRow.y + Math.round(ov.timeSize * 0.2) - height : 0
+        px: Math.max(2, Math.floor(45 * ov.u / 11))
+        x: ov.spot.x + ov.spot.width / 2 - width / 2
+        y: ov.spot.y - height
         continuous: false
         mood: limits.mood
         usage: limits.peak
@@ -225,6 +191,6 @@ Item {
         onNoticeTapped: bubble.tapped()
         onSummoned: sh.connectSource("kstart --application net.local.claude #claude")
         interactive: true
-        animate: ov.ready && ov.clockWindow.visible && !Windows.isFullscreen(ov.desk.screenName)
+        animate: ov.active && ov.awake && !ov.still
     }
 }

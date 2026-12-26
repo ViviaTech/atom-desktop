@@ -169,36 +169,20 @@ class Layout(Golden):
         out = {}
         for fix in FIXTURES:
             for w, h in ((2560, 1440), (1536, 864)):
-                L = {k: v for k, v in api.place(fix, w, h).items() if not k.startswith("_")}
-                out[f"{fix.stem}@{w}x{h}"] = L
+                out[f"{fix.stem}@{w}x{h}"] = api.place(fix, w, h)
         self.golden("layout", out)
 
     def test_upper_left_quadrant_stays_clear(self):     # the user's rule
         for fix in FIXTURES:
             for w, h in ((2560, 1440), (1536, 864)):
-                for box in ("clock", "media"):
-                    b = api.place(fix, w, h)[box]
-                    self.assertFalse(b["x"] < w / 2 and b["y"] < h / 2, f"{fix.stem} {box} {b}")
+                b = api.place(fix, w, h)["clock"]
+                self.assertFalse(b["x"] < w / 2 and b["y"] < h / 2, f"{fix.stem} {b}")
 
     def test_rim(self):
         self.golden("rim", {fix.stem: api.rim(str(fix), palettes(fix)["auto"]) for fix in FIXTURES})
 
 
 class Screens(Golden):
-    @staticmethod
-    def screen(name, x, y, w, h, main=False):
-        return {"name": name, "x": x, "y": y, "w": w, "h": h, "main": main}
-
-    def test_media_screen(self):
-        s = self.screen
-        three = [s("eDP-1", 0, 191, 1536, 864), s("DP-3", 1536, 0, 2259, 1271), s("HDMI-A-1", 3795, 18, 2226, 1252, True)]
-        self.assertEqual(api.media_screen(three, {}), "DP-3")                      # the biggest beside the main bar
-        self.assertEqual(api.media_screen(three, {"desk": {"media": "eDP-1"}}), "eDP-1")
-        self.assertEqual(api.media_screen(three, {"desk": {"media": "gone"}}), "DP-3")
-        self.assertEqual(api.media_screen(three[:1], {}), "eDP-1")                  # the only screen
-        self.assertEqual(api.media_screen([three[0], three[2]], {}), "eDP-1")       # with two, the other one
-        self.assertEqual(api.media_screen([], {}), "")
-
     def test_top_bar_size(self):
         main = {"ui": 1.3, "comfort": 0.95}
         self.assertEqual(api.top_scale(main, {"ui": {"size": 1.3}, "strip": {"size": 1.45}}), 1.38)     # its own, on the standard

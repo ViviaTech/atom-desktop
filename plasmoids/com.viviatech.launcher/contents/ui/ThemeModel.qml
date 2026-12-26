@@ -7,7 +7,7 @@ import Rice
 // says (the collection, the screens, the saved looks, the moods, the size settings) and `rgb.py status` (the
 // keyboards), as rows of items by id (looks, walls, colours, lsize, lstyle, selector, kb-<id>), and
 // the commands that change them (rice.py <image> / look load / theme set / ui set / desk backing, rgb.py set). The desk
-// clock's backing is no row: `backings`, backingValue (settings desk.backing, or the pick on its way) and setBacking(mode) (its
+// clock's backing is no row: `backings`, backingValue (settings desk.clock.back, or the pick on its way) and setBacking(mode) (its
 // date alike: dates/dateValue/setDate); nor is
 // its depth effect: depthOn, depthInfo (page.depth), depthStatus (its job, bin/depth.py) and setDepth(on); nor
 // how that clock looks: clockStyles, clockStyle, setClock(id), clockData; nor the lock screen: lockInfo (page.lock), lockFaces, lockFace, setLockFace, lockDepth, setLockDepth, lockNow. Applying re-themes
@@ -72,15 +72,16 @@ LookModel {
     }
 
     // ------------------------------------------------------------------ live edits and the rows' tools
-    // the desk clock's backing (settings desk.backing, read live by the desk): a soft frost
-    // behind the clock's text, never, where the spot under it is busy (layout.py measures it), or always
+    // what stands behind the desk's clock (settings desk.clock.back): nothing, a soft frost where the spot under it is busy
+    // (atom/desk measures it) or always, or a plate of glass
     readonly property var backings: [
-        { mode: "off", name: "Off", icon: "block", desc: "The clock stands on the wallpaper alone, wherever it sits." },
+        { mode: "none", name: "Off", icon: "block", desc: "The clock stands on the wallpaper alone, wherever it sits." },
         { mode: "auto", name: "When needed", icon: "auto_awesome",
           desc: "A soft frost fades in behind the clock only where the wallpaper under it is too busy or too bright to read on." },
-        { mode: "always", name: "Always", icon: "blur_on", desc: "A soft frost behind the clock on every wallpaper." },
+        { mode: "shade", name: "Always", icon: "blur_on", desc: "A soft frost behind the clock on every wallpaper." },
+        { mode: "glass", name: "Glass", icon: "crop_landscape", desc: "The clock on a plate of glass." },
     ]
-    readonly property string backingValue: draft.backing !== undefined ? draft.backing : Prefs.get("desk.backing")
+    readonly property string backingValue: draft.backing !== undefined ? draft.backing : Prefs.get("desk.clock.back")
     function backingName(mode) { const b = backings.find(x => x.mode === mode); return b ? b.name : "" }
     function setBacking(mode) {
         if (backingValue === mode) return
@@ -101,7 +102,7 @@ LookModel {
         setDraft("clock", id, false)
         run("live:clock", riceCmd(["desk", "clock", id]), { draftKeys: ["clock"] })
     }
-    // the desk clock's date (settings desk.date, read live)
+    // the desk clock's date (settings desk.clock.date)
     readonly property var dates: [
         { mode: "auto", name: "Automatic", icon: "auto_awesome",
           desc: "The full date, and the short one on a portrait screen's stacked clock or wherever the full one doesn't fit." },
@@ -109,7 +110,7 @@ LookModel {
         { mode: "long", name: "Full", icon: "notes", desc: "The full date wherever it fits, portrait screens too: FRIDAY · 18 DECEMBER." },
         { mode: "off", name: "Hidden", icon: "block", desc: "No date under the time." },
     ]
-    readonly property string dateValue: draft.date !== undefined ? draft.date : Prefs.get("desk.date")
+    readonly property string dateValue: draft.date !== undefined ? draft.date : Prefs.get("desk.clock.date")
     function dateName(mode) { const b = dates.find(x => x.mode === mode); return b ? b.name : "" }
     function setDate(mode) {
         if (dateValue === mode) return
@@ -150,7 +151,7 @@ LookModel {
         setDraft("icons", id, false)
         run("live:icons", riceCmd(["icons", id]), { draftKeys: ["icons"] })
     }
-    readonly property bool deskMusic: draft.music !== undefined ? draft.music : Prefs.get("desk.music")
+    readonly property bool deskMusic: draft.music !== undefined ? draft.music : Prefs.get("desk.widgets").indexOf("music") >= 0
     function setDeskMusic(on) {
         setDraft("music", on, false)
         run("live:music", riceCmd(["desk", "music", on ? "on" : "off"]), { draftKeys: ["music"] })
@@ -390,7 +391,7 @@ LookModel {
     }
     // Dropping slider:lsize does not call build() so GPU-shader cards stay instantiated while zooming
     Connections { target: tm.launcher; function onHomeSizeChanged() { tm.dropDraft("slider:lsize", tm.launcher.homeSize) } }
-    draftOf: ({ follow: "taskbar.follow", gpus: "taskbar.gpus", backing: "desk.backing", date: "desk.date" })
+    draftOf: ({ follow: "taskbar.follow", gpus: "taskbar.gpus", backing: "desk.clock.back", date: "desk.clock.date" })
     readonly property string launcherStyle: Prefs.get("launcher.style")
     onLauncherStyleChanged: {
         if (busy === "live:undo" || busy === "live:redo") launcher.restyle(launcherStyle)       // (the other launcher is back)

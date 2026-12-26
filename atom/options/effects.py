@@ -25,6 +25,7 @@ def run(changes, themed=False):
     if not (want := want - {"weather", "calendar", "gamekeeper"}):
         return []
     from .. import bar, icons, lock, materials, modules, reconcile, screens, theme, walls
+    from ..desk import show
     util.hold_lock()        # (the palettes change)
     cfg, failed = util.settings(), []
     of = lambda name: [c for c in changes if c.option.applies == name]
@@ -46,8 +47,8 @@ def run(changes, themed=False):
     if "size" in want:
         reconcile.run()                 # (each screen's palette, its bars)
         want -= {"desk", "strip"}
-    if "desk" in want:
-        screens.refresh(cfg)
+    if "desk" in want and not show.again(cfg):      # (from what's on file: the screens and their pictures are the same)
+        show.publish(screens.screens(cfg), cfg)
     if "materials" in want:
         materials.apply(cfg=cfg)
     if "strip" in want:

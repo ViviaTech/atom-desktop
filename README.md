@@ -118,7 +118,7 @@ atom addon new face marta.tides             # a working example to start your ow
 Before anything is added you're told what it is, whether it works and what it can do on your computer; it asks again if its files ever change, one that crashes the desktop is switched off by itself, and removing one takes everything of it away. Making one: [docs/ADDONS.md](docs/ADDONS.md).
 
 ### Claude + Clawd (`modules/claude/`)
-The meters island (and the desk clock on one screen via a dynamic desk overlay) hosts **Clawd**, Claude Code's pixel-art creature, alongside Claude's double usage ring and session reset timer. Clawd reflects what Claude Code is doing in real time (typing, thinking, running commands, reading, web search, delegating to subagents, compacting), tires as usage fills, and enjoys thirty seasonal/weather-aware hobbies off duty. On the bar, Clawd hops dynamically between the meters island roof (when space above is clear), inside the island (when occluded by a window), and inside the usage popup when open.
+The meters island (and the clock on one screen's desktop, or the widget you choose) hosts **Clawd**, Claude Code's pixel-art creature, alongside Claude's double usage ring and session reset timer. Clawd reflects what Claude Code is doing in real time (typing, thinking, running commands, reading, web search, delegating to subagents, compacting), tires as usage fills, and enjoys thirty seasonal/weather-aware hobbies off duty. On the bar, Clawd hops dynamically between the meters island roof (when space above is clear), inside the island (when occluded by a window), and inside the usage popup when open.
 
 Clawd reads activity from Claude Code hooks (`atom install` wires `~/.claude/settings.json` through `modules/claude/setup.py`) and usage limits from `modules/claude/bin/claude-statusline.sh` + the 5-minute `atom-plasma-claude-usage` timer (`modules/claude/bin/claude-usage.py`). Toggle roof mascot and desk clock mascot individually in **Theme → Modules**, the 80% / 95% alerts on its page in **Settings → Atom**.
 
@@ -203,7 +203,7 @@ The bar's widgets are islands, and their panels all open on one morphing sheet p
 - **Power** (power button on the status island or launcher): a circular backdrop ripple (with curved optical meniscus in Liquid glass) spreads across every monitor and presents session actions.
 - **Game controller & On-Screen Keyboard** (`bin/pad.py`, `atom-plasma-pad` service): full couch/TV desktop control with D-pad/stick navigation, automatic pause while a game has focus, and a themed on-screen keyboard (`pkg/atom-pad-im` input method supporting full layouts & accents), on the lock screen too. Signing in after a restart with nothing but a controller: `bin/boot.py login-keyboard` (once, with your password) puts a keyboard for it on Plasma's login screen.
 - **Atom Settings** (`pkg/atom-settings/`, `qml/AtomSettings/`): standalone C++20/Qt6/KF6 System Settings host that discovers and hosts KDE QML KCMs at runtime via `KQuickConfigModuleLoader`, applies Atom's glass skin (`UrlInterceptor` + generated Union CSS + per-process color scheme), provides explicit Apply/Discard semantics, a custom `DisplayPage`, and Atom's native module pages (`Features`, `Battery saver`, `Controller`).
-- **Desktop clock** (`atom desk clock quiet|monument|still|orbit`): small on a calm corner of the wallpaper, or one of the lock screen's faces: as wide as the screen and behind the scenery, grown, or in a ring of light. Clicks go through it to the desktop.
+- **Desktop widgets** (`atom desk`): the clock, the music, the weather, your agenda, the system's rings and what add-ons bring, each on a calm spot of the wallpaper or where you put it, with a shade or glass behind it where you like. The clock is small, or wears one of the lock screen's faces (`atom desk clock quiet|monument|still|orbit`): as wide as the screen and behind the scenery, grown, or in a ring of light. Clicks go through it to the desktop.
 - **Lock screen** (`atom lockscreen monument|still|orbit|plasma`): the wallpaper with the time as part of it, behind what's near in the picture if you like. Three faces, and your own ([qml/AtomLock/README.md](qml/AtomLock/README.md)). The password prompt stays Plasma's own, and Atom's part is tried in Plasma's lock screen before it's switched on.
 - **Status island, Notifications & Calendar**: replaces Plasma's system tray with stacked quiet icons, notification beads, a unified Control Center (Wi-Fi, Bluetooth, DND, night light, power profile, battery saver, per-app volume, per-screen brightness, media controls, and the optional user-configured Room connector), notification cards growing out of the status island (answer a message, pause or stop a copy, right there; the list keeps them all), your country's public holidays + Google Calendar (`bin/agenda.py`), and clipboard history on `Meta+V`.
 
@@ -222,7 +222,7 @@ Each native module supports `auto` (on when the machine has what it needs), `on`
 | `login_theme` | Login screen synced to the active theme | Plasma Login Manager |
 | `gamekeeper` | Game Keeper: couch/TV controller navigation + themed OSK; an in-game menu (Guide held / Meta+Esc) and a games panel; Steam games kept tuned (Proton builds, shader caches, per-game profiles; specific changes opt-in) | Writable `/dev/uinput` + `evdev`, or Steam (each part needs its own) |
 | `tv_focus` | Single-TV display switch with EDID layout & window snapshot/restore | Always available |
-| `depth` | The desk clock behind what stands in front in the wallpaper | Never: turn it on (it downloads a model) |
+| `depth` | The clock (or any desktop widget) behind what stands in front in the wallpaper | Never: turn it on (it downloads a model) |
 | `room` | Generic Smart Room Lighting connector & UI shell | Local drivers in `~/.config/atom-plasma/room.json` |
 
 ---
@@ -247,6 +247,8 @@ atom launcher style simplified|atom | launcher size F           launcher style a
 atom ui show|set ... | top size F                               taskbar and top strip sizing
 atom top strip [show=on|off look=pills|line ...]                the strip of open windows at the top of the screens
 atom icons [NAME]                                               the icon themes there are, or the one in use from now on
+atom desk [add|remove NAME]                                     what stands on this screen's desktop, and what else can
+atom desk move NAME auto|top left|... | desk size NAME X        where one stands and how big it is
 atom desk clock [quiet|monument|still|orbit]                    the desktop's clock
 atom desk music on|off | desk date|backing ...                  what the desk's clocks show
 atom walls-index                                                index wallpapers (mood, hue, palette)

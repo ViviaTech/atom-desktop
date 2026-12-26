@@ -10,6 +10,7 @@
     {
       "kind": "face",
       "where": ["desktop", "lock"],
+      "like": "still",
       "options": [
         {"id": "size", "type": "number", "name": "Size", "min": 60, "max": 240, "step": 10, "default": 120},
         {"id": "colon", "type": "switch", "name": "Colon in the accent", "default": true}

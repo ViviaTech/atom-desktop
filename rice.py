@@ -8,7 +8,7 @@
     atom screens-changed     after screens are plugged in, out or moved (atom-displayd runs it): every screen
                              gets all of Atom (wallpaper, desk, bar, tiling, palette; atom/reconcile.py)
     atom set SETTING VALUE|default
-                             any of Atom's settings by its name (desk.date, taskbar.tint, launcher.size ...), checked, applied
+                             any of Atom's settings by its name (strip.look, taskbar.tint, launcher.size ...), checked, applied
                              and undoable; a screen can have its own where --screen names one (without it: every screen)
     atom get [SETTING] [--json]
                              what a setting is, and what it can be; the start of a name (desk): all under it; nothing: all
@@ -88,20 +88,25 @@
                              the strip at the top of every screen: show on|off, look pills|line, height 3..16, names,
                              pictures and music on|off (what the open shelf shows), order name|screen|recent, hold MS (how
                              long to push over a fullscreen window); nothing: as it is. settings strip.*
-    atom desk clock [NAME]   the desktop's clock: quiet (default; small, on a calm corner), or a face of the lock screen's:
+    atom desk                what stands on this screen's desktop, and what else can. (--screen NAME for another one's; the
+                             commands below change this screen's too, --screen all every one's)
+    atom desk add NAME       one more: weather, agenda, rings (the machine), a second clock, or one you added (atom addon)
+    atom desk remove NAME    not that one any more
+    atom desk move NAME SPOT where it stands: auto (a calm spot in each picture) or top, bottom, left, right, middle, a corner
+                             ("bottom right"), with how far from there if you like ("bottom right 48 90")
+    atom desk size NAME X    how big it is, 1 = as it comes. The rest of what each can be is a setting: atom get desk
+    atom desk clock [NAME]   every clock's face: quiet (default; small, on a calm corner), or one of the lock screen's:
                              monument (as wide as the screen), still, orbit, or one you added;
-                             no NAME lists them (* = in use). settings desk.clock
-    atom desk backing [off|auto|always]
-                             the quiet clock's backing, a soft frost behind its text: auto (default) shows it
-                             only where the wallpaper under the clock is busy or too bright to read on;
-                             settings desk.backing, applied live; no mode: the one in use
+                             no NAME lists them (* = in use). settings desk.clock.face
     atom desk date [auto|short|long|off]
-                             the desk clock's date: auto (default) the full one, short on a portrait screen's
+                             the clock's date: auto (default) the full one, short on a portrait screen's
                              stacked clock or where the full one doesn't fit; short ("FRI · 18 DEC") always; long
-                             ("FRIDAY · 18 DECEMBER") wherever it fits; off: no date. settings desk.date, live
+                             ("FRIDAY · 18 DECEMBER") wherever it fits; off: no date. settings desk.clock.date
+    atom desk backing [auto|none|shade|glass]
+                             what's behind the clock: auto (default), a soft shade only where the picture under it is too
+                             busy or bright to read on. settings desk.clock.back
     atom desk music [on|off]
-                             what's playing, on the desk: the card on one screen's clock and a line under the others'
-                             (default on). settings desk.music
+                             what's playing, on every screen: the card on one of them and a line under the others' clocks
     atom icons [--json | NAME]
                              the icon themes there are (* the one in use), or this one from now on: Papirus-Rice is Atom's
                              coloured set, its folders follow the wallpaper. settings icons.set (atom/icons.py)
@@ -204,10 +209,8 @@ The work is done by the atom package (atom/__init__.py lists its parts); what go
 
 Writes / applies:
     ~/.local/state/rice/palette.json            global palette (last wallpaper picked)
-    ~/.local/state/rice/palette-<output>.json   per-screen palette for the widgets on that bar, with
-                                                `_layout` (where the desktop clock and music card sit on that
-                                                wallpaper), `_clock` (the face that clock wears) and `_desk`
-                                                (com.viviatech.desk)
+    ~/.local/state/rice/palette-<output>.json   per-screen palette for the widgets on that bar
+    ~/.local/state/rice/desktop-<output>.json   what stands on that screen's desktop, and where (atom/desk)
     ~/.local/share/color-schemes/Rice{A,B}.colors  KDE colour scheme (alternated so
                                                 Plasma always sees a "new" scheme)
     ~/.local/share/konsole/Rice-<hash>.*        Konsole scheme + profile, hot-swapped into open sessions
@@ -217,7 +220,7 @@ Writes / applies:
     the icon theme, the look-and-feel's splash palette, VS Code, btop, MangoHud, Zen, fastfetch,
     keyboards on Automatic (rgb.py), the login screen's stage (boot.py)
 Settings: ~/.config/atom-plasma/settings.json holds what was chosen; what there is to choose, and what each is until then, is
-atom/options/table.py's (`atom get`). A setting's name is its place in the file ("desk.date"), and what one screen has of its
+atom/options/table.py's (`atom get`). A setting's name is its place in the file ("strip.look"), and what one screen has of its
 own is under screens.<display id> (`atom displays`). The current-wallpaper symlink is ~/.local/state/rice/wallpaper.
 """
 import difflib
@@ -442,7 +445,7 @@ def commands_of_one(args):
     return one.short(args) is not None
 
 
-TELLS = ("update", "modules", "addon", "material", "theme", "ui", "screens", "looks", "hdr", "tiling")     # (atom/told.py: words in a terminal, JSON elsewhere)
+TELLS = ("desk", "update", "modules", "addon", "material", "theme", "ui", "screens", "looks", "hdr", "tiling")     # (atom/told.py: words in a terminal, JSON elsewhere)
 
 
 def main(args):
@@ -518,7 +521,10 @@ def command(arg, args, target, screen_given):
     elif arg in ("set", "get") or commands_of_one(args):
         from atom.options import commands as one
         sys.exit(one.run(args, screen_given))
-    elif arg in ("desk", "launcher", "top"):
+    elif arg == "desk":             # what stands on the desktop (atom/desk)
+        from atom.desk import commands as desk
+        sys.exit(desk.main(args[1:], screen_given))
+    elif arg in ("launcher", "top"):
         sys.exit(help_for([arg]))
     elif arg == "bar":              # Atom bars: list, style, layout, window settings, new (atom/bar.py)
         from atom import bar

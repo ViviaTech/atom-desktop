@@ -38,7 +38,7 @@ sys.path.insert(0, sys.argv[1])
 from atom import screens, util
 ss = screens.screens()
 s = next((x for x in ss if x["main"]), ss[0])
-p = screens.screen_palette(dict(s, name="Virtual-0"), Path(sys.argv[2]), util.settings(), desk={"media": True, "clawd": True, "theme": ""})
+p = screens.screen_palette(dict(s, name="Virtual-0"), Path(sys.argv[2]), util.settings())
 Path(sys.argv[3]).write_text(json.dumps(p, indent=2) + "\n")
 ' "$(cd "$(dirname "$0")/../.." && pwd)" "$(realpath "$ATOM_WALL")" "$pal" || exit 1
 else

@@ -1,4 +1,4 @@
-"""The music card on the desktop (plasmoids/com.viviatech.desk MediaCard.qml), drawn offscreen: its words have the card's whole
+"""The music card on the desktop (plasmoids/com.viviatech.desk widgets/music/MediaCard.qml), drawn offscreen: its words have the card's whole
 width, and under the pointer the controls come in over their end, on ground the words have left."""
 import json
 import os
@@ -18,7 +18,7 @@ class MusicCard(unittest.TestCase):
         from PIL import Image
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
-            shutil.copy(ROOT / "plasmoids/com.viviatech.desk/contents/ui/MediaCard.qml", d)
+            shutil.copy(ROOT / "plasmoids/com.viviatech.desk/contents/ui/widgets/music/MediaCard.qml", d)
             shutil.copy(ROOT / "tests/qml/music_card.qml", d)
             Image.linear_gradient("L").convert("RGB").save(d / "cover.png")
             env = dict(os.environ, HOME=str(d), QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="rhi",

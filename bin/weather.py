@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Weather for the desktop clock (com.viviatech.desk): Open-Meteo, no API key, cached in
+"""Weather for the desktop (com.viviatech.desk): Open-Meteo, no API key, cached in
 ~/.cache/rice/weather.json and refreshed at most every 15 minutes.
 
     weather.py              print the weather (fetching first when the cache is stale)
@@ -24,7 +24,7 @@ CACHE = util.CACHE
 OUT = CACHE / "weather.json"
 PLACE = CACHE / "weather-place.json"
 MAX_AGE = 15 * 60
-HOURS = 6
+HOURS, DAYS = 6, 7
 
 
 def get(url):
@@ -56,10 +56,10 @@ def where(city):
 
 def fetch():
     p = where(options.get("weather.city"))
-    q = {"latitude": p["lat"], "longitude": p["lon"], "timezone": "auto", "forecast_days": 2,
+    q = {"latitude": p["lat"], "longitude": p["lon"], "timezone": "auto", "forecast_days": DAYS,
          "current": "temperature_2m,apparent_temperature,weather_code,is_day",
          "hourly": "temperature_2m,weather_code,precipitation_probability,is_day",
-         "daily": "temperature_2m_max,temperature_2m_min"}
+         "daily": "weather_code,temperature_2m_max,temperature_2m_min"}
     r = get("https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(q))
     cur, hr, day = r["current"], r["hourly"], r["daily"]
     now = cur["time"][:13]                          # "2026-10-16T19"
@@ -67,10 +67,12 @@ def fetch():
     hours = [{"h": hr["time"][k][11:13], "temp": round(hr["temperature_2m"][k]), "code": hr["weather_code"][k],
               "day": hr["is_day"][k], "pop": hr["precipitation_probability"][k]}
              for k in range(i, min(i + HOURS, len(hr["time"])))]
+    days = [{"date": d, "code": c, "hi": round(hi), "lo": round(lo)}
+            for d, c, hi, lo in zip(day["time"], day["weather_code"], day["temperature_2m_max"], day["temperature_2m_min"])]
     out = {"place": p["name"], "updated": int(time.time()),
            "now": {"temp": round(cur["temperature_2m"]), "feels": round(cur["apparent_temperature"]),
                    "code": cur["weather_code"], "day": cur["is_day"]},
-           "hi": round(day["temperature_2m_max"][0]), "lo": round(day["temperature_2m_min"][0]), "hours": hours}
+           "hi": days[0]["hi"], "lo": days[0]["lo"], "hours": hours, "days": days}
     util.write_if_changed(OUT, json.dumps(out))
     lock.write_weather(out)
     return out

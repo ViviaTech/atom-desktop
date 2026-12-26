@@ -1,5 +1,7 @@
-"""What Atom of before wrote, in today's names: settings.json (its format 3) and the saved looks (theirs too). Only
-translates; atom/util.py and atom/presets.py read and save. What has a name of today's stays as it is."""
+"""What Atom of before wrote, in today's names: settings.json (its format 4) and the saved looks (theirs too). Only
+translates; atom/util.py and atom/presets.py read and save. What has a name of today's stays as it is.
+
+3 (3.0's first days) had everything by today's names but the desktop's clock, which wasn't a widget yet; 2 and before nothing."""
 import copy
 import functools
 
@@ -7,7 +9,7 @@ from .kinds import Choice
 from .stores import read, write
 from .table import BY_PATH, PLACES
 
-VERSION = 3
+VERSION = 4
 # before -> today's name, where nothing but the name changed
 MOVED = {
     "depth": "colours.dark", "soft_tint": "colours.blue", "light_ui": "colours.light", "icon_theme": "icons.set", "ui.auto": "ui.fit",
@@ -18,7 +20,8 @@ MOVED = {
 PLACED = {"taskbar_docked": "taskbar.docked", "sheets": "panels", "keys": "keyboard.keys"}      # a surface's name (the rest kept theirs)
 PARTS = {"taskbar": "", "launcher": "", "sheets": "taskbar", "windows": "", "keyboard": "windows"}      # ... with a material; without: that one's
 MATERIAL = {"noise": "none"}
-SAYS = {"desk.music": {"on": True, "off": False}, "lock.depth": {True: "on", False: "off"}}
+SAYS = {"lock.depth": {True: "on", False: "off"}}
+BACKING = {"off": "none", "always": "shade"}
 
 
 def _dict(v):
@@ -43,8 +46,33 @@ def _adds(e):
     return {k: "auto" if v is None and k in ("amount", "frost", "outline") else v for k, v in _dict(e).items()}
 
 
+def _widget(path, v):
+    """{today's name: value} of a setting the desktop's clock had before it was a widget (atom/desk)."""
+    word = v.strip().lower() if isinstance(v, str) else v
+    if path == "desk.music":
+        return {"desk.widgets": ["clock"] if word in (False, "off") else ["clock", "music"]}
+    return {f"desk.clock.{path[5:].replace('backing', 'back').replace('clock', 'face')}": BACKING.get(word, word) if path == "desk.backing" else word}
+
+
+CLOCK = ("desk.clock", "desk.date", "desk.backing", "desk.music")
+
+
 def settings(cfg, main=lambda: "", base=lambda screen, fit: None, module=lambda name: None):
-    """settings.json as an Atom before 3.0 wrote it, with today's names. `main()`: the main screen's display id ("": unknown);
+    """settings.json as an Atom of before wrote it, with today's names (_named() has the arguments)."""
+    out = copy.deepcopy(cfg) if cfg.get("version", 1) == 3 else _named(cfg, main, base, module)
+    desk = out.get("desk")
+    if isinstance(desk, dict):
+        was = {p: desk.pop(p[5:]) for p in CLOCK if p[5:] in desk and not isinstance(desk[p[5:]], dict)}
+        for path, v in was.items():
+            for now, value in _widget(path, v).items() if v is not None else ():
+                write(out, now.split("."), value)
+        if not desk:
+            del out["desk"]
+    return {"version": VERSION} | {k: v for k, v in out.items() if k != "version"}
+
+
+def _named(cfg, main, base, module):
+    """settings.json as an Atom before 3.0 wrote it. `main()`: the main screen's display id ("": unknown);
     `base(id, fit)`: the size a screen starts from, fitted to it or not (None: unknown); `module(name)`: the id of the module called that (None: none is)."""
     old, out = copy.deepcopy(cfg), {"version": VERSION}
     fit = read(old, "ui.auto".split(".")) is not False
@@ -161,7 +189,7 @@ def _modules(old, put, module):
 
 
 # ---------------------------------------------------------------- the saved looks
-LOOKS = 3
+LOOKS = 4
 _CARD = ("id", "name", "label", "x", "y", "w", "h", "main", "image", "bar", "colours")      # what an entry has beside its settings
 
 
@@ -170,9 +198,13 @@ def look(p, base=lambda screen, fit: None):
     from before a part was kept doesn't have it."""
     if not isinstance(p, dict) or p.get("format", 1) >= LOOKS:
         return p
+    if p.get("format") == 3:
+        now = lambda some: {k: v for path, was in _dict(some).items() for k, v in (_widget(path, was) if path in CLOCK else {path: was}).items()}
+        return copy.deepcopy(p) | {"format": LOOKS} | {k: now(p[k]) for k in ("set",) if k in p} \
+            | {"layout": [_dict(e) | ({"set": now(e["set"])} if "set" in _dict(e) else {}) for e in p.get("layout") or []]}
     out = {k: copy.deepcopy(p[k]) for k in ("name", "theme", "lead") if k in p} | {"format": LOOKS, "layout": []}
     whole = {k: _dict(v) for k, v in _dict(p.get("settings")).items()} | _dict(p.get("values"))
-    given = {k: v for k, v in _flat({k: v for k, v in settings(whole).items() if k != "version"}) if k in BY_PATH}
+    given = {k: v for k, v in _flat({k: v for k, v in settings(whole).items() if k != "version"}) if k in BY_PATH or k.startswith("desk.")}
     given |= {k: v for k, v in _flat({"lights": _dict(p.get("lights")), "materials": _dict(p.get("material_params"))})}
     out["set"] = given
     for e in p.get("layout") or []:

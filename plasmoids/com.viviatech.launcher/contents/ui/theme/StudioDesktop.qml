@@ -3,7 +3,7 @@ import Atom
 import Rice
 
 // The Theme page's Desktop (every screen): how the clock looks (the quiet one, or a face of the lock screen's, each drawn on
-// the screen's own wallpaper), the quiet one's backing (Off, When needed, Always: a soft frost behind its text), its date
+// the screen's own wallpaper), what's behind the quiet one (Off, When needed, Always: a soft frost behind its text; Glass), its date
 // (Automatic, Short, Full, Hidden) and its depth effect (the wallpaper's foreground in front of the time; off by default:
 // turning it on downloads a model and its runtime once, shown here as it goes); whether what's playing shows on the desk;
 // the icons (StudioIcons). The taskbar and the top strip are the look deck's.
@@ -35,7 +35,7 @@ Column {
         current: dc.model.clockStyle
         plainId: "quiet"
         onChosen: id => dc.model.setClock(id)
-        plain: Item {           // the quiet clock where it stands, in its own proportions (ClockWindow)
+        plain: Item {           // the quiet clock where it stands, in its own proportions (com.viviatech.desk's widgets/clock/Quiet.qml)
             id: quiet
             readonly property var q: dc.given && dc.given.quiet && dc.given.quiet.clock ? dc.given.quiet : null
             readonly property real k: q ? cards.picW / dc.given.w : 1
@@ -69,8 +69,8 @@ Column {
                     lineHeight: 0.9
                 }
                 Row_ {
-                    visible: Prefs.get("desk.date") !== "off"
-                    text: Region.date(cards.now, quiet.stacked || Prefs.get("desk.date") === "short" ? "ddd  ·  d MMM" : "dddd  ·  d MMMM").toUpperCase()
+                    visible: Prefs.get("desk.clock.date") !== "off"
+                    text: Region.date(cards.now, quiet.stacked || Prefs.get("desk.clock.date") === "short" ? "ddd  ·  d MMM" : "dddd  ·  d MMMM").toUpperCase()
                     opacity: 0.76
                     font.family: Tokens.font.ui; font.weight: Font.DemiBold
                     px: quiet.bh * (quiet.stacked ? 0.045 : 0.062); spaced: 0.32

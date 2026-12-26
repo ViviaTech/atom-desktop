@@ -1,7 +1,6 @@
 import QtQuick
-import "../../plasmoids/com.viviatech.sysstats/contents/ui"
 
-// The system rings' GPU reader (Gpus.qml) against tests/test_gpus.py's fake machines. The plan (the argument after
+// The system rings' GPU reader (qml/Atom/Gpus.qml) against tests/test_gpus.py's fake machines. The plan (the argument after
 // --) lists cases: each a machine's root, atom/gpus.py's `find` for it and steps ({wait, eager, write, mark, dump}).
 // Prints "smi <case> <ids>" for every nvidia-smi asked, "dump <case> <json>" for the GPUs as read, "mark <case> <x>".
 Item {

@@ -5,6 +5,7 @@ import contextlib
 import copy
 import io
 import json
+import re
 import os
 import sys
 import tempfile
@@ -16,6 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import rice  # noqa: E402
 from atom import bar, kde, lock, materials, modules, options, panel, presets, reconcile, screens, theme, undo, util, walls  # noqa: E402
+from atom.desk import show  # noqa: E402
 
 BLUE, RED, GREEN = "blue.png", "red.png", "green.png"
 
@@ -73,7 +75,7 @@ class Desk(unittest.TestCase):
                 (walls, "WALLDIR", self.walls), (walls, "THUMBS", self.t / "thumbs"),
                 (screens, "screens", lambda *a: copy.deepcopy(self.ss)), (screens, "set_images", set_images), (screens, "retop", ran("top")),
                 (theme, "retheme", ran("theme", [])), (theme, "refit", ran("size")), (reconcile, "run", ran("size")),
-                (screens, "refresh", ran("desk")), (theme, "focused_output", lambda: "DP-1"), (theme, "apply_rgb", ran("lights")),
+                (screens, "refresh", ran("desk")), (show, "again", lambda *a: False), (show, "publish", ran("desk")), (theme, "focused_output", lambda: "DP-1"), (theme, "apply_rgb", ran("lights")),
                 (theme.tokens, "write", ran("")), (kde, "set_lockscreen", ran("")), (walls, "thumb", lambda i: walls.thumb_file(i)),
                 (bar, "bars", lambda: copy.deepcopy(self.bars)), (bar, "set_config", set_config), (bar, "apply", lay_out),
                 (bar, "window", ran("window")), (bar, "REGISTRY", self.state / "bars.json"), (bar, "backup", lambda: self.t), (panel, "ensure_bars", ran("bars")), (lock, "WORKS", self.state / "lock-works.json"), (lock, "start", ran("lock")), (lock, "sync", ran("lock")),
@@ -82,7 +84,7 @@ class Desk(unittest.TestCase):
         self.addCleanup(self.unlock)
         walls.set_current(self.walls / BLUE)
         presets.set_lead("Q")
-        util.save_json(util.SETTINGS, {"version": 3, "launcher": {"size": 1.1}, "screens": {"L": {"ui": {"size": 1.2}}}, "other": {"kept": 1}})
+        util.save_json(util.SETTINGS, {"version": 4, "launcher": {"size": 1.1}, "screens": {"L": {"ui": {"size": 1.2}}}, "other": {"kept": 1}})
         presets.save_overrides({"Q": {"mood": "neon", "primary": "#ff0066"}})
         util.save_json(presets.LIGHTS, {"razer": {"brightness": 40}})
         util.save_json(lock.WORKS, {"ok": True})            # (Plasma's greeter has opened Atom's)
@@ -139,9 +141,11 @@ class OneWayBack(Desk):
                ("the launcher", ["launcher", "style", "atom"], "Undone: the change to the launcher"),
                ("a screen's own size", ["ui", "set", "--size", "1.3"], "Undone: the change to the size"),
                ("the top bar", ["top", "size", "1.4"], "Undone: the change to the top strip's size"),
-               ("the clock", ["desk", "date", "off"], "Undone: the change to the clock's date"),
-               ("the desktop's clock", ["desk", "clock", "monument"], "Undone: the change to the desktop's clock"),
-               ("the music on the desk", ["desk", "music", "off"], "Undone: the change to music on the desktop"),
+               ("the clock", ["desk", "date", "off"], "Undone: the change to Clock: Date"),
+               ("the desktop's clock", ["desk", "clock", "monument"], "Undone: the change to Clock: Face"),
+               ("the music on the desk", ["desk", "music", "off"], "Undone: music on the desktop"),
+               ("a widget", ["desk", "add", "weather", "--screen", "eDP-1"], "Undone: Weather on the desktop"),
+               ("a widget moved", ["desk", "move", "clock", "bottom", "left", "--screen", "all"], "Undone: the change to Clock: Place"),
                ("the selector", ["selector", "glide"], "Undone: the change to the selection ring"),
                ("one of Atom's looks, on one screen", ["look", "wear", "clear-water", "--screen", "eDP-1"], "Undone: “Clear water”"),
                ("one of Atom's looks, everywhere", ["look", "wear", "Bare desk"], "Undone: “Bare desk”"),
@@ -231,6 +235,13 @@ class OneWayBack(Desk):
         self.assertEqual(self.ss[1]["image"], str(self.walls / BLUE))
 
 
+class Shell(unittest.TestCase):
+    def test_what_reads_the_files_knows_their_format(self):
+        """The shell reads undo.json and the desktops' files by the number they say."""
+        for qml, var, module in (("qml/Atom/look/LookModel.qml", "undoFile", undo), ("plasmoids/com.viviatech.desk/contents/ui/main.qml", "file", show)):
+            self.assertEqual(re.findall(var + r"\.value\.format === (\d+)", (util.ROOT / qml).read_text()), [str(module.FORMAT)], qml)
+
+
 class Steps(Desk):
     def whats(self):
         return [s["what"] for s in undo.load()["steps"]]
@@ -242,6 +253,13 @@ class Steps(Desk):
         self.assertEqual(self.whats(), ["the change to the launcher's size"])
         self.rice("undo")
         self.assertEqual(self.files(), before)
+
+    def test_whats_put_on_a_list_is_a_step_by_itself(self):
+        for args in (("add", "weather"), ("add", "rings"), ("remove", "clock")):
+            self.assertIsNone(self.rice("desk", *args, "--screen", "all")[1])
+        self.assertEqual(self.whats(), ["Weather on the desktop", "System rings on the desktop", "Clock off the desktop"])
+        self.assertEqual(self.rice("undo")[0], "Undone: Clock off the desktop")
+        self.assertEqual(options.get("desk.widgets"), ["clock", "music", "weather", "rings"])
 
     def test_walking_the_wallpapers_is_one_step_a_while_later_another(self):
         for _ in range(3):

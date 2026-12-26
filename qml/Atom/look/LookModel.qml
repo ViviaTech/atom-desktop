@@ -38,7 +38,7 @@ Item {
     signal turned(string words, bool back)
     property double ranAt: 0                // when the last command began (seconds)
     WatchedJson { id: undoFile; path: sh.home + "/.local/state/rice/undo.json" }
-    readonly property var back: undoFile.value && undoFile.value.format === 2 ? undoFile.value : ({})      // (atom/undo.py FORMAT; one of before can't be gone back to)
+    readonly property var back: undoFile.value && undoFile.value.format === 3 ? undoFile.value : ({})      // (atom/undo.py FORMAT; one of before can't be gone back to)
     readonly property var steps: back.steps || []
     readonly property var before: steps.filter(s => s.desk && s.desk.look).slice(-6).reverse()       // (the desks of the last few, to look at)
     readonly property var redos: back.redo || []

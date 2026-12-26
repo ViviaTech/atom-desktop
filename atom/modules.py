@@ -270,9 +270,10 @@ def follow(mod):
         except Exception as e:      # (no session: they're right the next time anything changes)
             util.warn("modules: the desktop isn't drawn again: %s: %s", type(e).__name__, e)
     if not a.own:
-        from .addons import index, wear
+        from .addons import index
         index.write()           # (what an added one brings is offered while it's on)
-        failed += wear.again(a, cfg)
+    from .addons import wear
+    failed += wear.again(a, cfg)
     if failed:
         raise Incomplete(on, failed)
 

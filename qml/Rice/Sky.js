@@ -1,5 +1,7 @@
 .pragma library
-// WMO weather codes (Open-Meteo) -> a Material Symbols glyph (day, night) and a word
+// The sky in the weather's own numbers (WMO codes, as ~/.cache/rice/weather.json has them: bin/weather.py)
+//   Sky.icon(61, true)        a Material Symbols glyph for the day (false: the night)
+//   Sky.word(61)              Rain
 
 const TABLE = [
     [[0], "clear_day", "bedtime", "Clear"],

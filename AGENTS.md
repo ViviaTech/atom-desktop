@@ -36,7 +36,7 @@ First-party **core desktop capabilities** that belong to Atom Desktop's identity
 - **`tiling`** — Per-screen auto-tiling via Krohnkite (`atom/tiling.py`, `bin/tiling.sh`, `com.viviatech.tiling`, `Meta+Alt+T`).
 - **`battery_saver`** — Laptop battery refresh-rate saver (`bin/battery-saver.py`, UPower sync; never touches Wi-Fi/BT radios).
 - **`keyboard_lights`** — Keyboard RGB synced to screen accents (`bin/rgb.py`, `asusd` / Razer hidraw, DPMS sleep watch).
-- **`depth`** — The desk clock's depth effect, opt-in (`default_enabled: False`): the wallpaper's foreground in front of the time (`atom/depth.py`, `bin/depth.py` with its own venv and a downloaded model; `ClockWindow.qml` cuts the time out by the mask; Theme › Desktop).
+- **`depth`** — The desktop's depth effect, opt-in (`default_enabled: False`): the wallpaper's foreground in front of what stands on it (`atom/depth.py`, `bin/depth.py` with its own venv and a downloaded model; `qml/Atom/desk/WidgetView.qml` cuts it out by the mask; Theme › Desktop).
 - **`boot_theme` / `login_theme`** — Bootloader, splash, and login screen theming (`atom/boot.py`, `bin/boot.py`, Limine, Plymouth, Plasma Login Manager).
 - **`room`** — Generic Smart Room / Lighting **connector & UI shell** (`qml/Atom/RoomLight.qml`, `qml/Atom/panels/Room.qml`, Control Center room row). **Hard driver rule:** Atom ships ONLY the generic Room connector protocol/UI and stays hidden when no driver answers; **individual lamp/light hardware drivers are optional user-local plugins/services and MUST NEVER be shipped or pushed to this repository.**
 

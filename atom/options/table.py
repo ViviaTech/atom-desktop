@@ -1,14 +1,15 @@
 """Every setting Atom has, declared once. The defaults, the checks, `atom set`, undo, the saved looks, the shell's own reading
 (qml/Atom/options.js) and the pages all come from here. A new one = a line here and the place that uses it.
 
-A setting's name is its place in settings.json: "desk.date" is {"desk": {"date": ...}}, and what one screen has of its own is
+A setting's name is its place in settings.json: "strip.look" is {"strip": {"look": ...}}, and what one screen has of its own is
 under screens.<its display id>. Everywhere the same: this screen's own, else everybody's, else the default.
 
 What an add-on has to set, Atom's own ones too, is in its addon.json (of_addon(), below): modules.<id>.config.<option>, and for a
-thing it brings <materials, faces, rings>.<the thing>.<option>.
+thing it brings <materials, faces, rings, figures, desk>.<the thing>.<option>.
 
 The taskbars aren't here: each is Plasma's own object with its own configuration (atom/bar.py)."""
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, replace
 
 from .. import lights, tokens
 from .kinds import Choice, Colour, Data, Installed, Kind, Number, Switch, Text
@@ -48,7 +49,7 @@ class Option:
 
 
 # ---------------------------------------------------------------- what's installed, for the choices that depend on it
-def _things(kind, ok=lambda t: True):
+def things_of(kind, ok=lambda t: True):
     """The things of a kind there are (atom/addons), by name."""
     def of():
         from .. import addons
@@ -58,11 +59,11 @@ def _things(kind, ok=lambda t: True):
 
 def _lock_faces():
     from .. import lock
-    return _things("face", lambda t: "lock" in t["where"])() | {lock.PLASMA: "Plasma's own"}
+    return things_of("face", lambda t: "lock" in t["where"])() | {lock.PLASMA: "Plasma's own"}
 
 
 def _key_materials():
-    return {"": "None"} | _things("material", lambda t: t["ground"] in ("opaque", "wallpaper"))()
+    return {"": "None"} | things_of("material", lambda t: t["ground"] in ("opaque", "wallpaper"))()
 
 
 def _icons():
@@ -101,7 +102,7 @@ def _place(p, name, said, material):
     mine = dict(whose=EACH, part=LOOK, applies="materials" if p == "windows" else "")
     out = []
     if material:
-        out.append(Option(f"{p}.material", Choice(_things("material"), "materials", things="material"), material, "Material", "What it's made of.", f"{said} material",
+        out.append(Option(f"{p}.material", Choice(things_of("material"), "materials", things="material"), material, "Material", "What it's made of.", f"{said} material",
                           "transparent transparency opacity opaque glass blur see-through texture", whose=EACH, part=LOOK, applies="materials"))
     if keys:
         out.append(Option(f"{p}.material", Choice(_key_materials, "keyMaterials", things="material"), "", "Material", "What the keys are made of; none: a light fill.",
@@ -138,7 +139,6 @@ def _lights(dev, said):
 
 
 BUSY = {"busiest": "The busiest", "each": "One per GPU"}
-WHEN = {"off": "Never", "auto": "When needed", "always": "Always"}
 
 TABLE = [
     # ---- colours
@@ -162,13 +162,9 @@ TABLE = [
     Option("ui.fit", Switch(), True, "Fit each screen by itself", "From how fine its pixels are and how far away you sit.", "the size of each screen",
            "automatic scale dpi", part=LOOK, applies="size"),
     # ---- the desktop
-    Option("desk.clock", Choice(_things("face", lambda t: "desktop" in t["where"]), things="face"), "quiet", "Clock", "How the desktop's clock looks.", "the desktop's clock", "face style time", part=LOOK, applies="desk"),
-    Option("desk.date", Choice({"auto": "Automatic", "short": "Short", "long": "Full", "off": "Hidden"}), "auto", "Date",
-           "Automatic: long where there's room.", "the clock's date", part=LOOK),
-    Option("desk.backing", Choice(WHEN), "auto", "Its background", "A soft frost behind it, only where the picture is too busy to read on.", "the clock's background",
-           "backing shade transparent", part=LOOK),
-    Option("desk.music", Switch(), True, "Music", "What's playing, on the desktop.", "music on the desktop", "song media", part=LOOK, applies="desk"),
-    Option("desk.media", Text(), "", "Music's screen", "The screen that has the music card and what the modules add; none: Atom picks one.", "the music's screen",
+    # (what each of them has to set is in its addon.json, like anybody's: desk.<which>.<option>, atom/desk)
+    Option("desk.widgets", Data([]), ["clock", "music"], "Widgets", "What stands on the desktop.", "the desktop's widgets", "clock music weather agenda", EACH, LOOK, applies="desk"),
+    Option("desk.media", Text(), "", "Music's screen", "The screen that has the music card and the figures; none: Atom picks one.", "the music's screen",
            part=DESK, applies="desk"),
     # ---- the taskbar
     Option("taskbar.follow", Switch(), True, "Follow the pointer", "One set of islands, on the screen you use; the others rest.", "where the islands are", part=DESK),
@@ -189,7 +185,7 @@ TABLE = [
     Option("strip.hold", Number(100, 3000, 50, "ms"), 700, "Wait over a full screen", "How long the pointer rests before it opens over a game.",
            "how long the top strip waits", "delay games", part=DESK, store="strip", key="dwellDelay"),
     # ---- the launcher
-    Option("launcher.style", Choice(_things("launcher"), things="launcher"), "simplified", "Style", "Two different launchers.", "the launcher", part=LOOK),
+    Option("launcher.style", Choice(things_of("launcher"), things="launcher"), "simplified", "Style", "Two different launchers.", "the launcher", part=LOOK),
     Option("launcher.size", Number(0.6, 2), 1.0, "Size", "Its own: the desk's size doesn't change it.", "the launcher's size", "zoom bigger", part=LOOK),
     # ---- what lies on what
     *(o for p, (name, said, mat) in PLACES.items() for o in _place(p, name, said, mat)),
@@ -199,7 +195,7 @@ TABLE = [
     Option("keyboard.x", Number(0, 1, 0.001, auto=True), "auto", "Place, sideways", "A share of the room around it.", "the keyboard's place", whose=EACH),
     Option("keyboard.y", Number(0, 1, 0.001, auto=True), "auto", "Place, up and down", "A share of the room around it.", "the keyboard's place", whose=EACH),
     # ---- motion, icons, lights, the lock screen
-    Option("motion.ring", Choice(_things("ring"), things="ring"), "fade", "It goes by", "What shows where the keys or the controller are.", "the selection ring",
+    Option("motion.ring", Choice(things_of("ring"), things="ring"), "fade", "It goes by", "What shows where the keys or the controller are.", "the selection ring",
            "selector controller highlight gamepad focus", part=LOOK),
     Option("icons.set", Installed(_icons, _icons_lack), "Papirus-Rice", "Set", "Every app and file.", "the icons", "theme", part=LOOK, applies="icons"),
     *(o for dev, said in lights.DEVICES.items() for o in _lights(dev, said)),
@@ -261,11 +257,29 @@ def _of_addons():
     return [o for a in addons.every() for o in of_addon(a)]
 
 
+AGAIN = re.compile(r"(desk\..+)-(\d+)(\.\w+)")      # (a second clock on a screen is "clock-2": atom/desk)
+
+
+def of_another(o, n):
+    """The option of a widget as its `n`th on the same screen has it."""
+    at, _, oid = o.path.rpartition(".")
+    return replace(o, path=f"{at}-{n}.{oid}")
+
+
 def find(path):
     """The setting called `path`, None when there's none."""
-    return BY_PATH.get(path) or (next((o for o in _of_addons() if o.path == path), None) if "." in path else None)
+    if (o := BY_PATH.get(path)) or "." not in path:
+        return o
+    some = {o.path: o for o in _of_addons()}
+    if (o := some.get(path)) or not (hit := AGAIN.fullmatch(path)):
+        return o
+    o = some.get(hit[1] + hit[3])
+    return of_another(o, hit[2]) if o else None
 
 
 def every():
-    """All of them, what the add-ons declare included."""
-    return TABLE + _of_addons()
+    """All of them, what the add-ons declare included, for each widget of the desktop there is."""
+    from .. import desk
+    some = _of_addons()
+    more = [of_another(o, n) for at, n in desk.others() for o in some if o.path.rpartition(".")[0] == f"desk.{at}"]
+    return TABLE + some + more

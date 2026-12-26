@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "id": "clock",
+  "name": "Clock",
+  "order": 10,
+  "line": "The time in one of the clock's faces, with the date and the sky.",
+  "words": "time date hour",
+  "icon": "schedule",
+  "brings": [
+    {
+      "kind": "widget",
+      "clock": true,
+      "depth": true,
+      "perch": true,
+      "options": [
+        {"id": "face", "type": "thing", "of": "face", "default": "quiet", "name": "Face", "line": "How it looks. The lock screen has the same ones."},
+        {"id": "date", "type": "choice", "of": {"auto": "Automatic", "short": "Short", "long": "Full", "off": "Hidden"}, "default": "auto", "name": "Date",
+         "line": "Full where it fits, short where it doesn't."}
+      ]
+    }
+  ]
+}

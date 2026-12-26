@@ -7,7 +7,7 @@ import "options.js" as Options
 // Atom's settings as the shell uses them, read live from settings.json (~/.config/atom-plasma, written by atom/options: a
 // replaced file is one change): one object for every widget in plasmashell (Atom is one module, one engine). What there is to
 // set, what it can be and what it is until then is options.js, made from atom/options/table.py.
-//   get("desk.date")            a setting, as it holds on every screen
+//   get("strip.look")           a setting, as it holds on every screen
 //   get("taskbar.tint", pal)    ... on the screen whose palette `pal` is (or: whose display id it is): what's being tried on
 //                               there, else its own, else everybody's, else the default
 //   material(pal, part)         what a place is made of: "taskbar" | "launcher" | "panels" | "windows" | "keyboard" -> "solid"
@@ -56,6 +56,14 @@ Item {
         }
         case "text": return typeof v === "string" ? v.trim() : undefined
         case "list": return Array.isArray(v) ? v : undefined
+        case "spot": {
+            const rest = v !== null && typeof v === "object" ? o.rest[v.at] : undefined
+            if (!rest) return v === "auto" ? v : undefined
+            const far = [v.x === undefined ? rest[0] : v.x, v.y === undefined ? rest[1] : v.y]
+            if (!far.every(n => typeof n === "number" && isFinite(n))) return undefined
+            const [x, y] = far.map(n => Math.round(Math.max(-o.far, Math.min(o.far, n))))
+            return { at: v.at, x: x, y: y }
+        }
         }
         return v !== null && typeof v === "object" && !Array.isArray(v) ? v : undefined
     }

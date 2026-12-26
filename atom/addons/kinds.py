@@ -7,6 +7,9 @@ import re
 from dataclasses import dataclass
 from typing import Callable
 
+from ..options.kinds import Choice, Number, Spot
+from ..options.table import ALL, EACH, Option
+
 CODE, SHADER, DATA = "code", "shader", "data"
 RUNS = {        # what having one means, as `atom addon` and the page say it before one is added
     CODE: ("Runs code", "It can do anything your own programs can. Add it only if you trust who made it."),
@@ -25,6 +28,8 @@ class Kind:
     keeps: str = ""             # where settings.json has its options: <keeps>.<its name>.<option> ("": it has none, or keeps them itself)
     part: str = ""              # what they're part of (options/table.py)
     applies: str = ""           # what a change of one runs (options/effects.py)
+    whose: str = ALL            # can a screen have its own of them (options/table.py)?
+    gives: Callable = lambda t: ()          # the options every one of these has, beside its own (Options, by their short names)
     after: Callable = lambda r, t: None     # a last look at the whole of it, its options too
     made: Callable = lambda t: {}           # what Atom made of it that the shell needs too; None: that isn't there, and nothing can wear it
     stays: Callable = lambda t: False       # is it there while its add-on is off, to switch that on?
@@ -78,15 +83,85 @@ def _button(r):
 
 
 # ---------------------------------------------------------------- elsewhere
+def _size(r, key="size", need=False):
+    """[width, height] in design pixels (atom/spots.py unit()); (): it doesn't say."""
+    v = r.any(key)
+    if v is None and not need:
+        return ()
+    if not isinstance(v, list) or len(v) != 2 or not all(isinstance(n, (int, float)) and not isinstance(n, bool) and 8 <= n <= 4000 for n in v):
+        r.bad(key, "is missing: its [width, height]" if v is None else f"should be its [width, height], from 8 to 4000, not {v!r}")
+        return (100, 100)
+    return tuple(v)
+
+
 def _face(r):
-    """A clock face. `depth`: what's near in the picture may stand in front of it; `where`: for the desktop, the lock screen or
-    both."""
-    return {"depth": r.flag("depth"), "where": r.some_of("where", ("desktop", "lock"), ("desktop", "lock"))}
+    """A clock face. `depth`: it stands behind what's near in the picture by itself; `where`: for the desktop, the lock screen or
+    both. How it's placed: as one of Atom's (`like`), or on a calm spot of its own `size`."""
+    return {"depth": r.flag("depth"), "where": r.some_of("where", ("desktop", "lock"), ("desktop", "lock")),
+            "like": r.one_of("like", ("monument", "still", "orbit"), "still"), "size": _size(r)}
+
+
+def _widget(r):
+    """Something that stands on the desktop. `size`: [width, height] as it comes, or by one of its options: {"by": "span", "day":
+    [330, 150], "week": [460, 150]}; `smallest`: the share of it that still reads, where there's little room; `depth`: it can stand
+    behind what's near in the picture; `back` false: it draws its own background; `perch`: a figure can sit on it; `brief`: it can be a
+    line of the clock's instead. (`clock`: its place and size are its face's.)"""
+    out = {"depth": r.flag("depth"), "back": r.flag("back", True), "perch": r.flag("perch"), "brief": r.flag("brief"),
+           "smallest": float(r.number("smallest", 0.75, 0.3, 1)), "clock": r.own and r.flag("clock"), "by": "", "sizes": {}}
+    if out["clock"]:
+        return out
+    if isinstance(r.any("size"), dict):
+        by = r.obj("size")
+        out["by"] = by.text("by", need=True)
+        out["sizes"] = {k: _size(by, k, True) for k in r.any("size") if k != "by"}
+        by.done()
+    else:
+        out["sizes"] = {"": _size(r, need=True)}
+    return out
+
+
+def _sized(r, t):
+    """(a widget whose size goes by an option says one for each thing that can be)"""
+    if not t["by"]:
+        return
+    of = next((o.kind for o in t.options if o.path.endswith("." + t["by"])), None)
+    if not isinstance(of, Choice) or of.things:
+        r.bad("size", f"goes by {t['by']!r}, and that's no choice of its options")
+    elif lacks := [v for v in of.of if v not in t["sizes"]]:
+        r.bad("size", f"is missing where {t['by']} is {lacks[0]!r}")
+
+
+BACKS = {"auto": "When needed", "none": "Nothing", "shade": "Soft shade", "glass": "Glass"}
+DEPTHS = {"auto": "Automatic", "front": "In front", "behind": "Behind what's near"}
+SHOWS = {"auto": "Automatic", "card": "By itself", "line": "A line of the clock's"}
+
+
+def _stands(t):
+    """What every widget of the desktop can be set to."""
+    yield Option("place", Spot(), "auto", "Place", "By itself it finds a calm spot in each picture.", words="position move corner")
+    yield Option("size", Number(0.5, 1.8, 0.05), 1.0, "Size", "As much of the screen on every screen.", words="zoom scale bigger smaller")
+    if t["back"]:
+        yield Option("back", Choice(BACKS), "auto", "Behind it", "By itself: a shade, only where the picture is too busy to read on.", words="background backing transparent")
+    if t["depth"]:
+        yield Option("depth", Choice(DEPTHS), "auto", "Depth", "What's near in the picture can stand in front of it.", words="behind foreground 3d")
+    if t["brief"]:
+        yield Option("shows", Choice(SHOWS), "auto", "It shows", "By itself: a card on one screen, a line under the others' clocks.", words="card line")
 
 
 def _figure(r):
-    """What sits on the desktop's clock or has something to say there. `when`: the add-on's option that has it there."""
-    return {"when": r.text("when")}
+    """What sits on a widget of the desktop, or has something to say there. `when`: the add-on's option that has it there; `stands`
+    false: it only says something (under the clock)."""
+    return {"when": r.text("when"), "stands": r.flag("stands", True)}
+
+
+def _perches():
+    from .. import desk
+    return {"auto": "Where it likes"} | desk.perches()
+
+
+def _sits(t):
+    if t["stands"]:
+        yield Option("at", Choice(_perches), "auto", "It's on", "What it stands on.", words="sits stands")
 
 
 def _panel(r):
@@ -154,13 +229,14 @@ KINDS = {
     "bar": Kind("Taskbar widget", "bottom_navigation", CODE, _bar),
     "button": Kind("Taskbar button", "smart_button", CODE, _button, stays=lambda t: t["toggle"]),
     "style": Kind("Taskbar style", "dock_to_bottom", CODE, _style, "Style.qml"),
+    "widget": Kind("Desktop widget", "widgets", CODE, _widget, "Widget.qml", "desk", "look", "desk", EACH, _stands, _sized),
     "face": Kind("Clock face", "schedule", CODE, _face, "Face.qml", "faces", "look", "faces"),
-    "figure": Kind("On the desktop's clock", "smart_toy", CODE, _figure, "Figure.qml"),
+    "figure": Kind("Figure on the desktop", "smart_toy", CODE, _figure, "Figure.qml", "figures", "look", "desk", gives=_sits),
     "panel": Kind("Panel", "dashboard", CODE, _panel),
     "switch": Kind("Control Center switch", "toggle_on", DATA, _switch, stays=lambda t: True),
     "strip": Kind("Piece of the top strip", "border_top", CODE, file="Strip.qml"),
     "ring": Kind("Focus ring", "select_all", CODE, file="Motion.qml", keeps="rings", part="look"),
     "launcher": Kind("Launcher style", "blur_on", CODE, file="Stage.qml", own=True),
-    "material": Kind("Material", "texture", SHADER, _material, "material.glsl", "materials", "look", "materials", _shaded, _built),
+    "material": Kind("Material", "texture", SHADER, _material, "material.glsl", "materials", "look", "materials", after=_shaded, made=_built),
     "service": Kind("Works in the background", "manufacturing", CODE, _service),
 }

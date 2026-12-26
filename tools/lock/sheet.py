@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from atom import depth, lock, palette, util, walls  # noqa: E402
+from atom import depth, faces, lock, palette, util, walls  # noqa: E402
 
 
 def main():
@@ -39,26 +39,27 @@ def main():
             os.execve(py, [str(py), *sys.argv], {**os.environ, "ATOM_IN_VENV": "1"})
     from PIL import Image, ImageDraw
     w, h = map(int, a.size.split("x"))
-    faces, (hh, mm) = a.faces.split(","), map(int, a.time.split(":"))
+    names, (hh, mm) = a.faces.split(","), map(int, a.time.split(":"))
     urls = {f.key: f.file.as_uri() for f in lock.faces()}
     sess = None
     pw, ph = a.px, round(a.px * h / w)
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
-        lock.CACHE = tmp                                     # (places and masks of its own)
+        util.CACHE, depth.DIR = tmp, tmp / "depth"           # (what it reads of the pictures is its own)
         jobs = []
         for i, img in enumerate(a.images):
-            s = {"name": "sheet", "image": img, "w": w, "h": h, "display": {"scale": 1.0}}
-            if os.environ.get("ATOM_IN_VENV"):
+            s, deep, near = {"name": "sheet", "image": img, "w": w, "h": h, "display": {"scale": 1.0}}, bool(os.environ.get("ATOM_IN_VENV")), {}
+            if deep:
                 sess = sess or depth.session(depth.model_path())
-                lock.compute(img, s, depth.depth_of(img, s, sess))
-                r = lock.found(img, s)
-            else:
-                r = {"places": lock.place(img, w, h), "masks": {}}
-            d = {"w": w, "h": h, "picture": Path(img).resolve().as_uri(), "places": r["places"], "primary": palette_of(img),
-                 "masks": {k: Path(m).as_uri() for k, m in r["masks"].items()}}
-            for f in faces:
-                jobs.append({"url": urls[f], "d": d, "weather": {"temp": 12, "sky": "Clear", "at": 4e9}, "hh": hh, "mm": mm,
+                read = depth.depth_of(img, s, sess)
+            places = faces.everywhere(img, s, "lock", deep)
+            for t in {p["plane"] for p in places.values() if p.get("plane") is not None}:
+                depth.make_near(img, s, t, read)
+                near[t] = depth.near(img, s, t).as_uri()
+            d = {"w": w, "h": h, "picture": Path(img).resolve().as_uri(), "primary": palette_of(img)}
+            for f in names:
+                p = places[f]
+                jobs.append({"url": urls[f], "d": d | {"place": p, "near": near.get(p.get("plane"), "")}, "weather": {"temp": 12, "sky": "Clear", "at": 4e9}, "hh": hh, "mm": mm,
                              "come": a.come, "away": not a.touched, "out": str(tmp / f"{i}-{f}.png"), "pw": pw, "ph": ph})
         util.write_if_changed(tmp / "jobs.json", json.dumps(jobs))
         env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "QT_QUICK_BACKEND": "rhi", "QSG_RHI_BACKEND": "opengl",
@@ -68,7 +69,7 @@ def main():
         noise = [x for x in r.stderr.splitlines() if "SHEET done" not in x]
         if noise:
             print("\n".join(noise[:20]), file=sys.stderr)
-        cols = a.cols or len(faces)
+        cols = a.cols or len(names)
         rows = -(-len(jobs) // cols)
         sheet = Image.new("RGB", (cols * (pw + 6), rows * (ph + 6)), "#111")
         draw = ImageDraw.Draw(sheet)
@@ -76,8 +77,7 @@ def main():
             at = (i % cols * (pw + 6) + 3, i // cols * (ph + 6) + 3)
             if Path(j["out"]).is_file():
                 sheet.paste(Image.open(j["out"]).convert("RGB"), at)
-            face = Path(j["url"]).parent.name
-            p = j["d"]["places"].get(face, {})
+            p = j["d"]["place"]
             draw.text((at[0] + 5, at[1] + 4), f"{Path(j['d']['picture']).stem[-12:]} {p.get('plane')} {p.get('contrast')}", fill="#f40")
         sheet.save(a.out)
         print(a.out)

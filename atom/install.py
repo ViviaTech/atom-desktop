@@ -97,7 +97,7 @@ GLASS = HOME / ".local/lib/qt6/plugins/kwin/effects/plugins/atom_glass.so"     #
 
 # the programs that lived at the repo's root before bin/ (2026-11-15): what may still call them there
 MOVED_TO_BIN = ("agenda.py", "apps.py", "battery-saver.py", "boot.py",
-                "displayd.py", "kwin-run.py", "layout.py", "rgb.py", "run-argv.py", "servicemenu.sh", "tiling.sh",
+                "displayd.py", "kwin-run.py", "rgb.py", "run-argv.py", "servicemenu.sh", "tiling.sh",
                 "tokens.py", "wallhaven.py", "wallpapers.sh", "weather.py")
 # where a user's own setup may call them (the installer's own files it simply rewrites)
 CALLERS = [".zshrc", ".bashrc", ".profile", ".config/fish/config.fish", ".config/autostart/*.desktop",
@@ -575,7 +575,7 @@ def install(dry=False):
     if not dry:                         # (last: the shell that runs until the restart reads them as they were)
         try:
             with util.locked():
-                if migrate.names_v6():
+                if migrate.names_v7():
                     p.done.append("settings and saved looks in today's names")
         except util.Refused as e:
             p.blocked.append(str(e))

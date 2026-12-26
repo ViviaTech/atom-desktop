@@ -49,7 +49,7 @@ s = dict(s, name="Virtual-0", w=1600, h=900, display=dict(s.get("display") or {}
 wall = sys.argv[3] or json.loads(Path(sys.argv[2]).read_text())["_wallpaper"]
 cfg = util.settings()
 stores.write(cfg, ["colours", "light"], bool(sys.argv[4]))
-p = screens.screen_palette(s, Path(wall), cfg, desk={"media": False, "clawd": False, "theme": ""})
+p = screens.screen_palette(s, Path(wall), cfg)
 Path(sys.argv[2]).write_text(json.dumps(p, indent=2) + "\n")
 print("palette", p.get("_mood"), p.get("_scheme"), p["primary"], p["tertiary"])
 P

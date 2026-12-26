@@ -2,14 +2,12 @@ import QtQuick
 import QtQuick.Effects
 import "../../parts"
 
-// Still: the desk's own clock grown, on the calmest spot of the picture (atom/lock.py says where). It comes up from the
+// Still: the desk's own clock grown, on the calmest spot of the picture (atom/faces.py says where). It comes up from the
 // size it has on the desk.
 LockFace {
     id: face
-    id_: "still"
     readonly property var box: place ? place.box : { x: 0, y: 0, w: 0, h: 0 }
     readonly property real f: place ? place.size : 100
-    readonly property bool toRight: place ? place.align === "right" : false
     readonly property bool stacked: place ? !!place.stacked : false
     readonly property bool light: !place || place.ink !== "dark"
     // the colon in the accent, where that reads on the picture
@@ -19,7 +17,7 @@ LockFace {
     readonly property color colon: (Math.max(lum(lit), behind) + 0.05) / (Math.min(lum(lit), behind) + 0.05) >= 2.2 ? lit : ink
 
     bounds: place ? roomy(Qt.rect(box.x, box.y, box.w, Math.max(box.h, info.rest + info.most)), 40 * u) : Qt.rect(0, 0, width, height)
-    perch: place ? Qt.rect(box.x + (stacked ? toRight ? box.w - low.implicitWidth : 0 : row.x + mins.x), box.y + (stacked ? f * 0.86 : 0),
+    perch: place ? Qt.rect(box.x + (stacked ? (box.w - low.implicitWidth) * lean : row.x + mins.x), box.y + (stacked ? f * 0.86 : 0),
                            stacked ? low.implicitWidth : mins.implicitWidth, f * 0.727) : Qt.rect(0, 0, 0, 0)
 
     component Num: Text {
@@ -55,11 +53,11 @@ LockFace {
             height: face.f * (face.stacked ? 0.86 + 0.727 : 0.727)
             scale: 0.36 + 0.64 * up
             opacity: Math.min(1, face.come * 5)
-            transformOrigin: face.toRight ? Item.TopRight : Item.TopLeft
+            transformOrigin: face.lean === 1 ? Item.TopRight : face.lean ? Item.Top : Item.TopLeft
             transform: Translate { y: (1 - time.up) * 36 * face.u }
             Row {
                 id: row
-                anchors.right: face.toRight ? parent.right : undefined
+                x: (parent.width - width) * face.lean
                 y: face.f * 0.727 - hours.baselineOffset
                 Num { id: hours; text: face.hh; font.weight: Font.Bold }
                 Num { text: ":"; color: face.colon; font.weight: Font.Light; visible: !face.stacked }
@@ -68,7 +66,7 @@ LockFace {
             Num {
                 id: low
                 visible: face.stacked
-                anchors.right: face.toRight ? parent.right : undefined
+                x: (parent.width - width) * face.lean
                 y: face.f * (0.86 + 0.727) - baselineOffset
                 text: face.mm
                 font.weight: Font.ExtraLight
@@ -82,7 +80,7 @@ LockFace {
             y: rest + (1 - up) * 14 * face_.u
             width: parent.width
             size: face_.f * (face_.stacked ? 0.07 : 0.092)
-            toRight: face_.toRight
+            lean: face_.lean
             opacity: up
         }
     }

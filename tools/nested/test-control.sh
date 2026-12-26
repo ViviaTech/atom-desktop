@@ -45,7 +45,7 @@ s = next((x for x in ss if x["main"]), ss[0])
 dark = Path(json.loads((Path(sys.argv[2]) / "palette.json").read_text()).get("_wallpaper", ""))
 light = Path.home() / "Pictures/Wallpapers/wallhaven-2yzoly.png"
 for i, (img, cfg) in enumerate([(dark, util.settings()), (light, dict(util.settings(), light_ui=True))]):
-    p = screens.screen_palette(dict(s, name=f"Virtual-{i}"), img, cfg, desk={"media": False, "clawd": False, "theme": ""})
+    p = screens.screen_palette(dict(s, name=f"Virtual-{i}"), img, cfg)
     (Path(sys.argv[2]) / f"palette-Virtual-{i}.json").write_text(json.dumps(p, indent=2) + "\n")
     print("palette", i, p.get("_mood"), p.get("_scheme"), p["primary"])
 P

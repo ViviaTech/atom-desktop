@@ -4,12 +4,12 @@ import QtQuick.Effects
 import org.kde.kirigami as Kirigami
 import Rice
 
-// The music card's face (MediaWindow): the album art blurred into the glass, the art itself, the title and the artist over
+// The music card: the album art blurred into the glass, the art itself, the title and the artist over
 // the card's whole width, a thin progress line. Under the pointer the controls slide in over the end of the words, which
 // fade out softly before them.
 Item {
     id: mc
-    required property RicePalette pal
+    required property var pal
     property var m: null                        // NowPlaying
     property bool hovered: false
     readonly property real bh: height

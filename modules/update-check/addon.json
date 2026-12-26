@@ -45,6 +45,7 @@
       "kind": "figure",
       "id": "notice",
       "file": "qml/AtomUpdateCheck/DeskNotice.qml",
+      "stands": false,
       "name": "Updates",
       "line": "Which updates wait, under the desktop's clock."
     },

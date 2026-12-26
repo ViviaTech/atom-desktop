@@ -6,7 +6,6 @@ import "../../parts"
 // closes round Plasma's prompt.
 LockFace {
     id: face
-    id_: "orbit"
     readonly property bool light: !place || place.ink !== "dark"
     property real going: away ? 0 : 1               // on its way round the prompt
     Behavior on going { enabled: !face.still; NumberAnimation { duration: 1100; easing.type: Easing.InOutCubic } }
@@ -80,7 +79,7 @@ LockFace {
             Num { id: hours; text: face.hh; font.weight: Font.Bold }
             Num { id: mins; text: face.mm; font.weight: Font.ExtraLight }
         }
-        Info { face: face_; y: middle.f * 1.08; width: parent.width; centred: true }
+        Info { face: face_; y: middle.f * 1.08; width: parent.width; lean: 0.5 }
     }
     readonly property var face_: face
 }

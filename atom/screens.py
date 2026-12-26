@@ -1,7 +1,6 @@
 """The screens: which output each Plasma desktop is on, their wallpapers, and everything drawn per screen
-from its own palette (palette-<output>.json: the glass band and rim for Glimpse, the desk's layout and the clock's
-depth effect (atom/depth.py: results its background job left in the cache), which screen carries the music card
-and the modules' desk overlays, each bar's islands and clock size)."""
+from its own palette (palette-<output>.json: the glass band and rim for Glimpse, each bar's islands and clock size). What
+stands on their desktops is atom/desk."""
 import hashlib
 import json
 import os
@@ -9,12 +8,9 @@ import re
 import subprocess
 from pathlib import Path
 
-from . import bar, depth, deskclock, displays, kde, layout, lock, migrate, options, palette, panel, presets, util, walls
+from . import bar, deskclock, displays, kde, layout, lock, migrate, options, palette, panel, presets, spots, util, walls
 from .util import CACHE, HOME, STATE
 from .walls import palette_for, with_meta
-
-
-
 
 
 
@@ -225,47 +221,11 @@ def rim(glass_img, p):
     return out
 
 
-def desk_layout(img, s):
-    """Where the desktop widgets sit on this screen's wallpaper (layout.py), cached per image and size."""
-    w, h = s.get("w"), s.get("h")
-    if not img or not w or not h:
-        return None
-    key = hashlib.sha1(f"{img}:{img.stat().st_mtime}:{w}x{h}:{layout.VERSION}".encode()).hexdigest()[:16]
-    f = CACHE / "layout" / f"{key}.json"
-    try:
-        return json.loads(f.read_text())
-    except (OSError, ValueError):
-        pass
-    placed = layout.place(img, w, h)
-    deskclock.prime(img, s, placed["_scene"])
-    L = {k: v for k, v in placed.items() if not k.startswith("_")}      # (_cost, _scene: the maps)
-    util.write_if_changed(f, json.dumps(L))
-    return L
-
-
-def media_screen(ss, cfg):
-    """The screen whose clock carries the music card and what the add-ons put on it (its connector): the setting desk.media
-    (a display id, or a connector) while it's plugged in;
-    else the only screen; else one beside the main bar's screen (with two, the other one; with more, the
-    biggest of those touching it)."""
-    want = options.get("desk.media", cfg=cfg)
-    chosen = next((s for s in ss if want and want in (s.get("id"), s["name"])), None)
-    if chosen:
-        return chosen["name"]
-    if not ss:
-        return ""
-    area = lambda s: (s.get("w") or 0) * (s.get("h") or 0)
-    main = next((s for s in ss if s["main"]), None)
-    others = [s for s in ss if s is not main]
-    if not main or not others:
-        return max(ss, key=area)["name"]
-
-    def gap(s):
-        dx = max(s["x"] - (main["x"] + main["w"]), main["x"] - (s["x"] + s["w"]), 0)
-        dy = max(s["y"] - (main["y"] + main["h"]), main["y"] - (s["y"] + s["h"]), 0)
-        return max(dx, dy)
-    near = [s for s in others if gap(s) <= 2] or [min(others, key=gap)]     # positions are rounded
-    return max(near, key=area)["name"]
+def under_bars(img, s):
+    """What of the wallpaper lies along each edge of the screen, for a taskbar that's docked there (layout.bar_strips)."""
+    if not img or not s.get("w") or not s.get("h"):
+        return {}
+    return spots.kept(img, s, "bars", lambda grid: layout.bar_strips(grid.scene))
 
 
 def top_scale(s, cfg):
@@ -303,19 +263,14 @@ def size_clocks(bars, by_screen):
             pass
 
 
-def screen_palette(s, img, cfg, overrides=None, fallback=None, desk=None):
+def screen_palette(s, img, cfg, overrides=None, fallback=None):
     """Screen s's palette with its wallpaper `img` (a Path, or None: `fallback`): the theme engine's colours
-    plus what its widgets read (the glass and frost, the text zones' measures, its sizes, the desk's layout,
-    the docked bar's floor). `desk`: {media, music, figures, theme} for the desk widgets."""
+    plus what its widgets read (the glass and frost, the text zones' measures, its sizes, the docked bar's floor)."""
     p = with_meta(palette_for(img, cfg, overrides), img) if img else fallback
-    lay, dep = desk_layout(img, s), None
-    found = depth.lookup(img, s, cfg) if img else None              # the depth effect's spot, once the job found it
-    if found and found.get("depth"):
-        lay, dep = found["layout"], found["depth"]
     g = glass(img, s)
     gf = glass_full(img, s)
     wf = wall_fit(img, s)
-    p = dict(p, _glass=g, _glassBand=GLASS_BAND, _rim=rim(g, p), _glassFull=gf, _wallFit=wf,
+    return dict(p, _glass=g, _glassBand=GLASS_BAND, _rim=rim(g, p), _glassFull=gf, _wallFit=wf,
                 _wallFade=kde.wallpaper_fade(),                              # the materials fade to a new wallpaper as Plasma's does
                 _backdrop=palette.zone_light(gf) if gf else {},             # how bright the launcher's backdrop gets under its text
                 _backdropSharp=palette.zone_light(img, aspect=s["w"] / s["h"]) if s.get("w") and s.get("h") else {},  # (no blur: the wallpaper itself)
@@ -323,32 +278,26 @@ def screen_palette(s, img, cfg, overrides=None, fallback=None, desk=None):
                 _standard=s.get("comfort", 1.0),                            # the screen's standard size (the launcher's base)
                 _topScale=top_scale(s, cfg),                                # size of the top bar (Glimpse's band)
                 _display={k: s["display"][k] for k in ("id", "name", "label", "portrait", "sharedEdges", "scale")},
-                _layout=lay,                                                # the desktop widgets' places (com.viviatech.desk)
-                _barStrip=(lay or {}).get("barStrips") or {},               # per-edge wallpaper busyness/luminance for docked bars
-                **({"_depth": dep} if dep else {}),                         # the clock's depth effect (atom/depth.py)
-                _desk=desk or {"media": False, "theme": ""},
+                _barStrip=under_bars(img, s),                               # per-edge wallpaper busyness/luminance for docked bars
                 _floor=panel.floor(p),                                      # the docked bar's floor (Atom FloorWindow)
                 _bar=bar.colors(p))                                         # the Atom Bar's styles' colours (qml/AtomBar)
-    return deskclock.dress(p, s, img, cfg)                                  # the face the desktop's clock wears (`_clock`)
 
 
 def apply_screens(ss, cfg, fallback):
     """Each screen's palette (with its overrides), for the widgets on its bar, and its bar's island colours."""
     from . import materials
     from .addons import index
+    from .desk import show
     pals, by_name = {}, {}
     ovs = presets.overrides()
-    media, music = media_screen(ss, cfg), options.get("desk.music", cfg=cfg)
-    theme_name = presets.current_theme(ss)
     index.write()                                       # (what this machine has may have changed)
     for s in ss:
         img = Path(s["image"]) if s["image"] else None
-        p = screen_palette(s, img, cfg, ovs.get(s["id"]), fallback,
-                           {"media": s["name"] == media and music, "music": music, "figures": s["name"] == media, "theme": theme_name})
+        p = screen_palette(s, img, cfg, ovs.get(s["id"]), fallback)
         util.write_if_changed(STATE / f"palette-{s['name']}.json", json.dumps(p, indent=2) + "\n")
         pals[s["screen"]] = by_name[s["name"]] = p
     materials.write_windows(ss, by_name, cfg)          # the windows' material, for KWin (pkg/atom-glass)
-    depth.request(ss, cfg)                             # the depth effect's job, for screens without a result yet
+    show.publish(ss, cfg)                              # what stands on the desktops
     deskclock.publish(ss, by_name, cfg)                # (the Theme page's cards of the desktop's clock)
     lock.start(cfg)                                    # the lock screen follows by itself
     try:
@@ -359,7 +308,7 @@ def apply_screens(ss, cfg, fallback):
 
 
 def refresh(cfg):
-    """What the desk's widgets show, from the settings as they are now (into the screens' palettes)."""
+    """Everything drawn per screen, from the settings as they are now."""
     p = util.load_json(STATE / "palette.json")
     if p and (ss := screens(cfg)):
         apply_screens(ss, cfg, p)

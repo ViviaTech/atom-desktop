@@ -1,13 +1,13 @@
 import QtQuick
 import "Region.js" as Region      // (a link to Rice's: neither the lock screen nor an added face has a path to it)
 
-// What every face of the lock screen, and of the desktop's clock, starts from (qml/AtomLock/README.md has the contract): what it's given, and what
-// each of them works out of that.
+// What every face of the clock starts from, on the lock screen and on the desktop (qml/AtomLock/README.md has the contract): what
+// it's given, and what each of them works out of that.
 Item {
     id: face
     // ---- given by whoever shows the face: the lock screen (wallpapers/com.viviatech.lock), the desktop
-    // (plasmoids/com.viviatech.desk FaceWindow) or a card on the Theme page
-    property var d: null                // this screen: w, h, primary, places, masks (atom/lock.py screen_data)
+    // (plasmoids/com.viviatech.desk widgets/clock) or a card on the Theme page
+    property var d: null                // this screen and its place on it: w, h, primary, place, near, options, size (atom/faces.py)
     property var weather: ({})          // temp, sky, at (seconds)
     property date now: new Date()       // every second
     property bool away: true            // nobody's at it: the time shows; false: Plasma's prompt is up
@@ -26,12 +26,13 @@ Item {
     property Item noticeItem: null                          // where the message is (clicks go to it)
 
     // ---- what it makes of it
-    property string id_: ""              // the face's name in `places` and `masks`
-    readonly property var place: d && d.places && d.places[id_] ? d.places[id_] : null
+    property string id_: ""             // (nothing reads it any more; a face made for Atom 2.0's betas may still say it)
+    readonly property var place: d && d.place ? d.place : null          // where it goes in the wallpaper
+    readonly property real lean: !place || place.align === "left" ? 0 : place.align === "right" ? 1 : 0.5      // the side its words go by: x: (width - row.width) * lean
     readonly property var options: (d && d.options) || ({})     // what it has to set (its addon.json), as it's set
-    readonly property string near: d && d.masks && d.masks[id_] ? d.masks[id_] : ""     // the foreground's mask
+    readonly property string near: (d && d.near) || ""     // what's near in the picture and stands in front of it: a mask
     readonly property bool tall: height > width
-    readonly property real u: Math.max(0.6, (tall ? width * 0.76 : Math.min(height, width * 0.5625)) / 1252)    // a design px
+    readonly property real u: Math.max(0.6, (tall ? width * 0.76 : Math.min(height, width * 0.5625)) / 1252) * ((d && d.size) || 1)    // a design px
     function inkFor(name) { return name === "dark" ? "#15171c" : "#f6f8fa" }
     readonly property color ink: inkFor(place ? place.ink : "light")
     readonly property color accent: d ? d.primary : "#8ab4f8"
@@ -45,8 +46,8 @@ Item {
     readonly property string line: [sky, aside].filter(s => s !== "").join("   ·   ")
 
     readonly property bool debug: !!(d && d.debug)      // (tools/nested/test-lock.sh)
-    onAwayChanged: if (debug) console.warn("ATOM lock", id_, Screen.name, away ? "away" : "prompt")
-    onComeChanged: if (debug && come === 1) console.warn("ATOM lock", id_, Screen.name, "there", hh + mm)
+    onAwayChanged: if (debug) console.warn("ATOM lock", d.face, Screen.name, away ? "away" : "prompt")
+    onComeChanged: if (debug && come === 1) console.warn("ATOM lock", d.face, Screen.name, "there", hh + mm)
 
     // a rectangle with room round it, on whole pixels of the screen
     function roomy(r, by) {

@@ -15,7 +15,7 @@ from .kinds import KINDS, RUNS                                         # noqa: F
 
 # Where Atom's own are. What isn't in modules/ is part of it: it can't be turned off
 OWN = {"modules": False, "qml/AtomBar/styles": True, "qml/AtomLock/faces": True, "qml/Rice/selectors": True, "qml/Atom/materials": True,
-       "plasmoids/com.viviatech.launcher/contents/ui/styles": True}
+       "plasmoids/com.viviatech.launcher/contents/ui/styles": True, "plasmoids/com.viviatech.desk/contents/ui/widgets": True}
 _read = {}
 
 

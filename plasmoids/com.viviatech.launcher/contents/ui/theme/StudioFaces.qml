@@ -4,7 +4,7 @@ import Rice
 
 // Clocks to choose from, each drawn by its own QML (qml/AtomLock's faces) on a screen's wallpaper as it would stand there:
 // the Theme page's Lock screen, and the desktop's clock (Desktop). `given` is what that place gives its faces for this
-// screen ({ w, h, picture, primary, places, masks }: atom/lock.py, atom/deskclock.py), null: only the wallpaper shows.
+// screen ({ w, h, picture, primary, and by face places and masks }: atom/lock.py, atom/deskclock.py), null: only the wallpaper shows.
 // The one that is no face (`plainId`) is drawn by `plain`.
 Grid {
     id: fs
@@ -69,8 +69,9 @@ Grid {
                         item.still = true
                         item.small = true
                         if (item.desk !== undefined) item.desk = fs.desk
-                        if (fs.desk && item.dateStyle !== undefined) item.dateStyle = Qt.binding(() => Prefs.get("desk.date"))
-                        item.d = Qt.binding(() => Object.assign({}, fs.given, { options: Prefs.optionsOf(card.modelData) }))
+                        if (fs.desk && item.dateStyle !== undefined) item.dateStyle = Qt.binding(() => Prefs.get("desk.clock.date"))
+                        item.d = Qt.binding(() => Object.assign({}, fs.given, { place: fs.given.places[card.modelData.key], near: fs.given.masks[card.modelData.key] || "",
+                                                                                 size: 1, options: Prefs.optionsOf(card.modelData) }))
                         item.now = Qt.binding(() => fs.now)
                     }
                 }

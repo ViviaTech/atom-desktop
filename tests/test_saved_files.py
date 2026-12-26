@@ -60,7 +60,7 @@ class Settings(Folder):
             with util.edit_settings() as cfg:
                 self.assertEqual(cfg, {})
                 cfg["ui"] = {"size": 1}
-            self.assertEqual(json.loads(self.settings.read_text()), {"version": 3, "ui": {"size": 1}})
+            self.assertEqual(json.loads(self.settings.read_text()), {"version": 4, "ui": {"size": 1}})
             self.settings.unlink()
 
     def test_not_an_object_counts_as_broken(self):
@@ -76,9 +76,9 @@ class Settings(Folder):
         self.assertEqual(json.loads(self.settings.read_text()), {"a": 1})
 
     def test_patch_changes_only_what_it_names(self):
-        self.write('{"version": 3, "pad": {"mode": "game", "speed": 1700}, "mine": [1], "gamekeeper": {"notify": false}}')
+        self.write('{"version": 4, "pad": {"mode": "game", "speed": 1700}, "mine": [1], "gamekeeper": {"notify": false}}')
         options.patch({"pad": {"speed": 900}, "gamekeeper": {"notify": None}, "battery_saver": {"auto_start": True}, "screens": {"X-1": {"keyboard": {"size": 0.8}}}})
-        now = {"version": 3, "pad": {"mode": "game", "speed": 900}, "mine": [1], "battery_saver": {"auto_start": True}, "screens": {"X-1": {"keyboard": {"size": 0.8}}}}
+        now = {"version": 4, "pad": {"mode": "game", "speed": 900}, "mine": [1], "battery_saver": {"auto_start": True}, "screens": {"X-1": {"keyboard": {"size": 0.8}}}}
         self.assertEqual(json.loads(self.settings.read_text()), now)
         for wrong in ({"pad": {"sped": 900}}, {"pad": {"speed": "fast"}}, {"screens": {"X-1": {"pad": {"speed": 900}}}}):
             with self.assertRaises(ValueError):
@@ -94,11 +94,11 @@ class Settings(Folder):
             return subprocess.run([sys.executable, str(ROOT / "rice.py"), "settings", "patch"], input=text, text=True,
                                   capture_output=True, env={**os.environ, "HOME": str(self.t / "home")}, timeout=60)
         self.assertEqual(patch('{"pad": {"mode": null}}').returncode, 0)
-        self.assertEqual(json.loads((home / "settings.json").read_text()), {"version": 3, "pad": {"speed": 1500}})
+        self.assertEqual(json.loads((home / "settings.json").read_text()), {"version": 4, "pad": {"speed": 1500}})
         r = subprocess.run([sys.executable, str(ROOT / "rice.py"), "settings", "patch", '{"screens": {"AUS-1": {"keyboard": {"size": 0.8}}}}'],
                            stdin=subprocess.DEVNULL, env={**os.environ, "HOME": str(self.t / "home")}, timeout=60)     # (the keyboard's)
         self.assertEqual(r.returncode, 0)
-        self.assertEqual(json.loads((home / "settings.json").read_text()), {"version": 3, "pad": {"speed": 1500}, "screens": {"AUS-1": {"keyboard": {"size": 0.8}}}})
+        self.assertEqual(json.loads((home / "settings.json").read_text()), {"version": 4, "pad": {"speed": 1500}, "screens": {"AUS-1": {"keyboard": {"size": 0.8}}}})
         for wrong in ("[1]", "{", "", '{"pad": {"mode": "fly"}}'):
             self.assertNotEqual(patch(wrong).returncode, 0)
         (home / "settings.json").write_text(BROKEN)
@@ -206,21 +206,21 @@ class Upgrades(Folder):
         self.assertEqual((n.called, c.called, self.v.read_text()), (False, False, f"{migrate.VERSION}\n"))
 
     def test_the_names_of_before(self):
-        """6: settings.json and the saved looks in today's names, once; what they were stays beside."""
+        """7: settings.json and the saved looks in today's names, once; what they were stays beside."""
         self.v.parent.mkdir()
         self.v.write_text("5\n")
         old = '{"version": 2, "icon_theme": "breeze-dark", "desk": {"music": "off"}}'
         self.write(old)
         looks = self.t / "looks.json"
-        night = '[{"name": "Night", "layout": [{"id": "Q", "image": "/q.jpg"}], "values": {"icon_theme": "zed"}}]'
+        night = '[{"name": "Night", "format": 2, "layout": [{"id": "Q", "image": "/q.jpg"}], "values": {"icon_theme": "zed"}}]'
         looks.write_text(night)
         with mock.patch.object(presets, "PRESETS", looks):
             migrate.upgrade()
-            self.assertEqual(json.loads(self.settings.read_text()), {"version": 3, "icons": {"set": "breeze-dark"}, "desk": {"music": False}})
-            self.assertEqual((self.settings.with_name("settings.v2.json").read_text(), self.v.read_text()), (old, "6\n"))
-            self.assertEqual([(p["format"], p["set"]) for p in json.loads(looks.read_text())], [(3, {"icons.set": "zed"})])
+            self.assertEqual(json.loads(self.settings.read_text()), {"version": 4, "icons": {"set": "breeze-dark"}, "desk": {"widgets": ["clock"]}})
+            self.assertEqual((self.settings.with_name("settings.v2.json").read_text(), self.v.read_text()), (old, f"{migrate.VERSION}\n"))
+            self.assertEqual([(p["format"], p["set"]) for p in json.loads(looks.read_text())], [(4, {"icons.set": "zed"})])
             self.assertEqual(looks.with_name("presets.v2.json").read_text(), night)
-            self.assertFalse(migrate.names_v6())
+            self.assertFalse(migrate.names_v7())
             self.assertEqual(looks.with_name("presets.v2.json").read_text(), night)
 
     def test_settings_that_cant_be_read_wait(self):

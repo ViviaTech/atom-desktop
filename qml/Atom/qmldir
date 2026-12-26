@@ -9,6 +9,11 @@ Island 1.0 Island.qml
 SystemIsland 1.0 SystemIsland.qml
 BarButton 1.0 BarButton.qml
 Frost 1.0 Frost.qml
+Gpus 1.0 Gpus.qml
+Vitals 1.0 Vitals.qml
+DeskWidget 1.0 desk/DeskWidget.qml
+DeskFigure 1.0 desk/DeskFigure.qml
+WidgetView 1.0 desk/WidgetView.qml
 PowerWindow 1.0 PowerWindow.qml
 GameMenu 1.0 GameMenu.qml
 Backdrop 1.0 Backdrop.qml

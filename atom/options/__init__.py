@@ -1,8 +1,8 @@
 """Atom's settings: one declaration each (table.py), one way to read and change them.
 
-    get("desk.date")                         as it's used: checked, the default where nothing (or nonsense) is written
+    get("strip.look")                        as it's used: checked, the default where nothing (or nonsense) is written
     get("taskbar.material", "AUS-27fa")      on that screen: its own, else everybody's, else the default
-    change({"desk.date": "short"})           on every screen: kept, undoable, and what it takes to show it is done
+    change({"strip.look": "line"})           on every screen: kept, undoable, and what it takes to show it is done
     change({"taskbar.tint": "primary"}, ["AUS-27fa"])     on that one alone; None: nothing of its own any more
     Draft                                    several of those in one go
 
@@ -168,7 +168,7 @@ def put(values, screens=None):
 def change(values, screens=None, words=None, keep=False):
     """put(), with a step to come back to (atom/undo.py) and what it takes to show it (effects.py). `words`: (what it's a change
     of, what it did), where a setting's own don't say it. `keep`: want()'s. Returns (the Changes, what couldn't be applied)."""
-    return _change([(values, screens)], words, keep)
+    return change_all([(values, screens)], words, keep)
 
 
 def patch(obj):
@@ -177,11 +177,12 @@ def patch(obj):
         raise Wrong(wrong[0][0])
     own = obj.get("screens") or {}
     leaves = lambda e: {path: v for path, v, _ in _leaves(e)}
-    return _change([(leaves({k: v for k, v in obj.items() if k not in ("version", "screens")}), None)]
+    return change_all([(leaves({k: v for k, v in obj.items() if k not in ("version", "screens")}), None)]
                    + [(leaves(e), [s]) for s, e in own.items()])
 
 
-def _change(wants, words=None, keep=False):
+def change_all(wants, words=None, keep=False):
+    """change() of several at once: `wants` is [(values, screens)]."""
     from .. import undo
     from . import effects
     with util.locked():
@@ -199,7 +200,7 @@ def _change(wants, words=None, keep=False):
 def like(model, others):
     """The screens `others`, new ones, start with what `model` has of its own (but its size: that fits a monitor)."""
     d = Draft()
-    for o in TABLE:
+    for o in every():
         if o.whose == EACH and o.part == LOOK and o.path != "ui.size":
             store, data = STORES[o.store], d.data(o)
             if (v := store.get(data, o, model)) is not None:

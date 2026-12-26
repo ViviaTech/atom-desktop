@@ -1,20 +1,18 @@
 #!/usr/bin/env python3
-"""The desk clock's depth effect, in the background (atom/depth.py says how it works).
+"""The depth effect, in the background (atom/depth.py says how it works).
 
-    depth.py job         set up if needed, then work through the queue and put the results in the screens'
-                         palettes; one job at a time (a second start asks the running one for another round).
+    depth.py job         set up if needed, then work through the queue and have the desktop and the lock screen
+                         laid out again; one job at a time (a second start asks the running one for another round).
                          Without a connection to download with, it stays and goes on once there is one
     depth.py setup       only the setup: the venv (pinned: atom/data/depth-requirements.txt) and the model
                          (pinned by sha256), with progress in ~/.cache/rice/depth/status.json (the Theme page)
     depth.py status      the state, as JSON
     depth.py remove      delete the venv, the model and every result (frees the disk; the effect stays off)
     depth.py enable|disable|doctor     the native module's hooks (rice.py modules enable|disable depth)
-    depth.py compute     (inside the venv) the results for the queued screens
-    depth.py preview OUT.png IMG:WxH[@S] ...    (inside the venv) a sheet of results on any wallpapers
+    depth.py compute     (inside the venv) the queued screens' pictures
 
 The launcher half runs on the system Python with the standard library; the work runs in the venv, which has
-onnxruntime. Nothing here waits on the desktop: the palettes change when the results are ready, and the desk
-clock moves and fades by itself.
+onnxruntime. Nothing here waits on the desktop: what's on it moves and fades by itself when the results are ready.
 """
 import fcntl
 import functools
@@ -161,8 +159,9 @@ def job():
 
 def wanted():
     from atom import lock
+    from atom.desk import show
     cfg = util.settings()
-    return depth.enabled(cfg) or lock.depth_on(cfg)
+    return show.wants_depth(cfg) or lock.depth_on(cfg)
 
 
 def wait_online(nth):
@@ -208,38 +207,34 @@ def work():
 
 
 def compute():
-    """(in the venv) Every queued screen: its result (cached), then the palettes that still show that wallpaper get the
-    result's `_layout` and `_depth` (or the face their clock wears: atom/deskclock.py), and the lock screen its own
-    (atom/lock.py)."""
+    """(in the venv) The picture of every queued screen is read, and what's nearer than anything on its desktop and its lock screen
+    stands is made into a mask; then both are laid out again with that. All of it stays on file, so most of the time there's
+    little to do."""
     from atom import deskclock, lock
-    q = util.load_json(depth.QUEUE, {}) or {}
+    from atom.desk import show
+    q, cfg = util.load_json(depth.QUEUE, {}) or {}, util.settings()
     stamp = depth.QUEUE.stat().st_mtime if depth.QUEUE.exists() else 0
     sess = functools.cache(lambda: depth.session(depth.model_path()))
-    results, locked = [], 0
     for s in q.get("screens") or []:
         img = s.get("image")
         if not img or not Path(img).is_file():
             continue
-        if s.get("faces") and deskclock.found(img, s) is None:
-            lock.compute(img, s, depth.depth_of(img, s, sess), deskclock.variant())
-        if s.get("desk", True) or s.get("faces"):
-            r = depth.lookup(img, s, force=True)
-            if r is None:
-                t = time.monotonic()
-                r = depth.compute(img, s, sess)
-                util.log("depth: %s on %s: %s (%.1f s)", Path(img).name, s["name"],
-                         "behind the foreground" if r.get("depth") else "plain clock", time.monotonic() - t)
-            results.append((s, r))
-        if s.get("lock") and lock.found(img, s) is None:
-            t = time.monotonic()
-            r = lock.compute(img, s, depth.depth_of(img, s, sess))
-            util.log("depth: %s on %s's lock screen: %s (%.1f s)", Path(img).name, s["name"],
-                     ", ".join(r["masks"]) + " behind the foreground" if r["masks"] else "nothing to stand behind",
-                     time.monotonic() - t)
-            locked += 1
-    depth.apply(results)
-    if locked:
-        lock.refresh()
+        t = time.monotonic()
+        d = depth.depth_of(img, s, sess)
+        desk, at = show.files().get(s["name"]), set()
+        if desk and desk["screen"]["image"] == img:
+            at |= set(show.planes(desk["screen"], desk["company"], cfg))
+        if lock.depth_on(cfg):
+            at |= set(lock.planes(img, s, cfg))
+        for plane in sorted(at):
+            depth.make_near(img, s, plane, d)
+        util.log("depth: %s on %s: %s (%.1f s)", Path(img).name, s["name"], f"{len(at)} planes to stand at" if at else "nothing to stand behind",
+                 time.monotonic() - t)
+    show.again(cfg)
+    lock.refresh(cfg)
+    if deskclock.last().exists():
+        deskclock.refresh(cfg)
+    depth.tidy()
     with util.locked("depth-queue"):
         if depth.QUEUE.exists() and depth.QUEUE.stat().st_mtime == stamp:
             depth.QUEUE.unlink(missing_ok=True)
@@ -263,7 +258,7 @@ def enable():
 
 
 def disable():
-    """Turned off: nothing to stop (the theme run that follows takes the effect out of the palettes)."""
+    """Turned off: nothing to stop (what stood behind something comes to the front by itself: the setting's own effect)."""
     s = depth.status()
     if s.get("state") in ("setup", "working", "error"):
         status(state="idle", step="", progress=0, message="")
@@ -312,9 +307,6 @@ def main(argv):
         return 0
     if cmd == "compute":
         return compute()
-    if cmd == "preview" and len(argv) > 3:
-        print(depth.preview(argv[2], argv[3:], depth.session(depth.model_path())))
-        return 0
     if cmd in ("enable", "disable", "doctor", "remove"):
         return {"enable": enable, "disable": disable, "doctor": doctor, "remove": remove}[cmd]()
     print(__doc__, file=sys.stderr)

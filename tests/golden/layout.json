@@ -41,12 +41,6 @@
   },
   "contrast": 4.13,
   "ink": "dark",
-  "media": {
-   "h": 72,
-   "w": 304,
-   "x": 136,
-   "y": 680
-  },
   "stacked": false
  },
  "graphite@2560x1440": {
@@ -91,12 +85,6 @@
   },
   "contrast": 4.17,
   "ink": "dark",
-  "media": {
-   "h": 120,
-   "w": 512,
-   "x": 216,
-   "y": 1136
-  },
   "stacked": false
  },
  "light-pastel@1536x864": {
@@ -141,12 +129,6 @@
   },
   "contrast": 11.07,
   "ink": "dark",
-  "media": {
-   "h": 72,
-   "w": 304,
-   "x": 56,
-   "y": 616
-  },
   "stacked": false
  },
  "light-pastel@2560x1440": {
@@ -191,12 +173,6 @@
   },
   "contrast": 11.08,
   "ink": "dark",
-  "media": {
-   "h": 120,
-   "w": 512,
-   "x": 88,
-   "y": 1016
-  },
   "stacked": false
  },
  "light-white@1536x864": {
@@ -241,12 +217,6 @@
   },
   "contrast": 12.33,
   "ink": "dark",
-  "media": {
-   "h": 72,
-   "w": 304,
-   "x": 56,
-   "y": 680
-  },
   "stacked": false
  },
  "light-white@2560x1440": {
@@ -291,12 +261,6 @@
   },
   "contrast": 12.33,
   "ink": "dark",
-  "media": {
-   "h": 120,
-   "w": 512,
-   "x": 88,
-   "y": 1136
-  },
   "stacked": false
  },
  "neon@1536x864": {
@@ -341,12 +305,6 @@
   },
   "contrast": 5.32,
   "ink": "light",
-  "media": {
-   "h": 72,
-   "w": 304,
-   "x": 864,
-   "y": 320
-  },
   "stacked": false
  },
  "neon@2560x1440": {
@@ -391,12 +349,6 @@
   },
   "contrast": 5.25,
   "ink": "light",
-  "media": {
-   "h": 120,
-   "w": 512,
-   "x": 1432,
-   "y": 536
-  },
   "stacked": false
  },
  "soft@1536x864": {
@@ -441,12 +393,6 @@
   },
   "contrast": 9.5,
   "ink": "light",
-  "media": {
-   "h": 72,
-   "w": 304,
-   "x": 928,
-   "y": 64
-  },
   "stacked": false
  },
  "soft@2560x1440": {
@@ -491,12 +437,6 @@
   },
   "contrast": 9.96,
   "ink": "light",
-  "media": {
-   "h": 120,
-   "w": 512,
-   "x": 1552,
-   "y": 104
-  },
   "stacked": false
  },
  "void@1536x864": {
@@ -541,12 +481,6 @@
   },
   "contrast": 19.2,
   "ink": "light",
-  "media": {
-   "h": 72,
-   "w": 304,
-   "x": 1176,
-   "y": 248
-  },
   "stacked": false
  },
  "void@2560x1440": {
@@ -591,12 +525,6 @@
   },
   "contrast": 19.2,
   "ink": "light",
-  "media": {
-   "h": 120,
-   "w": 512,
-   "x": 1960,
-   "y": 400
-  },
   "stacked": false
  }
 }

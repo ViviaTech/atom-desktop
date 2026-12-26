@@ -9,7 +9,7 @@ from .table import ALL
 SHORT = {
     ("selector",): "motion.ring", ("icons",): "icons.set", ("lockscreen",): "lock.face", ("lockscreen", "depth"): "lock.depth",
     ("launcher", "style"): "launcher.style", ("launcher", "size"): "launcher.size", ("top", "size"): "strip.size",
-    ("desk", "clock"): "desk.clock", ("desk", "backing"): "desk.backing", ("desk", "date"): "desk.date", ("desk", "music"): "desk.music",
+    ("desk", "clock"): "desk.clock.face", ("desk", "date"): "desk.clock.date",
     ("bar", "gpus"): "taskbar.gpus", ("bar", "follow"): "taskbar.follow", ("bar", "new-screens"): "taskbar.new",
 }
 CLEAR = ("default", "reset")

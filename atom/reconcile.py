@@ -3,7 +3,7 @@
 Run after any change of screens (atom-displayd, `rice.py screens-changed`), safe to run any time:
   1. wallpapers  a screen showing no wallpaper of ours (Plasma's default, or none) mirrors the main screen's, and
                  what that one has of its own (a new screen starts as a copy of the main one)
-  2. desks       one com.viviatech.desk applet on every screen's desktop (clock, status, music, modules' overlays)
+  2. desks       one com.viviatech.desk applet on every screen's desktop (it draws what atom/desk puts there)
   3. bars        a rice bar on every screen (main template on Plasma screen 0, secondary elsewhere), each as
                  thick as its screen's UI size asks (atom/panel.py ensure_bars)
   4. tiling      a screen Krohnkite hasn't had this session gets its layout (floating unless set to tile)
@@ -15,6 +15,7 @@ import subprocess
 from pathlib import Path
 
 from . import displays, kde, kwin, options, panel, screens, tiling, util
+from .desk import show
 from .util import CACHE, HOME, STATE
 
 DESK = "com.viviatech.desk"
@@ -50,14 +51,15 @@ def ensure_desks():
 
 
 def tidy(ss):
-    """Per-connector state of screens that aren't plugged in: their palette files (the widgets of a screen
-    that comes back read a fresh one), glass bands and border colour sections."""
+    """Per-connector state of screens that aren't plugged in: their palette files and what stood on their desktops (a screen
+    that comes back reads fresh ones), glass bands and border colour sections."""
     here = {s["name"] for s in ss}
     if not here:
         return
     for f in STATE.glob("palette-*.json"):
         if f.stem.removeprefix("palette-") not in here:
             f.unlink(missing_ok=True)
+    show.tidy(here)
     for f in [*(CACHE / "glass").glob("*.jpg"), *(CACHE / "glass-full").glob("*.jpg"), *(CACHE / "wall-fit").glob("*.jpg")]:
         if f.name.rsplit("-", 1)[0] not in here:
             f.unlink(missing_ok=True)

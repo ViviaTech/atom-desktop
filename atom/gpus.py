@@ -21,7 +21,7 @@ Each GPU found is a dict:
     estimate    the load is estimated from the clock (Intel: its busy % needs root, perf/PMU)
     missing     what this GPU can't tell ("load", "memory", "temperature", "power")
 
-How the widget reads them (plasmoids/com.viviatech.sysstats/contents/ui/Gpus.qml, the same rules as sample()):
+How the widget reads them (qml/Atom/Gpus.qml, the same rules as sample()):
   - every tick, each GPU's status file first; the other files only while it's awake, with XMLHttpRequest (no process)
   - NVIDIA: `nvidia-smi --query-gpu ... -i <awake ids>`, never for a sleeping one. An awake but idle one is read at most
     every NV_IDLE_GAP seconds, so the reads themselves don't keep it from falling asleep (the driver powers it off a

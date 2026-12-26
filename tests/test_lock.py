@@ -16,7 +16,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 import added
-from atom import changes, depth, kde, lock, options, util
+from atom import addons, depth, faces, kde, layout, lock, options, spots, util
 
 LOCK = util.ROOT / "qml/AtomLock"
 
@@ -38,15 +38,20 @@ class Places(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.img = Path(self.tmp.name) / "wall.png"
 
+    def place(self, w, h, d=None):
+        """{face: where its time goes} on the picture as it is, with its depth `d`."""
+        grid = spots.Grid(layout.analyse(self.img, w, h), d)
+        return {t.key: faces.stand(t, grid, w, h) for t in addons.things("face") if "lock" in t["where"]}
+
     def test_everything_stays_on_the_screen(self):
         d = scene(self.img)
         for w, h in ((2226, 1252), (1536, 864), (3440, 1440), (1252, 2226), (1280, 1024), (1920, 1080)):
             for dm in (None, d):
-                p = lock.place(self.img, w, h, dm)
+                p = self.place(w, h, dm)
                 f = p["monument"]["size"]
                 for x, y, dw, dh in p["monument"]["digits"]:
                     self.assertTrue(-1 <= x and x + dw <= w + 1 and 0 <= y and y + dh <= h, (w, h, x, y, dw, dh))
-                    self.assertAlmostEqual(dh, f * lock.CAP, delta=1)
+                    self.assertAlmostEqual(dh, f * faces.CAP, delta=1)
                 for b in (p["still"]["box"], p["monument"]["date"]):
                     self.assertTrue(b["x"] >= 0 and b["y"] >= 0 and b["x"] + b["w"] <= w and b["y"] + b["h"] <= h, (w, h, b))
                 o = p["orbit"]
@@ -54,31 +59,31 @@ class Places(unittest.TestCase):
 
     def test_the_time_stands_behind_whats_near(self):
         d = scene(self.img)
-        p = lock.place(self.img, 1600, 900, d)["monument"]
+        p = self.place(1600, 900, d)["monument"]
         self.assertIsNotNone(p["plane"])
         self.assertLess(p["plane"], 0.8)
-        grid = lock._Grid(lock_scene(self.img), d)
+        grid = spots.Grid(layout.analyse(self.img, 1600, 900), d)
         fg = grid.near(p["plane"])[0]
         cover = [float(fg[grid.cells(r)].mean()) for r in p["digits"]]
-        self.assertTrue(lock.COVER[0] <= sum(cover) / 4 <= lock.COVER[1], cover)
-        self.assertLessEqual(max(cover), lock.SLOT + 0.02)
-        self.assertIsNone(lock.place(self.img, 1600, 900)["monument"]["plane"])        # (no depth: in front of it all)
+        self.assertTrue(faces.COVER[0] <= sum(cover) / 4 <= faces.COVER[1], cover)
+        self.assertLessEqual(max(cover), faces.SLOT + 0.02)
+        self.assertIsNone(self.place(1600, 900)["monument"]["plane"])        # (no depth: in front of it all)
 
     def test_somebody_who_fills_a_side_gets_the_other(self):
         d = scene(self.img, figure=(60, 40, 760, 900))
-        p = lock.place(self.img, 1600, 900, d)["monument"]
+        p = self.place(1600, 900, d)["monument"]
         self.assertGreater(min(r[0] for r in p["digits"]), 640)          # beside them, two over two
         self.assertGreater(p["digits"][2][1], p["digits"][0][1])
 
     def test_ink(self):
         for sky, want in (((20, 30, 50), "light"), ((240, 240, 235), "dark")):
             scene(self.img, sky=sky)
-            p = lock.place(self.img, 1600, 900)
+            p = self.place(1600, 900)
             self.assertEqual({p["monument"]["ink"], p["still"]["ink"], p["orbit"]["ink"], p["monument"]["date"]["ink"]}, {want})
 
     def test_the_date_is_off_the_time(self):
         scene(self.img)
-        p = lock.place(self.img, 2226, 1252)["monument"]
+        p = self.place(2226, 1252)["monument"]
         b = p["date"]
         for x, y, w, h in p["digits"]:
             self.assertFalse(b["x"] < x + w and x < b["x"] + b["w"] and b["y"] < y + h and y < b["y"] + b["h"], b)
@@ -87,11 +92,6 @@ class Places(unittest.TestCase):
 def unqml(path):
     """The values in a file lock._qml() wrote."""
     return json.loads(re.search(r"readonly property var values: \((.*)\)\n", Path(path).read_text()).group(1))
-
-
-def lock_scene(img):
-    from atom import layout
-    return layout.analyse(img, 1600, 900)
 
 
 class Written(unittest.TestCase):
@@ -137,32 +137,23 @@ class Written(unittest.TestCase):
         self.assertFalse(lock.publish([self.s], self.pal, self.cfg(face="plasma")))
         self.assertTrue(lock.WEATHER.is_file())
 
-    def test_the_depth_jobs_places_and_masks(self):
-        lock.publish([self.s], self.pal, self.cfg(depth="on"))
-        self.assertTrue(lock.ask_depth(self.cfg(depth="on")))
-        q = util.load_json(depth.QUEUE)["screens"]
-        self.assertEqual([(s["name"], s["lock"], s["desk"]) for s in q], [("DP-1", True, False)])
-        r = lock.compute(str(self.img), self.s, self.d)
-        self.assertIn("monument", r["masks"])
-        with Image.open(r["masks"]["monument"]) as im:
-            a = np.asarray(im.getchannel("A"))
-        self.assertEqual(a.shape, (900, 1600))
-        self.assertGreater(a[700, 800], 250)                          # them
-        self.assertLess(a[200, 200], 5)                               # the sky
-        self.assertTrue(lock.refresh(self.cfg(depth="on")))
+    def test_whats_near_stands_in_front(self):
+        cfg = self.cfg(depth="on")
+        lock.publish([self.s], self.pal, cfg)
+        self.assertTrue(lock.ask_depth(cfg))
+        self.assertEqual([s["name"] for s in util.load_json(depth.QUEUE)["screens"]], ["DP-1"])
+        depth.save_depth(self.d, depth.map_of(str(self.img), self.s))
+        at = lock.planes(str(self.img), self.s, cfg)
+        self.assertIn(lock.places(str(self.img), self.s, cfg)["monument"]["plane"], at)
+        for plane in at:                                              # (what bin/depth.py does)
+            depth.make_near(str(self.img), self.s, plane, self.d)
+        self.assertTrue(lock.refresh(cfg))
         s = unqml(lock.DATA)["screens"]["DP-1"]
         self.assertTrue(s["masks"]["monument"].startswith("file://"))
         self.assertIsNotNone(s["places"]["monument"]["plane"])
-        self.assertFalse(lock.ask_depth(self.cfg(depth="on")))        # (nothing left to do)
+        self.assertFalse(lock.ask_depth(cfg))                         # (nothing left to do)
         lock.refresh(self.cfg())                                      # turned off: in front again
         self.assertEqual(unqml(lock.DATA)["screens"]["DP-1"]["masks"], {})
-
-    def test_two_requests_dont_lose_each_other(self):
-        """The desk clock's request and the lock screen's go to one job."""
-        other = dict(self.s, name="DP-2")
-        depth.request([other], self.cfg(depth="on"))
-        depth.request([self.s], self.cfg(depth="on"))
-        self.assertEqual({s["name"] for s in util.load_json(depth.QUEUE)["screens"]}, {"DP-1", "DP-2"})
 
     def test_weather(self):
         lock.write_weather({"now": {"temp": 16, "code": 2}, "updated": 5})
@@ -319,7 +310,7 @@ class Plugin(unittest.TestCase):
             self.assertGreaterEqual(qsb.stat().st_mtime, frag.stat().st_mtime - 1.0, f"{qsb.name} is older than {frag.name}")
 
     def test_the_weathers_words_are_the_desks(self):
-        table = (util.ROOT / "plasmoids/com.viviatech.desk/contents/ui/Weather.js").read_text()
+        table = (util.ROOT / "qml/Rice/Sky.js").read_text()
         want = {int(c): word for codes, word in re.findall(r'\[\[([\d, ]+)\], "\w+", "\w+", "([^"]+)"\]', table) for c in codes.split(",")}
         self.assertEqual(lock.SKY, want)
 
@@ -348,12 +339,13 @@ class Drawn(unittest.TestCase):
             r = subprocess.run([sys.executable, str(util.ROOT / "tools/lock/sheet.py"), str(out), "--no-depth", "--size", "1600x900",
                                 "--px", "800", *walls], capture_output=True, text=True, timeout=120,
                                env={k: v for k, v in os.environ.items() if k != "WAYLAND_DISPLAY"})
-            if "Failed to create" in r.stderr or "failed to create" in r.stderr:
+            if r.returncode and re.search("ailed to create (?!wl_)", r.stderr):
                 self.skipTest("no OpenGL here")
             self.assertEqual((r.returncode, r.stderr), (0, ""))
             sheet = np.asarray(Image.open(out).convert("L"), np.float32)
             for row, wall in enumerate(walls):
-                p = lock.place(wall, 1600, 900)
+                with mock.patch.object(util, "CACHE", t):
+                    p = faces.everywhere(wall, {"w": 1600, "h": 900, "display": {"scale": 1.0}}, "lock")
                 x, y, w, h = p["monument"]["digits"][0]
                 cell = sheet[row * 456 + 3 + int(y / 2):row * 456 + 3 + int((y + h * 0.6) / 2), 3 + int(x / 2):3 + int((x + w) / 2)]
                 self.assertGreater(float(np.abs(cell - float(np.median(sheet[row * 456 + 20:row * 456 + 40, 400:700]))).max()), 100, wall)

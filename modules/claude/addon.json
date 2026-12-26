@@ -47,8 +47,8 @@
     {
       "id": "clawd_desk",
       "type": "switch",
-      "name": "Clawd on desktop clock",
-      "line": "Show Clawd standing on top of the desktop clock on your main desk screen.",
+      "name": "Clawd on the desktop",
+      "line": "He stands on the clock of the screen you look at least, or on the widget you choose.",
       "default": true,
       "look": true
     },
@@ -68,8 +68,8 @@
       "id": "clawd",
       "file": "qml/AtomClaude/DeskClockOverlay.qml",
       "when": "clawd_desk",
-      "name": "Clawd on the clock",
-      "line": "He stands on the desktop's clock."
+      "name": "Clawd on the desktop",
+      "line": "He stands on the clock, or on another widget."
     },
     {
       "kind": "service",

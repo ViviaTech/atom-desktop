@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "id": "you.countdown",
+  "name": "Countdown",
+  "version": "1.0",
+  "atom": "2.0",
+  "by": "You",
+  "line": "The days there are to a day of the year.",
+  "icon": "event_upcoming",
+  "words": "days left birthday until",
+  "brings": [
+    {
+      "kind": "widget",
+      "size": [260, 130],
+      "perch": true,
+      "brief": true,
+      "depth": true,
+      "options": [
+        {"id": "what", "type": "text", "name": "What's coming", "default": "New Year", "hint": "Marta's birthday"},
+        {"id": "day", "type": "text", "name": "On", "line": "The month and the day.", "default": "01-01", "hint": "12-31"}
+      ]
+    }
+  ]
+}

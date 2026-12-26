@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "bin"))      # (rgb.py, the scripts)
 
 import rgb  # noqa: E402
-from atom import (apps, bar, boot, kde, layout, palette, panel, presets, screens, style,  # noqa: E402, F401
+from atom import (addons, apps, bar, boot, faces, kde, layout, palette, panel, presets, screens, spots, style,  # noqa: E402, F401
                   terminals, theme, tokens, undo, util, vscode, walls)   # (presets: re-exported, tests read api.presets)
 from atom.options import effects  # noqa: E402
 from atom.options import format as names  # noqa: E402
@@ -47,12 +47,20 @@ konsole = lambda p: terminals.konsole(p, terminals.look({}))  # noqa: E731
 konsole_tabs = lambda p: terminals.konsole_tabs(p, terminals.look({}))  # noqa: E731
 alacritty = lambda p: terminals.alacritty(p, terminals.look({}))  # noqa: E731
 # placement and screens
-place = layout.place
 rim = screens.rim
-media_screen = screens.media_screen
 top_scale = screens.top_scale
 theme_args = theme.theme_args
 unusable = walls.unusable
+
+
+def place(img, w, h):
+    """The quiet clock's place on a wallpaper, and what lies along the screen's edges."""
+    grid = spots.Grid(layout.analyse(img, w, h))
+    p = faces.quiet(grid, w, h)
+    return {"clock": p["box"], "barStrips": layout.bar_strips(grid.scene), "backing": layout.needs_backing(p["busy"], p["contrast"])} | {
+        k: p[k] for k in ("align", "ink", "contrast", "busy", "stacked")}
+
+
 # design tokens, boot, bar islands, keyboards
 tokens_qml = tokens.qml
 limine_conf = boot.limine_conf

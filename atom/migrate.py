@@ -8,6 +8,8 @@ lock (screens.screens()): one that only reads leaves the state as it is. A new i
   (cache/colorizer) go. The bars themselves are converted by atom/bar.py ensure(), screen by screen as they show up.
 6 (2026-12-26, 3.0): settings.json and the saved looks say everything by today's names (atom/options/format.py), as the
   shell reads them; settings.v2.json and presets.v2.json are what they were. `atom install` does it too, before the new shell starts.
+7 (2026-12-26, 3.0): the desktop is a list of widgets (atom/desk): the clock's settings are the clock's (their format 4), and the
+  places Atom kept for the old ones go (cache/layout, cache/lock).
 """
 from pathlib import Path
 import re
@@ -17,7 +19,7 @@ from . import util
 from .util import STATE
 
 VERSION_FILE = STATE / "state-version"
-VERSION = 6
+VERSION = 7
 
 
 def version():
@@ -38,16 +40,18 @@ def upgrade():
     if v is not None and v < 5:
         colorizer_v5(VERSION_FILE.parent, util.HOME / ".cache/rice")
     try:
-        names_v6()
+        names_v7()
     except util.Refused as e:           # (one that can't be read: Atom goes on with what it said last, and this is tried again)
         util.warn("%s", e)
         return
+    for d in ("layout", "lock"):
+        shutil.rmtree(util.CACHE / d, ignore_errors=True)
     util.write_if_changed(VERSION_FILE, f"{VERSION}\n")
     if v is not None:
         util.log("state upgraded to version %d", VERSION)
 
 
-def names_v6():
+def names_v7():
     """settings.json and the saved looks in today's names. Returns whether they weren't."""
     from . import presets
     from .options import format as names
@@ -55,8 +59,8 @@ def names_v6():
     with util.edit_settings():          # (it saves what it reads in another way than it's written)
         pass
     if presets.PRESETS.exists():
-        if any(isinstance(p, dict) and p.get("format", 1) < names.LOOKS for p in util.load_json(presets.PRESETS, []) or []):
-            util.write_if_changed(presets.PRESETS.with_name("presets.v2.json"), was[1])
+        if before := [p.get("format", 1) for p in util.load_json(presets.PRESETS, []) or [] if isinstance(p, dict) and p.get("format", 1) < names.LOOKS]:
+            util.write_if_changed(presets.PRESETS.with_name(f"presets.v{min(before)}.json"), was[1])
         presets.save_presets(presets.presets())
     return was != [util.text(f) for f in (util.SETTINGS, presets.PRESETS)]
 

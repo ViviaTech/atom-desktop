@@ -282,14 +282,18 @@ def verify():
 def remove(word):
     """Everything of it goes: what wears it goes back to what it wore without, its widgets leave the taskbar, its units and links and
     settings go, then its files."""
-    from .. import bar, buttons, modules, options
+    from .. import bar, buttons, desk, modules, options
     did, failed, aid = [], [], word if word in store.entries() else _mine(word).id
     a = next((x for x in store.added() if x.id == aid), None)
     util.hold_lock()
     if a:
-        for path, at in wearing(a).items():
+        words, wears = (f"{a.name}", f"{a.name} is gone"), wearing(a)
+        if wears.pop("desk.widgets", None):
+            desk.change(desk.without([t.key for t in a.of("widget")], keys=True), words)
+            did.append("the desktop is without it")
+        for path, at in wears.items():
             for s in at:
-                options.change({path: None}, None if s is None else [s], (f"{a.name}", f"{a.name} is gone"), keep=True)
+                options.change({path: None}, None if s is None else [s], words, keep=True)
             did.append(f"{options.find(path).said} is as it was without it")
         styles, widgets = {t.key for t in a.of("style")}, [t["widget"] for t in a.of("bar")] + [f"{buttons.WIDGET}#{t.key}" for t in a.of("button")]
         try:
@@ -318,11 +322,14 @@ def remove(word):
 
 def _forget(a, aid):
     """What the settings say of it."""
+    from .. import desk
     from ..options import stores
     with util.edit_settings() as cfg:
         stores.write(cfg, ["modules", *aid.split(".")], None)
         for t in a.things if a else ():
-            if t.keeps:
+            if t.kind == "widget":
+                desk.forget(cfg, t.key)
+            elif t.keeps:
                 stores.write(cfg, [KINDS[t.kind].keeps, *t.key.split(".")], None)
 
 

@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "id": "agenda",
+  "name": "Agenda",
+  "order": 40,
+  "line": "What's next in your calendars, and the holidays where you are.",
+  "words": "calendar events appointments schedule",
+  "icon": "event",
+  "brings": [
+    {
+      "kind": "widget",
+      "size": [330, 178],
+      "perch": true,
+      "depth": true,
+      "options": [
+        {"id": "days", "type": "choice", "of": {"today": "Today", "three": "Three days", "week": "A week"}, "default": "three", "name": "It shows", "line": "How far ahead."}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "id": "weather",
+  "name": "Weather",
+  "order": 30,
+  "line": "How it is outside and how it goes on, for the day or the week.",
+  "words": "forecast rain temperature sky",
+  "icon": "partly_cloudy_day",
+  "brings": [
+    {
+      "kind": "widget",
+      "size": {"by": "span", "day": [330, 150], "week": [430, 158]},
+      "perch": true,
+      "depth": true,
+      "options": [
+        {"id": "span", "type": "choice", "of": {"day": "The next hours", "week": "The next days"}, "default": "day", "name": "It shows", "line": "How far ahead."}
+      ]
+    }
+  ]
+}

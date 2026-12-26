@@ -212,7 +212,7 @@ class Machines(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("qml6"), "needs qml6 (qt6-declarative)")
 class QmlReader(unittest.TestCase):
-    """The widget's reader (plasmoids/com.viviatech.sysstats/contents/ui/Gpus.qml) offscreen, on the same machines:
+    """The widget's reader (qml/Atom/Gpus.qml) offscreen, on the same machines:
     it must read what atom/gpus.py's sample() reads, ask nvidia-smi only about awake GPUs, leave an idle one a quiet
     gap, and ask at once when one wakes up."""
 
@@ -253,7 +253,9 @@ class QmlReader(unittest.TestCase):
         (tmp / "plan.json").write_text(json.dumps(plan))
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_FORCE_STDERR_LOGGING="1",
                    QML_XHR_ALLOW_FILE_READ="1", QML_XHR_ALLOW_FILE_WRITE="1")
-        out = subprocess.run(["qml6", str(ROOT / "tests/qml/gpus.qml"), "--", str(tmp / "plan.json")], env=env,
+        shutil.copy(ROOT / "qml/Atom/Gpus.qml", tmp)            # (alone: beside the rest of the shell it would bring that along)
+        shutil.copy(ROOT / "tests/qml/gpus.qml", tmp)
+        out = subprocess.run(["qml6", str(tmp / "gpus.qml"), "--", str(tmp / "plan.json")], env=env,
                              capture_output=True, text=True, timeout=60)
         cls.log = out.stderr
         cls.lines = [l[len("qml: "):] for l in out.stderr.splitlines() if l.startswith("qml: ")]

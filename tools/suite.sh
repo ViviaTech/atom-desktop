@@ -14,7 +14,7 @@ one() {
     echo "$? $(awk -v a="$s" -v b="$EPOCHREALTIME" 'BEGIN { printf "%.1f", b - a }') $1 $(grep -oE '^Ran [0-9]+' "$O/$1.log" | cut -c5-)" >> "$O/verdicts"
 }
 export -f one
-(cd tests && PYTHONPATH=.. python3 - test_desk_clock test_updater <<'P') > "$O/split"
+(cd tests && PYTHONPATH=.. python3 - test_desktop test_updater <<'P') > "$O/split"
 import sys
 import unittest
 
@@ -38,7 +38,7 @@ for m in sys.argv[1:]:
 P
 # (the slow ones first, so none is left running alone at the end)
 { cat "$O/split"; printf '%s\n' test_rice.py test_power.py test_qmllint.py test_lock.py
-  (cd tests && ls test_*.py) | grep -vxE '(test_desk_clock|test_updater)\.py'; } | awk '!seen[$0]++' > "$O/jobs"
+  (cd tests && ls test_*.py) | grep -vxE '(test_desktop|test_updater)\.py'; } | awk '!seen[$0]++' > "$O/jobs"
 : > "$O/verdicts"
 xargs -P 8 -I{} bash -c 'one {}' < "$O/jobs"
 jobs=$(wc -l < "$O/jobs"); ran=$(wc -l < "$O/verdicts"); failed=$(grep -c '^[^0]' "$O/verdicts")

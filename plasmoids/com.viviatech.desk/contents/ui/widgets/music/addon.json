@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "id": "music",
+  "name": "Music",
+  "order": 20,
+  "line": "What's playing, with its cover and controls, only while something does.",
+  "words": "player song spotify media",
+  "icon": "music_note",
+  "brings": [{"kind": "widget", "size": [416, 106], "back": false, "perch": true, "brief": true, "depth": true}]
+}

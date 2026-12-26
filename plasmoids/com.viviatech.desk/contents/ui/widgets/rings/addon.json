@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "id": "rings",
+  "name": "System rings",
+  "order": 50,
+  "line": "How hard the processor, the memory and the graphics card work.",
+  "words": "cpu gpu ram meter monitor temperature",
+  "icon": "memory",
+  "brings": [
+    {
+      "kind": "widget",
+      "size": [330, 128],
+      "perch": true,
+      "depth": true,
+      "options": [{"id": "names", "type": "switch", "default": true, "name": "Names", "line": "Under each ring."}]
+    }
+  ]
+}

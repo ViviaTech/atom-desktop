@@ -1,12 +1,16 @@
 """What wears the things of an add-on: the settings that name one, and showing those again when it changed, went or came back."""
 
+DESK = ("widget", "figure", "face")         # (what can stand on the desktop: atom/desk)
+
 
 def wearing(a):
     """{setting: the screens that have what `a` brings there (None: every one's)}."""
-    from .. import options
-    mine = {(t.kind, t.key) for t in a.things}
-    return {o.path: at for o in options.TABLE if (of := getattr(o.kind, "things", ""))
-            if (at := [s for v, s in _written(o) if (of, v) in mine])}
+    from .. import desk, options
+    mine, widgets = {(t.kind, t.key) for t in a.things}, {t.key for t in a.of("widget")}
+    out = {o.path: at for o in options.every() if (of := getattr(o.kind, "things", "")) if (at := [s for v, s in _written(o) if (of, v) in mine])}
+    if at := [s for v, s in _written(options.find("desk.widgets")) if any(desk.split(str(w))[0] in widgets for w in v)]:
+        out["desk.widgets"] = at
+    return out
 
 
 def _written(o):
@@ -21,11 +25,12 @@ def _written(o):
 def again(a, cfg=None):
     """Whatever wears a thing of `a` shows it as it is now: another version of it, or what's worn without it while it's off (the
     settings keep its name). Returns what didn't work, in words."""
-    from .. import deskclock, lock, options
+    from .. import lock, options
+    from ..desk import show
     from ..options import effects
-    if not (worn := wearing(a)):
-        return []
-    if a.of("face"):            # (in the files too: when it's the desktop that died with it, there are no screens to ask for)
-        deskclock.mend(cfg)
-        lock.refresh(cfg)
-    return effects.run([options.Change(options.find(path), s, None, None) for path, at in worn.items() for s in at])
+    if any(t.kind in DESK for t in a.things):       # (from what's on file: when it's the desktop that died with it, there are no screens to ask for)
+        show.again(cfg)
+        if a.of("face"):
+            lock.refresh(cfg)
+    some = [options.Change(options.find(path), s, None, None) for path, at in wearing(a).items() for s in at]
+    return effects.run([c for c in some if c.option.applies != "desk"])

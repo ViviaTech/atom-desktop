@@ -1,5 +1,5 @@
-"""The desk clock's depth effect (atom/depth.py, bin/depth.py): Plasma's wallpaper fit, the depth planes, the
-placement behind a foreground (and the refusals), the mask's edges, the results in the palettes, and the
+"""The depth effect (atom/depth.py, bin/depth.py): Plasma's wallpaper fit, the depth planes, the quiet clock's
+place behind a foreground (and the refusals), the mask's edges, what's kept of a picture, the job, and the
 native module. No model runs here: the depth maps are drawn."""
 import fcntl
 import importlib.util
@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from atom import depth, modules, util  # noqa: E402
+from atom.desk import show  # noqa: E402
 
 
 def allowed_all(cw, ch, W, H):
@@ -56,10 +57,9 @@ class Fit(unittest.TestCase):
         self.assertEqual(h, 1080)
         self.assertEqual(y, 60)
 
-    def test_device_size_and_regions(self):
+    def test_device_size(self):
         self.assertEqual(depth.device_size(2226, 1252, 1.15), (2560, 1440))
         self.assertEqual(depth.device_size(2400, 1350, 1.6), (3840, 2160))
-        self.assertEqual(depth.region({"x": 1048, "y": 600, "w": 552, "h": 248}, 1.15), (1205, 690, 1840, 976))
 
     def test_picture_matches_the_crop(self):
         tmp = Path(tempfile.mkdtemp())
@@ -190,85 +190,61 @@ class Mask(unittest.TestCase):
 
 
 class Results(unittest.TestCase):
+    """What's kept of a picture: its depth, and a picture of what's nearer than something's place in it."""
+
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.tmp)
-        self.saved = (depth.DIR, depth.QUEUE, depth.STATUS, util.STATE, util.SETTINGS)
-        depth.DIR = self.tmp / "cache"
-        depth.QUEUE = depth.DIR / "queue.json"
-        depth.STATUS = depth.DIR / "status.json"
-        util.STATE = self.tmp / "state"
-        util.SETTINGS = self.tmp / "settings.json"
-        self.img = self.tmp / "wall.png"
+        self.t = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.started = []
+        for obj, name, v in ((depth, "DIR", self.t / "depth"), (depth, "QUEUE", self.t / "depth/queue.json"), (depth, "STATUS", self.t / "depth/status.json"),
+                             (depth, "start", lambda: self.started.append(1)), (util, "STATE", self.t / "state"), (util, "CACHE", self.t / "cache"),
+                             (util, "SETTINGS", self.t / "settings.json"), (util, "HOME", self.t)):
+            self.enterContext(mock.patch.object(obj, name, v))
+        self.addCleanup(lambda: ([f.close() for f in util._locks.values()], util._locks.clear()))
+        self.img = self.t / "wall.png"
         Image.new("RGB", (64, 36), (10, 20, 30)).save(self.img)
-        self.s = {"name": "DP-1", "w": 2560, "h": 1440, "image": str(self.img), "display": {"scale": 1.0}}
+        self.s = {"name": "DP-1", "id": "Q", "x": 0, "y": 0, "w": 2560, "h": 1440, "main": True, "image": str(self.img), "display": {"scale": 1.0}}
 
-    def tearDown(self):
-        depth.DIR, depth.QUEUE, depth.STATUS, util.STATE, util.SETTINGS = self.saved
-        for f in util._locks.values():
-            f.close()
-        util._locks.clear()
+    def test_whats_near_is_made_once(self):
+        d = np.zeros((36, 64), np.float32)
+        d[18:] = 0.9
+        self.assertTrue(depth.lacks(self.img, self.s, []))
+        depth.save_depth(d, depth.map_of(self.img, self.s))
+        self.assertEqual((depth.lacks(self.img, self.s, []), depth.lacks(self.img, self.s, [0.5])), (False, True))
+        f = depth.make_near(self.img, self.s, 0.5, d)
+        self.assertEqual((f, depth.lacks(self.img, self.s, [0.5])), (depth.near(self.img, self.s, 0.5), False))
+        with Image.open(f) as im:
+            a = np.asarray(im.getchannel("A"))
+            self.assertEqual((im.mode, im.size), ("LA", (2560, 1440)))
+        self.assertTrue(a[:600].max() < 10 and a[900:].min() > 245)
+        with mock.patch.object(depth, "mask", side_effect=AssertionError("made again")):
+            depth.make_near(self.img, self.s, 0.5, d)
 
-    def settings(self, on):
-        util.SETTINGS.write_text(json.dumps({"modules": {"depth": {"mode": "on" if on else "off"}}}))
+    def test_kept_by_the_picture_the_screen_and_the_place(self):
+        a = depth.near(self.img, self.s, 0.5)
+        for s in (dict(self.s, w=1920), dict(self.s, display={"scale": 1.25})):
+            self.assertNotEqual(a, depth.near(self.img, s, 0.5))
+        self.assertNotEqual(a, depth.near(self.img, self.s, 0.51))
+        self.assertEqual(a, depth.near(self.img, dict(self.s, name="DP-9", x=100), 0.5), "two screens alike share it")
+        os.utime(self.img, (1, 1))
+        self.assertNotEqual(a, depth.near(self.img, self.s, 0.5))
 
-    def test_nothing_while_off(self):
-        self.settings(False)
-        self.assertIsNone(depth.lookup(str(self.img), self.s))
-        self.assertFalse(depth.request([self.s]))
-        self.assertFalse(depth.QUEUE.exists())
+    def test_the_queue(self):
+        self.assertFalse(depth.request([]))
+        self.assertFalse(depth.QUEUE.exists() or self.started)
+        self.assertTrue(depth.request([self.s, dict(self.s, name="DP-2")]))
+        self.assertTrue(depth.request([dict(self.s, image="/other.png")]))
+        q = json.loads(depth.QUEUE.read_text())["screens"]
+        self.assertEqual({s["name"]: s["image"] for s in q}, {"DP-1": "/other.png", "DP-2": str(self.img)})
+        self.assertEqual(self.started, [1, 1])
 
-    def test_a_result_reaches_only_its_wallpapers_palette(self):
-        self.settings(True)
-        mask = depth.DIR / "m.png"
-        mask.parent.mkdir(parents=True)
-        Image.new("LA", (4, 4)).save(mask)
-        lay = {"clock": {"x": 8, "y": 16, "w": 64, "h": 32}, "media": {}, "ink": "light", "align": "left"}
-        r = {"version": depth.VERSION, "image": str(self.img), "layout": dict(lay, arrangement="depth"),
-             "depth": {"mask": str(mask), "box": lay["clock"], "region": [8, 16, 72, 48], "scale": 1.0}}
-        depth._save(str(self.img), self.s, r)
-        self.assertEqual(depth.lookup(str(self.img), self.s)["depth"]["mask"], str(mask))
-        util.STATE.mkdir(parents=True)
-        pal = util.STATE / "palette-DP-1.json"
-        pal.write_text(json.dumps({"_wallpaper": str(self.img), "_layout": lay, "primary": "#123456"}))
-        other = dict(self.s, name="DP-2")
-        (util.STATE / "palette-DP-2.json").write_text(json.dumps({"_wallpaper": "/elsewhere.png", "_layout": lay}))
-        self.assertEqual(depth.apply([(self.s, r), (other, r)]), 1)
-        p = json.loads(pal.read_text())
-        self.assertEqual(p["_depth"]["mask"], str(mask))
-        self.assertEqual(p["_layout"]["arrangement"], "depth")
-        self.assertEqual(p["primary"], "#123456")
-        self.assertNotIn("_depth", json.loads((util.STATE / "palette-DP-2.json").read_text()))
-        # the plain clock's result takes the effect out again
-        plain = dict(r, layout=lay, depth=None)
-        depth.apply([(self.s, plain)])
-        p = json.loads(pal.read_text())
-        self.assertNotIn("_depth", p)
-        self.assertNotIn("arrangement", p["_layout"])
-
-    def test_a_lost_mask_means_no_result(self):
-        self.settings(True)
-        r = {"image": str(self.img), "layout": {}, "depth": {"mask": str(self.tmp / "gone.png")}}
-        depth._save(str(self.img), self.s, r)
-        self.assertIsNone(depth.lookup(str(self.img), self.s))
-
-    def test_request_queues_what_has_no_result(self):
-        self.settings(True)
-        started = []
-        orig = depth.start
-        depth.start = lambda: started.append(1)
-        try:
-            self.assertTrue(depth.request([self.s, dict(self.s, name="X", image="")]))
-        finally:
-            depth.start = orig
-        q = json.loads(depth.QUEUE.read_text())
-        self.assertEqual([s["name"] for s in q["screens"]], ["DP-1"])
-        self.assertEqual(started, [1])
-
-    def test_keys_change_with_the_screen(self):
-        a = depth.result_key(str(self.img), self.s)
-        self.assertNotEqual(a, depth.result_key(str(self.img), dict(self.s, w=1920)))
-        self.assertNotEqual(a, depth.result_key(str(self.img), dict(self.s, display={"scale": 1.25})))
+    def test_what_nobody_looks_at_goes(self):
+        depth.DIR.mkdir()
+        old, new = depth.DIR / "a-depth.png", depth.DIR / "b-3-500.png"
+        for f in (old, new):
+            f.write_bytes(b"x")
+        os.utime(old, (1, 1))
+        depth.tidy()
+        self.assertEqual((old.exists(), new.exists()), (False, True))
 
 
 class FakeModel:
@@ -285,41 +261,46 @@ class FakeModel:
 
 
 class Compute(Results):
-    """depth.compute end to end on a drawn wallpaper (layout.place's own analysis, no model): a red mountain
-    whose slope rises into the bottom right of a calm sky."""
+    """bin/depth.py's `compute`, end to end on a drawn wallpaper: a red mountain whose slope rises into the bottom right of a calm
+    sky. Its masks are there when it's done, and the desktop says so."""
+
+    def setUp(self):
+        super().setUp()
+        spec = importlib.util.spec_from_file_location("depth_compute", ROOT / "bin/depth.py")
+        self.job = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.job)
+        self.enterContext(mock.patch.object(depth, "session", lambda path: self.opened.append(path) or FakeModel()))
+        self.enterContext(mock.patch("atom.presets.current_theme", lambda ss=None: ""))
+        self.opened = []
+
+    def run_on(self, im, **desk):
+        """The clock as the desktop's file has it after the job looked at the picture `im`."""
+        util.save_json(util.SETTINGS, {"version": 4, "modules": {"depth": {"mode": "on"}}, "desk": {"widgets": ["clock"]} | desk})
+        im.save(self.img)
+        show.publish([self.s])
+        self.assertEqual([s["name"] for s in json.loads(depth.QUEUE.read_text())["screens"]], ["DP-1"])
+        self.assertEqual(self.job.compute(), 0)
+        self.assertFalse(depth.QUEUE.exists())
+        return json.loads(show.file("DP-1").read_text())["widgets"][0]
 
     def test_the_clock_goes_behind_the_mountain(self):
-        self.settings(True)
-        img = self.tmp / "mountain.png"
         im = Image.new("RGB", (2560, 1440), (40, 70, 130))
         ImageDraw.Draw(im).polygon([(1500, 1440), (2150, 700), (2560, 980), (2560, 1440)], fill=(230, 80, 50))
-        im.save(img)
-        s = dict(self.s, image=str(img))
-        r = depth.compute(str(img), s, FakeModel())
-        self.assertIsNotNone(r["depth"])
-        lay = r["layout"]
-        self.assertEqual(lay["arrangement"], "depth")
-        self.assertFalse([k for k in lay if k.startswith("_")])         # (no maps: it's saved as JSON)
-        self.assertIsInstance(lay["backing"], bool)
-        self.assertIn(lay["ink"], ("light", "dark"))
-        x0, y0, x1, y1 = r["depth"]["region"]
-        m = Image.open(r["depth"]["mask"])
-        self.assertEqual((m.mode, m.size), ("LA", (x1 - x0, y1 - y0)))
-        a = np.asarray(m.getchannel("A"), float) / 255
+        e = self.run_on(im)
+        p, b = e["face"]["d"]["place"], e["box"]
+        self.assertEqual((p["arrangement"], e["ink"] in ("light", "dark")), ("depth", True))
+        with Image.open(e["mask"].removeprefix("file://")) as m:
+            self.assertEqual((m.mode, m.size), ("LA", (2560, 1440)))
+            a = np.asarray(m.getchannel("A"), float)[b["y"]:b["y"] + b["h"], b["x"]:b["x"] + b["w"]] / 255
         self.assertTrue(0.01 < a.mean() < 0.4)                          # some of the box, never most
-        self.assertTrue(depth.COVER[0] <= r["depth"]["cover"] <= depth.COVER[1])
         self.assertLess(a[: a.shape[0] // 2].mean(), 0.02)              # the date and status line stay clear
-        self.assertEqual(depth.lookup(str(img), s)["depth"]["mask"], r["depth"]["mask"])
-        self.assertEqual(json.loads(json.dumps(r)), depth.lookup(str(img), s))
+        self.assertEqual(len(self.opened), 1)
+        show.again()                                                    # (all of it is on file now)
+        self.assertFalse(depth.QUEUE.exists())
 
     def test_a_calm_sky_keeps_the_plain_clock(self):
-        self.settings(True)
-        img = self.tmp / "sky.png"
-        Image.new("RGB", (2560, 1440), (40, 70, 130)).save(img)
-        r = depth.compute(str(img), dict(self.s, image=str(img)), FakeModel())
-        self.assertIsNone(r["depth"])
-        self.assertNotIn("arrangement", r["layout"])
-        self.assertIsNotNone(depth.lookup(str(img), dict(self.s, image=str(img))))      # (a result: plain)
+        e = self.run_on(Image.new("RGB", (2560, 1440), (40, 70, 130)))
+        self.assertEqual((e["mask"], e["face"]["d"]["place"].get("arrangement", "")), ("", ""))
 
 
 class Module(unittest.TestCase):

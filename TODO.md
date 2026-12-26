@@ -236,8 +236,9 @@ windows in 3D, and KDE's widgets with their settings drawn by Atom, so no window
   the defaults, the checks, `atom set`, undo, saved looks, the shell and Atom Settings all come from that (`atom/options`); the page's rows and its search do too (5).
 - [x] **2. One format for everything people add** (`docs/ADDONS.md`, `atom/addons`): taskbar widgets, buttons and styles, faces, figures, the strip,
   rings, materials, panels, switches, services; with a version, a check, add, update and remove. Adding one keeps a copy of its files; changed
-  files ask again. Still to come as kinds: desktop widgets (3), saved looks (5), icons and sounds (18), pointers (19).
-- [ ] **3. The desktop is a list of widgets for each screen**: the clock, the music and what modules bring become three of them.
+  files ask again. Still to come as kinds: saved looks (5), icons and sounds (18), pointers (19).
+- [x] **3. The desktop is a list of widgets for each screen** (`atom/desk`, `qml/Atom/desk`, `atom desk`): the clock with any face, the music, the weather, the
+  agenda, the rings and what add-ons bring; each with a place (calm, or by hand), a size, a shade or glass and a depth. Dragging them comes with the page (5).
 - [ ] **4. Panels and the Control Center's switches** come from the same declarations.
 - [ ] **5. The page.** The Theme page, the look deck and the taskbar's editor stay until it does all they do.
 
@@ -251,9 +252,8 @@ What it has to solve, from before the design:
   desktop itself immediately discoverable inside this unified customization UI (and reachable from the desktop right-click
   menu), rather than hiding Plasma's widget explorer / desktop edit mode inside `Plasma Options`.
 - [ ] **Draggable desktop clock widget** (needs the unified desktop customization UI above). Let the user drag and place
-  the desktop clock directly on the desktop — both the quiet clock (`plasmoids/com.viviatech.desk/contents/ui/ClockWindow.qml`)
-  and lock-screen clock faces (`FaceWindow.qml`) — overriding the automatic spot from `atom/layout.py` / `atom/deskclock.py`
-  with a way to snap back to automatic placement (keeping legibility/backing checks and media card non-overlap working).
+  the desktop clock directly on the desktop (and every other widget), overriding its automatic spot, with a way to snap back to it.
+  The places are there since step 3 (`desk.<id>.place`, `atom desk move`), checks and all; what's missing is the dragging.
   Automatic places stay out of the upper left; what's placed by hand can go anywhere (the user, 2026-12-25).
 - [ ] **Fine-tune the depth effect (depth placement)** (goes with the draggable clock and unified UI). Extend the depth
   effect beyond the on/off toggle (`StudioDepth.qml`): let the user fine-tune depth placement live on the desktop — adjusting

@@ -6,10 +6,11 @@ Column {
     id: info
     required property var face
     property color ink: face.ink
-    property bool toRight: false
     property real size: 22 * face.u
+    property real lean: centred ? 0.5 : toRight ? 1 : 0     // the side its rows go by: 0 the left, 0.5 the middle, 1 the right
+    property bool toRight: false                            // (as a face made for Atom 2.0's betas says it)
     property bool centred: false
-    readonly property int side: centred ? Text.AlignHCenter : toRight ? Text.AlignRight : Text.AlignLeft
+    readonly property int side: lean === 1 ? Text.AlignRight : lean ? Text.AlignHCenter : Text.AlignLeft
     // the most room it takes: three rows, the last one of two lines
     readonly property real most: size * 6.3
     property bool shaded: false             // (nothing behind it helps it read: a soft shadow of its own)

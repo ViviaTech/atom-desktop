@@ -24,7 +24,7 @@ s = dict(s, name="Virtual-0", w=1600, h=900, display=dict(s.get("display") or {}
 cfg = util.settings()
 stores.write(cfg, ["colours", "light"], True)
 wall = Path.home() / "Pictures/Wallpapers/wallhaven-2yzoly.png"       # (the light one of tools/nested/test-control.sh)
-print(json.dumps(screens.screen_palette(s, wall, cfg, desk={"media": False, "clawd": False, "theme": ""})))
+print(json.dumps(screens.screen_palette(s, wall, cfg)))
 P
 }
 material() { "$REPO/tools/nested/wear.py" "$PAL" --bare --now "$1"; }

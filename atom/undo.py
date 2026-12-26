@@ -5,7 +5,7 @@ commands that change something else (a wallpaper, a saved look, a taskbar's styl
 
 ~/.local/state/rice/undo.json: {"format", "steps": [oldest .. newest], "redo": [...]}, the last KEEP of them. A step:
   id, key            what kind of change: the same kind again within SAME seconds is the same step (a slider dragged, a
-                     list walked, `next` five times)
+                     list walked, `next` five times); "": always one of its own
   what, did, at, last   "the new wallpaper" ("Before the new wallpaper, 14:32"), "New wallpaper", when it began and was last
                      added to (seconds)
   desk               the desk before it (desk_now()), None when the change was to the saved looks alone
@@ -21,7 +21,7 @@ from pathlib import Path
 
 from . import options, presets, screens, util, walls
 
-FORMAT = 2
+FORMAT = 3
 KEEP = 20
 SAME = 20           # seconds
 OFFER = 120         # seconds a notification's Undo waits for
@@ -112,8 +112,9 @@ def before_change(draft, words=None):
     """Keep the desk before the settings become `draft` (options.change()). `words`: (what, did), where the settings' own names
     don't say it."""
     changed = draft.changes
-    _try(", ".join(c.option.path for c in changed), lambda: {
-        "key": " ".join(sorted({f"{c.option.path}@{c.screen or ''}" for c in changed}))} | (_one(*words) if words else _said(changed)))
+    # (something put on a list or taken off it is a step by itself, however soon the next one comes)
+    key = "" if any(isinstance(c.option.default, list) for c in changed) else " ".join(sorted({f"{c.option.path}@{c.screen or ''}" for c in changed}))
+    _try(", ".join(c.option.path for c in changed), lambda: {"key": key} | (_one(*words) if words else _said(changed)))
 
 
 def _said(changed):

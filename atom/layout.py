@@ -1,5 +1,4 @@
-"""Composition-aware placement of the desktop widgets: where on a wallpaper, as a screen shows it,
-the clock block (and the music card under it) sit, in which ink, and whether the clock needs a backing.
+"""How a wallpaper reads under text, as a screen shows it, and where the quiet clock goes on it by that.
 
 The wallpaper is covered and cropped to the screen like Plasma does, then read the way text sees it
 (`analyse`, maps per 8 px cell, from samples every 2 px):
@@ -10,7 +9,7 @@ The wallpaper is covered and cropped to the screen like Plasma does, then read t
             reaches the frame's edges, behind a barrier of change on every path there (minimum
             barrier distance: a face inside its hair, a figure against the sky)
   lum       relative luminance (and its soft maximum and minimum), for the ink's contrast
-A candidate box is judged on the parts of it the text covers (`footprint`: the time, the date and the
+A box is judged on the parts of it the text covers (`footprint`: the time, the date and the
 status line weigh more than the room around them), plus:
   spread    how much the light changes under the text (a horizon, a sunset's edge: half the time on
             sky, half on sea)
@@ -19,28 +18,20 @@ status line weigh more than the room around them), plus:
   halo      how calm the space around the box is (negative space: a clock wants room, not a gap)
 and a little pull toward the upper part of the screen. The box goes where that is lowest, clear of the
 top band, the bar and the upper-left quadrant (the user keeps that for shortcuts and work: nothing may
-sit there). Ink: light text unless dark text reads clearly better there.
+sit there by itself). Ink: light text unless dark text reads clearly better there.
 
-The measures under the chosen box decide whether the clock gets a backing (ClockWindow's soft frost,
-settings desk.backing "auto"): `busy` (0 calm .. 1 busy) over BUSY, or `contrast` under CONTRAST.
+The measures under a box decide whether what stands there gets a shade behind it (`needs_backing`): `busy` (0 calm .. 1 busy)
+over BUSY, or `contrast` under CONTRAST.
 
 Portrait screens get a stacked clock (the hours over the minutes; `stacked`) in a tall box; tiny screens
-keep a readable minimum and the clock trims what doesn't fit (ClockWindow).
+keep a readable minimum and the clock trims what doesn't fit (Quiet.qml).
 
-    layout.place(img, w, h) -> {"clock": {"x", "y", "w", "h"}, "media": {...}, "ink": "light"|"dark",
-                                "align": "left"|"right", "stacked": bool,
-                                "busy": 0..1, "contrast": ratio, "backing": bool}   (logical px of that screen)
-    layout.py preview OUT.png IMG:WxH [IMG:WxH ...]          overlay sheet (cost heat, boxes, a mock clock)
-
-Another mode (the depth effect, say) reuses the pieces: `analyse` (the maps), `cost_map`, `footprint`,
-`box_scores` (a score per position for any footprint), `measure`, and `place(..., scorer=fn)` with its
-own scoring of the same scene.
+Who places something reads the maps from atom/spots.py, which keeps them on file; the pieces are `box_scores` (a score per
+position for any footprint), `allowed`, `measure`, `best_box`. The faces go by them in atom/faces.py, the widgets in atom/desk/place.py.
 
 numpy and Pillow are imported where they're used: rice.py imports this module for every command.
 """
-from . import util
-
-VERSION = 8                 # bump when the placement changes (rice.py caches layouts by it)
+VERSION = 9                 # bump when the maps change (atom/spots.py keeps them by it)
 CELL = 8                    # logical px per cell
 SUB = 2                     # logical px per analysis sample (fine texture lives under a cell)
 # Sizes are shares of the screen's 16:9 equivalent (as wide as the screen, at most 16:9 of its height): on a
@@ -48,12 +39,10 @@ SUB = 2                     # logical px per analysis sample (fine texture lives
 # stretched clock). A portrait screen stacks the clock (STACK: shares of its width) instead.
 CLOCK = (0.25, 0.20)        # the clock block (a module's figure's room, time, date, status, hourly strip)
 STACK = (0.30, 0.40)        # the stacked clock on a portrait screen (hours over minutes), shares of its width
-MEDIA = (0.20, 0.085)       # the music card
 MIN_H = 112                 # logical px: the clock block never gets shorter (tiny screens trim instead)
 TOP, BOTTOM, SIDE = 0.07, 0.13, 0.035    # kept clear: the top band, the bar, the edges
 BUSY, CONTRAST = 0.32, 4.0  # past these (busy over, contrast under) the clock asks for its backing, and
 NEAR = (0.24, 5.0)          # ... past both of these together
-                                          # (default), always short, full wherever it fits, none
 INK_LIGHT, INK_DARK = 0.91, 0.012        # Tokens.neutral light / dark as relative luminance
 HI, LO = 6, 3               # the powers of the soft maximum and minimum of the light under the text
 
@@ -225,30 +214,32 @@ def stacked(w, h):
     return h > w
 
 
-def clock_size(W, H):
-    """The clock block on a W x H cell grid: (w, h) in cells."""
+def clock_size(W, H, size=1.0):
+    """The clock block on a W x H cell grid, `size` times as big as it comes: (w, h) in cells."""
     if stacked(W, H):
         bw, bh = W * STACK[0], W * STACK[1]
     else:
         ew, eh = equivalent(W, H)
         bw, bh = ew * CLOCK[0], eh * CLOCK[1]
     k = max(1.0, MIN_H / CELL / bh)                   # a tiny screen keeps a readable clock
-    bw, bh = bw * k, bh * k
+    bw, bh = bw * k * size, bh * k * size
     k = min(1.0, (W * 0.9) / bw, (H * 0.6) / bh)      # ... that still fits
     return max(4, min(W, round(bw * k))), max(4, min(H, round(bh * k)))
 
 
 def footprint(bw, bh, align, stack=False):
-    """Where the clock's text lies in a bw x bh box (cells), as ClockWindow draws it: [(x0, y0, x1, y1,
+    """Where the clock's text lies in a bw x bh box (cells), as Quiet.qml draws it: [(x0, y0, x1, y1,
     weight)] in cells, from the box's top-left. The time, the date and the status line weigh most; the
     rest of the box (the room over the time, the hourly strip on hover, the backing's spread) a little."""
     def rect(x, y, w, h, wt):
         if align == "right":
             x = 1 - x - w
+        elif align == "center":
+            x = (1 - w) / 2
         x0, y0 = int(round(x * bw)), int(round(y * bh))
         return (x0, y0, max(x0 + 1, int(round((x + w) * bw))), max(y0 + 1, int(round((y + h) * bh))), wt)
-    pad = max(0.07 * min(bw, bh), 30 / CELL) / bw     # ClockWindow's pad, as a share of the width
-    if stack:      # (ClockWindow: hours, minutes, the short date, status)
+    pad = max(0.07 * min(bw, bh), 30 / CELL) / bw     # Quiet.qml's pad, as a share of the width
+    if stack:      # (Quiet.qml: hours, minutes, the short date, status)
         tw = min(1 - 2 * pad, 0.47 * bh / bw)
         return [rect(pad, 0.20, tw, 0.21, 1.0), rect(pad, 0.45, tw, 0.21, 1.0),
                 rect(pad, 0.70, min(1 - 2 * pad, 0.55 * bh / bw), 0.07, 1.0),
@@ -412,144 +403,3 @@ def bar_strips(scene, band_px=56):
             "lo": round(float(np.percentile(y, 5)), 3),
         }
     return out
-
-
-def place(img, w, h, scorer=None):
-    """Where the clock and the music card go on wallpaper `img` on a w x h (logical px) screen. `scorer`
-    (scene, bw, bh, stack) -> (score, right, dark) replaces the calm-spot scoring (calm_scores)."""
-    import numpy as np
-    scene = analyse(img, w, h)
-    cost = scene.cost
-    H, W = cost.shape
-    stack = stacked(w, h)
-    cw, ch = clock_size(W, H)
-    ew, eh = equivalent(W, H)
-    mw, mh = min(W, round(ew * MEDIA[0])), min(H, max(8, round(eh * MEDIA[1])))
-    score, right, _ = (scorer or calm_scores)(scene, cw, ch, stack)
-    score = np.where(allowed(W, H, cw, ch), score, np.inf)
-    cy, cx = (int(v) for v in np.unravel_index(np.argmin(score), score.shape))
-    align = "right" if right[cy, cx] else "left"
-    # the music card stacks under the clock when that spot is quiet, else finds its own
-    ux = cx if align == "left" else cx + cw - mw                  # flush with the clock's own side
-    uy = cy + ch + 1
-    if uy + mh <= H - clear(W, H)[2] and cost[uy:uy + mh, ux:ux + mw].mean() < 0.35:
-        mx, my = ux, uy
-    else:
-        mx, my = best_box(cost, mw, mh, taken=[(cx, cy, cw, ch)])
-    m = measure(scene, cx, cy, cw, ch, align, stack)
-    box = lambda x, y, bw, bh: {"x": x * CELL, "y": y * CELL, "w": bw * CELL, "h": bh * CELL}
-    return {"clock": box(cx, cy, cw, ch), "media": box(mx, my, mw, mh), "ink": m["ink"], "align": align,
-            "stacked": stack, "busy": m["busy"], "contrast": m["contrast"],
-            "backing": needs_backing(m["busy"], m["contrast"]), "barStrips": bar_strips(scene),
-            "_cost": cost, "_scene": scene}
-
-
-# ---------------------------------------------------------------------------------------------- the sheet
-
-def mock(im, L, k=1.0):
-    """Draw a stand-in of ClockWindow (time, date, status; its shadow; the backing when it shows) on `im`
-    (the screen's picture, scaled by k), so a sheet shows how the clock reads there."""
-    from PIL import Image, ImageDraw, ImageFilter, ImageFont
-    c = L["clock"]
-    x, y, w, h = (round(v * k) for v in (c["x"], c["y"], c["w"], c["h"]))
-    dark = L["ink"] == "dark"
-    ink = (18, 19, 26) if dark else (244, 245, 248)
-    accent = (120, 160, 255)
-    stack = L.get("stacked", False)
-    right = L["align"] == "right"
-    pad = round(max(0.07 * min(w, h), 30 * k))
-    face = lambda style: util.font("Inter Display:style=" + style) if "Display" in style or style in ("Bold", "ExtraLight", "Light") else util.font("Inter:style=" + style)
-    F = lambda style, px: ImageFont.truetype(face(style)[0], max(6, round(px)), index=face(style)[1])
-    layer = Image.new("RGBA", im.size, (0, 0, 0, 0))
-    d = ImageDraw.Draw(layer)
-    rows = []                                   # (text, font, colour, top)
-    if stack:
-        ts = 0.27 * h
-        top = y + 0.14 * h
-        rows += [("19", F("Bold", ts), ink, top), ("36", F("ExtraLight", ts), ink, top + 0.91 * ts)]
-        top += 0.91 * ts + 1.21 * ts
-        rows += [("WED  ·  17 DEC", F("SemiBold", max(10 * k, 0.045 * h)), ink + (194,), top)]
-        top += 0.075 * h + 0.03 * h
-        rows += [("☁  14°  Overcast   ·   dusk", F("Medium", max(10 * k, 0.042 * h)), ink, top)]
-    else:
-        ts = 0.36 * h
-        top = y + 0.2 * h
-        rows += [("19:36", F("Bold", ts), ink, top)]
-        top += 1.21 * ts - 0.1 * ts
-        rows += [("WEDNESDAY  ·  17 DECEMBER", F("SemiBold", max(10 * k, 0.062 * h)), ink + (194,), top)]
-        top += 1.21 * max(10 * k, 0.062 * h) + 0.035 * h
-        rows += [("☁  14°  Overcast   ·   dusk", F("Medium", max(10 * k, 0.058 * h)), ink, top)]
-    boxes = []
-    for text, f, col, ty in rows:
-        tw = d.textlength(text, font=f)
-        tx = x + w - pad - tw if right else x + pad
-        boxes.append((tx, ty, tx + tw, ty + f.size * 1.21))
-    if L.get("backing"):
-        x0, y0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
-        x1, y1 = max(b[2] for b in boxes), max(b[3] for b in boxes)
-        m = Image.new("L", im.size, 0)
-        g = 0.35 * pad
-        ImageDraw.Draw(m).rounded_rectangle((x0 - g, y0 - g * 0.5, x1 + g, y1 + g * 0.5), radius=g * 2, fill=255)
-        m = m.filter(ImageFilter.GaussianBlur(pad * 0.45))
-        frost = im.filter(ImageFilter.GaussianBlur(9 * k * 4)).convert("RGB")
-        tint = Image.new("RGB", im.size, (230, 232, 238) if dark else (14, 15, 22))
-        frost = Image.blend(frost, tint, 0.45)
-        im.paste(frost, (0, 0), m)
-    sh = Image.new("RGBA", im.size, (0, 0, 0, 0))
-    sd = ImageDraw.Draw(sh)
-    for (text, f, col, ty), b in zip(rows, boxes):
-        sd.text((b[0], ty + (0 if dark else 2 * k)), text, font=f, fill=(255, 255, 255, 128) if dark else (0, 0, 0, 140))
-    sh = sh.filter(ImageFilter.GaussianBlur(max(1, 4 * k)))
-    for (text, f, col, ty), b in zip(rows, boxes):
-        if text == "19:36":         # the colon in the accent, the minutes light
-            hh, colon = "19", ":"
-            d.text((b[0], ty), hh, font=f, fill=col)
-            cx = b[0] + d.textlength(hh, font=f)
-            d.text((cx, ty), colon, font=F("Light", f.size), fill=accent)
-            cx += d.textlength(colon, font=F("Light", f.size))
-            d.text((cx, ty), "36", font=F("ExtraLight", f.size), fill=col)
-        else:
-            d.text((b[0], ty), text, font=f, fill=col)
-    im.paste(Image.alpha_composite(sh, layer), (0, 0), Image.alpha_composite(sh, layer))
-    return im
-
-
-def preview(out, specs, heat=True):
-    import numpy as np
-    from PIL import Image, ImageDraw, ImageFont
-    face, index = util.font("Inter:style=Regular")
-    rows = []
-    for spec in specs:
-        img, size = spec.rsplit(":", 1)
-        w, h = map(int, size.split("x"))
-        L = place(img, w, h)
-        k = 900 / max(w, h)
-        im = Image.open(img).convert("RGB")
-        s = max(w / im.width, h / im.height)
-        im = im.resize((round(im.width * s), round(im.height * s)), Image.LANCZOS)
-        im = im.crop(((im.width - w) // 2, (im.height - h) // 2, (im.width - w) // 2 + w, (im.height - h) // 2 + h))
-        im = im.resize((round(w * k), round(h * k)), Image.LANCZOS)
-        if heat:
-            hm = Image.fromarray((np.clip(L["_cost"], 0, 1) * 255).astype("uint8")).resize(im.size, Image.BILINEAR)
-            red = Image.new("RGB", im.size, (255, 40, 60))
-            im = Image.composite(red, im, hm.point(lambda v: int(v * 0.35)))
-        im = mock(im, L, k)
-        d = ImageDraw.Draw(im)
-        H, W = im.size[1], im.size[0]
-        ew, eh = equivalent(W, H)
-        d.rectangle((0, 0, W - 1, int(eh * TOP)), outline=(255, 255, 255))
-        d.rectangle((0, H - int(eh * BOTTOM), W - 1, H - 1), outline=(255, 255, 255))
-        c, m = L["clock"], L["media"]
-        bx = lambda b: tuple(round(v * k) for v in (b["x"], b["y"], b["x"] + b["w"], b["y"] + b["h"]))
-        d.rectangle(bx(c), outline=(80, 255, 160), width=1)
-        d.rectangle(bx(m), outline=(80, 200, 255), width=1)
-        d.text((6, H - int(eh * BOTTOM) - 16), f"{img.rsplit('/', 1)[-1]}  {w}x{h}  ink={L['ink']}  align={L['align']}  "
-               f"busy={L['busy']}  contrast={L['contrast']}  backing={L['backing']}", fill=(255, 255, 255),
-               font=ImageFont.truetype(face, 12, index=index))
-        rows.append(im)
-    sheet = Image.new("RGB", (max(r.width for r in rows), sum(r.height + 8 for r in rows)), (0, 0, 0))
-    y = 0
-    for r in rows:
-        sheet.paste(r, (0, y)); y += r.height + 8
-    sheet.save(out)
-    print(out)
