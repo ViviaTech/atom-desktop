@@ -28,7 +28,7 @@ before the change.
 | 15 | Taskbar theming and the materials menu, reworked | - | tried 2026-12-25; unified UX rework in 17 |
 | 16 | The UX report: 80 findings, in nine parts | 16e goes with 15 | done 2026-12-24, but for Atom in other languages |
 | 17 | Unified desktop customization: taskbar, materials, desktop widgets, clock & depth | 15 | built 2026-12-26, to try |
-| 18 | The rest of the theming: everything KDE still asks for in a window of its own | 17 | large, one part at a time |
+| 18 | The rest of the theming: everything KDE still asks for in a window of its own | 17 | built 2026-12-26, to try; two parts left |
 | 19 | Pointers: a framework for 2D and 3D ones, and the cat | 17 (its page), a spike first | very large |
 
 The numbers stay when a batch is done. Do 1 to 5 in order (3 and 4 can swap). Between them, or whenever a change of subject helps: 10 after 2, 7 at any
@@ -258,6 +258,7 @@ clock, icon themes, the selection ring, keyboard lights, login and boot in the p
 Done 2026-12-26, as the lab has them: the pointer (theme and size; its page is where batch 19 lands), the windows' frames, motion, the fonts, the sounds,
 the apps' style, the files on the desktop, a wallpaper that turns by itself, day and night with the warmer light, which apps follow the wallpaper,
 the splash, and KDE's global themes as a look to try on. The window switcher and the volume and brightness pop-up are Atom's own.
+The panels, notifications, the clipboard and each of the taskbar's own widgets have their settings there too (`taskbar.<widget>.*`).
 
 - [ ] **A wallpaper that a shader draws.** Videos are in (2026-12-26). Still to be seen on a real screen: that one rests while the screen is off.
 - [ ] **More from the store**: KDE's "Get new" (KNewStuff) for pointers, icons, sounds and widgets inside our own page, with the size, the author
