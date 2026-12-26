@@ -135,7 +135,8 @@ bool OsdCalls::handleMessage(const QDBusMessage &message, const QDBusConnection 
         return false;
     }
     QVariantList values;
-    for (const QVariant &v : message.arguments()) {
+    const QVariantList brought = message.arguments();
+    for (const QVariant &v : brought) {
         values << plain(v);
     }
     if (!m_osd->take(message.member(), values)) {
