@@ -26,10 +26,16 @@ PlasmoidItem {
     function u(n) { return Math.round(n * ui) }
     function pu(n) { return Math.round(n * pal.uiScale) }   // ...and in its panel
 
-    // what a click on the system's glyphs opens: the control center, or its light version (its settings)
-    readonly property string systemPanel: Plasmoid.configuration.panel === "quick" ? "quick" : "control"
+    // what a click on the system's glyphs opens: the control center, or its light version
+    readonly property string systemPanel: Prefs.get("taskbar.tray.opens", pal) === "small" ? "quick" : "control"
+    // the quiet apps: "stack", each one by itself ("all"), or none on the bar ("hide")
+    readonly property string quietApps: Prefs.get("taskbar.tray.apps", pal)
 
-    Component.onCompleted: Hotkeys.inherit(Plasmoid.id, "clipboard")       // (Meta+V was this widget's)
+    Component.onCompleted: {
+        Hotkeys.inherit(Plasmoid.id, "clipboard")       // (Meta+V was this widget's)
+        // (what a click opens was this widget's own to say)
+        if (Plasmoid.configuration.panel === "quick") { Plasmoid.configuration.panel = "control"; Prefs.put("taskbar.tray.opens", "small") }
+    }
 
     // an app's tray icon: a themed name, or its own picture as a data: URL (Electron apps: Discord, Slack).
     // Kirigami.Icon can't load data: URLs (it shows the "unknown" sheet), so those go to an Image.
@@ -78,7 +84,7 @@ PlasmoidItem {
             pal: root.screenPal; ui: pal.uiScale
             active: root.appsOpen
             group: root.appsOpen && Shell.args ? (Shell.args.group || "") : ""
-            footed: !!root.stack && root.stack.quiet > 0
+            footed: !!root.stack && root.stack.quiet + root.stack.away > 0
             Flow {
                 id: rowsBox
                 width: parent.width
@@ -101,7 +107,7 @@ PlasmoidItem {
                         required property int pid
                         // its icon on the bar: whether it's in the stack, and the names its window goes by
                         readonly property Item twin: root.stack ? root.stack.icons.itemAt(index) : null
-                        visible: !!twin && twin.shown && twin.place.stack
+                        visible: !!twin && twin.shown && (twin.place.stack || twin.away)
                         readonly property string name: root.appName(appId, title)
                         readonly property string detail: {
                             const _ = Windows.tasks.count
@@ -253,30 +259,10 @@ PlasmoidItem {
                         iconName: bead.app ? bead.app.icon : ""
                         iconSource: ""
                     }
-                    Rectangle {     // (a dark edge, so it stands apart from the icons under it)
-                        anchors.centerIn: news
-                        width: news.width + root.u(3); height: news.height + root.u(3); radius: height / 2
-                        color: pal.surfaceLowest
-                    }
-                    Rectangle {     // how many, on its corner: a dot for one, then the number
-                        id: news
-                        readonly property int count: bead.app ? bead.app.unread : 0
-                        readonly property bool one: count < 2
+                    NewsCount {     // how many, on its corner
                         anchors { horizontalCenter: beadIcon.right; verticalCenter: beadIcon.top; horizontalCenterOffset: -root.u(2); verticalCenterOffset: root.u(3) }
-                        height: root.u(one ? 8 : 13)
-                        width: one ? height : Math.max(height, countText.implicitWidth + root.u(6))
-                        radius: height / 2
-                        color: pal.primary
-                        Text {
-                            id: countText
-                            anchors.centerIn: parent
-                            visible: !parent.one
-                            text: parent.count > 9 ? "9+" : parent.count
-                            color: pal.primaryInk
-                            font.family: Tokens.font.ui
-                            font.weight: Font.Bold
-                            font.pixelSize: root.u(9.5)
-                        }
+                        pal: root.screenPal; ui: root.ui
+                        count: bead.app ? bead.app.unread : 0
                     }
                 }
             }
@@ -313,11 +299,12 @@ PlasmoidItem {
             readonly property int glide: Tokens.ms(380)
             property int quiet: 0                       // icons in the stack
             property int loud: 0                        // icons on their own
+            property int away: 0                        // ... and not on the bar at all (taskbar.tray.apps "hide")
             // the island opens the apps' panel, the notifications' home too: a lone quiet app is just an icon
             // unless there's history to reach, and with no quiet app at all a bell stands in for the stack
-            readonly property bool history: Notify.any
+            readonly property bool history: Notify.any || away > 0
             readonly property bool stacked: quiet > 1 || (quiet === 1 && history)
-            readonly property bool bell: quiet === 0 && history
+            readonly property bool bell: quiet === 0 && history && Prefs.get("taskbar.tray.bell", pal)
             // (lengths: along the bar)
             readonly property real stackLength: quiet === 0 ? (bell ? slot : 0) : stacked ? slot + (quiet - 1) * step : slot
             property real shownLength: stackLength + loud * slot
@@ -329,24 +316,28 @@ PlasmoidItem {
             Layout.preferredHeight: !root.upright ? -1 : visible ? shownLength : 0
             // who goes where: the stack first, in the tray's order, then the ones with news
             function relayout() {
-                let q = 0, l = 0
+                let q = 0, l = 0, a = 0
                 for (let i = 0; i < appIcons.count; i++) {
                     const it = appIcons.itemAt(i)
                     if (!it || !it.shown) continue
-                    it.place = it.news ? { stack: false, i: l++ } : { stack: true, i: q++ }
+                    it.away = !it.news && root.quietApps === "hide"
+                    if (it.away) { a++; it.place = { stack: false, i: l } }
+                    else it.place = it.news || root.quietApps === "all" ? { stack: false, i: l++ } : { stack: true, i: q++ }
                 }
                 quiet = q
                 loud = l
+                away = a
                 if (Shell.debug) { console.warn("ATOM tray stack", q, "alone", l); report.restart() }
             }
             Component.onCompleted: { root.stack = apps; Qt.callLater(relayout) }
+            Connections { target: root; function onQuietAppsChanged() { apps.relayout() } }
             Timer {     // tests (Shell.debug): where each icon ends up once it has glided there
                 id: report
                 interval: apps.glide + 80
                 onTriggered: {
                     for (let i = 0; i < appIcons.count; i++) {
                         const it = appIcons.itemAt(i)
-                        if (!it || !it.shown) continue
+                        if (!it || !it.shown || it.away) continue
                         const p = it.mapToGlobal(it.width / 2, it.height / 2)
                         console.warn("ATOM tray at", it.appId, Math.round(p.x), Math.round(p.y), it.place.stack ? "stack" : "alone")
                     }
@@ -402,8 +393,9 @@ PlasmoidItem {
                     onShownChanged: Qt.callLater(apps.relayout)
                     onNewsChanged: Qt.callLater(apps.relayout)
                     property var place: ({ stack: true, i: 0 })
+                    property bool away: false       // a quiet one, where those aren't shown
                     readonly property bool inStack: place.stack && apps.stacked     // drawn only: the island takes the pointer
-                    visible: shown
+                    visible: shown && !away
                     readonly property real ahead: !place.stack ? apps.stackLength + place.i * apps.slot : inStack ? place.i * apps.step : 0
                     readonly property real aside: inStack ? ((apps.quiet - 1) / 2 - place.i) * apps.rise : 0
                     width: root.upright ? apps.width : apps.slot
@@ -544,7 +536,7 @@ PlasmoidItem {
             }
         }
         Rectangle {     // between the apps and the system
-            visible: !root.upright && (Tray.count > 0 || roomBtn.visible)
+            visible: !root.upright && (beads.visible || apps.visible || roomBtn.visible)
             Layout.preferredWidth: 1
             Layout.preferredHeight: root.u(16)
             Layout.leftMargin: root.u(4)

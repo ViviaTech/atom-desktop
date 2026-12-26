@@ -131,6 +131,9 @@ PlasmoidItem {
     }
     function run(cmd) { sh.connectSource(cmd + " #run") }      // a fixed set of commands: fixed names (RiceShell)
 
+    // the page it opens on (taskbar.launcher.opens): "home", "apps", or the one it was left on, on whichever screen
+    function opensOn() { const o = Prefs.get("taskbar.launcher.opens", pal); return o === "last" ? Shell.launcherPage : o }
+
     // where everything about the look is set: a page of its own (Atom/customize/Page.qml), over this screen
     function customize(at) { Shell.customize(at || [], Shell.screen || myScreenName) }
     // Atom Manager (the stage watches managerAsk)
@@ -466,8 +469,23 @@ PlasmoidItem {
         Layout.preferredHeight: Layout.minimumHeight
         Layout.fillHeight: !barCtx.upright
         Layout.fillWidth: barCtx.upright
+        // Atom's mark, or this system's or one of theirs (taskbar.launcher.mark), as big
+        readonly property string mark: { const m = Prefs.get("taskbar.launcher.mark", pal); return m === "os" ? Os.logo : m === "yours" ? Prefs.get("taskbar.launcher.own", pal) : "" }
+        Kirigami.Icon {
+            id: ownMark
+            visible: compact.mark !== ""
+            anchors.centerIn: parent
+            width: Math.round(emblem.implicitWidth * root.barScale * 0.94); height: width
+            source: compact.mark.startsWith("/") ? "file://" + compact.mark : compact.mark
+            fallback: "start-here"
+            Kirigami.Theme.inherit: false           // (one of one colour is white, as Atom's is)
+            Kirigami.Theme.textColor: "#ffffff"
+            scale: compact.pressed ? 0.88 : root.shown || compact.containsMouse ? 1.1 : 1
+            Behavior on scale { SpringAnimation { spring: 3; damping: 0.3; epsilon: 0.002 } }
+        }
         Emblem {
             id: emblem
+            visible: !ownMark.visible
             anchors.centerIn: parent
             hovered: compact.containsMouse
             pressed: compact.pressed

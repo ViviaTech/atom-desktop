@@ -419,7 +419,8 @@ def main(args):
         return 0
     if args[1:2] == ["--widget"] and len(args) == 6:            # (Customize changed one's settings: qml/Atom/customize/WidgetBook.qml)
         was, now = json.loads(args[3]), json.loads(args[4])
-        keep(f"widget {args[2]} {' '.join(sorted(now))}", **_one(f"the change to {args[5]}", f"{args[5]}'s settings"), widget={"id": int(args[2]), "was": was, "now": now})
+        key = "" if any(isinstance(v, list) for v in now.values()) else f"widget {args[2]} {' '.join(sorted(now))}"       # (what's moved in a list, or off it: each a step)
+        keep(key, **_one(f"the change to {args[5]}", f"{args[5]}'{'' if args[5].endswith('s') else 's'} settings"), widget={"id": int(args[2]), "was": was, "now": now})
         return 0
     if args[1:2] == ["--offer"] and len(args) == 6:
         step = int(args[2])

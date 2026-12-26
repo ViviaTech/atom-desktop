@@ -339,6 +339,7 @@ Window {
         coverAnim.stop(); coverP = 0
         searching = false
         if (finderLoader.item) finderLoader.item.releaseFocus()
+        if (!wanted && !finder) { const at = page === "manager" ? pageBefore : page; if (tabs.indexOf(at) >= 0) Shell.launcherPage = at }
         if (!wanted) { finder = false; finderO = 0; page = "home"; pageBefore = "home"; zone = "page"; managerAt = "" }
         // bare desktop (no restored window took focus): briefly unmap/remap so KWin releases keyboard focus
         // and notifies rice_islands to bring the bar's islands back
@@ -510,7 +511,7 @@ Window {
         launcher.query = ""
     }
 
-    // fresh every time it opens (Home, nothing searched), unless it follows the pointer from another screen
+    // fresh every time it opens (Home or the page chosen, nothing searched), unless it follows the pointer from another screen
     function prepareOpen() {
         pageAsked = Date.now()
         if (finder) {
@@ -520,7 +521,7 @@ Window {
         }
         const carry = Shell.args && Shell.args.carry && !finder ? Shell.args.carry : null
         searching = false
-        page = carry ? carry.page || "home" : "home"
+        page = carry ? carry.page || "home" : launcher.opensOn()
         pageBefore = carry ? carry.pageBefore || "home" : "home"
         ensurePageMade(true)
     }

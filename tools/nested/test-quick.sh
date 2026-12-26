@@ -71,8 +71,8 @@ else
     $F move 1984 1145 wait 200 move 1985 1146 wait 300 click wait 2500; shot alternatives
     say() { qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript 'var p = panelById(1); p.currentConfigGroup = ["General"]; print(JSON.stringify({widgets: p.widgets().map(w => [w.id, w.type]), layout: JSON.parse(p.readConfig("Layout"))}))'; }
     { echo -n "before "; say; } >> "$N/out/app.log"
-    # (off the list first: it doesn't notice a pointer it opened under)
-    $F move 1700 900 wait 300 move 1964 1156 wait 300 move 1966 1159 wait 300 click wait 2500; shot swapped
+    # (with the keys: KDE's list doesn't always notice a pointer that's put on it)
+    $F key 108 wait 300 key 108 wait 300; shot picked; $F key 28 wait 2500; shot swapped
     { echo -n "after "; say; } >> "$N/out/app.log"
 fi
 kill $fake; stop_plasma

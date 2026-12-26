@@ -10,6 +10,7 @@ Choices {
     property RicePalette pal                    // of the screen looked at
     readonly property bool many: h.screens.length > 1
     readonly property int gpus: h.model.gpuCount
+    readonly property string system: Os.name
     property bool pictured: true                // the picture is of the screen looked at: what there is to add waits under it
 
     // ---- the things add-ons bring ----

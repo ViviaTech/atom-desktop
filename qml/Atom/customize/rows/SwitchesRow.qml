@@ -48,12 +48,20 @@ SettingRow {
                 // (the others make room for the one in hand)
                 readonly property int shown: { const from = row.sorted.findIndex(t => t.key === grid.held); return from < 0 || one.key === grid.held ? one.place : one.place > from && one.place <= grid.over ? one.place - 1 : one.place < from && one.place >= grid.over ? one.place + 1 : one.place }
                 readonly property bool mine: grid.held === one.key
+                property point from: Qt.point(0, 0)         // (in hand: where it stood, where it was taken, where it is)
+                property point taken: Qt.point(0, 0)
+                property point spot: Qt.point(0, 0)
+                drags: !one.q.wide
+                onLifted: at => { one.from = Qt.point(one.x, one.y); one.spot = one.from; one.taken = at; grid.over = one.place; grid.held = one.key }
+                onMoved: at => { one.spot = Qt.point(one.from.x + at.x - one.taken.x, one.from.y + at.y - one.taken.y); grid.over = grid.placeAt(one.spot.x + one.width / 2, one.spot.y + one.height / 2) }
+                onDropped: { const to = grid.over; one.kept(); row.put(one.key, to) }
+                onKept: { grid.held = ""; grid.over = -1 }
                 ui: row.ui
                 on: row.shows(one.q)
                 width: grid.one; height: grid.high
                 radius: row.ui.d(16)
-                x: one.mine ? drag.at.x : Math.max(0, one.shown) % grid.across * (grid.one + grid.gap)
-                y: one.mine ? drag.at.y : Math.floor(Math.max(0, one.shown) / grid.across) * (grid.high + grid.gap)
+                x: one.mine ? one.spot.x : Math.max(0, one.shown) % grid.across * (grid.one + grid.gap)
+                y: one.mine ? one.spot.y : Math.floor(Math.max(0, one.shown) / grid.across) * (grid.high + grid.gap)
                 z: one.mine ? 2 : 0
                 scale: one.mine ? 1.05 : 1
                 Behavior on x { enabled: !one.mine; NumberAnimation { duration: row.ui.ms(260); easing.type: Easing.OutCubic } }
@@ -68,18 +76,6 @@ SettingRow {
                 onAsked: row.host.menu({ from: one, name: one.q.name, items: [{ name: one.on ? "Don't show it" : "Show it", icon: one.on ? "visibility_off" : "visibility", act: () => row.flip(one.q) }].concat(one.q.wide ? [] :
                     [one.place > row.fixed && { name: "One place earlier", icon: "arrow_back", act: () => row.put(one.key, one.place - 1) }, one.place < row.sorted.length - 1 && { name: "One place later", icon: "arrow_forward", act: () => row.put(one.key, one.place + 1) }].filter(i => i)) })
                 Tile { anchors.fill: parent; ui: row.ui; radius: one.radius; on: one.on; lit: one.lit || one.mine; icon: one.q.icon || "toggle_on"; name: one.q.name }
-                DragHandler {
-                    id: drag
-                    property point from: Qt.point(0, 0)
-                    property point at: Qt.point(0, 0)
-                    target: null
-                    enabled: !one.q.wide
-                    onActiveChanged: {
-                        if (active) { from = Qt.point(one.x, one.y); at = from; grid.over = one.place; grid.held = one.key }
-                        else { const to = grid.over; grid.held = ""; grid.over = -1; row.put(one.key, to) }
-                    }
-                    onActiveTranslationChanged: if (active) { at = Qt.point(from.x + activeTranslation.x, from.y + activeTranslation.y); grid.over = grid.placeAt(at.x + one.width / 2, at.y + one.height / 2) }
-                }
             }
         }
     }

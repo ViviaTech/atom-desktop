@@ -64,6 +64,7 @@ QtObject {
     property double lastLauncherDataAt: 0   // throttle rice.py launcher-data refreshes across screens (60 s)
     property var launcherHost: null         // first bar's launcher applet owns Kicker RootModel, HomeModel & lazy RunnerModel
     property double lastWeatherAt: 0        // throttle desk weather.py refreshes across screens
+    property string launcherPage: "home"    // the page the launcher was left on ("home", "apps", "games")
     property double lastAgendaAt: 0         // throttle clock agenda.py refreshes across screens
     property bool debug: false              // tests: log every transition (console.warn "ATOM")
     property bool dry: debug                // ...and what would act is only said, not done (off in a test whose home is its own)

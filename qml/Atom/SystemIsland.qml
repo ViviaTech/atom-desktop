@@ -38,17 +38,19 @@ Island {
     NM.Settings { id: notifySettings }
     readonly property bool dnd: { const t = notifySettings.notificationsInhibitedUntil; return !!t && !isNaN(t) && t > new Date() }
 
-    // the glyphs, first to last
+    // the glyphs, first to last: those chosen for this screen (taskbar.tray.*)
+    function shows(id) { return Prefs.get("taskbar.tray." + id, sys.ricePalette) }
     readonly property var glyphs: {
         const g = []
         if (dnd) g.push({ g: "do_not_disturb_on", c: ricePalette.tertiary, t: "Do Not Disturb" })
-        if (recording.count > 0) g.push({ g: "mic", c: ricePalette.warn, t: "The microphone is in use" })
-        g.push({ g: netGlyph, c: ricePalette.fg, t: netGlyph === "lan" ? "Connected by cable" : netGlyph === "signal_disconnected" ? "Not connected" : "Wi-Fi" })
-        if (bt.bluetoothOperational && btConnected) g.push({ g: "bluetooth_connected", c: ricePalette.fg, t: "Bluetooth" })
-        g.push({ g: !sink || sink.muted ? "volume_off" : sink.volume > 65536 * 0.6 ? "volume_up" : sink.volume > 0 ? "volume_down" : "volume_mute", c: !sink || sink.muted ? ricePalette.muted : ricePalette.fg,
+        if (recording.count > 0 && sys.shows("mic")) g.push({ g: "mic", c: ricePalette.warn, t: "The microphone is in use" })
+        if (sys.shows("wifi")) g.push({ g: netGlyph, c: ricePalette.fg, t: netGlyph === "lan" ? "Connected by cable" : netGlyph === "signal_disconnected" ? "Not connected" : "Wi-Fi" })
+        if (bt.bluetoothOperational && btConnected && sys.shows("bt")) g.push({ g: "bluetooth_connected", c: ricePalette.fg, t: "Bluetooth" })
+        if (sys.shows("vol")) g.push({ g: !sink || sink.muted ? "volume_off" : sink.volume > 65536 * 0.6 ? "volume_up" : sink.volume > 0 ? "volume_down" : "volume_mute", c: !sink || sink.muted ? ricePalette.muted : ricePalette.fg,
                  t: !sink || sink.muted ? "Sound off" : "Sound " + Math.round(sink.volume / 655.36) + "%" })
-        if (Battery.here) g.push({ g: Battery.glyph(10), c: !Battery.charging && Battery.charge <= 15 ? ricePalette.bad : ricePalette.fg,
+        if (Battery.here && sys.shows("bat")) g.push({ g: Battery.glyph(10), c: !Battery.charging && Battery.charge <= 15 ? ricePalette.bad : ricePalette.fg,
                                    t: "Battery " + Battery.charge + "%" + (Battery.charging ? ", charging" : "") })
+        if (!g.length) g.push({ g: "tune", c: ricePalette.fg, t: "Sound, network, battery" })      // (none of them: the way in is still there)
         return g
     }
     readonly property string says: glyphs.map(g => g.t).join("  ·  ")

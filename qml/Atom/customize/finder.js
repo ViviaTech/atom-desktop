@@ -48,7 +48,7 @@ function walk(c, out, at, where, n) {
     }
 }
 // what it can be, in words
-function names(c, r, o) { return (r.of ? r.of.map(a => a[1]) : o.kind === "choice" ? c.answers(o).map(a => a[1]) : []).join(" ") }
+function names(c, r, o) { return (r.of ? r.of.map(a => Array.isArray(a) ? a[1] : a.name || (c.option(a.path) || {}).name || "") : o.kind === "choice" ? c.answers(o).map(a => a[1]) : []).join(" ") }
 
 function plain(s) { return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/colour/g, "color").replace(/centre/g, "center").replace(/favourite/g, "favorite").replace(/grey/g, "gray").replace(/[^\p{L}\p{N}#]+/gu, " ").trim() }
 

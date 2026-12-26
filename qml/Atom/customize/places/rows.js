@@ -11,7 +11,10 @@ function drawn(t, more) { return Object.assign({ t: t, key: t }, more) }
 function group(id, name, rows, more) { return Object.assign({ id: id, name: name, rows: rows.filter(r => r) }, more) }
 // is it of the screen looked at alone? A group says so (`here`), or its settings do
 function mine(c, g) {
-    return g.here === true || (g.rows || []).some(r => { const o = r && r.path && !String(r.path).startsWith("bar.") ? r.option || c.option(r.path) : null; return !!r && !!r.path && String(r.path).startsWith("bar.") || !!o && (o.each === true || o.own === true) })
+    return g.here === true || (g.rows || []).some(r => !!r && (r.path ? [r] : r.t === "Many" ? r.of : []).some(q => {
+        const o = String(q.path).startsWith("bar.") ? null : q.option || c.option(q.path)
+        return !o && String(q.path).startsWith("bar.") || !!o && (o.each === true || o.own === true)
+    }))
 }
 
 // what a depth effect that's on (`on`) is waiting for: its one download, the pictures it looks at, or in words what stopped it
@@ -25,9 +28,9 @@ function depth(c, on) {
 // what a choice of it says while it isn't on this computer yet
 function depthCost(c, line) { const d = c.depth; return d && !d.installed ? { line: line + " Turning it on downloads " + (d.modelMB + d.runtimeMB) + " MB, once." } : {} }
 
-// Atom's settings that stand with what they change, beside those it has of its own (a widget of the taskbar by its plugin, one of the desktop
-// or the lock screen by its id)
-const ALSO = { "com.viviatech.clock": ["clock.hours"], clock: ["clock.hours"], lock: ["clock.hours"] }
+// Atom's settings that stand with what they change, beside those it has of its own (a widget of the desktop or the lock
+// screen by its id; the taskbar's: taskbar.js OWN)
+const ALSO = { clock: ["clock.hours"], lock: ["clock.hours"] }
 function also(id) { return (ALSO[id] || []).map(p => opt(p)) }
 
 // what an add-on's thing has to set; `but`: those with a row of their own

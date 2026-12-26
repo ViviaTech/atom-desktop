@@ -239,6 +239,17 @@ class OneWayBack(Desk):
             self.assertEqual(self.rice("undo", "--only", str(first)), ("Taken back: the change to Weather", None))
             self.assertEqual(told.pop()["values"], {"unit": "C"})
 
+    def test_the_pinned_apps(self):
+        """Each one moved or taken off is a step, however soon after the last (qml/Atom/customize/rows/PinsRow.qml)."""
+        told = []
+        with mock.patch.object(bar, "post", told.append):
+            for was, now in ((["a", "b", "c"], ["b", "a", "c"]), (["b", "a", "c"], ["b", "c"])):
+                self.rice("undo", "--widget", "31", json.dumps({"launchers": was}), json.dumps({"launchers": now}), "the app icons")
+            self.assertEqual([s["did"] for s in undo.load()["steps"]], ["the app icons' settings"] * 2)
+            for want in (["b", "a", "c"], ["a", "b", "c"]):
+                self.assertEqual(self.rice("undo"), ("Undone: the change to the app icons", None))
+                self.assertEqual(told.pop()["values"], {"launchers": want})
+
     def test_the_icons(self):
         there = [{"id": i, "name": i, "atoms": False, "missing": False, "samples": []} for i in ("breeze-dark", "char-white")]
         options.put({"icons.set": "breeze-dark"})

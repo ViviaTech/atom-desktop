@@ -4,6 +4,7 @@
 // says "Thursday 24 December", not "quinta-feira").
 //
 //   Region.time(d)                       14:05, 2:05 PM
+//   Region.time(d, true)                 14:05:09, 2:05:09 PM
 //   Region.clock(d)                      the same without AM/PM, where there's no room for it (14:05, 2:05)
 //   Region.hours(d), minutes(d)          the two halves of a big clock; hours(d, true): always two digits
 //   Region.hour(14)                      an hour alone, in a row of them: 14, 2 PM
@@ -43,9 +44,11 @@ function halves(as) {
     return want === "12" || want !== "24" && _theirs()
 }
 function _own(d) { return hours(d) + ":" + minutes(d) }         // (not as the region counts)
-function time(d) {
-    if (halves() !== _theirs()) return _own(d) + (halves() ? d.getHours() < 12 ? " AM" : " PM" : "")
-    return home().toString(d, home().timeFormat(1)).replace(/[\u202f\u00a0]/g, " ")
+function time(d, secs) {
+    if (halves() !== _theirs()) return _own(d) + (secs ? ":" + seconds(d) : "") + (halves() ? d.getHours() < 12 ? " AM" : " PM" : "")
+    let as = home().timeFormat(1)
+    if (secs) as = as.replace(/([:.]?)mm?/, (m, by) => m + (by || ":") + "ss")         // (parted as the minutes are)
+    return home().toString(d, as).replace(/[\u202f\u00a0]/g, " ")
 }
 function clock(d) {     // (a format without its AM/PM would count to 24: the word itself is taken out)
     if (halves() !== _theirs()) return _own(d)
@@ -56,6 +59,7 @@ function hours(d, two, as) {        // (`as`: "12" or "24", where whoever shows 
     const half = halves(as), n = d.getHours(), h = String(half ? n % 12 || 12 : n)
     return h.length < 2 && (two || !half) ? "0" + h : h
 }
+function seconds(d) { return String(d.getSeconds()).padStart(2, "0") }
 function minutes(d) { return String(d.getMinutes()).padStart(2, "0") }
 function hour(h) {
     const n = Number(h)

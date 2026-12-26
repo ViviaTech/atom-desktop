@@ -60,6 +60,8 @@ QtObject {
         case "aim": m.target = w; return
         case "anyWall": { const all = ((m.page && m.page.walls) || []).filter(x => x.path !== c.shown.image); if (all.length) deeds.run("wall", all[Math.floor(Math.random() * all.length)].path); return }
         case "addWall": deeds.file({ title: "Pick a picture", kinds: ["Pictures and videos (*.jpg *.jpeg *.png *.webp *.mp4 *.webm *.mkv *.mov)"] }, path => deeds.rice("wall", [path, "--keep", "--screen", c.target])); return
+        case "markFile": deeds.file({ title: "Pick a picture", kinds: ["Pictures (*.svg *.png *.webp *.jpg *.jpeg)"] }, path => c.set("taskbar.launcher.own", path)); return
+        case "pins": deeds.pins(w[0], w[1]); return
         case "accents": for (const r of ["primary", "secondary", "tertiary"]) c.set("colours." + r, ""); return
         case "feel": if (w in Places.SPEEDS) c.set("motion.speed", Places.SPEEDS[w]); return
         case "keyboard": c.set("here.keyboard", w); return
@@ -152,6 +154,16 @@ QtObject {
             else if (source.indexOf("#made") >= 0) { if (bad) deeds.page.say(err.trim().split("\n").pop()); else deeds.page.leave(() => Qt.openUrlExternally("file://" + deeds.folder)) }
             else if (source.indexOf("#sound") >= 0 && bad) deeds.page.say(err.trim().split("\n").pop())
         }
+    }
+    // the pinned apps, in the order of `all`: the widget's own setting (every bar's: com.viviatech.glimpse), with a step of its own for Undo
+    function pins(id, all) {
+        const a = (c.arrangement.things[id] || {}).applet
+        if (!a) return
+        const was = Array.from(a.configuration.launchers)
+        if (JSON.stringify(was) === JSON.stringify(all)) return
+        a.configuration.launchers = all
+        a.configuration.writeConfig()
+        m.run("pins", m.riceCmd(["undo", "--widget", String(id), JSON.stringify({ launchers: was }), JSON.stringify({ launchers: all }), "the app icons"]))
     }
     // a file, by the system's own window: { title, kinds, saves, name: what to call the new one }
     property var filed: null

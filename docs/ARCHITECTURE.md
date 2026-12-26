@@ -236,6 +236,9 @@ global shortcuts.
   screen, from the main screen's), `convert()` (KDE's panel -> Atom bar through Plasma's own panel-to-panel move,
   a backup first in `~/.local/state/rice/backups/`), `add_meters()` (a module's meters onto every bar), and
   `rice.py bar ...`. `atom/barkeep.py` keeps what's on the bars, so a move, a widget taken off or a bar deleted has its way back. `atom/panel.py` keeps the plasmashell scripting helper, the thickness and the meters' widgets.
+- **What a widget has to set** is `taskbar.<widget>.<option>` in `atom/options/table.py` (a screen can have its own), read by the widget with
+  `Prefs.get(path, pal)` and shown on its sheet by `OWN` in `places/taskbar.js`. The pinned apps are the widget's own list
+  (`com.viviatech.glimpse`), changed there by `rows/PinsRow.qml`. A widget is never empty: with all of its rings or icons off, a sign stands for its panel.
 - **Changed on the Customize page** ("Edit Taskbar…", `atom bar edit`): what's on it, where it is and how it looks. The page draws the
   islands larger under the picture and says what moved over the Bus topic `atombar` (`set`, `adopt`, `rehome`, `cover`: the islands stay on
   that screen); the running bar moves it at once and `atom bar arrange` keeps it. The shelf of what isn't on it comes from runtime metadata

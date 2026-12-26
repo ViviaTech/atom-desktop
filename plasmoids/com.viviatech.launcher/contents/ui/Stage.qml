@@ -337,6 +337,7 @@ Window {
         searchOpen = false
         searchP = 0
         searchLayer.query.focus = false        // (or the hidden field has the keys the next time it opens: Esc and the arrows did nothing)
+        if (!wanted && !finder) Shell.launcherPage = pagesOf[tab] || "home"
         if (!wanted) { managing = false; tab = 0 }
         if (stage.active && !wanted) handBack()
     }
@@ -414,6 +415,7 @@ Window {
     readonly property var emptyHome: ({ pages: [], byCat: ({}), rev: 0 })
     readonly property var hm: stage.launcher.homeModel || emptyHome
     property int tab: 0                         // 0 Home, 1 Apps, 2 Games (HomeModel's order)
+    readonly property var pagesOf: ["home", "apps", "games"]
     readonly property var emptyPage: ({ id: "", rows: [] })
     function pageAt(p) { return hm.pages[p] || emptyPage }
     readonly property var page: pageAt(tab)
@@ -678,11 +680,11 @@ Window {
     }
 
 
-    // fresh every time it opens: Home, the first pin, no query
+    // fresh every time it opens: Home (or the page chosen), the first pin, no query
     function prepareOpen() {
         managing = false
         const carry = Shell.args && Shell.args.carry && !finder ? Shell.args.carry : null
-        tab = carry ? carry.tab : 0
+        tab = carry ? carry.tab : Math.max(0, pagesOf.indexOf(launcher.opensOn()))
         states = carry ? carry.states : freshStates()
         focusRev++
     }

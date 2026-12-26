@@ -30,8 +30,10 @@ MouseArea {
 
     hoverEnabled: true
     function globalRect() { return Shell.rectOf(isl, -reach, -reach, width + 2 * reach, height + 2 * reach) }
+    property var does: null             // what a click does instead (its panel still grows from here: show())
     onClicked: press()
-    function press() {
+    function press() { if (isl.does && !isl.open) isl.does(); else isl.show() }
+    function show() {
         if (!kind) return
         if (open && !own) Shell.close()
         else Shell.toggle(kind, screenName, globalRect(), args)
@@ -43,11 +45,12 @@ MouseArea {
     }
 
     // (only while it's shown: one in a widget the bar keeps in its stash has no place)
-    property bool placed: false
+    property string placed: ""           // the kind it's on the map as
     function place() {
         if (!kind || !screenName || !visible || !(width > 0) || !(height > 0)) return
+        if (placed && placed !== kind) Shell.forget(placed, screenName)
         Shell.place(kind, screenName, globalRect())
-        placed = true
+        placed = kind
     }
 
     // on an Atom Bar, its slot (qml/AtomBar/AppletSlot.qml) lights the widget's island while the sheet is open
@@ -74,12 +77,13 @@ MouseArea {
     onWidthChanged: Qt.callLater(place)
     onHeightChanged: Qt.callLater(place)
     onVisibleChanged: if (visible) Qt.callLater(place)
+    onKindChanged: Qt.callLater(place)
     onScreenNameChanged: Qt.callLater(place)
     Component.onCompleted: Qt.callLater(place)
     Component.onDestruction: {
         if (isl.openIn)
             isl.openIn.sheetOpen(isl, false)
-        if (isl.placed && kind && screenName)
-            Shell.forget(kind, screenName)
+        if (isl.placed && screenName)
+            Shell.forget(isl.placed, screenName)
     }
 }

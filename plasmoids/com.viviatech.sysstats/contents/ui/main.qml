@@ -12,7 +12,8 @@ import Rice
 // right now. GPUs are found at runtime, any number and vendor (Atom Vitals and Gpus, atom/gpus.py): the bar's one GPU ring is
 // the busiest awake GPU's (a fixed width whatever wakes or sleeps); none without a GPU that can tell its load. With
 // settings taskbar.gpus "each" the bar has a ring per such GPU instead, in the
-// order they were found, a sleeping one's empty with its glyph dimmed (still a fixed width); the popup keeps one.
+// order they were found, a sleeping one's empty with its glyph dimmed (still a fixed width); the popup keeps one. Which of them the
+// bar shows is taskbar.sys.cpu, mem, gpu; none: a glyph stands there for the popup, which always has them all.
 PlasmoidItem {
     id: root
 
@@ -50,17 +51,18 @@ PlasmoidItem {
     readonly property bool hasGpu: vitals.hasGpu
     readonly property var stats: vitals.stats
     readonly property int statCount: stats.length
-    // the bar's rings: `stats`, or with a ring per GPU (taskbar.gpus "each", 2+ GPUs that can tell their load) the GPU
+    // the bar's rings, of those chosen (taskbar.sys.*): `stats`, or with a ring per GPU (taskbar.gpus "each", 2+ GPUs that can tell their load) the GPU
     // one split, each GPU by its own load (0 asleep)
     readonly property var ringGpus: gpus.gpuList.filter(g => g.smi || g.missing.indexOf("load") < 0)
     readonly property bool eachGpu: Prefs.get("taskbar.gpus") === "each" && ringGpus.length > 1
-    readonly property var barStats: !eachGpu ? stats : stats.slice(0, 2).concat(ringGpus.map(g => {
+    readonly property var chosen: ["cpu", "mem", "gpu"].filter(k => Prefs.get("taskbar.sys." + k, pal))
+    readonly property var barStats: (!eachGpu ? stats : stats.slice(0, 2).concat(ringGpus.map(g => {
         const e = gpus.list.find(x => x.id === g.id)
         const asleep = !e || e.asleep
         return { key: "gpu", label: g.short || "GPU", icon: g.integrated ? "developer_board" : "stadia_controller",
                  value: asleep || e.load === null ? 0 : e.load, from: "tertiary", to: "primary", asleep: asleep }
-    }))
-    readonly property int barCount: eachGpu ? 2 + ringGpus.length : statCount
+    }))).filter(s => chosen.indexOf(s.key) >= 0)
+    readonly property int barCount: barStats.length
     // the screen's own colour family; past 70 / 90 % the (harmonized) warning colours take over
     function heat(v, base) { return vitals.heat(v, base, pal) }
     // the battery the other way round: under 20 / 10 % charge
@@ -143,13 +145,14 @@ PlasmoidItem {
     readonly property real ringW: (ctx.upright ? 26 : 22) * uiScale
     readonly property real gap: (ctx.upright ? 14 : Tokens.space.sm) * uiScale
     readonly property real ends: ctx.upright ? (ctx.padStart + ctx.padEnd) * uiScale : 2 * Tokens.space.md * uiScale
-    readonly property int cells: barCount + (unplugged ? 1 : 0)
+    readonly property int cells: Math.max(1, barCount + (unplugged ? 1 : 0))
+    readonly property bool bare: barCount === 0 && !unplugged
     readonly property bool one: ctx.upright && fit.step >= 1 && cells > 1
     readonly property var riceFit: ctx.upright ? [barLength(cells), barLength(1)] : [barLength(cells)]
     function barLength(n) { return ends + n * ringW + (n - 1) * gap }
     // the ring that stands for them all: the highest, or the battery's when it's low
     readonly property int lead: {
-        if (unplugged && battery.value <= 20) return barCount
+        if (!barCount || unplugged && battery.value <= 20) return barCount
         let at = 0
         for (let i = 1; i < barStats.length; i++)
             if (barStats[i].value > barStats[at].value) at = i
@@ -189,6 +192,14 @@ PlasmoidItem {
             flow: root.ctx.upright ? GridLayout.TopToBottom : GridLayout.LeftToRight
             columnSpacing: root.gap
             rowSpacing: root.gap
+            Text {
+                visible: root.bare
+                Layout.preferredWidth: root.ringW
+                horizontalAlignment: Text.AlignHCenter
+                text: "monitoring"
+                color: pal.fg
+                font { family: Tokens.font.icons; pixelSize: Math.round(root.ringW) }
+            }
             Repeater {
                 // a count: `stats` is a new array on every sensor update, and using it as the model
                 // destroyed and rebuilt (blank, then sweeping from 0) every ring each time.

@@ -5,6 +5,7 @@ import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasmoid
 import org.kde.kirigami as Kirigami
 import org.kde.taskmanager as TaskManager
+import Atom
 import Rice
 
 // The bar part of Glimpse: pinned launchers (PinTile), lit when their app runs anywhere.
@@ -26,16 +27,22 @@ Item {
     readonly property bool upright: ctx.upright
     readonly property real freeH: ctx.restReach > 0 ? ctx.restReach
                                   : Window.window ? (upright ? Math.min(width, Window.window.width - 4) : Math.min(height, Window.window.height - 4)) : (upright ? width : height)
-    readonly property int iconSize: Math.max(16, Math.min(Math.round(Kirigami.Units.iconSizes.medium * g.uiScale * ctx.grow * 1.6), Math.round(freeH * 0.78)))
+    readonly property int fullSize: Math.max(16, Math.min(Math.round(Kirigami.Units.iconSizes.medium * g.uiScale * ctx.grow * 1.6), Math.round(freeH * 0.78)))
     // a pin's room along the bar
-    readonly property int pinW: iconSize + Math.round(iconSize * (upright ? 0.16 : 0.08))
+    readonly property real apart: upright ? 1.16 : 1.08
+    readonly property int fullW: fullSize + Math.round(fullSize * (apart - 1))
+    // short of room they fold, or (taskbar.pins.fold off) all of them get as small as it takes
+    readonly property bool folds: Prefs.get("taskbar.pins.fold", bar.g.pal)
+    readonly property int leastW: Math.round(fullW * 0.55)
+    readonly property int pinW: folds || !folding || count < 1 ? fullW : Math.max(leastW, Math.min(fullW, Math.floor(((upright ? height : width) - 2 * ends + 1) / count) - 1))
+    readonly property int iconSize: pinW === fullW ? fullSize : Math.floor(pinW / apart)
     readonly property real ends: upright ? Math.round(5 * g.uiScale * ctx.grow) : 0     // (before the first and after the last)
     readonly property int count: g.launchers.count
     // the screen's edge the bar stands on, "" when it lies along the top or the bottom
     readonly property string side: !upright ? "" : Plasmoid.location === PlasmaCore.Types.RightEdge ? "right" : "left"
     // every pin, 1 px apart; folded as far as it goes: one pin and the folder
-    readonly property real natural: count > 0 ? count * (pinW + 1) - 1 + 2 * ends : 0
-    readonly property real tightest: count > 2 ? 2 * pinW + 1 + 2 * ends : natural
+    readonly property real natural: count > 0 ? count * (fullW + 1) - 1 + 2 * ends : 0
+    readonly property real tightest: !folds && count > 0 ? count * (leastW + 1) - 1 + 2 * ends : count > 2 ? 2 * fullW + 1 + 2 * ends : natural
     // what this widget takes at each fit step (g.riceFit, for BarFit)
     readonly property var fitWidths: [natural, natural, natural, tightest]
     // pins fold only from step 3: until then the numbers on the right go first
@@ -54,7 +61,7 @@ Item {
     // how many pins the room holds: all, or as many as fit beside the folder (which takes 2 at least)
     readonly property int shown: {
         const room = upright ? height : width
-        if (!folding || count <= 2 || room >= natural - 0.5) return count
+        if (!folds || !folding || count <= 2 || room >= natural - 0.5) return count
         const slots = Math.floor((room - 2 * ends + 1) / (pinW + 1))
         return Math.max(1, Math.min(count - 2, slots - 1))
     }

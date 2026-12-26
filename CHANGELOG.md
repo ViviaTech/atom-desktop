@@ -54,6 +54,14 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - **Notifications** stand by the taskbar or in the corner you choose, for as long as you say. **The clipboard** keeps as many as you say, pictures too (from the next login).
 - All of it is on the Customize page, at Panels.
 
+**Each of the taskbar's widgets has settings of its own**, on its sheet there, for every screen or for one
+- **The launcher's button**: Atom's mark, your system's or a picture of yours, and the page it opens on (Home, Apps or where you were).
+- **Your pinned apps**: drag them into order, unpin them, pin another. Open apps are marked with dots, a glow or a line, an app with news has a small
+  count, and short of room they fold into one or get smaller, as you like.
+- **The system's rings and icons**: which of them show. Quiet apps stand in a stack, each by itself or not at all. A click opens the Control Center or
+  the small one (that was in KDE's window for it).
+- **The power button** can lock at once; hold it for the page. **The clock** can have the whole date or none, and the seconds. It wears the font for clocks.
+
 **The Customize page moves better**
 - It opens at once, and from the launcher as one movement. What the pointer is over lights up again.
 - **The left stick of a controller is the pointer** there, in the launcher and on the power page. The D-pad goes from one setting to the next.

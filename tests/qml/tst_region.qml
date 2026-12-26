@@ -77,6 +77,15 @@ TestCase {
         compare(Region.date(at, "dddd, d MMMM yyyy"), "Donnerstag, 24. Dezember 2026")
         compare(Region.week()[0].letter, "M")
     }
+    function test_the_seconds_too() {
+        const now = new Date(2026, 0, 1, 14, 5, 9)
+        for (const [region, said] of [["pt_PT", "14:05:09"], ["en_US", "2:05:09 PM"], ["fi_FI", "14.05.09"], ["ko_KR", "2:05:09"]]) {
+            Region.pretend(region, "")
+            verify(Region.time(now, true).indexOf(said) >= 0, region + ": " + Region.time(now, true))
+        }
+        for (const l of Qt.locale().uiLanguages.concat(["fr_CA", "bg_BG", "ar_EG", "da_DK"])) { Region.pretend(l.replace("-", "_"), ""); verify(Region.time(now, true).length > Region.time(now).length, l) }
+        Region.pretend("", "")
+    }
     function test_a_week_from_another_day() {
         Region.pretend("de_DE", "en_US")
         compare(Region.week(0).map(d => d.day), [0, 1, 2, 3, 4, 5, 6])

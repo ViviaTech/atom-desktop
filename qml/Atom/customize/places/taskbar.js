@@ -92,12 +92,30 @@ const place = {
         return w && w.own ? w.applet : null
     }
 }
+// what each of Atom's own widgets has to set
+const ICONS = [["bell", "notifications"], ["mic", "mic"], ["wifi", "wifi"], ["bt", "bluetooth"], ["vol", "volume_up"], ["bat", "battery_full"]]
+const icons = but => R.drawn("Many", { key: "icons", name: "Shown", line: "What's on the taskbar. The rest stays in the Control Center.", words: "tray volume wifi battery", across: 3, says: ["on the taskbar", "only in its panel"],
+    of: ICONS.filter(i => i[0] !== but).map(i => ({ path: "taskbar.tray." + i[0], icon: i[1] })) })
+const OWN = {
+    "com.viviatech.launcher": c => {
+        const yours = c.get("taskbar.launcher.mark") === "yours"
+        return [R.opt("taskbar.launcher.mark", { of: [["atom", "Atom"], ["os", c.system], ["yours", "Yours"]] }), yours && R.opt("taskbar.launcher.own", { t: "Icon" }),
+            yours && R.acts("file", [R.act("A picture of yours", "add_photo_alternate", "From your files instead.", "markFile")]), R.opt("taskbar.launcher.opens")]
+    },
+    "com.viviatech.glimpse": (c, w) => [R.drawn("Pins", { key: "pins", name: "Pinned", line: "Drag one to its place, or press it for more.", words: "favourites favorites dock apps", with: w.id }), R.opt("taskbar.pins.run"),
+        R.opt("taskbar.pins.badge"), R.opt("taskbar.pins.fold")],
+    "com.viviatech.sysstats": c => [R.opt("taskbar.sys.cpu"), R.opt("taskbar.sys.mem"), c.gpus > 0 && R.opt("taskbar.sys.gpu"), c.gpus > 1 && c.get("taskbar.sys.gpu") && R.opt("taskbar.gpus")],
+    "com.viviatech.status": () => [icons(), R.opt("taskbar.tray.apps"), R.opt("taskbar.tray.opens")],
+    "com.viviatech.quick": () => [icons("bell")],
+    "com.viviatech.session": () => [R.opt("taskbar.power.opens")],
+    "com.viviatech.clock": () => [R.opt("taskbar.clock.date"), R.opt("taskbar.clock.secs"), R.opt("clock.hours")]
+}
 // what a widget has to set of its own
 function ownOf(c, w) {
     const adds = w.module ? R.options(c.module(w.module)) : [], theirs = w.module ? c.panels.find(x => x.addon === w.module) : null
     const opens = theirs ? ["panels", theirs.key] : OPENS[w.plugin], p = theirs || (opens && opens[0] === "panels" ? c.panels.find(x => x.key === opens[1]) : null)
     return (w.own ? Kde.groups(c.book) : []).concat([
-        R.group("own", "", [w.plugin === "com.viviatech.sysstats" && c.gpus > 1 && R.opt("taskbar.gpus")].concat(R.also(w.plugin), adds)),
+        R.group("own", "", (OWN[w.plugin] ? OWN[w.plugin](c, w) : []).concat(adds)),
         R.group("opens", "", [opens && (p ? R.door(opens, p.name, p.icon, "", "What it opens: " + p.line[0].toLowerCase() + p.line.slice(1), { whole: true, keys: c.keysOf(p) })
             : opens[0] === "launcher" ? R.door(opens, "The launcher", "blur_on", c.said("launcher.style"), "What it opens: its style, its material and its size.", { whole: true })
             : opens[1] === "strip" ? R.door(opens, "Top strip", "border_top", c.get("strip.show") ? c.said("strip.look") : "Off", "The same windows, from the top edge.", { whole: true }) : null)])])

@@ -6,7 +6,8 @@ import Atom
 import Rice
 
 // The session island: the power glyph on the bar. A click opens the power overlay (Atom PowerWindow): a
-// ripple of blur spreads from this island over every screen and the session's actions come up big here.
+// ripple of blur spreads from this island over every screen and the session's actions come up big here. Or it locks at once
+// (taskbar.power.opens "lock"): then holding it opens the overlay.
 PlasmoidItem {
     id: root
 
@@ -14,13 +15,18 @@ PlasmoidItem {
     BarContext { id: ctx; widget: root }
     readonly property real uiScale: pal.uiScale * ctx.grow
 
-    toolTipMainText: "Session"
-    toolTipSubText: "Lock, sleep, log out, restart, shut down"
+    readonly property bool locks: Prefs.get("taskbar.power.opens", pal) === "lock"
+    RiceShell { id: sh }
+
+    toolTipMainText: root.locks ? "Lock" : "Session"
+    toolTipSubText: root.locks ? "Hold it to sleep, log out, restart or shut down" : "Lock, sleep, log out, restart, shut down"
     preferredRepresentation: compactRepresentation
 
     compactRepresentation: Island {
         id: compact
         kind: "power"
+        does: root.locks ? () => Shell.act("power button", "lock", () => sh.exec("lock", ["loginctl", "lock-session"])) : null
+        onPressAndHold: compact.show()
         // the same side padding as every rice bar widget
         // whole pixels: the panel sizes a widget to the floor of a fractional width but keeps the room,
         // and the island's glass then parts at the joint (a hairline of wallpaper)

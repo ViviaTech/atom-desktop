@@ -3,6 +3,7 @@ import QtQuick.Shapes
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.extras as PlasmaExtras
 import org.kde.kirigami as Kirigami
+import Atom
 import Rice
 
 // One pinned launcher (a row of g.launchers), lit when its app runs anywhere (dots, a glow or an
@@ -28,7 +29,7 @@ Item {
     width: iconSize + 12
     Accessible.role: Accessible.Button
     Accessible.name: model.AppName || model.display || ""
-    Accessible.description: attention ? i18n("Wants your attention") : focused ? i18n("In front")
+    Accessible.description: attention ? i18n("Wants your attention") : unread ? i18np("1 new", "%1 new", unread) : focused ? i18n("In front")
                           : count ? i18np("1 window", "%1 windows", count) : i18n("Not running")
     Accessible.onPressAction: lb.press()
     onCountChanged: {
@@ -159,6 +160,16 @@ Item {
         height: lb.side ? span : 2
         radius: 1
         color: lb.attention ? lb.g.cRed : lb.focused ? lb.tint : C.alpha(lb.tint, 0.6)
+    }
+
+    // what it has that you haven't seen (Atom Notify), on its corner
+    readonly property int unread: Prefs.get("taskbar.pins.badge", g.pal)
+        ? Notify.unreadFor([lb.model.AppName, lb.model.AppId, String(lb.model.LauncherUrlWithoutIcon || "").replace(/^.*[:/]/, "")].filter(n => n).map(n => String(n).replace(/\.desktop$/, ""))) : 0
+    NewsCount {
+        pal: lb.g.pal
+        ui: Math.max(1, lb.iconSize / 26)
+        count: lb.unread
+        x: icon.x + icon.width * 0.9 - width / 2; y: icon.y + icon.height * 0.12 - height / 2
     }
 
     PlasmaCore.ToolTipArea {
