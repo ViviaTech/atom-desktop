@@ -229,7 +229,7 @@ for p in "${parts[@]}"; do
         where() { between "$1" "$L" | grep "ATOM card at card" | tail -1 | awk '{print $(NF-1), $NF}'; }
         has "no hint under a card" under "hints 0" "$A"
         has "a hint again once it's gone" alone "hints 1" "$A"
-        first=$(grep "ATOM card at card" "$L" | head -1 | awk '{print $(NF-1), $NF}'); aside=$(where aside)
+        first=$(sed '/ATOM ## aside/q' "$L" | grep "ATOM card at card" | tail -1 | awk '{print $(NF-1), $NF}'); aside=$(where aside)   # (the last: the bar was filling up)
         [ -n "$aside" ] && [ "$aside" != "$first" ]; ok "a panel sends it aside ($first to $aside)" $? 0
         ok "and it comes back" "$(where back)" "$first" ;;
     quiet)
