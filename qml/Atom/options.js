@@ -67,6 +67,8 @@ var OPTIONS = {
     "wallpaper.from": {"kind": "choice", "of": ["mood", "some", "all"], "default": "mood"},
     "wallpaper.order": {"kind": "choice", "of": ["mix", "row"], "default": "mix"},
     "wallpaper.each": {"kind": "switch", "default": false},
+    "wallpaper.rest_covered": {"kind": "switch", "default": true},
+    "wallpaper.rest_battery": {"kind": "switch", "default": true},
     "wallpaper.starred": {"kind": "list", "default": []},
     "day.on": {"kind": "switch", "default": false},
     "day.light": {"kind": "text", "default": ""},

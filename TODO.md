@@ -259,7 +259,7 @@ Done 2026-12-26, as the lab has them: the pointer (theme and size; its page is w
 the apps' style, the files on the desktop, a wallpaper that turns by itself, day and night with the warmer light, which apps follow the wallpaper,
 the splash, and KDE's global themes as a look to try on. The window switcher and the volume and brightness pop-up are Atom's own.
 
-- [ ] **Moving wallpapers** (video or a shader), with a rest under full screens and on battery.
+- [ ] **A wallpaper that a shader draws.** Videos are in (2026-12-26). Still to be seen on a real screen: that one rests while the screen is off.
 - [ ] **More from the store**: KDE's "Get new" (KNewStuff) for pointers, icons, sounds and widgets inside our own page, with the size, the author
   and what it runs before installing.
 

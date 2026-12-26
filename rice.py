@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Atom Desktop: set a wallpaper and re-theme the desktop from it.
 
-    atom <image>             set a specific image
+    atom <image> [--keep]    set a specific image, or a video, which then moves; --keep: a copy goes to your pictures
     atom next|prev           step through the wallpaper collection (settings wallpaper.folder)
     atom random              pick a random one
     atom restore             re-apply the current wallpaper's theme
@@ -760,7 +760,7 @@ def command(arg, args, target, screen_given):
         import atom
         print(f"Atom Desktop {atom.__version__}")
     elif arg in ("next", "prev", "random", "restore") or walls.is_image(arg):
-        theme.pick(arg, target)
+        theme.pick(str(walls.keep(arg)) if "--keep" in args and walls.is_image(arg) else arg, target)
     else:
         sys.exit(no_command(arg))
 

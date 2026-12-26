@@ -1,15 +1,17 @@
 """The wallpapers: the collection, picking one (next / prev / random / a file), whether a file can be one at
 all, its thumbnail, and the palette it gives (cached per image, settings and overrides)."""
+import filecmp
 import hashlib
 import json
 import os
 import random
+import shutil
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-from . import options, palette, util
+from . import moving, options, palette, util
 from .util import CACHE, STATE
 
 WALLDIR = util.wallpaper_dir()          # (the setting wallpaper.folder, else Pictures/Wallpapers)
@@ -24,13 +26,22 @@ EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 
 
 def walls():
-    return sorted(p for p in WALLDIR.iterdir() if p.suffix.lower() in EXTS) if WALLDIR.is_dir() else []
+    """Every picture of the collection, by name; of a video, its still (moving.py)."""
+    if not WALLDIR.is_dir():
+        return []
+    there = [moving.still(p) if moving.is_video(p) else p for p in WALLDIR.iterdir() if p.suffix.lower() in EXTS | moving.EXTS]
+    return sorted((p for p in there if p), key=lambda p: (p.name, p))
+
+
+def waiting():
+    """How many videos are in the collection that can't be shown for want of ffmpeg."""
+    return 0 if moving.can() or not WALLDIR.is_dir() else sum(moving.is_video(p) and moving.still(p) is None for p in WALLDIR.iterdir())
 
 
 def is_image(arg):
     """Does `arg` say a file (one that's there, or a path or picture's name that isn't) rather than a command?"""
     p = Path(arg).expanduser()
-    return "/" in arg or p.suffix.lower() in EXTS or p.is_file()
+    return "/" in arg or p.suffix.lower() in EXTS | moving.EXTS or p.is_file()
 
 
 def set_current(img):
@@ -119,11 +130,37 @@ def pick(arg, cur=None, taken=(), portrait_screen=None):
     p = Path(arg).expanduser().resolve()
     if not p.is_file():
         sys.exit(f"not a file: {p}")
+    if moving.is_video(p):
+        return moving.still(p) or sys.exit(f"{p.name} can't be read as a video" if moving.can() else "a wallpaper that moves needs ffmpeg installed")
     return p
+
+
+def keep(f):
+    """`f` in the collection: a copy of it there, or itself where it's one of it already."""
+    f = Path(f).expanduser().resolve()
+    if why := unusable(f):
+        sys.exit(f"{f.name} {why}")
+    if f.parent == WALLDIR.resolve():
+        return f
+    WALLDIR.mkdir(parents=True, exist_ok=True)
+    out, n = WALLDIR / f.name, 2
+    while out.exists():
+        if filecmp.cmp(out, f, shallow=False):
+            return out
+        out, n = WALLDIR / f"{f.stem} {n}{f.suffix}", n + 1
+    tmp = out.with_name(f".{os.getpid()}-{out.name}")
+    try:
+        shutil.copyfile(f, tmp)
+        tmp.replace(out)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return out
 
 
 def unusable(img):
     """Why `img` can't be a wallpaper here, or "" if it can."""
+    if moving.is_video(img):
+        return "" if moving.still(img) else "can't be read" if moving.can() else "moves, and that needs ffmpeg installed"
     if img.suffix.lower() not in EXTS:
         return f"isn't a supported format (only {', '.join(sorted(EXTS))})"
     try:

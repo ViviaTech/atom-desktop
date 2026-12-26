@@ -122,6 +122,26 @@ PlasmoidItem {
         }
     }
 
+    // ---- the wallpaper in this desktop's window: what KDE draws it with
+    function wallpapers() {
+        const w = root.Window.window, items = []
+        const look = (it, deep) => {
+            for (const c of it.children) if (/^WallpaperItem/.test(String(c))) items.push(c); else if (deep < 6) look(c, deep + 1)
+        }
+        if (w) look(w.contentItem, 0)
+        return items
+    }
+    // one that moves plays over it
+    readonly property string moves: said && said.moves || ""
+    property Item wall: null
+    property int wallTries: 0
+    onMovesChanged: wallTries = 0
+    Timer {
+        interval: 500; running: root.moves !== "" && root.wall === null && root.wallTries < 40; repeat: true; triggeredOnStart: true
+        onTriggered: { root.wall = root.wallpapers()[0] || null; root.wallTries++ }
+    }
+    Moving { parent: root.wall; anchors.fill: parent; z: 10; visible: root.wall !== null; screenName: root.screenName; video: root.wall ? root.moves : "" }
+
     // ---- the Customize page shows this desktop taken apart, the wallpaper a layer of its own (Shell.posed): meanwhile the desktop's
     // window, under the page, goes without it, and is icons and widgets alone
     readonly property bool posed: Shell.posed !== "" && Shell.posed === screenName
@@ -129,12 +149,9 @@ PlasmoidItem {
     onPosedChanged: posed ? bare() : dress()
     Component.onDestruction: dress()
     function bare() {
-        const w = root.Window.window, items = []
-        const look = (it, deep) => {
-            for (const c of it.children) if (/^WallpaperItem/.test(String(c))) items.push(c); else if (deep < 6) look(c, deep + 1)
-        }
+        const w = root.Window.window
         if (bared || !w) return
-        look(w.contentItem, 0)
+        const items = root.wallpapers()
         if (!items.length) { console.warn("atom desk: no wallpaper to put aside on", root.screenName); return }
         bared = { items: items.map(it => ({ it: it, opacity: it.opacity })), window: w, color: String(w.color) }
         for (const it of items) it.opacity = 0

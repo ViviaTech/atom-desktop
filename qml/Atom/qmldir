@@ -14,6 +14,7 @@ Vitals 1.0 Vitals.qml
 DeskWidget 1.0 desk/DeskWidget.qml
 DeskFigure 1.0 desk/DeskFigure.qml
 WidgetView 1.0 desk/WidgetView.qml
+Moving 1.0 desk/Moving.qml
 PowerWindow 1.0 PowerWindow.qml
 GameMenu 1.0 GameMenu.qml
 Backdrop 1.0 Backdrop.qml

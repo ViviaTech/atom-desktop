@@ -59,7 +59,7 @@ QtObject {
         case "wallAll": m.run("wall", m.riceCmd([w, "--screen", "all"])); return
         case "aim": m.target = w; return
         case "anyWall": { const all = ((m.page && m.page.walls) || []).filter(x => x.path !== c.shown.image); if (all.length) deeds.run("wall", all[Math.floor(Math.random() * all.length)].path); return }
-        case "addWall": deeds.file({ title: "Pick a picture", kinds: ["Pictures (*.jpg *.jpeg *.png *.webp *.avif *.jxl)"] }, path => deeds.rice("wall", [path, "--screen", c.target])); return
+        case "addWall": deeds.file({ title: "Pick a picture", kinds: ["Pictures and videos (*.jpg *.jpeg *.png *.webp *.mp4 *.webm *.mkv *.mov)"] }, path => deeds.rice("wall", [path, "--keep", "--screen", c.target])); return
         case "accents": for (const r of ["primary", "secondary", "tertiary"]) c.set("colours." + r, ""); return
         case "feel": if (w in Places.SPEEDS) c.set("motion.speed", Places.SPEEDS[w]); return
         case "keyboard": c.set("here.keyboard", w); return

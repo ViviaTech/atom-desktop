@@ -57,6 +57,13 @@ SettingRow {
                     }
                 }
             }
+            Rectangle {                         // (a video)
+                visible: pic.card.moves === true
+                anchors { right: parent.right; top: parent.top; margins: row.ui.d(6) }
+                width: row.ui.d(27); height: width; radius: width / 2
+                color: Qt.rgba(0, 0, 0, 0.6)
+                Sym { anchors.centerIn: parent; ui: row.ui; size: 17; text: "movie"; color: "#ffffff" }
+            }
             Rectangle { visible: !!pic.card.accent; anchors { right: parent.right; bottom: parent.bottom; margins: row.ui.d(9) } width: row.ui.d(13); height: width; radius: width / 2; color: pic.card.accent || "transparent"; border { width: row.ui.d(1.5); color: Qt.rgba(0, 0, 0, 0.45) } }
             PushChip {
                 id: star

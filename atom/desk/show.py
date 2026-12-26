@@ -7,6 +7,7 @@
                   "plate": what of its box is the glass round it,
                   "plane": the depth it stands at in the picture (what's nearer covers it; null: nothing does)
                   "line": true, "in": "clock"}],                       (it's a line of that one: no box of its own)
+     "moves": the video that plays over the picture ("": it's a picture),
      "apart": [{"url", "t"}]}                   (the picture in its pieces, far to near, once somebody looked at it from the side: atom/depth.py apart)
 
 It's written whenever a screen, its wallpaper or a setting of a widget changes. Two thirds of it are about where things stand
@@ -14,7 +15,7 @@ It's written whenever a screen, its wallpaper or a setting of a widget changes. 
 (atom/depth.py, bin/depth.py), which then has this written again."""
 from pathlib import Path
 
-from .. import addons, depth, options, spots, util
+from .. import addons, depth, moving, options, spots, util
 from . import company, on, place, split
 
 FORMAT = 1
@@ -98,7 +99,7 @@ def _widgets(s, mine, cfg):
             out.append(e | {"in": clock})
             continue
         p, mask = at[w.id], ""
-        if p.get("plane") is not None and (f := depth.near(s["image"], s, p["plane"])).is_file():
+        if p.get("plane") is not None and not moving.moves(s["image"]) and (f := depth.near(s["image"], s, p["plane"])).is_file():
             mask = _uri(f)
         e |= {k: p[k] for k in ("box", "ink", "u")} | {"align": p.get("align", "center"), "hand": a.hand, "figures": []}
         back = place.resolved(w["back"] or "none", p)
@@ -110,6 +111,12 @@ def _widgets(s, mine, cfg):
                 back = "none"
         out.append(e | {"back": back, "mask": mask, "plane": p.get("plane")} | ({"plate": round(place.PLATE * p["u"])} if back == "glass" and not a.face else {}))
     return out
+
+
+def _moves(s):
+    """The video over the picture of screen `s`, or ""."""
+    video = moving.moves(s["image"])
+    return video.as_uri() if video else ""
 
 
 def _apart(s):
@@ -146,7 +153,7 @@ def made(ss, cfg=None):
     except Exception as e:                  # (without a session there's no asking what the taskbars look like)
         util.warn("desk: which look it is can't be told: %s: %s", type(e).__name__, e)
         theme = ""
-    all_ = {s["name"]: {"format": FORMAT, "screen": s, "company": s["name"] == mine, "theme": theme, "widgets": _widgets(s, s["name"] == mine, cfg),
+    all_ = {s["name"]: {"format": FORMAT, "screen": s, "company": s["name"] == mine, "theme": theme, "moves": _moves(s), "widgets": _widgets(s, s["name"] == mine, cfg),
                        "apart": [{"url": _uri(p["file"]), "t": p["t"]} for p in _apart(s)]} for s in ss}
     _figures(all_, mine, cfg)
     return all_

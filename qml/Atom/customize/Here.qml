@@ -61,7 +61,8 @@ Choices {
     readonly property bool ownAccents: ["primary", "secondary", "tertiary"].some(r => h.get("colours." + r))
     function accent(role) { return (h.shown.colours || {})[role] || (h.pal ? h.pal[role] : "#8080ff") }
 
-    // your pictures ([{ id: its path, name, thumb, mood, accent }])
+    readonly property int waiting: (h.model.page && h.model.page.waiting) || 0        // videos among them that can't be shown yet
+    // your pictures ([{ id: its path, name, thumb, moves, mood, accent }])
     WatchedJson { id: read; path: h.home + "/.cache/rice/walls-index.json" }
     readonly property var walls: Walls.sorted(h.model.page, read.value).map(w => Object.assign(w, { id: w.path, line: w.name + "." }))
 

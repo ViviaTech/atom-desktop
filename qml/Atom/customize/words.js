@@ -102,6 +102,8 @@ var SETTINGS = {
     "wallpaper.from": {"path": "wallpaper.from", "name": "From", "line": "Star a picture above to pick it.", "words": "slideshow favourites", "kind": "choice", "of": ["mood", "some", "all"], "default": "mood", "names": {"mood": "The same mood", "some": "The starred ones", "all": "All"}},
     "wallpaper.order": {"path": "wallpaper.order", "name": "Order", "line": "Which one is next.", "kind": "choice", "of": ["mix", "row"], "default": "mix", "names": {"mix": "Shuffled", "row": "One after the other"}},
     "wallpaper.each": {"path": "wallpaper.each", "name": "Each screen its own", "line": "Or the same one everywhere.", "kind": "switch", "default": false},
+    "wallpaper.rest_covered": {"path": "wallpaper.rest_covered", "name": "Rest when covered", "line": "Under a window that fills the screen, or a game, they stand still.", "words": "video live animated moving", "kind": "switch", "default": true},
+    "wallpaper.rest_battery": {"path": "wallpaper.rest_battery", "name": "Rest on battery", "line": "They stand still to save power.", "words": "video live animated moving power", "kind": "switch", "default": true},
     "day.on": {"path": "day.on", "name": "Two looks", "line": "One while it's light, one when it's dark.", "words": "dark mode light mode automatic schedule", "kind": "switch", "default": false},
     "day.light": {"path": "day.light", "name": "By day", "line": "Any of your looks.", "words": "light mode", "kind": "text", "default": ""},
     "day.dark": {"path": "day.dark", "name": "By night", "line": "Any of your looks.", "words": "dark mode", "kind": "text", "default": ""},

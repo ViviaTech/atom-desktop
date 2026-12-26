@@ -14,7 +14,7 @@ function sorted(page, index) {
     const order = m => !m ? 2000 : m.C < 0.03 ? 1000 + (1 - m.L) : (m.hue + 345) % 360
     const list = page.walls.map(w => {
         const m = read[w.name] || null
-        return { file: w.name, path: w.path || page.dir + "/" + w.name, thumb: w.thumb, mood: m ? m.mood : "", pal: m ? m.pal : null,
+        return { file: w.name, path: w.path || page.dir + "/" + w.name, thumb: w.thumb, moves: w.moves === true, mood: m ? m.mood : "", pal: m ? m.pal : null,
                  accent: m && m.pal ? m.pal.primary : "", o: order(m), base: cap(m ? hueName(m) + " " + m.mood : w.name.replace(/\.[^.]+$/, "")) }
     })
     list.sort((a, b) => a.o - b.o || (a.file < b.file ? -1 : 1))

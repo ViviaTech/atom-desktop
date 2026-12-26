@@ -360,11 +360,12 @@ def ui_set(args, screen=None):
         sys.exit(not_applied(failed))
 
 
-def setup():
+def setup(fonts=True):
     """The one-shot desktop settings that don't follow the wallpaper: window chrome, Dolphin, Darkly, the fonts."""
     kwin.setup_chrome()
     apps.setup()
-    kdekeys.first_fonts()
+    if fonts:
+        kdekeys.first_fonts()
     kdekeys.mirror()
 
 
@@ -441,7 +442,8 @@ def page():
     ds = displays.probe()
     issues = displays.check(ds)
     return {"dir": str(walls.WALLDIR),
-            "walls": [{"name": w.name, "path": str(w), "thumb": str(walls.thumb_file(w))} for w in walls.walls()],
+            "walls": [{"name": w.name, "path": str(w), "thumb": str(walls.thumb_file(w)), "moves": walls.moving.moves(w) is not None} for w in walls.walls()],
+            "waiting": walls.waiting(),                 # videos that can't be shown yet
             "pending": [str(walls.thumb_file(i)) for i in pictures(ss) if not walls.has_thumb(i)],
             "screens": screens_info([dict(s) for s in ss]), "presets": presets_info(ss),
             "nameMost": presets.PRESET_LEN, "moods": list(palette.MOODS),

@@ -35,6 +35,9 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - **Windows**: which buttons and on which side, corners, border, shadow and who draws the frame. **Motion**: how fast, how windows open, minimize and move,
   what's between desktops. This page has a speed of its own.
 - **The files on your desktop**: shown or not, their size, order, room and names.
+- **Wallpapers that move**: a video among your pictures plays as your wallpaper, silently, and everything takes its colours from it. It rests under a
+  window that fills the screen, in games and on battery, or not, as you like. It needs `ffmpeg`.
+- **A picture you add** from somewhere else is copied to your pictures now, as the button said (`atom <image> --keep`).
 - **Wallpapers that turn by themselves**, every hour, every day or at each login, from the pictures you choose.
 - **A look for the day and one for the night**, by the sun, at a time or by hand (then it's a switch in the Control Center), with warmer light at night.
 - **Which apps follow the wallpaper's colours**, each on or off. The splash, the apps' style and KDE's global themes, which say what they'd change first.

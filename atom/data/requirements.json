@@ -19,7 +19,8 @@
       },
       "recommended": [
         {"pkg": "klassy", "aur": true}, {"pkg": "darkly", "aur": true}, {"pkg": "kwin-effects-better-blur-dx", "aur": true},
-        {"pkg": "papirus-icon-theme"}, {"pkg": "python-icalendar"}, {"pkg": "python-recurring-ical-events"}
+        {"pkg": "papirus-icon-theme"}, {"pkg": "python-icalendar"}, {"pkg": "python-recurring-ical-events"},
+        {"pkg": "ffmpeg"}, {"pkg": "qt6-multimedia-ffmpeg"}
       ]
     },
     "fedora": {

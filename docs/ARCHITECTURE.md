@@ -192,6 +192,9 @@ pointer. Press one and it stands beside a sheet with what there is to set of it;
   to `Announce` and passes the rest on to KDE's object, which is back as soon as Atom lets go. `AnnouncePlate` draws it, in a window of its own or on
   the Customize page while that covers the screen. The switchers are KWin's own kind of package (`KWin/WindowSwitcher`) that KWin runs itself: there's no
   `Rice` or `Atom` to import in there, only the colour scheme and the Plasma Style, which are the wallpaper's.
+- **A wallpaper that moves** (`atom/moving.py`) is a video with a still: `walls.walls()` and `walls.pick()` give the still, a picture in
+  `~/.local/share/wallpapers`, so the palette, looks, the lock screen and KDE only ever see pictures. `desktop-<screen>.json` says what plays over it
+  (`moves`), and `desk/Moving.qml` does, in the desktop's own window over KDE's wallpaper item and under the icons. Nothing is cut out of the widgets there.
 - **A tray under the picture** (`trays/<Name>Tray.qml`; a place or a sheet further in names one: `tray`): what's looked at or tried rather than set, such as
   text in the fonts, every shape of a pointer, the moments with a sound, the keyboards' lights, what stands before the clock. Its settings that Find
   should know are the sheet's `under`.

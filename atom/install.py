@@ -445,7 +445,7 @@ def systemsettings_desktop():
 
 def servicemenu():
     menu = ROOT / "bin/servicemenu.sh"
-    return ("[Desktop Entry]\nType=Service\nMimeType=image/jpeg;image/png;image/webp;\nActions=here;all;add;\n"
+    return ("[Desktop Entry]\nType=Service\nMimeType=image/jpeg;image/png;image/webp;video/mp4;video/webm;video/x-matroska;video/quicktime;\nActions=here;all;add;\n"
             "X-KDE-Submenu=Atom\nIcon=preferences-desktop-wallpaper\nX-AtomPlasma=true\n\n"
             "[Desktop Action here]\nName=Wallpaper for this screen (re-theme)\nIcon=preferences-desktop-wallpaper\n"
             f"Exec={menu} here %f\n\n"
