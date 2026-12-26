@@ -1,8 +1,8 @@
 .pragma library
-.import "../model.js" as M
-// The taskbar editor's moves (docs/taskbar/README.md 4.7), as pure functions over a bar's layout (model.js): where a
+.import "model.js" as M
+// The moves of arranging a taskbar (docs/taskbar/README.md 4.7), as pure functions over a bar's layout (model.js): where a
 // widget or an island can go, putting it there, and which of those places a point along the bar means. A place is
-// read on the layout WITHOUT the thing that moves ("m0"), so the editor keeps the layout it grabbed and applies each
+// read on the layout WITHOUT the thing that moves ("m0"), so who moves it keeps the layout it grabbed and applies each
 // new place to it, never to the last preview:
 //   widget  {zone, kind: "new", index}            its own island at position `index` of the zone
 //           {zone, kind: "into", island, index}   into the zone's island `island`, at `index` among its widgets
@@ -213,43 +213,6 @@ function islandPlaceAt(shown, islandId, geo, along, length) {
             k++
     }
     return { zone: z, index: k }
-}
-
-// ---- the bar's own size, dragged by its edges ----
-var THIN = 24, THICK = 160
-// The thickness for a pointer `dist` px from the screen's edge; `own` = what the screen's size asks for (0: unknown),
-// which catches the drag when it's near.
-function sizeAt(dist, own) {
-    const t = Math.max(THIN, Math.min(THICK, Math.round(dist)))
-    return own > 0 && Math.abs(t - own) <= 3 ? { px: Math.round(own), own: true } : { px: t, own: false }
-}
-// The length for a bar from `start` to `end` on an edge `span` px long, dragged by its `which` end ("start" | "end") to
-// `pos`: { start, end, values } with Plasma's values for it. The other end stays where it is (a centred bar grows both
-// ways); near the screen's corner it snaps there, and end to end it's a bar that fills.
-function lengthAt(state, start, end, span, which, pos) {
-    const least = Math.min(span, Math.max(160, span * 0.2)), snap = Math.max(8, span * 0.008)
-    let p = Math.max(0, Math.min(span, pos))
-    if (p < snap) p = 0
-    if (p > span - snap) p = span
-    const align = state.lengthMode === "fill" ? (which === "end" ? "left" : "right") : state.alignment
-    let a = start, b = end
-    if (align === "center") {
-        const mid = (start + end) / 2, half = Math.max(least / 2, Math.min(Math.abs(p - mid), mid, span - mid))
-        a = mid - half
-        b = mid + half
-    } else if (which === "end") {
-        b = Math.max(a + least, p)
-    } else {
-        a = Math.min(b - least, p)
-    }
-    a = Math.round(a)
-    b = Math.round(b)
-    if (b - a >= span - 1)
-        return { start: 0, end: span, values: { lengthMode: "fill", offset: 0 } }
-    const v = { lengthMode: "custom", alignment: align, minimumLength: b - a, maximumLength: b - a, length: b - a }
-    if (align !== "center")
-        v.offset = align === "left" ? a : Math.round(span - b)
-    return { start: a, end: b, values: v }
 }
 
 // ---- arrangements (atom/bar.py arrangements()) ----

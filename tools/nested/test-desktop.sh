@@ -1,6 +1,6 @@
 #!/bin/bash
 # The desktop (atom/desk, com.viviatech.desk), for real: a nested Plasma whose whole home is a throwaway one, so `atom desk` and the
-# Theme page's cards do what they say. The quiet clock gives way to each face and comes back; a face follows a new wallpaper; a right
+# Customize page's cards do what they say. The quiet clock gives way to each face and comes back; a face follows a new wallpaper; a right
 # click on its digits opens the desktop's menu (nothing of it is in the way); one that doesn't load leaves the quiet clock there; a
 # figure on it (Clawd); undo. More widgets come, stand beside it, go where they're put and on glass, twice the same one, and go again.
 #   tools/nested/test-desktop.sh [OUT_DIR]        (copies the log and the shots there)
@@ -56,8 +56,8 @@ PY
 cat > "$t/inner.sh" <<'I'
 #!/bin/bash
 source "$ATOM_NESTED/env.sh"
-source "$REPO/tools/nested/deck.sh"
-deck_home
+source "$REPO/tools/nested/home.sh"
+own_home
 python3 - "$HOME" <<'PY'
 import json, sys, time
 from pathlib import Path
@@ -110,10 +110,8 @@ R desk add clock; R set desk.clock-2.face orbit; R desk size "clock 2" 0.6; at t
 R desk remove clock-2; R desk remove weather; R desk remove rings; R desk remove clock; at bare
 R undo;                      at clock-back
 mark "page"
-qdbus6 org.kde.plasmashell /Atom org.viviatech.Atom.Post themeOpen "{\"tab\":\"desk\",\"at\":$(date +%s)}" >/dev/null
-qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu
-$F wait 4000; shot page
-$F key 106 wait 500; shot page-next; $F key 28 wait 2600; shot page-chosen; $F key 1 wait 500 key 1 wait 1200
+customize "desktop clock"; $F wait 2800; shot page
+$F key 106 wait 500 key 106 wait 500; shot page-next; $F key 28 wait 2600; shot page-chosen; $F key 1 wait 900 key 1 wait 900 key 1 wait 1800
 at page-worn
 stop_plasma
 I
@@ -171,8 +169,8 @@ o = box("two", "clock-2")
 check("a second clock, with a face and a size of its own", (S["two"]["on"]["clock-2"]["face"]["key"], face("two")) == ("orbit", "quiet") and lit("two", o) > 0.01 and o[2] < 0.75 * box("orbit")[2] and off(o, box("two")), o)
 check("all of them gone: a bare desktop", [e for e in S["bare"]["on"] if e != "music"] == [] and lit("bare", (0, 0, 1600, 740)) == 0, (list(S["bare"]["on"]), lit("bare", (0, 0, 1600, 740))))
 check("undo: the clock is back, and only that", {"clock"} <= set(S["clock-back"]["on"]) <= {"clock", "music"} and lit("clock-back", box("clock-back")) > 0.015, S["clock-back"]["on"].keys())
-check("the Theme page's next card, Enter: worn", S["page-worn"]["set"].get("clock") == {"face": "monument"} and lit("page-worn", digits("page-worn")[0]) > 0.05, S["page-worn"]["set"])
-bad = sorted({x for x in log.splitlines() if re.search(r"(viviatech\.desk|qml/Atom/desk|AtomLock|StudioFaces|StudioDesktop|StudioLock|ThemeModel).*(Error|Warning|undefined|not a |Unable|loop)", x) and "broken" not in x})
+check("the Customize page's next card, Enter: worn", face("page-worn") == "monument" and lit("page-worn", digits("page-worn")[0]) > 0.05, face("page-worn"))
+bad = sorted({x for x in log.splitlines() if re.search(r"(viviatech\.desk|qml/Atom/desk|AtomLock|qml/Atom/customize).*(Error|Warning|undefined|not a |Unable|loop)", x) and "broken" not in x})
 check("no errors of theirs in the log", not bad, bad[:5])
 wrong = [x for x in said.splitlines() if x.startswith("exit ") and not x.startswith("exit 0") and "monolith" not in x]
 check("every command went well", not wrong, wrong)

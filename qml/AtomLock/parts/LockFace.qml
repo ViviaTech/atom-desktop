@@ -6,7 +6,7 @@ import "Region.js" as Region      // (a link to Rice's: neither the lock screen 
 Item {
     id: face
     // ---- given by whoever shows the face: the lock screen (wallpapers/com.viviatech.lock), the desktop
-    // (plasmoids/com.viviatech.desk widgets/clock) or a card on the Theme page
+    // (plasmoids/com.viviatech.desk widgets/clock) or a card on the Customize page
     property var d: null                // this screen and its place on it: w, h, primary, place, near, options, size, hours ("12", "24", the region's) (atom/faces.py)
     property var weather: ({})          // temp, sky, at (seconds)
     property date now: new Date()       // every second

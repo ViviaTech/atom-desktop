@@ -21,7 +21,10 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - **Any one of your changes can be taken back alone**, with all that came after it left as it is.
 - **Find anything on it by typing**, by the word you'd use for it. The dot beside a setting says it's not as Atom comes; press it to go back.
 - **New to set**: 12 or 24 hours for every clock of Atom's, and the names of your screens. Wallhaven's pictures can be looked through right there.
-- With the mouse, the keys or a controller. Hold Enter (or A) on something to pick it up, and the arrows move it.
+- **Everything leads there**: a right click on the desktop or on the taskbar, a widget's "Configure…", the launcher's layers button, the search,
+  Settings and `Meta+Shift+W`. It takes the place of the Theme page and the taskbar's editor, and has all they had.
+- With the mouse, the keys or a controller. Hold Enter (X on a controller) on something to pick it up, and the arrows move it; Y finds, ≡ takes
+  back, View shows the desktop alone.
 - The list of changes to undo starts afresh with this version.
 
 **Widgets on the desktop**
@@ -50,29 +53,19 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - **What you choose for every screen holds on a screen you plug in later**, and a screen with a choice of its own keeps it.
 - The battery saver does what its page says: the power profile, the keyboards' lights and the laptop's screen can each be left out,
   and it can start by itself when you unplug. Those four were kept but nothing read them.
-- The look deck's cards of your own mixes show what's in the mix, not only its material.
 - Gone: `atom backdrop` and `atom blur` (say `atom material launcher NAME`), and `ui.clock_pt` (the taskbar's clock goes by the
   taskbar's size).
 
-**Try it on**
-- **Your desktop's look is chosen on your desktop**: a low deck above the taskbar, one question at a time. Along its top what
-  you're dressing (the whole look, the taskbar, the top strip, the launcher, the panels, windows, the keyboard), and the answers
-  in a row: what you light is worn at once by the real thing. What you leave on stays; Undo takes it back.
-- The launcher, the Control Center and the keyboard come up behind it while you choose theirs.
-- **Whole looks come with Atom** now: six to walk through, your own saved ones beside them, and what you wore lately.
+**Whole looks, and one size**
+- **Whole looks come with Atom** now: six to walk through, your own saved ones beside them.
 - A material's picture shows what it does: a corner of a panel over your wallpaper and a page of text.
-- "This screen" or "Every screen" is always in sight, and only there when there's a choice.
-- The top strip's settings are together: pills, a line or nothing, its size, the names, the pictures, the music. The app icons'
-  own settings keep only what's about the icons.
-- One home for each thing: the taskbar's editor is for what's on the bar and where it is; its Look tab, and Materials and
-  Taskbar on the Theme page, lead here. So does the search ("materials", "taskbar look", "top strip"), and `atom look edit`.
+- The top strip's settings are together: pills, a line or nothing, its size, the names, the pictures, the music.
 - A size you choose counts for a taskbar you once made bigger by hand, too.
-- With the mouse, the keys or a controller (LB RB, the D-pad, X to undo, Y for the screens, B).
 
 **The desktop's clock**
 - **It can look like the lock screen's**: Monument (as wide as the screen, behind what's near in the wallpaper if the depth effect is
   on), Still (large, on the calmest spot) or Orbit (a ring of light the minute goes round). Quiet is the small one you know. Pick it
-  on the Theme page under Desktop, where each is drawn on your own wallpaper. Faces you made for the lock screen are there too.
+  on the Customize page under Desktop, where each is drawn on your own wallpaper. Faces you made for the lock screen are there too.
 - Clicks go through it: icons and the desktop's menu work under the digits. With icons on the desktop, the upper left stays theirs.
 - In a terminal: `atom desk clock`, `atom desk clock monument`.
 
@@ -113,7 +106,7 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 
 **The `atom` command**
 - **It speaks the pages' names**: `atom material taskbar blur`, `atom material "sanded glass"`, `atom material panels clear`. One
-  change to know: `clear` is now the Theme page's Clear, as `blur` is its Blur (before, `clear` meant Blur).
+  change to know: `clear` is now the material called Clear, as `blur` is Blur (before, `clear` meant Blur).
 - **It answers in words** in a terminal: updates, features, colours, sizes, screens, looks, HDR, tiling. With `--json` or into a
   pipe the answers are the JSON they were.
 - `atom` alone says the everyday commands, `atom help hdr` explains one, `atom help all` lists every one. A mistyped word gets the
@@ -126,7 +119,7 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   and Background services, which only the mouse reached. "Defaults" asks first on a page that has no Apply.
 - Settings: what you move to is always in sight on a page only a little taller than the window, and Weather & calendar opens at once
   (its list of countries held everything up for two seconds). Atom's keys starts on its first row, not on the button at its end.
-- The launcher's right-click menu says "Pin to the taskbar"; its search finds the taskbar's editor ("edit taskbar", "widgets").
+- The launcher's right-click menu says "Pin to the taskbar"; its search finds where the taskbar is changed ("edit taskbar", "widgets").
 
 **After an install**
 - **The desktop says what to do first**: a card with what your next login still brings, and four things to try: the launcher,
@@ -161,24 +154,23 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 **The launcher and the search**
 - Type a word on the desktop and the search has all of it: the first letter used to get lost.
 - **Atom's own places are in the search**: the clipboard, the Control Center, the calendar, notifications, the system's meters, Game
-  Keeper, the Theme page, Atom Manager and Power, by their name or what you'd call them ("wallpapers", "cpu", "restart").
+  Keeper, every place of the Customize page, Atom Manager and Power, by their name or what you'd call them ("wallpapers", "cpu", "restart").
 - "Search the web" is there once, always last, on the engine picked in KDE's settings. Shortcuts such as "gh: atom" keep their own row.
 - In the Simplified launcher the big card is always the match that's lit, the list follows the arrows, and after a search from the
   desktop the keys work the next time it opens.
-- The Theme page or Atom Manager opened with a shortcut or from Settings: Esc takes you back to what you were doing, not to the
+- Atom Manager opened with a shortcut or from Settings: Esc takes you back to what you were doing, not to the
   launcher's Home.
 - The key hints at the bottom are easy to read over any wallpaper.
 - The Apps page has its categories' icons in every language.
 - **Atom's launcher names what's next to your pick**: on Apps and in the search the names before and after it read as a list, each
   with its icon. Turning the ring moves the list; pointing at a name lights its icon, a click opens it, a right click has its menu.
 
-**The Theme page: Undo**
+**Undo**
 - **Every change of your look can be taken back**: the message that says what happened has an Undo, for ten seconds, and Ctrl+Z
   works at any time (Ctrl+Shift+Z does it again). With a controller it's the menu button (≡) while the message is there.
 - Undo brings all of it back: every screen's wallpaper, the colours you picked, materials, taskbars, sizes, the launcher, the
   lock screen and the lighting. A slider you dragged or a list you walked is one step.
-- The desk from before your last few changes stays under Saved looks ("Before the new wallpaper, 14:32"), one press away. They go by
-  themselves, and never mix with your own looks.
+- Your last changes are on the Customize page under Changes, each with its time: go back to before one, or take back that one alone.
 - A saved look you saved over or deleted comes back the same way.
 - The wallpaper shortcuts too: the notification has an Undo.
 - **Keep with the next wallpaper**: a small lock beside the accents. Your own colours still go when the wallpaper changes, unless you
@@ -191,17 +183,13 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - Names can have 24 letters.
 - A look holds the lock screen and the icons too. Looks you saved before say what they don't have; what's not in a look stays as it is.
 
-**The Theme page: opens at once**
-- The first time you open it, everything is there right away and the wallpapers' pictures fill in as they're made: with 170
-  wallpapers it was empty for up to half a minute, and said there were none.
-
-**The Theme page: icons, and music on the desk**
-- **Icons** are under Desktop: Atom's coloured set, whose folders follow the wallpaper, and every icon theme you have installed, each
+**Icons, and music on the desk**
+- **Icons** have a place on the Customize page: Atom's coloured set, whose folders follow the wallpaper, and every icon theme you have installed, each
   shown by a few of its own. KDE's Icons page still works, and Atom keeps what you pick there.
-- **Music on the desk**, there too: off keeps what's playing off the desktop. The panel on the taskbar still has it.
+- **Music on the desk** can be taken off: what's playing stays off the desktop. The panel on the taskbar still has it.
 - In a terminal: `atom icons`, `atom icons <name>`, `atom desk music on|off`.
 
-**The Theme page: the same words everywhere**
+**The same words everywhere**
 - What picks something is always called "Use", the value a setting has by itself always "Normal", and a saved look always a look.
 - In a terminal: `atom look save|load|delete <name>` (`atom preset` still works).
 
@@ -228,16 +216,14 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - A calendar that can't be reached for a while keeps its events and says so.
 
 **The desktop and the top strip**
-- **A right click on the desktop leads to Atom**: "Wallpaper and Theme…", "Edit Taskbar…" and "Settings…". Plasma's own entries (its
+- **A right click on the desktop leads to Atom**: "Customize…", "Edit Taskbar…" and "Settings…". Plasma's own entries (its
   wallpaper window, its edit mode) are one step further, in "Plasma Options". The taskbar's menu is only "Edit Taskbar…".
 - The music card shows the whole title: the words run its full width, and the buttons slide in over their end under the pointer.
 - **The top corner closes a maximized window**: throw the pointer there and click. The strip no longer opens over a window's buttons, or
   while the pointer is on its way to the corner. Everywhere else along the edge it opens as before.
 
-**The taskbar and its editor**
-- The editor calls things what you see: "App icons", "Power button", "Status icons", each with a line saying what it does, in the list
-  and when you pick one. No more file names.
-- Rows that could never be used are gone, and the words over the wallpaper are easy to read.
+**The taskbar**
+- What's on it is called what you see: "App icons", "Power button", "Status icons", each with a line saying what it does. No more file names.
 - On a light desktop the usage rings and lines are dark on pale: they were grey on grey.
 - Gemini's meter comes to the taskbar when there's something to show, and says how to get there instead of "0% used".
 - Clawd sits down in his seat while a panel covers his spot on the taskbar, and climbs back up after.
@@ -330,12 +316,10 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - Small grey text on KDE pages is at least 12 pixels and as light as on Atom's own (Region & Language, Bluetooth,
   Desktop Effects).
 - No thin frame around a whole page any more.
-- The Theme page there no longer shows an old picture of the desktop: a card for each part of the look instead, as on
-  Atom Manager's.
+- Its Customize page has a card for each part of the look, and each opens the real one at that place.
 - The arrow keys and the controller's D-pad walk every page of KDE's. They got stuck on its first control before, or changed
   a list's choice in passing (how long until the screen locks, for one). A field or a number is typed in after Enter.
-- The lock screen's look can be reached: "Lock screen" on the Theme page there, "How it looks" on Screen Locking, and
-  the search.
+- The lock screen's look can be reached: "How it looks" on Screen Locking, the Customize page there, and the search.
 - KDE's galleries (pointers, sounds, window decorations, icons) work with the keys and a controller: the highlight walks the
   cards, Enter picks one, and long lists scroll along.
 - KDE's Icons page is in Settings again, and Atom keeps what you pick there: it used to lead to "Saved looks", which has no

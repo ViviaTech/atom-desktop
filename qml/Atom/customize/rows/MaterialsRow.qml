@@ -2,7 +2,6 @@ import QtQuick
 import Atom
 import Rice
 import ".."
-import "../../look"
 
 // What a surface is made of (`area`; "": all of them at once), each material as it looks on this screen, and the mixes: a material with what
 // was added to it, kept under a name.

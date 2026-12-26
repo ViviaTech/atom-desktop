@@ -7,7 +7,7 @@
 
 // Every place of the page, and what's on its sheets. A place is
 //   { id, name, icon, line, words, layer: it's one of the desktop's (stage.js LAYERS, by its id), hidden: only its own button goes there,
-//     is(c): it's there at all, pose: where the desktop stands beside it (stage.js), or pose(c), sum(c): what it is now, in a few words,
+//     is(c): it's there at all, needs: the part of Atom it's no use without (an add-on's id: who only lists the places goes by that), pose: where the desktop stands beside it (stage.js), or pose(c), sum(c): what it is now, in a few words,
 //     groups(c): its rows (places/rows.js), tools(c): what can be done with all of it, parts: { id: c => a sheet }, part(c, id): any other of its sheets, deeper(c, ids),
 //     way(c, at): where `at` really is (a widget by its number alone),
 //     adds(c): rows of what could be added to it, for Find alone (finder.js), which says `adding` of them,
@@ -18,6 +18,8 @@ const EVERY = [Wall.look, Wall.colours, Wall.icons, System.motion, Wall.lights, 
 const HIDDEN = [System.past]
 
 function all() { return LAYERS.concat(EVERY, HIDDEN) }
+// those anybody can be sent to, for a list of them somewhere else (the launcher's search, Settings); has(id): that part of Atom is on
+function open(has) { return all().filter(p => !p.hidden && (!p.needs || has(p.needs))) }
 function find(id) { return all().find(p => p.id === id) || null }
 function there(c, list) { return list.filter(p => !p.is || p.is(c)) }
 function poseOf(p, c) { return typeof p.pose === "function" ? p.pose(c) : p.pose || "flat" }
@@ -28,7 +30,7 @@ function way(c, at) { const p = find(at[0] || ""); return p && p.way ? p.way(c, 
 // the sheet at `at` ([place, part, part of it]), null where there's none
 function sheet(c, at) {
     const p = find(at[0])
-    if (!p) return null
+    if (!p || p.is && !p.is(c)) return null
     const ids = at.slice(1)
     if (!ids.length) return { name: p.name, icon: p.icon, line: p.line, groups: p.groups(c), tools: p.tools ? p.tools(c) : [], pose: poseOf(p, c) }
     if (ids.length === 1) return p.parts && p.parts[ids[0]] ? p.parts[ids[0]](c) : p.part ? p.part(c, ids[0]) : null

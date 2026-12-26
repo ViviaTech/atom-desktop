@@ -16,7 +16,7 @@ const OPENS = { "com.viviatech.launcher": ["launcher"], "com.viviatech.status": 
 const px = (key, name, line, lo, hi, step) => R.opt("bar.window." + key, { t: "Number", name: name, line: line, option: { kind: "number", lo: lo, hi: hi, step: step, unit: "px" } })
 
 const place = {
-    id: "taskbar", layer: true, name: "Taskbar", icon: "bottom_navigation", line: "Its look, its place, everything on it, and the strip at the top.", words: "panel dock bar",
+    id: "taskbar", layer: true, name: "Taskbar", icon: "bottom_navigation", line: "Its look, its place, everything on it, and the strip at the top.", words: "panel dock bar islands widgets pins",
     pose: c => c.get("bar.window.location") === "top" ? "lean2" : ["left", "right"].indexOf(c.get("bar.window.location")) >= 0 ? "flat" : "lean",
     sum: c => c.barNow ? [c.nameOf("style", c.get("bar.style")), c.said("taskbar.material").toLowerCase()].join(", ") : "None here",
     groups: c => {

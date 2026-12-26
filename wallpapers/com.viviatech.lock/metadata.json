@@ -5,7 +5,7 @@
                 "Name": "ViVia Technologies"
             }
         ],
-        "Description": "The time on the wallpaper, for the lock screen (Theme page, Lock screen)",
+        "Description": "The time on the wallpaper, for the lock screen (Customize, Lock screen)",
         "Icon": "system-lock-screen",
         "Id": "com.viviatech.lock",
         "License": "GPL-3.0-or-later",

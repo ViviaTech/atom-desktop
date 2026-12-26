@@ -298,7 +298,7 @@ def apply_screens(ss, cfg, fallback):
         pals[s["screen"]] = by_name[s["name"]] = p
     materials.write_windows(ss, by_name, cfg)          # the windows' material, for KWin (pkg/atom-glass)
     show.publish(ss, cfg)                              # what stands on the desktops
-    deskclock.publish(ss, by_name, cfg)                # (the Theme page's cards of the desktop's clock)
+    deskclock.publish(ss, by_name, cfg)                # (the Customize page's cards of the desktop's clock)
     lock.start(cfg)                                    # the lock screen follows by itself
     try:
         bars = bar.bars()

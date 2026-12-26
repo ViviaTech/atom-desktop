@@ -12,7 +12,7 @@ source "$ATOM_NESTED/env.sh"
 export HOME="$N/home" ATOM_RICE_ROOT="$REPO"
 C="$HOME/.config/atom-plasma/settings.json"
 mkdir -p "$(dirname "$C")"
-echo '{"version": 3, "icons": {"set": "breeze"}, "mine": 1}' > "$C"
+echo '{"version": 4, "icons": {"set": "breeze"}, "mine": 1}' > "$C"
 kwriteconfig6 --file kdeglobals --group Icons --key Theme breeze
 $F move 3 3 wait 100
 "$ATOM_SETTINGS_BIN" --width 1500 --height 860 kcm_icons > "$N/out/settings.log" 2>&1 & app=$!
@@ -32,7 +32,7 @@ import json, sys
 from pathlib import Path
 out = Path(sys.argv[1])
 theme, cfg = (out / "theme").read_text().strip(), json.loads((out / "settings.json").read_text())
-ok = theme not in ("", "breeze") and cfg == {"version": 3, "icons": {"set": theme}, "mine": 1}
+ok = theme not in ("", "breeze") and cfg == {"version": 4, "icons": {"set": theme}, "mine": 1}
 print("ok:" if ok else "FAIL:", theme, cfg, f"({out})")
 sys.exit(not ok)
 P

@@ -3,7 +3,6 @@ import QtQuick
 import Atom
 import Rice
 import ".."
-import "../../look"
 
 // Your pictures, by the accent each would give (the dot), and by mood. Press one and the screen, and everything that takes its colours from it,
 // wears it.

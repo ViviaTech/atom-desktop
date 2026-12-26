@@ -20,7 +20,7 @@ QtObject {
     readonly property var steps: [
         { id: "launcher", title: "Open the launcher", sub: "Your apps, games and search", glyph: "apps", key: "Meta" },
         Shell.island("strip", screen) ? { id: "edge", title: "Touch the top edge", sub: "Your windows, on a strip", glyph: "keyboard_arrow_up", key: "" } : null,
-        { id: "look", title: "Change the look", sub: "Wallpaper, colours, glass", glyph: "palette", key: "" },
+        { id: "look", title: "Make it yours", sub: "Wallpaper, colours, every layer", glyph: "layers", key: "" },
         pad ? { id: "pad", title: "Use your controller", sub: "Everything here works with it", glyph: "sports_esports", key: "" } : null,
         { id: "control", title: "Open the Control Center", sub: "Sound, networks, quick switches", glyph: "tune", key: Hotkeys.text("control") },
     ].filter(s => !!s).slice(0, 4)
@@ -114,14 +114,14 @@ QtObject {
     }
     property Connections kinds: Connections {
         target: Shell
-        function onKindChanged() { if (Shell.kind === "control" || Shell.kind === "quick") wc.did("control") }
+        function onKindChanged() { if (Shell.kind === "control" || Shell.kind === "quick") wc.did("control"); else if (Shell.kind === "customize") wc.did("look") }
     }
     property Connections padInput: Connections { target: Gamepad; function onInUseChanged() { if (Gamepad.inUse) wc.did("pad") } }
     // a tile: the real thing opens, the card goes small meanwhile
     function go(id) {
         const scr = screen
         if (Shell.debug) console.warn("ATOM welcome go", id)
-        if (id === "look") DeskMenu.chosen("theme", scr, 0)
+        if (id === "look") Shell.customize([], scr)
         else if (id === "edge") { Shell.close("welcome"); Shell.stripAsked(scr) }
         else if (id === "control") {
             const k = !Shell.island("control", scr) && Shell.island("quick", scr) ? "quick" : "control"

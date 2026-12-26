@@ -2,17 +2,17 @@ pragma Singleton
 import QtQuick
 import Atom.Native
 
-// What a right click on the desktop offers of Atom's: the Theme page, the taskbar's editor, Settings, where KDE has its
+// What a right click on the desktop offers of Atom's: the Customize page, the taskbar's place on it, Settings, where KDE has its
 // wallpaper window, its edit mode and its list of widgets. Those stay, one step further, in "Plasma Options"
 // (Atom.Native's DesktopMenu puts them there as the menu opens).
 QtObject {
     id: menu
     // (the names are written as KDE writes a menu's)
     readonly property var entries: [
-        Shell.launcherHost ? { id: "theme", text: "Wallpaper and Theme…", icon: "preferences-desktop-wallpaper" } : null,
+        { id: "customize", text: "Customize…", icon: "preferences-desktop-theme-global" },
         { id: "taskbar", text: "Edit Taskbar…", icon: "configure" },
         { id: "settings", text: "Settings…", icon: "preferences-system" },
-    ].filter(e => !!e)
+    ]
     onEntriesChanged: DesktopMenu.entries = entries
 
     // corona: Plasma's own, from whatever widget hosts the shell
@@ -24,11 +24,10 @@ QtObject {
     }
     function chosen(id, screen, bar) {
         if (Shell.debug) console.warn("ATOM desktop menu", id, screen, bar)
-        if (id === "theme") {
-            Bus.set("themeOpen", { tab: "walls", at: Date.now() / 1000 })       // (the launcher reads it as it opens)
-            Shell.open("launcher", screen, Shell.island("launcher", screen), { input: "pointer" })
-        } else if (id === "taskbar")
-            Bus.send("atombar", { bar: bar, op: "edit" })
+        if (id === "customize")
+            Shell.customize([], screen)
+        else if (id === "taskbar")
+            Shell.customize(["taskbar"], screen, bar)
         else if (id === "settings")
             Shell.settings("")
     }

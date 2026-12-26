@@ -40,11 +40,6 @@ def load():
     return {k: [s for s in h.get(k) or [] if isinstance(s, dict)] for k in ("steps", "redo")}
 
 
-def desks():
-    """The desks the steps go back to, as looks."""
-    return [s["desk"]["look"] for s in load()["steps"] if s.get("desk") and s["desk"].get("look")]
-
-
 def _save(h):
     util.save_json(_file(), {"format": FORMAT} | {k: h[k][-KEEP:] for k in ("steps", "redo")}, indent=1, sync=True)
 
@@ -64,7 +59,7 @@ def _names(args, *flags):
 def change(args, target="focused"):
     """What `rice.py ARGS` (its --screen taken out: `target`) changes of the look: keep()'s arguments, or None when it
     changes none of it (or asks for something else)."""
-    args = [a for a in args if a != "--id"]             # (a material by its id: the Theme page's way of saying the same)
+    args = [a for a in args if a != "--id"]             # (a material by its id: the Customize page's way of saying the same)
     arg, sub, n = (args + ["", ""])[0], (args + ["", ""])[1], len(args)
     key = lambda *w: " ".join(w + (target,))
     if arg == "look" and sub == "wear" and n > 2:

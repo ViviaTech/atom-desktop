@@ -9,13 +9,12 @@ import org.kde.plasma.extras as PlasmaExtras
 import Atom
 import Atom.Native
 import Rice
-import "theme"         // ThemeStudio: the Theme page, the same in every launcher style
 import "manager"       // Atom Manager (the settings page) and its gear, the same in every style
 
 // The launcher as a home screen for the computer ("Atom Home"), on the bare desktop of its screen. One
 // focus at a time drives everything: the hero (the focused item large, with its actions) and the backdrop
 // (a game fills the room with its own art; an app lights it in its colour). Pages of rows under a top bar
-// (Home, Games, Apps; the palette opens a fourth, the Theme page); the focused tile stays at its anchor while
+// (Home, Games, Apps); the focused tile stays at its anchor while
 // its row glides under it (rows are lazy ListViews: only what shows exists; drag or wheel them sideways).
 // It fades in (the lab's "fade": the frosted backdrop, then the content settling from a little closer, the
 // top bar, the hero, the tiles one after another) and fades out. The windows of its screen fly into their
@@ -77,7 +76,7 @@ Window {
     // one design (1440 x 900) sized by the screen's UI size (the rice's bar_scale: what the user picked as
     // comfortable from where they sit), only shrunk further where it wouldn't fit: a big screen shows more,
     // not the same bigger
-    // The launcher's own size (the Theme page's "Launcher size": settings launcher.size), on the screen's
+    // The launcher's own size (settings launcher.size), on the screen's
     // standard size (how big a pixel looks from where you sit: the theme engine's _standard), never the
     // desktop's size (that one is for the bars and the desk); shrunk only where it wouldn't fit
     readonly property real standard: Number(rice.values._standard) || 1
@@ -90,7 +89,7 @@ Window {
     readonly property real barH: Math.min(u(66), Math.round(height * 0.085))          // the top bar's one control height (a fullscreen page: big)
     // the hero right under the top bar, as tall as its content needs; the rows take everything below it
     readonly property real heroTop: Math.min(u(26), Math.round(height * 0.03)) + barH + Math.min(u(34), Math.round(height * 0.038))
-    readonly property real heroH: Math.min(theming ? u(290) : u(236), Math.round(height * (theming ? 0.32 : 0.28)))
+    readonly property real heroH: Math.min(u(236), Math.round(height * 0.28))
     readonly property int openMs: Tokens.ms(540)
     readonly property int closeMs: Tokens.ms(240)
     readonly property int transferOpenMs: Tokens.ms(200)
@@ -107,7 +106,7 @@ Window {
     // (and beneath the power page opened from it: it stays, its content steps back: powerOver)
     readonly property bool wanted: Shell.screen === screenName
                                    && (Shell.kind === "launcher" || (!!Shell.under && Shell.under.kind === "launcher" && Shell.under.screen === screenName))
-    readonly property bool powerOver: wanted && (Shell.kind === "power" || Shell.looking)               // (or the look deck, the Customize page: they only look at it)
+    readonly property bool powerOver: wanted && (Shell.kind === "power" || Shell.looking)               // (or the Customize page, which only looks at it)
     // the content steps back while the power page is over it, and comes forward as it folds away (a beat
     // after: the power page's actions leave first), on the calm curves: one room, the content changing
     property real coverP: 0
@@ -337,7 +336,7 @@ Window {
         searchOpen = false
         searchP = 0
         searchLayer.query.focus = false        // (or the hidden field has the keys the next time it opens: Esc and the arrows did nothing)
-        if (!wanted) { managing = false; tab = 0; tabBefore = 0 }
+        if (!wanted) { managing = false; tab = 0 }
         if (stage.active && !wanted) handBack()
     }
     property bool contentIn: false
@@ -400,11 +399,8 @@ Window {
         Shell.open("launcher", name, there, { query: launcher.query, searchOnly: finder, carry: carryState() })
     }
     // what follows the launcher to another screen (the user, 2026-11-23: moving to another monitor brought it back to
-    // Home): the page, each page's focus, the Theme page's section, the search
-    function carryState() {
-        return { tab: tab, tabBefore: tabBefore, states: JSON.parse(JSON.stringify(states)), search: searchOpen,
-                 section: theming && studio ? studio.section : "" }
-    }
+    // Home): the page, each page's focus, the search
+    function carryState() { return { tab: tab, states: JSON.parse(JSON.stringify(states)), search: searchOpen } }
 
     // The upper bar (Glimpse's strip, the top band) is never covered, moved or resized: the stage starts
     // right under it (a top margin as tall as the band) and lays itself out in the space below
@@ -416,31 +412,19 @@ Window {
     // ------------------------------------------------------------------ the data and the focus (shared HomeModel on Shell.launcherHost)
     readonly property var emptyHome: ({ pages: [], byCat: ({}), rev: 0 })
     readonly property var hm: stage.launcher.homeModel || emptyHome
-    ThemeModel { id: tm; launcher: stage.launcher; rice: stage.rice; screenName: stage.screenName }
-    readonly property int themeTab: 3
-    property int tab: 0                         // 0 Home, 1 Apps, 2 Games (HomeModel's order), 3 the Theme page (no tab: the palette)
-    property int tabBefore: 0                   // where the Theme page goes back to
-    // the Theme page is ThemeStudio (theme/): the same page in every launcher style (the user, 2026-11-21), with its
-    // own focus; this stage gives it the keys (onKey), the wheel, the pad's Y, and wears what it previews
-    // (studioPreview: the room's picture and the palette it draws with, lookPal)
-    property var previewValues: null
-    RicePalette { id: lookPal; given: true; values: stage.previewValues || stage.rice.values }
-    readonly property Item studio: studioLoader.item
+    property int tab: 0                         // 0 Home, 1 Apps, 2 Games (HomeModel's order)
     readonly property var emptyPage: ({ id: "", rows: [] })
-    function pageAt(p) { return p === themeTab ? emptyPage : hm.pages[p] || emptyPage }
+    function pageAt(p) { return hm.pages[p] || emptyPage }
     readonly property var page: pageAt(tab)
-    readonly property bool theming: tab === themeTab
-    onThemingChanged: if (theming) Welcome.did("look")
     // per page: the active row, the row at the top, each row's focus (by row id)
-    // (the Theme page: line "top" while the keys are on the top bar, "studio" while ThemeStudio has them)
-    function freshStates() { return [0, 1, 2, 3].map(() => ({ row: 0, idx: {}, lines: {}, line: "tiles", tool: 0, desk: 0, top: 0 })) }
+    function freshStates() { return [0, 1, 2].map(() => ({ row: 0, idx: {}, lines: {}, line: "tiles", tool: 0, desk: 0, top: 0 })) }
     property var states: freshStates()
     property int focusRev: 0
     function pageState() { return states[tab] }
     function idxOf(rowId) { focusRev; const i = pageState().idx[rowId]; return i === undefined ? 0 : i }
     function rowObj(ri) { return page.rows[ri] || null }
     readonly property var currentItem: {
-        focusRev; hm.rev; tm.rev
+        focusRev; hm.rev
         const r = rowObj(pageState().row)
         return r ? entryOf(pageState().row, Math.min(idxOf(r.id), slotsOf(pageState().row) - 1)) : null
     }
@@ -525,12 +509,11 @@ Window {
     }
     function step(dx, dy) {
         const st = pageState()
-        if (st.line === "top") {        // the top bar: along it, or back down to the rows (the desk map on the Theme page)
-            if (dy > 0) { if (theming) setLine("studio"); else setLine("tiles") }
+        if (st.line === "top") {        // the top bar: along it, or back down to the rows
+            if (dy > 0) setLine("tiles")
             else if (dx) setLine("top", undefined, Math.max(0, Math.min(topItems.length - 1, st.top + dx)))
             return
         }
-        if (theming) return         // (ThemeStudio walks its own: onKey hands it the keys first)
         if (dy < 0 && st.row === 0) { setLine("top", undefined, Math.max(0, topItems.indexOf("tab" + tab))); return }
         if (dy) { if (!lineStep(dy)) { const ri = st.row + dy; const r = rowObj(ri); if (r) focusAt(ri, idxOf(r.id), "key") } }
         else { const r = rowObj(st.row); if (r) focusAt(st.row, idxOf(r.id) + dx, "key") }
@@ -562,21 +545,19 @@ Window {
             focusAt(ri, Math.min(at, row.slotCount - 1), "key")
         })
     }
-    // the top bar's parts the keys walk (Up from the first row; up past the Theme page's top)
-    readonly property var topItems: theming ? ["back", "search", "theme", "power"] : ["tab0", "tab1", "tab2", "search", "theme", "power"]
+    // the top bar's parts the keys walk (Up from the first row)
+    readonly property var topItems: ["tab0", "tab1", "tab2", "search", "customize", "power"]
     function topEnter() {
         const id = topItems[pageState().top] || ""
         if (id.startsWith("tab")) { const i = Number(id.slice(3)); if (i !== tab) { setTab(i); Qt.callLater(() => setLine("top", undefined, topItems.indexOf("tab" + i))) } }
-        else if (id === "back") setTab(tabBefore)
         else if (id === "search") openSearch("")
-        else if (id === "theme") toggleTheme()
+        else if (id === "customize") launcher.customize()
         else if (id === "power") openPowerHere()
     }
     function openPowerHere() {
         const b = topBar.powerButton, q = b.mapToItem(null, 0, 0)
         launcher.openPower({ x: (screenObj ? screenObj.virtualX : 0) + q.x, y: (screenObj ? screenObj.virtualY : 0) + topGap + q.y, width: b.width, height: b.height })
     }
-    function toggleTheme() { managing = false; setTab(theming ? tabBefore : themeTab) }
     // Atom Manager (the gear at the bottom right, F1, the pad's View): over the page, the keys in it
     property bool managing: false
     property string managerAt: ""
@@ -596,16 +577,10 @@ Window {
         st.line = line
         if (extra !== undefined && line === "top") st.top = extra
         if (ri !== undefined && ri !== st.row) { const r = rowObj(ri); focusAt(ri, idxOf(r.id), "key") }
-        else { quietUntil = Date.now() + focusMs * 1.5 + 80; focusRev++; if (!theming) ensureVisible(true) }
+        else { quietUntil = Date.now() + focusMs * 1.5 + 80; focusRev++; ensureVisible(true) }
         if (Shell.debug) { console.warn("ATOM home line", line, line === "top" ? "top " + topItems[st.top] : ""); logFocus() }
     }
-    // Meta+Shift+W & Atom Settings doors: Theme page or Atom Manager at a specific section
-    property string themeAt: ""
-    function openTheme(rowId) {
-        managing = false
-        if (!theming) { themeAt = rowId || ""; setTab(themeTab) }
-        else if (studio) studio.openSection(rowId)
-    }
+    // Atom Settings' doors: Atom Manager at a specific section
     function openManager(sec) {
         const target = sec || "updates"
         if (managing) { if (managerLoader.item) managerLoader.item.openSection(target); return }
@@ -613,15 +588,14 @@ Window {
     }
     Connections {
         target: stage.launcher
-        function onThemeAskChanged() { stage.openTheme(stage.launcher.themeRow) }
         function onManagerAskChanged() { stage.openManager(stage.launcher.managerSec) }
     }
     // for a screen reader: what the keys are on, as they move
     readonly property string onto: {
-        if (phase !== "open" || pointerMode || searchOpen || theming && pageState().line !== "top") return ""
+        if (phase !== "open" || pointerMode || searchOpen) return ""
         focusRev
         if (pageState().line === "top")
-            return { tab0: "Home, page", tab1: "Apps, page", tab2: "Games, page", search: "Search, button", theme: "Theme, button", power: "Power, button", back: "Back, button" }[topItems[pageState().top]] || ""
+            return { tab0: "Home, page", tab1: "Apps, page", tab2: "Games, page", search: "Search, button", customize: "Customize, button", power: "Power, button" }[topItems[pageState().top]] || ""
         const it = currentItem, r = rowObj(pageState().row)
         return it ? [it.name || it.title || "", r && r.title, Math.min(idxOf(r.id), slotsOf(pageState().row) - 1) + 1 + " of " + slotsOf(pageState().row)].filter(w => w).join(", ") : ""
     }
@@ -639,18 +613,11 @@ Window {
         if (t) { const p = t.mapToItem(null, t.width / 2, t.height / 2); console.warn("ATOM home focus at", Math.round(screenObj.virtualX + p.x), Math.round(screenObj.virtualY + topGap + p.y)) }
         const tabsP = topBar.tabStrip.mapToItem(null, 0, 0)
         const at = b => { const q = b.mapToItem(null, b.width / 2, b.height / 2); return Math.round(screenObj.virtualX + q.x) + " " + Math.round(screenObj.virtualY + topGap + q.y) }
-        console.warn("ATOM home tabs at", Math.round(screenObj.virtualX + tabsP.x), Math.round(screenObj.virtualY + topGap + tabsP.y), "search at", at(topBar.searchButton), "theme at", at(topBar.themeButton), "power at", at(topBar.powerButton))
+        console.warn("ATOM home tabs at", Math.round(screenObj.virtualX + tabsP.x), Math.round(screenObj.virtualY + topGap + tabsP.y), "search at", at(topBar.searchButton), "customize at", at(topBar.customizeButton), "power at", at(topBar.powerButton))
     }
-    // (opened from outside on the Theme page or Atom Manager: on to anything else, it's the launcher like any other time)
-    onTabChanged: if (tab !== themeTab && launcher.door === "theme") launcher.door = ""
     function setTab(i) {
-        if (i !== themeTab) i = (i + 3) % 3
+        i = (i + 3) % 3
         if (i === tab) return
-        if (i === themeTab) {       // the Theme page opens fresh, its keys in it (ThemeStudio)
-            tabBefore = tab
-            const ss = states.slice(); ss[themeTab] = freshStates()[themeTab]; ss[themeTab].line = "studio"; states = ss
-            focusRev++
-        }
         const dir = i > tab ? 1 : -1
         tabSwap.dir = dir
         tabSwap.next = i
@@ -702,7 +669,6 @@ Window {
     }
     // the wheel (and a touchpad) scrolls the page, as a page; the keys and the pad walk the focus
     function onWheel(ev, pos) {
-        if (theming) { if (studio) studio.wheel(ev.pixelDelta.y || ev.angleDelta.y / 120 * u(110)); return }
         const pg = pagesRep.itemAt(tab)
         if (!pg) return
         const px = ev.pixelDelta.y
@@ -716,15 +682,12 @@ Window {
         managing = false
         const carry = Shell.args && Shell.args.carry && !finder ? Shell.args.carry : null
         tab = carry ? carry.tab : 0
-        tabBefore = carry ? carry.tabBefore : 0
         states = carry ? carry.states : freshStates()
-        themeSection = carry ? carry.section || "" : ""
         focusRev++
     }
     onOpened: {
         const carry = Shell.args && Shell.args.carry && !finder ? Shell.args.carry : null
         if (carry && Shell.debug) console.warn("ATOM stage carried page", carry.tab)
-        if (themeSection && studio) { const sec = themeSection; themeSection = ""; Qt.callLater(() => studio.setSection(sec, true)) }
         launcher.query = ""
         launcher.category = 0
         searchOpen = false
@@ -743,18 +706,14 @@ Window {
             room.shown = null
             room.show(it)
         })
-        if (!finder) {      // (the finder shows neither the home's art and usage nor the Theme page)
-            dataWanted = !carry
-            if (!carry) tm.reload()     // the Theme page's data, ready before it's asked for (rebuilt only if it changed)
-        }
+        if (!finder) dataWanted = !carry        // (the finder shows none of the home's art and usage)
         if (finder || (Shell.args && Shell.args.query) || (carry && carry.search)) Qt.callLater(() => stage.openSearch(Shell.args.query || ""))
     }
     property bool dataWanted: false
-    property string themeSection: ""            // a section carried from another screen, for the Theme page once made
     RiceShell { id: sh; onNewData: (source, data) => disconnectSource(source) }
 
     // ------------------------------------------------------------------ the backdrop
-    // the backdrop in the blur style chosen on the Theme page, as the power page wears it (Atom Backdrop):
+    // the backdrop in the material chosen for the launcher, as the power page wears it (Atom Backdrop):
     // noisy matte fades in with the room; clear blur (KWin's live blur can't fade) ripples out from the jewel
     Backdrop {
         id: backdropStyle
@@ -805,8 +764,7 @@ Window {
     // `ink` to reach `ratio` (blending happens on gamma-encoded values: compared there)
     function scrimFor(Yb, ink, ratio) { return C.scrim(Yb, ink, rice.surfaceLowest, ratio) }     // (Rice Color.js)
     // how bright the backdrop gets under the text now: the frosted wallpaper's measure; a game's banner its
-    // own (it's 90% strong and fades out down the rows); a wallpaper previewed on the Theme page isn't
-    // measured: careful
+    // own (it's 90% strong and fades out down the rows)
     readonly property var lightNow: {
         const w = (backdropStyle.sharp ? rice.values._backdropSharp : rice.values._backdrop) || ({})
         // (clear blur: the windows under the glass, unmeasured: as bright as a careful guess, or the
@@ -819,7 +777,6 @@ Window {
             : { top: veiled(w.top ?? 0.35), hero: veiled(w.hero ?? 0.35), rows: veiled(w.rows ?? 0.35) }
         const it = room.shown
         const careful = { top: 0.6, hero: 0.6, rows: 0.6 }
-        if (theming) return careful
         const l = it && it.art && it.art.hero ? it.art.light : null
         if (it && it.art && it.art.hero && !(l && l.top !== undefined)) return careful
         return l ? { top: Math.max(base.top, l.top * 0.9), hero: Math.max(base.hero, l.hero * 0.9), rows: Math.max(base.rows, l.rows * 0.7) } : base
@@ -845,19 +802,6 @@ Window {
     // ------------------------------------------------------------------ the backdrop follows the focus
     Timer { id: bgDelay; interval: 110; onTriggered: room.show(stage.currentItem) }
     onCurrentItemChanged: { if (phase === "closed") return; heroShow(currentItem); bgDelay.restart() }
-    function paperOf(it) {
-        if (it.kind === "wall") return { thumb: it.thumb, image: it.path }
-        const here = tm.screens.find(s => s.name === screenName)
-        return here ? { thumb: tm.waiting.has(here.thumb) ? "" : here.thumb, image: here.image } : { thumb: "", image: rice.wallpaper }
-    }
-
-    // the Theme page's preview: the room shows that wallpaper (else the screen's own), the page wears its palette
-    function studioPreview(values, image, thumb) {
-        previewValues = values
-        if (phase === "closed") return
-        room.show(image ? { kind: "wall", thumb: thumb, path: image } : { kind: "screen" })
-    }
-
     // ------------------------------------------------------------------ the top's gradient (2026-11-16, the user: "a
     // basic tasteful dark gradient" behind the top bar): from the top edge, in the backdrop's deepest colour (so light
     // on a light theme), under everything of the content; not in the finder (it's over the windows)
@@ -904,7 +848,7 @@ Window {
             scale: stage.planeS * M.lerp(1, 0.965, stage.coverP)
             Behavior on opacity { enabled: stage.phase === "open" && !coverAnim.running; NumberAnimation { duration: Tokens.base } }
 
-            // ---- the top bar: the jewel (the logo: Home), the pages on their track, then search, theme, power,
+            // ---- the top bar: the jewel (the logo: Home), the pages on their track, then search, Customize, power,
             // the time and you. One control height (barH), a third bigger than a window's; the keys reach it
             // too (up from the first row: the "top" line), so every part has a focus ring as well as a hover
             StageTopBar {
@@ -919,7 +863,7 @@ Window {
                 y: stage.heroTop
                 width: Math.min(stage.u(760), stage.width * 0.6)
                 height: stage.heroH
-                opacity: stage.heroO * (stage.theming ? 0 : 1)
+                opacity: stage.heroO
                 visible: opacity > 0.01
                 transform: Translate { y: (1 - stage.heroO) * stage.u(24) }
                 Repeater {
@@ -932,44 +876,12 @@ Window {
                         unit: stage.unit
                         item: stage.heroItems[index]
                         pinned: !!(item && !item.ctl && stage.launcher.isFavorite(item.favId))
-                        primaryText: item && item.ctl ? item.name : ""
-                        primaryIcon: item && item.ctl ? item.icon : ""
                         opacity: stage.heroO2[index]
                         transform: Translate { x: stage.heroX[index] }
                         onPrimary: stage.heroPrimary()
                         onPin: if (stage.currentItem) stage.launcher.toggleFavorite(stage.currentItem.favId)
                         onMore: from => { const t = stage.currentTile(); if (t && stage.currentItem) stage.launcher.menu.openFor(t, stage.currentItem.model, stage.currentItem.row) }
                     }
-                }
-            }
-
-            // ---- the Theme page: ThemeStudio, made when it shows (it fades and slides with the tab swap)
-            Loader {
-                id: studioLoader
-                anchors.fill: parent
-                active: stage.theming && stage.phase !== "closed"
-                opacity: rowsBox.opacity
-                transform: Translate { x: rowsSlide.x }
-                onLoaded: {
-                    if (stage.themeAt) { const r = stage.themeAt; stage.themeAt = ""; Qt.callLater(() => item.openSection(r)) }
-                    else if (stage.themeSection) { const sec = stage.themeSection; stage.themeSection = ""; Qt.callLater(() => item.setSection(sec, true)) }
-                }
-                sourceComponent: ThemeStudio {
-                    launcher: stage.launcher
-                    model: tm
-                    rice: stage.rice
-                    look: lookPal
-                    screenName: stage.screenName
-                    unit: stage.unit
-                    topInset: stage.u(92) + stage.unit * 46 / 0.836
-                    active: (stage.focusRev, stage.states[stage.themeTab].line !== "top")
-                    inputMode: stage.pointerMode ? "pointer" : Gamepad.inUse ? "pad" : "keys"
-                    veil: 0.34
-                    origin: Qt.point(stage.screenObj ? stage.screenObj.virtualX : 0, (stage.screenObj ? stage.screenObj.virtualY : 0) + stage.topGap)
-                    onPreview: (values, image, thumb) => stage.studioPreview(values, image, thumb)
-                    onLeave: stage.setLine("top", undefined, stage.topItems.indexOf("theme"))
-                    onGiveKeys: keys.forceActiveFocus()
-                    Component.onDestruction: stage.studioPreview(null, "", "")
                 }
             }
 
@@ -987,10 +899,10 @@ Window {
                 readonly property bool scrolled: !!pageNow && pageNow.scrolled      // (rows gone up fade out under the hero)
                 // the fade's layers switch one event-loop turn later: `overflow` can flip inside a resize (the launcher
                 // size slider), and toggling layer.enabled there deletes the layer's ShaderEffectSource while Qt still
-                // walks its copy of this item's geometry listeners (SEGV; ThemeStudio crashed that way)
+                // walks its copy of this item's geometry listeners (SEGV)
                 // Off while closed, the mask's layer with it: one that went off and came back under a layer that stayed on
                 // left MultiEffect masking with nothing, and every opening after the first showed no apps wherever Home
-                // was taller than the room, until the Theme page and back made the layer anew (2026-12-22).
+                // was taller than the room (2026-12-22).
                 readonly property bool wantFade: stage.phase !== "closed" && (overflow || scrolled)
                 property bool fade: false
                 function syncFade() { if (fade !== wantFade) fade = wantFade }
@@ -1004,7 +916,7 @@ Window {
                     height: parent.height
                     Repeater {
                         id: pagesRep
-                        model: 4
+                        model: 3
                         delegate: Item {
                             id: pg
                             required property int index
@@ -1013,9 +925,7 @@ Window {
                             property bool made: false           // its rows exist (from the first time it shows on)
                             onVisibleChanged: if (visible) made = true
                             Component.onCompleted: made = visible
-                            // (never the Theme page's: ThemeStudio is that page, and this one's bare Flickable and its
-                            // click catcher sat over it and ate every click and hover below the hero's line)
-                            visible: index === stage.tab && index !== stage.themeTab
+                            visible: index === stage.tab
                             width: rowsSlide.width
                             height: rowsSlide.height
                             function rowAt(ri) { return made ? rowsRep.itemAt(ri) : null }
@@ -1112,10 +1022,10 @@ Window {
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: stage.u(26)
                 spacing: stage.u(24)
-                opacity: stage.topO * (stage.pointerMode || stage.theming || Shell.looking ? 0 : 1) * (1 - stage.manageP)       // the pointer in use: they'd only be in the way (the Theme page has its own)
+                opacity: stage.topO * (stage.pointerMode || Shell.looking ? 0 : 1) * (1 - stage.manageP)       // the pointer in use: they'd only be in the way
                 Behavior on opacity { enabled: stage.phase === "open"; NumberAnimation { duration: Tokens.ms(300) } }
                 Repeater {
-                    model: Gamepad.inUse ? [["✥", "Move"], ["A", "Open"], ["X", "Options"], ["LB  RB", "Switch"], ["Y", "Theme"], ["B", "Close"]]
+                    model: Gamepad.inUse ? [["✥", "Move"], ["A", "Open"], ["X", "Options"], ["LB  RB", "Switch"], ["Y", "Customize"], ["B", "Close"]]
                                      : [["←→↑↓", "Move"], ["Enter", "Open"], ["Tab", "Switch"], ["Type", "Search"], ["Esc", "Close"]]
                     Row {
                         required property var modelData
@@ -1143,7 +1053,7 @@ Window {
             unit: stage.unit
             x: stage.width - stage.side - width
             y: stage.height - stage.u(39) - height / 2
-            visible: !stage.theming && !stage.managing && !stage.finder
+            visible: !stage.managing && !stage.finder
             opacity: stage.topO * (1 - stage.coverP)       // (gone under the power page, with the rest)
             glyph: stage.pointerMode ? "" : Gamepad.inUse ? "⧉" : "F1"
             onOpen: sec => stage.toggleManager(sec)
@@ -1160,7 +1070,7 @@ Window {
                     anchors.fill: parent
                     launcher: stage.launcher
                     rice: stage.rice
-                    look: lookPal
+                    look: stage.rice
                     screenName: stage.screenName
                     unit: stage.unit
                     topInset: stage.u(60)
@@ -1230,7 +1140,7 @@ Window {
         id: launchFly
         stage: stage
     }
-    // the Menu key, a right click, a pad's X: an app's menu (pin, its actions), a theme's (load, update, delete)
+    // the Menu key, a right click, a pad's X: an app's menu (pin, its actions)
     function itemMenu(it, tile) {
         if (!it || !tile) return
         if (Shell.debug) console.warn("ATOM home menu", it.name || it.key)
@@ -1295,15 +1205,14 @@ Window {
             event.accepted = true
             return
         }
-        if (theming && !searchOpen && pageState().line !== "top" && studio && studio.key(event)) { event.accepted = true; return }
-        if (k === Qt.Key_Escape) { if (searchOpen) closeSearch(); else if (theming && launcher.door !== "theme") setTab(tabBefore); else launcher.close(); event.accepted = true; return }
-        if (k === Qt.Key_Tab) { setTab(theming ? tabBefore : tab + 1); event.accepted = true; return }
-        if (k === Qt.Key_Backtab) { setTab(theming ? tabBefore : tab - 1); event.accepted = true; return }
+        if (k === Qt.Key_Escape) { if (searchOpen) closeSearch(); else launcher.close(); event.accepted = true; return }
+        if (k === Qt.Key_Tab) { setTab(tab + 1); event.accepted = true; return }
+        if (k === Qt.Key_Backtab) { setTab(tab - 1); event.accepted = true; return }
         if (k === Qt.Key_Left) { step(-1, 0); event.accepted = true; return }
         if (k === Qt.Key_Right) { step(1, 0); event.accepted = true; return }
         if (k === Qt.Key_Up) { step(0, -1); event.accepted = true; return }
         if (k === Qt.Key_Down) { step(0, 1); event.accepted = true; return }
-        if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Space) { if (pageState().line === "top") topEnter(); else if (!theming) activateItem(currentItem, currentTile()); event.accepted = true; return }
+        if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Space) { if (pageState().line === "top") topEnter(); else activateItem(currentItem, currentTile()); event.accepted = true; return }
         if (k === Qt.Key_Menu) { itemMenu(currentItem, currentTile()); event.accepted = true; return }
         if ((event.modifiers & Qt.ControlModifier) && k === Qt.Key_F) { openSearch(""); event.accepted = true; return }
         if (event.text && event.text.trim() && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
@@ -1318,11 +1227,8 @@ Window {
         enabled: stage.wanted && !stage.powerOver && stage.phase === "open"
         function onButton(name) {
             if (name === "select" && !stage.powerOver) { stage.toggleManager(""); return }     // (View: Atom Manager)
-            if (name === "start" && stage.theming && stage.studio && stage.studio.start()) return      // (the Theme page's ≡: Undo)
             if (name === "north" && stage.searchOpen) { Pad.forSearch(stage.screenName, !Pad.shownOn(stage.screenName)); return }
-            if (name !== "north") return
-            if (stage.theming && stage.studio && stage.studio.north()) return       // (the Theme page's Y: shuffle)
-            stage.toggleTheme()
+            if (name === "north") stage.launcher.customize()
         }
     }
     property date now: new Date()

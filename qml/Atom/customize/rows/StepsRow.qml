@@ -27,6 +27,7 @@ SettingRow {
                 radius: row.ui.d(15)
                 label: modelData.did
                 line: index ? "Goes back to before this: it and the " + index + (index > 1 ? " changes" : " change") + " after it." : "Takes this back."
+                stopLead: only.visible ? only.x : 0
                 onPressed: row.host.run("undo", modelData.id)
                 Rectangle { anchors.fill: parent; radius: one.radius; color: one.showing ? row.ui.g2 : row.ui.g1; Behavior on color { ColorAnimation { duration: Tokens.fast } } }
                 Label { anchors { left: parent.left; leftMargin: row.ui.d(16); right: at.left; rightMargin: row.ui.d(12); verticalCenter: parent.verticalCenter } ui: row.ui; weight: Font.DemiBold; text: one.modelData.did }

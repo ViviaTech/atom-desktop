@@ -118,11 +118,11 @@ check("then it goes small, the app keeps the keyboard", kinds("folds") == [""], 
 check("a click on the small one brings it back", kinds("back") == ["welcome"], kinds("back"))
 # (a controller connected to this PC takes the Control Center's place on the card; the first key only shows where they start)
 pad = "Use your controller" in phase("walk")
-check("the keys walk its tiles", re.findall(r'ATOM welcome focus tile "([^"]*)"', phase("walk")) == ["Open the launcher", "Touch the top edge", "Use your controller" if pad else "Open the Control Center", "Change the look", "Open the launcher"],
+check("the keys walk its tiles", re.findall(r'ATOM welcome focus tile "([^"]*)"', phase("walk")) == ["Open the launcher", "Touch the top edge", "Use your controller" if pad else "Open the Control Center", "Make it yours", "Open the launcher"],
       re.findall(r"ATOM welcome (?:keys|focus).*", phase("walk")))
 check("Open the launcher opens it", "launcher" in kinds("launcher"), kinds("launcher"))
 check("Touch the top edge shows the strip, for a moment", "ATOM glimpse opens" in phase("edge") and "ATOM glimpse closes" in phase("edge"), phase("edge")[:500])
-check("Change the look opens the Theme page", "launcher" in kinds("look") and "ATOM welcome tried look" in phase("look"), phase("look")[:500])
+check("Make it yours opens the Customize page", "customize" in kinds("look") and "ATOM welcome tried look" in phase("look"), phase("look")[:500])
 check("what was tried is remembered", state.get("tried", {}).get("tried") == ["launcher", "edge", "look"], state.get("tried"))
 check("a restarted plasmashell finds it small", kinds("restarted") == [] and "ATOM welcome small at" in phase("restarted"), kinds("restarted"))
 check("a click elsewhere leaves it small", kinds("outside") == ["welcome", ""], kinds("outside"))

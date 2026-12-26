@@ -181,7 +181,7 @@ Item {
     property double pickedAt: 0                 // when a window was last picked (a pin, a tray icon): it gets the keyboard
     function giveBack(fallback) {
         if (Date.now() - pickedAt < 500 || tasks.data(tasks.activeTask, TaskManager.AbstractTasksModel.IsActive) === true) return
-        // Not while the launcher, the power page or the taskbar editor is still open elsewhere (it moved to another
+        // Not while the launcher, the power page or the Customize page is still open elsewhere (it moved to another
         // screen with the pointer), nor under Game Keeper's game menu (the power page or the launcher opened from it
         // hands back to it): it would take their keyboard
         if (Shell.alone(Shell.kind)) return
@@ -217,7 +217,7 @@ Item {
     onClearedChanged: keep()
     // Who holds a screen cleared (the launcher, the power page: "owner"): its windows come back only when the
     // last one lets go, and a moment later, so one handing the screen to another (the launcher's power button
-    // opens the power page, or restyling switches stages) doesn't bring them back in between.
+    // opens the power page) doesn't bring them back in between.
     property var holders: ({})                  // screen name -> { owner: true }
     property var pending: ({})                  // screen name -> true: coming back once the handover grace is over
     property var fastPending: ({})              // screen name -> true: immediate next-turn restore (plain close / move)

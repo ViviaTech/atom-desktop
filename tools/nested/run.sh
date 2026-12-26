@@ -122,5 +122,5 @@ timeout "$secs" "${as[@]}" dbus-run-session --config-file="$N/session.conf" -- \
       QT_FORCE_STDERR_LOGGING=1 "${perms[@]}" \
   kwin_wayland --virtual "${lock[@]}" "${keys[@]}" --socket "atom-spike-$id" \
       --width "${ATOM_NESTED_W:-1600}" --height "${ATOM_NESTED_H:-900}" --output-count "${ATOM_NESTED_OUTPUTS:-1}" --exit-with-session "$inner" > "$N/out/kwin.log" 2>&1 || true
-rm -rf "$N/cache"       # (shaders and icons, ~12 MB a session: the runtime folder is small, and the live desktop's too)
+rm -rf "${N:?}/cache"       # (shaders and icons, ~12 MB a session: the runtime folder is small, and the live desktop's too)
 echo "$N"

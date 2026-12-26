@@ -9,7 +9,7 @@ KDE opens its settings through two command names, never through a full path or D
                                           own dialogs, the settings search for modules with no category
 `rice.py install` links both names in ~/.local/lib/atom/shims to this file and puts that folder first on the
 session's PATH (~/.config/plasma-workspace/env/atom-shims.sh, read at login), so each call lands here:
-  - KDE's look pages -> Atom's Theme page, at the matching section (Atom replaces KDE's theming)
+  - KDE's look pages -> Atom's Customize page, at the matching place (Atom replaces KDE's theming)
   - Atom's own pages and the QML pages Atom Settings hosts -> Atom Settings at that page (with --args)
   - any other page (Qt Widgets pages Atom can't restyle yet, Info Center's) -> one KDE kcmshell6 window, never
     KDE's whole settings app
@@ -31,13 +31,13 @@ ME = Path(__file__).resolve()
 ROOT = ME.parent.parent
 TOOLS = ("systemsettings", "kcmshell6")
 
-# KDE's look pages -> the Theme page's section. Atom Settings hides the same ids (settingshost.cpp isHiddenKcm;
+# KDE's look pages -> their place on the Customize page (qml/Atom/customize/places.js). Atom Settings hides the same ids (settingshost.cpp isHiddenKcm;
 # tests/test_settings_route.py keeps the two in step).
 LOOKS = {
-    "kcm_wallpaper": "walls",
+    "kcm_wallpaper": "wall",
     "kcm_colors": "colours",
-    "kcm_desktoptheme": "materials",
-    "kcm_lookandfeel": "looks",
+    "kcm_desktoptheme": "look",
+    "kcm_lookandfeel": "look",
 }
 # The splash screens: Atom has its own and nothing to choose for them, so they're no pages of Atom Settings (the same test
 # holds that). Asked for by name, KDE's own page opens.
@@ -141,7 +141,7 @@ def parse(tool, args):
 
 
 def route(tool, args):
-    """The decision: {"to": "atom"|"theme"|"kde", "argv": [...], "why": ...}."""
+    """The decision: {"to": "atom"|"customize"|"kde", "argv": [...], "why": ...}."""
     def kde(why, tool_=tool, args_=args):
         return {"to": "kde", "argv": [real(tool_), *args_], "why": why}
 
@@ -162,7 +162,7 @@ def route(tool, args):
         return {"to": "atom", "argv": [atom, *flags], "why": "start page"}
     kind, mid = kind_of(modules[0])
     if kind == "look":
-        return {"to": "theme", "argv": [str(ROOT / "bin/wallpapers.sh"), LOOKS[mid]], "why": f"{mid} is Atom's"}
+        return {"to": "customize", "argv": [str(ROOT / "bin/wallpapers.sh"), LOOKS[mid]], "why": f"{mid} is Atom's"}
     if kind == "kcmshell":
         extra = ["--args", margs] if margs is not None else []
         return {"to": "kde", "argv": [real("kcmshell6"), mid, *extra], "why": "a page only kcmshell6 shows"}

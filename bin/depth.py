@@ -5,7 +5,7 @@
                          laid out again; one job at a time (a second start asks the running one for another round).
                          Without a connection to download with, it stays and goes on once there is one
     depth.py setup       only the setup: the venv (pinned: atom/data/depth-requirements.txt) and the model
-                         (pinned by sha256), with progress in ~/.cache/rice/depth/status.json (the Theme page)
+                         (pinned by sha256), with progress in ~/.cache/rice/depth/status.json (the Customize page)
     depth.py status      the state, as JSON
     depth.py remove      delete the venv, the model and every result (frees the disk; the effect stays off)
     depth.py enable|disable|doctor     the native module's hooks (rice.py modules enable|disable depth)
@@ -38,7 +38,7 @@ AGAIN = depth.DIR / "again"
 WAITING = depth.DIR / "waiting.lock"
 OFFLINE = 3                                                         # work(): nothing to download with
 
-# how pip and urllib say it, and what the Theme page says of it (the log has the rest)
+# how pip and urllib say it, and what the Customize page says of it (the log has the rest)
 NO_NET = re.compile(r"name resolution|name or service not known|no address associated|NewConnectionError|unreachable|no route to host|"
                     r"timed out|connection (?:refused|reset|aborted|broke)|remote end closed", re.I)
 NO_ROOM = re.compile(r"no space left|disk quota", re.I)

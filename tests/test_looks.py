@@ -1,11 +1,9 @@
-"""The looks that come with Atom (atom/presets.py READY), the top strip's own settings and the way into the
-place where both are tried on (`rice.py look edit`)."""
+"""The looks that come with Atom (atom/presets.py READY), and the top strip's own settings."""
 import json
 import re
 import sys
 import unittest
 from pathlib import Path
-from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
@@ -69,18 +67,6 @@ class Strip(test_undo.Desk):
             if o.store == "strip":
                 word = options.STORES["strip"].SAYS.get(o.path, {}).get(o.default, o.default) if isinstance(o.default, str) else o.default
                 self.assertEqual(own[o.key], str(word).lower() if isinstance(word, bool) else str(word), o.path)
-
-
-class WayIn(unittest.TestCase):
-    def test_the_command_opens_the_place_it_names(self):
-        import rice
-        with mock.patch.object(bar, "post") as post:
-            rice.main(["look", "edit", "strip", "--screen", "DP-1"])
-            rice.main(["look", "edit"])
-            with self.assertRaises(SystemExit):
-                rice.main(["look", "edit", "nowhere"])
-        self.assertEqual([c.args for c in post.call_args_list], [({"op": "edit", "tab": "strip", "screen": "DP-1"}, "look"),
-                                                                 ({"op": "edit", "tab": "", "screen": ""}, "look")])
 
 
 if __name__ == "__main__":

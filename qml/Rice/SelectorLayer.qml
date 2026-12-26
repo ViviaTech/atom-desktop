@@ -2,7 +2,7 @@ import QtQuick
 
 // One layer of a Selector: each of its style's marks drawn by the style's look (part "glow" under the page's content,
 // "ring" over it, or "both" in one layer), in the coordinates the page placed them in. Whatever the page puts inside
-// rides on the CURRENT mark (the mark on the focused item), sized to it and fading with it: the Theme page's
+// rides on the CURRENT mark (the mark on the focused item), sized to it and fading with it: the Customize page's
 // wallpaper name.
 Item {
     id: sl

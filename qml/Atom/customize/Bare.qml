@@ -1,7 +1,6 @@
 import QtQuick
 import Atom
 import Rice
-import "../look"
 
 // A small picture of the screen looked at: its wallpaper, with whatever is drawn over it.
 Item {

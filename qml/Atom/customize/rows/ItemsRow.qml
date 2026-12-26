@@ -34,8 +34,9 @@ SettingRow {
                     width: parent.width; height: row.ui.d(one.it.words.length > 1 ? 58 : 48)
                     radius: row.ui.d(15)
                     label: one.it.words[0] || ""
-                    line: one.opens ? "What there is to set of it." : one.flips ? "On or off." : one.it.moves ? "Left and Right move it." : one.it.words.slice(1).join(", ")
-                    stopKind: one.it.moves ? "level" : "button"
+                    line: one.opens ? "What there is to set of it." : one.flips ? "On or off." : one.it.moves && !one.ways.length ? "Left and Right move it." : one.it.words.slice(1).join(", ")
+                    stopKind: one.it.moves && !one.ways.length ? "level" : "button"
+                    stopLead: one.ways.length ? acts.x : 0
                     function stepBy(n) { row.host.run("widgetMove", [one.it.id, n > 0 ? 1 : -1]) }
                     onPressed: if (one.opens) row.open = row.open === one.it.id ? 0 : one.it.id; else if (one.flips) row.host.run("widgetFlip", one.flips.id); else row.host.run("widgetPress", one.it.id)
                     Rectangle { anchors.fill: parent; radius: press.radius; color: press.lit ? row.ui.g2 : row.ui.g1; Behavior on color { ColorAnimation { duration: Tokens.fast } } }
@@ -50,7 +51,7 @@ SettingRow {
                         spacing: row.ui.d(4)
                         Repeater {
                             model: one.it.moves ? [[-1, "arrow_upward", "Up"], [1, "arrow_downward", "Down"]] : []
-                            PushChip { required property var modelData; ui: row.ui; high: 34; symbol: 18; quiet: true; focusStop: false; icon: modelData[1]; label: modelData[2] + ": " + press.label; line: "One place " + modelData[2].toLowerCase() + "."; onPressed: row.host.run("widgetMove", [one.it.id, modelData[0]]) }
+                            PushChip { required property var modelData; ui: row.ui; high: 34; symbol: 18; quiet: true; focusStop: one.ways.length > 0; icon: modelData[1]; label: modelData[2] + ": " + press.label; line: "One place " + modelData[2].toLowerCase() + "."; onPressed: row.host.run("widgetMove", [one.it.id, modelData[0]]) }
                         }
                         Repeater {
                             model: one.ways

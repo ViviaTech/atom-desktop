@@ -10,13 +10,13 @@ import Rice
 // A screen reader hears `spoken` (else the bold words of `desc`) and what the rest of `desc` says.
 Item {
     id: f
-    required property Item studio
+    required property Item host
     property string fkey: ""
     property string desc: ""            // the footer's line (styled text: "<b>Name</b> what it does")
     property string act: Words.use(false)       // what A does, for the hints
     property Item lensItem: f
-    property real lensRadius: studio.d(12)
-    property real lensGap: studio.d(6)
+    property real lensRadius: host.d(12)
+    property real lensGap: host.d(6)
     property bool slider: false
     property bool rail: false           // a section in the side column (left from the content lands there)
     property bool inSide: false         // in the side column
@@ -24,7 +24,7 @@ Item {
     property bool mouse: true           // its own hover and click (a region's parts have theirs)
     property string tag: ""             // a name the lens shows (a wallpaper's)
     property int at: 0                  // which of its own parts has the focus (a region's tile): another one is another place
-    readonly property bool focused: studio.focused === f && studio.active
+    readonly property bool focused: host.focused === f && host.active
     readonly property bool hovered: hover.containsMouse
     property string spoken: ""
     readonly property var told: /^<b>(.*?)<\/b>\s*(.*)$/.exec(desc) || ["", desc, ""]
@@ -32,12 +32,12 @@ Item {
     Accessible.name: spoken || Reader.plain(told[1])
     Accessible.description: Reader.plain(told[2])
     Accessible.ignored: region
-    Accessible.onPressAction: studio.clicked(f)
+    Accessible.onPressAction: host.clicked(f)
     signal activated()
     signal nudged(int dx)
     signal menu()
-    Component.onCompleted: studio.reg(f)
-    Component.onDestruction: studio.unreg(f)
+    Component.onCompleted: host.reg(f)
+    Component.onDestruction: host.unreg(f)
     MouseArea {
         id: hover
         anchors.fill: parent
@@ -45,8 +45,8 @@ Item {
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         cursorShape: Qt.PointingHandCursor
-        onEntered: f.studio.pointed(f)
-        onPositionChanged: f.studio.pointed(f)
-        onClicked: m => { if (m.button === Qt.RightButton) f.menu(); else f.studio.clicked(f) }
+        onEntered: f.host.pointed(f)
+        onPositionChanged: f.host.pointed(f)
+        onClicked: m => { if (m.button === Qt.RightButton) f.menu(); else f.host.clicked(f) }
     }
 }

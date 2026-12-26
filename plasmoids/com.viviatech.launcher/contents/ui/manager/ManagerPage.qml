@@ -4,10 +4,10 @@ import QtCore
 import Atom
 import Atom.Native
 import Rice
-import "../theme"       // the Theme page's parts: LensPage (the focus that walks a page), Focusable, StudioChip
+import "../lens"        // the focus that walks a page (LensPage) and its parts
 
 // Atom Manager: the launcher's settings page (the gear at the bottom right; F1, a pad's View), the same in every
-// launcher style, built like the Theme page: on the left who it is (the emblem, the version, whether it's up to
+// launcher style: on the left who it is (the emblem, the version, whether it's up to
 // date) and its sections, each with its value now; on the right the section, whole.
 //   Updates   the version, the channel (stable, beta, alpha), whether a release waits (Check now: rice.py manager
 //             check), Update (rice.py update start: a custom build asks first; the progress shows live from
@@ -15,7 +15,7 @@ import "../theme"       // the Theme page's parts: LensPage (the focus that walk
 //   Health    rice.py doctor's checks: what to fix (A copies the fix), then everything in place
 //   Credits   the people (git history) and the projects it stands on (atom/data/credits.json: A opens one)
 //   System    the machine as a bug report wants it, the features on here, copy it, report an issue
-// Its data: `rice.py manager [check|doctor]` (atom/manager.py). One lens walks it all as on the Theme page: the keys
+// Its data: `rice.py manager [check|doctor]` (atom/manager.py). One lens walks it all: the keys
 // and a pad's D-pad spatially, the pointer where it rests; A does, B goes back to the sections and then out (key()
 // returns false), LB/RB (Tab) the section. Under Shell.debug what acts (opening a page, copying, updating) is logged.
 LensPage {
@@ -276,7 +276,7 @@ LensPage {
         transformOrigin: Item.TopLeft
         readonly property real availH: Math.max(200, mp.height - (mp.maxTopInset + 10 * mp.maxChromeScale) - mp.maxFooterReserve - 12 * mp.maxChromeScale)
         scale: Math.min(1, availH / Math.max(1, implicitHeight), (mp.width * 0.285) / Math.max(1, width))
-        Item {          // the identity panel: accent glass, as the Theme page's screen panel
+        Item {          // the identity panel: accent glass
             id: ident
             x: -mp.d(16)
             width: parent.width + mp.d(32)
@@ -332,7 +332,7 @@ LensPage {
             spacing: mp.d(4)
             Repeater {
                 model: mp.sections
-                Rail { required property var modelData; studio: mp; sec: modelData }
+                Rail { required property var modelData; host: mp; sec: modelData }
             }
         }
     }
@@ -370,45 +370,45 @@ LensPage {
     onSectionChanged: bodyIn.restart()
 
     // ---------------------------------------------------------------- the parts
-    // a section in the side column (as the Theme page's): its icon, its name, its value now
+    // a section in the side column: its icon, its name, its value now
     component Rail: Focusable {
         id: ri
         required property var sec
-        readonly property bool open: studio.section === sec.id
-        width: studio.d(460); height: studio.d(74)
+        readonly property bool open: host.section === sec.id
+        width: host.d(460); height: host.d(74)
         rail: true; inSide: true
         fkey: "sec:" + sec.id
-        lensRadius: studio.d(18)
-        desc: "<b>" + sec.name + "</b> " + studio.summary(sec.id)
+        lensRadius: host.d(18)
+        desc: "<b>" + sec.name + "</b> " + host.summary(sec.id)
         act: "Open"
         Accessible.role: Accessible.PageTab
         Accessible.selected: open
         Rectangle {
-            anchors.fill: parent; radius: ri.studio.d(18)
-            color: ri.open ? C.alpha(ri.studio.look.fg, 0.11) : ri.hovered ? C.alpha(ri.studio.look.fg, 0.06) : "transparent"
+            anchors.fill: parent; radius: ri.host.d(18)
+            color: ri.open ? C.alpha(ri.host.look.fg, 0.11) : ri.hovered ? C.alpha(ri.host.look.fg, 0.06) : "transparent"
             Behavior on color { ColorAnimation { duration: Tokens.ms(300) } }
         }
-        Text { x: ri.studio.d(18); width: ri.studio.d(36); anchors.verticalCenter: parent.verticalCenter; horizontalAlignment: Text.AlignHCenter
-               text: ri.sec.icon; color: ri.open ? ri.studio.look.primary : ri.studio.look.fgDim; font.family: Tokens.font.icons; font.pixelSize: ri.studio.d(27) }
+        Text { x: ri.host.d(18); width: ri.host.d(36); anchors.verticalCenter: parent.verticalCenter; horizontalAlignment: Text.AlignHCenter
+               text: ri.sec.icon; color: ri.open ? ri.host.look.primary : ri.host.look.fgDim; font.family: Tokens.font.icons; font.pixelSize: ri.host.d(27) }
         Column {
-            x: ri.studio.d(72); anchors.verticalCenter: parent.verticalCenter
-            width: parent.width - x - ri.studio.d(14)
-            spacing: ri.studio.d(6)
-            Text { text: ri.sec.name; color: ri.studio.look.fg; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: ri.studio.d(19) }
-            Text { width: parent.width; text: ri.studio.summary(ri.sec.id); elide: Text.ElideRight; color: ri.studio.look.fgDim; font.family: Tokens.font.ui; font.pixelSize: ri.studio.d(14.5) }
+            x: ri.host.d(72); anchors.verticalCenter: parent.verticalCenter
+            width: parent.width - x - ri.host.d(14)
+            spacing: ri.host.d(6)
+            Text { text: ri.sec.name; color: ri.host.look.fg; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: ri.host.d(19) }
+            Text { width: parent.width; text: ri.host.summary(ri.sec.id); elide: Text.ElideRight; color: ri.host.look.fgDim; font.family: Tokens.font.ui; font.pixelSize: ri.host.d(14.5) }
         }
     }
     // a glass card the lens can rest on (its children are its content: they sit inside its padding)
     component Card: Focusable {
         id: cd
-        property real pad: studio.d(22)
+        property real pad: host.d(22)
         property color tint: "transparent"
         default property alias content: inner.data
         height: inner.childrenRect.height + 2 * pad
-        lensRadius: studio.d(20)
+        lensRadius: host.d(20)
         Rectangle {
-            anchors.fill: parent; radius: cd.studio.d(20)
-            color: cd.tint.a > 0 ? cd.tint : C.alpha(cd.studio.look.surfaceHigh, cd.hovered ? 0.62 : 0.44)
+            anchors.fill: parent; radius: cd.host.d(20)
+            color: cd.tint.a > 0 ? cd.tint : C.alpha(cd.host.look.surfaceHigh, cd.hovered ? 0.62 : 0.44)
             Behavior on color { ColorAnimation { duration: Tokens.ms(220) } }
         }
         Item { id: inner; x: cd.pad; y: cd.pad; width: cd.width - 2 * cd.pad; height: childrenRect.height }
@@ -427,9 +427,9 @@ LensPage {
         }
     }
     component Heading: Text {
-        property Item studio
-        color: studio.look.fg; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: studio.d(13); font.letterSpacing: studio.d(1.3)
-        topPadding: studio.d(14)
+        property Item host
+        color: host.look.fg; font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: host.d(13); font.letterSpacing: host.d(1.3)
+        topPadding: host.d(14)
     }
 
     // ---- Updates
@@ -556,8 +556,8 @@ LensPage {
                             visible: !mp.updating && !mp.asking
                             topPadding: mp.d(8)
                             spacing: mp.d(12)
-                            StudioChip {
-                                studio: mp
+                            LensChip {
+                                host: mp
                                 fkey: "up:update"
                                 visible: mp.available && !mp.blockers.length && !mp.asking
                                 chosen: true
@@ -567,8 +567,8 @@ LensPage {
                                 desc: "<b>Update</b> Atom Desktop " + mp.upd.latest + ": your build is kept as a backup first, the desktop restarts at the end, and it goes back by itself if anything breaks."
                                 onActivated: mp.update()
                             }
-                            StudioChip {
-                                studio: mp
+                            LensChip {
+                                host: mp
                                 fkey: "up:switch"
                                 visible: mp.developer && !!mp.upd.latestTag && !mp.blockers.length && !mp.asking
                                 icon: "swap_horiz"
@@ -577,8 +577,8 @@ LensPage {
                                 desc: "<b>Switch to releases</b> Make this copy follow the " + mp.channel + " releases (" + mp.upd.latest + "). Your work is kept as a backup branch."
                                 onActivated: mp.update()
                             }
-                            StudioChip {
-                                studio: mp
+                            LensChip {
+                                host: mp
                                 fkey: "up:check"
                                 visible: !mp.asking
                                 icon: "refresh"
@@ -587,8 +587,8 @@ LensPage {
                                 desc: "<b>Check now</b> Ask GitHub for releases on the " + mp.channel + " channel. Nothing changes on your desktop."
                                 onActivated: mp.check()
                             }
-                            StudioChip {
-                                studio: mp
+                            LensChip {
+                                host: mp
                                 fkey: "up:back"
                                 visible: !!mp.undo && !mp.asking
                                 icon: "undo"
@@ -619,9 +619,9 @@ LensPage {
                                        color: mp.look.fgDim; font.family: Tokens.font.ui; font.pixelSize: mp.d(14.5) }
                                 Row {
                                     spacing: mp.d(12)
-                                    StudioChip { studio: mp; fkey: "up:cancel"; visible: mp.goingBack; icon: "close"; text: "Cancel"; act: "Cancel"
+                                    LensChip { host: mp; fkey: "up:cancel"; visible: mp.goingBack; icon: "close"; text: "Cancel"; act: "Cancel"
                                                  desc: "<b>Cancel</b> Stay on " + mp.version + "."; onActivated: mp.cancelUpdate() }
-                                    StudioChip { studio: mp; fkey: "up:goback"; visible: mp.goingBack; icon: "undo"; text: "Go back"; act: "Go back"
+                                    LensChip { host: mp; fkey: "up:goback"; visible: mp.goingBack; icon: "undo"; text: "Go back"; act: "Go back"
                                                  desc: "<b>Go back</b> To " + (mp.undo ? mp.undo.version : "") + ", now."; onActivated: mp.goBack() }
                                 }
                             }
@@ -650,9 +650,9 @@ LensPage {
                                        color: mp.look.fgDim; font.family: Tokens.font.ui; font.pixelSize: mp.d(14.5) }
                                 Row {
                                     spacing: mp.d(12)
-                                    StudioChip { studio: mp; fkey: "up:cancel"; visible: mp.confirming; icon: "close"; text: "Cancel"; act: "Cancel"
+                                    LensChip { host: mp; fkey: "up:cancel"; visible: mp.confirming; icon: "close"; text: "Cancel"; act: "Cancel"
                                                  desc: "<b>Cancel</b> Keep your build as it is."; onActivated: mp.cancelUpdate() }
-                                    StudioChip { studio: mp; fkey: "up:force"; visible: mp.confirming; icon: "download"; text: "Update anyway"; act: "Update"
+                                    LensChip { host: mp; fkey: "up:force"; visible: mp.confirming; icon: "download"; text: "Update anyway"; act: "Update"
                                                  desc: "<b>Update anyway</b> Back up your build, then replace it with " + mp.upd.latest + "."; onActivated: mp.update() }
                                 }
                             }
@@ -661,14 +661,14 @@ LensPage {
                 }
             }
             // the channel: which releases come
-            Heading { studio: mp; text: "CHANNEL" }
+            Heading { host: mp; text: "CHANNEL" }
             Row {
                 spacing: mp.d(12)
                 Repeater {
                     model: mp.channels
-                    StudioChip {
+                    LensChip {
                         required property var modelData
-                        studio: mp
+                        host: mp
                         fkey: "chan:" + modelData.id
                         icon: modelData.icon
                         text: modelData.name
@@ -686,7 +686,7 @@ LensPage {
                 color: mp.look.fgDim; font.family: Tokens.font.ui; font.pixelSize: mp.d(14.5)
             }
             // what's new: CHANGELOG.md (the waiting release's), a card per part, A opens it whole
-            Heading { studio: mp; text: mp.upd.newer ? "WHAT " + mp.upd.latest + " BRINGS" : "WHAT'S NEW"; visible: changes.count > 0 }
+            Heading { host: mp; text: mp.upd.newer ? "WHAT " + mp.upd.latest + " BRINGS" : "WHAT'S NEW"; visible: changes.count > 0 }
             Repeater {
                 id: changes
                 model: {
@@ -701,7 +701,7 @@ LensPage {
                     required property var modelData
                     required property int index
                     property bool whole: false
-                    studio: mp
+                    host: mp
                     width: Math.min(mainCol.width, mp.d(940))
                     fkey: "chg:" + index
                     act: whole ? "Show less" : "Read all"
@@ -741,7 +741,7 @@ LensPage {
             readonly property var fails: mp.health ? mp.health.checks.filter(c => !c.ok) : []
             readonly property var passes: mp.health ? mp.health.checks.filter(c => c.ok) : []
             Card {
-                studio: mp
+                host: mp
                 width: Math.min(parent.width, mp.d(940))
                 fkey: "hl:run"
                 act: "Run again"
@@ -766,14 +766,14 @@ LensPage {
                     }
                 }
             }
-            Heading { studio: mp; text: "TO FIX"; visible: parent.fails.length > 0 }
+            Heading { host: mp; text: "TO FIX"; visible: parent.fails.length > 0 }
             Repeater {
                 model: parent.fails
                 Card {
                     id: fc
                     required property var modelData
                     required property int index
-                    studio: mp
+                    host: mp
                     width: Math.min(mainCol.width, mp.d(940))
                     fkey: "fix:" + index
                     act: "Copy the fix"
@@ -796,11 +796,11 @@ LensPage {
                     }
                 }
             }
-            Heading { studio: mp; text: "IN PLACE"; visible: parent.passes.length > 0 }
+            Heading { host: mp; text: "IN PLACE"; visible: parent.passes.length > 0 }
             Card {
                 id: okCard
                 visible: parent.passes.length > 0
-                studio: mp
+                host: mp
                 width: Math.min(parent.width, mp.d(940))
                 fkey: "hl:ok"
                 act: "Run again"
@@ -832,10 +832,10 @@ LensPage {
             width: mainCol.width
             spacing: mp.d(16)
             readonly property real cardW: Math.floor((width - 2 * mp.d(16)) / 3)
-            Heading { studio: mp; text: "BUILT BY"; topPadding: 0 }
+            Heading { host: mp; text: "BUILT BY"; topPadding: 0 }
             Card {
                 id: viviaCard
-                studio: mp
+                host: mp
                 width: Math.min(parent.width, mp.d(940))
                 fkey: "who:viviatech"
                 act: "Open ViVia Technologies"
@@ -858,7 +858,7 @@ LensPage {
                     }
                 }
             }
-            Heading { studio: mp; text: "PEOPLE" }
+            Heading { host: mp; text: "PEOPLE" }
             Flow {
                 width: parent.width
                 spacing: mp.d(16)
@@ -871,7 +871,7 @@ LensPage {
                         readonly property string link: modelData.name === "Claude" ? "https://claude.com/claude-code"
                                                        : modelData.name === "Gemini" ? "https://gemini.google.com"
                                                        : ""
-                        studio: mp
+                        host: mp
                         width: cr.cardW
                         fkey: "who:" + index
                         act: link ? "Open their page" : ""
@@ -904,7 +904,7 @@ LensPage {
                     required property int index
                     width: cr.width
                     spacing: mp.d(16)
-                    Heading { studio: mp; text: grp.modelData.name.toUpperCase() }
+                    Heading { host: mp; text: grp.modelData.name.toUpperCase() }
                     Flow {
                         width: parent.width
                         spacing: mp.d(16)
@@ -914,7 +914,7 @@ LensPage {
                                 id: pk
                                 required property var modelData
                                 required property int index
-                                studio: mp
+                                host: mp
                                 width: cr.cardW
                                 pad: mp.d(18)
                                 fkey: "pkg:" + grp.index + ":" + index
@@ -957,28 +957,28 @@ LensPage {
             spacing: mp.d(18)
             Row {
                 spacing: mp.d(12)
-                StudioChip { studio: mp; fkey: "sys:first"; icon: "flag"; text: "First steps"; act: "Open"
+                LensChip { host: mp; fkey: "sys:first"; icon: "flag"; text: "First steps"; act: "Open"
                              desc: "<b>First steps</b> A few things to try, Atom's keys, and what a new login still brings."
                              onActivated: Welcome.show(Shell.screen) }
-                StudioChip { studio: mp; fkey: "sys:copy"; icon: "content_copy"; text: "Copy for a bug report"; act: "Copy"
+                LensChip { host: mp; fkey: "sys:copy"; icon: "content_copy"; text: "Copy for a bug report"; act: "Copy"
                              desc: "<b>Copy for a bug report</b> The version, the machine, the features on and anything Health found."
                              onActivated: mp.copy(mp.bugReport(), "The report") }
-                StudioChip { studio: mp; fkey: "sys:issue"; icon: "bug_report"; text: "Report an issue"; act: "Open"; visible: !!mp.repo.url
+                LensChip { host: mp; fkey: "sys:issue"; icon: "bug_report"; text: "Report an issue"; act: "Open"; visible: !!mp.repo.url
                              desc: "<b>Report an issue</b> Opens a new issue on GitHub (paste the report in it)."
                              onActivated: mp.openUrl(mp.repo.url + "/issues/new", "GitHub") }
-                StudioChip { studio: mp; fkey: "sys:repo"; icon: "code"; text: "Source"; act: "Open"; visible: !!mp.repo.url
+                LensChip { host: mp; fkey: "sys:repo"; icon: "code"; text: "Source"; act: "Open"; visible: !!mp.repo.url
                              desc: "<b>Source</b> Atom Desktop on GitHub (ViVia Technologies)."
                              onActivated: mp.openUrl(mp.repo.url, "GitHub") }
-                StudioChip { studio: mp; fkey: "sys:site"; icon: "language"; text: "Website"; act: "Open"
+                LensChip { host: mp; fkey: "sys:site"; icon: "language"; text: "Website"; act: "Open"
                              desc: "<b>Website</b> Atom Desktop on viviatechnologies.com."
                              onActivated: mp.openUrl("https://viviatechnologies.com/atom/", "viviatechnologies.com") }
-                StudioChip { studio: mp; fkey: "sys:folder"; icon: "folder_open"; text: "Its folder"; act: "Open"
+                LensChip { host: mp; fkey: "sys:folder"; icon: "folder_open"; text: "Its folder"; act: "Open"
                              desc: "<b>Its folder</b> Where Atom lives: ~/.config/plasma-rice."
                              onActivated: mp.openUrl("file://" + sh.home + "/.config/plasma-rice", "the folder") }
             }
             Card {
                 id: facts
-                studio: mp
+                host: mp
                 width: Math.min(parent.width, mp.d(940))
                 fkey: "sys:facts"
                 act: "Copy"
@@ -1013,10 +1013,10 @@ LensPage {
                     }
                 }
             }
-            Heading { studio: mp; text: "FEATURES ON THIS MACHINE" }
+            Heading { host: mp; text: "FEATURES ON THIS MACHINE" }
             Card {
                 id: feats
-                studio: mp
+                host: mp
                 width: Math.min(parent.width, mp.d(940))
                 fkey: "sys:features"
                 act: ""

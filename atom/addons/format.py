@@ -208,7 +208,7 @@ def _kind(r, t):
 
 
 TYPES = ("switch", "choice", "thing", "number", "text", "colour", "data")
-SHOWN = ("switch", "choice")        # what the Theme page draws of a module's look; any other type is on its page in Atom Settings
+SHOWN = ("switch", "choice")        # what the Customize page draws of a module's look; any other type is on its page in Atom Settings
 
 
 def options(r, key="options", at="", part="", said="", applies="", whose=ALL, given=()):

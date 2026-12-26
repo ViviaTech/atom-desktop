@@ -1,7 +1,7 @@
 #!/bin/bash
 # Where an app's tray menu opens (nested Plasma, an Atom bar at the main screen's scale; pretend apps from trayapp.py
 # --menu): on the shell's sheet, over the icon that was clicked. From an icon on its own, from a row of the stacked
-# apps' panel. The bar's stash holds a second status widget (as after taking one off in the editor): it must not
+# apps' panel. The bar's stash holds a second status widget (as after taking one off on the Customize page): it must not
 # answer for the one on the bar (its panels came out of the screen's left edge, 2026-12-22).
 #   tools/nested/test-traymenu.sh      ATOM_NESTED_OUTPUTS=2: on the second screen's bar
 # Exit 0 = all good.

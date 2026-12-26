@@ -4,7 +4,7 @@ import Atom
 import Rice
 import "bench.js" as Space
 import "../../AtomBar/model.js" as L
-import "../../AtomBar/editor/edit.js" as E
+import "../../AtomBar/edit.js" as E
 
 // The taskbar under its picture, larger: its islands side by side, each its real self (a piece of the window's own stream), with what's not
 // on it below. Press an island or a widget for its settings; drag one along, onto another island, or off; drag one in from the shelf.
@@ -86,6 +86,7 @@ Item {
             label: it ? it.name + ", an island" : ""
             line: "Its place, its look, and what's on it. Drag it to move it, or hold Enter."
             drags: true
+            property real stopHead: bench.head      // (its widgets are below it, for the arrows)
             onPressed: bench.host.go(["taskbar", isl.key])
             readonly property var what: ({ kind: "island", id: isl.key, name: it ? it.name : "", symbol: "crop_7_5" })
             onLifted: at => { islands.keep = isl.key; bench.carry.lift(isl.what, bench, at) }

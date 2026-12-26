@@ -1,4 +1,4 @@
-"""The Theme page's words for what every choice has in common come from one place (qml/Rice/Words.js)."""
+"""The Customize page's words for what every choice has in common come from one place (qml/Rice/Words.js)."""
 import re
 import unittest
 from pathlib import Path

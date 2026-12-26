@@ -5,7 +5,7 @@
 #   tools/nested/look-settings.sh [OUTDIR] [page_specs...]
 #
 # Default specs capture: home, kcm_kscreen, kcm_pulseaudio, kcm_nightlight,
-# kcm_keyboard, kcm_screenlocker, atom_features, atom_theme, kcm_networkmanagement, search:night
+# kcm_keyboard, kcm_screenlocker, atom_features, atom_customize, kcm_networkmanagement, search:night
 # Set ATOM_PALETTE=/path/to/palette.json to test a specific (e.g. light) palette.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -22,7 +22,7 @@ fi
 if [ $# -gt 0 ]; then
     specs="$*"
 else
-    specs="home kcm_kscreen kcm_pulseaudio kcm_nightlight kcm_keyboard kcm_screenlocker atom_features atom_theme atom_manager kcm_networkmanagement search:night"
+    specs="home kcm_kscreen kcm_pulseaudio kcm_nightlight kcm_keyboard kcm_screenlocker atom_features atom_customize atom_manager kcm_networkmanagement search:night"
 fi
 
 mkdir -p "$out"

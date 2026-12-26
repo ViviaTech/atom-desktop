@@ -18,7 +18,7 @@ Item {
     readonly property string ledeText: {
         if (!groupData) return ""
         if (groupData.id === "atom")
-            return "Atom's own settings. The look lives on the launcher's Theme page; these open it where you need."
+            return "Atom's own settings. How the desktop looks is on the Customize page."
         const names = []
         for (let i = 0; i < Math.min(4, pagesList.length); i++)
             names.push(pagesList[i].name)

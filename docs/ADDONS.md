@@ -129,7 +129,7 @@ undoes them; a file never has to.
 | `min`, `max`, `step`, `unit` | a number |
 | `hint` | a text: what the empty field says |
 | `group` | the heading it goes under |
-| `look` | `true`: it changes what you see, so it's on the Theme page (a switch or a choice; any other type stays with the rest for now). The rest is on the add-on's page in Atom Settings |
+| `look` | `true`: it changes what you see, so it's on the Customize page. The rest is on the add-on's page in Atom Settings |
 | `hidden` | `true`: on no page (`atom set`), for people who know it. `data`, a list or an object of your own, has to be |
 
 They're in the settings as `modules.marta.tides.config.harbour`, and those of a thing as `faces.marta.tides.size`
@@ -183,7 +183,7 @@ Four of them have a page of their own, beside Atom's own ones, with everything t
 
 With a `file`, its root is a [`BarButton`](../qml/Atom/BarButton.qml): it draws nothing, it says what the button shows now (`lit`,
 `news`: a dot, `busy`, `tip`, `present`: off the taskbar while there's nothing to press) and hears the wheel and the other clicks.
-Atom draws it as it draws all the others, on every style and edge. It's on the shelf of the taskbar's editor (Edit Taskbar, Widgets).
+Atom draws it as it draws all the others, on every style and edge. It's on the shelf under the taskbar on the Customize page (Edit Taskbar).
 
 **A widget** is a Plasma widget (`plasmoid/metadata.json`, `plasmoid/contents/ui/main.qml`), so it can be anything. Say its id:
 `{"kind": "bar", "widget": "com.marta.tides"}`; with `"slot": "meters"` or `"status"` it comes with the others of that island on its

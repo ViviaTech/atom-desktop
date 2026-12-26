@@ -1,7 +1,7 @@
 #!/bin/bash
 # Look at the launcher as it is on the main screen: a nested Plasma (run.sh) the main screen's size and scale
 # (2560x1440 @1.15 by default: ATOM_NESTED_W/H/SCALE), its real palette and wallpaper, the launcher's jewel
-# on a bar, Shell.debug on (nothing on the Theme page is applied: dry runs). Then a list of steps:
+# on a bar, Shell.debug on. Then a list of steps:
 #
 #   tools/nested/look-launcher.sh OUTDIR step...   (env: ATOM_STYLE=atom a launcher style; ATOM_MYAPPS=1 your apps; ATOM_WALL=FILE its palette;
 #                                                   ATOM_MATERIALS=TASKBAR,LAUNCHER,PANELS,WINDOWS,KEYBOARD the screen's materials,
@@ -14,7 +14,7 @@
 #     key:CODE               a key (evdev codes: 108 down, 103 up, 105 left, 106 right, 28 enter, 1 esc, 15 tab)
 #     type:TEXT  wait:MS  move:X,Y  click  clickat:X,Y (a move, then the click: fresh surface)  rclick  rclickat:X,Y  wheel:N  drag:X1,Y1,X2,Y2  glide:X1,Y1,X2,Y2,MS (no button)
 #     power                  click the power button (the power page over the launcher)
-#     theme                  click the palette (Theme page);  shot:NAME   a screenshot (OUTDIR/NAME.png)
+#     customize              click its layers (the Customize page: look-customize.sh);  shot:NAME   a screenshot (OUTDIR/NAME.png)
 #     pad:BUTTONS            a pretend gamepad (tools/nested/pad.py: south east dpad-down ...), if built
 #     osk:JSON               the on-screen keyboard, as the controller's daemon talks to it ({"osk":"show"}, {"osk":"press","held":true} ...)
 #     post:TOPIC=JSON        a message on the shell's Bus
@@ -151,7 +151,7 @@ while read -r s; do
     case "$s" in
         open)    $F move ${J:-30 1230} click wait 1600 ;;
         meta)    qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu; $F wait 1800 ;;
-        theme)   T=$(grep -o 'ATOM home tabs at .* theme at [0-9]* [0-9]*' "$L" | tail -1 | awk '{print $(NF-1), $NF}'); $F move ${T:-2000 50} click wait 1400 ;;
+        customize) T=$(grep -o 'ATOM home tabs at .* customize at [0-9]* [0-9]*' "$L" | tail -1 | awk '{print $(NF-1), $NF}'); $F move ${T:-2000 50} click wait 2400 ;;
         power)   T=$(grep -o 'ATOM home tabs at .* power at [0-9]* [0-9]*' "$L" | tail -1 | awk '{print $(NF-1), $NF}'); $F move ${T:-2100 50} click wait 1600 ;;
         key:*)   $F key "${s#key:}" wait 120 ;;
         type:*)  $F type "${s#type:}" wait 200 ;;

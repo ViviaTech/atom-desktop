@@ -3,7 +3,7 @@
 # small screen. No checks.
 #   tools/nested/look-bar.sh OUT_DIR [STEP...]
 # Steps, in order (default: shot:bar): shot:NAME, sheet:KIND (a panel by name, "sheet:" closes), move:X,Y, click:X,Y,
-# rclick:X,Y, scroll:N, wait:MS, edit (the taskbar editor), done, thick:PX, edge:EDGE (both as the editor sets them)
+# rclick:X,Y, scroll:N, wait:MS, thick:PX, edge:EDGE (both as the Customize page sets them: look-customize.sh)
 #   ATOM_LOOK_EDGE=left|right|top|bottom   ATOM_LOOK_THICK=52   ATOM_LOOK_PINS=6   ATOM_LOOK_STYLE=islands   ATOM_LIGHT=1
 #   ATOM_LOOK_EMPTY=1  no usage data for the modules' meters
 #   ATOM_NESTED_W/H/SCALE as in run.sh (default 1920x1080 at 1); side by side: ATOM_NESTED_LOCK=1 ATOM_NESTED_ID=x
@@ -75,8 +75,6 @@ while read -r step; do
         rclick:*) $F move ${a/,/ } wait 150 rclick wait 1300 ;;
         scroll:*) $F scroll "$a" wait 700 ;;
         wait:*) sleep "$(python3 -c "print($a / 1000)")" ;;
-        edit) python3 "$REPO/rice.py" bar edit >> "$N/out/app.log" 2>&1; sleep 3 ;;
-        done) python3 "$REPO/rice.py" bar edit --done >> "$N/out/app.log" 2>&1; sleep 2 ;;
         thick:*) qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "panels()[0].height = $a" >/dev/null; sleep 2 ;;
         edge:*) qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "panels()[0].location = '$a'" >/dev/null; sleep 3 ;;
         run:*) $a >/dev/null 2>&1 & sleep 3 ;;

@@ -1,4 +1,4 @@
-"""The Theme page's cards of the desktop's clock: how every face would stand on each screen. What the desktop shows is
+"""The Customize page's cards of the desktop's clock: how every face would stand on each screen. What the desktop shows is
 atom/desk's."""
 from pathlib import Path
 
@@ -54,7 +54,7 @@ def refresh(cfg=None):
 
 
 def info(cfg=None):
-    """For the Theme page: the one in use, and the file its cards draw from (made here the first time)."""
+    """For the Customize page: the one in use, and the file its cards draw from (made here the first time)."""
     if not last().exists():
         from . import screens
         cfg = util.settings() if cfg is None else cfg

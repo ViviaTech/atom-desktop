@@ -1,5 +1,4 @@
 import QtQuick
-import org.kde.kirigami as Kirigami
 import Rice
 
 // The focused item, large (Atom Home's hero): a game's own logo or the app's name, what it is and when it
@@ -11,33 +10,12 @@ Item {
     required property RicePalette rice
     property real unit: 1
     property bool pinned: false
-    property string eyebrow: ""             // a line above the title (the Theme page uses it)
-    property var swatches: []               // colours shown above the title (the Theme page's)
-    property string primaryText: ""         // overrides "Open" / "Play"
-    property string primaryIcon: ""
-    property var extraActions: null         // [{ icon, tip, on }] in place of Pin and More
     signal primary()
     signal pin()
     signal more(Item from)
-    // where an extra action's button sits, in the window (the nested tests click it)
-    function extraAt(i) { const b = extraRep.itemAt(i); return b ? b.mapToItem(null, b.width / 2, b.height / 2) : null }
-    signal extra(int i, Item from)
     function u(n) { return Math.round(n * unit) }
 
     readonly property bool game: !!(item && item.game)
-    // a wallpaper is named from its colours (Kirigami reads them off its thumbnail): "Amber", "Sky"...
-    Kirigami.ImageColors { id: wallColors; source: hero.item && hero.item.kind === "wall" && hero.item.thumb ? "file://" + hero.item.thumb : "" }
-    readonly property string colorName: {
-        const c = wallColors.dominant
-        if (!hero.item || hero.item.kind !== "wall" || !c || c.hslSaturation < 0.08) return hero.item && hero.item.kind === "wall" ? "Wallpaper " + hero.item.n : ""
-        const names = [[12, "Ember"], [32, "Amber"], [50, "Gold"], [80, "Lime"], [150, "Jade"], [172, "Teal"], [192, "Cyan"], [212, "Sky"],
-                       [232, "Azure"], [252, "Indigo"], [278, "Violet"], [308, "Orchid"], [335, "Rose"], [361, "Ember"]]
-        const h = Math.max(0, c.hslHue) * 360
-        const adj = c.hslLightness < 0.3 ? "Deep " : c.hslLightness > 0.72 ? "Pale " : c.hslSaturation < 0.3 ? "Smoky " : ""
-        const n = names.find(x => h <= x[0])[1]
-        return adj ? adj + n.toLowerCase() : n
-    }
-    readonly property var wallSwatches: hero.item && hero.item.kind === "wall" && wallColors.dominant ? [wallColors.dominant, wallColors.highlight, wallColors.average] : []
     readonly property string logo: item && item.art && item.art.logo ? item.art.logo : ""
     function ago(ts) {
         const s = Date.now() / 1000 - ts
@@ -66,31 +44,6 @@ Item {
         anchors.right: parent.right
         anchors.top: parent.top
         spacing: 0
-        Text {
-            visible: !!hero.eyebrow
-            text: hero.eyebrow.toUpperCase()
-            color: hero.rice.primary
-            font.family: Tokens.font.ui
-            font.weight: Font.Bold
-            font.pixelSize: hero.u(14)
-            font.letterSpacing: hero.u(1.6)
-            bottomPadding: hero.u(8)
-        }
-        Row {
-            visible: (hero.swatches.length || hero.wallSwatches.length) > 0
-            spacing: hero.u(10)
-            bottomPadding: hero.u(14)
-            Repeater {
-                model: hero.swatches.length ? hero.swatches : hero.wallSwatches
-                Rectangle {
-                    required property var modelData
-                    width: hero.u(30); height: width; radius: width / 2
-                    color: modelData
-                    border.width: 1
-                    border.color: C.alpha("#ffffff", 0.3)
-                }
-            }
-        }
         Image {
             visible: !!hero.logo
             source: hero.logo
@@ -106,7 +59,7 @@ Item {
         Text {
             visible: !hero.logo
             width: parent.width
-            text: hero.item ? hero.item.name || hero.colorName : ""
+            text: hero.item ? hero.item.name || "" : ""
             elide: Text.ElideRight
             color: hero.rice.fg
             font.family: Tokens.font.display
@@ -177,14 +130,13 @@ Item {
             spacing: hero.u(12)
             HeroPill {      // the one bright pill
                 rice: hero.rice; unit: hero.unit
-                icon: hero.primaryIcon || (hero.game ? "play_arrow" : "open_in_new")
-                text: hero.primaryText || (hero.game ? "Play" : "Open")
+                icon: hero.game ? "play_arrow" : "open_in_new"
+                text: hero.game ? "Play" : "Open"
                 bright: true
                 onClicked: hero.primary()
             }
             HeroPill {
                 rice: hero.rice; unit: hero.unit
-                visible: !hero.extraActions
                 icon: "push_pin"
                 filled: hero.pinned
                 tip: hero.pinned ? "Unpin" : "Pin"
@@ -193,24 +145,9 @@ Item {
             HeroPill {
                 id: moreButton
                 rice: hero.rice; unit: hero.unit
-                visible: !hero.extraActions
                 icon: "more_horiz"
                 tip: "More"
                 onClicked: hero.more(moreButton)
-            }
-            Repeater {
-                id: extraRep
-                model: hero.extraActions || []
-                HeroPill {
-                    id: ex
-                    rice: hero.rice; unit: hero.unit
-                    required property var modelData
-                    required property int index
-                    icon: modelData.icon
-                    tip: modelData.tip || ""
-                    filled: !!modelData.on
-                    onClicked: hero.extra(index, ex)
-                }
             }
         }
     }

@@ -51,7 +51,7 @@ class Declared(unittest.TestCase):
         self.assertEqual(len(set(names.values())), len(names))
 
     def test_a_buttons_panel_is_there(self):
-        there = {t.key for _, t in of("panel")} | {"launcher", "power"}
+        there = {t.key for _, t in of("panel")} | {"launcher", "power", "customize"}
         self.assertEqual([t.key for _, t in of("button") if t["panel"] and t["panel"] not in there], [])
 
     def test_every_folder_of_them_is_an_add_on(self):

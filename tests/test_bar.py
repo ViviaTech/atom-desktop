@@ -354,8 +354,6 @@ class Command(unittest.TestCase):
         self.assertEqual(self.calls[-1], ("post", {"bar": "here", "op": "edit"}))   # (where the islands are)
         self.cmd("edit", "--bar", "3")
         self.assertEqual(self.calls[-1], ("post", {"bar": 3, "op": "edit"}))
-        self.cmd("edit", "--done")
-        self.assertEqual(self.calls[-1], ("post", {"bar": "all", "op": "done"}))
         with self.assertRaises(ValueError):
             self.cmd("edit", "--bar", "1")                           # (KDE's panel: not an Atom bar)
 

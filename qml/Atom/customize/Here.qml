@@ -1,6 +1,7 @@
 import QtQuick
 import Atom
 import Rice
+import "walls.js" as Walls
 
 // What there is on this desktop, for the places to read (places/*.js): its screens, widgets, panels, add-ons, looks, keyboards, with every
 // setting of them (Choices). It asks for nothing until the page is open.
@@ -56,7 +57,7 @@ Choices {
 
     // your pictures ([{ id: its path, name, thumb, mood, accent }])
     WatchedJson { id: read; path: h.home + "/.cache/rice/walls-index.json" }
-    readonly property var walls: WallList.sorted(h.model.page, read.value).map(w => Object.assign(w, { id: w.path, line: w.name + "." }))
+    readonly property var walls: Walls.sorted(h.model.page, read.value).map(w => Object.assign(w, { id: w.path, line: w.name + "." }))
 
     // pictures from elsewhere (wallhaven)
     readonly property Online online: Online { c: h }

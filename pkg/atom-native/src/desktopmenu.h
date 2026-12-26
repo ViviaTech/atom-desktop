@@ -4,7 +4,7 @@
 // for `entries` and go into one submenu, whole. A menu without them (another right-button action) is left as it is.
 //
 //   DesktopMenu.follow(Plasmoid.containment.corona)     (Shell.host(); only plasmashell has one)
-//   DesktopMenu.entries: [{ id: "theme", text: "Wallpaper and Theme…", icon: "preferences-desktop-wallpaper" }, ...]
+//   DesktopMenu.entries: [{ id: "customize", text: "Customize…", icon: "preferences-desktop-theme-global" }, ...]
 //   Connections { target: DesktopMenu; function onChosen(id, screen, bar) {...} }
 //
 // "taskbar" shows only where the desktop's screen has an Atom bar that can be edited: `bar` is its id (else 0).

@@ -3,7 +3,7 @@ import Atom
 import Rice
 import "../panels/parts"
 
-// The page asks for a name: what it's for, a line to type it in, and the button that does it (page.ask({ name, line, hint, start, act, done })).
+// The page asks for a name: what it's for, a line to type it in, and the button that does it (page.ask({ name, line, hint, start, most: how long it may be, act, done })).
 // Enter does it, Esc or a press beside it leaves it.
 Item {
     id: ask
@@ -51,6 +51,7 @@ Item {
                 pal: ask.ui.pal
                 ui: ask.ui.k * 1.25
                 placeholder: ask.last.hint || ""
+                most: ask.last.most || 60
                 onEntered: ask.give()
                 onCancelled: ask.hide()
                 onGaveKeys: event => Qt.callLater(() => { if (ask.open) line.activate() })

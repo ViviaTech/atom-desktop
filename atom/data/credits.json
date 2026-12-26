@@ -52,7 +52,7 @@
     {
       "name": "Services",
       "items": [
-        {"name": "wallhaven", "what": "Find more online on the Theme page", "license": "service", "url": "https://wallhaven.cc"},
+        {"name": "wallhaven", "what": "More wallpapers, on the Customize page", "license": "service", "url": "https://wallhaven.cc"},
         {"name": "Open-Meteo", "what": "the desk's weather, no key needed", "license": "CC BY 4.0 data", "url": "https://open-meteo.com"},
         {"name": "Steam", "what": "your games' art on the Games page", "license": "service", "url": "https://store.steampowered.com"}
       ]

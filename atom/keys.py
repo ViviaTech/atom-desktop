@@ -140,7 +140,7 @@ def _own(cfg):
         **_panel_rows(cfg, True),
         "settings": ("Everywhere", "Settings", _app("systemsettings"), ["Meta+I", "Tools"], None),
         "power": ("Everywhere", "Power", ("ksmserver", "Log Out"), ["Ctrl+Alt+Del"], None),
-        "theme": ("The look", "Wallpapers and theme", *launcher("net.local.rice-wallpapers"), None),
+        "theme": ("The look", "Customize, at the wallpaper", *launcher("net.local.rice-wallpapers"), None),
         "next": ("The look", "Next wallpaper", *launcher("net.local.rice-wall-next"), None),
         "previous": ("The look", "Previous wallpaper", *launcher("net.local.rice-wall-prev"), None),
         "random": ("The look", "A random wallpaper", *launcher("net.local.rice-wall-random"), None),

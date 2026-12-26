@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import Atom
 import Rice
-import "../look"
 import "stage.js" as Space
 
 // The top of the page: where you are (each step of it goes back there), every place there is as a symbol, and the page's own tools. A
@@ -159,7 +159,7 @@ Item {
                 on: head.target === modelData.name || head.target === "all"
                 label: modelData.label
                 line: "Change " + modelData.label + "."
-                anchors.bottom: parent.bottom
+                anchors.bottom: parent ? parent.bottom : undefined       // (none as it goes)
                 anchors.bottomMargin: head.ui.d(3)
                 height: head.ui.d(Math.max(20, Math.min(36, 36 * modelData.h / head.tallest)))
                 width: Math.round(height * modelData.w / modelData.h)

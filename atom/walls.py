@@ -14,7 +14,7 @@ from .util import CACHE, STATE
 
 WALLDIR = util.wallpaper_dir()          # (the setting wallpaper.folder, else Pictures/Wallpapers)
 THUMBS = CACHE / "thumbs-plasma"
-MADE = CACHE / "thumbs.json"            # {"made": [the small pictures make_thumbs made]}: the Theme page fills its cards in by it
+MADE = CACHE / "thumbs.json"            # {"made": [the small pictures make_thumbs made]}: the Customize page fills its cards in by it
 CURRENT = STATE / "wallpaper"           # the last wallpaper picked: it drives the global theme
 
 

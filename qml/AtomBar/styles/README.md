@@ -3,7 +3,7 @@
 A bar style draws an Atom taskbar and gives it its measures; the bar does the rest (which widgets sit where, dragging,
 fitting, Plasma's window). One folder per style: `addon.json` and `Style.qml`. Atom's own are here; one of yours is an add-on
 ([docs/ADDONS.md](../../../docs/ADDONS.md) has the whole of it: `atom addon new style you.slate` is a working one to start from).
-They show up in the taskbar editor (right-click the bar, Edit Taskbar…) with a live preview, and in `atom bar style`.
+They show up on the Customize page (right-click the bar, Edit Taskbar…) with a picture of each, and in `atom bar style`.
 A style that doesn't load leaves the bar in `islands`, and `atom doctor` says so.
 
 | Built-in | |
@@ -66,15 +66,14 @@ measures are logical px, and motion stays calm (Rice `Spring`, `Tokens.ms()` for
 ```
 
 - `honours`: which of Plasma's panel settings mean something to it, of `position`, `alignment`, `length`, `size`,
-  `visibility`, `opacity` (when it docks) and `floating`. The editor offers those and leaves the rest out.
+  `visibility`, `opacity` (when it docks) and `floating`. The Customize page offers those and leaves the rest out.
 - `window`: Plasma's settings it needs, set once when it's picked and put back when another style is
   (`location`, `alignment` left|center|right, `lengthMode` fill|fit|custom, `hiding` none|autohide|dodgewindows|
   windowsgobelow, `opacity` adaptive|opaque|translucent, `floating`, `floatingApplets`).
-- `options`: what the look deck lets you change (`corner` and `gap` as questions of their own, the rest in its Fine
-  tune); a style reads them in `options`. They stay with the bar when the style changes, so the same id in two styles
+- `options`: what there is to choose of it, on the Customize page; a style reads them in `options`. They stay with the bar when the style changes, so the same id in two styles
   (`gap`, `corner`) keeps its choice; a value a style doesn't know means its default.
 - `each`: the same for one island (its `props`; `role: "jewel"` is the launcher's).
-- `layout`: the arrangement of widgets it goes well with (`atom bar layout --list`): the editor's Bar tab says so.
+- `layout`: the arrangement of widgets it goes well with (`atom bar layout --list`): the Customize page says so.
 - `layouts`: arrangements of its own, offered while the style is on: `[{"id", "name", "line", "zones": {"start":
   [{"id": "launcher", "widgets": ["com.viviatech.launcher"], "props": {"role": "jewel"}}], "center": [], "end": []}}]`.
 - `preview`: its miniature on the card: `island` (corner), `lift`, `plate`, `packed`, `corner` (the plate's).

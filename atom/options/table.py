@@ -41,7 +41,7 @@ class Option:
     group: str = ""             # the heading it stands under
     hint: str = ""              # what an empty text field says
     hidden: bool = False        # no page shows it (what only its own code writes)
-    look: bool = False          # it changes what you see: the Theme page's; the rest: Atom Settings'
+    look: bool = False          # it changes what you see: the Customize page's; the rest: Atom Settings'
 
     def __post_init__(self):
         if not self.said:

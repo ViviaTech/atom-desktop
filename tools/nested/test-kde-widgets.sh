@@ -55,8 +55,8 @@ PY
 cat > "$t/inner.sh" <<'I'
 #!/bin/bash
 source "$ATOM_NESTED/env.sh"
-source "$REPO/tools/nested/deck.sh"
-deck_home
+source "$REPO/tools/nested/home.sh"
+own_home
 start_plasma 9
 R "$HOME/Pictures/Wallpapers/plain.png" --screen all
 list=$(python3 -c "import json, sys; print(json.dumps(open(sys.argv[1]).read().split()))" "$LIST")

@@ -1,4 +1,4 @@
-"""The Theme page's small pictures: `rice.py page` answers without making any, its background job makes them and says so."""
+"""The Customize page's small pictures: `rice.py page` answers without making any, its background job makes them and says so."""
 import json
 import os
 import tempfile
@@ -8,7 +8,7 @@ from unittest import mock
 
 from PIL import Image
 
-from atom import presets, theme, undo, util, walls
+from atom import presets, theme, util, walls
 
 
 class Thumbs(unittest.TestCase):
@@ -56,7 +56,7 @@ class Thumbs(unittest.TestCase):
 
     def test_what_the_page_shows_comes_first(self):
         looks = [{"name": "one", "layout": [{"image": str(self.imgs[2])}, {"image": "/gone.jpg"}]}]
-        with mock.patch.object(presets, "presets", lambda: looks), mock.patch.object(undo, "desks", list):
+        with mock.patch.object(presets, "presets", lambda: looks):
             self.assertEqual(theme.pictures([{"image": str(self.imgs[1])}, {"image": ""}]), [self.imgs[1], self.imgs[2], self.imgs[0]])
 
     def test_the_page_makes_none(self):
@@ -65,7 +65,7 @@ class Thumbs(unittest.TestCase):
         walls.thumb(self.imgs[0])
         with mock.patch.object(util, "make", side_effect=AssertionError("the page made a picture")), \
                 mock.patch.object(presets, "presets", lambda: [{"name": "x", "layout": [{"id": "a", "image": str(self.imgs[1])}]}]), \
-                mock.patch.object(presets, "current_theme", return_value=""), mock.patch.object(undo, "desks", list):
+                mock.patch.object(presets, "current_theme", return_value=""):
             info = theme.presets_info(ss)[0]
             pending = [str(walls.thumb_file(i)) for i in theme.pictures(ss) if not walls.has_thumb(i)]
         self.assertEqual(info["thumbs"], {"DP-1": str(walls.thumb_file(self.imgs[1]))})

@@ -114,7 +114,7 @@ list)
     app '{"say":"u","app":"Updates","title":"14 updates are ready","text":"The system and 3 apps"}'
     $F wait 8500
     step open;    press "$(island notifications)" 1500; shot list
-    step keys;    $F key $DOWN wait 200 key $DOWN wait 200 key $DOWN wait 200 key $ENTER wait 700
+    step keys;    $F key $DOWN wait 200 key $DOWN wait 200 key $DOWN wait 200 key $ENTER wait 1200
     step answer;  $F key $ENTER wait 400 type "fine" wait 200 key $ENTER wait 900
     step more;    press "$(at "1 more")" 1100; shot list-more
     step button;  press "$(at "message 1")" 1000; press "$(at "Mark as read")" 900

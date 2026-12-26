@@ -1,5 +1,5 @@
 """How a taskbar looks (atom/bar.py look()): kept with a saved look, worn again, copied to another bar, and what the
-Theme page's Taskbar is told. plasmashell is a stand-in: the bars are data, what would be written is recorded. The real
+Customize page's Taskbar is told. plasmashell is a stand-in: the bars are data, what would be written is recorded. The real
 thing on two screens: tools/nested/test-bar-copies.sh."""
 import copy
 import json
@@ -104,11 +104,9 @@ class Looks(Bars):
             self.assertEqual(self.command("style", "--screen", "eDP-1", "full"), (0, ["2"]))
 
     def test_the_page(self):
-        with mock.patch.object(util, "settings", lambda: {"taskbar": {"follow": False}}):
-            p = bar.page()
+        p = bar.page()
         self.assertEqual({n: (s["bar"], s["style"], s["widgets"]) for n, s in p["screens"].items()},
                          {"DP-2": (1, "bubbles", ["com.viviatech.launcher"]), "eDP-1": (2, "islands", ["com.viviatech.launcher"])})
-        self.assertEqual((p["follow"], p["newScreens"]), (False, True))
         with mock.patch.object(bar, "bars", side_effect=OSError("no plasmashell")):
             self.assertEqual(bar.page()["screens"], {})
 

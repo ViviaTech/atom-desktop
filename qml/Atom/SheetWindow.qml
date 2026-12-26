@@ -61,7 +61,7 @@ Window {
 
     // a panel of ours is open on this screen
     readonly property bool mine: Shell.kind !== "" && Shell.screen === screenName && (Shell.kind in Shell.panels)
-    // ...or up to be looked at, and it takes no keys: above the look deck, in the Customize page's picture
+    // ...or up to be looked at, in the Customize page's picture: it takes no keys
     readonly property var behind: Shell.behind && Shell.behind.screen === screenName && (Shell.behind.kind in Shell.panels) ? Shell.behind : null
     readonly property bool up: mine || !!behind
     // the island it grows from, in this window's coordinates; given none, or an empty one (its widget isn't laid
@@ -78,7 +78,7 @@ Window {
     }
     // follow the switchboard: open, glide to another island, switch content, close
     function sync() {
-        if (behind) sheet.present(behind.kind, behind.floor ? Qt.rect(width / 2 - 24, behind.floor, 48, 1) : local(Shell.island(behind.kind, screenName)))
+        if (behind) sheet.present(behind.kind, local(Shell.island(behind.kind, screenName)))
         else if (mine) sheet.present(Shell.kind, local(Shell.anchor))
         else sheet.dismiss()
     }
@@ -99,8 +99,7 @@ Window {
         broken: Qt.resolvedUrl("panels/Broken.qml")
         sideBar: win.localSideBar(Qt.rect(sheet.island.x + (win.screenObj?.virtualX ?? 0), sheet.island.y + (win.screenObj?.virtualY ?? 0), sheet.island.width, sheet.island.height))
         readonly property real margin: Math.round(Tokens.space.md * win.ui)
-        bounds: Qt.rect(margin, Math.round(Tokens.space.xl * win.ui), win.width - 2 * margin,
-                        (win.behind && win.behind.floor ? win.behind.floor : win.height) - Math.round(Tokens.space.xl * win.ui) - margin)
+        bounds: Qt.rect(margin, Math.round(Tokens.space.xl * win.ui), win.width - 2 * margin, win.height - Math.round(Tokens.space.xl * win.ui) - margin)
         gap: Math.round(Tokens.space.md * win.ui)
         pad: Math.round(Tokens.space.lg * win.ui)
         radius: Math.round(Tokens.radius.xl * win.ui)
@@ -147,7 +146,6 @@ Window {
         island: statusIsland ? win.local(statusIsland) : Qt.rect(win.width - Math.round(64 * win.ui), win.height - Math.round(52 * win.ui), Math.round(48 * win.ui), Math.round(36 * win.ui))
         sideBar: win.localSideBar(statusIsland)
         blocked: sheet.shown && sheet.kind === "notifications"
-        floor: Shell.kind === "look" && Shell.screen === win.screenName && Shell.deckTop > 0 ? Shell.deckTop : win.height
         avoid: sheet.shown && sheet.phase !== "closing" && !blocked ? sheet.target : null
         // an answer typed on a card takes the keyboard, and gives it back to the window that had it (or the open panel)
         onAnsweringChanged: {

@@ -2,7 +2,6 @@ import QtQuick
 import QtCore
 import Atom
 import Rice
-import "../look"
 import "words.js" as Declared
 
 // Every setting the page shows, wherever it's kept: get(path) as it is now, set(path, v), what's declared of it (option()). A choice shows
@@ -17,7 +16,7 @@ import "words.js" as Declared
 Item {
     id: c
     visible: false
-    required property LookModel model           // the commands, their queue, and what `rice.py page` says there is
+    required property Commands model            // what changes it, one at a time, and what `rice.py page` says there is
     readonly property string target: c.model.target
     readonly property bool all: c.target === "all"
     readonly property var screens: c.model.screens
@@ -83,13 +82,13 @@ Item {
     readonly property var barWindow: { const b = c.arrangement.bar; return Object.assign({}, (c.barNow || {}).window, b && b.bridge ? b.bridge.state : {}) }
     readonly property var islandOptions: ((c.barStyle || {}).each || []).filter(o => o.kind === "choice")
     readonly property var barNow: c.model.barNow
-    readonly property var barStyle: c.model.barStyle
+    readonly property var barStyle: { const id = c.drafts["bar.style"] || (c.barNow || {}).style; return Things.all("style").find(s => s.key === id) || null }
     function bar(key) {
         const b = c.barNow
         if (key === "which") return c.arrangement.bar ? c.arrangement.bar.applet.id : undefined
         if (!b) return undefined
         if (key === "style") return b.style
-        if (key.startsWith("option.")) { const o = ((c.barStyle || {}).options || []).find(x => x.id === key.slice(7)); if (!o) return undefined; const v = Prefs.near(o, c.model.barOption(o)); return v === undefined ? o.default : v }
+        if (key.startsWith("option.")) { const o = ((c.barStyle || {}).options || []).find(x => x.id === key.slice(7)); if (!o) return undefined; const v = Prefs.near(o, (b.options || {})[o.id]); return v === undefined ? o.default : v }
         if (key.startsWith("island.")) {
             const w = key.split("."), i = c.arrangement.island(w[1]), o = c.islandOptions.find(x => x.id === w[2])
             return !i ? undefined : w[2] === "zone" ? i.zone : i.props[w[2]] !== undefined ? i.props[w[2]] : o ? o.default : undefined
@@ -99,13 +98,11 @@ Item {
         return c.barWindow[key.slice(7)]
     }
     function setBar(key, v) {
-        if (key === "style") c.model.setBarStyle(v)
-        else if (key.startsWith("option.")) c.model.setBarOption(key.slice(7), v)
-        else {
-            const words = key === "window.floats" ? ["floating=" + (v === "panel"), "floatingApplets=" + (v === "applets")]
-                        : key === "window.maximumLength" ? ["maximumLength=" + v, "length=" + v] : [key.slice(7) + "=" + v]
-            c.model.run("live:barwin:" + key, c.model.riceCmd(["bar", "set"].concat(c.model.barArgs(), words)))
-        }
+        const say = (what, words) => c.model.run("bar:" + key, c.model.riceCmd(["bar", what].concat(c.model.barArgs(), words)))
+        if (key === "style") say("style", [v])
+        else if (key.startsWith("option.")) say("option", [key.slice(7) + "=" + v])
+        else say("set", key === "window.floats" ? ["floating=" + (v === "panel"), "floatingApplets=" + (v === "applets")]
+                      : key === "window.maximumLength" ? ["maximumLength=" + v, "length=" + v] : [key.slice(7) + "=" + v])
     }
 
     // ---- choosing ----

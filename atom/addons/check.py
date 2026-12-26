@@ -57,7 +57,7 @@ def look(d, plain=False):
         ui = a.folder / "plasmoid/contents/ui"
         if not any("fullRepresentation" in f.read_text(errors="replace") for f in ui.glob("*.qml")):
             found.notes.append(f"{t.name} says no fullRepresentation: Plasma draws nothing of a taskbar widget without one (an empty Item will do)")
-    there = {"launcher", "power", *(t.key for x in (a, *every()) for t in x.of("panel"))}
+    there = {"launcher", "power", "customize", *(t.key for x in (a, *every()) for t in x.of("panel"))}
     found.notes += [f"{t.name} opens {t['panel']!r}, and no panel is called that here (atom open lists them)" for t in a.of("button") if t["panel"] and t["panel"] not in there]
     if a.setup and a.setup.suffix != ".py" and not os.access(a.setup, os.X_OK):
         found.notes.append(f"{a.setup.name} can't be run: chmod +x")

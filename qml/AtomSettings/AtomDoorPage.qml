@@ -1,39 +1,21 @@
-// Atom Door page (Theme, Atom Manager): a card for each part of what is behind the door, and the way in.
-// The pages live inside the launcher: AtomBackend.openThemeDoor / openManagerDoor.
+// A page that's a door (Customize, Atom Manager): a card for each part of what is behind it (doors.js), and the way in.
+// Those pages are the desktop's own: AtomBackend.openCustomize / openManagerDoor.
 import QtQuick
 import QtQuick.Layouts
 import AtomSkin 1.0
 import AtomSettingsBackend 1.0
 import "controls"
+import "doors.js" as Doors
 
 Item {
     id: doorPage
 
     required property var nav
-    required property string doorId       // "atom_theme" | "atom_manager"
+    required property string doorId       // "atom_customize" | "atom_manager"
 
-    readonly property bool isTheme: doorId === "atom_theme"
-    readonly property var doorsData: AtomBackend.doors || ({})
-
-    // What there is behind the door, one card each (`id`: the Theme page's section, Atom Manager's)
-    readonly property var themeCards: [
-        { id: "walls", glyph: "image", name: "Wallpapers", desc: "Every screen's picture, from yours or wallhaven" },
-        { id: "colours", glyph: "palette", name: "Colours", desc: "Automatic from the wallpaper, or yours" },
-        { id: "materials", glyph: "texture", name: "Materials", desc: "What the surfaces are made of" },
-        { id: "taskbar", glyph: "dock_to_bottom", name: "Taskbar", desc: "Its style and size, and the way to arrange it" },
-        { id: "looks", glyph: "bookmarks", name: "Saved looks", desc: "Themes to come back to" },
-        { id: "launcher", glyph: "apps", name: "Launcher", desc: "Its style, its size and its selector" },
-        { id: "desktop", glyph: "desktop_windows", name: "Desktop", desc: "The top bar and the desk's clocks" },
-        { id: "lock", glyph: "lock", name: "Lock screen", desc: "Its style, and the clock behind the scenery" },
-        { id: "lights", glyph: "keyboard", name: "Lighting", desc: "The keyboards' colours" },
-        { id: "modules", glyph: "extension", name: "Modules", desc: "How the ones you see look" }
-    ]
-    readonly property var managerCards: [
-        { id: "updates", glyph: "update", name: "Updates", desc: doorsData.updateState || "Version, release channel and updates" },
-        { id: "health", glyph: "health_and_safety", name: "Health", desc: doorsData.healthState || "Every check passes" },
-        { id: "credits", glyph: "favorite", name: "Credits", desc: "Who made Atom, what it stands on" },
-        { id: "system", glyph: "memory", name: "System", desc: "This machine, ready for a bug report" }
-    ]
+    readonly property bool isCustomize: doorId === "atom_customize"
+    readonly property var cards: isCustomize ? Doors.customize(AtomBackend.features) : Doors.manager(AtomBackend.doors || ({}))
+    function open(id) { if (isCustomize) AtomBackend.openCustomize(id); else AtomBackend.openManagerDoor(id) }
 
     implicitWidth: 1000
     implicitHeight: doorRow.implicitHeight + 26
@@ -68,7 +50,7 @@ Item {
                 rowSpacing: 14
 
                 Repeater {
-                    model: doorPage.isTheme ? doorPage.themeCards : doorPage.managerCards
+                    model: doorPage.cards
                     delegate: Item {
                         id: mCard
                         required property int index
@@ -153,16 +135,13 @@ Item {
                             id: mMark
                             anchors.fill: parent
                             nav: doorPage.nav
-                            fkey: "d:" + doorPage.doorId + ":c" + mCard.index
+                            fkey: "d:" + doorPage.doorId + ":" + mCard.modelData.id
                             zone: "main"
                             actionKind: "opt"
                             tip: mCard.modelData.name
                             help: mCard.modelData.desc
                             lensRadius: 18
-                            onActivated: {
-                                if (doorPage.isTheme) AtomBackend.openThemeDoor(mCard.modelData.id)
-                                else AtomBackend.openManagerDoor(mCard.modelData.id)
-                            }
+                            onActivated: doorPage.open(mCard.modelData.id)
                         }
                     }
                 }
@@ -185,15 +164,12 @@ Item {
                 fkey: "d:" + doorPage.doorId
                 zone: "main"
                 glyph: "north_east"
-                text: doorPage.isTheme ? "Open the Theme page" : "Open Atom Manager"
+                text: doorPage.isCustomize ? "Customize the desktop" : "Open Atom Manager"
                 tip: text
-                help: "It opens in the launcher; Esc there comes back here."
+                help: doorPage.isCustomize ? "It takes the desktop's place; Esc there comes back here." : "It opens in the launcher; Esc there comes back here."
                 primaryStyle: true
                 fillFullWidth: true
-                onTriggered: {
-                    if (doorPage.isTheme) AtomBackend.openThemeDoor("")
-                    else AtomBackend.openManagerDoor("")
-                }
+                onTriggered: doorPage.open("")
             }
 
             // Shortcut hint strip
@@ -204,7 +180,7 @@ Item {
                 spacing: 6
 
                 Repeater {
-                    model: doorPage.isTheme ? ["Meta", "Shift", "W"] : ["F1"]
+                    model: doorPage.isCustomize ? ["Meta", "Shift", "W"] : ["F1"]
                     delegate: Row {
                         required property int index
                         required property string modelData

@@ -92,6 +92,7 @@ public:
 
     Q_INVOKABLE QVariantMap pageInfo(const QString &pageId) const;
     Q_INVOKABLE QVariantMap search(const QString &query) const;
+    Q_INVOKABLE void setDoors(const QString &pageId, const QVariantList &places);
     Q_INVOKABLE void loadPage(const QString &pageId);
     // true while --args wait for that page's next load (the QML reloads a page that's already open then)
     Q_INVOKABLE bool hasArgsFor(const QString &pageId) const;
@@ -164,6 +165,7 @@ private:
     void discoverMetadata();
     QVariantList modulePages();
     void buildSearchIndex();
+    void indexSetting(const QString &pageId, const QString &section, const QString &label, const QString &extraTerms, const QString &settingKey);
     bool tryLoadKcm(const KPluginMetaData &md, QString &errorOut, const QVariantList &args);
     void extractPageActions();
     void updateSubPageState();
@@ -186,6 +188,7 @@ private:
     QHash<QString, QVariantMap> m_pagesById;
     QHash<QString, KPluginMetaData> m_qmlPlugins;
     QList<SettingIndexEntry> m_settingIndex;
+    QSet<QString> m_indexed;            // "page|label" of each
     QList<ModuleOption> m_moduleOptions;
     QVariantMap m_values;
     mutable QStringList m_recent;

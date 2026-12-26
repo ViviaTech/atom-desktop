@@ -11,6 +11,6 @@ QtObject {
     function ownWindow(applet) { Controls.ownWindow(applet) }
     property Connections asks: Connections {
         target: Controls
-        function onAsked(applet) { if (applet && doors.host.hasSlot(applet.id)) Shell.customize(["taskbar", String(applet.id)], doors.host.screenName) }
+        function onAsked(applet) { if (applet && doors.host.hasSlot(applet.id)) Shell.customize(["taskbar", String(applet.id)], doors.host.screenName, doors.host.applet.id) }
     }
 }

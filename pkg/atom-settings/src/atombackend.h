@@ -50,7 +50,7 @@ public:
     Q_INVOKABLE void removeCalendar(const QString &id, bool remove);
     Q_INVOKABLE void applyChanges();
     Q_INVOKABLE void discardChanges();
-    Q_INVOKABLE void openThemeDoor(const QString &tab = QStringLiteral("walls"));
+    Q_INVOKABLE void openCustomize(const QString &place = QString());      // "wall", "addons/ID"; "": the desktop taken apart
     Q_INVOKABLE void openManagerDoor(const QString &section = QStringLiteral("updates"));
 
 Q_SIGNALS:
@@ -93,7 +93,7 @@ private:
 
     static ProbeData probeSync(const QString &repoRoot);
     static FeatureSpec featureOf(const QJsonObject &mod, bool isModule);
-    static QVariantMap modulePageOf(const QJsonObject &mod);       // {name, sections, looks (it has options on the Theme page too)}
+    static QVariantMap modulePageOf(const QJsonObject &mod);       // {name, sections, looks (it has options on the Customize page too)}
     void applyProbe(const ProbeData &data);
     void rebuildDoors(const ProbeData &data);
     QVariant valueOf(const QString &path) const { return m_edits.value(path, m_live.value(path)); }

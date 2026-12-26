@@ -135,7 +135,7 @@ def rgb_csv(h):
 #   graphite  grey ones: silver on dark
 #
 # The output keeps v1's keys (every consumer reads those), plus _mood, _scheme, _glow, _edge,
-# _swatches and _analysis for the Theme page.
+# _swatches and _analysis for the Customize page.
 
 def _lab(r, g, b):
     """sRGB 0..255 -> OKLab."""
@@ -284,7 +284,7 @@ def _neon_L(h):
 
 
 def build_v2(a, shade, ov=None):
-    """a: analyse(); shade: {light: may it be a light palette, blue, dark} (the settings colours.*: walls.shade()); ov: Theme page overrides {mood, primary, secondary, tertiary, intensity}.
+    """a: analyse(); shade: {light: may it be a light palette, blue, dark} (the settings colours.*: walls.shade()); ov: Customize page overrides {mood, primary, secondary, tertiary, intensity}.
     Returns the rice palette (v1 keys + meta)."""
     ov = ov or {}
     mood = ov.get("mood") if ov.get("mood") in MOODS else mood_of(a)

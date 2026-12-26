@@ -1,7 +1,7 @@
 """Themes (presets, "saved looks"), under a short name: every setting that is part of the look (atom/options/table.py: part
 LOOK) as it was used, everybody's (`set`) and what each screen had (its entry's `set`: hand-picked colours, materials, sizes),
 every screen's wallpaper and how its taskbar looks (`bar`: style, options, edge and length, never which widgets are on it), and
-the screen that drives the theme. Beside that each screen's `colours` as they were, for its card only (the Theme page draws a
+the screen that drives the theme. Beside that each screen's `colours` as they were, for its card only (the Customize page draws a
 look from what it holds: LookCard.qml).
 
 Everything here is keyed by display id (atom/displays.py: the monitor's EDID identity), not by connector, so
@@ -117,10 +117,6 @@ def lights():
     """The keyboards' lighting as rgb.py keeps it ({} = its defaults)."""
     v = util.load_json(LIGHTS)
     return v if isinstance(v, dict) else {}
-
-
-# what `rice.py look edit` opens on (qml/Atom/look)
-PLACES = ("whole", "taskbar", "strip", "launcher", "panels", "windows", "keyboard")
 
 
 def ready(name):

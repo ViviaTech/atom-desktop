@@ -1,16 +1,15 @@
 #!/bin/bash
-# Pictures of the look deck (qml/Atom/look/) and the Customize page (qml/Atom/customize/) in a nested Plasma, to look at: any screen size,
-# taskbar edge, a light look. No checks.
-#   tools/nested/look-deck.sh OUT_DIR [STEP...]
-# Steps, in order (default: tab:whole shot:whole): tab:NAME, key:CODE, shot:NAME, move:X,Y, click:X,Y, pad:BUTTON, wait:MS,
-# at:PLACE.PART (the Customize page there; at: alone, all of it), theme:SECTION (the launcher's Theme page), hand:WORDS (fakein's own: move, press, release, wheel…, spaces as +; one hand: what it presses it lets go of itself), hold:WORDS (the same, going on while the next steps run), rice:WORDS (a command of Atom's, spaces as +), say:WORDS (and its answer), window (an app with a window of its own), screen:WORDS (kscreen-doctor's: output.Virtual-1.scale.1.5)
+# Pictures of the Customize page (qml/Atom/customize/) in a nested Plasma, to look at: any screen size, taskbar edge, a light look. No checks.
+#   tools/nested/look-customize.sh OUT_DIR [STEP...]
+# Steps, in order (default: at: shot:all): at:PLACE.PART (the page there; at: alone, all of it), key:CODE, shot:NAME, move:X,Y, click:X,Y,
+# pad:BUTTON, wait:MS, hand:WORDS (fakein's own: move, press, release, wheel…, spaces as +; one hand: what it presses it lets go of itself), hold:WORDS (the same, going on while the next steps run), rice:WORDS (a command of Atom's, spaces as +), say:WORDS (and its answer), window (an app with a window of its own), screen:WORDS (kscreen-doctor's: output.Virtual-1.scale.1.5)
 #   ATOM_LOOK_EDGE=left|right|top|bottom   ATOM_LOOK_WALL=PICTURE   ATOM_LOOK_WALLS=N (that many more in the folder)   ATOM_LIGHT=1   ATOM_NESTED_W/H/SCALE/OUTPUTS/ID as in run.sh
 # Its whole home is a throwaway one, so what's chosen is worn for real there (no Shell.debug).
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 out=${1:?an output folder}; shift
-[ $# -gt 0 ] || set -- tab:whole shot:whole
-export ATOM_NESTED_LOCK=1 ATOM_NESTED_ID=${ATOM_NESTED_ID:-deck} ATOM_NESTED_W=${ATOM_NESTED_W:-1920} ATOM_NESTED_H=${ATOM_NESTED_H:-1080}
+[ $# -gt 0 ] || set -- at: shot:all
+export ATOM_NESTED_LOCK=1 ATOM_NESTED_ID=${ATOM_NESTED_ID:-customize-look} ATOM_NESTED_W=${ATOM_NESTED_W:-1920} ATOM_NESTED_H=${ATOM_NESTED_H:-1080}
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 wall=${ATOM_LOOK_WALL:-$HOME/Pictures/Wallpapers/wallhaven-2yzoly.png}
@@ -39,18 +38,17 @@ PY
 cat > "$t/inner.sh" <<'I'
 #!/bin/bash
 source "$ATOM_NESTED/env.sh"
-source "$REPO/tools/nested/deck.sh"
+source "$REPO/tools/nested/home.sh"
 qdbus6 org.kde.KWin /KWin supportInformation | grep -iE "opengl renderer|compositing type" >> "$N/out/gpu.txt"
-deck_home
+own_home
 start_plasma 9
 R "$HOME/Pictures/Wallpapers/$(basename "$WALL")" --screen all
-qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "locked = false; desktops().forEach(d => d.addWidget('com.viviatech.desk', 900, 0, 60, 60))" >/dev/null       # (the taskbar editor refuses a locked bar)
+qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "locked = false; desktops().forEach(d => d.addWidget('com.viviatech.desk', 900, 0, 60, 60))" >/dev/null
 sleep 2
 $F move $((ATOM_W / 2)) 300 wait 300
 while read -r step; do
     a=${step#*:}
     case $step in
-        tab:*) deck "$a"; sleep 1.6 ;;
         at:*) R customize ${a//./ } --screen Virtual-0; sleep 2.2 ;;
         key:*) $F key "$a" wait 500 ;;
         shot:*) shot "$a" ;;
@@ -63,8 +61,6 @@ while read -r step; do
         wait:*) sleep "$(python3 -c "print($a / 1000)")" ;;
         rice:*) R ${a//+/ }; sleep 1.5 ;;
         screen:*) kscreen-doctor ${a//+/ } >/dev/null 2>&1; sleep 2 ;;
-        theme:*) qdbus6 org.kde.plasmashell /Atom org.viviatech.Atom.Post themeOpen "{\"tab\":\"$a\",\"at\":$(date +%s)}" >/dev/null
-                 qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu; sleep 3 ;;
         window) kcalc >/dev/null 2>&1 & sleep 3 ;;
     esac
 done < "$STEPS"
@@ -78,5 +74,5 @@ grep "ATOM customize" "$N/out/plasmashell.log" | tail -n 40
 grep -E "Error|is not defined|not a type|Unable to assign|Cannot|[Bb]inding loop" "$N/out/plasmashell.log" | grep -v "org.kde\|LogoutPrompt" | sort | uniq -c | sort -rn | head -14
 grep "^exit [1-9]" "$N/out/rice.log"
 cat "$N/out/said.txt" 2>/dev/null
-rm -rf "$N/home"
+rm -rf "${N:?}/home"
 echo "$out"

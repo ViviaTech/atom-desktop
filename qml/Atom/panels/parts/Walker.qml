@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Window
 import Atom
+import Atom.Native
 import Rice
 import "walk.js" as Walk
 
@@ -50,13 +51,16 @@ Item {
                 const c = kids[i]
                 if (!c.visible || c.opacity < 0.5) continue
                 if (c.focusStop === true) out.push(c)
-                else walk(c)
+                if (c.focusStop !== true || c.stopLead > 0) walk(c)
             }
         }
         walk(page)
         return out
     }
     function boxOf(it) { return it.mapToItem(w, 0, 0, it.width, it.height) }
+    // ...and as the arrows see it: one that holds others ends at their top (`stopHead`), so they're below it, or where the first of
+    // them begins (`stopLead`), so they're to its right
+    function stepBox(it) { return it.mapToItem(w, 0, 0, it.stopLead > 0 ? it.stopLead : it.width, it.stopHead > 0 ? it.stopHead : it.height) }
     // the group a stop is in, and its column
     function placeOf(it) {
         for (let c = it; c && c !== page; c = c.parent) if (c.stopCol !== undefined) return { col: c.stopCol, group: c }
@@ -65,7 +69,7 @@ Item {
     function nameOf(it) { return String(it.stopLabel || it.label || it.title || "") }
     function neighbour(from, dx, dy) {
         const ss = stops().filter(s => s !== from)
-        const i = Walk.nearest(boxOf(from), placeOf(from).col, ss.map(s => ({ box: boxOf(s), col: placeOf(s).col })), dx, dy, u(2))
+        const i = Walk.nearest(stepBox(from), placeOf(from).col, ss.map(s => ({ box: stepBox(s), col: placeOf(s).col })), dx, dy, u(2))
         return i >= 0 ? ss[i] : null
     }
     // the next group's first stop, or the one before's
@@ -176,6 +180,16 @@ Item {
         focusName = nameOf(focusItem)
         if (keyed) Reader.stop(focusItem)
         if (Shell.debug && log) console.warn("ATOM", log, "focus", focusItem.stopKind || "stop", JSON.stringify(focusName))
+    }
+    // tests: where the stops called that are on the screen, to click them (Bus "where" {name} -> "ATOM <log> where NAME [[x, y, w, h], ...]"; {}: every one)
+    Connections {
+        target: w.log ? Bus : null
+        function onMessage(topic, data) {
+            if (topic !== "where" || !Shell.debug || !w.page.visible) return
+            const all = w.stops().map(s => { const b = w.boxOf(s); return { name: w.nameOf(s), box: [b.x, b.y, b.width, b.height].map(Math.round) } })
+                         .filter(s => s.box[1] >= 0 && s.box[1] + s.box[3] <= w.height)
+            console.warn("ATOM", w.log, "where", data.name || "", JSON.stringify(data.name ? all.filter(s => s.name === data.name).map(s => s.box) : all))
+        }
     }
     Connections {
         target: w.page

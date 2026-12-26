@@ -2,10 +2,10 @@ import QtQuick
 import Atom
 import Rice
 
-// A page where ONE focus walks everything: the Theme page (ThemeStudio), Atom Manager (ManagerPage) and Atom's Games page
-// are LensPages, so the keys, a pad's D-pad and the pointer feel the same on all three.
+// A page where ONE focus walks everything: Atom Manager (ManagerPage) and Atom's Games page are LensPages, so the keys, a
+// pad's D-pad and the pointer feel the same on both.
 //   parts      every Focusable in it registers (reg) and the focus steps to the nearest one that way (move); a region
-//              (StudioGrid) walks its own parts first, a slider takes left and right
+//              (LensGrid) walks its own parts first, a slider takes left and right
 //   the lens   Rice Selector, drawn by two LensLayers (its glow under the content, its ring over it), clipped to the
 //              grid or the body it's in
 //   sections   a page with a side column: `section` is the one shown, its rail items are `rail` + `inSide` Focusables

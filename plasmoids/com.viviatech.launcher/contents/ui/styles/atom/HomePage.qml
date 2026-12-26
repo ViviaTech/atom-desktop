@@ -83,7 +83,7 @@ Item {
             wheel: (dy, at) => atom.wheelAt(dy > 0 ? -1 : 1, at),
         }
         page.stage.hints = {
-            pad: [["↕", "Turn"], ["↔", "Ring"], ["A", "Open"], ["X", "Options"], ["LB RB", "Pages"], ["Y", "Theme"], ["B", "Close"]],
+            pad: [["↕", "Turn"], ["↔", "Ring"], ["A", "Open"], ["X", "Options"], ["LB RB", "Pages"], ["Y", "Customize"], ["B", "Close"]],
             keys: [["↑ ↓", "Turn"], ["← →", "Ring"], ["Enter", "Open"], ["Menu", "Options"], ["Tab", "Pages"], ["Esc", "Close"]],
         }
     }

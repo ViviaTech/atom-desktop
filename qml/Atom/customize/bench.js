@@ -6,7 +6,7 @@ var ZONES = ["start", "center", "end"]
 
 // `islands`: [{ id, zone, len, items: [{ id, pos, len }] }], in the bar's own px, positions from the island's start; `thick`: the bar's
 // thickness. In a room `width` wide, `gap` between islands, `tall` at most. -> { k: how much larger, islands: { id: { pos, len } }, items: { id: { pos,
-// len } } }: what the taskbar editor's edit.js reads as a bar's geometry
+// len } } }: what AtomBar's edit.js reads as a bar's geometry
 function lay(islands, thick, width, gap, tall) {
     const out = { k: 0, islands: {}, items: {} }
     const sum = islands.reduce((n, i) => n + i.len, 0)

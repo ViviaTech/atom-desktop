@@ -53,8 +53,7 @@ Whether one is on, and its units, links and hooks, is `atom/modules.py`; an opti
 | `pkg/` | Native builds: `atom-native` (`Atom.Native` QML C++ plugin: `BlurBehind`, `InputMask`, `Bus`, `FileWatch`, `Tray`, `KRunner`, `Gamepad`, `WindowRest`, `LiveGlass`, `WindowPicture` (a window live, from KWin's stream of it), `KWinScript`; and `Atom.KdeWidgets`, the settings of KDE's widgets for Atom to draw), `atom-glass` (C++23; the KWin effect `atom_glass` + its Wayland protocol `atom_glass_v1`: Liquid Glass drawn over the live screen, see below), `atom-settings` (C++20/Qt6/KF6 settings host), `atom-pad-im` (Wayland text input method), plus optional PKGBUILDs. |
 | `plasmoids/` | Core Plasma 6 widgets (`com.viviatech.{bar,launcher,glimpse,desk,clock,status,quick,sysstats,network,storage,session,tiling,button,shell}`; `bar` is the panel container, `button` any bar button: `atom/buttons.py`). |
 | `qml/Atom/customize/` | Customize (`atom customize`): the desktop in layers, live, and everything there is to set of it beside it. See "Customize" below. |
-| `qml/Atom/look/` | The look deck ("Try it on"): `LookWindow` (its window), `LookDeck`, `Answer`, `FineTune`, the pictures (`Swatch`, `Sketch`, `LookCard`), and `LookModel`: what's worn, what there is, how it's put on (the launcher's `ThemeModel` is one). See "The look deck" below. |
-| `qml/AtomBar/` | Atom's bar (`import AtomBar`): the container's QML (`Bar`, `model.js`, `geometry.js`), bar styles (`styles/<id>/`), the taskbar editor (`Editor`, `editor/`). See "The bar" below. |
+| `qml/AtomBar/` | Atom's bar (`import AtomBar`): the container's QML (`Bar`, `model.js`, `geometry.js`), bar styles (`styles/<id>/`), and what the Customize page moves on it (`edit.js`). See "The bar" below. |
 | `kwin/` | `rice_islands` KWin script (tracks pointer/fullscreen to show islands on one screen at a time) plus `rice_window` and `rice_popups` motion effects. |
 | `lnf/` | Look-and-feel package (`com.viviatech.rice`): splash, and the layout a new profile starts with (Atom's bar). |
 | `wallpapers/`, `qml/AtomLock/` | The lock screen: a wallpaper plugin (`com.viviatech.lock`) Plasma's greeter shows under its own prompt, and the faces it draws the time with (`faces/<id>/`). `atom/lock.py` places them on each wallpaper and writes their data. See [qml/AtomLock/README.md](../qml/AtomLock/README.md). |
@@ -68,7 +67,7 @@ Whether one is on, and its units, links and hooks, is `atom/modules.py`; an opti
 
 ## How a Change of Wallpaper Reaches the Screen
 
-1. `atom next` (or the Theme page) picks an image. `atom/theme.py` analyses it in OKLab, builds a palette, and applies it across the KDE colour scheme, Plasma Style, Atom Settings Union CSS, terminals, VS Code, Zen, and keyboard RGB. Each screen gets its own `~/.local/state/rice/palette-<connector>.json` (plus `_desk.overlays` populated dynamically from enabled modules).
+1. `atom next` (or the Customize page) picks an image. `atom/theme.py` analyses it in OKLab, builds a palette, and applies it across the KDE colour scheme, Plasma Style, Atom Settings Union CSS, terminals, VS Code, Zen, and keyboard RGB. Each screen gets its own `~/.local/state/rice/palette-<connector>.json` (plus `_desk.overlays` populated dynamically from enabled modules).
 2. Every widget owns a `RicePalette { output: Screen.name }`. Its `WatchedJson` receives the inotify event through `Atom.Native`'s shared `FileWatch`, reads the file via `XMLHttpRequest` (zero subprocesses), and updates every colour binding instantaneously.
 
 ### Settings are declared once
@@ -102,7 +101,7 @@ A panel and a switch of the Control Center are things an add-on brings, Atom's o
 "Atom's keys", its place in the launcher's search, `atom open` and the Control Center's circles all come from `Things`.
 
 - `Shell.open(kind, screen, anchor, args)` opens one: `Shell.panels` has those of the add-ons that are on, `Shell.surfaces` the few
-  things with windows of their own (the launcher, the power page, the taskbar's editor ...). `SheetWindow` makes the panel's file on the sheet.
+  things with windows of their own (the launcher, the power page, the Customize page ...). `SheetWindow` makes the panel's file on the sheet.
   One a taskbar widget draws (`PortalHost`) goes by the same name. From outside: `atom open`, over the Bus (topic `open`).
 - `Hotkeys` registers an action of "Atom Desktop" for each in KDE's shortcut service and forgets the ones whose add-on goes off. A key asked for is
   given once, while nobody has it; from then on what KDE has counts. `atom/keys.py` reads the same declarations.
@@ -154,22 +153,11 @@ function `vec4 atomMaterial(AtomMaterial m)` returning non-linear sRGB. The cont
 - **The desktop (`atom/desk`, `com.viviatech.desk`).** A desktop is a list of widgets for each screen, the setting `desk.widgets`; each is an add-on's thing of the kind `widget`, Atom's own ones too (`plasmoids/com.viviatech.desk/contents/ui/widgets`: the clock, the music, the weather, the agenda, the rings). What one has to set is `desk.<id>.<option>`, for every screen or for one; every widget has a place, a size, something behind it and a depth, whatever else it brings (`atom/addons/kinds.py`), and a second clock is `clock-2`, with settings of its own. `show.publish()` works out where all of them stand and writes `~/.local/state/rice/desktop-<output>.json`, whenever a screen, its wallpaper or one of those settings changes; the shell only draws what's written there. In a terminal: `atom desk`.
 - **Where they stand (`atom/desk/place.py`, `atom/faces.py`, `atom/layout.py`, `atom/spots.py`).** Places are read off the wallpaper as Plasma covers and crops it: how busy and how bright it is per 8 px cell (`layout.analyse`), and how near, once the depth effect has read it. What was put somewhere by hand is there; then the clock takes the calmest spot its face has, then the others under it, beside what's there or in a calm corner: never over each other, never in the upper left, where the icons are. A place says its `box`, the `align` of its words, the `ink` that reads there, and whether it needs a shade. Everything it goes by is part of the name it's kept under (`spots.kept`), so the same picture is read once.
 - **Drawing one (`qml/Atom/desk/WidgetView.qml`).** The widget itself is a `DeskWidget` that draws only its own; the view brings the rest: the shade (`Haze.qml`: the frosted wallpaper in the outline of the words, feathered) or the glass, the shadow, the figures standing on it, and the cut where something near in the picture stands in front, so the wallpaper under the window shows through and no second copy of it has to line up with Plasma's. `WidgetWindow.qml` is one window for each on the bottom layer, no larger than what's drawn; its input region is only what a widget says can be pressed (`touch`), so a digit never takes a click from the desktop. `WidgetView` knows nothing of windows: the same one draws a picture of a desktop (`tests/desktop_sheet.py`).
-- **The clock's faces.** The widget `clock` wears a face (`desk.clock.face`): `quiet`, which is its own, or one of `qml/AtomLock` ([its README](../qml/AtomLock/README.md)), the same files the lock screen loads. One that doesn't load, or isn't a `LockFace`, leaves the quiet one there and says so in the log. `atom/deskclock.py` writes every face's place to `~/.local/state/rice/desk-clock.json` for the Theme page's cards.
+- **The clock's faces.** The widget `clock` wears a face (`desk.clock.face`): `quiet`, which is its own, or one of `qml/AtomLock` ([its README](../qml/AtomLock/README.md)), the same files the lock screen loads. One that doesn't load, or isn't a `LockFace`, leaves the quiet one there and says so in the log. `atom/deskclock.py` writes every face's place to `~/.local/state/rice/desk-clock.json` for the Customize page's cards.
 - **Figures.** A `figure` is a `DeskFigure` that stands on a widget with a `perch` (Clawd on the clock), or only says something there: `widget.say(id, {text, color, onClick})`, taken back with `unsay(id)`. Which widget is its option `at`; "auto" is the clock of the screen you look at least (`desk.company`). So nothing in Core names the module it comes from.
-- **The depth effect (native module `depth`, `atom/depth.py`, `bin/depth.py`; opt-in).** Research and model choice: `docs/research/depth-clock.md`. Turning it on (`rice.py modules enable depth`, Theme › Desktop) builds a venv (`~/.local/share/atom-plasma/depth/venv`, pinned by `atom/data/depth-requirements.txt`) and downloads Depth Anything V2 Small (int8 ONNX, pinned URL + sha256). The job (`bin/depth.py job`: one at a time, nice, progress in `~/.cache/rice/depth/status.json`) reads the depth of each wallpaper as Plasma covers and crops it on that screen (`depth.fit`), then makes one picture of what's nearer (`depth.make_near`: soft, at device pixels, snapped to the picture by a guided filter) for every plane something stands at, on the desktop and on the lock screen, and has both written again. A plane is where the picture falls into near and far (Otsu); whether a clock goes behind one is up to its face's rules (`faces.py`; `depth.choose` for the quiet one, which then puts the date over the time), and any widget can be told to (`depth`: `behind`). `show.ask` and `lock.ask_depth` queue what's missing and never wait for it: until then everything stands in front. It is native rather than an optional module because it changes where Core's widgets stand and how they're cut, which optional modules can't; its weight (the venv and model) is downloaded only when it's on.
+- **The depth effect (native module `depth`, `atom/depth.py`, `bin/depth.py`; opt-in).** Research and model choice: `docs/research/depth-clock.md`. Turning it on (`atom modules enable depth`, or Customize › Desktop) builds a venv (`~/.local/share/atom-plasma/depth/venv`, pinned by `atom/data/depth-requirements.txt`) and downloads Depth Anything V2 Small (int8 ONNX, pinned URL + sha256). The job (`bin/depth.py job`: one at a time, nice, progress in `~/.cache/rice/depth/status.json`) reads the depth of each wallpaper as Plasma covers and crops it on that screen (`depth.fit`), then makes one picture of what's nearer (`depth.make_near`: soft, at device pixels, snapped to the picture by a guided filter) for every plane something stands at, on the desktop and on the lock screen, and has both written again. A plane is where the picture falls into near and far (Otsu); whether a clock goes behind one is up to its face's rules (`faces.py`; `depth.choose` for the quiet one, which then puts the date over the time), and any widget can be told to (`depth`: `behind`). `show.ask` and `lock.ask_depth` queue what's missing and never wait for it: until then everything stands in front. It is native rather than an optional module because it changes where Core's widgets stand and how they're cut, which optional modules can't; its weight (the venv and model) is downloaded only when it's on.
 - **The system meters (`com.viviatech.sysstats`).** CPU and RAM come from ksystemstats; the GPUs are Atom's own (`atom/gpus.py`, `bin/gpus.py`, `qml/Atom/Gpus.qml`). They are found at runtime, any number and vendor, by PCI address (never `cardN`, which changes between boots): `bin/gpus.py find` runs once per session and lists, per GPU, the sysfs files readable without root (amdgpu's busy %, VRAM or an APU's carve-out + GTT, hwmon temperature and power; Intel's clock, for an estimated load) or that it is read through `nvidia-smi`. The shown bar reads those files with `XMLHttpRequest` each tick, `power/runtime_status` first: a runtime-suspended GPU is reported asleep and nothing else of it is read, since reading it would wake it. `nvidia-smi` runs only for awake NVIDIA GPUs, an idle one at most every 20 s, so the reads never keep a laptop's dGPU awake (ksystemstats' NVIDIA reader keeps `nvidia-smi dmon` running, which does). The bar shows one GPU ring, the busiest awake GPU's (its width never changes as GPUs wake and sleep; no ring without a GPU that tells its load); the popup lists every GPU.
-- **The look deck (`qml/Atom/look/`, Shell kind `look`).** The one place for how the desktop looks: a low deck over the real
-  desktop, clear of the taskbar it changes. Doors: `rice.py look edit [TAB]` (Bus `look`), the Theme page's Materials and
-  Taskbar, the taskbar editor's Look tab, the search's places, the app icons' own dialog (all `Shell.tryOn()`).
-  - Its window is made on the screen it's asked for, when it's asked for, and goes with it (`ScreenSurfaces.lookUp`).
-  - What's lit is worn at once and in QML alone: `Prefs.trying` ({on: a screen or "all", set, bar}: every surface
-    already asks Prefs what it wears) and `Bar.styleOverride`. Its command (`rice.py material|bar|ui|top|look wear`) follows once
-    the light rests, and what was tried on goes as soon as the files say the same. A walked row is one step of `atom undo`.
-  - The launcher, the Control Center and the keyboard come up behind it on their tabs (`Shell.showBehind()`): the real ones,
-    without the keys. On Windows the open ones wear it, or a sample if there are none.
-  - A material's picture is a corner of a surface over the same bit of wallpaper and page, drawn by its own shader (`Swatch`).
-  - `tools/nested/look-deck.sh` takes pictures of it, `tools/nested/test-look.sh` walks it.
-- **The launcher (`com.viviatech.launcher`).** Supports pluggable styles (`ui/styles/<name>/Stage.qml`, including `atom` and `simplified`) sharing `HomeModel`, `ThemeModel`, `ThemeStudio` (Wallpapers, Colours, Saved looks, Launcher, Desktop, Lighting, Modules; Materials and Taskbar lead to the look deck), and `Atom Manager`.
+- **The launcher (`com.viviatech.launcher`).** Supports pluggable styles (`ui/styles/<name>/Stage.qml`, including `atom` and `simplified`) sharing `HomeModel`, the moving parts of the focus (`ui/lens/`) and `Atom Manager`. Its layers button (Y on a controller) opens the Customize page over it.
 
 ---
 
@@ -194,14 +182,19 @@ pointer. Press one and it stands beside a sheet with what there is to set of it;
   one queue and are a dry run in the nested tests.
 - **Things are moved in the picture**: the taskbar's islands and widgets larger under it (`Bench`, `Arrangement`, over the Bus to the
   running bar, kept by `atom bar arrange`), the desktop's widgets in it (`DeskBench`, `spots.js`). `Carry` is what's in hand, by the pointer;
-  `KeyHand` does the same with the keys and a controller (hold Enter, arrows, Enter; Esc puts it back). What isn't on a layer waits on its `Shelf`.
+  `KeyHand` does the same with the keys (hold Enter, arrows, Enter; Esc puts it back) and a controller (X, the D-pad, A; B). What isn't on a layer waits on its `Shelf`.
 - **KDE's widgets without a window of KDE's** (`Atom.KdeWidgets`, `WidgetBook`, `widget/Reader.qml`, `places/kde.js`): a widget's own
   settings pages are made out of sight, what each control is (`Controls`) and says is read, and Atom's rows stand in for them; a change is made
   on the page's own control and saved as KDE's dialog would. Its "Configure…" leads to the same sheet. A page that fails to
   load says so, and only then is KDE's own window offered.
+- **One way in for everybody** (`Shell.customize([PLACE, PART...], screen, bar)`): the desktop's right-click menu, a taskbar's "Edit Taskbar…"
+  and a widget's "Configure…", the launcher, the search, the welcome card, `Meta+Shift+W`, a click on a bar in Plasma's edit mode, Atom
+  Settings (`doors.js`: what KDE has a page for and Atom a place) and `atom customize`, `atom bar edit`. `places.js` `open()` is what the
+  search and Settings list, so a place is named once.
 - **Find** (`Finder`, `finder.js`) reads the places' own data all the way down, the add-ons and the system's pages; typing opens it.
 - `tests/test_customize.py` goes through every place in every state; `tools/nested/test-kde-widgets.sh` opens the settings of every widget
-  installed; `tools/nested/look-deck.sh` takes pictures.
+  installed; `tools/nested/test-customize.sh` does with the pointer, the keys and a controller what somebody would (in a home of its own, so it
+  all happens); `tools/nested/look-customize.sh` takes pictures.
 
 ---
 
@@ -222,14 +215,10 @@ global shortcuts.
   screen, from the main screen's), `convert()` (KDE's panel -> Atom bar through Plasma's own panel-to-panel move,
   a backup first in `~/.local/state/rice/backups/`), `add_meters()` (a module's meters onto every bar), and
   `rice.py bar ...`. `atom/barkeep.py` keeps what's on the bars, so a move, a widget taken off or a bar deleted has its way back. `atom/panel.py` keeps the plasmashell scripting helper, the thickness and the meters' widgets.
-- **One door: the taskbar editor** (`qml/AtomBar/Editor.qml` + `editor/`, Shell kind `bareditor`). Opened by the
-  bar's "Edit Taskbar…", `rice.py bar edit`, or a click on the bar in Plasma's edit mode. A full-screen layer-shell
-  overlay on the bar's screen (its windows minimized meanwhile, the islands pinned there through Bus `cover`); the
-  bar stays live and is edited in place; the widget shelf comes from runtime metadata (`atom/widgets.py`); changes
-  go to the bar over the Bus topic `atombar` (`edit`, `set`, `done`, `adopt`, `rehome`), with undo. KDE's panel
-  settings stay reachable inside it ("Classic panel settings").
-- **Where it is and what it looks like are two places.** The editor has what's on the bar, its edge, length and visibility;
-  its style, material, shapes and size are the look deck's (the editor's Look tab leads there).
+- **Changed on the Customize page** ("Edit Taskbar…", `atom bar edit`): what's on it, where it is and how it looks. The page draws the
+  islands larger under the picture and says what moved over the Bus topic `atombar` (`set`, `adopt`, `rehome`, `cover`: the islands stay on
+  that screen); the running bar moves it at once and `atom bar arrange` keeps it. The shelf of what isn't on it comes from runtime metadata
+  (`atom/widgets.py`). `Bars` knows every running bar by its id and screen.
 - **The user's own panels stay theirs.** Atom never changes a KDE panel it didn't make; Atom's widgets work there
   too (the 0 px `com.viviatech.shell` host gives them the shell's surfaces).
 - **Why inside Plasma's panel** (decided 2026-12-18): Atom drawing its own layer-shell bar windows would lose the

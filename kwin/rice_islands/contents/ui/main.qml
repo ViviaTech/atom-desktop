@@ -54,7 +54,7 @@ Item {
     property var shellCover: []                 // the screens the shell's launcher covers (Bus "cover")
     property bool every: false                  // the islands on every screen that isn't covered
     property string pin: ""                     // ...and the screen the islands stay on whatever the pointer does (the
-                                                // taskbar editor's: its bar is its workbench)
+                                                // Customize page's: its bar is up for the look of it)
     function taken(name) { return covered[name] || shellCover.indexOf(name) >= 0 }
     function coveredNow() {
         const c = {}

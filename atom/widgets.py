@@ -1,4 +1,4 @@
-"""What a bar can hold: the catalog Atom's taskbar editor shows on its Widgets shelf (docs/taskbar/README.md 4.7).
+"""What a bar can hold: the catalog the Customize page shows under the taskbar (docs/taskbar/README.md 4.7).
 
 Every Plasma widget installed for this user, the way Plasma's own widget explorer finds them: packages
 (`plasma/plasmoids/<id>/metadata.json` in the XDG data dirs) and compiled ones (`plasma/applets/*.so` in Qt's plugin

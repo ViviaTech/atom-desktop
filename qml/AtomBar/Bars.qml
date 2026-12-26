@@ -1,7 +1,7 @@
 pragma Singleton
 import QtQuick
 
-// Every Atom bar in this plasmashell. plasmashell runs one QML engine, so the taskbar editor (Editor) reaches each bar
+// Every Atom bar in this plasmashell. plasmashell runs one QML engine, so the Customize page reaches each bar
 // itself: its model, geometry, style and window settings, on any screen. Each Bar adds itself as it's made.
 QtObject {
     id: bars

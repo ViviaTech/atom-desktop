@@ -18,7 +18,7 @@ Item {
 
     readonly property string pid: pageData ? (pageData.id || "") : ""
     readonly property bool isDisplay: pid === "kcm_kscreen"
-    readonly property bool isDoor: !!(pageData && (pageData.door || pid === "atom_theme" || pid === "atom_manager"))
+    readonly property bool isDoor: !!(pageData && (pageData.door || pid === "atom_customize" || pid === "atom_manager"))
     readonly property bool isFeatures: pid === "atom_features"
     readonly property bool isBattery: pid === "atom_battery"
     readonly property bool isPad: pid === "atom_pad"
@@ -280,7 +280,7 @@ Item {
             }
         }
 
-        // Screen Locking: the lock screen's look is on the Theme page
+        // Screen Locking: the lock screen's look is on the Customize page
         AtomListRow {
             visible: pageView.pid === "kcm_screenlocker" && !pageView.inSubPage
             Layout.fillWidth: true
@@ -291,9 +291,9 @@ Item {
             heroAct: true
             glyph: "palette"
             title: "How it looks"
-            subtitle: "The lock screen's styles are on the Theme page"
+            subtitle: "The lock screen's styles are on the Customize page"
             trailingGlyph: "north_east"
-            onTriggered: AtomBackend.openThemeDoor("lock")
+            onTriggered: AtomBackend.openCustomize("lock")
         }
 
         Loader {

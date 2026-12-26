@@ -3,7 +3,7 @@ import Atom
 import Rice
 
 // What a search finds, as one list for every launcher style: KRunner's matches (the launcher's runner: apps, settings,
-// files, maths, units...) by kind, Atom's own places among them (the clipboard, the calendar, the Theme page...), and
+// files, maths, units...) by kind, Atom's own places among them (the clipboard, the calendar, the pages of Customize...), and
 // "Search the web" always last, once. That row is KDE's own web search when it has one for the text (so the engine picked
 // in KDE's settings counts), DuckDuckGo until then; a shortcut such as "gh: atom" keeps its own row.
 // An entry: { key, name, desc, kind, icon | glyph, model, row, roles } (KRunner's), { …, place } or { …, web }.
@@ -20,14 +20,14 @@ Item {
 
     // ------------------------------------------------------------------ Atom's own places
     // (words: what else people call it. A place shows once two letters are typed that begin one of its words)
-    // The panels first, which are what the add-ons say (Things), then the rest.
+    // The panels first, which are what the add-ons say (Things), then the pages of Customize, which it says itself (Places), then the
+    // rest.
     readonly property var panels: Prefs.things("panel").filter(t => !t.inner).map(t => ({ place: t.key, name: t.name, glyph: t.icon, desc: t.line, words: (Things.addon(t.addon) || {}).words || "", panel: true }))
-    readonly property var places: panels.concat([
-        { place: "theme", name: "Theme", glyph: "palette", desc: "Wallpapers, colours, saved looks and the desk's clocks", words: "wallpapers colours colors looks appearance customize personalize" },
-        { place: "look:taskbar", name: "Taskbar look", glyph: "dock_to_bottom", desc: "Its style, corners, spacing and size, tried on it", words: "style islands corners size appearance" },
-        { place: "bareditor", name: "Edit the taskbar", glyph: "dashboard_customize", desc: "What's on it and where: add, move, remove", words: "taskbar widgets panel bar customize pins" },
-        { place: "look:material", name: "Materials", glyph: "texture", desc: "What the taskbar, panels and windows are made of, tried on them", words: "glass blur liquid transparent satin aurora" },
-        { place: "look:strip", name: "Top strip", glyph: "toolbar", desc: "The strip at the top of the screens: its look, size and what's in it", words: "glimpse windows pills top bar" },
+    readonly property var looks: [
+        { place: "customize", name: "Customize", glyph: "layers", desc: "The desktop in its layers, with everything there is to set of each", words: "theme appearance personalize looks edit" }
+    ].concat(Places.open(Prefs.moduleEnabled).map(p => ({ place: "customize/" + p.id, name: p.name, glyph: p.icon, desc: p.line, words: p.words || "", kind: "Customize" })))
+     .concat([{ place: "customize/taskbar/strip", name: "Top strip", glyph: "toolbar", desc: "The strip at the top of the screens: its look, size and what's in it", words: "glimpse windows pills top bar", kind: "Customize" }])
+    readonly property var places: panels.concat(looks, [
         { place: "manager", name: "Atom Manager", glyph: "deployed_code", desc: "Updates and health", words: "updates health version credits about" },
         { place: "welcome", name: "First steps", glyph: "flag", desc: "A few things to try, and Atom's keys", words: "welcome help tour start guide tips" },
         { place: "power", name: "Power", glyph: "power_settings_new", desc: "Lock, sleep, restart or shut down", words: "lock sleep suspend restart reboot shutdown log out" },
@@ -39,7 +39,7 @@ Item {
             if (p.panel && Shell.screenFor(p.place, scr) !== scr) return false         // (a widget draws it, and that isn't on this screen's bar)
             const name = p.name.toLowerCase()
             return name.startsWith(low) || (name + " " + p.words).split(" ").some(w => w.startsWith(low))
-        }).map(p => ({ key: "atom/" + p.place, name: p.name, desc: p.desc, kind: "Atom", glyph: p.glyph, place: p.place }))
+        }).map(p => ({ key: "atom/" + p.place, name: p.name, desc: p.desc, kind: p.kind || "Atom", glyph: p.glyph, place: p.place }))
     }
 
     // ------------------------------------------------------------------ KRunner's matches

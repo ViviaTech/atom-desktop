@@ -355,7 +355,7 @@ def set_options(mod, raw, apply_live=True):
 
 def switch(mod, raw):
     """`atom modules enable|disable|mode`: what it came to (told.py). A part that didn't follow is named there, on stderr (the
-    Theme page shows its last line) and by the exit status."""
+    Customize page shows its last line) and by the exit status."""
     a, failed = _there(mod), []
     try:
         on = set_mode(a, raw)

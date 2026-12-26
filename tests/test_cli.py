@@ -55,7 +55,7 @@ class CommandLine(unittest.TestCase):
     def test_help_says_what_there_is_and_explains_one(self):
         for args in ((), ("--screen", "all"), ("help",)):
             text = self.out(*args)
-            self.assertIn("atom look edit", text)
+            self.assertIn("atom customize", text)
             self.assertLess(len(text.splitlines()), 40)
         for _, rows in rice.FIRST:                                      # (nothing on it that isn't there)
             for words, _ in rows:

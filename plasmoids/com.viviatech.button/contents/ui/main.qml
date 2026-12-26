@@ -8,7 +8,7 @@ import Rice
 
 // One button on the bar, whichever its config says (`button`: the name of a thing of the kind "button", docs/ADDONS.md):
 // what it's called, its icon and what a click does come from its add-on (Rice Things), what it shows live from its own
-// BarButton (qml/Atom/BarButton.qml), when it has one. The taskbar editor's shelf brings it in.
+// BarButton (qml/Atom/BarButton.qml), when it has one. The Customize page has it among what a taskbar can hold.
 //
 // It leaves the bar while its add-on is off (not a button that turns that on) or while it has nothing to press.
 PlasmoidItem {

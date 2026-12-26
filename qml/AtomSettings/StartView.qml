@@ -17,7 +17,7 @@ Item {
         { id: "kcm_bluetooth", glyph: "bluetooth", name: "Bluetooth", say: radio ? radio.btText : "", radio: "bt" },
         { id: "kcm_kscreen", glyph: "monitor", name: "Display" },
         { id: "kcm_pulseaudio", glyph: "volume_up", name: "Sound" },
-        { id: "atom_theme", glyph: "palette", name: "Look" },
+        { id: "atom_customize", glyph: "layers", name: "Customize" },
         { id: "kcm_notifications", glyph: "notifications", name: "Notifications" },
         { id: "kcm_powerdevilprofilesconfig", glyph: "bolt", name: "Power" },
         { id: "atom_manager", glyph: "system_update", name: "Updates" },

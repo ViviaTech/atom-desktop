@@ -1,13 +1,12 @@
 #!/bin/bash
 # The rice as it looks on a wallpaper, for showing it (the GitHub profile's Atom panel): the main screen at its
 # size and scale (2560x1440 @1.15), its bar as the rice lays it out (the islands, Clawd, the meters) at its real
-# thickness, the desk (clock, date, weather, Clawd), the launcher's Home and its Theme page, all in the palette
+# thickness, the desk (clock, date, weather, Clawd), the launcher's Home and the Customize page, all in the palette
 # the theme engine computes for WALLPAPER (atom.screens.screen_palette, as a re-theme would). Nothing of the real
 # desktop changes: the palette and the list of what stands on it are the virtual screen's, removed after. Nothing that acts is clicked (the bar's
-# islands drive the real machine): the launcher opens by its D-Bus call, the Theme page with a pretend pad's Y.
+# islands drive the real machine): the launcher opens by its D-Bus call, the Customize page with a pretend pad's Y.
 #   tools/nested/showcase.sh WALLPAPER OUTDIR       -> OUTDIR/desk.png home.png game.png look.png (2560x1440; game = Home
-#                                                      with the first game focused, look = the Theme
-#                                                      page with its Look group open)
+#                                                      with the first game focused, look = the Customize page)
 #   ATOM_SHOWCASE_DEPTH=1: with the desk clock's depth effect on, as far as its job left results for this wallpaper
 #   at 2226x1252 @1.15 (bin/depth.py; ATOM_DEPTH_CACHE: results kept elsewhere)
 set -u
@@ -73,8 +72,7 @@ $F wait 2600 move 2210 640 wait 1200
 shot home
 python3 "$REPO/tools/nested/pad.py" down; $F wait 2400            # (the Games row: a game's art fills the room)
 shot game
-python3 "$REPO/tools/nested/pad.py" north; $F wait 2200
-python3 "$REPO/tools/nested/pad.py" down south; $F wait 2400
+python3 "$REPO/tools/nested/pad.py" north; $F wait 3600
 shot look
 stop_plasma
 I

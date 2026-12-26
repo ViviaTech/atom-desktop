@@ -115,7 +115,7 @@ Item {
         }
     }
 
-    // What's being tried on (look/LookDeck.qml), worn at once: the command that keeps it follows, and then this goes.
+    // What's being tried on (customize/Choices.qml), worn at once: the command that keeps it follows, and then this goes.
     // { on: a screen's name or "all", set: { setting: value }, bar: { a bar style's option: value } }, or null
     property var trying: null
     function tried(what, screen) { return trying && trying[what] && screen && (trying.on === "all" || trying.on === screen) ? trying[what] : null }

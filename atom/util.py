@@ -283,7 +283,7 @@ def _logger():
             log.addHandler(fh)
     except OSError:
         pass
-    err = logging.StreamHandler(sys.stderr)         # warnings also on stderr: the Theme page shows the last line
+    err = logging.StreamHandler(sys.stderr)         # warnings also on stderr: the Customize page shows the last line
     err.setLevel(logging.WARNING)
     err.setFormatter(logging.Formatter(f"{who}: %(message)s"))
     log.addHandler(err)

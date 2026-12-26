@@ -17,7 +17,7 @@ Built in:
 | `still`    | Still    | The desk's own clock, grown, on the picture's calmest spot. |
 | `orbit`    | Orbit    | A ring of light with the minute going round it, the time in the middle; it closes round the prompt at a touch. |
 
-Pick one on the Theme page (Lock screen), or with `atom lockscreen NAME` (`atom lockscreen` lists them; `plasma` =
+Pick one on the Customize page (Lock screen), or with `atom lockscreen NAME` (`atom lockscreen` lists them; `plasma` =
 Plasma's own picture and clock). It's `lock.face` in `~/.config/atom-plasma/settings.json`, used at the next lock.
 
 `lock.depth` (`atom lockscreen depth on|off|auto`) puts the time behind the wallpaper's foreground. It uses the desk
@@ -25,7 +25,7 @@ clock's depth model (`atom/depth.py`), downloaded the first time; `auto` follows
 
 ## On the desktop
 
-A clock on the desktop wears the same faces (Theme page, Desktop, or `atom set desk.clock.face NAME`); `quiet` is its own small
+A clock on the desktop wears the same faces (Customize page, Desktop, or `atom set desk.clock.face NAME`); `quiet` is its own small
 one, the default. There a face keeps off the upper left, where the shortcuts are, unless somebody puts it there; it stands behind the
 wallpaper's foreground when the desktop's depth effect is on; every click goes through it to the desktop; and a face that doesn't load
 leaves the quiet clock there. `atom/desk` says which one and where, `widgets/clock/Widget.qml` (`plasmoids/com.viviatech.desk`) shows
@@ -67,7 +67,7 @@ It fills its screen and is given:
 | `weather` | `temp`, `sky`, `at`; `{}` without any. `face.sky` is the line to show ("16° Overcast"), empty when it's old |
 | `now`     | the time, every second |
 | `away`    | nobody's at it: the time shows. `false`: Plasma's prompt is over the picture, which it blurs |
-| `still`   | no motion, everything in its place at once (the Theme page's cards) |
+| `still`   | no motion, everything in its place at once (the Customize page's cards) |
 | `small`   | drawn as a small card (give a layer `layer.mipmap: face.small`, or its small text falls apart) |
 
 and on the desktop also:

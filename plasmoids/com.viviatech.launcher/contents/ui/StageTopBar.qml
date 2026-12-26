@@ -4,7 +4,7 @@ import Rice
 
 // The launcher's top bar (Stage, the "simplified" style; the atom style has its own): the jewel (home), the page
 // tabs as words with a beam of accent light under the one you're on (it follows the pointer over them), LB/RB while a
-// pad is in use, or the Theme page's crumb; then the search field, theme, power, the battery saver while on battery,
+// pad is in use; then the search field, Customize, power, the battery saver while on battery,
 // and the time with the date. A gradient from the top edge (Stage) carries it, so nothing needs a shadow. One control
 // height (stage.barH); the keys reach it too (up from the first row: keyOn names the part with the ring).
 Item {
@@ -12,7 +12,7 @@ Item {
     required property var stage             // the Stage (Window)
     readonly property Item tabStrip: tabs
     readonly property Item searchButton: searchBtn
-    readonly property Item themeButton: themeBtn
+    readonly property Item customizeButton: customizeBtn
     readonly property Item powerButton: powerBtn
     x: topBar.stage.side
     y: topBar.stage.u(26)
@@ -68,26 +68,11 @@ Item {
             rice: topBar.rice
             onClicked: topBar.stage.tab !== 0 ? topBar.stage.setTab(0) : topBar.stage.launcher.close()
         }
-        Row {
-            id: crumb
-            visible: opacity > 0.01
-            opacity: topBar.stage.theming ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Tokens.ms(320) } }
-            width: topBar.stage.theming ? implicitWidth : 0
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: topBar.u(10)
-            Plain { icon: "arrow_back"; tip: "Back (Esc)"; focused: topBar.keyOn === "back"; onClicked: topBar.stage.setTab(topBar.stage.tabBefore) }
-            Text { anchors.verticalCenter: parent.verticalCenter; text: "Theme"; color: topBar.rice.fg
-                   font.family: topBar.wideFamily; font.weight: Font.DemiBold; font.pixelSize: topBar.u(26); font.variableAxes: { "wdth": 112, "wght": 600 } }
-        }
-        Glyph { text: "LB"; visible: Gamepad.inUse && !topBar.stage.theming }
+        Glyph { text: "LB"; visible: Gamepad.inUse }
         Item {              // the pages: words, the one you're on lit by a beam under it
             id: tabs
-            width: topBar.stage.theming ? 0 : tabRow.width
+            width: tabRow.width
             height: topBar.stage.barH
-            visible: opacity > 0.01
-            opacity: topBar.stage.theming ? 0 : 1
-            Behavior on opacity { NumberAnimation { duration: Tokens.ms(320) } }
             anchors.verticalCenter: parent.verticalCenter
             property int hovered: -1
             readonly property Item at: (tabRep.count, tabRep.itemAt(hovered >= 0 ? hovered : topBar.stage.tab))     // (count: itemAt doesn't notify)
@@ -155,7 +140,7 @@ Item {
                 }
             }
         }
-        Glyph { text: "RB"; visible: Gamepad.inUse && !topBar.stage.theming }
+        Glyph { text: "RB"; visible: Gamepad.inUse }
     }
     Row {
         anchors.right: parent.right
@@ -184,7 +169,7 @@ Item {
             }
             MouseArea { id: sm2; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: topBar.stage.openSearch("") }
         }
-        Plain { id: themeBtn; icon: "palette"; tip: "Theme"; focused: topBar.keyOn === "theme"; lit: topBar.stage.theming; onClicked: topBar.stage.toggleTheme() }
+        Plain { id: customizeBtn; icon: "layers"; tip: "Customize"; focused: topBar.keyOn === "customize"; onClicked: topBar.stage.launcher.customize() }
         Plain { id: powerBtn; icon: "power_settings_new"; tip: "Power"; hot: topBar.rice.bad; focused: topBar.keyOn === "power"; onClicked: topBar.stage.openPowerHere() }
         // the battery saver, while the laptop runs on battery
         Rectangle {

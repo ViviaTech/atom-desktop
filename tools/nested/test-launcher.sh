@@ -2,12 +2,9 @@
 # The launcher (Atom Home) in a nested Plasma (tools/nested/run.sh): it opens out of the jewel, the arrows
 # walk the rows, Tab switches pages, typing searches; Esc clears the query, leaves the search, then closes
 # it and the keyboard goes back to the app; Meta (plasmashell's activateLauncherMenu) opens it on the
-# active window's screen; the palette opens the Theme page (ThemeStudio: on the wallpaper in use, in the grid;
-# "Find more online" opens wallhaven in the page (typed, Enter searches), Esc goes back to yours; left out of the grid lands on its section, walking
-# the sections shows them, Tab steps them, a size slider takes left and right and applies once the keys pause;
-# Esc goes to the sections, then out); a left click on bare space keeps it open, a right click closes it; a pretend
-# game controller (pad.py) walks and opens it too. Nothing on the Theme page is APPLIED here: rice.py
-# and rgb.py would change the user's real theme and keyboards. Screenshots in the logs folder. Exit 0 = all good.
+# active window's screen; its top bar's layers open the Customize page (Esc there is the desktop again; test-customize.sh does the
+# rest of it); the wheel scrolls; the input used last wins; a left click on bare space keeps it open, a right click closes it; a pretend
+# game controller (pad.py) walks it, opens that page with Y, and opens the launcher too. Screenshots in the logs folder. Exit 0 = all good.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 t=$(mktemp -d)
@@ -63,34 +60,19 @@ step "esc leaves search"; $F key 1 wait 600
 step "esc closes";      $F key 1 wait 200; shot l-closing; $F wait 900; shot l-closed
 step "type x (app?)";   $F type "x" wait 300
 step "meta";            qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu; $F wait 2200; shot l-meta
-T=$(grep -o 'ATOM home tabs at .* theme at [0-9]* [0-9]*' "$L" | tail -1 | awk '{print $(NF-1), $NF}')
-step "theme [$T]";      $F move ${T:-1470 50} click wait 1600; shot l-theme              # it opens on the wallpaper in use, in the grid
-X=$(grep -o 'ATOM theme part tool:walls:discover at [0-9]* [0-9]*' "$L" | tail -1 | awk '{print $(NF-1), $NF}')
-step "find more [$X]";  $F move ${X:-2300 230} click wait 1400; shot l-online                # wallhaven, in the page
-step "online search";   $F move 800 20 key 28 wait 300 type "rain" key 28 wait 3500; shot l-online-found   # the field: type, Enter
-step "online back";     $F key 1 wait 900                                                 # Esc: back to yours (the search left the field)
-step "theme right";     $F move 800 20 key 108 wait 600 key 106 wait 700                 # down into the grid, the next wallpaper along (previewed)
-step "theme left out";  $F key 105 wait 250 key 105 wait 250 key 105 wait 250 key 105 wait 250 key 105 wait 250 key 105 wait 250 key 105 wait 700   # out of the grid: its section
-step "down a section";  $F key 108 wait 900; shot l-colours                               # walking the sections shows them
-step "tab sections";    $F key 15 wait 700 key 15 wait 700 key 15 wait 700 key 15 wait 900; shot l-launcher   # Tab: the next ones (Materials, Taskbar, Saved looks, Launcher)
-step "into Launcher";   $F key 106 wait 700 key 108 wait 800; shot l-slider              # its style, then down: the size slider
-step "slide";           $F key 106 wait 150 key 106 wait 1500; shot l-slid              # two steps up, applied after the pause
-step "to Desktop";      $F key 1 wait 600 key 15 wait 900                                  # Esc: to the sections (on Launcher), Tab: Desktop
-$F key 106 wait 700                                                                         # into it (the clock in use), then down to the first chips under the clocks: their backing, or the date
-for k in 1 2 3 4 5; do sed -n '/ATOM ## to Desktop/,$p' "$L" | grep -q 'ATOM theme focus \(bk\|dt\):' && break; $F key 108 wait 500; done; shot l-desk
-step "chip";         $F key 28 wait 900; shot l-chip                                 # Enter: that choice (a dry run)
-step "to depth";        for k in 1 2 3 4; do sed -n '/ATOM ## to depth/,$p' "$L" | grep -q 'ATOM theme focus tg:depth' && break; $F key 108 wait 500; done; shot l-depth
-step "depth";           $F key 28 wait 900; shot l-depth-on                                # Enter: the depth effect's switch (a dry run)
-step "lock screen";     $F key 1 wait 600 key 15 wait 900 key 106 wait 700 key 106 wait 600 key 28 wait 900; shot l-lock   # Tab: Lock screen; into it (the face in use), the next one, Enter (a dry run)
-step "theme back";      $F key 1 wait 600 key 1 wait 1200; shot l-theme-back             # Esc: to the sections, then out
+T=$(grep -o 'ATOM home tabs at .* customize at [0-9]* [0-9]*' "$L" | tail -1 | awk '{print $(NF-1), $NF}')
+step "customize [$T]";  $F move ${T:-1470 50} click wait 2600; shot l-customize
+step "customize left";  $F key 1 wait 1500; shot l-customize-left
+step "meta after it";   qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu; $F wait 2200
 step "wheel down";      $F move 800 620 wait 300 wheel 15 wait 1000; shot l-wheel     # (the wheel scrolls the page)
 step "wheel up";        $F move 802 620 wait 300 wheel -15 wait 1000
 step "keys first";      $F key 106 wait 1300
 P=$(grep -o 'ATOM home focus at [0-9]* [0-9]*' "$L" | tail -1 | awk '{print $(NF-1) - 110, $NF}')    # the tile before it (there may be no next one)
 step "pointer on a tile [$P]"; $F move 900 300 wait 100 glide 900 300 ${P:-640 700} 250 wait 700; shot l-hover
 step "pointer still, keys"; $F key 106 wait 600 key 105 wait 600
-step "pad";             python3 "$REPO/tools/nested/pad.py" down right north; $F wait 1200; shot l-pad
-step "pad back";        python3 "$REPO/tools/nested/pad.py" east; $F wait 700; python3 "$REPO/tools/nested/pad.py" east; $F wait 900     # B: to the sections, then out
+step "pad";             python3 "$REPO/tools/nested/pad.py" down right north; $F wait 2400; shot l-pad       # Y: Customize
+step "pad back";        python3 "$REPO/tools/nested/pad.py" east; $F wait 1500                                  # B: left
+step "meta for the pad"; qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu; $F wait 2200
 step "pad search";      python3 "$REPO/tools/nested/pad.py" up up up up right right right; $F wait 300; grep "ATOM home line" "$L" | tail -1 | grep -q "top search" && python3 "$REPO/tools/nested/pad.py" south; $F wait 1500; shot l-pad-search     # up to the top bar, along to the search: the keyboard comes with it
 step "pad search left"; python3 "$REPO/tools/nested/pad.py" east; $F wait 900                                    # B: the search goes, and the keyboard
 step "left click, bare"; $F move 1450 760 click wait 900; shot l-left-click     # (bare space: a left click keeps it open)
@@ -117,31 +99,11 @@ check "opening cleared the desk (the app was minimized)" 'ATOM windows cleared V
 check "down moved the focus a row"  'ATOM home tab 0 row 1' "$L"
 check "tab switched to Apps"        'ATOM home tab 1' "$L"
 check "typing opened the search"    'ATOM home search "f"' "$L"
-check "the palette opened the Theme page" 'ATOM home tab 3 row 0' "$L"
-check "...on the wallpaper in use, in the grid" 'ATOM theme focus walls:grid (jump)' "$L"
-check "Find more online opened its view" 'ATOM theme online' "$L"
-check "...and searched what was typed" 'ATOM theme browse "rain"' "$L"
 after() { sed -n "/ATOM ## $2/,\$p" "$L" | grep -q -- "$3" && echo "ok   $1" || { echo "FAIL $1"; fail=1; }; }
-after "left out of the grid: its section" "theme left out" 'ATOM theme focus sec:walls (key)'
-after "walking the sections showed them" "down a section" 'ATOM theme section colours'
-after "Tab walked the sections"       "tab sections" 'ATOM theme section launcher'
-after "into the section, down to its slider" "into Launcher" 'ATOM theme focus sl:lsize (key)'
-after "Esc left the Theme page"     "theme back" 'ATOM home tab 0 row'
-after "Tab reached Desktop"           "to Desktop" 'ATOM theme section desk'
-after "...on the clock in use"        "to Desktop" 'ATOM theme focus ck:'
-kind=backing; key=bk; "$here/../../rice.py" desk clock | grep -q '^\* quiet' || { kind=date; key=dt; }     # (only the quiet clock has a backing)
-after "...the keys walked down to the clock's $kind" "to Desktop" "ATOM theme focus $key:"
-after "...and Enter chose it"         "chip" "ATOM theme activate $key:"
-chip=$(sed -n '/ATOM ## chip/,$p' "$L" | grep -o "ATOM theme activate $key:[a-z]*" | head -1 | cut -d: -f2)
-if [ -n "$chip" ] && [ "$chip" != "$("$here/../../rice.py" desk $kind)" ]; then
-    after "...as a dry run of its command" "chip" "ATOM theme run .*rice.py desk $kind $chip"
-fi
-after "down from there to the depth effect's switch" "to depth" 'ATOM theme focus tg:depth'
-after "...and Enter switched it (a dry run)" "depth" 'ATOM theme run .*rice.py modules \(enable\|disable\) depth'
-after "Tab reached Lock screen, on the face in use" "lock screen" 'ATOM theme focus lk:'
-after "...and Enter chose the next one (a dry run)" "lock screen" 'ATOM theme run .*rice.py lockscreen [a-z]*$'
-after "the slider took the keys"      "slide" 'ATOM theme slide lsize [0-9.]*$'
-after "...and applied once they paused (a dry run)" "slide" 'ATOM theme run .*rice.py launcher size [0-9.]*$'
+between() { sed -n "/ATOM ## $2/,/ATOM ## $3/p" "$L" | grep -q -- "$4" && echo "ok   $1" || { echo "FAIL $1"; fail=1; }; }
+between "its layers opened the Customize page" "customize \\[" "customize left" 'shell kind "customize"'
+between "...all of it"                "customize \\[" "customize left" 'ATOM customize at \[\]'
+between "...and Esc was the desktop again" "customize left" "meta after it" 'shell kind ""'
 notbetween() { sed -n "/ATOM ## $2/,/ATOM ## $3/p" "$L" | grep -q -- "$4" && { echo "FAIL $1"; fail=1; } || echo "ok   $1"; }
 notbetween "the wheel scrolled, it didn't walk the focus" "wheel down" "keys first" 'ATOM home tab 0 row 1'
 after "the pointer moving took over"  "pointer on a tile" 'ATOM home input pointer'
@@ -149,11 +111,10 @@ after "...and focused what it rested on" "pointer on a tile" '(mouse)'
 after "a key took it back"            "pointer still, keys" 'ATOM home input keys'
 notbetween "...and the still pointer didn't grab it back" "pointer still, keys" "pad" '(mouse)'
 after "the pad walked down"           "pad" 'ATOM home tab 0 row 1 .*(key)'
-after "...and its Y opened the Theme page" "pad" 'ATOM home tab 3'
-after "...and its B left it"          "pad back" 'ATOM home tab 0 row'
+between "...and its Y opened the Customize page" "pad" "pad back" 'shell kind "customize"'
+between "...and its B left it"        "pad back" "meta for the pad" 'shell kind ""'
 after "a search opened by a controller brings the keyboard" "pad search" 'ATOM pad keyboard shown on'
 after "...and takes it away again"     "pad search left" 'ATOM pad keyboard hidden'
-between() { sed -n "/ATOM ## $2/,/ATOM ## $3/p" "$L" | grep -q -- "$4" && echo "ok   $1" || { echo "FAIL $1"; fail=1; }; }
 between "a left click on bare space was seen" "left click, bare" "right click, bare" 'ATOM stage bare click left'
 notbetween "...and didn't close the launcher" "left click, bare" "right click, bare" 'shell kind ""'
 between "a right click there closed it"  "right click, bare" "meta reopens" 'shell kind ""'

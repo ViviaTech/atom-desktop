@@ -3,6 +3,7 @@
 # focused text field, accents and all, and any other program on the bus is refused. Builds it into a scratch folder.
 # Exit 0 = all good.
 set -u
+unset ATOM_NESTED_LOCK             # (with it the input method doesn't come up)
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 t=$(mktemp -d)

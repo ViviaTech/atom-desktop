@@ -1,5 +1,5 @@
 """The depth effect: the wallpaper's foreground in front of what stands on it, as on the iPhone's and the Pixel's lock screens
-(native module `depth`, off by default; Theme page > Desktop > Depth effect).
+(native module `depth`, off by default; `atom customize desktop`).
 
     1. Depth. A monocular depth model (Depth Anything V2 Small, int8 ONNX, Apache-2.0, ~27 MB, downloaded only
        when the effect is turned on) reads the wallpaper as each screen shows it (covered and cropped the way
@@ -57,7 +57,7 @@ VENV = DATA / "venv"
 MODELS = DATA / "models"
 REQUIREMENTS = ROOT / "atom/data/depth-requirements.txt"
 DIR = Path(os.environ.get("ATOM_DEPTH_CACHE") or CACHE / "depth")   # (tests use their own)
-STATUS = DIR / "status.json"    # the job's state, watched by the Theme page
+STATUS = DIR / "status.json"    # the job's state, watched by the Customize page
 QUEUE = DIR / "queue.json"      # screens waiting for a result
 
 # The quiet clock in its depth arrangement (Quiet.qml, `depthMode`), as shares of the clock box's height: the
@@ -392,7 +392,7 @@ def enabled(cfg=None):
 
 
 def info(cfg=None):
-    """For the Theme page: on or off, what turning it on downloads (MB) and whether that is here already."""
+    """For the Customize page: on or off, what turning it on downloads (MB) and whether that is here already."""
     return {"on": enabled(cfg), "modelMB": round(MODEL["size"] / 1e6), "runtimeMB": RUNTIME_MB,
             "installed": model_path().is_file() and (VENV / ".atom-depth").is_file()}
 

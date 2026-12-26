@@ -4,7 +4,7 @@ import Rice
 
 // The settings of the KDE widget being looked at, as rows like any other's: widget/Reader.qml reads KDE's own pages, places/kde.js says how
 // each control is drawn, Choices takes the choices here ("widget.<control>"). One widget at a time.
-Item {
+FocusScope {
     id: book
     required property Choices c
     property var applet: null                   // whose
@@ -32,6 +32,13 @@ Item {
     function picture(id) { return book.reader ? book.reader.item(id) : null }
     function open(i) { if (book.reader) { book.c.write(); book.reader.open(i) } }
 
+    // KDE's pages ask for the keyboard as they come (some with forceActiveFocus: past the scope), and nobody sees them: it goes back to who had it
+    property Item typing: null
+    readonly property Item keyed: book.Window.activeFocusItem
+    function within(it) { for (let p = it; p; p = p.parent) if (p === book) return true; return false }
+    onKeyedChanged: if (book.within(book.keyed)) Qt.callLater(book.giveBack); else if (book.keyed) book.typing = book.keyed
+    function giveBack() { if (book.within(book.Window.activeFocusItem) && book.typing) book.typing.forceActiveFocus() }
+
     width: 860; height: 900
     // (made anew for each: its engine is the widget's)
     Loader { id: host; active: false; onLoaded: item.applet = book.applet }
@@ -43,7 +50,7 @@ Item {
     Connections {
         target: book.reader
         // what it was, for Undo: its own step, by the widget
-        function onChanged(was, now) { book.c.model.run("live:widget", book.c.model.riceCmd(["undo", "--widget", String(book.applet.id), was, now, String(book.applet.title)])) }
+        function onChanged(was, now) { book.c.model.run("widget", book.c.model.riceCmd(["undo", "--widget", String(book.applet.id), was, now, String(book.applet.title)])) }
     }
     Connections { target: book.c.model; function onTurned() { if (book.reader) again.restart() } }
     Timer { id: again; interval: 400; onTriggered: if (book.reader) book.reader.open(book.reader.page) }       // (undone: read anew)

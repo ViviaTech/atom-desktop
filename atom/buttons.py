@@ -2,7 +2,7 @@
 
 A button is an add-on's thing of the kind "button" (docs/ADDONS.md): what it's called, its icon and what a click does. Atom's own
 are in modules/atom/addon.json. On a bar it's the widget with `button` = the thing's name ("tv_focus/focus") in its config, and it
-finds the thing by itself (Rice Things); a bar's template and the editor's shelf call it `com.viviatech.button#tv_focus/focus`."""
+finds the thing by itself (Rice Things); a bar's template and the catalog (atom/widgets.py) call it `com.viviatech.button#tv_focus/focus`."""
 WIDGET = "com.viviatech.button"
 
 

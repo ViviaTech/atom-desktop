@@ -1,7 +1,7 @@
 # Selector styles
 
 The selector is the highlight that marks the focus (keys, a game controller, the pointer) on the launcher's pages
-(Theme page, Atom Manager, Games) and in Atom Settings. Pages only say *where* the focus is
+(Customize, Atom Manager, Games) and in Atom Settings. Pages only say *where* the focus is
 (`Selector.place`); a **style** decides how the highlight gets there.
 
 Built in:
@@ -11,7 +11,7 @@ Built in:
 | `fade`  | Fade  | The default. No travel: the ring fades in on the new item (settling a few px onto it) while the old one fades out round its own item, opening a little. |
 | `glide` | Glide | One ring that glides from item to item on critically damped springs (Atom's selector up to 1.2). |
 
-Pick one on the Theme page (Launcher → Selector), or with `atom selector NAME` (`atom selector` lists them).
+Pick one on the Customize page (Motion), or with `atom selector NAME` (`atom selector` lists them).
 It's `motion.ring` in the settings, read live: nothing restarts.
 
 ## Making your own
@@ -48,7 +48,7 @@ The root is an `Item` (it stays invisible). Rice `Selector` loads it and calls i
 | it gives | |
 |---|---|
 | `readonly property var marks` | the rings to draw: a FIXED array of objects with live `x, y, w, h, radius, opacity` (make them once, then change their properties) |
-| `property var current` | the mark on the focused item (pages put extras on it, e.g. the Theme page's wallpaper name), or null |
+| `property var current` | the mark on the focused item (pages put extras on it, e.g. a game's name), or null |
 | `readonly property bool moving` | still animating |
 | `property int settle` | ms: how fast things that react to the focus follow (a Games banner's zoom) |
 | `property url mark` | your own look (`Qt.resolvedUrl("Mark.qml")`), or empty for Atom's ring |

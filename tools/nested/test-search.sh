@@ -1,6 +1,6 @@
 #!/bin/bash
 # What a search finds and opens, in both launcher styles side by side, one of them in Portuguese: the web once and last, a
-# keyword kept beside it, a word nothing answers to, what's on the clipboard, Atom's own places (the clipboard opens its panel, Theme its page),
+# keyword kept beside it, a word nothing answers to, what's on the clipboard, Atom's own places (the clipboard opens its panel, Wallpaper its place on the Customize page),
 # Esc on a page that was opened from outside the launcher, the menu's categories told by their icons, not their names, and
 # the names round the one in focus in Atom's (a click opens one).
 # Nothing found is ever opened but Atom's own places. Exit 0 = all good.
@@ -46,7 +46,7 @@ source "$ATOM_NESTED/env.sh"
 echo "$T_STYLE" > "$N/config/atom-test-style"
 start_plasma 8
 ask() { qdbus6 org.kde.krunner /App org.kde.krunner.App.query "$1"; }
-page() { qdbus6 org.kde.plasmashell /Atom org.viviatech.Atom.Post "$1" "{\"tab\":\"walls\",\"sec\":\"updates\",\"at\":$(date +%s)}"
+page() { qdbus6 org.kde.plasmashell /Atom org.viviatech.Atom.Post "$1" "{\"sec\":\"updates\",\"at\":$(date +%s)}"
          qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu; }
 mark hello;    ask hello; sleep 2.2; shot s-hello
 mark keyword;  ask "gh: atom"; sleep 1.5; shot s-keyword
@@ -54,9 +54,8 @@ mark nothing;  ask z; sleep 0.8; ask zzzqqq; sleep 2; shot s-nothing
 mark down;     ask a; sleep 1.5; $F key 108 wait 120 key 108 wait 120 key 108 wait 400; shot s-down
 mark pasted;   echo -n "firefox and more" | wl-copy; sleep 0.8; qdbus6 org.kde.krunner /App org.kde.krunner.App.displayWithClipboardContents; sleep 1.5
 mark place;    ask clipb; sleep 1.5; shot s-place; $F key 28 wait 1600; shot s-clipboard; $F key 1 wait 900
-mark theme;    ask wallpapers; sleep 1.5; $F key 28 wait 2600; shot s-theme
-mark themeesc; $F key 1 wait 700 key 1 wait 1400
-mark door;     page themeOpen; sleep 2.6; $F key 1 wait 700 key 1 wait 1400
+mark look;     ask wallpaper; sleep 1.5; shot s-place-look; $F key 28 wait 2600; shot s-look
+mark lookesc;  $F key 1 wait 900 key 1 wait 1400
 mark manager;  page managerOpen; sleep 2.6; shot s-manager; $F key 1 wait 700 key 1 wait 1400
 mark launcher; qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu; sleep 1.8; $F key 106 wait 500; shot s-hints
 mark inside;   $F type clipboard wait 1500; shot s-inside
@@ -98,11 +97,13 @@ for style in ("atom", "simplified"):
     check(found("place")[:1] == ["Atom: Clipboard"], f"{style}: the clipboard is the first match", found("place"))
     check("ATOM found open atom/clipboard" in part("place") and re.search(r"ATOM sheet at clipboard", part("place")), f"{style}: and it opens")
     stage = re.compile(r"ATOM (?:atom )?stage \S+ phase (\w+)")
-    seen = stage.findall(part("theme"))
-    check(seen[-1:] == ["open"] and "closed" in seen, f"{style}: Theme, found from the desktop, opens the launcher", seen)
-    for step, what in (("themeesc", "Esc leaves the Theme page to the desktop"), ("door", "so it does when a shortcut opened it"), ("manager", "and for Atom Manager")):
-        seen = stage.findall(part(step))
-        check(seen[-1:] == ["closed"], f"{style}: {what}", seen)
+    check(found("look")[:1] == ["Customize: Wallpaper"], f"{style}: the places of the Customize page are found", found("look"))
+    # (the launcher that opens after that is the page's own picture of it, on its layer)
+    seen = stage.findall(part("look").split('ATOM shell kind "customize"')[-1])
+    check('ATOM customize at ["wall"]' in part("look") and seen[:2] == ["closing", "closed"], f"{style}: and it opens there, over the desktop", seen)
+    check('ATOM shell kind ""' in part("lookesc"), f"{style}: Esc, Esc: the desktop", part("lookesc")[-300:])
+    seen = stage.findall(part("manager"))
+    check(seen[-1:] == ["closed"], f"{style}: Esc leaves Atom Manager to the desktop", seen)
     check(found("inside")[:1] == ["Atom: Clipboard"], f"{style}: Atom's places are in the launcher's own search too", found("inside"))
     if style == "atom":
         said = re.findall(r'ATOM names "(.*?)" of (.*)', part("inside"))

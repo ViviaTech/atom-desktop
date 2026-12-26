@@ -679,7 +679,7 @@ QString readBluetoothValue()
     return QStringLiteral("On");
 }
 
-QString readAtomThemeValue()
+QString readAtomLookValue()
 {
     const QJsonObject pal = readJsonFile(QDir(stateDir()).filePath(QStringLiteral("palette.json")));
     const QString mood = pal.value(QStringLiteral("_mood")).toString();
@@ -689,7 +689,7 @@ QString readAtomThemeValue()
         m[0] = m[0].toUpper();
         return QStringLiteral("%1 · %2").arg(m, scheme);
     }
-    return QStringLiteral("Wallpapers · colours · launcher");
+    return QStringLiteral("Wallpaper · colours · taskbar");
 }
 
 QString readAtomManagerValue()
@@ -820,7 +820,7 @@ QVariantMap readValues(const QString &repoRoot, const QString &onlyPageId)
     maybeRead(QStringLiteral("kcm_componentchooser"), readComponentChooserValue);
     maybeRead(QStringLiteral("kcm_bluetooth"), readBluetoothValue);
 
-    maybeRead(QStringLiteral("atom_theme"), readAtomThemeValue);
+    maybeRead(QStringLiteral("atom_customize"), readAtomLookValue);
     maybeRead(QStringLiteral("atom_manager"), readAtomManagerValue);
     if (onlyPageId.isEmpty() || onlyPageId == QLatin1String("atom_features") || onlyPageId.startsWith(QLatin1String("atom_module_"))) {
         out.insert(readModuleValues(repoRoot));

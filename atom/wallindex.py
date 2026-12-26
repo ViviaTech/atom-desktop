@@ -1,9 +1,9 @@
-"""Every wallpaper as the theme engine sees it, for the launcher's colour wheel (Atom's Theme page): its mood, its hue,
+"""Every wallpaper as the theme engine sees it, for the launcher's colour wheel (Atom's Customize page): its mood, its hue,
 how light and how colourful it is, and the palette a re-theme would build from it (to preview the page in it).
 
 `rice.py walls-index` writes ~/.cache/rice/walls-index.json, analysing only new or changed files (keyed by name, size
 and mtime; ~0.3 s a wallpaper, in parallel), and says where it is. A file the engine can't read is listed under `bad`.
-Before that it makes the small pictures the Theme page still waits for (walls.make_thumbs): it's the page's background job.
+Before that it makes the small pictures the Customize page still waits for (walls.make_thumbs): it's the page's background job.
 """
 import json
 import os
@@ -73,7 +73,7 @@ def build(files=None, out=OUT, settings=None, workers=None):
 
 
 def write():
-    """`rice.py walls-index`: the Theme page's small pictures, then the index up to date; says where it is. One at a time (the
+    """`rice.py walls-index`: the Customize page's small pictures, then the index up to date; says where it is. One at a time (the
     second finds it all done), and out of the way of what the user does."""
     from . import theme
     os.nice(10)

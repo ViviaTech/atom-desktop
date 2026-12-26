@@ -15,15 +15,14 @@ ContainmentItem {
     // no Plasma Style panel background: the bar's style draws everything (Panel.qml honours this hint)
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
 
-    // ONE door (docs/taskbar/README.md decision 7): "Edit Taskbar…" opens Atom's editor, which also holds KDE's
-    // Panel Settings ("Classic panel settings" there triggers the hidden action) and the widgets to add. Plasma shows
-    // its actions again when the widgets get unlocked: hidden again then.
+    // ONE door (docs/taskbar/README.md decision 7): "Edit Taskbar…" opens the Customize page at this bar, where all that
+    // KDE's Panel Settings and widget explorer have is too. Plasma shows its actions again when the widgets get
+    // unlocked: hidden again then.
     Plasmoid.contextualActions: [
         PlasmaCore.Action {
             text: "Edit Taskbar…"
             icon.name: "configure"
-            enabled: !root.Plasmoid.immutable
-            onTriggered: Editor.edit(bar)
+            onTriggered: bar.customize()
         }
     ]
     function hideKde() {

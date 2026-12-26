@@ -14,6 +14,10 @@ QMLLINT = next((c for c in ("/usr/lib/qt6/bin/qmllint", "/usr/lib64/qt6/bin/qmll
 # the categories that are errors; everything else is off (--only-explicit-categories)
 ERRORS = ["syntax", "required", "signal-handler-parameters", "duplicate-property-binding", "read-only-property",
           "alias-cycle", "inheritance-cycle", "duplicated-name"]
+# ...and what two others say of a type that isn't imported and of a property its type doesn't have (the rest they say is what Qt only knows as it runs)
+LOADS = {"missing-property": re.compile(r"Could not find property"), "import": re.compile(r"was not found\. Did you add all imports")}
+# (what's written in C++, KDE's own or Atom's, may not be built here)
+KNOWN = {"GlobalConfigSkeleton"} | {m for f in (ROOT / "pkg").glob("*/src/*.h") for m in re.findall(r"^class (\w+)[^;{]*\{\s*Q_OBJECT\s*QML_ELEMENT", f.read_text(), re.M)}
 
 
 @unittest.skipUnless(QMLLINT, "needs qmllint (qt6-declarative)")
@@ -29,12 +33,14 @@ class QmlLint(unittest.TestCase):
         cmd = [QMLLINT, "-I", "qml", "-I", "qml/AtomSettings/skin", *mod_qml_args,
                "-I", str(Path.home() / ".local/lib/qt6/qml"),
                "-I", "/usr/lib/qt6/qml", "--only-explicit-categories"]
-        for c in ERRORS:
+        for c in (*ERRORS, *LOADS):
             cmd += [f"--{c}", "error"]
         out = subprocess.run(cmd + files, cwd=ROOT, capture_output=True, text=True, timeout=300)
         text = out.stdout + out.stderr
         self.assertNotIn("Unknown option", text)            # (a qmllint too old for these options)
-        errors = [l for l in text.splitlines() if l.startswith("Error")]
+        said = {c: re.compile(rf"\[{c}\]$") for c in LOADS}
+        errors = [x for x in text.splitlines() if x.startswith("Error") and not any(k in x for k in KNOWN)
+                  and all(LOADS[c].search(x) for c in LOADS if said[c].search(x))]
         self.assertEqual(errors, [], "\n" + "\n".join(errors))
 
 
@@ -64,7 +70,13 @@ class QmlTraps(unittest.TestCase):
         for q in sorted((ROOT / "qml").glob("*/qmldir")):
             for m in re.finditer(r"^(?:singleton\s+(\w+)(?:\s+[\d.]+)?\s+\S+\.qml|(\w+)(?:\s+[\d.]+)?\s+\S+\.js)\s*$", q.read_text(), re.M):
                 at.setdefault(m[1] or m[2], set()).add(q.parent)
+        native = (ROOT / "pkg/atom-native/CMakeLists.txt").read_text()
+        module = {src: m[1] for m in re.finditer(r"URI (Atom\.\w+)(.*?)\n *\)", native, re.S) for src in re.findall(r"src/\w+\.h", m[2])}
+        for f in (ROOT / "pkg/atom-native/src").glob("*.h"):
+            for name in re.findall(r"^class (\w+)[^;{]*\{(?:\s*(?!QML_SINGLETON)[A-Z]\w+(?:\(.*\))?$)*\s*QML_SINGLETON", f.read_text(), re.M):
+                at[name] = {Path(module[f"src/{f.name}"])}
         self.assertIn("Reader", at)
+        self.assertIn("Bus", at)
         self.assertIn("C", at)
         bad = []
         for top in ("qml", "plasmoids", "modules"):
@@ -142,7 +154,7 @@ class QmlTraps(unittest.TestCase):
 
     def test_gridview_width_has_slack(self):
         """GridView counts its columns as floor(width / cellWidth): sized to exactly N cells, the float division can
-        land on N - 0.0001 and it lays out one column fewer than the page's own maths (the Theme page's wallpapers on
+        land on N - 0.0001 and it lays out one column fewer than the page's own maths (the Customize page's wallpapers on
         the 1440p, 2026-12-08: 6 tiles a row, the lens on an empty 7th). Give every GridView's width a +1 px slack."""
         bad = []
         for top in ("qml", "plasmoids", "modules", "lnf", "wallpapers"):

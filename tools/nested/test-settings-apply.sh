@@ -20,7 +20,7 @@ C="$HOME/.config/atom-plasma/settings.json"
 mkdir -p "$(dirname "$C")" "$HOME/.local/state/rice" "$HOME/.local/share"
 ln -s "$real/.local/share/fonts" "$HOME/.local/share/fonts"
 [ -n "$pal" ] && cp "$pal" "$HOME/.local/state/rice/palette.json" && cp "$pal" "$HOME/.local/state/rice/palette-Virtual-0.json"
-echo '{"version": 3, "pad": {"speed": 1500}, "mine": 1}' > "$C"
+echo '{"version": 4, "pad": {"speed": 1500}, "mine": 1}' > "$C"
 save() { cp "$C" "$N/out/$1.json"; }
 "$ATOM_SETTINGS_BIN" --width 1500 --height 860 atom_battery > "$N/out/settings.log" 2>&1 & app=$!
 sleep 5
@@ -120,7 +120,7 @@ def check(what, got, want):
     ok = got == want
     bad += not ok
     print("ok  " if ok else "FAIL", what, "" if ok else f"{got} != {want}")
-base = {"version": 3, "pad": {"speed": 1500}, "mine": 1, "launcher": {"size": 1.2}}
+base = {"version": 4, "pad": {"speed": 1500}, "mine": 1, "launcher": {"size": 1.2}}
 applied = json.loads((out / "applied.json").read_text())
 check("only what changed was saved, over the other change", applied, {**base, "battery_saver": {"keyboard_lights": False}})
 check("a broken settings.json stays as it was", (out / "refused.json").read_text().strip(), '{"pad": {"speed": 15')

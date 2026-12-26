@@ -42,8 +42,8 @@ mark "loaded"; shot loaded
 mark "desktop";   $F move 900 400 click right wait 900; shot menu; $F key 1 wait 400
 mark "plasma";    $F move 900 400 click right wait 700; pick "Plasma Options"; sleep 0.8; shot plasma; $F key 1 wait 200 key 1 wait 400
 mark "settings";  $F move 900 400 click right wait 700; pick "Settings…"; sleep 0.8
-mark "taskbar";   $F move 900 400 click right wait 700; pick "Edit Taskbar…"; sleep 2.5; shot editor; $F key 1; sleep 2
-mark "theme";     $F move 900 400 click right wait 700; pick "Wallpaper and Theme…"; sleep 3; shot theme; $F key 1 wait 900 key 1; sleep 1.5
+mark "taskbar";   $F move 900 400 click right wait 700; pick "Edit Taskbar…"; sleep 2.8; shot taskbar; $F key 1 wait 900 key 1; sleep 1.5
+mark "customize"; $F move 900 400 click right wait 700; pick "Customize…"; sleep 2.8; shot customize; $F key 1; sleep 1.5
 mark "other";     $F move 2500 400 click right wait 900; shot other; $F key 1 wait 400
 mark "bar";       $F move 900 880 click right wait 900; shot bar; $F key 1 wait 400
 mark "end"
@@ -65,15 +65,15 @@ def check(name, ok, info=""):
     global fail
     print(("ok   " if ok else "FAIL ") + name + (("   " + str(info)) if info and not ok else ""))
     fail |= not ok
-ours = ["Wallpaper and Theme…", "Edit Taskbar…", "Settings…"]
+ours = ["Customize…", "Edit Taskbar…", "Settings…"]
 one, two = menu("desktop"), menu("other")
 check("the desktop's menu has Atom's entries, together", any(one[i:i + 3] == ours for i in range(len(one))), one)
 check("KDE's own are one step further", one[-1:] == ["Plasma Options"] and not [x for x in one if "Edit Mode" in x or "Desktop and Wallpaper" in x], one)
 check("the folder's entries are still first", one[:1] == ["Create New"], one)
-check("no taskbar of Atom's on the screen: no editor offered", two and "Edit Taskbar…" not in two and "Settings…" in two, two)
+check("no taskbar of Atom's on the screen: none to edit", two and "Edit Taskbar…" not in two and "Settings…" in two, two)
 check("Settings", "ATOM desktop menu settings Virtual-0" in phase("settings"), phase("settings")[:300])
-check("Edit Taskbar opens the editor on that bar", "ATOM editor open 1 Virtual-0" in phase("taskbar"), phase("taskbar")[:400])
-check("Wallpaper and Theme opens the Theme page", 'ATOM shell kind "launcher" screen Virtual-0' in phase("theme"), phase("theme")[:400])
+check("Edit Taskbar opens the Customize page at that bar", 'ATOM customize at ["taskbar"]' in phase("taskbar"), phase("taskbar")[:400])
+check("Customize opens it, with the desktop taken apart", 'ATOM customize at []' in phase("customize") and 'ATOM shell kind "customize" screen Virtual-0' in phase("customize"), phase("customize")[:400])
 bad = [x for x in log.splitlines() if re.search(r"(DeskMenu|desktopmenu|DesktopMenu|com\.viviatech\.bar).*(Error|Warning|undefined|No such)", x)]
 check("no errors of the menu's in the log", not bad, bad[:3])
 sys.exit(fail)

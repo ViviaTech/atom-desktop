@@ -7,14 +7,14 @@ import Atom
 import Atom.Native
 import Rice
 import "Layout.js" as L
-import "../.."          // the launcher's look-free parts, shared by every style: HomeModel, ThemeModel
+import "../.."          // the launcher's look-free parts, shared by every style: HomeModel
 import "../../manager"  // Atom Manager (the settings page) and its gear, the same in every style
 
 // Atom's launcher (settings launcher.style "atom"; designed in the Atom lab, 2026-11-16): the apps as an atom.
 // Home's shells are rings around a core that shows what has the focus: Pinned inside, Play (games with their art,
 // launchers), Recent outside. Up/down (a pad's D-pad too) turn the ring you're on: the next item comes to the slot,
 // left of the core; left/right step to the next ring out or in. The pointer picks an item where it is (nothing
-// turns under it), the wheel turns, a click opens. The scene is the backdrop chosen on the Theme page, pulled a
+// turns under it), the wheel turns, a click opens. The scene is the launcher's backdrop, pulled a
 // little out of focus as it opens, lit by the focused item's colour. Every visual part here is this style's own:
 // the simplified style (../../Stage.qml) can change without touching it. The window's life (layer shell, the desk
 // cleared, the power page over it, following the pointer, resting) mirrors the simplified stage's, which has the
@@ -28,11 +28,7 @@ Window {
     readonly property string screenName: screenObj ? screenObj.name : ""
     // what children get as their `stage` (`stage: stage` inside a child binds the child's own property to itself)
     readonly property Window atomStage: stage
-    // the colours every part wears: the screen's palette, or a wallpaper's being previewed on the Theme page (they glide
-    // from one to the other: RicePalette eases its roles)
-    property var previewValues: null
-    RicePalette { id: lookPal; given: true; values: stage.previewValues || stage.rice.values }
-    readonly property RicePalette look: lookPal
+    readonly property RicePalette look: rice        // the colours every part wears
 
     screen: screenObj
     x: screenObj ? screenObj.virtualX : 0
@@ -112,7 +108,7 @@ Window {
     // ------------------------------------------------------------------ open / close (as the simplified stage)
     readonly property bool wanted: Shell.screen === screenName
                                    && (Shell.kind === "launcher" || (!!Shell.under && Shell.under.kind === "launcher" && Shell.under.screen === screenName))
-    readonly property bool powerOver: wanted && (Shell.kind === "power" || Shell.looking)               // (or the look deck, the Customize page: they only look at it)
+    readonly property bool powerOver: wanted && (Shell.kind === "power" || Shell.looking)               // (or the Customize page, which only looks at it)
     property real coverP: 0
     onPowerOverChanged: {
         coverAnim.stop()
@@ -191,7 +187,7 @@ Window {
         if (Shell.debug) console.warn("ATOM atom stage", screenName, "phase", phase, Date.now() % 100000)
         if (Shell.debug && phase === "open" && !finder) {      // where the top's buttons are (the nested tests click them: look-launcher.sh)
             const at = b => { const q = b.mapToItem(null, b.width / 2, b.height / 2); return Math.round(screenObj.virtualX + q.x) + " " + Math.round(screenObj.virtualY + topGap + q.y) }
-            console.warn("ATOM home tabs at 0 0 search at", at(topBar.searchButton), "theme at", at(topBar.themeButton), "power at", at(topBar.powerButton))
+            console.warn("ATOM home tabs at 0 0 search at", at(topBar.searchButton), "customize at", at(topBar.customizeButton), "power at", at(topBar.powerButton))
             const capR = Math.round(cap.measureRight())
             const atomL = Math.round(atomAt.x - atomRadius)
             console.warn("ATOM atom layout", Math.round(width) + "x" + Math.round(height), "unit", unit.toFixed(3),
@@ -395,7 +391,7 @@ Window {
         Shell.open("launcher", name, there, { query: launcher.query, searchOnly: finder, carry: carryState() })
     }
     // what follows the launcher to another screen (the user, 2026-11-23: moving to another monitor brought it back to
-    // Home): the page, the one the Theme page returns to, the search, the page's own focus (pageApi.save/restore)
+    // Home): the page, the one Atom Manager returns to, the search, the page's own focus (pageApi.save/restore)
     function carryState() {
         return { page: page, pageBefore: pageBefore, searching: searching,
                  focus: pageApi && pageApi.save ? pageApi.save() : null }
@@ -407,7 +403,7 @@ Window {
     // ------------------------------------------------------------------ the data (shared HomeModel on Shell.launcherHost)
     readonly property var emptyHome: ({ pages: [], byCat: ({}), rev: 0 })
     readonly property var home: stage.launcher.homeModel || emptyHome
-    property string page: "home"                // home | games | apps | theme | manager (Atom Manager)
+    property string page: "home"                // home | games | apps | manager (Atom Manager)
     readonly property var tabs: ["home", "apps", "games"]
     property string pageBefore: "home"
     // a page (or the search) comes in as the launcher does: its rings spiral out of the core (one short clock)
@@ -434,18 +430,16 @@ Window {
     function setPage(p) {
         if (p === page) return
         pageIn()
-        if (p === "theme" || p === "manager") pageBefore = page === "theme" || page === "manager" ? pageBefore : page
+        if (p === "manager") pageBefore = page
         page = p
-        if (p === "theme") Welcome.did("look")
         if (Shell.debug) console.warn("ATOM atom page", p)
     }
     function stepPage(dd) {
-        if (page === "theme" || page === "manager") { setPage(pageBefore); return }
+        if (page === "manager") { setPage(pageBefore); return }
         const i = tabs.indexOf(page)
         setPage(tabs[(i + dd + tabs.length) % tabs.length])
     }
-    function toggleTheme() { setPage(page === "theme" ? pageBefore : "theme") }
-    function leavePage() { if (launcher.door === page) launcher.close(); else setPage(pageBefore) }      // (out of Theme or Atom Manager)
+    function leavePage() { if (launcher.door === page) launcher.close(); else setPage(pageBefore) }      // (out of Atom Manager)
     // Atom Manager (the gear at the bottom right, F1, the pad's View): at a section ("updates" from the banner)
     property string managerAt: ""
     function toggleManager(sec) {
@@ -455,15 +449,11 @@ Window {
         zone = "page"
         setPage("manager")
     }
-    function takeKeys() { keys.forceActiveFocus() }         // (an editor on the Theme page closed)
-    // Meta+Shift+W & Atom Settings doors: Theme page or Atom Manager at a specific section
+    function takeKeys() { keys.forceActiveFocus() }         // (a field on the page closed)
+    // Atom Settings' doors: Atom Manager at a specific section
     Connections {
         target: stage.launcher
         enabled: stage.wanted
-        function onThemeAskChanged() {
-            if (stage.page !== "theme") stage.setPage("theme")
-            else if (stage.pageApi && stage.pageApi.openSection) stage.pageApi.openSection(stage.launcher.themeRow)
-        }
         function onManagerAskChanged() {
             const sec = stage.launcher.managerSec || "updates"
             if (stage.page !== "manager") stage.toggleManager(sec)
@@ -580,20 +570,19 @@ Window {
             onWheel: wheel => stage.wheeled(wheel.angleDelta.y || -wheel.pixelDelta.y, Qt.point(wheel.x, wheel.y))
         }
         // Core pages (Home, Apps, Games, Search) are built lazily on first visit and kept warm across tab
-        // switches and closes (zero QML/scene rebuilds). Theme and Manager unload when hidden to free previews.
+        // switches and closes (zero QML/scene rebuilds). The Manager unloads when hidden.
         Loader { anchors.fill: parent; active: stage.homeMade; visible: stage.page === "home" && !stage.searching; enabled: visible; sourceComponent: homePage; onLoaded: stage.pageLoaded("home") }
         Loader { anchors.fill: parent; active: stage.searchMade; visible: stage.searching; enabled: visible; sourceComponent: searchPage; onLoaded: stage.pageLoaded("search") }
         Loader { anchors.fill: parent; active: stage.appsMade; visible: stage.page === "apps" && !stage.searching; enabled: visible; sourceComponent: appsPage; onLoaded: stage.pageLoaded("apps") }
         Loader { anchors.fill: parent; active: stage.gamesMade; visible: stage.page === "games" && !stage.searching; enabled: visible; sourceComponent: gamesPage; onLoaded: stage.pageLoaded("games") }
-        Loader { anchors.fill: parent; active: stage.page === "theme" && !stage.searching && stage.phase !== "closed"; sourceComponent: themePage; onLoaded: stage.pageLoaded("theme") }
         Loader { anchors.fill: parent; active: stage.page === "manager" && !stage.searching && stage.phase !== "closed"; sourceComponent: managerPage; onLoaded: stage.pageLoaded("manager") }
         // the wheel, over the page (the simplified's wheelLayer): a layer that takes only the wheel. Under the page, the
-        // bare MouseArea above missed it more often than not (nested, 2026-11-22). Not on the Theme page: its grids
-        // scroll themselves first (the bare MouseArea still hands it the rest)
+        // bare MouseArea above missed it more often than not (nested, 2026-11-22). Not on Atom Manager:
+        // its lists scroll themselves first (the bare MouseArea still hands it the rest)
         Item {
             anchors.fill: parent
             z: 50
-            enabled: stage.page !== "theme" && stage.page !== "manager"
+            enabled: stage.page !== "manager"
             WheelHandler {
                 id: wheelAll
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
@@ -607,15 +596,15 @@ Window {
             font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: stage.d(16)
         }
         TopBar { id: topBar; stage: atomStage }
-        // (the Theme page and Atom Manager have their own header and footer: the shared pages)
-        Caption { id: cap; stage: atomStage; content: stage.caption; opacity: stage.capO; visible: stage.page !== "theme" && stage.page !== "manager" }
-        Hints { stage: atomStage; visible: stage.page !== "theme" && stage.page !== "manager" && !Shell.looking }
-        ManagerButton {     // Atom Manager's gear, bottom right (the shared pages have their hints there)
+        // (Atom Manager has its own header and footer)
+        Caption { id: cap; stage: atomStage; content: stage.caption; opacity: stage.capO; visible: stage.page !== "manager" }
+        Hints { stage: atomStage; visible: stage.page !== "manager" && !Shell.looking }
+        ManagerButton {     // Atom Manager's gear, bottom right (the Manager has its hints there)
             look: stage.look
             unit: Math.min(stage.unit, stage.layout.chromeScale * 0.836)
             x: stage.width - stage.side - width
             y: stage.height - height - stage.cd(28)
-            visible: stage.page !== "theme" && stage.page !== "manager"
+            visible: stage.page !== "manager"
             opacity: stage.topO * (1 - stage.coverP)       // (gone under the power page, with the rest)
             glyph: !stage.keysShown ? "" : stage.input === "pad" ? "⧉" : "F1"
             onOpen: sec => stage.toggleManager(sec)
@@ -638,7 +627,6 @@ Window {
     Component { id: searchPage; SearchPage { stage: atomStage } }
     Component { id: appsPage; AppsPage { stage: atomStage } }
     Component { id: gamesPage; GamesPage { stage: atomStage } }
-    Component { id: themePage; ThemePage { stage: atomStage } }
     Component {
         id: managerPage
         ManagerPage {
@@ -694,31 +682,31 @@ Window {
     readonly property bool padTaken: input === "pad" && Pad.shownOn(screenName)      // (the on-screen keyboard has its buttons)
 
     // ------------------------------------------------------------------ the top bar, for the keys and the pad
-    // (the user, 2026-11-23: Theme and power couldn't be reached without the pointer). The pad's Menu (≡) or F10
-    // from anywhere, Up from the top of a grid, or up past the Theme page's top; Left/Right walk it, A/Enter picks,
+    // (the user, 2026-11-23: the palette and power couldn't be reached without the pointer). The pad's Menu (≡) or F10
+    // from anywhere, Up from the top of a grid, or up past Atom Manager's top; Left/Right walk it, A/Enter picks,
     // Down or B goes back to the page.
     property string zone: "page"                // page | top
     property int topAt: 0
-    readonly property var topItems: ["jewel", "home", "apps", "games", "search", "theme", "power"].concat(launcher.unplugged || launcher.saverOn ? ["saver"] : [])
+    readonly property var topItems: ["jewel", "home", "apps", "games", "search", "customize", "power"].concat(launcher.unplugged || launcher.saverOn ? ["saver"] : [])
     // for a screen reader: what the keys are on, as they move
     readonly property string onto: {
-        if (phase !== "open" || !keysShown || finder || page === "theme" || page === "manager" || capFocus >= 0) return ""
+        if (phase !== "open" || !keysShown || finder || page === "manager" || capFocus >= 0) return ""
         if (zone === "top")
             return { jewel: page === "home" ? "Close the launcher, button" : "Home, button", home: "Home, page", apps: "Apps, page", games: "Games, page", search: "Search, button",
-                     theme: "Theme, button", power: "Power, button", saver: "Battery saver, switch, " + (launcher.saverShown ? "on" : "off") }[topItems[topAt]] || ""
+                     customize: "Customize, button", power: "Power, button", saver: "Battery saver, switch, " + (launcher.saverShown ? "on" : "off") }[topItems[topAt]] || ""
         return caption.name ? [caption.name].concat(searching ? [caption.desc || "", (caption.where || [])[2] || ""] : caption.where || []).filter(w => typeof w === "string" && w).join(", ") : ""
     }
     onOntoChanged: if (onto) Reader.say(topBar, onto)
     readonly property string topKeyed: zone === "top" && keysShown ? topItems[topAt] || "" : ""
     function enterTop(at) {
         zone = "top"
-        const i = topItems.indexOf(at || (page === "theme" ? "theme" : page))
+        const i = topItems.indexOf(at || page)
         topAt = i >= 0 ? i : 0
         if (Shell.debug) console.warn("ATOM atom top", topItems[topAt])
     }
     function leaveTop() {
         zone = "page"
-        if ((page === "theme" || page === "manager") && pageApi && pageApi.enter) pageApi.enter()
+        if (page === "manager" && pageApi && pageApi.enter) pageApi.enter()
         if (Shell.debug) console.warn("ATOM atom top left")
     }
     function topKey(k) {
@@ -736,7 +724,7 @@ Window {
         if (id === "jewel") { if (page !== "home") setPage("home"); else launcher.close(); return }
         if (id === "home" || id === "apps" || id === "games") { setPage(id); return }
         if (id === "search") { zone = "page"; openSearch(""); return }
-        if (id === "theme") { toggleTheme(); if (page === "theme") zone = "page"; return }
+        if (id === "customize") { launcher.customize(); return }
         if (id === "power") { openPowerHere(); return }
         if (id === "saver" && !launcher.saverBusy) launcher.setSaver(!launcher.saverShown)
     }
@@ -757,9 +745,9 @@ Window {
             if (k === Qt.Key_Tab || k === Qt.Key_Backtab) { stepPage(k === Qt.Key_Tab ? 1 : -1); enterTop(); event.accepted = true; return }
             if (topKey(k)) { event.accepted = true; return }
         }
-        // the Theme page first (it walks its own parts; B/Esc it doesn't take leaves it)
-        if ((page === "theme" || page === "manager") && !searching && pageApi && pageApi.key && pageApi.key(event)) { event.accepted = true; return }
-        if (k === Qt.Key_Escape) { if (searching) closeSearch(); else if (page === "theme" || page === "manager") leavePage(); else launcher.close(); event.accepted = true; return }
+        // Atom Manager first (it walks its own parts; B/Esc it doesn't take leaves it)
+        if (page === "manager" && !searching && pageApi && pageApi.key && pageApi.key(event)) { event.accepted = true; return }
+        if (k === Qt.Key_Escape) { if (searching) closeSearch(); else if (page === "manager") leavePage(); else launcher.close(); event.accepted = true; return }
         if (searching) {        // the query takes letters, spaces and Backspace; the arrows and Enter go to the results
             if (k === Qt.Key_Backspace) { launcher.query = launcher.query.slice(0, -1); event.accepted = true; return }
             if (event.text && event.text.length && event.text >= " " && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
@@ -775,18 +763,15 @@ Window {
             event.accepted = true
         }
     }
-    Connections {       // the pad's Y: the Theme page (in the search, the keyboard); its Menu (≡): the top bar
+    Connections {       // the pad's Y: Customize (in the search, the keyboard); its Menu (≡): the top bar
         target: Gamepad
         enabled: stage.wanted && !stage.powerOver && stage.phase === "open" && !stage.finder
         function onButton(name) {
             stage.input = "pad"
-            if (name === "start" && stage.page === "theme" && stage.pageApi && stage.pageApi.start && stage.pageApi.start()) return      // (its ≡: Undo)
             if (name === "start" && !stage.powerOver) { stage.zone === "top" ? stage.leaveTop() : stage.enterTop(); return }
             if (name === "select" && !stage.powerOver) { stage.toggleManager(""); return }        // (View: Atom Manager)
             if (name === "north" && stage.searching) { Pad.forSearch(stage.screenName, !Pad.shownOn(stage.screenName)); return }
-            if (name !== "north") return
-            if (stage.page === "theme" && stage.pageApi && stage.pageApi.north && stage.pageApi.north()) return     // (the Theme page's Y: shuffle)
-            stage.toggleTheme()
+            if (name === "north") stage.launcher.customize()
         }
     }
 }

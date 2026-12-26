@@ -3,7 +3,6 @@ import QtQuick
 import Atom
 import Rice
 import ".."
-import "../../look"
 import "../../panels/parts"
 
 // Pictures from wallhaven: describe one, or start from an idea; press what you like and it's yours, and on the screen.

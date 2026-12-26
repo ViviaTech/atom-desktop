@@ -12,13 +12,13 @@ Atom replaces everything you touch on a KDE Plasma desktop, from the bar and lau
 | :---: | :---: |
 | ![Atom Launcher](docs/showcase/launcher.jpg) | ![Control Center Sheet](docs/showcase/control-center.jpg) |
 
-| Morphing Calendar · Liquid glass | Theme Page — 7 Backdrop Materials · Sanded glass |
+| Morphing Calendar · Liquid glass | Customize: the desktop in its layers |
 | :---: | :---: |
-| ![Morphing Liquid Glass Calendar](docs/showcase/popup.jpg) | ![Theme Page Launcher Backdrops](docs/showcase/theme-launcher.jpg) |
+| ![Morphing Liquid Glass Calendar](docs/showcase/popup.jpg) | ![The Customize page: the panels, launcher, windows, taskbar, desktop and wallpaper lifted apart](docs/showcase/customize.jpg) |
 
-| Theme Page — Island Styles | Theme Page — Modules · Aurora backdrop |
+| Customize: the taskbar, every part of it | Customize: a whole look at once |
 | :---: | :---: |
-| ![Theme Page Desktop Islands](docs/showcase/theme-desktop.jpg) | ![Theme Page Modules](docs/showcase/theme-modules.jpg) |
+| ![The Customize page at the taskbar](docs/showcase/customize-taskbar.jpg) | ![The Customize page at the whole look](docs/showcase/customize-look.jpg) |
 
 ---
 
@@ -56,11 +56,9 @@ the screen in the picture or for all of them, and another screen can be shown th
 
 Every screen has five places, each wearing a material of its own: the **taskbar**, the **launcher** (and the power page),
 the **panels** (the sheets that grow out of the bar), the **windows** (apps, Atom Settings, notifications, the game menu)
-and the **on-screen keyboard**. **Try it on** (`atom look edit`, or *Materials* and *Taskbar* on the Theme page) is where they're
-chosen, on the desktop itself: a low deck above the taskbar, and what you light is worn at once by the real thing, for this
-screen or every one. Its *Fine tune* has the rest (its colour and how much of it, the frost, the brightness, text kept
-readable). A material with its options can be kept under a name, a **mix**, and worn on any place of any screen. Saved looks
-keep them.
+and the **on-screen keyboard**. They're chosen on the Customize page, each beside the real thing, which wears it at once, for this
+screen or every one, with the rest of it below (its colour and how much of it, the frost, the brightness, text kept readable).
+A material with its options can be kept under a name, a **mix**, and worn on any place of any screen. Saved looks keep them.
 
 | Material | Key | Description |
 | :--- | :--- | :--- |
@@ -95,8 +93,8 @@ atom material mix save NAME PLACE | wear ID PLACE | remove ID
 - **The bar docks under a window.** When a window is maximized or touches the bar, the islands fuse smoothly over 260 ms into one full-width docked bar that meets the window's edge: gaps fill with the docked floor, corners straighten, and optical glass layers fade gracefully into the floor. When the window lets go, the islands separate again.
 - **Bars fit their screen.** When a bar needs more room than its screen has (e.g. moving from a desk monitor to the laptop panel), pinned apps that don't fit fold into a folder tile that opens them in a popup, and come back as soon as there's room.
 - **Monitors are known by their EDID** (maker, model, serial), not by connector. A monitor keeps its colours, size and place in your themes when it moves to another port (`atom displays`).
-- **Odd arrangements get flagged.** Overlapping or disconnected monitors are flagged with a notification and a one-click fix chip on the Theme page.
-- **UI size is standardised.** Each screen gets the size that looks the same from where you sit (calculated from pixel density and viewing distance), larger with the system's text size. The Theme page has the launcher's size, and Try it on the taskbar's and the top strip's (what suits each screen, or one size everywhere).
+- **Odd arrangements get flagged.** Overlapping or disconnected monitors are flagged with a notification and a one-click fix (Customize, *Screens*).
+- **UI size is standardised.** Each screen gets the size that looks the same from where you sit (calculated from pixel density and viewing distance), larger with the system's text size. The taskbar, the top strip and the launcher have sizes of their own on the Customize page (what suits each screen, or one size everywhere).
 
 ---
 
@@ -181,19 +179,17 @@ it, while Atom draws the rest.
   `islands` (notches in the screen's edge), `bubbles`, `full` and `drawer` (slides away when a window needs the room),
   each with a few options. Yours is an [add-on](docs/ADDONS.md); what a style can say:
   [qml/AtomBar/styles/README.md](qml/AtomBar/styles/README.md).
-- **The taskbar editor.** Right-click a bar, **Edit Taskbar…** (or `atom bar edit`): the screen becomes a
-  showroom around the bar. Drag widgets and islands along it, off it to remove them, or bring new ones in from the
-  Widgets shelf; put it on another edge or make it shorter; Undo/Redo (`Ctrl+Z`), Done. Keys and a controller
-  work everywhere in it. KDE's own panel settings stay a click away inside it (*Classic panel settings*).
-- **How each screen's bar looks** is tried on (`atom look edit taskbar`, the editor's *Look*, the Theme page's *Taskbar*): its
-  style, material, corners, spacing and size. Saved looks keep it.
+- **Everything of it in one place.** Right-click a bar, **Edit Taskbar…** (or `atom bar edit`): the Customize page at that taskbar.
+  Drag widgets and islands along it, off it, or in from the shelf below; each one's own settings open beside it, KDE's widgets' too;
+  its style, material, corners, spacing, size, edge and when it hides are on the same sheet. Keys and a controller do all of it, and
+  any change can be taken back.
 - **Your own panels stay yours.** Atom never touches a KDE panel you made; Atom's widgets work on those too.
   `atom bar convert` turns one into an Atom bar if you want (a backup first; `--undo` brings it back). Bars from
   Atom before 2.0 (KDE's panel with Panel Colorizer) switch on their own.
 
 ```
 atom bar                                     every bar: id, screen, edge, style, islands
-atom bar edit [--screen NAME] | --done       the taskbar editor
+atom bar edit [--screen NAME]                the Customize page at that taskbar
 atom bar style [--screen NAME] NAME          a bar style, or the taskbar's material
 atom bar option [--screen NAME] KEY=VALUE    the style's options (corner=round gap=wide)
 atom bar copy [--screen NAME] [--to NAME]    that bar on every other screen, or on one
@@ -207,7 +203,7 @@ atom bar convert [--bar ID] [--yes|--undo]   KDE's panel as an Atom bar (and bac
 
 The bar's widgets are islands, and their panels all open on one morphing sheet per screen: it grows out of the island you clicked, glides smoothly to another island while you move along the bar, and folds back when it closes (`qml/Atom`; the shell keeps one sheet per screen, whatever bars it has).
 
-- **Launcher** (*Atom's* & *Simplified*, opened via the jewel or `Meta`): minimizes the current screen's windows into their pins and opens under the top band. **Atom's** arranges your apps as orbital rings around a glass core (up/down turns a ring, left/right steps rings, wheel turns, games as banners); **Simplified** presents rows of tiles under a hero banner. Typing searches immediately. The shared **Theme page** puts your live desk map, Wallpapers (sorted by accent hue with mood filters + built-in Wallhaven search), Colours, Materials, Saved looks, Launcher, Taskbar, Desktop, Lock screen, Lighting, and Modules all on one screen.
+- **Launcher** (*Atom's* & *Simplified*, opened via the jewel or `Meta`): minimizes the current screen's windows into their pins and opens under the top band. **Atom's** arranges your apps as orbital rings around a glass core (up/down turns a ring, left/right steps rings, wheel turns, games as banners); **Simplified** presents rows of tiles under a hero banner. Typing searches immediately. Its layers button (`Y` on a controller) opens the Customize page.
 - **Finder** (KRunner replacement): `Alt+Space`, `Alt+F2`, Search key, or typing on the bare desktop opens search on a floating frosted plate over your windows (`Alt+Shift+F2` searches the clipboard).
 - **Atom Manager** (bottom-right gear, `F1`, or controller `View`): version & channel updater, `atom doctor` health checks with fixes, credits, and machine diagnostics.
 - **Power** (power button on the status island or launcher): a circular backdrop ripple (with curved optical meniscus in Liquid glass) spreads across every monitor and presents session actions.
@@ -244,8 +240,7 @@ Each native module supports `auto` (on when the machine has what it needs), `on`
 ```
 atom | atom help COMMAND | atom help all                        the everyday commands, one explained, all of them
 atom next|prev|random|<image> [--screen focused|all|<output>]   set wallpaper and re-theme from it
-atom look save|load|delete <name>                               saved looks: the whole Theme page but Modules
-atom look edit [whole|taskbar|strip|launcher|panels|windows|keyboard]    try looks on: a deck over the desktop
+atom look save|load|delete <name>                               saved looks: everything the Customize page sets, on every screen
 atom look wear [NAME]                                           the looks that come with Atom
 atom customize [PLACE [PART...]] [--screen NAME]                everything there is to set of the desktop, on the desktop itself
 atom undo [ID | --only ID | --list] | atom redo                 the last change of the look back, all of it (and that again)
@@ -276,7 +271,7 @@ atom uninstall [--dry-run] [--purge]                            KDE's own deskto
 
 In a terminal they answer in words; with `--json`, or into a pipe, the ones with something to tell answer in JSON.
 
-Shortcuts: `Meta` opens the launcher; `Meta+V` clipboard history; `Meta+S` Control Center; `Meta+N` notifications; `Meta+C` calendar; `Meta+Alt+N` / `B` next or previous wallpaper; `Meta+Alt+Shift+N` random wallpaper; `Meta+Shift+W` Theme page; `Meta+Alt+T` auto-tiling toggle; `Meta+I` Atom Settings. A key you already use for something else stays yours; Atom Settings › Atom's keys lists them all as they are now, and changes them (`atom keys` does too).
+Shortcuts: `Meta` opens the launcher; `Meta+V` clipboard history; `Meta+S` Control Center; `Meta+N` notifications; `Meta+C` calendar; `Meta+Alt+N` / `B` next or previous wallpaper; `Meta+Alt+Shift+N` random wallpaper; `Meta+Shift+W` the Customize page; `Meta+Alt+T` auto-tiling toggle; `Meta+I` Atom Settings. A key you already use for something else stays yours; Atom Settings › Atom's keys lists them all as they are now, and changes them (`atom keys` does too).
 
 ---
 
@@ -291,7 +286,7 @@ Shortcuts: `Meta` opens the launcher; `Meta+V` clipboard history; `Meta+S` Contr
 | `qml/Rice/` | Pure Design System & generic primitives (`import Rice`): generated `Tokens`, per-screen `RicePalette`, `WatchedJson`, `PortalHost`, `RiceShell`, `BarFit`, colour/motion helpers (`C`, `M`) |
 | `qml/Atom/` | Desktop Shell (`import Atom`): switchboard (`Shell`), morphing sheets & the surfaces' materials (`Material`, `LiquidGlass`, in `Backdrop`, `Glass`), panels (`Control`, `Calendar`, `Clipboard`, `Room`, …), generic `RoomLight` connector, toasts, power overlay, on-screen keyboard |
 | `qml/Atom/customize/` | Customize: the desktop taken apart in layers, live, with everything there is to set of it on sheets beside it |
-| `qml/AtomBar/` | Atom's bar (`import AtomBar`): the panel container's QML (`Bar`, the island model, geometry), bar styles (`styles/<id>/`), the taskbar editor (`Editor`, `editor/`) |
+| `qml/AtomBar/` | Atom's bar (`import AtomBar`): the panel container's QML (`Bar`, the island model, geometry), bar styles (`styles/<id>/`), what the Customize page moves on it (`edit.js`) |
 | `qml/AtomSettings/` | Standalone System Settings UI, custom `DisplayPage`, Atom native module pages (`AtomFeaturesPage`, `AtomBatteryPage`, `AtomPadPage`), and Kirigami/Union skin components |
 | `plasmoids/` | Core Plasma 6 widgets (`com.viviatech.{bar,launcher,glimpse,desk,clock,status,quick,sysstats,network,storage,session,tiling,button,shell}`; `bar` is the panel container, `button` any bar button: `atom/buttons.py`) |
 | `lnf/` | Look-and-feel package (`com.viviatech.rice`): splash, and the layout a new profile starts with (Atom's bar) |

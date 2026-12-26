@@ -3,7 +3,7 @@
 
 // The layers that are mostly a material: windows, the launcher, the panels and what's in them.
 const windows = {
-    id: "windows", layer: true, name: "Windows", icon: "select_window", line: "What they're made of, where they let it through.", words: "title bar decoration frame", pose: "near",
+    id: "windows", layer: true, name: "Windows", icon: "select_window", line: "What they're made of, where they let it through.", words: "title bar decoration frame material glass blur transparent", pose: "near",
     sum: c => c.said("windows.material"), groups: c => R.material(c, "windows").groups
 }
 const launcher = {

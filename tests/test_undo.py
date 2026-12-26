@@ -306,7 +306,7 @@ class OneWayBack(Desk):
 class Shell(unittest.TestCase):
     def test_what_reads_the_files_knows_their_format(self):
         """The shell reads undo.json and the desktops' files by the number they say."""
-        for qml, var, module in (("qml/Atom/look/LookModel.qml", "undoFile", undo), ("plasmoids/com.viviatech.desk/contents/ui/main.qml", "file", show)):
+        for qml, var, module in (("qml/Atom/customize/Commands.qml", "undoFile", undo), ("plasmoids/com.viviatech.desk/contents/ui/main.qml", "file", show)):
             self.assertEqual(re.findall(var + r"\.value\.format === (\d+)", (util.ROOT / qml).read_text()), [str(module.FORMAT)], qml)
 
 

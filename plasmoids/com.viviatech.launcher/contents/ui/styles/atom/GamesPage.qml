@@ -3,10 +3,10 @@ import QtQuick.Window
 import org.kde.kirigami as Kirigami
 import Atom
 import Rice
-import "../../theme"    // LensPage, StudioGrid, StudioChip: the Theme page's focus, grid and chips
+import "../../lens"     // LensPage, LensGrid, LensChip: the focus that walks a page, and its parts
 
-// Atom's Games: the library as the Theme page shows the wallpapers (the user, 2026-12-22: "it needs to look like the
-// wallpaper selection for cohesion"): store chips with their counts, the library's tools (Scan for games, Add a game,
+// Atom's Games: the library as one wall of pictures (the user, 2026-12-22: "it needs to look like the wallpaper
+// selection for cohesion"): store chips with their counts, the library's tools (Scan for games, Add a game,
 // Open Steam), and under them one grid of banners (Steam's library header; a game without one gets a card in its icon's
 // colour), as many columns as fit, scrolling under the lens. The focused game's art fills the scene and the caption on
 // the left has its logo, play time, last session, Play and Options.
@@ -67,10 +67,10 @@ LensPage {
             spacing: gp.d(10)
             Repeater {
                 model: gp.stores
-                StudioChip {
+                LensChip {
                     required property var modelData
                     required property int index
-                    studio: gp
+                    host: gp
                     fkey: "st:" + modelData.id
                     text: modelData.name
                     count: String(gp.inStore(index).length)
@@ -85,10 +85,10 @@ LensPage {
             spacing: gp.d(10)
             Repeater {
                 model: gp.tools
-                StudioChip {
+                LensChip {
                     required property var modelData
                     required property int index
-                    studio: gp
+                    host: gp
                     fkey: "tool:" + index
                     icon: modelData[0]
                     text: lib.tight ? "" : modelData[1]
@@ -97,9 +97,9 @@ LensPage {
                 }
             }
         }
-        StudioGrid {
+        LensGrid {
             id: grid
-            studio: gp
+            host: gp
             y: chips.height + gp.d(20)
             width: parent.width
             height: parent.height - y
@@ -165,7 +165,7 @@ LensPage {
         return { where: [store ? name : "All games", (at + 1) + " of " + games.length], name: g.name, logo: g.logo || "", facts: facts, acts: [["A", "Play"], ["X", "Options"]] }
     }
     readonly property string does: zone === "cap" ? (btn ? "Options" : "Play") : focused ? focused.act : "Play"
-    readonly property var hints: ({ pad: [["✥", "Move"], ["A", does], ["X", "Options"], ["LT RT", "Store"], ["LB RB", "Pages"], ["Y", "Theme"], ["B", "Close"]],
+    readonly property var hints: ({ pad: [["✥", "Move"], ["A", does], ["X", "Options"], ["LT RT", "Store"], ["LB RB", "Pages"], ["Y", "Customize"], ["B", "Close"]],
                                     keys: [["← ↑ ↓ →", "Move"], ["Enter", does], ["Menu", "Options"], ["PgUp PgDn", "Store"], ["Tab", "Pages"], ["Esc", "Close"]] })
     function publish() {
         if (!gp.visible || !gp.stage) return

@@ -216,7 +216,7 @@ class Modules(unittest.TestCase):
 
     # ------------------------------------------------------------ Atom's own, each in its place
     def test_what_you_see_is_on_the_theme_page_and_the_rest_in_atom_settings(self):
-        """`look` options are drawn by the Theme page, which knows switches and choices; the others by their page in Atom Settings."""
+        """`look` options are drawn by the Customize page, which knows switches and choices; the others by their page in Atom Settings."""
         for m in modules.discover():
             for o in m.options:
                 if o.look:

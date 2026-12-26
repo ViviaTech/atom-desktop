@@ -1,5 +1,5 @@
 // Atom › a module's own page (`atom_module_<id>`): on or off, then its options by section, from its addon.json.
-// The options that change what you see are the Theme page's (`"look": true` there): a door at the end leads to them.
+// The options that change what you see are the Customize page's (`"look": true` there): a door at the end leads to them.
 // Edits stage into AtomBackend.dirty and commit via the footer's explicit Apply pill.
 import QtQuick
 import QtQuick.Layouts
@@ -103,10 +103,10 @@ Item {
                 fkey: "mod:" + modPage.moduleId + ":look"
                 glyph: "palette"
                 title: "How it looks"
-                subtitle: "Everything of it you see on the desktop is on the Theme page"
+                subtitle: "Everything of it you see on the desktop is on the Customize page"
                 trailingGlyph: "north_east"
                 sectionItem: secLook
-                onTriggered: AtomBackend.openThemeDoor("modules")
+                onTriggered: AtomBackend.openCustomize("addons/" + modPage.moduleId)
             }
         }
     }

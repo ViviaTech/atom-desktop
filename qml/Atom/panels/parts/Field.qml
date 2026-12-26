@@ -13,10 +13,12 @@ Rectangle {
     required property RicePalette pal
     property real ui: 1
     property string placeholder: ""
+    property string label: fd.placeholder           // what it's called
     property bool secret: false
     property bool shown: false
     property bool keeps: false
     property alias text: input.text
+    property alias most: input.maximumLength        // how many letters it takes
     property alias typing: input.activeFocus
     signal entered()
     signal cancelled()
@@ -25,7 +27,7 @@ Rectangle {
     function u(n) { return Math.round(n * ui) }
     readonly property bool focusStop: visible && opacity > 0.5
     readonly property string stopKind: "field"
-    readonly property string stopLabel: fd.placeholder
+    readonly property string stopLabel: fd.label
     function activate() {
         input.forceActiveFocus()
         if (keeps) input.cursorPosition = input.length
@@ -52,7 +54,7 @@ Rectangle {
     border.color: input.activeFocus ? C.alpha(pal.primary, 0.8) : C.alpha(pal.edge, Tokens.alpha.outline)
     TextInput {
         id: input
-        Accessible.name: fd.placeholder
+        Accessible.name: fd.label
         anchors { left: parent.left; leftMargin: fd.u(16); right: eye.left; rightMargin: fd.u(6); top: parent.top; bottom: parent.bottom }
         verticalAlignment: TextInput.AlignVCenter
         clip: true

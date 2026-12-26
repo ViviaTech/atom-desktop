@@ -35,8 +35,8 @@ PY
 cat > "$t/inner.sh" <<'I'
 #!/bin/bash
 source "$ATOM_NESTED/env.sh"
-source "$REPO/tools/nested/deck.sh"
-deck_home
+source "$REPO/tools/nested/home.sh"
+own_home
 printf '#!/bin/bash\necho "$*" >> "%s/out/systemctl.log"\n' "$N" > "$N/bin/systemctl"; chmod +x "$N/bin/systemctl"
 export PATH="$N/bin:$PATH" XDG_DOWNLOAD_DIR="$HOME/Downloads"
 mkdir -p "$HOME/Downloads"
@@ -166,5 +166,5 @@ check("every command went well", not wrong, wrong)
 sys.exit(fail)
 PY
 rc=$?
-rm -rf "$N/home"
+rm -rf "${N:?}/home"
 exit $rc

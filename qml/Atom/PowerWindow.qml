@@ -8,7 +8,7 @@ import Atom.Native
 import Rice
 
 // The power overlay on one screen (Shell kind "power"), in Atom Home's language: a ripple of backdrop (the blur
-// style chosen on the Theme page: Atom Backdrop) and a veil of the palette's darkest surface spreads from the
+// style chosen on the Customize page: Atom Backdrop) and a veil of the palette's darkest surface spreads from the
 // power button that was pressed (or the screen's
 // centre) until it covers the screen, on every screen. On the screen it was opened from you come up big
 // (your face, a greeting, how long the machine has been up) over the session's actions as tiles in
@@ -153,7 +153,7 @@ Window {
     readonly property real reach: Math.max(Math.hypot(origin.x, origin.y), Math.hypot(width - origin.x, origin.y),
                                            Math.hypot(origin.x, height - origin.y), Math.hypot(width - origin.x, height - origin.y))
     readonly property real r: reach * p
-    // the ripple of backdrop: the backdrop style chosen on the Theme page (Backdrop: noisy matte, the frosted
+    // the ripple of backdrop: the backdrop style chosen on the Customize page (Backdrop: noisy matte, the frosted
     // wallpaper under a grain; clear blur, KWin's live blur; noisy only and no blur, the wallpaper itself),
     // under a veil of the palette's darkest surface
     // (over the launcher it was opened from: only the veil, the launcher's room under it; see `overHome`)

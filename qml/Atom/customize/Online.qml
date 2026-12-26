@@ -32,7 +32,7 @@ Item {
         on.wants = it.id
         if (is === "busy") return
         if (is) { on.got(is); return }
-        if (Shell.debug) { console.warn("ATOM customize run get", it.url); return }
+        if (Shell.dry) { console.warn("ATOM customize run get", it.url); return }
         on.mark(it.id, "busy")
         on.coming = Object.assign({}, on.coming, { ["#get " + sh.exec("get", on.script.concat(["--get", it.url]))]: it.id })
     }

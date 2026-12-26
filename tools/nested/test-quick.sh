@@ -67,13 +67,12 @@ if [ "$T_WHAT" = quick ]; then
 else
     sleep 2
     qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript 'locked = false' >/dev/null; sleep 1
-    python3 "$REPO/rice.py" bar edit >> "$N/out/app.log" 2>&1; sleep 2.5
-    # (the keys: along the bar to the status widget, its options, and down to Alternatives)
-    for k in 106 106 127; do $F key $k wait 450; done; shot options
-    $F key 108 wait 400 key 28 wait 2500; shot alternatives
+    $F move 1890 1226 wait 200 move 1891 1227 wait 300 click right wait 1500; shot menu
+    $F move 1984 1145 wait 200 move 1985 1146 wait 300 click wait 2500; shot alternatives
     say() { qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript 'var p = panelById(1); p.currentConfigGroup = ["General"]; print(JSON.stringify({widgets: p.widgets().map(w => [w.id, w.type]), layout: JSON.parse(p.readConfig("Layout"))}))'; }
     { echo -n "before "; say; } >> "$N/out/app.log"
-    $F move 1964 1156 wait 300 move 1966 1159 wait 300 click wait 2500; shot swapped
+    # (off the list first: it doesn't notice a pointer it opened under)
+    $F move 1700 900 wait 300 move 1964 1156 wait 300 move 1966 1159 wait 300 click wait 2500; shot swapped
     { echo -n "after "; say; } >> "$N/out/app.log"
 fi
 kill $fake; stop_plasma

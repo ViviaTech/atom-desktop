@@ -2,7 +2,6 @@
 name is there: a row's file, what a button does, the command behind it."""
 import json
 import re
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -14,7 +13,7 @@ sys.path[:0] = [str(ROOT)]
 
 from atom import pages, spots, widgets  # noqa: E402
 from atom.options import kinds  # noqa: E402
-from tests.test_atombar import RUNNER, run  # noqa: E402
+from tests.qmljs import RUNNER, passes, value  # noqa: E402
 
 PAGE = ROOT / "qml/Atom/customize"
 
@@ -26,10 +25,7 @@ def every(*globs):
 @unittest.skipUnless(RUNNER, "needs qmltestrunner (qt6-declarative)")
 class Logic(unittest.TestCase):
     def test_numbers_sheets_and_find(self):
-        out = run("tst_customize.qml")
-        text = out.stdout + out.stderr
-        self.assertIn("Totals:", text, text[-3000:])
-        self.assertEqual(out.returncode, 0, "\n".join(x for x in text.splitlines() if x.startswith(("FAIL", "   ", "Totals")))[-3000:])
+        passes(self, "tst_customize.qml")
 
 
 class Named(unittest.TestCase):
@@ -49,7 +45,7 @@ class Named(unittest.TestCase):
     def test_every_button_does_something(self):
         named = set(re.findall(r'\bact\("[^"]*", "[^"]*", (?:"[^"]*"|[^"]+?(?:"[^"]*"[^"]*?)*?), "(\w+)"', self.PLACES)) | set(re.findall(r'\brun: "(\w+)', self.ALL)) | set(re.findall(r'\.run\("(\w+)"', self.ALL))
         named |= set(re.findall(r'\bmoves\("(\w+)"', self.PLACES))
-        named -= set(re.findall(r'\bm\.run\("(\w+)', self.ALL)) - self.DEEDS         # (the queue's own words)
+        named -= set(re.findall(r'\b(?:m|model)\.run\("(\w+)', self.ALL)) - self.DEEDS         # (the queue's own words)
         self.assertGreater(len(named), 30)
         self.assertEqual(named - self.DEEDS, set())
         self.assertEqual(self.DEEDS - named - {"module"}, set(), "something no button does")
@@ -65,18 +61,13 @@ class Named(unittest.TestCase):
             self.assertRegex(source, rf'arg == "{c}"|arg in \([^)]*"{c}"', c)
 
 
+@unittest.skipUnless(RUNNER, "needs qmltestrunner (qt6-declarative)")
 class Spots(unittest.TestCase):
     def test_a_widget_stays_where_it_was_put(self):
         """What spots.js keeps of a place, atom/spots.py puts back there (on that screen, within a design pixel)."""
         boxes = [(40, 30, 300, 120), (1200, 700, 240, 90), (650, 380, 300, 140), (20, 400, 200, 200), (1390, 10, 200, 60), (700, 790, 200, 100)]
-        js = (PAGE / "spots.js").read_text().replace(".pragma library", "")
-        code = js + f"\nconsole.log(JSON.stringify({json.dumps(boxes)}.map(b => spot({{ x: b[0], y: b[1], w: b[2], h: b[3] }}, 1600, 900))))"
-        try:
-            out = subprocess.run(["node", "-e", code], capture_output=True, text=True, timeout=30)
-        except FileNotFoundError:
-            self.skipTest("needs node")
-        self.assertEqual(out.returncode, 0, out.stderr[-800:])
-        for (x, y, w, h), kept in zip(boxes, json.loads(out.stdout), strict=True):
+        kept_as = value("qml/Atom/customize/spots.js", f"{json.dumps(boxes)}.map(b => Lib.spot({{ x: b[0], y: b[1], w: b[2], h: b[3] }}, 1600, 900))")
+        for (x, y, w, h), kept in zip(boxes, kept_as, strict=True):
             self.assertEqual(kinds.Spot().near(kept), kept)
             bx, by, _ = spots.by_hand(kept, 1600, 900, w, h)
             self.assertAlmostEqual(bx, x, delta=1)

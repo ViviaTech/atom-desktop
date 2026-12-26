@@ -11,7 +11,7 @@ import Rice
 // unplugged. The popup adds each GPU, a three-minute history of each meter (tabs) and what uses the most of it
 // right now. GPUs are found at runtime, any number and vendor (Atom Vitals and Gpus, atom/gpus.py): the bar's one GPU ring is
 // the busiest awake GPU's (a fixed width whatever wakes or sleeps); none without a GPU that can tell its load. With
-// settings taskbar.gpus "each" (the look deck) the bar has a ring per such GPU instead, in the
+// settings taskbar.gpus "each" the bar has a ring per such GPU instead, in the
 // order they were found, a sleeping one's empty with its glyph dimmed (still a fixed width); the popup keeps one.
 PlasmoidItem {
     id: root

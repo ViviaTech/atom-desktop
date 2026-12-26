@@ -3,7 +3,7 @@ import Atom
 import Rice
 import AtomBar
 import "../../AtomBar/model.js" as L
-import "../../AtomBar/editor/edit.js" as E
+import "../../AtomBar/edit.js" as E
 
 // What's on the taskbar of the screen looked at, read off the running bar (AtomBar), what waits out of sight, everything that could be
 // on it, and the moves. A move shows on the bar itself at once (Bar.preview) and is kept by `atom bar arrange`, which has the way back.
@@ -98,13 +98,13 @@ Item {
         if (!b) return
         arr.show(l)
         if (L.stringify(l) === L.stringify(was)) return
-        arr.c.model.run("live:arrange", arr.c.model.riceCmd(["bar", "arrange", "--bar", String(b.applet.id)].concat(arr.every ? ["--too"] : [], ["--as", words, L.stringify(l)])))
+        arr.c.model.run("arrange", arr.c.model.riceCmd(["bar", "arrange", "--bar", String(b.applet.id)].concat(arr.every ? ["--too"] : [], ["--as", words, L.stringify(l)])))
     }
     Connections { target: arr.c.model; function onStatusChanged() { if (arr.c.model.status && arr.bar) arr.bar.configChanged() } }        // (it didn't go: the bar as it's written)
     // a new widget at `place` (edit.js; none: an island of its own in the middle)
     function add(plugin, place) {
         const at = !place ? [] : place.kind === "into" ? ["--island", arr.layout.zones[place.zone][place.island].id + ":" + place.index] : ["--zone", place.zone + ":" + place.index]
-        arr.c.model.run("live:barwidget", arr.c.model.riceCmd(["bar", "add"].concat(arr.every ? [] : ["--bar", String(arr.bar.applet.id)], at, [plugin])))
+        arr.c.model.run("barwidget", arr.c.model.riceCmd(["bar", "add"].concat(arr.every ? [] : ["--bar", String(arr.bar.applet.id)], at, [plugin])))
     }
     function putBack(id) { arr.keep(E.putItem(arr.layout, id, { zone: "center", kind: "new", index: -1 }), arr.names[id] + " is back on the taskbar") }
     function putAway(ids) { arr.keep(ids.reduce((l, a) => L.insert(l, a, { stash: true }), arr.layout), (ids.length === 1 ? arr.names[ids[0]] : ids.length + " widgets") + " put away") }
@@ -113,6 +113,6 @@ Item {
     function stepIsland(id, by) { arr.keep(E.putIsland(arr.layout, id, E.stepIsland(arr.layout, id, E.islandPlace(arr.layout, id), by)), arr.island(id).name + " moved") }
     function zone(id, z) { arr.keep(E.putIsland(arr.layout, id, { zone: z, index: arr.layout.zones[z].length }), arr.island(id).name + " moved") }
     function props(id, p) { arr.keep(L.setIslandProps(arr.layout, id, p), arr.island(id).name + "'s new look") }
-    function remove(id) { arr.c.model.run("live:barwidget", arr.c.model.riceCmd(["bar", "remove", String(id)])) }
-    function arrange(way) { arr.c.model.run("live:arrange", arr.c.model.riceCmd(["bar", "layout"].concat(arr.every ? ["--bar", "all"] : ["--bar", String(arr.bar.applet.id)], [way]))) }
+    function remove(id) { arr.c.model.run("barwidget", arr.c.model.riceCmd(["bar", "remove", String(id)])) }
+    function arrange(way) { arr.c.model.run("arrange", arr.c.model.riceCmd(["bar", "layout"].concat(arr.every ? ["--bar", "all"] : ["--bar", String(arr.bar.applet.id)], [way]))) }
 }

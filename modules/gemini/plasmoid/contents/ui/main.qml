@@ -58,8 +58,8 @@ PlasmoidItem {
     readonly property bool warm: limits.warm
     readonly property bool stale: limits.stale
     readonly property bool working: act.working
-    // on the taskbar once there's something to show (and in its editor, to be placed)
-    readonly property bool shown: moduleOn && (hasData || working || Shell.kind === "bareditor")
+    // on the taskbar once there's something to show (and while the Customize page is open, to be placed)
+    readonly property bool shown: moduleOn && (hasData || working || Shell.kind === "customize")
     readonly property bool hot: peak >= 88
 
     // Trigger 80% / 95% desktop alert script when thresholds are crossed

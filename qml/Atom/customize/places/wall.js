@@ -21,7 +21,7 @@ const colours = {
         R.group("keep", "The next wallpaper", [R.opt("colours.keep")])]
 }
 const look = {
-    id: "look", name: "Whole look", icon: "auto_awesome", line: "All of it at once: looks you kept, one material, one size.", words: "theme themes preset global", pose: "side",
+    id: "look", name: "Whole look", icon: "auto_awesome", line: "All of it at once: looks you kept, one material, one size.", words: "theme themes preset global material glass blur transparent", pose: "side",
     sum: c => c.looks.length ? c.looks.length + (c.looks.length === 1 ? " of yours" : " of yours") : "Atom's",
     groups: c => [
         R.group("kept", "Your looks", [R.drawn("Looks", { key: "mine", of: "mine" }), R.acts("keep", [R.act("Keep how it is now", "bookmark_add", "Everything as it is, on every screen, as a look of its own.", "keepLook")])]),
@@ -35,7 +35,7 @@ const icons = {
 const lights = {
     id: "lights", name: "Lighting", icon: "keyboard", line: "The keyboards' lights, in the screen's colours.", words: "rgb led keyboard backlight", pose: "lean",
     sum: c => c.keyboards.filter(k => c.get("lights." + k.id + ".on")).length ? "On" : "Off",
-    is: c => c.keyboards.length > 0,
+    is: c => c.keyboards.length > 0, needs: "keyboard_lights",
     groups: c => c.keyboards.map(k => {
         const p = "lights." + k.id + ".", on = c.get(p + "on"), hand = c.get(p + "mode") === "manual"
         if (!k.ready) return R.group(k.id, k.name, [R.note("ready " + k.id, "key", "Atom can't light it yet", "Your system keeps its lights to itself until a small rule allows it. That's done once, and asks for your password.", [R.act("Set it up", "bolt", "", "keyboardSetup", { strong: true })])])

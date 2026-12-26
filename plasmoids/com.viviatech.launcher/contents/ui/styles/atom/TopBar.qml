@@ -5,13 +5,13 @@ import Rice
 
 // Atom's top bar (its own: the simplified style has another): the jewel, the pages as words with a beam of accent
 // light under the one you're on (it follows the pointer over them), LB/RB while a pad is in use; the search field
-// (the query while searching), theme, power, the battery saver while on battery, the time with the date. The keys and
+// (the query while searching), Customize, power, the battery saver while on battery, the time with the date. The keys and
 // the pad walk it too (stage.zone "top"): the one they're on wears a white ring (stage.topKeyed).
 Item {
     id: bar
     required property var stage
     readonly property Item powerButton: powerBtn
-    readonly property Item themeButton: themeBtn
+    readonly property Item customizeButton: customizeBtn
     readonly property Item searchButton: field
     readonly property var rice: bar.stage.look
     function d(px) { return bar.stage.cd(px) }
@@ -148,7 +148,7 @@ Item {
         Rectangle {         // the search field: the query while searching
             id: field
             readonly property bool on: bar.stage.searching
-            readonly property real rightRest: themeBtn.width + powerBtn.width + (saverPill.visible ? saverPill.width + rightRow.spacing : 0) + clockCol.width + rightRow.spacing * 3
+            readonly property real rightRest: customizeBtn.width + powerBtn.width + (saverPill.visible ? saverPill.width + rightRow.spacing : 0) + clockCol.width + rightRow.spacing * 3
             readonly property real maxFieldW: Math.max(bar.d(140), Math.min(bar.d(520), bar.width - leftRow.width - rightRest - bar.d(24)))
             width: Math.min(maxFieldW, Math.max(fieldRow.implicitWidth + bar.d(36), on ? Math.min(maxFieldW, bar.d(300)) : 0)); height: bar.d(50); radius: height / 2
             anchors.verticalCenter: parent.verticalCenter
@@ -212,7 +212,7 @@ Item {
             MouseArea { id: fm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.IBeamCursor; onClicked: if (!field.on) bar.stage.openSearch("") }
             KeyRing { on: bar.stage.topKeyed === "search" }
         }
-        Plain { id: themeBtn; icon: "palette"; name: "Theme"; lit: bar.stage.page === "theme"; keyed: bar.stage.topKeyed === "theme"; onClicked: bar.stage.toggleTheme() }
+        Plain { id: customizeBtn; icon: "palette"; name: "Customize"; keyed: bar.stage.topKeyed === "customize"; onClicked: bar.stage.launcher.customize() }
         Plain { id: powerBtn; icon: "power_settings_new"; name: "Power"; hot: bar.rice.bad; keyed: bar.stage.topKeyed === "power"; onClicked: bar.stage.openPowerHere() }
         Rectangle {         // the battery saver, while the laptop runs on battery
             id: saverPill

@@ -27,13 +27,13 @@ before the change.
 | 14 | New features | see each | done 2026-12-22, but for one idea |
 | 15 | Taskbar theming and the materials menu, reworked | - | tried 2026-12-25; unified UX rework in 17 |
 | 16 | The UX report: 80 findings, in nine parts | 16e goes with 15 | done 2026-12-24, but for Atom in other languages |
-| 17 | Unified desktop customization: taskbar, materials, desktop widgets, clock & depth | 15 | large (lab first) |
+| 17 | Unified desktop customization: taskbar, materials, desktop widgets, clock & depth | 15 | built 2026-12-26, to try |
 | 18 | The rest of the theming: everything KDE still asks for in a window of its own | 17 | large, one part at a time |
 | 19 | Pointers: a framework for 2D and 3D ones, and the cat | 17 (its page), a spike first | very large |
 
 The numbers stay when a batch is done. Do 1 to 5 in order (3 and 4 can swap). Between them, or whenever a change of subject helps: 10 after 2, 7 at any
 time. "Lab first" means the design is settled in the Atom lab before any QML is written.
-**17 comes before anything new in the taskbar's editor, look deck, desktop widgets or desk clock**: lab first, settled with the user in the Atom lab before writing QML.
+Anything new about the taskbar, materials, desktop widgets or the desk clock is a place, a part or a row of the Customize page (17).
 
 ## Small leftovers
 
@@ -217,17 +217,12 @@ were judged by a fresh pair of eyes, and the choice is noted here.
 ## 17. Unified desktop customization: taskbar, materials, desktop widgets, clock & depth
 
 Lab first (the user, 2026-12-25): iterate on the whole UX in the Atom lab (`~/Projects/personal/atom-lab`) with the user
-before implementing anything in the repo. Right now desktop customization is split across disconnected surfaces: the look
-deck (`qml/Atom/look/`, whose low material/style selection banner feels good on its own), a separate taskbar editor
-(`qml/AtomBar/editor/`, connected only by abrupt mode-closing jumps via `FineTune.qml` "Arrange it" and `Deck.qml` "Try
-its look on…"), the Theme page's Desktop tab (`StudioDesktop.qml` for the clock and depth toggle), and Plasma's desktop
-widgets (buried under right-click › `Plasma Options` by `qml/Atom/DeskMenu.qml` / `pkg/atom-native/src/desktopmenu.cpp`,
-leaving no discoverable way to add or manage widgets on the desktop).
+before implementing anything in the repo. It was split across a look deck, a separate taskbar editor, the Theme page and Plasma's own
+windows for its desktop widgets.
 
 **Picked (the user, 2026-12-25): the lab's "Layers"** (`studies/customize.html`, round 4): the desktop comes apart into its
 layers, you pull one out and set it in a sheet beside the picture, one sheet deeper per step (taskbar › island › widget). One
-page for all of it, so it **replaces the Theme page** (`ThemeStudio.qml`) as well as the look deck and the taskbar editor:
-everything those do today must be in it before they go. The design is settled; its reference is in the lab (`studies/customize/build.md`:
+page for all of it, so it **replaces the Theme page**, the look deck and the taskbar editor. The design is settled; its reference is in the lab (`studies/customize/build.md`:
 the rules and where everything of today is; `settings.md`: every setting). Both hard parts are proven there (`spikes/`): the real
 windows in 3D, and KDE's widgets with their settings drawn by Atom, so no window of KDE's shows. The order, each step finished before the next:
 
@@ -244,7 +239,7 @@ windows in 3D, and KDE's widgets with their settings drawn by Atom, so no window
 - [ ] **5. The page** (`qml/Atom/customize`, `atom customize`).
   - [x] The desktop in its layers, live; a sheet for every setting there is, the add-ons' and those of KDE's widgets; the taskbar's islands and widgets and the
     desktop's own moved by hand; Find; a second taskbar; one change taken back alone; another screen in the picture; all of it with the keys or a controller.
-  - [ ] The Theme page, the look deck and the taskbar's editor go, and everything that led there leads to it.
+  - [x] The Theme page, the look deck and the taskbar's editor are gone, and everything that led there leads to it.
   - [ ] KDE's widgets put straight on KDE's desktop still open KDE's own window for their settings.
 
 What's left of the list from before the design:

@@ -1,11 +1,11 @@
 #!/bin/bash
 # The way back (atom/undo.py), for real: a nested Plasma with Atom bars, whose whole home is a
-# throwaway one, so rice.py and the Theme page do what they say instead of saying it (no Shell.debug). Two wallpapers,
+# throwaway one, so rice.py and the Customize page do what they say instead of saying it (home.sh). Two wallpapers,
 # colours picked by hand, a taskbar style, materials and sizes; then changes, each undone and redone, and all there is of
 # the look compared with what it was: the settings, the colours, the saved looks, each screen's wallpaper as plasmashell
-# has it, the bars. Two sessions side by side: `cli`, two screens and rice.py, and `page`, one screen and the Theme page (a mood with Enter,
+# has it, the bars. Two sessions side by side: `cli`, two screens and rice.py, and `page`, one screen and Customize (a mood with Enter,
 # Ctrl+Z, Ctrl+Shift+Z, a controller's A and ≡, a click on Undo, a slider walked with the arrows: one step, and a step's
-# card under Saved looks).
+# own row under Changes).
 #   tools/nested/test-undo.sh [OUT_DIR]        (ATOM_NESTED_RUNS="cli": only that one)
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -25,7 +25,7 @@ for n, (a, b) in {"dusk": ((24, 20, 60), (240, 90, 120)), "moss": ((10, 40, 30),
     im.putdata([tuple(round(a[c] + (b[c] - a[c]) * (x / 16 * 0.4 + y / 9 * 0.6)) for c in range(3)) for y in range(9) for x in range(16)])
     im.resize((1600, 900), Image.BICUBIC).save(t / f"home/Pictures/Wallpapers/{n}.png")
 out = []
-for c, screen in ((1, 0), (20, 1)):
+for c, screen in ((1, 0), (21, 1)):
     layout = {"version": 1, "zones": {"start": [{"id": "go", "items": [c + 1], "props": {"role": "jewel"}}], "center": [],
                                       "end": [{"id": "time", "items": [c + 2], "props": {}}]}, "stash": []}
     out.append(f"[Containments][{c}]\nactivityId=\nformfactor=2\nimmutability=1\nlastScreen={screen}\nlocation=4\nplugin=com.viviatech.bar\nwallpaperplugin=org.kde.image\n")
@@ -39,22 +39,10 @@ PY
 cat > "$t/inner.sh" <<'I'
 #!/bin/bash
 source "$ATOM_NESTED/env.sh"
-REAL=$HOME
-cp -r "$T/home" "$N/home"
-export HOME=$N/home
-mkdir -p "$HOME"/.config/atom-plasma "$HOME"/.local/state/rice "$HOME"/.local/lib/qt6 "$HOME"/.cache/rice
-ln -sfn "$N/data" "$HOME/.local/share"
-ln -sfn "$REPO" "$HOME/.config/plasma-rice"
-ln -sfn "$REAL/.local/lib/qt6/qml" "$HOME/.local/lib/qt6/qml"
-# (what reaches past a home stays off: the keyboards, the login screen's stage; Plasma's own lock screen: no greeter to try)
-cat > "$HOME/.config/atom-plasma/settings.json" <<J
-{"version": 3, "modules": {"keyboard_lights": {"mode": "off"}, "login_theme": {"mode": "off"}, "boot_theme": {"mode": "off"}}, "icons": {"set": "breeze-dark"},
- "wallpaper": {"folder": "$HOME/Pictures/Wallpapers"}, "lock": {"face": "plasma"}, "launcher": {"size": 1.1}, "mine": {"kept": [1, 2]}}
-J
-printf '[PlasmaViews][Panel 1]\nfloating=0\n\n[PlasmaViews][Panel 1][Defaults]\nthickness=49\n\n[PlasmaViews][Panel 20]\nfloating=0\n\n[PlasmaViews][Panel 20][Defaults]\nthickness=49\n' > "$N/config/plasmashellrc"
+source "$REPO/tools/nested/home.sh"
+WALLS=$T/home/Pictures/Wallpapers own_home
 start_plasma 10
 W=$HOME/Pictures/Wallpapers
-R() { python3 "$REPO/rice.py" "$@" >> "$N/out/rice.log" 2>&1; echo "exit $? rice.py $*" >> "$N/out/rice.log"; }
 state() {
     flock -w 90 "$HOME/.local/state/rice/rice.lock" true
     sleep 0.6
@@ -71,6 +59,7 @@ print(json.dumps({"name": sys.argv[1], "settings": {k: v for k, v in util.load_j
 PY
 }
 back() { rm -f "$HOME/.local/state/rice/undo.json"; }
+R launcher size 1.1
 R "$W/dusk.png" --screen all
 R theme set --screen Virtual-0 --mood neon --primary '#ff5577'
 R bar style --bar all bubbles
@@ -90,42 +79,33 @@ back
 state second
 R look load first;  state loaded;  R undo;  state second.loaded
 R look delete first;  state deleted;  R undo;  state second.deleted
-else                            # on the Theme page
-state page
-themes() {
-    flock -w 30 "$HOME/.local/state/rice/rice.lock" true
-    $F move 800 400 wait 200
-    qdbus6 org.kde.plasmashell /Atom org.viviatech.Atom.Post themeOpen "{\"tab\":\"$1\",\"at\":$(date +%s)}" >/dev/null
-    qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu
-    $F wait 3500
-}
-key() { $F key "$1" wait 300; }
-ctrl() { $F keydown 29 wait 40 key "$1" wait 40 keyup 29; }
-sleep 2
-themes colours
-key 106; key 106; key 106; shot colours
-key 28; sleep 1.5; state mood; $F wait 500; shot changed
-ctrl 44; sleep 1.5; state page.mood; $F wait 500; shot undone
-$F keydown 29 wait 40 keydown 42 wait 40 key 44 wait 40 keyup 42 wait 40 keyup 29; sleep 1.5; state mood.redo
-ctrl 44; sleep 1.5; state page.again
-python3 "$REPO/tools/nested/pad.py" south; sleep 1; state mood.pad; shot pad            # (a controller: A, then the button in the message)
-python3 "$REPO/tools/nested/pad.py" start; sleep 1; state page.pad
-key 28; sleep 1.2; $F move 840 780 wait 200 move 855 808 wait 500; shot pointer; $F move 856 809 wait 150 click wait 1500; state page.click
-key 1; key 1; $F wait 1200
-back
-themes launcher
-shot launcher
-key 108; for _ in 1 2 3 4; do key 106; done; sleep 1; state slid
-ctrl 44; sleep 1.5; state page.slid
-shot slid-back
-key 1; key 1; $F wait 800
-back
+else                            # on the Customize page
+leave() { for _ in 1 2 3; do $F key 1 wait 900; done; }
+pad() { python3 "$REPO/tools/nested/pad.py" "$1"; sleep 1.2; }
+listen
+customize colours; sleep 2.6; state page
+K 106 106 106; shot colours
+K 28; sleep 1; state mood
+undo; state page.mood; shot undone
+redo; state mood.redo
+undo; state page.again
+pad south; state mood.pad           # (a controller: A on the same one, then its menu button)
+pad start; state page.pad
+K 28; sleep 1; press "Undo"; state page.click
+leave; back
+customize launcher; sleep 2.6
+for _ in $(seq 12); do [ "$(focus)" = "Size" ] && break; $F key 108 wait 300; done
+for _ in 1 2 3 4; do $F key 106 wait 250; done; sleep 1; state slid; shot slid
+undo; state page.slid
+leave; back
 R "$W/sea.png" --screen all;  state sea
-R material --screen all satin
-themes looks                    # ("Before the new wallpaper", from its card, back over both)
-for _ in 1 2; do key 108; done; shot steps; key 106; $F wait 700; shot step
-key 28; sleep 2; state page.card; $F wait 300; shot went-back
-key 1; key 1; $F wait 800
+R material --screen all satin;  state sea.satin
+new="New wallpaper. The colours you picked went with the old one."
+customize past; sleep 2.6; shot steps       # (each change's row goes back to before it; its button takes back that one alone)
+K 108 108 106; [ "$(focus)" = "Take back only: $new" ] && K 28; sleep 1.5; state sea.only
+undo; state sea.again
+press "$new"; sleep 1.5; state page.card; shot went-back
+leave
 fi
 stop_plasma
 I
@@ -178,7 +158,7 @@ if sys.argv[2] == "cli":
   changed("a look deleted", "second", "deleted", "looks")
   same("undone: it's back", "second", "second.deleted")
 else:
-  changed("the Theme page: a mood, with Enter", "page", "mood", "colours")
+  changed("the Customize page: a mood, with Enter", "page", "mood", "colours")
   same("Ctrl+Z: as it was", "page", "page.mood")
   same("Ctrl+Shift+Z: the mood again", "mood", "mood.redo")
   same("Ctrl+Z again", "page", "page.again")
@@ -189,7 +169,13 @@ else:
   want("one step", S.get("slid", {}).get("steps") == ["the change to the launcher's size"], S.get("slid", {}).get("steps"))
   same("Ctrl+Z: as it was before the first", "page", "page.slid")
   changed("a new wallpaper", "page", "sea", "images", "colours")
-  same("its card under Saved looks: back to before it, and what came after", "page", "page.card")
+  changed("its button under Changes: only that one is taken back", "sea.satin", "sea.only", "images", "colours")
+  d = differ("page", "sea.only")
+  want("...and the material that came after it stays", isinstance(d, dict) and set(d) == {"settings"}, d)
+  same("Ctrl+Z: that one too", "sea.satin", "sea.again")
+  same("its row: back to before it, and what came after", "page", "page.card")
+lost = (N / "out/lost").read_text() if (N / "out/lost").exists() else ""
+want("everything it pressed was there", not lost, lost)
 failed = [l for l in rice.splitlines() if l.startswith("exit ") and not l.startswith("exit 0")]
 want("every command worked", not failed, "\n     ".join(failed[:6]))
 errs = sorted({l for l in log.splitlines() if ("Error" in l or "is not defined" in l or "not a type" in l) and "LogoutPrompt" not in l and ("launcher" in l or "/Rice/" in l or "/Atom/" in l)})
@@ -199,6 +185,6 @@ sys.exit(1 if bad else 0)
 PY
 [ $? = 0 ] || rc=1
 [ -n "$copy_to" ] && { mkdir -p "$copy_to/$part"; cp -r "$N/out/." "$copy_to/$part/"; }
-rm -rf "$N/home"
+rm -rf "${N:?}/home"
 done
 exit $rc

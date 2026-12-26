@@ -102,7 +102,7 @@ def default_template(cfg=None):
 
 
 def arrangements(cfg=None):
-    """Ways to lay a bar's widgets out, for the taskbar editor and `rice.py bar layout`: [{id, name, line, template,
+    """Ways to lay a bar's widgets out, for the Customize page and `rice.py bar layout`: [{id, name, line, template,
     style}]. Atom's own, then what the bar styles bring (their `layouts`; id "<style>/<id>", style set)."""
     from . import panel
     t = default_template(cfg)
@@ -303,12 +303,12 @@ def copy(source, targets):
 
 def page():
     """What a page shows of the taskbars: {screens: {name: {bar, bars, widgets, ...look()}}, more: {a second one's id: the same, `on` its
-    screen's name}, kde: [{bar, on}] KDE's own panels, newScreens, follow}. No plasmashell to ask: no screens."""
+    screen's name}, kde: [{bar, on}] KDE's own panels}. No plasmashell to ask: no screens."""
     from . import screens
     try:
         listed = bars()
     except Exception as e:
-        util.log("the Theme page's taskbars: %s: %s", type(e).__name__, e)
+        util.log("the Customize page's taskbars: %s: %s", type(e).__name__, e)
         listed = []
     out, more, kde = {}, {}, []
     for s in screens.screens() if listed else []:
@@ -321,7 +321,7 @@ def page():
             else:
                 more[str(b["id"])] = dict(said, on=s["name"])
         kde += [{"bar": b["id"], "on": s["name"]} for b in listed if b["kind"] == "kde" and b["screen"] == s["screen"]]
-    return {"screens": out, "more": more, "kde": kde, "newScreens": options.get("taskbar.new"), "follow": options.get("taskbar.follow")}
+    return {"screens": out, "more": more, "kde": kde}
 
 
 def add_meters(plugins):
@@ -898,9 +898,8 @@ atom bar delete ID                            it goes, with all that's on it (at
 atom bar convert [--bar ID] [--yes]             KDE's panel as an Atom bar: the plan, or with --yes done (a
                                              backup first; the widgets move over with their settings)
 atom bar convert --undo [DIR]                 back to the newest (or DIR's) backup (restarts plasmashell)
-atom bar edit [--bar ID | --screen NAME]      Atom's taskbar editor on that bar (else where the islands are)
-atom bar edit --done                          closes it
-atom bar catalog [--json]                     what the editor's shelves offer: widgets, bar styles, materials
+atom bar edit [--bar ID | --screen NAME]      the Customize page at that bar (else where the islands are)
+atom bar catalog [--json]                     what a bar can hold and wear: widgets, bar styles, materials
 atom bar gpus [busiest|each]                  the GPU rings""".format(keys=", ".join(WINDOW_KEYS))
 
 
@@ -1118,13 +1117,10 @@ def command(args, out=print):
         r = convert(which)
         out(json.dumps(r))
         return 1 if "error" in r else 0
-    if verb == "catalog":         # what the editor's shelves offer (atom/widgets.py)
+    if verb == "catalog":         # what a bar can hold and wear (atom/widgets.py)
         from . import widgets
         return widgets.main(args)
-    if verb == "edit":            # Atom's taskbar editor on a bar (qml/AtomBar/Editor.qml): --bar ID, else a screen's
-        if "--done" in args:
-            post({"bar": "all", "op": "done"})
-            return 0
+    if verb == "edit":            # the Customize page at a bar (qml/AtomBar/Bar.qml customize()): --bar ID, else a screen's
         which, name = _take(args, "--bar"), _take(args, "--screen")
         atom = [b for b in bars() if b["kind"] == "atom"]
         if which is not None:
@@ -1134,7 +1130,7 @@ def command(args, out=print):
         if not atom:
             raise ValueError("no Atom bar" + (f" {which}" if which is not None else f" on {name}" if name else "")
                              + " (atom bar convert makes one of KDE's panel)")
-        # (no bar named: the editor opens where the islands are, else on the main screen's bar)
+        # (no bar named: it opens where the islands are, else on the main screen's bar)
         post({"bar": atom[0]["id"] if (which is not None or name is not None) else "here", "op": "edit"})
         return 0
     if verb == "new":

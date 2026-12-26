@@ -29,10 +29,10 @@ Item {
     Behavior on scale { NumberAnimation { duration: Tokens.ms(420); easing.type: Easing.OutCubic } }
     Behavior on opacity { NumberAnimation { duration: Tokens.base } }
 
-    Rectangle {
+    Rectangle {                                 // (over another one it lets nothing of that through)
         anchors.fill: parent
         radius: sheet.ui.d(30)
-        color: sheet.front ? sheet.ui.plate : C.mix(sheet.ui.pal.surfaceLowest, sheet.ui.pal.surfaceHigh, 0.4)
+        color: sheet.front ? C.alpha(sheet.ui.plate, sheet.level.at.length > 1 ? 1 : sheet.ui.plate.a) : C.mix(sheet.ui.pal.surfaceLowest, sheet.ui.pal.surfaceHigh, 0.4)
         border { width: 1; color: sheet.ui.rim }
         Behavior on color { ColorAnimation { duration: Tokens.base } }
     }

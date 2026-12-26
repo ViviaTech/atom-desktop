@@ -1,7 +1,7 @@
 import QtQuick
 import Rice
 
-// A bar style in small, for its card (the taskbar editor's Style tab, the Theme page's Taskbar): islands along the
+// A bar style in small, for its card (the Customize page's styles and looks): islands along the
 // bottom, the launcher's jewel at the start, on a plate where the style has one. It draws what its addon.json's `preview`
 // says: island (corner), lift, plate, packed (only as long as its islands), corner (the plate's). Its parent is the
 // picture it stands in; `unit` is its scale.

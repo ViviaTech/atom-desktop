@@ -325,9 +325,9 @@ void SettingsHost::discoverMetadata()
 
     // 3. Build Atom's own group (always first)
     QVariantList atomPages{
-        makeAtomPage(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("palette"),
-                     QStringLiteral("Wallpapers, colours, the taskbar, the launcher, the desktop, lighting"),
-                     true, false, 10, QStringLiteral("wallpaper,theme,colors,colours,launcher,bar,taskbar,panel,dock,backdrop,lighting,rgb,meters")),
+        makeAtomPage(QStringLiteral("atom_customize"), QStringLiteral("Customize"), QStringLiteral("layers"),
+                     QStringLiteral("The desktop in its layers, with everything there is to set of each"),
+                     true, false, 10, QStringLiteral("wallpaper,theme,look,appearance,colors,colours,launcher,bar,taskbar,panel,dock,materials,lighting,rgb")),
         makeAtomPage(QStringLiteral("atom_manager"), QStringLiteral("Atom Manager"), QStringLiteral("deployed_code"),
                      QStringLiteral("Updates, health, credits, this machine"),
                      true, false, 20, QStringLiteral("updates,update,doctor,health,credits,system,version,channel,rollback")),
@@ -492,7 +492,7 @@ void SettingsHost::discoverMetadata()
     Q_EMIT groupsChanged();
 }
 
-// A page per module with options of its own beside its look (`look: true` ones are the Theme page's); the page itself is
+// A page per module with options of its own beside its look (`look: true` ones are the Customize page's); the page itself is
 // ModulePage.qml, drawn from what atom/modules.py says about the module.
 QVariantList SettingsHost::modulePages()
 {
@@ -525,36 +525,55 @@ QVariantList SettingsHost::modulePages()
     return pages;
 }
 
+// One thing the search finds, by its page (once by the same name)
+void SettingsHost::indexSetting(const QString &pageId, const QString &section, const QString &label, const QString &extraTerms, const QString &settingKey)
+{
+    const QString key = pageId + QLatin1Char('|') + label.toLower();
+    if (!m_pagesById.contains(pageId) || m_indexed.contains(key)) {
+        return;
+    }
+    m_indexed.insert(key);
+    const QVariantMap pm = m_pagesById.value(pageId);
+    const QString pageName = pm.value(QStringLiteral("name")).toString();
+    SettingIndexEntry e;
+    e.pageId = pageId;
+    e.pageName = pageName;
+    e.section = section;
+    e.label = label;
+    e.crumb = section.isEmpty() ? pageName : QStringLiteral("%1 › %2").arg(pageName, section);
+    e.searchBlob = QStringLiteral("%1 %2 %3 %4").arg(label, section, pageName, extraTerms).toLower();
+    e.group = pm.value(QStringLiteral("group")).toString();
+    e.groupName = pm.value(QStringLiteral("groupName")).toString();
+    e.icon = pm.value(QStringLiteral("icon")).toString();
+    e.glyph = pm.value(QStringLiteral("glyph")).toString();
+    e.settingKey = settingKey;
+    m_settingIndex.append(e);
+}
+
+// What a door leads to (qml/AtomSettings/AtomDoorPage.qml says which: [{ id, name, words }]), so the search finds that too
+void SettingsHost::setDoors(const QString &pageId, const QVariantList &places)
+{
+    m_settingIndex.removeIf([&](const SettingIndexEntry &e) {
+        return e.pageId == pageId;
+    });
+    m_indexed.removeIf([&](const QString &key) {
+        return key.startsWith(pageId + QLatin1Char('|'));
+    });
+    for (const QVariant &pv : places) {
+        const QVariantMap p = pv.toMap();
+        indexSetting(pageId, QString(), p.value(QStringLiteral("name")).toString(), p.value(QStringLiteral("words")).toString(),
+                     QStringLiteral("d:%1:%2").arg(pageId, p.value(QStringLiteral("id")).toString()));
+    }
+}
+
 void SettingsHost::buildSearchIndex()
 {
     m_settingIndex.clear();
-    QSet<QString> dedupe;
+    m_indexed.clear();
 
-    auto addEntry = [&](const QString &pageId, const QString &section, const QString &label, const QString &extraTerms,
-                        const QString &settingKey = {}) {
-        if (!m_pagesById.contains(pageId)) {
-            return;
-        }
-        const QString key = pageId + QLatin1Char('|') + label.toLower();
-        if (dedupe.contains(key)) {
-            return;
-        }
-        dedupe.insert(key);
-        const QVariantMap pm = m_pagesById.value(pageId);
-        const QString pageName = pm.value(QStringLiteral("name")).toString();
-        SettingIndexEntry e;
-        e.pageId = pageId;
-        e.pageName = pageName;
-        e.section = section;
-        e.label = label;
-        e.crumb = section.isEmpty() ? pageName : QStringLiteral("%1 › %2").arg(pageName, section);
-        e.searchBlob = QStringLiteral("%1 %2 %3 %4").arg(label, section, pageName, extraTerms).toLower();
-        e.group = pm.value(QStringLiteral("group")).toString();
-        e.groupName = pm.value(QStringLiteral("groupName")).toString();
-        e.icon = pm.value(QStringLiteral("icon")).toString();
-        e.glyph = pm.value(QStringLiteral("glyph")).toString();
-        e.settingKey = settingKey;
-        m_settingIndex.append(e);
+    auto addEntry = [this](const QString &pageId, const QString &section, const QString &label, const QString &extraTerms,
+                           const QString &settingKey = {}) {
+        indexSetting(pageId, section, label, extraTerms, settingKey);
     };
 
     // Curated single-setting entries for key pages (matching settings-final.html)
@@ -625,12 +644,6 @@ void SettingsHost::buildSearchIndex()
     addEntry(QStringLiteral("kcm_powerdevilprofilesconfig"), QStringLiteral("Power"), QStringLiteral("Screen dim & sleep"), QStringLiteral("suspend lid close battery low critical"));
 
     // Atom pages
-    addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("Wallpapers & colours"), QStringLiteral("wallhaven mood accent palette preset"));
-    addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("Taskbar"), QStringLiteral("panel dock bar style islands bubbles drawer size widgets edit"));
-    addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("Launcher & desktop look"), QStringLiteral("backdrop materials glass blur top bar clock"));
-    addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("Lock screen look"), QStringLiteral("lockscreen style face clock depth password"));
-    addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("Keyboard lighting"), QStringLiteral("rgb asus razer keyboard"));
-    addEntry(QStringLiteral("atom_theme"), QStringLiteral("Theme"), QStringLiteral("How modules look"), QStringLiteral("optional modules extensions addons meters custom widgets"));
     addEntry(QStringLiteral("atom_manager"), QStringLiteral("Atom Manager"), QStringLiteral("Updates & release channel"), QStringLiteral("stable beta alpha rollback changelog"));
     addEntry(QStringLiteral("atom_manager"), QStringLiteral("Atom Manager"), QStringLiteral("System health (doctor)"), QStringLiteral("checks diagnostics bug report"));
     addEntry(QStringLiteral("atom_features"), QStringLiteral("This machine"), QStringLiteral("Tiling"), QStringLiteral("krohnkite side by side auto tiling window layout"));
@@ -638,7 +651,7 @@ void SettingsHost::buildSearchIndex()
     addEntry(QStringLiteral("atom_features"), QStringLiteral("This machine"), QStringLiteral("TV Focus & Room lights"), QStringLiteral("tv display switch room smart lights connector"));
     addEntry(QStringLiteral("atom_battery"), QStringLiteral("While it's on"), QStringLiteral("Battery saver actions"), QStringLiteral("60hz keyboard lights power save unplug"));
     addEntry(QStringLiteral("atom_keys"), QStringLiteral("Everywhere"), QStringLiteral("Keys for the launcher, the search and the panels"), QStringLiteral("shortcut hotkey meta super windows key control center notifications calendar clipboard power"));
-    addEntry(QStringLiteral("atom_keys"), QStringLiteral("The look"), QStringLiteral("Keys for the next wallpaper and the Theme page"), QStringLiteral("shortcut hotkey random previous background"));
+    addEntry(QStringLiteral("atom_keys"), QStringLiteral("The look"), QStringLiteral("Keys for the next wallpaper and the Customize page"), QStringLiteral("shortcut hotkey random previous background theme"));
     addEntry(QStringLiteral("atom_keys"), QStringLiteral("Windows and games"), QStringLiteral("Keys for tiling and the game menu"), QStringLiteral("shortcut hotkey arrange windows"));
     addEntry(QStringLiteral("atom_place"), QStringLiteral("Weather"), QStringLiteral("The weather's city"), QStringLiteral("place location town forecast temperature"));
     addEntry(QStringLiteral("atom_place"), QStringLiteral("Your calendars"), QStringLiteral("Connect a calendar"), QStringLiteral("google outlook icloud nextcloud proton ical ics webcal events appointments agenda account"));
@@ -667,6 +680,9 @@ void SettingsHost::buildSearchIndex()
             continue;
         }
         const QVariantMap pm = it.value();
+        if (pm.value(QStringLiteral("door")).toBool()) {        // (what's behind one is said by the door: setDoors())
+            continue;
+        }
         const QString pageName = pm.value(QStringLiteral("name")).toString();
         const QString keysStr = pm.value(QStringLiteral("keys")).toString();
         if (keysStr.isEmpty()) {

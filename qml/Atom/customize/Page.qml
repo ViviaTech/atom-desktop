@@ -1,8 +1,8 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Atom
+import Atom.Native
 import Rice
-import "../look"
 import "../panels/parts"
 import "places.js" as Places
 
@@ -39,6 +39,7 @@ Item {
         const a = Shell.args || {}
         if (!a.at || a.at.length === undefined) return
         book.first = Number(a.tab) || 0
+        if (a.bar) commands.barPicked = Number(a.bar)
         page.go(a.at)
         if (page.at.length < a.at.length) page.wish = Array.prototype.slice.call(a.at).map(String)
     }
@@ -54,10 +55,10 @@ Item {
     }
 
     // ---- what there is, and its look ----
-    LookModel { id: look; screenName: page.screenName; onTurned: (words, back) => foot.say(words); onChanged: did => foot.say(did + ". Undo takes it back.") }
+    Commands { id: commands; screenName: page.screenName; onTurned: (words, back) => foot.say(words); onChanged: did => foot.say(did + ". Undo takes it back.") }
     RicePalette { id: colours; output: page.screenName }
     RicePalette { id: theirs; output: here.shown.name || page.screenName }
-    Here { id: here; model: look; pal: theirs; book: book; pictured: here.shown.name === stage.showing }
+    Here { id: here; model: commands; pal: theirs; book: book; pictured: here.shown.name === stage.showing }
     Deeds { id: deeds; c: here; page: page }
     // (what one of its buttons asks for comes into view)
     Connections { target: book; function onAsksChanged() { if (book.asks) asked.restart() } }
@@ -137,7 +138,7 @@ Item {
     // The launcher and a panel are up for their layers, once this stands in the desktop's place (nobody sees them come): the panel you're
     // on, else the Control Center.
     readonly property string shows: !page.wanted || !stage.up ? "" : page.at[0] === "panels" && (page.at[1] === "keyboard" || page.at[1] in Shell.panels) ? page.at[1] : "control"
-    onShowsChanged: if (page.shows) Shell.showBehind(page.shows, 0, true)
+    onShowsChanged: if (page.shows) Shell.show(page.shows)
 
     // ---- all that's round it ----
     Item {
@@ -207,16 +208,16 @@ Item {
             crumbs: page.crumbs
             layers: Places.LAYERS
             every: Places.there(here, Places.EVERY)
-            screens: here.screens.map(s => ({ name: s.name, label: s.label, picture: look.pic(s.thumb), w: s.w, h: s.h }))
-            target: look.target
-            canUndo: look.steps.length > 0
-            canRedo: look.redos.length > 0
-            undoLine: look.steps.length ? "Take back: " + look.steps[look.steps.length - 1].what + "." : ""
-            redoLine: look.redos.length ? "Do it again: " + look.redos[look.redos.length - 1].what + "." : ""
+            screens: here.screens.map(s => ({ name: s.name, label: s.label, picture: commands.pic(s.thumb), w: s.w, h: s.h }))
+            target: commands.target
+            canUndo: commands.steps.length > 0
+            canRedo: commands.redos.length > 0
+            undoLine: commands.steps.length ? "Take back: " + commands.steps[commands.steps.length - 1].what + "." : ""
+            redoLine: commands.redos.length ? "Do it again: " + commands.redos[commands.redos.length - 1].what + "." : ""
             onGo: to => page.go(to)
-            onAim: name => look.target = name || page.screenName
-            onUndo: look.undo()
-            onRedo: look.redo()
+            onAim: name => commands.target = name || page.screenName
+            onUndo: commands.undo()
+            onRedo: commands.redo()
             onFind: finder.show("")
             onPeek: on => page.peeking = on
             onDone: Shell.close("customize")
@@ -227,7 +228,10 @@ Item {
             ui: ui
             now: carry.held ? carry.says : ""
             rest: page.level ? page.level.line || "" : "Pull out a layer, or click anything in it. The wheel goes through them."
-            keys: hand.keys || [["↑ ↓ ← →", "Move"], ["Enter", "Choose"]].concat(walk.focusItem && walk.focusItem.grips === true ? [["Hold Enter", "Pick it up"]] : [], [["Esc", page.at.length ? "Back" : "Done"], ["Space", "Look"]])
+            readonly property bool grips: !!walk.focusItem && walk.focusItem.grips === true
+            readonly property string outward: page.at.length ? "Back" : "Done"
+            keys: Gamepad.inUse ? hand.buttons || [["✥", "Move"], ["A", "Choose"]].concat(foot.grips ? [["X", "Pick it up"]] : [], [["B", foot.outward], ["Y", "Find"], ["≡", "Undo"], ["⧉", "Look"]])
+                                : hand.keys || [["↑ ↓ ← →", "Move"], ["Enter", "Choose"]].concat(foot.grips ? [["Hold Enter", "Pick it up"]] : [], [["Esc", foot.outward], ["Space", "Look"]])
         }
         Carry { id: carry; anchors.fill: parent; ui: ui }
         Finder {
@@ -263,6 +267,7 @@ Item {
 
     // ---- the desktop as it is, for as long as it's asked for ----
     property bool peeking: false
+    onPeekingChanged: if (Shell.debug) console.warn("ATOM customize looks at the desktop", peeking)
 
     // ---- the keys ----
     Item {
@@ -272,9 +277,11 @@ Item {
         Keys.onPressed: event => {
             event.accepted = true
             const k = event.key
+            if (!Gamepad.sending) Gamepad.inUse = false
+            if (page.peeking && k !== Qt.Key_Space) { page.peeking = false; return }
             if (hand.press(event) || k === Qt.Key_Escape && carry.cancel()) return
             if (k === Qt.Key_Space) { if (!event.isAutoRepeat) page.peeking = true; return }
-            if (k === Qt.Key_Z && event.modifiers & Qt.ControlModifier) { if (event.modifiers & Qt.ShiftModifier) look.redo(); else look.undo(); return }
+            if (k === Qt.Key_Z && event.modifiers & Qt.ControlModifier) { if (event.modifiers & Qt.ShiftModifier) commands.redo(); else commands.undo(); return }
             if (walk.press(k)) return
             if (k === Qt.Key_Escape || k === Qt.Key_Back) { if (page.at.length) page.back(); else Shell.close("customize") }
             else if (k === Qt.Key_PageUp) page.through(1)
@@ -285,6 +292,23 @@ Item {
         Keys.onReleased: event => { if (hand.release(event)) event.accepted = true; else if (event.key === Qt.Key_Space && !event.isAutoRepeat) { page.peeking = false; event.accepted = true } }
     }
     function takeKeys(event) { keys.takeKeys(event) }
+
+    // ---- a game controller: its buttons with no key of their own (the rest come as keys: Atom.Native Gamepad) ----
+    readonly property bool typing: finder.open || asker.open || !!walk.typingIn
+    onTypingChanged: {
+        if (Shell.debug) console.warn("ATOM customize a line to type in", typing)
+        Pad.forSearch(page.screenName, page.typing && Gamepad.inUse)        // (the on-screen keyboard comes and goes with it)
+    }
+    Connections {
+        target: Gamepad
+        enabled: page.wanted && !page.typing && !carry.held
+        function onButton(name) {
+            if (name === "select") page.peeking = !page.peeking
+            else if (page.peeking) page.peeking = false
+            else if (name === "north") finder.show("")
+            else if (name === "start") commands.undo()
+        }
+    }
 
     // a button may open an app (KDE's "Switch Time Zone…"): the page leaves, or its window would open behind it
     property var known: null

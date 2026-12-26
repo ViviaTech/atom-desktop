@@ -122,12 +122,12 @@
                              a ring per GPU, a sleeping one's empty and dimmed. settings taskbar.gpus, applied live
     atom pages [--json]      every page of settings there is, KDE's own and Atom's, as the Customize page finds them (atom/pages.py)
     atom walls-index         every wallpaper as the theme engine sees it (mood, hue, the palette it would make), for
-                             Atom's Theme page: ~/.cache/rice/walls-index.json, only new or changed files analysed
+                             the Customize page: ~/.cache/rice/walls-index.json, only new or changed files analysed
     atom launcher-data       the launcher's own data (~/.cache/rice/launcher.json): Steam's art for the
                              installed games, when each app was last used and how much (atom/home.py)
     atom check FILE...       can these be wallpapers (format and readable)? names the ones that can't
     atom wallpaper-dir       where the collection is
-    atom page                everything the Theme page shows, as one JSON (wallpapers, screens, themes)
+    atom page                what the Customize page asks for, as one JSON (wallpapers, screens, looks)
     atom screens             JSON list of screens and their wallpapers (for the picker)
     atom install [--dry-run]
                              put every piece where Plasma, KWin and systemd look for it (links into this repo,
@@ -180,16 +180,13 @@
     atom look save|load|delete <name>        (`preset`, its old name, works too)
                              saved looks: every screen's wallpaper (and the one that drives the
                              theme) under a short name, to switch whole looks at once
-    atom look edit [TAB] [--screen NAME]
-                             try looks on the desktop itself: whole, taskbar, strip, launcher, panels, windows or
-                             keyboard; without --screen, where the taskbar's islands are
     atom look wear [NAME] a look that comes with Atom, on --screen or every screen: the taskbar's style and what every
                              surface is made of; your wallpaper and colours stay. No NAME: the ones there are
     atom look lead [SCREEN]  the screen whose wallpaper colours what isn't one screen's alone (apps, icons, keyboards); none named:
                              which does now. Picking a wallpaper on a screen makes it that one too
     atom looks               JSON list of the saved looks, with thumbnails (for the picker)
-    atom theme show          JSON for the Theme page: a screen's mood, wallpaper swatches, accents
-                             (auto and current) and its overrides
+    atom theme show          a screen's mood, its wallpaper's swatches, its accents (its own and those worn) and
+                             what was picked by hand, as JSON
     atom theme set [--mood M|auto] [--primary HEX] [--secondary HEX] [--tertiary HEX]
                       [--intensity F]
                              hand-picked colours for a screen (--screen, default focused; or all),
@@ -261,8 +258,8 @@ def commands():
 # `atom` by itself: what a person wants from it most (test_cli.py: each one there is)
 FIRST = (
     ("The wallpaper and what follows it", (("PICTURE", "make a picture the wallpaper"), ("next", "the next one (prev, random too)"), ("undo", "take the last change of the look back"))),
-    ("How it looks", (("customize", "everything there is to set of the desktop, on the desktop itself"), ("look edit", "try looks on it"), ("look wear", "the looks that come with Atom"), ("look save NAME", "keep the desktop as it is now (look load NAME)"),
-                      ("material taskbar blur", "what a surface is made of"), ("bar style", "the taskbar's styles"), ("bar edit", "arrange the taskbar"))),
+    ("How it looks", (("customize", "everything there is to set of the desktop, on the desktop itself"), ("look wear", "the looks that come with Atom"), ("look save NAME", "keep the desktop as it is now (look load NAME)"),
+                      ("material taskbar blur", "what a surface is made of"), ("bar style", "the taskbar's styles"), ("customize taskbar", "arrange it"))),
     ("The machine", (("modules", "Atom's features, on and off"), ("keys", "the keys that work anywhere"), ("open control", "the Control Center (or another panel)"), ("displays", "the screens and how they stand"), ("tv-focus", "only the TV"))),
     ("Looking after it", (("update check", "is there a new Atom?"), ("doctor", "is every piece in place?"), ("uninstall", "KDE's own desktop again"))),
 )
@@ -312,7 +309,7 @@ def customize(at, screen=None, tab=0):
 def open_panel(name, screen=None):
     """`atom open [PANEL]`"""
     from atom import bar, keys
-    there = {t.key: t.name for _, t in keys.panels()} | {"launcher": "Launcher", "power": "Power"}
+    there = {t.key: t.name for _, t in keys.panels()} | {"launcher": "Launcher", "power": "Power", "customize": "Customize"}
     if not name:
         print("\n".join(told.table([["  " + k, n] for k, n in there.items()])))
         return
@@ -347,7 +344,7 @@ def material_command(cmd, rest, screen=None):
     from atom.options.commands import screens_asked
     from atom.options.table import ADDS
     by_id, rest = "--id" in rest, [a for a in rest if a != "--id"]
-    mine = lambda name: (None if by_id else materials.find(name)) or name           # (a name on the Theme page, or an id)
+    mine = lambda name: (None if by_id else materials.find(name)) or name           # (a name as the pages have it, or an id)
     text = lambda path, v: options.find(path).kind.text(v)
 
     def place(name):
@@ -520,7 +517,7 @@ def command(arg, args, target, screen_given):
         print(walls.WALLDIR)
     elif arg == "page":
         print(json.dumps(theme.page()))
-    elif arg == "walls-index":       # every wallpaper's mood, hue and palette (Atom's colour wheel)
+    elif arg == "walls-index":       # every wallpaper's mood, hue and palette (their names on the Customize page)
         from atom import wallindex
         print(wallindex.write())
     elif arg == "launcher-data":     # the launcher's own data: Steam's art for the games, when apps were used
@@ -660,14 +657,10 @@ def command(arg, args, target, screen_given):
         sys.exit(undo.main(args))
     elif arg == "look":
         sub, name = (args[1:3] + ["", ""])[:2]
-        if sub not in ("save", "load", "delete", "wear", "lead", "edit") or sub == "edit" and name not in ("", *presets.PLACES):
-            sys.exit(f"atom look save|load|delete <name>\natom look wear [NAME]\natom look lead [SCREEN]\natom look edit [{'|'.join(presets.PLACES)}]")
+        if sub not in ("save", "load", "delete", "wear", "lead"):
+            sys.exit("atom look save|load|delete <name>\natom look wear [NAME]\natom look lead [SCREEN]")
         if sub == "lead":
             theme.lead(name)
-            return
-        if sub == "edit":           # (qml/Atom/look: the shell opens it)
-            from atom import bar
-            bar.post({"op": "edit", "tab": name, "screen": "" if screen_given in (None, "focused", "all") else screen_given}, "look")
             return
         if sub == "wear" and not name:
             print("\n".join(f"{r['id']:<16} {r['name']:<16} {r['desc']}" for r in presets.READY))

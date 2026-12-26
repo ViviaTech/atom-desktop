@@ -64,7 +64,7 @@ var THINGS = {
     ],
     "button": [
         {"key": "atom/clipboard", "id": "clipboard", "addon": "atom", "name": "Clipboard", "line": "What you copied, as Meta+V shows it", "icon": "content_paste", "panel": "clipboard", "toggle": false},
-        {"key": "atom/theme", "id": "theme", "addon": "atom", "name": "Theme & look", "line": "The launcher's Theme page", "icon": "palette", "run": ["bin/wallpapers.sh"], "toggle": false},
+        {"key": "atom/theme", "id": "theme", "addon": "atom", "name": "Customize", "line": "The desktop in its layers, with everything there is to set of each", "icon": "layers", "panel": "customize", "toggle": false},
         {"key": "atom/settings", "id": "settings", "addon": "atom", "name": "Settings", "line": "Atom Settings", "icon": "settings", "run": ["bin/systemsettings"], "toggle": false},
         {"key": "atom/overview", "id": "overview", "addon": "atom", "name": "Overview", "line": "Every window and desktop at once", "icon": "select_window", "run": ["qdbus6", "org.kde.kglobalaccel", "/component/kwin", "org.kde.kglobalaccel.Component.invokeShortcut", "Overview"], "toggle": false},
         {"key": "gamekeeper/panel", "id": "panel", "addon": "gamekeeper", "name": "Game Keeper", "line": "The game you were playing, and what its controller does", "icon": "sports_esports", "panel": "gamekeeper", "toggle": false},

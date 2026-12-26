@@ -17,13 +17,15 @@ CardsRow {
     picture: Bare {
         id: pic
         host: row.host
+        readonly property size drawn: Qt.size(Math.ceil(pic.width * 4), Math.ceil(pic.height * 4))      // (made small from there: thin words fall apart otherwise)
         Loader {                                // (at its screen's size, made small)
             readonly property var g: row.given
-            active: !!pic.card.face && !!g && !!g.places && !!g.places[pic.card.id]
+            active: !!pic.card.face && !!pic.card.face.file && !!g && !!g.places && !!g.places[pic.card.id]
             source: active ? Things.url(pic.card.face) : ""
             width: g ? g.w : 0; height: g ? g.h : 0
             anchors.centerIn: parent
             scale: g && g.h ? Math.max(pic.width / g.w, pic.height / g.h) : 1
+            layer { enabled: active; smooth: true; mipmap: true; textureSize: pic.drawn }
             onLoaded: {
                 item.still = true
                 item.small = true
@@ -31,6 +33,24 @@ CardsRow {
                 if (!row.lock && item.dateStyle !== undefined) item.dateStyle = Qt.binding(() => row.c.get("desk.clock.date"))
                 item.d = Qt.binding(() => Object.assign({}, row.given, { place: row.given.places[pic.card.id], near: (row.given.masks || {})[pic.card.id] || "", size: 1, options: Prefs.optionsOf(pic.card.face) }))
                 item.now = Qt.binding(() => row.now)
+            }
+        }
+        Loader {                                // (one the desktop's clock draws by itself: that clock)
+            readonly property var g: row.given
+            readonly property var place: pic.card.face && !pic.card.face.file && g && g.places ? g.places[pic.card.id] || null : null
+            readonly property var clock: row.c.things("widget").find(w => w.clock) || null
+            active: !!place && !!clock
+            width: g ? g.w : 0; height: g ? g.h : 0
+            anchors.centerIn: parent
+            scale: g && g.h ? Math.max(pic.width / g.w, pic.height / g.h) : 1
+            layer { enabled: active; smooth: true; mipmap: true; textureSize: pic.drawn }
+            sourceComponent: WidgetView {
+                id: view
+                readonly property var g: parent.g
+                still: true
+                desk: ({ pal: row.host.shownPal, now: row.now, weather: null, player: null, theme: "", screen: { name: row.c.shown.name, w: view.g.w, h: view.g.h, scale: view.g.scale } })
+                entry: ({ id: "clock", url: Things.url(parent.clock), options: { face: pic.card.id, date: row.c.get("desk.clock.date") }, box: parent.place.box, align: parent.place.align, ink: parent.place.ink,
+                          back: "none", u: 1, plate: 0, figures: [], mask: (view.g.masks || {})[pic.card.id] || "", face: { url: "", d: { place: parent.place } } })
             }
         }
         Column {

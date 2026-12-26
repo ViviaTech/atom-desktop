@@ -92,7 +92,7 @@ Item {
             { keys: ["B"], desc: "Back · close" },
             { keys: ["X"], desc: "Options for the app" },
             { keys: ["LB", "RB"], desc: "Previous / next page" },
-            { keys: ["Y"], desc: "The Theme page" },
+            { keys: ["Y"], desc: "The Customize page" },
             { keys: ["View"], desc: "Atom Manager" },
             { keys: ["Menu"], desc: "The top bar (Atom's style)" },
             { keys: ["Guide"], desc: "Close · held: the power page" }

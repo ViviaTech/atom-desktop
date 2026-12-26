@@ -173,7 +173,7 @@ AtomBackend::FeatureSpec AtomBackend::featureOf(const QJsonObject &mod, bool isM
     return fs;
 }
 
-// The options that change what you see (`look`) are the Theme page's: the page here has the others, by section.
+// The options that change what you see (`look`) are the Customize page's: the page here has the others, by section.
 QVariantMap AtomBackend::modulePageOf(const QJsonObject &mod)
 {
     QStringList names;
@@ -701,30 +701,20 @@ void AtomBackend::discardChanges()
     Q_EMIT placeChanged();
 }
 
-void AtomBackend::openThemeDoor(const QString &tab)
+// The Customize page (qml/Atom/customize/places.js has its places), on the screen the shell's things open on
+void AtomBackend::openCustomize(const QString &place)
 {
-    const QString target = tab.isEmpty() ? QStringLiteral("walls") : tab;
-    const qint64 nowSec = QDateTime::currentSecsSinceEpoch();
     const QString payload = QString::fromUtf8(QJsonDocument(QJsonObject{
-        {QStringLiteral("tab"), target},
-        {QStringLiteral("at"), nowSec},
+        {QStringLiteral("panel"), QStringLiteral("customize")},
+        {QStringLiteral("args"), QJsonObject{{QStringLiteral("at"), QJsonArray::fromStringList(place.split(QLatin1Char('/'), Qt::SkipEmptyParts))}}},
     }).toJson(QJsonDocument::Compact));
-
     QDBusMessage post = QDBusMessage::createMethodCall(
         QStringLiteral("org.kde.plasmashell"),
         QStringLiteral("/Atom"),
         QStringLiteral("org.viviatech.Atom"),
         QStringLiteral("Post"));
-    post << QStringLiteral("themeOpen") << payload;
+    post << QStringLiteral("open") << payload;
     QDBusConnection::sessionBus().call(post, QDBus::NoBlock);
-
-    QDBusMessage invoke = QDBusMessage::createMethodCall(
-        QStringLiteral("org.kde.kglobalaccel"),
-        QStringLiteral("/component/plasmashell"),
-        QStringLiteral("org.kde.kglobalaccel.Component"),
-        QStringLiteral("invokeShortcut"));
-    invoke << QStringLiteral("activate application launcher");
-    QDBusConnection::sessionBus().call(invoke, QDBus::NoBlock);
 }
 
 void AtomBackend::openManagerDoor(const QString &section)

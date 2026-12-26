@@ -4,7 +4,7 @@ import Atom
 // The shell's own surfaces on one screen (Shell.host() makes a set per screen, docs/taskbar/README.md R8): the sheet
 // its panels morph on (SheetWindow), the on-screen keyboard (KeyboardWindow, its own surface so it can appear above
 // the lock screen without exposing panels or notifications), its part of the power overlay (PowerWindow) and Game
-// Keeper's game menu over a game there (GameMenu, only while that module is on), and the look deck and the Customize page while
+// Keeper's game menu over a game there (GameMenu, only while that module is on), and the Customize page while
 // they're open. They belong to the screen, not to a
 // bar: a screen with no bar, or with two, still has exactly one of each. (A bar's own things, such as a docked floor,
 // stay with the bar.)
@@ -74,7 +74,6 @@ QtObject {
             onObjectAdded: (index, o) => o.gone.connect(() => { visitor.here = false })
         }
     }
-    property Visitor look: Visitor { kind: "look"; file: "look/LookWindow.qml" }
     property Visitor customize: Visitor { kind: "customize"; file: "customize/CustomizeWindow.qml" }
     // made only once the module is on
     property Instantiator gameMenu: Instantiator {

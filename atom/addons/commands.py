@@ -147,7 +147,7 @@ def _answer(a, found, failed, did):
 
 
 HOW = {"material": "atom material {key}", "face": "atom desk clock {key} (or atom lockscreen {key})", "ring": "atom selector {key}", "style": "atom bar style {key}",
-       "bar": "the taskbar's editor has it on its shelf", "button": "the taskbar's editor has it on its shelf", "switch": "it's in the Control Center",
+       "bar": "it's among what the taskbar can hold (atom customize taskbar)", "button": "it's among what the taskbar can hold (atom customize taskbar)", "switch": "it's in the Control Center",
        "widget": "atom desk add {key}", "panel": "atom open {key}   (a key for it: atom keys set {key} 'Meta+Shift+P')"}
 
 

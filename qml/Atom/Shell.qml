@@ -18,7 +18,6 @@ QtObject {
     // keys, alone, ... } (atom/addons/kinds.py); one with no file is drawn by a widget of the taskbar (portal(), below).
     // `pad`: a controller drives it as the keys do.
     readonly property var surfaces: ({ launcher: { name: "Launcher", pad: true }, power: { name: "Power", pad: true }, gamemenu: { name: "Game menu" },
-                                       bareditor: { name: "Edit the taskbar", pad: true }, look: { name: "The desktop's look", pad: true },
                                        customize: { name: "Customize", pad: true } })
     readonly property var panels: {
         const out = {}
@@ -67,6 +66,7 @@ QtObject {
     property double lastWeatherAt: 0        // throttle desk weather.py refreshes across screens
     property double lastAgendaAt: 0         // throttle clock agenda.py refreshes across screens
     property bool debug: false              // tests: log every transition (console.warn "ATOM")
+    property bool dry: debug                // ...and what would act is only said, not done (off in a test whose home is its own)
     property bool standInRadios: false      // tests: NetworkManager and BlueZ are the test's own (tools/nested/radios.py): they really run
     property bool quitting: false
     property Connections appWatch: Connections { target: Qt.application; function onAboutToQuit() { shell.quitting = true } }
@@ -88,7 +88,6 @@ QtObject {
         target: Bus
         function onMessage(topic, data) {
             if (topic === "bar") shell.takeBar(data)
-            else if (topic === "look" && data && data.op === "edit") shell.tryOn(data.tab, data.screen)
             else if (topic === "open" && data && data.panel) shell.open(data.panel, data.screen || shell.home((Qt.application.screens[0] || {}).name), null, data.args)       // (`atom open`, `atom customize`)
         }
     }
@@ -108,10 +107,8 @@ QtObject {
             || (kind !== "customize" && screen === screenName && ((kind === "launcher" && !(args && args.searchOnly))
                                                                   || (!!under && under.kind === "launcher")))
     }
-    // a page that has others of Atom's surfaces up to be looked at (the look deck behind it, the Customize page in its picture):
-    // those take no keys
-    readonly property bool looking: looks(kind)
-    function looks(k) { return k === "look" || k === "customize" }
+    // the page that has others of Atom's surfaces up to be looked at (the Customize page, in its picture): those take no keys
+    readonly property bool looking: kind === "customize"
     // the screen the shell's things open on (the launcher, the clipboard, notification cards): where the
     // islands are, else the active window's screen, else `fallback`
     function home(fallback) { return (bar && bar.screen) || Windows.activeScreen || fallback || "" }
@@ -140,12 +137,12 @@ QtObject {
     // The screens the shell's own full-screen surfaces cover: the launcher's (not its search-only finder, which
     // leaves the screen be). KWin's rice_islands script reads it (Bus Peek "cover") as it does a fullscreen
     // window: the bar's islands get out of the way, to another screen, as they do for a game. And the one screen
-    // whose bar must show wherever the pointer goes (`pin`): the taskbar editor's (its bar is its workbench) and the look deck's.
+    // whose bar must show wherever the pointer goes (`pin`): the Customize page's.
     // `every`: the islands on every screen (taskbar.follow off).
     function updateCover() {
         const home = kind === "launcher" ? { screen: screen, args: args } : under && under.kind === "launcher" && kind !== "customize" ? under : null
         const on = home && home.screen && !(home.args && home.args.searchOnly)
-        const next = { screens: on ? [home.screen] : [], pin: kind === "bareditor" || kind === "customize" || (kind === "look" && !under) ? screen : "", every: !follow }
+        const next = { screens: on ? [home.screen] : [], pin: kind === "customize" ? screen : "", every: !follow }
         const now = Bus.get("cover")
         if (JSON.stringify({ screens: now && now.screens ? now.screens : [], pin: now && now.pin ? now.pin : "", every: !!(now && now.every) }) !== JSON.stringify(next))
             Bus.set("cover", next)
@@ -160,7 +157,7 @@ QtObject {
         // a game controller drives the full-screen ones as the keyboard does (Atom.Native Gamepad: read only
         // while one of them is open, never while a game is)
         Gamepad.active = !!(surfaces[kind] || {}).pad
-        if (!looks(kind)) behind = null         // (`looking` may not have heard of it yet)
+        if (kind !== "customize") behind = null         // (`looking` may not have heard of it yet)
     }
 
     // The shell's surfaces (sheet, power overlay, game menu: ScreenSurfaces), ONE set per screen, owned here and
@@ -269,7 +266,7 @@ QtObject {
     // (`real`): there it would be the person's real one.
     function act(who, what, does, real) {
         if (debug) console.warn("ATOM", who, "run", what)
-        if (!debug || real) does()
+        if (!dry || real) does()
     }
     // Atom Settings, on a page ("kcm_bluetooth", "atom_keys"; "": where it opens by itself). By its path: the session's PATH may not have it.
     function settings(page) {
@@ -279,16 +276,18 @@ QtObject {
     }
     property RiceShell sh: RiceShell {}
 
-    // The look deck (look/LookDeck.qml: how the desktop looks, tried on the desktop itself), on its tab `tab`; `more`: { ask: the
-    // question it's on, all: for every screen }
-    function tryOn(tab, scr, more) { open("look", scr || home(""), null, Object.assign({ tab: tab || "whole" }, more || {})) }
-    // The Customize page, at a place of it ("taskbar", an island, a widget; [] or nothing: the desktop taken apart)
-    function customize(at, scr) { open("customize", scr || home(""), null, { at: at || [] }) }
-    // ...and what the look deck has up behind it, dressed in what's being tried on: a panel or "keyboard" ({ kind, screen, floor: how far
-    // down the screen it may reach; 0: where it always is }), which take no keys there; the launcher is `under` it, as under the power
-    // page. The Customize page shows both at once in its picture: `launcher`
+    // The Customize page, at a place of it (["taskbar"], ["taskbar", an island or a widget]; [] or nothing: the desktop taken apart). `bar`:
+    // which taskbar's, by its id, where a screen has two
+    function customize(at, scr, bar) { open("customize", scr || home(""), null, { at: at || [], bar: bar || 0 }) }
+    // ...and what it has up to be looked at in its picture: the launcher (`under` it, as under the power page) and a panel or "keyboard"
+    // ({ kind, screen })
     property var behind: null
-    // The Customize page (customize/Page.qml): the screen whose desktop it shows in its place ("": none). Its picture is drawn by the
+    function show(k) {
+        if (!looking) return
+        if (!under) under = { kind: "launcher", screen: screen, args: ({}) }
+        behind = { kind: k, screen: screen }
+    }
+    // The screen whose desktop the page (customize/Page.qml) shows in its place ("": none). Its picture is drawn by the
     // page, so the desktop there does without its own, and what's opened behind it is only looked at.
     property string posed: ""
     // ...and the screen it shows: that one, or another picked on it, whose desktop stays as it is
@@ -304,14 +303,6 @@ QtObject {
     function setBlur(by, layer, shapes, screen) {
         const rest = blurs.filter(b => b.by !== by)
         if (shapes.length || rest.length !== blurs.length) blurs = shapes.length ? rest.concat([{ by: by, layer: layer, screen: screen, shapes: shapes }]) : rest
-    }
-    property real deckTop: 0                // (where the deck stands on its screen: messages stay above it)
-    function showBehind(k, floor, launcher) {
-        if (!looking) return
-        const home = k === "launcher" || launcher === true
-        if (home !== !!under) under = home ? { kind: "launcher", screen: screen, args: ({}) } : null
-        behind = k && k !== "launcher" ? { kind: k, screen: screen, floor: floor } : null
-        updateCover()
     }
     function toggle(k, scr, anchorRect, a) {
         scr = screenFor(k, scr) || scr

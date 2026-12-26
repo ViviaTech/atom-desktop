@@ -29,6 +29,7 @@ Item {
     property string stopKind: "button"
     readonly property string stopLabel: press.label
     property real ringGap: 4
+    property real stopLead: 0                   // buttons of its own on it: where the first begins (Right goes on to them)
     function activate() { press.pressed() }
     function menu() { press.asked() }
     function grip() { press.gripped() }

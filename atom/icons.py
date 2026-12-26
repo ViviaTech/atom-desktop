@@ -1,4 +1,4 @@
-"""The icon theme. The setting icons.set is made active: any that's installed (installed(), which the Theme page's Icons
+"""The icon theme. The setting icons.set is made active: any that's installed (installed(), which the Customize page's Icons
 shows), or Atom's coloured set, Papirus-Rice, which is built here: Papirus-Dark with folder icons in
 the Papirus colour closest to the wallpaper accent, in ~/.local/share/icons, so no root is needed
 (papirus-folders would rewrite /usr/share/icons instead)."""

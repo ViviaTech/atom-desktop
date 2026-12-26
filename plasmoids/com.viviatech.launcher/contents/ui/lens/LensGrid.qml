@@ -3,25 +3,20 @@ import QtQuick.Effects
 import Atom
 import Rice
 
-// A grid of pictures on a LensPage (your wallpapers, what wallhaven found, the Games page's library): rounded tiles that
-// fade out at the bottom (and at the top once scrolled), each with its badges (the screens it's on), a colour dot (the
-// accent it gives) and a state ("Adding…", "Added"); one without a picture draws `plain` (it reads its item as
-// parent.it). The grid is ONE place for the focus that walks itself (a Focusable
-// region): the keys move a tile at a time and it scrolls to keep it in sight; the pointer picks the tile it rests
-// on (nothing scrolls under it). Its owner keeps the index (index, moved(i)) and says what a tile shows.
+// A grid of pictures on a LensPage (the Games page's library): rounded tiles that fade out at the bottom (and at the top
+// once scrolled); one without a picture draws `plain` (it reads its item as parent.it). The grid is ONE place for the
+// focus that walks itself (a Focusable region): the keys move a tile at a time and it scrolls to keep it in sight; the
+// pointer picks the tile it rests on (nothing scrolls under it). Its owner keeps the index (index, moved(i)) and says
+// what a tile shows.
 Item {
     id: sg
-    required property Item studio
+    required property Item host
     property var list: []
     property int index: 0
     property string fkey: "grid"
     property string act: Words.use(false)
     property var thumbOf: function (it) { return it.thumb }
-    property var badgesOf: function (it) { return [] }
-    property var dotOf: function (it) { return "" }
-    property var stateOf: function (it) { return "" }      // "" | "busy" | "done"
     property var tagOf: function (it) { return it.name || "" }
-    property var descOf: function (it) { return "" }
     signal moved(int i)
     signal activated(var it)
     signal menu(var it, Item at)            // a right click on a tile
@@ -29,10 +24,9 @@ Item {
     property real aspect: 9 / 16
     property int pixels: 360                // how wide its pictures are decoded
     property Component plain: null
-    property bool filling: false            // its pictures are still being made: each fades in as it comes
-    readonly property var lk: studio.look
+    readonly property var lk: host.look
     readonly property alias focusRegion: region
-    function d(px) { return studio.d(px) }
+    function d(px) { return host.d(px) }
 
     readonly property real gap: d(18)
     readonly property int cols: Math.max(2, Math.round((width + gap) / (d(base) + gap)))
@@ -105,7 +99,7 @@ Item {
             onContentYChanged: {
                 if (gridHover.hovered) sg.hoverIdx = sg.tileAtGrid(gridHover.point.position.x, gridHover.point.position.y, true)
                 if (sg.clampingScroll) return
-                if (sg.studio.focused === region) sg.studio.followScroll(region)
+                if (sg.host.focused === region) sg.host.followScroll(region)
             }
             onMovementStarted: {
                 sg.scrollMode = "drag"
@@ -113,17 +107,16 @@ Item {
                 scrollS.to = grid.contentY
                 scrollS.jump(grid.contentY)
                 sg.syncingScroll = false
-                sg.studio.quiet(350)
+                sg.host.quiet(350)
             }
             onMovementEnded: {
                 if (sg.scrollMode === "drag") sg.scrollMode = "idle"
-                if (sg.studio.focused === region) region.syncVisibleFocus()
+                if (sg.host.focused === region) region.syncVisibleFocus()
             }
             delegate: Item {
                 id: tile
                 required property int index
                 readonly property var it: sg.list[index] || null
-                readonly property string state_: it ? sg.stateOf(it) : ""
                 width: grid.cellWidth; height: grid.cellHeight
                 RoundImage {
                     width: sg.tileW; height: sg.tileH
@@ -132,7 +125,6 @@ Item {
                     fill: C.alpha(sg.lk.surfaceHigh, 0.5)
                     shadowBlur: sg.d(14)
                     sourceWidth: sg.pixels
-                    fadeIn: sg.filling
                     source: tile.it ? sg.urlOf(sg.thumbOf(tile.it)) : ""
                 }
                 Loader {
@@ -140,40 +132,6 @@ Item {
                     width: sg.tileW; height: sg.tileH
                     active: !!sg.plain && !!tile.it && !sg.thumbOf(tile.it)
                     sourceComponent: sg.plain
-                }
-                Row {       // its badges (the screens it's on)
-                    x: sg.d(8); y: sg.d(8)
-                    spacing: sg.d(4)
-                    Repeater {
-                        model: tile.it ? sg.badgesOf(tile.it) : []
-                        Rectangle {
-                            required property var modelData
-                            width: bt.width + sg.d(14); height: sg.d(19); radius: sg.d(6)
-                            color: C.alpha(sg.lk.surfaceLowest, 0.78)
-                            Text { id: bt; anchors.centerIn: parent; text: modelData; color: sg.lk.fg; font.family: Tokens.font.ui; font.weight: Font.Bold; font.pixelSize: sg.d(11) }
-                        }
-                    }
-                }
-                Rectangle {     // its colour (the accent it would give)
-                    readonly property string c: tile.it ? sg.dotOf(tile.it) : ""
-                    visible: c !== ""
-                    x: sg.tileW - width - sg.d(10); y: sg.tileH - height - sg.d(10)
-                    width: sg.d(14); height: width; radius: width / 2
-                    color: c || "transparent"
-                    border.width: sg.d(2); border.color: Qt.rgba(0, 0, 0, 0.35)
-                }
-                Rectangle {     // its state: on its way, or in
-                    visible: tile.state_ !== ""
-                    x: sg.tileW - width - sg.d(8); y: sg.d(8)
-                    width: stT.width + sg.d(18); height: sg.d(24); radius: sg.d(8)
-                    color: tile.state_ === "done" ? sg.lk.primary : C.alpha(sg.lk.surfaceLowest, 0.82)
-                    Row {
-                        id: stT
-                        anchors.centerIn: parent
-                        spacing: sg.d(4)
-                        Text { anchors.verticalCenter: parent.verticalCenter; text: tile.state_ === "done" ? "check" : "downloading"; color: tile.state_ === "done" ? sg.lk.surfaceLowest : sg.lk.fg; font.family: Tokens.font.icons; font.pixelSize: sg.d(15) }
-                        Text { anchors.verticalCenter: parent.verticalCenter; text: tile.state_ === "done" ? "Added" : "Adding…"; color: tile.state_ === "done" ? sg.lk.surfaceLowest : sg.lk.fg; font.family: Tokens.font.ui; font.weight: Font.Bold; font.pixelSize: sg.d(11.5) }
-                    }
                 }
                 // click-only MouseArea inside contentItem so GridView's native click-and-drag scrolling still steals drags
                 // (hover is handled strictly by inputLayer in viewport coords so cached off-screen rows never steal hover)
@@ -184,7 +142,7 @@ Item {
                     onClicked: m => {
                         const p = mapToItem(grid, m.x, m.y)
                         if (p.y < 0 || p.y >= grid.height || !tile.it) return
-                        sg.studio.pointedTile(region, tile.index, true)
+                        sg.host.pointedTile(region, tile.index, true)
                         if (m.button === Qt.LeftButton) sg.activated(tile.it)
                         else sg.menu(tile.it, tile)
                     }
@@ -201,7 +159,7 @@ Item {
                 sg.syncingScroll = true
                 grid.contentY = clamped
                 sg.syncingScroll = false
-                if (sg.scrollMode === "wheel" && Math.abs(to - value) < sg.tileH * 0.35 && sg.studio.focused === region) {
+                if (sg.scrollMode === "wheel" && Math.abs(to - value) < sg.tileH * 0.35 && sg.host.focused === region) {
                     region.syncVisibleFocus()
                 }
             }
@@ -209,7 +167,7 @@ Item {
                 if (!moving) {
                     const wasWheel = sg.scrollMode === "wheel"
                     if (sg.scrollMode !== "drag") sg.scrollMode = "idle"
-                    if (wasWheel && sg.studio.focused === region) region.syncVisibleFocus()
+                    if (wasWheel && sg.host.focused === region) region.syncVisibleFocus()
                 }
             }
         }
@@ -226,10 +184,10 @@ Item {
             id: gridHover
             cursorShape: sg.hoverIdx >= 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
             onPointChanged: {
-                sg.studio.notePointer(point.scenePosition)
+                sg.host.notePointer(point.scenePosition)
                 const i = sg.tileAtGrid(point.position.x, point.position.y, true)
                 sg.hoverIdx = i
-                if (i >= 0) sg.studio.pointedTile(region, i)
+                if (i >= 0) sg.host.pointedTile(region, i)
             }
             onHoveredChanged: if (!hovered) sg.hoverIdx = -1
         }
@@ -248,7 +206,7 @@ Item {
     // the grid as one place for the focus
     Focusable {
         id: region
-        studio: sg.studio
+        host: sg.host
         anchors.fill: view
         region: true
         mouse: false
@@ -257,7 +215,6 @@ Item {
         lensRadius: sg.d(14)
         readonly property var w: sg.list[sg.index] || null
         tag: w ? sg.tagOf(w) : ""
-        desc: w ? sg.descOf(w) : ""
         act: sg.act
         onActivated: if (w) sg.activated(w)
         function current() { return w }
@@ -363,25 +320,25 @@ Item {
         // otherwise where it was
         function enterFrom(r, dx, dy) {
             if (dy > 0 && sg.list.length) {
-                const row = Math.ceil((grid.contentY - sg.d(4)) / sg.cellH), p = mapFromItem(sg.studio, r.x + r.width / 2, 0)
+                const row = Math.ceil((grid.contentY - sg.d(4)) / sg.cellH), p = mapFromItem(sg.host, r.x + r.width / 2, 0)
                 const col = Math.max(0, Math.min(sg.cols - 1, Math.floor((p.x - sg.d(12)) / (sg.tileW + sg.gap))))
                 setIndex(Math.min(sg.list.length - 1, Math.max(0, row) * sg.cols + col), true)
             } else reveal(sg.index, true)
         }
         function lensClipRect() {
-            return view.mapToItem(sg.studio, 0, 0, view.width, view.height)
+            return view.mapToItem(sg.host, 0, 0, view.width, view.height)
         }
         function lensRect() {
             if (!sg.list.length) return null
             const i = sg.index, x = (i % sg.cols) * (sg.tileW + sg.gap), y = rowOf(i) * sg.cellH - grid.contentY
-            return grid.mapToItem(sg.studio, x, y, sg.tileW, sg.tileH)
+            return grid.mapToItem(sg.host, x, y, sg.tileW, sg.tileH)
         }
         Component.onCompleted: revealSoon.restart()
     }
     // the list arrives after the page (or a new one replaces it): the grid goes to the focused one
-    Timer { id: revealSoon; interval: 0; onTriggered: { region.reveal(sg.index, false); if (sg.studio.focused === region) sg.studio.relens(true) } }
+    Timer { id: revealSoon; interval: 0; onTriggered: { region.reveal(sg.index, false); if (sg.host.focused === region) sg.host.relens(true) } }
     onTileWChanged: revealSoon.restart()
-    onIndexChanged: sg.studio.tileMoved(region)
+    onIndexChanged: sg.host.tileMoved(region)
     property int lastCount: 0
     onListChanged: if (list.length !== lastCount) { lastCount = list.length; revealSoon.restart() }
     function toTop() {
@@ -408,6 +365,6 @@ Item {
         }
         scrollS.to = target
         if (!scrollS.moving) sg.scrollMode = "idle"
-        sg.studio.quiet(320)
+        sg.host.quiet(320)
     }
 }

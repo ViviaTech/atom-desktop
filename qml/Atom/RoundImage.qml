@@ -4,7 +4,7 @@ import Rice
 
 // A picture with rounded corners and a soft shadow: an Image cut by a mask (MultiEffect). A grid passes one shared
 // mask (`mask`, the tiles' size) so its tiles don't each make their own.
-// Not Kirigami's ShadowedTexture: its material keeps the source image's texture, and a Theme page section going away
+// Not Kirigami's ShadowedTexture: its material keeps the source image's texture, and a page's section going away
 // with its pictures crashed plasmashell's render thread (SEGV in libKirigamiPrimitives, nested, 2026-11-21).
 Item {
     id: ri

@@ -128,7 +128,7 @@ class Written(unittest.TestCase):
     def test_published(self):
         self.assertTrue(lock.publish([self.s], self.pal, self.cfg()))
         d = unqml(lock.DATA)
-        self.assertEqual(util.load_json(lock.LAST), d)               # (what the Theme page's cards draw)
+        self.assertEqual(util.load_json(lock.LAST), d)               # (what the Customize page's cards draw)
         self.assertEqual((d["face"], d["main"]), ("monument", "DP-1"))
         s = d["screens"]["DP-1"]
         self.assertEqual(s["fallback"], self.img.as_uri())           # (a name with # and quotes is still that file)

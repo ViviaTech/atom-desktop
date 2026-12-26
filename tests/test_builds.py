@@ -1,7 +1,6 @@
 """atom/builds.py: what a system update outgrew is built again, once per system; a glass that keeps itself off is said
 once. No real build, KWin or notification: each is a stand-in. (The effect's side: tools/nested/test-glass-guard.sh.)"""
 import json
-import os
 import sys
 import tempfile
 import time

@@ -1,8 +1,8 @@
 #!/bin/bash
 # Bar buttons (plasmoids/com.viviatech.button, atom/buttons.py) in a nested Plasma: a bar with a button of the test's own
 # (a BarButton that says what happens to it), the clipboard's, one that turns its add-on on, the room's lights (there only
-# where lights answer) and one nobody declares; pressed, wheeled and middle-clicked, then one brought in from the
-# editor's shelf. Commands are only logged (Shell.debug).
+# where lights answer) and one nobody declares; pressed, wheeled and middle-clicked, then one more
+# added. Commands are only logged (Shell.debug).
 #   tools/nested/test-bar-buttons.sh [OUT_DIR]      (copies the log and shots there too)
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -93,16 +93,7 @@ mark "clipboard"; $F move "$c" 1226 wait 200 move $((c + 1)) 1227 wait 300 click
 mark "clipboard closed"; $F move "$c" 1226 wait 200 click wait 900
 mark "switch"; $F move "$s" 1226 wait 200 move $((s + 1)) 1227 wait 300 click wait 500; shot switch
 js 'locked = false; print("unlocked " + !locked)' >> "$N/out/app.log"; sleep 1
-K() { $F "$@" wait 350; }
-mark "open"; python3 "$REPO/rice.py" bar edit >> "$N/out/app.log" 2>&1; sleep 2.5
-idx=$(grep -o "ATOM editor catalog \[.*\]" "$L" | tail -1 | sed 's/^ATOM editor catalog //' | python3 -c "import json, sys; print(json.load(sys.stdin).index('com.viviatech.button#atom/overview'))" 2>/dev/null || echo -1)
-echo "overview at shelf row $idx" >> "$N/out/app.log"
-mark "to shelf"; K key 103 key 103
-if [ "$idx" -ge 0 ]; then for _ in $(seq 1 "$idx"); do $F key 108 wait 60; done; fi
-sleep 0.5; shot shelf
-mark "bring"; K key 28; sleep 1.5
-mark "brought"; K key 28; sleep 0.5; shot brought
-mark "done"; K key 1; sleep 2; shot done
+mark "add"; python3 "$REPO/rice.py" bar add --bar 1 "com.viviatech.button#atom/overview" >> "$N/out/app.log" 2>&1; sleep 2; shot added
 o=$(report | python3 -c "import json, sys; r = json.load(sys.stdin); print(next((x[0] for i in r['islands'] for x in i['items'] if x[1] == 'com.viviatech.button' and x[0] > 10), ''))")
 echo "overview is applet $o" >> "$N/out/app.log"
 js "var w = panelById(1).widgetById($o); w.currentConfigGroup = ['General']; print('its config ' + w.readConfig('button'))" >> "$N/out/app.log"
@@ -143,8 +134,7 @@ if widths.get(8, 0) > 0:
           rooms and abs(int(rooms[-1]) - (x[2] + x[4] / 2)) < 4, (rooms, x))
 else:
     print("     (no lights answer here: the room's button stays away)")
-check("the shelf lists a button of each", "overview at shelf row -1" not in app, app[-300:])
-check("brought in from the shelf it's the one picked", "its config atom/overview" in app, re.findall(r"overview is.*|its config.*", app))
+check("one that's added is the one asked for", "its config atom/overview" in app, re.findall(r"overview is.*|its config.*", app))
 check("and does what it says", "ATOM button atom/overview run" in phase("overview"), phase("overview")[:300])
 errs = [l for l in log.splitlines() if ("viviatech.button" in l or "AtomBar" in l or "BarButton" in l or "Live.qml" in l or "qml/Atom/" in l)
         and ("rror" in l or "Cannot" in l or "is not a function" in l or "Unable" in l)]

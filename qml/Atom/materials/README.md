@@ -3,7 +3,7 @@
 A material is what Atom's surfaces are made of: the taskbar's islands, the launcher (and the power page), the
 sheets, notifications, the on-screen keyboard and the game menu, and, drawn by KWin, the space under see-through
 app windows. Each screen wears three (one for its taskbar, one for its launcher, one for its windows); pick them on
-the look deck (`atom look edit`) or with `atom material NAME`.
+the Customize page (`atom customize look`) or with `atom material NAME`.
 
 Every material is a **field as big as the screen**, and every surface wearing it shows its own cut of that field,
 so the islands, the launcher and the windows of one screen wear exactly the same material.
@@ -31,7 +31,7 @@ One of yours is an add-on that brings a `material` ([docs/ADDONS.md](../../../do
 atom addon new material you.ember            # a working one to start from
 atom addon link ember                        # used from that folder (atom addon check ember: does it build?)
 atom material ember                          # wear it everywhere (or pick it: atom look edit)
-atom material set ember glow 0.8             # an option (or in the look deck, Fine tune)
+atom material set ember glow 0.8             # an option (or on the Customize page)
 ```
 
 A whole material also fits in one file, to pass around: a `.glsl` file starting with its addon.json in a comment.
@@ -56,7 +56,7 @@ A whole material also fits in one file, to pass around: a `.glsl` file starting 
 | | `"live"` | it lies over KWin's live blur of whatever is behind, windows included: its alpha lets the blur show |
 | | `"transparent"` | true transparency with no blur behind: its alpha lets whatever is behind show sharp |
 | `inputs` | `["palette"]` | what it reads besides the palette: `"frost"`, `"wallpaper"`, `"time"` (see below) |
-| `options` | `[]` | up to 4 numbers, each one a slider in the look deck, Fine tune |
+| `options` | `[]` | up to 4 numbers, each one a slider on the Customize page |
 | `grain` | `0` | Atom's fine grain over it (0..1; Sanded glass 0.05, Satin 0.075) |
 | `veilScale` | `1` | how much of a surface's veil (the palette's darkest surface laid over it so text reads) it takes: Aurora 0.42, so its colours stay |
 | `surfaces` | `{"veil": 0}` | the veil on surfaces carrying icons and text: the bar's islands, the sheets, the keyboard |
@@ -109,7 +109,7 @@ names starting `atom`, `Atom` or `qt_` are Atom's; up to 64 KiB. Your material r
 see-through window: keep it cheap.
 
 **Time.** A material that moves asks for `"time"`. It moves only where a frame per refresh is affordable: the
-launcher and the power page while they show, and its card on the Theme page while the card has the focus or the
+launcher and the power page while they show, and its card on the Customize page while the card has the focus or the
 pointer. On the taskbar, the sheets and under app windows `time` stays 0. Design it to look right standing still.
 It wraps every hour.
 

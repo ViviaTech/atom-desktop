@@ -3,14 +3,14 @@ import Atom
 import Rice
 
 // What the page's buttons do (a row names it: run(name, with)). Everything is one of Atom's own commands, in the page's one queue
-// (LookModel), which keeps the way back and is a dry run in the nested tests.
+// (Commands), which keeps the way back and is a dry run in the nested tests.
 QtObject {
     id: deeds
     required property Here c
     required property var page
     readonly property var m: deeds.c.model
     readonly property var on: deeds.c.all ? [] : ["--screen", deeds.c.target]
-    function rice(key, args, opts) { deeds.m.run("live:" + key, deeds.m.riceCmd(args), opts || null) }
+    function rice(key, args) { deeds.m.run(key, deeds.m.riceCmd(args)) }
 
     function run(name, w, extra) {
         const c = deeds.c, m = deeds.m, module = String(name).split(":")
@@ -50,18 +50,18 @@ QtObject {
         case "wall": m.run("wall", m.riceCmd([w, "--screen", c.target])); return
         case "anyWall": { const all = ((m.page && m.page.walls) || []).filter(x => x.path !== c.shown.image); if (all.length) deeds.run("wall", all[Math.floor(Math.random() * all.length)].path); return }
         case "addWall": files.open(); return
-        case "wallFolder": deeds.page.leave(() => { if (Shell.debug) console.warn("ATOM customize run folder", m.page.dir); else Qt.openUrlExternally("file://" + m.page.dir) }); return
-        case "depthAgain": if (Shell.debug) console.warn("ATOM customize run depth job"); else sh.connectSource('setsid -f "$HOME/.config/plasma-rice/bin/depth.py" job >/dev/null 2>&1 #depth'); return
+        case "wallFolder": deeds.page.leave(() => { if (Shell.dry) console.warn("ATOM customize run folder", m.page.dir); else Qt.openUrlExternally("file://" + m.page.dir) }); return
+        case "depthAgain": if (Shell.dry) console.warn("ATOM customize run depth job"); else sh.connectSource('setsid -f "$HOME/.config/plasma-rice/bin/depth.py" job >/dev/null 2>&1 #depth'); return
         // ---- looks ----
-        case "keepLook": deeds.page.ask({ name: "Keep this look", line: "Everything as it is now, on every screen. What's set of the add-ons stays out of it.", hint: "Its name", start: deeds.name(), done: n => m.run("save", m.riceCmd(["look", "save", n])) }); return
+        case "keepLook": deeds.page.ask({ name: "Keep this look", line: "Everything as it is now, on every screen. What's set of the add-ons stays out of it.", hint: "Its name", start: deeds.name(), most: m.page ? m.page.nameMost : 0, done: n => m.run("save", m.riceCmd(["look", "save", n])) }); return
         case "saveLook": m.run("save", m.riceCmd(["look", "save", w])); return
         case "wearLook": m.run("look", m.riceCmd(["look", "load", w])); return
         case "removeLook": m.run("delete:" + w, m.riceCmd(["look", "delete", w])); return
         case "wearReady": m.wearReady(w); return
         // ---- the rest ----
         case "module": deeds.rice("module", ["modules", w ? "enable" : "disable", module[1]]); return
-        case "keyboardSetup": deeds.page.leave(() => { if (!Shell.debug) sh.connectSource('setsid -f python3 "$HOME/.config/plasma-rice/bin/rgb.py" setup >/dev/null 2>&1 #kbsetup') }); return
-        case "lockNow": deeds.page.leave(() => { if (!Shell.debug) sh.exec("lock", ["loginctl", "lock-session"]) }); return
+        case "keyboardSetup": deeds.page.leave(() => { if (!Shell.dry) sh.connectSource('setsid -f python3 "$HOME/.config/plasma-rice/bin/rgb.py" setup >/dev/null 2>&1 #kbsetup') }); return
+        case "lockNow": deeds.page.leave(() => { if (!Shell.dry) sh.exec("lock", ["loginctl", "lock-session"]) }); return
         case "lead": deeds.rice("lead", ["look", "lead", w]); return
         case "fixScreens": deeds.rice("fix", ["displays", "--fix"]); return
         case "openPanel": deeds.page.leave(() => Shell.open(w, null)); return
@@ -80,7 +80,7 @@ QtObject {
     property var saying: null
     function key(panel, code, say) {
         deeds.saying = say
-        if (Shell.debug) { console.warn("ATOM customize run keys set", panel.key, code); return }
+        if (Shell.dry) { console.warn("ATOM customize run keys set", panel.key, code); return }
         sh.exec("key", deeds.m.riceCmd(code ? ["keys", "set", panel.key, String(code)] : ["keys", "clear", panel.key]))
     }
     property RiceShell shell: RiceShell {

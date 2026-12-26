@@ -2,7 +2,7 @@ import QtQuick
 import Atom
 import Rice
 
-// Atom's scene, under everything: the backdrop chosen on the Theme page (Atom Backdrop, the power page's too), pulled a
+// Atom's scene, under everything: the launcher's backdrop (Atom Backdrop, the power page's too), pulled a
 // little out of focus as the launcher opens (a slow zoom, picture styles only: KWin's live blur can't be scaled), a
 // game's art (always sharp, uniform across every material) while a game has the focus, a gradient from the top edge
 // under the top bar, one from the bottom under the hints and a shade on the left under the caption; matte's grain over it all. (No light round the whole
@@ -35,8 +35,7 @@ Item {
 
     // a game's art while a game has the focus, the Steam way (the user, 2026-11-23: Yakuza 0's was zoomed until its
     // characters were cut): the whole picture at its own proportions across the width, from the top, fading into the
-    // scene at its bottom; always sharp across every page and every launcher material (never blurred by material). A
-    // wallpaper previewed on the Theme page fills the screen instead (`sharp`). Two slots: a new picture loads into
+    // scene at its bottom; always sharp across every page and every launcher material (never blurred by material). Two slots: a new picture loads into
     // the hidden one and fades in once it's ready; a slot still fading out is never given a new picture (it'd pop):
     // the newest waits for it. Each slot's fade mask is a lightweight single-pass shader layer made once per picture.
     Item {
@@ -44,38 +43,33 @@ Item {
         anchors.fill: parent
         opacity: scene.stage.bgO
         readonly property string want: scene.stage.focusItem && scene.stage.focusItem.hero ? scene.stage.focusItem.hero : ""
-        readonly property bool wall: !!(scene.stage.focusItem && scene.stage.focusItem.sharp)       // a wallpaper previewed: fills
         property int shown: -1              // the slot in view (-1: none)
         property string waiting: ""         // a picture for a slot still fading out
-        property bool waitingWall: false
         readonly property real dpr: scene.stage.devicePixelRatio || 1
         function slotItem(i) { return i === 0 ? s0 : s1 }
         function retarget() {
-            const w = art.want, isWall = art.wall
+            const w = art.want
             if (!w) { art.shown = -1; art.waiting = ""; return }
             for (let i = 0; i < 2; i++) {
                 const s = art.slotItem(i)
-                if (String(s.source) === w && s.wall === isWall) { art.shown = i; art.waiting = ""; return }
+                if (String(s.source) === w) { art.shown = i; art.waiting = ""; return }
             }
             const k = art.shown === 0 ? 1 : art.shown === 1 ? 0 : (s0.level <= s1.level ? 0 : 1), other = art.slotItem(k)
-            if (other.level > 0.004) { art.waiting = w; art.waitingWall = isWall; return }      // it must go first (the shown one stays meanwhile)
-            other.assign(w, isWall); art.shown = k; art.waiting = ""
+            if (other.level > 0.004) { art.waiting = w; return }      // it must go first (the shown one stays meanwhile)
+            other.assign(w); art.shown = k; art.waiting = ""
         }
         onWantChanged: art.retarget()
-        onWallChanged: art.retarget()
         function settled(i) {               // slot i has faded out: a waiting picture can go in it
             if (!art.waiting || art.slotItem(i).level > 0.004) return
-            const w = art.waiting, isWall = art.waitingWall; art.waiting = ""
-            if (w !== art.want || isWall !== art.wall) return
-            art.slotItem(i).assign(w, isWall); art.shown = i
+            const w = art.waiting; art.waiting = ""
+            if (w !== art.want) return
+            art.slotItem(i).assign(w); art.shown = i
         }
         component Slot: Image {
             id: im
             required property int slot
-            property bool wall: false
             property bool everReady: false
-            function assign(url, isWall) {
-                im.wall = isWall
+            function assign(url) {
                 im.everReady = false
                 im.source = url
                 if (im.status === Image.Ready) im.everReady = true
@@ -89,15 +83,15 @@ Item {
             visible: im.level > 0.004
             x: 0; y: 0
             width: parent.width
-            // its own proportions across the width (a wallpaper: the whole screen, cropped as a wallpaper is)
-            height: im.wall ? parent.height : im.implicitWidth > 0 ? Math.round(im.width * im.implicitHeight / im.implicitWidth) : 0
-            fillMode: im.wall ? Image.PreserveAspectCrop : Image.Stretch
+            // its own proportions across the width
+            height: im.implicitWidth > 0 ? Math.round(im.width * im.implicitHeight / im.implicitWidth) : 0
+            fillMode: Image.Stretch
             asynchronous: true
             cache: true
             retainWhileLoading: true
             smooth: true
             sourceSize.width: Math.round(parent.width * art.dpr)
-            layer.enabled: im.visible && im.source != "" && !im.wall
+            layer.enabled: im.visible && im.source != ""
             layer.effect: fadeEffect
         }
         Component {
@@ -111,7 +105,7 @@ Item {
         // and white game logos stay legible; identical across every launcher material)
         Rectangle {
             anchors.fill: parent
-            readonly property real alpha: art.wall ? 0.12 : (scene.stage.look.light ? 0 : 0.24)
+            readonly property real alpha: scene.stage.look.light ? 0 : 0.24
             color: C.alpha(scene.stage.look.surfaceLowest, alpha)
             opacity: art.level
             visible: opacity > 0.004 && alpha > 0
@@ -121,7 +115,7 @@ Item {
     // a gradient from the top edge (the top bar's ground) and a shade on the left (the caption's)
     // (on a light theme with game art, the flat veil above is off so the hero stays vivid; keep the top band strong
     // enough for the top bar and date, and ease the left shade slightly so the art breathes)
-    readonly property real lightGame: scene.stage.look.light && !art.wall ? art.level : 0
+    readonly property real lightGame: scene.stage.look.light ? art.level : 0
     Rectangle {
         anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
         height: scene.stage.d(250)

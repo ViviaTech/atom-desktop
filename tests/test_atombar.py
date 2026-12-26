@@ -2,44 +2,29 @@
 (qml/AtomBar/geometry.js), offscreen with qmltestrunner (tests/qml/tst_atombar_*.qml), and the container
 package's shape (plasmoids/com.viviatech.bar)."""
 import json
-import os
 import re
-import shutil
-import subprocess
 import unittest
 from pathlib import Path
 
+from tests.qmljs import RUNNER, passes
+
 ROOT = Path(__file__).resolve().parent.parent
-RUNNER = next((c for c in ("/usr/lib/qt6/bin/qmltestrunner", "/usr/lib64/qt6/bin/qmltestrunner", shutil.which("qmltestrunner6"),
-                           shutil.which("qmltestrunner-qt6")) if c and Path(c).exists()), None)
 CONTAINER = ROOT / "plasmoids/com.viviatech.bar"
-
-
-def run(qml):
-    env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_FORCE_STDERR_LOGGING="1")
-    return subprocess.run([RUNNER, "-input", str(ROOT / "tests" / "qml" / qml), "-import", str(ROOT / "qml")],
-                          cwd=ROOT, env=env, capture_output=True, text=True, timeout=180)
 
 
 @unittest.skipUnless(RUNNER, "needs qmltestrunner (qt6-declarative)")
 class Logic(unittest.TestCase):
-    def check(self, qml):
-        out = run(qml)
-        text = out.stdout + out.stderr
-        self.assertIn("Totals:", text, text[-3000:])
-        self.assertEqual(out.returncode, 0, "\n".join(l for l in text.splitlines() if l.startswith(("FAIL", "   ", "Totals")))[-3000:])
-
     def test_model(self):
-        self.check("tst_atombar_model.qml")
+        passes(self, "tst_atombar_model.qml")
 
     def test_geometry(self):
-        self.check("tst_atombar_geometry.qml")
+        passes(self, "tst_atombar_geometry.qml")
 
     def test_bridge(self):
-        self.check("tst_atombar_bridge.qml")
+        passes(self, "tst_atombar_bridge.qml")
 
-    def test_editor_moves(self):
-        self.check("tst_atombar_edit.qml")
+    def test_moves(self):
+        passes(self, "tst_atombar_edit.qml")
 
 
 class Styles(unittest.TestCase):

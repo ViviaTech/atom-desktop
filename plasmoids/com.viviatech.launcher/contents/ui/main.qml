@@ -18,11 +18,11 @@ import Rice
 
 // The launcher: the bar's jewel (the accent pill) and, when it's clicked or Meta is pressed, a fullscreen
 // home screen that opens out of it (Stage.qml, "Atom Home"): pages of rows (your pins and recents, games
-// with Steam's art, apps by category) under a hero for the focused item, or the Theme page. Typing
+// with Steam's art, apps by category) under a hero for the focused item, and Atom Manager. Typing
 // searches apps, settings, files and maths (KRunner), grouped by kind. Favourites are Plasma's shared
 // ones (Kickoff's). Its own data (Steam's art, when apps were used): rice.py launcher-data.
 // Meta opens it on the screen of the active window (X-Plasma-Provides: org.kde.plasma.launchermenu);
-// Meta+Shift+W opens it on the wallpapers; the wheel over the jewel steps this screen's wallpaper.
+// The wheel over the jewel steps this screen's wallpaper.
 // Open/closed lives in Atom.Shell (kind "launcher"), so every bar's launcher agrees on it.
 PlasmoidItem {
     id: root
@@ -131,35 +131,25 @@ PlasmoidItem {
     }
     function run(cmd) { sh.connectSource(cmd + " #run") }      // a fixed set of commands: fixed names (RiceShell)
 
-    // Atom Home's Theme page (the stage watches themeAsk) and Atom Manager (watches managerAsk)
-    // door: the page the launcher was opened on from outside it ("theme" by Meta+Shift+W or from Atom Settings, "manager"):
-    // leaving that page closes the launcher, whose Home was never asked for. The stage empties it on the way to another page
+    // where everything about the look is set: a page of its own (Atom/customize/Page.qml), over this screen
+    function customize(at) { Shell.customize(at || [], Shell.screen || myScreenName) }
+    // Atom Manager (the stage watches managerAsk)
+    // door: the page the launcher was opened on from outside it ("manager"): leaving that page closes the launcher, whose
+    // Home was never asked for. The stage empties it on the way to another page
     property string door: ""
-    property int themeAsk: 0
-    property string themeRow: ""
-    function openTheme(row) { themeRow = row || ""; themeAsk++ }
     property int managerAsk: 0
     property string managerSec: ""
     function openManager(sec) { managerSec = sec || ""; managerAsk++ }
-    // Meta+Shift+W (bin/wallpapers.sh) and Atom Settings doors post "themeOpen" / "managerOpen" on
-    // Atom.Native Bus before opening the launcher: read and clear in-process (zero shell fork on normal opens)
+    // Atom Settings' door posts "managerOpen" on Atom.Native's Bus before opening the launcher: read and cleared
+    // in-process (zero shell fork on normal opens)
     onShownChanged: {
         if (root.shown && !root.stageReady) root.stageReady = true
         if (root.shown && Shell.debug) console.warn("ATOM launcher categories", JSON.stringify(root.categories.map(c => c.id + " " + c.icon + " " + c.label)))
         root.door = ""
         Qt.callLater(root.takeStyle)        // a launcher style chosen while it was open applies once it's closed
         if (root.shown) {
-            const note = Bus.get("themeOpen")
-            if (note && note.tab) {
-                Bus.set("themeOpen", null)
-                const age = note.at ? Date.now() / 1000 - Number(note.at) : 0
-                if (age <= 5 && ["walls", "colours", "materials", "taskbar", "looks", "launcher", "desktop", "desk", "lock", "lights", "modules"].indexOf(note.tab) >= 0) {
-                    const tab = note.tab
-                    Qt.callLater(() => { root.openTheme(tab); root.door = "theme" })
-                }
-            }
             const mnote = Bus.get("managerOpen")
-            if (!note && !mnote && !(Shell.args && Shell.args.searchOnly)) Welcome.did("launcher")
+            if (!mnote && !(Shell.args && Shell.args.searchOnly)) Welcome.did("launcher")
             if (mnote) {
                 Bus.set("managerOpen", null)
                 const mage = mnote.at ? Date.now() / 1000 - Number(mnote.at) : 0
@@ -170,11 +160,8 @@ PlasmoidItem {
             }
         }
     }
-    // the launcher's own size (settings launcher.size, the Theme page's "Launcher size"), read live
+    // the launcher's own size (settings launcher.size), read live
     readonly property real homeSize: Prefs.get("launcher.size")
-
-    // the hero image: chosen here, or this screen's wallpaper
-    readonly property var cfg: Plasmoid.configuration
 
     toolTipMainText: "Apps"
     toolTipSubText: "Search apps, settings, files and maths · Meta"
@@ -349,19 +336,18 @@ PlasmoidItem {
             close(true)
         }
     }
-    // one of Atom's own places: a panel on this screen, the power page, or a page of this launcher
+    // one of Atom's own places (SearchList): a panel on this screen, the power page, Customize, or a page of this launcher
     function openPlace(id) {
         const scr = Shell.screen || myScreenName, st = stages.objectAt(0)?.item
         if (id === "power") { openPower(null); return }
         if (id === "welcome") { Welcome.show(scr); return }
-        if (id === "bareditor") { Bus.send("atombar", { bar: "here", op: "edit" }); return }
-        if (id.startsWith("look:")) { const tab = id.slice(5); Shell.tryOn(tab === "material" ? "taskbar" : tab, scr, tab === "material" ? { ask: tab } : null); return }
-        if (id === "theme" || id === "manager") {
+        if (id === "customize" || id.startsWith("customize/")) { customize(id.split("/").slice(1)); return }
+        if (id === "manager") {
             if (st && !(Shell.args && Shell.args.searchOnly)) {
                 st.closeSearch()
-                if (id === "theme") openTheme("walls"); else openManager("updates")
+                openManager("updates")
             } else {            // from the search alone: it goes, then the launcher opens on that page
-                Bus.set(id === "theme" ? "themeOpen" : "managerOpen", { tab: "walls", sec: "updates", at: Date.now() / 1000 })
+                Bus.set("managerOpen", { sec: "updates", at: Date.now() / 1000 })
                 reopen.screen = scr
                 close(true)
                 reopen.restart()
@@ -551,30 +537,9 @@ PlasmoidItem {
             if (l && String(l.source) !== String(root.styleUrl(root.style)))
                 l.setSource(root.styleUrl(root.style), { screenObj: l.modelData, launcher: root, rice: pal, account: me })
         }
-        if (root.restyling && root.restyling.style === root.style) {      // asked from the Theme page: open the new one there
-            const r = root.restyling
-            root.restyling = null
-            restyleTimeout.stop()
-            Qt.callLater(() => { Shell.open("launcher", r.screen, Shell.island("launcher", r.screen)); Windows.restore(r.screen, "restyle") })
-        }
     }
     Timer { id: styleWait; interval: 80; onTriggered: root.takeStyle() }
     onStyleWantedChanged: takeStyle()
-    // switching from the Theme page (its "Launcher style"; ThemeModel writes the setting): this launcher closes and the
-    // other opens on the same screen once the setting has arrived; the windows stay away in between
-    property var restyling: null            // { style, screen }
-    function restyle(style) {
-        const scr = Shell.screen || root.myScreenName
-        root.restyling = { style: style, screen: scr }
-        Windows.clear(scr, "restyle")
-        restyleTimeout.restart()
-        if (Shell.debug) Shell.styleOverride = style      // (the nested tests write no settings: the override stands in)
-        root.close()
-    }
-    Timer {     // the setting never came (the command failed): the windows come back
-        id: restyleTimeout; interval: 5000
-        onTriggered: if (root.restyling) { Windows.restore(root.restyling.screen, "restyle"); root.restyling = null }
-    }
     function styleUrl(name) { return Things.url(Things.get("launcher", name) || Things.get("launcher", "simplified")) }
     // Defer Stage creation until panels settle (~1.2 s + 250 ms stagger per screen, or immediately if
     // the launcher is opened first): avoids transient-screen tears at login (QQmlVMEMetaObject errors)

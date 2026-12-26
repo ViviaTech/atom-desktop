@@ -11,6 +11,7 @@ import AtomSkin 1.0
 import AtomSettingsBackend 1.0
 import Rice
 import "Nav.js" as Nav
+import "doors.js" as Doors
 
 Window {
     id: win
@@ -1250,7 +1251,12 @@ Window {
     }
 
     // ======================== GAMEPAD (Atom.Native) ========================
+    // what's behind the Customize page's door, for the search
+    readonly property var customizeDoors: Doors.customize(AtomBackend.features)
+    onCustomizeDoorsChanged: Host.setDoors("atom_customize", customizeDoors)
+
     Component.onCompleted: {
+        Host.setDoors("atom_customize", customizeDoors)
         Reader.watch(winBox)
         PickerBridge.hostActive = true
         syncScreenName()

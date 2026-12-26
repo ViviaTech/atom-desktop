@@ -3,7 +3,7 @@
 # the bar's widgets, every panel, the message cards, the power page, the launcher in both styles and Atom Settings. Each
 # panel's window has its name, everything that can be pressed says what it is, plain texts are read too, and the focus says
 # where it goes when the keys move it. A second session beside it, with Atom's own taskbar and a throwaway home, does the
-# look deck, the taskbar editor, the Theme page and Atom Manager. An accessibility bus of its own (its sockets in the scratch folder: never the user's).
+# Customize page (all of it, a sheet of each kind, the taskbar's widgets) and Atom Manager. An accessibility bus of its own (its sockets in the scratch folder: never the user's).
 #   tools/nested/test-reader.sh [OUTDIR]     exit 0 = all good (OUTDIR: every tree, as text)
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -94,8 +94,8 @@ PY
 cat > "$t/inner2.sh" <<'I'
 #!/bin/bash
 source "$ATOM_NESTED/env.sh"
-source "$REPO/tools/nested/deck.sh"
-deck_home
+source "$REPO/tools/nested/home.sh"
+own_home
 mkdir -p -m 700 "$N/a11y"
 ATSPI_DBUS_IMPLEMENTATION=dbus-daemon XDG_RUNTIME_DIR="$N/a11y" /usr/lib/at-spi-bus-launcher --launch-immediately > "$N/out/a11y.log" 2>&1 & bus=$!
 export QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1
@@ -111,14 +111,14 @@ K() { local k; for k; do $F key "$k" wait 420; done; }
 post() { qdbus6 org.kde.plasmashell /Atom org.viviatech.Atom.Post "$1" "{$2\"at\":$(date +%s)}" >/dev/null; }
 $F move 800 300 wait 200
 # (Tab 15, Enter 28, Esc 1, Up 103, Left 105, Right 106, Down 108)
-step deck; deck taskbar; sleep 2.5; look deck; K 106 108 106; sleep 0.6
-step fine; K 108 108 108 108 108 108; look fine; K 106 106 28 106; sleep 0.5; K 28 106 28 106; sleep 0.5; K 28 1; sleep 1.2
-step editor; R bar edit; sleep 3; look editor; K 106 103 103 15 108; sleep 0.4; look choices
-step shelf; K 1 105 105 105 103 103 108; sleep 0.4; look shelf; K 1 1 1; sleep 1.5
-for s in desktop walls lock; do
-    step "theme $s"; post themeOpen "\"tab\":\"$s\","; qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu; sleep 4
-    look "theme-$s"; K 106 108 106; sleep 0.5; look "theme-$s-2"; K 1 1 1; sleep 1.5
+step customize; customize; sleep 2.8; look customize; K 106 106 28; sleep 1.2; K 1 1; sleep 1.5
+step taskbar; customize taskbar; sleep 2.8; look taskbar; K 106 106 106
+step size; for _ in $(seq 12); do K 108; [ "$(focus)" = "Size" ] && break; done; K 106 105; sleep 0.6
+step widgets; for _ in $(seq 20); do K 15; [ "$(focus)" = "Launcher, an island" ] && break; done; K 106 108; sleep 0.4; K 1 1; sleep 1.5
+for s in desktop wall lock colours look; do
+    step "place $s"; customize $s; sleep 2.8; look "place-$s"; K 106 108; sleep 0.5; look "place-$s-2"
 done
+K 1 1 1; sleep 1.5
 step manager; post managerOpen '"sec":"updates",'; qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu; sleep 4
 look manager; K 108 106; K 1 1 1
 kill $ear; stop_plasma; kill $bus
@@ -161,20 +161,16 @@ ok "and what a search found (atom)"                said 'launcher atom' 'say Dol
 ok "Atom Settings' switches have names and states"  has settings 'check box "Public holidays in the calendar".* \[on\]'
 ok "its texts are read"                            has settings 'label "Weather'
 ok "its keys' focus says where it is"              grep -qE 'say .+, (button|text field|switch, on|chosen|page)' "$N/out/said-settings.txt"
-ok "the look deck's window is called that"          has deck "frame \"The desktop's look\""
-ok "its surfaces, questions and answers"           has deck 'page tab "Taskbar"'
-ok "an answer says what it is and if it's in use"  has deck 'radio button "Islands" \(.+\).*\[on\]'
-ok "the keys' answer is said"                      said deck 'say [A-Z].+\. .+'
-ok "a fine tune says its name and value"           has fine '(slider|check box|combo box) "[A-Z].+" \(.+\)'
-ok "and what the keys do to it"                    said fine 'say .+, slider\. .+'
-ok "the taskbar editor's window is called that"    has editor 'frame "Edit the taskbar"'
-ok "its buttons and its islands"                   has editor 'button "Done"'
-ok "what the keys are on, and where it is"         said editor 'say .+\. In .+, at the (start|centre|end)'
-ok "its choices"                                   said editor 'say Choices\. Bar'
-ok "a widget on the shelf says what it's for"      has shelf 'button "[A-Z].+" \(.+\)'
-ok "the Theme page's parts have names"             has theme-desktop 'page tab "Wallpapers"'
-ok "a size on it says its number"                  has theme-desktop '(slider|button|radio button) "[A-Z]'
-ok "its focus says where it is"                    said 'theme desktop' 'say .+, (button|slider|choice|switch)'
+ok "the Customize page's window is called that"    has customize 'frame "Customize"'
+ok "its layers"                                    has customize 'button "Taskbar"'
+ok "a choice says what it is and if it's in use"   has taskbar 'radio button "Style: Islands".*\[on\]'
+ok "the keys' choice is said"                      said taskbar 'say .+, (button|choice|chosen)'
+ok "a size says its name and value"                has taskbar 'slider "Size"'
+ok "and what the keys do to it"                    said size 'say .+, slider'
+ok "an island is called one"                       has taskbar 'button "Launcher, an island"'
+ok "what the keys are on"                          said widgets 'say Launcher, an island'
+ok "a widget that isn't there says what it's for"  has taskbar 'button "Network speed.*" \(.+\)'
+ok "every place's focus says where it is"          bash -c 'for s in desktop wall lock colours look; do sed -n "/^## place $s\$/,/^## /p" "$0" | grep -qE "say .+" || exit 1; done' "$N/out/said.txt"
 ok "Atom Manager's too"                            has manager 'page tab "Updates"'
 ok "nothing without a name that can be pressed"    test -z "$(cat "$N"/out/nameless-*.txt; grep -oh 'ATOM reader silent.*' "$L" "$L2" | sort -u)"
 cat "$N"/out/nameless-*.txt | sort -u; grep -oh 'ATOM reader silent.*' "$L" "$L2" | sort -u

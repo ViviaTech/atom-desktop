@@ -100,6 +100,7 @@ SettingRow {
                 id: field
                 width: row.ui.d(170)
                 pal: row.ui.pal; ui: row.ui.k * 1.1
+                label: row.name + ", its code"
                 placeholder: "#rrggbb"
                 readonly property string is: row.own ? String(row.is) : ""
                 onIsChanged: if (!typing) text = is

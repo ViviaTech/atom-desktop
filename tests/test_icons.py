@@ -1,4 +1,4 @@
-"""The icon themes the Theme page shows (atom/icons.py installed): what's in the icon folders, found as it runs."""
+"""The icon themes the Customize page shows (atom/icons.py installed): what's in the icon folders, found as it runs."""
 import contextlib
 import io
 import json

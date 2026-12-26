@@ -20,7 +20,7 @@ import Rice
 Item {
     id: tile
     required property var item
-    required property string shape          // the row's: "square" | "portrait" | "poster" | "wall" | "look" | ...
+    required property string shape          // the row's: "square" | "portrait" | "poster"
     required property RicePalette rice
     property bool labeled: false
     property bool current: false            // the row's focus

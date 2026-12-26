@@ -10,6 +10,7 @@ import Atom.Native
 // Shell.debug on and logs where every widget of its panel sits, in its screen's logical pixels, whenever that
 // changes: "ATOM panel <containment id> {screen, window: [x, y, w, h], items: [[id, plugin, x, y, w, h]...]}".
 // Atom bars log the same through their own report (qml/AtomBar/Bar.qml).
+// Bus topic "test" {dry}: false = what's chosen on the Customize page is done for real (a home of the test's own).
 // Bus topic "sheet" {kind, args}: opens that panel on its screen, out of the panel's middle ("" closes it).
 PlasmoidItem {
     id: root
@@ -50,6 +51,7 @@ PlasmoidItem {
         Connections {
             target: Bus
             function onMessage(topic, data) {
+                if (topic === "test") Shell.dry = data.dry
                 if (topic !== "sheet" || !data) return
                 const s = probe.Screen
                 if (data.kind) Shell.open(data.kind, s.name, Qt.rect(s.virtualX + s.width / 2 - 40, s.virtualY + s.height - 44, 80, 40), data.args)

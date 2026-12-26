@@ -5,7 +5,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
-from tests.test_atombar import RUNNER, run
+from tests.qmljs import RUNNER, passes
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -13,10 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 @unittest.skipUnless(RUNNER, "needs qmltestrunner (qt6-declarative)")
 class Helper(unittest.TestCase):
     def test_regions(self):
-        out = run("tst_region.qml")
-        text = out.stdout + out.stderr
-        self.assertIn("Totals:", text, text[-3000:])
-        self.assertEqual(out.returncode, 0, "\n".join(l for l in text.splitlines() if l.startswith(("FAIL", "   ", "Totals")))[-3000:])
+        passes(self, "tst_region.qml")
 
 
 class Everywhere(unittest.TestCase):

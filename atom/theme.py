@@ -1,5 +1,5 @@
 """The re-theme: from one wallpaper (and its screen's hand-picked colours) to the whole desktop; picking
-wallpapers onto screens; loading themes (presets); the Theme page's data and the hand-picked colours."""
+wallpapers onto screens; loading themes (presets); the Customize page's data and the hand-picked colours."""
 import json
 import subprocess
 import sys
@@ -44,7 +44,7 @@ def theme_args(args):
 
 
 def theme_show(s, cfg):
-    """What the Theme page needs for one screen."""
+    """One screen's colours, for `atom theme show`."""
     img = Path(s["image"]) if s["image"] else None
     if not img or not img.is_file():
         return {"screen": s["name"], "image": ""}
@@ -321,7 +321,7 @@ def screens_changed():
 
 # ---------------------------------------------------------------- UI size
 def ui_info(ds=None, cfg=None):
-    """The Theme page's Size controls: the settings and, per screen, its standard and effective size. `own`: a size of its own."""
+    """`atom ui show`: the settings and, per screen, its standard and effective size. `own`: a size of its own."""
     cfg = util.settings() if cfg is None else cfg
     ds = displays.probe() if ds is None else ds
     size = options.get("ui.size", cfg=cfg)
@@ -398,37 +398,29 @@ def presets_info(ss=None):
 
 
 def pictures(ss=None):
-    """Every picture the Theme page shows small: what the screens show first, then the saved looks' and the steps back's (those
-    still there), then the collection."""
+    """Every picture the Customize page shows small: what the screens show first, then the saved looks' (those still there), then
+    the collection."""
     ss = screens.screens() if ss is None else ss
-    used = [s["image"] for s in ss] + [e.get("image") for p in presets.presets() + undo.desks() for e in p.get("layout", [])]
+    used = [s["image"] for s in ss] + [e.get("image") for p in presets.presets() for e in p.get("layout", [])]
     return list(dict.fromkeys([Path(i) for i in used if i and Path(i).is_file()] + walls.walls()))
 
 
 def page():
-    """Everything the Theme page shows, in one go (one process instead of three), at once: it makes no pictures. `pending` are
+    """What the Customize page asks for (qml/Atom/customize/Commands.qml), in one go, at once: it makes no pictures. `pending` are
     the small ones that aren't there yet: `rice.py walls-index`, which the page starts beside this, makes them (walls.MADE)."""
-    from . import bar, deskclock, lock, modules, panel
+    from . import bar, deskclock, lock, modules
     cfg = util.settings()
     ss = screens.screens()
     ds = displays.probe()
     issues = displays.check(ds)
-    fix = displays.proposal(ds) if issues["overlaps"] or issues["apart"] else ""
-    try:
-        current = str(walls.CURRENT.resolve(strict=True))
-    except OSError:
-        current = ""
-    return {"dir": str(walls.WALLDIR), "current": current,
+    return {"dir": str(walls.WALLDIR),
             "walls": [{"name": w.name, "path": str(w), "thumb": str(walls.thumb_file(w))} for w in walls.walls()],
             "pending": [str(walls.thumb_file(i)) for i in pictures(ss) if not walls.has_thumb(i)],
             "screens": screens_info([dict(s) for s in ss]), "presets": presets_info(ss),
-            "presetLen": presets.PRESET_LEN, "moods": list(palette.MOODS), "ui": ui_info(ds),
+            "nameMost": presets.PRESET_LEN, "moods": list(palette.MOODS),
             "ready": presets.READY,                     # the looks that come with Atom
             "bar": bar.page(),                          # each screen's taskbar
             "modules": modules.state_list(cfg, tiers=modules.EXTERNAL_TIERS),
-            "depth": depth.info(cfg),                   # the desk clock's depth effect (Desktop section)
-            "clock": deskclock.info(cfg),               # what the desktop's clock looks like (the same section)
-            "lock": lock.info(cfg),
-            "icons": icons.current(cfg),
-            "missingBarModules": panel.missing_meter_plasmoids(cfg),
-            "arrangement": {"problem": displays.describe(issues, ds), "fix": fix}}
+            "depth": depth.info(cfg),                   # the depth effect: on or off, what it still has to fetch
+            "clock": deskclock.info(cfg), "lock": lock.info(cfg),       # what the clock's faces are drawn with
+            "arrangement": {"problem": displays.describe(issues, ds)}}

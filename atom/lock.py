@@ -42,7 +42,7 @@ PACKAGE = ROOT / "wallpapers" / PLUGIN
 PLASMA = "plasma"                       # Plasma's own lock screen picture and clock
 OUT = STATE / "lock"
 DATA, WEATHER = OUT / "Data.qml", OUT / "Weather.qml"
-LAST = OUT / "data.json"                # the same for Atom itself: to redo it, and for the Theme page's cards
+LAST = OUT / "data.json"                # the same for Atom itself: to redo it, and for the Customize page's cards
 WORKS = OUT / "works.json"              # the greeter it was tried with, and how that went
 GREETERS = ("/usr/lib/kscreenlocker_greet", "/usr/libexec/kscreenlocker_greet", "/usr/lib64/libexec/kscreenlocker_greet",
             "/usr/lib/x86_64-linux-gnu/libexec/kscreenlocker_greet", "/usr/lib/aarch64-linux-gnu/libexec/kscreenlocker_greet")
@@ -122,7 +122,7 @@ def _uri(path):
 
 def _placed(d, cfg=None):
     """A screen's data with its face's place and what stands in front of it as they are on file now; `places` and `masks`: every
-    face's (the Theme page's cards)."""
+    face's (the Customize page's cards)."""
     s = _screen(d)
     where = places(d["original"], s, cfg)
     masks = {k: _uri(f) for k, p in where.items() if p.get("plane") is not None and (f := depth.near(d["original"], s, p["plane"])).is_file()}
@@ -356,7 +356,7 @@ def ask_depth(cfg=None):
 
 
 def info(cfg=None):
-    """For the Theme page: the face in use, what the depth effect costs (its cards draw what's in LAST)."""
+    """For the Customize page: the face in use, what the depth effect costs (its cards draw what's in LAST)."""
     cfg = util.settings() if cfg is None else cfg
     was = util.load_json(WORKS, {}) or {}
     return {"current": current(cfg), "depth": depth_on(cfg), "installed": depth.info(cfg)["installed"],

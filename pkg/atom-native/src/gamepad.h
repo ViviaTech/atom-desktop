@@ -1,5 +1,5 @@
 #pragma once
-// A game controller for the rice's full-screen surfaces (the launcher, its Theme page, the power overlay):
+// A game controller for the rice's full-screen surfaces (the launcher, the Customize page, the power overlay):
 // while `active`, every pad on the machine (evdev /dev/input/event*: anything with a south button, read
 // without grabbing it, so games and Steam still see everything) becomes the keys those surfaces already
 // answer, sent to the window that has the keyboard as ordinary key events. The pad drives exactly what the
@@ -7,7 +7,7 @@
 //   D-pad, left stick   the arrows (held: they repeat)       A (south)   Enter       B (east)   Escape
 //   LB / RB             Shift+Tab / Tab (the pages)          X (west)    Menu (an item's options)
 // (buttons by their place: an Xbox pad's X is the left one, Y the top one, whatever codes its driver sends)
-// Every press is also a signal, `button(name)`, for what has no key (Y, north: the launcher's Theme page).
+// Every press is also a signal, `button(name)`, for what has no key (Y, north: the way from the launcher to the Customize page).
 // Inactive, no device is open: a game in the foreground is never read.
 //
 //   Gamepad.active = true;  Gamepad.present (a pad is there);  Gamepad.inUse (the last input came from a pad)

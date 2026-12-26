@@ -13,7 +13,7 @@ import Rice
 // once, on for the next key; again, locked (a dot) until tapped off. It lives on its screen's KeyboardWindow (that
 // surface never takes the keyboard, so the text field or lock screen password box keeps the focus, and is allowed
 // above KWin's lock screen via LockScreenOverlay):
-// Glass in the screen's palette and its own material (the Theme page's Materials: the plate, and the keys on it).
+// Glass in the screen's palette and its own material (the Customize page: the plate, and the keys on it).
 // The D-pad moves the focus (a ring that glides from key to key), A types the focused one, the pointer clicks any;
 // held, a key stays lit and repeats. Typing goes through the daemon as key presses. It moves out of the way: dragged
 // by any bare part of it (its edge and grip, the gaps, the hints; never from a key), or flipped between the bottom
@@ -267,7 +267,7 @@ Item {
     readonly property real unit: Math.max(16, Math.floor(Math.min(most, u(68) * shownSize)))
     readonly property real keyH: Math.round(unit * 0.86)
     readonly property real fnH: Math.round(keyH * 0.64)           // (the top row's keys: short, as a laptop's)
-    readonly property var keyLook: Prefs.keys(pal)                // what the keys are made of (the Theme page's Materials)
+    readonly property var keyLook: Prefs.keys(pal)                // what the keys are made of 
     readonly property var keyRects: {
         const out = []
         let y = 0
@@ -287,7 +287,7 @@ Item {
         width: 2 * pad + kb.cols * kb.unit - kb.gap
         height: head + kb.fnH + 5 * (kb.keyH + kb.gap) + kb.u(14) + hints.height + pad
         x: Math.round(kb.put && !kb.behind ? kb.edge + kb.put.x * kb.roomX : (kb.width - width) / 2)
-        y: Math.round(kb.behind && kb.behind.floor ? Math.max(kb.edge, kb.behind.floor - height - kb.u(24)) : kb.put && !kb.behind ? kb.edge + kb.put.y * kb.roomY : Math.max(kb.edge, kb.homeY))
+        y: Math.round(kb.put && !kb.behind ? kb.edge + kb.put.y * kb.roomY : Math.max(kb.edge, kb.homeY))
         readonly property bool glides: kb.shown && kb.p > 0.5 && !drag.active && !kb.corner
         Behavior on x { enabled: plate.glides; NumberAnimation { duration: Tokens.ms(360); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmMove } }
         Behavior on y { enabled: plate.glides; NumberAnimation { duration: Tokens.ms(360); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmMove } }

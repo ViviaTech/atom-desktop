@@ -3,7 +3,6 @@ import QtQuick
 import Atom
 import Rice
 import ".."
-import "../../look"
 
 // The screens as they stand on the desk: press one and its wallpaper colours everything that isn't on one screen alone.
 SettingRow {

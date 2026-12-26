@@ -2,9 +2,7 @@
 shows, and the folder joins Qt's list of icon folders once, not at every change (the list is the whole process's:
 plasmashell's grew for as long as it ran), or never where the icons are flat in it. Runs as test_tray_menu.py does, and needs the same."""
 import json
-import os
 import shutil
-import subprocess
 import sys
 import tempfile
 import unittest

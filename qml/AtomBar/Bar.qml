@@ -27,17 +27,18 @@ Item {
     readonly property bool horizontal: bar.applet.formFactor !== PlasmaCore.Types.Vertical
     readonly property bool rtl: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property int edge: bar.applet.location             // PlasmaCore.Types.BottomEdge / TopEdge / LeftEdge / RightEdge
-    // the same as a word, for Atom's looks (the editor, styles): they never import Plasma's types (AGENTS.md)
+    // the same as a word, for Atom's looks (the styles, the Customize page): they never import Plasma's types (AGENTS.md)
     readonly property string edgeName: bar.edge === PlasmaCore.Types.TopEdge ? "top" : bar.edge === PlasmaCore.Types.LeftEdge ? "left"
                                      : bar.edge === PlasmaCore.Types.RightEdge ? "right" : "bottom"
     // the screen's edge is at the end of the cross axis for bottom and right bars (y = thickness, x = thickness)
     readonly property bool edgeAtEnd: bar.edge !== PlasmaCore.Types.TopEdge && bar.edge !== PlasmaCore.Types.LeftEdge
     readonly property real thickness: bar.horizontal ? bar.height : bar.width
     readonly property real length: bar.horizontal ? bar.width : bar.height
-    readonly property bool editing: !bar.applet.immutable && (bar.applet.userConfiguring || bar.inEditor
+    // (Plasma's edit mode is on)
+    readonly property bool editing: !bar.applet.immutable && (bar.applet.userConfiguring
                                     || !!(bar.applet.containment && bar.applet.containment.corona && bar.applet.containment.corona.editMode))
-    // Atom's taskbar editor has this bar (Editor.qml: the bar is its workbench)
-    readonly property bool inEditor: Editor.bar === bar && Editor.wanted
+    // everything there is to set of this bar (Atom/customize/Page.qml): the one place, whatever asks for it
+    function customize() { Shell.customize(["taskbar"], bar.screenName, bar.applet.id) }
 
     readonly property var win: bar.Window.window
     // the window's screen (the Screen attached property: a PanelView doesn't expose QWindow's screen to QML)
@@ -116,9 +117,7 @@ Item {
     readonly property RicePalette pal: barPal
 
     // ---- the style ----
-    // (the editor shows a style on the bar while it's focused, before it's picked: styleOverride)
-    property string styleOverride: ""
-    readonly property string styleName: bar.styleOverride || String(bar.applet.configuration.Style || "islands")
+    readonly property string styleName: String(bar.applet.configuration.Style || "islands")
     property bool styleFailed: false
     onStyleNameChanged: bar.styleFailed = false
     function styleFallback() { if (styleLoader.status === Loader.Error) bar.styleFailed = true }
@@ -277,8 +276,8 @@ Item {
         return false
     }
     // A widget in the stash gets none until it comes out: its item (Plasma makes one for every widget) stays out of
-    // the window, so it draws nothing, builds nothing and answers for no screen. One stashed while editing keeps its
-    // slot, so undo is instant.
+    // the window, so it draws nothing, builds nothing and answers for no screen. One put away since keeps its slot, so
+    // Undo is instant.
     function addSlot(a) {
         if (bar.hasSlot(a.id))
             return
@@ -327,14 +326,11 @@ Item {
         bar.model = l
         bar.save()
     }
-    // a layout shown but not saved (the editor's drag in progress: it saves where the drag ends)
+    // a layout shown but not saved (a drag on the Customize page: `atom bar arrange` keeps where it ends)
     function preview(l) {
         bar.model = l
         bar.relayout()
     }
-    // where the next widget of a plugin lands ({plugin, config: {key: value} it starts with, put: (layout, applet id) =>
-    // layout, done: id => ...}): the editor's, for a widget it brings in (Plasma adds it a moment later)
-    property var placeNext: null
     // the container's config changed under it (Plasma's scripting writes a key of main.xml and the property map
     // reloads: atom/bar.py, a layout template): a new Layout is taken whole, else a new AppletOrder reorders
     Connections {
@@ -402,15 +398,7 @@ Item {
             console.warn("ATOM bar", bar.applet.id, "applet added", a.id, a.pluginName, JSON.stringify(geometry), bar.restored)
         if (!bar.restored)
             return
-        const next = bar.placeNext && bar.placeNext.plugin === a.pluginName && !M.locate(bar.model, a.id) ? bar.placeNext : null
-        if (next) {
-            bar.placeNext = null
-            for (const k in (next.config || {}))
-                a.configuration[k] = next.config[k]
-            if (next.config)
-                a.configuration.writeConfig()
-            bar.model = next.put(bar.model, a.id)
-        } else if (!M.locate(bar.model, a.id)) {
+        if (!M.locate(bar.model, a.id)) {
             // (back from an undone removal: where it was; dropped: where it was dropped; else a new island)
             let at = a.atomPlaceBeforeDeletion || null
             if (at)
@@ -421,8 +409,6 @@ Item {
         }
         bar.addSlot(a)
         bar.save()
-        if (next && next.done)
-            next.done(a.id)
     }
     function appletRemoved(a) {
         const where = M.locate(bar.model, a.id)
@@ -659,7 +645,7 @@ Item {
         }
     }
     // Bus topic "atombar" ({bar: id | "all" | "here", op, ...}; atom/bar.py; "here" = the bar where the islands are, else
-    // the main screen's): "edit" = Atom's taskbar editor on this bar, "done" = closes it; "set" = Plasma's window settings through the
+    // the main screen's): "edit" = the Customize page, at this bar; "set" = Plasma's window settings through the
     // bridge ({values}); "adopt" = take widgets from another panel ({from: its containment id, applets: [ids]}) the way
     // Plasma's panel-to-panel drop does: each applet object moves here with its id, config and shortcut, and lands at
     // the end of the start zone (atom/bar.py convert() writes the layout once they're all here); "widget" = a widget's own settings ({id, values}); "rehome" = every
@@ -669,11 +655,8 @@ Item {
         if (!d || !(d.bar === "all" || here || Number(d.bar) === bar.applet.id))
             return
         if (d.op === "edit")
-            Editor.edit(bar)
-        else if (d.op === "done") {
-            if (Editor.bar === bar)
-                Editor.done()
-        } else if (d.op === "set" && bar.bridge)
+            bar.customize()
+        else if (d.op === "set" && bar.bridge)
             bar.bridge.set(d.values)
         else if (d.op === "adopt")
             bar.adopt(Number(d.from), d.applets || [])
@@ -743,16 +726,16 @@ Item {
         }
     }
 
-    // Plasma's global edit mode: a click on the bar opens Atom's editor (KDE's panel opens its Panel Settings)
+    // Plasma's global edit mode: a click on the bar opens the Customize page (KDE's panel opens its Panel Settings)
     MouseArea {
         anchors.fill: parent
-        visible: bar.editing && !bar.applet.userConfiguring && !bar.inEditor
+        visible: bar.editing && !bar.applet.userConfiguring
         hoverEnabled: true
         onClicked: {
             const corona = bar.applet.containment ? bar.applet.containment.corona : null
             if (corona && corona.editMode)
-                corona.editMode = false             // (Plasma's edit mode ends: the editor takes over)
-            Editor.edit(bar)
+                corona.editMode = false             // (Plasma's edit mode ends: the page takes over)
+            bar.customize()
         }
         Rectangle {
             anchors.fill: parent

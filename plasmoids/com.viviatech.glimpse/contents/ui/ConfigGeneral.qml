@@ -28,12 +28,12 @@ KCM.SimpleKCM {
             value: cfg_launcherMark
             onPicked: v => cfg_launcherMark = v
         }
-        // (the strip belongs to every screen, whatever taskbar this is: its look, size and what's in it are the look deck's)
+        // (the strip belongs to every screen, whatever taskbar this is: its look, size and what's in it are on the Customize page)
         QQC2.Button {
             Kirigami.FormData.label: i18n("Strip at the top of the screens:")
-            text: i18n("Try its look on…")
+            text: i18n("Customize it…")
             icon.name: "preferences-desktop-theme-global"
-            onClicked: Shell.tryOn("strip", "")
+            onClicked: Shell.customize(["taskbar", "strip"], "")
         }
     }
 }

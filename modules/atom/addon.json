@@ -22,7 +22,7 @@
       "icon": "content_paste",
       "panel": "clipboard"
     },
-    {"kind": "button", "id": "theme", "name": "Theme & look", "line": "The launcher's Theme page", "icon": "palette", "run": ["@/bin/wallpapers.sh"]},
+    {"kind": "button", "id": "theme", "name": "Customize", "line": "The desktop in its layers, with everything there is to set of each", "icon": "layers", "panel": "customize"},
     {"kind": "button", "id": "settings", "name": "Settings", "line": "Atom Settings", "icon": "settings", "run": ["@/bin/systemsettings"]},
     {
       "kind": "button",
