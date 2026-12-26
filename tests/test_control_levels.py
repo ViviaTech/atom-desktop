@@ -28,7 +28,9 @@ RUNNER = next((c for c in ("/usr/lib/qt6/bin/qmltestrunner", "/usr/lib64/qt6/bin
 
 def run(qml):
     env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_FORCE_STDERR_LOGGING="1")
-    return subprocess.run([RUNNER, "-input", str(ROOT / "tests" / "qml" / qml), "-import", str(ROOT / "qml")],
+    # Atom.Native: this checkout's build, else the installed one
+    where = [ROOT / "qml", ROOT / "pkg/atom-native/build/qml", Path.home() / ".local/lib/qt6/qml"]
+    return subprocess.run([RUNNER, "-input", str(ROOT / "tests" / "qml" / qml), *(a for d in where if d.is_dir() for a in ("-import", str(d)))],
                           cwd=ROOT, env=env, capture_output=True, text=True, timeout=180)
 
 
