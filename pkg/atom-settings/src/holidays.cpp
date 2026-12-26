@@ -20,7 +20,8 @@ static const QMap<QString, QString> &names()
 {
     static const QMap<QString, QString> all = [] {
         QMap<QString, QString> read;
-        for (const QString &code : HolidayRegion::regionCodes()) {
+        const QStringList codes = HolidayRegion::regionCodes();
+        for (const QString &code : codes) {
             read.insert(code, HolidayRegion::name(code));
         }
         return read;
