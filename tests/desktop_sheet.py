@@ -28,7 +28,7 @@ def draw(job, home, out, timeout=60):
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "job.json"
         f.write_text(json.dumps({"weather": WEATHER, "shots": [{}]} | job | {"out": str(out)}))
-        run = subprocess.run(["qml6", str(ROOT / "tests/qml/desktop.qml"), "--", str(f)], env=dict(os.environ, HOME=str(home), TZ="UTC", LC_ALL="en_GB.UTF-8", **ENV),
+        run = subprocess.run(["qml6", str(ROOT / "tests/qml/desktop.qml"), "--", str(f)], env=dict(os.environ, HOME=str(home), XDG_RUNTIME_DIR=d, TZ="UTC", LC_ALL="en_GB.UTF-8", **ENV),
                              capture_output=True, text=True, timeout=timeout)
     return [json.loads(ln.split("desktop ", 1)[1]) for ln in run.stderr.splitlines() if "qml: desktop " in ln], run.stderr
 
