@@ -242,10 +242,7 @@ windows in 3D, and KDE's widgets with their settings drawn by Atom, so no window
   - [x] The Theme page, the look deck and the taskbar's editor are gone, and everything that led there leads to it.
   - [ ] KDE's widgets put straight on KDE's desktop still open KDE's own window for their settings.
 
-What's left of the list from before the design:
-
-- [ ] **How far back a widget stands** (the depth effect). Beyond auto, in front and behind: which of the near things in the wallpaper stand in
-  front of it (now picked in `atom/depth.py` and `atom/lock.py`), seen live as it's moved.
+From the list from before the design: how far back a widget stands is chosen on five cards beside the wallpaper in its pieces (2026-12-26).
 
 ## 18. The rest of the theming
 
@@ -258,25 +255,12 @@ and KDE's own page keeps working for whoever opens it.
 Already Atom's: wallpaper, colours, materials, the taskbar's looks, the top strip, the launcher, the lock screen's face, the desktop's
 clock, icon themes, the selection ring, keyboard lights, login and boot in the palette's colours.
 
-- [ ] **Pointer** (`kcm_cursortheme`): theme and size, with a real preview of every shape. Its page is where batch 19 lands.
-- [ ] **Window frames** (`kcm_kwindecoration`, Klassy's own dialog): the title bar's height, which buttons and on which side, corners,
-  border and shadow, the frame's material. `atom/kwin.py` sets the corners and buttons once; after that only KDE's and Klassy's own dialogs change them.
-- [ ] **Motion** (`kcm_animations`, `kcm_kwin_effects`): one speed for everything, how windows open, close, minimize and move, and
-  switching desktops, each shown moving. A calm and a none.
-- [ ] **Fonts** (`kcm_fonts`, `kcm_fontinst`): the interface's, the fixed one and the clock's, seen on real text; installing one by dropping it in.
-- [ ] **Sounds** (`kcm_soundtheme`): the theme, which moments make one, hear them, how loud.
-- [ ] **App style** (`kcm_style`, GTK's, Kvantum): how buttons and lists look in apps, one choice that reaches Qt and GTK apps alike.
+Done 2026-12-26, as the lab has them: the pointer (theme and size; its page is where batch 19 lands), the windows' frames, motion, the fonts, the sounds,
+the apps' style, the files on the desktop, a wallpaper that turns by itself, day and night with the warmer light, which apps follow the wallpaper,
+the splash, and KDE's global themes as a look to try on.
+
 - [ ] **The window switcher** (`kcm_kwintabbox`) and the volume and brightness pop-up: Atom's own, in its materials.
-- [ ] **Desktop icons** (KDE's folder view): shown or not, size, labels, sorting, the grid. Today only in KDE's "Desktop and Wallpaper".
-- [ ] **Wallpaper**: a slideshow (chosen pictures, how often, in what order), another per screen turned, moving wallpapers (video or a shader)
-  with a rest under full screens and on battery.
-- [ ] **Day and night**: two looks and when they swap (sunset, a time, by hand), with Night Light's warmth on the same page (`kcm_nightlight`,
-  `kcm_nighttime`).
-- [ ] **Which apps follow the wallpaper**: terminal, editor, browser, btop, MangoHud, GTK apps, each on or off, in one list. Today it's all or
-  nothing.
-- [ ] **Splash, login and boot** in one place, shown as they'll look (`kcm_splashscreen`, `kcm_plasmalogin`, `kcm_plymouth`; root steps ask once).
-- [ ] **KDE's global themes** (`kcm_lookandfeel`): applying one writes over most of Atom's choices. Offer it as a look to try on (what it would
-  change, listed), and a way back.
+- [ ] **Moving wallpapers** (video or a shader), with a rest under full screens and on battery.
 - [ ] **More from the store**: KDE's "Get new" (KNewStuff) for pointers, icons, sounds and widgets inside our own page, with the size, the author
   and what it runs before installing.
 

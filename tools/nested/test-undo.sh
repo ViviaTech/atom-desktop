@@ -102,7 +102,7 @@ R "$W/sea.png" --screen all;  state sea
 R material --screen all satin;  state sea.satin
 new="New wallpaper. The colours you picked went with the old one."
 customize past; sleep 2.6; shot steps       # (each change's row goes back to before it; its button takes back that one alone)
-K 108 108 106; [ "$(focus)" = "Take back only: $new" ] && K 28; sleep 1.5; state sea.only
+K 108 108 106 106; [ "$(focus)" = "Only this: $new" ] && K 28; sleep 1.5; state sea.only
 undo; state sea.again
 press "$new"; sleep 1.5; state page.card; shot went-back
 leave

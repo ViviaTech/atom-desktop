@@ -27,6 +27,27 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   back, View shows the desktop alone.
 - The list of changes to undo starts afresh with this version.
 
+**What KDE had a window of its own for is there too**
+- **Fonts**: the interface's, the wide one and the one for code, seen on real text beside their sheet, with their size. Drop a font on it to install it.
+- **Sounds**: the set, how loud, and which moments make one, each a button to hear it. Two are Atom's: a notification that comes, and something that took
+  a while and is done. An app that brings a sound of its own is heard with that one.
+- **The pointer**: every one that's installed, drawn as it looks, its size, and a place to try each of its shapes.
+- **Windows**: which buttons and on which side, corners, border, shadow and who draws the frame. **Motion**: how fast, how windows open, minimize and move,
+  what's between desktops. This page has a speed of its own.
+- **The files on your desktop**: shown or not, their size, order, room and names.
+- **Wallpapers that turn by themselves**, every hour, every day or at each login, from the pictures you choose.
+- **A look for the day and one for the night**, by the sun, at a time or by hand (then it's a switch in the Control Center), with warmer light at night.
+- **Which apps follow the wallpaper's colours**, each on or off. The splash, the apps' style and KDE's global themes, which say what they'd change first.
+- **What stands before the clock**: the wallpaper comes apart into what's near and what's far, and you pick where the clock (or any widget) stands in it.
+- **The Control Center's switches** are dragged into the order you like. A right click on any setting has the way back to how Atom comes, and the command for it.
+- KDE's own settings show the same, whoever changes them.
+
+**The Customize page moves better**
+- It opens at once, and from the launcher as one movement. What the pointer is over lights up again.
+- **The left stick of a controller is the pointer** there, in the launcher and on the power page. The D-pad goes from one setting to the next.
+
+**Bluetooth headphones that connect without their sound** say so in the Control Center, and a press brings it back.
+
 **Widgets on the desktop**
 - **The desktop is a list of widgets now**, each screen's its own: the clock and the music you know, and with them the weather (the next
   hours or the next days), the agenda and the system's rings. `atom desk add weather` puts one there, `atom desk` says what else
