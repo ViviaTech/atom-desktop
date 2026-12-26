@@ -65,13 +65,13 @@ def meter_plasmoids(cfg=None, include_disabled=True):
 
 
 def missing_meter_plasmoids(cfg=None):
-    """Enabled meters-slot module plasmoids that aren't on every running Atom bar yet."""
+    """Enabled meters-slot module plasmoids that aren't on every screen's taskbar yet."""
     want = set(meter_plasmoids(cfg, include_disabled=False))
     if not want:
         return []
     from . import bar
     try:
-        bars = [b for b in bar.bars() if b["kind"] == "atom"]
+        bars = bar.firsts(bar.bars())
     except Exception:
         return []
     missing = set()
@@ -81,7 +81,7 @@ def missing_meter_plasmoids(cfg=None):
 
 
 def sync_meter_modules(cfg=None):
-    """Puts enabled meter modules' widgets on every Atom bar that lacks one (in its meters island: the island holding
+    """Puts enabled meter modules' widgets on every screen's taskbar that lacks one (in its meters island: the island holding
     the system rings, else a new one at the end's start). Returns the plasmoids still missing after."""
     from . import bar
     missing = missing_meter_plasmoids(cfg)

@@ -4,7 +4,7 @@ from .. import options, told
 from ..options import commands as one
 from . import another, change, listed, lists, named, on, split, without
 
-USAGE = "atom desk [add NAME | remove NAME | move NAME SPOT | size NAME X | clock [FACE] | date [HOW] | backing [HOW] | music [on|off]] [--screen NAME|all]"
+USAGE = "atom desk [add NAME [at SPOT] | remove NAME | move NAME SPOT | size NAME X | clock [FACE] | date [HOW] | backing [HOW] | music [on|off]] [--screen NAME|all]"
 BACKING = {"off": "none", "always": "shade"}        # (their words before)
 
 
@@ -47,9 +47,12 @@ def _done(failed, said):
     return f"atom: not applied: {', '.join(failed)}" if failed else 0
 
 
-def add(word, screen):
-    key = find(word, [t.key for t in _there()])
-    by = {s: {"desk.widgets": there + [another(key, there)]} for s, there in lists(_screens(screen)).items()}
+def add(word, screen, at=""):
+    """One more, by itself on a calm spot, or `at` one ("bottom right 48 90")."""
+    key, by = find(word, [t.key for t in _there()]), {}
+    for s, there in lists(_screens(screen)).items():
+        wid = another(key, there)
+        by[s] = {"desk.widgets": [*there, wid]} | ({f"desk.{wid}.place": options.named(f"desk.{wid}.place").kind.parse(at)} if at else {})
     name = named(key).name
     return _done(change(by, (f"{name} on the desktop", f"{name} is on the desktop")), " ".join(dict.fromkeys(v["desk.widgets"][-1] for v in by.values())))
 
@@ -90,8 +93,11 @@ def main(args, screen=None):
     try:
         if not verb:
             return show(screen)
-        if verb in ("add", "remove") and rest:
-            return (add if verb == "add" else remove)(" ".join(rest), screen)
+        if verb == "add" and rest:
+            name, _, at = " ".join(rest).partition(" at ")
+            return add(name, screen, at)
+        if verb == "remove" and rest:
+            return remove(" ".join(rest), screen)
         if verb == "move" and len(rest) > 1:
             return put(rest[0], "place", " ".join(rest[1:]), screen)
         if verb == "size" and len(rest) == 2:

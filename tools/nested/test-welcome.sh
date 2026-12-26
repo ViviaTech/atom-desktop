@@ -116,9 +116,9 @@ else:
 check("it stays its moment when an app takes the keyboard", kinds("stolen") == [], kinds("stolen"))
 check("then it goes small, the app keeps the keyboard", kinds("folds") == [""], kinds("folds"))
 check("a click on the small one brings it back", kinds("back") == ["welcome"], kinds("back"))
-# (a controller connected to this PC takes the Control Center's place on the card)
+# (a controller connected to this PC takes the Control Center's place on the card; the first key only shows where they start)
 pad = "Use your controller" in phase("walk")
-check("the keys walk its tiles", re.findall(r'ATOM welcome focus tile "([^"]*)"', phase("walk")) == ["Touch the top edge", "Use your controller" if pad else "Open the Control Center", "Change the look", "Open the launcher"],
+check("the keys walk its tiles", re.findall(r'ATOM welcome focus tile "([^"]*)"', phase("walk")) == ["Open the launcher", "Touch the top edge", "Use your controller" if pad else "Open the Control Center", "Change the look", "Open the launcher"],
       re.findall(r"ATOM welcome (?:keys|focus).*", phase("walk")))
 check("Open the launcher opens it", "launcher" in kinds("launcher"), kinds("launcher"))
 check("Touch the top edge shows the strip, for a moment", "ATOM glimpse opens" in phase("edge") and "ATOM glimpse closes" in phase("edge"), phase("edge")[:500])

@@ -7,7 +7,24 @@ TestCase {
     name: "Region"
     readonly property date at: new Date(2026, 11, 24, 14, 5)
     readonly property date early: new Date(2026, 2, 1, 0, 7)
-    function cleanup() { Region.pretend("", "") }
+    function cleanup() { Region.pretend("", ""); Region.follow(null) }
+
+    function test_hours_somebody_chose() {
+        Region.pretend("en_GB", "en_GB"); Region.follow(chosen)
+        chosen.hours = "12"
+        shown.at = early; shown.at = at             // (a clock's next minute: from then on it knows whose choice it follows)
+        compare(Region.time(at), "2:05 PM"); compare(Region.clock(at), "2:05"); compare(Region.time(early), "12:07 AM"); compare(Region.hour(14), "2 PM")
+        compare(shown.text, "2:05 PM")
+        chosen.hours = "24"
+        Region.pretend("en_US", "en_US")
+        compare(Region.time(at), "14:05"); compare(Region.clock(early), "00:07"); compare(Region.hour("9"), "09")
+        compare(shown.text, "14:05")                // (what shows a time follows)
+        chosen.hours = "region"
+        compare(shown.text, "2:05 PM")
+        compare(Region.hours(at, true, "24"), "14"); compare(Region.hours(at, true, "12"), "02")
+    }
+    QtObject { id: chosen; property string hours: "" }
+    Text { id: shown; property date at: new Date(2026, 0, 1); text: Region.time(at) }
 
     function test_a_region_of_day_first_and_24_hours() {
         Region.pretend("en_GB", "en_GB")

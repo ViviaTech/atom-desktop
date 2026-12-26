@@ -16,7 +16,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import rice  # noqa: E402
-from atom import bar, kde, lock, materials, modules, options, panel, presets, reconcile, screens, theme, undo, util, walls  # noqa: E402
+from atom import bar, barkeep, kde, lock, materials, modules, options, panel, presets, reconcile, screens, theme, undo, util, walls, widgets  # noqa: E402
 from atom.desk import show  # noqa: E402
 
 BLUE, RED, GREEN = "blue.png", "red.png", "green.png"
@@ -55,19 +55,37 @@ class Desk(unittest.TestCase):
         def set_config(ids, values):
             for b in self.bars:
                 if b["id"] in ids:
-                    b.update({"style": values.get("Style", b["style"]), "styleOptions": values.get("StyleOptions", b["styleOptions"])})
+                    b.update({"style": values.get("Style", b["style"]), "styleOptions": values.get("StyleOptions", b["styleOptions"]),
+                              "layout": values.get("Layout", b["layout"])})
             return ids
 
-        def lay_out(i, t, style=None):
+        def lay_out(i, t, style=None, config=None):
             b = next(b for b in self.bars if b["id"] == i)
-            types = [w for isl in t["zones"]["start"] for w in isl["widgets"]] + t["stash"]
-            b["widgets"] = [{"id": n, "type": w} for n, w in enumerate(types)]
-            n = len(types) - len(t["stash"])
-            b["layout"] = json.dumps({"version": 1, "zones": {"start": [{"id": "a", "items": list(range(n))}], "center": [], "end": []},
-                                      "stash": list(range(n, len(types)))})
+            b["widgets"], new = [], lambda w: b["widgets"].append({"id": len(b["widgets"]), "type": w}) or len(b["widgets"]) - 1
+            zones = {z: [{"id": isl["id"], "items": [new(w) for w in isl["widgets"]]} for isl in t["zones"][z]] for z in bar.ZONES}
+            b["layout"] = json.dumps({"version": 1, "zones": zones, "stash": [new(w) for w in t["stash"]]})
             return {"id": i}
 
+        def place(i, values):
+            b = next(b for b in self.bars if b["id"] == i)
+            b["window"].update({k: v for k, v in values.items() if k in b["window"]})
+            b["height"] = values.get("thickness", b["height"])
+            self.ran.append("window")
+
+        def make(screen, location, height, t, style, window=None, config=None):
+            i = max(b["id"] for b in self.bars) + 1
+            self.bars.append({"id": i, "kind": "atom", "type": bar.CONTAINER, "screen": screen, "geometry": [0, 0, 1600, 900], "location": location, "height": height,
+                              "order": "", "style": style, "styleOptions": "", "window": dict(win, location=location, **window or {}), "widgets": [], "layout": ""})
+            return lay_out(i, t)
+
+        def delete(i):
+            n, self.bars[:] = len(self.bars), [b for b in self.bars if b["id"] != int(i)]
+            return len(self.bars) < n
+
+        (self.t / "data/plasma").mkdir(parents=True)            # (Atom's own widgets, whatever is installed here)
+        (self.t / "data/plasma/plasmoids").symlink_to(ROOT / "plasmoids")
         for obj, name, value in (
+                (widgets, "_data_dirs", lambda: [self.t / "data"]), (bar, "create", make), (barkeep, "delete", delete), (barkeep, "settings", lambda ids: {}),
                 (util, "SETTINGS", self.t / "config/settings.json"), (util, "STATE", self.state), (util, "_locks", {}),
                 (presets, "PRESETS", self.state / "presets.json"), (presets, "OVERRIDES", self.state / "overrides.json"),
                 (presets, "LEAD", self.state / "theme-screen"), (presets, "LIGHTS", self.state / "rgb.json"),
@@ -78,7 +96,7 @@ class Desk(unittest.TestCase):
                 (screens, "refresh", ran("desk")), (show, "again", lambda *a: False), (show, "publish", ran("desk")), (theme, "focused_output", lambda: "DP-1"), (theme, "apply_rgb", ran("lights")),
                 (theme.tokens, "write", ran("")), (kde, "set_lockscreen", ran("")), (walls, "thumb", lambda i: walls.thumb_file(i)),
                 (bar, "bars", lambda: copy.deepcopy(self.bars)), (bar, "set_config", set_config), (bar, "apply", lay_out),
-                (bar, "window", ran("window")), (bar, "REGISTRY", self.state / "bars.json"), (bar, "backup", lambda: self.t), (panel, "ensure_bars", ran("bars")), (lock, "WORKS", self.state / "lock-works.json"), (lock, "start", ran("lock")), (lock, "sync", ran("lock")),
+                (bar, "window", place), (bar, "REGISTRY", self.state / "bars.json"), (bar, "backup", lambda: self.t), (panel, "ensure_bars", ran("bars")), (lock, "WORKS", self.state / "lock-works.json"), (lock, "start", ran("lock")), (lock, "sync", ran("lock")),
                 (materials, "apply", ran("materials")), (undo.subprocess, "Popen", ran("offer")), (undo, "_kept", None)):
             self.enterContext(mock.patch.object(obj, name, value))
         self.addCleanup(self.unlock)
@@ -135,7 +153,12 @@ class OneWayBack(Desk):
                ("a material", ["material", "--screen", "DP-1", "--part", "taskbar", "liquid"], "Undone: the new material"),
                ("a material's option", ["material", "modifier", "taskbar", "tint", "primary"], "Undone: the change to the taskbar's colour"),
                ("a material by its id", ["material", "--id", "--screen", "DP-1", "--part", "taskbar", "liquid"], "Undone: the new material"),
-               ("the taskbar", ["bar", "style", "bubbles"], "Undone: the new taskbar"),
+               ("the taskbar", ["bar", "style", "bubbles"], "Undone: the taskbar's new style"),
+               ("the taskbar's widgets moved", ["bar", "arrange", "--screen", "DP-1", "--too", "--as", "Clock put away", '{{"zones": {{}}, "stash": [5]}}'], "Undone: Clock put away"),
+               ("a widget on the taskbar", ["bar", "add", "com.viviatech.sysstats", "--screen", "DP-1"], "Undone: the taskbar's new widget"),
+               ("a second taskbar", ["bar", "new", "--screen", "DP-1"], "Undone: the taskbar you added"),
+               ("a taskbar taken away", ["bar", "delete", "11"], "Undone: the taskbar you took away"),
+               ("the screen that leads", ["look", "lead", "eDP-1"], "Undone: the screen that leads"),
                ("a taskbar copied", ["bar", "copy", "--screen", "DP-1"], "Undone: the taskbar's copies"),
                ("the launcher's size", ["launcher", "size", "1.5"], "Undone: the change to the launcher's size"),
                ("the launcher", ["launcher", "style", "atom"], "Undone: the change to the launcher"),
@@ -165,6 +188,51 @@ class OneWayBack(Desk):
                 self.assertEqual(self.files(), after)
                 self.assertIsNone(self.rice("undo")[1])
                 self.assertEqual(self.files(), before)
+
+    def test_one_change_alone_is_taken_back(self):
+        """`atom undo --only`: that one goes, what came later stays; and it's a step like the others."""
+        self.rice("launcher", "size", "1.5")
+        self.later()
+        self.rice("bar", "style", "bubbles")
+        self.later()
+        self.rice("bar", "arrange", "--screen", "DP-1", "--as", "Clock put away", '{"zones": {}, "stash": [5]}')
+        self.later()
+        self.rice("top", "strip", "look=line")
+        self.later()
+        self.pick(RED)
+        before = self.files()
+        ids = [s["id"] for s in undo.load()["steps"]]
+        look = lambda: (options.get("launcher.size"), self.bars[0]["style"], bar.template_of(self.bars[0])["stash"], options.get("strip.look"), Path(self.ss[0]["image"]).name)
+        self.assertEqual(look(), (1.5, "bubbles", ["com.viviatech.clock"], "line", RED))
+        self.assertEqual(self.rice("undo", "--only", str(ids[1])), ("Taken back: the taskbar's new style", None))
+        self.assertEqual(look(), (1.5, "islands", ["com.viviatech.clock"], "line", RED))
+        self.assertEqual(self.rice("undo"), ("Undone: taking back the taskbar's new style", None))
+        self.assertEqual(self.files(), before)
+        for i, name, want in ((2, "Clock put away", (1.5, "bubbles", [], "line", RED)), (3, "the change to the top strip's look", (1.5, "bubbles", [], "pills", RED)),
+                              (4, "the new wallpaper", (1.5, "bubbles", [], "pills", BLUE)), (0, "the change to the launcher's size", (1.1, "bubbles", [], "pills", BLUE))):
+            self.assertEqual(self.rice("undo", "--only", str(ids[i])), ("Taken back: " + name, None))
+            self.assertEqual(look(), want)
+            self.later()
+        self.assertEqual(self.rice("undo", "--only", str(ids[0]))[0], "That's as it was already")
+        self.assertEqual(self.rice("undo", "--only", "12"), ("", "nothing to undo"))
+
+    def test_the_settings_of_a_widget(self):
+        """A widget of KDE's was set on the Customize page (`atom undo --widget`): the bar it's on is told what they were, and are again."""
+        told = []
+        with mock.patch.object(bar, "post", told.append):
+            said = lambda was, now: self.rice("undo", "--widget", "31", json.dumps(was), json.dumps(now), "Weather")
+            said({"unit": "C"}, {"unit": "F"})
+            said({"unit": "F", "wind": True}, {"unit": "K", "wind": False})       # (right after: the same change goes on)
+            self.assertEqual([s["what"] for s in undo.load()["steps"]], ["the change to Weather", "the change to Weather"])
+            self.later()
+            said({"wind": False}, {"wind": True})
+            first = undo.load()["steps"][0]["id"]
+            self.assertEqual(self.rice("undo"), ("Undone: the change to Weather", None))
+            self.assertEqual(told.pop(), {"bar": "all", "op": "widget", "id": 31, "values": {"wind": False}})
+            self.assertEqual(self.rice("redo")[1], None)
+            self.assertEqual(told.pop()["values"], {"wind": True})
+            self.assertEqual(self.rice("undo", "--only", str(first)), ("Taken back: the change to Weather", None))
+            self.assertEqual(told.pop()["values"], {"unit": "C"})
 
     def test_the_icons(self):
         there = [{"id": i, "name": i, "atoms": False, "missing": False, "samples": []} for i in ("breeze-dark", "char-white")]

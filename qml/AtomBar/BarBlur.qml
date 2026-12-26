@@ -1,5 +1,5 @@
 import QtQuick
-import Atom.Native
+import Atom
 
 // KWin's blur behind the bar where its style asks (BarStyle.blurShapes: rounded rects in the bar's coordinates), on
 // Plasma's panel window. `keep`: the panel window switches its own blur off whenever it re-masks itself (it has no
@@ -8,7 +8,10 @@ import Atom.Native
 Item {
     id: blur
     property Bar bar: null
-    BlurBehind {
+    WindowBlur {
+        screenName: blur.bar ? blur.bar.screenName : ""
+        part: "taskbar"
+        at: blur.bar ? Qt.point(blur.bar.origin.x - blur.bar.scenePos.x, blur.bar.origin.y - blur.bar.scenePos.y) : Qt.point(0, 0)
         window: blur.bar ? blur.bar.win : null
         keep: true
         enabled: !!blur.bar && !!blur.bar.style && blur.bar.style.blurShapes.length > 0

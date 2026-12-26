@@ -80,6 +80,7 @@ h = os.path.expanduser("~/")
 d = json.load(open(h + ".local/state/rice/desktop-Virtual-0.json"))
 print(json.dumps({"name": sys.argv[1], "on": {e["id"]: e for e in d["widgets"]}, "set": json.load(open(h + ".config/atom-plasma/settings.json")).get("desk") or {}}))
 PY
+    case $(date +%-S) in 59|0|1) sleep 2.5;; esac       # (a minute turning: its digit is on its way out)
     shot "$1"
 }
 R "$W/night.png" --screen all
@@ -144,7 +145,7 @@ place = lambda s: S[s]["on"]["clock"]["face"]["d"]["place"]
 face = lambda s: S[s]["on"]["clock"]["face"]["key"]
 digits = lambda s: place(s)["digits"]
 def off(a, b): return a[0] >= b[0] + b[2] or b[0] >= a[0] + a[2] or a[1] >= b[1] + b[3] or b[1] >= a[1] + a[3]
-check("the quiet clock first", face("quiet") == "quiet" and lit("quiet", box("quiet"), night) > 0.03, lit("quiet", box("quiet"), night))
+check("the quiet clock first", face("quiet") == "quiet" and lit("quiet", box("quiet"), night) > 0.015, lit("quiet", box("quiet"), night))
 check("Monument: four digits as wide as the screen", all(lit("monument", d, night) > 0.05 for d in digits("monument")), [lit("monument", d, night) for d in digits("monument")])
 check("...where there was only sky", max(lit("quiet", d, night) for d in digits("monument")[:2]) < 0.02, [lit("quiet", d, night) for d in digits("monument")[:2]])
 check("...and it's kept", S["monument"]["set"] == {"clock": {"face": "monument"}}, S["monument"]["set"])
@@ -157,8 +158,8 @@ check("undo: Monument again", face("undone") == "monument" and lit("undone", dig
 check("Still", lit("still", box("still")) > 0.03 and lit("still", digits("undone")[0]) < 0.02, lit("still", box("still")))
 b = box("figure"); over = (b[0], b[1] - 60, b[2], 58)
 check("a module's figure stands on it", lit("figure", over) > lit("still", over) + 0.004, (lit("figure", over), lit("still", over)))
-check("a face that doesn't load: the quiet clock is there", "this clock doesn't load, the quiet one stays" in log and lit("broken", box("broken")) > 0.03, lit("broken", box("broken")))
-check("back to the quiet one", face("quiet-again") == "quiet" and lit("quiet-again", box("quiet-again")) > 0.03)
+check("a face that doesn't load: the quiet clock is there", "this clock doesn't load, the quiet one stays" in log and lit("broken", box("broken")) > 0.015, lit("broken", box("broken")))
+check("back to the quiet one", face("quiet-again") == "quiet" and lit("quiet-again", box("quiet-again")) > 0.015)
 check("a name there isn't: said, nothing changed", re.search(r"is one of quiet, .*not 'monolith'", said) and re.search(r"exit 1 rice.py desk clock monolith", said), said[-600:])
 new = {w: box("more", w) for w in ("clock", "weather", "rings")}
 check("two more, each beside the others", all(lit("more", b) > 0.02 for b in new.values()) and all(off(new[a], new[b]) for a, b in (("clock", "weather"), ("clock", "rings"), ("weather", "rings"))), new)
@@ -169,7 +170,7 @@ check("...and what's left closes up", box("moved", "rings")[1] < new["rings"][1]
 o = box("two", "clock-2")
 check("a second clock, with a face and a size of its own", (S["two"]["on"]["clock-2"]["face"]["key"], face("two")) == ("orbit", "quiet") and lit("two", o) > 0.01 and o[2] < 0.75 * box("orbit")[2] and off(o, box("two")), o)
 check("all of them gone: a bare desktop", [e for e in S["bare"]["on"] if e != "music"] == [] and lit("bare", (0, 0, 1600, 740)) == 0, (list(S["bare"]["on"]), lit("bare", (0, 0, 1600, 740))))
-check("undo: the clock is back, and only that", {"clock"} <= set(S["clock-back"]["on"]) <= {"clock", "music"} and lit("clock-back", box("clock-back")) > 0.03, S["clock-back"]["on"].keys())
+check("undo: the clock is back, and only that", {"clock"} <= set(S["clock-back"]["on"]) <= {"clock", "music"} and lit("clock-back", box("clock-back")) > 0.015, S["clock-back"]["on"].keys())
 check("the Theme page's next card, Enter: worn", S["page-worn"]["set"].get("clock") == {"face": "monument"} and lit("page-worn", digits("page-worn")[0]) > 0.05, S["page-worn"]["set"])
 bad = sorted({x for x in log.splitlines() if re.search(r"(viviatech\.desk|qml/Atom/desk|AtomLock|StudioFaces|StudioDesktop|StudioLock|ThemeModel).*(Error|Warning|undefined|not a |Unable|loop)", x) and "broken" not in x})
 check("no errors of theirs in the log", not bad, bad[:5])

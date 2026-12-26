@@ -1,0 +1,157 @@
+.pragma library
+// The desktop in space (Stage.qml): where it stands for each place, the matrices that put it there, and which of KWin's windows
+// belong to which layer. Numbers only, nothing of Qt Quick: tests/test_customize.py.
+
+// ---- the layers, far to near ----
+var LAYERS = ["wall", "desktop", "taskbar", "windows", "launcher", "panels", "pointer"]
+var STEP = 148          // from one to the next while they're apart
+
+// The poses were drawn on 2226 x 1252 (a 27" 1440p screen), and so they are written here; `o` is the screen they're for:
+//   w, h      its size
+//   room      { x, y, w, h }: what's free for the desktop when it lies flat beside a sheet
+// A pose is { x, y, z, k: its size, rx, ry, rz, about: the line it leans about (down from its top), lift: between two layers }.
+var W = 2226, H = 1252, ROOM = 1402
+function pose(name, o) {
+    const home = { x: 0, y: 0, z: 0, k: 1, rx: 0, ry: 0, rz: 0, about: 0, lift: 0 }
+    if (!(o.w > 0) || !(o.h > 0) || !(o.room.w > 0) || !(o.room.h > 0)) return home       // (a window with no size yet)
+    const s = Math.min(o.w / W, o.h / H), f = Math.min(W * s / o.w, H * s / o.h)
+    const r = Math.min(1, o.room.w / (ROOM * s))         // (big sheets on a small screen: less room for it)
+    const left = (o.w - W * s) / 2, top = (o.h - H * s) / 2
+    const at = (x, y, k, rx, ry, rz, z, lift, q) => ({ x: left + x * s * q, y: top + y * s, z: z * s, k: k * f * q, rx: rx, ry: ry, rz: rz, about: 0, lift: lift * s / f })
+    const flat = (rx, about) => {
+        const k = Math.min(o.room.w / o.w, o.room.h / o.h)
+        return { x: o.room.x + (o.room.w - o.w * k) / 2, y: o.room.y, z: 0, k: k, rx: rx, ry: 0, rz: 0, about: about, lift: STEP * s / f }
+    }
+    switch (name) {
+    case "all": return at(592, 790, 0.5, 57, 0, -36, 0, STEP, 1)
+    case "side": return at(214, 772, 0.43, 57, 0, -36, 0, STEP, r)
+    case "open": return at(150, 172, 0.6, 6, -21, 0, -120, STEP, r)
+    case "near": return at(236, 176, 0.52, 6, -21, 0, -120, STEP, r)
+    case "deep": return at(330, 226, 0.54, 7, -34, 0, -260, STEP, r)
+    case "flat": return flat(0, 0)
+    case "lean": return flat(24, o.h)
+    case "lean2": return flat(-22, 0)
+    }
+    return home
+}
+// between two of them
+function between(a, b, t) {
+    if (t >= 1) return b
+    const out = {}
+    for (const k in b) out[k] = a[k] + (b[k] - a[k]) * t
+    return out
+}
+// how far a layer stands off the wallpaper, in layers. `picked`: the one a place is about, `hot`: the one pointed at
+function depth(layer, name, picked, hot) {
+    const i = LAYERS.indexOf(layer)
+    if (name === "all") return i + (hot === layer ? 0.31 : 0)
+    if (name === "side") return i
+    if (name === "open" || name === "near") return layer === picked ? 1.28 : 0
+    return 0
+}
+
+// ---- matrices: rows of a 4 x 4, as Qt.matrix4x4() takes them ----
+function mul(a, b) {
+    const m = []
+    for (let r = 0; r < 16; r += 4) for (let c = 0; c < 4; c++) m.push(a[r] * b[c] + a[r + 1] * b[c + 4] + a[r + 2] * b[c + 8] + a[r + 3] * b[c + 12])
+    return m
+}
+function move(x, y, z) { return [1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, z, 0, 0, 0, 1] }
+function size(k) { return [k, 0, 0, 0, 0, k, 0, 0, 0, 0, k, 0, 0, 0, 0, 1] }
+function turn(axis, deg) {
+    const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a)
+    return axis === "x" ? [1, 0, 0, 0, 0, c, -s, 0, 0, s, c, 0, 0, 0, 0, 1]
+         : axis === "y" ? [c, 0, s, 0, 0, 1, 0, 0, -s, 0, c, 0, 0, 0, 0, 1]
+         : [c, -s, 0, 0, s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+}
+// pose p, a layer `z` off the wallpaper (px), seen from 3600 away over the middle of a screen of w x h
+function matrix(p, z, w, h) {
+    const d = 3600 * Math.min(w / W, h / H), ox = w / 2, oy = h * 0.34
+    let m = mul(mul(move(ox, oy, 0), [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -1 / d, 1]), move(-ox, -oy, 0))
+    m = mul(mul(m, move(p.x, p.y, p.z)), size(p.k))
+    m = mul(mul(mul(mul(m, move(0, p.about, 0)), turn("x", p.rx)), turn("y", p.ry)), move(0, -p.about, 0))
+    m = mul(mul(m, turn("z", p.rz)), move(0, 0, z))
+    m[8] = m[9] = m[11] = 0; m[10] = 1          // (flat in depth: who's in front is the order they're drawn in)
+    return m
+}
+// matrix `m`, of a page of W x H, for a screen of w x h: as large as it fits there, in the middle
+function fitted(m, W, H, w, h) {
+    if (w === W && h === H || !(w > 0) || !(h > 0)) return m
+    const k = Math.min(W / w, H / h), out = mul(mul(m, move((W - w * k) / 2, (H - h * k) / 2, 0)), size(k))
+    out[8] = out[9] = out[11] = 0; out[10] = 1
+    return out
+}
+// a small sheet of w x h turned round its middle, seen from close by (the navigation's layers)
+function tilt(deg, w, h) {
+    const m = mul(mul(mul(move(w / 2, h / 2, 0), [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -1 / (w * 2.8), 1]), turn("y", deg)), move(-w / 2, -h / 2, 0))
+    m[8] = m[9] = m[11] = 0; m[10] = 1
+    return m
+}
+// where a spot of that layer is on the screen
+function spot(m, x, y) {
+    const q = m[12] * x + m[13] * y + m[15]
+    return { x: (m[0] * x + m[1] * y + m[3]) / q, y: (m[4] * x + m[5] * y + m[7]) / q }
+}
+
+// and the spot of the layer that's there on the screen: null where it's behind the eye
+function under(m, X, Y) {
+    const a = m[0] - X * m[12], b = m[1] - X * m[13], c = X * m[15] - m[3], d = m[4] - Y * m[12], e = m[5] - Y * m[13], f = Y * m[15] - m[7], n = a * e - b * d
+    if (Math.abs(n) < 1e-9) return null
+    const x = (c * e - b * f) / n, y = (a * f - c * d) / n
+    return m[12] * x + m[13] * y + m[15] > 0 ? { x: x, y: y } : null
+}
+// What's there on the screen: `planes` near to far, each { layer, m: its matrix, w, h, parts: [{ id, x, y, w, h }] top to bottom }. A part of any
+// of them comes before the sheets of glass they lie on. -> { layer, part: its id or "" }, or null outside them all
+function hit(planes, X, Y) {
+    let pane = null
+    for (const p of planes) {
+        const at = under(p.m, X, Y)
+        if (!at) continue
+        const part = p.parts.find(q => at.x >= q.x && at.x <= q.x + q.w && at.y >= q.y && at.y <= q.y + q.h)
+        if (part) return { layer: p.layer, part: part.id }
+        if (!pane && at.x >= 0 && at.x <= p.w && at.y >= 0 && at.y <= p.h) pane = { layer: p.layer, part: "" }
+    }
+    return pane
+}
+
+// ---- how much of a layer shows: all of them while they're apart (the one pointed at lit), else the desktop and what a place is about ----
+function light(layer, name, picked, hot) {
+    if (name === "home") return layer === "launcher" || layer === "panels" ? 0 : 1
+    if (picked === "launcher" && name !== "all" && name !== "side") return layer === "wall" || layer === "launcher" ? 1 : 0      // (it has the screen to itself)
+    if (name === "all" || name === "side") return !hot || hot === layer ? 1 : layer === "wall" ? 0.62 : 0.38
+    if (layer === "windows" || layer === "launcher" || layer === "panels" || layer === "pointer") return picked === layer ? 1 : 0
+    return 1
+}
+
+// ---- KWin's windows (atom/js/windows.js) as layers ----
+// `list` from the bottom of the stack up; `scr`: { name, x, y, w, h }. -> { desktop, taskbar, windows, launcher, panels }: lists of
+// { id, x, y, w, h } on that screen, bottom to top. What isn't in any (this page's own window, others' overlays) is left out.
+function sort(list, scr) {
+    const out = { desktop: [], taskbar: [], windows: [], launcher: [], panels: [] }
+    for (const w of list) {
+        const layer = layerOf(w, scr)
+        if (!layer) continue
+        const own = w.cls === "plasmashell" || !w.normal            // (an app's stream is its frame; the shell's, all it draws on)
+        out[layer].push(own ? { id: w.id, x: w.bx - scr.x, y: w.by - scr.y, w: w.bw, h: w.bh } : { id: w.id, x: w.x - scr.x, y: w.y - scr.y, w: w.w, h: w.h })
+    }
+    return out
+}
+// ...of another screen, seen from `own`: its own desktop stays out (its wallpaper is painted on it, and there it has to stay), the launcher and the
+// panels are this screen's
+function sortOther(list, scr, own) {
+    const there = sort(list.filter(w => !w.desktop), scr), here = sort(list, own)
+    return { desktop: there.desktop, taskbar: there.taskbar, windows: there.windows, launcher: here.launcher, panels: here.panels }
+}
+// The shell's windows are told apart by the layer they stand in and by their type, which KWin makes of a layer-shell window's scope: a
+// "utility" one is the launcher (top), a docked taskbar's floor (bottom) or an overlay like this page; the panels' sheet (top while it's in
+// this picture, so the page is over it) and the keyboard have scopes of their own, which KWin calls normal windows.
+var LAYER = { bottom: 1, top: 3, overlay: 9 }, TYPE = { normal: 0, dock: 2, utility: 8 }
+function layerOf(w, scr) {
+    if (w.screen !== scr.name) return ""
+    if (w.desktop) return "desktop"
+    if (w.dock || w.type === TYPE.dock) return "taskbar"
+    if (w.cls !== "plasmashell") return w.layer < LAYER.overlay ? "windows" : ""
+    if (w.layer === LAYER.bottom) return w.type === TYPE.utility ? "taskbar" : "desktop"
+    if (w.layer === LAYER.top && w.type === TYPE.utility) return "launcher"
+    return w.type === TYPE.normal && w.layer >= LAYER.top ? "panels" : ""
+}

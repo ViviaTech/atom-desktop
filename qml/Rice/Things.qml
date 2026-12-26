@@ -45,7 +45,10 @@ Item {
     readonly property var options: {
         const out = {}
         const take = list => { for (const o of list || []) if (o.path.indexOf(".") > 0) out[o.path] = o }
-        for (const a of addons) take(a.options)
+        for (const a of addons) {
+            if (!a.always) out["modules." + a.id + ".mode"] = { path: "modules." + a.id + ".mode", name: a.name, line: a.line, kind: "choice", of: ["auto", "on", "off"], names: ({ auto: "Automatic", on: "On", off: "Off" }), "default": "auto" }
+            take(a.options)
+        }
         for (const of of [Own.THINGS, added]) for (const kind in of) for (const t of of[kind]) take(t.options)
         Object.assign(had, out)
         return out

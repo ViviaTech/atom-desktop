@@ -57,7 +57,7 @@ DeskWidget {
             const bad = clock.file
             Qt.callLater(() => { if (clock) clock.broken = bad })          // (not from inside the Loader's own change)
         }
-        function given() { return clock.worn ? Object.assign({}, clock.worn.d, { primary: String(clock.pal.primary) }) : null }
+        function given() { return clock.worn ? Object.assign({}, clock.worn.d, { primary: String(clock.pal.primary), hours: Prefs.hours }) : null }
         onLoaded: {
             if (!fits) return refuse("isn't a LockFace")
             item.d = Qt.binding(() => given())

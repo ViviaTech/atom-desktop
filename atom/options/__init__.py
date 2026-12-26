@@ -15,7 +15,7 @@ import json
 from typing import NamedTuple
 
 from .. import util
-from .kinds import Wrong                                                    # noqa: F401
+from .kinds import Choice, Wrong                                            # noqa: F401
 from .stores import STORES                                                 # noqa: F401
 from .table import ALL, DESK, EACH, LOOK, OWN, TABLE, Option, every, find, of_addon    # noqa: F401
 
@@ -304,5 +304,30 @@ def js():
             "var OPTIONS = {\n    " + ",\n    ".join(rows) + "\n}\n")
 
 
+WORDS = util.ROOT / "qml/Atom/customize/words.js"
+
+
+def words_js():
+    """qml/Atom/customize/words.js: every setting as the Customize page shows it, with what it's called and where it's kept."""
+    rows = []
+    for o in TABLE:
+        if o.hidden:
+            continue
+        e = {"path": o.path, "name": o.name, "line": o.line} | {k: v for k, v in (("words", o.words), ("group", o.group), ("hint", o.hint)) if v}
+        e |= o.kind.js() | {"default": o.default}
+        if isinstance(o.kind, Choice):
+            e |= {"names": o.kind.of} if o.kind.fixed else {}
+            e |= {k: v for k, v in (("dots", o.kind.dots), ("thing", o.kind.things)) if v}
+        if unit := getattr(o.kind, "unit", ""):
+            e["unit"] = unit
+        if o.whose != ALL:
+            e[o.whose] = True
+        if o.store != "settings":
+            e |= {"store": o.store, "key": o.key} | ({"says": says} if (says := STORES[o.store].SAYS.get(o.path)) else {})
+        rows.append(json.dumps(o.path) + ": " + json.dumps(e, ensure_ascii=False))
+    return ("// Made by atom/options from atom/options/table.py (write_js()): a change here is lost.\n.pragma library\n"
+            "var SETTINGS = {\n    " + ",\n    ".join(rows) + "\n}\n")
+
+
 def write_js():
-    return util.write_if_changed(JS, js())
+    return [util.write_if_changed(JS, js()), util.write_if_changed(WORDS, words_js())]

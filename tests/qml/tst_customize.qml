@@ -1,0 +1,225 @@
+import QtQuick
+import QtTest
+import "../../qml/Atom/customize/stage.js" as Space
+import "../../qml/Atom/customize/bench.js" as Bench
+import "../../qml/Atom/customize/spots.js" as Spots
+import "../../qml/Atom/customize/finder.js" as Find
+import "../../qml/Atom/customize/places.js" as Places
+import "../../qml/Atom/customize/places/kde.js" as Kde
+import "../../qml/Atom/customize/words.js" as Declared
+import "../../qml/Rice/things.js" as Own
+
+// The Customize page's numbers and its sheets (qml/Atom/customize): where the desktop stands in space and what's under the pointer there, where a
+// widget put by hand is kept, what every sheet has, and what Find finds. The page itself is drawn in tools/nested/look-deck.sh.
+TestCase {
+    name: "Customize"
+    readonly property var o: ({ w: 2226, h: 1252, room: { x: 50, y: 112, w: 1402, h: 1050 } })
+
+    // ---- the desktop in space ----
+    function test_home_is_the_screen() {
+        const m = Space.matrix(Space.pose("home", o), 0, o.w, o.h)
+        for (const [x, y] of [[0, 0], [2226, 1252], [700, 90]]) { const p = Space.spot(m, x, y); fuzzyCompare(p.x, x, 0.01); fuzzyCompare(p.y, y, 0.01) }
+    }
+    function test_what_is_under_the_pointer() {
+        for (const name of ["all", "side", "open", "near", "deep", "flat", "lean", "lean2"]) {
+            const m = Space.matrix(Space.pose(name, o), 148, o.w, o.h), p = Space.spot(m, 400, 300), back = Space.under(m, p.x, p.y)
+            verify(back, name)
+            fuzzyCompare(back.x, 400, 0.01, name); fuzzyCompare(back.y, 300, 0.01, name)
+        }
+    }
+    function test_it_stands_on_any_screen() {
+        for (const [w, h] of [[2226, 1252], [2400, 1350], [1536, 864], [1080, 1920], [3440, 1440]]) for (const name of ["all", "side", "open", "flat", "lean"]) {
+            const s = { w: w, h: h, room: { x: 30, y: 70, w: w * 0.62, h: h * 0.8 } }, m = Space.matrix(Space.pose(name, s), 0, w, h), mid = Space.spot(m, w / 2, h / 2)
+            verify(mid.x > 0 && mid.x < w && mid.y > 0 && mid.y < h, name + " on " + w + "x" + h + ": " + mid.x + ", " + mid.y)
+        }
+        const none = Space.pose("all", { w: 0, h: 0, room: { x: 0, y: 0, w: 0, h: 0 } })          // (a window with no size yet)
+        for (const k in none) verify(isFinite(none[k]), k)
+    }
+    function test_flat_fits_its_room() {
+        const m = Space.matrix(Space.pose("flat", o), 0, o.w, o.h), a = Space.spot(m, 0, 0), b = Space.spot(m, o.w, o.h)
+        verify(a.x >= o.room.x - 0.5 && a.y >= o.room.y - 0.5 && b.x <= o.room.x + o.room.w + 0.5 && b.y <= o.room.y + o.room.h + 0.5)
+    }
+    function test_a_part_comes_before_the_glass_over_it() {
+        const m = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+        const planes = [{ layer: "taskbar", m: m, w: 100, h: 100, parts: [{ id: "pins", x: 0, y: 90, w: 50, h: 10 }] }, { layer: "desktop", m: m, w: 100, h: 100, parts: [{ id: "clock", x: 10, y: 10, w: 20, h: 20 }] }]
+        compare(Space.hit(planes, 15, 15), { layer: "desktop", part: "clock" })
+        compare(Space.hit(planes, 15, 95), { layer: "taskbar", part: "pins" })
+        compare(Space.hit(planes, 70, 50), { layer: "taskbar", part: "" })
+        compare(Space.hit(planes, 170, 50), null)
+    }
+    function test_which_window_is_which_layer() {
+        const scr = { name: "DP-1", x: 100, y: 0, w: 1000, h: 600 }
+        const win = more => Object.assign({ id: "a", screen: "DP-1", x: 100, y: 0, w: 10, h: 10, bx: 100, by: 0, bw: 12, bh: 12, layer: 2, type: 0, cls: "kate", normal: true, desktop: false, dock: false }, more)
+        const of = more => Object.entries(Space.sort([win(more)], scr)).filter(e => e[1].length).map(e => e[0]).join()
+        compare(of({}), "windows")
+        compare(of({ layer: 9 }), "")
+        compare(of({ screen: "DP-2" }), "")
+        compare(of({ cls: "plasmashell", desktop: true }), "desktop")
+        compare(of({ cls: "plasmashell", dock: true, layer: 3 }), "taskbar")
+        compare(of({ cls: "plasmashell", type: 8, layer: 1 }), "taskbar")
+        compare(of({ cls: "plasmashell", type: 8, layer: 3 }), "launcher")
+        compare(of({ cls: "plasmashell", type: 8, layer: 9 }), "")
+        compare(of({ cls: "plasmashell", type: 0, layer: 3 }), "panels")
+        compare(Space.sort([win({ x: 300 })], scr).windows[0].x, 200)          // (on its screen)
+        // another screen's desktop: its widgets, taskbar and windows, without the window its wallpaper is painted on; the launcher is this one's
+        const other = { name: "HDMI-A-1", x: -500, y: 0, w: 500, h: 900 }, there = more => win(Object.assign({ screen: "HDMI-A-1", x: -400 }, more))
+        const all = Space.sortOther([there({ id: "wall", cls: "plasmashell", desktop: true }), there({ id: "clock", cls: "plasmashell", type: 1, layer: 1 }), there({ id: "kate" }),
+                                     win({ id: "here" }), win({ id: "launcher", cls: "plasmashell", type: 8, layer: 3 })], other, scr)
+        compare(all.desktop.map(w => w.id), ["clock"])
+        compare(all.windows.map(w => w.id + " " + w.x), ["kate 100"])
+        compare(all.launcher.map(w => w.id), ["launcher"])
+    }
+    function test_another_screen_fits_where_this_one_does() {
+        const p = Space.pose("flat", o), m = Space.matrix(p, 0, o.w, o.h)
+        compare(Space.fitted(m, o.w, o.h, o.w, o.h), m)
+        const tall = Space.fitted(m, o.w, o.h, 1080, 1920), a = Space.spot(tall, 0, 0), b = Space.spot(tall, 1080, 1920), A = Space.spot(m, 0, 0), B = Space.spot(m, o.w, o.h)
+        verify(Math.abs(a.y - A.y) < 0.5 && Math.abs(b.y - B.y) < 0.5, "as high as it")
+        verify(Math.abs((a.x + b.x) - (A.x + B.x)) < 1, "in the middle")
+        const back = Space.under(tall, a.x, a.y)
+        verify(Math.abs(back.x) < 0.01 && Math.abs(back.y) < 0.01)
+    }
+
+    // ---- the taskbar under its picture ----
+    function test_the_bench_keeps_the_zones_apart() {
+        const isl = (id, zone, len) => ({ id: id, zone: zone, len: len, items: [{ id: id + 1, pos: 4, len: len - 8 }] })
+        const g = Bench.lay([isl("a", "start", 60), isl("b", "start", 200), isl("c", "center", 100), isl("d", "end", 120)], 44, 1400, 16, 66)
+        compare(g.k, 1.5)
+        compare(g.islands.a.pos, 0)
+        compare(g.islands.d.pos + g.islands.d.len, 1400)
+        compare(g.islands.c.pos + g.islands.c.len / 2, 700)
+        compare(g.items.b1.pos, g.islands.b.pos + 6)
+        const tight = Bench.lay([isl("a", "start", 900), isl("c", "center", 900), isl("d", "end", 900)], 44, 1400, 16, 66), at = ["a", "c", "d"].map(i => tight.islands[i])
+        verify(at[0].pos + at[0].len <= at[1].pos + 0.01 && at[1].pos + at[1].len <= at[2].pos + 0.01 && at[2].pos + at[2].len <= 1400.01)
+        compare(Bench.lay([], 44, 1400, 16, 66).k, 0)
+    }
+
+    // ---- a widget put on the desktop by hand (atom/spots.py by_hand() reads it back: tests/test_customize.py) ----
+    function test_it_lines_up_on_the_way() {
+        const u = Spots.unit(1600, 900), box = { w: 200, h: 100 }
+        compare(Spots.put(box, 705, 400, [], 1600, 900, 8).x, 700)              // (the middle)
+        compare(Spots.put(box, 80 * u + 3, 400, [], 1600, 900, 8).x, 80 * u)     // (the edge's room)
+        const by = Spots.put(box, 304, 204, [{ x: 300, y: 500, w: 200, h: 80 }], 1600, 900, 8)
+        compare(by.x, 300); compare(by.lines, [{ x: 300 }])
+        const off = Spots.put(box, 5000, -50, [], 1600, 900, 8)
+        compare(off.x, 1400); compare(off.y, 0)                                  // (never off the screen)
+    }
+
+    // ---- the sheets: a stand-in for what's on a desktop (Here.qml) ----
+    // `values`: what's set besides the defaults; the rest is Atom's own things and settings, as they come
+    function here(more, values) {
+        const own = Own.THINGS, all = kind => own[kind] || [], options = {}
+        for (const k in own) for (const t of own[k]) for (const o of t.options || []) if (o.path) options[o.path] = o
+        const mods = [{ id: "own", name: "Ours", own: true, on: true, here: true, auto: true, line: "It does.", icon: "star", needs: "Ours", missing: [] }, { id: "added", name: "Theirs", own: false, on: false, here: false, line: "", needs: "Needs theirs", missing: ["theirs"] }]
+        for (const m of mods) options["modules." + m.id + ".mode"] = { path: "modules." + m.id + ".mode", name: m.name, line: "", kind: "choice", of: ["auto", "on", "off"], "default": "auto" }
+        const bar = { "bar.style": "islands", "bar.way": "", "bar.which": 1, "bar.window.location": "bottom", "bar.window.lengthMode": "custom", "bar.window.alignment": "center", "bar.window.thickness": 52, "bar.window.hiding": "none", "bar.window.opacity": "adaptive", "bar.window.floats": "off", "bar.window.focusShortcut": "" }
+        const w = (id, plugin, group) => ({ id: id, applet: {}, plugin: plugin, known: true, name: plugin, line: "One.", icon: "", symbol: "star", group: group || "atom", module: "", shows: true, own: group === "kde" })
+        const things = { 2: w(2, "com.viviatech.launcher"), 3: w(3, "com.viviatech.clock"), 4: w(4, "com.viviatech.status"), 5: w(5, "org.kde.plasma.notes", "kde") }
+        const islands = [{ id: "go", zone: "start", name: "Launcher", props: {}, items: [things[2]] }, { id: "both", zone: "end", name: "Status", props: {}, items: [things[3], things[4]] }, { id: "notes", zone: "center", name: "Notes", props: {}, items: [things[5]] }]
+        const c = {
+            asked: [],
+            option: p => { const m = /^(desk\..+)-\d+(\.\w+)$/.exec(p); return Declared.SETTINGS[p] || options[p] || (m && options[m[1] + m[2]]) || (p === "ui.size" ? {} : null) },
+            get: p => { if (values && p in values) return values[p]; if (p.startsWith("bar.")) return bar[p]; const opt = c.option(p); c.asked.push(p); return opt ? opt["default"] : undefined },
+            answers: opt => opt.of ? opt.of.map(v => [v, (opt.names || {})[v] || v]) : opt.thing ? all(opt.thing).map(t => [t.key, t.name]) : [],
+            said: p => String(c.get(p)), nameOf: (kind, key) => (c.thing(kind, key) || { name: "" }).name, things: all, thing: (kind, key) => all(kind).find(t => t.key === key) || null, module: id => ({ options: [] }),
+            material: id => c.thing("material", id), surfaces: ["taskbar", "launcher", "panels", "windows", "keyboard"], ownKeys: { amount: 0.1, outline: 0.1 }, tintAmount: 0.1, addsOf: area => ["material", "tint", "amount", "frost", "outline", "readable"].filter(k => (area + "." + k) in Declared.SETTINGS), glass: area => ({ amount: 0.1, frost: 4 }),
+            seesThrough: id => true, blurs: id => false, touched: area => true, usual: p => false,
+            widgets: [{ id: "clock", thing: c_thing("widget", "clock"), name: "Clock", sum: "" }, { id: "clock-2", thing: c_thing("widget", "clock"), name: "Clock 2", sum: "" }], stand: null, pictured: true,
+            panels: all("panel").filter(p => !p.inner), keysOf: p => "Meta+C", modules: mods, moduleOn: id => id === "own", moodNow: "soft", moodName: "Soft", ownAccents: false, accent: role => "#ff0000", walls: [{ id: "/a.jpg", name: "A" }], wallName: "A",
+            looks: [], ready: [], iconThemes: [], iconName: "Atom", lockName: "Monument", keyboards: [{ id: "asus", name: "Laptop", ready: true }, { id: "logi", name: "Desk", ready: false }], many: true, all: false, gpus: 2, overlap: "Two overlap.", leadName: "Main",
+            screens: [{ id: "A", name: "DP-1", label: "Main" }, { id: "B", name: "DP-2", label: "4K" }], shown: { id: "A", name: "DP-1", label: "Main", w: 2226, h: 1252 }, steps: [{ id: 1, did: "New wallpaper" }], depth: { on: false, modelMB: 27, runtimeMB: 51, installed: false }, depthOn: true, depthNow: null, kdePanels: [{ bar: 9, on: "DP-1" }],
+            barNow: { bar: 1 }, islandOptions: [{ id: "role", kind: "choice", name: "Role", of: ["plain", "jewel"] }],
+            book: { can: true, pages: ["General", "Look"], page: 0, rows: [], asks: null, trouble: "" },
+            arrangement: { bars: [{}, {}], named: [{ id: 1, name: "Bottom" }, { id: 2, name: "Top" }], second: false, every: false, islands: islands, things: things, island: id => islands.find(i => i.id === id) || null, path: id => ["taskbar", "both", String(id)], away: [w(7, "com.viviatech.storage")], more: [w("x", "org.x", "kde")], ways: [{ id: "a", name: "One" }, { id: "b", name: "Two" }] }
+        }
+        return Object.assign(c, more || {})
+    }
+    function c_thing(kind, key) { return Own.THINGS[kind].find(t => t.key === key) }
+    // every sheet there is, as far down as it goes: f(at, sheet)
+    function each(c, f) {
+        const down = (at, n) => {
+            const s = Places.sheet(c, at)
+            verify(s, "no sheet at " + at.join("/"))
+            f(at, s)
+            if (n < 4) for (const g of s.groups) for (const r of g.rows) {
+                if (r.t === "Door" && r.to && !r.whole) down(at.concat(r.to), n + 1)
+                if (r.t === "Door" && r.whole) verify(Places.levels(c, [].concat(r.to)).length === [].concat(r.to).length, at.join("/") + ": a door to nowhere, " + r.to)
+                if (r.t === "Things") for (const t of r.of) down(at.concat(t.to), n + 1)
+            }
+        }
+        for (const p of Places.there(c, Places.all())) down([p.id], 1)
+        for (const [id, part] of [["taskbar", "all"], ["wall", "online"]]) f([id, part], Places.sheet(c, [id, part]))
+    }
+    function test_every_sheet_has_a_name_and_rows() {
+        each(here(), (at, s) => {
+            verify(s.name && s.icon, at.join("/"))
+            verify(s.groups.length && s.groups.every(g => g && Array.isArray(g.rows)), at.join("/"))
+            for (const g of s.groups) for (const r of g.rows) verify(r.t && (r.key || r.path), at.join("/") + ": a row without a kind or a key")
+        })
+    }
+    function test_every_setting_is_declared() {
+        const c = here()
+        each(c, (at, s) => { for (const g of s.groups) for (const r of g.rows) if (r.path && !r.path.startsWith("bar.") && !r.path.startsWith("widget.") && !r.path.startsWith("lights.")) verify(c.option(r.path) || r.option, at.join("/") + ": " + r.path) })
+        for (const p of c.asked) verify(c.option(p) || /^(lights|bar|widget)\./.test(p), "nobody declares " + p)
+    }
+    function test_two_rows_never_share_a_key() {
+        each(here(), (at, s) => { for (const g of s.groups) { const keys = g.rows.map(r => r.key || r.path); compare(keys.length, new Set(keys).size, at.join("/") + ": " + keys) } })
+    }
+    function test_with_next_to_nothing() {            // (one screen, no taskbar, no widgets, nothing added, nothing changed)
+        const bare = here({ many: false, widgets: [], keyboards: [], modules: [], steps: [], overlap: "", kdePanels: [], walls: [], barNow: null, all: false, screens: [{ id: "A", name: "DP-1", label: "Main" }],
+                            arrangement: { bars: [], named: [], second: false, every: false, islands: [], things: {}, island: () => null, path: () => ["taskbar"], away: [], more: [], ways: [] } })
+        each(bare, (at, s) => { for (const g of s.groups) for (const r of g.rows) verify(r, at.join("/")) })
+        verify(!Places.there(bare, Places.EVERY).some(p => p.id === "lights"))
+    }
+    function test_the_depth_effect_says_what_it_waits_for() {
+        const note = (now, value) => { const g = Places.sheet(here({ depthNow: now }, { "desk.clock.depth": value || "behind" }), ["desktop", "clock"]).groups; for (const x of g) for (const r of x.rows) if (r.key === "depth") return r; return null }
+        compare(note(null), null)
+        compare(note({ state: "ready" }), null)
+        compare(note({ state: "setup", step: "model", done: 9e6, total: 27e6, progress: 0.3 }).progress, 0.3)
+        verify(note({ state: "setup", step: "model", done: 9e6, total: 27e6 }).line.indexOf("9 of 27 MB") >= 0)
+        compare(note({ state: "error", message: "No room." }).acts[0].run, "depthAgain")
+        compare(note({ state: "error", message: "No room." }, "front"), null)              // (nobody waits for it)
+    }
+    function test_a_second_taskbar() {
+        const rows = c => [].concat(...Places.sheet(c, ["taskbar"]).groups.map(g => g.rows))
+        const two = here(), one = here(); one.arrangement.bars = [{}]; one.arrangement.named = [{ id: 1, name: "Bottom" }]
+        verify(rows(two).some(r => r.path === "bar.which"))
+        verify(!rows(one).some(r => r.path === "bar.which"))
+        verify(rows(one).some(r => r.acts && r.acts.some(a => a.run === "newBar")))
+        verify(!rows(two).some(r => r.acts && r.acts.some(a => a.run === "newBar")))
+    }
+    function test_way() {
+        const c = here()
+        compare(Places.way(c, ["taskbar", "3"]), ["taskbar", "both", "3"])              // (a widget by its number alone)
+        compare(Places.levels(c, ["taskbar", "both", "3"]).length, 3)
+        compare(Places.levels(c, ["taskbar", "gone", "3"]).length, 1)
+        compare(Places.levels(c, ["nowhere"]).length, 0)
+    }
+
+    // ---- a KDE widget's settings as rows ----
+    function test_kde_controls() {
+        const rows = [{ id: "a", kind: "check", name: "Seconds", section: "", value: true }, { id: "b", kind: "combo", name: "Font", section: "Look", of: ["One", "Two"], value: 0 }, { id: "c", kind: "spin", name: "Wide", section: "Look", lo: 0, hi: 9000, step: 1, value: 4, shown: "4 px" },
+                      { id: "d", kind: "button", name: "Add…", section: "Look", icon: "list-add" }, { id: "e", kind: "button", name: "Take away", section: "Look", icon: "" }, { id: "f", kind: "keys", name: "Its keys", section: "Look", value: "" }]
+        const book = { can: true, pages: ["General", "Look"], page: 0, rows: rows, asks: null, trouble: "" }, g = Kde.groups(book)
+        compare(g.map(x => x.name), ["", "", "Look"])
+        compare(g[2].rows.map(r => r.t), ["Choice", "Count", "Acts", "Key"])                // (two buttons side by side are one row; a long run is typed)
+        compare(g[2].rows[1].option.unit, "px")
+        compare(g[2].rows[2].acts.length, 2)
+        const asked = Kde.groups(Object.assign({}, book, { asks: { is: "menu", of: ["Up", "Down"], from: "d" } }))
+        verify(asked[2].rows.some(r => r.key === "menu"))
+        verify(Kde.groups({ can: false })[0].rows[0].t === "Note")
+        verify(Kde.groups(Object.assign({}, book, { trouble: "It broke\nhere" }))[1].rows[0].line === "It broke")
+    }
+
+    // ---- Find ----
+    function first(typed) { const c = here(), hits = Find.found(Find.all(c, [{ id: "kcm_mouse", name: "Mouse", line: "", words: "scroll speed" }]), typed, 8); return hits[0] || {} }
+    function test_find() {
+        compare(first("wallpaper").to, ["wall"])
+        compare(first("hours").row.endsWith("clock.hours"), true)
+        compare(first("mouse").far, "kcm_mouse")                                 // (what's in Settings is found too)
+        compare(first("color").to, ["colours"]); compare(first("colour").to, ["colours"])
+        compare(first("qwertyuiop"), {})
+        compare(Find.found([], "x", 8), []); compare(Find.found(Find.all(here(), []), "  ", 8), [])
+        const names = Find.found(Find.all(here(), []), "taskbar", 8).map(h => h.name + "/" + (h.to || []).join("/") + (h.row || "") + (h.run || ""))
+        compare(names.length, new Set(names).size)                               // (nothing twice)
+    }
+}

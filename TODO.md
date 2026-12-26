@@ -241,25 +241,16 @@ windows in 3D, and KDE's widgets with their settings drawn by Atom, so no window
   agenda, the rings and what add-ons bring; each with a place (calm, or by hand), a size, a shade or glass and a depth. Dragging them comes with the page (5).
 - [x] **4. Panels and the Control Center's switches** come from the same declarations (`qml/Atom/panels`, `qml/Atom/switches`): their keys, the
   search, "Atom's keys" and `atom open` too, and an add-on can bring either, with code of its own (`atom addon new panel`).
-- [ ] **5. The page.** The Theme page, the look deck and the taskbar's editor stay until it does all they do.
+- [ ] **5. The page** (`qml/Atom/customize`, `atom customize`).
+  - [x] The desktop in its layers, live; a sheet for every setting there is, the add-ons' and those of KDE's widgets; the taskbar's islands and widgets and the
+    desktop's own moved by hand; Find; a second taskbar; one change taken back alone; another screen in the picture; all of it with the keys or a controller.
+  - [ ] The Theme page, the look deck and the taskbar's editor go, and everything that led there leads to it.
+  - [ ] KDE's widgets put straight on KDE's desktop still open KDE's own window for their settings.
 
-What it has to solve, from before the design:
+What's left of the list from before the design:
 
-- [ ] **One unified customization UI (lab first).** Bring desktop widgets, the desktop clock, taskbar style/customization
-  and materials into a single, cohesive UI over the live desktop — morphing between modes or using subpages, keeping what
-  already feels good about the look deck's banner while eliminating the awkward split between taskbar materials/style and
-  taskbar editing/arrangement.
-- [ ] **First-class desktop widgets ("widgets on screen") access.** Make adding, arranging and managing widgets on the
-  desktop itself immediately discoverable inside this unified customization UI (and reachable from the desktop right-click
-  menu), rather than hiding Plasma's widget explorer / desktop edit mode inside `Plasma Options`.
-- [ ] **Draggable desktop clock widget** (needs the unified desktop customization UI above). Let the user drag and place
-  the desktop clock directly on the desktop (and every other widget), overriding its automatic spot, with a way to snap back to it.
-  The places are there since step 3 (`desk.<id>.place`, `atom desk move`), checks and all; what's missing is the dragging.
-  Automatic places stay out of the upper left; what's placed by hand can go anywhere (the user, 2026-12-25).
-- [ ] **Fine-tune the depth effect (depth placement)** (goes with the draggable clock and unified UI). Extend the depth
-  effect beyond the on/off toggle (`StudioDepth.qml`): let the user fine-tune depth placement live on the desktop — adjusting
-  the depth plane / cut threshold (which foreground layers stand in front of vs behind the clock, currently auto-picked in
-  `atom/depth.py` and `atom/lock.py`) alongside the clock's position, with live mask updates and a reset to automatic.
+- [ ] **How far back a widget stands** (the depth effect). Beyond auto, in front and behind: which of the near things in the wallpaper stand in
+  front of it (now picked in `atom/depth.py` and `atom/lock.py`), seen live as it's moved.
 
 ## 18. The rest of the theming
 

@@ -6,6 +6,24 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 
 ## Unreleased
 
+**Customize: your desktop, taken apart**
+- **One page for how all of it looks and what's on it** (`atom customize`). Your desktop lifts off the screen and comes apart into its layers,
+  live: the wallpaper, the desktop, the taskbar, your windows, the launcher, the panels. Press one and it comes forward beside a sheet with
+  everything there is to set of it. The whole look, colours, icons, motion, the lock screen, the keyboards' lights, screens, add-ons and what
+  you changed lately are along the top.
+- **What stands on a layer opens a step further in**: the taskbar, one of its islands, a widget on it. You see each larger under the picture and
+  drag it where you want it, off it, or in from the shelf below, which has every widget there is. A line says what letting go will do.
+- **The desktop's widgets are placed by hand**: drag them in the picture. They line up with the edges, the middle and each other.
+- **KDE's widgets have their settings there too**, drawn like the rest: no more of KDE's windows. "Configure…" on the taskbar leads to the same sheet.
+- **Another screen can be customized from the one you're at**: its desktop takes the place in the picture, and what you like goes to
+  every screen in one press.
+- **A second taskbar on a screen**, on any free edge, with widgets of its own. One you delete comes back with Undo.
+- **Any one of your changes can be taken back alone**, with all that came after it left as it is.
+- **Find anything on it by typing**, by the word you'd use for it. The dot beside a setting says it's not as Atom comes; press it to go back.
+- **New to set**: 12 or 24 hours for every clock of Atom's, and the names of your screens. Wallhaven's pictures can be looked through right there.
+- With the mouse, the keys or a controller. Hold Enter (or A) on something to pick it up, and the arrows move it.
+- The list of changes to undo starts afresh with this version.
+
 **Widgets on the desktop**
 - **The desktop is a list of widgets now**, each screen's its own: the clock and the music you know, and with them the weather (the next
   hours or the next days), the agenda and the system's rings. `atom desk add weather` puts one there, `atom desk` says what else

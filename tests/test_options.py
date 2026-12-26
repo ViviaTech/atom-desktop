@@ -68,6 +68,7 @@ class Declared(unittest.TestCase):
 
     def test_the_shells_copy_is_todays(self):
         self.assertEqual(options.JS.read_text(), options.js(), "a setting changed: python3 -c 'from atom import options; options.write_js()'")
+        self.assertEqual(options.WORDS.read_text(), options.words_js(), "the same command writes the Customize page's")
 
 
 class Values(unittest.TestCase):

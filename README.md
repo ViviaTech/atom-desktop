@@ -38,9 +38,19 @@ By hand (developers): clone anywhere, then `./rice.py install --dry-run`, `./ric
 
 **Distros:** on Arch and its family (CachyOS, EndeavourOS, Manjaro) everything is installed for you. On Fedora and openSUSE Tumbleweed the installer shows the exact commands to paste, with that distro's package names, and goes on when you run it again; Klassy, Darkly and the better blur aren't packaged there, and Atom works without them. Debian and Ubuntu are ready the same way, but don't have Plasma 6.8 yet (December 2026): the installer says so before it changes anything. KDE neon has the Plasma but not all the libraries. Atom is made and tried on Arch, so elsewhere [say what didn't work](https://github.com/ViviaTech/atom-desktop/issues).
 
-**Needs:** Plasma 6.8 on Wayland, Python 3 with Pillow, numpy, dbus-python and PyGObject, plus ImageMagick, git and OpenSSH (it checks the releases' signatures); to build the shell's native parts, CMake, Ninja, extra-cmake-modules, vulkan-headers, a C++20 compiler (C++23 for the KWin effect, `pkg/atom-glass`), `qt6-declarative` and `libdbusmenu-lxqt`. Optional: Darkly, Klassy, KWin better-blur-dx, Krohnkite (tiling), Claude Code and `jq` (Clawd & Claude usage module), Gemini CLI / T3 Code (Gemini usage & gravity waves module), `python-icalendar` and `python-recurring-ical-events` (Google Calendar), Limine and Plymouth (boot theming), Plasma Login Manager (login screen). *(Pre-compiled `.qsb` GPU shaders ship in the repo; `qt6-shadertools` is only needed if editing `.frag` sources.)*
+**Needs:** Plasma 6.8 on Wayland, Python 3 with Pillow, numpy, dbus-python and PyGObject, plus ImageMagick, git and OpenSSH (it checks the releases' signatures); to build the shell's native parts, CMake, Ninja, extra-cmake-modules, vulkan-headers, a C++20 compiler (C++23 for the KWin effect, `pkg/atom-glass`), `qt6-declarative`, `libdbusmenu-lxqt`, `libpipewire` and `libplasma` (with their headers, where a distro packs those apart: `atom/data/requirements.json` has every distro's names). Optional: Darkly, Klassy, KWin better-blur-dx, Krohnkite (tiling), Claude Code and `jq` (Clawd & Claude usage module), Gemini CLI / T3 Code (Gemini usage & gravity waves module), `python-icalendar` and `python-recurring-ical-events` (Google Calendar), Limine and Plymouth (boot theming), Plasma Login Manager (login screen). *(Pre-compiled `.qsb` GPU shaders ship in the repo; `qt6-shadertools` is only needed if editing `.frag` sources.)*
 
 ---
+
+## Customize
+
+`atom customize` lifts your desktop off the screen and takes it apart in its layers, live: the wallpaper, the desktop, the taskbar, your
+windows, the launcher, the panels. Press one and it stands beside a sheet with everything there is to set of it. What's on it opens a step
+further in, down to one widget on the taskbar, and is moved by hand in the picture: along the taskbar, off it, in from the shelf of
+everything there is, or to a spot on the desktop. KDE's own widgets have their settings there, drawn like the rest.
+
+Typing finds anything on it, by the word you'd use. Every change shows at once; any one of them can be taken back alone. What you choose is for
+the screen in the picture or for all of them, and another screen can be shown there. The mouse, the keys and a controller do all of it.
 
 ## Surfaces & Materials
 
@@ -237,7 +247,8 @@ atom next|prev|random|<image> [--screen focused|all|<output>]   set wallpaper an
 atom look save|load|delete <name>                               saved looks: the whole Theme page but Modules
 atom look edit [whole|taskbar|strip|launcher|panels|windows|keyboard]    try looks on: a deck over the desktop
 atom look wear [NAME]                                           the looks that come with Atom
-atom undo [ID | --list] | atom redo                             the last change of the look back, all of it (and that again)
+atom customize [PLACE [PART...]] [--screen NAME]                everything there is to set of the desktop, on the desktop itself
+atom undo [ID | --only ID | --list] | atom redo                 the last change of the look back, all of it (and that again)
 atom theme show|set|reset ...                                   hand-picked colours & mood per screen
 atom theme keep on|off [--screen S|all]                         they stay with the screen's next wallpaper (off)
 atom material [--screen S|all] [PLACE] [MATERIAL]               what surfaces are made of: atom material taskbar blur
@@ -279,6 +290,7 @@ Shortcuts: `Meta` opens the launcher; `Meta+V` clipboard history; `Meta+S` Contr
 | `bin/` | Core helper scripts for units, widgets, and shortcuts: `atom`, `displayd.py`, `rgb.py`, `pad.py`, `tv-focus.py`, `weather.py`, `agenda.py`, `wallhaven.py`, `battery-saver.py`, `settings-route` (KDE's `systemsettings`/`kcmshell6` calls -> Atom Settings) |
 | `qml/Rice/` | Pure Design System & generic primitives (`import Rice`): generated `Tokens`, per-screen `RicePalette`, `WatchedJson`, `PortalHost`, `RiceShell`, `BarFit`, colour/motion helpers (`C`, `M`) |
 | `qml/Atom/` | Desktop Shell (`import Atom`): switchboard (`Shell`), morphing sheets & the surfaces' materials (`Material`, `LiquidGlass`, in `Backdrop`, `Glass`), panels (`Control`, `Calendar`, `Clipboard`, `Room`, …), generic `RoomLight` connector, toasts, power overlay, on-screen keyboard |
+| `qml/Atom/customize/` | Customize: the desktop taken apart in layers, live, with everything there is to set of it on sheets beside it |
 | `qml/AtomBar/` | Atom's bar (`import AtomBar`): the panel container's QML (`Bar`, the island model, geometry), bar styles (`styles/<id>/`), the taskbar editor (`Editor`, `editor/`) |
 | `qml/AtomSettings/` | Standalone System Settings UI, custom `DisplayPage`, Atom native module pages (`AtomFeaturesPage`, `AtomBatteryPage`, `AtomPadPage`), and Kirigami/Union skin components |
 | `plasmoids/` | Core Plasma 6 widgets (`com.viviatech.{bar,launcher,glimpse,desk,clock,status,quick,sysstats,network,storage,session,tiling,button,shell}`; `bar` is the panel container, `button` any bar button: `atom/buttons.py`) |

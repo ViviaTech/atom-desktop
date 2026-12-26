@@ -10,11 +10,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import added  # noqa: E402
-from atom import addons, bar, util  # noqa: E402
+from atom import addons, bar, barkeep, util, widgets  # noqa: E402
 
 QML6 = shutil.which("qml6") or next((p for p in ("/usr/lib/qt6/bin/qml",) if Path(p).exists()), None)
 TILING_ON = {"modules": {"tiling": {"mode": "on"}}}
@@ -234,11 +235,15 @@ class Command(unittest.TestCase):
              "widgets": [{"id": 61, "type": "com.viviatech.clock"}],
              "layout": json.dumps({"zones": {"start": [], "center": [], "end": [{"id": "clock", "items": [61]}]}, "stash": []})}]
         self.calls = []
+        data = Path(self.enterContext(tempfile.TemporaryDirectory()))            # (Atom's own widgets, whatever is installed here)
+        (data / "plasma").mkdir()
+        (data / "plasma/plasmoids").symlink_to(util.ROOT / "plasmoids")
+        self.enterContext(mock.patch.object(widgets, "_data_dirs", lambda: [data]))
         self.saved = (bar.bars, bar.set_config, bar.post, bar.apply)
         bar.bars = lambda: self.listed
         bar.set_config = lambda ids, values: self.calls.append(("config", ids, values)) or ids
         bar.post = lambda c: self.calls.append(("post", c))
-        bar.apply = lambda i, t, style=None: self.calls.append(("apply", i, t)) or {"id": i}
+        bar.apply = lambda i, t, style=None, config=None: self.calls.append(("apply", i, t)) or {"id": i}
 
     def tearDown(self):
         bar.bars, bar.set_config, bar.post, bar.apply = self.saved
@@ -282,16 +287,67 @@ class Command(unittest.TestCase):
             os.unlink(f.name)
         self.assertEqual(self.calls[-1][:2], ("apply", 3))
 
+    def test_a_widget_comes_on(self):
+        """`atom bar add`: into the island asked for, or one of its own; one of its kind that waits comes out of the stash."""
+        self.listed[1]["widgets"].append({"id": 62, "type": "com.viviatech.sysstats"})
+        self.listed[1]["layout"] = json.dumps({"zones": {"start": [], "center": [], "end": [{"id": "clock", "items": [61]}]}, "stash": [62]})
+        self.assertEqual(self.cmd("add", "--island", "clock", "com.viviatech.session")[0], 0)
+        self.assertEqual(self.calls[-1][2]["zones"]["end"][0]["widgets"], ["com.viviatech.clock", "com.viviatech.session"])
+        self.assertEqual(self.calls[-1][2]["stash"], ["com.viviatech.sysstats"])
+        self.assertEqual(self.cmd("add", "com.viviatech.sysstats")[0], 0)
+        t = self.calls[-1][2]
+        self.assertEqual((t["zones"]["center"], t["stash"]), ([{"id": "i1", "widgets": ["com.viviatech.sysstats"], "props": {}}], []))
+        self.cmd("add", "--island", "clock:0", "com.viviatech.session")
+        self.assertEqual(self.calls[-1][2]["zones"]["end"][0]["widgets"], ["com.viviatech.session", "com.viviatech.clock"])
+        self.cmd("add", "--zone", "end:0", "com.viviatech.session")
+        self.assertEqual([i["id"] for i in self.calls[-1][2]["zones"]["end"]], ["i1", "clock"])
+        for wrong in (["nope"], ["--island", "nope", "com.viviatech.session"], ["--zone", "middle", "com.viviatech.session"], []):
+            with self.subTest(wrong), self.assertRaises(ValueError):
+                self.cmd("add", *wrong)
+
+    def test_its_widgets_are_put_where_a_layout_says(self):
+        """`atom bar arrange`: every widget of the bar once, the ones it doesn't name out of sight; nothing that isn't there."""
+        self.listed[1]["widgets"].append({"id": 62, "type": "com.viviatech.sysstats"})
+        want = {"zones": {"start": [{"id": "a", "items": [61], "props": {"role": "jewel"}}, {"id": "b", "items": []}]}}
+        self.assertEqual(self.cmd("arrange", "--as", "Clock moved", json.dumps(want))[0], 0)
+        _, ids, values = self.calls[-1]
+        self.assertEqual((ids, values["AppletOrder"]), ([3], "61;62"))
+        self.assertEqual(json.loads(values["Layout"]), {"version": 1, "stash": [62], "zones": {
+            "start": [{"id": "a", "items": [61], "props": {"role": "jewel"}}], "center": [], "end": []}})
+        for wrong in ('{"zones": {"start": [{"id": "a", "items": [99]}]}}', '{"zones": {"start": [{"id": "a", "items": [61, 61]}]}}',
+                      '{"zones": {"start": [{"id": "a", "items": [61]}, {"id": "a", "items": [62]}]}}', "[]", "nope"):
+            with self.subTest(wrong), self.assertRaises(ValueError):
+                self.cmd("arrange", wrong)
+
     def test_set(self):
         self.assertEqual(self.cmd("set", "location=left", "thickness=48")[0], 0)
-        self.assertEqual(self.calls[-1], ("post", {"bar": "all", "op": "set",
-                                                   "values": {"location": "left", "thickness": 48}}))
+        self.assertEqual(self.calls[-1], ("post", {"bar": 3, "op": "set", "values": {"location": "left", "thickness": 48}}))
         self.cmd("set", "--bar", "3", "hiding=autohide")
         self.assertEqual(self.calls[-1][1]["bar"], 3)
         with self.assertRaises(ValueError):
             self.cmd("set")
         with self.assertRaises(ValueError):
             self.cmd("set", "--bar", "1", "hiding=none")
+
+    def test_a_second_one_on_a_screen_is_its_own(self):
+        """"Every taskbar" is each screen's first; a new one on a screen that has one takes a free edge."""
+        self.listed.append(dict(self.listed[1], id=9, location="bottom"))
+        self.assertEqual([b["id"] for b in bar.firsts(self.listed)], [3])
+        self.cmd("style", "bubbles")
+        self.assertEqual([c[1] for c in self.calls if c[0] == "config"], [[3]])
+        self.cmd("option", "--bar", "9", "gap=wide")
+        self.assertEqual(self.calls[-1][1], [9])
+        s = lambda n: {"screen": n, "label": "It", "ui": 1.0, "id": str(n)}
+        self.assertEqual(barkeep.free_edge(s(0), self.listed), "top")
+        self.assertEqual(barkeep.free_edge(s(1), self.listed), "left")
+        self.assertEqual(barkeep.free_edge(s(2), self.listed), "bottom")
+        made = []
+        with mock.patch.object(bar, "create", lambda *a, **k: made.append((a, k)) or {"id": 12}):
+            barkeep.new(s(1))
+            self.assertEqual((made[-1][0][:2], made[-1][0][4], made[-1][1]["window"]["lengthMode"]), ((1, "left"), "islands", "fit"))
+            self.assertEqual([i["id"] for i in made[-1][0][3]["zones"]["center"]], ["pins", "clock"])
+            barkeep.new(s(2))                       # (like the others' where it has none)
+            self.assertEqual((made[-1][0][:2], made[-1][0][3], made[-1][1]["window"]), ((2, "bottom"), bar.template_of(self.listed[1]), None))
 
     def test_edit(self):
         self.cmd("edit")

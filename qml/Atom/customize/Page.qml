@@ -1,0 +1,332 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import Atom
+import Rice
+import "../look"
+import "../panels/parts"
+import "places.js" as Places
+
+// Customize: the desktop taken apart in layers, and everything there is to set of it on sheets beside it (`atom customize`; Shell kind
+// "customize", one screen's). The desktop is the real one, live, lifted off the screen (Stage); what there is to set is written as data
+// (places.js); every value goes through one hand (Choices).
+Item {
+    id: page
+    required property Window window             // CustomizeWindow, a screen's size
+    required property string screenName
+    signal gone()
+
+    readonly property bool wanted: Shell.kind === "customize" && Shell.screen === page.screenName
+    readonly property bool there: page.wanted || !stage.home       // (the desktop still on its way back)
+
+    // ---- where you are: [] = every layer apart, ["taskbar", "material"] ... ----
+    property var at: []
+    property string hot: ""                     // the layer pointed at
+    readonly property var levels: Places.levels(here, page.at)
+    readonly property var level: page.levels[page.levels.length - 1] || null
+    readonly property var place: Places.find(page.at[0] || "")
+    function go(to) {
+        const list = Places.way(here, Array.prototype.slice.call(to || []).map(String)), was = page.crumbs
+        page.at = list.slice(0, Places.levels(here, list).length)
+        kept.moved(was, page.crumbs)
+        page.wish = null
+        page.hot = ""
+        walk.turn(null)
+        if (Shell.debug) console.warn("ATOM customize at", JSON.stringify(page.at), "pose", page.pose)
+    }
+    function back() { page.go(page.at.slice(0, -1)) }
+    readonly property var crumbs: [{ name: "Customize", at: [] }].concat(page.levels.map(l => ({ name: l.name, at: l.at })))
+    function goAsked() {
+        const a = Shell.args || {}
+        if (!a.at || a.at.length === undefined) return
+        book.first = Number(a.tab) || 0
+        page.go(a.at)
+        if (page.at.length < a.at.length) page.wish = Array.prototype.slice.call(a.at).map(String)
+    }
+    // where it was asked to open, while the page still reads what there is (a widget on the taskbar)
+    property var wish: null
+    readonly property bool granted: { const w = page.wish ? Places.way(here, page.wish) : null; return !!w && Places.levels(here, w).length === w.length }
+    onGrantedChanged: if (page.granted) Qt.callLater(() => { if (page.wish) page.go(page.wish) })
+    // through the layers, in depth
+    function through(by) {
+        const ids = Places.LAYERS.map(p => p.id), i = ids.indexOf(page.at[0])
+        if (page.at.length && i < 0) return
+        page.go([ids[Math.max(0, Math.min(ids.length - 1, i < 0 ? (by > 0 ? 0 : ids.length - 1) : i + by))]])
+    }
+
+    // ---- what there is, and its look ----
+    LookModel { id: look; screenName: page.screenName; onTurned: (words, back) => foot.say(words); onChanged: did => foot.say(did + ". Undo takes it back.") }
+    RicePalette { id: colours; output: page.screenName }
+    RicePalette { id: theirs; output: here.shown.name || page.screenName }
+    Here { id: here; model: look; pal: theirs; book: book; pictured: here.shown.name === stage.showing }
+    Deeds { id: deeds; c: here; page: page }
+    // (what one of its buttons asks for comes into view)
+    Connections { target: book; function onAsksChanged() { if (book.asks) asked.restart() } }
+    Timer {
+        id: asked
+        interval: 120
+        onTriggered: {
+            const s = sheets.front, one = s ? s.rows.find(["menu", "family", "ask", "shut"]) : null
+            if (one) s.view.contentY = Math.max(0, Math.min(s.view.contentHeight - s.view.height, book.asks.is === "popup" ? 0 : one.y - page.d(60)))
+        }
+    }
+    // (off to the side, where what's read is laid out and never seen)
+    WidgetBook { id: book; x: -20000; c: here; applet: page.place && page.place.applet && page.wanted ? page.place.applet(here, page.at) : null }
+    function run(name, w, extra) { deeds.run(name, w, extra) }
+    function ask(what) { asker.show(what) }     // (a name for something: Ask.qml)
+    Connections { target: here.online; function onGot(path) { page.run("wall", path) } }
+    function key(panel, code, say) { deeds.key(panel, code, say) }
+    readonly property alias c: here
+    SwatchScene { id: swatches; pal: theirs; w: ui.d(140); h: ui.d(86) }
+    readonly property alias swatches: swatches
+    readonly property alias shownPal: theirs
+    readonly property Flickable sheetView: sheets.front ? sheets.front.view : null
+    Ui {
+        id: ui
+        pal: colours
+        // (as big as this screen's own size says, as far as it fits)
+        k: Math.max(0.5, Math.min(page.width / 1640, page.height / 930, Math.max(colours.uiScale, page.width / 2226)))
+        focused: walk.keyed ? walk.focusItem : null
+        keyed: walk.keyed
+    }
+    function d(n) { return ui.d(n) }
+
+    // ---- the desktop ----
+    readonly property string pose: !page.wanted || page.peeking ? "home" : !page.level ? "all" : page.level.pose || (page.place ? Places.poseOf(page.place, here) : "flat")
+    readonly property rect room: Qt.rect(page.d(50), page.d(112), page.width - page.d(50 + 670 + 104), page.height - page.d(112 + 90))
+    readonly property var marks: {
+        const out = [], scr = here.pictured ? here.stand : null
+        for (const w of (scr && scr.widgets) || []) if (w.box) out.push({ layer: "desktop", id: w.id, name: w.name, x: w.box.x, y: w.box.y, w: w.box.w, h: w.box.h })
+        const arr = here.pictured ? here.arrangement : null
+        for (const i of arr ? arr.islands : []) {           // (a widget before the island it's on)
+            const isl = arr.islandRect(i.id)
+            for (const w of i.items) { const r = arr.rectOf(w.id); if (r) out.push(Object.assign({ layer: "taskbar", id: i.id + "/" + w.id, name: w.name, r: 8 }, r)) }
+            if (isl) out.push(Object.assign({ layer: "taskbar", id: i.id, name: i.name }, isl))
+        }
+        for (const o of arr ? arr.others : []) out.push(Object.assign({ layer: "taskbar", r: 14 }, o, { id: "bar:" + o.id }))
+        for (const w of stage.layers.taskbar) if (w.h < 60 && w.y < 4) out.push({ layer: "taskbar", id: "strip", name: "Top strip", x: w.x, y: w.y, w: w.w, h: w.h, r: 4 })
+        return out
+    }
+    Stage {
+        id: stage
+        anchors.fill: parent
+        window: page.window
+        screenName: page.screenName
+        pal: colours
+        shownPal: theirs
+        shown: page.wanted && here.shown.name || page.screenName
+        wanted: page.wanted
+        pose: page.pose
+        picked: page.at[0] || ""
+        part: page.at.slice(1).join("/")
+        hot: page.hot
+        room: page.room
+        movable: page.at[0] === "desktop" && here.pictured ? "desktop" : ""
+        onLifted: (part, at) => { const w = here.widgets.find(x => x.id === part) || { name: "" }; carry.lift({ kind: "widget", id: part, name: w.name, symbol: w.thing ? w.thing.icon : "", bare: true }, yard, at) }
+        onMoved: at => carry.move(at)
+        onDropped: at => carry.drop(at)
+        onKept: carry.cancel()
+        corner: 40 * ui.k
+        marks: page.marks
+        ring: ({ line: page.d(2.5), color: ui.lens })
+        onHomeChanged: if (stage.home && !page.wanted) Qt.callLater(() => { if (!page.there) page.gone() })
+        onPointed: (layer, part) => page.hot = layer === "wall" && page.at.length ? "" : layer
+        onPressed: (layer, part) => { if (part.startsWith("bar:")) { page.run("pickBar", Number(part.slice(4))); page.go([layer]) } else if (!layer) page.go(page.at.length > 1 ? [page.at[0]] : []); else page.go(part ? [layer].concat(part.split("/")) : [layer]) }
+        onTurned: by => page.through(by)
+    }
+
+    // The launcher and a panel are up for their layers, once this stands in the desktop's place (nobody sees them come): the panel you're
+    // on, else the Control Center.
+    readonly property string shows: !page.wanted || !stage.up ? "" : page.at[0] === "panels" && (page.at[1] === "keyboard" || page.at[1] in Shell.panels) ? page.at[1] : "control"
+    onShowsChanged: if (page.shows) Shell.showBehind(page.shows, 0, true)
+
+    // ---- all that's round it ----
+    Item {
+        id: around
+        anchors.fill: parent
+        opacity: page.wanted && stage.up && !page.peeking ? 1 : 0
+        enabled: opacity > 0.5
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: Tokens.ms(320) } }
+        SelectorLayer { selector: walk.selector; part: "glow"; anchors.fill: parent; visible: walk.keyed && !!walk.focusItem; glow: C.alpha(ui.pal.primary, 0.4); blur: ui.d(30) }
+
+        Names {
+            id: names
+            anchors { fill: parent; leftMargin: page.d(32); rightMargin: page.d(36) }
+            ui: ui
+            layers: page.listed(Places.LAYERS)
+            every: page.listed(Places.EVERY)
+            hot: page.hot
+            opacity: page.level ? 0 : 1
+            visible: opacity > 0
+            enabled: !page.level
+            Behavior on opacity { NumberAnimation { duration: Tokens.base } }
+            onGo: to => page.go(to)
+            onPoint: layer => page.hot = layer
+        }
+        Sheets {
+            id: sheets
+            property int stopCol: 1
+            anchors { right: parent.right; rightMargin: page.d(50); top: parent.top; topMargin: page.d(104); bottom: parent.bottom; bottomMargin: page.d(66) }
+            width: page.d(620)
+            ui: ui; c: here; host: page
+            levels: page.levels
+        }
+        // ---- under the picture: what's on the layer you're in, and what could be ----
+        Item {
+            id: tray
+            property int stopCol: 0
+            x: page.room.x
+            y: page.room.y + page.height * Math.min(page.room.width / page.width, page.room.height / page.height) + page.d(12)
+            width: page.room.width
+            height: foot.y - y
+            Bench {
+                id: bench
+                width: parent.width
+                ui: ui; c: here; host: page; stage: stage; carry: carry
+                enabled: page.at[0] === "taskbar" && page.at[1] !== "strip" && !!here.arrangement.bar
+                opacity: enabled ? 1 : 0
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: Tokens.base } }
+            }
+            DeskBench {
+                id: yard
+                width: parent.width
+                ui: ui; c: here; host: page; stage: stage; carry: carry
+                enabled: page.at[0] === "desktop" && here.pictured
+                opacity: enabled ? 1 : 0
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: Tokens.base } }
+            }
+        }
+        Header {
+            id: header
+            property int stopCol: -1
+            anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: page.d(50); rightMargin: page.d(50); topMargin: page.d(32) }
+            ui: ui
+            at: page.at
+            crumbs: page.crumbs
+            layers: Places.LAYERS
+            every: Places.there(here, Places.EVERY)
+            screens: here.screens.map(s => ({ name: s.name, label: s.label, picture: look.pic(s.thumb), w: s.w, h: s.h }))
+            target: look.target
+            canUndo: look.steps.length > 0
+            canRedo: look.redos.length > 0
+            undoLine: look.steps.length ? "Take back: " + look.steps[look.steps.length - 1].what + "." : ""
+            redoLine: look.redos.length ? "Do it again: " + look.redos[look.redos.length - 1].what + "." : ""
+            onGo: to => page.go(to)
+            onAim: name => look.target = name || page.screenName
+            onUndo: look.undo()
+            onRedo: look.redo()
+            onFind: finder.show("")
+            onPeek: on => page.peeking = on
+            onDone: Shell.close("customize")
+        }
+        Foot {
+            id: foot
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: page.d(50); rightMargin: page.d(50); bottomMargin: page.d(24) }
+            ui: ui
+            now: carry.held ? carry.says : ""
+            rest: page.level ? page.level.line || "" : "Pull out a layer, or click anything in it. The wheel goes through them."
+            keys: hand.keys || [["↑ ↓ ← →", "Move"], ["Enter", "Choose"]].concat(walk.focusItem && walk.focusItem.grips === true ? [["Hold Enter", "Pick it up"]] : [], [["Esc", page.at.length ? "Back" : "Done"], ["Space", "Look"]])
+        }
+        Carry { id: carry; anchors.fill: parent; ui: ui }
+        Finder {
+            id: finder
+            anchors.fill: parent
+            ui: ui; c: here; host: page
+            onChosen: hit => page.found(hit)
+            onShut: keys.forceActiveFocus()
+        }
+        Ask {
+            id: asker
+            anchors.fill: parent
+            ui: ui
+            onShut: keys.forceActiveFocus()
+        }
+        Walker {
+            id: walk
+            anchors.fill: parent
+            page: around
+            pal: ui.pal
+            ui: page.ui_
+            view: sheets.front ? sheets.front.view : null
+            log: "customize"
+            ready: page.level ? !!sheets.front && sheets.front.level.key === page.level.key && sheets.front.open : names.opacity >= 0.5
+            first: () => kept.start()
+        }
+        KeyPlace { id: kept; walk: walk; sheets: sheets }
+        Connections { target: walk.keyed ? sheets.front : null; function onXChanged() { walk.relens("key") } }       // (the ring comes in with the sheet)
+        KeyHand { id: hand; walk: walk; carry: carry }
+    }
+    readonly property real ui_: ui.k
+    function listed(list) { return Places.there(here, list).map(p => ({ id: p.id, name: p.name, icon: p.icon, line: p.line, sum: p.sum(here) })) }
+
+    // ---- the desktop as it is, for as long as it's asked for ----
+    property bool peeking: false
+
+    // ---- the keys ----
+    Item {
+        id: keys
+        focus: true
+        function takeKeys(event) { if (finder.open || asker.open) return; keys.forceActiveFocus(); walk.takeKeys(event) }
+        Keys.onPressed: event => {
+            event.accepted = true
+            const k = event.key
+            if (hand.press(event) || k === Qt.Key_Escape && carry.cancel()) return
+            if (k === Qt.Key_Space) { if (!event.isAutoRepeat) page.peeking = true; return }
+            if (k === Qt.Key_Z && event.modifiers & Qt.ControlModifier) { if (event.modifiers & Qt.ShiftModifier) look.redo(); else look.undo(); return }
+            if (walk.press(k)) return
+            if (k === Qt.Key_Escape || k === Qt.Key_Back) { if (page.at.length) page.back(); else Shell.close("customize") }
+            else if (k === Qt.Key_PageUp) page.through(1)
+            else if (k === Qt.Key_PageDown) page.through(-1)
+            else if (event.text.trim() && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) finder.show(event.text === "/" ? "" : event.text)
+            else event.accepted = false
+        }
+        Keys.onReleased: event => { if (hand.release(event)) event.accepted = true; else if (event.key === Qt.Key_Space && !event.isAutoRepeat) { page.peeking = false; event.accepted = true } }
+    }
+    function takeKeys(event) { keys.takeKeys(event) }
+
+    // a button may open an app (KDE's "Switch Time Zone…"): the page leaves, or its window would open behind it
+    property var known: null
+    function watch() { page.known = stage.list ? stage.layers.windows.map(w => w.id) : null; opened.restart() }
+    Timer { id: opened; interval: 5000; onTriggered: page.known = null }
+    Connections { target: stage; function onListChanged() { if (page.wanted && page.known && stage.layers.windows.some(w => page.known.indexOf(w.id) < 0)) { page.known = null; Shell.close("customize") } } }
+
+    // ---- found ----
+    property string sought: ""                  // the row to show, once its sheet is there
+    function found(hit) {
+        if (hit.far) return page.leave(() => Shell.settings(hit.far))
+        if (hit.run) { page.go(hit.to); page.run(hit.run, hit.with); return }
+        page.go(hit.to)
+        page.sought = hit.row || ""
+        seek.name = hit.name || ""
+        seek.tries = 0
+        if (page.sought) seek.restart()
+    }
+    Timer {
+        id: seek
+        property int tries: 0
+        property string name: ""                // (one of the buttons on a row)
+        interval: 60
+        onTriggered: {
+            const s = sheets.front, one = s && s.level.at.join("/") === page.at.join("/") ? s.rows.at(page.sought) : null
+            if (!one || !(one.height > 0)) { if (++seek.tries < 12) seek.restart(); return }
+            s.view.contentY = Math.max(0, Math.min(s.view.contentHeight - s.view.height, one.y - (s.view.height - one.height) / 3))
+            s.rows.light(page.sought)
+            const on = walk.stops().filter(q => { for (let p = q; p; p = p.parent) if (p === one) return true; return false })
+            const stop = on.find(q => walk.nameOf(q) === seek.name) || on[0]
+            if (stop && walk.keyed) walk.go(stop)
+        }
+    }
+
+    // ---- coming and going ----
+    // (what runs once the desktop is back)
+    property var after: null
+    function leave(then) { page.after = then; Shell.close("customize") }
+    onWantedChanged: {
+        if (page.wanted) { page.goAsked(); keys.forceActiveFocus(); here.ask() }
+        else { here.finish(); if (page.after) { const f = page.after; page.after = null; Qt.callLater(f) } }
+    }
+    Connections { target: Shell; function onArgsChanged() { if (page.wanted) page.goAsked() } }
+    Component.onCompleted: { page.goAsked(); keys.forceActiveFocus(); here.ask() }
+}

@@ -93,6 +93,7 @@ KWIN_DROPIN_TEXT = """# Atom Desktop: KWin finds Atom's live glass (the effect a
 Environment=QT_PLUGIN_PATH=%h/.local/lib/qt6/plugins
 """
 NATIVE = HOME / ".local/lib/qt6/qml/Atom/Native"     # pkg/atom-native/build.sh puts it there
+KDE_WIDGETS = HOME / ".local/lib/qt6/qml/Atom/KdeWidgets/libatomkdewidgets.so"     # ...and this, where there's libplasma
 GLASS = HOME / ".local/lib/qt6/plugins/kwin/effects/plugins/atom_glass.so"     # pkg/atom-glass/build.sh
 
 # the programs that lived at the repo's root before bin/ (2026-11-15): what may still call them there
@@ -165,13 +166,18 @@ def _other_qt(binary):
     return bool(here and built) and here.split(".")[:2] != built.split(".")
 
 
+def unlinked(lib):
+    """Is a library gone that `lib` was built with? (A Plasma update may bring libplasma under another name.)"""
+    return "not found" in util.run("ldd", lib, quiet=True).stdout
+
+
 def native_stale():
     """Atom.Native is missing, built for another Qt, or older than its sources (a pull brought new C++: the QML that
-    uses it won't load until it's rebuilt)."""
+    uses it won't load until it's rebuilt); or its part for KDE's widgets lost its libplasma."""
     lib = NATIVE / "libatomnative.so"
     if not (NATIVE / "qmldir").exists() or not lib.exists():
         return True
-    return _other_qt(lib) or _newer_sources("atom-native", lib)
+    return _other_qt(lib) or _newer_sources("atom-native", lib) or (KDE_WIDGETS.exists() and unlinked(KDE_WIDGETS))
 
 
 def kwin_version():

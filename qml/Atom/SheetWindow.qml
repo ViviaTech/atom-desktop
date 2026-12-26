@@ -40,7 +40,7 @@ Window {
     WindowRest { window: win; resting: !win.kept }
 
     LayerShell.Window.scope: "atom-shell"
-    LayerShell.Window.layer: LayerShell.Window.LayerOverlay
+    LayerShell.Window.layer: behind && Shell.kind === "customize" ? LayerShell.Window.LayerTop : LayerShell.Window.LayerOverlay
     LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom
                              | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
     LayerShell.Window.exclusionZone: -1
@@ -61,7 +61,7 @@ Window {
 
     // a panel of ours is open on this screen
     readonly property bool mine: Shell.kind !== "" && Shell.screen === screenName && (Shell.kind in Shell.panels)
-    // ...or up behind the look deck, there to be looked at: above the deck, and it takes no keys
+    // ...or up to be looked at, and it takes no keys: above the look deck, in the Customize page's picture
     readonly property var behind: Shell.behind && Shell.behind.screen === screenName && (Shell.behind.kind in Shell.panels) ? Shell.behind : null
     readonly property bool up: mine || !!behind
     // the island it grows from, in this window's coordinates; given none, or an empty one (its widget isn't laid
@@ -78,7 +78,7 @@ Window {
     }
     // follow the switchboard: open, glide to another island, switch content, close
     function sync() {
-        if (behind) sheet.present(behind.kind, Qt.rect(width / 2 - 24, behind.floor, 48, 1))
+        if (behind) sheet.present(behind.kind, behind.floor ? Qt.rect(width / 2 - 24, behind.floor, 48, 1) : local(Shell.island(behind.kind, screenName)))
         else if (mine) sheet.present(Shell.kind, local(Shell.anchor))
         else sheet.dismiss()
     }
@@ -100,7 +100,7 @@ Window {
         sideBar: win.localSideBar(Qt.rect(sheet.island.x + (win.screenObj?.virtualX ?? 0), sheet.island.y + (win.screenObj?.virtualY ?? 0), sheet.island.width, sheet.island.height))
         readonly property real margin: Math.round(Tokens.space.md * win.ui)
         bounds: Qt.rect(margin, Math.round(Tokens.space.xl * win.ui), win.width - 2 * margin,
-                        (win.behind ? win.behind.floor : win.height) - Math.round(Tokens.space.xl * win.ui) - margin)
+                        (win.behind && win.behind.floor ? win.behind.floor : win.height) - Math.round(Tokens.space.xl * win.ui) - margin)
         gap: Math.round(Tokens.space.md * win.ui)
         pad: Math.round(Tokens.space.lg * win.ui)
         radius: Math.round(Tokens.radius.xl * win.ui)
@@ -110,7 +110,7 @@ Window {
         rimB: pal.tertiary
         pal: pal
         material: Prefs.material(pal, "panels")
-        liveGlass: LiveGlass.available
+        liveGlass: Shell.liveGlass(win.screenName)
         props: ({ pal: pal, screenName: win.screenName, ui: win.ui })
         onPhaseChanged: {
             if (phase === "opening") { if (!win.behind) { win.wantsKeys = true; win.activatePending = true } }
@@ -187,7 +187,7 @@ Window {
         TapHandler { onTapped: (pt) => console.warn("ATOM surface tapped at", Math.round(pt.position.x), Math.round(pt.position.y), "shown", sheet.shown) }
     }
     // (no blur under live liquid glass: KWin draws the glass itself from what is behind)
-    BlurBehind { window: win; shapes: sheet.frosted && sheet.glassBlurs ? [sheet.shape] : [] }
+    WindowBlur { window: win; screenName: win.screenName; part: "panels"; shapes: sheet.frosted && sheet.glassBlurs ? [sheet.shape] : [] }
 
     // a click anywhere else (another window, the bar) takes the keyboard away: the panel closes
     onActiveChanged: {

@@ -58,6 +58,8 @@ def run(changes, themed=False):
         icons.apply(theme.accent(cfg) if now == icons.ATOMS else "", now)
     if "lights" in want:
         theme.apply_rgb()
+    if "hours" in want:                 # (the shell's own clocks follow by themselves)
+        lock.refresh(cfg)
     if "lock" in want and lock.sync(cfg) is False and lock.on(cfg):
         failed.append("the lock screen (Plasma's didn't open Atom's on a try, so its own stays)")
     elif "lock" in want and (why := lock.refused(cfg)):

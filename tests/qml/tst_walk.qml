@@ -46,6 +46,12 @@ TestCase {
         compare(Walk.nearest(tileA, 0, ss, -1, 0, 2), -1)          // the panel's edge
     }
 
+    function test_sideways_goes_to_a_column_before_the_row_across() {
+        const crumb = box(0, -40, 80, 30), low = box(0, 600, 60, 40), here = box(700, 20, 100, 60)
+        compare(Walk.nearest(here, 1, [{ box: crumb, col: -1 }, { box: low, col: 0 }], -1, 0, 2), 1)
+        compare(Walk.nearest(here, 1, [{ box: crumb, col: -1 }], -1, 0, 2), 0)         // (nothing else is that way)
+    }
+
     function test_groups_in_reading_order() {
         // groups as found (any order): the left column's first, top to bottom, then the right one's
         const groups = [{ col: 1, y: 100 }, { col: 0, y: 140 }, { col: 1, y: 0 }, { col: 0, y: 0 }]

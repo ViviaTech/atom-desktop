@@ -226,7 +226,7 @@ else:
     get = lambda n, k: S.get(n, {}).get(k, {})
     want("two steps along the styles: this screen's bar wears the second", (get("style", "bars").get(A, {}).get("style"), get("style", "bars").get(B, {}).get("style")) == ("full", "islands"),
          get("style", "bars"))
-    want("     and it's one step back", get("style", "steps") == ["the new taskbar"], get("style", "steps"))
+    want("     and it's one step back", get("style", "steps") == ["the taskbar's new style"], get("style", "steps"))
     same("Ctrl+Z: as before the walk", "start", "style.undone")
     m = get("material", "materials")
     want("a material: this screen's taskbar, nothing else", m.get(A, {}).get("taskbar") == "satin" and

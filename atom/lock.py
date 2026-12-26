@@ -146,6 +146,7 @@ def write_data(screens, main="", cfg=None):
     if not fits(f, screens):
         f = faces()[0]
         screens = {n: dict(x, **_worn(f, x["places"], x["masks"]), options=options.of_thing(f, cfg)) for n, x in screens.items()}
+    screens = {n: x | {"hours": options.get("clock.hours", cfg=cfg)} for n, x in screens.items()}
     d = {"face": f.key, "url": f.file.as_uri(), "main": main, "screens": screens}
     util.save_json(LAST, d)
     return util.write_if_changed(DATA, _qml(d))

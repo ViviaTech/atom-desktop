@@ -1,6 +1,6 @@
 // Lays out an Atom bar from a template (atom/bar.py create() / apply()): ARGS.template holds islands of widget
 // PLUGIN names (a button's, ARGS.button, with which one it is: "plugin#module/id"); each takes a widget of that name already on the bar (first come), else a new one (with
-// ARGS.config[plugin]: {"Group/Sub": {key: value}}; a new Glimpse, ARGS.tasks, copies the main screen's pins). Widgets on the bar the template doesn't name go to the stash:
+// ARGS.config[plugin]: {"Group/Sub": {key: value}}, or a list of those; a new Glimpse, ARGS.tasks, copies the main screen's pins). Widgets on the bar the template doesn't name go to the stash:
 // nothing the user added is removed. ARGS.create {screen, location, height} makes the bar first (Atom's
 // container, ARGS.container, with the style's window settings, ARGS.window; each one left out = Plasma's choice, as in a layout template, where Plasma has picked
 // the screen and a free edge; thickness from Plasma's grid unit); else ARGS.id names it. ARGS.style, when set, becomes its Style. The running
@@ -47,13 +47,14 @@ function main() {
         (free[name] = free[name] || []).push(w.id);
     });
     function take(name) {
+        var cfg = (ARGS.config || {})[name] || {};
+        if (Array.isArray(cfg)) cfg = cfg.shift() || {};       // (one for each of them, in this order)
         if (free[name] && free[name].length) return free[name].shift();
         var w = p.addWidget(name.split("#")[0]);
-        var cfg = (ARGS.config || {})[name] || {};
         if (name.indexOf(ARGS.button + "#") === 0) cfg = {"General": {"button": name.split("#")[1]}};
         if (name === ARGS.tasks && pins !== null && !cfg.General) cfg = {"General": {"launchers": pins}};
         for (var group in cfg) {
-            w.currentConfigGroup = group.split("/");
+            w.currentConfigGroup = group ? group.split("/") : [];
             for (var k in cfg[group]) w.writeConfig(k, cfg[group][k]);
         }
         return w.id;

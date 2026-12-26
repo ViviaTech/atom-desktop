@@ -1,0 +1,123 @@
+import QtQuick
+import Atom
+import Rice
+
+// What there is on this desktop, for the places to read (places/*.js): its screens, widgets, panels, add-ons, looks, keyboards, with every
+// setting of them (Choices). It asks for nothing until the page is open.
+Choices {
+    id: h
+    property RicePalette pal                    // of the screen looked at
+    readonly property bool many: h.screens.length > 1
+    readonly property int gpus: h.model.gpuCount
+    property bool pictured: true                // the picture is of the screen looked at: what there is to add waits under it
+
+    // ---- the things add-ons bring ----
+    function things(kind) { return Prefs.things(kind) }
+    function thing(kind, key) { return Things.all(kind).find(t => t.key === key) || null }
+    function nameOf(kind, key) { const t = h.thing(kind, key); return t ? t.name : "" }
+    function module(id) { return Things.addon(id) }
+
+    // ---- materials ----
+    readonly property var surfaces: ["taskbar", "launcher", "panels", "windows", "keyboard"]
+    readonly property var ownKeys: Prefs.ownKeys
+    readonly property real tintAmount: Prefs.tintAmount
+    function material(id) { return h.thing("material", id) }
+    function addsOf(area) { return Prefs.addsOf[area] || [] }
+    function glass(area) { const d = Prefs[area.startsWith("taskbar") ? "controlGlass" : "cardGlass"]; return d[h.pal && h.pal.light ? "light" : "dark"] }
+    function seesThrough(id) { return Prefs.materialSeeThrough(id) }
+    function blurs(id) { return Prefs.materialBlurs(id) }
+    function touched(area) { return h.addsOf(area).some(k => k !== "material" && !h.usual(area + "." + k)) }
+
+    // ---- the desktop's widgets ([{ id, name, thing, sum }]; a second clock is "clock-2") ----
+    readonly property var widgets: (h.get("desk.widgets") || []).map(id => {
+        const m = /^(.+)-(\d+)$/.exec(id), t = h.thing("widget", m ? m[1] : id)
+        if (!t) return null
+        const lead = (t.options || []).find(o => o.kind === "choice" && ["back", "depth"].indexOf(o.id) < 0)
+        return { id: id, thing: t, name: t.name + (m ? " " + m[2] : ""), sum: lead ? (h.answers(lead).find(a => a[0] === h.get("desk." + id + "." + lead.id)) || ["", ""])[1] : "" }
+    }).filter(w => w)
+    // where they stand on the screen looked at (the desk applet's own file: atom/desk/show.py)
+    WatchedJson { id: stands; path: h.shown.name ? h.home + "/.local/state/rice/desktop-" + h.shown.name + ".json" : "" }
+    readonly property var stand: stands.value
+
+    // ---- panels ----
+    readonly property var panels: Prefs.things("panel").filter(p => !p.inner && p.file)
+    function keysOf(p) { return Hotkeys.text(p.key) }
+
+    // ---- add-ons ----
+    readonly property var modules: (h.model.page && h.model.page.modules) || []
+    function moduleOn(id) { return Prefs.moduleEnabled(id) }
+
+    // ---- the picture and its colours ----
+    readonly property string wallName: { const w = h.walls.find(x => x.path === h.shown.image); return w ? w.name : String(h.shown.image || "").split("/").pop().replace(/\.[^.]+$/, "") }
+    readonly property string moodNow: { const m = h.get("colours.mood"); return m !== "auto" && m ? m : h.pal ? h.pal.mood : "soft" }
+    readonly property string moodName: h.moodNow ? h.moodNow[0].toUpperCase() + h.moodNow.slice(1) : ""
+    readonly property bool ownAccents: ["primary", "secondary", "tertiary"].some(r => h.get("colours." + r))
+    function accent(role) { return (h.shown.colours || {})[role] || (h.pal ? h.pal[role] : "#8080ff") }
+
+    // your pictures ([{ id: its path, name, thumb, mood, accent }])
+    WatchedJson { id: read; path: h.home + "/.cache/rice/walls-index.json" }
+    readonly property var walls: WallList.sorted(h.model.page, read.value).map(w => Object.assign(w, { id: w.path, line: w.name + "." }))
+
+    // pictures from elsewhere (wallhaven)
+    readonly property Online online: Online { c: h }
+
+    // ---- the depth effect: what it still has to fetch ({ modelMB, runtimeMB, installed }), and what its one job is doing (bin/depth.py) ----
+    readonly property var depth: (h.model.page && h.model.page.depth) || null
+    readonly property bool depthOn: Prefs.moduleEnabled("depth")
+    WatchedJson { id: depthJob; path: h.home + "/.cache/rice/depth/status.json" }
+    readonly property var depthNow: depthJob.value
+
+    // ---- looks ----
+    readonly property var looks: (h.model.page && h.model.page.presets) || []
+    readonly property var ready: h.model.ready
+
+    // ---- every font and every icon there is, once somebody looks for one ----
+    property var fonts: []
+    property var icons: []
+    function askFonts() { if (!h.fonts.length) h.fonts = Qt.fontFamilies().filter((f, i, all) => f && f[0] !== "." && all.indexOf(f) === i).sort((a, b) => a.localeCompare(b)) }
+    function askIcons() { if (!h.icons.length) sh.connectSource('python3 "$HOME/.config/plasma-rice/rice.py" icons --names #names') }
+
+    // ---- icons, the lock screen, keyboards: asked for when the page opens ----
+    property var iconThemes: []
+    readonly property string iconName: (h.iconThemes.find(t => t.id === h.get("icons.set")) || {}).name || h.get("icons.set")
+    readonly property string lockName: h.get("lock.face") === "plasma" ? "Plasma's own" : h.nameOf("face", h.get("lock.face"))
+    property var lit: null                      // rgb.py status
+    readonly property var keyboards: ((h.lit && h.lit.devices) || []).filter(d => d.connected || d.ready)
+    WatchedJson { id: clockLast; path: h.model.page && h.model.page.clock ? h.model.page.clock.last : "" }
+    WatchedJson { id: lockLast; path: h.model.page && h.model.page.lock ? h.model.page.lock.last : "" }
+    // what a face is drawn with on the screen looked at (the lock screen's, before it ever wore one of Atom's: as on the desktop)
+    function given(lock) {
+        for (const f of lock ? [lockLast, clockLast] : [clockLast]) { const s = (f.value || {}).screens || {}, g = s[h.shown.name] || s[h.shown.id]; if (g) return g }
+        return null
+    }
+
+    // ---- the screens ----
+    readonly property var leading: h.screens.find(s => s.lead) || h.screens.find(s => s.main) || {}
+    readonly property string leadName: h.leading.label || ""
+    readonly property string overlap: ((h.model.page && h.model.page.arrangement) || {}).problem || ""
+
+    // ---- what was changed ----
+    readonly property var steps: h.model.steps
+
+    // ---- KDE's own panels on the screen looked at ([{ bar: its id, on }]) ----
+    readonly property var kdePanels: (h.model.barInfo.kde || []).filter(k => k.on === h.shown.name)
+
+    RiceShell {
+        id: sh
+        onNewData: (source, data) => {
+            const out = String(data["stdout"] || "")
+            try {
+                if (source.endsWith("#names")) h.icons = out.trim().split("\n")
+                else if (source.endsWith("#icons")) h.iconThemes = JSON.parse(out).themes
+                else if (out) h.lit = JSON.parse(out)
+            } catch (e) { }
+            disconnectSource(source)
+        }
+    }
+    function ask() {
+        h.model.reload()
+        h.arrangement.ask()
+        sh.connectSource('python3 "$HOME/.config/plasma-rice/rice.py" icons --json #icons')
+        sh.connectSource('python3 "$HOME/.config/plasma-rice/bin/rgb.py" status #lights')
+    }
+}

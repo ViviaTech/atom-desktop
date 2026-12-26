@@ -85,24 +85,7 @@ LensPage {
 
     // ---------------------------------------------------------------- the wallpapers (rice.py page + walls-index)
     WatchedJson { id: index; path: ts.home + "/.cache/rice/walls-index.json" }
-    readonly property var hueNames: [[18, "Rose"], [45, "Red"], [72, "Orange"], [98, "Amber"], [125, "Yellow"], [165, "Green"], [205, "Teal"],
-                                     [235, "Cyan"], [268, "Blue"], [292, "Indigo"], [318, "Violet"], [345, "Magenta"], [361, "Rose"]]
-    function hueName(m) { return m.C < 0.03 ? (m.L > 0.7 ? "Snow" : m.L < 0.3 ? "Ink" : "Grey") : (hueNames.find(x => m.hue < x[0]) || [0, "Rose"])[1] }
-    // every wallpaper, sorted by the accent it gives (the greys last, light to dark), named by that accent and its
-    // mood (numbered when a name repeats)
-    readonly property var allWalls: {
-        const page = model.page, ix = (index.value && index.value.walls) || {}
-        if (!page || !page.walls) return []
-        const order = m => !m ? 2000 : m.C < 0.03 ? 1000 + (1 - m.L) : (m.hue + 345) % 360
-        const list = page.walls.map(w => { const m = ix[w.name] || null
-            return { file: w.name, path: page.dir + "/" + w.name, thumb: w.thumb, mood: m ? m.mood : "", pal: m ? m.pal : null,
-                     accent: m && m.pal ? m.pal.primary : "", o: order(m), base: m ? hueName(m) + " " + m.mood : w.name.replace(/\.[^.]+$/, "") } })
-        list.sort((a, b) => a.o - b.o || (a.file < b.file ? -1 : 1))
-        const count = {}, seen = {}
-        for (const w of list) count[w.base] = (count[w.base] || 0) + 1
-        for (const w of list) { if (count[w.base] > 1) { seen[w.base] = (seen[w.base] || 0) + 1; w.name = cap1(w.base) + " " + seen[w.base] } else w.name = cap1(w.base) }
-        return list
-    }
+    readonly property var allWalls: WallList.sorted(model.page, index.value)
     function wallByFile(f) { return allWalls.find(w => w.file === f) || null }
     function colourOf(e) { const w = wallByFile(fileName(e.image)); return (w && w.pal) || {} }     // what a screen's wallpaper gives by itself
     function wallName(f) { const w = wallByFile(f); return w ? w.name : f }

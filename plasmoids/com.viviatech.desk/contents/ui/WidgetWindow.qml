@@ -34,15 +34,16 @@ Window {
     // ---- what it shows and where
     // (what a picture of it goes by: all but the options, which it wears as they change)
     function look(e) { return JSON.stringify([e.url, e.box, e.plate, e.back, e.align, e.ink, e.mask, e.face && [e.face.url, e.face.d.place, e.face.d.near, e.face.d.w, e.face.d.h]]) }
+    readonly property bool byHand: Shell.dropped === wid && (d.posed || Shell.pictured === d.screenName)      // (dragged there on the Customize page, which has shown it all the way)
     function same(a, b) { return !!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h }
     function take() {
         if (!wanted) { if (!visible) gone(); return }           // (it fades as it is)
-        if (!given || !visible || look(given) === look(wanted)) given = wanted
+        if (!given || !visible || byHand || look(given) === look(wanted)) given = wanted
         else swap.restart()
     }
     function settle() {
         if (swap.running || !view.needs) return
-        if (!placed || !visible) placed = view.needs
+        if (!placed || !visible || byHand) placed = view.needs
         else if (!same(placed, view.needs)) swap.restart()
     }
     onWantedChanged: take()

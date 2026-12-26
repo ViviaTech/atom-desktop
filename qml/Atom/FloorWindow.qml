@@ -44,7 +44,7 @@ Window {
     readonly property var vals: fwPal.values || ({})
     readonly property string mat: Prefs.material(fwPal, "taskbar")
     readonly property bool liquid: fw.mat === "liquid"
-    readonly property bool live: fw.liquid && LiveGlass.available
+    readonly property bool live: fw.liquid && Shell.liveGlass(fw.screenName)
     readonly property bool blurs: Prefs.materialBlurs(fw.mat)
     readonly property size scrSize: fw.screenObj ? Qt.size(fw.screenObj.width, fw.screenObj.height) : Qt.size(Math.max(1, fw.width), Math.max(1, fw.height))
     readonly property bool wholeEdge: fw.barLen <= 0 || fw.barLen >= fw.scrSize.width - 1
@@ -65,9 +65,7 @@ Window {
     readonly property var dockGlass: Prefs.glass("taskbar.docked", fwPal, true)
 
     readonly property bool here: Shell.barShown(screenName)         // the islands are on this screen
-    readonly property bool screenBusy: Shell.kind === "power"
-        || (Shell.screen === screenName && ((Shell.kind === "launcher" && !(Shell.args && Shell.args.searchOnly))
-                                            || (!!Shell.under && Shell.under.kind === "launcher")))
+    readonly property bool screenBusy: Shell.holdsScreen(screenName)
     property bool busyHold: false
     Timer { id: busyRelease; interval: 320; onTriggered: fw.busyHold = false }
     onScreenBusyChanged: {
@@ -104,8 +102,11 @@ Window {
         NumberAnimation { target: fw; property: "level"; to: fade.to; duration: fade.length; easing.type: Easing.OutCubic }
     }
 
-    BlurBehind {
+    WindowBlur {
         window: fw
+        screenName: fw.screenName
+        part: "taskbar"
+        at: Qt.point(0, fw.scrPos.y)
         shapes: fw.blurs && fw.level > 0.05 ? [{ x: fw.piece.x, y: 0, width: fw.piece.width, height: fw.height, radius: 0 }] : []
     }
 

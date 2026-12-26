@@ -153,6 +153,10 @@ PlasmoidItem {
     // until the item sits in its panel window, Screen.name reports the primary screen
     readonly property var myScreen: root.Window.window ? (screens.find(s => s.name === Screen.name) ?? null) : null
     readonly property string screenName: myScreen ? myScreen.name : ""
+    // the screen whose top edge is this one's: a screen has one strip, also with app icons on two of its taskbars (then the oldest has it)
+    readonly property var topScreen: myScreen && Shell.first("strip", screenName) === Plasmoid.id ? myScreen : null
+    property string stands: ""
+    onScreenNameChanged: { if (stands) Shell.stand("strip", stands, Plasmoid.id, false); stands = screenName; if (stands) Shell.stand("strip", stands, Plasmoid.id, true) }
     readonly property rect myGeometry: myScreen ? Qt.rect(myScreen.virtualX, myScreen.virtualY, myScreen.width, myScreen.height)
                                                 : Qt.rect(0, 0, 0, 0)
     function sameRect(a, b) {
@@ -173,8 +177,8 @@ PlasmoidItem {
         Shell.close("launcher")
     }
     // where the strip is, so the launcher's stage lets the pointer through to it
-    readonly property var stripRect: myScreen && cfg.showStrip
-        ? { x: myScreen.virtualX, y: myScreen.virtualY, width: myScreen.width, height: stripHeight } : null
+    readonly property var stripRect: topScreen && cfg.showStrip
+        ? { x: topScreen.virtualX, y: topScreen.virtualY, width: topScreen.width, height: stripHeight } : null
     property string stripPlaced: ""
     function placeStrip() {
         if (stripPlaced && stripPlaced !== screenName) Shell.forget("strip", stripPlaced)
@@ -183,7 +187,7 @@ PlasmoidItem {
         stripPlaced = stripRect ? screenName : ""
     }
     onStripRectChanged: Qt.callLater(placeStrip)
-    Component.onDestruction: if (stripPlaced) Shell.forget("strip", stripPlaced)
+    Component.onDestruction: { if (stripPlaced) Shell.forget("strip", stripPlaced); if (stands) Shell.stand("strip", stands, Plasmoid.id, false) }
     function screenFor(geo) {
         return screens.find(s => sameRect(geo, Qt.rect(s.virtualX, s.virtualY, s.width, s.height))) ?? null
     }
@@ -620,7 +624,7 @@ PlasmoidItem {
     // shown from elsewhere (the first steps after an install): the pointer isn't there, so it goes again by itself
     Connections {
         target: Shell
-        function onStripAsked(name) { if (name === root.screenName) { root.openNow(); root.closeIn(5000) } }
+        function onStripAsked(name) { if (root.topScreen && name === root.screenName) { root.openNow(); root.closeIn(5000) } }
     }
     function openNow() {
         if (Shell.debug && !shelfOpen) console.warn("ATOM glimpse opens", screenName)
@@ -731,7 +735,7 @@ PlasmoidItem {
     // the band) and keeps its space free of windows; the corners under it let everything through. (It was two windows
     // until 2026-12-22: ~5 MB more on each screen.) It steps aside while a fullscreen window covers the screen.
     Instantiator {
-        model: root.myScreen && root.cfg.showStrip ? [root.myScreen] : []
+        model: root.topScreen && root.cfg.showStrip ? [root.topScreen] : []
         delegate: Window {
             id: bandWin
             required property var modelData
@@ -833,7 +837,7 @@ PlasmoidItem {
 
     // ------------------------------------------------------------------ the opened band
     Instantiator {
-        model: root.myScreen ? [root.myScreen] : []
+        model: root.topScreen ? [root.topScreen] : []
         delegate: ShelfWindow { g: root }
     }
 
@@ -843,7 +847,7 @@ PlasmoidItem {
     // direct scanout; maps cleanly on top of desktop bezels, opened shelves, and fullscreen apps when active
     // (with bandWin's black bezel remaining hidden in fullscreen).
     Instantiator {
-        model: root.myScreen && root.strips.length > 0 ? [root.myScreen] : []
+        model: root.topScreen && root.strips.length > 0 ? [root.topScreen] : []
         delegate: Window {
             id: overlayWin
             required property var modelData
@@ -912,7 +916,7 @@ PlasmoidItem {
     // Only exists while a fullscreen window covers this screen: rest on the top edge for
     // dwellDelay ms (a line fills meanwhile) and the band drops in over the fullscreen window.
     Instantiator {
-        model: root.myScreen && root.fsMode ? [root.myScreen] : []
+        model: root.topScreen && root.fsMode ? [root.topScreen] : []
         delegate: Window {
             id: edgeWin
             required property var modelData

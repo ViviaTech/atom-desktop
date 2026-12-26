@@ -166,6 +166,8 @@ TABLE = [
     Option("desk.widgets", Data([]), ["clock", "music"], "Widgets", "What stands on the desktop.", "the desktop's widgets", "clock music weather agenda", EACH, LOOK, applies="desk"),
     Option("desk.media", Text(), "", "Music's screen", "The screen that has the music card and the figures; none: Atom picks one.", "the music's screen",
            part=DESK, applies="desk"),
+    Option("clock.hours", Choice({"region": "As your region", "24": "14:05", "12": "2:05 PM"}), "region", "Hours", "On every clock Atom draws: the taskbar's, the desktop's, the lock screen's.",
+           "the clocks' hours", "24 hour 12 am pm time format", part=DESK, applies="hours"),
     # ---- the taskbar
     Option("taskbar.follow", Switch(), True, "Follow the pointer", "One set of islands, on the screen you use; the others rest.", "where the islands are", part=DESK),
     Option("taskbar.new", Switch(), True, "On new screens", "A screen plugged in for the first time gets a taskbar.", "new screens' taskbar", part=DESK),

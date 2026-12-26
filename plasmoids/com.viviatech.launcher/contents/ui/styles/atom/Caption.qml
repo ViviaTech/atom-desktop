@@ -182,7 +182,7 @@ Item {
         }
         Flow {              // what A and X do (the pad's letters; clickable)
             width: col.width
-            opacity: Shell.kind === "look" ? 0 : 1         // (not what the keys do while the look deck is over it)
+            opacity: Shell.looking ? 0 : 1                  // (not what the keys do while it's only looked at)
             spacing: cap.d(8)
             Repeater {
                 model: cap.content.acts || []

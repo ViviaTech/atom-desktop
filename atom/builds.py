@@ -44,6 +44,8 @@ def outgrown():
                        ("atom-settings", install.SETTINGS_BIN)):
         if pkg not in out and built.exists() and install._other_qt(built):
             out[pkg] = f"Qt {install.built_for_qt(built)}"
+    if "atom-native" not in out and install.KDE_WIDGETS.exists() and install.unlinked(install.KDE_WIDGETS):
+        out["atom-native"] = "another Plasma"
     return out
 
 

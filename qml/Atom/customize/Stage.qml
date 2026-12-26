@@ -1,0 +1,389 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Effects
+import QtQuick.Shapes
+import Atom
+import Atom.Native
+import Rice
+import "stage.js" as Space
+
+// The desktop in space: every layer of this screen a plane of its own, drawn from KWin's live streams of the windows that are on it
+// (Atom.Native WindowPicture) over the wallpaper's own file, and moved together from pose to pose (stage.js). At home it lies exactly
+// where the desktop is, so what comes and goes is the desktop itself. While it's up the desktop's window does without its wallpaper
+// (Shell.posed; the desk applet does it), else it would hide the layer under it. Another screen's desktop can take its place in the picture
+// (`shown`): as large as it fits, without the icons on it, since that one keeps its wallpaper.
+Item {
+    id: stage
+    required property Window window
+    required property string screenName
+    required property RicePalette pal
+    property string shown: stage.screenName     // the screen in the picture: this one, or another picked on it
+    property RicePalette shownPal: stage.pal
+    property bool wanted: false
+    property string pose: "home"
+    property string picked: ""                  // the layer a place is about
+    property string hot: ""                     // the one pointed at
+    property rect room                          // what's free for the desktop beside a sheet
+    property real corner: 40
+    property bool home: true                    // nothing of it shows: the desktop itself does
+    property var marks: []                      // what can be pressed on it: [{ layer, id, name, x, y, w, h }], in the screen's own measure
+    property string part: ""                    // the one you're in, of the layer picked
+    property var ring: ({ line: 2.5, color: "#ffffff" })
+    signal pressed(string layer, string part)
+    signal pointed(string layer, string part)
+    signal turned(int by)                       // the wheel
+    property string movable: ""                 // the layer whose parts can be picked up: lifted, then moved until it's dropped (in the window's coordinates)
+    signal lifted(string part, point at)
+    signal moved(point at)
+    signal dropped(point at)
+    signal kept()
+
+    // ---- the windows there are ----
+    KWinScript { name: "atom-customize"; source: Qt.resolvedUrl("../../../atom/js/windows.js"); running: stage.wanted || !stage.home }
+    property var list: null
+    Connections { target: Bus; function onMessage(topic, data) { if (topic === "windows") { stage.list = data; if (Shell.debug) console.warn("ATOM customize windows", JSON.stringify(data)) } } }
+    readonly property var scr: ({ name: stage.screenName, x: stage.window.x, y: stage.window.y, w: stage.width, h: stage.height })
+    readonly property var there: {
+        const s = Array.prototype.slice.call(Qt.application.screens).find(x => x.name === stage.showing)
+        return stage.own || !s ? stage.scr : { name: s.name, x: s.virtualX, y: s.virtualY, w: s.width, h: s.height }
+    }
+    readonly property var layers: stage.own ? Space.sort(stage.list || [], stage.scr) : Space.sortOther(stage.list || [], stage.there, stage.scr)
+
+    // ---- which screen's it is ----
+    property string showing: stage.screenName
+    readonly property bool own: stage.showing === stage.screenName
+    // how large a px of it is in the picture
+    readonly property real k: (stage.now ? stage.now.k : 1) * Math.min(stage.width / stage.there.w, stage.height / stage.there.h)
+    property real veil: 1
+    onShownChanged: { if (stage.up && stage.wanted) dip.restart(); else { dip.stop(); stage.veil = 1; stage.showing = stage.shown } }
+    onShowingChanged: if (Shell.pictured) Shell.pictured = stage.showing
+    SequentialAnimation {
+        id: dip
+        NumberAnimation { target: stage; property: "veil"; to: 0; duration: Tokens.fast; easing.type: Easing.InOutCubic }
+        ScriptAction { script: stage.showing = stage.shown }
+        PauseAnimation { duration: 140 }        // (its pictures come)
+        NumberAnimation { target: stage; property: "veil"; to: 1; duration: Tokens.base; easing.type: Easing.InOutCubic }
+    }
+
+    // ---- it takes the desktop's place once it has all of its pictures, and gives it back ----
+    property int waiting: 0                     // streams with no picture yet
+    readonly property bool ready: stage.list !== null && wall.status !== Image.Loading && stage.waiting <= 0
+    property bool up: false                     // it stands in for the desktop
+    function rise() {
+        if (!stage.wanted || stage.up) return
+        late.stop()
+        stage.up = true
+        stage.home = false
+        bare.restart()
+        lift.restart()
+    }
+    onReadyChanged: if (stage.ready) stage.rise()
+    onWantedChanged: {
+        if (stage.wanted) { stage.home = false; late.restart(); if (stage.up) stage.follow() }
+        else stage.follow()
+    }
+    Timer { id: late; interval: 1200; onTriggered: stage.rise() }                   // (what hasn't come by then comes when it does)
+    Timer { id: bare; interval: 60; onTriggered: if (stage.up) { Shell.posed = stage.screenName; Shell.pictured = stage.showing } }
+    Timer { id: lift; interval: 120; onTriggered: stage.follow() }
+    function land() {                           // the desktop gets its wallpaper back, then this goes
+        Shell.posed = Shell.pictured = ""
+        leave.restart()
+    }
+    Timer { id: leave; interval: 120; onTriggered: { if (stage.wanted) return; stage.up = false; stage.list = null; stage.home = true } }
+    Component.onCompleted: { stage.now = stage.poseOf("home"); if (stage.wanted) { stage.home = false; late.restart() } }
+    Component.onDestruction: if (Shell.posed === stage.screenName) Shell.posed = Shell.pictured = ""
+
+    // ---- from pose to pose ----
+    function poseOf(name) { return Space.pose(name, { w: stage.width, h: stage.height, room: { x: stage.room.x, y: stage.room.y, w: stage.room.width, h: stage.room.height } }) }
+    property var from: null
+    property var now: null
+    property var to: null
+    property real t: 1
+    property real away: 0                       // 0 at home, 1 lifted off: corners, shadows, what's around it
+    readonly property bool apart: stage.pose === "all" || stage.pose === "side"
+    onTChanged: if (stage.from) stage.now = Space.between(stage.from, stage.to, stage.t)
+    onPoseChanged: if (stage.up) stage.follow()
+    onRoomChanged: if (stage.up && stage.pose !== "home") stage.follow()
+    function follow() {
+        const p = stage.wanted && stage.up ? stage.pose : "home"
+        stage.from = stage.now
+        stage.to = stage.poseOf(p)
+        turn.restart()
+        off.to = p === "home" ? 0 : 1
+        off.restart()
+    }
+    NumberAnimation { id: turn; target: stage; property: "t"; from: 0; to: 1; duration: Tokens.ms(900); easing.type: Easing.InOutCubic; onFinished: if (!stage.wanted && stage.up) stage.land() }
+    NumberAnimation { id: off; target: stage; property: "away"; duration: Tokens.ms(800); easing.type: Easing.InOutCubic }
+
+    // ---- around it: the wallpaper, blurred, under a veil ----
+    Item {
+        anchors.fill: parent
+        opacity: stage.up ? 1 : 0
+        Rectangle { anchors.fill: parent; color: stage.pal.surfaceLowest }
+        Image { anchors.fill: parent; source: stage.pal.values._glassFull ? "file://" + stage.pal.values._glassFull : ""; fillMode: Image.Stretch; asynchronous: true }
+        Rectangle { anchors.fill: parent; color: stage.pal.light ? "#ffffff" : stage.pal.surfaceLowest; opacity: 0.56 }
+    }
+
+    component Plane: Item {
+        id: plane
+        required property string which
+        readonly property bool shows: opacity > 0
+        readonly property bool mine: stage.own || plane.which === "launcher" || plane.which === "panels"       // (this screen's, whatever screen is shown)
+        readonly property var m: stage.now ? Space.fitted(Space.matrix(stage.now, plane.depth * stage.now.lift, stage.width, stage.height), stage.width, stage.height, plane.width, plane.height) : null
+        readonly property real k: Math.min(stage.width / plane.width, stage.height / plane.height)       // (how much of its size that is)
+        property real depth: stage.up && stage.wanted ? Space.depth(plane.which, stage.pose, stage.picked, stage.hot) : 0
+        Behavior on depth { enabled: stage.up; NumberAnimation { duration: Tokens.ms(turn.running ? 900 : 360); easing.type: turn.running ? Easing.InOutCubic : Easing.OutCubic } }
+        width: plane.mine ? stage.width : stage.there.w
+        height: plane.mine ? stage.height : stage.there.h
+        opacity: stage.up ? Space.light(plane.which, stage.wanted ? stage.pose : "home", stage.picked, stage.hot) : 0
+        Behavior on opacity { NumberAnimation { duration: Tokens.ms(420); easing.type: Easing.InOutCubic } }
+        visible: plane.shows
+        readonly property var parts: stage.marks.filter(q => q.layer === plane.which)
+        transform: Matrix4x4 {
+            matrix: plane.m ? Qt.matrix4x4(...plane.m) : Qt.matrix4x4()
+        }
+    }
+    // the sheet of glass a layer lies on while they're apart
+    component Pane: Rectangle {
+        anchors.fill: parent
+        radius: stage.corner / parent.k
+        color: Qt.rgba(1, 1, 1, stage.pal.light ? 0.2 : 0.05)
+        border { width: 2; color: stage.pal.light ? Qt.rgba(0, 0, 0, 0.12) : Qt.rgba(1, 1, 1, 0.16) }
+        antialiasing: true
+        opacity: stage.apart && stage.up ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: Tokens.ms(420) } }
+    }
+    // what KWin's blur makes of the wallpaper, where it's asked for
+    component Soft: Image {
+        required property RicePalette of
+        visible: false
+        source: of.values._glassFull ? "file://" + of.values._glassFull : ""
+        asynchronous: true
+        layer.enabled: true
+    }
+    Soft { id: soft; of: stage.pal; width: stage.width; height: stage.height }
+    Soft { id: softThere; of: stage.shownPal; width: stage.there.w; height: stage.there.h }
+    component Blurred: Shape {
+        id: bl
+        required property var modelData         // { x, y, width, height, radius }, on the screen
+        property bool mine: true
+        x: modelData.x; y: modelData.y; width: modelData.width; height: modelData.height
+        preferredRendererType: Shape.CurveRenderer
+        opacity: stage.apart ? 0 : 1            // (a whole pane of it would hide the layers under it while they're apart)
+        Behavior on opacity { NumberAnimation { duration: Tokens.ms(420) } }
+        ShapePath {
+            strokeWidth: -1
+            strokeColor: "transparent"
+            fillItem: bl.mine ? soft : softThere
+            fillTransform: PlanarTransform.fromTranslate(-bl.modelData.x, -bl.modelData.y)
+            PathRectangle { width: bl.modelData.width; height: bl.modelData.height; radius: bl.modelData.radius }
+        }
+    }
+    // What a window of an app wears: KWin draws it under the window (pkg/atom-glass), so it isn't in its picture
+    component Worn: Item {
+        id: worn
+        required property var modelData
+        x: modelData.x; y: modelData.y; width: modelData.w; height: modelData.h
+        readonly property real corner: 14
+        Blurred { visible: glass.blurs; mine: stage.own; modelData: ({ x: worn.modelData.x, y: worn.modelData.y, width: worn.width, height: worn.height, radius: worn.corner }); x: 0; y: 0 }
+        Glass {
+            id: glass
+            anchors.fill: parent
+            radius: worn.corner
+            material: Prefs.material(stage.shownPal, "windows")
+            pal: stage.shownPal
+            screenSize: Qt.size(stage.there.w, stage.there.h)
+            screenPos: Qt.point(worn.modelData.x, worn.modelData.y)
+            rimAlpha: 0; sheen: 0; lift: 0
+        }
+    }
+    // the stream of the window that stands at `r` ({ x, y, w, h }) in a layer, for others to show a piece of (Bench.qml): { x, y, picture }.
+    // `pictures` says they changed
+    property int pictures: 0
+    function pictureOf(layer, r) {
+        let best = null, off = 24                   // (KWin's rounding, a window on its way: never another one)
+        for (let i = 0; i < planes.count; i++) {
+            const p = planes.itemAt(i)
+            for (let n = p && p.which === layer ? p.lives.count - 1 : -1; n >= 0; n--) {
+                const l = p.lives.itemAt(n), d = l ? Math.abs(l.x - r.x) + Math.abs(l.y - r.y) + Math.abs(l.width - r.w) + Math.abs(l.height - r.h) : off
+                if (d < off) { best = l; off = d }
+            }
+        }
+        return best
+    }
+    // ---- one of them in someone's hand (DeskBench): its picture and its ring go along; dropped, they stay till its window is there ----
+    property var held: null                     // { part, win: its window, dx, dy: how far from where that is, x, y, off: it won't stay }
+    property var lines: []                      // what it's in line with: [{ x } or { y }]
+    property var ghost: null                    // where one that isn't there yet would go: { x, y, w, h }
+    function carry(part, from, to, off) {
+        const win = stage.held && stage.held.part === part ? stage.held.win : stage.windowOf("desktop", from)
+        stage.held = { part: part, win: win, dx: to.x - from.x, dy: to.y - from.y, x: to.x, y: to.y, off: off }
+    }
+    function letGo(now) { if (now) stage.held = null; else landed.restart() }
+    Timer { id: landed; interval: 2500; onTriggered: stage.held = null }
+    function windowOf(layer, box) {             // (the smallest that has all of it)
+        const has = stage.layers[layer].filter(w => w.x <= box.x + 2 && w.y <= box.y + 2 && w.x + w.w >= box.x + box.w - 2 && w.y + w.h >= box.y + box.h - 2 && (w.w < stage.there.w || w.h < stage.there.h))
+        return has.length ? has.sort((a, b) => a.w * a.h - b.w * b.h)[0].id : ""
+    }
+    function spotOn(layer, x, y) { for (let i = 0; i < planes.count; i++) { const p = planes.itemAt(i); if (p && p.which === layer && p.m) return Space.spot(p.m, x, y) } return null }
+    function spotAt(layer, x, y) { for (let i = 0; i < planes.count; i++) { const p = planes.itemAt(i); if (p && p.which === layer && p.m) return Space.under(p.m, x, y) } return null }
+
+    // a window's stream, where that window is
+    component Live: Item {
+        id: live
+        required property string key
+        property var list: []
+        property var at: ({ x: 0, y: 0, w: 1, h: 1 })
+        readonly property var now: live.list.find(w => w.id === live.key) || null
+        onNowChanged: {
+            if (!live.now) return
+            if (stage.held && stage.held.win === live.key && landed.running && (live.now.x !== live.at.x || live.now.y !== live.at.y)) stage.held = null
+            live.at = live.now
+        }
+        readonly property bool mine: !!stage.held && stage.held.win === live.key
+        readonly property alias picture: stream
+        x: at.x + (mine ? stage.held.dx : 0); y: at.y + (mine ? stage.held.dy : 0); width: at.w; height: at.h
+        opacity: mine && stage.held.off ? 0.35 : 1
+        Behavior on opacity { NumberAnimation { duration: Tokens.base } }
+        WindowPicture {
+            id: stream
+            anchors.fill: parent
+            nodeId: ask.nodeId
+            onReadyChanged: live.count()
+        }
+        CastRequest { id: ask; uuid: live.key }
+        // (its smaller copies, for a clean picture when it's tilted)
+        ShaderEffectSource { anchors.fill: parent; sourceItem: stream; hideSource: true; mipmap: true; smooth: true; live: true }
+        property bool counted: false
+        function count() { if (live.counted && stream.ready) { live.counted = false; stage.waiting-- } }
+        Component.onCompleted: { if (live.now) live.at = live.now; live.counted = true; stage.waiting++; stage.pictures++ }
+        Component.onDestruction: { if (live.counted) stage.waiting--; stage.pictures++ }
+    }
+
+    // ---- the layers, far to near ----
+    Item {
+        id: scene
+        anchors.fill: parent
+        opacity: stage.up ? stage.veil : 0
+        layer.enabled: stage.away > 0
+        layer.samples: 4
+
+        Plane {
+            id: ground
+            which: "wall"
+            Item {
+                anchors.fill: parent
+                layer.enabled: stage.away > 0
+                layer.mipmap: true
+                layer.smooth: true
+                layer.effect: MultiEffect { maskEnabled: true; maskSource: corners; maskThresholdMin: 0.5; maskSpreadAtMin: 1 }
+                Image {
+                    id: wall
+                    anchors.fill: parent
+                    source: stage.shownPal.values._wallFit || stage.shownPal.wallpaper ? "file://" + (stage.shownPal.values._wallFit || stage.shownPal.wallpaper) : ""
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    mipmap: true
+                }
+            }
+            Rectangle { id: corners; anchors.fill: parent; radius: stage.corner * stage.away / ground.k; visible: false; layer.enabled: true }
+        }
+        Repeater {
+            id: planes
+            model: ["desktop", "taskbar", "windows", "launcher", "panels"]
+            Plane {
+                id: one
+                required property string modelData
+                which: modelData
+                Pane {}
+                Repeater { model: Shell.blurs.filter(b => b.layer === one.modelData && b.screen === (one.mine ? stage.screenName : stage.showing)).reduce((all, b) => all.concat(b.shapes), []); delegate: Blurred { mine: one.mine } }
+                Repeater { model: one.modelData === "windows" ? stage.layers.windows : []; delegate: Worn {} }
+                readonly property alias lives: lives
+                readonly property var there: stage.layers[one.modelData]
+                onThereChanged: streams.sync(one.there.map(w => w.id))
+                Component.onCompleted: streams.sync(one.there.map(w => w.id))
+                KeyedList { id: streams }       // (a window that moves keeps its stream)
+                Item {                          // (what reaches into a corner of the screen is rounded with it)
+                    anchors.fill: parent
+                    layer.enabled: one.modelData === "taskbar" && stage.away > 0 && !stage.apart
+                    layer.mipmap: true
+                    layer.smooth: true
+                    layer.effect: MultiEffect { maskEnabled: true; maskSource: corners; maskThresholdMin: 0.5; maskSpreadAtMin: 1 }
+                    Repeater { id: lives; model: streams; delegate: Live { list: one.there } }
+                }
+                Repeater {                      // where one would go, and what it's in line with
+                    model: one.modelData === "desktop" ? stage.lines : []
+                    Rectangle {
+                        required property var modelData
+                        readonly property bool upright: modelData.x !== undefined
+                        readonly property real thin: Math.max(1, stage.ring.line * 0.6 / Math.max(0.2, stage.k))
+                        x: upright ? modelData.x - thin / 2 : 0; y: upright ? 0 : modelData.y - thin / 2
+                        width: upright ? thin : one.width; height: upright ? one.height : thin
+                        color: stage.ring.color
+                        opacity: 0.6
+                    }
+                }
+                Rectangle {
+                    readonly property var g: one.modelData === "desktop" ? stage.ghost : null
+                    visible: !!g
+                    x: g ? g.x : 0; y: g ? g.y : 0; width: g ? g.w : 0; height: g ? g.h : 0
+                    radius: 24
+                    color: C.alpha(stage.pal.primary, 0.3)
+                    border { width: 3; color: stage.pal.primary }
+                }
+                Repeater {          // round what's pointed at, and round the one you're in
+                    model: one.parts
+                    Rectangle {
+                        id: mark
+                        required property var modelData
+                        readonly property bool in_: stage.picked === one.which && stage.part === modelData.id
+                        readonly property bool lit: stage.hot === one.which && stage.over === modelData.id
+                        readonly property real out: 8 / Math.max(0.2, stage.k)
+                        readonly property bool held: !!stage.held && stage.held.part === modelData.id && one.which === stage.movable
+                        x: (held ? stage.held.x : modelData.x) - out; y: (held ? stage.held.y : modelData.y) - out; width: modelData.w + 2 * out; height: modelData.h + 2 * out
+                        radius: (modelData.r || 16) + out
+                        color: "transparent"
+                        border { width: stage.ring.line / Math.max(0.2, stage.k); color: stage.ring.color }
+                        opacity: stage.wanted && stage.up ? mark.held && stage.held.off ? 0.2 : mark.in_ || mark.held ? 1 : mark.lit ? 0.6 : 0 : 0
+                        Behavior on opacity { NumberAnimation { duration: Tokens.base } }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- the hand on it ----
+    property string over: ""                    // the part pointed at
+    function at(x, y) {
+        const list = []
+        for (let i = planes.count - 1; i >= 0; i--) { const p = planes.itemAt(i); if (p && p.m && p.opacity > 0.2) list.push({ layer: p.which, m: p.m, w: p.width, h: p.height, parts: p.parts }) }
+        if (stage.now) list.push({ layer: "wall", m: ground.m, w: ground.width, h: ground.height, parts: [] })
+        return Space.hit(list, x, y)
+    }
+    MouseArea {
+        id: hand
+        anchors.fill: parent
+        enabled: stage.up && stage.wanted
+        hoverEnabled: true
+        cursorShape: stage.over || hand.on && stage.apart ? Qt.PointingHandCursor : Qt.ArrowCursor
+        property bool on: false
+        function look(x, y) { const h = turn.running ? null : stage.at(x, y); hand.on = !!h; stage.over = h ? h.part : ""; stage.pointed(h ? h.layer : "", stage.over) }
+        property var grip: null                 // the part pressed, where it can be picked up
+        property bool off: false                // ...and it has been
+        property point from
+        preventStealing: true
+        onPressed: event => { const h = stage.movable && !turn.running ? stage.at(event.x, event.y) : null; hand.off = false; hand.from = Qt.point(event.x, event.y); hand.grip = h && h.part && h.layer === stage.movable ? h : null }
+        onPositionChanged: event => {
+            if (!hand.pressed || !hand.grip) return look(event.x, event.y)
+            const at = hand.mapToItem(null, event.x, event.y)
+            if (hand.off) stage.moved(at)
+            else if (Math.hypot(event.x - hand.from.x, event.y - hand.from.y) > 9) { hand.off = true; stage.lifted(hand.grip.part, hand.mapToItem(null, hand.from.x, hand.from.y)); stage.moved(at) }
+        }
+        onReleased: event => { if (hand.off) stage.dropped(hand.mapToItem(null, event.x, event.y)) }
+        onCanceled: { if (hand.off) stage.kept(); hand.off = false }
+        onExited: { hand.on = false; stage.over = ""; stage.pointed("", "") }
+        onClicked: event => { if (hand.off) { hand.off = false; return } if (Math.hypot(event.x - hand.from.x, event.y - hand.from.y) > 9) return; const h = stage.at(event.x, event.y); stage.pressed(h ? h.layer : "", h ? h.part : "") }
+        property real rolled: 0
+        onWheel: event => { hand.rolled += event.angleDelta.y; while (Math.abs(hand.rolled) >= 120) { const by = hand.rolled > 0 ? 1 : -1; hand.rolled -= by * 120; stage.turned(by) } }
+    }
+}

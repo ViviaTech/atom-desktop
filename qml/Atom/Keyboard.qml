@@ -287,7 +287,7 @@ Item {
         width: 2 * pad + kb.cols * kb.unit - kb.gap
         height: head + kb.fnH + 5 * (kb.keyH + kb.gap) + kb.u(14) + hints.height + pad
         x: Math.round(kb.put && !kb.behind ? kb.edge + kb.put.x * kb.roomX : (kb.width - width) / 2)
-        y: Math.round(kb.behind ? Math.max(kb.edge, kb.behind.floor - height - kb.u(24)) : kb.put ? kb.edge + kb.put.y * kb.roomY : Math.max(kb.edge, kb.homeY))
+        y: Math.round(kb.behind && kb.behind.floor ? Math.max(kb.edge, kb.behind.floor - height - kb.u(24)) : kb.put && !kb.behind ? kb.edge + kb.put.y * kb.roomY : Math.max(kb.edge, kb.homeY))
         readonly property bool glides: kb.shown && kb.p > 0.5 && !drag.active && !kb.corner
         Behavior on x { enabled: plate.glides; NumberAnimation { duration: Tokens.ms(360); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmMove } }
         Behavior on y { enabled: plate.glides; NumberAnimation { duration: Tokens.ms(360); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmMove } }
@@ -310,7 +310,7 @@ Item {
             pal: kb.pal
             screenSize: Qt.size(kb.width, kb.height)       // (its window covers the screen)
             screenPos: Qt.point(plate.x, plate.y + kb.rise)
-            live: LiveGlass.available && (!Pad.locked || LiveGlass.lockScreen)
+            live: Shell.liveGlass(kb.screenName) && (!Pad.locked || LiveGlass.lockScreen)
         }
         // its bare parts move it (declared under the keys: a press on a key always types). Measured in the
         // window's coordinates, which don't move with it (in its own, the moving plate fed back into the drag)

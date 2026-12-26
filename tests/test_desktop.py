@@ -131,6 +131,14 @@ class Commands(Own):
         self.desk("move", "clock", "default")
         self.assertEqual(options.get("desk.clock.place", "L"), "auto")
 
+    def test_one_more_where_you_say(self):
+        self.assertEqual(self.desk("add", "weather", "at", "bottom", "right", "48", "90"), "weather")
+        self.assertEqual(options.get("desk.weather.place", "L"), {"at": "bottom right", "x": 48, "y": 90})
+        self.assertEqual(self.desk("add", "clock", "at", "top"), "clock-2")
+        self.assertEqual((options.get("desk.clock-2.place", "L")["at"], options.get("desk.clock.place", "L")), ("top", "auto"), "that one alone")
+        self.assertIn("top left", self.desk("add", "rings", "at", "the", "moon"))
+        self.assertNotIn("rings", desk.listed("L"), "nowhere, so not at all")
+
     def test_the_music(self):
         self.assertEqual(self.desk("music"), "on")
         self.assertEqual(self.desk("music", "off"), "off")

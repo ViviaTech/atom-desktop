@@ -7,8 +7,8 @@ how they talk to each other.
 
 - KDE Plasma 6.8 on Wayland (the shell runs inside `plasmashell` and talks to KWin).
 - Python 3 with Pillow, numpy, dbus-python and PyGObject.
-- Qt 6 tools: `qt6-declarative` (for `qml6` and `qmllint`), and CMake, Ninja, extra-cmake-modules, vulkan-headers and a
-  C++20 compiler for `Atom.Native` (C++23 for the KWin effect, `pkg/atom-glass`).
+- Qt 6 tools: `qt6-declarative` (for `qml6` and `qmllint`), and CMake, Ninja, extra-cmake-modules, vulkan-headers,
+  libpipewire, libplasma and a C++20 compiler for `Atom.Native` (C++23 for the KWin effect, `pkg/atom-glass`).
 
 ## Setting up
 

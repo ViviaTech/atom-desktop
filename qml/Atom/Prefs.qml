@@ -31,6 +31,8 @@ Item {
         path: String(StandardPaths.writableLocation(StandardPaths.HomeLocation)).replace(/^file:\/\//, "") + "/.config/atom-plasma/settings.json"
     }
     readonly property var value: file.value || ({})             // the file as it is: only what was chosen
+    readonly property string hours: get("clock.hours")          // (Rice Region counts by it)
+    Component.onCompleted: Region.follow(prefs)
     // ---- a setting ----
     function at(data, path) {
         for (const k of path.split(".")) { if (data === null || typeof data !== "object") return undefined; data = data[k] }

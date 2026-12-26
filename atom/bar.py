@@ -177,12 +177,13 @@ def _shell(js):
     return shell(js)
 
 
-def layout_script(template, *, create=None, bar_id=None, style=None, config=None):
+def layout_script(template, *, create=None, bar_id=None, style=None, window=None, config=None):
     """The plasmashell script laying out a bar (atom/js/atombar-layout.js): a new Glimpse copies the main screen's
-    pins, as bars-configure.js gives KDE's bars; `config` = {plugin: {"Group/Sub": {key: value}}} for new widgets."""
+    pins, as bars-configure.js gives KDE's bars; `config` = {plugin: {"Group/Sub": {key: value}}} for new widgets (or a list of
+    those, one for each of that kind)."""
     from .panel import TASKS
     return util.script("atombar-layout", container=CONTAINER, template=template, create=create, id=bar_id,
-                       style=style, window=style_panel(style) if create is not None and style else {},
+                       style=style, window=(style_panel(style) if create is not None and style else {}) | (window or {}),
                        config=config or {}, tasks=TASKS, button=buttons.WIDGET)
 
 
@@ -190,30 +191,37 @@ def bars():
     """Every panel on a present screen: [{id, kind "atom"|"kde", type, screen, geometry, location, height,
     widgets: [{id, type, button?}], order, and for Atom bars layout, style, styleOptions (their config, as text) and
     window (Plasma's settings of it)}]."""
-    return json.loads(_shell(util.script("atombar-list", container=CONTAINER, button=buttons.WIDGET)) or "[]")
+    return sorted(json.loads(_shell(util.script("atombar-list", container=CONTAINER, button=buttons.WIDGET)) or "[]"), key=lambda b: b["id"])
 
 
-def create(screen, location="bottom", height=None, template=None, style="islands", cfg=None):
+def firsts(listed):
+    """The taskbar of each screen: its first Atom bar (atom/barkeep.py)."""
+    from . import barkeep
+    return barkeep.firsts(listed)
+
+
+def create(screen, location="bottom", height=None, template=None, style="islands", cfg=None, window=None, config=None):
     """A new Atom bar on Plasma screen number `screen` at `location`, laid out from `template` (default: today's
-    bar). Returns {id, widgets, stashed} or {error}."""
+    bar), with `window`, Plasma's settings of it beside what the style brings, and `config`, its widgets' own. Returns {id, widgets, stashed}
+    or {error}."""
     if location not in EDGES:
         raise ValueError(f"an edge is one of {', '.join(EDGES)}")
     t = template if template is not None else default_template(cfg)
     if bad := check_template(t):
         raise ValueError("; ".join(bad))
-    js = layout_script(t, create={"screen": int(screen), "location": location, "height": height}, style=style)
+    js = layout_script(t, create={"screen": int(screen), "location": location, "height": height}, style=style, window=window, config=config)
     r = json.loads(_shell(js) or "{}")
     if "error" not in r:
         settle_screen(r["id"], r.pop("born", None), int(screen))
     return r
 
 
-def apply(bar_id, template, style=None):
-    """Re-lays Atom bar `bar_id` from `template` (its own widgets reused, missing ones added, widgets the template
-    doesn't name stashed). Returns {id, widgets, stashed} or {error}."""
+def apply(bar_id, template, style=None, config=None):
+    """Re-lays Atom bar `bar_id` from `template` (its own widgets reused, missing ones added, with their settings in `config`; widgets
+    the template doesn't name stashed). Returns {id, widgets, stashed} or {error}."""
     if bad := check_template(template):
         raise ValueError("; ".join(bad))
-    return json.loads(_shell(layout_script(template, bar_id=int(bar_id), style=style)) or "{}")
+    return json.loads(_shell(layout_script(template, bar_id=int(bar_id), style=style, config=config)) or "{}")
 
 
 # ---- how a bar looks: what a saved look keeps of it, and one bar's look on another ----
@@ -244,14 +252,9 @@ def look(b):
 
 
 def looks(ss, listed=None):
-    """{display id: look()} of the Atom bars on screens `ss` (its first, on a screen with several)."""
-    listed = bars() if listed is None else listed
-    out = {}
-    for s in ss:
-        b = next((b for b in listed if b["kind"] == "atom" and b["screen"] == s["screen"]), None)
-        if b:
-            out[s["id"]] = look(b)
-    return out
+    """{display id: look()} of the taskbars on screens `ss`."""
+    by = {b["screen"]: b for b in firsts(bars() if listed is None else listed)}
+    return {s["id"]: look(by[s["screen"]]) for s in ss if s["screen"] in by}
 
 
 def same_look(a, b):
@@ -299,30 +302,34 @@ def copy(source, targets):
 
 
 def page():
-    """What the Theme page's Taskbar shows: {screens: {name: {bar, bars, widgets, ...look()}}, newScreens, follow}.
-    No plasmashell to ask: no screens."""
+    """What a page shows of the taskbars: {screens: {name: {bar, bars, widgets, ...look()}}, more: {a second one's id: the same, `on` its
+    screen's name}, kde: [{bar, on}] KDE's own panels, newScreens, follow}. No plasmashell to ask: no screens."""
     from . import screens
     try:
         listed = bars()
     except Exception as e:
         util.log("the Theme page's taskbars: %s: %s", type(e).__name__, e)
         listed = []
-    out = {}
+    out, more, kde = {}, {}, []
     for s in screens.screens() if listed else []:
         mine = [b for b in listed if b["kind"] == "atom" and b["screen"] == s["screen"]]
-        if mine:
-            t = template_of(mine[0]) or {"zones": {}}
-            out[s["name"]] = dict(look(mine[0]), bar=mine[0]["id"], bars=len(mine),
-                                  widgets=[w for z in ZONES for isl in t["zones"].get(z, []) for w in isl["widgets"]])
-    return {"screens": out, "newScreens": options.get("taskbar.new"), "follow": options.get("taskbar.follow")}
+        for b in mine:
+            t = template_of(b) or {"zones": {}}
+            said = dict(look(b), bar=b["id"], bars=len(mine), widgets=[w for z in ZONES for isl in t["zones"].get(z, []) for w in isl["widgets"]])
+            if b is mine[0]:
+                out[s["name"]] = said
+            else:
+                more[str(b["id"])] = dict(said, on=s["name"])
+        kde += [{"bar": b["id"], "on": s["name"]} for b in listed if b["kind"] == "kde" and b["screen"] == s["screen"]]
+    return {"screens": out, "more": more, "kde": kde, "newScreens": options.get("taskbar.new"), "follow": options.get("taskbar.follow")}
 
 
 def add_meters(plugins):
-    """Meter widgets `plugins` (a module turned on) onto every Atom bar lacking them: into the island holding the
+    """Meter widgets `plugins` (a module turned on) onto every screen's taskbar lacking them: into the island holding the
     system rings, ahead of them, else a new "meters" island at the start of the end zone. A widget the user put in
     the stash counts as there. Returns the ids of the bars changed."""
     changed = []
-    for b in [b for b in bars() if b["kind"] == "atom"]:
+    for b in firsts(bars()):
         t = template_of(b)
         if not t or any(w.startswith("?") for z in ZONES for isl in t["zones"][z] for w in isl["widgets"]):
             continue
@@ -863,6 +870,7 @@ WINDOW_KEYS = {"location": str, "alignment": str, "lengthMode": str, "offset": i
 USAGE = """atom bar                                  every bar: id, screen, edge, kind, style, islands
 atom bar style [--bar ID|all] [--screen NAME] [NAME]
                                              the bar style (NAME a bar style) or the taskbar material (a material)
+                                             (all: every screen's; a second one on a screen has to be named)
 atom bar option [--bar ID|all] [--screen NAME] [KEY=VALUE...]
                                              its style's options (none named: what they are)
 atom bar copy [--bar ID | --screen NAME] [--to NAME]
@@ -874,9 +882,19 @@ atom bar layout --list                        the arrangements there are (Atom's
 atom bar layout [--bar ID|all] [--screen NAME] NAME|FILE
                                              lays it out again: an arrangement, or a template file. Widgets it
                                              doesn't name wait out of sight on the bar, for the next one
-atom bar set [--bar ID|all] KEY=VALUE...      Plasma's window settings ({keys})
+atom bar add [--bar ID|all | --screen NAME] [--island ID[:N] | --zone start|center|end[:N]] WIDGET
+                                             a widget (as `atom bar catalog` has it) onto it: one of its kind that waits out
+                                             of sight comes back as it was; into an island (before its Nth widget), or
+                                             into one of its own
+atom bar arrange [--bar ID | --screen NAME] [--too] [--as WORDS] LAYOUT
+                                             its widgets where LAYOUT says (JSON, with their ids; the ones it doesn't name
+                                             wait out of sight). --too: the same islands on every other bar
+atom bar remove ID...                         widgets off it for good, their settings with them
+atom bar set [--bar ID|all | --screen NAME] KEY=VALUE...
+                                             Plasma's window settings ({keys})
 atom bar new [--screen NAME] [--edge EDGE] [--thickness PX] [--style NAME]
-                                             a new Atom bar from today's template
+                                             a taskbar like the main screen's; on a screen that has one, a small second one
+atom bar delete ID                            it goes, with all that's on it (atom undo brings it back)
 atom bar convert [--bar ID] [--yes]             KDE's panel as an Atom bar: the plan, or with --yes done (a
                                              backup first; the widgets move over with their settings)
 atom bar convert --undo [DIR]                 back to the newest (or DIR's) backup (restarts plasmashell)
@@ -947,12 +965,12 @@ def option_values(style, pairs):
 def _atom_ids(which, all_bars, screen=None):
     atom = [b for b in all_bars if b["kind"] == "atom"]
     if screen is not None and which is None:
-        ids = [b["id"] for b in _on_screen(screen, all_bars)]
+        ids = [b["id"] for b in firsts(_on_screen(screen, all_bars))]
         if not ids:
             raise ValueError(f"no Atom bar on {screen}")
         return ids
     if which in (None, "all"):
-        return [b["id"] for b in atom]
+        return [b["id"] for b in firsts(atom)]
     ids = [b["id"] for b in atom if str(b["id"]) == str(which)]
     if not ids:
         raise ValueError(f"no Atom bar {which} (Atom bars: {', '.join(str(b['id']) for b in atom) or 'none'})")
@@ -965,6 +983,32 @@ def describe(b):
                          for isl in (t["zones"][z] if t else [])) if t else f"{len(b['widgets'])} widgets"
     style = (b.get("style") or "islands") if b["kind"] == "atom" else "KDE's panel"
     return f"{b['id']:>4}  screen {b['screen']}  {b['location']:<6}  {style:<12} {islands}"
+
+
+def _widgets(verb, args, out):
+    """`atom bar add|arrange|remove` (atom/barwidgets.py)."""
+    from . import barwidgets as W
+    which, name, island, zone, _words = (_take(args, f) for f in ("--bar", "--screen", "--island", "--zone", "--as"))
+    too = "--too" in args and not args.remove("--too")
+    listed = bars()
+    atom = [b for b in listed if b["kind"] == "atom"]
+    if verb == "remove":
+        ids = [int(a) for a in args if a.isdigit()]
+        if not ids or len(ids) != len(args):
+            raise ValueError("atom bar remove ID... (the widgets' ids: atom bar list)")
+        out(json.dumps(gone := W.remove(ids)))
+        return 0 if len(gone) == len(ids) else 1
+    if len(args) != 1:
+        raise ValueError(USAGE)
+    ids = _atom_ids(which, listed, name)
+    mine = [b for b in atom if b["id"] in ids]
+    if not mine:
+        raise ValueError("no Atom bar")
+    if verb == "add":
+        out(json.dumps(W.add(mine, args[0], island or "", zone or "")))
+    else:
+        out(json.dumps(W.arrange(mine[0], args[0], [b for b in firsts(atom) if b["screen"] != mine[0]["screen"]] if too else ())))
+    return 0
 
 
 def command(args, out=print):
@@ -1007,7 +1051,7 @@ def command(args, out=print):
         if not source:
             raise ValueError("no Atom bar to copy" + (f" on {name}" if name else ""))
         source = source[0]
-        targets = [b for b in (atom if to is None else _on_screen(to, listed)) if b["id"] != source["id"]]
+        targets = [b for b in firsts(atom if to is None else _on_screen(to, listed)) if b["screen"] != source["screen"]]
         if not targets:
             raise ValueError("no other Atom bar to copy it to")
         r = copy(source, targets)
@@ -1042,14 +1086,15 @@ def command(args, out=print):
             out(json.dumps(r))
             code |= 1 if "error" in r else 0
         return code
+    if verb in ("add", "arrange", "remove"):
+        return _widgets(verb, args, out)
     if verb == "set":
-        which = _take(args, "--bar") or "all"
+        which, name = _take(args, "--bar") or "all", _take(args, "--screen")
         values = parse_values(args)
         if not values:
             raise ValueError("atom bar set [--bar ID|all] KEY=VALUE...")
-        if which != "all":
-            _atom_ids(which, bars())
-        window(which, values)
+        for i in _atom_ids(None if which == "all" else which, bars(), name):
+            window(i, values)
         out(json.dumps(values))
         return 0
     if verb == "convert":
@@ -1093,21 +1138,22 @@ def command(args, out=print):
         post({"bar": atom[0]["id"] if (which is not None or name is not None) else "here", "op": "edit"})
         return 0
     if verb == "new":
-        from . import screens
-        name, edge = _take(args, "--screen"), _take(args, "--edge") or "bottom"
-        thick, style = _take(args, "--thickness"), _take(args, "--style") or "islands"
-        if style not in style_ids():
+        from . import barkeep, screens
+        name, edge = _take(args, "--screen"), _take(args, "--edge") or ""
+        thick, style = _take(args, "--thickness"), _take(args, "--style") or ""
+        if style and style not in style_ids():
             raise ValueError(f"no bar style {style!r} (styles: {', '.join(style_ids())})")
         ss = screens.screens()
         s = next((x for x in ss if name in (x["name"], x["id"])), None) if name else next((x for x in ss if x["main"]), None)
         if s is None:
             raise ValueError(f"no screen {name} (screens: {', '.join(x['name'] for x in ss)})")
-        from .panel import bar_thickness
-        r = create(s["screen"], edge, int(thick) if thick else bar_thickness(s), style=style)
-        if "error" not in r and thick:              # (a size of its own: ensure() leaves it alone)
-            reg = _registry()
-            reg["sizes"][str(r["id"])] = bar_thickness(s)
-            _save_registry(reg)
-        out(json.dumps(r))
+        out(json.dumps(r := barkeep.new(s, edge, int(thick) if thick else None, style)))
         return 1 if "error" in r else 0
+    if verb == "delete":
+        from . import barkeep
+        if len(args) != 1 or not args[0].isdigit():
+            raise ValueError("atom bar delete ID   (the bar's: atom bar list)")
+        if not barkeep.delete(args[0]):
+            raise ValueError(f"no Atom bar {args[0]}")
+        return 0
     raise ValueError(USAGE)

@@ -63,7 +63,7 @@ It fills its screen and is given:
 | property  | what it is |
 |-----------|------------|
 | `options` | its own options, `{ size: 120 }` |
-| `d`       | this screen: `w`, `h`, `primary` (the palette's accent), `place` and `near` (below), `size` (the desktop's: as somebody made it larger) |
+| `d`       | this screen: `w`, `h`, `primary` (the palette's accent), `place` and `near` (below), `size` (the desktop's: as somebody made it larger), `hours` (`"12"`, `"24"`, or as the region counts) |
 | `weather` | `temp`, `sky`, `at`; `{}` without any. `face.sky` is the line to show ("16° Overcast"), empty when it's old |
 | `now`     | the time, every second |
 | `away`    | nobody's at it: the time shows. `false`: Plasma's prompt is over the picture, which it blurs |

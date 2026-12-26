@@ -9,6 +9,7 @@ var OPTIONS = {
     "ui.fit": {"kind": "switch", "default": true},
     "desk.widgets": {"kind": "list", "default": ["clock", "music"], "each": true},
     "desk.media": {"kind": "text", "default": ""},
+    "clock.hours": {"kind": "choice", "of": ["region", "24", "12"], "default": "region"},
     "taskbar.follow": {"kind": "switch", "default": true},
     "taskbar.new": {"kind": "switch", "default": true},
     "taskbar.gpus": {"kind": "choice", "of": ["busiest", "each"], "default": "busiest"},

@@ -50,8 +50,9 @@ Whether one is on, and its units, links and hooks, is `atom/modules.py`; an opti
 | `qml/Rice/` | Pure Design System & generic runtime primitives (`import Rice`): generated `Tokens`, per-screen `RicePalette`, `WatchedJson`, `PortalHost`, `RiceShell`, `BarFit`, `PopupIn`, `PopupHeader`, `Selector` (the focus highlight; its styles in `qml/Rice/selectors/`), `Things` (what every add-on brings), and JS helpers (`C`, `M`, `Session`, `WatchSupport`). Contains zero module-specific widgets. |
 | `qml/Atom/` | Desktop Shell (`import Atom`): `Shell` switchboard (what's open, where, and the island it grew from), `Windows`, `Notify` (with `news.js`: whose a message is, when, what a copy does), `Hotkeys` (the panels' keys, held by KDE's shortcut service), `Battery`, `DeskMenu` (Atom's entries in the desktop's right-click menu), `Prefs`, `RoomLight` generic connector, `SheetWindow` + the surfaces' materials (`Material`: Atom's own in `qml/Atom/materials/`, `LiquidGlass`; used by `Backdrop`, `Glass` and the bar styles), panels (`qml/Atom/panels/`) and the Control Center's switches (`qml/Atom/switches/`): see "Panels and switches" below, `Power`, `Toasts`, `Pad` + `Keyboard`, `GameMenu` (Game Keeper's in-game menu). |
 | `qml/AtomSettings/` | Standalone Atom Settings UI, custom `DisplayPage`, native module pages (`AtomFeaturesPage`, `AtomBatteryPage`, `AtomPadPage`), and Union/Kirigami skin overrides. |
-| `pkg/` | Native builds: `atom-native` (`Atom.Native` QML C++ plugin: `BlurBehind`, `InputMask`, `Bus`, `FileWatch`, `Tray`, `KRunner`, `Gamepad`, `WindowRest`, `LiveGlass`), `atom-glass` (C++23; the KWin effect `atom_glass` + its Wayland protocol `atom_glass_v1`: Liquid Glass drawn over the live screen, see below), `atom-settings` (C++20/Qt6/KF6 settings host), `atom-pad-im` (Wayland text input method), plus optional PKGBUILDs. |
+| `pkg/` | Native builds: `atom-native` (`Atom.Native` QML C++ plugin: `BlurBehind`, `InputMask`, `Bus`, `FileWatch`, `Tray`, `KRunner`, `Gamepad`, `WindowRest`, `LiveGlass`, `WindowPicture` (a window live, from KWin's stream of it), `KWinScript`; and `Atom.KdeWidgets`, the settings of KDE's widgets for Atom to draw), `atom-glass` (C++23; the KWin effect `atom_glass` + its Wayland protocol `atom_glass_v1`: Liquid Glass drawn over the live screen, see below), `atom-settings` (C++20/Qt6/KF6 settings host), `atom-pad-im` (Wayland text input method), plus optional PKGBUILDs. |
 | `plasmoids/` | Core Plasma 6 widgets (`com.viviatech.{bar,launcher,glimpse,desk,clock,status,quick,sysstats,network,storage,session,tiling,button,shell}`; `bar` is the panel container, `button` any bar button: `atom/buttons.py`). |
+| `qml/Atom/customize/` | Customize (`atom customize`): the desktop in layers, live, and everything there is to set of it beside it. See "Customize" below. |
 | `qml/Atom/look/` | The look deck ("Try it on"): `LookWindow` (its window), `LookDeck`, `Answer`, `FineTune`, the pictures (`Swatch`, `Sketch`, `LookCard`), and `LookModel`: what's worn, what there is, how it's put on (the launcher's `ThemeModel` is one). See "The look deck" below. |
 | `qml/AtomBar/` | Atom's bar (`import AtomBar`): the container's QML (`Bar`, `model.js`, `geometry.js`), bar styles (`styles/<id>/`), the taskbar editor (`Editor`, `editor/`). See "The bar" below. |
 | `kwin/` | `rice_islands` KWin script (tracks pointer/fullscreen to show islands on one screen at a time) plus `rice_window` and `rice_popups` motion effects. |
@@ -88,6 +89,8 @@ look), what `atom doctor` says of a wrong one, and the shell's own reading (`qml
   undoable and shown. In QML `Atom.Prefs` watches the file and has the same rule: `Prefs.get("taskbar.tint", pal)`.
 - `format.py` brings the files of an older Atom to today's names (`migrate.py` does it once, and keeps the settings as they
   were in the file `settings` of format 2 beside it).
+
+- `atom undo ID` goes back to before that change; `atom undo --only ID` takes back that one alone, and what came after it stays.
 
 What app windows are made of also goes to `~/.local/state/rice/window-materials.json`, which KWin's `atom_glass` effect reads to
 draw it under them.
@@ -170,6 +173,38 @@ function `vec4 atomMaterial(AtomMaterial m)` returning non-linear sRGB. The cont
 
 ---
 
+## Customize (`qml/Atom/customize/`)
+
+The page for everything there is to set of the desktop (`atom customize [PLACE...] [--screen NAME]`, Shell kind `customize`). The desktop
+lifts off the screen and comes apart into its layers, far to near: wallpaper, desktop, taskbar with the top strip, windows, launcher, panels,
+pointer. Press one and it stands beside a sheet with what there is to set of it; what stands on it opens a sheet further in (taskbar > island
+> widget). It covers one screen, and another screen's desktop can take the place in the picture.
+
+- **The picture is the real desktop** (`Stage.qml`, `stage.js`). A `KWinScript` says which windows there are and where, in their order;
+  each is a `WindowPicture`: KWin's own stream of that window (the `zkde_screencast` protocol, over PipeWire), its buffers taken as
+  textures without a copy. A plane is a layer with a matrix of its own, and a place has a pose. At home the planes lie exactly on the
+  desktop, so nothing jumps as it lifts off or lands. While it's up `Shell.posed` tells the desktop's window to do without its wallpaper, or that
+  would hide the layer under it; what a panel or the launcher would do with the keys and the blur behind it goes by `Shell.showBehind`,
+  `pictured` and `setBlur(..., screen)`.
+- **What's on a sheet is written as data** (`places.js`, `places/*.js`): a place says its groups, a group its rows (`{ is: "switch", path:
+  "desk.depth" }`), and `rows/<Kind>Row.qml` draws one. A setting's words and values come from the table (`words.js` is generated), an
+  add-on's from its manifest, so one more option needs nothing here. A row that would do nothing isn't in the data.
+- **One hand for the values** (`Choices.qml`): `get(path)`, `set(path, v)`, wherever it's kept. A choice shows at once through `Prefs.trying`
+  and is written a moment later through the command that checks it. What a button does is a deed (`Deeds.qml`), by name; both go through
+  one queue and are a dry run in the nested tests.
+- **Things are moved in the picture**: the taskbar's islands and widgets larger under it (`Bench`, `Arrangement`, over the Bus to the
+  running bar, kept by `atom bar arrange`), the desktop's widgets in it (`DeskBench`, `spots.js`). `Carry` is what's in hand, by the pointer;
+  `KeyHand` does the same with the keys and a controller (hold Enter, arrows, Enter; Esc puts it back). What isn't on a layer waits on its `Shelf`.
+- **KDE's widgets without a window of KDE's** (`Atom.KdeWidgets`, `WidgetBook`, `widget/Reader.qml`, `places/kde.js`): a widget's own
+  settings pages are made out of sight, what each control is (`Controls`) and says is read, and Atom's rows stand in for them; a change is made
+  on the page's own control and saved as KDE's dialog would. Its "Configure…" leads to the same sheet. A page that fails to
+  load says so, and only then is KDE's own window offered.
+- **Find** (`Finder`, `finder.js`) reads the places' own data all the way down, the add-ons and the system's pages; typing opens it.
+- `tests/test_customize.py` goes through every place in every state; `tools/nested/test-kde-widgets.sh` opens the settings of every widget
+  installed; `tools/nested/look-deck.sh` takes pictures.
+
+---
+
 ## The bar (`com.viviatech.bar`, `qml/AtomBar/`)
 
 Atom's bar is a Plasma panel containment of its own. Plasma's panel window (`PanelView`: edge, length, thickness,
@@ -186,7 +221,7 @@ global shortcuts.
 - **Python side.** `atom/bar.py`: templates (today's bar), `ensure()` (run by the reconciler: a bar for every
   screen, from the main screen's), `convert()` (KDE's panel -> Atom bar through Plasma's own panel-to-panel move,
   a backup first in `~/.local/state/rice/backups/`), `add_meters()` (a module's meters onto every bar), and
-  `rice.py bar ...`. `atom/panel.py` keeps the plasmashell scripting helper, the thickness and the meters' widgets.
+  `rice.py bar ...`. `atom/barkeep.py` keeps what's on the bars, so a move, a widget taken off or a bar deleted has its way back. `atom/panel.py` keeps the plasmashell scripting helper, the thickness and the meters' widgets.
 - **One door: the taskbar editor** (`qml/AtomBar/Editor.qml` + `editor/`, Shell kind `bareditor`). Opened by the
   bar's "Edit Taskbar…", `rice.py bar edit`, or a click on the bar in Plasma's edit mode. A full-screen layer-shell
   overlay on the bar's screen (its windows minimized meanwhile, the islands pinned there through Bus `cover`); the

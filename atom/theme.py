@@ -286,6 +286,29 @@ def pick(arg, target="focused", preset=""):
         sys.exit(not_applied(failed))
 
 
+def lead(name=""):
+    """`atom look lead [SCREEN]`: that screen's wallpaper colours what isn't one screen's alone (apps, icons, keyboards); none named: which
+    does now."""
+    ss = screens.screens()
+    if not name:
+        now = presets.lead_screen(ss)
+        print(next((s["name"] for s in ss if s["id"] == now), ""))
+        return
+    s = next((s for s in ss if name in (s["name"], s["id"])), None)
+    if not s:
+        sys.exit(f"no screen named {name!r} (have: {', '.join(s['name'] for s in ss)})")
+    img = Path(s["image"] or "")
+    if why := walls.unusable(img):
+        sys.exit(f"{s['label']}'s wallpaper {why}")
+    util.hold_lock()
+    presets.set_lead(s["id"])
+    walls.set_current(img)
+    kde.set_lockscreen(img)
+    undo.say(f"{s['label']} leads")
+    if failed := retheme(ss, img, util.settings()):
+        sys.exit(not_applied(failed))
+
+
 def screens_changed():
     """Screens plugged in, out or rearranged: the whole rice on every screen (atom/reconcile.py), and an odd
     arrangement (overlaps, a screen apart) offered a fix in a notification. That notification waits for an

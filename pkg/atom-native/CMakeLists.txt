@@ -10,7 +10,12 @@
 #   Tray         the apps' tray icons (a StatusNotifierHost) and their menus (DBusMenu), for the status island
 #   LiveGlass    KWin draws Atom's liquid glass over what lies behind a window, other windows included
 #                (GlassShape; pkg/atom-glass has the KWin effect and the atom_glass_v1 protocol)
+#   WindowPicture  a window's live picture with its transparency, from KWin's stream of it (PipeWire)
+#   KWinScript   a script KWin runs while we want it: its windows and their places, said on the Bus as they change
 #   LockScreenOverlay  lets a dedicated shell surface (KeyboardWindow) stay visible above KWin's lock screen
+# Atom.KdeWidgets (a module of its own, where libplasma's headers are): the settings of KDE's widgets, for Atom to draw
+#   WidgetSettings  a widget's settings pages, with a page of ours in place of KDE's dialog
+#   Controls        what the controls on them are
 # And lean.cpp, no QML type: memory settings plasmashell takes on when it loads the module.
 # Built and installed per user (no root): ./build.sh puts the module in ~/.local/lib/qt6/qml/Atom/Native,
 # which plasmashell finds through QML_IMPORT_PATH (systemd/plasma-plasmashell.service.d/rice.conf).
@@ -21,6 +26,9 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui GuiPrivate Quick DBus Widgets 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 find_package(dbusmenu-lxqt REQUIRED)
 find_package(KF6WindowSystem REQUIRED)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(PIPEWIRE REQUIRED IMPORTED_TARGET libpipewire-0.3)
+pkg_check_modules(EGL REQUIRED IMPORTED_TARGET egl gl libdrm)
 qt_standard_project_setup(REQUIRES 6.8)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -47,6 +55,8 @@ qt_add_qml_module(atomnative
         src/screenreader.h
         src/filewatch.h src/filewatch.cpp
         src/liveglass.h src/liveglass.cpp
+        src/windowpicture.h src/windowpicture.cpp
+        src/kwinscript.h src/kwinscript.cpp
         src/lockscreenoverlay.h src/lockscreenoverlay.cpp
         src/lean.cpp
 )
@@ -66,4 +76,21 @@ qt6_generate_wayland_protocol_client_sources(atomnative PRIVATE_CODE FILES
     ${ATOM_GLASS_DIR}/atom-glass-v1.xml
     ${CMAKE_CURRENT_SOURCE_DIR}/kde-lockscreen-overlay-v1.xml
 )
-target_link_libraries(atomnative PRIVATE Qt6::Core Qt6::Gui Qt6::GuiPrivate Qt6::WaylandClient Qt6::Quick Qt6::DBus Qt6::Widgets KF6::WindowSystem dbusmenu-lxqt)
+target_link_libraries(atomnative PRIVATE Qt6::Core Qt6::Gui Qt6::GuiPrivate Qt6::WaylandClient Qt6::Quick Qt6::DBus Qt6::Widgets KF6::WindowSystem dbusmenu-lxqt
+                      PkgConfig::PIPEWIRE PkgConfig::EGL)
+
+find_package(Plasma QUIET)
+find_package(PlasmaQuick QUIET)
+if(Plasma_FOUND AND PlasmaQuick_FOUND)
+    qt_add_qml_module(atomkdewidgets
+        URI Atom.KdeWidgets
+        VERSION 1.0
+        PLUGIN_TARGET atomkdewidgets
+        OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml/Atom/KdeWidgets
+        SOURCES src/widgetsettings.h src/widgetsettings.cpp
+    )
+    target_include_directories(atomkdewidgets PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_link_libraries(atomkdewidgets PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Quick Plasma::Plasma Plasma::PlasmaQuick)
+else()
+    message(WARNING "no libplasma: the settings of KDE's widgets can't be shown")
+endif()

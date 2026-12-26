@@ -107,7 +107,7 @@ Window {
     // (and beneath the power page opened from it: it stays, its content steps back: powerOver)
     readonly property bool wanted: Shell.screen === screenName
                                    && (Shell.kind === "launcher" || (!!Shell.under && Shell.under.kind === "launcher" && Shell.under.screen === screenName))
-    readonly property bool powerOver: wanted && (Shell.kind === "power" || Shell.kind === "look")      // (or the look deck: it only looks at it)
+    readonly property bool powerOver: wanted && (Shell.kind === "power" || Shell.looking)               // (or the look deck, the Customize page: they only look at it)
     // the content steps back while the power page is over it, and comes forward as it folds away (a beat
     // after: the power page's actions leave first), on the calm curves: one room, the content changing
     property real coverP: 0
@@ -1112,7 +1112,7 @@ Window {
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: stage.u(26)
                 spacing: stage.u(24)
-                opacity: stage.topO * (stage.pointerMode || stage.theming || Shell.kind === "look" ? 0 : 1) * (1 - stage.manageP)       // the pointer in use: they'd only be in the way (the Theme page has its own)
+                opacity: stage.topO * (stage.pointerMode || stage.theming || Shell.looking ? 0 : 1) * (1 - stage.manageP)       // the pointer in use: they'd only be in the way (the Theme page has its own)
                 Behavior on opacity { enabled: stage.phase === "open"; NumberAnimation { duration: Tokens.ms(300) } }
                 Repeater {
                     model: Gamepad.inUse ? [["✥", "Move"], ["A", "Open"], ["X", "Options"], ["LB  RB", "Switch"], ["Y", "Theme"], ["B", "Close"]]

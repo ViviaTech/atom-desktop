@@ -1,0 +1,47 @@
+import QtQuick
+import Atom
+import Rice
+import ".."
+
+// A key that works from anywhere: the one that opens a panel (`panel`), or a setting that is one (`path`). Changing it: press it, then the
+// keys you want.
+SettingRow {
+    id: row
+    readonly property var panel: row.spec.panel || null
+    readonly property string now: row.panel ? Hotkeys.text(row.panel.key) : String(row.value || "")
+    function take(code) {
+        if (row.panel) row.host.key(row.panel, code, words => row.bad = words)
+        else if (code && !Hotkeys.words(code)) row.bad = "A letter, a number or an F key, please"
+        else row.set(code ? Hotkeys.words(code) : "")
+    }
+    property bool hears: false
+    property string bad: ""
+    RowHead { id: head; row: row; now: row.bad }
+    Press {
+        id: press
+        y: head.height
+        ui: row.ui
+        width: row.width; height: row.ui.d(52)
+        radius: row.ui.d(15)
+        label: row.panel ? "The key that opens " + row.panel.name : row.name
+        line: (row.panel ? "" : row.line + " ") + "Press it, then the keys you want, such as Meta+C. Delete: no key."
+        onPressed: { row.hears = true; row.bad = ""; ear.forceActiveFocus() }
+        Rectangle { anchors.fill: parent; radius: press.radius; color: row.hears || press.lit ? row.ui.g2 : row.ui.g1; border { width: row.hears ? row.ui.d(2) : 0; color: row.ui.pal.primary } }
+        Label { anchors { left: parent.left; leftMargin: row.ui.d(16); verticalCenter: parent.verticalCenter } ui: row.ui; weight: Font.DemiBold; text: row.hears ? "Press the keys you want" : "Its key" }
+        Label { anchors { right: parent.right; rightMargin: row.ui.d(16); verticalCenter: parent.verticalCenter } ui: row.ui; dim: true; text: row.hears ? "Esc: as it was" : row.now || "None" }
+    }
+    Item {
+        id: ear
+        function done() { row.hears = false; row.host.takeKeys(null) }
+        onActiveFocusChanged: if (!activeFocus) row.hears = false
+        Keys.onShortcutOverride: event => event.accepted = true
+        Keys.onPressed: event => {
+            event.accepted = true
+            const k = event.key
+            if ([Qt.Key_Meta, Qt.Key_Super_L, Qt.Key_Super_R, Qt.Key_Control, Qt.Key_Alt, Qt.Key_Shift, Qt.Key_AltGr].indexOf(k) >= 0) return
+            if (k === Qt.Key_Escape && !event.modifiers) { ear.done(); return }
+            row.take((k === Qt.Key_Delete || k === Qt.Key_Backspace) && !event.modifiers ? 0 : k | event.modifiers)
+            ear.done()
+        }
+    }
+}

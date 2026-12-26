@@ -7,7 +7,7 @@ Item {
     id: face
     // ---- given by whoever shows the face: the lock screen (wallpapers/com.viviatech.lock), the desktop
     // (plasmoids/com.viviatech.desk widgets/clock) or a card on the Theme page
-    property var d: null                // this screen and its place on it: w, h, primary, place, near, options, size (atom/faces.py)
+    property var d: null                // this screen and its place on it: w, h, primary, place, near, options, size, hours ("12", "24", the region's) (atom/faces.py)
     property var weather: ({})          // temp, sky, at (seconds)
     property date now: new Date()       // every second
     property bool away: true            // nobody's at it: the time shows; false: Plasma's prompt is up
@@ -37,7 +37,7 @@ Item {
     readonly property color ink: inkFor(place ? place.ink : "light")
     readonly property color accent: d ? d.primary : "#8ab4f8"
 
-    readonly property string hh: Region.hours(now, true)      // (always two digits: the faces place them)
+    readonly property string hh: Region.hours(now, true, d && d.hours)      // (always two digits: the faces place them)
     readonly property string mm: Region.minutes(now)
     readonly property string date: dateStyle === "off" ? ""
         : Region.date(now, dateStyle === "short" ? "ddd · d MMM" : tall && dateStyle !== "long" ? "ddd · d MMMM" : "dddd · d MMMM")

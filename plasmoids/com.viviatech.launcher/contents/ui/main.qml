@@ -56,7 +56,8 @@ PlasmoidItem {
     function close(all) { if (Shell.kind === "launcher") Shell.close("launcher", all === true) }
     // opening clears the desk: the windows fly into their pins and come back on close (Atom Windows)
     // (in every blur style, and under the power page too: the user, 2026-11-15)
-    readonly property bool clearDesk: true
+    // (but in the Customize page's picture, which shows them too)
+    readonly property bool clearDesk: Shell.kind !== "customize"
     // the power overlay (the shell's): every screen blurs, the session's actions big on this one
     function openPower(from) { Shell.open("power", Shell.screen || myScreenName, from || null) }
     // Meta (this applet holds the launcher shortcut): open on the screen of the active window, or close.

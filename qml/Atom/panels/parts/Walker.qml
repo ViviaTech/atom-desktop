@@ -32,6 +32,7 @@ Item {
     property real ui: 1
     property Flickable view: null               // what scrolls: the focused stop is brought into it
     property var first: null                    // () => the stop the keys start on (default: the first)
+    property bool ready: true                   // false: what's to be walked is still on its way in, and the keys start once it's there
     property string log: ""                     // tests: what its lines in the log start with
     property alias selector: sel
     function u(n) { return Math.round(n * ui) }
@@ -87,7 +88,7 @@ Item {
     // where the keys start
     property var was: null                      // its box
     function refocus(how) {
-        if (!page.visible) return               // (a page fading in: its stops show once it does)
+        if (!page.visible || !ready) return     // (a page fading in: its stops show once it does)
         const ss = stops()
         if (!focusItem || ss.indexOf(focusItem) < 0) {
             const off = s => { const b = boxOf(s); return Math.abs(b.y + b.height / 2 - was.y - was.height / 2) + 0.1 * Math.abs(b.x - was.x) }
@@ -105,7 +106,7 @@ Item {
         focusName = ""
         was = null
         focusItem = on || null
-        Qt.callLater(w.refocus, "appear")
+        if (on || keyed) Qt.callLater(w.refocus, "appear")     // (else the first key finds where to start, once it's all there)
     }
     // the keys come back from a line being typed in: with one of its own that walks on, or with none
     function takeKeys(event) {
@@ -113,6 +114,7 @@ Item {
         if (event) press(event.key)
         else Qt.callLater(w.refocus)
     }
+    onReadyChanged: if (ready && keyed) Qt.callLater(w.refocus, "appear")
     readonly property Item typingIn: { const a = w.Window.activeFocusItem; return a && a.parent && a.parent.stopKind === "field" ? a.parent : null }
     onTypingInChanged: if (typingIn) { focusItem = typingIn; relens("key") }
 
@@ -177,7 +179,7 @@ Item {
     }
     Connections {
         target: w.page
-        function onVisibleChanged() { if (w.page.visible) Qt.callLater(w.refocus, "appear") }
+        function onVisibleChanged() { if (w.page.visible && w.keyed) Qt.callLater(w.refocus, "appear") }
     }
 
     Selector { id: sel; style: Prefs.get("motion.ring"); unit: w.u(1) }
@@ -210,9 +212,11 @@ Item {
         if (Math.abs(y - f.contentY) > 0.5) f.contentY = y
     }
     Timer { id: soon; interval: Tokens.slow; onTriggered: w.relens("key") }
-    Connections {       // it stays on its stop while the rows around it move
+    Connections {       // it stays on its stop while that or the rows around it move
         target: w.focusItem
         ignoreUnknownSignals: true
+        function onXChanged() { w.relens("key") }
+        function onWidthChanged() { w.relens("key") }
         function onYChanged() { w.relens("key"); soon.restart() }
         function onHeightChanged() { w.relens("key"); soon.restart() }
         function onVisibleChanged() { Qt.callLater(w.refocus) }

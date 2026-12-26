@@ -11,7 +11,8 @@
         {"pkg": "inter-font"}, {"pkg": "ttf-material-symbols-variable"}, {"pkg": "ttf-jetbrains-mono-nerd"}
       ],
       "build": [
-        {"pkg": "base-devel"}, {"pkg": "git"}, {"pkg": "cmake"}, {"pkg": "ninja"}, {"pkg": "extra-cmake-modules"}, {"pkg": "vulkan-headers"}
+        {"pkg": "base-devel"}, {"pkg": "git"}, {"pkg": "cmake"}, {"pkg": "ninja"}, {"pkg": "extra-cmake-modules"}, {"pkg": "vulkan-headers"},
+        {"pkg": "libpipewire"}, {"pkg": "libplasma"}
       ],
       "features": {
         "gamekeeper": [{"pkg": "python-evdev"}]
@@ -34,7 +35,7 @@
         {"pkg": "qt6-qtdeclarative-devel"}, {"pkg": "qt6-qtwayland-devel"}, {"pkg": "kf6-kcmutils-devel"}, {"pkg": "kf6-kcoreaddons-devel"}, {"pkg": "kf6-kconfig-devel"},
         {"pkg": "kf6-kcolorscheme-devel"}, {"pkg": "kf6-ki18n-devel"}, {"pkg": "kf6-kwindowsystem-devel"}, {"pkg": "kf6-kholidays-devel"}, {"pkg": "kf6-kguiaddons-devel"}, {"pkg": "kwin-devel"},
         {"pkg": "libdbusmenu-lxqt-devel"}, {"pkg": "libdrm-devel"}, {"pkg": "libepoxy-devel"}, {"pkg": "wayland-devel"}, {"pkg": "wayland-protocols-devel"},
-        {"pkg": "systemd-devel"}
+        {"pkg": "systemd-devel"}, {"pkg": "pipewire-devel"}, {"pkg": "libplasma-devel"}
       ],
       "features": {
         "gamekeeper": [{"pkg": "python3-evdev"}]
@@ -63,7 +64,7 @@
         {"pkg": "qt6-declarative-devel"}, {"pkg": "qt6-quickcontrols2-devel"}, {"pkg": "qt6-waylandclient-devel"}, {"pkg": "qt6-wayland-devel"}, {"pkg": "kf6-kcmutils-devel"},
         {"pkg": "kf6-kcoreaddons-devel"}, {"pkg": "kf6-kconfig-devel"}, {"pkg": "kf6-kcolorscheme-devel"}, {"pkg": "kf6-ki18n-devel"}, {"pkg": "kf6-kwindowsystem-devel"},
         {"pkg": "kf6-kholidays-devel"}, {"pkg": "kf6-kguiaddons-devel"}, {"pkg": "kwin6-devel"}, {"pkg": "libdbusmenu-lxqt-devel"}, {"pkg": "wayland-devel"}, {"pkg": "wayland-protocols-devel"},
-        {"pkg": "systemd-devel"}
+        {"pkg": "systemd-devel"}, {"pkg": "libdrm-devel"}, {"pkg": "pipewire-devel"}, {"pkg": "libplasma6-devel"}
       ],
       "features": {
         "gamekeeper": [{"pkg": "python3-evdev"}]
@@ -89,7 +90,8 @@
         {"pkg": "pkgconf"}, {"pkg": "libvulkan-dev"}, {"pkg": "qt6-base-dev"}, {"pkg": "qt6-base-private-dev"}, {"pkg": "qt6-declarative-dev"},
         {"pkg": "qt6-wayland-dev"}, {"pkg": "libkf6kcmutils-dev"}, {"pkg": "libkf6coreaddons-dev"}, {"pkg": "libkf6config-dev"}, {"pkg": "libkf6colorscheme-dev"},
         {"pkg": "libkf6i18n-dev"}, {"pkg": "libkf6windowsystem-dev"}, {"pkg": "libkf6holidays-dev"}, {"pkg": "libkf6guiaddons-dev"}, {"pkg": "kwin-dev"}, {"pkg": "libdbusmenu-lxqt-dev", "neon": "", "ubuntu": "libdbusmenu-lxqt0-dev"},
-        {"pkg": "libdrm-dev"}, {"pkg": "libepoxy-dev"}, {"pkg": "libwayland-dev"}, {"pkg": "wayland-protocols"}, {"pkg": "libsystemd-dev"}
+        {"pkg": "libdrm-dev"}, {"pkg": "libepoxy-dev"}, {"pkg": "libwayland-dev"}, {"pkg": "wayland-protocols"}, {"pkg": "libsystemd-dev"},
+        {"pkg": "libpipewire-0.3-dev"}, {"pkg": "libplasma-dev"}
       ],
       "features": {
         "gamekeeper": [{"pkg": "python3-evdev"}]

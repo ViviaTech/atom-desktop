@@ -7,7 +7,7 @@
 
 --browse (the launcher's "Find more online") finds the picks the same way but keeps nothing: it prints
 {"query", "tags", "thin", "picks": [{"id", "url", "thumb" (a local copy of its preview), "res", "fav"}]} and
---skip leaves out the ids already shown (the next batch). --get downloads the given full images
+--skip leaves out the ids already shown (the next batch). What was asked for is kept, newest first: ~/.cache/rice/wallhaven-asked.json. --get downloads the given full images
 (https://w.wallhaven.cc/full/... only) into the collection, remembers them as seen, and prints {"saved": [paths]}.
 
 tags: comma-separated, e.g. "modern, clean, aesthetic". wallhaven finds nothing for
@@ -42,6 +42,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # (bin/..: the
 from atom import options, util  # noqa: E402
 
 SEEN = util.CACHE / "wallhaven-seen.json"
+ASKED = util.CACHE / "wallhaven-asked.json"     # what was looked for with --browse, newest first
 THUMBS = util.CACHE / "wallhaven-thumbs"        # --browse's previews (kept a week)
 FULL = re.compile(r"^https://w\.wallhaven\.cc/full/[a-z0-9]{2}/wallhaven-[a-z0-9]+\.(?:jpg|jpeg|png)$")
 API = "https://wallhaven.cc/api/v1/search?"
@@ -281,6 +282,9 @@ def main():
 
     if browse:
         thumbs = previews(picks)
+        if len(args) > 1 and args[1].strip() and picks and not shown:
+            before = util.load_json(ASKED, [])
+            util.save_json(ASKED, [query] + [q for q in before if isinstance(q, str) and q.lower() != query.lower()][:7])
         print(json.dumps({"query": query, "tags": tags, "thin": thin,
                           "picks": [{"id": it["id"], "url": it["path"], "thumb": t, "res": it.get("resolution", ""),
                                      "fav": it.get("favorites", 0)} for it, t in zip(picks, thumbs) if t]}))

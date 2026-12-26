@@ -67,6 +67,9 @@
                              hiding, opacity, floating, floatingApplets, screen (a connector), focusShortcut
     atom bar new [--screen NAME] [--edge bottom|top|left|right] [--thickness PX] [--style NAME]
                              a new Atom bar from today's template (default: the main screen's bottom edge)
+    atom customize [PLACE [PART...]] [--screen NAME]
+                             the desktop taken apart in layers, with everything there is to set of it beside it: at a place (wall,
+                             desktop, taskbar, windows, launcher, panels, colours, icons, lock ...) and a part of it (taskbar strip)
     atom open [PANEL]        a panel, as its key or its place in the taskbar would: calendar, control, notifications, clipboard
                              or an add-on's (you.focus/panel); launcher and power too. On the screen in use, or --screen
                              NAME; no PANEL lists them
@@ -93,7 +96,8 @@
                              long to push over a fullscreen window); nothing: as it is. settings strip.*
     atom desk                what stands on this screen's desktop, and what else can. (--screen NAME for another one's; the
                              commands below change this screen's too, --screen all every one's)
-    atom desk add NAME       one more: weather, agenda, rings (the machine), a second clock, or one you added (atom addon)
+    atom desk add NAME [at SPOT]
+                             one more, by itself on a calm spot or at one: weather, agenda, rings (the machine), a second clock, or one you added (atom addon)
     atom desk remove NAME    not that one any more
     atom desk move NAME SPOT where it stands: auto (a calm spot in each picture) or top, bottom, left, right, middle, a corner
                              ("bottom right"), with how far from there if you like ("bottom right 48 90")
@@ -110,12 +114,13 @@
                              busy or bright to read on. settings desk.clock.back
     atom desk music [on|off]
                              what's playing, on every screen: the card on one of them and a line under the others' clocks
-    atom icons [--json | NAME]
+    atom icons [--json | --names | NAME]
                              the icon themes there are (* the one in use), or this one from now on: Papirus-Rice is Atom's
                              coloured set, its folders follow the wallpaper. settings icons.set (atom/icons.py)
     atom bar gpus [busiest|each]
                              the taskbar's GPU rings: busiest (default) one ring for the busiest awake GPU; each:
                              a ring per GPU, a sleeping one's empty and dimmed. settings taskbar.gpus, applied live
+    atom pages [--json]      every page of settings there is, KDE's own and Atom's, as the Customize page finds them (atom/pages.py)
     atom walls-index         every wallpaper as the theme engine sees it (mood, hue, the palette it would make), for
                              Atom's Theme page: ~/.cache/rice/walls-index.json, only new or changed files analysed
     atom launcher-data       the launcher's own data (~/.cache/rice/launcher.json): Steam's art for the
@@ -180,6 +185,8 @@
                              keyboard; without --screen, where the taskbar's islands are
     atom look wear [NAME] a look that comes with Atom, on --screen or every screen: the taskbar's style and what every
                              surface is made of; your wallpaper and colours stay. No NAME: the ones there are
+    atom look lead [SCREEN]  the screen whose wallpaper colours what isn't one screen's alone (apps, icons, keyboards); none named:
+                             which does now. Picking a wallpaper on a screen makes it that one too
     atom looks               JSON list of the saved looks, with thumbnails (for the picker)
     atom theme show          JSON for the Theme page: a screen's mood, wallpaper swatches, accents
                              (auto and current) and its overrides
@@ -192,11 +199,11 @@
     atom theme keep on|off
                              a screen's hand-picked colours stay with its next wallpaper (default off); settings
                              colours.keep
-    atom undo [ID | --list]
+    atom undo [ID | --only ID | --list]
                              back to how the desk was before the last change of its look (a wallpaper, colours, a
                              material, a size, the launcher, a saved look loaded, replaced or deleted...), all of
                              it; again: the one before. The last twenty are kept: --list names them, ID goes back
-                             to before that one (atom/undo.py)
+                             to before that one, --only ID takes back that change alone (atom/undo.py)
     atom redo                take an undo back
 
     --screen all|focused|<output>   which screens get the wallpaper (default: focused,
@@ -254,7 +261,7 @@ def commands():
 # `atom` by itself: what a person wants from it most (test_cli.py: each one there is)
 FIRST = (
     ("The wallpaper and what follows it", (("PICTURE", "make a picture the wallpaper"), ("next", "the next one (prev, random too)"), ("undo", "take the last change of the look back"))),
-    ("How it looks", (("look edit", "try looks on the desktop itself"), ("look wear", "the looks that come with Atom"), ("look save NAME", "keep the desktop as it is now (look load NAME)"),
+    ("How it looks", (("customize", "everything there is to set of the desktop, on the desktop itself"), ("look edit", "try looks on it"), ("look wear", "the looks that come with Atom"), ("look save NAME", "keep the desktop as it is now (look load NAME)"),
                       ("material taskbar blur", "what a surface is made of"), ("bar style", "the taskbar's styles"), ("bar edit", "arrange the taskbar"))),
     ("The machine", (("modules", "Atom's features, on and off"), ("keys", "the keys that work anywhere"), ("open control", "the Control Center (or another panel)"), ("displays", "the screens and how they stand"), ("tv-focus", "only the TV"))),
     ("Looking after it", (("update check", "is there a new Atom?"), ("doctor", "is every piece in place?"), ("uninstall", "KDE's own desktop again"))),
@@ -294,6 +301,12 @@ def meant(what, word, there):
     """"No material is called “blurr”. Did you mean “Blur”?", or what there is."""
     near = difflib.get_close_matches(word.lower(), [t.lower() for t in there], 1)
     return f"No {what} is called “{word}”." + (f" Did you mean “{next(t for t in there if t.lower() == near[0])}”?" if near else " There are: " + ", ".join(there))
+
+
+def customize(at, screen=None, tab=0):
+    """`atom customize [PLACE [PART...]]`: the page, opened there (qml/Atom/customize)"""
+    from atom import bar
+    bar.post({"panel": "customize", "screen": "" if screen in (None, "focused", "all") else screen, "args": {"at": at, "tab": tab}}, "open")
 
 
 def open_panel(name, screen=None):
@@ -525,6 +538,12 @@ def command(arg, args, target, screen_given):
         lock.main(args[1:])
     elif arg == "icons" and args[1:] == ["--json"]:
         print(json.dumps({"themes": theme.icon_themes()}))
+    elif arg == "pages":           # (the Customize page's Find)
+        from atom import pages
+        print(json.dumps(pages.pages(), ensure_ascii=False))
+    elif arg == "icons" and args[1:] == ["--names"]:
+        from atom import icons
+        print("\n".join(icons.names()))
     elif arg == "top" and args[1:2] == ["strip"] and (len(args) == 2 or all("=" in a for a in args[2:])):
         from atom import options
         try:
@@ -626,6 +645,9 @@ def command(arg, args, target, screen_given):
         told.answer(theme.screens_info(), told.screens)
     elif arg == "open":             # (qml/Atom/Shell.qml, as it hears it on the Bus)
         open_panel(args[1] if len(args) > 1 else "", screen_given)
+    elif arg == "customize":
+        tab = args[args.index("--tab") + 1] if "--tab" in args[:-1] else "0"
+        customize([a for i, a in enumerate(args[1:]) if not a.startswith("--") and args[i] != "--tab"], screen_given, int(tab) if tab.isdigit() else 0)
     elif arg == "looks":
         told.answer(theme.presets_info(), told.looks)
     elif arg == "screens-changed":     # plugged in or out: palettes, bars and borders follow (com.viviatech.desk asks)
@@ -638,8 +660,11 @@ def command(arg, args, target, screen_given):
         sys.exit(undo.main(args))
     elif arg == "look":
         sub, name = (args[1:3] + ["", ""])[:2]
-        if sub not in ("save", "load", "delete", "wear", "edit") or sub == "edit" and name not in ("", *presets.PLACES):
-            sys.exit(f"atom look save|load|delete <name>\natom look wear [NAME]\natom look edit [{'|'.join(presets.PLACES)}]")
+        if sub not in ("save", "load", "delete", "wear", "lead", "edit") or sub == "edit" and name not in ("", *presets.PLACES):
+            sys.exit(f"atom look save|load|delete <name>\natom look wear [NAME]\natom look lead [SCREEN]\natom look edit [{'|'.join(presets.PLACES)}]")
+        if sub == "lead":
+            theme.lead(name)
+            return
         if sub == "edit":           # (qml/Atom/look: the shell opens it)
             from atom import bar
             bar.post({"op": "edit", "tab": name, "screen": "" if screen_given in (None, "focused", "all") else screen_given}, "look")

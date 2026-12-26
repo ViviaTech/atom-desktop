@@ -261,8 +261,11 @@ Item {
     property var slots: ({})                    // applet id -> its AppletSlot
     property int slotsRev: 0                    // (bumped when slots come and go: bindings over them re-read)
     ListModel { id: slotModel }                 // {appletId, appletItem}
-    function slotReady(s) { bar.slots[s.appletId] = s; bar.slotsRev++; bar.relayout() }
+    function slotReady(s) { bar.slots[s.appletId] = s; bar.slotsRev++; bar.relayout(); if (bar.doors) bar.doors.take(s.applet) }
     function slotGone(s) { if (bar.slots[s.appletId] === s) delete bar.slots[s.appletId]; bar.slotsRev++; bar.relayout() }
+
+    // their settings, on the Customize page
+    readonly property QtObject doors: { const f = Qt.createComponent("WidgetDoors.qml"); return f.status === Component.Ready ? f.createObject(bar, { host: bar }) : null }
 
     function appletIds() {
         return Array.prototype.map.call(bar.applet.applets, a => a.id)
@@ -659,7 +662,7 @@ Item {
     // the main screen's): "edit" = Atom's taskbar editor on this bar, "done" = closes it; "set" = Plasma's window settings through the
     // bridge ({values}); "adopt" = take widgets from another panel ({from: its containment id, applets: [ids]}) the way
     // Plasma's panel-to-panel drop does: each applet object moves here with its id, config and shortcut, and lands at
-    // the end of the start zone (atom/bar.py convert() writes the layout once they're all here); "rehome" = every
+    // the end of the start zone (atom/bar.py convert() writes the layout once they're all here); "widget" = a widget's own settings ({id, values}); "rehome" = every
     // widget back in this bar's window (convert() sends it once the old panel is gone)
     function command(d) {
         const here = d && d.bar === "here" && (Shell.bar && Shell.bar.screen ? Shell.bar.screen === bar.screenName : bar.applet.screen === 0)
@@ -676,8 +679,19 @@ Item {
             bar.adopt(Number(d.from), d.applets || [])
         else if (d.op === "rehome")
             bar.rehome()
+        else if (d.op === "widget")
+            bar.tellWidget(Number(d.id), d.values || {})
         else if (d.op !== "set")
             console.warn("Atom bar", bar.applet.id, "doesn't know the command", JSON.stringify(d.op))
+    }
+    // a widget's own settings, as they were (atom/undo.py)
+    function tellWidget(id, values) {
+        const a = Array.from(bar.applet.applets).find(x => x.id === id)
+        if (!a)
+            return
+        for (const k in values)
+            a.configuration[k] = values[k]
+        a.configuration.writeConfig()
     }
     MimeData { id: moving }
     // every widget back in this bar's window (after the panel they came from is gone: AppletSlot.rehome())

@@ -27,7 +27,7 @@ Window {
     WindowRest { window: win; resting: !win.visible }
 
     LayerShell.Window.scope: "atom-keyboard"
-    LayerShell.Window.layer: LayerShell.Window.LayerOverlay
+    LayerShell.Window.layer: osk.behind && Shell.kind === "customize" ? LayerShell.Window.LayerTop : LayerShell.Window.LayerOverlay
     LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom
                              | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
     LayerShell.Window.exclusionZone: -1
@@ -54,8 +54,10 @@ Window {
         shapes: Pad.through || osk.behind ? [] : osk.shapes
     }
     // (no blur under live liquid glass: KWin draws the glass itself from what is behind)
-    BlurBehind {
+    WindowBlur {
         window: win
+        screenName: win.screenName
+        part: "panels"
         shapes: osk.blurShapes
     }
 }

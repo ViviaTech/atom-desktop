@@ -78,6 +78,26 @@ def picture(tid, names, px=64, seen=None):
     return next((f for i in [*t["inherits"], "hicolor"] if i not in seen and (f := picture(i, names, px, seen))), "")
 
 
+def worn():
+    """The icon theme Plasma has on now."""
+    return util.run("kreadconfig6", "--file", "kdeglobals", "--group", "Icons", "--key", "Theme").stdout.strip()
+
+
+def names(tid=None):
+    """Every icon's name in theme `tid` (the one that's worn) and those it inherits from, apps' own icons first."""
+    out, seen, todo = {"apps": set(), "": set()}, set(), [tid or worn() or "breeze", "hicolor"]
+    while todo:
+        if (i := todo.pop(0)) in seen or not seen.add(i) and not (t := _theme(i)):
+            continue
+        todo += t["inherits"]
+        for b in t["bases"]:
+            for d, _ in t["dirs"]:
+                if (b / d).is_dir():
+                    out["apps" if "apps" in d.split("/") else ""] |= {f.name.rsplit(".", 1)[0] for f in os.scandir(b / d) if f.name.endswith((".svg", ".png"))}
+    plain = lambda s: sorted(n for n in s if not n.endswith("-symbolic"))
+    return plain(out["apps"]) + plain(out[""] - out["apps"])
+
+
 def installed(accent=""):
     """The icon themes there are to choose from, Atom's coloured set first (`missing` when the Papirus it's made of isn't
     there): [{id, name, atoms, missing, samples: icon files}]. `accent`: what its folders would be coloured by."""
@@ -148,7 +168,7 @@ def index_theme():
 
 def use_theme(theme):
     """Make `theme` the active icon theme (plasma-changeicons also tells running apps)."""
-    now = util.run("kreadconfig6", "--file", "kdeglobals", "--group", "Icons", "--key", "Theme").stdout.strip()
+    now = worn()
     if now == theme:
         return
     with changes.tracked("kdeglobals"):

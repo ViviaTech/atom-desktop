@@ -11,9 +11,11 @@
 //   Region.month(d)                      December, by itself
 //   Region.week()                        [{day: 1, letter: "M", weekend: false}, ...] from the region's first day on
 //   Region.temp(21.4)                    21, or 71 where they count in Fahrenheit (without the degree sign)
-// A change of region reaches a program when it starts, as KDE's own does.
+// A change of region reaches a program when it starts, as KDE's own does. Whether hours go to 12 or 24 can be somebody's own choice:
+//   Region.follow(prefs)                 prefs.hours is "12", "24" or the region's, read as it is each time (Atom's Prefs)
 
-var _home = null, _names = null
+var _home = null, _names = null, _who = null
+function follow(who) { _who = who }
 
 function home() {
     if (!_home) _home = Qt.locale()
@@ -35,16 +37,24 @@ function pretend(region, language) {
 function _plain(format) { return String(format).replace(/'[^']*'/g, "") }
 
 // ---- the time
-function halves() { return /a/i.test(_plain(home().timeFormat(1))) }        // (1: Locale.ShortFormat; AM and PM)
-function time(d) { return home().toString(d, home().timeFormat(1)).replace(/[\u202f\u00a0]/g, " ") }
+function _theirs() { return /a/i.test(_plain(home().timeFormat(1))) }        // (1: Locale.ShortFormat; AM and PM)
+function halves(as) {
+    const want = as || (_who ? _who.hours : "")
+    return want === "12" || want !== "24" && _theirs()
+}
+function _own(d) { return hours(d) + ":" + minutes(d) }         // (not as the region counts)
+function time(d) {
+    if (halves() !== _theirs()) return _own(d) + (halves() ? d.getHours() < 12 ? " AM" : " PM" : "")
+    return home().toString(d, home().timeFormat(1)).replace(/[\u202f\u00a0]/g, " ")
+}
 function clock(d) {     // (a format without its AM/PM would count to 24: the word itself is taken out)
+    if (halves() !== _theirs()) return _own(d)
     const t = time(d), word = d.getHours() < 12 ? home().amText : home().pmText
     return !halves() ? t : t.replace(new RegExp(word.replace(/[.\s\u202f\u00a0]/g, "\\W?"), "i"), "").trim()
 }
-function _h(h) { return halves() ? h % 12 || 12 : h }
-function hours(d, two) {
-    const h = String(_h(d.getHours()))
-    return h.length < 2 && (two || !halves()) ? "0" + h : h
+function hours(d, two, as) {        // (`as`: "12" or "24", where whoever shows it says so itself)
+    const half = halves(as), n = d.getHours(), h = String(half ? n % 12 || 12 : n)
+    return h.length < 2 && (two || !half) ? "0" + h : h
 }
 function minutes(d) { return String(d.getMinutes()).padStart(2, "0") }
 function hour(h) {

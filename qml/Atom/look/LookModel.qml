@@ -38,7 +38,7 @@ Item {
     signal turned(string words, bool back)
     property double ranAt: 0                // when the last command began (seconds)
     WatchedJson { id: undoFile; path: sh.home + "/.local/state/rice/undo.json" }
-    readonly property var back: undoFile.value && undoFile.value.format === 3 ? undoFile.value : ({})      // (atom/undo.py FORMAT; one of before can't be gone back to)
+    readonly property var back: undoFile.value && undoFile.value.format === 4 ? undoFile.value : ({})      // (atom/undo.py FORMAT; one of before can't be gone back to)
     readonly property var steps: back.steps || []
     readonly property var before: steps.filter(s => s.desk && s.desk.look).slice(-6).reverse()       // (the desks of the last few, to look at)
     readonly property var redos: back.redo || []
@@ -228,6 +228,9 @@ Item {
     readonly property var barInfo: page && page.bar ? page.bar : ({ screens: {}, newScreens: true, follow: true })
     readonly property var barStyles: Things.all("style")
     readonly property int barCount: Object.keys(barInfo.screens || {}).length
+    // a second taskbar on that screen, by its id, while it's the one being edited (0: the screen's own)
+    property int barPicked: 0
+    readonly property var barSecond: (barInfo.more || {})[barPicked] || null
     // the bar shown: the screen's being edited (every screen: the launcher's own, then any)
     readonly property string barScreen: {
         const have = barInfo.screens || {}
@@ -235,7 +238,7 @@ Item {
         return ""
     }
     readonly property var barNow: {
-        const b = (barInfo.screens || {})[barScreen]
+        const b = barSecond || (barInfo.screens || {})[barScreen]
         if (!b) return null
         const d = draft.bar
         if (!d || (d.target !== "all" && d.target !== barScreen)) return b
@@ -243,7 +246,7 @@ Item {
     }
     readonly property var barStyle: barNow ? barStyles.find(s => s.key === barNow.style) || null : null
     function barOption(o) { const v = ((barNow && barNow.options) || {})[o.id]; return v === undefined ? o.default : v }
-    function barArgs() { return target === "all" ? ["--bar", "all"] : ["--screen", target] }
+    function barArgs() { return barSecond ? ["--bar", String(barPicked)] : target === "all" ? ["--bar", "all"] : ["--screen", target] }
     function draftBar(change) {
         const d = draft.bar && draft.bar.target === target ? draft.bar : { target: target, options: {} }
         setDraft("bar", Object.assign({}, d, change), false)
@@ -349,7 +352,7 @@ Item {
         for (const k of keptDrafts) if (draft[k] !== undefined) d[k] = draft[k]
         draft = d
     }
-    onTargetChanged: fresh()
+    onTargetChanged: { barPicked = 0; fresh() }
     // the settings say what was on its way: draft's name for it -> the setting
     property var draftOf: ({ follow: "taskbar.follow", gpus: "taskbar.gpus" })
     Connections {

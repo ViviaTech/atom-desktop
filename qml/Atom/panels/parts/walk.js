@@ -4,7 +4,8 @@
 
 // the nearest stop from `a` (in column `col`) in a direction (dx, dy: one of them +-1): one in line with it (above,
 // below, beside) before any off to the side, then the distance along the way, then the centres (so a wide row under
-// two tiles picks the nearer one); Up/Down stay in their column (-1: a row across all of them). Returns its index, or -1.
+// two tiles picks the nearer one); Up/Down stay in their column (-1: a row across all of them), and Left/Right come to such a row
+// only when no column is that way. Returns its index, or -1.
 function nearest(a, col, stops, dx, dy, tol) {
     const t = tol || 0
     let best = -1, score = Infinity
@@ -18,7 +19,8 @@ function nearest(a, col, stops, dx, dy, tol) {
         const off = dx !== 0 ? Math.max(0, b.y - (a.y + a.height), a.y - (b.y + b.height))
                              : Math.max(0, b.x - (a.x + a.width), a.x - (b.x + b.width))
         const mid = dx !== 0 ? Math.abs((b.y + b.height / 2) - (a.y + a.height / 2)) : Math.abs((b.x + b.width / 2) - (a.x + a.width / 2))
-        const sc = (off > 0 ? 100000 + 4 * off : 0) + Math.max(0, along) + 0.05 * mid
+        const up = dx !== 0 && off > 0 && s.col === -1 && col !== -1
+        const sc = (up ? 1000000 : 0) + (off > 0 ? 100000 + 4 * off : 0) + Math.max(0, along) + 0.05 * mid
         if (sc < score) { score = sc; best = i }
     }
     return best

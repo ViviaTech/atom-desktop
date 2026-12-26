@@ -54,7 +54,7 @@ BarStyle {
     readonly property var vals: style.pal && style.pal.values ? style.pal.values : ({})
     readonly property string material: style.pal ? Prefs.material(style.pal, "taskbar") : "solid"
     readonly property bool liquid: style.material === "liquid"
-    readonly property bool live: style.liquid && LiveGlass.available
+    readonly property bool live: style.liquid && Shell.liveGlass(style.bar ? style.bar.screenName : "")
     readonly property bool dark: !(style.pal && style.pal.light)
     readonly property var colors: style.vals._bar || ({})
     readonly property color primary: style.pal ? style.pal.primary : "#ffffff"

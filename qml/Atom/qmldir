@@ -23,9 +23,11 @@ RoundImage 1.0 look/RoundImage.qml
 NamingCard 1.0 look/NamingCard.qml
 AccentEditor 1.0 look/AccentEditor.qml
 ColourSlider 1.0 look/ColourSlider.qml
+WallList 1.0 look/walls.js
 Material 1.0 Material.qml
 LiquidGlass 1.0 LiquidGlass.qml
 FloorWindow 1.0 FloorWindow.qml
+WindowBlur 1.0 WindowBlur.qml
 ScreenSurfaces 1.0 ScreenSurfaces.qml
 singleton Battery 1.0 Battery.qml
 singleton RoomLight 1.0 RoomLight.qml

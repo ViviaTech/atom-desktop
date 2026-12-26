@@ -135,7 +135,7 @@ def _data_dirs():
     return [home] + rest
 
 
-def _plugin_dirs():
+def plugin_dirs():
     dirs = [Path(p) for p in (os.environ.get("QT_PLUGIN_PATH") or "").split(":") if p]
     dirs += [HOME / ".local/lib/qt6/plugins", Path("/usr/lib/qt6/plugins"), Path("/usr/lib64/qt6/plugins")]
     out = []
@@ -145,7 +145,7 @@ def _plugin_dirs():
     return out
 
 
-def _localized(kp, key, langs):
+def localized(kp, key, langs):
     for lang in langs:
         v = kp.get(f"{key}[{lang}]")
         if v:
@@ -153,7 +153,7 @@ def _localized(kp, key, langs):
     return str(kp.get(key) or "")
 
 
-def _langs():
+def languages():
     names = []
     for var in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
         v = os.environ.get(var)
@@ -177,8 +177,8 @@ def _entry(meta, langs, fallback=""):
         return None
     return {
         "id": wid,
-        "name": _localized(kp, "Name", langs) or wid,
-        "description": _localized(kp, "Description", langs),
+        "name": localized(kp, "Name", langs) or wid,
+        "description": localized(kp, "Description", langs),
         "icon": str(kp.get("Icon") or "plasma"),
         "symbol": str(meta.get("X-Atom-Symbol") or ""),     # (a glyph of the shell's icon font; else the icon above)
         "category": str(kp.get("Category") or ""),
@@ -190,7 +190,7 @@ def _entry(meta, langs, fallback=""):
 def installed():
     """Every widget Plasma can add: {id: entry} (packages first: a package wins over a compiled plugin of its id,
     as KPackage's does; the user's data dir before the system's)."""
-    langs = _langs()
+    langs = languages()
     found = {}
     for d in _data_dirs():
         root = d / "plasma" / "plasmoids"
@@ -201,7 +201,7 @@ def installed():
             e = _entry(meta, langs, md.parent.name) if isinstance(meta, dict) else None
             if e and e["id"] not in found:
                 found[e["id"]] = e
-    for d in _plugin_dirs():
+    for d in plugin_dirs():
         root = d / "plasma" / "applets"
         if not root.is_dir():
             continue
@@ -253,6 +253,15 @@ def widgets():
     out.sort(key=lambda w: (order[w["group"]], w["name"].casefold()))
     at = sum(1 for w in out if order[w["group"]] < 2)
     return out[:at] + (_buttons() if buttons.WIDGET in here else []) + out[at:]
+
+
+def find(name):
+    """(whether there's a widget `name`, as the shelf has it, the add-on it's from or None: Plasma's own, somebody else's)."""
+    if key := buttons.key(name):
+        t = addons.thing("button", key)
+        return t is not None, t.addon if t and not t.addon.always else None
+    t = next((t for t in addons.things("bar") if t["widget"] == name), None)
+    return bool(t) or name in installed(), t.addon if t and not t.addon.always else None
 
 
 def sizes():

@@ -122,6 +122,31 @@ PlasmoidItem {
         }
     }
 
+    // ---- the Customize page shows this desktop taken apart, the wallpaper a layer of its own (Shell.posed): meanwhile the desktop's
+    // window, under the page, goes without it, and is icons and widgets alone
+    readonly property bool posed: Shell.posed !== "" && Shell.posed === screenName
+    property var bared: null                    // what it was: { items, window, color }
+    onPosedChanged: posed ? bare() : dress()
+    Component.onDestruction: dress()
+    function bare() {
+        const w = root.Window.window, items = []
+        const look = (it, deep) => {
+            for (const c of it.children) if (/^WallpaperItem/.test(String(c))) items.push(c); else if (deep < 6) look(c, deep + 1)
+        }
+        if (bared || !w) return
+        look(w.contentItem, 0)
+        if (!items.length) { console.warn("atom desk: no wallpaper to put aside on", root.screenName); return }
+        bared = { items: items.map(it => ({ it: it, opacity: it.opacity })), window: w, color: String(w.color) }
+        for (const it of items) it.opacity = 0
+        w.color = "transparent"
+    }
+    function dress() {
+        if (!bared) return
+        for (const x of bared.items) if (x.it) x.it.opacity = x.opacity
+        if (bared.window) bared.window.color = bared.color
+        bared = null
+    }
+
     // ---- what's playing, its position by 2 s
     NowPlaying { id: music; step: 2000 }
 

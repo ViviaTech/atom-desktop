@@ -62,8 +62,11 @@ Item {
     readonly property bool shows: visible && opacity > 0.001 && (whole || r >= 1)
     readonly property real dpr: window && window.devicePixelRatio ? window.devicePixelRatio : 1
 
-    BlurBehind {
+    WindowBlur {
         window: bd.window
+        screenName: bd.pal && bd.pal.output ? bd.pal.output : ""
+        part: bd.part === "launcher" ? "launcher" : ""
+        at: Qt.point(0, bd.offsetY)
         shapes: (!bd.glass || !bd.shows ? []
               : bd.whole ? [bd.blurArea.width > 0 && bd.blurArea.height > 0
                             ? { x: bd.blurArea.x, y: bd.blurArea.y, width: bd.blurArea.width, height: bd.blurArea.height, radius: 0 }

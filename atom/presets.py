@@ -110,13 +110,7 @@ def wear_bars(want, ss):
     wanted = {s["screen"]: want[s["id"]]["bar"] for s in ss if want.get(s["id"], {}).get("bar")}
     if not wanted:
         return []
-    seen, done = set(), []
-    for b in bar.bars():
-        if b["kind"] == "atom" and b["screen"] in wanted and b["screen"] not in seen:
-            seen.add(b["screen"])
-            if bar.wear(b, wanted[b["screen"]]):
-                done.append(b["id"])
-    return done
+    return [b["id"] for b in bar.firsts(bar.bars()) if b["screen"] in wanted and bar.wear(b, wanted[b["screen"]])]
 
 
 def lights():
@@ -143,7 +137,7 @@ def wear_ready(r, ids, ss):
     d.want(r["set"] | asit, None if set(ids) >= {s["id"] for s in ss} else ids)
     failed = effects.run(d.write())
     on = {s["screen"] for s in ss if s["id"] in ids}
-    bars = [b["id"] for b in bar.bars() if b["kind"] == "atom" and b["screen"] in on]
+    bars = [b["id"] for b in bar.firsts(bar.bars()) if b["screen"] in on]
     if bars:
         bar.set_style(bars, r["bar"]["style"], r["bar"]["options"])
     return failed
