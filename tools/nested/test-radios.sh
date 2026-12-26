@@ -79,6 +79,13 @@ to() {
     done
     echo "no way to $1" >> "$N/out/radios.log"; return 1
 }
+# the pencil, first of the small buttons in the top row (which of them Up comes to goes by what's under them)
+arrange() {
+    local i
+    for i in $(seq 14); do $F key $UP wait 130; done
+    for i in $(seq 6); do grep 'ATOM control focus' "$L" | tail -1 | grep -qF '"Arrange"' && return 0; $F key $LEFT wait 130; done
+    echo "no way to Arrange" >> "$N/out/radios.log"
+}
 source "$STEPS"
 kill $radios $bus; stop_plasma
 I
@@ -105,7 +112,7 @@ $F move $C wait 1200 click wait 1500;            shot off-main
 step "wifi off";       key $DOWN; to Wi-Fi; key $MENU; $F wait 700;        shot off-wifi
 step "turn on";        to "Turn on"; key $ENTER; $F wait 2500;             shot off-on
 step "bluetooth off";  key $ESC; $F wait 400; to Bluetooth; key $MENU; $F wait 600; shot off-bt
-step "arrange";        key $ESC; $F wait 400; to "Arrange"; $F wait 700; shot off-hint; key $ENTER; $F wait 600; to "Night light"; key $MENU $UP; $F wait 200; shot off-arrange; key $ENTER; to "HDR"; key $ENTER; $F wait 900; key $ESC; $F wait 500; shot off-arranged
+step "arrange";        key $ESC; $F wait 400; arrange; $F wait 700; shot off-hint; key $ENTER; $F wait 600; to "Night light"; key $MENU $UP; $F wait 200; shot off-arrange; key $ENTER; to "HDR"; key $ENTER; $F wait 900; key $ESC; $F wait 500; shot off-arranged
 step end
 I
 run() {     # NAME STEPS RADIOS...
@@ -137,7 +144,7 @@ check "a new device pairs" "ATOM control bt paired Pixel Buds" "$B/plasmashell.l
 check "one that doesn't answer says so" "ATOM control bt failed Old Speaker" "$B/plasmashell.log"
 check "a VPN comes up" "connected 'Work'" "$B/radios.log"
 check "a button that is only an icon says its name" 'ATOM control hint "Arrange"' "$O/plasmashell.log"
-check "a switch moves up, another is hidden" 'ATOM control arranged {"control":{"order":."night","dnd".*"hidden":."hdr".' "$O/plasmashell.log"
+check "a switch moves up, another is hidden" 'ATOM settings run {"control":{"order":."night","dnd".*"hidden":."hdr".' "$O/plasmashell.log"
 check "Turn on switches Wi-Fi on" "set WirelessEnabled 1" "$O/radios.log"
 echo "logs: $J $B $O"
 exit $fail

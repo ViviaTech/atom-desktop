@@ -90,7 +90,7 @@ stop_plasma
 I
 chmod +x "$t/inner.sh"
 mats=${ATOM_MATERIALS:-solid satin aurora matte clear liquid none}
-kinds=${ATOM_KINDS:-claude gemini stats network storage apps calendar control quick clipboard room gamekeeper}
+kinds=${ATOM_KINDS:-claude gemini stats network storage notifications calendar control quick clipboard room gamekeeper}
 chrome=${ATOM_CHROME:-$(python3 -c "import json, sys; print(json.load(open(sys.argv[1]))['_scheme'])" "$pal")}
 secs=$(( 60 + $(wc -w <<< "$mats") * $(wc -w <<< "$kinds") * 4 ))
 N=$(WALL="$wall" PAL="$pal" MATERIALS="$mats" KINDS="$kinds" MS="${ATOM_SHEET_MS:-}" CHROME="$chrome" "$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" $secs | tail -1)

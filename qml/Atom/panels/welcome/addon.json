@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "welcome",
+  "name": "First steps",
+  "order": 91,
+  "line": "What to try first after Atom is installed.",
+  "icon": "waving_hand",
+  "brings": [{"kind": "panel", "file": "Panel.qml", "inner": true, "alone": true}]
+}

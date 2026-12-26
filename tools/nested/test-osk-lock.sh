@@ -116,7 +116,7 @@ changed "...and again after it was hidden" "$m/before.png" "$m/again.png"
 part() { sed -n "/ATOM ## $1/,/ATOM ## $2/p" "$m/plasmashell.log" > "$t/part"; }
 part click flip; check "a click on a key types it" 'ATOM pad key [0-9]+ [0-9]+' "$t/part"
 part again alive; check "...and after it was hidden" 'ATOM pad key [0-9]+ [0-9]+' "$t/part"
-part locked alive; grep -q 'ATOM pad keyboard kept' "$t/part" && bad "no setting is written while locked" || ok "no setting is written while locked"
+part locked alive; grep -q 'ATOM settings run' "$t/part" && bad "no setting is written while locked" || ok "no setting is written while locked"
 check "plasmashell stands (perms)" 'ATOM ## alive' "$p/plasmashell.log"
 check "plasmashell stands (mouse)" 'ATOM ## alive' "$m/plasmashell.log"
 for s in slow dpad stick other; do

@@ -20,6 +20,7 @@ PlasmoidItem {
         radius: height / 2; color: isl.open ? "#bb9af7" : "#7aa2f7"
         Component.onCompleted: {
             Shell.debug = true
+            for (const k of ["demo", "demo2"]) Shell.registerPanel(k, Qt.resolvedUrl("Demo.qml"), "Demo")
             // the launcher style under test (look-launcher.sh ATOM_STYLE=...): the nested config's file, never the user's settings
             // (asynchronous: a synchronous read here, at start, made the engine warn "evaluate a function in an invalid context")
             const x = new XMLHttpRequest()

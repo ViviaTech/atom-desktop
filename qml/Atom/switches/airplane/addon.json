@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "airplane",
+  "name": "Airplane mode",
+  "order": 40,
+  "line": "Every radio off.",
+  "icon": "airplanemode_inactive",
+  "brings": [{"kind": "switch", "file": "Switch.qml", "order": 40}]
+}

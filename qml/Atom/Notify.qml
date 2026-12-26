@@ -4,7 +4,7 @@ import org.kde.notificationmanager as NM
 import org.kde.plasma.private.clipboard as Clip
 import Rice
 import "news.js" as News
-import "panels/parts/quiet.js" as Quiet
+import "switches/dnd/quiet.js" as Quiet
 
 // The notifications' memory, for the whole shell: the history (every notification still around, newest first) grouped by
 // app, the file copies and other jobs under way, and which apps have news you haven't seen: an app's notifications count

@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "hdr",
+  "name": "HDR",
+  "order": 80,
+  "line": "On the screens that have it.",
+  "icon": "hdr_on",
+  "brings": [{"kind": "switch", "file": "Switch.qml", "order": 80}]
+}

@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "night",
+  "name": "Night light",
+  "order": 20,
+  "line": "Warmer colours, easier on the eyes at night.",
+  "icon": "nightlight",
+  "brings": [{"kind": "switch", "file": "Switch.qml", "order": 20}]
+}

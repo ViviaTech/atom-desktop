@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "wifi",
+  "name": "Wi-Fi",
+  "order": 1,
+  "line": "The switch, and the networks around.",
+  "icon": "wifi",
+  "brings": [{"kind": "switch", "file": "Switch.qml", "order": 1, "wide": true}]
+}

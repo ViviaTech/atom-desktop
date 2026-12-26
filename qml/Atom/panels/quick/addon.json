@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "quick",
+  "name": "Quick settings",
+  "order": 11,
+  "line": "The Control Center, small: this screen's brightness, the sound, three switches.",
+  "icon": "tune",
+  "brings": [{"kind": "panel", "file": "@/qml/Atom/panels/control/Panel.qml", "inner": true}]
+}

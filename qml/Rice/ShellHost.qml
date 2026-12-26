@@ -30,6 +30,7 @@ QtObject {
         } catch (e) {
             run(argv.map(q).join(" ") + " #" + tag + " " + n, owner)
         }
+        return n
     }
 
     readonly property Component runner: Component {

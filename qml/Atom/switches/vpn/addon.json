@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "vpn",
+  "name": "VPN",
+  "order": 30,
+  "line": "The ones set up in the network settings.",
+  "icon": "vpn_key",
+  "brings": [{"kind": "switch", "file": "Switch.qml", "order": 30}]
+}

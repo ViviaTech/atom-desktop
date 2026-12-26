@@ -5,6 +5,7 @@
   "core": true,
   "order": 70,
   "line": "Use the desktop with a controller, and Steam games stay tuned",
+  "words": "games tuning proton steam controller",
   "icon": "sports_esports",
   "needs": [["uinput", "steam"]],
   "settings_page": "pad",
@@ -16,6 +17,7 @@
       "icon": "sports_esports",
       "panel": "gamekeeper"
     },
+    {"kind": "panel", "file": "Panel.qml", "line": "The game to go on with, the ones before it, and the controller."},
     {
       "kind": "service",
       "id": "pad",

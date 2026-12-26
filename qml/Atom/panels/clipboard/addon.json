@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "id": "clipboard",
+  "name": "Clipboard",
+  "order": 40,
+  "line": "What you copied lately.",
+  "words": "copy paste history klipper",
+  "icon": "content_paste",
+  "brings": [{"kind": "panel", "file": "Panel.qml", "keys": "Meta+V"}]
+}

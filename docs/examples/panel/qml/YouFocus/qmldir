@@ -1,0 +1,2 @@
+module YouFocus
+singleton Focus 1.0 Focus.qml

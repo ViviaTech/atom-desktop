@@ -239,7 +239,8 @@ windows in 3D, and KDE's widgets with their settings drawn by Atom, so no window
   files ask again. Still to come as kinds: saved looks (5), icons and sounds (18), pointers (19).
 - [x] **3. The desktop is a list of widgets for each screen** (`atom/desk`, `qml/Atom/desk`, `atom desk`): the clock with any face, the music, the weather, the
   agenda, the rings and what add-ons bring; each with a place (calm, or by hand), a size, a shade or glass and a depth. Dragging them comes with the page (5).
-- [ ] **4. Panels and the Control Center's switches** come from the same declarations.
+- [x] **4. Panels and the Control Center's switches** come from the same declarations (`qml/Atom/panels`, `qml/Atom/switches`): their keys, the
+  search, "Atom's keys" and `atom open` too, and an add-on can bring either, with code of its own (`atom addon new panel`).
 - [ ] **5. The page.** The Theme page, the look deck and the taskbar's editor stay until it does all they do.
 
 What it has to solve, from before the design:

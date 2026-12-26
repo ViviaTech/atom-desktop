@@ -22,6 +22,11 @@ PARTS = {"taskbar": "", "launcher": "", "sheets": "taskbar", "windows": "", "key
 MATERIAL = {"noise": "none"}
 SAYS = {"lock.depth": {True: "on", False: "off"}}
 BACKING = {"off": "none", "always": "shade"}
+SWITCHES = {"saver": "battery_saver", "tv": "tv_focus"}         # the Control Center's, by the names of what they switch
+
+
+def _switch(i):
+    return SWITCHES.get(i, i.removeprefix("module:")) if isinstance(i, str) else i
 
 
 def _dict(v):
@@ -68,6 +73,9 @@ def settings(cfg, main=lambda: "", base=lambda screen, fit: None, module=lambda 
                 write(out, now.split("."), value)
         if not desk:
             del out["desk"]
+    for path in ("control.order", "control.hidden"):
+        if isinstance(v := read(out, path.split(".")), list):
+            write(out, path.split("."), [_switch(i) for i in v])
     return {"version": VERSION} | {k: v for k, v in out.items() if k != "version"}
 
 

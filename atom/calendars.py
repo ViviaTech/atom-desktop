@@ -7,7 +7,6 @@ bin/agenda.py fetches the events; Atom Settings (Weather & calendar) connects an
 """
 import datetime as dt
 import hashlib
-import json
 import os
 import urllib.error
 import urllib.parse

@@ -1,5 +1,5 @@
 .pragma library
-// The control center's key walk (Control.qml): which stop the arrows go to, on boxes alone (testable offscreen:
+// The key walk of the panels (Walker.qml): which stop the arrows go to, on boxes alone (testable offscreen:
 // tests/qml/tst_walk.qml). A box is {x, y, width, height} in the panel's coordinates; a stop is {box, col}.
 
 // the nearest stop from `a` (in column `col`) in a direction (dx, dy: one of them +-1): one in line with it (above,
@@ -27,6 +27,12 @@ function nearest(a, col, stops, dx, dy, tol) {
 // groups in reading order (the rows across, then each column from the left, top to bottom): [{col, y}] -> their indexes
 function readingOrder(groups) {
     return groups.map((g, i) => i).sort((p, q) => groups[p].col - groups[q].col || groups[p].y - groups[q].y)
+}
+
+// what has the keys around an item (a panel: it has takeKeys()); null: nothing does
+function keeper(item) {
+    for (let p = item ? item.parent : null; p; p = p.parent) if (p.takeKeys) return p
+    return null
 }
 
 // the group Tab (dir 1) or Shift+Tab (-1) goes to from position `at` of `n` (-1: none yet), wrapping round

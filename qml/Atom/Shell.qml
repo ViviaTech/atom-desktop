@@ -1,6 +1,7 @@
 pragma Singleton
 import QtQuick
 import Atom.Native
+import Rice
 
 // The rice shell's switchboard: which panel is open, on which screen, and the island it grew from.
 // Bar widgets (islands) ask for panels; each screen's host (com.viviatech.shell) draws them on its sheet.
@@ -12,43 +13,45 @@ import Atom.Native
 QtObject {
     id: shell
 
-    // what the sheet can show: kind -> the panel's QML (each takes ricePalette, screenName, ui, kind, args).
-    // Any bar widget using Rice.PortalHost
-    // registers its kind to portalUrl on demand; Shell.registerPanel(kind, url) is for a panel of another file.
+    // What can open, by its kind: the surfaces with windows of their own, and on the sheet (SheetWindow) the panels that the add-ons
+    // which are on bring (Rice Things, "panel"; Atom's own are in panels/, their addon.json beside them). A panel is { key, name, file,
+    // keys, alone, ... } (atom/addons/kinds.py); one with no file is drawn by a widget of the taskbar (portal(), below).
+    // `pad`: a controller drives it as the keys do.
+    readonly property var surfaces: ({ launcher: { name: "Launcher", pad: true }, power: { name: "Power", pad: true }, gamemenu: { name: "Game menu" },
+                                       bareditor: { name: "Edit the taskbar", pad: true }, look: { name: "The desktop's look", pad: true } })
+    readonly property var panels: {
+        const out = {}
+        for (const t of Prefs.things("panel")) out[t.key] = t
+        return Object.assign({}, lent, out)
+    }
     readonly property url portalUrl: Qt.resolvedUrl("panels/Portal.qml")
-    property var panels: ({
-        calendar: Qt.resolvedUrl("panels/Calendar.qml"),
-        control: Qt.resolvedUrl("panels/Control.qml"),
-        quick: Qt.resolvedUrl("panels/Control.qml"),    // its light version (it goes by its kind)
-        traymenu: Qt.resolvedUrl("panels/TrayMenu.qml"),
-        clipboard: Qt.resolvedUrl("panels/Clipboard.qml"),
-        room: Qt.resolvedUrl("panels/Room.qml"),
-        gamekeeper: Qt.resolvedUrl("panels/GameKeeper.qml"),   // Game Keeper outside games (the game menu is GameMenu, its own surface)
-        stats: portalUrl,
-        apps: portalUrl,        // the status island's stack of quiet apps
-        welcome: Qt.resolvedUrl("panels/Welcome.qml"),  // the first steps after an install (Welcome.qml says when)
-        demo: Qt.resolvedUrl("panels/Demo.qml"),
-        demo2: Qt.resolvedUrl("panels/Demo.qml"),
-    })
-    function registerPanel(k, url) {
-        if (!k || !url || panels[k] === url) return
-        const p = Object.assign({}, panels)
-        p[k] = url
-        panels = p
+    // where a panel's QML is: a widget on that screen's bar that draws it has the say
+    function urlOf(k, scr) {
+        const p = panels[k]
+        return !p ? "" : portals[scr + "/" + k] ? portalUrl : p.url || Things.url(p)
     }
-    // a panel's name in words (its window's title: what a screen reader says as it opens). A widget's own panel has its
-    // widget's (Rice/PortalHost.qml)
-    property var names: ({
-        launcher: "Launcher", power: "Power", gamemenu: "Game menu", bareditor: "Edit the taskbar", control: "Control Center", quick: "Control Center",
-        calendar: "Calendar", clipboard: "Clipboard", room: "Room", gamekeeper: "Game Keeper", apps: "Notifications", welcome: "First steps", traymenu: "Menu", look: "The desktop's look"
-    })
-    function nameOf(k) { return names[k] || "" }
-    function setName(k, name) {
-        if (!name || names[k]) return
-        const n = Object.assign({}, names)
-        n[k] = name
-        names = n
+    // ... and a panel no add-on declares: a widget's own popup (Rice/PortalHost.qml), a test's
+    property var lent: ({})
+    function registerPanel(k, url, name) {
+        if (!k || k in panels) return
+        lent = Object.assign({}, lent, { [k]: { key: k, name: name || "", url: url || "" } })
     }
+    function optionsOf(k) { const p = panels[k]; return p && p.options ? Prefs.optionsOf(p) : ({}) }
+    // Its name in words (its window's title: what a screen reader says as it opens)
+    function nameOf(k) { const p = surfaces[k] || panels[k]; return p ? p.name : "" }
+    function setName(k, name) { if (name && lent[k] && !lent[k].name) lent = Object.assign({}, lent, { [k]: Object.assign({}, lent[k], { name: name }) }) }
+    // Neither opens by the pointer resting on its island while another is open, nor gives way to that one
+    function alone(k) { return k in surfaces || !!(panels[k] && panels[k].alone) }
+    // The screen a kind can open on: `scr`, or for one that only a widget draws, one where that is ("": nowhere)
+    function screenFor(k, scr) {
+        if (k in surfaces) return scr
+        if (!panels[k]) return ""
+        if (urlOf(k, scr)) return scr
+        const key = Object.keys(portals).find(p => p.slice(p.indexOf("/") + 1) === k)
+        return key ? key.slice(0, key.indexOf("/")) : ""
+    }
+
+    onPanelsChanged: if (kind && !(kind in surfaces) && !(kind in panels)) close()      // (its add-on was switched off)
 
     // the open panel ("" = none), the screen it's on, the island it grew from ({ x, y, width, height },
     // global logical px) and anything the panel was opened with (e.g. the notification group to show)
@@ -85,6 +88,7 @@ QtObject {
         function onMessage(topic, data) {
             if (topic === "bar") shell.takeBar(data)
             else if (topic === "look" && data && data.op === "edit") shell.tryOn(data.tab, data.screen)
+            else if (topic === "open" && data && data.panel) shell.open(data.panel, data.screen || shell.home((Qt.application.screens[0] || {}).name))       // (`atom open`)
         }
     }
     function takeBar(v) {
@@ -124,8 +128,8 @@ QtObject {
     // every bar: found once, and the bar that gets the islands reads on where the last one stopped
     property var gpus: null
     function logIsland(key, r) {
-        const parts = key.split("/")
-        console.warn("ATOM island", parts[1], "at", Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2), "on", parts[0])
+        const at = key.indexOf("/")
+        console.warn("ATOM island", key.slice(at + 1), "at", Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2), "on", key.slice(0, at))
     }
     onDebugChanged: if (debug) for (const key in islands) logIsland(key, islands[key])
     // The screens the shell's own full-screen surfaces cover: the launcher's (not its search-only finder, which
@@ -150,7 +154,7 @@ QtObject {
         if (debug) console.warn("ATOM shell kind", JSON.stringify(kind), "screen", screen, Date.now() % 100000)
         // a game controller drives the full-screen ones as the keyboard does (Atom.Native Gamepad: read only
         // while one of them is open, never while a game is)
-        Gamepad.active = kind === "launcher" || kind === "power" || kind === "bareditor" || kind === "look"
+        Gamepad.active = !!(surfaces[kind] || {}).pad
         if (kind !== "look") behind = null
     }
 
@@ -199,7 +203,7 @@ QtObject {
         target: Qt.application
         function onScreensChanged() { shell.syncScreens() }
     }
-    property Instantiator surfaces: Instantiator {
+    property Instantiator hosts: Instantiator {
         model: shell.screenList
         // gone as plasmashell quits, while everything they use still exists (else their bindings run on in the
         // engine's teardown: thousands of TypeErrors from the keyboard's keys)
@@ -216,8 +220,13 @@ QtObject {
     // button), the game menu under the launcher or the power page opened from it. Dismissing the one on top
     // returns to it, as it was; an action run (close(k, true): an app launched, the session's action) closes both.
     property var under: null                // { kind, screen, args } or null
+    // `anchorRect`: what a panel grows out of (none: its own island there, or the system's glyphs).
     function open(k, scr, anchorRect, a) {
         hoverWait.stop()
+        const at = screenFor(k, scr || "")
+        if (!at && scr) { console.warn("Atom: nothing opens as", JSON.stringify(k), "here"); return }
+        if (at !== (scr || "")) { scr = at; anchorRect = null }
+        if (!anchorRect && !alone(k)) anchorRect = island(k, scr) ?? statusIsland(scr)
         // kind last: it's the one hosts react to, the rest is read then. The screen just before it: a
         // panel moving to another screen (the launcher follows the pointer) keeps its kind, so the new
         // screen's host reacts to the screen and must find the anchor and args already there
@@ -251,6 +260,20 @@ QtObject {
         under = null
         kind = ""
     }
+    // What a panel does to this computer (`who`: the panel). A test session only says so, unless it has a stand-in of its own for that
+    // (`real`): there it would be the person's real one.
+    function act(who, what, does, real) {
+        if (debug) console.warn("ATOM", who, "run", what)
+        if (!debug || real) does()
+    }
+    // Atom Settings, on a page ("kcm_bluetooth", "atom_keys"; "": where it opens by itself). By its path: the session's PATH may not have it.
+    function settings(page) {
+        const who = kind || "shell"
+        close()
+        act(who, page ? "settings " + page : "settings", () => sh.exec("settings", [sh.home + "/.config/plasma-rice/bin/systemsettings"].concat(page ? [page] : [])))
+    }
+    property RiceShell sh: RiceShell {}
+
     // The look deck (look/LookDeck.qml: how the desktop looks, tried on the desktop itself), on its tab `tab`; `more`: { ask: the
     // question it's on, all: for every screen }
     function tryOn(tab, scr, more) { open("look", scr || home(""), null, Object.assign({ tab: tab || "whole" }, more || {})) }
@@ -265,6 +288,7 @@ QtObject {
         updateCover()
     }
     function toggle(k, scr, anchorRect, a) {
+        scr = screenFor(k, scr) || scr
         if (debug) console.warn("ATOM toggle", k, "open:", kind, "closed", Date.now() - closedAt, "ms ago:", closedKind)
         if (kind === k && screen === scr) {
             // (the pointer went to this island to click it and the open panel was quicker, moving there by itself: the click
@@ -280,7 +304,7 @@ QtObject {
     // (or off the bar) no longer flicks through their panels. Islands call unhover when the pointer leaves.
     // The launcher, fullscreen, never follows the pointer.
     function hover(k, scr, anchorRect, a) {
-        if (!kind || (kind in solo) || (k in solo) || kind === k || screen !== scr) { hoverWait.stop(); return }
+        if (!kind || alone(kind) || alone(k) || kind === k || screen !== scr) { hoverWait.stop(); return }
         hoverNext = { k: k, scr: scr, anchor: anchorRect, args: a }
         hoverWait.restart()
     }
@@ -294,18 +318,14 @@ QtObject {
         interval: 70
         onTriggered: {
             const n = shell.hoverNext
-            if (n && shell.kind && !(shell.kind in shell.solo) && shell.kind !== n.k && shell.screen === n.scr) {
+            if (n && shell.kind && !shell.alone(shell.kind) && shell.kind !== n.k && shell.screen === n.scr) {
                 shell.open(n.k, n.scr, n.anchor, n.args)
                 shell.followedAt = Date.now()
             }
         }
     }
-    // kinds that never follow the pointer (and never open by it): their own surfaces, not the sheet; and the first steps,
-    // in the middle of the screen
-    readonly property var solo: ({ launcher: true, power: true, gamemenu: true, bareditor: true, look: true, welcome: true })
-
     // portals: a bar widget whose popup content is its own (its data lives there) registers it here, per
-    // screen, while it's shown there (Rice/PortalHost.qml does both); panels/Portal.qml makes it on the sheet, in the
+    // screen, while it's shown there (Rice/PortalHost.qml does it); panels/Portal.qml makes it on the sheet, in the
     // widget's own context. Two widgets of a kind on a screen: the last to come has it, the other gets it back.
     property var portals: ({})              // "<screen>/<kind>" -> the content's Component
     property var portalHosts: ({})          // the same key -> every Component registered for it, the last one on top
@@ -318,7 +338,7 @@ QtObject {
     }
     function portal(scr, k, component) {
         if (!scr || !k || !component) return
-        if (!(k in panels)) registerPanel(k, portalUrl)
+        registerPanel(k)
         const key = scr + "/" + k
         setPortals(key, (portalHosts[key] || []).filter(c => c && c !== component).concat([component]))
     }

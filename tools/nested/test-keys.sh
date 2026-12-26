@@ -20,7 +20,7 @@ applet 5 com.viviatech.clock
 printf '[Containments][1][General]\nAppletOrder=2;3;4;5\n\n'
 printf '[Containments][20]\nactivityId=\nformfactor=0\nimmutability=1\nlastScreen=0\nlocation=0\nplugin=org.kde.plasma.folder\nwallpaperplugin=org.kde.image\n\n'
 } > "$t/appletsrc"
-printf '[services][net.local.rice-wall-next.desktop]\n_launch=Meta+Alt+N\n\n[services][net.local.rice-tiling.desktop]\n_launch=Meta+Alt+T\n' > "$t/keys"
+printf '[services][net.local.rice-wall-next.desktop]\n_launch=Meta+Alt+N\n\n[services][net.local.rice-tiling.desktop]\n_launch=Meta+Alt+T\n\n[plasmashell]\nactivate widget 4=Meta+B,none,Activate Widget 4\n' > "$t/keys"
 cat > "$t/inner.sh" <<'I'
 #!/bin/bash
 source "$ATOM_NESTED/env.sh"
@@ -42,7 +42,7 @@ keys before
 HOME="$H" python3 -c "import sys; sys.path.insert(0, '$REPO'); from atom import keys; print(keys.wake())" > "$N/out/wake.txt" 2>&1
 $F keydown $META keydown $ALT key 49 keyup $ALT keyup $META wait 900
 [ -e "$N/out/ran-wall-next" ] && echo yes > "$N/out/pressed" && rm "$N/out/ran-wall-next"
-rice keys set clipboard Meta+V >> "$N/out/app.log" 2>&1
+rice keys set clipboard Meta+V --take >> "$N/out/app.log" 2>&1
 keys start
 HOME="$H" ATOM_RICE_ROOT="$REPO" "$ATOM_SETTINGS_BIN" --width 1500 --height 860 atom_keys > "$N/out/settings.log" 2>&1 & app=$!
 sleep 4.5; $F move 3 3 wait 200; shot page
@@ -80,9 +80,10 @@ def row(shot, i):
         return {}
 def text(shot, i): return row(shot, i).get("text")
 check("before, an application's key waits for the next login", row("before", "next").get("waits") is True, row("before", "next"))
+check("the key the status widget had for the clipboard is the clipboard's now", text("before", "clipboard") == ["Meta+B"], text("before", "clipboard"))
 check("told of it, KDE has it at once", text("start", "next") == ["Meta+Alt+N"] and not row("start", "next").get("waits"), read("wake.txt"))
 check("and it runs", read("pressed").strip() == "yes")
-check("the status island's key is on the list", text("start", "clipboard") == ["Meta+V"], text("start", "clipboard"))
+check("the clipboard's key is on the list", text("start", "clipboard") == ["Meta+V"], text("start", "clipboard"))
 check("the panels have theirs", [text("start", i) for i in ("control", "notifications", "calendar")] == [["Meta+S"], ["Meta+N"], ["Meta+C"]])
 check("the launcher has Meta", text("start", "launcher") == ["Meta", "Alt+F1"], text("start", "launcher"))
 check("a row takes the keys pressed", text("given", "control") == ["Meta+Alt+G"], text("given", "control"))

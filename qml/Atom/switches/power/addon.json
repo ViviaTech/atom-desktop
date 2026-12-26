@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "power",
+  "name": "Power profile",
+  "order": 50,
+  "line": "Power saver, balanced or performance.",
+  "icon": "balance",
+  "brings": [{"kind": "switch", "file": "Switch.qml", "order": 50}]
+}

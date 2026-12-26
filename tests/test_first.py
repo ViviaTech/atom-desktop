@@ -188,41 +188,6 @@ class Taskbar(Home):
         self.assertEqual(self.types(), [(0, "com.viviatech.bar"), (1, "com.viviatech.bar")])
 
 
-@unittest.skipUnless(test_bar.QML6, "needs qml6 (qt6-declarative)")
-class Keys(Home):
-    CLIP = ("plasmashell", "show-on-mouse-pos")
-
-    def give(self, held, clip="default", widget_key=""):
-        """`held`: {code: (component, action)}. What's given, and what was freed."""
-        accel, freed = mock.Mock(), []
-        accel.shortcutKeys = lambda a: clip
-        accel.defaultShortcutKeys = lambda a: "default"
-
-        def free(action, keys):
-            freed.append(tuple(action[:2]))
-            held.pop(bar.META + ord("V"))
-        accel.setForeignShortcutKeys = free
-        self.shell = test_bar.FakeShell({"screens": test_bar.screens(), "panels": [
-            {"id": 9, "type": "com.viviatech.bar", "screen": 0, "location": "bottom", "height": 52,
-             "widgets": [{"id": 10, "type": "com.viviatech.status", "shortcut": widget_key}, {"id": 11, "type": "com.user.meter"}]}]})
-        self.patch(bar, _shell=self.shell, _accel=lambda: accel, _keys=lambda *c: c,
-                   holders=lambda a, code: [held[code]] if code in held else [])
-        from atom import modules
-        self.patch(modules, discover=lambda: [mock.Mock(widget="com.user.meter", keys="Meta+U")], is_enabled=lambda *_a: True)
-        return bar.give_keys({}), freed
-
-    def test_from_the_clipboard_list(self):
-        self.assertEqual(self.give({bar.META + ord("V"): self.CLIP}),
-                         ([("Meta+V", "com.viviatech.status"), ("Meta+U", "com.user.meter")], [self.CLIP]))
-        self.assertEqual([w["shortcut"] for w in self.shell.state["panels"][0]["widgets"]], ["Meta+V", "Meta+U"])
-        self.assertEqual(changes.load()["keys"]["~/.config/kglobalshortcutsrc"]["plasmashell"]["show-on-mouse-pos"][0].split(",")[0], "Meta+V")
-
-    def test_never_from_you(self):
-        self.assertEqual(self.give({bar.META + ord("V"): ("kwin", "Mine"), bar.META + ord("U"): ("x", "y")}), ([], []))
-        self.assertEqual(self.give({bar.META + ord("V"): self.CLIP}, clip="set by hand")[1], [])
-        self.assertEqual(self.give({}, widget_key="Meta+C"), ([("Meta+U", "com.user.meter")], []))
-
-
 class Pictures(Home):
     """The picture behind a wallpaper setting: the colours come from it."""
 

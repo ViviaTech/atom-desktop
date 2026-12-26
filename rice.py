@@ -67,6 +67,9 @@
                              hiding, opacity, floating, floatingApplets, screen (a connector), focusShortcut
     atom bar new [--screen NAME] [--edge bottom|top|left|right] [--thickness PX] [--style NAME]
                              a new Atom bar from today's template (default: the main screen's bottom edge)
+    atom open [PANEL]        a panel, as its key or its place in the taskbar would: calendar, control, notifications, clipboard
+                             or an add-on's (you.focus/panel); launcher and power too. On the screen in use, or --screen
+                             NAME; no PANEL lists them
     atom keys [--json]       Atom's keys that work anywhere (KDE's shortcut service has them): set KEY 'Meta+G' [--take: from
                              whoever has it], clear KEY, reset KEY|--all, run KEY (atom/keys.py)
     atom selector [NAME]     the focus's highlight (launcher pages, Atom Settings): fade (default; lands in place) or
@@ -253,7 +256,7 @@ FIRST = (
     ("The wallpaper and what follows it", (("PICTURE", "make a picture the wallpaper"), ("next", "the next one (prev, random too)"), ("undo", "take the last change of the look back"))),
     ("How it looks", (("look edit", "try looks on the desktop itself"), ("look wear", "the looks that come with Atom"), ("look save NAME", "keep the desktop as it is now (look load NAME)"),
                       ("material taskbar blur", "what a surface is made of"), ("bar style", "the taskbar's styles"), ("bar edit", "arrange the taskbar"))),
-    ("The machine", (("modules", "Atom's features, on and off"), ("keys", "the keys that work anywhere"), ("displays", "the screens and how they stand"), ("tv-focus", "only the TV"))),
+    ("The machine", (("modules", "Atom's features, on and off"), ("keys", "the keys that work anywhere"), ("open control", "the Control Center (or another panel)"), ("displays", "the screens and how they stand"), ("tv-focus", "only the TV"))),
     ("Looking after it", (("update check", "is there a new Atom?"), ("doctor", "is every piece in place?"), ("uninstall", "KDE's own desktop again"))),
 )
 
@@ -291,6 +294,19 @@ def meant(what, word, there):
     """"No material is called “blurr”. Did you mean “Blur”?", or what there is."""
     near = difflib.get_close_matches(word.lower(), [t.lower() for t in there], 1)
     return f"No {what} is called “{word}”." + (f" Did you mean “{next(t for t in there if t.lower() == near[0])}”?" if near else " There are: " + ", ".join(there))
+
+
+def open_panel(name, screen=None):
+    """`atom open [PANEL]`"""
+    from atom import bar, keys
+    there = {t.key: t.name for _, t in keys.panels()} | {"launcher": "Launcher", "power": "Power"}
+    if not name:
+        print("\n".join(told.table([["  " + k, n] for k, n in there.items()])))
+        return
+    key = next((k for k, n in there.items() if name.lower() in (k, n.lower())), None)
+    if not key:
+        sys.exit(meant("panel", name, list(there)))
+    bar.post({"panel": key, "screen": "" if screen in (None, "focused", "all") else screen}, "open")
 
 
 PLACES = ("taskbar", "launcher", "panels", "windows", "keyboard")
@@ -608,6 +624,8 @@ def command(arg, args, target, screen_given):
             sys.exit("atom tiling toggle|tile|float|status [--screen X]")
     elif arg == "screens":
         told.answer(theme.screens_info(), told.screens)
+    elif arg == "open":             # (qml/Atom/Shell.qml, as it hears it on the Bus)
+        open_panel(args[1] if len(args) > 1 else "", screen_given)
     elif arg == "looks":
         told.answer(theme.presets_info(), told.looks)
     elif arg == "screens-changed":     # plugged in or out: palettes, bars and borders follow (com.viviatech.desk asks)

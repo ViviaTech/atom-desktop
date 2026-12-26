@@ -7,7 +7,7 @@ becomes Atom's, without a new login. In this order, each one said in a line:
   colours    everything themed from the wallpaper that's there: none is changed, none is downloaded
   taskbar    Atom's bar on every screen. KDE's panel goes when nobody changed it (bar.kde_panels()); one with changes
              of its owner's stays unless they say otherwise (no terminal to ask in: it stays)
-  shortcuts  Meta+V and the modules' own (bar.give_keys()), where the key is free
+  shortcuts  the panels' own (Meta+V, Meta+S ...: keys.give_first()), where the key is free
   screens    what every change of screens does (atom/reconcile.py): the desk, tiling, each screen's colours
 
 A step that's done is on record (STEPS) and isn't done again, so a run that stopped goes on where it was. One that
@@ -201,7 +201,7 @@ def taskbar():
 
 def shortcuts():
     from . import keys
-    given = [k for k, _ in bar.give_keys()]
+    given = keys.give_first()
     try:
         given += ["the wallpapers', tiling's and the game menu's"] if keys.wake() else []
     except Exception as e:                      # (they come at the next login then, as `after` says)
@@ -226,12 +226,12 @@ NAMES = [("place", "Weather and holidays", where),
 # ---------------------------------------------------------------- the run
 def waiting():
     """What only a new login brings, because it's read when the session starts: [(what, why)]. Empty once it's there."""
-    from . import install
+    from . import install, keys
 
     def shortcut_known(i):
         try:
-            return bool(bar._accel().getComponent(f"{i}.desktop"))
-        except Exception:       # (kglobalaccel: no such component)
+            return keys.Service().known((f"{i}.desktop",))
+        except Exception:       # (no KDE's shortcuts at all)
             return False
     out = []
     if install.GLASS.exists() and "atom_glass" not in kwin.effects("listOfEffects").stdout.split():

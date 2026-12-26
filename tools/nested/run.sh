@@ -106,7 +106,8 @@ if [ -n "${ATOM_NESTED_LOCK:-}" ]; then
     printf '#%%PAM-1.0\nauth required pam_deny.so\naccount required pam_deny.so\n' > "$N/pam-none"
     [ ${#as[@]} -gt 0 ] || as=(bwrap --dev-bind / / --die-with-parent)
     as+=(--ro-bind "$N/pam-kde" /usr/lib/pam.d/kde --ro-bind "$N/pam-none" /usr/lib/pam.d/kde-fingerprint
-         --ro-bind "$N/pam-none" /usr/lib/pam.d/kde-smartcard --setenv DBUS_SYSTEM_BUS_ADDRESS "unix:path=$N/no-system-bus")
+         --ro-bind "$N/pam-none" /usr/lib/pam.d/kde-smartcard)
+    case "${DBUS_SYSTEM_BUS_ADDRESS:-}" in *atom-nested-*) ;; *) as+=(--setenv DBUS_SYSTEM_BUS_ADDRESS "unix:path=$N/no-system-bus");; esac      # (or one of the test's own)
     for d in "$HOME/.cache/rice" "$HOME/.local/state/rice" "$HOME/.config/atom-plasma"; do
         [ -d "$d" ] && as+=(--overlay-src "$d" --tmp-overlay "$d")
     done

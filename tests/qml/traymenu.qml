@@ -3,7 +3,7 @@ import Atom
 import Atom.Native
 import Rice
 
-// tests/test_tray_menu.py (through traymenu_host.py): the status island's tray menu, qml/Atom/panels/TrayMenu.qml
+// tests/test_tray_menu.py (through traymenu_host.py): the status island's tray menu, qml/Atom/panels/traymenu/Panel.qml
 // loaded as Sheet.qml loads it, against `pretendApp`, whose tray icon and menu live in this same process and
 // thread as plasmashell's own do. The steps click the panel's own rows; while the app answers, the sheet may put
 // another panel in its place, destroying the row whose click is still running (what aborted plasmashell).
@@ -32,8 +32,8 @@ Item {
     property double slowest: 0                  // ms: the longest the shell stood still opening a panel
     function open() {
         const t0 = Date.now()
-        slot.setSource(Qt.resolvedUrl("../../qml/Atom/panels/TrayMenu.qml"),
-                       { kind: "traymenu", args: { key: root.key }, ricePalette: pal, screenName: "", ui: 1 })
+        slot.setSource(Qt.resolvedUrl("../../qml/Atom/panels/traymenu/Panel.qml"),
+                       { kind: "traymenu", args: { key: root.key }, pal: pal, screenName: "", ui: 1 })
         root.slowest = Math.max(root.slowest, Date.now() - t0)
     }
     readonly property var panel: slot.item

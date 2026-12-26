@@ -16,11 +16,11 @@ Window {
     Sheet {
         id: sheet
         anchors.fill: parent
-        panels: ({ popup: Qt.resolvedUrl("Popup.qml") })
+        source: k => k === "popup" ? Qt.resolvedUrl("Popup.qml") : ""
         pad: 16
         radius: 24
         gap: 12
-        props: ({ ricePalette: palette })
+        props: ({ pal: palette })
     }
     property var turns: [true, false]
     function next() {

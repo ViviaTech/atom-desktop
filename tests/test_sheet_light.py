@@ -22,9 +22,9 @@ STANDINS = {
                      "color fill", "real fillAlpha", "color rimA", "color rimB", "real lift", "string material", "string area",
                      "bool live", "var pal", "size screenSize", "point screenPos", "bool liveActive: false", "bool blurs: false"))
                  + "}\n",
-    "Popup.qml": "import QtQuick\nimport Rice\nItem {\n    id: full\n    property RicePalette ricePalette: null\n"
+    "Popup.qml": "import QtQuick\nimport Rice\nItem {\n    id: full\n    property RicePalette pal: null\n"
                  "    property string kind\n    property var args\n    implicitWidth: 320\n    implicitHeight: 200\n"
-                 "    PopupIn { anchors.fill: parent; active: true; ricePalette: full.ricePalette }\n}\n",
+                 "    PopupIn { anchors.fill: parent; active: true; ricePalette: full.pal }\n}\n",
 }
 
 

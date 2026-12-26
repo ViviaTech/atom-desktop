@@ -111,7 +111,7 @@ PlasmoidItem {
                             icon: "settings"
                             tooltip: "Network settings"
                             size: 34
-                            onClicked: { portal.close(); sh.exec("network", [sh.home + "/.config/plasma-rice/bin/systemsettings", "kcm_networkmanagement"]) }
+                            onClicked: Shell.settings("kcm_networkmanagement")
                         }
                     }
                     GlassCard {
@@ -184,7 +184,6 @@ PlasmoidItem {
             }
         }
     }
-    RiceShell { id: sh }
     // never shown (the popup is the shell's), but a panel applet draws nothing without one
     fullRepresentation: Item {}
 }

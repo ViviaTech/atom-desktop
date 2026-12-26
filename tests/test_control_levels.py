@@ -8,7 +8,7 @@ backlog walking the knob after release; the wheel or a step up bringing a stream
 the slider's range changing under the pointer while dragging; a touchpad scroll stepping on every tiny delta;
 DDC-slow screens flooded with one write per pointer move (throttled, the last value always sent).
 
-Apps (qml/Atom/panels/parts/audio.js, tests/qml/tst_audio.qml): one row per app with its streams, each named by
+Apps (qml/Atom/panels/control/audio.js, tests/qml/tst_audio.qml): one row per app with its streams, each named by
 what it plays (its own title unless generic like Zen's "AudioCallbackDriver", else the app's MPRIS track when it
 can only be that stream), sound effects left out, a stream on another output says so.
 

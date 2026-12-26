@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "id": "calendar",
+  "name": "Calendar",
+  "order": 30,
+  "line": "The month, your agenda and the holidays.",
+  "words": "date events appointments",
+  "icon": "calendar_month",
+  "brings": [{"kind": "panel", "file": "Panel.qml", "keys": "Meta+C"}]
+}

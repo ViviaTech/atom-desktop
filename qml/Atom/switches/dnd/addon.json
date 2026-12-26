@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "dnd",
+  "name": "Do Not Disturb",
+  "order": 10,
+  "line": "No notifications, for as long as you say.",
+  "icon": "notifications",
+  "brings": [{"kind": "switch", "file": "Switch.qml", "order": 10}]
+}

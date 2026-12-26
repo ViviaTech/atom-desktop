@@ -10,6 +10,7 @@ import "options.js" as Options
 //   get("strip.look")           a setting, as it holds on every screen
 //   get("taskbar.tint", pal)    ... on the screen whose palette `pal` is (or: whose display id it is): what's being tried on
 //                               there, else its own, else everybody's, else the default
+//   put("strip.look", "line")   chooses it, for everybody or for the screen whose display id comes last; null: as if nobody had
 //   material(pal, part)         what a place is made of: "taskbar" | "launcher" | "panels" | "windows" | "keyboard" -> "solid"
 //                               (Solid) | "satin" (Satin) | "aurora" (Aurora) | "matte" (Sanded glass) | "clear" (Blur) |
 //                               "liquid" (Liquid glass) | "none" (Clear) | one somebody added
@@ -18,7 +19,8 @@ import "options.js" as Options
 //   materialInfo(id)            the material as its add-on declares it, with its build (`qsb`: a url); null: Atom draws that one
 //                               itself (Liquid glass), or there's none of that name
 //   materialParams(id)          its options' values as a vector4d
-//   moduleEnabled("marta.tides"), moduleOpt("marta.tides", "sea")  is an add-on on, and one of its options as it is
+//   moduleEnabled("marta.tides"), moduleOpt("marta.tides", "sea")  is an add-on on, and one of its options as it is;
+//   setModuleOpt("marta.tides", "sea", 4)
 //   things("button")            what the add-ons that are on bring (Rice Things has them all); optionsOf(thing): what one has to set
 Item {
     id: prefs
@@ -35,7 +37,7 @@ Item {
         return data
     }
     // what's declared of it: { kind, default, each (a screen can have its own) ... }, null when there's none of that name
-    function option(path) { return Options.OPTIONS[path] || Things.options[path] || null }
+    function option(path) { return Options.OPTIONS[path] || Things.options[path] || Things.had[path] || null }
     // `v` as option `o` can have it (a number past an end is that end), undefined where it makes no sense: atom/options/kinds.py near()
     function near(o, v) {
         switch (o.kind) {
@@ -84,6 +86,33 @@ Item {
         }
         return o.default
     }
+    // The choices go to atom/options, which looks at them, writes them and has the desktop follow; several made at once, or while
+    // the last ones are being written, go together.
+    property var unsaved: null
+    property bool saving: false
+    function put(path, v, screen) {
+        const patch = unsaved || {}, keys = (screen ? ["screens", screen] : []).concat(path.split("."))
+        let at = patch
+        for (const k of keys.slice(0, -1)) at = at[k] = at[k] || {}
+        at[keys[keys.length - 1]] = v === undefined ? null : v
+        unsaved = patch
+        Qt.callLater(save)
+    }
+    function save() {
+        if (saving || !unsaved) return
+        const patch = JSON.stringify(unsaved)
+        unsaved = null
+        Shell.act("settings", patch, () => { saving = true; sh.exec("prefs", [sh.home + "/.config/plasma-rice/rice.py", "settings", "patch", patch]) })
+    }
+    RiceShell {
+        id: sh
+        onNewData: (source, data) => {
+            if (data["exit code"] !== 0) console.warn("Atom: a setting:", String(data["stderr"]).trim())
+            prefs.saving = false
+            prefs.save()
+        }
+    }
+
     // What's being tried on (look/LookDeck.qml), worn at once: the command that keeps it follows, and then this goes.
     // { on: a screen's name or "all", set: { setting: value }, bar: { a bar style's option: value } }, or null
     property var trying: null
@@ -256,6 +285,7 @@ Item {
     function moduleMode(id) { const m = at(value, "modules." + id + ".mode"); return m === "on" || m === "off" ? m : "auto" }
     function moduleEnabled(id) { const m = moduleMode(id), a = Things.addon(id); return !!a && (a.always || (m === "auto" ? Things.auto(id) : m === "on")) }
     function moduleOpt(id, key) { return get("modules." + id + ".config." + key) }
+    function setModuleOpt(id, key, v) { put("modules." + id + ".config." + key, v) }
     function optionsOf(thing) { const out = {}; for (const o of thing.options || []) out[o.id] = chosen(o, o.path); return out }
     function things(kind) { return Things.all(kind).filter(t => moduleEnabled(t.addon)) }
 }

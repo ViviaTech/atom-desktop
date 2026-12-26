@@ -21,6 +21,7 @@ PlasmoidItem {
     function openPanel() { portal.show() }
     function closePanel() { portal.close() }
     function hoverPanel() { portal.hover() }
+    Component.onCompleted: Hotkeys.inherit(Plasmoid.id, "gemini")       // (its key was this widget's)
 
     RicePalette { id: pal; output: Screen.name }
     readonly property BarContext ctx: fit.context

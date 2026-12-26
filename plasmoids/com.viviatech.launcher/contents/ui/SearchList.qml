@@ -20,13 +20,9 @@ Item {
 
     // ------------------------------------------------------------------ Atom's own places
     // (words: what else people call it. A place shows once two letters are typed that begin one of its words)
-    readonly property var places: [
-        { place: "clipboard", name: "Clipboard", glyph: "content_paste", desc: "What you copied lately", words: "copy paste history" },
-        { place: "control", name: "Control Center", glyph: "tune", desc: "Sound, networks, Bluetooth and quick switches", words: "quick settings volume brightness" },
-        { place: "calendar", name: "Calendar", glyph: "calendar_month", desc: "The month and what's coming up", words: "date agenda events" },
-        { place: "apps", name: "Notifications", glyph: "notifications", desc: "What your apps told you", words: "alerts messages history", portal: true },
-        { place: "stats", name: "System", glyph: "monitoring", desc: "Processor, memory, graphics and temperatures", words: "cpu gpu ram memory performance temperature usage", portal: true },
-        { place: "gamekeeper", name: "Game Keeper", glyph: "sports_esports", desc: "Your games' tuning and what it found", words: "games tuning proton steam", module: true },
+    // The panels first, which are what the add-ons say (Things), then the rest.
+    readonly property var panels: Prefs.things("panel").filter(t => !t.inner).map(t => ({ place: t.key, name: t.name, glyph: t.icon, desc: t.line, words: (Things.addon(t.addon) || {}).words || "", panel: true }))
+    readonly property var places: panels.concat([
         { place: "theme", name: "Theme", glyph: "palette", desc: "Wallpapers, colours, saved looks and the desk's clocks", words: "wallpapers colours colors looks appearance customize personalize" },
         { place: "look:taskbar", name: "Taskbar look", glyph: "dock_to_bottom", desc: "Its style, corners, spacing and size, tried on it", words: "style islands corners size appearance" },
         { place: "bareditor", name: "Edit the taskbar", glyph: "dashboard_customize", desc: "What's on it and where: add, move, remove", words: "taskbar widgets panel bar customize pins" },
@@ -35,13 +31,12 @@ Item {
         { place: "manager", name: "Atom Manager", glyph: "deployed_code", desc: "Updates and health", words: "updates health version credits about" },
         { place: "welcome", name: "First steps", glyph: "flag", desc: "A few things to try, and Atom's keys", words: "welcome help tour start guide tips" },
         { place: "power", name: "Power", glyph: "power_settings_new", desc: "Lock, sleep, restart or shut down", words: "lock sleep suspend restart reboot shutdown log out" },
-    ]
+    ])
     function placesFor(low) {
         if (low.length < 2) return []
         const scr = Shell.screen
         return places.filter(p => {
-            if (p.portal && !Shell.portals[scr + "/" + p.place]) return false          // (its widget isn't on this screen's bar)
-            if (p.module && !Prefs.moduleEnabled("gamekeeper")) return false
+            if (p.panel && Shell.screenFor(p.place, scr) !== scr) return false         // (a widget draws it, and that isn't on this screen's bar)
             const name = p.name.toLowerCase()
             return name.startsWith(low) || (name + " " + p.words).split(" ").some(w => w.startsWith(low))
         }).map(p => ({ key: "atom/" + p.place, name: p.name, desc: p.desc, kind: "Atom", glyph: p.glyph, place: p.place }))

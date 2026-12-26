@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "bt",
+  "name": "Bluetooth",
+  "order": 2,
+  "line": "The switch, and your devices.",
+  "icon": "bluetooth",
+  "brings": [{"kind": "switch", "file": "Switch.qml", "order": 2, "wide": true}]
+}

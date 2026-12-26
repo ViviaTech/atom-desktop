@@ -71,6 +71,18 @@ class CommandLine(unittest.TestCase):
         text = rice.__doc__.split("Writes / applies:")[0]
         self.assertEqual(re.findall(r".*(?<![\w./~-])rice(?![\w/.-]).*|.*rice\.py.*", text), [])
 
+    def test_a_panel_by_its_name(self):
+        self.assertIn("Control Center", self.out("open"))
+        for args, sent in ((("control",), {"panel": "control", "screen": ""}), (("control center", "--screen", "DP-2"), {"panel": "control", "screen": "DP-2"}),
+                           (("power",), {"panel": "power", "screen": ""})):
+            with mock.patch("atom.bar.post") as post:
+                self.assertIsNone(self.run_cli("open", *args)[0])
+            self.assertEqual(post.call_args.args, (sent, "open"))
+        for no in ("calendr", "welcome"):                               # (that one opens by itself)
+            with mock.patch("atom.bar.post") as post:
+                self.assertIn("No panel is called", self.run_cli("open", no)[0])
+            post.assert_not_called()
+
     def test_materials_by_the_names_on_the_page(self):
         from atom import materials, options
         for said, is_ in (("Blur", "clear"), ("clear", "none"), ("Clear", "none"), ("sanded glass", "matte"), ("Sanded-Glass", "matte"), ("matte", "matte"),

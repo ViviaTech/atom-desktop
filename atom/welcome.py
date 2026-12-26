@@ -1,5 +1,5 @@
 """The first steps after an install: the card that says Atom is on the desktop, what a new login still brings, and a few
-things to try (qml/Atom/Welcome.qml shows it, panels/Welcome.qml draws it).
+things to try (qml/Atom/Welcome.qml shows it, panels/welcome/Panel.qml draws it).
 
 Only an install's first run starts it (atom/first.py), so an update never brings it up. It opens by itself twice: when the
 install is through, and once after the next login, when everything it talks about is there. Between those it waits as a

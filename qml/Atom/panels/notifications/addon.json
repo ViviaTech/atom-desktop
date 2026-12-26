@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "id": "notifications",
+  "name": "Notifications",
+  "order": 20,
+  "line": "What your apps told you while you were away.",
+  "words": "alerts messages",
+  "icon": "notifications",
+  "brings": [{"kind": "panel", "file": "Panel.qml", "keys": "Meta+N"}]
+}

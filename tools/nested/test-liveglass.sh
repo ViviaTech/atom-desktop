@@ -6,7 +6,7 @@
 #
 # Builds nothing: it takes the effect from pkg/atom-glass/build (./build.sh there, or cmake --build) and
 # Atom.Native from ATOM_NESTED_QML (or the installed one). The shell reads its settings from $HOME: it gets a
-# scratch HOME whose settings.json is the user's with the taskbar of Liquid glass (nothing of the user's is written).
+# scratch HOME whose settings.json is the user's with the taskbar and the panels of Liquid glass (nothing of the user's is written).
 # --off: the same without the effect (the glass falls back to the wallpaper picture), for a side-by-side.
 # Shots in $N/out: live.png (the sheet open over the stripes window). Exit 0 = all good.
 set -u
@@ -26,7 +26,7 @@ if [ $off = 0 ]; then
 fi
 export QT_LOGGING_RULES="atom.glass.debug=true"
 
-# the scratch HOME: the user's settings with the liquid bar (sheets wear its glass)
+# the scratch HOME: the user's settings with a taskbar and panels of Liquid glass
 mkdir -p "$t/home/.config/atom-plasma" "$t/home/.local"
 python3 - "$HOME/.config/atom-plasma/settings.json" "$t/home/.config/atom-plasma/settings.json" <<'PY'
 import json, sys
@@ -34,7 +34,8 @@ try:
     s = json.load(open(sys.argv[1]))
 except Exception:
     s = {}
-s.setdefault("taskbar", {})["material"] = "liquid"
+for place in ("taskbar", "panels"):
+    s.setdefault(place, {})["material"] = "liquid"
 json.dump(s, open(sys.argv[2], "w"))
 PY
 ln -s "$HOME/.local/lib" "$t/home/.local/lib"

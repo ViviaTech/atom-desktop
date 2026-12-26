@@ -14,7 +14,7 @@ import Rice
 // opens their panel), the room's lights when home (Atom RoomLight: a click opens the Room panel, the middle
 // button switches them all, the wheel dims them), then the system's state in glyphs (network, Bluetooth,
 // sound, a microphone in use, the battery, Do Not Disturb). A click on the glyphs opens the control
-// center (Atom panels/Control.qml).
+// center (Atom panels/control).
 PlasmoidItem {
     id: root
 
@@ -29,17 +29,7 @@ PlasmoidItem {
     // what a click on the system's glyphs opens: the control center, or its light version (its settings)
     readonly property string systemPanel: Plasmoid.configuration.panel === "quick" ? "quick" : "control"
 
-    // its global shortcut (Meta+V, kept when a bar is converted) opens the clipboard's history where the islands are;
-    // Plasma also expands the applet on activation: there's no popup, so it folds straight back
-    Connections {
-        target: Plasmoid
-        function onActivated() {
-            if (Shell.kind === "clipboard") { Shell.close("clipboard"); return }
-            const scr = Shell.home(Screen.name)
-            Shell.open("clipboard", scr, Shell.statusIsland(scr))
-        }
-    }
-    onExpandedChanged: if (expanded) Qt.callLater(() => { root.expanded = false })
+    Component.onCompleted: Hotkeys.inherit(Plasmoid.id, "clipboard")       // (Meta+V was this widget's)
 
     // an app's tray icon: a themed name, or its own picture as a data: URL (Electron apps: Discord, Slack).
     // Kirigami.Icon can't load data: URLs (it shows the "unknown" sheet), so those go to an Image.
@@ -69,8 +59,8 @@ PlasmoidItem {
     // second action, the wheel scrolls it.
     property Item stack: null                   // the bar's apps (the compact representation's)
     readonly property string myScreenName: root.Window.window ? Screen.name : ""
-    readonly property bool appsOpen: Shell.kind === "apps" && Shell.screen === myScreenName
-    PortalHost { widget: root; kind: "apps"; screenName: root.myScreenName; popup: root.appsPopup; ownIsland: true }
+    readonly property bool appsOpen: Shell.kind === "notifications" && Shell.screen === myScreenName
+    PortalHost { widget: root; kind: "notifications"; screenName: root.myScreenName; popup: root.appsPopup; ownIsland: true }
     // a name to show: the icon's title, else its id made readable ("discord_status_icon_1" -> "Discord")
     function appName(appId, title) {
         if (title && title !== appId) return title
@@ -79,7 +69,7 @@ PlasmoidItem {
     }
     function appMenu(row) {
         if (row.hasMenu) Shell.open("traymenu", myScreenName, stack ? stack.island.globalRect() : null, { key: row.key })
-        else { Shell.close("apps"); const p = row.mapToGlobal(0, 0); Tray.contextMenu(row.index, p.x, p.y) }
+        else { Shell.close("notifications"); const p = row.mapToGlobal(0, 0); Tray.contextMenu(row.index, p.x, p.y) }
     }
     property Component appsPopup: Component {
         NewsPanel {
@@ -132,7 +122,7 @@ PlasmoidItem {
                             if (itemIsMenu) { root.appMenu(row); return }
                             if (Shell.debug) console.warn("ATOM apps pick", appId)
                             const p = mapToGlobal(width / 2, height / 2)
-                            Shell.close("apps")
+                            Shell.close("notifications")
                             // the sheet has the focus, so the window comes back (or the app opens)
                             if (!Windows.summon(pid, twin ? twin.names : [])) Tray.activate(index, p.x, p.y)
                         }
@@ -296,12 +286,12 @@ PlasmoidItem {
                 anchors.fill: parent
                 z: 1000
                 active: !notesIsland.open && !Shell.underCards(beads, root.myScreenName)
-                mainText: (beads.n === 1 ? (Notify.unseen[0] ? Notify.unseen[0].name : "") : beads.n + " apps with news") + Hotkeys.after("apps")
+                mainText: (beads.n === 1 ? (Notify.unseen[0] ? Notify.unseen[0].name : "") : beads.n + " apps with news") + Hotkeys.after("notifications")
                 subText: Notify.unseen.map(u => u.name + ": " + u.unread + " new").join("\n")
                 Island {
                     id: notesIsland
                     anchors.fill: parent
-                    kind: "apps"
+                    kind: "notifications"
                     args: ({ group: Notify.unseen[0] ? Notify.unseen[0].key : "" })
                     name: Notify.unseen.map(u => u.name + ": " + u.unread + " new").join(", ")
                     cursorShape: Qt.PointingHandCursor
@@ -494,12 +484,12 @@ PlasmoidItem {
                 width: root.upright ? apps.width : apps.stackLength
                 height: root.upright ? apps.stackLength : apps.height
                 active: !stackIsland.open && !Shell.underCards(apps, root.myScreenName)
-                mainText: (apps.history ? "Notifications" : "In the background") + Hotkeys.after("apps")
+                mainText: (apps.history ? "Notifications" : "In the background") + Hotkeys.after("notifications")
                 subText: Notify.jobs.count > 0 ? Notify.jobs.count === 1 ? "A copy or another task is running" : Notify.jobs.count + " tasks" : ""
                 Island {
                     id: stackIsland
                     anchors.fill: parent
-                    kind: "apps"
+                    kind: "notifications"
                     name: apps.history ? "Notifications" : "In the background"
                     cursorShape: Qt.PointingHandCursor
                 }

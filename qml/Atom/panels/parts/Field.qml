@@ -1,9 +1,12 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Window
 import Rice
+import "walk.js" as Walk
 
-// A line to type in, in a panel (a network's password, its name). Enter says `entered`, Esc `cancelled`; Up, Down and Tab give
-// the keys back to the panel (`gaveKeys`), which walks on from here. `secret`: dots, with an eye to show them. `keeps`: what's
+// A line to type in, in a panel (a network's password, its name). Enter says `entered`, Esc `cancelled`; Up, Down and Tab walk on
+// from here (`gaveKeys`). The panel around it has its keys back after any of them (takeKeys()), unless another line has them by
+// then. `secret`: dots, with an eye to show them. `keeps`: what's
 // there is gone on with, not typed over (an answer half written).
 Rectangle {
     id: fd
@@ -29,6 +32,17 @@ Rectangle {
         else input.selectAll()      // (what's there, tried once, goes with the next letter)
     }
     function menu() { if (fd.secret) fd.shown = !fd.shown }
+    function leave(event) {
+        const panel = Walk.keeper(fd), now = fd.Window.activeFocusItem
+        if (panel && !(now && now.parent && now.parent.stopKind === "field")) panel.takeKeys(event)
+    }
+
+    onVisibleChanged: {         // (it goes while it's being typed in: the panel has its keys back)
+        if (visible || !input.activeFocus) return
+        input.focus = false
+        const panel = Walk.keeper(fd)
+        if (panel) panel.forceActiveFocus()
+    }
 
     Layout.fillWidth: true
     implicitHeight: u(38)
@@ -53,9 +67,9 @@ Rectangle {
         onTextEdited: fd.edited()
         Keys.onPressed: event => {
             const k = event.key
-            if (k === Qt.Key_Return || k === Qt.Key_Enter) { event.accepted = true; focus = false; fd.entered() }
-            else if (k === Qt.Key_Escape) { event.accepted = true; focus = false; fd.cancelled() }
-            else if (k === Qt.Key_Up || k === Qt.Key_Down || k === Qt.Key_Tab || k === Qt.Key_Backtab) { event.accepted = true; focus = false; fd.gaveKeys(event) }
+            if (k === Qt.Key_Return || k === Qt.Key_Enter) { event.accepted = true; focus = false; fd.entered(); fd.leave() }
+            else if (k === Qt.Key_Escape) { event.accepted = true; focus = false; fd.cancelled(); fd.leave() }
+            else if (k === Qt.Key_Up || k === Qt.Key_Down || k === Qt.Key_Tab || k === Qt.Key_Backtab) { event.accepted = true; focus = false; fd.gaveKeys(event); fd.leave(event) }
         }
         Text {
             anchors.fill: parent

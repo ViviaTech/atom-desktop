@@ -1,10 +1,9 @@
 pragma Singleton
 import QtQuick
-import QtCore
 import Atom.Native
 import Rice
 
-// The first steps after an install: a card in the middle of the screen (panels/Welcome.qml) with what a new login still
+// The first steps after an install: a card in the middle of the screen (panels/welcome/Panel.qml) with what a new login still
 // brings and up to four things to try. Trying one leaves the card behind as a small "First steps" above the taskbar
 // (WelcomePill), which brings it back, with a tick on what was tried, however it was reached. Done ends it for good.
 // When it comes up by itself is atom/welcome.py's (after an install, and once at the next login; nothing runs here
@@ -132,9 +131,7 @@ QtObject {
     }
     function logOut() { Shell.open("power", screen, null, { pick: "logout" }) }
     function keys() {
-        Shell.close("welcome")
-        if (Shell.debug) console.warn("ATOM welcome keys")
-        else sh.exec("settings", [home + "/.config/plasma-rice/bin/systemsettings", "atom_keys"])
+        Shell.settings("atom_keys")
     }
     function finish() {
         on = false

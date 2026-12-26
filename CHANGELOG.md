@@ -69,6 +69,9 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - **Making one starts from a working example**: `atom addon new face marta.tides`, and `atom addon link` to see it on your desktop while
   you work on it. Its options need no code: say them once, and Atom draws, checks, keeps and undoes them. All of it is in
   [docs/ADDONS.md](docs/ADDONS.md), and Atom's own faces, styles, rings, materials and modules are the same files.
+- **Panels and switches too**: an add-on can bring a panel of its own, opened from the taskbar, a key, the search or a terminal, and switches for the
+  Control Center that do whatever they like, with a page of their own if they need one. Atom's calendar, clipboard, Wi-Fi or Do Not
+  Disturb are made the same way. `atom addon new panel marta.tides` starts from a focus timer.
 - What you had in `~/.config/atom-plasma` (materials, bar-styles, selectors, lock-faces, modules) comes over by itself, with your
   choices. A module of yours is only on if you had switched it on; your folders stay where they are.
 - **Your lock screen can wear a face somebody made**: it's tried out on the side first, and one that doesn't open, or stops
@@ -113,6 +116,13 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   gets its tick however you got there. In the meantime it waits as a small "First steps" above the taskbar; Done ends it.
 - It comes back once after you log in again, never after an update. Atom Manager and the search have it whenever you want it.
 
+**Keys**
+- **Every panel can have a key**: Room, Game Keeper, Gemini, the system's meters and what your add-ons bring are all on Settings > Atom's keys.
+  Only a key nobody uses is ever given by itself.
+- The clipboard's key (Meta+V) and Claude's (Meta+U) are Atom's own now, no more a taskbar widget's: they work whatever is on your taskbar. What
+  you had chosen comes along.
+- **`atom open calendar`** opens a panel from a terminal or a script; `atom open` lists them.
+
 **The Control Center**
 - It's laid out anew: tall sliders for the volume and the brightness beside Wi-Fi, Bluetooth and Do Not Disturb, and
   your switches as round buttons under them. No half of it stays empty any more.
@@ -122,7 +132,7 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - **Pair a Bluetooth device right there**: "Add a device" looks for what's near, shows the code to compare, and says so when it
   didn't work. Everything that's connected is on the list.
 - Do Not Disturb for an hour, until the evening, until tomorrow, or until you turn it off.
-- New switches: VPN (with a list when you have several), and airplane mode on laptops.
+- New switches: VPN (with a list when you have several), and airplane mode on laptops. The battery saver's is gone while that feature is off.
 - **Arrange**: put the switches in your own order, and hide the ones you never use. With the mouse, the keys or a controller.
 - A button that is only an icon says its name after a moment, with the mouse and with the keys.
 - What you copied before has a button at the top (Meta+V still opens it).

@@ -50,7 +50,7 @@ for m in $MATERIALS; do
     for i in 1 2 3 4; do app "{\"say\":\"r$i\",\"app\":\"ZapZap\",\"icon\":\"com.rtosta.zapzap\",\"title\":\"Rui\",\"text\":\"Sent you the file, number $i of a few\",\"reply\":true,\"buttons\":{\"read\":\"Mark as read\"}}"; done
     app '{"say":"n1","app":"Discord","icon":"discord","title":"#general · Nuno","text":"pushed the new build, check it out when you have a minute"}'
     $F wait 400
-    $F move $(island apps) click wait 1300; shot "$m-panel"
+    $F move $(island notifications) click wait 1300; shot "$m-panel"
     $F key 108 wait 150 key 108 wait 150 key 108 wait 150 key 28 wait 700; shot "$m-open"
     $F key 28 wait 500 type "on my way" wait 300; shot "$m-answer"
     $F key 1 wait 400 key 1 wait 500

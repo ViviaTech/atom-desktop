@@ -239,7 +239,7 @@ class Modules(unittest.TestCase):
         "plasmoids/com.viviatech.launcher/contents/ui/manager/ManagerPage.qml": "the pages of who wrote the commits",
         "atom/install.py": "the files of the user's that may call Atom's scripts",
         "qml/Rice/things.js": "made from every addon.json that comes with this copy (atom/addons/index.py)",
-        "qml/Atom/panels/parts/audio.js": "what a browser calls a call's audio stream",
+        "qml/Atom/panels/control/audio.js": "what a browser calls a call's audio stream",
     }
 
     def test_core_never_names_an_optional_module(self):
@@ -272,7 +272,7 @@ class Modules(unittest.TestCase):
     def test_the_room_connector_knows_no_device(self):
         """The Room connector and its controls ship no port, header or name of anybody's own lights."""
         devices = ("48723", "48724", "X-Lamp", "X-Roomlight", "Bedside lamp", "Pixel screen", "LED strip")
-        for f in ("qml/Atom/RoomLight.qml", "qml/Atom/panels/Room.qml", "qml/Atom/panels/Control.qml",
+        for f in ("qml/Atom/RoomLight.qml", "modules/room/Panel.qml", "qml/Atom/panels/control/RoomCard.qml",
                   "plasmoids/com.viviatech.status/contents/ui/main.qml"):
             text = (ROOT / f).read_text()
             self.assertEqual([d for d in devices if d in text], [], f)

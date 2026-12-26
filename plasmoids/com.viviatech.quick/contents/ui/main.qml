@@ -6,7 +6,7 @@ import org.kde.plasma.private.volume as Vol
 import Atom
 import Rice
 
-// The small Control Center: the system's glyphs without your apps' icons, and a small panel (Atom panels/Control.qml, kind
+// The small Control Center: the system's glyphs without your apps' icons, and a small panel (Atom panels/control, kind
 // "quick": this screen's brightness, the sound, four switches, a way on to the whole control center). The lighter
 // alternative to the status island (com.viviatech.status): the same role (X-Plasma-Provides), so Plasma's "Show
 // Alternatives" swaps one for the other. The wheel over it is the volume.
@@ -23,16 +23,7 @@ PlasmoidItem {
     toolTipSubText: "Sound, brightness, Wi-Fi, Bluetooth\nWheel: the volume"
     preferredRepresentation: compactRepresentation
 
-    // the status island's shortcut comes along when Plasma swaps the two (Meta+V: the clipboard's history)
-    Connections {
-        target: Plasmoid
-        function onActivated() {
-            if (Shell.kind === "clipboard") { Shell.close("clipboard"); return }
-            const scr = Shell.home(Screen.name)
-            Shell.open("clipboard", scr, Shell.statusIsland(scr))
-        }
-    }
-    onExpandedChanged: if (expanded) Qt.callLater(() => { root.expanded = false })
+    Component.onCompleted: Hotkeys.inherit(Plasmoid.id, "clipboard")       // (Meta+V was this widget's)
 
     // a notch is plasma-pa's step, up to its maximum (a volume already above it can only go down)
     function nudge(notches) {

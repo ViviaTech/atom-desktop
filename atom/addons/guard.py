@@ -8,7 +8,7 @@ import time
 
 from .. import util
 from . import store
-from .kinds import CODE, KINDS
+from .kinds import CODE
 
 UNIT = "plasma-plasmashell.service"
 SOON, TWICE, WITHIN = 60, 2, 600        # (seconds, times, seconds from the first to the last)
@@ -52,7 +52,7 @@ def shell_state():
 
 def suspects():
     """The ones that are on and have something of theirs run in the shell."""
-    return [a for a in store.on() if any(KINDS[t.kind].runs == CODE and t.kind != "service" for t in a.things)]
+    return [a for a in store.on() if any(t.runs == CODE and t.kind != "service" for t in a.things)]
 
 
 def hold():

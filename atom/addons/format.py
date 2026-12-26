@@ -69,6 +69,11 @@ class Thing:
         return d if self.addon.own and (d / "metadata.json").is_file() else None
 
     @property
+    def runs(self):
+        """What it can do: "code", "shader" or "data"."""
+        return (self.file and KINDS[self.kind].with_file) or KINDS[self.kind].runs
+
+    @property
     def keeps(self):
         """Do the settings have its options (else what wears it keeps them: a taskbar, its style's)?"""
         return bool(KINDS[self.kind].keeps)
@@ -130,11 +135,6 @@ class Addon:
         return next((t["slot"] for t in self.of("bar")), "")
 
     @property
-    def keys(self):
-        """What opens its panel from anywhere, if nobody has them; "": nothing."""
-        return next((t["keys"] for t in self.of("panel") if t["keys"]), "")
-
-    @property
     def units(self):
         """Every unit it has: {its name: what this machine has to have for it, None for the ones the others start}."""
         of = self.of("service")
@@ -158,7 +158,7 @@ class Addon:
     @property
     def runs(self):
         """The most it can do: "code", "shader" or "data"."""
-        all_ = {KINDS[t.kind].runs for t in self.things} | ({"code"} if self.setup or self.extras else set())
+        all_ = {t.runs for t in self.things} | ({"code"} if self.setup or self.extras else set())
         return next((r for r in ("code", "shader") if r in all_), "data")
 
     @property
@@ -338,6 +338,8 @@ def parse(raw, folder, own=False, always=False, plain=False):
         if (t.kind, t.id) in seen:
             r.bad(f"brings[{i}]", f"two of its {KINDS[t.kind].name.lower()}s are called {t.id!r}")
         seen.add((t.kind, t.id))
+        if t.kind == "panel" and not t.file and not a.of("bar") and not own:       # (Atom's own: one of its widgets draws it)
+            r.bad(f"brings[{i}].file", "is missing: the panel's, or the add-on's widget of the taskbar that draws it")
         if t.kind == "figure" and t["when"] and not any(o.path.endswith("." + t["when"]) for o in a.options):
             r.bad(f"brings[{i}].when", f"there's no option {t['when']!r}")
     if not own and not a.things:

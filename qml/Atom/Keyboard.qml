@@ -205,12 +205,9 @@ Item {
             if (Pad.locked || !kb.display) return       // (never write settings from the lock screen)
             const r = v => Math.round(v * 1000) / 1000
             const now = { size: r(kb.size), x: kb.put ? r(kb.put.x) : "auto", y: kb.put ? r(kb.put.y) : "auto" }
-            const patch = JSON.stringify({ screens: { [kb.display]: { keyboard: now } } })
-            if (Shell.debug) { console.warn("ATOM pad keyboard kept", patch); return }       // (the nested tests: never for real)
-            sh.exec("osk", ["python3", kb.home + "/.config/plasma-rice/rice.py", "settings", "patch", patch])
+            for (const k in now) Prefs.put("keyboard." + k, now[k], kb.display)
         }
     }
-    RiceShell { id: sh }
 
     readonly property real edge: u(12)
     readonly property real roomX: Math.max(0, width - plate.width - 2 * edge)

@@ -2,18 +2,22 @@ pragma Singleton
 import QtQuick
 import org.kde.plasma.workspace.dbus as DBus
 
-// The shell's keys for its own panels: Meta+S the control center, Meta+N the notifications, Meta+C the calendar. They are
-// "Atom Desktop"'s in KDE's shortcut service, so KDE's shortcuts page is where one is changed or taken off. Each is given
-// once, the first time, and only while nobody has it (never one of yours); after that KDE remembers what you made of it.
+// The keys that open the shell's panels: every one that somebody may open from anywhere (Shell.panels: all but the `inner` ones) is
+// an action of "Atom Desktop"'s in KDE's shortcut service, so Atom's keys (atom/keys.py) and KDE's shortcuts page are where it gets
+// one, or another, or none. The key its add-on asks for (Meta+S the control center, Meta+V the clipboard) is given once, the first
+// time, and only while nobody has it (never one of yours); after that KDE remembers what you made of it.
 // `text(kind)` is the key as it is now, for the hints on the taskbar.
 QtObject {
     id: hk
     readonly property string component: "atom_desktop"      // (atom/uninstall.py takes its keys away)
-    readonly property var actions: ({
-        control: { id: "control-center", name: "Control Center", key: "S" },
-        apps: { id: "notifications", name: "Notifications", key: "N" },
-        calendar: { id: "calendar", name: "Calendar", key: "C" },
-    })
+    readonly property var actions: {            // kind -> { id, name, key: the one it asks for, as Qt's number (0: none) }
+        const out = {}
+        for (const t of Prefs.things("panel"))
+            if (!t.inner) out[t.key] = { id: t.action || t.key, name: t.name, key: t.keys ? meta + t.keys.charCodeAt(t.keys.length - 1) : 0 }
+        return out
+    }
+    onActionsChanged: if (on && service.registered) register()
+    property var known: ({})                    // ... as KDE's service was told of them
     readonly property int meta: 0x10000000
     property var bound: ({})                    // kind -> the key it has, as Qt's number (0: none)
 
@@ -41,16 +45,40 @@ QtObject {
     // (over D-Bus a value comes in a box: { value })
     function plain(v) { return v && v.value !== undefined ? v.value : v }
     function kindOf(id) { return Object.keys(actions).find(k => actions[k].id === String(plain(id))) || "" }
+    function naming(a) { return [component, a.id, "Atom Desktop", a.name] }
     function register() {
+        for (const k in known)
+            if (!actions[k]) { ask("setInactive", [naming(known[k])], "(as)"); const left = Object.assign({}, bound); delete left[k]; bound = left }        // (its add-on is off)
         for (const k in actions) {
-            const a = actions[k], id = [component, a.id, "Atom Desktop", a.name], key = meta + a.key.charCodeAt(0)
-            ask("doRegister", [id], "(as)", () => ask("getGlobalShortcutsByKey", [new DBus.int32(key)], "(i)", holders => {
-                const free = Array.from(holders || []).every(h => plain(h[2]) === component && plain(h[0]) === a.id)
+            const a = actions[k], id = naming(a)
+            if (JSON.stringify(known[k]) === JSON.stringify(a)) continue
+            ask("doRegister", [id], "(as)", () => ask("getGlobalShortcutsByKey", [new DBus.int32(a.key || meta)], "(i)", holders => {
+                const free = a.key && Array.from(holders || []).every(h => plain(h[2]) === component && plain(h[0]) === a.id)
                 // 8: its default, for "Defaults" on KDE's page; 2: it's here, with the keys KDE has for it (these, the first time)
-                ask("setShortcut", [id, free ? [key] : [], new DBus.uint32(8)], "(asaiu)")
-                ask("setShortcut", [id, free ? [key] : [], new DBus.uint32(2)], "(asaiu)", keys => take(k, keys && keys.length ? Number(plain(keys[0])) : 0))
+                ask("setShortcut", [id, free ? [a.key] : [], new DBus.uint32(8)], "(asaiu)")
+                ask("setShortcut", [id, free ? [a.key] : [], new DBus.uint32(2)], "(asaiu)", keys => {
+                    take(k, keys && keys.length ? Number(plain(keys[0])) : 0)
+                    for (const w of heirs.filter(h => h.kind === k)) inherit(w.widget, k)
+                    heirs = heirs.filter(h => h.kind !== k)
+                })
             }))
         }
+        known = actions
+    }
+    // From when a panel's key was its widget's on the taskbar: what widget number `widget` has is its panel's now, in place of
+    // the one that asked for itself (the person chose this one).
+    property var heirs: []                      // [{ widget, kind }]: until the panel is known to KDE
+    function inherit(widget, kind) {
+        if (bound[kind] === undefined) { heirs = heirs.concat([{ widget: widget, kind: kind }]); return }
+        const its = ["plasmashell", "activate widget " + widget, "plasmashell", "activate widget " + widget]
+        ask("shortcut", [its], "(as)", keys => {
+            const code = keys && keys.length ? Number(plain(keys[0])) : 0
+            if (!code) return
+            ask("setForeignShortcut", [its, []], "(asai)", () => {
+                if (Shell.debug) console.warn("ATOM key", kind, "has", words(code), "of widget", widget)
+                if (actions[kind]) ask("setForeignShortcut", [naming(actions[kind]), [code]], "(asai)")        // (said back: `changed`)
+            })
+        })
     }
     function take(k, code) {
         if (bound[k] === code) return
@@ -60,16 +88,16 @@ QtObject {
         if (Shell.debug) console.warn("ATOM key", k, words(code) || "none")
     }
     function press(k) {
-        const scr = Shell.home(Qt.application.screens[0].name), here = Shell.statusIsland(scr)
+        const scr = Shell.home(Qt.application.screens[0].name)
         // (a bar with the small panel in place of the status island: that's its control center)
         if (k === "control" && !Shell.island("control", scr) && Shell.island("quick", scr)) k = "quick"
-        Shell.toggle(k, scr, Shell.island(k, scr) ?? here)
+        Shell.toggle(k, scr)
     }
 
     property DBus.DBusServiceWatcher service: DBus.DBusServiceWatcher {     // (again when KWin, which has it, comes back)
         busType: DBus.BusType.Session
         watchedService: "org.kde.kglobalaccel"
-        onRegisteredChanged: if (registered && hk.on) hk.register()
+        onRegisteredChanged: { hk.known = ({}); if (registered && hk.on) hk.register() }
     }
     property DBus.SignalWatcher pressed: DBus.SignalWatcher {
         enabled: hk.on

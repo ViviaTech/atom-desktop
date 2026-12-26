@@ -20,7 +20,7 @@ import QtQuick
 // change every time (a colour, a wallpaper, a window id) with exec(): it writes the arguments to a file
 // ($XDG_RUNTIME_DIR, a rotation of 8 names per tag; plasmashell runs with QML_XHR_ALLOW_FILE_WRITE=1)
 // and runs ~/.config/plasma-rice/bin/run-argv.py on it, so the names repeat. The answer comes as for
-// connectSource, with the source ending in "#<tag> <n>".
+// connectSource, with the source ending in "#<tag> <n>" (n: what exec() returned).
 QtObject {
     id: shell
 
@@ -37,7 +37,5 @@ QtObject {
     // a word for the shell, quoted
     function q(s) { return ShellHost.q(s) }
 
-    function exec(tag, argv) {
-        ShellHost.exec(tag, argv, shell)
-    }
+    function exec(tag, argv) { return ShellHost.exec(tag, argv, shell) }
 }

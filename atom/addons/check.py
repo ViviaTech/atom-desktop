@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .. import material_kit, modules
 from ..util import HOME, ROOT
-from . import store, taken
+from . import every, store, taken
 from .format import Addon, Bad, read
 from .kinds import KINDS
 
@@ -57,6 +57,8 @@ def look(d, plain=False):
         ui = a.folder / "plasmoid/contents/ui"
         if not any("fullRepresentation" in f.read_text(errors="replace") for f in ui.glob("*.qml")):
             found.notes.append(f"{t.name} says no fullRepresentation: Plasma draws nothing of a taskbar widget without one (an empty Item will do)")
+    there = {"launcher", "power", *(t.key for x in (a, *every()) for t in x.of("panel"))}
+    found.notes += [f"{t.name} opens {t['panel']!r}, and no panel is called that here (atom open lists them)" for t in a.of("button") if t["panel"] and t["panel"] not in there]
     if a.setup and a.setup.suffix != ".py" and not os.access(a.setup, os.X_OK):
         found.notes.append(f"{a.setup.name} can't be run: chmod +x")
     found.notes += [f"systemd/{f.name} isn't in the \"units\" or \"starts\" of a service: it's not used" for f in some

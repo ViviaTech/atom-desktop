@@ -7,23 +7,15 @@ import Rice
 // usage). Sized by the content's implicit size (one taller than the screen's room scrolls here, or in itself if it declares
 // `maxHeight`, as any panel: Sheet.qml; `at`: the item the keys are on, kept in sight; one with a `pal` gets the sheet's palette) and drawn larger where the screen's size or the system's text asks
 // for it (`size`; one with a `ui` sees to that itself); gone with the panel. A content that takes keys says `focus: true` on its root, and gets them.
-FocusScope {
+SheetContent {
     id: portal
-    property RicePalette ricePalette: null
-    property string screenName: ""
-    property real ui: 1
-    property string kind: ""
-    property var args: ({})
-    readonly property Component content: Shell.portals[screenName + "/" + kind] || (kind === "apps" ? news : null)
-    // (the notifications, opened by their key where no status island is on the bar)
-    Component { id: news; NewsPanel { focus: true; pal: portal.ricePalette; ui: portal.ui; active: true } }
+    readonly property Component content: Shell.portals[screenName + "/" + kind] || null
     property Item hosted: null
-    property real maxHeight: 0
     readonly property real size: hosted && hosted.ui === undefined ? Math.max(1, ui) : 1      // (its small print stays readable)
     implicitWidth: hosted ? Math.ceil(hosted.implicitWidth * size) : 0
     readonly property bool scrolls: !!hosted && hosted.maxHeight === undefined
     readonly property real whole: hosted ? Math.ceil(hosted.implicitHeight * size) : 0
-    implicitHeight: scrolls && maxHeight > 0 ? Math.min(whole, maxHeight) : whole
+    implicitHeight: scrolls ? Math.min(whole, maxHeight) : whole
     Flickable {
         id: view
         anchors.fill: parent
@@ -53,8 +45,7 @@ FocusScope {
         hosted = content.createObject(holder, { width: Qt.binding(() => holder.width) })
         if (hosted && hosted.maxHeight !== undefined) hosted.maxHeight = Qt.binding(() => portal.maxHeight / portal.size)
         // (its own palette is the bar's; the sheet's knows what glass the words lie on)
-        if (hosted && hosted.pal !== undefined) hosted.pal = Qt.binding(() => portal.ricePalette)
+        if (hosted && hosted.pal !== undefined) hosted.pal = Qt.binding(() => portal.pal)
     }
     Component.onDestruction: if (hosted) hosted.destroy()
-    function enter() { forceActiveFocus() }
 }

@@ -91,7 +91,7 @@ check() { if grep -q -- "$2" "$3"; then echo "ok   $1"; else echo "FAIL $1"; fai
 # PATTERN shows up in FILE after the step's mark (and before STOP, a pattern for the line that settles it)
 after() { if awk -v m="## $2" -v p="$3" -v q="${5:-^$}" 'index($0, m) { on = 1; next } on && $0 ~ p { f = 1; exit } on && $0 ~ q { exit } END { exit !f }' "$4"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 check "the three quiet icons rest in one stack" "ATOM tray stack 3 alone 0" "$L"
-after "the stack's click opens its panel" open 'shell kind "apps"' "$L" "ATOM ##"
+after "the stack's click opens its panel" open 'shell kind "notifications"' "$L" "ATOM ##"
 after "the panel lists the three" open "ATOM news at app traygamma" "$L" "ATOM ##"
 after "a row brings the minimized window back" pick "alpha minimized=false active=true" "$A" "^alpha"
 after "and the panel closes" pick 'shell kind ""' "$L" "ATOM ##"

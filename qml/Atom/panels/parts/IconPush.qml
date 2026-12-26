@@ -2,8 +2,8 @@ import QtQuick
 import org.kde.plasma.core as PlasmaCore
 import Rice
 
-// A round button with a glyph (pause, stop, send, put away); its name shows as a tooltip. `strong`: the one to press;
-// `quiet`: only the glyph until the pointer is on it.
+// A round button with a glyph (pause, stop, send, put away); its name shows as a tooltip, or, without `tips`, as the panel's own
+// hint (Tip.qml). `strong`: the one to press; `quiet`: only the glyph until the pointer is on it.
 Item {
     id: ib
     required property RicePalette pal
@@ -14,7 +14,11 @@ Item {
     property bool quiet: false
     property bool tips: true
     property real size: 28
+    property real part: 0.6                 // how much of it the glyph is
     property color ink: pal.fg
+    property color hot: ink                 // ... with the pointer on it
+    readonly property alias hovered: m.containsMouse
+    readonly property string hint: tips ? "" : label
     signal clicked()
     function u(n) { return Math.round(n * ui) }
     readonly property real radius: height / 2
@@ -42,9 +46,9 @@ Item {
             Text {
                 anchors.centerIn: parent
                 text: ib.icon
-                color: ib.strong ? ib.pal.primaryInk : ib.ink
+                color: ib.strong ? ib.pal.primaryInk : m.containsMouse ? ib.hot : ib.ink
                 font.family: Tokens.font.icons
-                font.pixelSize: Math.round(ib.u(ib.size) * 0.6)
+                font.pixelSize: Math.round(ib.u(ib.size) * ib.part)
             }
         }
         MouseArea { id: m; anchors.fill: parent; enabled: ib.enabled; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ib.clicked() }

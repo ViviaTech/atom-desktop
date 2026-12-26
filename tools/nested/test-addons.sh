@@ -62,7 +62,7 @@ print(json.dumps({"name": sys.argv[1], "desk": {e["id"]: e.get("box") for e in d
                   "left": [k for k in ("you",) if k in json.dumps(util.load_json(util.SETTINGS, {}))], "errors": [str(x) for x in addons.store.problems()]}))
 PY
 }
-# the taskbar's two, before the desktop starts (the other eight come while it runs)
+# the taskbar's two, before the desktop starts (the others come while it runs)
 for k in bar button; do R addon add "$EX/$k" --yes; done
 start_plasma 9
 js "desktops().forEach(d => { const g = screenGeometry(d.screen); if (!d.widgets('com.viviatech.desk').length) d.addWidget('com.viviatech.desk', g.width - 31, g.height - 31, 1, 1) }); locked = false" >/dev/null
@@ -70,7 +70,7 @@ R "$HOME/Pictures/Wallpapers/wall.png" --screen all
 settled 2; $F move 800 300 wait 1500
 state start; bar start; shot start
 mark adding
-for k in material face ring style figure widget strip switch; do R addon add "$EX/$k" --yes; done
+for k in material face ring style figure widget strip switch panel; do R addon add "$EX/$k" --yes; done
 settled 1; state added
 R modules set you.daylight from 0; R modules disable claude; settled 1.5
 mark strip; shot strip
@@ -80,6 +80,8 @@ grep -o 'ATOM shell [a-z]* .*' "$L" | tail -3 >> "$N/out/app.log"
 $F key 15 wait 200 key 28 wait 500 key 28 wait 700; shot cups-two
 $F key 1 wait 900
 js "var w = panelById(1).widgetById(5); w.currentConfigGroup = ['General']; print('cups ' + w.readConfig('cups'))" >> "$N/out/app.log"
+mark panel; R open you.focus; sleep 1.8; shot panel; $F key 28 wait 500 key 28 wait 900; shot panel-on; $F key 1 wait 900
+mark key; $F keydown 125 key 33 keyup 125 wait 1500; $F key 1 wait 900              # Meta+F
 mark button; x=$(at 3); touch "$HOME/Downloads/something.txt"; sleep 1.5; $F move "$x" 870 wait 300 move $((x + 1)) 871 wait 1200; shot button
 $F move 800 300 wait 600
 mark material; R material --screen all --part taskbar,launcher,panels,windows,keyboard you.ember; settled 1.5; state material; shot material
@@ -98,12 +100,12 @@ R addon on you.cups; settled 1.5; bar on-again
 mark changed; echo "// somebody else's line" >> "$(readlink -f "$HOME/.config/atom-plasma/addons/you.cups/now")/plasmoid/contents/ui/main.qml"
 R addon list; settled 1.5; state changed; bar changed
 mark gone
-for k in cups downloads ember corner brackets slate sprout countdown daylight awake; do R addon remove "you.$k"; done
+for k in cups downloads ember corner brackets slate sprout countdown daylight awake focus; do R addon remove "you.$k"; done
 settled 2.5; state gone; $F move 1590 300 wait 1500; shot gone
 stop_plasma
 I
 chmod +x "$t/inner.sh"
-N=$(WALLS="$t/walls" ATOM_NESTED_ID=${ATOM_NESTED_ID:-addons} "$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" 170 | tail -1)
+N=$(WALLS="$t/walls" ATOM_NESTED_KEYS=1 ATOM_NESTED_ID=${ATOM_NESTED_ID:-addons} "$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" 170 | tail -1)
 [ -n "$copy_to" ] && mkdir -p "$copy_to" && cp -r "$N/out/." "$copy_to/"
 python3 - "$N" <<'PY'
 import json, re, sys
@@ -126,13 +128,17 @@ def differ(a, b, box):                          # the share of a box (logical px
     x, y, w, h = (round(v * k) for v in box)
     p, q = (a[y:y + h, x:x + w] for a in pics)
     return float((np.abs(p - q).sum(axis=2) > 40).mean())
-TEN = ["you." + n for n in "awake brackets corner countdown cups daylight downloads ember slate sprout".split()]
+ALL = ["you." + n for n in "awake brackets corner countdown cups daylight downloads ember focus slate sprout".split()]
 check("the taskbar's two are there as it starts", bar["start"]["3"] and bar["start"]["5"], bar)
-check("all ten are added, and all but one are on: it says so itself", S["added"]["on"] == [n for n in TEN if n != "you.awake"], S["added"]["on"])
+check("they are all added, and all but one are on: it says so itself", S["added"]["on"] == [n for n in ALL if n != "you.awake"], S["added"]["on"])
 check("...nothing is said against any", not S["added"]["errors"], S["added"]["errors"])
 check("a piece of the top strip draws there", differ("start", "strip", (0, 0, 1600, 10)) > 0.005, differ("start", "strip", (0, 0, 1600, 10)))
 check("a click on the widget opens its own panel", 'ATOM shell kind "you.cups"' in log)
 check("...whose button is the keys' too, and it keeps what it counted", "cups 2" in app, app)
+part = lambda a: (re.search(rf"ATOM ## {a} \d+\n(.*?)(?=qml: ATOM ## |\Z)", log, re.S) or [""] * 2)[1]
+check("a panel with no widget opens by its name", 'ATOM shell kind "you.focus"' in part("panel"), part("panel")[-600:])
+check("...its button is what the keys start on", differ("panel", "panel-on", (1150, 300, 450, 500)) > 0.005, differ("panel", "panel-on", (1150, 300, 450, 500)))
+check("...and by the key it asks for", 'ATOM shell kind "you.focus"' in part("key"), part("key")[-600:])
 check("a button sees what happens in its folder", differ("cups-two", "button", (90, 860, 60, 40)) > 0.005, differ("cups-two", "button", (90, 860, 60, 40)))
 check("the material is worn everywhere it was asked to be", {S["material"]["wears"][k] for k in ("taskbar.material", "panels.material")} == {"you.ember"} and differ("button", "material", (1450, 858, 150, 42)) > 0.3,
       (S["material"]["wears"], differ("button", "material", (1450, 858, 150, 42))))

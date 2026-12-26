@@ -47,6 +47,8 @@ Item {
         const take = list => { for (const o of list || []) if (o.path.indexOf(".") > 0) out[o.path] = o }
         for (const a of addons) take(a.options)
         for (const of of [Own.THINGS, added]) for (const kind in of) for (const t of of[kind]) take(t.options)
+        Object.assign(had, out)
         return out
     }
+    readonly property var had: ({})             // ... and what was ever declared since the shell started: QML of an add-on that's gone may still ask
 }

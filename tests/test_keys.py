@@ -6,24 +6,25 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from atom import bar, keys, util  # noqa: E402
+from atom import keys, util  # noqa: E402
 from atom.keys import code_of, text  # noqa: E402
 
 LAUNCHER = ("plasmashell", "activate application launcher")
-STATUS = ("plasmashell", "activate widget 7")
+CLIPBOARD = ("atom_desktop", "clipboard")
 OVERVIEW = ("kwin", "Overview")
 
 
 class Service:
     def __init__(self):
-        self.keys = {LAUNCHER: ["Alt+F1", "Meta"], STATUS: ["Meta+V"], OVERVIEW: ["Meta+W"], ("ksmserver", "Log Out"): ["Ctrl+Alt+Del"],
+        self.keys = {LAUNCHER: ["Alt+F1", "Meta"], CLIPBOARD: ["Meta+V"], OVERVIEW: ["Meta+W"], ("ksmserver", "Log Out"): ["Ctrl+Alt+Del"],
                      ("atom_desktop", "control-center"): ["Meta+S"], ("atom_desktop", "notifications"): ["Meta+N"],
                      ("atom_desktop", "calendar"): [], ("net.local.rice-wall-next.desktop", "_launch"): ["Meta+Alt+N"]}
         self.keys = {k: [code_of(c) for c in v] for k, v in self.keys.items()}
-        self.ran, self.learns = [], True
+        self.ran, self.learns, self.first = [], True, {}
 
     def known(self, who): return tuple(who) in self.keys
     def codes(self, who): return list(self.keys.get(tuple(who), []))
+    def at_first(self, who): return self.first.get(tuple(who), [])
     def set(self, who, codes): self.keys[tuple(who)] = list(codes)
     def holders(self, code): return [(w, "Overview" if w == OVERVIEW else w[1], w[0]) for w, c in self.keys.items() if code in c]
     def run(self, who): self.ran.append(tuple(who))
@@ -39,14 +40,7 @@ class Keys(unittest.TestCase):
         self.addCleanup(t.cleanup)
         self.apps, self.rc = Path(t.name) / "applications", Path(t.name) / "kglobalshortcutsrc"
         self.apps.mkdir()
-        self.shell = []
-        bars = [{"kind": "atom", "screen": 0, "id": 1, "widgets": [{"id": 9, "type": "com.viviatech.status"}, {"id": 7, "type": "com.viviatech.status"}]}]
-
-        def shell(js):          # (what the widget would tell KDE)
-            self.shell.append(js)
-            self.s.keys[STATUS] = [c for c in [code_of(js.split('globalShortcut = "')[1].split('"')[0])] if c]
-        for p in (mock.patch.object(keys, "APPS", self.apps), mock.patch.object(keys, "RC", self.rc), mock.patch.object(bar, "bars", lambda: bars),
-                  mock.patch.object(bar, "_shell", shell), mock.patch.object(util, "run"), mock.patch.object(keys.modules, "discover", lambda *a, **k: []),
+        for p in (mock.patch.object(keys, "APPS", self.apps), mock.patch.object(keys, "RC", self.rc), mock.patch.object(util, "run"),
                   mock.patch("atom.caps.feature", lambda *a: True)):
             p.start()
             self.addCleanup(p.stop)
@@ -68,7 +62,17 @@ class Keys(unittest.TestCase):
     def test_the_list(self):
         self.assertEqual(self.row("launcher")["text"], ["Meta", "Alt+F1"])          # (its own order, not KDE's)
         self.assertFalse(self.row("launcher")["changed"])
-        self.assertEqual((self.row("clipboard")["text"], self.row("calendar")["changed"]), (["Meta+V"], True))      # (the widget with the key)
+        self.assertEqual((self.row("clipboard")["text"], self.row("calendar")["changed"]), (["Meta+V"], True))
+
+    def test_the_panels_are_what_the_add_ons_bring(self):
+        there = lambda cfg: {r["id"]: r for r in keys.listed(self.s, {"version": 4, "modules": cfg})}
+        got = there({"claude": {"mode": "on"}, "room": {"mode": "off"}})
+        self.assertEqual([i for i, r in got.items() if r["group"] == "Everywhere"],
+                         ["launcher", "search", "control", "notifications", "calendar", "clipboard", "stats", "settings", "power"])
+        self.assertEqual((got["claude"]["group"], got["claude"]["name"], got["claude"]["own"]), ("Modules", "Claude", [code_of("Meta+U")]))
+        self.assertNotIn("room", got)
+        self.assertFalse({"traymenu", "welcome", "quick"} & set(got))               # (something else opens those)
+        self.assertNotIn("claude", there({"claude": {"mode": "off"}}))
 
     def test_a_new_key(self):
         self.assertEqual(self.give("control", "Meta+G"), {"ok": True})
@@ -86,13 +90,6 @@ class Keys(unittest.TestCase):
         self.assertEqual(self.row("control")["text"], ["Meta+S"])
         self.assertEqual(self.give("control", "Meta+W", take=True), {"ok": True})
         self.assertEqual((self.row("control")["text"], self.s.keys[OVERVIEW]), (["Meta+W"], []))
-
-    def test_a_widget_keeps_its_key_itself(self):
-        self.give("clipboard", "Meta+G")
-        self.assertIn("widgetById(7)", self.shell[-1])
-        self.assertEqual(self.row("clipboard")["text"], ["Meta+G"])
-        self.assertEqual(self.give("control", "Meta+G", take=True), {"ok": True})       # (taken from it the same way)
-        self.assertEqual((self.row("clipboard")["text"], self.row("control")["text"]), ([], ["Meta+G"]))
 
     def test_none(self):
         keys.give("launcher", 0, service=self.s, cfg={})
@@ -139,6 +136,38 @@ class Keys(unittest.TestCase):
         keys.run("control", self.s, {})
         keys.run("theme", self.s, {})                           # (KDE hears of it first)
         self.assertEqual(self.s.ran, [("atom_desktop", "control-center"), ("net.local.rice-wallpapers.desktop", "_launch")])
+
+
+class First(unittest.TestCase):
+    """What a panel gets on a first run (keys.give_first())."""
+    CFG = {"version": 4, "modules": {i: {"mode": "on" if i == "claude" else "off"} for i in ("claude", "gemini", "room", "gamekeeper")}}
+
+    def give(self, *held, at_first="Meta+V"):
+        """`held`: (who, key). What's given."""
+        self.s = Service()
+        self.s.keys = {}
+        for who, k in held:
+            self.s.keys.setdefault(who, []).append(code_of(k))
+        self.s.first = {keys.CLIPBOARD: [code_of(at_first)]}
+        with mock.patch.object(keys.changes, "keys") as self.noted:
+            return keys.give_first(self.s, self.CFG)
+
+    def test_what_they_ask_for(self):
+        self.assertEqual(self.give(), ["Meta+S", "Meta+N", "Meta+C", "Meta+V", "Meta+U"])
+        self.assertEqual(self.s.keys[("atom_desktop", "control-center")], [code_of("Meta+S")])
+        self.noted.assert_not_called()
+
+    def test_from_the_clipboard_list(self):
+        self.assertIn("Meta+V", self.give((keys.CLIPBOARD, "Meta+V")))
+        self.assertEqual((self.s.keys[keys.CLIPBOARD], self.s.keys[CLIPBOARD]), ([], [code_of("Meta+V")]))
+        ((_, noted), _) = self.noted.call_args
+        self.assertEqual(noted[("plasmashell",)]["show-on-mouse-pos"][0].split(",")[0], "Meta+V")       # (to give it back)
+
+    def test_never_from_you(self):
+        given = self.give((("kwin", "Mine"), "Meta+S"), (keys.CLIPBOARD, "Meta+V"), (("atom_desktop", "calendar"), "Meta+D"), at_first="Meta+B")
+        self.assertEqual(given, ["Meta+N", "Meta+U"])                   # (the clipboard list's was set by hand)
+        self.assertEqual(self.s.keys[("kwin", "Mine")], [code_of("Meta+S")])
+        self.assertEqual(self.s.keys[("atom_desktop", "calendar")], [code_of("Meta+D")])
 
 
 if __name__ == "__main__":

@@ -1,6 +1,5 @@
 pragma Singleton
 import QtQuick
-import Rice
 import Atom.Native
 
 // What a right click on the desktop offers of Atom's: the Theme page, the taskbar's editor, Settings, where KDE has its
@@ -30,10 +29,9 @@ QtObject {
             Shell.open("launcher", screen, Shell.island("launcher", screen), { input: "pointer" })
         } else if (id === "taskbar")
             Bus.send("atombar", { bar: bar, op: "edit" })
-        else if (id === "settings" && !Shell.debug)
-            sh.exec("settings", [sh.home + "/.config/plasma-rice/bin/systemsettings"])
+        else if (id === "settings")
+            Shell.settings("")
     }
-    property RiceShell sh: RiceShell {}
     property Connections watch: Connections {
         target: DesktopMenu
         function onChosen(id, screen, bar) { menu.chosen(id, screen, bar) }

@@ -48,7 +48,7 @@ Whether one is on, and its units, links and hooks, is `atom/modules.py`; an opti
 | `atom/` | Python engine: add-ons (`addons/`), which of them are on (`modules.py`), every setting (`options/`), capability probes (`caps.py`), OKLab palettes & tokens (`palette.py`, `theme.py`, `tokens.py`), EDID displays & reconciler (`displays.py`, `screens.py`, `reconcile.py`), the bars (`bar.py`, `panel.py`, `widgets.py`), Union settings skin (`settings_skin.py`), updater/install/doctor/migrate, KWin scripting (`kwin.py`, `kwinscript.py`, `js/`). |
 | `modules/` | Built-in Optional Modules (`claude/`, `gemini/`, `voice/`, `update-check/`), each an add-on, self-contained. See [modules/README.md](../modules/README.md). |
 | `qml/Rice/` | Pure Design System & generic runtime primitives (`import Rice`): generated `Tokens`, per-screen `RicePalette`, `WatchedJson`, `PortalHost`, `RiceShell`, `BarFit`, `PopupIn`, `PopupHeader`, `Selector` (the focus highlight; its styles in `qml/Rice/selectors/`), `Things` (what every add-on brings), and JS helpers (`C`, `M`, `Session`, `WatchSupport`). Contains zero module-specific widgets. |
-| `qml/Atom/` | Desktop Shell (`import Atom`): `Shell` switchboard (dynamic panel/portal registry), `Windows`, `Notify` (with `news.js`: whose a message is, when, what a copy does), `Hotkeys` (Meta+S, N and C, held by KDE's shortcut service), `DeskMenu` (Atom's entries in the desktop's right-click menu), `Prefs`, `RoomLight` generic connector, `SheetWindow` + the surfaces' materials (`Material`: Atom's own in `qml/Atom/materials/`, `LiquidGlass`; used by `Backdrop`, `Glass` and the bar styles), panels (`qml/Atom/panels/`), `Power`, `Toasts`, `Pad` + `Keyboard`, `GameMenu` (Game Keeper's in-game menu). |
+| `qml/Atom/` | Desktop Shell (`import Atom`): `Shell` switchboard (what's open, where, and the island it grew from), `Windows`, `Notify` (with `news.js`: whose a message is, when, what a copy does), `Hotkeys` (the panels' keys, held by KDE's shortcut service), `Battery`, `DeskMenu` (Atom's entries in the desktop's right-click menu), `Prefs`, `RoomLight` generic connector, `SheetWindow` + the surfaces' materials (`Material`: Atom's own in `qml/Atom/materials/`, `LiquidGlass`; used by `Backdrop`, `Glass` and the bar styles), panels (`qml/Atom/panels/`) and the Control Center's switches (`qml/Atom/switches/`): see "Panels and switches" below, `Power`, `Toasts`, `Pad` + `Keyboard`, `GameMenu` (Game Keeper's in-game menu). |
 | `qml/AtomSettings/` | Standalone Atom Settings UI, custom `DisplayPage`, native module pages (`AtomFeaturesPage`, `AtomBatteryPage`, `AtomPadPage`), and Union/Kirigami skin overrides. |
 | `pkg/` | Native builds: `atom-native` (`Atom.Native` QML C++ plugin: `BlurBehind`, `InputMask`, `Bus`, `FileWatch`, `Tray`, `KRunner`, `Gamepad`, `WindowRest`, `LiveGlass`), `atom-glass` (C++23; the KWin effect `atom_glass` + its Wayland protocol `atom_glass_v1`: Liquid Glass drawn over the live screen, see below), `atom-settings` (C++20/Qt6/KF6 settings host), `atom-pad-im` (Wayland text input method), plus optional PKGBUILDs. |
 | `plasmoids/` | Core Plasma 6 widgets (`com.viviatech.{bar,launcher,glimpse,desk,clock,status,quick,sysstats,network,storage,session,tiling,button,shell}`; `bar` is the panel container, `button` any bar button: `atom/buttons.py`). |
@@ -91,6 +91,23 @@ look), what `atom doctor` says of a wrong one, and the shell's own reading (`qml
 
 What app windows are made of also goes to `~/.local/state/rice/window-materials.json`, which KWin's `atom_glass` effect reads to
 draw it under them.
+
+### Panels and switches
+
+A panel and a switch of the Control Center are things an add-on brings, Atom's own included (`qml/Atom/panels/<id>/addon.json`,
+`qml/Atom/switches/<id>/addon.json`, the ones of a module beside it). No list of them is kept anywhere else: what can open, its key, its row on
+"Atom's keys", its place in the launcher's search, `atom open` and the Control Center's circles all come from `Things`.
+
+- `Shell.open(kind, screen, anchor, args)` opens one: `Shell.panels` has those of the add-ons that are on, `Shell.surfaces` the few
+  things with windows of their own (the launcher, the power page, the taskbar's editor ...). `SheetWindow` makes the panel's file on the sheet.
+  One a taskbar widget draws (`PortalHost`) goes by the same name. From outside: `atom open`, over the Bus (topic `open`).
+- `Hotkeys` registers an action of "Atom Desktop" for each in KDE's shortcut service and forgets the ones whose add-on goes off. A key asked for is
+  given once, while nobody has it; from then on what KDE has counts. `atom/keys.py` reads the same declarations.
+- A panel's root is `SheetPanel` (a title, a column, its keys, its ring), or `SheetContent` for one that does all that itself. The parts both are
+  made of are in `panels/parts/`, public as `PanelRow`, `PanelLevel` ... (`qml/Atom/qmldir`).
+- A switch's file says what it is (`ControlSwitch`), and `panels/control/Switches.qml` makes, orders and shows them. What it does to the computer goes
+  through `Shell.act()`, which only writes it down in a test session.
+- A choice made in the shell is kept with `Prefs.put(path, value)`: one `atom settings patch` at a time, with everything chosen meanwhile.
 
 ### Materials
 

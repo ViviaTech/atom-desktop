@@ -133,11 +133,12 @@ undoes them; a file never has to.
 | `hidden` | `true`: on no page (`atom set`), for people who know it. `data`, a list or an object of your own, has to be |
 
 They're in the settings as `modules.marta.tides.config.harbour`, and those of a thing as `faces.marta.tides.size`
-(`materials.`, `rings.`). `atom set` changes any of them. In QML:
+(`materials.`, `rings.`, `panels.`). `atom set` changes any of them. In QML:
 
 ```qml
 import Atom
 Prefs.moduleOpt("marta.tides", "harbour")       // always one it can be: the default needs no saying again
+Prefs.setModuleOpt("marta.tides", "harbour", "porto")   // for good, as if it was chosen in Atom Settings
 Prefs.moduleEnabled("marta.tides")
 ```
 
@@ -159,8 +160,8 @@ a `name`, a `line`, an `icon`, `words`, and a `file`, where it isn't called as A
 | `strip` | something in the strip at the top of the screens | `Strip.qml` | [daylight](examples/strip) |
 | `ring` | how the focus is shown | `Motion.qml` | [brackets](examples/ring) |
 | `material` | what surfaces and windows are made of | `material.glsl` | [ember](examples/material) |
-| `panel` | what a taskbar widget opens | (the widget's) | [cups](examples/bar) |
-| `switch` | a switch of the Control Center, for the whole add-on | none | [awake](examples/switch) |
+| `panel` | what opens from the taskbar, a key or a command, on Atom's sheet | a `SheetPanel` | [focus](examples/panel) |
+| `switch` | a switch of the Control Center | none, or a `ControlSwitch` | [awake](examples/switch), [focus](examples/panel) |
 | `service` | what works in the background | `systemd/` | [awake](examples/switch) |
 
 Four of them have a page of their own, beside Atom's own ones, with everything they're handed and can say:
@@ -176,7 +177,7 @@ Four of them have a page of their own, beside Atom's own ones, with everything t
 
 | | |
 |---|---|
-| `panel` | opens a panel: one of Atom's (`calendar`, `control`, `clipboard`, `room`, `gamekeeper`, `apps`) or your own |
+| `panel` | opens a panel: one of Atom's (`calendar`, `control`, `clipboard`, `notifications` ...: `atom open` lists them) or [your own](#panels) |
 | `run` | runs a program: `["bin/tides", "--today"]`, a list of words. A path with a `/` is of your folder |
 | `toggle` | `true`: turns the add-on on and off. The button is there either way |
 
@@ -198,9 +199,47 @@ own. What makes it one of Atom's taskbar, all in [the example](examples/bar/plas
 
 ## Panels
 
-`{"kind": "panel"}` beside a widget of the taskbar: the panel's content is drawn on Atom's sheet, which grows out of the widget. In the widget:
-`PortalHost { widget: root; kind: "marta.tides"; screenName: root.screenName; popup: root.popup }`, and `Shell.toggle(...)` or an Atom
-`Island` with the same `kind` opens it. `"keys": "Meta+T"` opens it from anywhere, if nobody has those keys.
+`{"kind": "panel", "file": "Panel.qml", "keys": "Meta+F"}`: something that opens on Atom's sheet, as the calendar and the Control Center
+do. It grows out of the island that opened it, in the person's material and colours, and goes back into it. What opens it:
+
+- a button of the taskbar with its name: `{"kind": "button", "panel": "you.focus"}`; or a widget's
+  `Island { kind: "you.focus" }`, or `Shell.toggle("you.focus", screenName)` in your QML;
+- `keys`: Meta and a letter, given the first time if nobody has it. It's on the page "Atom's keys", key or no key, where the person
+  gives it another one;
+- the launcher's search, by its name and the add-on's `words`; and `atom open you.focus`.
+
+Its root is a [`SheetPanel`](../qml/Atom/SheetPanel.qml): a title and a column under it, which scrolls where the screen is too small.
+Everything in it that can be pressed is walked by the arrows and a controller, with the person's own focus ring, and named for a
+screen reader. Put anything of QML in it; what Atom's own panels are made of is there too:
+
+| | |
+|---|---|
+| `PanelRow` | a row with an icon, a name and a word about it; lit while `on`. What's put in it shows while it's `open`, its `end` at the right |
+| `PanelButton`, `PanelIcon` | a small button with words (`strong`: the one to press), and one that's only an icon, whose `label` shows as it's rested on |
+| `PanelLevel` | an icon, a name and a slider: `value`, `max`, `step`, `onMoved` |
+| `PanelSwitch` | an on and off, at the end of a row |
+| `PanelField` | a line to type in |
+| `PanelTile`, `PanelCard` | a wide switch as Wi-Fi's; a plate to put things of one kind on, with a heading |
+
+Each takes `pal: panel.pal; ui: panel.ui`. An item of your own is walked too when it has `property bool focusStop: true` and a
+`function activate()`. The panel is handed:
+
+| property | |
+|---|---|
+| `pal`, `ui`, `u(n)` | the screen's colours; how large things are there; `n` design pixels |
+| `screenName`, `maxHeight` | where it is, and the room there is |
+| `options` | its own options, as they're set |
+| `args` | what it was opened with: `Shell.toggle("you.focus", screenName, null, {minutes: 5})` |
+
+and says `implicitWidth` (380 if it doesn't), `middle: true` to stand in the middle of the screen, `enter()` for each time it comes up;
+`close()` closes it. One that sees to its keys and its scrolling itself starts from [`SheetContent`](../qml/Atom/SheetContent.qml).
+With `"alone": true` the pointer resting on another island doesn't change it for that one's.
+
+What more than one part of an add-on goes by (the time the example's timer has left: its panel and its switch both say it) belongs in a
+QML module of its own with a singleton: `qml/YouFocus/`.
+
+A **widget** of the taskbar can draw its panel itself: then the panel has no `file`, and in the widget is
+`PortalHost { widget: root; kind: "marta.tides"; screenName: root.screenName; popup: root.popup }` ([cups](examples/bar)).
 
 ## On the desktop
 
@@ -278,6 +317,23 @@ it weren't there. Without the property it shows whenever nothing covers the scre
 `{"kind": "switch", "says": {"on": "Doesn't sleep", "off": "Sleeps as usual"}}` is a switch of the Control Center that turns the add-on on
 and off, with everything it brings. It's the only thing that stays while the add-on is off (and a button with `toggle`).
 
+With a `file` it's a switch for whatever you like, there while the add-on is on. Its root is a
+[`ControlSwitch`](../qml/Atom/ControlSwitch.qml), which draws nothing; it says how things are, and Atom draws it as its own:
+
+| property | |
+|---|---|
+| `on`, `busy` | how it is now; working on what was asked |
+| `icon`, `label` | what it shows: a symbol, and what's under its circle: a name, or what it's on ("18 min left") |
+| `here`, `why` | `false`: there's nothing to switch now, so it isn't shown; and why, for where they're arranged ("shows on battery") |
+| `page` | a `Component` with more to choose: rows, levels. The name under the switch gets an arrow and opens it; so does the Menu key |
+| `settings` | the page of Atom Settings with the rest |
+| `press()` | what a press does |
+| `enter()` | the Control Center came up: look again at what doesn't say so by itself |
+
+It's handed `pal`, `ui`, `screenName`, `options` and `live`, and has `show()` and `back()` (its page), `run(["bin/tides", "--now"], (out, code) =>
+...)` for a program, `atom([...])` for one of Atom's commands, and `act("tides", () => ...)`: whatever changes something on this computer goes
+through that, so the tests can press it and nothing happens. People put the switches in the order they like, and leave out the ones they don't.
+
 `{"kind": "service", "units": ["tides.timer"], "starts": ["tides.service"]}`: systemd units of yours, in `systemd/`. `units` run while the
 add-on is on; `starts` are the ones those start (a timer's service), so Atom leaves them alone. Every one of them is a file there, with
 a name of your own: a system's unit isn't an add-on's to start or stop. With `needs` (the words of the add-on's `needs`) they only run
@@ -303,8 +359,9 @@ Answers are JSON on the standard output; a hook that fails (an exit status other
 ## What Atom hands your QML
 
 `import Rice` is how Atom looks: `RicePalette` (the screen's colours, live), `Tokens` (sizes, radii, durations), `Glyph` (icons), `Pill`,
-`PopupHeader`, `WatchedJson` (a file, read again when it changes). `import Atom` is the shell: `Prefs` (settings), `Shell` (panels),
-`Island`, `BarButton`, `Bus`. Atom's own things use nothing else, so whatever one of them does is an example.
+`PopupHeader`, `WatchedJson` (a file, read again when it changes), `RiceShell` (runs a program). `import Atom` is the shell: `Prefs`
+(settings: `get`, `put`, `moduleOpt`, `setModuleOpt`), `Shell` (panels: `toggle`, `open`, `close`; `settings(page)`), `Battery`, `Island`,
+`BarButton`, `SheetPanel` and its parts, `ControlSwitch`, `Bus`. Atom's own things use nothing else, so whatever one of them does is an example.
 
 Four habits keep a desktop fast: watch, don't poll; no program started for what a file says; nothing that moves for ever; nothing at all
 while nobody sees it (`Shell.barShown(screen)`). Use `Tokens.ms(200)` for durations: they follow the person's animation speed.

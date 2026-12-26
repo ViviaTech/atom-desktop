@@ -4,7 +4,7 @@ import QtQuick
 // It draws nothing: the widget does, the same for every button. Set what you know, leave the rest.
 //
 //   import Atom
-//   BarButton {                                     // the room's lights (qml/Atom/buttons/Room.qml)
+//   BarButton {                                     // the room's lights (modules/room/Button.qml)
 //       present: RoomLight.present
 //       lit: RoomLight.anyOn
 //       tip: "Lamp: warm, 40%"

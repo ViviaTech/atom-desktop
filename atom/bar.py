@@ -572,62 +572,6 @@ def remove_panel(old, new):
     return gone
 
 
-CLIPBOARD = ["plasmashell", "show-on-mouse-pos", "plasmashell", "Show Clipboard Items at Mouse Position"]
-
-
-def _accel():
-    import dbus
-    return dbus.Interface(dbus.SessionBus().get_object("org.kde.kglobalaccel", "/kglobalaccel", introspect=False),
-                          "org.kde.KGlobalAccel")
-
-
-def _keys(*codes):
-    import dbus
-    return dbus.Array([dbus.Struct((dbus.Array([c, 0, 0, 0], signature="i"),), signature="ai") for c in codes], signature="(ai)")
-
-
-def holders(accel, code):
-    """[(component, action)] of who has a global shortcut on the key `code` (Qt's number of it)."""
-    import dbus
-    found = accel.globalShortcutsByKey(_keys(code)[0], dbus.Struct((dbus.Int32(0),), signature="i"))
-    return [(str(x[2]), str(x[0])) for x in found]
-
-
-META = 0x10000000
-
-
-def give_keys(cfg=None):
-    """The keys of the main screen's bar: Meta+V on the status island or Quick settings (the clipboard's history) and the ones modules
-    ask for their panel (`keys`, Meta and a letter). Only a key nobody has: Meta+V may also be taken
-    from KDE's clipboard list while that still has it by default (the same history, drawn by Atom). A widget that has a
-    key keeps it. Returns [(key, widget)] given."""
-    from . import modules
-    from .panel import QUICK, STATUS
-    want = {STATUS: "Meta+V", QUICK: "Meta+V"} | {m.widget: m.keys for m in modules.discover()
-                                 if m.widget and m.keys and modules.is_enabled(m, cfg)}
-    accel, given = _accel(), []
-    main = next((b for b in bars() if b["kind"] == "atom" and b["screen"] == 0), None)
-    for plugin, key in want.items():
-        if not any(w["type"] == plugin for w in (main or {}).get("widgets", [])):
-            continue
-        js = f"var w = panelById({main['id']}).widgets({json.dumps(plugin)})[0]; "
-        if _shell(js + "print(w.globalShortcut || '')"):
-            continue
-        code = META + ord(key[-1])
-        have = holders(accel, code)
-        if have == [tuple(CLIPBOARD[:2])] and plugin in (STATUS, QUICK) and accel.shortcutKeys(CLIPBOARD) == accel.defaultShortcutKeys(CLIPBOARD):
-            changes.keys(CONFIG / "kglobalshortcutsrc", {("plasmashell",): {
-                CLIPBOARD[1]: (f"Meta+V,Meta+V,{CLIPBOARD[3]}", f"none,Meta+V,{CLIPBOARD[3]}")}})
-            accel.setForeignShortcutKeys(CLIPBOARD, _keys())
-            have = holders(accel, code)
-        if have:
-            util.log("%s stays with %s %s", key, *have[0])
-            continue
-        _shell(js + f"w.globalShortcut = {json.dumps(key)}; print('ok')")
-        given.append((key, plugin))
-    return given
-
-
 def layout_template(cfg=None):
     """Plasma's "Add Panel" entry for an Atom bar: {relative path: text} of a layout template package (its
     layout.js = atom/js/atombar-layout.js with today's template; Plasma picks the screen and a free edge)."""

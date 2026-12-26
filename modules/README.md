@@ -41,7 +41,7 @@ A path that starts with `@/` is from the repo's root. After a change of one of t
 
 ## Native Room Lighting Connector (`~/.config/atom-plasma/room.json`)
 
-Atom's native `room` module ships **only** a device-agnostic lighting connector (`qml/Atom/RoomLight.qml`) and UI shell (`qml/Atom/panels/Room.qml`, Control Center room rows, status island button). Hardware-specific lamp, strip, or display drivers are user-local services outside this repository.
+Atom's native `room` module ships **only** a device-agnostic lighting connector (`qml/Atom/RoomLight.qml`) and UI shell (`modules/room/Panel.qml`, Control Center room rows, status island button). Hardware-specific lamp, strip, or display drivers are user-local services outside this repository.
 
 When `~/.config/atom-plasma/room.json` is absent or empty (or `room` is set to `off` in Settings), `RoomLight` runs zero timers, makes zero HTTP requests, and hides every Room control across the desktop.
 

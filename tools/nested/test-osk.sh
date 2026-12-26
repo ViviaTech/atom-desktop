@@ -7,6 +7,7 @@
 # held repeats), then sizes it by its tools and a corner (only logged: nothing is saved).
 # Shell.debug: keys and modifiers are only logged. Exit 0 = all good.
 set -u
+export ATOM_NESTED_LOCK=1        # (what's written stays inside)
 here=$(cd "$(dirname "$0")" && pwd)
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
@@ -68,6 +69,14 @@ cat > "$t/inner.sh" <<I
 #!/bin/bash
 source "\$ATOM_NESTED/env.sh"
 printf '%s\n' "${ATOM_STYLE:-simplified}" > "\$N/config/atom-test-style"
+for i in 0 1; do cp "\$HOME/.local/state/rice/palette.json" "\$HOME/.local/state/rice/palette-Virtual-\$i.json"; done
+python3 - "\$HOME/.local/state/rice" <<'P'
+import json, sys
+for i in "01":          # (each screen is one that's known: what's its own is kept by its id)
+    f = f"{sys.argv[1]}/palette-Virtual-{i}.json"
+    d = json.load(open(f)) | {"_display": {"id": "TEST-" + i}}
+    open(f, "w").write(json.dumps(d))
+P
 start_plasma 8
 step() { mark "\$1"; echo "## \$1" >> "\$N/out/app.log"; }
 post() { qdbus6 org.kde.plasmashell /Atom org.viviatech.Atom.Post pad "\$1" >/dev/null; }
@@ -123,10 +132,10 @@ between "Super on, Ctrl still locked"                  "Super once" "Super spent
 between "the controller's own key spends Super"        "Super spent" "hide" 'ATOM pad mods \{"shift":0,"ctrl":2,"alt":0,"meta":0\}'
 [ "$(sed -n "/ATOM ## held/,/ATOM ## after/p" "$L" | grep -c 'ATOM pad key 30 4')" -ge 4 ] && echo "ok   a key held repeats" || { echo "FAIL a key held repeats"; fail=1; }
 sed -n "/ATOM ## after/,/ATOM ## smaller/p" "$L" | grep -q 'ATOM pad key' && { echo "FAIL ...until it's let go"; fail=1; } || echo "ok   ...until it's let go"
-between "the tools make it smaller, and it's kept"     "smaller" "a corner" 'ATOM pad keyboard kept \{"osk":\{"[^"]+":\{"size":0\.8,"x":null'
+between "the tools make it smaller, and it's kept"     "smaller" "a corner" 'ATOM settings run \{"screens":\{"[^"]+":\{"keyboard":\{"size":0\.8,"x":"auto"'
 between "a corner sizes it"                            "a corner" "its own place" 'ATOM pad keyboard sized to'
-between "...kept with its place"                       "a corner" "its own place" 'ATOM pad keyboard kept \{"osk":\{"[^"]+":\{"size":0\.[0-9]+,"x":0\.[0-9]+,"y":'
-between "and back to its own size and place"           "its own place" "hide" 'ATOM pad keyboard kept \{"osk":\{"[^"]+":null'
+between "...kept with its place"                       "a corner" "its own place" 'ATOM settings run \{"screens":\{"[^"]+":\{"keyboard":\{"size":0\.[0-9]+,"x":0\.[0-9]+,"y":'
+between "and back to its own size and place"           "its own place" "hide" 'ATOM settings run \{"screens":\{"[^"]+":\{"keyboard":\{"size":1,"x":"auto"'
 between "hiding lets every modifier go"                "hide" "show, no screen" 'ATOM pad mods \{"shift":0,"ctrl":0,"alt":0,"meta":0\}'
 between "with none named, on the active window's"      "show, no screen" "hide again" 'pad keyboard shown on Virtual-0'
 between "over the launcher, on the launcher's screen"  "show over launcher" "hide over launcher" 'pad keyboard shown on Virtual-0'

@@ -378,6 +378,13 @@ class Before(unittest.TestCase):
         self.assertEqual(look, {"name": "Night", "format": 4, "set": {"desk.clock.face": "orbit", "desk.widgets": ["clock", "music"], "ui.size": 1.1},
                                 "layout": [{"id": "Q", "set": {"windows.tint": ""}}]})
 
+    def test_the_switches_go_by_what_they_switch(self):
+        """The Control Center's had names of their own; what's an add-on's now goes by it."""
+        for v in (2, 3):
+            got = self.settings({"version": v, "control": {"order": ["wifi", "saver", "module:voice", "tv"], "hidden": ["module:room"]}})
+            self.assertEqual(got["control"], {"order": ["wifi", "battery_saver", "voice", "tv_focus"], "hidden": ["room"]})
+        self.assertNotIn("control", self.settings({"version": 3, "desk": {"media": "L"}}))
+
     def test_every_places_name(self):
         """What a saved place was called is a place of today's."""
         for new in names.PLACED.values():

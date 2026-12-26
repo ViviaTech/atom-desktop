@@ -4,12 +4,21 @@ import Atom
 import Rice
 import "walk.js" as Walk
 
-// The keys' (and a game pad's) way through a small panel: the control center's walk (panels/Control.qml) for one page. The
-// focus goes over every shown item with `focusStop` under `page`, each with activate() (Enter, Space, the pad's A), maybe
-// menu() (the Menu key, the pad's X) and remove() (Delete); Up/Down/Left/Right go to the nearest stop that way, Tab and
-// Shift+Tab (RB, LB) to the next group (`stopCol` on an item around its stops makes them one). The first key only shows
-// where the focus is; the pointer moving hides it. A stop can say what the ring goes round (`ringItem`) and which name it's
-// found by when its row is made anew (`stopLabel`). A line being typed in (Field.qml) has the keys to itself.
+// The keys' (and a game controller's) way through a panel. The focus goes over every shown item under `page` that has `focusStop`,
+// each with activate() (Enter, Space, the pad's A), maybe menu() (the Menu key, the pad's X) and remove() (Delete). Up, Down, Left
+// and Right go to the nearest stop that way (walk.js); Tab and Shift+Tab (RB, LB) to the next group. An item around some stops makes
+// them a group with `stopCol`, the column it is in: Up and Down stay in theirs, and -1 is a row across them all.
+//
+// A stop with `stopKind`
+//   "level"     has stepBy(±1): Left and Right step it (`writable` false: they walk on)
+//   "pillar"    has stepBy() too, but stands across the way: Enter picks it up (`grabbed`), then Up and Down change it, until
+//               Enter or Esc puts it down (`usable` false: it can't be)
+//   "mover"     is a row that can change places: the Menu key picks it up (while it `holds`)
+//   "field"     is a line to type in (Field.qml), which has the keys to itself and gives them back
+// It can say what the ring goes round (`ringItem`, `ringGap`) and what it's found by when its row is made anew (`stopLabel`, `label`
+// or `title`).
+//
+// The first key only shows where the focus is; the pointer moving hides it. The ring is the person's own (Rice Selector).
 //
 //   Item { focus: true; Keys.onPressed: event => { event.accepted = walk.press(event.key) }
 //       SelectorLayer { selector: walk.selector; part: "glow"; ... }      the glow, under the content
@@ -29,12 +38,15 @@ Item {
 
     property Item focusItem: null
     property bool keyed: false
+    property Item grabbed: null
     property string focusName: ""
 
     function stops() {
         const out = []
         const walk = it => {
-            for (const c of it.children) {
+            const kids = it.children
+            for (let i = 0; i < kids.length; i++) {
+                const c = kids[i]
                 if (!c.visible || c.opacity < 0.5) continue
                 if (c.focusStop === true) out.push(c)
                 else walk(c)
@@ -44,66 +56,98 @@ Item {
         return out
     }
     function boxOf(it) { return it.mapToItem(w, 0, 0, it.width, it.height) }
-    function groupOf(it) {
-        for (let c = it; c && c !== page; c = c.parent) if (c.stopCol !== undefined) return c
-        return page
+    // the group a stop is in, and its column
+    function placeOf(it) {
+        for (let c = it; c && c !== page; c = c.parent) if (c.stopCol !== undefined) return { col: c.stopCol, group: c }
+        return { col: 0, group: page }
     }
-    function nameOf(it) { return String(it.stopLabel || "") }
+    function nameOf(it) { return String(it.stopLabel || it.label || it.title || "") }
     function neighbour(from, dx, dy) {
         const ss = stops().filter(s => s !== from)
-        const i = Walk.nearest(boxOf(from), 0, ss.map(s => ({ box: boxOf(s), col: 0 })), dx, dy, u(2))
+        const i = Walk.nearest(boxOf(from), placeOf(from).col, ss.map(s => ({ box: boxOf(s), col: placeOf(s).col })), dx, dy, u(2))
         return i >= 0 ? ss[i] : null
     }
+    // the next group's first stop, or the one before's
     function nextGroup(dir) {
-        const order = []
+        const groups = []
         for (const s of stops()) {
-            const g = groupOf(s)
-            let e = order.find(x => x.g === g)
-            if (!e) { e = { g: g, col: 0, y: boxOf(s).y, first: s }; order.push(e) }
+            const at = placeOf(s), b = boxOf(s)
+            let g = groups.find(x => x.group === at.group)
+            if (!g) groups.push(g = { group: at.group, col: at.col, y: b.y, stops: [] })
+            g.y = Math.min(g.y, b.y)
+            g.stops.push({ stop: s, x: b.x, y: b.y })
         }
-        const by = Walk.readingOrder(order).map(i => order[i])
-        const i = Walk.stepGroup(focusItem ? by.findIndex(e => e.g === groupOf(focusItem)) : -1, by.length, dir)
-        return i < 0 ? null : by[i].first
+        const order = Walk.readingOrder(groups).map(i => groups[i])
+        const i = Walk.stepGroup(focusItem ? order.findIndex(g => g.stops.some(s => s.stop === focusItem)) : -1, order.length, dir)
+        return i < 0 ? null : order[i].stops.sort((p, q) => p.y - q.y || p.x - q.x)[0].stop
     }
     function go(it) { if (it) { focusItem = it; relens("key") } }
-    // the focus's stop went (its row was put away, a field closed): the one of its name, else what's nearest to where it
-    // was, else where the keys start
+    function put() { grabbed = null }
+    // The focus's stop went: the one it was in (a field's row), the one of its name, else what's nearest to where it was, else
+    // where the keys start
     property var was: null                      // its box
     function refocus(how) {
+        if (!page.visible) return               // (a page fading in: its stops show once it does)
         const ss = stops()
         if (!focusItem || ss.indexOf(focusItem) < 0) {
             const off = s => { const b = boxOf(s); return Math.abs(b.y + b.height / 2 - was.y - was.height / 2) + 0.1 * Math.abs(b.x - was.x) }
-            focusItem = (focusName ? ss.find(s => nameOf(s) === focusName) : null)
+            let up = focusItem ? focusItem.parent : null
+            while (up && ss.indexOf(up) < 0) up = up.parent
+            focusItem = up || (focusName ? ss.find(s => nameOf(s) === focusName) : null)
                 || (was && ss.length ? ss.reduce((a, b) => off(b) < off(a) ? b : a) : null) || home()
         }
         relens(how || "key")
     }
     function home() { return (first ? first() : null) || stops()[0] || null }
+    // another page in the same panel: the keys start anew there, or on `on`
+    function turn(on) {
+        put()
+        focusName = ""
+        was = null
+        focusItem = on || null
+        Qt.callLater(w.refocus, "appear")
+    }
+    // the keys come back from a line being typed in: with one of its own that walks on, or with none
+    function takeKeys(event) {
+        keyed = true
+        if (event) press(event.key)
+        else Qt.callLater(w.refocus)
+    }
     readonly property Item typingIn: { const a = w.Window.activeFocusItem; return a && a.parent && a.parent.stopKind === "field" ? a.parent : null }
     onTypingInChanged: if (typingIn) { focusItem = typingIn; relens("key") }
 
     function press(k) {
         if (typingIn) return false
+        if (k === Qt.Key_Escape && grabbed) { put(); return true }
         if ([Qt.Key_Up, Qt.Key_Down, Qt.Key_Left, Qt.Key_Right, Qt.Key_Tab, Qt.Key_Backtab, Qt.Key_Return, Qt.Key_Enter,
              Qt.Key_Space, Qt.Key_Menu, Qt.Key_Delete].indexOf(k) < 0) return false
         const lost = !focusItem || stops().indexOf(focusItem) < 0
         if (!keyed || lost) {
+            // the first key shows where the focus is (Tab already goes on)
             if (lost) refocus("jump")
             const shown = keyed
-            keyed = true
+            keyed = true                        // (the ring shows: onKeyedChanged)
             if (shown) relens("appear")
             if (k !== Qt.Key_Tab && k !== Qt.Key_Backtab) return true
         }
         const f = focusItem
         if (!f) return true
+        const enter = k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Space
+        if (grabbed) {
+            if (grabbed === f && (k === Qt.Key_Up || k === Qt.Key_Down)) { f.stepBy(k === Qt.Key_Up ? 1 : -1); soon.restart(); return true }
+            put()
+            if (enter || (k === Qt.Key_Menu && f.stopKind === "mover")) return true
+        }
+        const steps = f.stopKind === "level" && f.writable !== false
         if (k === Qt.Key_Up) go(neighbour(f, 0, -1))
         else if (k === Qt.Key_Down) go(neighbour(f, 0, 1))
-        else if (k === Qt.Key_Left) go(neighbour(f, -1, 0))
-        else if (k === Qt.Key_Right) go(neighbour(f, 1, 0))
+        else if (k === Qt.Key_Left) { if (steps) f.stepBy(-1); else go(neighbour(f, -1, 0)) }
+        else if (k === Qt.Key_Right) { if (steps) f.stepBy(1); else go(neighbour(f, 1, 0)) }
         else if (k === Qt.Key_Tab) go(nextGroup(1))
         else if (k === Qt.Key_Backtab) go(nextGroup(-1))
         else if (k === Qt.Key_Delete) { if (f.remove) f.remove() }
-        else if (k === Qt.Key_Menu) { if (f.menu) f.menu(); else if (f.remove) f.remove() }
+        else if (k === Qt.Key_Menu) { if (f.stopKind === "mover") { if (f.holds) grabbed = f } else if (f.menu) f.menu(); else if (f.remove) f.remove() }
+        else if (f.stopKind === "pillar") { if (f.usable) grabbed = f }
         else if (f.activate) f.activate()
         soon.restart()
         return true
@@ -113,9 +157,10 @@ Item {
         property point last: Qt.point(-1, -1)
         onPointChanged: {
             const p = point.scenePosition
-            if (Math.abs(p.x - last.x) + Math.abs(p.y - last.y) > 3) { if (last.x >= 0) w.keyed = false; last = p }
+            if (Math.abs(p.x - last.x) + Math.abs(p.y - last.y) > 3) { if (last.x >= 0) { w.keyed = false; w.put() } last = p }
         }
     }
+    onGrabbedChanged: if (Shell.debug && log) console.warn("ATOM", log, grabbed ? "picked up " + nameOf(grabbed) : "put down")
     onKeyedChanged: {
         if (Shell.debug && log) console.warn("ATOM", log, "keys", keyed ? "on " + (focusItem ? nameOf(focusItem) : "") : "off")
         if (!keyed) was = null
@@ -123,10 +168,15 @@ Item {
         relens("appear")
     }
     onFocusItemChanged: {
+        if (grabbed && grabbed !== focusItem) put()
         if (!focusItem) { relens("jump"); if (keyed) Qt.callLater(w.refocus); return }
         focusName = nameOf(focusItem)
         if (keyed) Reader.stop(focusItem)
-        if (Shell.debug && log && keyed) console.warn("ATOM", log, "focus", focusItem.stopKind || "stop", JSON.stringify(focusName))
+        if (Shell.debug && log) console.warn("ATOM", log, "focus", focusItem.stopKind || "stop", JSON.stringify(focusName))
+    }
+    Connections {
+        target: w.page
+        function onVisibleChanged() { if (w.page.visible) Qt.callLater(w.refocus, "appear") }
     }
 
     Selector { id: sel; style: Prefs.get("motion.ring"); unit: w.u(1) }
@@ -162,6 +212,7 @@ Item {
     Connections {       // it stays on its stop while the rows around it move
         target: w.focusItem
         ignoreUnknownSignals: true
+        function onYChanged() { w.relens("key"); soon.restart() }
         function onHeightChanged() { w.relens("key"); soon.restart() }
         function onVisibleChanged() { Qt.callLater(w.refocus) }
     }

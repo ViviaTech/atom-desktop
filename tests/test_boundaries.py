@@ -13,8 +13,10 @@ CODE = {".py", ".qml", ".js", ".sh"}
 
 # Atom's looks: they see Plasma only through what the bar or the shell hands them. A folder of looks is one whose
 # folders are add-ons (styles/<id>/addon.json, materials/<id>/addon.json ...); an editor of them is an Editor.qml and the
-# editor/ beside it.
-LOOKS = sorted({str(f.parent.parent.relative_to(ROOT)) for f in (ROOT / "qml").rglob("addon.json")}
+# editor/ beside it. The panels and the Control Center's switches are no looks: they're what KDE's services (networks, sound, power,
+# notifications) are used through.
+SERVICES = {"qml/Atom/panels", "qml/Atom/switches"}
+LOOKS = sorted({str(f.parent.parent.relative_to(ROOT)) for f in (ROOT / "qml").rglob("addon.json")} - SERVICES
                | {str(f.relative_to(ROOT)) for d in ("Editor.qml", "editor") for f in (ROOT / "qml").rglob(d)})
 PLASMA_IN_LOOKS = re.compile(r"^\s*import\s+org\.kde\.plasma|\bPlasmoid\b|\bPlasmaCore\b|\bPanelView\b|evaluateScript", re.M)
 
@@ -69,6 +71,8 @@ class Boundaries(unittest.TestCase):
             self.assertTrue(any(files(r)) or any((ROOT / r).rglob("*.glsl")), r)
         for r in SCRIPTING | PANELVIEW:
             self.assertTrue((ROOT / r).is_file(), r)
+        for r in SERVICES:
+            self.assertTrue((ROOT / r).is_dir(), r)
 
 
 if __name__ == "__main__":

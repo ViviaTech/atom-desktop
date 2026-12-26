@@ -28,13 +28,7 @@ class Declared(unittest.TestCase):
 
     def test_the_rooms_lights(self):
         t = addons.thing("button", "room/lights")
-        self.assertEqual((t.addon.id, t["panel"], t.file.parts[-2:]), ("room", "room", ("buttons", "Room.qml")))
-
-    def test_panels_are_the_shells(self):
-        shell = (ROOT / "qml/Atom/Shell.qml").read_text()
-        for t in self.every:
-            if t["panel"] and t.addon.tier == "native":
-                self.assertIn(f"        {t['panel']}: Qt.resolvedUrl(", shell, t.key)
+        self.assertEqual((t.addon.id, t["panel"], t.file.parts[-2:]), ("room", "room", ("room", "Button.qml")))
 
     def test_live_files_are_bar_buttons(self):
         for t in self.every:

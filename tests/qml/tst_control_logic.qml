@@ -1,8 +1,8 @@
 import QtQuick
 import QtTest
-import "../../qml/Atom/panels/parts/devices.js" as Bt
-import "../../qml/Atom/panels/parts/quiet.js" as Quiet
-import "../../qml/Atom/panels/parts/order.js" as Order
+import "../../qml/Atom/switches/bt/devices.js" as Bt
+import "../../qml/Atom/switches/dnd/quiet.js" as Quiet
+import "../../qml/Atom/panels/control/order.js" as Order
 
 // The Control Center's small decisions (tests/test_control_levels.py runs it with qmltestrunner): which Bluetooth devices it
 // names (devices.js), until when Do Not Disturb lasts (quiet.js), and the switches' order (order.js).
@@ -57,18 +57,18 @@ TestCase {
         verify(Quiet.forever(new Date(2036, 11, 24), now))
     }
 
-    readonly property var all: ["dnd", "night", "vpn", "power", "module:voice"]
+    readonly property var all: ["dnd", "night", "vpn", "power", "voice"]
     function test_order() {
         const at = (o, h) => Order.arrange(all, o, h).map(e => (e.shown ? "" : "-") + e.id).join(" ")
-        compare(at(undefined, undefined), "dnd night vpn power module:voice")
-        compare(at(["power", "dnd"], ["night"]), "power module:voice dnd -night vpn")       // (the others after what they follow by default)
-        compare(at(["gone", "vpn", "vpn", "dnd", "night", "power", "module:voice"], ["gone"]), "vpn dnd night power module:voice")
-        compare(at("nonsense", 3), "dnd night vpn power module:voice")
+        compare(at(undefined, undefined), "dnd night vpn power voice")
+        compare(at(["power", "dnd"], ["night"]), "power voice dnd -night vpn")       // (the others after what they follow by default)
+        compare(at(["gone", "vpn", "vpn", "dnd", "night", "power", "voice"], ["gone"]), "vpn dnd night power voice")
+        compare(at("nonsense", 3), "dnd night vpn power voice")
     }
     function test_order_changes() {
-        compare(Order.move(all, "vpn", -1), ["dnd", "vpn", "night", "power", "module:voice"])
+        compare(Order.move(all, "vpn", -1), ["dnd", "vpn", "night", "power", "voice"])
         compare(Order.move(all, "dnd", -1), all)
-        compare(Order.move(all, "dnd", 9), ["night", "vpn", "power", "module:voice", "dnd"])
+        compare(Order.move(all, "dnd", 9), ["night", "vpn", "power", "voice", "dnd"])
         compare(Order.toggle(["vpn"], "vpn", true), [])
         compare(Order.toggle(undefined, "vpn", false), ["vpn"])
         compare(Order.toggle(["vpn"], "vpn", false), ["vpn"])

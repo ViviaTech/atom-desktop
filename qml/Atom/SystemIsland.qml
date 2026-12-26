@@ -1,5 +1,4 @@
 import QtQuick
-import org.kde.plasma.plasma5support as P5Support
 import org.kde.plasma.private.volume as Vol
 import org.kde.plasma.networkmanagement as PlasmaNM
 import org.kde.bluezqt as BluezQt
@@ -36,11 +35,6 @@ Island {
     readonly property bool btConnected: Array.prototype.slice.call(bt.devices || []).some(d => d.connected)
     readonly property var sink: Vol.PreferredDevice.sink
     Vol.SourceOutputModel { id: recording }
-    P5Support.DataSource { engine: "powermanagement"; connectedSources: ["Battery"]; onNewData: (s, d) => sys.batt = d }
-    property var batt: ({})
-    readonly property bool hasBattery: batt["Has Battery"] === true
-    readonly property int charge: Number(batt["Percent"]) || 0
-    readonly property bool charging: batt["State"] === "Charging" || batt["State"] === "FullyCharged"
     NM.Settings { id: notifySettings }
     readonly property bool dnd: { const t = notifySettings.notificationsInhibitedUntil; return !!t && !isNaN(t) && t > new Date() }
 
@@ -53,8 +47,8 @@ Island {
         if (bt.bluetoothOperational && btConnected) g.push({ g: "bluetooth_connected", c: ricePalette.fg, t: "Bluetooth" })
         g.push({ g: !sink || sink.muted ? "volume_off" : sink.volume > 65536 * 0.6 ? "volume_up" : sink.volume > 0 ? "volume_down" : "volume_mute", c: !sink || sink.muted ? ricePalette.muted : ricePalette.fg,
                  t: !sink || sink.muted ? "Sound off" : "Sound " + Math.round(sink.volume / 655.36) + "%" })
-        if (hasBattery) g.push({ g: charging ? "battery_charging_full" : charge <= 10 ? "battery_alert" : "battery_" + Math.min(6, Math.round(charge / 100 * 6)) + "_bar",
-                                 c: !charging && charge <= 15 ? ricePalette.bad : ricePalette.fg, t: "Battery " + charge + "%" + (charging ? ", charging" : "") })
+        if (Battery.here) g.push({ g: Battery.glyph(10), c: !Battery.charging && Battery.charge <= 15 ? ricePalette.bad : ricePalette.fg,
+                                   t: "Battery " + Battery.charge + "%" + (Battery.charging ? ", charging" : "") })
         return g
     }
     readonly property string says: glyphs.map(g => g.t).join("  ·  ")

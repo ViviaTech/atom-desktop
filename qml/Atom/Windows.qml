@@ -184,7 +184,7 @@ Item {
         // Not while the launcher, the power page or the taskbar editor is still open elsewhere (it moved to another
         // screen with the pointer), nor under Game Keeper's game menu (the power page or the launcher opened from it
         // hands back to it): it would take their keyboard
-        if (Shell.kind in Shell.solo) return
+        if (Shell.alone(Shell.kind)) return
         for (const id of [keysFrom, fallback]) {
             const idx = id ? rowOf(id) : null
             // (a window of another virtual desktop would take you there)

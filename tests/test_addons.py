@@ -638,6 +638,13 @@ class Command(Home):
         self.assertEqual(style.call_args[0][0], [5])
         self.assertEqual(sorted(drop.call_args[0][0]), ["com.marta.tides", "com.viviatech.button#marta.tides"])
 
+    def test_a_button_for_a_panel_that_isnt_there(self):
+        """It may be another add-on's, so it's said and not refused."""
+        notes = lambda panel, *more: check.look(self.make(brings=[{"kind": "button", "panel": panel}, *more], files={"Panel.qml": "import QtQuick\nItem {}\n"})).notes
+        for there in ("calendar", "power", "marta.tides"):
+            self.assertEqual(notes(there, *[{"kind": "panel", "file": "Panel.qml"}] * (there == "marta.tides")), [])
+        self.assertIn("no panel is called that", notes("calender")[0])
+
     def test_atoms_own_arent_the_persons_to_remove(self):
         self.assertIn("is Atom's own", self.refused("remove", "claude"))
         self.assertIn("you have no add-on 'nothing'", self.refused("off", "nothing"))
@@ -766,7 +773,7 @@ class Before(Home):
         self.everything()
         read = lambda p: fmt.parse(old.to_new(util.CONFIG / p), util.CONFIG / p, plain=True)
         a = read("modules/moonlet")
-        self.assertEqual((a.id, a.name, a.line, a.widget, a.slot, a.keys), ("moonlet", "Moonlet", "Round and round", "com.user.moonlet", "meters", "Meta+O"))
+        self.assertEqual((a.id, a.name, a.line, a.widget, a.slot, a.of("panel")[0]["keys"]), ("moonlet", "Moonlet", "Round and round", "com.user.moonlet", "meters", "Meta+O"))
         self.assertEqual(sorted(t.kind for t in a.things), ["bar", "button", "figure", "panel", "service", "strip", "switch"])
         self.assertEqual([(o.path, o.default) for o in a.options], [("modules.moonlet.config.clock", True), ("modules.moonlet.config.speed", 3), ("modules.moonlet.config.star", "a")])
         self.assertEqual((a.of("figure")[0]["when"], a.needs[0].commands), ("clock", ("moonlet",)))

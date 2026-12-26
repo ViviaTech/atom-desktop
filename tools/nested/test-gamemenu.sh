@@ -129,7 +129,7 @@ between "Enter on a notice fixes what it says (dry)" "panel notice" "panel end" 
 between "the keys go through to Settings"         "panel end" "panel esc" 'ATOM gamekeeper sel 10'
 n=$(sed -n "/ATOM ## panel keys/,/ATOM ## panel esc/p" "$L" | grep -c 'ATOM gamekeeper sel')
 [ "$n" -ge 2 ] && echo "ok   the keys walk it" || { echo "FAIL the keys walk it"; fail=1; }
-errs=$(grep -E "GameMenu|GameKeeper|Pad.qml|Shell.qml|Control.qml" "$L" | grep -E "Error|TypeError|ReferenceError|Cannot|Unable|not a type|is not defined|Could not set|Binding loop|Invalid property|no panel for" | sort -u | head)
+errs=$(grep -E "GameMenu|gamekeeper/|Pad.qml|Shell.qml|panels/control/" "$L" | grep -E "Error|TypeError|ReferenceError|Cannot|Unable|not a type|is not defined|Could not set|Binding loop|Invalid property|no panel for" | sort -u | head)
 [ -n "$errs" ] && { echo "$errs"; fail=1; }
 echo "logs: $N/out"
 exit $fail

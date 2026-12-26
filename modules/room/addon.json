@@ -5,6 +5,7 @@
   "core": true,
   "order": 90,
   "line": "Your room's lights in the Control Center",
+  "words": "lamps lights colour brightness scenes",
   "icon": "light",
   "needs": ["room_drivers"],
   "brings": [
@@ -15,7 +16,8 @@
       "line": "Lit while a light is on; the wheel dims them",
       "icon": "lightbulb",
       "panel": "room",
-      "file": "@/qml/Atom/buttons/Room.qml"
-    }
+      "file": "Button.qml"
+    },
+    {"kind": "panel", "file": "Panel.qml", "line": "Colour, brightness and scenes of every light."}
   ]
 }

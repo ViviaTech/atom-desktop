@@ -3,7 +3,7 @@ import Rice
 
 // One panel surface that changes shape (the heart of the shell's "morphing" feel): it grows out of the
 // island it was opened from, glides and reshapes to another island's panel while open, and shrinks back
-// into its island when it closes. Each kind's content is a QML file (`panels`, kind -> url); the sheet
+// into its island when it closes. Each kind's content is a QML file (`source(kind)`; a SheetContent); the sheet
 // sizes itself to the content's implicit size and moves when that changes (a sub-page, a longer list).
 //
 // The shape moves on critically damped springs (no overshoot), stepped every frame: a new target half-way
@@ -19,14 +19,16 @@ Item {
     // bindings), so the island is always known before the sheet starts moving.
     readonly property string kind: _kind
     property string _kind: ""
-    property var panels: ({})                   // kind -> url of its content
+    property var source: k => ""                // where a kind's content is ("": there's none)
+    property var optionsOf: k => ({})           // ... and its options as they're set
+    property url broken                         // what stands in for one that can't be made
     property rect island: Qt.rect(0, 0, 0, 0)   // the island it grows from (this item's coordinates)
     property rect bounds: Qt.rect(0, 0, width, height)     // where it may go
     property var sideBar: null      // the bar its island is on, when that stands on a side of the screen: {edge, x, y, width, height}
     property real gap: 12                       // between the panel and the island's top
     property real pad: Tokens.space.lg          // around the content
     property real radius: Tokens.radius.xl
-    property var props: ({})                    // given to every content item (palette, screen, ...)
+    property var props: ({})                    // given to every content item (pal, screenName, ui)
 
     // the glass (plain colours; optional Liquid Glass when pal + liquid are supplied)
     property color fill: Tokens.neutral.dark
@@ -159,9 +161,14 @@ Item {
         if (!(s.item && s.kindLoaded === k && s.argsLoaded === a)) {
             s.kindLoaded = k
             s.argsLoaded = a
-            // every panel takes: ricePalette, screenName, ui (from props), kind and args (what it was opened with)
-            s.setSource(panels[k] || "", Object.assign({ kind: k, args: Shell.args }, props))
-            if (!s.item) { console.warn("Atom.Sheet: no panel for", k); return false }
+            const given = Object.assign({ kind: k, args: Shell.args }, props)
+            s.setSource(source(k), Object.assign({ options: optionsOf(k) }, given))
+            if (!s.item) {
+                console.warn("Atom.Sheet: no panel for", k)
+                s.setSource(broken, given)
+                if (!s.item) return false
+            }
+            else if (s.item.options !== undefined) s.item.options = Qt.binding(() => sheet.optionsOf(k))
             if (s.item.maxHeight !== undefined) s.item.maxHeight = Qt.binding(() => Math.max(0, sheet.roomH - 2 * sheet.pad))
             if (s.item.fromTop !== undefined) s.item.fromTop = Qt.binding(() => sheet.sideBar ? !sheet.low : !sheet.above)
             s.item.opacity = 0
@@ -178,7 +185,7 @@ Item {
     }
 
     function present(k, from) {
-        if (!(k in panels)) { dismiss(); return }
+        if (String(source(k)) === "") { dismiss(); return }
         const sameIsland = island.x === from.x && island.y === from.y && island.width === from.width
         if (k === _kind && sameIsland && (phase === "open" || phase === "opening")) return
         island = from

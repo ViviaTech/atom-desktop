@@ -24,7 +24,7 @@ PlasmoidItem {
     function openPanel() { portal.show() }
     function closePanel() { portal.close() }
     function hoverPanel() { portal.hover() }
-    Component.onCompleted: Qt.callLater(moveClawd)
+    Component.onCompleted: { Qt.callLater(moveClawd); Hotkeys.inherit(Plasmoid.id, "claude") }        // (its key was this widget's)
 
     ClaudePalette { id: pal; output: Screen.name }
     readonly property var palValues: pal.values     // Clawd takes the raw palette (it has its own `pal`)

@@ -255,6 +255,7 @@ atom walls-index                                                index wallpapers
 bin/pad.py status | mode auto|desktop|game                      game controller daemon (atom-plasma-pad.service)
 bin/boot.py login-keyboard [--remove] [--dry-run]               sign in with a controller on the login screen (needs root)
 atom welcome open                                               the first steps again: a few things to try
+atom open [PANEL]                                               the Control Center, the calendar ... or an add-on's panel
 atom keys [set KEY 'Meta+G' [--take] | clear KEY | reset KEY|--all | run KEY]    Atom's keys that work anywhere
 atom tiling toggle|tile|float [--screen ...]                    auto-tiling per screen
 atom displays [--fix]                                           monitors, arrangement, sizes

@@ -1,8 +1,8 @@
 import QtQuick
 import QtTest
-import "../../qml/Atom/panels/parts/audio.js" as Audio
+import "../../qml/Atom/panels/control/audio.js" as Audio
 
-// The Control Center's apps (qml/Atom/panels/parts/audio.js): streams grouped by app, each named by what it plays
+// The Control Center's apps (qml/Atom/panels/control/audio.js): streams grouped by app, each named by what it plays
 // (tests/test_control_levels.py runs it with qmltestrunner).
 TestCase {
     name: "Audio"

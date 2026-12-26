@@ -7,7 +7,7 @@ import Rice
 // (`Accessible` on each part), but two things Qt Quick keeps silent are done here, and only while a reader listens:
 //   - a plain Text isn't in what a reader sees. A surface asks for its texts while it shows: Reader.watch(root), and
 //     Reader.unwatch(root) as it goes. Texts inside a named control stay out (it speaks for them), glyphs too.
-//   - Atom's own focus (the ring of panels/parts/Walker.qml, Control.qml, the launcher) isn't Qt's, so nothing is told when it
+//   - Atom's own focus (the ring of panels/parts/Walker.qml, the launcher) isn't Qt's, so nothing is told when it
 //     moves: Reader.stop(item) says the control it came to, Reader.place(item, words, before) where a surface with rows and
 //     tabs of its own is now, Reader.say(item, words) anything else.
 // tools/nested/test-reader.sh reads the desktop as Orca would.

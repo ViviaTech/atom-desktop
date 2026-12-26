@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "id": "stats",
+  "name": "System",
+  "order": 50,
+  "line": "Processor, memory, graphics and temperatures.",
+  "words": "cpu gpu ram memory performance temperature usage",
+  "icon": "monitoring",
+  "brings": [{"kind": "panel"}]
+}

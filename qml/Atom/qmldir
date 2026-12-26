@@ -27,6 +27,7 @@ Material 1.0 Material.qml
 LiquidGlass 1.0 LiquidGlass.qml
 FloorWindow 1.0 FloorWindow.qml
 ScreenSurfaces 1.0 ScreenSurfaces.qml
+singleton Battery 1.0 Battery.qml
 singleton RoomLight 1.0 RoomLight.qml
 singleton Notify 1.0 Notify.qml
 singleton Hotkeys 1.0 Hotkeys.qml
@@ -36,8 +37,19 @@ singleton Reader 1.0 Reader.qml
 WelcomePill 1.0 WelcomePill.qml
 News 1.0 news.js
 Toasts 1.0 Toasts.qml
-NewsPanel 1.0 panels/NewsPanel.qml
+SheetContent 1.0 SheetContent.qml
+SheetPanel 1.0 SheetPanel.qml
+ControlSwitch 1.0 ControlSwitch.qml
+PanelRow 1.0 panels/parts/PanelRow.qml
+PanelButton 1.0 panels/parts/Push.qml
+PanelLevel 1.0 panels/parts/Level.qml
+PanelSwitch 1.0 panels/parts/Toggle.qml
+PanelField 1.0 panels/parts/Field.qml
+PanelTile 1.0 panels/parts/Tile.qml
+PanelCard 1.0 panels/parts/Card.qml
+PanelIcon 1.0 panels/parts/IconPush.qml
 Walker 1.0 panels/parts/Walker.qml
+NewsPanel 1.0 panels/NewsPanel.qml
 singleton Pad 1.0 Pad.qml
 Keyboard 1.0 Keyboard.qml
 KeyboardWindow 1.0 KeyboardWindow.qml

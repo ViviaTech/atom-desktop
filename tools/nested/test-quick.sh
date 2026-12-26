@@ -1,5 +1,5 @@
 #!/bin/bash
-# The light control center (plasmoids/com.viviatech.quick, qml/Atom/panels/Control.qml kind "quick") in a nested Plasma:
+# The light control center (plasmoids/com.viviatech.quick, qml/Atom/panels/control kind "quick") in a nested Plasma:
 # a bar with Quick settings on it, opened by a click, walked with the keys, grown into the whole control center by "All
 # controls" and closed from its own island; the wheel over it is the volume. Nothing applies (Shell.debug: volumes,
 # brightness and switches are only logged). Then, in a session of its own, Plasma's "Show Alternatives" swaps the

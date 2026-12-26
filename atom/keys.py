@@ -8,7 +8,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import modules, util
+from . import addons, changes, modules, util
 
 APPS = Path.home() / ".local/share/applications"
 RC = Path.home() / ".config/kglobalshortcutsrc"
@@ -22,6 +22,8 @@ WORDS = {"Esc": 0x01000000, "Tab": 0x01000001, "Backspace": 0x01000003, "Return"
          "Media Stop": 0x01000081, "Media Previous": 0x01000082, "Media Next": 0x01000083, "Home Page": 0x01000090,
          "Search": 0x01000092, "Tools": 0x010000f1, "Space": 0x20, "Meta": META_ALONE, **{f"F{i}": 0x0100002f + i for i in range(1, 36)}}
 LAUNCH = "_launch"          # (what KDE calls the one action of an application)
+SHELL = "atom_desktop"      # the shell's own, which are its panels' (qml/Atom/Hotkeys.qml registers them)
+CLIPBOARD = ("plasmashell", "show-on-mouse-pos")        # KDE's clipboard list
 
 
 def text(code):
@@ -82,6 +84,10 @@ class Service:
     def codes(self, who):
         return [int(c) for c in self.accel.shortcut(self._id(who)) if int(c)]
 
+    def at_first(self, who):
+        """The keys it comes with."""
+        return [int(c) for c in self.accel.defaultShortcut(self._id(who)) if int(c)]
+
     def set(self, who, codes):
         self.accel.setForeignShortcut(self._id(who), self.dbus.Array(codes, signature="i"))
 
@@ -107,20 +113,31 @@ def _tool(feature):
     return lambda cfg: caps.feature(feature, cfg)
 
 
+def panels(cfg=None):
+    """The panels a key can open: [(their add-on, the panel)], Atom's own first."""
+    return [(a, t) for a in sorted(addons.every(), key=lambda a: (not a.always, not a.own, a.order)) if a.always or modules.is_enabled(a, cfg)
+            for t in a.of("panel") if not t["inner"]]
+
+
+def _action(t):
+    return SHELL, t["action"] or t.key
+
+
+def _panel_rows(cfg, always):
+    return {t.key: ("Everywhere" if always else "Modules", t.name, _action(t), [t["keys"]] if t["keys"] else [], None)
+            for a, t in panels(cfg) if a.always == always}
+
+
 # id: (group, name, whose, its own keys, when it's there)
-def _own():
+def _own(cfg):
     from .install import LAUNCHERS
-    atom = "atom_desktop"           # (qml/Atom/Hotkeys.qml gives these three)
 
     def launcher(i):
         return _app(i), [LAUNCHERS[i][3]]
     return {
         "launcher": ("Everywhere", "Launcher and search", ("plasmashell", "activate application launcher"), ["Meta", "Alt+F1"], None),
         "search": ("Everywhere", "Search on its own", _app("org.kde.krunner"), ["Alt+Space", "Alt+F2", "Search"], None),
-        "control": ("Everywhere", "Control Center", (atom, "control-center"), ["Meta+S"], None),
-        "notifications": ("Everywhere", "Notifications", (atom, "notifications"), ["Meta+N"], None),
-        "calendar": ("Everywhere", "Calendar", (atom, "calendar"), ["Meta+C"], None),
-        "clipboard": ("Everywhere", "What you copied", None, ["Meta+V"], None),
+        **_panel_rows(cfg, True),
         "settings": ("Everywhere", "Settings", _app("systemsettings"), ["Meta+I", "Tools"], None),
         "power": ("Everywhere", "Power", ("ksmserver", "Log Out"), ["Ctrl+Alt+Del"], None),
         "theme": ("The look", "Wallpapers and theme", *launcher("net.local.rice-wallpapers"), None),
@@ -129,6 +146,7 @@ def _own():
         "random": ("The look", "A random wallpaper", *launcher("net.local.rice-wall-random"), None),
         "tiling": ("Windows and games", "Arrange windows automatically", *launcher("net.local.rice-tiling"), _tool("tiling")),
         "games": ("Windows and games", "Game menu", *launcher("net.local.rice-gamemenu"), _tool("gamekeeper")),
+        **_panel_rows(cfg, False),
     }
 
 
@@ -142,47 +160,19 @@ def _desktop(i):
     return got if got.get("X-AtomPlasma") == "true" else None
 
 
-def _bar():
-    """The main screen's Atom bar, None without one (or without a running plasmashell)."""
-    from . import bar
-    try:
-        return next((b for b in bar.bars() if b["kind"] == "atom" and b["screen"] == 0), None)
-    except Exception:
-        return None
-
-
-def _rows(service, cfg=None):
-    """[{id, group, name, who, own (its own keys), widget}] of the keys this desktop has."""
-    from .panel import QUICK, STATUS
+def _rows(cfg=None):
+    """[{id, group, name, who, own (its own keys)}] of the keys this desktop has."""
     cfg = util.settings() if cfg is None else cfg
-    out, main = [], _bar()
-
-    def widget(*types):
-        ws = [w["id"] for t in types for w in (main or {}).get("widgets", []) if w["type"] == t]
-        keyed = [i for i in ws if service.codes(("plasmashell", f"activate widget {i}"))]
-        return (keyed or ws or [None])[0]
-    for i, (group, name, who, own, there) in _own().items():
-        if there and not there(cfg):
-            continue
-        w = None
-        if i == "clipboard":
-            w = widget(STATUS, QUICK)
-            if w is None:
-                continue
-            who = ("plasmashell", f"activate widget {w}")
-        out.append({"id": i, "group": group, "name": name, "who": who, "own": [code_of(k) for k in own], "widget": w})
-    taken = {who[0] for _, _, who, *_ in _own().values() if who}         # (those that are off too: they aren't a module's)
-    for m in modules.discover():
-        w = widget(m.widget) if m.widget and m.tier != "native" and modules.is_enabled(m, cfg) else None
-        if w is not None:
-            out.append({"id": m.id, "group": "Modules", "name": m.name, "who": ("plasmashell", f"activate widget {w}"),
-                        "own": [code_of(m.keys)] if m.keys else [], "widget": w})
+    mine = _own(cfg)
+    out = [{"id": i, "group": group, "name": name, "who": who, "own": [code_of(k) for k in own]}
+           for i, (group, name, who, own, there) in mine.items() if not there or there(cfg)]
+    taken = {who[0] for _, _, who, *_ in mine.values()}         # (those that are off too: they aren't a module's)
     # what a module put among the applications, with a key of its own
     for f in sorted(APPS.glob("*.desktop")) if APPS.is_dir() else []:
         d = None if f.name in taken else _desktop(f.name)
         rc = _wanted(f.name) if d else ""
         if rc:
-            out.append({"id": f.stem, "group": "Modules", "name": d.get("Name", f.stem), "who": (f.name, LAUNCH), "own": [], "widget": None})
+            out.append({"id": f.stem, "group": "Modules", "name": d.get("Name", f.stem), "who": (f.name, LAUNCH), "own": []})
     return out
 
 
@@ -220,6 +210,30 @@ def wake(service=None):
     return given
 
 
+def give_first(service=None, cfg=None):
+    """On a first run: a panel with a key of its own gets it, if it's free; the clipboard's also from KDE's clipboard list, while that
+    has it by default (the same history, drawn by Atom). Any other time the shell gives a new panel's key itself (qml/Atom/Hotkeys.qml).
+    Returns the keys given, in words."""
+    service, given = service or Service(), []
+    for _, t in panels(cfg):
+        who, code = _action(t), code_of(t["keys"]) if t["keys"] else 0
+        if not code or service.codes(who):
+            continue
+        have = [w for w, *_ in service.holders(code)]
+        if t.key == "clipboard" and have == [CLIPBOARD] and service.codes(CLIPBOARD) == service.at_first(CLIPBOARD):
+            label = "Show Clipboard Items at Mouse Position"
+            changes.keys(RC, {CLIPBOARD[:1]: {CLIPBOARD[1]: (f"Meta+V,Meta+V,{label}", f"none,Meta+V,{label}")}})
+            service.set(CLIPBOARD, [])
+            have = []
+        if have:
+            util.log("%s stays with %s %s", t["keys"], *have[0])
+            continue
+        service.register(who, t.name)
+        service.set(who, [code])
+        given.append(t["keys"])
+    return given
+
+
 def _codes(service, row):
     """Its keys, the one that counts first (KDE keeps them in no order): what was picked, then its own as they're listed."""
     codes = service.codes(row["who"])
@@ -240,7 +254,7 @@ def listed(service=None, cfg=None):
     only gives it at the next login."""
     service = service or Service()
     out = []
-    for r in _rows(service, cfg):
+    for r in _rows(cfg):
         codes = _codes(service, r)
         waits = r["who"][0].endswith(".desktop") and not service.known(r["who"])
         if waits:
@@ -248,16 +262,6 @@ def listed(service=None, cfg=None):
         out.append({"id": r["id"], "group": r["group"], "name": r["name"], "codes": codes, "text": [text(c) for c in codes],
                     "own": r["own"], "changed": bool(r["own"]) and codes != r["own"], "waits": waits})
     return out
-
-
-def _put(service, row, codes):
-    if row["widget"] is not None and len(codes) < 2 and not any(text(c).startswith("key ") or "+key " in text(c) for c in codes):
-        from . import bar           # (the widget keeps its key itself, and may not be in KDE's list before its first one)
-        main = _bar()
-        bar._shell(f"var w = panelById({main['id']}).widgetById({row['widget']}); "
-                   f"w.globalShortcut = {json.dumps(text(codes[0]) if codes else '')}; print('ok')")
-    else:
-        service.set(row["who"], codes)
 
 
 def _find(rows, i):
@@ -271,10 +275,10 @@ def give(i, code, take=False, service=None, cfg=None):
     """Make `code` the key of `i` (0: none): {ok} or {ok: False, why} or {ok: False, holders: [who has it]}. `take`: from them.
     A second key it had (Alt+F1 for the launcher) stays."""
     service = service or Service()
-    rows = _rows(service, cfg)
+    rows = _rows(cfg)
     row = _find(rows, i)
     if not code:
-        _put(service, row, [])
+        service.set(row["who"], [])
         return {"ok": True}
     why = usable(code)
     if why:
@@ -285,21 +289,20 @@ def give(i, code, take=False, service=None, cfg=None):
     if others and not take:
         return {"ok": False, "holders": [_whose(rows, h) for h in others]}
     for who, *_ in others:
-        theirs = next((r for r in rows if tuple(r["who"]) == who), {"who": who, "widget": None})
-        _put(service, theirs, [c for c in service.codes(who) if c != code])
-    _put(service, row, [code] + [c for c in _codes(service, row)[1:] if c != code])
+        service.set(who, [c for c in service.codes(who) if c != code])
+    service.set(row["who"], [code] + [c for c in _codes(service, row)[1:] if c != code])
     return {"ok": True}
 
 
 def reset(i=None, service=None, cfg=None):
     """Its own keys again (every one's, without `i`), except one somebody else has by now: {ok, kept: [(name, key, who has it)]}."""
     service = service or Service()
-    rows = _rows(service, cfg)
+    rows = _rows(cfg)
     todo = [r for r in ([_find(rows, i)] if i else rows) if r["own"] and _codes(service, r) != r["own"]]
     kept, free = [], {}
     if not i:                       # (two that swapped keys: both let go first)
         for r in todo:
-            _put(service, r, [])
+            service.set(r["who"], [])
     for r in todo:
         free[r["id"]] = []
         for c in r["own"]:
@@ -308,14 +311,14 @@ def reset(i=None, service=None, cfg=None):
                 kept.append((r["name"], text(c), _whose(rows, others[0])))
             else:
                 free[r["id"]].append(c)
-        _put(service, r, free[r["id"]])
+        service.set(r["who"], free[r["id"]])
     return {"ok": not kept, "kept": kept}
 
 
 def run(i, service=None, cfg=None):
     """Do what the key does, now."""
     service = service or Service()
-    row = _find(_rows(service, cfg), i)
+    row = _find(_rows(cfg), i)
     if row["who"][0].endswith(".desktop"):
         _learn(service, row["who"], row["name"])
     service.run(row["who"])

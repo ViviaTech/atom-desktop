@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "traymenu",
+  "name": "Menu",
+  "order": 90,
+  "line": "An app's own menu, from its icon in the system tray.",
+  "icon": "menu",
+  "brings": [{"kind": "panel", "file": "Panel.qml", "inner": true}]
+}

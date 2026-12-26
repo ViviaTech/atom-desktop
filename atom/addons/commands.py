@@ -27,7 +27,7 @@ from .wear import wearing
 
 EXAMPLES = ROOT / "docs/examples"
 # which example a kind starts from, where it isn't one of its own
-FROM = {"panel": "bar", "service": "switch"}
+FROM = {"service": "switch"}
 
 
 def _stop(e):
@@ -83,7 +83,7 @@ def _agree(found, source, was, yes, want):
 # ---------------------------------------------------------------- adding
 def _put_on(a, was=None):
     """What an add-on brings, where the desktop finds it. What didn't work, in words."""
-    from .. import keys, material_kit, modules
+    from .. import material_kit, modules
     from ..options import effects
     failed = []
     for t in a.of("material"):
@@ -103,11 +103,6 @@ def _put_on(a, was=None):
     if modules.is_enabled(a):
         if a.colours:               # (they go in the palettes)
             failed += effects.run([], themed=True)
-        if a.keys:
-            try:
-                keys.wake()
-            except Exception as e:
-                util.warn("addons, %s's key: %s: %s", a.id, type(e).__name__, e)
     index.write()
     return failed
 
@@ -152,7 +147,8 @@ def _answer(a, found, failed, did):
 
 
 HOW = {"material": "atom material {key}", "face": "atom desk clock {key} (or atom lockscreen {key})", "ring": "atom selector {key}", "style": "atom bar style {key}",
-       "bar": "the taskbar's editor has it on its shelf", "button": "the taskbar's editor has it on its shelf", "switch": "it's in the Control Center"}
+       "bar": "the taskbar's editor has it on its shelf", "button": "the taskbar's editor has it on its shelf", "switch": "it's in the Control Center",
+       "widget": "atom desk add {key}", "panel": "atom open {key}   (a key for it: atom keys set {key} 'Meta+Shift+P')"}
 
 
 def _where(a):
@@ -346,10 +342,11 @@ def new(kind, aid, to=""):
     src = EXAMPLES / FROM.get(kind, kind)
     raw, title = json.loads((src / FILE).read_text()), name.replace("-", " ").capitalize()
     its = re.compile(r"\b" + re.escape(raw["id"]).replace(r"\.", "([.-])") + r"\b")            # (you.awake, com.you.awake, you-awake.service)
+    module = lambda who, what: (who + "-" + what).title().replace("-", "")          # (its QML module: YouFocus)
     quoted = {f'"{raw["name"]}"': f'"{title}"', f'"{raw["by"]}"': f'"{maker.replace("-", " ").title()}"'}
 
     def called(text):
-        text = its.sub(lambda m: maker + m[1] + name, text)
+        text = its.sub(lambda m: maker + m[1] + name, text).replace(module(*raw["id"].split(".")), module(maker, name))
         for was, now in quoted.items():
             text = text.replace(was, now)
         return text

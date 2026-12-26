@@ -15,7 +15,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 # (the scenes read their inputs over file:// XHR: plasmashell has it allowed, a bare qml6 like CI's doesn't)
-ENV = dict(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="rhi", QSG_RHI_BACKEND="opengl", QT_FORCE_STDERR_LOGGING="1", QML_XHR_ALLOW_FILE_READ="1")
+ENV = dict(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="rhi", QSG_RHI_BACKEND="opengl", QT_FORCE_STDERR_LOGGING="1", QML_XHR_ALLOW_FILE_READ="1",
+           QML_IMPORT_PATH=f"{ROOT / 'qml'}:{ROOT / 'pkg/atom-native/build/qml'}:{Path.home() / '.local/lib/qt6/qml'}")
 AT = 1797535200         # 2026-12-17 19:00 UTC: a little before the scene's time
 WEATHER = {"place": "Lisbon", "updated": AT, "now": {"temp": 14, "feels": 12, "code": 3, "day": 0}, "hi": 17, "lo": 9,
            "hours": [{"h": h, "temp": t, "code": c, "day": 0, "pop": 10} for h, t, c in (("20", 13, 3), ("21", 12, 61), ("22", 12, 61), ("23", 11, 2), ("00", 11, 1), ("01", 10, 0))],
@@ -27,7 +28,7 @@ def draw(job, home, out, timeout=60):
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "job.json"
         f.write_text(json.dumps({"weather": WEATHER, "shots": [{}]} | job | {"out": str(out)}))
-        run = subprocess.run(["qml6", "-I", str(ROOT / "qml"), str(ROOT / "tests/qml/desktop.qml"), "--", str(f)], env=dict(os.environ, HOME=str(home), TZ="UTC", LC_ALL="en_GB.UTF-8", **ENV),
+        run = subprocess.run(["qml6", str(ROOT / "tests/qml/desktop.qml"), "--", str(f)], env=dict(os.environ, HOME=str(home), TZ="UTC", LC_ALL="en_GB.UTF-8", **ENV),
                              capture_output=True, text=True, timeout=timeout)
     return [json.loads(ln.split("desktop ", 1)[1]) for ln in run.stderr.splitlines() if "qml: desktop " in ln], run.stderr
 

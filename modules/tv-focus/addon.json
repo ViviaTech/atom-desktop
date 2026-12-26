@@ -7,5 +7,8 @@
   "line": "Everything moves to the TV, and back when you're done",
   "icon": "tv",
   "on": true,
-  "brings": [{"kind": "button", "id": "focus", "name": "TV focus", "line": "Only the TV stays lit", "icon": "tv", "file": "@/qml/Atom/buttons/TvFocus.qml"}]
+  "brings": [
+    {"kind": "button", "id": "focus", "name": "TV focus", "line": "Only the TV stays lit", "icon": "tv", "file": "Button.qml"},
+    {"kind": "switch", "name": "TV focus", "line": "Only the TV stays lit", "file": "Switch.qml", "order": 70}
+  ]
 }

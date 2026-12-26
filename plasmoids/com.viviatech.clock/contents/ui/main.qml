@@ -8,7 +8,7 @@ import Rice
 
 // The clock island: "Sun 8  04:10" in the bar's type (Inter Display, ui.clock_pt x the screen's UI size,
 // like the stock clock it replaces): the time bright and bold, the date dimmer and lighter. A click opens the calendar on the shell's sheet (Atom
-// panels/Calendar.qml), grown out of this island. On a bar at the screen's side the hours stand over the minutes, the date
+// panels/calendar), grown out of this island. On a bar at the screen's side the hours stand over the minutes, the date
 // small under them. A small dot lights up when an event starts within half
 // an hour. It keeps the agenda fresh: agenda.py every 15 minutes (it throttles: several clocks, one fetch).
 PlasmoidItem {

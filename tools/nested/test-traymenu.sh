@@ -100,7 +100,7 @@ over() {
     else echo "FAIL $3: ${line:-no sheet} (icon at $want)"; fail=1; fi
 }
 over "lone" traymenu "an icon on its own opens its menu over it"
-over "panel" apps "the stack opens the apps' panel over it"
+over "panel" notifications "the stack opens the apps' panel over it"
 over "row menu" traymenu "a row's menu stays over the stack"
 errs=$(grep -E "TypeError|ReferenceError|Binding loop|Cannot|is not defined" "$L" | sort -u | head)
 [ -n "$errs" ] && { echo "$errs"; fail=1; }

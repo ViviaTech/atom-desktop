@@ -28,7 +28,6 @@ QtObject {
         delegate: SheetWindow {
             required property var modelData
             screenObj: modelData
-            panels: Shell.panels
         }
     }
     // the on-screen keyboard: mapped only while shown, allowed above the lock screen

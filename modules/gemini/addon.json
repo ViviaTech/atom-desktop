@@ -4,6 +4,7 @@
   "name": "Gemini",
   "order": 20,
   "line": "How much of your Gemini limits you've used, on the bar",
+  "words": "usage limits google ai",
   "icon": "auto_awesome",
   "accent": "#9b72cb",
   "needs": [{"id": "gemini", "name": "Gemini or Antigravity", "commands": ["gemini", "agy"], "paths": ["~/.gemini", "~/.t3/caches/antigravity.json"]}],

@@ -1,4 +1,4 @@
-"""The status island's tray menu (qml/Atom/panels/TrayMenu.qml over Atom.Native's TrayMenu) against an app whose tray
+"""The status island's tray menu (qml/Atom/panels/traymenu/Panel.qml over Atom.Native's TrayMenu) against an app whose tray
 icon and menu live in the same process and thread, as plasmashell's own do (tests/qml/traymenu_host.py, with the KDE
 platform theme: KStatusNotifierItem serves the menu from its own D-Bus connection on that thread).
 

@@ -4,6 +4,7 @@
   "name": "Claude + Clawd",
   "order": 10,
   "line": "How much of your Claude limits you've used, and Clawd on the bar",
+  "words": "usage limits clawd ai",
   "icon": "smart_toy",
   "accent": "#d97757",
   "needs": [{"id": "claude", "name": "Claude Code", "commands": ["claude"], "paths": ["~/.claude"]}],

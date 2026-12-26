@@ -189,7 +189,7 @@ def install():
                 subprocess.run(["cp", "-a", str(HOME / b), str(BUILDS / b)], check=True)
     time.sleep(8)
     is_atoms("installed")
-    check("Meta+V opens the clipboard's history on the bar", [k[1].startswith("activate widget") for k in key(0x10000056)] == [True], key(0x10000056))
+    check("Meta+V opens the clipboard's history", key(0x10000056) == [("atom_desktop", "clipboard")], key(0x10000056))
     r = run(str(HOME / ".local/bin/atom-settings"), "--holidays", "de", "2026", "2026")
     check("any country's holidays are there", r.returncode == 0 and json.loads(r.stdout).get("2026-10-03") == "Tag der Deutschen Einheit", r.stdout + r.stderr)
     check("a file of theirs stayed", (CONFIG / "MangoHud/MangoHud.conf").read_text() == "fps_limit=60\n")

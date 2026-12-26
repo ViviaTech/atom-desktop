@@ -89,7 +89,7 @@ job)
     step pause;   press "$(card Pause)"
     step goon;    press "$(card Pause)"           # (the same button)
     step hide;    C=$(card "card job"); $F move $C wait 300; X=$(( ${C% *} + 166 )); Y=$(( ${C#* } - 38 )); $F move $X $Y wait 200 click wait 900; $F move 500 400 wait 300; shot job-hidden
-    step list;    press "$(island apps)" 1500; shot job-list
+    step list;    press "$(island notifications)" 1500; shot job-list
     app '{"update":"copy","processedBytes":3000000000,"percent":75}'; $F wait 400
     step stop;    press "$(at Stop)" 900
     step fails;   app '{"job":"bad","title":"Copying","totalFiles":1,"totalBytes":100,"processedBytes":50,"percent":50,"descriptionValue1":"/a/b.iso","destUrl":"file:///x/Backup"}'; $F wait 800
@@ -113,7 +113,7 @@ list)
     for i in 1 2 3 4 5; do app "{\"say\":\"r$i\",\"title\":\"Rui\",\"text\":\"number $i\",$ana}"; done
     app '{"say":"u","app":"Updates","title":"14 updates are ready","text":"The system and 3 apps"}'
     $F wait 8500
-    step open;    press "$(island apps)" 1500; shot list
+    step open;    press "$(island notifications)" 1500; shot list
     step keys;    $F key $DOWN wait 200 key $DOWN wait 200 key $DOWN wait 200 key $ENTER wait 700
     step answer;  $F key $ENTER wait 400 type "fine" wait 200 key $ENTER wait 900
     step more;    press "$(at "1 more")" 1100; shot list-more
@@ -126,7 +126,7 @@ undo)
     for i in 1 2 3; do app "{\"say\":\"r$i\",\"title\":\"Rui\",\"text\":\"number $i\",$ana}"; done
     app '{"say":"u","app":"Updates","title":"14 updates are ready","text":"The system and 3 apps"}'
     $F wait 400
-    step open;    press "$(island apps)" 1500
+    step open;    press "$(island notifications)" 1500
     step clear;   press "$(at "Clear all")" 1100; shot undo
     step undo;    press "$(at Undo)" 1300; shot undone
     step one;     press "$(at Clear)" 1100; shot undo-one
@@ -150,7 +150,7 @@ quiet)
     step critical; app '{"say":"c","app":"Battery","title":"Plug in now","text":"4 % left","critical":true}'; $F wait 1500; shot quiet; app '{"take":"c"}'
     step over;    own --delete ""; app "{\"say\":\"b\",\"title\":\"Shown\",\"text\":\"again\",$ana}"; $F wait 1500; app '{"take":"b"}'; $F wait 900
     step app;     app '{"hush":true}'; app "{\"say\":\"d\",\"title\":\"Held\",\"text\":\"by an app\",$ana}"; $F wait 1500
-    step list;    press "$(island apps)" 1500; shot quiet-list
+    step list;    press "$(island notifications)" 1500; shot quiet-list
     ;;
 keys)
     chord() { $F keydown $META wait 60 key $1 wait 60 keyup $META wait "${2:-1300}"; }
@@ -240,7 +240,7 @@ for p in "${parts[@]}"; do
         ok "the list has them" "$(between list "$L" | grep -o "ATOM news at message [0-9]*" | sort -u | wc -l)" 2
         has "their buttons too" list "ATOM news at Reply" "$L" ;;
     keys)
-        has "Meta+N opens the notifications" news 'shell kind "apps"' "$L"
+        has "Meta+N opens the notifications" news 'shell kind "notifications"' "$L"
         has "and closes them" again 'shell kind ""' "$L"
         has "Meta+S the control center" control 'shell kind "control"' "$L"
         hasnt "Meta+C is somebody's: it stays theirs" other 'shell kind "calendar"' "$L"

@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "id": "you.focus",
+  "name": "Focus timer",
+  "version": "1.0",
+  "atom": "2.0",
+  "by": "You",
+  "line": "So many minutes on one thing, and a word when they're over.",
+  "icon": "timer",
+  "words": "pomodoro clock concentrate work",
+  "options": [
+    {"id": "minutes", "type": "number", "name": "How long", "min": 5, "max": 90, "step": 5, "unit": "min", "default": 25}
+  ],
+  "brings": [
+    {"kind": "panel", "file": "Panel.qml", "keys": "Meta+F"},
+    {"kind": "button", "panel": "you.focus"},
+    {"kind": "switch", "file": "Switch.qml"}
+  ]
+}

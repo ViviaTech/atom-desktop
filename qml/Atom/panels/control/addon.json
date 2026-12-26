@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "id": "control",
+  "name": "Control Center",
+  "order": 10,
+  "line": "Networks, sound, brightness and quick switches.",
+  "words": "wifi bluetooth volume brightness toggles quick settings",
+  "icon": "tune",
+  "brings": [{"kind": "panel", "file": "Panel.qml", "keys": "Meta+S", "action": "control-center"}]
+}

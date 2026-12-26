@@ -34,6 +34,7 @@ class Kind:
     made: Callable = lambda t: {}           # what Atom made of it that the shell needs too; None: that isn't there, and nothing can wear it
     stays: Callable = lambda t: False       # is it there while its add-on is off, to switch that on?
     own: bool = False           # only Atom's, for now: what it's handed isn't settled
+    with_file: str = ""         # what one can do that has a file, where the kind needs none ("": as much)
 
 
 # ---------------------------------------------------------------- on the taskbar
@@ -165,15 +166,21 @@ def _sits(t):
 
 
 def _panel(r):
-    """What a widget of the taskbar opens on Atom's sheet (its content is the widget's: Rice PortalHost). `keys`: what opens it
-    from anywhere, if nobody has them."""
-    return {"keys": r.text("keys", like=r"Meta\+[A-Z]", takes="Meta and a letter: \"Meta+U\"")}
+    """Something that opens on Atom's sheet: its `file` (qml/Atom/SheetPanel.qml), or what a taskbar widget of the same add-on draws
+    there (Rice PortalHost). `keys`: what opens it from anywhere, if nobody has them; `alone`: the pointer resting on another's
+    island doesn't change it for that one's. (`inner`: only what it belongs to opens it: an app's menu, the first steps;
+    `action`: what KDE's shortcuts call it, where that isn't its name.)"""
+    return {"action": r.text("action") if r.own else "", "keys": r.text("keys", like=r"Meta\+[A-Z]", takes="Meta and a letter: \"Meta+U\""), "alone": r.flag("alone"), "inner": r.own and r.flag("inner")}
 
 
 def _switch(r):
-    """A switch of the Control Center that turns the add-on on and off."""
+    """A switch of the Control Center: its `file` says what it is and does (qml/Atom/ControlSwitch.qml); with none it turns the
+    add-on on and off, and shows `off_icon` while that's off. (`wide`: one of the big ones, at the top; `order`: where it is until
+    somebody arranges them.)"""
+    if r.has("file"):
+        return {"wide": r.own and r.flag("wide"), "order": int(r.number("order", 100)) if r.own else 100}
     says = r.obj("says")
-    out = {"off_icon": r.text("off_icon"), "says": {"on": says.words("on", "On") if says else "On", "off": says.words("off", "Off") if says else "Off"}}
+    out = {"off_icon": r.text("off_icon"), "says": {"on": says.words("on", "On") if says else "On", "off": says.words("off", "Off") if says else "Off"}, "order": 100}
     if says:
         says.done()
     return out
@@ -232,8 +239,8 @@ KINDS = {
     "widget": Kind("Desktop widget", "widgets", CODE, _widget, "Widget.qml", "desk", "look", "desk", EACH, _stands, _sized),
     "face": Kind("Clock face", "schedule", CODE, _face, "Face.qml", "faces", "look", "faces"),
     "figure": Kind("Figure on the desktop", "smart_toy", CODE, _figure, "Figure.qml", "figures", "look", "desk", gives=_sits),
-    "panel": Kind("Panel", "dashboard", CODE, _panel),
-    "switch": Kind("Control Center switch", "toggle_on", DATA, _switch, stays=lambda t: True),
+    "panel": Kind("Panel", "dashboard", CODE, _panel, keeps="panels"),
+    "switch": Kind("Control Center switch", "toggle_on", DATA, _switch, stays=lambda t: not t.file, with_file=CODE),
     "strip": Kind("Piece of the top strip", "border_top", CODE, file="Strip.qml"),
     "ring": Kind("Focus ring", "select_all", CODE, file="Motion.qml", keeps="rings", part="look"),
     "launcher": Kind("Launcher style", "blur_on", CODE, file="Stage.qml", own=True),

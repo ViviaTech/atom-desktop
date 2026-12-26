@@ -26,7 +26,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import apps, bar, changes, first, install, kde, kwin, modules, panel, updater, util, vscode, welcome
+from . import apps, bar, changes, first, install, kde, keys, kwin, modules, panel, updater, util, vscode, welcome
 from .addons import store
 from .util import HOME, ROOT, STATE
 
@@ -236,17 +236,17 @@ def shortcuts(u):
     """In the running session (KWin has them in memory); the file follows in settings()."""
     gone = atom_widgets(u)[1]
     found = [(g, k, v) for g, ks in kde.kde_read(KEYS).items() for k, v in ks.items() if _atoms_shortcut(u, g, k, gone)]
-    was = u.rec["keys"].get("~/.config/kglobalshortcutsrc", {}).get("plasmashell", {}).get(bar.CLIPBOARD[1])
+    was = u.rec["keys"].get("~/.config/kglobalshortcutsrc", {}).get("plasmashell", {}).get(keys.CLIPBOARD[1])
     if u.kwin and not u.dry:
         import dbus
-        accel = bar._accel()
+        service = keys.Service()
         for g, k, _ in found:
             with contextlib.suppress(dbus.DBusException):
-                accel.unregister(g[-1], k)
+                service.accel.unregister(g[-1], k)
         if was and was[0]:
             with contextlib.suppress(dbus.DBusException):
-                if not [c for c in accel.shortcutKeys(bar.CLIPBOARD) if any(c[0])]:
-                    accel.setForeignShortcutKeys(bar.CLIPBOARD, bar._keys(bar.META + ord("V")))
+                if not service.codes(keys.CLIPBOARD):
+                    service.set(keys.CLIPBOARD, [keys.code_of("Meta+V")])
         time.sleep(1.5)         # (KWin writes the file a moment later)
     return [v.split(",")[0] + (f" ({g[-1].removesuffix('.desktop')})" if g[0] == "services" else "") for g, k, v in found if v.split(",")[0] != "none" and k != "_k_friendly_name"] \
         + (["Meta+V is KDE's clipboard list again"] if was else [])

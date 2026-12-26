@@ -85,7 +85,7 @@ def main(args, screen=None):
         elif rest and found[0][0].path == rest[0]:
             print(show_one(rest[0], screen))
         else:
-            print("\n".join(told.table([[o.path, o.kind.text(v), o.name] for o, v in found], "")))
+            print("\n".join(told.table([[o.path, o.kind.text(v), o.name] for o, v in found])))
         return 0
     return "atom set PATH VALUE|default [--screen X]\natom get [PATH] [--screen X] [--json]"
 
