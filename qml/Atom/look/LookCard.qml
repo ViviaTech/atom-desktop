@@ -6,7 +6,7 @@ import Rice
 
 // A look in small, drawn from the look itself, at any size: every screen it was made on, as they stood, with its
 // wallpaper, its taskbar (its style, in its colours, see-through when its material is) and a panel in its colours with its three
-// accents. `look` is a look as Atom keeps them (atom/presets.py, format 2; with where each wallpaper's small picture is,
+// accents. `look` is a look as Atom keeps them (atom/presets.py, format 3; with where each wallpaper's small picture is,
 // `thumb`): a saved one, the desk before a change (ThemeModel steps), or this desk (ThemeModel.deskLook). An older look, saved
 // before a part was kept, draws what it has. In words: `words` (what it looks like) and `holds` (what it brings back).
 Kirigami.ShadowedRectangle {
@@ -21,31 +21,34 @@ Kirigami.ShadowedRectangle {
     function d(px) { return studio.d(px) }
 
     // ---------------------------------------------------------------- in words
-    readonly property var sets: (look && look.settings) || ({})
+    // a setting of the look: screen `e`'s own there, else everybody's (undefined: it's older than that)
+    function said(path, e) { const own = e && e.set ? e.set[path] : undefined; return own !== undefined ? own : ((look && look.set) || {})[path] }
+    function has(end) { return [look && look.set].concat(scrs.map(e => e.set)).some(set => Object.keys(set || {}).some(path => path.endsWith(end) || path.startsWith(end))) }
     function cap(s) { return s ? s[0].toUpperCase() + s.slice(1) : "" }
     readonly property string words: {
         const out = [scrs.length === 1 ? "1 screen" : scrs.length + " screens"]
-        const ovs = scrs.map(e => e.overrides || {}), moods = ovs.map(o => o.mood).filter((m, i, a) => m && m !== "auto" && a.indexOf(m) === i)
+        const moods = scrs.map(e => said("colours.mood", e)).filter((m, i, a) => m && m !== "auto" && a.indexOf(m) === i)
         if (moods.length) out.push(moods.map(cap).join(" and "))
-        if (ovs.some(o => o.primary || o.secondary || o.tertiary)) out.push("your own accents")
+        if (scrs.some(e => Object.keys(picked(e)).length)) out.push("your own accents")
         const bar = main.bar && (model.barStyles.find(s => s.id === main.bar.style) || { name: cap(main.bar.style) }).name
-        const mat = main.materials && model.materialNames[main.materials.taskbar]
+        const mat = model.materialNames[said("taskbar.material", main)]
         if (bar || mat) out.push((bar || "Taskbar") + (mat ? " in " + mat : ""))
-        if (sets.launcher && sets.launcher.style) out.push(sets.launcher.style === "atom" ? "Atom's launcher" : "Simplified launcher")
-        if (sets.lock && sets.lock.face && sets.lock.face !== "plasma") out.push(model.lockName(sets.lock.face) + " lock screen")
-        if (!main.materials && !main.bar && !sets.launcher) out.push("wallpapers and colours only")
+        const launcher = said("launcher.style"), lock = said("lock.face")
+        if (launcher) out.push(launcher === "atom" ? "Atom's launcher" : "Simplified launcher")
+        if (lock && lock !== "plasma" && model.lockName) out.push(model.lockName(lock) + " lock screen")
+        if (!mat && !bar && !launcher) out.push("wallpapers and colours only")
         return out.join(" · ")
     }
     readonly property string holds: {
         const out = ["wallpapers", "colours"], lacks = []
         const part = (there, name) => (there ? out : lacks).push(name)
-        part(scrs.some(e => e.materials), "materials")
+        part(has(".material"), "materials")
         part(scrs.some(e => e.bar), "taskbars")
-        part(sets.launcher, "launcher")
-        part(sets.ui, "sizes")
-        part(sets.lock, "lock screen")
-        part(look && look.values && look.values.icon_theme, "icons")
-        part(look && look.lights, "lighting")
+        part(has("launcher.style"), "launcher")
+        part(has("ui.size"), "sizes")
+        part(has("lock.face"), "lock screen")
+        part(has("icons.set"), "icons")
+        part(has("lights."), "lighting")
         const list = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]
         return "Brings back the " + list(out) + "." + (lacks.length ? " Not in it: " + list(lacks) + ", they stay as they are." : "")
     }
@@ -70,9 +73,8 @@ Kirigami.ShadowedRectangle {
             required property int index
             readonly property var e: card.scrs[index] || ({})
             readonly property var pal: Object.assign({ primary: "#8a8a92", secondary: "#8a8a92", tertiary: "#8a8a92", surfaceLowest: "#101014", fg: "#ffffff" },
-                                                     card.studio.colourOf(e), e.colours || {}, card.picked(e.overrides))
-            readonly property var mats: e.materials || ({})
-            function through(material) { return material ? Prefs.materialSeeThrough(material) : false }
+                                                     card.studio.colourOf(e), e.colours || {}, card.picked(e))
+            function through(place) { const m = card.said(place + ".material", e); return m ? Prefs.materialSeeThrough(m) : false }
             x: card.ox + (e.x - card.x0) * card.k + card.gap
             y: card.oy + (e.y - card.y0) * card.k + card.gap
             width: Math.max(8, e.w * card.k - 2 * card.gap)
@@ -91,19 +93,19 @@ Kirigami.ShadowedRectangle {
                 anchors.margins: parent.height * 0.05
                 visible: !!scr.e.bar
                 StyleMini {
-                    readonly property real a: scr.through(scr.mats.taskbar) ? 0.55 : 1
+                    readonly property real a: scr.through("taskbar") ? 0.55 : 1
                     preview: scr.e.bar ? (card.model.barStyles.find(s => s.id === scr.e.bar.style) || {}).preview || {} : ({})
                     pal: ({ surfaceLowest: C.alpha(scr.pal.surfaceLowest, a), fg: C.alpha(scr.pal.fg, a), primary: scr.pal.primary })
                     unit: parent.width / 170
                 }
             }
             Rectangle {     // a panel: its surface, its ink, its three accents
-                visible: !!scr.e.colours || !!scr.e.materials
+                visible: !!scr.e.colours || !!card.said("panels.material", scr.e)
                 anchors.right: parent.right; anchors.top: parent.top
                 anchors.margins: parent.height * 0.08
                 width: parent.height * 0.62; height: parent.height * 0.42
                 radius: height * 0.16
-                color: C.alpha(scr.pal.surfaceLowest, scr.through(scr.mats.sheets) ? 0.6 : 0.96)
+                color: C.alpha(scr.pal.surfaceLowest, scr.through("panels") ? 0.6 : 0.96)
                 Rectangle { x: parent.width * 0.12; y: parent.height * 0.18; width: parent.width * 0.6; height: Math.max(1, parent.height * 0.1); radius: height / 2; color: scr.pal.fg; opacity: 0.85 }
                 Rectangle { x: parent.width * 0.12; y: parent.height * 0.38; width: parent.width * 0.4; height: Math.max(1, parent.height * 0.1); radius: height / 2; color: scr.pal.fg; opacity: 0.4 }
                 Row {
@@ -118,5 +120,5 @@ Kirigami.ShadowedRectangle {
         }
     }
     // (the accents picked by hand, over what the wallpaper gives)
-    function picked(o) { const out = {}; for (const r of ["primary", "secondary", "tertiary"]) if (o && o[r]) out[r] = o[r]; return out }
+    function picked(e) { const out = {}; for (const r of ["primary", "secondary", "tertiary"]) { const c = said("colours." + r, e); if (c) out[r] = c } return out }
 }

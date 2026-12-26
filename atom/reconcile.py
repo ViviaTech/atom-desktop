@@ -1,8 +1,8 @@
 """Make the desktop match the screens plugged in now: every screen gets the whole rice, whatever is connected.
 
 Run after any change of screens (atom-displayd, `rice.py screens-changed`), safe to run any time:
-  1. wallpapers  a screen showing no wallpaper of ours (Plasma's default, or none) mirrors the main screen's
-                 (the user's rule: a new screen starts as a copy of the main one)
+  1. wallpapers  a screen showing no wallpaper of ours (Plasma's default, or none) mirrors the main screen's, and
+                 what that one has of its own (a new screen starts as a copy of the main one)
   2. desks       one com.viviatech.desk applet on every screen's desktop (clock, status, music, modules' overlays)
   3. bars        a rice bar on every screen (main template on Plasma screen 0, secondary elsewhere), each as
                  thick as its screen's UI size asks (atom/panel.py ensure_bars)
@@ -14,7 +14,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from . import displays, kde, kwin, panel, screens, tiling, util
+from . import displays, kde, kwin, options, panel, screens, tiling, util
 from .util import CACHE, HOME, STATE
 
 DESK = "com.viviatech.desk"
@@ -77,7 +77,10 @@ def run(palette=None):
     if not ss:
         util.warn("reconcile: no screens mapped (is plasmashell running?)")
         return
-    ensure_wallpapers(ss)
+    if fresh := ensure_wallpapers(ss):
+        main = next((s for s in ss if s["main"]), ss[0])
+        if options.like(main["id"], [s["id"] for s in fresh if s is not main]):
+            cfg = util.settings()
     added = ensure_desks()
     if added:
         util.log("desk applets added to desktops %s", added)

@@ -93,7 +93,7 @@ def sizes(d):
 def screens(ss):
     from . import materials
     return table([[("* " if s["lead"] else "  ") + s["name"], s.get("label") or "", (s["image"] or "no wallpaper").rsplit("/", 1)[-1],
-                   ", ".join(dict.fromkeys(materials.name_of(m) for m in s["materials"].values()))] for s in ss]) \
+                   ", ".join(dict.fromkeys(materials.name_of(m) for m in materials.of(s["id"]).values()))] for s in ss]) \
         + (["", "* its wallpaper gives the desktop its colours"] if any(s["lead"] for s in ss) else [])
 
 

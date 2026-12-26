@@ -28,7 +28,7 @@ Item {
     property real sheen: 0.06               // the white light at the top (0 = none)
     property real lift: 1                   // 0..1: how far it stands off what's below (shadow strength)
     property string material: ""
-    property string area: "windows"         // whose choices it takes (Prefs.adds: "sheets", "windows", "keyboard")
+    property string area: "windows"         // whose choices it takes (Prefs.adds: "panels", "windows", "keyboard")
     property var pal: null
     property size screenSize: Qt.size(0, 0)
     property point screenPos: Qt.point(0, 0)

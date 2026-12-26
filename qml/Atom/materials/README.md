@@ -139,7 +139,7 @@ It wraps every hour.
 | `~/.config/atom-plasma/materials/<id>/` | yours, as added |
 | `~/.local/state/rice/materials/<id>/` | its builds, named by a hash of what was built (`<hash>.frag.qsb`, `<hash>.kwin.frag`; `material.frag` is the whole shader, to read) |
 | `~/.local/state/rice/materials.json` | the list the shell reads (Atom Prefs): each material's manifest, builds and the frame it was built against |
-| settings `material_params.<id>.<param>` | its parameters' values |
+| settings `materials.<id>.<param>` | its parameters' values |
 | `~/.local/state/rice/window-materials.json` | what KWin draws under windows: per output `material`, `shader` (your build's GLSL), `params`, `frost`, `wallpaper` |
 
 A material built against an older frame is left out until it's rebuilt: `atom material sync` (every re-theme and

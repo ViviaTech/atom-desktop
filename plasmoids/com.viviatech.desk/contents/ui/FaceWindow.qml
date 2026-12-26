@@ -120,7 +120,7 @@ DeskWindow {
                         return w && w.now && w.now.temp !== undefined ? { temp: w.now.temp, sky: W.word(w.now.code), at: w.updated || 0 } : {}
                     })
                     // (the desktop's own part of the contract: a face that isn't a LockFace may not have it)
-                    if (item.dateStyle !== undefined) item.dateStyle = Qt.binding(() => Prefs.deskDate)
+                    if (item.dateStyle !== undefined) item.dateStyle = Qt.binding(() => Prefs.get("desk.date"))
                     if (item.aside !== undefined) item.aside = Qt.binding(() => fw.playing)
                     if (item.notice !== undefined) item.notice = Qt.binding(() => fw.activeNotice)
                 }

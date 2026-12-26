@@ -5,10 +5,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import apps, changes, depth, displays, icons, kde, kwin, materials, palette, presets, screens, settings_skin, terminals, told, tokens, undo, util, walls
+from . import apps, changes, depth, displays, icons, kde, kwin, materials, options, palette, presets, screens, settings_skin, terminals, told, tokens, undo, util, walls
 from .util import HOME, ROOT, STATE
 
-OV_KEYS = ("mood", "primary", "secondary", "tertiary", "intensity")
+COLOURS = {"mood": "colours.mood", "primary": "colours.primary", "secondary": "colours.secondary", "tertiary": "colours.tertiary",
+           "intensity": "colours.strength"}         # (what `theme set` calls them)
 TEMPLATES = {  # template in ~/.config/plasma-rice/templates -> output; {{name}} = palette colour
     "starship.toml": HOME / ".config/starship.toml",
     "shell.zsh": HOME / ".config/zsh/rice-colors.zsh",     # read by shell/rice.zsh
@@ -29,27 +30,15 @@ def focused_output():
 
 # ---------------------------------------------------------------- hand-picked colours
 def theme_args(args):
-    """--mood/--primary/... from `theme set` into an overrides dict ("auto" or "" drops a key)."""
+    """--mood/--primary/... from `theme set` as settings ("auto" or "": as the wallpaper has it)."""
     out = {}
-    for k in OV_KEYS:
-        flag = "--" + k
-        if flag in args:
-            i = args.index(flag)
-            v = args[i + 1] if i + 1 < len(args) else ""
-            if v in ("auto", ""):       # back to the wallpaper's own
-                out[k] = "auto"
-                continue
-            if k == "mood":
-                if v not in palette.MOODS + ("auto", ""):
-                    sys.exit(f"mood is one of {', '.join(palette.MOODS)} or auto")
-            elif k == "intensity":
-                try:
-                    v = max(0.3, min(1.5, float(v)))
-                except ValueError:
-                    sys.exit("intensity is a number, 1 = the wallpaper's own")
-            elif v and not (len(v) == 7 and v.startswith("#") and all(c in "0123456789abcdefABCDEF" for c in v[1:])):
-                sys.exit(f"{flag} takes a #rrggbb colour")
-            out[k] = v.lower() if isinstance(v, str) else v
+    for k, path in COLOURS.items():
+        if "--" + k in args:
+            v = "".join(args[args.index("--" + k) + 1:][:1])
+            try:
+                out[path] = None if v in ("auto", "") else options.named(path).kind.parse(v)
+            except options.Wrong as e:
+                sys.exit(f"--{k} is {e}")
     return out
 
 
@@ -64,17 +53,10 @@ def theme_show(s, cfg):
     roles = ("primary", "secondary", "tertiary")
     return {"screen": s["name"], "id": s["id"], "image": str(img), "thumb": str(walls.thumb(img)),
             "mood": cur["_mood"], "scheme": cur["_scheme"], "autoMood": auto["_mood"],
-            "detected": cur["_analysis"]["mood"], "moods": list(palette.MOODS), "lightUi": bool(cfg.get("light_ui")),
+            "detected": cur["_analysis"]["mood"], "moods": list(palette.MOODS), "lightUi": options.get("colours.light", cfg=cfg),
             "swatches": cur["_swatches"], "overrides": ov,
             "auto": {r: auto[r] for r in roles}, "current": {r: cur[r] for r in roles},
             "surface": cur["background"], "fg": cur["on_surface"]}
-
-
-def keeps_colours(display_id, cfg=None):
-    """Do this screen's hand-picked colours stay with a new wallpaper? (settings displays.<id>.keep_colours, off)"""
-    table = (util.settings() if cfg is None else cfg).get("displays")
-    d = table.get(display_id) if isinstance(table, dict) else None
-    return isinstance(d, dict) and d.get("keep_colours") is True
 
 
 def theme_command(sub, target, args):
@@ -99,18 +81,18 @@ def theme_command(sub, target, args):
     if sub == "show":
         told.answer(theme_show(pickd[0], cfg) if target != "all" else [theme_show(s, cfg) for s in ss], told.colours)
         return
+    ids = [s["id"] for s in pickd]
     if sub == "keep":
-        util.patch_settings({"displays": {s["id"]: {"keep_colours": True if args[2] == "on" else None} for s in pickd}})
+        options.change({"colours.keep": args[2] == "on"}, None if len(ids) == len(ss) else ids)
         return
-    ovs = presets.overrides()
-    for s in pickd:
-        if sub == "reset":
-            ovs.pop(s["id"], None)
-        else:
-            cur = dict(ovs.get(s["id"], {}), **theme_args(args))
-            ovs[s["id"]] = {k: v for k, v in cur.items() if v not in ("", "auto", None)}
-    presets.save_overrides(ovs)
-    pick("restore", "all")
+    _, failed = options.change({path: None for path in COLOURS.values()}, ids, ("the wallpaper's own colours", "")) if sub == "reset" else \
+        options.change(theme_args(args), ids)
+    if failed:
+        sys.exit(not_applied(failed))
+
+
+def not_applied(failed):
+    return f"atom: not applied: {', '.join(failed)} (see {util.LOG_FILE})"
 
 
 # ---------------------------------------------------------------- the pieces of a re-theme
@@ -160,28 +142,14 @@ def palettes(ss, img, cfg):
     return p, walls.dark_twin(p, img, cfg, lead_ov)
 
 
-def icons_command(args):
-    """`rice.py icons [--json | NAME]`: the icon themes there are, or this one from now on."""
-    cfg = util.settings()
-    accent = lambda: palettes(screens.screens(), Path(walls.pick("restore")), cfg)[1]["primary"]
-    now = cfg.get("icon_theme", icons.ATOMS)
-    there = icons.installed(accent() if walls.CURRENT.exists() or walls.walls() else "")
-    if args[1:] == ["--json"]:
-        print(json.dumps({"themes": there}))
-        return 0
-    if len(args) == 1:
-        for t in there:
-            print("*" if t["id"] == now else " ", t["id"], "" if t["name"] == t["id"] else f"({t['name']})", "(needs the Papirus icons)" if t["missing"] else "")
-        return 0
-    t = next((t for t in there if t["id"].lower() == args[1].lower()), None)
-    if len(args) != 2 or not t:
-        return "atom icons [--json | NAME]   (the ones there are: atom icons)"
-    if t["missing"]:
-        return "Atom's coloured set is made of the Papirus icons: install the Papirus icon theme first"
-    util.hold_lock()
-    util.patch_settings({"icon_theme": t["id"]})
-    icons.apply(accent() if t["atoms"] else "", t["id"])
-    return 0
+def accent(cfg):
+    """What the app icons' folders are coloured by."""
+    return palettes(screens.screens(), Path(walls.pick("restore")), cfg)[1]["primary"]
+
+
+def icon_themes():
+    """The icon themes there are, each with what its card shows (`atom icons --json`)."""
+    return icons.installed(accent(util.settings()) if walls.CURRENT.exists() or walls.walls() else "")
 
 
 def retheme(ss, img, cfg):
@@ -198,7 +166,7 @@ def retheme(ss, img, cfg):
         ("login screen", stage_login, p, img),
         ("window borders", kwin.apply_kwin, p),
         ("Konsole", terminals.apply_konsole, tp),
-        ("icons", icons.apply, tp["primary"], cfg.get("icon_theme", icons.ATOMS)),
+        ("icons", icons.apply, tp["primary"], icons.current(cfg)),
         ("apps", apps.apply, tp, materials.under_apps(ss, cfg, p)),
         ("keyboards", apply_rgb),
     ]
@@ -215,8 +183,7 @@ def retheme(ss, img, cfg):
 # ---------------------------------------------------------------- picks
 def preset_prepare(name, ss):
     """Puts a preset's wallpapers on every screen but the one that drives the theme (presets.plan: the same
-    monitor, else by role, else the main screen's), its hand-picked colours (or none) and the rest of the look
-    (presets.apply_look: settings, materials, own sizes, lighting) in place, and returns
+    monitor, else by role, else the main screen's) and the look's settings (presets.apply_look) in place, and returns
     (that image, that screen's connector, the preset's name), which pick() then themes from like any other pick.
     A wallpaper that's gone or unusable leaves that screen as it is."""
     p = presets.find_preset(presets.presets(), name)
@@ -230,13 +197,9 @@ def preset_prepare(name, ss):
     lead = p.get("lead") if p.get("lead") in want else \
         next((i for i, w in want.items() if w["image"] == p.get("theme")),
              next((s["id"] for s in ss if s["main"] and s["id"] in want), next(iter(want))))
-    presets.save_overrides({i: w["overrides"] for i, w in want.items() if w["overrides"]})
-    # the rest of the look: its settings, the screens' materials and own taskbar sizes, the keyboards' lighting
     from . import lock
-    atoms = lock.on()
-    with util.edit_settings() as cfg:
-        sized = presets.apply_look(p, want, cfg)
-    if atoms and not lock.on():         # (Plasma's own lock screen: Atom's goes; the re-theme brings Atom's)
+    changed = {c.option.applies for c in presets.apply_look(p, want)}
+    if "lock" in changed and not lock.on():         # (Plasma's own lock screen: Atom's goes; the re-theme brings Atom's)
         lock.sync()
     try:
         presets.wear_bars(want, ss)
@@ -246,7 +209,7 @@ def preset_prepare(name, ss):
         if i != lead and by_id[i]["image"] != w["image"]:
             screens.set_images([by_id[i]], Path(w["image"]))
             by_id[i]["image"] = w["image"]
-    if sized:
+    if "size" in changed:
         refit(ss)
     return want[lead]["image"], by_id[lead]["name"], p["name"]
 
@@ -269,6 +232,7 @@ def pick(arg, target="focused", preset=""):
     output), or a theme (preset) loaded, then the whole re-theme. Exits non-zero if a step failed."""
     util.hold_lock()
     tokens.write()      # qml/Rice/Tokens.qml, from the design tokens
+    options.write_js()  # qml/Atom/options.js, from the settings there are
     ss = screens.screens()
     if preset:      # load: the other screens first, then the lead one themes everything like a pick
         arg, target, preset = preset_prepare(preset, ss)
@@ -288,8 +252,8 @@ def pick(arg, target="focused", preset=""):
     if arg != "restore" and chosen:
         if not preset:      # a new wallpaper: back to its own colours (a loaded preset brings its own)
             ovs = presets.overrides()
-            gone = [s["id"] for s in chosen if ovs.get(s["id"]) and not keeps_colours(s["id"])]
-            presets.save_overrides({i: v for i, v in ovs.items() if i not in gone})
+            gone = [s["id"] for s in chosen if ovs.get(s["id"]) and not options.get("colours.keep", s["id"])]
+            options.put({path: None for path in COLOURS.values()}, gone)
         focused = focused_output()
         lead = one if one else next((s for s in chosen if s["name"] == focused), chosen[0])
         presets.set_lead(lead["id"])
@@ -314,7 +278,7 @@ def pick(arg, target="focused", preset=""):
         undo.offer("Theme updated", f"Your look “{preset}”" if preset else " · ".join(filter(None, (img.name, where))) + (f"\n{lost}" if lost else ""),
                    icon=walls.thumb(img))   # not the full image: plasmashell decodes the icon
     if failed:
-        sys.exit(f"atom: not applied: {', '.join(failed)} (see {util.LOG_FILE})")
+        sys.exit(not_applied(failed))
 
 
 def screens_changed():
@@ -329,57 +293,37 @@ def screens_changed():
 
 # ---------------------------------------------------------------- UI size
 def ui_info(ds=None, cfg=None):
-    """The Theme page's Size controls: the settings and, per screen, its standard and effective size."""
+    """The Theme page's Size controls: the settings and, per screen, its standard and effective size. `own`: a size of its own."""
     cfg = util.settings() if cfg is None else cfg
     ds = displays.probe() if ds is None else ds
-    ui = cfg.get("ui") or {}
-    own = cfg.get("displays") or {}
-    return {"auto": ui.get("auto", True), "size": ui.get("size", 1.0),
+    size = options.get("ui.size", cfg=cfg)
+    return {"auto": options.get("ui.fit", cfg=cfg), "size": size,
             "screens": [{"name": d.connector, "id": d.id, "label": d.label, "title": d.name,
-                         "standard": displays.standard(d), "size": displays.ui_scale(d, cfg),
-                         "own": (own.get(d.id) or {}).get("size"), "scaleAdvice": displays.scale_advice(d)}
+                         "standard": displays.standard(d), "size": (now := displays.ui_scale(d, cfg)),
+                         "own": now if options.own("ui.size", d.id, cfg) is not None else None, "scaleAdvice": displays.scale_advice(d)}
                         for d in ds]}
 
 
 def ui_set(args, screen=None):
-    """`rice.py ui set`: change the UI size settings, then apply them everywhere (palettes, bars, clocks)."""
-    def val(flag):
-        i = args.index(flag)
-        return args[i + 1] if i + 1 < len(args) else ""
-
-    util.hold_lock()
-    chosen = []
-    with util.edit_settings() as cfg:
-        ui = cfg.setdefault("ui", {})
-        if "--auto" in args:
-            ui["auto"] = val("--auto").lower() in ("1", "true", "on", "yes")
-        if "--size" in args:
-            try:
-                ui["size"] = round(max(0.5, min(2.5, float(val("--size")))), 2)
-            except ValueError:
-                sys.exit("--size is a number (1 = the standard size)")
-            chosen.append("*")
+    """`rice.py ui set`: change the UI size settings, then apply them everywhere (palettes, bars, clocks). --own is the size
+    itself, as ui_info() has it: the setting is a share of what fits the screen."""
+    val = lambda flag: "".join(args[args.index(flag) + 1:][:1])
+    failed = []
+    try:
+        shared = {path: options.named(path).kind.parse(val(flag)) for flag, path in (("--auto", "ui.fit"), ("--size", "ui.size")) if flag in args}
+        failed += options.change(shared, keep=True)[1]
         if "--own" in args:
-            ds = displays.probe()
             key = screen or focused_output()
-            d = next((d for d in ds if key in (d.connector, d.id)), None)
+            d = next((d for d in displays.probe() if key in (d.connector, d.id)), None)
             if not d:
                 sys.exit(f"no screen {key!r}")
-            own = cfg.setdefault("displays", {}).setdefault(d.id, {})
             v = val("--own")
-            if v in ("auto", ""):
-                own.pop("size", None)
-            else:
-                try:
-                    own["size"] = round(max(0.6, min(3.5, float(v))), 2)
-                except ValueError:
-                    sys.exit("--own is a number or auto")
-            cfg["displays"] = {k: v for k, v in cfg["displays"].items() if v}
-            chosen.append(d.id)
-    from . import bar, reconcile
-    if chosen:
-        bar.take_size(chosen)
-    reconcile.run()
+            share = None if v in ("auto", "") else options.named("ui.size").kind.parse(str(float(v) / displays.base(d, util.settings())))
+            failed += options.change({"ui.size": share}, [d.id], keep=True)[1]
+    except ValueError as e:
+        sys.exit(f"ui set: {e}")
+    if failed:
+        sys.exit(not_applied(failed))
 
 
 def setup():
@@ -395,15 +339,13 @@ def screens_info(ss=None):
     cfg = util.settings()
     ss = screens.screens(cfg) if ss is None else ss
     lead, ovs = presets.lead_screen(ss), presets.overrides()
-    mats = materials.of_screens(ss, cfg)
     for s in ss:
         s["thumb"] = str(walls.thumb_file(Path(s["image"]))) if s["image"] else ""
         s["lead"] = s["id"] == lead                     # its wallpaper drives the system theme
         s["overrides"] = ovs.get(s["id"], {})           # hand-picked colours
-        s["keepColours"] = keeps_colours(s["id"], cfg)  # they stay with the next wallpaper
+        s["keepColours"] = options.get("colours.keep", s["id"], cfg)  # they stay with the next wallpaper
         s["colours"] = presets.colours(s["name"])
         s["accent"] = s["colours"].get("primary", "")
-        s["materials"] = mats[s["id"]]                  # what its taskbar, launcher and windows are made of
     return ss
 
 
@@ -412,7 +354,7 @@ def presets_info(ss=None):
     screens now (connectors) to what loading it would put there; `layout` is what it was saved on (with each
     saved screen's thumbnail) and `plan` how it maps onto the screens now (same / role / mirror)."""
     ss = screens.screens() if ss is None else ss
-    on = presets.current_theme(ss, presets.overrides())
+    on = presets.current_theme(ss)
     by_id = {s["id"]: s for s in ss}
     out = []
     for p in presets.presets():
@@ -420,7 +362,7 @@ def presets_info(ss=None):
         layout = [dict(e, thumb=str(walls.thumb_file(Path(e["image"]))) if Path(e["image"]).is_file() else "")
                   for e in p.get("layout", [])]
         out.append(dict(p, layout=layout, current=p["name"] == on,
-                        overrides=any(e.get("overrides") for e in layout),
+                        coloured=any(v != options.find(path).default for e in layout for path, v in (e.get("set") or {}).items() if path in COLOURS.values()),
                         thumbs={by_id[i]["name"]: str(walls.thumb_file(Path(w["image"])))
                                 for i, w in plan.items() if Path(w["image"]).is_file()},
                         plan={by_id[i]["name"]: {"how": w["how"], "from": w["from"]} for i, w in plan.items()}))
@@ -455,13 +397,11 @@ def page():
             "presetLen": presets.PRESET_LEN, "moods": list(palette.MOODS), "ui": ui_info(ds),
             "ready": presets.READY,                     # the looks that come with Atom
             "bar": bar.page(),                          # each screen's taskbar and the styles there are
-            "top": {"size": screens.top_size(cfg)},     # (read after screens(): it migrates settings)
             "modules": modules.state_list(cfg, tiers=modules.EXTERNAL_TIERS),
             "depth": depth.info(cfg),                   # the desk clock's depth effect (Desktop section)
             "clock": deskclock.info(cfg),               # what the desktop's clock looks like (the same section)
             "lock": lock.info(cfg),
-            "icons": cfg.get("icon_theme", icons.ATOMS),
-            "music": screens.music_mode(cfg),
+            "icons": icons.current(cfg),
             "selector": selectors.info(cfg),
             "missingBarModules": panel.missing_meter_plasmoids(cfg),
             "arrangement": {"problem": displays.describe(issues, ds), "fix": fix}}

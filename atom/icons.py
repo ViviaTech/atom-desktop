@@ -1,4 +1,4 @@
-"""The icon theme. settings.json icon_theme is made active: any that's installed (installed(), which the Theme page's Icons
+"""The icon theme. The setting icons.set is made active: any that's installed (installed(), which the Theme page's Icons
 shows), or Atom's coloured set, Papirus-Rice, which is built here: Papirus-Dark with folder icons in
 the Papirus colour closest to the wallpaper accent, in ~/.local/share/icons, so no root is needed
 (papirus-folders would rewrite /usr/share/icons instead)."""
@@ -10,7 +10,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from . import changes, palette, util
+from . import changes, options, palette, util
 
 CHANGE_ICONS = Path("/usr/lib/plasma-changeicons")    # Plasma's own tool: switches the theme and tells running apps
 
@@ -22,6 +22,10 @@ ATOMS = "Papirus-Rice"                      # Atom's coloured set
 # what a theme's card shows, each by the names themes know it by
 SAMPLES = (("folder",), ("internet-web-browser", "web-browser", "firefox"), ("utilities-terminal", "org.kde.konsole"),
            ("preferences-system", "systemsettings"))
+
+
+def current(cfg=None):
+    return options.get("icons.set", cfg=cfg)
 
 
 def folders():
@@ -157,7 +161,7 @@ def use_theme(theme):
 
 def apply(accent, theme=ATOMS):
     """Point the folder icons at the colour nearest `accent`. Returns (colour, changed).
-    Any other theme (settings icon_theme) has fixed folder colours, so it is only made active."""
+    Any other theme has fixed folder colours, so it is only made active."""
     if theme != ATOMS:
         use_theme(theme)
         return None, False

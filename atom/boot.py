@@ -11,7 +11,7 @@ Plymouth theme means rebuilding the initramfs.
                                  its hashes in limine.conf)
     boot.py login                Plasma Login greeter: follows the theme from then on (installs a small
                                  system unit that copies what rice.py stages: wallpaper, colours, Plasma
-                                 Style), Inter, the icon theme (settings icon_theme) and the session's
+                                 Style), Inter, the icon theme (the setting icons.set) and the session's
                                  cursor (system-wide if needed); and what follows
     boot.py greeter-sync         reinstalls only that copier and its (sandboxed) units
     boot.py login-keyboard [--remove] [--dry-run]
@@ -45,7 +45,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from . import caps, kde, palette, tokens, util
+from . import caps, kde, options, palette, tokens, util
 from .util import CACHE, HOME, ROOT
 
 OUT = CACHE / "boot"
@@ -63,8 +63,8 @@ def inter(style="Medium"):
 
 
 def greeter_icons():
-    """The greeter's icon theme: the desktop's (settings.json icon_theme)."""
-    return util.settings().get("icon_theme", "breeze-dark")
+    """The greeter's icon theme: the desktop's."""
+    return options.get("icons.set")
 
 
 def greeter_cursor():

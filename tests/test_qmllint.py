@@ -77,6 +77,33 @@ class QmlTraps(unittest.TestCase):
                         bad.append(f"{f.relative_to(ROOT)}: {name} without importing {' or '.join(sorted(d.name for d in at[name]))}")
         self.assertEqual(bad, [], "\n" + "\n".join(bad))
 
+    def test_what_a_file_asks_of_a_singleton_is_there(self):
+        """A singleton's property that isn't there (any more) is undefined, and a handler of its change never runs; Qt says
+        so only when that line does (Prefs.barFollow went, its Connections in Shell stayed, 2026-12-26)."""
+        own = re.compile(r"^ {4}(?:(?:readonly |required |default )*property\s+(?:[\w.<>]+\s+)?|signal\s+|function\s+)(\w+)", re.M)
+        has = {}
+        for q in sorted((ROOT / "qml").glob("*/qmldir")):
+            for name, file in re.findall(r"^singleton\s+(\w+)(?:\s+[\d.]+)?\s+(\S+\.qml)", q.read_text(), re.M):
+                has[name] = set(own.findall((q.parent / file).read_text())) | {"objectName", "toString"}
+        self.assertIn("get", has["Prefs"])
+        bad = []
+        for top in ("qml", "plasmoids", "modules"):
+            for f in sorted((ROOT / top).rglob("*.qml")):
+                code = re.sub(r"/\*.*?\*/|//[^\n]*|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'", '""', f.read_text(errors="replace"), flags=re.S)
+                named = {w for found in re.findall(r"\bid:\s*(\w+)|\bproperty\s+\S+\s+(\w+)", code) for w in found if w}
+                for name in set(has) - named:
+                    # (Atom.Prefs, or Prefs where the module has no name; another module's Prefs isn't ours to know)
+                    for word in sorted(set(re.findall(rf"(?:\bAtom\.|(?<![\w.])){name}\.([a-z]\w*)", code)) - has[name]):
+                        if not (word.endswith("Changed") and word.removesuffix("Changed") in has[name]):
+                            bad.append(f"{f.relative_to(ROOT)}: {name}.{word}")
+                    for block in re.findall(rf"target:\s*(?:\w+\.)?{name}\b([^\n]*(?:\n(?!\s*\}}\s*$)[^\n]*)*)", code, re.M):
+                        line = block.partition("\n")[0]
+                        for on in re.findall(r"function on([A-Z]\w*)", line if line.count("}") > line.count("{") else block):
+                            what = on[0].lower() + on[1:]
+                            if what not in has[name] and what.removesuffix("Changed") not in has[name]:
+                                bad.append(f"{f.relative_to(ROOT)}: {name} never says {what}")
+        self.assertEqual(bad, [], "\n" + "\n".join(bad))
+
     def test_no_property_named_like_a_handler(self):
         """A property named on + capital is a signal handler's name: beside a property or signal of the rest of it, its
         value is silently ignored. RicePalette.onPrimary was black on every palette that way until 2026-12-22 (with

@@ -1021,7 +1021,7 @@ LensPage {
                 fkey: "sys:features"
                 act: ""
                 readonly property var list: (mp.info && mp.info.features) || []
-                desc: "<b>Features</b> " + list.filter(f => f.on).length + " of " + list.length + " on · each is auto, on or off under features in ~/.config/atom-plasma/settings.json"
+                desc: "<b>Features</b> " + list.filter(f => f.on).length + " of " + list.length + " on · each is auto, on or off: atom set modules.&lt;name&gt;.mode"
                 Grid {
                     columns: 2
                     columnSpacing: mp.d(24); rowSpacing: mp.d(14)

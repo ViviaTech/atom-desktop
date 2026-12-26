@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT))
 from atom import bar, util  # noqa: E402
 
 QML6 = shutil.which("qml6") or next((p for p in ("/usr/lib/qt6/bin/qml",) if Path(p).exists()), None)
-TILING_ON = {"features": {"tiling": "on"}, "modules": {"tiling": {"enabled": True}}}
+TILING_ON = {"modules": {"tiling": {"mode": "on"}}}
 GLIMPSE = "com.viviatech.glimpse"
 
 
@@ -104,7 +104,7 @@ class Templates(unittest.TestCase):
         self.assertEqual(own[0]["template"]["zones"], {"start": [], "center": [], **zones})
 
     def test_tiling_off_leaves_it_out(self):
-        off = {"features": {"tiling": "off"}, "modules": {"tiling": {"enabled": False}}}
+        off = {"modules": {"tiling": {"mode": "off"}}}
         t = bar.default_template(off)
         self.assertNotIn("com.viviatech.tiling", t["zones"]["end"][1]["widgets"])
 
@@ -494,7 +494,7 @@ class Ensure(unittest.TestCase):
             self.assertEqual((height(3), height(new)), (h, 30))
         resize(3, 60)
         bar.take_size(["*"])                                            # (every screen without a size of its own)
-        bar.ensure(ss, dict(TILING_ON, displays={"B": {"size": 1.0}}))
+        bar.ensure(ss, dict(TILING_ON, screens={"B": {"ui": {"size": 1.1}}}))
         self.assertEqual((height(3), height(new)), (43, 30))
         resize(3, 60)
         bar.ensure(ss, TILING_ON)
@@ -511,7 +511,7 @@ class Ensure(unittest.TestCase):
         self.assertEqual(bar.ensure([screen(0, "A")], TILING_ON), [])
         sh.state["screens"] = screens(3)
         sh.state["panels"] = [self.main_bar()]
-        off = dict(TILING_ON, bar={"new_screens": False})
+        off = dict(TILING_ON, taskbar={"new": False})
         self.assertEqual(bar.ensure([screen(0, "A"), screen(1, "B"), screen(2, "C")], off), [])
         self.assertEqual(len(sh.state["panels"]), 1)
 

@@ -227,7 +227,7 @@ def _module_widgets():
     for m in mods:
         if m.get("plasmoid"):
             try:
-                on = modules.is_enabled(m["id"])
+                on = modules.is_enabled(m)
             except Exception:
                 on = True
             out[m["plasmoid"]] = {"module": m["id"], "name": m.get("name") or m["id"], "symbol": m.get("icon") or "",
@@ -242,7 +242,7 @@ def _buttons():
     cfg = util.settings()
     for b in buttons.every():
         m = modules.get(b["module"]) if b["module"] else None
-        on = not m or modules.is_enabled(m["id"], cfg)
+        on = not m or modules.is_enabled(m, cfg)
         if m and not on and not modules.detected(m):
             continue
         out.append({"id": buttons.named(buttons.WIDGET, b["key"]), "name": b["label"], "description": b["desc"], "icon": "",

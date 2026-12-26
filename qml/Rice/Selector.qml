@@ -3,13 +3,13 @@ import QtCore
 
 // The selector: the highlight that marks where the keys', the pad's or the pointer's focus is. A page keeps ONE and
 // tells it where the focus is (place); SelectorLayers draw it (a glow under the content, the ring over it, or both).
-// How it gets from item to item is the STYLE's (settings selector.style, Prefs.selectorStyle, rice.py selector NAME):
+// How it gets from item to item is the STYLE's (settings motion.ring, `atom selector NAME`):
 //   qml/Rice/selectors/<id>/                  built in: fade (the default), glide
 //   ~/.config/atom-plasma/selectors/<id>/     your own (a built-in id always means the built-in one)
 // each a selector.json (name, description) and a Motion.qml; the contract is in qml/Rice/selectors/README.md.
 // A style that fails to load falls back to fade (one warning).
 //
-//   Selector { id: sel; style: Prefs.selectorStyle; unit: page.d(1) }
+//   Selector { id: sel; style: Prefs.get("motion.ring"); unit: page.d(1) }
 //   sel.place({ x, y, w, h, radius }, how, item, sub, carry)
 //       how    "key" | "pointer" (moved there), "jump" (just be there), "appear" (show up there: it was out of sight)
 //       item   what has the focus (+ sub: which of its parts, a grid's tile): the same item and part again is the

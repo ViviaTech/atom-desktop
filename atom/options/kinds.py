@@ -1,0 +1,238 @@
+"""What a setting can be. A kind reads a value from a file (`near`: as it's used, None when it makes no sense there), from
+what a person types (`parse`: Wrong says what it takes), writes it the same way (`text`), says it in words (`say`), and
+describes itself for the shell (`js`)."""
+import copy
+import json
+import math
+import re
+
+TRUE, FALSE = ("on", "true", "yes", "1"), ("off", "false", "no", "0")
+
+
+class Wrong(ValueError):
+    """A value a setting can't have; the message says what it takes."""
+
+
+class Missing(Wrong):
+    """A value it could have, but for something that isn't installed; the message says what."""
+
+
+class Kind:
+    empty = ""              # what it is where a manifest doesn't say how it starts
+
+    def near(self, v):
+        raise NotImplementedError
+
+    def parse(self, text):
+        v = self.near(text)
+        if v is None:
+            raise Wrong(self.takes())
+        return v
+
+    def text(self, v):
+        return self.say(v)
+
+    def say(self, v):
+        return str(v)
+
+    def takes(self):
+        """"on or off": the end of "it's ..." """
+        raise NotImplementedError
+
+    def js(self):
+        raise NotImplementedError
+
+
+class Switch(Kind):
+    empty = False
+
+    def near(self, v):
+        return v if isinstance(v, bool) else None
+
+    def parse(self, text):
+        s = str(text).strip().lower()
+        if s not in TRUE + FALSE:
+            raise Wrong(self.takes())
+        return s in TRUE
+
+    def say(self, v):
+        return "on" if v else "off"
+
+    def takes(self):
+        return "on or off"
+
+    def js(self):
+        return {"kind": "switch"}
+
+
+class Choice(Kind):
+    """One of `of`: {value: what it's called}, or a function that gives them (what's installed: faces, icon themes). The shell
+    knows some of those itself: `there` is what Atom Prefs calls them ("": it takes any id)."""
+
+    def __init__(self, of, there=""):
+        self._of, self.there = of, there
+
+    @property
+    def of(self):
+        return self._of() if callable(self._of) else self._of
+
+    @property
+    def empty(self):
+        return next(iter(self.of), "")
+
+    def near(self, v):
+        return v if isinstance(v, str) and v in self.of else None
+
+    def parse(self, text):
+        """By its value or by what it's called; the case and the spaces don't matter."""
+        bare = lambda s: re.sub(r"[^a-z0-9]", "", str(s).lower())
+        if (v := self.near(str(text).strip())) is not None:
+            return v
+        hit = next((v for v, name in self.of.items() if bare(text) and bare(text) in (bare(name), bare(v))), None)
+        if hit is None:
+            raise Wrong(self.takes())
+        return hit
+
+    def text(self, v):
+        return v
+
+    def say(self, v):
+        return self.of.get(v, v)
+
+    def takes(self):
+        return "one of " + ", ".join(self.of)
+
+    def js(self):
+        return {"kind": "choice"} | ({"there": self.there} if self.there else {} if callable(self._of) else {"of": list(self.of)})
+
+
+class Installed(Choice):
+    """A choice among what's installed that is kept while it isn't there (an icon theme being updated). `lacks(v)`: what `v`
+    still needs before it can be picked."""
+
+    def __init__(self, of, lacks=lambda v: ""):
+        super().__init__(of)
+        self.lacks = lacks
+
+    def near(self, v):
+        return v if isinstance(v, str) and v and "/" not in v else None
+
+    def parse(self, text):
+        v = next((i for i, name in self.of.items() if str(text).lower() in (i.lower(), name.lower())), None)
+        if v is None:
+            raise Wrong(self.takes())
+        if why := self.lacks(v):
+            raise Missing(why)
+        return v
+
+
+class Number(Kind):
+    """From `lo` to `hi`, in steps of `step`; `auto`: or "auto", nothing chosen."""
+
+    def __init__(self, lo, hi, step=0.05, unit="", auto=False):
+        self.lo, self.hi, self.step, self.unit, self.auto = lo, hi, step, unit, auto
+        self.empty = lo
+        self.whole = all(float(x).is_integer() for x in (lo, hi, step))
+
+    def near(self, v):
+        if self.auto and v == "auto":
+            return v
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+            return None
+        v = min(self.hi, max(self.lo, v))
+        return round(v) if self.whole else round(float(v), 4)
+
+    def parse(self, text):
+        """A number past an end is that end."""
+        s = str(text).strip().lower()
+        try:
+            v = self.near(s if self.auto and s == "auto" else float(s.removesuffix(self.unit.lower()) if self.unit else s))
+        except ValueError:
+            v = None
+        if v is None:
+            raise Wrong(self.takes())
+        return v
+
+    def text(self, v):
+        return str(v) if v == "auto" else f"{v:g}"
+
+    def say(self, v):
+        return self.text(v) + (self.unit if v != "auto" else "")
+
+    def takes(self):
+        return f"a number from {self.lo:g} to {self.hi:g}" + (", or auto" if self.auto else "")
+
+    def js(self):
+        return {"kind": "number", "lo": self.lo, "hi": self.hi, "step": self.step} | ({"auto": True} if self.auto else {})
+
+
+class Colour(Kind):
+    """#rrggbb, or one of the palette's by name (`roles`); "": none of its own."""
+
+    def __init__(self, roles=()):
+        self.roles = tuple(roles)
+
+    def near(self, v):
+        s = v.strip().lower() if isinstance(v, str) else None
+        return s if s is not None and (s == "" or s in self.roles or re.fullmatch(r"#[0-9a-f]{6}", s)) else None
+
+    def parse(self, text):
+        s = str(text).strip().lower()
+        return "" if s in ("", "none", "auto") else super().parse(s)
+
+    def say(self, v):
+        return v or "none"
+
+    def takes(self):
+        return ", ".join([*self.roles, "#rrggbb"]) + " or none"
+
+    def js(self):
+        return {"kind": "colour", "roles": list(self.roles)}
+
+
+class Text(Kind):
+    """A few words. `like`: a pattern the whole of it has to match."""
+
+    def __init__(self, like="", takes="a few words"):
+        self.like, self._takes = like, takes
+
+    def near(self, v):
+        return v.strip() if isinstance(v, str) and (not self.like or re.fullmatch(self.like, v.strip())) else None
+
+    def text(self, v):
+        return v
+
+    def say(self, v):
+        return v or "none"
+
+    def takes(self):
+        return self._takes
+
+    def js(self):
+        return {"kind": "text"}
+
+
+class Data(Kind):
+    """A list or an object only Atom's own code writes: `like` is an empty one."""
+
+    def __init__(self, like):
+        self.like = self.empty = like
+
+    def near(self, v):
+        return copy.deepcopy(v) if isinstance(v, type(self.like)) else None
+
+    def parse(self, text):
+        try:
+            v = json.loads(text) if isinstance(text, str) else text
+        except ValueError:
+            v = None
+        return super().parse(v)
+
+    def say(self, v):
+        return json.dumps(v, ensure_ascii=False)
+
+    def takes(self):
+        return "a list, as JSON" if isinstance(self.like, list) else "an object, as JSON"
+
+    def js(self):
+        return {"kind": "list" if isinstance(self.like, list) else "object"}

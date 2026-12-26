@@ -12,7 +12,7 @@ import "glass.js" as G
 // role "jewel" (the launcher's) as the bar's one jewel, and the whole-bar plate they turn into when the bar docks. A
 // style says its shapes and measures; the drawing, the states and KWin's blur are here. Islands and plate wear the
 // exact same material (Atom Material, or LiquidGlass as a control), with what the place adds (Prefs.adds "taskbar",
-// "taskbar_docked").
+// "taskbar.docked").
 BarStyle {
     id: style
 
@@ -70,7 +70,7 @@ BarStyle {
     readonly property var freeLayer: Prefs.coat("taskbar", style.material, style.pal, Prefs.behindStrip(style.strip, style.pal), true)
     readonly property var freeGlass: Prefs.glass("taskbar", style.pal, true)
     readonly property var dockLayer: Prefs.dockedLayer(style.material, style.pal, style.strip, !!style.bar && style.bar.overflowing, 1)
-    readonly property var dockGlass: Prefs.glass("taskbar_docked", style.pal, true)
+    readonly property var dockGlass: Prefs.glass("taskbar.docked", style.pal, true)
 
     // ---- KWin's blur: strictly governed by the chosen material (`Prefs.materialBlurs`: Blur, Sanded glass, live
     // user plugins). Clear, Solid, Satin, Aurora, and Liquid glass never ask for KWin blur, free or docked.

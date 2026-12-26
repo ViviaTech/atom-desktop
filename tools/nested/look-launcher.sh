@@ -8,8 +8,8 @@
 #                                                   e.g. matte,matte,solid,liquid,clear;
 #                                                   ATOM_BAR=1 the bar is Atom's (else KDE's panel), and with
 #                                                   ATOM_NESTED_OUTPUTS=2 the second screen has one too;
-#                                                   ATOM_PLACES=JSON what each place adds, as settings material_places:
-#                                                   '{"keys":{"material":"satin","tint":"accent"}}')
+#                                                   ATOM_SET=JSON settings it wears whatever is chosen:
+#                                                   '{"keyboard.keys.material":"satin","keyboard.keys.tint":"accent"}')
 #     open | meta            open it (the jewel; meta = the launcher shortcut)
 #     key:CODE               a key (evdev codes: 108 down, 103 up, 105 left, 106 right, 28 enter, 1 esc, 15 tab)
 #     type:TEXT  wait:MS  move:X,Y  click  clickat:X,Y (a move, then the click: fresh surface)  rclick  rclickat:X,Y  wheel:N  drag:X1,Y1,X2,Y2  glide:X1,Y1,X2,Y2,MS (no button)
@@ -44,21 +44,10 @@ Path(sys.argv[3]).write_text(json.dumps(p, indent=2) + "\n")
 else
     cp "$("$here/main-palette.sh")" "$pal" || exit 2
 fi
-if [ -n "${ATOM_MATERIALS:-}" ]; then   # the screen's materials (atom/materials.py), as its palette carries them
-    python3 -c '
-import json, sys
-p = json.load(open(sys.argv[1]))
-p["_materials"] = dict(zip(("taskbar", "launcher", "sheets", "windows", "keyboard"), sys.argv[2].split(",")))
-json.dump(p, open(sys.argv[1], "w"), indent=2)
-' "$pal" "$ATOM_MATERIALS" || exit 1
+if [ -n "${ATOM_MATERIALS:-}" ]; then   # what the screen's surfaces are made of
+    "$here/wear.py" "$pal" "$ATOM_MATERIALS" || exit 1
 fi
-if [ -n "${ATOM_PLACES:-}" ]; then
-    python3 -c '
-import json, sys
-p = dict(json.load(open(sys.argv[1])), _places=json.loads(sys.argv[2]))
-json.dump(p, open(sys.argv[1], "w"), indent=2)
-' "$pal" "$ATOM_PLACES" || exit 1
-fi
+[ -z "${ATOM_SET:-}" ] || "$here/wear.py" "$pal" "$ATOM_SET" || exit 1
 wall=$(python3 -c "import json; print(json.load(open('$pal'))['_wallpaper'])")
 t=$(mktemp -d)
 container=org.kde.panel layout="" applets="2;3;4;5"

@@ -19,7 +19,7 @@ import json, os, sys; sys.path.insert(0, sys.argv[1])
 from atom import bar
 p = json.load(open(sys.argv[2])); p['_bar'] = bar.colors(p)
 if os.environ.get('ATOM_BAR_MATERIAL'):
-    p.setdefault('_materials', {})['taskbar'] = os.environ['ATOM_BAR_MATERIAL']
+    p['_set'] = {'taskbar.material': os.environ['ATOM_BAR_MATERIAL']}
 json.dump(p, open(sys.argv[3] + '/pal-base.json', 'w'))" "$repo" "$main" "$t"
 cp "$t/pal-base.json" "$pal"
 trap 'rm -f "$pal"; rm -rf "$t"' EXIT

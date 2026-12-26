@@ -229,7 +229,7 @@ FocusScope {
     }
 
     // the ring: on its stop, following it while the panel reshapes (rows growing in, a page)
-    Selector { id: sel; style: Prefs.selectorStyle; unit: cc.u(1) }
+    Selector { id: sel; style: Prefs.get("motion.ring"); unit: cc.u(1) }
     function relens(how) {
         const it = focusItem
         if (!keyed || !it || !it.visible) { sel.hide(); return }
@@ -510,11 +510,11 @@ FocusScope {
         }
         return o
     }
-    // their order and which ones show (settings control: rice.py settings patch); what's just been arranged shows at once
+    // their order and which ones show (settings control.*); what's just been arranged shows at once
     property var arrangeWant: null
-    readonly property var arranged: arrangeWant || Prefs.value.control || ({})
+    readonly property var arranged: arrangeWant || ({ order: Prefs.get("control.order"), hidden: Prefs.get("control.hidden") })
     readonly property var order: Order.arrange(["dnd", "night", "vpn", "airplane", "power", "saver", "tv", "hdr"].concat(moduleTiles.map(m => "module:" + m.id)), arranged.order, arranged.hidden)
-    function wears(id) { return !Array.isArray(arranged.hidden) || arranged.hidden.indexOf(id) < 0 }
+    function wears(id) { return arranged.hidden.indexOf(id) < 0 }
     // (a string: the circles keep their items while only what they say changes)
     readonly property string roundKey: { const ids = order.filter(e => sw[e.id] && sw[e.id].here && (e.shown || sw[e.id].must)).map(e => e.id); return JSON.stringify(light ? ids.slice(0, 3) : ids) }
     readonly property var rounds: JSON.parse(roundKey)
@@ -523,7 +523,7 @@ FocusScope {
         { id: "bt", icon: "bluetooth", label: "Bluetooth", note: "", shown: wears("bt"), fixed: true }
     ].concat(order.map(e => ({ id: e.id, icon: sw[e.id].icon, label: sw[e.id].name, note: sw[e.id].here ? "" : sw[e.id].why || "", shown: e.shown, fixed: false })))
     function arrange(change) {
-        arrangeWant = Object.assign({ order: order.map(e => e.id), hidden: Array.isArray(arranged.hidden) ? arranged.hidden : [] }, change)
+        arrangeWant = Object.assign({ order: order.map(e => e.id), hidden: arranged.hidden }, change)
         saveSoon.restart()
     }
     Timer {

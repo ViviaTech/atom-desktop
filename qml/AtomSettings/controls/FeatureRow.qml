@@ -57,7 +57,7 @@ AtomListRow {
                 selected: row.mode === modelData.id
                 groupTag: "feat:" + row.feature.id
                 sectionItem: row.sectionItem
-                onChosen: AtomBackend.setFeatureMode(row.feature.id, modelData.id)
+                onChosen: AtomBackend.set("modules." + row.feature.id + ".mode", modelData.id)
             }
         }
     }

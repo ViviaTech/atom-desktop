@@ -14,12 +14,6 @@ QtObject {
     function materialBlurs(m) { const i = materialInfo(m); return !!i && i.kind === "live" }
     function materialTransparent(m) { const i = materialInfo(m); return !!i && i.kind === "transparent" }
     function materialSeeThrough(m) { return m === "liquid" || materialBlurs(m) || materialTransparent(m) }
-    function surfaceModifiers(area) { return { adaptive: area === "taskbar_docked", scrim: 0, tint: "", tintAlpha: 0, frost: 0 } }
-    function hasLocalModifiers(area) { return area === "taskbar_docked" }
-    function localModifierLabel(area) { return area === "taskbar_docked" ? "Adaptive" : "" }
-    function modifierTint(area, pal) { return { color: "transparent", alpha: 0 } }
-    function combineTint(aColor, aAlpha, bColor, bAlpha) { return { color: "transparent", alpha: 0 } }
-    function dockedLayer(mat, pal, stripInfo, overflowing, dockFactor) { return { color: "transparent", alpha: 0, frost: 0 } }
     function materialParams(id) {
         const i = materialInfo(id)
         const own = UserMaterials.PARAMS[id] || {}

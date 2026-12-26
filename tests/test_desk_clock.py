@@ -18,7 +18,10 @@ ROOT = Path(__file__).resolve().parent.parent
 DESK = ROOT / "plasmoids/com.viviatech.desk/contents/ui"
 PREFS = """pragma Singleton
 import QtQuick
-QtObject { property string deskBacking: "auto"; property string deskDate: "auto" }
+QtObject {
+    property var set: ({ "desk.backing": "auto", "desk.date": "auto" })
+    function get(path) { return set[path] }
+}
 """
 DESK_WINDOW = """import QtQuick
 import QtQuick.Window

@@ -170,7 +170,7 @@ PlasmoidItem {
         }
     }
     // the launcher's own size (settings launcher.size, the Theme page's "Launcher size"), read live
-    readonly property real homeSize: Prefs.launcherSize
+    readonly property real homeSize: Prefs.get("launcher.size")
 
     // the hero image: chosen here, or this screen's wallpaper
     readonly property var cfg: Plasmoid.configuration
@@ -536,7 +536,7 @@ PlasmoidItem {
     // styles/NAME/ with a Stage.qml). Only that style's files are compiled and made: other styles cost nothing.
     // A new choice applies while the launcher is closed (never under an open one); a style that fails to load
     // falls back to simplified.
-    readonly property string styleWanted: Shell.styleOverride || Prefs.launcherStyle      // (the override: nested tests only)
+    readonly property string styleWanted: Shell.styleOverride || Prefs.get("launcher.style")      // (the override: nested tests only)
     property string style: ""               // what the stages show: set at start, then only by takeStyle (never a binding:
                                             // a binding swapped the launcher the moment the setting changed, open or not)
     // the swap waits for the stage to have closed (its closing animation plays out)

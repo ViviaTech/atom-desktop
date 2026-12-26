@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "bin")]
 import agenda  # noqa: E402
 import weather  # noqa: E402
-from atom import first, place, util  # noqa: E402
+from atom import first, options, place, util  # noqa: E402
 
 ZONE_TAB = """# a comment\tEurope/Lisbon
 DE\t+5230+01322\tEurope/Berlin\tmost of Germany
@@ -178,7 +178,7 @@ class FirstRun(Somewhere):
         def answer(prompt):
             asked.append(prompt)
             return left.pop(0) if left else ""
-        with mock.patch.object(first, "answer", answer), mock.patch.object(util, "patch_settings", saved.update):
+        with mock.patch.object(first, "answer", answer), mock.patch.object(options, "change", saved.update):
             return asked, first.where(), saved
 
     def test_enter_takes_the_guess_and_saves_nothing(self):
@@ -190,8 +190,8 @@ class FirstRun(Somewhere):
     def test_a_city_in_another_country_brings_its_holidays(self):
         _, said, saved = self.where("Portland, Maine")
         self.assertEqual(said, "Portland, Maine, United States")
-        self.assertEqual(saved, {"weather": {"city": "Portland, Maine"}, "calendar": {"holidays": "us"}})
-        self.assertEqual(self.where("lisbon")[2], {"weather": {"city": "lisbon"}})
+        self.assertEqual(saved, {"weather.city": "Portland, Maine", "calendar.holidays": "us"})
+        self.assertEqual(self.where("lisbon")[2], {"weather.city": "lisbon"})
 
     def test_not_found_is_asked_again(self):
         asked, said, saved = self.where("Nowhere", "Lisbon")
@@ -201,7 +201,7 @@ class FirstRun(Somewhere):
 
     def test_no_connection_keeps_what_was_typed(self):
         self.offline = True
-        self.assertEqual(self.where("Braga")[2], {"weather": {"city": "Braga"}})
+        self.assertEqual(self.where("Braga")[2], {"weather.city": "Braga"})
 
     def test_chosen_before_isnt_asked(self):
         self.settings = {"weather": {"city": "Porto"}}

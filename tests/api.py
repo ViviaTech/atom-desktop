@@ -1,8 +1,11 @@
 """The functions the tests check, by name, wherever they live: when code moves, only this file changes,
 and the saved outputs in tests/golden/ must still match."""
 import importlib.util
+import json
 import sys
+import tempfile
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -10,7 +13,9 @@ sys.path.insert(0, str(ROOT / "bin"))      # (rgb.py, the scripts)
 
 import rgb  # noqa: E402
 from atom import (apps, bar, boot, kde, layout, palette, panel, presets, screens, style,  # noqa: E402, F401
-                  terminals, theme, tokens, util, vscode, walls)   # (presets: re-exported, tests read api.presets)
+                  terminals, theme, tokens, undo, util, vscode, walls)   # (presets: re-exported, tests read api.presets)
+from atom.options import effects  # noqa: E402
+from atom.options import format as names  # noqa: E402
 
 
 def _script(name, rel):
@@ -38,14 +43,13 @@ zen_chrome = apps.zen_chrome
 zen_content = apps.zen_content
 zen_userjs = apps.zen_userjs
 kde_scheme = kde.kde_scheme
-konsole = lambda p: terminals.konsole(p, terminals.LOOK)  # noqa: E731
-konsole_tabs = lambda p: terminals.konsole_tabs(p, terminals.LOOK)  # noqa: E731
-alacritty = lambda p: terminals.alacritty(p, terminals.LOOK)  # noqa: E731
+konsole = lambda p: terminals.konsole(p, terminals.look({}))  # noqa: E731
+konsole_tabs = lambda p: terminals.konsole_tabs(p, terminals.look({}))  # noqa: E731
+alacritty = lambda p: terminals.alacritty(p, terminals.look({}))  # noqa: E731
 # placement and screens
 place = layout.place
 rim = screens.rim
 media_screen = screens.media_screen
-top_size = screens.top_size
 top_scale = screens.top_scale
 theme_args = theme.theme_args
 unusable = walls.unusable
@@ -66,6 +70,25 @@ notice_keys = update_check.notice_keys
 notified = update_check.told
 # what Claude's answer was about, for Clawd
 answer_kind = clawd_intent.classify
+
+
+def own_settings(case, cfg=None, ss=()):
+    """The TestCase `case` with a settings.json (`cfg`) and a state folder of its own, on the screens `ss`: options.change()
+    writes there, and what it would do to the desk isn't done. Returns the folder."""
+    home = Path(case.enterContext(tempfile.TemporaryDirectory()))
+    for obj, name, value in ((util, "SETTINGS", home / "settings.json"), (util, "STATE", home / "state"), (util, "_locks", {}),
+                             (screens, "screens", lambda *a: [dict(s) for s in ss]), (undo, "before_change", lambda *a, **k: None),
+                             (effects, "run", lambda *a, **k: [])):
+        case.enterContext(mock.patch.object(obj, name, value))
+    case.addCleanup(lambda: [util._locks.popitem()[1].close() for _ in list(util._locks)])
+    (home / "state").mkdir()
+    write_settings(cfg or {})
+    return home
+
+
+def write_settings(cfg):
+    """`cfg` ({"desk": {...}, "screens": {...}}) is the settings.json now, as this Atom writes it."""
+    util.SETTINGS.write_text(json.dumps({"version": names.VERSION} | cfg))
 
 
 def render_templates(p, out_dir):

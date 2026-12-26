@@ -102,6 +102,56 @@ class WayBack(unittest.TestCase):
                               "panel": {"size": [1920, 1080], "was": 144, "set": 60.0, "connector": "eDP-1"}})
 
 
+class ItsOptions(unittest.TestCase):
+    """What it does is chosen (atom/options: battery_saver.*): a part that's off is neither touched nor put back."""
+
+    def setUp(self):
+        self.file, self.did, self.cfg = Path(self.enterContext(tempfile.TemporaryDirectory())) / "saver.json", [], {}
+        self.battery = True
+        for k, v in {"FILE": self.file, "on_battery": lambda: self.battery, "profile": lambda: "balanced",
+                     "lit_keyboards": lambda: ["laptop"], "kscreen": lambda: {"outputs": [output("eDP-1", 2, LAPTOP)]},
+                     "set_profile": lambda *a: self.did.append("profile"), "lights": lambda ids, on: ids and self.did.append("lights"),
+                     "set_mode": lambda *a: self.did.append("screen")}.items():
+            self.enterContext(mock.patch.object(bs, k, v))
+        self.enterContext(mock.patch.object(bs.util, "settings", lambda: self.cfg))
+
+    def test_each_part_can_be_left_out(self):
+        parts = {"power_profile": "profile", "keyboard_lights": "lights", "laptop_screen": "screen"}
+        for off, step in parts.items():
+            self.did.clear()
+            self.file.unlink(missing_ok=True)
+            self.cfg = {"battery_saver": {off: False}}
+            bs.turn_on()
+            self.assertEqual(self.did, [s for s in parts.values() if s != step], off)
+        saved = json.loads(self.file.read_text())
+        self.assertEqual((saved["profile"], saved["keyboards"], saved["panel"]), ("balanced", ["laptop"], None))
+
+    def test_by_itself_only_when_asked_to(self):
+        bs.sync()
+        self.assertFalse(self.file.exists())
+        self.cfg = {"battery_saver": {"auto_start": True}}
+        bs.sync()
+        self.assertTrue(json.loads(self.file.read_text())["on"])
+
+    def test_not_where_its_module_is_off(self):
+        self.cfg = {"battery_saver": {"auto_start": True}, "modules": {"battery_saver": {"mode": "off"}}}
+        bs.sync()
+        self.assertFalse(self.file.exists())
+
+    def test_ended_by_hand_it_waits_for_the_next_unplug(self):
+        self.cfg = {"battery_saver": {"auto_start": True}}
+        on = lambda: json.loads(self.file.read_text())["on"]
+        bs.sync()
+        bs.turn_off()
+        bs.sync()
+        self.assertFalse(on())
+        self.battery = False
+        bs.sync()
+        self.battery = True
+        bs.sync()
+        self.assertTrue(on())
+
+
 class LeavesTheRadiosAlone(unittest.TestCase):
     """Power saving never costs connectivity (the user's rule, 2026-12-02): on battery the user is on a hotspot or
     café Wi-Fi, where Wi-Fi power save stalled the link for seconds; Bluetooth carries their headphones."""

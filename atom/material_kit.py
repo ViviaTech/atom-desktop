@@ -664,50 +664,16 @@ def sync():
 
 # ------------------------------------------------------------------------------------------- parameters
 def params(mid, cfg=None):
-    """A material's parameter values ({id: value}): its defaults, with settings material_params.<id> over them
-    (clamped to their ranges)."""
+    """A material's parameters as they are, {id: value} (settings materials.<id>.<param>)."""
+    from . import options
     cfg = util.settings() if cfg is None else cfg
     i = infos().get(mid)
-    if not i:
-        return {}
-    own = (cfg.get("material_params") or {}).get(mid) or {}
-    out = {}
-    for p in i["params"]:
-        v = own.get(p["id"])
-        ok = isinstance(v, (int, float)) and not isinstance(v, bool) and v == v
-        out[p["id"]] = min(p["max"], max(p["min"], float(v))) if ok else p["default"]
-    return out
+    return {p["id"]: options.get(f"materials.{mid}.{p['id']}", cfg=cfg) for p in i["params"]} if i else {}
 
 
 def param_vector(mid, cfg=None):
     vals = list(params(mid, cfg).values())
     return [round(float(v), 6) for v in vals] + [0.0] * (MAX_PARAMS - len(vals))
-
-
-def set_param(mid, pid, value):
-    """Sets one parameter of a material (settings material_params.<id>.<param>), clamped to its range and step.
-    Returns the value kept. Raises MaterialError."""
-    i = infos().get(mid)
-    if not i:
-        raise MaterialError(f"no material {mid!r}")
-    p = next((p for p in i["params"] if p["id"] == pid), None)
-    if not p:
-        names = ", ".join(q["id"] for q in i["params"]) or "none"
-        raise MaterialError(f"{mid} has no parameter {pid!r} (it has: {names})")
-    if value == "default":
-        v = p["default"]
-    else:
-        try:
-            v = float(value)
-        except ValueError:
-            raise MaterialError(f"{value!r} isn't a number") from None
-        v = min(p["max"], max(p["min"], v))
-        v = round(p["min"] + round((v - p["min"]) / p["step"]) * p["step"], 6)
-        v = min(p["max"], max(p["min"], v))
-    with util.edit_settings() as cfg:
-        table = cfg.get("material_params") if isinstance(cfg.get("material_params"), dict) else {}
-        cfg["material_params"] = dict(table, **{mid: dict(table.get(mid) or {}, **{pid: v})})
-    return v
 
 
 # ------------------------------------------------------------------------------------------- all of them

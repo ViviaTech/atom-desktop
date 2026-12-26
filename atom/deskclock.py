@@ -16,7 +16,7 @@ too (`found()`), and then puts them in the palettes (`dress()`).
 import os
 from pathlib import Path
 
-from . import lock, util
+from . import lock, options, util
 
 QUIET = "quiet"
 
@@ -34,8 +34,7 @@ def styles():
 
 
 def current(cfg=None):
-    v = ((util.settings() if cfg is None else cfg).get("desk") or {}).get("clock")
-    return v if any(f["id"] == v for f in styles()) else QUIET
+    return options.get("desk.clock", cfg=cfg)
 
 
 def face(cfg=None):
@@ -147,10 +146,3 @@ def info(cfg=None):
         pals = {s["name"]: util.load_json(util.STATE / f"palette-{s['name']}.json") for s in ss}
         publish(ss, {n: p for n, p in pals.items() if isinstance(p, dict) and "primary" in p}, cfg)
     return {"styles": styles(), "current": current(cfg), "last": str(last())}
-
-
-def show():
-    """`rice.py desk clock`: the looks there are, in words."""
-    now = current()
-    for f in styles():
-        print(("* " if f["id"] == now else "  ") + f["id"].ljust(12) + f["description"])

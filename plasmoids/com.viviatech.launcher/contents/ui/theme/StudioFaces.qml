@@ -69,7 +69,7 @@ Grid {
                         item.still = true
                         item.small = true
                         if (item.desk !== undefined) item.desk = fs.desk
-                        if (fs.desk && item.dateStyle !== undefined) item.dateStyle = Qt.binding(() => Prefs.deskDate)
+                        if (fs.desk && item.dateStyle !== undefined) item.dateStyle = Qt.binding(() => Prefs.get("desk.date"))
                         item.d = Qt.binding(() => fs.given)
                         item.now = Qt.binding(() => fs.now)
                     }

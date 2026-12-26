@@ -69,7 +69,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from atom import bar
-for rel, text in bar.layout_template({"features": {"tiling": "on"}}).items():
+for rel, text in bar.layout_template({"modules": {"tiling": {"mode": "on"}}}).items():
     f = Path(sys.argv[2]) / rel
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(text)
@@ -93,7 +93,7 @@ from atom import bar
 bar.REGISTRY = Path(sys.argv[2]) / "bars.json"
 bar.BACKUPS, bar.CONFIG = Path(sys.argv[2]) / "backups", Path(sys.argv[4]) / "config"
 ss = [{"screen": i, "id": "D" + str(i), "name": "Virtual-%d" % i, "ui": 1.0, "display": {}} for i in (0, 1)]
-cfg = {"features": {"tiling": "on"}}
+cfg = {"modules": {"tiling": {"mode": "on"}}}
 if sys.argv[3] == "ensure":
     print("ensure " + json.dumps(bar.ensure(ss, cfg)))
     print("registry " + bar.REGISTRY.read_text().replace("\n", " ") if bar.REGISTRY.exists() else "registry none")

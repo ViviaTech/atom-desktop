@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # (bin/..: the atom package)
-from atom import displays, kwinscript, util  # noqa: E402
+from atom import displays, kwinscript, options, util  # noqa: E402
 from atom.displays import Display, INTERNAL, KSCREEN_PANEL  # noqa: E402
 from atom.util import ROOT, STATE  # noqa: E402
 
@@ -397,8 +397,7 @@ def format_output(c):
 def status_data(selector=None):
     saved = load()
     items = probe_all()
-    cfg = (util.settings().get("tv_focus") or {})
-    sel = selector or cfg.get("tv")
+    sel = selector or options.get("tv_focus.tv")
     tv = match_live(saved.get("tv") or {}, items) if saved.get("on") else find_tv(items, sel)
     others = [c for c in items if tv is None or c.connector != tv.connector]
     return {
@@ -452,7 +451,7 @@ def presence(saved, items, selector=None):
 def note_presence(items=None):
     """Refresh tv-present.json (written only when it changes), from the displays as they are now."""
     items = probe_all() if items is None else items
-    sel = (util.settings().get("tv_focus") or {}).get("tv")
+    sel = options.get("tv_focus.tv")
     util.save_json(PRESENT, presence(load(), items, sel))
 
 
@@ -462,9 +461,8 @@ def turn_on(selector=None, keep_windows=False, dark_rgb=False):
     if saved.get("on"):
         return status_data(selector)
 
-    cfg = (util.settings().get("tv_focus") or {})
-    sel = selector or cfg.get("tv")
-    use_rgb = bool(dark_rgb or cfg.get("rgb"))
+    sel = selector or options.get("tv_focus.tv")
+    use_rgb = dark_rgb or options.get("tv_focus.rgb")
 
     items = probe_all()
     tv = find_tv(items, sel)
@@ -561,7 +559,7 @@ def turn_off(restore_wins=True, reason=""):
 
 def wake_dark(selector=None):
     """`off` with no snapshot: if the TV is lit alone (see left_dark), light the other displays again."""
-    sel = selector or (util.settings().get("tv_focus") or {}).get("tv")
+    sel = selector or options.get("tv_focus.tv")
     items = probe_all()
     tv = find_tv(items, sel)
     dark = left_dark(items, tv)
@@ -651,7 +649,7 @@ def main(argv=None):
         note_presence()
         return
     if cmd == "toggle":
-        sel = selector or (util.settings().get("tv_focus") or {}).get("tv")
+        sel = selector or options.get("tv_focus.tv")
         items = probe_all()
         on = load().get("on") or bool(left_dark(items, find_tv(items, sel)))     # (the TV lit alone counts as on)
         res = turn_off(restore_wins=not no_windows) if on else turn_on(

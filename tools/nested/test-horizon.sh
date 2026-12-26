@@ -54,7 +54,7 @@ printf '[PlasmaViews][Panel 1]\nfloating=0\n\n[PlasmaViews][Panel 1][Defaults]\n
 mkdir -p "$N/cache/atom-voice-test"
 python3 - "$HOME/.config/atom-plasma/settings.json" <<'PY'      # (the module on: this session's own layer over the settings, below)
 import json, sys
-s = json.load(open(sys.argv[1])); s.setdefault("modules", {}).setdefault("voice", {}).update(mode="on", enabled=True)
+s = json.load(open(sys.argv[1])); s.setdefault("modules", {}).setdefault("voice", {})["mode"] = "on"
 open(sys.argv[1], "w").write(json.dumps(s))
 PY
 say() {     # the agent's state file, as it writes it (temp file, then renamed): say STATE [level|follow-seconds]

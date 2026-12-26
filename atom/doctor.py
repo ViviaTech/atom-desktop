@@ -7,7 +7,7 @@ import subprocess
 
 from pathlib import Path
 
-from . import bar, builds, caps, displays, install, kwin, lock, migrate, modules, settings_skin, util
+from . import bar, builds, caps, displays, install, kwin, lock, migrate, modules, options, settings_skin, util
 from .util import HOME, ROOT
 
 PLASMOIDS = HOME / ".local/share/plasma/plasmoids"
@@ -195,6 +195,7 @@ def checks():
                 + (" once a screen wakes" if waits else "" if owner == "plasmashell" else f" (org.kde.LogoutPrompt is held by {owner or 'nobody'})"),
                 "systemctl --user restart plasma-plasmashell"))
     out.extend(modules.doctor_checks(cfg))
+    out.extend([(False, what, fix) for what, fix in options.problems(cfg)] or [(True, "every setting is one Atom knows", "")])
     old = install.old_paths()
     out.append((not old, "nothing calls the scripts at their old place (they're in bin/)"
                 + "".join(f"\n       {f}:{n}: {line}" for f, n, line in old), "point those at ~/.config/plasma-rice/bin/..."))

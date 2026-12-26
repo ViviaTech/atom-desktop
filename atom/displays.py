@@ -27,7 +27,7 @@ import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from . import util
+from . import options, util
 from .util import STATE
 
 REGISTRY = STATE / "displays.json"
@@ -507,19 +507,14 @@ def standard(d):
     return round(comfort(d) * text_scale(), 2)
 
 
+def base(d, cfg):
+    """The size this screen starts from: what fits it (the setting ui.fit), else the system's text size alone."""
+    return standard(d) if options.get("ui.fit", cfg=cfg) else text_scale()
+
+
 def ui_scale(d, cfg):
-    """The rice's UI size on this display: its own size if one was set (displays {<id>: {size}}), else with
-    ui.auto (default) the standard size times the overall preference ui.size, else ui.size alone (with the
-    system's text size). Kept to 0.6-3.5."""
-    ui = cfg.get("ui") or {}
-    own = ((cfg.get("displays") or {}).get(d.id) or {}).get("size")
-    if own:
-        s = float(own)
-    elif ui.get("auto", True):
-        s = standard(d) * float(ui.get("size", 1.0))
-    else:
-        s = text_scale() * float(ui.get("size", 1.0))
-    return round(min(3.5, max(0.6, s)), 2)
+    """The size of all that Atom draws on this display: base() times the setting ui.size there. Kept to 0.6-3.5."""
+    return round(min(3.5, max(0.6, base(d, cfg) * options.get("ui.size", d.id, cfg))), 2)
 
 
 SCALES = [s / 100 for s in range(100, 401, 5)]      # the steps Plasma's display settings offer

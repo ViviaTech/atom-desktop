@@ -30,7 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # (bin/..: the atom package)
-from atom import calendars, place, util  # noqa: E402
+from atom import calendars, options, place, util  # noqa: E402
 
 CACHE = util.CACHE
 OUT = CACHE / "calendar.json"
@@ -85,16 +85,16 @@ def holidays(year, municipal="lisbon"):
 
 def region(cfg):
     """Whose holidays: a country or region code, "" for nobody's."""
-    chosen = str((cfg.get("calendar") or {}).get("holidays") or "auto").lower()
+    chosen = options.get("calendar.holidays", cfg=cfg).lower()
     return {"auto": place.here()["country"].lower(), "none": ""}.get(chosen, chosen)
 
 
 def municipal(cfg):
     """The city in Portugal whose own holiday counts, "" for none."""
-    chosen = (cfg.get("calendar") or {}).get("municipal")
-    if chosen is not None:
+    chosen = options.get("calendar.municipal", cfg=cfg)
+    if chosen != "auto":
         return chosen
-    city = str((cfg.get("weather") or {}).get("city") or "") or place.here()["city"]
+    city = options.get("weather.city", cfg=cfg) or place.here()["city"]
     return CITIES.get(city.partition(",")[0].strip().lower(), "")
 
 

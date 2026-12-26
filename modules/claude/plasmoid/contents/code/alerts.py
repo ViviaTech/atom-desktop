@@ -24,7 +24,7 @@ IMAGES = Path(__file__).resolve().parent.parent / "images"
 def _alerts_enabled():
     try:
         mod = json.loads(SETTINGS.read_text())["modules"]["claude"]
-        return mod.get("enabled") is not False and bool((mod.get("config") or {}).get("alerts", True))
+        return mod.get("mode") != "off" and bool((mod.get("config") or {}).get("alerts", True))
     except (OSError, ValueError, KeyError, TypeError, AttributeError):       # (nothing set, or not an object)
         return True
 

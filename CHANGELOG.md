@@ -6,6 +6,21 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 
 ## Unreleased
 
+**Every setting in one list**
+- **Each setting of Atom's is written down once**: its name, what it can be, what it is until you choose, and whether a screen can
+  have its own. The pages, the terminal, Undo, the saved looks and the search all go by that list, so what one of them can change
+  the others can too.
+- **Any of them from a terminal**: `atom get` lists them, `atom set strip.size 1.4` changes one, and `--screen` does it for one screen
+  alone. A value that makes no sense is turned down, with what it can be.
+- Your settings.json is brought to the new names by itself, with a copy of the old one beside it (`settings.v2.json`). It holds only
+  what you chose; everything else stays as Atom comes.
+- **What you choose for every screen holds on a screen you plug in later**, and a screen with a choice of its own keeps it.
+- The battery saver does what its page says: the power profile, the keyboards' lights and the laptop's screen can each be left out,
+  and it can start by itself when you unplug. Those four were kept but nothing read them.
+- The look deck's cards of your own mixes show what's in the mix, not only its material.
+- Gone: `atom backdrop` and `atom blur` (say `atom material launcher NAME`), and `ui.clock_pt` (the taskbar's clock goes by the
+  taskbar's size).
+
 **Try it on**
 - **Your desktop's look is chosen on your desktop**: a low deck above the taskbar, one question at a time. Along its top what
   you're dressing (the whole look, the taskbar, the top strip, the launcher, the panels, windows, the keyboard), and the answers

@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from atom import depth, lock, palette, util  # noqa: E402
+from atom import depth, lock, palette, util, walls  # noqa: E402
 
 
 def main():
@@ -87,7 +87,7 @@ def main():
 def palette_of(img):
     """The wallpaper's accent (its palette's), or a plain blue when it can't be worked out here."""
     try:
-        return palette.build_v2(palette.analyse(img))["primary"]
+        return palette.build_v2(palette.analyse(img), walls.shade({}) | {"light": False})["primary"]
     except Exception:
         return "#8ab4f8"
 

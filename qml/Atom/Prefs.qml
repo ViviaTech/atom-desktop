@@ -3,29 +3,23 @@ import QtQuick
 import QtCore
 import Rice
 import "materials/builtin.js" as BuiltinMaterials
+import "options.js" as Options
 
-// The shell's own settings, read live from the rice's settings.json (~/.config/atom-plasma, written by rice.py:
-// a replaced file is one change): one object for every widget in plasmashell (Atom is one module, one engine).
-//   material(pal, part)  what a screen's surfaces are made of (atom/materials.py; the palette's _materials):
-//                  part "taskbar" | "launcher" | "sheets" | "windows" | "keyboard" -> "solid" (Solid) | "satin" (Satin) | "aurora" (Aurora)
-//                  | "matte" (Sanded glass) | "clear" (Blur) | "liquid" (Liquid glass) | "none" (Clear) | yours
-//   materialInfo(id)  a field material's manifest and build (qml/Atom/materials: builtin.js for Atom's own, yours
-//                  from ~/.local/state/rice/materials.json, `rice.py material add`), or null (liquid, unknown)
-//   adds(area, pal), coat(...), glass(...)  what a place adds to its material: its colour, the frost of Liquid glass,
-//                  and what keeps text readable there (settings material_places)
-//   materialParams(id)  its parameters' values as a vector4d (settings material_params.<id> over its defaults)
-//   backdropStyle, barStyle  the settings before per-screen materials (backdrop.style, bar.style): what material()
-//                  answers for a palette that has no _materials yet
-//   launcherSize   the launcher's own size on each screen's standard size (rice.py launcher size F)
-//   launcherStyle  which launcher opens: "simplified" (Stage.qml) or a folder of the launcher's styles/ with a
-//                  Stage.qml ("atom"); rice.py launcher style NAME
-//   deskBacking    the desk clock's backing (com.viviatech.desk ClockWindow): "off", "auto" (where the spot is busy:
-//                  layout.py's `backing`) or "always"; rice.py desk backing MODE
-//   deskDate       the desk clock's date: "auto" (full; short on a stacked clock or where the full one doesn't fit),
-//                  "short", "long" (wherever it fits) or "off"; rice.py desk date MODE
-//   barFollow      the taskbar's islands on the pointer's screen alone (true), or on every screen
-//   barGpus        the taskbar's GPU rings (com.viviatech.sysstats): "busiest" (one ring, the busiest awake GPU's) or
-//                  "each" (a ring per GPU); rice.py bar gpus MODE
+// Atom's settings as the shell uses them, read live from settings.json (~/.config/atom-plasma, written by atom/options: a
+// replaced file is one change): one object for every widget in plasmashell (Atom is one module, one engine). What there is to
+// set, what it can be and what it is until then is options.js, made from atom/options/table.py.
+//   get("desk.date")            a setting, as it holds on every screen
+//   get("taskbar.tint", pal)    ... on the screen whose palette `pal` is (or: whose display id it is): what's being tried on
+//                               there, else its own, else everybody's, else the default
+//   material(pal, part)         what a place is made of: "taskbar" | "launcher" | "panels" | "windows" | "keyboard" -> "solid"
+//                               (Solid) | "satin" (Satin) | "aurora" (Aurora) | "matte" (Sanded glass) | "clear" (Blur) |
+//                               "liquid" (Liquid glass) | "none" (Clear) | yours
+//   adds(place, pal)            what a place adds to it: its colour, the frost of Liquid glass, what keeps text readable there;
+//                               also "taskbar.docked" (a window touches it) and "keyboard.keys". coat(), glass(): drawn
+//   materialInfo(id)            a field material's manifest and build (qml/Atom/materials: builtin.js for Atom's own, yours
+//                               from ~/.local/state/rice/materials.json, `atom material add`), or null (liquid, unknown)
+//   materialParams(id)          its parameters' values as a vector4d
+//   moduleMode, moduleEnabled, moduleOpt      a module's switch and its options (modules.<id>)
 Item {
     id: prefs
     visible: false
@@ -33,19 +27,68 @@ Item {
         id: file
         path: String(StandardPaths.writableLocation(StandardPaths.HomeLocation)).replace(/^file:\/\//, "") + "/.config/atom-plasma/settings.json"
     }
-    readonly property var value: file.value || ({})
+    readonly property var value: file.value || ({})             // the file as it is: only what was chosen
+    // ---- a setting ----
+    function at(data, path) {
+        for (const k of path.split(".")) { if (data === null || typeof data !== "object") return undefined; data = data[k] }
+        return data
+    }
+    // what's declared of it: { kind, default, each (a screen can have its own) ... }, null when there's none of that name
+    function option(path) {
+        if (Options.OPTIONS[path]) return Options.OPTIONS[path]
+        const way = path.split("."), i = way.length === 3 && way[0] === "materials" ? materialInfo(way[1]) : null
+        const p = i && (i.params || []).find(p => p.id === way[2])
+        return p ? { kind: "number", lo: p.min, hi: p.max, step: p.step, default: p.default } : null
+    }
+    // `v` as option `o` can have it (a number past an end is that end), undefined where it makes no sense: atom/options/kinds.py near()
+    function near(o, v) {
+        switch (o.kind) {
+        case "switch": return typeof v === "boolean" ? v : undefined
+        case "number": {
+            if (o.auto && v === "auto") return v
+            if (typeof v !== "number" || !isFinite(v)) return undefined
+            const n = Math.max(o.lo, Math.min(o.hi, v)), whole = [o.lo, o.hi, o.step].every(Number.isInteger)
+            return whole ? Math.round(n) : Math.round(n * 1e4) / 1e4
+        }
+        case "choice": {
+            const of = o.of || (o.there ? prefs[o.there] : null)
+            return typeof v === "string" && (of ? of.indexOf(v) >= 0 : /^[\w-]+$/.test(v)) ? v : undefined
+        }
+        case "colour": {
+            const s = typeof v === "string" ? v.trim().toLowerCase() : null
+            return s !== null && (s === "" || o.roles.indexOf(s) >= 0 || /^#[0-9a-f]{6}$/.test(s)) ? s : undefined
+        }
+        case "text": return typeof v === "string" ? v.trim() : undefined
+        case "list": return Array.isArray(v) ? v : undefined
+        }
+        return v !== null && typeof v === "object" && !Array.isArray(v) ? v : undefined
+    }
+    // (a palette with a `_set` of its own, { setting: value }, wears that whatever is chosen: a picture of something else)
+    function get(path, on) {
+        const o = option(path)
+        if (!o) { console.warn("Atom has no setting called", path); return undefined }
+        const pal = on && typeof on === "object" ? on : null, v = (pal && pal.values) || ({})
+        const id = pal ? (v._display ? v._display.id : "") : on || ""
+        const worn = o.each ? tried("set", pal && pal.output) : trying && trying.set
+        for (const x of [v._set && v._set[path], worn && worn[path], o.each && id ? at((value.screens || {})[id], path) : undefined, at(value, path)]) {
+            const r = near(o, x)
+            if (r !== undefined) return r
+        }
+        return o.default
+    }
+    // What's being tried on (look/LookDeck.qml), worn at once: the command that keeps it follows, and then this goes.
+    // { on: a screen's name or "all", set: { setting: value }, bar: { a bar style's option: value } }, or null
+    property var trying: null
+    function tried(what, screen) { return trying && trying[what] && screen && (trying.on === "all" || trying.on === screen) ? trying[what] : null }
+
+    // ---- the materials ----
     readonly property url grain: Qt.resolvedUrl("grain.png")       // the matte finish's grain (Backdrop, previews)
     // The two styles, the same on every surface that wears them (measured on screenshots: the launcher and the
     // power page must match): the grain is always the TOP layer of a backdrop (over its veil and any scrim:
     // under a veil it faded to half), at this strength; the glass's veil is the power page's.
     readonly property real grainAlpha: 0.05
     readonly property real glassVeil: 0.52
-    readonly property string backdropStyle: {
-        const st = (value.backdrop || value.blur || {}).style
-        return ["solid", "satin", "aurora", "clear", "liquid", "noise", "none"].indexOf(st) >= 0 ? st : "matte"
-    }
-    readonly property string barStyle: value.bar && ["satin", "aurora", "matte", "clear", "liquid", "none"].indexOf(value.bar.style) >= 0 ? value.bar.style : "solid"
-    // your materials, as `rice.py material add/sync` built them: only the ones built against this frame
+    // your materials, as `atom material add/sync` built them: only the ones built against this frame
     WatchedJson {
         id: userMaterialsFile
         path: String(StandardPaths.writableLocation(StandardPaths.HomeLocation)).replace(/^file:\/\//, "") + "/.local/state/rice/materials.json"
@@ -62,21 +105,12 @@ Item {
         return out
     }
     readonly property var materials: ["solid", "satin", "aurora", "matte", "clear", "liquid", "none"].concat(Object.keys(userMaterials))
+    readonly property var keyMaterials: [""].concat(materials.filter(id => { const i = materialInfo(id); return !!i && (i.kind === "opaque" || i.kind === "wallpaper") }))
     function materialInfo(id) { return BuiltinMaterials.MATERIALS[id] || userMaterials[id] || null }
-    // What's being tried on (look/LookDeck.qml), worn at once: the command that keeps it follows, and then this goes.
-    // { on: a screen's name or "all", materials: { part: id }, adds: { area: all that's chosen there }, bar: { option: value },
-    //   params: { material: { param: value } } }, or null
-    property var trying: null
-    function tried(what, screen) { return trying && trying[what] && screen && (trying.on === "all" || trying.on === screen) ? trying[what] : null }
+    function material(pal, part) { return get(part + ".material", pal) }
     function materialParams(id) {
-        const i = materialInfo(id)
-        const own = Object.assign({}, (value.material_params || {})[id] || {}, (trying && trying.params || {})[id] || {})
-        const v = [0, 0, 0, 0]
-        const ps = i && i.params ? i.params : []
-        for (let k = 0; k < ps.length && k < 4; k++) {
-            const x = Number(own[ps[k].id])
-            v[k] = own[ps[k].id] !== undefined && isFinite(x) ? Math.max(ps[k].min, Math.min(ps[k].max, x)) : ps[k].default
-        }
+        const i = materialInfo(id), v = [0, 0, 0, 0]
+        for (const [k, p] of ((i && i.params) || []).slice(0, 4).entries()) v[k] = get("materials." + id + "." + p.id)
         return Qt.vector4d(v[0], v[1], v[2], v[3])
     }
     // how much of the screen's darkest surface lies over a field material on a surface carrying content (the
@@ -91,58 +125,52 @@ Item {
     function materialTransparent(m) { const i = materialInfo(m); return !!i && i.kind === "transparent" }
     // see-through materials where content behind is visible (Clear, Blur, Sanded glass, Liquid glass, user live/transparent)
     function materialSeeThrough(m) { return m === "liquid" || materialBlurs(m) || materialTransparent(m) }
-    // ---- what a place adds to its material (atom/materials.py AREAS, MODIFIERS): settings material_places.<area>, and
-    // material_places.<display id>.<area> over it for the screen whose palette `pal` is. null: the material's own.
-    readonly property var places: {
-        if (value.material_places) return value.material_places
-        // (surface_modifiers, before 2.0's alpha 3: a 0 or "" in it is nothing chosen; atom/materials.py _places)
-        const out = {}, old = value.surface_modifiers || {}
-        for (const a in old) {
-            const e = old[a] || {}, now = out[a] = {}
-            if (e.adaptive === false) now.readable = false
-            if (e.tint && e.tintAlpha) { now.tint = e.tint; now.amount = e.tintAlpha }
-            if (e.frost) now.frost = e.frost
-        }
+    // ---- what a place adds to its material ----
+    // place -> which of them it has
+    readonly property var addsOf: {
+        const out = {}
+        for (const path in Options.OPTIONS)
+            if (path.endsWith(".tint")) {
+                const place = path.slice(0, -5)
+                out[place] = ["tint", "amount", "frost", "readable", "outline", "material"].filter(k => { const o = Options.OPTIONS[place + "." + k]; return !!o && o.there !== "materials" })
+            }
         return out
     }
-    function adds(area, pal) {
-        const v = (pal && pal.values) || ({}), t = v._places || places, d = v._display ? v._display.id : ""     // (_places: a mix's picture, tools/nested)
-        const on = tried("adds", pal && pal.output)
-        const raw = on && on[area] ? on[area] : Object.assign({}, t[area] || {}, d && t[d] && t[d][area] ? t[d][area] : {})
-        const num = (v, hi) => typeof v === "number" && isFinite(v) ? Math.max(0, Math.min(hi, v)) : null
-        const s = String(raw.tint || ""), m = raw.material ? materialInfo(raw.material) : null
-        return {
-            readable: raw.readable !== false,
-            tint: ["surface", "accent", "primary", "tertiary"].indexOf(s) >= 0 || /^#[0-9a-fA-F]{6}$/.test(s) ? s : "",
-            amount: num(raw.amount, 1), frost: num(raw.frost, 24), outline: num(raw.outline, 1),
-            material: m && (m.kind === "opaque" || m.kind === "wallpaper") ? raw.material : ""
-        }
+    function adds(place, pal) {
+        const out = {}
+        for (const k of addsOf[place] || []) out[k] = get(place + "." + k, pal)
+        return out
     }
-    // The mixes: a material and what a place adds to it, under a name (settings material_mixes; atom/materials.py mixes()).
-    // [{ id, name, material, adds }]
+    // nothing added: { setting: how it is until chosen }
+    function asItComes(place) {
+        const out = {}
+        for (const k of addsOf[place] || []) out[place + "." + k] = Options.OPTIONS[place + "." + k].default
+        return out
+    }
+    function isModified(place, pal) { const as = asItComes(place); return Object.keys(as).some(path => get(path, pal) !== as[path]) }
+    // how much, where nothing was chosen `own`
+    function amount(v, own) { return typeof v === "number" ? v : own }
+    // The mixes: a material and what a place adds to it, under a name (atom/materials.py mixes()). [{ id, name, material, adds }]
     readonly property var mixes: {
-        const t = value.material_mixes || {}, out = []
+        const t = get("mixes"), out = []
         for (const id in t) {
-            const m = t[id]
-            if (m && typeof m === "object" && materials.indexOf(m.material) >= 0) out.push({ id: id, name: String(m.name || id), material: m.material, adds: m.adds || {} })
+            const m = t[id], adds = {}
+            if (!m || materials.indexOf(m.material) < 0) continue
+            for (const k of addsOf.taskbar) {
+                const o = Options.OPTIONS["taskbar." + k], v = near(o, (m.adds || {})[k])
+                if (v !== undefined && v !== o.default) adds[k] = v
+            }
+            out.push({ id: id, name: String(m.name || id), material: m.material, adds: adds })
         }
         return out
     }
-    // the values of a palette whose `area` has a mix's choices instead of its own (to draw one)
-    function valuesWith(pal, area, mix) {
-        const v = (pal && pal.values) || {}, d = v._display ? v._display.id : "", t = Object.assign({}, v._places || places)
-        t[area] = mix.adds
-        if (t[d]) { t[d] = Object.assign({}, t[d]); delete t[d][area] }
-        return Object.assign({}, v, { _places: t })
+    // what wearing one on `place` sets
+    function mixOn(mix, place) {
+        const out = Object.assign({ [(place === "taskbar.docked" ? "taskbar" : place) + ".material"]: mix.material }, asItComes(place))
+        for (const k in mix.adds) out[place + "." + k] = mix.adds[k]
+        return out
     }
-    function wearsMix(mix, area, pal, mat) {
-        return mat === mix.material && JSON.stringify(adds(area, pal)) === JSON.stringify(adds(area, { values: valuesWith(pal, area, mix) }))
-    }
-    // it's anything but the material as it comes
-    function isModified(area, pal) {
-        const a = adds(area, pal)
-        return !a.readable || !!a.tint || a.amount !== null || a.frost !== null || a.outline !== null || !!a.material
-    }
+    function wearsMix(mix, place, pal) { const on = mixOn(mix, place); return Object.keys(on).every(path => get(path, pal) === on[path]) }
     function tintColor(tint, pal) {
         const base = pal ? pal.surfaceLowest : "#0d0f18"
         return tint === "surface" ? base : tint === "primary" ? (pal ? pal.primary : "#7aa2f7") : tint === "tertiary" ? (pal ? pal.tertiary : "#7dcfff")
@@ -156,8 +184,7 @@ Item {
     // the glass a place wears: its own, but for what was chosen there. `control`: the taskbar's
     function glass(area, pal, control) {
         const own = (control ? controlGlass : cardGlass)[pal && pal.light ? "light" : "dark"], a = adds(area, pal)
-        return { color: a.tint ? tintColor(a.tint, pal) : own.color, amount: a.amount !== null ? a.amount : own.amount,
-                 frost: a.frost !== null ? a.frost : own.frost }
+        return { color: a.tint ? tintColor(a.tint, pal) : own.color, amount: amount(a.amount, own.amount), frost: amount(a.frost, own.frost) }
     }
     // How much of the palette's darkest surface (the lightest, in a light one) must lie over `behind` (the worst that can
     // show there) for the text on it to reach 4.5:1, and the dim text 3:1 (atom/materials.py readable()).
@@ -173,7 +200,7 @@ Item {
     // readable. `behind`: the worst that can show through (undefined: a window as bright as the text). -> { color, alpha }
     function coat(area, mat, pal, behind, control) {
         const a = adds(area, pal), liquid = mat === "liquid"
-        const tint = !liquid && a.tint ? { color: tintColor(a.tint, pal), alpha: a.amount !== null ? a.amount : tintAmount } : { color: "transparent", alpha: 0 }
+        const tint = !liquid && a.tint ? { color: tintColor(a.tint, pal), alpha: amount(a.amount, tintAmount) } : { color: "transparent", alpha: 0 }
         if (!a.readable || !pal || !materialSeeThrough(mat)) return tint
         let bg = C.rgb(behind !== undefined ? behind : pal.light ? "#000000" : "#ffffff")
         if (liquid) { const g = glass(area, pal, control); bg = C.mix(bg, C.rgb(g.color), g.amount) }
@@ -189,17 +216,17 @@ Item {
         const c = coat(area, mat, pal)
         return C.mix(C.mix(bg, C.rgb(c.color), c.alpha), pal.fg, 0.055)
     }
-    // The on-screen keyboard's keys (area "keys"), over its material: a fill (`color` at `alpha`; the special keys a little
+    // The on-screen keyboard's keys, over its material: a fill (`color` at `alpha`; the special keys a little
     // less), an outline, a material of their own ("": none), and the ink that reads on them.
     readonly property var ownKeys: ({ amount: 0.45, outline: 0.1 })
     function keys(pal) {
-        const a = adds("keys", pal), light = !!pal && pal.light
+        const a = adds("keyboard.keys", pal), light = !!pal && pal.light
         const own = pal ? C.mix(light ? pal.surfaceLowest : pal.surfaceHigh, pal.fg, 0.1) : Qt.color("#30323c")
         const color = C.rgb(a.tint ? tintColor(a.tint, pal) : own)
-        const alpha = a.amount !== null ? a.amount : a.material ? 0 : ownKeys.amount
+        const alpha = amount(a.amount, a.material ? 0 : ownKeys.amount)
         const under = C.mix(pal ? pal.surfaceLowest : "#0d0f18", color, alpha)
         const flip = !!pal && C.contrast(pal.fg, under) < 4.5 && C.contrast(pal.surfaceLowest, under) > C.contrast(pal.fg, under)
-        return { material: a.material, color: color, alpha: alpha, outline: a.outline !== null ? a.outline : ownKeys.outline,
+        return { material: a.material, color: color, alpha: alpha, outline: amount(a.outline, ownKeys.outline),
                  ink: flip ? pal.surfaceLowest : pal ? pal.fg : "#ffffff", inkDim: flip ? C.alpha(pal.surfaceLowest, 0.75) : pal ? pal.fgDim : "#c0c0c0" }
     }
     // two layers, `b` over `a`, as one
@@ -216,83 +243,18 @@ Item {
     // The docked taskbar's layer (the bar's plate, qml/AtomBar/GlassStyle.qml, and FloorWindow), `k` 0..1 as it docks. Over a material
     // that shows what's behind it follows how busy the wallpaper is there, and more once a window goes under the bar.
     function dockedLayer(mat, pal, strip, overflowing, k) {
-        const a = adds("taskbar_docked", pal), none = { color: "transparent", alpha: 0, frost: 0 }
+        const a = adds("taskbar.docked", pal), none = { color: "transparent", alpha: 0, frost: 0 }
         if (!(k > 0.001)) return none
-        const own = coat("taskbar_docked", mat, pal, overflowing ? undefined : behindStrip(strip, pal), true)
+        const own = coat("taskbar.docked", mat, pal, overflowing ? undefined : behindStrip(strip, pal), true)
         if (!a.readable || !pal || !materialSeeThrough(mat)) return { color: own.color, alpha: own.alpha * k, frost: 0 }
         const busy = strip && isFinite(Number(strip.busy)) ? Math.max(0, Math.min(1, Number(strip.busy))) : 0.25
         const calm = (overflowing ? Math.max(0.60, 0.34 + 0.36 * busy) : Math.min(0.66, 0.24 + 0.44 * busy)) * (mat === "liquid" ? 0.72 : 1)
         const col = C.mix(pal.surfaceLowest, C.mix(pal.primary, pal.tertiary, 0.5), pal.light ? 0.14 : 0.12)
         const l = own.alpha >= calm ? own : over(own, { color: col, alpha: (calm - own.alpha) / Math.max(0.001, 1 - own.alpha) })
-        return { color: l.color, alpha: l.alpha * k, frost: mat === "liquid" && a.frost === null ? (overflowing ? 12 : Math.round(4 + 10 * busy)) * k : 0 }
+        return { color: l.color, alpha: l.alpha * k, frost: mat === "liquid" && a.frost === "auto" ? (overflowing ? 12 : Math.round(4 + 10 * busy)) * k : 0 }
     }
-    function material(pal, part) {
-        const on = tried("materials", pal && pal.output)
-        if (on && materials.indexOf(on[part]) >= 0)
-            return on[part]
-        const all = pal && pal.values && pal.values._materials ? pal.values._materials : ({})
-        // (a palette from before the panels and the keyboard had their own)
-        const m = all[part] || all[part === "sheets" ? "taskbar" : part === "keyboard" ? "windows" : part]
-        if (materials.indexOf(m) >= 0)
-            return m
-        if (part === "sheets")
-            return barStyle
-        return part === "taskbar" ? barStyle : part === "launcher" ? (backdropStyle === "noise" ? "none" : backdropStyle) : "clear"
-    }
-    readonly property string launcherStyle: {
-        const v = value.launcher ? String(value.launcher.style || "") : ""
-        return /^[a-z0-9-]+$/.test(v) ? v : "simplified"
-    }
-    // the selector (the focus's highlight: the launcher's pages, Atom Settings): a style of Rice Selector, built in
-    // (fade, glide) or ~/.config/atom-plasma/selectors/<id>; rice.py selector NAME
-    readonly property string selectorStyle: {
-        const v = value.selector ? String(value.selector.style || "") : ""
-        return /^[a-z0-9-]+$/.test(v) ? v : "fade"
-    }
-    readonly property string deskBacking: {
-        const v = value.desk ? String(value.desk.backing || "") : ""
-        return ["off", "auto", "always"].indexOf(v) >= 0 ? v : "auto"
-    }
-    readonly property string deskDate: {
-        const v = value.desk ? String(value.desk.date || "") : ""
-        return ["auto", "short", "long", "off"].indexOf(v) >= 0 ? v : "auto"
-    }
-    readonly property bool barFollow: !(value.bar && value.bar.follow === false)
-    readonly property string barGpus: value.bar && String(value.bar.gpus || "") === "each" ? "each" : "busiest"
-    readonly property real launcherSize: {
-        const v = value.launcher ? Number(value.launcher.size) : 1
-        return v > 0 ? Math.max(0.6, Math.min(2, v)) : 1
-    }
-    // Unified Modules (settings.json `modules.<id>.{mode, enabled, config}` + legacy `features.<id>`):
-    // live-watched across every plasmoid
-    readonly property var modules: value.modules || ({})
-    readonly property var features: value.features || ({})
-    function moduleMode(id) {
-        const m = modules[id]
-        if (m) {
-            const mm = String(m.mode || "").toLowerCase()
-            if (mm === "on" || mm === "off" || mm === "auto") return mm
-            if (typeof m.enabled === "boolean") return m.enabled ? "on" : "off"
-        }
-        const f = features[id]
-        if (f !== undefined && f !== null) {
-            const fs = String(f).toLowerCase()
-            if (fs === "on" || fs === "true" || fs === "1") return "on"
-            if (fs === "off" || fs === "false" || fs === "0") return "off"
-            if (fs === "auto") return "auto"
-        }
-        return "auto"
-    }
-    function moduleEnabled(id, fallback) {
-        const mm = moduleMode(id)
-        if (mm === "on") return true
-        if (mm === "off") return false
-        return fallback === undefined ? true : !!fallback
-    }
-    function moduleOpt(id, key, fallback) {
-        const m = modules[id]
-        const c = m && m.config ? m.config : null
-        if (c && c[key] !== undefined && c[key] !== null) return c[key]
-        return fallback
-    }
+    // ---- a module: its switch ("on" | "off" | "auto") and its options, over its manifest's own ----
+    function moduleMode(id) { const m = at(value, "modules." + id + ".mode"); return m === "on" || m === "off" ? m : "auto" }
+    function moduleEnabled(id, fallback) { const m = moduleMode(id); return m === "auto" ? fallback === undefined || !!fallback : m === "on" }
+    function moduleOpt(id, key, fallback) { const v = at(value, "modules." + id + ".config." + key); return v === undefined || v === null ? fallback : v }
 }

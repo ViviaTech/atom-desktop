@@ -101,11 +101,11 @@ state() {
     python3 - "$1" "$REPO" >> "$N/out/states" <<'PY'
 import json, sys
 sys.path.insert(0, sys.argv[2])
-from atom import bar, materials, presets, screens, strip, undo, util
-cfg, ss = util.settings(), screens.screens()
-wears = materials.of_screens(ss, cfg)
-print(json.dumps({"name": sys.argv[1], "bars": {s["name"]: bar.looks(ss).get(s["id"], {}) for s in ss}, "materials": {s["name"]: wears[s["id"]] for s in ss},
-                  "sizes": {s["name"]: s["ui"] for s in ss}, "strip": strip.now(), "settings": {k: v for k, v in util.load_json(util.SETTINGS, {}).items() if v != {}},
+from atom import bar, options, screens, undo, util
+ss = screens.screens()
+wears = lambda s: {p: options.get(p + ".material", s["id"]) for p in ("taskbar", "launcher", "panels", "windows", "keyboard")}
+print(json.dumps({"name": sys.argv[1], "bars": {s["name"]: bar.looks(ss).get(s["id"], {}) for s in ss}, "materials": {s["name"]: wears(s) for s in ss},
+                  "sizes": {s["name"]: s["ui"] for s in ss}, "strip": {k: options.get("strip." + k) for k in ("show", "look", "size")}, "settings": {k: v for k, v in util.load_json(util.SETTINGS, {}).items() if v != {}},
                   "steps": [s["what"] for s in undo.load()["steps"]]}))
 PY
 }
@@ -179,7 +179,7 @@ if part == "dry":
     want("Right on Style: the bar wears it, and its command comes after", 0 <= worn < ran, (worn, ran, runs("style")))
     want("     on this screen", runs("style") == ["bar style --screen Virtual-0 bubbles"], runs("style"))
     m = last("material")
-    want("Down, Right: another material, worn at once", (m.get("question"), ((m.get("trying") or {}).get("materials") or {}).get("taskbar"), m.get("input")) == ("material", "satin", "keys"), m)
+    want("Down, Right: another material, worn at once", (m.get("question"), ((m.get("trying") or {}).get("set") or {}).get("taskbar.material"), m.get("input")) == ("material", "satin", "keys"), m)
     want("     its command", runs("material") == ["material --id --screen Virtual-0 --part taskbar satin"], runs("material"))
     e = last("every")
     want("E: every screen", e.get("on") == "all" and runs("every") == ["material --id --screen all --part taskbar aurora"], (e.get("on"), runs("every")))
@@ -238,7 +238,7 @@ else:
     z, z0 = get("size", "sizes"), get("start", "sizes")
     want("Size: this screen's bar grows, the other's doesn't", bool(z) and z[A] > z0[A] and z[B] == z0[B], (z0, z))
     same("a controller's X: back", "start", "size.undone")
-    want("RB, right: the top strip is a line", get("strip", "strip").get("look") == "hairline", get("strip", "strip"))
+    want("RB, right: the top strip is a line", get("strip", "strip").get("look") == "line", get("strip", "strip"))
     want("a click on Pills: pills again", get("strip.click", "strip").get("look") == "pills", get("strip.click", "strip"))
     w = S.get("whole", {})
     want("a whole look, on every screen it says: style and materials in one step", w.get("steps") == ["“Clear water”"] and

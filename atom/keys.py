@@ -173,7 +173,7 @@ def _rows(service, cfg=None):
         out.append({"id": i, "group": group, "name": name, "who": who, "own": [code_of(k) for k in own], "widget": w})
     taken = {who[0] for _, _, who, *_ in _own().values() if who}         # (those that are off too: they aren't a module's)
     for m in modules.discover():
-        w = widget(m["plasmoid"]) if m["plasmoid"] and m["tier"] == "optional" and modules.is_enabled(m["id"], cfg) else None
+        w = widget(m["plasmoid"]) if m["plasmoid"] and m["tier"] == "optional" and modules.is_enabled(m, cfg) else None
         if w is not None:
             out.append({"id": m["id"], "group": "Modules", "name": m["name"], "who": ("plasmashell", f"activate widget {w}"),
                         "own": [code_of(m["shortcut"])] if m["shortcut"] else [], "widget": w})

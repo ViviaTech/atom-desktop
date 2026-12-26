@@ -12,7 +12,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from atom import material_kit as kit, materials, presets, util
+import api
+from atom import material_kit as kit, materials, options, presets, util
 
 ROOT = Path(__file__).resolve().parent.parent
 EXAMPLE = ROOT / "docs/examples/materials/ember"
@@ -28,7 +29,7 @@ class Home(unittest.TestCase):
         self.home = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.home)
         state = self.home / "state"
-        for obj, k, v in ((util, "SETTINGS", self.home / "settings.json"), (util, "DEFAULTS", self.home / "defaults.json"),
+        for obj, k, v in ((util, "SETTINGS", self.home / "settings.json"), (util, "STATE", state),
                           (kit, "USER_DIR", self.home / "materials"), (kit, "BUILD_DIR", state / "materials"),
                           (kit, "REGISTRY", state / "materials.json"), (kit, "_user_cache", (None, {}))):
             p = mock.patch.object(obj, k, v)
@@ -70,7 +71,7 @@ class AddRemove(Home):
         self.assertEqual(list(cat)[:7], list(materials.MATERIALS))         # Atom's own first, in the page's order
 
         # under windows: KWin compiles its build; no pictures (it reads none), its parameters, no legacy mode
-        cfg = {"materials": {"AUS-1": {"windows": "ember"}}, "material_params": {"ember": {"glow": 0.2}}}
+        cfg = {"windows": {"material": "ember"}, "materials": {"ember": {"glow": 0.2}}}
         dp = materials.window_contract(SS, {}, cfg)["outputs"]["DP-3"]
         self.assertEqual((dp["material"], dp["mode"], dp["shader"]), ("ember", -1, info["kwin"]))
         self.assertEqual(dp["params"], [0.2, 0.45, 0.0, 0.0])
@@ -100,7 +101,7 @@ class AddRemove(Home):
         self.assertEqual((mid, info["frost"], info["wallpaper"]), ("dusk", True, False))
         self.assertEqual(json.loads((kit.USER_DIR / "dusk" / "material.json").read_text())["name"], "Dusk")
         dp = materials.window_contract(SS, {"DP-3": {"_glassFull": "/f.jpg"}},
-                                       {"materials": {"AUS-1": {"windows": "dusk"}}})["outputs"]["DP-3"]
+                                       {"windows": {"material": "dusk"}})["outputs"]["DP-3"]
         self.assertEqual((dp["frost"], dp["picture"]), ("/f.jpg", ""))     # (`picture`: the built-ins' old field)
 
     def test_a_material_that_doesnt_build_keeps_nothing(self):
@@ -130,14 +131,13 @@ class AddRemove(Home):
 
     def test_parameters(self):
         kit.add(EXAMPLE)
-        self.assertEqual(kit.set_param("ember", "glow", "0.83"), 0.85)      # on its steps
-        self.assertEqual(kit.set_param("ember", "glow", "7"), 1.0)          # in its range
+        options.put({"materials.ember.glow": 7})                            # (in its range)
         self.assertEqual(kit.params("ember"), {"glow": 1.0, "height": 0.45})
-        self.assertEqual(kit.set_param("ember", "glow", "default"), 0.6)
-        with self.assertRaises(kit.MaterialError):
-            kit.set_param("ember", "nope", "1")
-        with self.assertRaises(kit.MaterialError):
-            kit.set_param("ember", "glow", "lots")
+        options.put({"materials.ember.glow": None})
+        self.assertEqual(kit.params("ember")["glow"], 0.6)
+        for bad in ({"materials.ember.nope": 1}, {"materials.ember.glow": "lots"}, {"materials.gone.glow": 1}):
+            with self.assertRaises(ValueError):
+                options.put(bad)
 
     def test_sync_rebuilds_for_a_new_frame_and_forgets_whats_gone(self):
         kit.add(EXAMPLE)
@@ -208,19 +208,20 @@ class Lint(unittest.TestCase):
 class Looks(Home):
     def test_a_look_keeps_parameters_and_skips_what_was_removed(self):
         kit.add(EXAMPLE)
-        cfg = {"material_params": {"ember": {"glow": 0.3}}}
-        self.assertEqual(presets.look_params([{"taskbar": "ember", "launcher": "solid"}], cfg),
-                         {"ember": {"glow": 0.3, "height": 0.45}})
-        p = {"material_params": {"ember": {"glow": 0.9}, "gone": {"x": 1}}}
-        want = {"AUS-1": {"materials": {"taskbar": "ember", "windows": "gone"}}}
-        cfg = {"materials": {"AUS-1": {"taskbar": "solid", "launcher": "matte", "windows": "clear"}}}
-        presets.apply_look(p, want, cfg)
-        self.assertEqual(cfg["materials"]["AUS-1"], {"taskbar": "ember", "launcher": "matte", "sheets": "ember",
-                                                     "windows": "clear", "keyboard": "clear"})
-        self.assertEqual(cfg["material_params"], {"ember": {"glow": 0.9}})
-        self.assertTrue(presets.look_matches(p, want, SS, cfg))
-        cfg["material_params"]["ember"]["glow"] = 0.5
-        self.assertFalse(presets.look_matches(p, want, SS, cfg))
+        ss = [dict(SS[0], label="A", image="/a.jpg", x=0, y=0, w=1, h=1)]
+        api.write_settings({"taskbar": {"material": "ember"}, "materials": {"ember": {"glow": 0.3}, "solid": {}}})
+        with mock.patch.object(presets, "bar_looks", lambda ss: {}):
+            look = presets.look_now("x", ss)
+        self.assertEqual({p: v for p, v in look["set"].items() if p.startswith("materials.")}, {"materials.ember.glow": 0.3, "materials.ember.height": 0.45})
+        p = {"set": {"materials.ember.glow": 0.9, "materials.gone.x": 1}}
+        want = {"AUS-1": {"set": {"taskbar.material": "ember", "windows.material": "gone"}}}
+        api.write_settings({"launcher": {"material": "satin"}})
+        presets.apply_look(p, want)
+        self.assertEqual(materials.of("AUS-1"), {"taskbar": "ember", "launcher": "satin", "panels": "solid", "windows": "clear", "keyboard": "clear"})
+        self.assertEqual(kit.params("ember")["glow"], 0.9)
+        self.assertTrue(presets.look_matches(p, want, ss, options.worn(["AUS-1"])))
+        options.put({"materials.ember.glow": 0.5})
+        self.assertFalse(presets.look_matches(p, want, ss, options.worn(["AUS-1"])))
 
 
 @unittest.skipUnless(HAS_QSB, "needs qsb (qt6-shadertools)")
@@ -242,7 +243,7 @@ class Cli(unittest.TestCase):
             self.assertFalse(listed["ember"]["builtin"])
             self.assertTrue(listed["solid"]["builtin"])
             self.assertIn("glow = 0.8", rice("set", "ember", "glow", "0.8"))
-            self.assertEqual(json.loads(Path(home, ".config/atom-plasma/settings.json").read_text())["material_params"],
+            self.assertEqual(json.loads(Path(home, ".config/atom-plasma/settings.json").read_text())["materials"],
                              {"ember": {"glow": 0.8}})
             self.assertIn("removed ember", rice("remove", "ember"))
             self.assertIn("no material of yours", rice("remove", "ember", ok=False))

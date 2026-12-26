@@ -123,8 +123,8 @@ def features(cfg=None):
         out.append({
             "id": m["id"],
             "tier": m["tier"],
-            "on": modules.is_enabled(m["id"], cfg),
-            "setting": modules.mode(m["id"], cfg),
+            "on": modules.is_enabled(m, cfg),
+            "setting": modules.mode(m, cfg),
             "what": m["subtitle"],
             "missing": modules.missing_capabilities(m),
         })

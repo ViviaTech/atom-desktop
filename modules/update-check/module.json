@@ -26,6 +26,16 @@
     "atom-plasma-update-check.service",
     "atom-plasma-update-tidy.service"
   ],
+  "config": [
+    {"key": "model", "label": "Who looks them up", "type": "choice", "default": "sonnet", "desc": "The Claude model that reads the changelogs",
+     "options": [{"value": "haiku", "label": "Haiku"}, {"value": "sonnet", "label": "Sonnet"}, {"value": "opus", "label": "Opus"}]},
+    {"key": "about", "label": "About this PC", "type": "string", "default": "", "desc": "What Claude should know beyond its hardware",
+     "placeholder": "a past problem, what matters to you"},
+    {"key": "backlog_days", "label": "Days before it says to update", "type": "int", "default": 10, "min": 1, "max": 120, "hidden": true},
+    {"key": "stale_days", "label": "Days before it says so louder", "type": "int", "default": 30, "min": 1, "max": 365, "hidden": true},
+    {"key": "backlog_count", "label": "Updates waiting before it says to update", "type": "int", "default": 200, "min": 1, "max": 5000, "hidden": true},
+    {"key": "holds", "label": "Packages kept back", "type": "data", "default": {}, "hidden": true}
+  ],
   "setup": "setup.py",
   "lifecycle": [
     "enable",

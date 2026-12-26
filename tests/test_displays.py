@@ -306,14 +306,14 @@ class Size(unittest.TestCase):
             self.assertEqual(D.text_scale(f), 1.0)
         one = topo(out("DP-1", 0, 0, 2560, 1440, 1.0, (597, 336)))[0]
         with mock.patch.object(D, "text_scale", return_value=1.0):
-            was = [D.ui_scale(one, c) for c in ({}, {"ui": {"auto": False, "size": 1.1}}, {"displays": {one.id: {"size": 1.3}}})]
+            was = [D.ui_scale(one, c) for c in ({}, {"ui": {"fit": False, "size": 1.1}}, {"screens": {one.id: {"ui": {"size": 1.3}}}})]
         with mock.patch.object(D, "text_scale", return_value=1.5):
-            now = [D.ui_scale(one, c) for c in ({}, {"ui": {"auto": False, "size": 1.1}}, {"displays": {one.id: {"size": 1.3}}})]
+            now = [D.ui_scale(one, c) for c in ({}, {"ui": {"fit": False, "size": 1.1}}, {"screens": {one.id: {"ui": {"size": 1.3}}}})]
             advice = D.scale_advice(one)
             self.assertAlmostEqual(D.standard(one), D.comfort(one) * 1.5, delta=0.01)       # (the launcher and the top bar too)
         self.assertAlmostEqual(now[0], was[0] * 1.5, delta=0.02)
         self.assertAlmostEqual(now[1], 1.65)
-        self.assertEqual(now[2], 1.3)               # a size picked for this very screen is that size
+        self.assertAlmostEqual(now[2], was[2] * 1.5, delta=0.02)        # (a screen's own size is a share of it too)
         self.assertIsNone(advice)                   # (Plasma's own scale isn't questioned for it)
 
     def test_unknown_physical_size_is_guessed_from_resolution(self):
@@ -332,9 +332,10 @@ class Size(unittest.TestCase):
         auto = D.comfort(d)
         self.assertEqual(D.ui_scale(d, {}), round(auto, 2))
         self.assertEqual(D.ui_scale(d, {"ui": {"size": 1.2}}), round(auto * 1.2, 2))
-        self.assertEqual(D.ui_scale(d, {"ui": {"auto": False, "size": 1.3}}), 1.3)
-        self.assertEqual(D.ui_scale(d, {"ui": {"size": 1.2}, "displays": {d.id: {"size": 1.5}}}), 1.5)
-        self.assertEqual(D.ui_scale(d, {"ui": {"auto": False, "size": 9}}), 3.5)
+        self.assertEqual(D.ui_scale(d, {"ui": {"fit": False, "size": 1.3}}), 1.3)
+        self.assertEqual(D.ui_scale(d, {"ui": {"size": 1.2}, "screens": {d.id: {"ui": {"size": 1.5}}}}), round(auto * 1.5, 2))
+        self.assertEqual(D.ui_scale(d, {"ui": {"fit": False, "size": 9}}), 3.5)
+        self.assertEqual(D.ui_scale(d, {"ui": {"size": "big"}}), round(auto, 2))
 
     def test_seam_free_scales(self):
         ds = {d.connector: d for d in today()}
@@ -345,7 +346,7 @@ class Size(unittest.TestCase):
 class Themes(unittest.TestCase):
     """presets.plan: a theme saved on some screens, loaded on others."""
     LAYOUT = [{"id": "L", "x": 0, "y": 0, "main": False, "image": "/w/laptop.jpg"},
-              {"id": "K", "x": 1536, "y": 0, "main": False, "image": "/w/4k.jpg", "overrides": {"mood": "neon"}},
+              {"id": "K", "x": 1536, "y": 0, "main": False, "image": "/w/4k.jpg", "set": {"colours.mood": "neon"}},
               {"id": "Q", "x": 3795, "y": 0, "main": True, "image": "/w/1440.jpg"}]
 
     def screens(self, *spec):
@@ -355,7 +356,7 @@ class Themes(unittest.TestCase):
         plan = api.presets.plan({"layout": self.LAYOUT}, self.screens(("L", 0, False), ("K", 1536, False), ("Q", 3795, True)))
         self.assertEqual({i: (w["image"], w["how"]) for i, w in plan.items()},
                          {"L": ("/w/laptop.jpg", "same"), "K": ("/w/4k.jpg", "same"), "Q": ("/w/1440.jpg", "same")})
-        self.assertEqual(plan["K"]["overrides"], {"mood": "neon"})
+        self.assertEqual(plan["K"]["set"], {"colours.mood": "neon"})
 
     def test_laptop_alone_gets_its_own(self):
         plan = api.presets.plan({"layout": self.LAYOUT}, self.screens(("L", 0, True)))
@@ -373,62 +374,16 @@ class Themes(unittest.TestCase):
         self.assertEqual({i: (w["image"], w["how"]) for i, w in plan.items() if i != "L"},
                          {"K": ("/w/laptop.jpg", "mirror"), "Q": ("/w/laptop.jpg", "mirror")})
 
-    def test_materials_go_with_the_wallpaper_sizes_stay_with_the_monitor(self):
-        mats = {"L": {"taskbar": "solid", "launcher": "matte", "windows": "satin"},
-                "Q": {"taskbar": "liquid", "launcher": "liquid", "windows": "solid"}}
-        layout = [dict(e, materials=mats.get(e["id"], {}), size=1.2 if e["id"] == "L" else None) for e in self.LAYOUT]
+    def test_settings_go_with_the_wallpaper_sizes_stay_with_the_monitor(self):
+        own = {"L": {"taskbar.material": "solid", "windows.material": "satin", "ui.size": 1.2}, "Q": {"taskbar.material": "liquid", "ui.size": 0.9}}
+        layout = [dict(e, set=own.get(e["id"], {})) for e in self.LAYOUT]
         same = api.presets.plan({"layout": layout}, self.screens(("L", 0, False), ("Q", 3795, True)))
-        self.assertEqual((same["L"]["materials"], same["L"]["size"]), (mats["L"], 1.2))
-        self.assertIsNone(same["Q"]["size"])
+        self.assertEqual({i: w["set"] for i, w in same.items()}, own)
         other = api.presets.plan({"layout": layout}, self.screens(("A", 0, True), ("B", 1920, False), ("C", 4000, False), ("D", 6000, False)))
-        self.assertEqual(other["A"]["materials"], mats["Q"])           # the main screen's, by role
-        self.assertNotIn("size", other["A"])                           # a size fits a monitor, not a role
-        self.assertEqual(other["D"]["materials"], mats["Q"])           # a screen left over mirrors the main one
+        self.assertEqual(other["A"]["set"], {"taskbar.material": "liquid"})     # the main screen's, by role: a size fits a monitor
+        self.assertEqual(other["D"]["set"], {"taskbar.material": "liquid"})     # a screen left over mirrors the main one
         old = api.presets.plan({"layout": self.LAYOUT}, self.screens(("L", 0, True)))
-        self.assertEqual(old["L"]["materials"], {})                    # an older look has none
-        self.assertNotIn("size", old["L"])
-
-    def test_a_look_brings_back_everything_it_has(self):
-        P = api.presets
-        look = {"layout": [{"id": "Q", "x": 0, "main": True, "image": "/w/q.jpg", "size": None,
-                            "materials": {"taskbar": "aurora", "launcher": "noise", "windows": "solid"}},
-                           {"id": "L", "x": -1536, "main": False, "image": "/w/l.jpg", "size": 1.2,
-                            "materials": {"taskbar": "solid", "launcher": "matte", "windows": "clear"},
-                            "places": {"windows": {"tint": "primary", "amount": 0.4}}}],
-                "settings": {"launcher": {"style": "atom", "size": 1.1}, "selector": {"style": "glide"},
-                             "top": {"size": 1.4}, "ui": {"size": 1.0, "auto": True}, "modules": {"voice": True}},
-                "lights": {"razer": {"brightness": 40}}}
-        ss = self.screens(("Q", 0, True), ("L", -1536, False))
-        want = P.plan(look, ss)
-        cfg = {"launcher": {"style": "simplified", "size": 1.0}, "ui": {"size": 1.0},
-               "displays": {"Q": {"size": 1.3}}, "modules": {"voice": False},
-               "material_places": {"sheets": {"frost": 9}, "Q": {"keys": {"outline": 1.0}}}}
-        with tempfile.TemporaryDirectory() as t, mock.patch.object(P, "LIGHTS", Path(t) / "rgb.json"):
-            self.assertFalse(P.look_matches(look, want, ss, cfg))
-            self.assertTrue(P.apply_look(look, want, cfg))             # the own sizes changed: the bars refit
-            self.assertEqual(json.loads((Path(t) / "rgb.json").read_text()), look["lights"])
-            self.assertTrue(P.look_matches(look, want, ss, cfg))
-            self.assertFalse(P.apply_look(look, want, cfg))            # (again: nothing to refit)
-        self.assertEqual(cfg["launcher"], {"style": "atom", "size": 1.1})
-        self.assertEqual((cfg["selector"], cfg["top"], cfg["ui"]), ({"style": "glide"}, {"size": 1.4}, {"size": 1.0, "auto": True}))
-        self.assertEqual(cfg["modules"], {"voice": False})              # modules are never in a look
-        self.assertEqual(cfg["materials"]["Q"], {"taskbar": "aurora", "launcher": "none", "sheets": "aurora",
-                                                  "windows": "solid", "keyboard": "solid"})
-        self.assertEqual(cfg["displays"], {"L": {"size": 1.2}})         # Q follows the taskbar size again
-        from atom import materials
-        self.assertEqual(materials.chosen("L", cfg), {"windows": {"tint": "primary", "amount": 0.4}})   # (not the sheets'
-        self.assertEqual(materials.chosen("Q", cfg), {"sheets": {"frost": 9.0}, "keys": {"outline": 1.0}})  # frost: Q's stays,
-                                                                        # its entry is from before looks kept the places)
-
-    def test_an_older_look_leaves_the_rest_alone(self):
-        P = api.presets
-        ss = self.screens(("L", 0, True))
-        cfg = {"launcher": {"style": "atom"}, "materials": {"L": {"taskbar": "liquid"}}, "displays": {"L": {"size": 1.2}}}
-        before = json.loads(json.dumps(cfg))
-        with tempfile.TemporaryDirectory() as t, mock.patch.object(P, "LIGHTS", Path(t) / "rgb.json"):
-            self.assertFalse(P.apply_look({"layout": self.LAYOUT}, P.plan({"layout": self.LAYOUT}, ss), cfg))
-            self.assertFalse((Path(t) / "rgb.json").exists())
-        self.assertEqual(cfg, before)
+        self.assertEqual(old["L"]["set"], {})                                   # one that has none
 
 
 class DeskLayout(unittest.TestCase):
@@ -475,35 +430,6 @@ class DeskLayout(unittest.TestCase):
             self.assertIn(edge, calm["barStrips"])
             self.assertLess(calm["barStrips"][edge]["busy"], 0.05)
             self.assertGreater(busy["barStrips"][edge]["busy"], 0.4)
-
-    def test_backing_setting(self):
-        """settings desk.backing: off, auto (the default, also for anything unknown) or always; a saved look
-        keeps it (the Theme page's Desktop)."""
-        from atom import layout, presets
-        self.assertEqual(layout.backing_mode({}), "auto")
-        self.assertEqual(layout.backing_mode({"desk": {"backing": "Always"}}), "always")
-        self.assertEqual(layout.backing_mode({"desk": {"backing": "off"}}), "off")
-        self.assertEqual(layout.backing_mode({"desk": {"backing": "loud"}}), "auto")
-        repo = Path(__file__).resolve().parent.parent
-        self.assertEqual(layout.backing_mode(json.loads((repo / "settings.default.json").read_text())), "auto")
-        self.assertIn("backing", presets.LOOK_SETTINGS["desk"])
-
-    def test_date_and_gpu_ring_settings(self):
-        """settings desk.date (auto, short, long, off) and bar.gpus (busiest, each): anything unknown is the default;
-        a saved look keeps both."""
-        from atom import gpus, layout, presets
-        self.assertEqual(layout.date_mode({}), "auto")
-        self.assertEqual(layout.date_mode({"desk": {"date": "Long"}}), "long")
-        self.assertEqual(layout.date_mode({"desk": {"date": "weekday"}}), "auto")
-        self.assertEqual(gpus.rings_mode({}), "busiest")
-        self.assertEqual(gpus.rings_mode({"bar": {"gpus": "each", "style": "liquid"}}), "each")
-        self.assertEqual(gpus.rings_mode({"bar": {"gpus": 2}}), "busiest")
-        repo = Path(__file__).resolve().parent.parent
-        dflt = json.loads((repo / "settings.default.json").read_text())
-        self.assertEqual((layout.date_mode(dflt), gpus.rings_mode(dflt)), ("auto", "busiest"))
-        self.assertEqual([S.music_mode(c) for c in ({}, {"desk": {"music": "Off"}}, {"desk": {"music": "loud"}}, dflt)], ["on", "off", "on", "on"])
-        self.assertLessEqual({"clock", "date", "music"}, set(presets.LOOK_SETTINGS["desk"]))
-        self.assertIn("gpus", presets.LOOK_SETTINGS["bar"])
 
 
 class Hdr(unittest.TestCase):

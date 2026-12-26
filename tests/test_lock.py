@@ -15,7 +15,7 @@ from unittest import mock
 import numpy as np
 from PIL import Image, ImageDraw
 
-from atom import changes, depth, kde, lock, util
+from atom import changes, depth, kde, lock, options, util
 
 LOCK = util.ROOT / "qml/AtomLock"
 
@@ -115,7 +115,7 @@ class Written(unittest.TestCase):
         self.pal = {"DP-1": {"primary": "#aabbcc"}}
 
     def cfg(self, **kw):
-        return {"lock": dict({"face": "monument", "depth": False}, **kw)}
+        return {"lock": dict({"face": "monument", "depth": "off"}, **kw)}
 
     def test_the_data_comes_back_as_it_was(self):
         for d in ({"a": 'quotes " and \\ and )', "b": "line sep", "c": [1.5, None, True]}, {}):
@@ -137,8 +137,8 @@ class Written(unittest.TestCase):
         self.assertTrue(lock.WEATHER.is_file())
 
     def test_the_depth_jobs_places_and_masks(self):
-        lock.publish([self.s], self.pal, self.cfg(depth=True))
-        self.assertTrue(lock.ask_depth(self.cfg(depth=True)))
+        lock.publish([self.s], self.pal, self.cfg(depth="on"))
+        self.assertTrue(lock.ask_depth(self.cfg(depth="on")))
         q = util.load_json(depth.QUEUE)["screens"]
         self.assertEqual([(s["name"], s["lock"], s["desk"]) for s in q], [("DP-1", True, False)])
         r = lock.compute(str(self.img), self.s, self.d)
@@ -148,19 +148,19 @@ class Written(unittest.TestCase):
         self.assertEqual(a.shape, (900, 1600))
         self.assertGreater(a[700, 800], 250)                          # them
         self.assertLess(a[200, 200], 5)                               # the sky
-        self.assertTrue(lock.refresh(self.cfg(depth=True)))
+        self.assertTrue(lock.refresh(self.cfg(depth="on")))
         s = unqml(lock.DATA)["screens"]["DP-1"]
         self.assertTrue(s["masks"]["monument"].startswith("file://"))
         self.assertIsNotNone(s["places"]["monument"]["plane"])
-        self.assertFalse(lock.ask_depth(self.cfg(depth=True)))        # (nothing left to do)
+        self.assertFalse(lock.ask_depth(self.cfg(depth="on")))        # (nothing left to do)
         lock.refresh(self.cfg())                                      # turned off: in front again
         self.assertEqual(unqml(lock.DATA)["screens"]["DP-1"]["masks"], {})
 
     def test_two_requests_dont_lose_each_other(self):
         """The desk clock's request and the lock screen's go to one job."""
         other = dict(self.s, name="DP-2")
-        depth.request([other], self.cfg(depth=True))
-        depth.request([self.s], self.cfg(depth=True))
+        depth.request([other], self.cfg(depth="on"))
+        depth.request([self.s], self.cfg(depth="on"))
         self.assertEqual({s["name"] for s in util.load_json(depth.QUEUE)["screens"]}, {"DP-1", "DP-2"})
 
     def test_weather(self):
@@ -212,13 +212,13 @@ class Written(unittest.TestCase):
         self.assertNotIn(("Greeter",), self.rc())
 
     def test_choosing(self):
-        with mock.patch.object(lock, "sync"):
-            self.assertEqual(lock.current({}), "monument")
-            self.assertFalse(lock.choose("nope"))
-            self.assertTrue(lock.choose("orbit"))
-            self.assertEqual(util.load_json(util.SETTINGS)["lock"], {"face": "orbit"})
-            self.assertTrue(lock.choose("plasma"))
-            self.assertFalse(lock.on())
+        self.assertEqual(lock.current({}), "monument")
+        with self.assertRaises(ValueError):
+            options.put({"lock.face": "nope"})
+        options.put({"lock.face": "orbit"})
+        self.assertEqual(lock.current(), "orbit")
+        options.put({"lock.face": "plasma"})
+        self.assertFalse(lock.on())
         self.assertEqual(lock.current({"lock": {"face": "gone"}}), "monument")
         self.assertEqual(lock.current({"lock": "x"}), "monument")
 
@@ -226,10 +226,10 @@ class Written(unittest.TestCase):
         with mock.patch.object(depth, "enabled", lambda cfg=None: True):
             self.assertTrue(lock.depth_on(self.cfg(depth="auto")))
             self.assertFalse(lock.depth_on(self.cfg()))
-            self.assertFalse(lock.depth_on(self.cfg(face="plasma", depth=True)))
+            self.assertFalse(lock.depth_on(self.cfg(face="plasma", depth="on")))
         with mock.patch.object(depth, "enabled", lambda cfg=None: False):
             self.assertFalse(lock.depth_on(self.cfg(depth="auto")))
-            self.assertTrue(lock.depth_on(self.cfg(depth=True)))
+            self.assertTrue(lock.depth_on(self.cfg(depth="on")))
 
     def test_faces(self):
         mine = lock.USER_FACES / "mine"

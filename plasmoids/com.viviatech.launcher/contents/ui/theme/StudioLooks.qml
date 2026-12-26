@@ -16,7 +16,7 @@ Column {
     readonly property real cardH: cardW * 150 / 400
     readonly property var row: studio.row("looks")
     readonly property var looks: row ? row.items.filter(x => x.kind === "look") : []
-    readonly property var steps: studio.model.steps.filter(s => s.desk && s.desk.look).reverse()
+    readonly property var steps: studio.model.before
     function clock(at) {        // 14:32 or 2:32 PM, and the day when that isn't today
         const t = new Date(at * 1000)
         return (t.toDateString() === new Date().toDateString() ? "" : Region.date(t, "ddd") + " ") + Region.time(t)

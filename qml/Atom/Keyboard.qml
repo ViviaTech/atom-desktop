@@ -18,7 +18,7 @@ import Rice
 // held, a key stays lit and repeats. Typing goes through the daemon as key presses. It moves out of the way: dragged
 // by any bare part of it (its edge and grip, the gaps, the hints; never from a key), or flipped between the bottom
 // and the top of the screen (the controller's View); and it's any size: by its corners, or the tools above the keys.
-// Each screen remembers both (settings osk.<display id>). The window puts `shapes` in its input mask and blur.
+// Each screen remembers both (settings keyboard.size, .x and .y). The window puts `shapes` in its input mask and blur.
 Item {
     id: kb
     required property RicePalette pal
@@ -174,18 +174,18 @@ Item {
     property int built: 0                   // (keys made: itemAt() doesn't notify, the ring reads this)
 
     // ---- where it sits and how big it is, on this screen: its default place (low over the bar, or up at the top: Game
-    // Keeper's setting) at its own size, or where it was last dragged and sized to (settings osk.<display id> = { size, x, y }:
+    // Keeper's setting) at its own size, or where it was last dragged and sized to (settings keyboard.size, .x, .y of this screen:
     // x and y are shares of the room around it, so they fit any size of it)
-    readonly property string display: pal.values && pal.values._display && pal.values._display.id ? pal.values._display.id : screenName
-    readonly property var saved: (Prefs.value.osk || {})[display] || ({})
+    readonly property string display: pal.values && pal.values._display ? pal.values._display.id || "" : ""
+    readonly property var saved: ["size", "x", "y"].map(k => Prefs.get("keyboard." + k, pal))
     readonly property string savedText: JSON.stringify(saved)
     property real size: 1
     property var put: null                  // { x, y }, or null: its default place
-    readonly property var sizes: [0.6, 1.5]
+    readonly property var sizes: { const o = Prefs.option("keyboard.size"); return [o.lo, o.hi] }
     function take() {
-        const s = JSON.parse(savedText), n = v => typeof v === "number" && isFinite(v)
-        size = n(s.size) ? Math.max(sizes[0], Math.min(sizes[1], s.size)) : 1
-        put = n(s.x) && n(s.y) ? { x: Math.max(0, Math.min(1, s.x)), y: Math.max(0, Math.min(1, s.y)) } : null
+        const s = JSON.parse(savedText)
+        size = s[0]
+        put = s[1] !== "auto" && s[2] !== "auto" ? { x: s[1], y: s[2] } : null
     }
     onSavedTextChanged: if (!drag.active && !corner && !keepSoon.running) take()
     Component.onCompleted: take()
@@ -202,10 +202,10 @@ Item {
         id: keepSoon
         interval: 700
         onTriggered: {
-            if (Pad.locked) return       // (never write settings from the lock screen)
+            if (Pad.locked || !kb.display) return       // (never write settings from the lock screen)
             const r = v => Math.round(v * 1000) / 1000
-            const now = kb.moved ? Object.assign({ size: r(kb.size) }, kb.put ? { x: r(kb.put.x), y: r(kb.put.y) } : { x: null, y: null }) : null
-            const patch = JSON.stringify({ osk: { [kb.display]: now } })
+            const now = { size: r(kb.size), x: kb.put ? r(kb.put.x) : "auto", y: kb.put ? r(kb.put.y) : "auto" }
+            const patch = JSON.stringify({ screens: { [kb.display]: { keyboard: now } } })
             if (Shell.debug) { console.warn("ATOM pad keyboard kept", patch); return }       // (the nested tests: never for real)
             sh.exec("osk", ["python3", kb.home + "/.config/plasma-rice/rice.py", "settings", "patch", patch])
         }
@@ -215,7 +215,7 @@ Item {
     readonly property real edge: u(12)
     readonly property real roomX: Math.max(0, width - plate.width - 2 * edge)
     readonly property real roomY: Math.max(0, height - plate.height - 2 * edge)
-    readonly property bool startsHigh: (Prefs.value.pad || {}).osk_position === "top"
+    readonly property bool startsHigh: Prefs.get("pad.osk_position") === "top"
     readonly property real lowY: height - plate.height - u(Pad.locked ? 18 : 78)        // (above the bar's islands, or near the bottom on the lock screen)
     readonly property real topY: u(48)
     readonly property real homeY: startsHigh ? topY : lowY

@@ -9,10 +9,10 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-from . import palette, util
+from . import options, palette, util
 from .util import CACHE, STATE
 
-WALLDIR = util.wallpaper_dir()          # settings.json wallpaper_dir, else Pictures/Wallpapers
+WALLDIR = util.wallpaper_dir()          # (the setting wallpaper.folder, else Pictures/Wallpapers)
 THUMBS = CACHE / "thumbs-plasma"
 MADE = CACHE / "thumbs.json"            # {"made": [the small pictures make_thumbs made]}: the Theme page fills its cards in by it
 CURRENT = STATE / "wallpaper"           # the last wallpaper picked: it drives the global theme
@@ -139,14 +139,16 @@ def unusable(img):
     return ""
 
 
-PALETTE_SETTINGS = ("light_ui", "soft_tint", "depth")     # the settings build_v2 reads
+def shade(cfg):
+    """What build_v2 needs of the settings."""
+    return {k: options.get(f"colours.{k}", cfg=cfg) for k in ("light", "blue", "dark")}
 
 
 def palette_for(img, cfg, ov=None):
     """palette v2 (the wallpaper's own colours and character: palette.analyse + build_v2), cached per
     image, palette settings and overrides (a pick touches up to three screens)."""
     ov = ov or {}
-    cfg = {k: cfg[k] for k in PALETTE_SETTINGS if k in cfg}     # a bar or clock size change keeps the cache
+    cfg = shade(cfg)            # (another setting's change keeps the cache)
     key = hashlib.sha1(json.dumps(["v2", palette.REVISION, str(img), img.stat().st_mtime, cfg, ov], sort_keys=True).encode()).hexdigest()[:16]
     f = CACHE / "palettes" / f"{key}.json"
     try:
@@ -166,8 +168,8 @@ def with_meta(p, img):
 
 def dark_twin(p, img, cfg, ov=None):
     """Terminals, VS Code, Zen, btop and the prompt stay dark in every mood: for a light palette,
-    the same wallpaper drawn the dark way (graphite/soft, palette.build_v2 without light_ui)."""
+    the same wallpaper drawn the dark way (graphite/soft, palette.build_v2)."""
     if p.get("_scheme") != "light" or not img:
         return p
     ov = {k: v for k, v in (ov or {}).items() if k != "mood"}
-    return with_meta(palette_for(img, dict(cfg, light_ui=False), ov), img)
+    return with_meta(palette_for(img, cfg | {"colours": (cfg.get("colours") or {}) | {"light": False}}, ov), img)

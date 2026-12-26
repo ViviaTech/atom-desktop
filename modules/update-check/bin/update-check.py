@@ -45,9 +45,9 @@ repeats for the same upstream versions at the same level; a higher level raises 
 The notice is ~/.local/state/rice/cachy-update.json (the desk widget watches it with ClaudeAsk.qml, like
 ask.sh's check-ins); ~/.local/state/rice/update-check/ holds report.md, state.json, prompt.txt (what
 Claude was given) and last-output.jsonl (its whole run).
-settings.json "update_check": {"model": "sonnet", "holds": {name: {"skip", "why"}}, "backlog_days": 10,
-"stale_days": 30, "backlog_count": 200, "about": ""}. "about" is for what Claude should know about this PC beyond
-its hardware (a past problem, what matters to you): it's all it gets.
+Its options are module.json's (settings modules.update_check.config: `atom get modules.update_check`). `holds` is
+{name: {"skip", "why"}}. `about` is for what Claude should know about this PC beyond its hardware (a past problem,
+what matters to you): it's all it gets.
 A hold is a package kept back with IgnorePkg because one version broke something here: while the
 installed one is older than "skip", a waiting version newer than "skip" always raises a notice.
 """
@@ -66,7 +66,7 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent.parent))   # repo root: atom package
-from atom import gpus, util  # noqa: E402
+from atom import gpus, modules, util  # noqa: E402
 
 STATE = util.STATE
 NOTICE = STATE / "cachy-update.json"            # (update.json is the Atom updater's)
@@ -262,10 +262,7 @@ Your previous answer, for reference:
 
 
 def settings():
-    cfg = util.settings().get("update_check") or {}
-    return {"model": cfg.get("model", "sonnet"), "holds": cfg.get("holds") or {},
-            "backlog_days": int(cfg.get("backlog_days", 10)), "stale_days": int(cfg.get("stale_days", 30)),
-            "backlog_count": int(cfg.get("backlog_count", 200)), "about": str(cfg.get("about") or "").strip()}
+    return modules.module_config("update_check")
 
 
 load = util.load_json

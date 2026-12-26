@@ -12,7 +12,7 @@ import Rice
 // unplugged. The popup adds each GPU, a three-minute history of each meter (tabs) and what uses the most of it
 // right now. GPUs are found at runtime, any number and vendor (Gpus.qml, atom/gpus.py): the bar's one GPU ring is
 // the busiest awake GPU's (a fixed width whatever wakes or sleeps); none without a GPU that can tell its load. With
-// settings bar.gpus "each" (Prefs.barGpus; Theme page > Desktop) the bar has a ring per such GPU instead, in the
+// settings taskbar.gpus "each" (the look deck) the bar has a ring per such GPU instead, in the
 // order they were found, a sleeping one's empty with its glyph dimmed (still a fixed width); the popup keeps one.
 PlasmoidItem {
     id: root
@@ -102,10 +102,10 @@ PlasmoidItem {
         { key: "gpu", label: "GPU", icon: "stadia_controller", value: gpus.load, from: "tertiary", to: "primary",
           sub: gpuSub() },
     ] : [])
-    // the bar's rings: `stats`, or with a ring per GPU (bar.gpus "each", 2+ GPUs that can tell their load) the GPU
+    // the bar's rings: `stats`, or with a ring per GPU (taskbar.gpus "each", 2+ GPUs that can tell their load) the GPU
     // one split, each GPU by its own load (0 asleep)
     readonly property var ringGpus: gpus.gpuList.filter(g => g.smi || g.missing.indexOf("load") < 0)
-    readonly property bool eachGpu: Prefs.barGpus === "each" && ringGpus.length > 1
+    readonly property bool eachGpu: Prefs.get("taskbar.gpus") === "each" && ringGpus.length > 1
     readonly property var barStats: !eachGpu ? stats : stats.slice(0, 2).concat(ringGpus.map(g => {
         const e = gpus.list.find(x => x.id === g.id)
         const asleep = !e || e.asleep

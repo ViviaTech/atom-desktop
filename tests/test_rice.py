@@ -23,7 +23,7 @@ HERE = Path(__file__).resolve().parent
 FIXTURES = sorted((HERE / "fixtures").glob("*.jpg"))
 GOLDEN = HERE / "golden"
 UPDATE = os.environ.get("RICE_UPDATE") == "1"
-CFG = {"light_ui": True, "soft_tint": 0.6, "depth": 0.0}
+CFG = {"light": True, "blue": 0.6, "dark": 0.0}
 
 
 def sha(text):
@@ -61,8 +61,8 @@ def palettes(fix):
         _pal[fix] = {
             "analysis": a,
             "auto": api.build_v2(a, CFG),
-            "dark_ui": api.build_v2(a, dict(CFG, light_ui=False)),
-            "soft_default_tint": api.build_v2(a, {"light_ui": True}, {"mood": "soft"}),
+            "dark_ui": api.build_v2(a, dict(CFG, light=False)),
+            "soft_less_blue": api.build_v2(a, dict(CFG, blue=0.35), {"mood": "soft"}),
             "override": api.build_v2(a, CFG, {"mood": "neon", "primary": "#ff3366", "intensity": 1.3}),
         }
     return _pal[fix]
@@ -100,9 +100,9 @@ class Palette(Golden):
         for fix in FIXTURES:
             a = palettes(fix)["analysis"]
             for mood in (None, *api.MOODS):
-                for cfg in (CFG, dict(CFG, light_ui=False), dict(CFG, depth=0.04)):
+                for cfg in (CFG, dict(CFG, light=False), dict(CFG, dark=0.04)):
                     p = api.build_v2(a, cfg, {"mood": mood} if mood else None)
-                    self.readable(p, f"{fix.stem} as {mood or 'itself'}, light_ui {cfg['light_ui']}, depth {cfg['depth']}")
+                    self.readable(p, f"{fix.stem} as {mood or 'itself'}, {cfg}")
 
     def test_selected_text_reads_in_kde_apps(self):
         """KDE's apps draw a selection's two rows in the accent and its dim shade, with one text colour on both."""
@@ -193,23 +193,21 @@ class Screens(Golden):
         s = self.screen
         three = [s("eDP-1", 0, 191, 1536, 864), s("DP-3", 1536, 0, 2259, 1271), s("HDMI-A-1", 3795, 18, 2226, 1252, True)]
         self.assertEqual(api.media_screen(three, {}), "DP-3")                      # the biggest beside the main bar
-        self.assertEqual(api.media_screen(three, {"desk_media": "eDP-1"}), "eDP-1")
-        self.assertEqual(api.media_screen(three, {"desk_media": "gone"}), "DP-3")
+        self.assertEqual(api.media_screen(three, {"desk": {"media": "eDP-1"}}), "eDP-1")
+        self.assertEqual(api.media_screen(three, {"desk": {"media": "gone"}}), "DP-3")
         self.assertEqual(api.media_screen(three[:1], {}), "eDP-1")                  # the only screen
         self.assertEqual(api.media_screen([three[0], three[2]], {}), "eDP-1")       # with two, the other one
         self.assertEqual(api.media_screen([], {}), "")
 
     def test_top_bar_size(self):
         main = {"ui": 1.3, "comfort": 0.95}
-        self.assertEqual(api.top_scale(main, {"ui": {"size": 1.3, "top": 1.05}}), round(1.3 * 1.05, 2))   # (before 1.1)
-        self.assertEqual(api.top_scale(main, {"ui": {"size": 1.3}, "top": {"size": 1.45}}), 1.38)  # its own, on the standard
-        self.assertEqual(api.top_scale({"ui": 2.0, "comfort": 1.0}, {"top": {"size": 1.2}}), 1.2)   # whatever the taskbar's
-        self.assertEqual(api.top_size({"top": {"size": 9}}), 2.0)
-        self.assertEqual(api.top_size({"top": {"size": "big"}}), 1.05)
+        self.assertEqual(api.top_scale(main, {"ui": {"size": 1.3}, "strip": {"size": 1.45}}), 1.38)     # its own, on the standard
+        self.assertEqual(api.top_scale({"ui": 2.0, "comfort": 1.0}, {"strip": {"size": 1.2}}), 1.2)     # whatever the taskbar's
+        self.assertEqual([api.top_scale({"comfort": 1.0}, {"strip": {"size": v}}) for v in (9, "big")], [2.0, 1.05])
 
     def test_theme_args(self):
         self.assertEqual(api.theme_args(["theme", "set", "--primary", "#AABBCC", "--mood", "auto", "--intensity", "9"]),
-                         {"primary": "#aabbcc", "mood": "auto", "intensity": 1.5})
+                         {"colours.primary": "#aabbcc", "colours.mood": None, "colours.strength": 1.5})
         for bad in (["--primary", "red"], ["--mood", "angry"], ["--intensity", "lots"]):
             with self.assertRaises(SystemExit):
                 api.theme_args(bad)

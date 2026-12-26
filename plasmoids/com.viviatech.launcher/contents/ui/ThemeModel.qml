@@ -7,7 +7,7 @@ import Rice
 // says (the collection, the screens, the saved looks, the moods, the size settings) and `rgb.py status` (the
 // keyboards), as rows of items by id (looks, walls, colours, lsize, lstyle, selector, kb-<id>), and
 // the commands that change them (rice.py <image> / look load / theme set / ui set / desk backing, rgb.py set). The desk
-// clock's backing is no row: `backings`, backingValue (Prefs.deskBacking, or the pick on its way) and setBacking(mode) (its
+// clock's backing is no row: `backings`, backingValue (settings desk.backing, or the pick on its way) and setBacking(mode) (its
 // date alike: dates/dateValue/setDate); nor is
 // its depth effect: depthOn, depthInfo (page.depth), depthStatus (its job, bin/depth.py) and setDepth(on); nor
 // how that clock looks: clockStyles, clockStyle, setClock(id), clockData; nor the lock screen: lockInfo (page.lock), lockFaces, lockFace, setLockFace, lockDepth, setLockDepth, lockNow. Applying re-themes
@@ -72,7 +72,7 @@ LookModel {
     }
 
     // ------------------------------------------------------------------ live edits and the rows' tools
-    // the desk clock's backing (settings desk.backing, read live by the desk through Prefs.deskBacking): a soft frost
+    // the desk clock's backing (settings desk.backing, read live by the desk): a soft frost
     // behind the clock's text, never, where the spot under it is busy (layout.py measures it), or always
     readonly property var backings: [
         { mode: "off", name: "Off", icon: "block", desc: "The clock stands on the wallpaper alone, wherever it sits." },
@@ -80,7 +80,7 @@ LookModel {
           desc: "A soft frost fades in behind the clock only where the wallpaper under it is too busy or too bright to read on." },
         { mode: "always", name: "Always", icon: "blur_on", desc: "A soft frost behind the clock on every wallpaper." },
     ]
-    readonly property string backingValue: draft.backing !== undefined ? draft.backing : Prefs.deskBacking
+    readonly property string backingValue: draft.backing !== undefined ? draft.backing : Prefs.get("desk.backing")
     function backingName(mode) { const b = backings.find(x => x.mode === mode); return b ? b.name : "" }
     function setBacking(mode) {
         if (backingValue === mode) return
@@ -101,7 +101,7 @@ LookModel {
         setDraft("clock", id, false)
         run("live:clock", riceCmd(["desk", "clock", id]), { draftKeys: ["clock"] })
     }
-    // the desk clock's date (settings desk.date, read live through Prefs.deskDate)
+    // the desk clock's date (settings desk.date, read live)
     readonly property var dates: [
         { mode: "auto", name: "Automatic", icon: "auto_awesome",
           desc: "The full date, and the short one on a portrait screen's stacked clock or wherever the full one doesn't fit." },
@@ -109,7 +109,7 @@ LookModel {
         { mode: "long", name: "Full", icon: "notes", desc: "The full date wherever it fits, portrait screens too: FRIDAY · 18 DECEMBER." },
         { mode: "off", name: "Hidden", icon: "block", desc: "No date under the time." },
     ]
-    readonly property string dateValue: draft.date !== undefined ? draft.date : Prefs.deskDate
+    readonly property string dateValue: draft.date !== undefined ? draft.date : Prefs.get("desk.date")
     function dateName(mode) { const b = dates.find(x => x.mode === mode); return b ? b.name : "" }
     function setDate(mode) {
         if (dateValue === mode) return
@@ -127,7 +127,9 @@ LookModel {
     // runtimeMB, installed }; while it's on, its job's state ({ state: setup | working | ready | error | idle, step,
     // progress 0..1, done, total, message }) is watched, so the page shows the download as it goes
     readonly property var depthInfo: page && page.depth ? page.depth : null
-    readonly property bool depthOn: draft.depth !== undefined ? draft.depth : Prefs.moduleEnabled("depth", false)
+    readonly property bool depthSet: Prefs.moduleEnabled("depth", false)
+    onDepthSetChanged: dropDraft("depth", depthSet)
+    readonly property bool depthOn: draft.depth !== undefined ? draft.depth : depthSet
     WatchedJson { id: depthJob; path: sh.home + "/.cache/rice/depth/status.json"; active: tm.depthOn || tm.lockDepth }
     readonly property var depthStatus: depthOn || lockDepth ? depthJob.value : null
     function retryDepth() {         // (a failed setup, gone at once more: its status says how it goes)
@@ -148,7 +150,7 @@ LookModel {
         setDraft("icons", id, false)
         run("live:icons", riceCmd(["icons", id]), { draftKeys: ["icons"] })
     }
-    readonly property bool deskMusic: draft.music !== undefined ? draft.music : !page || page.music !== "off"
+    readonly property bool deskMusic: draft.music !== undefined ? draft.music : Prefs.get("desk.music")
     function setDeskMusic(on) {
         setDraft("music", on, false)
         run("live:music", riceCmd(["desk", "music", on ? "on" : "off"]), { draftKeys: ["music"] })
@@ -188,7 +190,7 @@ LookModel {
         setDraft("accent:" + role, hex)
         run("live:accent", riceCmd(["theme", "set", "--screen", target, "--" + role, hex]))
     }
-    // the hand-picked colours stay with the screen's next wallpaper (settings displays.<id>.keep_colours, off)
+    // the hand-picked colours stay with the screen's next wallpaper (settings colours.keep of that screen, off)
     readonly property bool keepColours: draft.keepColours !== undefined ? draft.keepColours : targets.length > 0 && targets.every(s => s.keepColours)
     function setKeepColours(on) {
         setDraft("keepColours", on, false)
@@ -339,15 +341,15 @@ LookModel {
             Sl("lsize", "lsize", "Launcher size", lnow, 1.0, "This launcher and its pages on every screen, on each screen's normal size. The desktop keeps its own sizes.",
                [sizeText(lnow), "Each screen's normal size × this"]) ] })
         // which launcher this is (settings launcher.style): picking the other closes this one and opens it (main.qml restyle)
-        const ls = Shell.styleOverride || Prefs.launcherStyle
+        const ls = Shell.styleOverride || launcherStyle
         const L = (style, name, desc) => ({ kind: "launcherstyle", key: "lstyle:" + style, style: style, name: name, current: ls === style,
                                             meta: [ls === style ? "Now" : "Opens at once"], desc: desc })
         out.push({ id: "lstyle", title: "Launcher style", items: [
             L("simplified", "Simplified", "Rows of your apps and games under a big picture of the one in focus."),
             L("atom", "Atom's", "Your apps as an atom: rings round a glass core you turn, games as banners, your wallpapers as a colour wheel."),
         ] })
-        // the focus's highlight (Rice Selector: settings selector.style): the built-in styles, then the user's own
-        const sn = Prefs.selectorStyle, sels = ((page.selector || {}).styles || [])
+        // the focus's highlight (Rice Selector: settings motion.ring): the built-in styles, then the user's own
+        const sn = ring, sels = ((page.selector || {}).styles || [])
         out.push({ id: "selector", title: "Selector", items: sels.map(st => ({
             kind: "selector", key: "selector:" + st.id, style: st.id, name: st.name, current: sn === st.id, user: !st.builtin,
             meta: [sn === st.id ? "Now" : st.builtin ? "The launcher and Atom Settings" : "Yours"], desc: st.description || "" })) })
@@ -391,16 +393,13 @@ LookModel {
     }
     // Dropping slider:lsize does not call build() so GPU-shader cards stay instantiated while zooming
     Connections { target: tm.launcher; function onHomeSizeChanged() { tm.dropDraft("slider:lsize", tm.launcher.homeSize) } }
-    Connections {
-        target: Prefs
-        function onLauncherStyleChanged() {
-            if (tm.busy === "live:undo" || tm.busy === "live:redo") tm.launcher.restyle(Prefs.launcherStyle)      // (the other launcher is back)
-            tm.build()
-        }
-        function onSelectorStyleChanged() { tm.build() }
-        function onUserMaterialsChanged() { tm.build() }
-        function onModulesChanged() { if (tm.draft.depth !== undefined && tm.draft.depth === Prefs.moduleEnabled("depth", false)) { const d = Object.assign({}, tm.draft); delete d.depth; tm.draft = d } }
-        function onDeskBackingChanged() { if (tm.draft.backing === Prefs.deskBacking) { const d = Object.assign({}, tm.draft); delete d.backing; tm.draft = d } }
-        function onDeskDateChanged() { if (tm.draft.date === Prefs.deskDate) { const d = Object.assign({}, tm.draft); delete d.date; tm.draft = d } }
+    draftOf: ({ follow: "taskbar.follow", gpus: "taskbar.gpus", backing: "desk.backing", date: "desk.date" })
+    readonly property string launcherStyle: Prefs.get("launcher.style")
+    onLauncherStyleChanged: {
+        if (busy === "live:undo" || busy === "live:redo") launcher.restyle(launcherStyle)       // (the other launcher is back)
+        build()
     }
+    readonly property string ring: Prefs.get("motion.ring")
+    onRingChanged: build()
+    Connections { target: Prefs; function onUserMaterialsChanged() { tm.build() } }
 }

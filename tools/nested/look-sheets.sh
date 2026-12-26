@@ -42,11 +42,14 @@ import json, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from atom import screens, util
+from atom.options import stores
 ss = screens.screens()
 s = next((x for x in ss if x["main"]), ss[0])
 s = dict(s, name="Virtual-0", w=1600, h=900, display=dict(s.get("display") or {}, scale=1, portrait=False))
 wall = sys.argv[3] or json.loads(Path(sys.argv[2]).read_text())["_wallpaper"]
-p = screens.screen_palette(s, Path(wall), dict(util.settings(), light_ui=bool(sys.argv[4])), desk={"media": False, "clawd": False, "theme": ""})
+cfg = util.settings()
+stores.write(cfg, ["colours", "light"], bool(sys.argv[4]))
+p = screens.screen_palette(s, Path(wall), cfg, desk={"media": False, "clawd": False, "theme": ""})
 Path(sys.argv[2]).write_text(json.dumps(p, indent=2) + "\n")
 print("palette", p.get("_mood"), p.get("_scheme"), p["primary"], p["tertiary"])
 P
@@ -75,14 +78,7 @@ sheet() { qdbus6 org.kde.plasmashell /Atom org.viviatech.Atom.Post sheet "{\"kin
 for i in 1 2 3; do notify-send -a "App $i" "Card $i" "Something happened" >/dev/null 2>&1; done
 $F move 800 300 wait 6500
 for m in $MATERIALS; do
-    python3 - "$PAL" "$m" <<'P'
-import json, os, sys
-p = json.load(open(sys.argv[1]))
-p["_materials"] = {k: sys.argv[2] for k in ("taskbar", "launcher", "sheets", "windows", "keyboard")}
-p["_wallFade"] = {"ms": 0, "curve": "Linear"}
-json.dump(p, open(sys.argv[1] + ".new", "w"))
-os.replace(sys.argv[1] + ".new", sys.argv[1])
-P
+    "$REPO/tools/nested/wear.py" "$PAL" --now "$m"
     sleep 1.5
     for k in $KINDS; do
         mark "$m $k"

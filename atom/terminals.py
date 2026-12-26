@@ -1,20 +1,16 @@
 """The terminals: the ANSI colours (Konsole, Alacritty and VS Code's terminal share them), Konsole's
 colour scheme, profile, tab bar and window chrome, and Alacritty's colours. Font, size, opacity and
-padding come from settings.json "terminal" (defaults in LOOK)."""
+padding are the settings terminal.*."""
 import hashlib
 import os
 import pwd
 
-from . import kde, palette, tokens, util
+from . import kde, options, palette, tokens, util
 from .util import HOME
 
-# shared by Konsole and Alacritty, so the two terminals look alike; settings.json "terminal" overrides
-LOOK = {"font": tokens.TOKENS["font"]["mono"], "size": 11,     # pt: 14.7 px, a step above the UI's 13 px Inter
-        "opacity": 0.85, "padding": tokens.TOKENS["space"]["lg"]}
-
-
 def look(cfg=None):
-    return dict(LOOK, **((cfg if cfg is not None else util.settings()).get("terminal") or {}))
+    """{font, size, opacity, padding}, the same in Konsole and in Alacritty."""
+    return options.section("terminal", cfg=cfg)
 
 
 ANSI = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"]

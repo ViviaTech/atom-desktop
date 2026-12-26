@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT))
 
 import rice  # noqa: E402
 from atom import util  # noqa: E402
+from atom.options.commands import SHORT  # noqa: E402
 
 
 class CommandLine(unittest.TestCase):
@@ -71,18 +72,17 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(re.findall(r".*(?<![\w./~-])rice(?![\w/.-]).*|.*rice\.py.*", text), [])
 
     def test_materials_by_the_names_on_the_page(self):
-        from atom import materials
+        from atom import materials, options
         for said, is_ in (("Blur", "clear"), ("clear", "none"), ("Clear", "none"), ("sanded glass", "matte"), ("Sanded-Glass", "matte"), ("matte", "matte"),
                           ("liquid", "liquid"), ("none", "none"), ("blurr", None), ("", None)):
             self.assertEqual(materials.find(said), is_, said)
         ss = [{"name": "DP-1", "id": "A"}, {"name": "DP-2", "id": "B"}]
-        for args, mid, parts, ids in ((("taskbar", "blur"), "clear", ["taskbar"], ["A", "B"]), (("panels,launcher", "Sanded", "glass", "--screen", "DP-2"), "matte", ["sheets", "launcher"], ["B"]),
-                                      (("clear",), "none", list(materials.PARTS), ["A", "B"]), (("everywhere", "satin"), "satin", list(materials.PARTS), ["A", "B"]),
-                                      (("--id", "--part", "sheets", "clear"), "clear", ["sheets"], ["A", "B"])):
-            with mock.patch.object(rice.screens, "screens", return_value=ss), mock.patch.object(materials, "choose") as choose, mock.patch.object(materials, "apply"), \
-                    mock.patch.object(util, "hold_lock"):
-                self.assertEqual(self.run_cli("material", *args)[0], None, args)
-            self.assertEqual(choose.call_args.args[:3], (mid, parts, ids), args)
+        for args, mid, parts, ids in ((("taskbar", "blur"), "clear", ["taskbar"], None), (("panels,launcher", "Sanded", "glass", "--screen", "DP-2"), "matte", ["panels", "launcher"], ["B"]),
+                                      (("clear",), "none", list(materials.PARTS), None), (("everywhere", "satin", "--screen", "all"), "satin", list(materials.PARTS), None),
+                                      (("--id", "--part", "sheets", "clear"), "clear", ["panels"], None)):
+            with mock.patch.object(rice.screens, "screens", return_value=ss), mock.patch.object(options, "change") as change:
+                self.assertFalse(self.run_cli("material", *args)[0], args)
+            self.assertEqual(change.call_args.args[:2], ({f"{p}.material": mid for p in parts}, ids), args)
         with mock.patch.object(rice.screens, "screens", return_value=ss):
             self.assertEqual(self.run_cli("material", "blurr")[0], "No material is called “blurr”. Did you mean “Blur”?")
             self.assertEqual(self.run_cli("material", "taskbr", "blur")[0], "No place is called “taskbr”. Did you mean “taskbar”?")
@@ -117,11 +117,11 @@ class CommandLine(unittest.TestCase):
     def test_the_usage_names_every_command(self):
         src = (ROOT / "rice.py").read_text()
         src = src[src.index("def main("):]
-        have = set(re.findall(r'\barg == "([a-z][\w-]*)"', src))
+        have = set(re.findall(r'\barg == "([a-z][\w-]*)"', src)) | {words[0] for words in SHORT}
         for group in re.findall(r"\barg in \(([^)]*)\)", src):
             have |= set(re.findall(r'"([a-z][\w-]*)"', group))
         self.assertGreater(len(have), 25)
-        self.assertEqual(have - set(rice.commands()) - {"help", "blur"}, set())      # (blur: backdrop's old name)
+        self.assertEqual(have - set(rice.commands()) - {"help"}, set())
         self.assertEqual(set(rice.commands()) - have, set())
 
 

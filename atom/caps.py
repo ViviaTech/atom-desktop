@@ -1,10 +1,8 @@
-"""What this machine has, and backwards-compatible feature queries backed by `atom.modules`.
+"""What this machine has, and which modules are on.
 
 `found()` probes hardware and installed software once per process: what Core asks about, and what the modules'
 manifests do (`probes`: a command, or a path in the home).
-Feature/module enablement (`auto | on | off`) is unified in `atom/modules.py`; `caps.feature()`
-and `caps.report()` delegate to it so existing callers and `settings.json` `features.*` stay
-100% compatible.
+Which modules are on is atom/modules.py's: `caps.feature()` and `caps.report()` ask it.
 
     caps.report()      what was found and what's on (rice.py doctor shows it)
 """
@@ -55,13 +53,9 @@ def found():
 
 
 def feature(name, cfg=None):
-    """Is this feature/module on? Delegates to the unified registry in `atom.modules`."""
+    """Is the module `name` on?"""
     from . import modules
-    cfg = util.settings() if cfg is None else cfg
-    if modules.get(name) is not None:
-        return modules.is_enabled(name, cfg)
-    # a name that isn't a module's: on, unless the settings say off
-    return str(modules._section(cfg, "features").get(name, "auto")).lower() not in ("off", "false", "0")
+    return modules.is_enabled(name, cfg)
 
 
 def report(cfg=None):
@@ -71,8 +65,8 @@ def report(cfg=None):
     lines = ["found:    " + ", ".join(k for k, v in f.items() if v),
              "missing:  " + (", ".join(k for k, v in f.items() if not v) or "nothing")]
     for m in modules.discover():
-        setting = modules.mode(m["id"], cfg)
-        on = modules.is_enabled(m["id"], cfg)
+        setting = modules.mode(m, cfg)
+        on = modules.is_enabled(m, cfg)
         tag = f"[{m['tier']}]"
         lines.append(f"{'on ' if on else 'off'}  {m['id']:<16} {tag:<10} {m['subtitle']}"
                      + (f"  [set {setting}]" if setting != "auto" else ""))

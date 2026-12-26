@@ -214,22 +214,6 @@ def is_game(info):
     return False
 
 
-# ---------------------------------------------------------------------------- settings
-def options(cfg):
-    """settings.json's "pad" as the daemon uses it: what's missing or makes no sense is at its default."""
-    cfg = cfg if isinstance(cfg, dict) else {}
-
-    def number(key, default, low, high):
-        v = cfg.get(key)
-        ok = isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
-        return max(low, min(high, float(v))) if ok else default
-    return {"speed": number("speed", 1700.0, 50, 20000),        # logical px / s at full tilt (before the boost)
-            "scroll": number("scroll", 18.0, 1, 200),           # wheel notches / s at full tilt
-            "deadzone": number("deadzone", 0.14, 0.01, 0.9),
-            "mode": cfg.get("mode") if cfg.get("mode") in HOLDS else None,      # (None: automatic)
-            "osk_auto": cfg.get("osk_auto") is not False}
-
-
 # ---------------------------------------------------------------------------- the pointer over an X11 window
 def is_ibeam(name, rows, hot):
     """Is an X11 cursor the one of text fields? name: "" when the app gave it none (most: Qt, Chromium); then the
@@ -476,7 +460,7 @@ def run():
     from evdev import InputDevice, ecodes as e, ff
     from gi.repository import Gio, GLib
 
-    from atom import util
+    from atom import options, util
 
     DBusGMainLoop(set_as_default=True)
     bus = dbus.SessionBus()
@@ -570,8 +554,8 @@ def run():
             self.focus = {}
             self.screen = ""            # KWin's active screen (the pointer's / the focused window's): the keyboard's
             self.game = False           # a game has the focus
-            self.opt = options(util.settings().get("pad"))
-            self.forced = self.opt["mode"]      # held by Settings (None: automatic)
+            self.opt = options.section("pad")
+            self.forced = self.opt["mode"] if self.opt["mode"] in HOLDS else None      # held by Settings (None: automatic)
             self.choices = {}           # a window's id -> what View + Menu picked for it ("desktop" | "game")
             self.last = "keys"          # the input used last: "keys" (the D-pad) or "pointer" (the stick)
             self.last_pad_input = 0.0   # when the controller was last used (the keyboard comes up for it)
@@ -630,7 +614,7 @@ def run():
             if why := util.unreadable(util.SETTINGS, dict):
                 log("settings.json can't be read, going on as it was:", why)
                 return
-            old, self.opt = self.opt, options(util.settings().get("pad"))
+            old, self.opt = self.opt, options.section("pad")
             if old == self.opt:
                 return
             log("settings:", ", ".join(f"{k} {v}" for k, v in self.opt.items() if v != old[k]))
@@ -1656,8 +1640,8 @@ def main(argv):
             sys.exit(f"pad.py: the daemon isn't running ({err})")
     elif cmd == "mode" and len(argv) > 2 and argv[2] in ("auto", "desktop", "game"):
         if "--save" in argv:            # (kept in settings.json too, as Settings' Game Keeper page does: Game Keeper's panel)
-            from atom import util
-            util.patch_settings({"pad": {"mode": None if argv[2] == "auto" else argv[2]}})
+            from atom import options
+            options.change({"pad.mode": argv[2]})
         try:
             client().Mode(argv[2])
         except Exception as err:

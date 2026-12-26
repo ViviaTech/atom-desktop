@@ -18,8 +18,9 @@ declarative config `schema`, `systemd` units (each may need its own capabilities
 `install`, `doctor`), and UI extension metadata (`bar_slot`, `portal_kind`, `desk`, `ui`).
 Atom Core never hardcodes or branches on optional module IDs.
 
-A module whose manifest can't be used, and an entry of settings.json `modules` that isn't an object, are left out:
-everything else goes on without them, and problems() names them (`rice.py doctor` shows it).
+A module's own mode and options are settings like any other (modules.<id>.mode, modules.<id>.config.<key>: atom/options/table.py
+makes them from its manifest). One whose manifest can't be used is left out: everything else goes on without it, and problems()
+names it (`atom doctor` shows it).
 """
 import json
 import re
@@ -27,7 +28,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import caps, told, util
+from . import caps, options, told, util
 from .util import HOME, ROOT
 
 TIERS = ("native", "optional", "user")
@@ -35,7 +36,7 @@ EXTERNAL_TIERS = ("optional", "user")
 BUILTIN_DIR = ROOT / "modules"
 USER_DIR = HOME / ".config/atom-plasma/modules"
 
-# First-party desktop capabilities woven into Core. Keep IDs aligned with settings.json `features.*`
+# First-party desktop capabilities woven into Core.
 # for seamless backwards compatibility.
 NATIVE_MODULES = [
     {
@@ -227,6 +228,9 @@ def _check_names(mod):
                 raise ValueError(f"the {what} {name} is Atom's: give it a name of its own")
 
 
+OPTION_TYPES = ("bool", "choice", "int", "number", "string", "data")
+
+
 def _normalize_schema(raw_config):
     schema = []
     for opt in raw_config or []:
@@ -240,7 +244,10 @@ def _normalize_schema(raw_config):
             "desc": str(opt.get("desc") or ""),
             "look": opt.get("look") is True,        # it changes what you see: the Theme page's; the rest: Atom Settings'
             "section": str(opt.get("section") or ""),
+            "hidden": opt.get("hidden") is True,    # no page shows it (what its own code writes)
         }
+        if entry["type"] not in OPTION_TYPES:
+            raise ValueError(f"the option {entry['key']!r} should be one of {', '.join(OPTION_TYPES)}, not {entry['type']!r}")
         if entry["type"] == "choice":
             entry["options"] = [
                 {"value": str(o["value"]), "label": str(o.get("label") or o["value"]),
@@ -392,9 +399,9 @@ def discover(tiers=None):
     return sorted(by_id.values(), key=lambda m: (0 if m["tier"] == "native" else 1, m["order"], m["id"]))
 
 
-def problems(cfg=None):
-    """What is left out, as [(what is wrong, what to do)]: manifests that can't be used, settings that aren't objects."""
-    cfg = util.settings() if cfg is None else cfg
+def problems():
+    """What is left out, as [(what is wrong, what to do)]: the manifests that can't be used. (What's wrong in the settings:
+    options.problems().)"""
     out = []
     for root, builtin in ((BUILTIN_DIR, True), (USER_DIR, False)):
         for mf in _manifests(root):
@@ -405,22 +412,13 @@ def problems(cfg=None):
                 continue
             from . import buttons                   # (it reads this registry)
             out += [(f"module {mod['id']}: {bad}", f"put its \"bar_buttons\" right in {mf}") for bad in buttons.of(mod)[1]]
-    entries = cfg.get("modules")
-    if not isinstance(entries or {}, dict):
-        entries = {}
-        out.append(("\"modules\" in the settings is ignored: it should be an object", f"put it right in {util.SETTINGS}"))
-    for mid, entry in (entries or {}).items():
-        bad = "" if isinstance(entry, dict) else mid
-        if not bad and not isinstance(entry.get("config") or {}, dict):
-            bad = f"{mid}.config"
-        if bad:
-            out.append((f"\"modules.{bad}\" in the settings is ignored: it should be an object",
-                        f"atom modules mode {mid} auto|on|off, or put it right in {util.SETTINGS}"))
     return out
 
 
 def get(mod_id, tiers=None):
-    """Find a module by canonical ID or hyphen/underscore alias."""
+    """Find a module by canonical ID or hyphen/underscore alias (a module itself is that one: nothing is read again)."""
+    if isinstance(mod_id, dict):
+        return mod_id
     aliases = _alias_keys(mod_id)
     if not aliases:
         return None
@@ -512,52 +510,10 @@ def found_text(mod):
     return "Needs " + " + ".join(pretty)
 
 
-def _normalize_mode(val):
-    if isinstance(val, bool):
-        return "on" if val else "off"
-    s = str(val or "").strip().lower()
-    if s in ("on", "true", "1"):
-        return "on"
-    if s in ("off", "false", "0"):
-        return "off"
-    if s == "auto":
-        return "auto"
-    return None
-
-
-def _section(cfg, name):
-    """An object in the settings; {} when it isn't there or isn't one."""
-    v = cfg.get(name)
-    return v if isinstance(v, dict) else {}
-
-
-def _own_entry(cfg, cid):
-    """modules.<id> of the user's settings, to write in: made when it isn't there or isn't an object."""
-    cfg["modules"] = _section(cfg, "modules")
-    cfg["modules"][cid] = _section(cfg["modules"], cid)
-    return cfg["modules"][cid]
-
-
 def mode(mod_id, cfg=None):
-    """Configured mode for `mod_id`: `'auto' | 'on' | 'off'` (`modules.<id>` overrides `features.<id>`)."""
-    cfg = util.settings() if cfg is None else cfg
-    aliases = _alias_keys(mod_id)
-    mods_cfg = _section(cfg, "modules")
-    for k in aliases:
-        entry = mods_cfg.get(k)
-        if isinstance(entry, dict):
-            m = _normalize_mode(entry.get("mode"))
-            if m is not None:
-                return m
-            if isinstance(entry.get("enabled"), bool):
-                return "on" if entry["enabled"] else "off"
-    feats_cfg = _section(cfg, "features")
-    for k in aliases:
-        if k in feats_cfg:
-            m = _normalize_mode(feats_cfg.get(k))
-            if m is not None:
-                return m
-    return "auto"
+    """What was chosen for `mod_id`: "auto" | "on" | "off"."""
+    mod = get(mod_id)
+    return options.used(options.of_module(mod)[0], util.settings() if cfg is None else cfg) if mod else "auto"
 
 
 def auto_on(mod):
@@ -571,44 +527,30 @@ def auto_on(mod):
 
 def is_enabled(mod_id, cfg=None):
     """Whether module `mod_id` is effectively enabled."""
-    cfg = util.settings() if cfg is None else cfg
     mod = get(mod_id)
-    cid = mod["id"] if mod else str(mod_id)
-    m = mode(cid, cfg)
-    if m == "on":
-        return True
-    if m == "off":
+    if not mod:
         return False
-    return auto_on(mod) if mod else False
+    chosen = mode(mod, cfg)
+    return auto_on(mod) if chosen == "auto" else chosen == "on"
 
 
 def in_place(cfg=None):
     """The modules whose widgets, QML and units are linked where the desktop finds them: Atom's, and the user's that are on."""
     cfg = util.settings() if cfg is None else cfg
-    return [m for m in discover() if m["tier"] != "user" or is_enabled(m["id"], cfg)]
+    return [m for m in discover() if m["tier"] != "user" or is_enabled(m, cfg)]
 
 
 def waiting(cfg=None):
     """The user's modules nobody has decided about yet, in words (`atom install` says them)."""
     cfg = util.settings() if cfg is None else cfg
     return [f"your module {m['name']} is off until you switch it on: atom modules enable {m['id']}"
-            for m in discover(("user",)) if mode(m["id"], cfg) == "auto"]
+            for m in discover(("user",)) if mode(m, cfg) == "auto"]
 
 
 def module_config(mod_id, cfg=None):
-    """Resolved per-module config dict (manifest defaults overlaid by settings.json modules.<id>.config)."""
-    cfg = util.settings() if cfg is None else cfg
-    mod = get(mod_id)
-    cid = mod["id"] if mod else str(mod_id)
-    out = {opt["key"]: opt["default"] for opt in (mod["schema"] if mod else [])}
-    mods_cfg = _section(cfg, "modules")
-    for k in _alias_keys(cid):
-        stored = _section(mods_cfg, k).get("config")
-        if isinstance(stored, dict):
-            for ck, cv in stored.items():
-                out[ck] = cv
-            break
-    return out
+    """A module's options as they are, {key: value}."""
+    mod, cfg = get(mod_id), util.settings() if cfg is None else cfg
+    return {o.path.split(".config.", 1)[1]: options.used(o, cfg) for o in options.of_module(mod)[1:]} if mod else {}
 
 
 def desk_flags(cfg=None):
@@ -619,9 +561,9 @@ def desk_flags(cfg=None):
         if not m["desk"]:
             continue
         flag = m["desk_flag"] or m["id"]
-        on = is_enabled(m["id"], cfg)
+        on = is_enabled(m, cfg)
         if on and m["desk_opt"]:
-            on = bool(module_config(m["id"], cfg).get(m["desk_opt"], True))
+            on = bool(module_config(m, cfg).get(m["desk_opt"], True))
         out[flag] = on
     return out
 
@@ -632,9 +574,9 @@ def desk_overlays(cfg=None):
     out = []
     for m in discover():
         rel = (m.get("ui") or {}).get("desk_clock_qml")
-        if not rel or not is_enabled(m["id"], cfg):
+        if not rel or not is_enabled(m, cfg):
             continue
-        if m["desk_opt"] and not bool(module_config(m["id"], cfg).get(m["desk_opt"], True)):
+        if m["desk_opt"] and not bool(module_config(m, cfg).get(m["desk_opt"], True)):
             continue
         qml_path = (Path(m["dir"]) / rel).resolve()
         if qml_path.is_file():
@@ -687,7 +629,7 @@ def module_units(cfg=None):
     cfg = util.settings() if cfg is None else cfg
     out = []
     for m in discover():
-        if is_enabled(m["id"], cfg):
+        if is_enabled(m, cfg):
             for u in m["systemd"]:
                 if u not in out and unit_wanted(m, u):
                     out.append(u)
@@ -734,39 +676,13 @@ def state_list(cfg=None, tiers=None):
             "detected": detected(m),
             "foundText": found_text(m),
             "missing": missing_capabilities(m),
-            "mode": mode(m["id"], cfg),
-            "enabled": is_enabled(m["id"], cfg),
+            "mode": mode(m, cfg),
+            "enabled": is_enabled(m, cfg),
             "auto": auto_on(m),
-            "config": module_config(m["id"], cfg),
-            "schema": m["schema"],
+            "config": module_config(m, cfg),
+            "schema": [o for o in m["schema"] if not o["hidden"]],
         })
     return out
-
-
-def _coerce_value(opt, raw):
-    kind = opt["type"]
-    if kind == "bool":
-        if isinstance(raw, bool):
-            return raw
-        s = str(raw).strip().lower()
-        if s in ("true", "1", "on", "yes"):
-            return True
-        if s in ("false", "0", "off", "no"):
-            return False
-        raise ValueError(f"{opt['key']} takes true or false")
-    if kind == "choice":
-        allowed = [o["value"] for o in opt.get("options") or []]
-        v = str(raw).strip()
-        if allowed and v not in allowed:
-            raise ValueError(f"{opt['key']} must be one of: {', '.join(allowed)}")
-        return v
-    if kind == "int":
-        v = int(float(raw))
-        return max(int(opt.get("min", v)), min(int(opt.get("max", v)), v))
-    if kind == "number":
-        v = float(raw)
-        return max(float(opt.get("min", v)), min(float(opt.get("max", v)), v))
-    return str(raw)
 
 
 class Incomplete(Exception):
@@ -855,7 +771,7 @@ def run_install_hooks(plan, cfg=None):
     notes = []
     rewritten = set()
     for m in discover():
-        if not is_enabled(m["id"], cfg) or not m["setup"] or "install" not in m["lifecycle"]:
+        if not is_enabled(m, cfg) or not m["setup"] or "install" not in m["lifecycle"]:
             continue
         res = _run_setup(m, "install", *(["--dry"] if plan.dry else []))
         data = _parse_json_stdout(res)
@@ -876,9 +792,9 @@ def doctor_checks(cfg=None):
     """What is left out (problems()), then the declared `doctor` lifecycle hook of every enabled module.
     Returns `[(ok: bool, what: str, fix: str)]`."""
     cfg = util.settings() if cfg is None else cfg
-    out = [(False, what, fix) for what, fix in problems(cfg)] or [(True, "every module and its settings can be read", "")]
+    out = [(False, what, fix) for what, fix in problems()] or [(True, "every module can be read", "")]
     for m in discover():
-        if not is_enabled(m["id"], cfg) or not m["setup"] or "doctor" not in m["lifecycle"]:
+        if not is_enabled(m, cfg) or not m["setup"] or "doctor" not in m["lifecycle"]:
             continue
         res = _run_setup(m, "doctor")
         data = _parse_json_stdout(res)
@@ -898,8 +814,7 @@ def refresh_desk(cfg):
     try:
         from . import screens
         p = util.load_json(util.STATE / "palette.json")
-        ss = screens.screens(cfg)
-        if p and ss:
+        if p and (ss := screens.screens(cfg)):
             screens.apply_screens(ss, cfg, p)
     except Exception as e:
         util.warn("modules: desk refresh skipped: %s", e)
@@ -938,69 +853,67 @@ def _ensure_bar_widget(mod, cfg):
     return failed
 
 
-def set_mode(mod_id, raw_mode, apply_live=True):
-    """Set `mod_id` to `'auto' | 'on' | 'off'`, persist settings, and sync units/hooks/desk/bar.
-    Returns effective enabled bool; Incomplete when a part of it didn't follow (the setting stays as asked)."""
+def follow(mod_id):
+    """What module `mod_id` brings starts or stops, as the settings have it now: its units, its hooks, its widgets. Incomplete when
+    a part of it didn't."""
+    mod, cfg = get(mod_id), util.settings()
+    on = is_enabled(mod, cfg)
+    failed = _sync_units(mod, on) + _sync_hooks(mod, on)
+    if on:
+        failed += _ensure_bar_widget(mod, cfg)
+    if mod["desk"] or (on and mod["tier"] == "user"):       # (one of yours may be new to the palettes, which list what it brings)
+        refresh_desk(cfg)
+    if failed:
+        raise Incomplete(on, failed)
+
+
+def _there(mod_id):
     mod = get(mod_id)
     if not mod:
         raise SystemExit(f"unknown module {mod_id!r}")
-    norm = _normalize_mode(raw_mode)
-    if norm is None:
-        raise SystemExit(f"mode must be auto, on or off (got {raw_mode!r})")
-    cid = mod["id"]
-    with util.edit_settings() as cfg:
-        entry = _own_entry(cfg, cid)
-        entry["mode"] = norm
-        if norm == "auto":
-            entry.pop("enabled", None)
-        else:
-            entry["enabled"] = (norm == "on")
-        if mod["tier"] == "native" or cid in _section(cfg, "features"):
-            cfg["features"] = _section(cfg, "features") | {cid: norm}
-    full = util.settings()
-    on = is_enabled(cid, full)
+    return mod
+
+
+def set_mode(mod_id, raw_mode, apply_live=True):
+    """Module `mod_id` on "auto", "on" or "off" from now on, and what it brings with it. Returns whether it's on; Incomplete when
+    a part of it didn't follow (the setting stays as asked)."""
+    path = f"modules.{_there(mod_id)['id']}.mode"
+    try:
+        want = {path: options.named(path).kind.parse(raw_mode)}
+    except options.Wrong as e:
+        raise SystemExit(f"mode is {e} (got {raw_mode!r})") from None
+    failed = []
     if apply_live:
-        failed = _sync_units(mod, on) + _sync_hooks(mod, on)
-        if on:
-            failed += _ensure_bar_widget(mod, full)
-        if mod["desk"] or (on and mod["tier"] == "user"):       # (one of yours may be new to the palettes, which list what it brings)
-            refresh_desk(full)
-        if failed:
-            raise Incomplete(on, failed)
+        changed, failed = options.change(want)
+        failed = [f.removeprefix(f"{_named(mod_id)}: ") for f in failed]
+        if not changed:         # (it was already: what isn't there of it, now)
+            follow(mod_id)
+    else:
+        options.put(want)
+    on = is_enabled(mod_id)
+    if failed:
+        raise Incomplete(on, failed)
     return on
 
 
 def set_enabled(mod_id, on, apply_live=True):
-    """Enable or disable `mod_id`, persist settings, and sync hooks/systemd/desk/bar."""
     return set_mode(mod_id, "on" if on else "off", apply_live=apply_live)
 
 
 def set_options(mod_id, raw_values, apply_live=True):
-    """Set config options of `mod_id`, {key: value}, each validated against its manifest schema (one that isn't right:
-    none is set). Returns the values as saved."""
-    mod = get(mod_id)
-    if not mod:
-        raise SystemExit(f"unknown module {mod_id!r}")
-    schema = {o["key"]: o for o in mod["schema"]}
-    vals = {}
+    """Options of module `mod_id` from what a person typed, {key: value} (one that isn't right: none is set). Returns the
+    values as saved."""
+    mod, vals = _there(mod_id), {}
     for key, raw in raw_values.items():
-        if key not in schema:
+        opt = options.find(f"modules.{mod['id']}.config.{key}")
+        if not opt:
             raise SystemExit(f"module {mod['id']!r} has no option {key!r}")
         try:
-            vals[key] = _coerce_value(schema[key], raw)
-        except (ValueError, TypeError) as e:
-            raise SystemExit(str(e))
-    with util.edit_settings() as cfg:
-        entry = _own_entry(cfg, mod["id"])
-        entry["config"] = _section(entry, "config") | vals
-    if apply_live and mod["desk"]:
-        refresh_desk(util.settings())
+            vals[key] = opt.kind.parse(raw)
+        except options.Wrong as e:
+            raise SystemExit(f"{key} is {e}") from None
+    (options.change if apply_live else options.put)({f"modules.{mod['id']}.config.{k}": v for k, v in vals.items()})
     return vals
-
-
-def set_option(mod_id, key, raw_value, apply_live=True):
-    """Set a single config option on `mod_id` (see set_options)."""
-    return set_options(mod_id, {key: raw_value}, apply_live=apply_live)[key]
 
 
 def _named(mod_id):

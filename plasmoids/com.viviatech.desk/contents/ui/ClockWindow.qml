@@ -12,14 +12,14 @@ import "Weather.js" as W
 // (atom/layout.py), so it reads on that spot of that wallpaper.
 //
 // Arrangements: side by side (HH:mm) on landscape screens; stacked on portrait ones (layout `stacked`:
-// the hours over the minutes, a short date). The date follows settings desk.date (Prefs.deskDate): "auto" as
+// the hours over the minutes, a short date). The date follows settings desk.date: "auto" as
 // above, "short", "long" (wherever it fits, else short) or "off". On a tiny screen what doesn't fit goes, in this
 // order: the hourly strip, the status line, the notice, the date (`kept`). The notice hides while the pointer is
 // over the clock, when the hourly strip shows: the strip may take the notice's room.
 //
 // The backing: a soft frost behind the text (the screen's frosted wallpaper, `_glassFull`, cut to a
 // feathered shape round the text and tinted away from the ink) where the spot is busy (layout `backing`).
-// settings desk.backing (Prefs.deskBacking): "off", "auto" (default) or "always". It fades calmly in and out.
+// settings desk.backing: "off", "auto" (default) or "always". It fades calmly in and out.
 //
 // The window is the layout's box (`area`, where `frame` lies in it) plus a clear `margin` round it, where the
 // backing's soft edge fades out; only the box takes the pointer.
@@ -111,7 +111,7 @@ DeskWindow {
         const hours = hourly.implicitHeight > 0 ? hourly.implicitHeight + hourly.Layout.topMargin : 0
         // [row, the room it takes, whether it has something to show]: the hourly strip shows only while the notice
         // hides (hover), so it needs only what the notice's room leaves
-        const rows = [["date", date.implicitHeight + date.Layout.topMargin, Prefs.deskDate !== "off"],
+        const rows = [["date", date.implicitHeight + date.Layout.topMargin, cw.dateStyle !== "off"],
                       ["notice", notice, notice > 0],
                       ["status", status.implicitHeight + status.Layout.topMargin, true],
                       ["hourly", Math.max(0, hours - notice), hours > 0]].filter(r => r[2])
@@ -123,7 +123,9 @@ DeskWindow {
     function keeps(row) { return kept.indexOf(row) >= 0 }
 
     // ---- the backing (under the clock)
-    readonly property bool backed: Prefs.deskBacking === "always" || (Prefs.deskBacking === "auto" && !!(d.lay && d.lay.backing))
+    readonly property string dateStyle: Prefs.get("desk.date")
+    readonly property string backingMode: Prefs.get("desk.backing")
+    readonly property bool backed: cw.backingMode === "always" || (cw.backingMode === "auto" && !!(d.lay && d.lay.backing))
     readonly property string frost: d.pal.values._glassFull ? "file://" + d.pal.values._glassFull : ""
     // where each row of text lies in the window (`rowRect`: empty while the row is hidden), and all of it
     // (`textArea`), for the backing and the front layer
@@ -313,7 +315,7 @@ DeskWindow {
                         Layout.topMargin: cw.stacked ? -Math.round(cw.timeSize * 0.04) : -Math.round(cw.timeSize * 0.1)
                         // desk.date: the short date on a stacked clock (auto) or always (short), and wherever the
                         // long one doesn't fit
-                        text: Prefs.deskDate === "short" || (Prefs.deskDate === "auto" && cw.stacked)
+                        text: cw.dateStyle === "short" || (cw.dateStyle === "auto" && cw.stacked)
                               || longMetrics.advanceWidth > col.width ? short : long
                         color: cw.inkDim
                         font.family: Tokens.font.ui

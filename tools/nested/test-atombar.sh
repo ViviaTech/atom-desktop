@@ -23,13 +23,11 @@ t=$(mktemp -d)
 # displayd may tidy palette-Virtual-0.json away mid-run, as Virtual-0 isn't one of the live screens)
 python3 -c "
 import json, os, sys; sys.path.insert(0, sys.argv[1])
-from atom import bar
+from atom import bar, options
 p = json.load(open(sys.argv[2])); p['_bar'] = bar.colors(p)
-if os.environ.get('ATOM_BAR_MATERIAL'):
-    p.setdefault('_materials', {})['taskbar'] = os.environ['ATOM_BAR_MATERIAL']
-json.dump(p, open(sys.argv[3] + '/pal-base.json', 'w'))
-p.setdefault('_materials', {})['taskbar'] = 'clear'
-json.dump(p, open(sys.argv[3] + '/pal-clear.json', 'w'))" "$repo" "$main" "$t"
+mine = os.environ.get('ATOM_BAR_MATERIAL') or options.get('taskbar.material', (p.get('_display') or {}).get('id'))
+for name, m in (('base', mine), ('clear', 'clear')):
+    json.dump(p | {'_set': {'taskbar.material': m}}, open(sys.argv[3] + f'/pal-{name}.json', 'w'))" "$repo" "$main" "$t"
 cp "$t/pal-base.json" "$pal"
 trap 'rm -f "$pal"' EXIT
 wall=$(python3 -c "import json; print(json.load(open('$main'))['_wallpaper'])")
@@ -335,7 +333,7 @@ check("under the launcher the bar holds its docked look", "minimized: true" in a
 c = [r for r in [last(log.split("ATOM ## material back")[0], 1)] if r]
 check("the Blur material blurs behind every island", bool(c) and c[-1]["blur"] == len(c[-1]["islands"]) and c[-1]["blur"] >= 5,
       [(r["blur"], len(r["islands"])) for r in c])
-base_mat = json.load(open(f"{sys.argv[2]}/pal-base.json")).get("_materials", {}).get("taskbar", "solid")
+base_mat = json.load(open(f"{sys.argv[2]}/pal-base.json"))["_set"]["taskbar.material"]
 want_dock_blur = 1 if base_mat in ("clear", "matte") else 0
 check("docked, KWin blur follows the chosen material", bool(d) and d[-1]["blur"] == want_dock_blur, (base_mat, [r.get("blur") for r in d]))
 s = last(log, 11) or next((last(log, i) for i in range(2, 40) if i not in (1, 10) and last(log, i)), None)
@@ -361,10 +359,10 @@ if made:
 br, brr, brb = reports("bridge"), reports("bridge read"), reports("bridge back")
 writes = re.findall(r"ATOM bar 1 wrote (\S+) (\{.*\})", phase("bridge"))
 pb = br[-1].get("panel") if br else None
-# (15: KWin puts it under the window strip along the top edge)
+# (KWin puts it under the window strip along the top edge, as thick as that one is)
 check("the bridge writes Plasma's settings in one queue", 1 <= len(writes) <= 2 and all(w[0] == "ok" for w in writes)
       and bool(pb) and pb["location"] == "top" and pb["thickness"] == 44 and pb["opacity"] == "translucent"
-      and br[-1]["origin"][1] == 15 and br[-1]["thickness"] == 44, (writes, pb, br[-1]["origin"] if br else None))
+      and 0 < br[-1]["origin"][1] < 60 and br[-1]["thickness"] == 44, (writes, pb, br[-1]["origin"] if br else None))
 check("a key Plasma doesn't have is refused", "can't set colour" in phase("bridge"), "")
 check("the focus shortcut is the bar's own", bool(pb) and pb["focusShortcut"] == "Meta+Alt+B", pb and pb["focusShortcut"])
 check("the bar reads what KDE's side changed", bool(brr) and brr[-1]["panel"]["hiding"] == "dodgewindows",

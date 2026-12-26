@@ -9,11 +9,13 @@ comes back (displayd watches UPower and runs `sync`).
                                 power limits and quieter fans), the keyboard lights go off (both keyboards,
                                 rgb.py) and the laptop's own screen drops to its lowest refresh rate of 60 Hz or
                                 more at the same resolution (kscreen-doctor; 144 -> 60). External monitors are left
-                                alone: they don't run on the battery.
+                                alone: they don't run on the battery. Each of the three can be left out (settings
+                                battery_saver.power_profile, .keyboard_lights, .laptop_screen).
     battery-saver.py off        back as it was: the keyboards that were lit light up again, the laptop screen gets
                                 its refresh rate back and the profile from before returns, each unless it was
                                 changed meanwhile.
-    battery-saver.py sync       on the charger: the saver ends. Also finishes a refresh-rate restore that had to
+    battery-saver.py sync       on the charger: the saver ends. On battery, with the setting battery_saver.auto_start: it
+                                starts (once: ended by hand, it waits for the next time). Also finishes a refresh-rate restore that had to
                                 wait (the laptop screen was off, lid closed, when the saver ended). displayd runs it
                                 at the session start, when the charger comes or goes and after screens change.
 
@@ -31,7 +33,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # (bin/..: the atom package)
-from atom import util  # noqa: E402
+from atom import modules, options, util  # noqa: E402
 from atom.displays import INTERNAL, KSCREEN_PANEL  # noqa: E402
 from atom.util import ROOT, STATE  # noqa: E402
 
@@ -198,9 +200,10 @@ def turn_on():
         sys.exit(2)
     if s.get("pending"):                    # an old restore that never happened: the panel's rate as it was
         restore_panel(s["pending"])
-    was = profile()
-    keyboards = lit_keyboards()
-    panel, slow = slow_plan()
+    does = options.section("battery_saver")
+    was = profile() if does["power_profile"] else ""
+    keyboards = lit_keyboards() if does["keyboard_lights"] else []
+    panel, slow = slow_plan() if does["laptop_screen"] else (None, "")
     # the way back first: whatever stops this halfway, `off` (or the charger) can undo it
     save({"on": True, "since": int(time.time()), "profile": was, "keyboards": keyboards, "panel": panel})
     if was and was != SAVER:
@@ -226,18 +229,27 @@ def turn_off(plugged=False):
     lights(s.get("keyboards") or [], True)
     panel = s.get("panel") or legacy_panel(s)
     pending = panel if panel and not restore_panel(panel) else None
-    save({"on": False, "since": int(time.time()), **({"pending": pending} if pending else {})})
+    by_hand = not plugged and on_battery() is True
+    save({"on": False, "since": int(time.time()), **({"pending": pending} if pending else {}), **({"ended": True} if by_hand else {})})
     util.log("battery saver off%s%s", " (plugged in)" if plugged else "",
              ", the screen's rate waits for the laptop screen" if pending else "")
 
 
 def sync():
-    s = load()
+    s, battery = load(), on_battery()
     if s.get("on"):
-        if on_battery() is False:
+        if battery is False:
             turn_off(plugged=True)
-    elif s.get("pending") and restore_panel(s["pending"]):
-        save({"on": False, "since": s.get("since") or int(time.time())})
+        return
+    was = dict(s)
+    if s.get("pending") and restore_panel(s["pending"]):
+        del s["pending"]
+    if battery is False:
+        s.pop("ended", None)
+    if s != was:
+        save(s | {"on": False, "since": s.get("since") or int(time.time())})
+    if battery and not s.get("ended") and options.get("battery_saver.auto_start") and modules.is_enabled("battery_saver"):
+        turn_on()
 
 
 def main():

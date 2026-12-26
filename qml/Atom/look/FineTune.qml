@@ -18,14 +18,14 @@ Item {
 
     // ---- what it's about ----
     readonly property string tab: deck.tab
-    readonly property var pages: tab === "taskbar" ? [["taskbar", "At rest"], ["taskbar_docked", "Docked"]].concat(model.barNow ? [["bar", "This taskbar"]] : [], [["bars", "Every taskbar"]])
-                               : tab === "keyboard" ? [["keyboard", "Keyboard"], ["keys", "Keys"]] : []
+    readonly property var pages: tab === "taskbar" ? [["taskbar", "At rest"], ["taskbar.docked", "Docked"]].concat(model.barNow ? [["bar", "This taskbar"]] : [], [["bars", "Every taskbar"]])
+                               : tab === "keyboard" ? [["keyboard", "Keyboard"], ["keyboard.keys", "Keys"]] : []
     property string chosen: ""
     readonly property string page: pages.some(p => p[0] === chosen) ? chosen : pages.length ? pages[0][0] : tab === "strip" ? "strip" : deck.part
     readonly property bool everywhere: page === "bars"          // what only exists for every screen
     readonly property bool materials: ["bar", "bars", "strip"].indexOf(page) < 0
     readonly property string area: materials ? page : ""
-    readonly property bool keys: area === "keys"
+    readonly property bool keys: area === "keyboard.keys"
     readonly property bool bar: tab === "taskbar"
     readonly property string mat: Prefs.material(pal, deck.part || "taskbar")
     readonly property string matName: model.materialNames[mat] || ""
@@ -33,7 +33,7 @@ Item {
     readonly property var adds: Prefs.adds(area || "taskbar", pal)
     readonly property var own: Prefs.glass("", pal, bar)
     readonly property bool seesThrough: !keys && Prefs.materialSeeThrough(mat) && !(area === "windows" && Prefs.materialBlurs(mat))
-    readonly property var mix: materials && !keys ? Prefs.mixes.find(m => Prefs.wearsMix(m, area, pal, mat)) || null : null
+    readonly property var mix: materials && !keys ? Prefs.mixes.find(m => Prefs.wearsMix(m, area, pal)) || null : null
     readonly property string whichScreens: deck.all ? "every screen" : "this screen"
 
     // ---- its tiles: { id, kind: "slider" | "switch" | "pick" | "press", name, line, value, ... set(v) } ----
@@ -49,16 +49,16 @@ Item {
             set: v => v === "pick" ? ft.pickColour() : ft.set(ft.area, "tint", v || "auto") })
         if (ft.keys || ft.liquid || a.tint) {
             const own = ft.keys ? (a.material ? 0 : Prefs.ownKeys.amount) : ft.liquid ? ft.own.amount : Prefs.tintAmount
-            out.push({ id: "amount", kind: "slider", name: ft.keys ? "Solid" : "Amount", value: a.amount !== null ? a.amount : own, own: own, min: 0, max: 1, step: 0.02, say: ft.percent,
+            out.push({ id: "amount", kind: "slider", name: ft.keys ? "Solid" : "Amount", value: Prefs.amount(a.amount, own), own: own, min: 0, max: 1, step: 0.02, say: ft.percent,
                 line: ft.keys ? "How much of the keyboard behind them the keys cover." : "How much of the colour lies over what's behind.",
                 set: v => ft.set(ft.area, "amount", Math.abs(v - own) < 0.005 ? "auto" : v) })
         }
         if (ft.liquid && !ft.keys)
-            out.push({ id: "frost", kind: "slider", name: "Frost", value: a.frost !== null ? a.frost : ft.own.frost, own: ft.own.frost, min: 0, max: 24, step: 1, say: v => Math.round(v) + " px",
+            out.push({ id: "frost", kind: "slider", name: "Frost", value: Prefs.amount(a.frost, ft.own.frost), own: ft.own.frost, min: 0, max: 24, step: 1, say: v => Math.round(v) + " px",
                 line: "How blurred what's behind the glass is.", set: v => ft.set(ft.area, "frost", Math.abs(v - ft.own.frost) < 0.05 ? "auto" : v) })
         if (ft.keys)
-            out.push({ id: "outline", kind: "slider", name: "Outline", value: a.outline !== null ? a.outline : Prefs.ownKeys.outline, own: Prefs.ownKeys.outline, min: 0, max: 1, step: 0.05, say: ft.percent,
-                line: "How strong the line round each key is.", set: v => ft.set("keys", "outline", Math.abs(v - Prefs.ownKeys.outline) < 0.005 ? "auto" : v) })
+            out.push({ id: "outline", kind: "slider", name: "Outline", value: Prefs.amount(a.outline, Prefs.ownKeys.outline), own: Prefs.ownKeys.outline, min: 0, max: 1, step: 0.05, say: ft.percent,
+                line: "How strong the line round each key is.", set: v => ft.set(ft.area, "outline", Math.abs(v - Prefs.ownKeys.outline) < 0.005 ? "auto" : v) })
         if (ft.seesThrough)
             out.push({ id: "readable", kind: "switch", name: "Keep text readable", value: a.readable,
                 line: a.readable ? "Just enough shade for text to read over anything behind it." : ft.matName + " as it is: hard to read over a bright window.", set: v => ft.set(ft.area, "readable", v) })
@@ -124,28 +124,26 @@ Item {
         } else if (ft.page === "bar") out.push({ id: "arrange", icon: "dashboard_customize", name: "Arrange it", line: "What's on it, and where it is: the taskbar editor.", run: () => ft.deck.arrange() })
         return out
     }
-    readonly property bool elsewhere: ["taskbar", "launcher", "sheets", "windows", "keyboard"].some(p => Prefs.material(pal, p) !== mat)
+    readonly property bool elsewhere: model.places.some(p => Prefs.material(pal, p.id) !== mat)
 
     // ---- what they do ----
-    // a choice of `area`, worn at once: what's chosen there now with it
+    // a choice of `area`, worn at once ("auto": as it comes)
     function set(area, key, v) {
-        const now = Prefs.adds(area, ft.pal), next = {}
-        for (const k in now) if (k !== key && now[k] !== null && now[k] !== "" && now[k] !== true) next[k] = now[k]
-        if (v !== "auto" && !(key === "readable" && v)) next[key] = v
-        ft.deck.tryOn({ adds: { [area]: next } })
+        const path = area + "." + key
+        ft.deck.tryOn({ set: { [path]: v === "auto" ? Prefs.option(path).default : v } })
         ft.deck.pend("place " + area + " " + key, () => ft.model.setPlace(area, key, v))
     }
     function setParam(id, v) {
-        const m = ft.mat, was = (Prefs.trying && Prefs.trying.params || {})[m] || {}
-        ft.deck.tryOn({ params: { [m]: Object.assign({}, was, { [id]: v }) } })
+        const m = ft.mat
+        ft.deck.tryOn({ set: { ["materials." + m + "." + id]: v } })
         ft.deck.pend("param " + m + " " + id, () => ft.model.setMaterialParam(m, id, v))
     }
-    function reset() { ft.deck.tryOn({ adds: { [ft.area]: {} } }); ft.deck.pend("place " + ft.area + " reset", () => ft.model.resetPlace(ft.area)); ft.deck.flush() }
+    function reset() { ft.deck.tryOn({ set: Prefs.asItComes(ft.area) }); ft.deck.pend("place " + ft.area + " reset", () => ft.model.resetPlace(ft.area)); ft.deck.flush() }
     function spread() {
-        const on = {}, m = ft.mat
-        for (const p of ["taskbar", "launcher", "sheets", "windows", "keyboard"]) on[p] = m
-        ft.deck.tryOn({ materials: on })
-        ft.deck.pend("material all", () => ft.model.wear(m, Object.keys(on)))
+        const on = {}, m = ft.mat, all = ft.model.places.map(p => p.id)
+        for (const p of all) on[p + ".material"] = m
+        ft.deck.tryOn({ set: on })
+        ft.deck.pend("material all", () => ft.model.wear(m, all))
         ft.deck.flush()
     }
     function keepMix() {
@@ -189,7 +187,7 @@ Item {
     readonly property string line: {
         const t = tile(at) || pressesNow.find(p => p.id === at)
         if (t) return t.line
-        return ({ taskbar: "The taskbar with nothing over it.", taskbar_docked: "The taskbar with a window up against it.", keyboard: "The keyboard's own plate.", keys: "The keys, over the keyboard.",
+        return ({ taskbar: "The taskbar with nothing over it.", "taskbar.docked": "The taskbar with a window up against it.", keyboard: "The keyboard's own plate.", "keyboard.keys": "The keys, over the keyboard.",
                   bar: "The taskbar of " + whichScreens + ".", bars: "What goes for every screen's taskbar.", strip: "The strip at the top of every screen." })[at.startsWith("page:") ? at.slice(5) : page] || ""
     }
     function walk(dir) {

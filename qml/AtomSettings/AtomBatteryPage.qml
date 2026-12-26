@@ -11,7 +11,10 @@ Item {
 
     required property var nav
 
-    readonly property var bat: AtomBackend.battery || ({})
+    Setting { id: profile; path: "battery_saver.power_profile" }
+    Setting { id: keyboards; path: "battery_saver.keyboard_lights" }
+    Setting { id: laptop; path: "battery_saver.laptop_screen" }
+    Setting { id: byItself; path: "battery_saver.auto_start" }
     readonly property bool twoCols: width >= 960
 
     implicitWidth: 1000
@@ -81,9 +84,9 @@ Item {
                             tip: "Power profile"
                             help: "Switches to Power Save while battery saver is active."
                             text: "Power Save: quiet fans, lower limits"
-                            checked: batPage.bat.powerProfile !== false
+                            checked: profile.value
                             sectionItem: secWhile
-                            onToggled: nextVal => AtomBackend.setBatteryOption("powerProfile", nextVal)
+                            onToggled: nextVal => profile.set(nextVal)
                         }
                     }
 
@@ -110,9 +113,9 @@ Item {
                             tip: "Keyboard lights"
                             help: "Turns keyboard backlights off while battery saver is active."
                             text: "Off while it's on"
-                            checked: batPage.bat.keyboardLights !== false
+                            checked: keyboards.value
                             sectionItem: secWhile
-                            onToggled: nextVal => AtomBackend.setBatteryOption("keyboardLights", nextVal)
+                            onToggled: nextVal => keyboards.set(nextVal)
                         }
                     }
 
@@ -139,9 +142,9 @@ Item {
                             tip: "Laptop screen"
                             help: "Only the laptop's own screen; monitors don't run on the battery."
                             text: "144 Hz → 60 Hz"
-                            checked: batPage.bat.laptopScreen !== false
+                            checked: laptop.value
                             sectionItem: secWhile
-                            onToggled: nextVal => AtomBackend.setBatteryOption("laptopScreen", nextVal)
+                            onToggled: nextVal => laptop.set(nextVal)
                         }
                     }
                 }
@@ -193,10 +196,10 @@ Item {
                         fkey: "bat:start:0"
                         text: "When I turn it on"
                         help: "It always ends by itself on the charger."
-                        selected: batPage.bat.autoOnUnplug !== true
+                        selected: !byItself.value
                         groupTag: "bat:start"
                         sectionItem: secStart
-                        onChosen: AtomBackend.setBatteryOption("autoOnUnplug", false)
+                        onChosen: byItself.set(false)
                     }
 
                     AtomChip {
@@ -204,10 +207,10 @@ Item {
                         fkey: "bat:start:1"
                         text: "When I unplug"
                         help: "It always ends by itself on the charger."
-                        selected: batPage.bat.autoOnUnplug === true
+                        selected: byItself.value
                         groupTag: "bat:start"
                         sectionItem: secStart
-                        onChosen: AtomBackend.setBatteryOption("autoOnUnplug", true)
+                        onChosen: byItself.set(true)
                     }
                 }
 

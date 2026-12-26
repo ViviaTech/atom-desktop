@@ -1,35 +1,30 @@
-"""The way back from a change of the look. Before a command changes it (rice.py's verbs and `rgb.py set`: the ones
-`change()` knows), the desk is kept as it is; `rice.py undo` wears it again, all of it: every screen's wallpaper and
-hand-picked colours, the materials, the taskbars, the top strip, the sizes, the launcher, the selector, the lock screen, the
-icons and the keyboards' lighting. `rice.py redo` takes an undo back.
+"""The way back from a change of the look. Before one, the desk is kept as it is; `atom undo` wears it again, all of it: every
+screen's wallpaper, the taskbars, and every setting that is part of the look or of how the desk behaves (atom/options/table.py
+says which). `atom redo` takes an undo back. Two ways in: options.change() keeps a step for any setting (before_change()), and the
+commands that change something else (a wallpaper, a saved look, a taskbar's style, the keyboards' own) say what in change().
 
-~/.local/state/rice/undo.json: {"steps": [oldest .. newest], "redo": [...]}, the last KEEP of them. A step:
+~/.local/state/rice/undo.json: {"format", "steps": [oldest .. newest], "redo": [...]}, the last KEEP of them. A step:
   id, key            what kind of change: the same kind again within SAME seconds is the same step (a slider dragged, a
                      list walked, `next` five times)
   what, did, at, last   "the new wallpaper" ("Before the new wallpaper, 14:32"), "New wallpaper", when it began and was last
                      added to (seconds)
   desk               the desk before it (desk_now()), None when the change was to the saved looks alone
   looks              the saved looks it changed, as they were: [{name, was (None: there was none), at (its place)}]
-A desk is a look as the saved ones are (`look`, atom/presets.py's format 2: its card draws it, and it brings the wallpapers
-and the taskbars back) and, beside it, what the files said word for word, so nothing comes back a little different.
-Steps are Atom's own: they never show among the user's looks."""
+A desk is a look as the saved ones are (`look`, atom/presets.py: its card draws it, and it brings the wallpapers and the
+taskbars back) and, beside it, what the settings said word for word (`set`: options.snapshot()), so nothing comes back a little
+different. Steps are Atom's own: they never show among the user's looks."""
 import copy
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-from . import presets, screens, strip, util, walls
+from . import options, presets, screens, util, walls
 
-KEEP = 6
+FORMAT = 2
+KEEP = 20
 SAME = 20           # seconds
 OFFER = 120         # seconds a notification's Undo waits for
-# the settings that make the look, as they're written (displays.<id>.size apart: that table has other things too)
-SETTINGS = ("launcher.style", "launcher.size", "selector.style", "top.size", "ui.auto", "ui.size", "ui.top", "desk.clock", "desk.backing",
-            "desk.date", "desk.music", "bar.gpus", "bar.follow", "bar.new_screens", "bar.style", "backdrop.style", "lock.face", "lock.depth",
-            "materials", "material_places", "surface_modifiers", "material_params", "material_mixes", "icon_theme", "desk_media")
-MATERIALS = ("materials", "material_places", "surface_modifiers", "material_params", "material_mixes", "bar.style", "backdrop.style")
-THEMED = ("icon_theme", "desk_media", "desk.clock", "desk.music", "ui.auto", "ui.size", "ui.top")       # a change of these is a whole re-theme
 
 
 # ---------------------------------------------------------------- the steps
@@ -39,6 +34,7 @@ def _file():
 
 def load():
     h = util.load_own(_file(), {})
+    h = h if h.get("format") == FORMAT else {}          # (an older Atom's: its steps say other things)
     return {k: [s for s in h.get(k) or [] if isinstance(s, dict)] for k in ("steps", "redo")}
 
 
@@ -48,7 +44,7 @@ def desks():
 
 
 def _save(h):
-    util.save_json(_file(), {k: h[k][-KEEP:] for k in ("steps", "redo")}, indent=1, sync=True)
+    util.save_json(_file(), {"format": FORMAT} | {k: h[k][-KEEP:] for k in ("steps", "redo")}, indent=1, sync=True)
 
 
 # ---------------------------------------------------------------- what a command changes
@@ -80,58 +76,14 @@ def change(args, target="focused"):
             there = presets.find_preset(presets.presets(), presets.preset_name(args[2]))
             did = "Deleted " if sub == "delete" else "Replaced " if there else "Saved "
             return {"key": "", "looks": [presets.preset_name(args[2])]} | _one(name, did + name) if there or sub == "save" else None
-    if arg == "theme" and sub in ("set", "reset"):
-        if "--mood" in args[:-1]:
-            mood = args[args.index("--mood") + 1]
-            return {"key": key("theme mood")} | _one("the new mood", ("Automatic" if mood in ("", "auto") else mood.capitalize()) + " colours")
-        if "--intensity" in args:
-            return {"key": key("theme intensity")} | _one("the new intensity")
-        return {"key": key("theme", sub)} | _one("the new accents" if sub == "set" else "the wallpaper's own colours")
-    if arg == "material":
-        if sub in ("set", "modifier") and n > 3:
-            return {"key": key("material", *args[1:4])} | _one("the material's new options")
-        if sub == "mix" and n > 3:
-            return ({"key": key("material")} | _one("the new material") if args[2] == "wear" else
-                    {"key": ""} | _one("the mix", "Saved the mix" if args[2] == "save" else "Deleted the mix"))
-        if sub not in ("add", "check", "list", "remove", "set", "sync", "modifier", "mix") and _names(args[1:], "--part"):
-            return {"key": key("material")} | _one("the new material")
-    if arg in ("backdrop", "blur") and n > 1:
-        return {"key": key("material")} | _one("the new material")
-    if arg == "selector" and n > 1:
-        return {"key": "selector"} | _one("the new selector")
-    if arg == "lockscreen" and n > 1 and sub != "sync":
-        return {"key": "lockscreen depth"} | _one("the lock screen's depth effect") if sub == "depth" else {"key": "lockscreen"} | _one("the new lock screen")
-    if arg == "top" and sub == "size" and n > 2:
-        return {"key": "top size"} | _one("the top strip's new size")
-    if arg == "top" and sub == "strip" and n > 2:
-        return {"key": " ".join(["top strip", *(a.split("=")[0] for a in args[2:])])} | _one("the change to the top strip", "The top strip is changed")
-    if arg == "icons" and n == 2 and sub != "--json":
-        return {"key": "icons"} | _one("the new icons")
-    if arg == "desk" and sub == "music" and n > 2:
-        return {"key": "desk music"} | _one("the change to music on the desk", "Music on the desk is " + args[2])
-    if arg == "desk" and sub == "clock" and n > 2:
-        return {"key": "desk clock"} | _one("the desktop's new clock")
-    if arg == "desk" and n > 2:
-        return {"key": "desk " + sub} | _one(f"the clock's new {sub}")
-    if arg == "launcher" and n > 2:
-        return {"key": "launcher " + sub} | _one("the launcher's new size" if sub == "size" else "the new launcher")
-    if arg == "ui" and sub == "set":
-        return {"key": key("ui set")} | _one("the taskbar's new size")
     if arg == "bar":
         rest = _names(args[2:], "--bar", "--screen", "--to")
         if sub == "copy":
             return {"key": "", "bars": True} | _one("the taskbar's copies", "Copied to the other screens")
         if sub == "style" and rest:
             return {"key": key("bar style")} | _one("the new taskbar")
-        if sub in ("option", "gpus", "follow", "new-screens") and rest:
+        if sub == "option" and rest:
             return {"key": key("bar", sub, *(r.split("=")[0] for r in rest if "=" in r))} | _one("the taskbar's new options")
-    if arg == "modules" and sub in ("enable", "disable", "toggle", "mode", "set") and n > 2:
-        from . import modules
-        m = modules.get(args[2])
-        if m and (m["plasmoid"] or m["desk"] or any(o.get("look") for o in m["schema"])):     # (one there is something of to see)
-            did = {"enable": " is on", "disable": " is off"}.get(sub, ": new options")
-            return {"key": " ".join(args[:4]) if sub == "set" else "modules " + m["id"], "modules": [m["id"]],
-                    } | _one("the change to " + m["name"], m["name"] + did)
     if arg == "keyboard":
         return {"key": " ".join(["keyboard", *args[1:]][:3])} | _one("the new lighting")
     if arg in ("next", "prev", "random") or arg and walls.is_image(arg):
@@ -142,18 +94,37 @@ def change(args, target="focused"):
 _kept = None            # (the step this process kept, the file's history as it was before)
 
 
-def before(args, target="focused"):
-    """Keep the desk before `rice.py ARGS` changes it. Never in the way: a desk that can't be read is logged, and the
-    change goes on without a way back."""
+def _try(what, step):
+    """Keep `step()`'s step. Never in the way: a desk that can't be read is logged, and the change goes on without a way back."""
     try:
-        c = change(list(args), target)
-        if c:
+        if c := step():
             keep(**c)
     except (Exception, SystemExit) as e:
-        util.log("undo: %s isn't kept: %s: %s", " ".join(args)[:80], type(e).__name__, e)
+        util.log("undo: %s isn't kept: %s: %s", what[:80], type(e).__name__, e)
 
 
-def keep(key, what, did, modules=(), looks=(), bars=False):
+def before(args, target="focused"):
+    """Keep the desk before `rice.py ARGS` changes it."""
+    _try(" ".join(args), lambda: change(list(args), target))
+
+
+def before_change(draft, words=None):
+    """Keep the desk before the settings become `draft` (options.change()). `words`: (what, did), where the settings' own names
+    don't say it."""
+    changed = draft.changes
+    _try(", ".join(c.option.path for c in changed), lambda: {
+        "key": " ".join(sorted({f"{c.option.path}@{c.screen or ''}" for c in changed}))} | (_one(*words) if words else _said(changed)))
+
+
+def _said(changed):
+    """The settings changed, in words: "the change to the clock's date", "The clock's date: Short"."""
+    c, more = changed[0], len({c.option.path for c in changed}) - 1
+    v = c.after if c.after is not None else options.get(c.option.path) if c.screen else c.option.default
+    name = c.option.said + (f" and {more} more" if more else "")
+    return {"what": f"the change to {name}", "did": name[:1].upper() + name[1:] + ("" if more else f": {c.option.kind.say(v)}")}
+
+
+def keep(key, what, did, looks=(), bars=False):
     """The desk as it is, as the newest step (or, the same `key` as the newest a moment ago: that one goes on)."""
     global _kept
     with util.locked():
@@ -165,7 +136,7 @@ def keep(key, what, did, modules=(), looks=(), bars=False):
             last.update(what=what, did=did, last=now)
         else:
             h["steps"].append({"id": time.time_ns() // 1_000_000, "key": key, "what": what, "did": did, "at": now, "last": now,
-                               "desk": None if looks else desk_now(modules, bars), "looks": [_look_now(n) for n in looks]})
+                               "desk": None if looks else desk_now(bars), "looks": [_look_now(n) for n in looks]})
         _save(h)
         _kept = (h["steps"][-1]["id"], was)
 
@@ -189,64 +160,18 @@ def settle():
     with util.locked():
         h = load()
         s = next((s for s in h["steps"] if s["id"] == _kept[0]), None)
-        if s and all(_look_now(e["name"]) == e for e in s["looks"]) and (not s["desk"] or _same(_now_for(s["desk"]), s["desk"])):
+        if s and all(_look_now(e["name"]) == e for e in s["looks"]) and (not s["desk"] or not _differs(desk_now("bars" in s["desk"]), s["desk"])):
             _save(_kept[1])
 
 
 # ---------------------------------------------------------------- the desk
-def _get(cfg, path):
-    sec, _, k = path.partition(".")
-    v = cfg.get(sec)
-    return copy.deepcopy(v if not k else v.get(k) if isinstance(v, dict) else None)
-
-
-def _put(cfg, path, v):
-    """`v` at `path`; None takes it out, and its section with it when that leaves nothing."""
-    sec, _, k = path.partition(".")
-    if not k:
-        new = v
-    else:
-        new = dict(cfg[sec]) if isinstance(cfg.get(sec), dict) else {}
-        new.update({k: v})
-        if v is None:
-            del new[k]
-        new = new or None
-    if new is None:
-        cfg.pop(sec, None)
-    else:
-        cfg[sec] = copy.deepcopy(new)
-
-
-def _sizes(cfg):
-    """{display id: its own size}, as the settings have it."""
-    table = cfg.get("displays")
-    return {i: d["size"] for i, d in (table.items() if isinstance(table, dict) else ()) if isinstance(d, dict) and "size" in d}
-
-
-def _put_sizes(cfg, sizes):
-    table = {i: {k: v for k, v in d.items() if k != "size"} for i, d in (cfg.get("displays") or {}).items() if isinstance(d, dict)}
-    for i, v in sizes.items():
-        table.setdefault(i, {})["size"] = v
-    _put(cfg, "displays", {i: d for i, d in table.items() if d} or None)
-
-
-def _module(cfg, mid):
-    return {sec: _get(cfg, f"{sec}.{mid}") for sec in ("modules", "features")}
-
-
-def desk_now(modules=(), bars=False):
-    """The desk as it is (the module docstring says what it holds). `modules`: ids whose settings go along; `bars`: what's on
-    the taskbars too."""
-    with util.edit_settings() as own:
-        own = copy.deepcopy(own)
-    cfg = util.settings()
-    ss = screens.screens(cfg)
-    look = presets.look_now("", ss, cfg)
+def desk_now(bars=False):
+    """The desk as it is (the module docstring says what it holds). `bars`: what's on the taskbars too."""
+    ss = screens.screens()
+    look = presets.look_now("", ss)
     for e in (look or {}).get("layout", ()):
         e["thumb"] = str(walls.thumb_file(Path(e["image"])))
-    desk = {"look": look, "settings": {p: _get(own, p) for p in SETTINGS}, "sizes": _sizes(own), "overrides": presets.overrides(),
-            "lead": util.text(presets.LEAD).strip(), "theme": presets.current_wallpaper(), "lights": presets.lights(),
-            "strip": strip.now(), "modules": {i: _module(own, i) for i in modules}}
+    desk = {"look": look, "set": options.snapshot(), "lead": util.text(presets.LEAD).strip(), "theme": presets.current_wallpaper()}
     if bars:
         from . import bar
         by_screen = {s["screen"]: s["id"] for s in ss}
@@ -255,16 +180,12 @@ def desk_now(modules=(), bars=False):
     return desk
 
 
-def _now_for(desk):
-    """The desk now, with all that `desk` holds."""
-    return desk_now(tuple(desk.get("modules") or ()), bool(desk.get("bars")))
-
-
 def _differs(now, desk):
-    """What's another in the two desks: names of their parts, the settings' own paths, "images" and "taskbars"."""
+    """What's another in the two desks: "set", "lead", "theme", "bars", "images", "taskbars"."""
     from . import bar
-    out = {p for p, v in desk["settings"].items() if now["settings"].get(p) != v}
-    out |= {k for k in ("sizes", "overrides", "lead", "theme", "lights", "strip", "modules", "bars") if k in desk and now.get(k) != desk[k]}
+    said = lambda d: {(p, s): v for p, s, v in d["set"]}
+    out = {"set"} if said(now) != said(desk) else set()
+    out |= {k for k in ("lead", "theme", "bars") if k in desk and now.get(k) != desk[k]}
     a, b = ({e["id"]: e for e in (d["look"] or {}).get("layout", ())} for d in (now, desk))
     both = [i for i in b if i in a]
     if any(a[i]["image"] != b[i]["image"] for i in both):
@@ -274,48 +195,22 @@ def _differs(now, desk):
     return out
 
 
-def _same(now, desk):
-    return not _differs(now, desk)
-
-
 def _wear(desk, now):
-    """The desk of a step back on the screens there are now (`now`: desk_now(), before)."""
-    from . import bar, kde, lock, materials, modules, theme
+    """The desk of a step back on the screens there are now (`now`: desk_now(), before). Returns what couldn't be done."""
+    from . import bar, kde
+    from .options import effects
     other = _differs(now, desk)
-    if "modules" in other:
-        with util.edit_settings() as own:
-            target = dict(copy.deepcopy(own))
-        for i, saved in desk["modules"].items():
-            for sec, v in saved.items():
-                _put(target, f"{sec}.{i}", v)
-            try:
-                modules.set_mode(i, modules.mode(i, target))        # (its units, its widget; the settings as they were, below)
-            except modules.Incomplete as e:
-                util.warn("undo: %s: %s", i, "; ".join(e.failed))
-    with util.edit_settings() as own:
-        for p, v in desk["settings"].items():
-            _put(own, p, v)
-        _put_sizes(own, desk["sizes"])
-        for i, saved in desk["modules"].items():
-            for sec, v in saved.items():
-                _put(own, f"{sec}.{i}", v)
-    presets.save_overrides(desk["overrides"])
+    changed = options.back_to(desk["set"]).write()
     if desk["lead"]:
         presets.set_lead(desk["lead"])
     else:
         presets.LEAD.unlink(missing_ok=True)
-    if "lights" in other:
-        with util.locked("rgb"):
-            util.save_choices(presets.LIGHTS, desk["lights"])
-    if "strip" in other:
-        strip.choose(desk["strip"])
-    ss, cfg = screens.screens(), util.settings()
+    ss = screens.screens()
     saved = {e["id"]: e for e in (desk["look"] or {}).get("layout", ())}
     for s in ss:
         img = saved.get(s["id"], {}).get("image")
         if img and img != s["image"] and not walls.unusable(Path(img)):
             screens.set_images([s], Path(img))
-            s["image"] = img
     img = Path(desk["theme"]) if desk["theme"] else None
     if img and "theme" in other and not walls.unusable(img):
         walls.set_current(img)
@@ -330,21 +225,7 @@ def _wear(desk, now):
             presets.wear_bars(saved, [s for s in ss if s["id"] in saved])
     except Exception as e:              # (no plasmashell, or it refused: the rest goes on)
         util.warn("undo: the taskbars: %s: %s", type(e).__name__, e)
-    if other & {"sizes", "ui.auto", "ui.size", "ui.top"}:
-        theme.refit(ss)
-    failed = []
-    if other & {"images", "overrides", "lead", "theme", "sizes", *THEMED}:
-        failed = theme.retheme(ss, Path(walls.pick("restore")), cfg)
-    else:
-        if other & {*MATERIALS}:
-            materials.apply(ss, cfg)
-        if "top.size" in other:
-            screens.retop(cfg)
-        if "lights" in other:
-            theme.apply_rgb()
-    if other & {"lock.face", "lock.depth"}:
-        lock.start(cfg) if lock.on(cfg) else lock.sync(cfg)
-    return failed
+    return effects.run(changed, themed=bool(other & {"images", "lead", "theme"}))
 
 
 # ---------------------------------------------------------------- the saved looks a step changed
@@ -383,12 +264,11 @@ def undo(step=None):
             return None, []
         gone = h["steps"][i:]
         desk = copy.deepcopy(next((s["desk"] for s in gone if s["desk"]), None))
-        for s in reversed(gone):            # (a module's settings and the bars' widgets: only in the steps that changed them)
-            for k in ("modules", "bars"):
-                if desk and (s["desk"] or {}).get(k):
-                    desk[k] = {**desk.get(k, {}), **s["desk"][k]}
-        now = _now_for(desk) if desk else None
-        if step or gone[0]["looks"] or not _same(now, desk):
+        for s in reversed(gone):            # (the bars' widgets: only in the steps that changed them)
+            if desk and (s["desk"] or {}).get("bars"):
+                desk["bars"] = desk.get("bars", {}) | s["desk"]["bars"]
+        now = desk_now("bars" in desk) if desk else None
+        if step or gone[0]["looks"] or _differs(now, desk):
             break
         _save({"steps": h["steps"][:i], "redo": h["redo"]})        # (it changed nothing in the end: the one before it)
     failed = _wear(desk, now) if desk else []
@@ -408,13 +288,13 @@ def redo():
     if not h["redo"]:
         return None, []
     r = h["redo"].pop()
-    failed = _wear(r["desk"], _now_for(r["desk"])) if r["desk"] else []
+    failed = _wear(r["desk"], desk_now("bars" in r["desk"])) if r["desk"] else []
     _put_looks(r["looks"])
     _save({"steps": h["steps"] + r["steps"], "redo": h["redo"]})
     return r["did"] + " again", failed
 
 
-# ---------------------------------------------------------------- `rice.py undo`, `rice.py redo`
+# ---------------------------------------------------------------- `atom undo`, `atom redo`
 def offer(title, body, icon):
     """A notification about the change just made with a button to take it back. It waits for the answer in the background,
     for as long as somebody could still mean this change."""

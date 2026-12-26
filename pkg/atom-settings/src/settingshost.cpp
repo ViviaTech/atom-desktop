@@ -1250,7 +1250,7 @@ void SettingsHost::applyPage()
     refreshValues(m_activePageId);
 }
 
-// Atom makes its settings' icon_theme active with every new look (atom/icons.py): what was picked on KDE's page is that now
+// Atom makes its own icons.set active with every new look (atom/icons.py): what was picked on KDE's page is that now
 void SettingsHost::keepIconTheme()
 {
     const KConfig globals(QStringLiteral("kdeglobals"));
@@ -1258,14 +1258,11 @@ void SettingsHost::keepIconTheme()
     if (theme.isEmpty()) {
         return;
     }
-    QProcess patch;
-    patch.start(QStringLiteral("python3"), {QDir(m_repoRoot).filePath(QStringLiteral("rice.py")), QStringLiteral("settings"),
-                                            QStringLiteral("patch")});
-    patch.write(QJsonDocument(QJsonObject{{QStringLiteral("icon_theme"), theme}}).toJson(QJsonDocument::Compact));
-    patch.closeWriteChannel();
-    if (!patch.waitForFinished(5000) || patch.exitCode() != 0) {
-        qWarning("AtomSettings: the icon theme isn't in Atom's settings, the next look puts the old one back: %s",
-                 patch.readAllStandardError().constData());
+    // (on its own: it goes on when this window is closed right after)
+    const QByteArray patch = QJsonDocument(QJsonObject{{QStringLiteral("icons"), QJsonObject{{QStringLiteral("set"), theme}}}}).toJson(QJsonDocument::Compact);
+    if (!QProcess::startDetached(QStringLiteral("python3"), {QDir(m_repoRoot).filePath(QStringLiteral("rice.py")), QStringLiteral("settings"),
+                                                             QStringLiteral("patch"), QString::fromUtf8(patch)})) {
+        qWarning("AtomSettings: the icon theme isn't in Atom's settings, the next look puts the old one back");
     }
 }
 

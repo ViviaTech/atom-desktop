@@ -2,7 +2,7 @@
 // Edits stage into AtomBackend.dirty and commit via the footer's explicit Apply pill.
 // It's also where people learn the controller: the View + Menu card on top and the button lists
 // (keep them in step with bin/pad.py's docstring and the launcher's onButton). Steam games: Game Keeper's
-// options (atom/gamekeeper/options.py has the same keys and defaults) and the games it tunes.
+// options and the games it tunes.
 import QtQuick
 import QtQuick.Layouts
 import AtomSkin 1.0
@@ -15,7 +15,13 @@ Item {
 
     required property var nav
 
-    readonly property var padData: AtomBackend.pad || ({})
+    Setting { id: mode; path: "pad.mode" }
+    Setting { id: speed; path: "pad.speed" }
+    Setting { id: scroll; path: "pad.scroll" }
+    Setting { id: deadzone; path: "pad.deadzone" }
+    Setting { id: oskAuto; path: "pad.osk_auto" }
+    Setting { id: oskPlace; path: "pad.osk_position" }
+
     readonly property var keeper: AtomBackend.keeper || ({})
     readonly property string keeperLine: {
         const parts = [];
@@ -30,8 +36,6 @@ Item {
         return parts.join("  ·  ");
     }
     readonly property bool twoCols: width >= 960
-    readonly property string curMode: String(padData.mode || "auto").toLowerCase()
-    readonly property string curOskPos: String(padData.oskPosition || "bottom").toLowerCase()
 
     readonly property var modeTiles: [
         { id: "auto", title: "Automatic", sub: "Games get the pad", glyph: "sports_esports" },
@@ -95,8 +99,7 @@ Item {
         ] }
     ]
 
-    // A controller button's name in a little keycap
-    // A Game Keeper option: a row with its toggle (inline components see no ids of this file: all comes in)
+    // A Game Keeper option (gamekeeper.<opt>): a row with its toggle (inline components see no ids of this file: all comes in)
     component KeeperRow: AtomListRow {
         id: keeperRow
         required property string opt
@@ -104,15 +107,17 @@ Item {
         Layout.maximumWidth: 1000
         quiet: true
 
+        Setting { id: kept; path: "gamekeeper." + keeperRow.opt }
+
         AtomToggle {
             anchors.verticalCenter: parent.verticalCenter
             nav: keeperRow.nav
             fkey: "keeper:" + keeperRow.opt
             tip: keeperRow.title
             help: keeperRow.subtitle
-            checked: (AtomBackend.keeper || {})[keeperRow.opt] === true
+            checked: kept.value
             sectionItem: keeperRow.sectionItem
-            onToggled: nextVal => AtomBackend.setKeeperOption(keeperRow.opt, nextVal)
+            onToggled: nextVal => kept.set(nextVal)
         }
     }
 
@@ -147,6 +152,7 @@ Item {
         }
     }
 
+    // A controller button's name in a little keycap
     component KeyBadge: Rectangle {
         property string label: ""
         property bool big: false
@@ -340,10 +346,10 @@ Item {
                             subtitle: modelData.sub
                             glyph: modelData.glyph
                             help: padPage.modeHelp
-                            selected: padPage.curMode === modelData.id
+                            selected: mode.value === modelData.id
                             groupTag: "pad:mode"
                             sectionItem: secMode
-                            onChosen: AtomBackend.setPadOption("mode", modelData.id)
+                            onChosen: mode.set(modelData.id)
                         }
                     }
                 }
@@ -404,14 +410,14 @@ Item {
                     fkey: "pad:speed"
                     tip: "Pointer"
                     help: "Left stick speed at full tilt."
-                    value: Number(padPage.padData.speed ?? 1700)
+                    value: speed.value
                     minValue: 600
                     maxValue: 3000
                     step: 100
                     unitSuffix: " px/s"
-                    defaultNote: "Usual 1700"
+                    defaultNote: "Usual " + speed.declared.default
                     sectionItem: secSticks
-                    onAdjusted: val => AtomBackend.setPadOption("speed", Math.round(val))
+                    onAdjusted: val => speed.set(Math.round(val))
                 }
 
                 // Scrolling
@@ -443,14 +449,14 @@ Item {
                     fkey: "pad:scroll"
                     tip: "Scrolling"
                     help: "Right stick scroll speed."
-                    value: Number(padPage.padData.scroll ?? 18)
+                    value: scroll.value
                     minValue: 6
                     maxValue: 40
                     step: 1
                     unitSuffix: "/s"
-                    defaultNote: "Usual 18"
+                    defaultNote: "Usual " + scroll.declared.default
                     sectionItem: secSticks
-                    onAdjusted: val => AtomBackend.setPadOption("scroll", Math.round(val))
+                    onAdjusted: val => scroll.set(Math.round(val))
                 }
 
                 // Dead zone
@@ -482,15 +488,15 @@ Item {
                     fkey: "pad:deadzone"
                     tip: "Dead zone"
                     help: "Ignore small stick drift below this threshold."
-                    value: Number(padPage.padData.deadzone ?? 0.14)
+                    value: deadzone.value
                     minValue: 0.05
                     maxValue: 0.30
                     step: 0.01
                     decimals: 2
                     unitSuffix: ""
-                    defaultNote: "Usual 0.14"
+                    defaultNote: "Usual " + deadzone.declared.default
                     sectionItem: secSticks
-                    onAdjusted: val => AtomBackend.setPadOption("deadzone", Number(val.toFixed(2)))
+                    onAdjusted: val => deadzone.set(Number(val.toFixed(2)))
                 }
             }
         }
@@ -549,9 +555,9 @@ Item {
                             tip: "Comes up"
                             help: "Shows the on-screen keyboard when a text field takes focus after pad input."
                             text: "When a text field takes the focus"
-                            checked: padPage.padData.oskAuto !== false
+                            checked: oskAuto.value
                             sectionItem: secOsk
-                            onToggled: nextVal => AtomBackend.setPadOption("oskAuto", nextVal)
+                            onToggled: nextVal => oskAuto.set(nextVal)
                         }
                     }
 
@@ -579,20 +585,20 @@ Item {
                                 nav: padPage.nav
                                 fkey: "pad:oskPos:bottom"
                                 text: "The bottom"
-                                selected: padPage.curOskPos !== "top"
+                                selected: oskPlace.value === "bottom"
                                 groupTag: "pad:oskPos"
                                 sectionItem: secOsk
-                                onChosen: AtomBackend.setPadOption("oskPosition", "bottom")
+                                onChosen: oskPlace.set("bottom")
                             }
 
                             AtomChip {
                                 nav: padPage.nav
                                 fkey: "pad:oskPos:top"
                                 text: "The top"
-                                selected: padPage.curOskPos === "top"
+                                selected: oskPlace.value === "top"
                                 groupTag: "pad:oskPos"
                                 sectionItem: secOsk
-                                onChosen: AtomBackend.setPadOption("oskPosition", "top")
+                                onChosen: oskPlace.set("top")
                             }
                         }
                     }
@@ -736,7 +742,7 @@ Item {
             }
         }
 
-        // Section 5: Steam games (Game Keeper's tuning: atom/gamekeeper; options.py has the same keys)
+        // Section 5: Steam games (Game Keeper's tuning: atom/gamekeeper)
         Item {
             id: secKeeper
             Layout.fillWidth: true
@@ -790,7 +796,7 @@ Item {
                 KeeperRow {
                     nav: padPage.nav
                     sectionItem: secKeeper
-                    opt: "driverNotice"
+                    opt: "driver_notice"
                     glyph: "memory"
                     title: "Driver changes"
                     subtitle: "Say when the GPU driver changed: games compile their shaders again"
@@ -799,7 +805,7 @@ Item {
                 KeeperRow {
                     nav: padPage.nav
                     sectionItem: secKeeper
-                    opt: "cacheWatch"
+                    opt: "cache_watch"
                     glyph: "cached"
                     title: "Steam's shader cache"
                     subtitle: "NVIDIA: Steam's cache breaks past 4 GiB. Say so, and give the games it tunes their own"
@@ -810,7 +816,7 @@ Item {
                 KeeperRow {
                     nav: padPage.nav
                     sectionItem: secKeeper
-                    opt: "protonAutoupdate"
+                    opt: "proton_autoupdate"
                     glyph: "system_update_alt"
                     title: "Keep DW-Proton up to date"
                     subtitle: "Installs each new release from dawn.wine; the one before stays as DW-Proton Previous"
@@ -820,7 +826,7 @@ Item {
                     visible: padPage.keeper.nvidia === true
                     nav: padPage.nav
                     sectionItem: secKeeper
-                    opt: "nvidiaCacheEnv"
+                    opt: "nvidia_cache_env"
                     glyph: "sd_card"
                     title: "Bigger NVIDIA shader cache"
                     subtitle: "12 GB and never pruned, for every app (from the next login)"
@@ -843,7 +849,7 @@ Item {
                 KeeperRow {
                     nav: padPage.nav
                     sectionItem: secKeeper
-                    opt: "sessionLog"
+                    opt: "session_log"
                     glyph: "monitoring"
                     title: "Session log"
                     subtitle: "GPU heat and clocks, CPU, shader compiling: the last one shows under each game"
@@ -852,7 +858,7 @@ Item {
                 KeeperRow {
                     nav: padPage.nav
                     sectionItem: secKeeper
-                    opt: "fpsLog"
+                    opt: "fps_log"
                     glyph: "speed"
                     title: "FPS log"
                     subtitle: "Frame times through MangoHud, its overlay kept invisible"

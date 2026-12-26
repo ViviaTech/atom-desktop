@@ -7,6 +7,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -18,8 +19,10 @@ atexit.register(shutil.rmtree, TMP, True)
 os.environ["GK_HOME"] = TMP
 os.environ["GK_STEAM_ROOT"] = os.path.join(TMP, "steam")
 os.environ["GK_NO_NOTIFY"] = "1"
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
 
+from atom import util  # noqa: E402
 from atom.gamekeeper import check, cli, launch, options, paths, profiles, proton, steam, ui  # noqa: E402
 
 LOCALCONFIG = '''"UserLocalConfigStore"
@@ -54,6 +57,10 @@ LOCALCONFIG = '''"UserLocalConfigStore"
 	}
 }
 '''
+
+
+def setUpModule():
+    unittest.enterModuleContext(mock.patch.object(util, "SETTINGS", Path(TMP) / "settings.json"))
 
 
 class Versions(unittest.TestCase):
@@ -285,7 +292,7 @@ env = { VKD3D_CONFIG = "descriptor_heap" }
 
 class Options(unittest.TestCase):
     def tearDown(self):
-        paths.SETTINGS.unlink(missing_ok=True)
+        util.SETTINGS.unlink(missing_ok=True)
 
     def test_defaults_suit_anyone_and_specific_things_are_opt_in(self):
         o = options.load()
@@ -293,18 +300,18 @@ class Options(unittest.TestCase):
         self.assertFalse(o["proton_autoupdate"] or o["nvidia_cache_env"] or o["fps_log"])
 
     def test_settings_win_key_by_key(self):
-        paths.SETTINGS.parent.mkdir(parents=True, exist_ok=True)
-        paths.SETTINGS.write_text(json.dumps({"gamekeeper": {"proton_autoupdate": True, "bogus": 1,
+        util.SETTINGS.parent.mkdir(parents=True, exist_ok=True)
+        util.SETTINGS.write_text(json.dumps({"gamekeeper": {"proton_autoupdate": True, "bogus": 1,
                                                               "notify": "yes"}}))
         o = options.load()
         self.assertTrue(o["proton_autoupdate"])
         self.assertTrue(o["cache_watch"])           # (untouched keys keep their default)
         self.assertNotIn("bogus", o)
-        self.assertIs(o["notify"], True)            # (only booleans count)
+        self.assertIs(o["notify"], True)            # (a switch is on or off)
 
     def test_settings_reach_a_game_without_a_profile_value(self):
-        paths.SETTINGS.parent.mkdir(parents=True, exist_ok=True)
-        paths.SETTINGS.write_text(json.dumps({"gamekeeper": {"performance": False, "fps_log": True}}))
+        util.SETTINGS.parent.mkdir(parents=True, exist_ok=True)
+        util.SETTINGS.write_text(json.dumps({"gamekeeper": {"performance": False, "fps_log": True}}))
         _, _, opts = profiles.plan({"games": {"1": {}}}, "1", {})
         self.assertFalse(opts["performance"])
         self.assertTrue(opts["fps_log"])
@@ -331,6 +338,26 @@ class Launch(unittest.TestCase):
         conf = Path(env["MANGOHUD_CONFIGFILE"]).read_text()
         self.assertIn("launcher_main.exe", conf.split("blacklist=")[1])       # (its log thread crashes launchers)
 
+
+
+class AlwaysStarts(unittest.TestCase):
+    """A game starts whatever is wrong with Atom: `gamekeeper run` hands it on as it was given."""
+
+    def test_when_its_settings_cant_be_read(self):
+        with mock.patch.object(options, "load", side_effect=RuntimeError("no settings")), mock.patch.object(launch.os, "execvpe") as go, \
+                mock.patch.object(launch, "_start_sampler") as sampler, mock.patch.dict(os.environ, {"SteamAppId": "570"}):
+            launch.run(["/games/dota", "-novid"])
+        self.assertEqual(go.call_args.args[1][-2:], ["/games/dota", "-novid"])
+        self.assertFalse(sampler.called)
+
+    def test_when_atom_itself_doesnt_load(self):
+        t = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (t / "bin").mkdir()
+        shutil.copy(ROOT / "bin/gamekeeper", t / "bin")
+        (t / "atom").mkdir()
+        (t / "atom/__init__.py").write_text("raise RuntimeError('broken')\n")
+        r = subprocess.run([sys.executable, str(t / "bin/gamekeeper"), "run", "--", "echo", "the game"], capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stdout), (0, "the game\n"))
 
 
 class ProtonSwap(unittest.TestCase):

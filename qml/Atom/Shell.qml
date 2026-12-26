@@ -72,7 +72,7 @@ QtObject {
     // The bar's islands live on ONE screen at a time; KWin's rice_islands script picks it and fades the bars
     // (kwin/rice_islands), and says so over D-Bus (Atom.Native Bus, topic "bar"): `screen` holds the islands
     // ("" = none, every screen fullscreen), `covered` lists the screens a fullscreen window covers, `pointer`
-    // is the pointer's screen, `every` says that each screen's islands show (Prefs.barFollow off): `screen` is then
+    // is the pointer's screen, `every` says that each screen's islands show (taskbar.follow off): `screen` is then
     // only where things open. null until KWin has spoken (a bar then counts as shown, as before).
     // Kept apart from Bus.state and changed only when KWin says something new: bound to Bus.state, it was
     // remade on ANY key's change ("cover" too), waking every barShown() on every bar, and the launcher
@@ -132,16 +132,17 @@ QtObject {
     // leaves the screen be). KWin's rice_islands script reads it (Bus Peek "cover") as it does a fullscreen
     // window: the bar's islands get out of the way, to another screen, as they do for a game. And the one screen
     // whose bar must show wherever the pointer goes (`pin`): the taskbar editor's (its bar is its workbench) and the look deck's.
-    // `every`: the islands on every screen (Prefs.barFollow off).
+    // `every`: the islands on every screen (taskbar.follow off).
     function updateCover() {
         const home = kind === "launcher" ? { screen: screen, args: args } : under && under.kind === "launcher" ? under : null
         const on = home && home.screen && !(home.args && home.args.searchOnly)
-        const next = { screens: on ? [home.screen] : [], pin: kind === "bareditor" || (kind === "look" && !under) ? screen : "", every: !Prefs.barFollow }
+        const next = { screens: on ? [home.screen] : [], pin: kind === "bareditor" || (kind === "look" && !under) ? screen : "", every: !follow }
         const now = Bus.get("cover")
         if (JSON.stringify({ screens: now && now.screens ? now.screens : [], pin: now && now.pin ? now.pin : "", every: !!(now && now.every) }) !== JSON.stringify(next))
             Bus.set("cover", next)
     }
-    property Connections prefsWatch: Connections { target: Prefs; function onBarFollowChanged() { shell.updateCover() } }
+    readonly property bool follow: Prefs.get("taskbar.follow")
+    onFollowChanged: updateCover()
     onScreenChanged: updateCover()
     onArgsChanged: updateCover()
     onKindChanged: {

@@ -44,7 +44,7 @@ FocusScope {
     readonly property var rest: games.slice(1, 5)
     readonly property var notes: (info.notices || []).slice(0, 3)
     readonly property string padName: padState && padState.pads && padState.pads.length ? padState.pads[0].name : ""
-    readonly property string modeSaved: { const p = Prefs.value.pad || {}; const m = String(p.mode || "auto"); return m === "desktop" || m === "game" ? m : "auto" }
+    readonly property string modeSaved: Prefs.get("pad.mode")
     property string modeNow: modeSaved
     onModeSavedChanged: modeNow = modeSaved
 

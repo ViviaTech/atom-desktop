@@ -30,16 +30,15 @@ LOG_FILE = STATE / "rice.log"
 
 # ---------------------------------------------------------------- settings
 CONFIG = HOME / ".config/atom-plasma"
-SETTINGS = CONFIG / "settings.json"                     # the user's (not in the repo)
-DEFAULTS = ROOT / "settings.default.json"               # the repo's: what a fresh install starts from
+SETTINGS = CONFIG / "settings.json"                     # only what was chosen: atom/options has the rest
 
 
 def _good():
     return SETTINGS.with_name("settings.last-good.json")
 
 
-def _user():
-    """The user's settings.json as it is. While it can't be read (a slip in a hand edit), the last one that
+def _written():
+    """settings.json as it is. While it can't be read (a slip in a hand edit), the last one that
     could: Atom goes on as it was instead of falling back to the defaults, and says what's wrong."""
     good, why = _good(), unreadable(SETTINGS, dict)
     if why:
@@ -55,48 +54,46 @@ def _user():
     return user
 
 
+def _today(cfg):
+    """What an Atom of before wrote, in today's names (atom/options/format.py)."""
+    from .options import format as names
+    if not cfg or cfg.get("version", 1) >= names.VERSION:
+        return cfg
+    return names.settings(cfg, *names.machine())
+
+
 def settings():
-    """The repo's defaults with the user's settings over them, option by option in each section
-    (~/.config/atom-plasma/settings.json; a settings.json in the repo from before 2026-10-28 counts until it's moved)."""
-    cfg = load_json(DEFAULTS, {}) or {}
-    for k, v in _user().items():
-        cfg[k] = {**cfg[k], **v} if isinstance(v, dict) and isinstance(cfg.get(k), dict) else v
-    return cfg
+    """What the user chose (~/.config/atom-plasma/settings.json; a settings.json in the repo from before 2026-10-28 counts until
+    it's moved), and nothing else: options.get() reads a setting, its default included."""
+    return _today(_written())
 
 
 @contextlib.contextmanager
 def edit_settings():
-    """The user's own settings (without the defaults), to change: `with util.edit_settings() as cfg: cfg["x"] = 1`.
-    Read under the lock, as they are at that moment, and saved at the end if they changed; an exception saves nothing."""
+    """The settings, to change: `with util.edit_settings() as cfg: ...`. Read under the lock, as they are at that moment, and
+    saved at the end if they changed; an exception saves nothing. (options.put() and change() are for one setting or some.)"""
     with locked():
         if why := unreadable(SETTINGS, dict):
             raise Refused(_wont_save(SETTINGS, why))
-        cfg = _user()
-        before = copy.deepcopy(cfg)
+        written = _written()
+        cfg = copy.deepcopy(_today(written))
         yield cfg
-        if cfg != before:
-            save_choices(SETTINGS, cfg)
+        if cfg != written:
+            _save_settings(cfg)
 
 
-def patch_settings(patch):
-    """Change only the keys a JSON object names, at any depth; null takes a key out (RFC 7386, a JSON merge patch)."""
-    def merge(old, new):
-        old = dict(old) if isinstance(old, dict) else {}
-        for k, v in new.items():
-            if v is None:
-                old.pop(k, None)
-            else:
-                old[k] = merge(old.get(k), v) if isinstance(v, dict) else v
-        return old
-    with edit_settings() as cfg:
-        new = merge(cfg, patch)
-        cfg.clear()
-        cfg.update(new)
+def _save_settings(cfg):
+    from .options import format as names
+    before = load_json(SETTINGS)
+    if before and before.get("version", 1) < names.VERSION:        # (the last one an Atom of before could read)
+        write_if_changed(SETTINGS.with_name(f"settings.v{before.get('version', 1)}.json"), SETTINGS.read_text())
+    save_choices(SETTINGS, {"version": names.VERSION} | cfg)
 
 
 def wallpaper_dir(cfg=None):
-    """The wallpaper collection: settings wallpaper_dir, else Pictures/Wallpapers (XDG Pictures folder)."""
-    d = (cfg if cfg is not None else settings()).get("wallpaper_dir")
+    """The wallpaper collection: the setting wallpaper.folder, else Pictures/Wallpapers (XDG Pictures folder)."""
+    from . import options
+    d = options.get("wallpaper.folder", cfg=cfg)
     return Path(d).expanduser() if d else _pictures() / "Wallpapers"
 
 

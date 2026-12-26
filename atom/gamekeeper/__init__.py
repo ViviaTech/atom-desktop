@@ -15,8 +15,8 @@ Its parts:
   - A session sampler started by `run`: GPU clocks/heat/throttling, CPU load, shader compiling and
     (optionally) MangoHud fps, summarised by `gamekeeper report`.
 
-Options: settings.json "gamekeeper" (options.py has them and their defaults); per-game profiles in the
-TOML file. This package imports nothing from the rest of Atom (a game launch must never depend on it).
+Options: the settings gamekeeper.* (atom/options/table.py); per-game profiles in the TOML file. A game launch
+never depends on any of it: when this package or a setting can't be read, `run` starts the game as it was given.
 State ~/.local/state/rice/gamekeeper/, caches ~/.cache/rice/gamekeeper/.
 """
 

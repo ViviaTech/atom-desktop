@@ -6,6 +6,8 @@ lock (screens.screens()): one that only reads leaves the state as it is. A new i
   atom-pad-im identifiers in KDE/Plasma config files to com.viviatech.* / org.viviatech.*.
 5 (2026-12-19, 2.0): Atom's bars no longer use Panel Colorizer: its presets (state/colorizer) and apply hashes
   (cache/colorizer) go. The bars themselves are converted by atom/bar.py ensure(), screen by screen as they show up.
+6 (2026-12-26, 3.0): settings.json and the saved looks say everything by today's names (atom/options/format.py), as the
+  shell reads them; settings.v2.json and presets.v2.json are what they were. `atom install` does it too, before the new shell starts.
 """
 from pathlib import Path
 import re
@@ -15,7 +17,7 @@ from . import util
 from .util import STATE
 
 VERSION_FILE = STATE / "state-version"
-VERSION = 5
+VERSION = 6
 
 
 def version():
@@ -35,9 +37,28 @@ def upgrade():
         namespace_v4()
     if v is not None and v < 5:
         colorizer_v5(VERSION_FILE.parent, util.HOME / ".cache/rice")
+    try:
+        names_v6()
+    except util.Refused as e:           # (one that can't be read: Atom goes on with what it said last, and this is tried again)
+        util.warn("%s", e)
+        return
     util.write_if_changed(VERSION_FILE, f"{VERSION}\n")
     if v is not None:
         util.log("state upgraded to version %d", VERSION)
+
+
+def names_v6():
+    """settings.json and the saved looks in today's names. Returns whether they weren't."""
+    from . import presets
+    from .options import format as names
+    was = [util.text(f) for f in (util.SETTINGS, presets.PRESETS)]
+    with util.edit_settings():          # (it saves what it reads in another way than it's written)
+        pass
+    if presets.PRESETS.exists():
+        if any(isinstance(p, dict) and p.get("format", 1) < names.LOOKS for p in util.load_json(presets.PRESETS, []) or []):
+            util.write_if_changed(presets.PRESETS.with_name("presets.v2.json"), was[1])
+        presets.save_presets(presets.presets())
+    return was != [util.text(f) for f in (util.SETTINGS, presets.PRESETS)]
 
 
 _ATOM_PLASMOIDS = "launcher|glimpse|desk|shell|clock|status|sysstats|session|tiling|claudeusage|geminiusage"

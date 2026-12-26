@@ -13,7 +13,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))     # a tool one folder down
-from atom import palette, util  # noqa: E402
+from atom import palette, util, walls  # noqa: E402
 
 FONT = util.font("Inter")[0]
 ROW_H, PAD = 170, 16
@@ -93,7 +93,7 @@ def main():
     rows = []
     for img in imgs:
         a = palette.analyse(img)
-        rows.append(row(img, palette.build_v2(a, {"light_ui": True}), a))
+        rows.append(row(img, palette.build_v2(a, walls.shade({})), a))
     sheet = Image.new("RGB", (1500, len(rows) * (ROW_H + 4)), (255, 255, 255))
     for i, r in enumerate(rows):
         sheet.paste(r, (0, i * (ROW_H + 4)))

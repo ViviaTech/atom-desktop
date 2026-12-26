@@ -129,7 +129,7 @@ Item {
         if (Shell.debug && log && keyed) console.warn("ATOM", log, "focus", focusItem.stopKind || "stop", JSON.stringify(focusName))
     }
 
-    Selector { id: sel; style: Prefs.selectorStyle; unit: w.u(1) }
+    Selector { id: sel; style: Prefs.get("motion.ring"); unit: w.u(1) }
     SelectorLayer {
         selector: sel
         anchors.fill: parent

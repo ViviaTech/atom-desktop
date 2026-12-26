@@ -18,7 +18,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # (bin/..: the atom package)
-from atom import lock, place, util  # noqa: E402
+from atom import lock, options, place, util  # noqa: E402
 
 CACHE = util.CACHE
 OUT = CACHE / "weather.json"
@@ -55,8 +55,7 @@ def where(city):
 
 
 def fetch():
-    cfg = util.settings()
-    p = where(str((cfg.get("weather") or {}).get("city") or "").strip())
+    p = where(options.get("weather.city"))
     q = {"latitude": p["lat"], "longitude": p["lon"], "timezone": "auto", "forecast_days": 2,
          "current": "temperature_2m,apparent_temperature,weather_code,is_day",
          "hourly": "temperature_2m,weather_code,precipitation_probability,is_day",

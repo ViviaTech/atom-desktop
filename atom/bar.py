@@ -22,7 +22,7 @@ import re
 import time
 from pathlib import Path
 
-from . import buttons, changes, palette, util
+from . import buttons, changes, options, palette, util
 mix = palette.mix_srgb       # (the bar's colours have always blended in sRGB)
 
 CONTAINER = "com.viviatech.bar"
@@ -101,7 +101,7 @@ def default_template(cfg=None):
     from . import caps, modules, panel
     cfg = util.settings() if cfg is None else cfg
     status = [panel.STATUS] + ([panel.TILING] if caps.feature("tiling", cfg) else []) + ["com.viviatech.session"]
-    lacking = {m["plasmoid"] for m in modules.discover() if modules.mode(m["id"], cfg) == "auto" and not modules.auto_on(m)}
+    lacking = {m["plasmoid"] for m in modules.discover() if modules.mode(m, cfg) == "auto" and not modules.auto_on(m)}
     meters = [x for x in panel.meter_plasmoids(cfg, include_disabled=True) if x not in lacking] + ["com.viviatech.sysstats"]
     return {"version": 1, "zones": {
         "start": [{"id": "launcher", "widgets": [panel.LAUNCHER], "props": {"role": "jewel"}},
@@ -319,7 +319,6 @@ def page():
     """What the Theme page's Taskbar shows: {styles, screens: {name: {bar, bars, widgets, ...look()}}, newScreens, follow}.
     No plasmashell to ask: no screens."""
     from . import screens, widgets
-    cfg = util.settings().get("bar") or {}
     try:
         listed = bars()
     except Exception as e:
@@ -332,8 +331,8 @@ def page():
             t = template_of(mine[0]) or {"zones": {}}
             out[s["name"]] = dict(look(mine[0]), bar=mine[0]["id"], bars=len(mine),
                                   widgets=[w for z in ZONES for isl in t["zones"].get(z, []) for w in isl["widgets"]])
-    return {"styles": widgets.styles(), "screens": out, "newScreens": cfg.get("new_screens", True) is not False,
-            "follow": cfg.get("follow", True) is not False}
+    return {"styles": widgets.styles(), "screens": out, "newScreens": options.get("taskbar.new"),
+            "follow": options.get("taskbar.follow")}
 
 
 def add_meters(plugins):
@@ -436,7 +435,7 @@ def ensure(ss, cfg=None):
     screen: take_size()). One of Atom's bars from before
     2.0 (KDE's panel with Panel Colorizer) on a present screen is converted (convert(), the main screen's first, the
     others in its style). A screen with no bar gets one like the main screen's (its islands, style and style options;
-    today's bar when the main screen has none), unless settings `bar.new_screens` is false or that display's bar was
+    today's bar when the main screen has none), unless the setting taskbar.new is off or that display's bar was
     deleted (a bar Atom made whose containment is gone: the user removed it, Plasma keeps unplugged screens' panels).
     A deletion counts until the display has an Atom bar again, and not at all when the whole layout was replaced.
     KDE's other panels are the user's own: left alone. Returns the new bars' ids (converted ones too)."""
@@ -448,8 +447,8 @@ def ensure(ss, cfg=None):
     ask = lambda: json.loads(_shell(util.script("atombar-ensure", container=CONTAINER, heights=heights,
                                                 sizes=reg["sizes"], colorizer=COLORIZER)) or "{}")
     found = ask()
-    own = cfg.get("displays") or {}
-    chosen = {s["screen"] for s in ss if s["id"] in reg["chosen"] or "*" in reg["chosen"] and "size" not in (own.get(s["id"]) or {})}
+    shared = options.get("ui.size", cfg=cfg)
+    chosen = {s["screen"] for s in ss if s["id"] in reg["chosen"] or "*" in reg["chosen"] and options.get("ui.size", s["id"], cfg) == shared}
     if byhand := [p["id"] for p in found.get("panels", []) if p["screen"] in chosen and p["type"] == CONTAINER and "follows" not in p]:
         reg["sizes"] = {k: v for k, v in reg["sizes"].items() if int(k) not in byhand}
         found = ask()
@@ -488,7 +487,7 @@ def ensure(ss, cfg=None):
     reg["sizes"] = {k: v for k, v in reg["sizes"].items() if int(k) in ids}
     reg["sizes"].update({str(p["id"]): p["follows"] for p in panels if "follows" in p})
     want = [s for s in ss if s["screen"] not in taken and s["id"] not in reg["declined"]]
-    if want and (cfg.get("bar") or {}).get("new_screens", True):
+    if want and options.get("taskbar.new", cfg=cfg):
         main = next((b for b in bars() if b["kind"] == "atom" and b["screen"] == 0), None)
         t = (template_of(main) if main else None) or default_template(cfg)
         style = (main or {}).get("style") or "islands"
@@ -618,7 +617,7 @@ def give_keys(cfg=None):
     from . import modules
     from .panel import QUICK, STATUS
     want = {STATUS: "Meta+V", QUICK: "Meta+V"} | {m["plasmoid"]: m["shortcut"] for m in modules.discover()
-                                 if m["plasmoid"] and m["shortcut"] and modules.is_enabled(m["id"], cfg)}
+                                 if m["plasmoid"] and m["shortcut"] and modules.is_enabled(m, cfg)}
     accel, given = _accel(), []
     main = next((b for b in bars() if b["kind"] == "atom" and b["screen"] == 0), None)
     for plugin, key in want.items():
@@ -686,7 +685,7 @@ def checks(ss=None):
     for s in ss:
         if s["screen"] in on:
             continue
-        meant = s["id"] in reg["declined"] or not (cfg.get("bar") or {}).get("new_screens", True)
+        meant = s["id"] in reg["declined"] or not options.get("taskbar.new", cfg=cfg)
         out.append((meant, f"screen {s['name']} has no bar"
                     + (f" (on purpose; `atom bar new --screen {s['name']}` makes one)" if meant else ""),
                     "atom screens-changed (or Add Panel > Atom Taskbar)"))
@@ -1090,14 +1089,6 @@ def command(args, out=print):
         r = copy(source, targets)
         out(json.dumps(r))
         return 1 if r["errors"] else 0
-    if verb in ("follow", "new-screens"):       # (read live: Atom Prefs; at the next new screen: ensure())
-        key = "follow" if verb == "follow" else "new_screens"
-        if args:
-            if args[0] not in ("on", "off"):
-                raise ValueError(f"atom bar {verb} on|off")
-            util.patch_settings({"bar": {key: args[0] == "on"}})
-        out("on" if (util.settings().get("bar") or {}).get(key, True) is not False else "off")
-        return 0
     if verb == "layout":
         if "--list" in args:
             for a in arrangements():

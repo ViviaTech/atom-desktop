@@ -46,6 +46,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # (bin/..: the atom package)
 from atom import displays, palette, undo, util  # noqa: E402
+from atom.lights import DEVICE_STYLES, EFFECTS, START, STYLE_NAMES, STYLES  # noqa: E402
 from atom.util import CACHE, STATE  # noqa: E402
 
 SETTINGS = STATE / "rgb.json"
@@ -57,20 +58,6 @@ RULE_PATH = "/etc/udev/rules.d/70-atom-plasma-rgb.rules"
 RULE = ('SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1532", ATTRS{idProduct}=="%04x", TAG+="uaccess", '
         'TAG+="systemd", ENV{SYSTEMD_USER_WANTS}+="' + UNIT + '"')
 LEVELS = ("off", "low", "med", "high")  # asusd's brightness steps
-
-# effects each keyboard does by hand: (id, name, colours it takes)
-EFFECTS = {
-    "laptop": [("static", "Static", 1), ("breathe", "Breathe", 2), ("pulse", "Pulse", 1),
-               ("spectrum", "Spectrum", 0), ("wave", "Rainbow wave", 0)],
-    "razer": [("static", "Static", 1), ("gradient", "Gradient", 2), ("breathe", "Breathe", 2),
-              ("starlight", "Starlight", 2), ("reactive", "Reactive", 1), ("spectrum", "Spectrum", 0),
-              ("wave", "Rainbow wave", 0)],
-}
-# Automatic: the style -> the effect it runs and the accents it takes
-STYLES = {"solid": ("static", ("primary",)), "gradient": ("gradient", ("primary", "tertiary")),
-          "breathe": ("breathe", ("primary", "tertiary")), "starlight": ("starlight", ("primary", "tertiary"))}
-STYLE_NAMES = {"solid": "Solid", "gradient": "Gradient", "breathe": "Breathe", "starlight": "Starlight"}
-DEVICE_STYLES = {"laptop": ["solid", "breathe"], "razer": ["gradient", "solid", "breathe", "starlight"]}
 
 # Razer keyboards: USB product id -> name, key matrix, the interface its lighting listens on, transaction id
 # (from OpenRazer's driver and daemon)
@@ -106,12 +93,7 @@ def to_conn(key):
 
 
 def defaults():
-    return {
-        "laptop": {"mode": "auto", "style": "solid", "follow": builtin_output(), "effect": "static",
-                   "colour": "#7aa2f7", "colour2": "#bb9af7", "brightness": 33, "on": True},
-        "razer": {"mode": "auto", "style": "gradient", "follow": "lead", "effect": "static",
-                  "colour": "#7aa2f7", "colour2": "#bb9af7", "brightness": 80, "on": True},
-    }
+    return {dev: dict(d, follow=d["follow"] or builtin_output()) for dev, d in START.items()}
 
 
 def load():

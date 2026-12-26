@@ -9,12 +9,12 @@ import Rice
 Item {
     id: sw
     required property SwatchScene scene
-    required property var pal               // the screen's palette, or one with a mix's choices (Prefs.valuesWith)
+    required property var pal               // the screen's palette, or one with a `_set` of its own (Prefs.get)
     property string material: "solid"
     property string area: "taskbar"
     property real radius: 16
     readonly property real u: width / 190
-    readonly property bool bar: area === "taskbar" || area === "taskbar_docked"
+    readonly property bool bar: area === "taskbar" || area === "taskbar.docked"
     readonly property var cover: Prefs.coat(area, material, pal, undefined, bar)
     readonly property var glass: Prefs.glass(area, pal, bar)
     readonly property bool liquid: material === "liquid"

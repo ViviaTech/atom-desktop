@@ -48,8 +48,8 @@ ln -sfn "$REPO" "$HOME/.config/plasma-rice"
 ln -sfn "$REAL/.local/lib/qt6/qml" "$HOME/.local/lib/qt6/qml"
 # (what reaches past a home stays off: the keyboards, the login screen's stage; Plasma's own lock screen: no greeter to try)
 cat > "$HOME/.config/atom-plasma/settings.json" <<J
-{"version": 2, "features": {"keyboard_lights": "off", "login_theme": "off", "boot_theme": "off"}, "icon_theme": "breeze-dark",
- "wallpaper_dir": "$HOME/Pictures/Wallpapers", "lock": {"face": "plasma"}, "launcher": {"size": 1.1}, "mine": {"kept": [1, 2]}}
+{"version": 3, "modules": {"keyboard_lights": {"mode": "off"}, "login_theme": {"mode": "off"}, "boot_theme": {"mode": "off"}}, "icons": {"set": "breeze-dark"},
+ "wallpaper": {"folder": "$HOME/Pictures/Wallpapers"}, "lock": {"face": "plasma"}, "launcher": {"size": 1.1}, "mine": {"kept": [1, 2]}}
 J
 printf '[PlasmaViews][Panel 1]\nfloating=0\n\n[PlasmaViews][Panel 1][Defaults]\nthickness=49\n\n[PlasmaViews][Panel 20]\nfloating=0\n\n[PlasmaViews][Panel 20][Defaults]\nthickness=49\n' > "$N/config/plasmashellrc"
 start_plasma 10
@@ -171,7 +171,7 @@ if sys.argv[2] == "cli":
   changed("another material", "start", "material", "settings")
   same("undone", "start", "start.material")
   changed("twice next, then a mood", "start", "walked", "images", "colours")
-  want("one step for the walk, one for the mood", S.get("walked", {}).get("steps") == ["the new wallpaper", "the new mood"], S.get("walked", {}).get("steps"))
+  want("one step for the walk, one for the mood", S.get("walked", {}).get("steps") == ["the new wallpaper", "the change to the mood"], S.get("walked", {}).get("steps"))
   same("undone in two", "start", "start.walked")
   changed("a look loaded over everything", "second", "loaded", "images", "bars", "settings", "colours", "theme")
   same("undone: everything back", "second", "second.loaded")
@@ -186,7 +186,7 @@ else:
   same("and ≡ takes it back", "page", "page.pad")
   same("a click on Undo", "page", "page.click")
   changed("the launcher's size, four steps of the slider", "page", "slid", "settings")
-  want("one step", S.get("slid", {}).get("steps") == ["the launcher's new size"], S.get("slid", {}).get("steps"))
+  want("one step", S.get("slid", {}).get("steps") == ["the change to the launcher's size"], S.get("slid", {}).get("steps"))
   same("Ctrl+Z: as it was before the first", "page", "page.slid")
   changed("a new wallpaper", "page", "sea", "images", "colours")
   same("its card under Saved looks: back to before it, and what came after", "page", "page.card")

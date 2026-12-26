@@ -57,7 +57,7 @@ Window {
     LayerShell.Window.activateOnShow: false
     LayerShell.Window.wantsToBeOnActiveScreen: false
 
-    RicePalette { id: pal; output: win.screenName; ground: Prefs.ground("sheets", Prefs.material(pal, "sheets"), pal) }
+    RicePalette { id: pal; output: win.screenName; ground: Prefs.ground("panels", Prefs.material(pal, "panels"), pal) }
     readonly property real ui: pal.uiScale
 
     // a panel of ours is open on this screen
@@ -108,7 +108,7 @@ Window {
         rimA: pal.primary
         rimB: pal.tertiary
         pal: pal
-        material: Prefs.material(pal, "sheets")
+        material: Prefs.material(pal, "panels")
         liveGlass: LiveGlass.available
         props: ({ ricePalette: pal, screenName: win.screenName, ui: win.ui })
         onPhaseChanged: {

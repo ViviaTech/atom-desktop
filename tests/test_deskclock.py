@@ -54,7 +54,6 @@ class Desk(unittest.TestCase):
         for want, got in (("mine", "mine"), ("orbit", "orbit"), ("monolith", "quiet"), (None, "quiet"), ("plasma", "quiet")):
             self.assertEqual(deskclock.current(self.cfg(want)), got)
         self.assertEqual(deskclock.current({}), "quiet")
-        self.assertEqual(deskclock.current(json.loads((util.ROOT / "settings.default.json").read_text())), "quiet")
 
     def test_the_icons_corner_stays_free(self):
         for w, h in ((2226, 1252), (1920, 1080), (3440, 1440), (1280, 1024)):

@@ -5,7 +5,7 @@ Reads the newer of:
   - ~/.t3/caches/antigravity.json   (T3 Code's live Antigravity quota cache)
   - ~/.cache/gemini-usage.json      (standalone CLI / custom adapter cache)
 
-Respects modules.gemini.enabled and modules.gemini.config.alerts in ~/.config/atom-plasma/settings.json.
+Respects modules.gemini.mode and modules.gemini.config.alerts in ~/.config/atom-plasma/settings.json.
 "Already sent" state lives in ~/.local/state/rice/gemini-alerts.json.
 """
 import fcntl
@@ -38,7 +38,7 @@ def _epoch(v):
 def _alerts_enabled():
     try:
         mod = json.loads(SETTINGS.read_text())["modules"]["gemini"]
-        return mod.get("enabled") is not False and bool((mod.get("config") or {}).get("alerts", True))
+        return mod.get("mode") != "off" and bool((mod.get("config") or {}).get("alerts", True))
     except (OSError, ValueError, KeyError, TypeError, AttributeError):       # (nothing set, or not an object)
         return True
 

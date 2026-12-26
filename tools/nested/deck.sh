@@ -14,8 +14,8 @@ deck_home() {
     cp "$real/.cache/rice/pad-keyboard.json" "$HOME/.cache/rice/" 2>/dev/null       # (the on-screen keyboard's letters)
     # (what reaches past a home stays off: the keyboards, the login screen's stage; Plasma's own lock screen: no greeter to try)
     cat > "$HOME/.config/atom-plasma/settings.json" <<J
-{"version": 2, "features": {"keyboard_lights": "off", "login_theme": "off", "boot_theme": "off"}, "icon_theme": "breeze-dark", "light_ui": $([ -n "${LIGHT:-}" ] && echo true || echo false),
- "wallpaper_dir": "$HOME/Pictures/Wallpapers", "lock": {"face": "plasma"}, "mine": {"kept": [1, 2]}}
+{"version": 3, "modules": {"keyboard_lights": {"mode": "off"}, "login_theme": {"mode": "off"}, "boot_theme": {"mode": "off"}}, "icons": {"set": "breeze-dark"},
+ "colours": {"light": $([ -n "${LIGHT:-}" ] && echo true || echo false)}, "wallpaper": {"folder": "$HOME/Pictures/Wallpapers"}, "lock": {"face": "plasma"}, "mine": {"kept": [1, 2]}}
 J
     # (the last group is for a bar on the left or right, as in look-bar.sh)
     local i

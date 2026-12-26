@@ -57,7 +57,7 @@ from pathlib import Path
 
 # Everything an update uses is imported here, before it starts: once the code has moved, an import would bring the new
 # version's module into this process, next to the old ones it already runs.
-from . import caps, changes, kwin, manager, modules, told, util
+from . import caps, changes, kwin, manager, modules, options, told, util
 from .util import CACHE, HOME, ROOT, STATE
 from .version import CHANNELS, OPEN, Version, allowed, default_channel, newest
 
@@ -209,16 +209,14 @@ def current():
 
 
 def channel(cfg=None):
-    cfg = util.settings() if cfg is None else cfg
-    c = str((cfg.get("updates") or {}).get("channel", "") or default_channel()).lower()
-    return c if c in CHANNELS else default_channel()
+    c = options.get("updates.channel", cfg=cfg)
+    return default_channel() if c == "auto" else c
 
 
 def set_channel(c):
     if c not in CHANNELS:
         raise SystemExit(f"channel: one of {', '.join(CHANNELS)}")
-    with util.edit_settings() as cfg:
-        cfg.setdefault("updates", {})["channel"] = c
+    options.change({"updates.channel": c})
 
 
 def in_the_way(target):

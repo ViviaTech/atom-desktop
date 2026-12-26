@@ -15,7 +15,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from atom import caps, install, migrate, modules, panel, util  # noqa: E402
+from atom import caps, install, migrate, modules, options, panel, undo, util  # noqa: E402
 
 
 def _load(name, path):
@@ -39,6 +39,7 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
         modules.USER_DIR = self.tmp / "user-modules"
         util.SETTINGS = self.tmp / "settings.json"
         util.STATE = self.tmp / "state"
+        self.enterContext(mock.patch.object(undo, "keep", lambda **k: None))       # (the desk: tests/test_undo.py)
 
     def tearDown(self):
         modules.USER_DIR = self.orig_user_dir
@@ -81,8 +82,9 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
 
     def test_game_keeper_keeps_the_controllers_former_id(self):
         self.assertEqual(modules.get("gamepad")["id"], "gamekeeper")
-        self.assertEqual(modules.mode("gamekeeper", {"features": {"gamepad": "off"}}), "off")
-        self.assertEqual(modules.mode("gamekeeper", {"features": {"gamekeeper": "on", "gamepad": "off"}}), "on")
+        for old, want in (({"gamepad": "off"}, "off"), ({"gamekeeper": "on", "gamepad": "off"}, "on"), ({"gamepad": "off", "gamekeeper": "on"}, "on")):
+            util.save_json(util.SETTINGS, {"features": old})
+            self.assertEqual(modules.mode("gamekeeper", util.settings()), want)
 
     def test_a_unit_needs_its_own_capabilities(self):
         from unittest import mock
@@ -145,7 +147,7 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
         from atom import buttons
         mine = lambda things: [t for t in things if "orbit" in str(t).lower()]
         for cfg in ({}, {"modules": {"orbit": {"mode": "auto"}}}):
-            self.assertEqual(modules.problems(cfg), [])
+            self.assertEqual(modules.problems(), [])
             self.assertFalse(modules.is_enabled("orbit", cfg))
             for things in (modules.in_place(cfg), modules.desk_overlays(cfg), modules.module_units(cfg)):
                 self.assertEqual(mine(things), [])
@@ -187,7 +189,7 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
         self.drop_in("d", {"plasmoid": "../a"})
         (self.drop_in("e", {"ui": {"top_qml": "Top.qml"}}) / "Top.qml").symlink_to(self.tmp / "outside.qml")
         self.assertEqual(modules.discover("user"), [])
-        said = " ".join(w for w, _ in modules.problems({}))
+        said = " ".join(w for w, _ in modules.problems())
         for name in "abcde":
             self.assertIn(f"module {name} is left out", said)
         self.drop_in("f", {"ui": {"bar_buttons": [{"id": "x", "qml": far}, {"id": "y", "run": [far]}, {"id": "z", "toggle": True}]}})
@@ -213,8 +215,8 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
         self.drop_in("unit2", {"systemd": ["atom-plasma-power.service"]})
         self.assertEqual(modules.discover("user"), [])
         self.assertNotIn("Not Atom's", [m["name"] for m in modules.discover()])
-        self.assertEqual(len(modules.problems({})), 12)
-        self.assertTrue(all("is Atom's" in w for w, _ in modules.problems({})), modules.problems({}))
+        self.assertEqual(len(modules.problems()), 12)
+        self.assertTrue(all("is Atom's" in w for w, _ in modules.problems()), modules.problems())
         self.drop_in("fine", {"plasmoid": "com.viviatech.clock"})           # (one of Atom's widgets, as it is)
         self.assertEqual([m["id"] for m in modules.discover("user")], ["fine"])
 
@@ -225,38 +227,36 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
         self.assertEqual(modules.mode("claude", cfg), "off")
         self.assertFalse(caps.feature("claude", cfg))
 
-        # Native tri-state mode syncs to both modules.<id> and features.<id>
+        # by either of its names
         self.assertFalse(modules.set_mode("tv-focus", "off", apply_live=False))
         cfg = util.settings()
         self.assertEqual(modules.mode("tv_focus", cfg), "off")
         self.assertFalse(caps.feature("tv_focus", cfg))
-        self.assertEqual(cfg["features"]["tv_focus"], "off")
+        self.assertEqual(cfg["modules"], {"claude": {"mode": "off"}, "tv_focus": {"mode": "off"}})
         self.assertTrue(modules.set_mode("tv_focus", "auto", apply_live=False))
         cfg = util.settings()
         self.assertEqual(modules.mode("tv_focus", cfg), "auto")
         self.assertTrue(caps.feature("tv_focus", cfg))
-        self.assertNotIn("enabled", cfg["modules"]["tv_focus"])
 
-        # Legacy features.<id> still governs when modules.<id> is unset
-        self.assertFalse(modules.is_enabled("room", {"features": {"room": "off"}}))
-        self.assertTrue(modules.is_enabled("room", {"features": {"room": "on"}}))
+        self.assertFalse(modules.is_enabled("room", {"modules": {"room": {"mode": "off"}}}))
+        self.assertTrue(modules.is_enabled("room", {"modules": {"room": {"mode": "on"}}}))
         self.assertEqual(modules.is_enabled("room", {}), caps.found()["room_drivers"])
         self.assertTrue(modules.is_enabled("tv_focus", {}))
 
         # Desk flags driven declaratively by module manifests
-        self.assertEqual(modules.desk_flags({"modules": {"claude": {"enabled": False}}})["clawd"], False)
+        self.assertEqual(modules.desk_flags({"modules": {"claude": {"mode": "off"}}})["clawd"], False)
         self.assertEqual(
-            modules.desk_flags({"modules": {"claude": {"enabled": True, "config": {"clawd_desk": False}}}})["clawd"],
+            modules.desk_flags({"modules": {"claude": {"mode": "on", "config": {"clawd_desk": False}}}})["clawd"],
             False,
         )
         self.assertEqual(
-            modules.desk_flags({"modules": {"claude": {"enabled": True, "config": {"clawd_desk": True}}}})["clawd"],
+            modules.desk_flags({"modules": {"claude": {"mode": "on", "config": {"clawd_desk": True}}}})["clawd"],
             True,
         )
 
         self.assertTrue(modules.set_enabled("gemini", True, apply_live=False))
-        self.assertEqual(modules.set_option("gemini", "star_style", "google4", apply_live=False), "google4")
-        self.assertEqual(modules.set_option("gemini", "ripples", "false", apply_live=False), False)
+        self.assertEqual(modules.set_options("gemini", {"star_style": "google4"}, apply_live=False), {"star_style": "google4"})
+        self.assertEqual(modules.set_options("gemini", {"ripples": "false"}, apply_live=False), {"ripples": False})
 
         gcfg = modules.module_config("gemini")
         self.assertEqual(gcfg["star_style"], "google4")
@@ -271,9 +271,9 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
         self.assertTrue(modules.module_config("gemini")["ripples"])
 
         with self.assertRaises(SystemExit):
-            modules.set_option("gemini", "star_style", "neon_rainbow", apply_live=False)
+            modules.set_options("gemini", {"star_style": "neon_rainbow"}, apply_live=False)
         with self.assertRaises(SystemExit):
-            modules.set_option("gemini", "nonexistent", "true", apply_live=False)
+            modules.set_options("gemini", {"nonexistent": "true"}, apply_live=False)
         with self.assertRaises(SystemExit):
             modules.set_mode("room", "maybe", apply_live=False)
 
@@ -304,16 +304,12 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
             blocked = []
 
         plan = FakePlan()
-        notes, rewritten = modules.run_install_hooks(plan, cfg={"modules": {"acme": {"enabled": True},
-                                                                            "claude": {"enabled": False},
-                                                                            "gemini": {"enabled": False}}})
+        notes, rewritten = modules.run_install_hooks(plan, cfg={"modules": {"acme": {"mode": "on"}, "claude": {"mode": "off"}, "gemini": {"mode": "off"}}})
         self.assertIn("acme installed", plan.done)
         self.assertIn("restart acme", notes)
         self.assertIn(Path("/tmp/acme.json"), rewritten)
 
-        checks = modules.doctor_checks(cfg={"modules": {"acme": {"enabled": True},
-                                                        "claude": {"enabled": False},
-                                                        "gemini": {"enabled": False}}})
+        checks = modules.doctor_checks(cfg={"modules": {"acme": {"mode": "on"}, "claude": {"mode": "off"}, "gemini": {"mode": "off"}}})
         self.assertIn((True, "acme healthy", ""), checks)
 
     def test_a_bad_drop_in_is_left_out_and_named(self):
@@ -327,41 +323,40 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
             (modules.USER_DIR / name / "module.json").write_bytes(text if isinstance(text, bytes) else text.encode())
         (modules.USER_DIR / "good").mkdir()
         (modules.USER_DIR / "good/module.json").write_text('{"order": "7", "subtitle": "still here"}')
-        cfg = {"features": {}}
+        cfg = {}
         self.assertEqual([m["id"] for m in modules.discover(tiers="user")], ["good"])
         for read in (modules.state_list, modules.desk_flags, modules.desk_overlays, modules.module_units, caps.report):
             read(cfg)
         modules.top_overlays(), modules.control_tiles(), modules.all_module_units(), modules.inactive_units()
-        named = [what for what, fix in modules.problems(cfg)]
+        named = [what for what, fix in modules.problems()]
         self.assertEqual(sorted(n.split(" is left out: ")[0] for n in named), sorted(f"module {b}" for b in bad))
         self.assertIn('module abc-order is left out: "order" should be a number', named)
         self.assertIn('module units-word is left out: "systemd" should be a list', named)
-        self.assertTrue(all((False, what, fix) in modules.doctor_checks({"features": {m: "off" for m in ("claude", "gemini", "update_check")}})
-                            for what, fix in modules.problems(cfg)))
+        self.assertTrue(all((False, what, fix) in modules.doctor_checks({"modules": {m: {"mode": "off"} for m in ("claude", "gemini", "update_check")}})
+                            for what, fix in modules.problems()))
 
     def test_settings_that_are_not_objects_are_ignored_and_named(self):
         """`"modules": {"claude": true}`: read as if it weren't there, named by the doctor, replaced when you set it."""
         for cfg in ({"modules": {"claude": True}}, {"modules": {"claude": "on", "gemini": 3}}, {"modules": True},
-                    {"modules": {"claude": {"config": [1]}}}, {"modules": ["claude"], "features": True}):
+                    {"modules": {"claude": {"config": [1]}}}, {"modules": ["claude"]}):
             self.assertEqual(modules.mode("claude", cfg), "auto")
             self.assertTrue(modules.module_config("claude", cfg)["clawd_seat"])
             modules.state_list(cfg), modules.desk_flags(cfg), modules.desk_overlays(cfg), modules.module_units(cfg)
-            self.assertTrue(modules.problems(cfg), cfg)
-            util.save_json(util.SETTINGS, cfg)
-            modules.set_mode("claude", "off", apply_live=False)
-            modules.set_option("claude", "alerts", "false", apply_live=False)
-            self.assertEqual(json.loads(util.SETTINGS.read_text())["modules"]["claude"],
-                             {"mode": "off", "enabled": False, "config": {"alerts": False}})
-        self.assertEqual(modules.problems({"modules": {"claude": {"mode": "off", "config": {}}, "voice": {}}}), [])
-        self.assertEqual([w for w, _ in modules.problems({"modules": {"claude": True}})],
-                         ['"modules.claude" in the settings is ignored: it should be an object'])
+            self.assertTrue(options.problems(cfg), cfg)
+            for version in (2, 3):
+                util.save_json(util.SETTINGS, {"version": version} | cfg)
+                modules.set_mode("claude", "off", apply_live=False)
+                modules.set_options("claude", {"alerts": "false"}, apply_live=False)
+                self.assertEqual(json.loads(util.SETTINGS.read_text())["modules"]["claude"], {"mode": "off", "config": {"alerts": False}})
+        self.assertEqual(options.problems({"modules": {"claude": {"mode": "off", "config": {}}, "voice": {}}}), [])
+        self.assertIn("'modules.claude'", options.problems({"modules": {"claude": True}})[0][0])
 
     def test_what_you_see_is_on_the_theme_page_and_the_rest_in_atom_settings(self):
         """`look` options are drawn by the Theme page, which knows switches and choices; the others by their page in
         Atom Settings, whose sections come from the manifest."""
         for m in modules.discover():
             for o in m["schema"]:
-                self.assertIn(o["type"], ("bool", "choice", "int", "number", "string"), f"{m['id']}.{o['key']}")
+                self.assertIn(o["type"], ("bool", "choice", "int", "number", "string") + (("data",) if o["hidden"] else ()), f"{m['id']}.{o['key']}")
                 if o["look"]:
                     self.assertIn(o["type"], ("bool", "choice"), f"{m['id']}.{o['key']}")
         opts = {o["key"]: o for o in modules.get("claude")["schema"]}
@@ -378,7 +373,7 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
         self.assertFalse({m["id"]: m for m in modules.state_list({"modules": {"tv_focus": {"mode": "off"}}})}["tv_focus"]["enabled"])
 
     def test_every_built_in_manifest_can_be_used(self):
-        self.assertEqual([what for what, _ in modules.problems({})], [])
+        self.assertEqual([what for what, _ in modules.problems()], [])
 
     # where Core may say a module's name, and why
     MAY_NAME = {
@@ -394,7 +389,7 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
         """Atom Core (everything that ships but modules/) doesn't name a module of modules/, in code or in words: what
         it needs to know of one is in the module's manifest (modules/README.md)."""
         core = ("atom", "bin", "qml", "plasmoids", "kwin", "lnf", "wallpapers", "pkg", "templates", "shell", "systemd", "plasma-style",
-                "rice.py", "install.sh", "settings.default.json")
+                "rice.py", "install.sh")
         names = set()
         for m in modules.discover(("optional",)):
             d = Path(m["dir"])
@@ -448,12 +443,12 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
                             {"colours": ["#10a37f"]}):
                     (mod / "module.json").write_text(json.dumps(manifest | bad))
                     self.assertIsNone(modules.get("orbit"), bad)
-                    self.assertIn("orbit is left out", " ".join(w for w, _ in modules.problems({})))
+                    self.assertIn("orbit is left out", " ".join(w for w, _ in modules.problems()))
         feats = updater.requirements()["families"]["arch"]["features"]
         self.assertEqual(feats["claude"], [{"pkg": "jq"}])
         wanted = lambda cfg: [p["pkg"] for p in updater.wanted_packages(updater.requirements(), cfg)]
         self.assertIn("jq", wanted({"modules": {"claude": {"mode": "on"}}}))
-        self.assertNotIn("jq", wanted({"modules": {"claude": {"mode": "off"}}, "features": True}))
+        self.assertNotIn("jq", wanted({"modules": {"claude": {"mode": "off"}}}))
 
     def test_a_module_colour_has_the_same_fallback_in_its_qml(self):
         text = (ROOT / "modules/claude/qml/AtomClaude/ClaudePalette.qml").read_text()
@@ -471,14 +466,14 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
                              f"qml/Rice/{name} belongs inside modules/, not Core Design System")
 
     def test_desk_overlays_discovery(self):
-        ovs = modules.desk_overlays(cfg={"modules": {"claude": {"enabled": True}, "update_check": {"enabled": True}}})
+        ovs = modules.desk_overlays(cfg={"modules": {"claude": {"mode": "on"}, "update_check": {"mode": "on"}}})
         ids = [o["id"] for o in ovs]
         self.assertIn("claude", ids)
         self.assertIn("update_check", ids)
         for o in ovs:
             self.assertTrue(Path(o["qml"]).is_file(), o)
         # Disabling claude leaves update_check standalone overlay active
-        ovs_uc = modules.desk_overlays(cfg={"modules": {"claude": {"enabled": False}, "update_check": {"enabled": True}}})
+        ovs_uc = modules.desk_overlays(cfg={"modules": {"claude": {"mode": "off"}, "update_check": {"mode": "on"}}})
         self.assertEqual([o["id"] for o in ovs_uc], ["update_check"])
 
 
@@ -584,9 +579,9 @@ class GeminiAlerts(unittest.TestCase):
             self.assertEqual(wins2[0][2], 84.0)
 
             # Settings disable alerts cleanly
-            gem_alerts.SETTINGS.write_text(json.dumps({"modules": {"gemini": {"enabled": True, "config": {"alerts": False}}}}))
+            gem_alerts.SETTINGS.write_text(json.dumps({"modules": {"gemini": {"mode": "on", "config": {"alerts": False}}}}))
             self.assertFalse(gem_alerts._alerts_enabled())
-            gem_alerts.SETTINGS.write_text(json.dumps({"modules": {"gemini": {"enabled": False, "config": {"alerts": True}}}}))
+            gem_alerts.SETTINGS.write_text(json.dumps({"modules": {"gemini": {"mode": "off", "config": {"alerts": True}}}}))
             self.assertFalse(gem_alerts._alerts_enabled())
         finally:
             gem_alerts.T3_CACHE, gem_alerts.LOCAL_CACHE, gem_alerts.SETTINGS = saved

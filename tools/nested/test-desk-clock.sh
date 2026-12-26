@@ -66,9 +66,9 @@ ln -sfn "$N/data" "$HOME/.local/share"
 ln -sfn "$REPO" "$HOME/.config/plasma-rice"
 ln -sfn "$REAL/.local/lib/qt6/qml" "$HOME/.local/lib/qt6/qml"
 cat > "$HOME/.config/atom-plasma/settings.json" <<J
-{"version": 2, "features": {"keyboard_lights": "off", "login_theme": "off", "boot_theme": "off"}, "icon_theme": "breeze-dark",
- "wallpaper_dir": "$HOME/Pictures/Wallpapers", "lock": {"face": "plasma"},
- "modules": {"claude": {"mode": "on", "config": {"clawd_desk": false}}, "update_check": {"mode": "off"}}}
+{"version": 3, "icons": {"set": "breeze-dark"}, "wallpaper": {"folder": "$HOME/Pictures/Wallpapers"}, "lock": {"face": "plasma"},
+ "modules": {"keyboard_lights": {"mode": "off"}, "login_theme": {"mode": "off"}, "boot_theme": {"mode": "off"},
+             "claude": {"mode": "on", "config": {"clawd_desk": false}}, "update_check": {"mode": "off"}}}
 J
 printf '[PlasmaViews][Panel 1]\nfloating=0\n\n[PlasmaViews][Panel 1][Defaults]\nthickness=49\n' > "$N/config/plasmashellrc"
 start_plasma 9
@@ -156,7 +156,7 @@ b = still("figure"); over = (b[0], b[1] - 60, b[2], 58)
 check("a module's figure stands on it", lit("figure", over, day) > lit("still", over, day) + 0.004, (lit("figure", over, day), lit("still", over, day)))
 check("a face that doesn't load: the quiet clock is there", "this clock doesn't load" in log and lit("broken", rect(S["broken"]["layout"]["clock"]), day) > 0.03)
 check("back to the quiet one", S["quiet-again"]["clock"] is None and lit("quiet-again", rect(S["quiet-again"]["layout"]["clock"]), day) > 0.03)
-check("a name there isn't: said, nothing changed", re.search(r"atom desk clock \[quiet\|monument\|still\|orbit\|broken\]", said) and re.search(r"exit 1 rice.py desk clock monolith", said), said[-600:])
+check("a name there isn't: said, nothing changed", "is one of quiet, monument, still, orbit, broken, not 'monolith'" in said and re.search(r"exit 1 rice.py desk clock monolith", said), said[-600:])
 check("the Theme page's next card, Enter: worn", S["page-worn"]["set"] == "monument" and S["page-worn"]["clock"] and lit("page-worn", digits("page-worn")[0], day) > 0.05, S["page-worn"]["set"])
 bad = sorted({x for x in log.splitlines() if re.search(r"(viviatech\.desk|AtomLock|StudioFaces|StudioDesktop|StudioLock|ThemeModel).*(Error|Warning|undefined|not a |Unable|loop)", x) and "broken" not in x})
 check("no errors of theirs in the log", not bad, bad[:5])

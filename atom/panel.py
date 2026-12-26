@@ -56,7 +56,7 @@ def bar_plasmoids(slot="meters", cfg=None, include_disabled=True):
     mods = [m for m in modules.discover() if m["bar_slot"] == slot and m["plasmoid"]]
     if include_disabled:
         return [m["plasmoid"] for m in mods if m["plasmoid_path"] or (HOME / ".local/share/plasma/plasmoids" / m["plasmoid"]).exists()]
-    return [m["plasmoid"] for m in mods if modules.is_enabled(m["id"], cfg)]
+    return [m["plasmoid"] for m in mods if modules.is_enabled(m, cfg)]
 
 
 def meter_plasmoids(cfg=None, include_disabled=True):

@@ -17,8 +17,7 @@ atom modules set <id> <key> <value> [<key> <value> ...]
 
 
 A module whose `module.json` can't be used (not JSON, a list where an object goes...) is left out, and everything else
-goes on without it: `atom doctor` names it and says why. The same goes for a `modules.<id>` in `settings.json` that isn't
-an object.
+goes on without it: `atom doctor` names it and says why. It names what `settings.json` says of a module that can't be, too.
 
 ## Writing a Standalone Optional / Drop-In Module
 
@@ -54,7 +53,7 @@ Create `~/.config/atom-plasma/modules/<id>/` with:
     ]
   }
   ```
-- **`config`** — the module's options, each `{key, label, desc, type, default}` with a `type` of `bool`, `choice` (`options`: `[{value, label, dots?}]`), `int` or `number` (`min`, `max`, `step`, `unit`) or `string` (`placeholder`). **Where they show:** an option that changes what is seen says `"look": true` and is drawn on the **Theme page** (Modules: switches and choices only); every other one goes on the module's own page in **Atom Settings** (Settings → Atom → its name), under the heading its `section` names, in the manifest's order. A module needs no code for either. Read them live in QML with `Prefs.moduleOpt(id, key, fallback)`, in Python with `modules.module_config(id)`.
+- **`config`** — the module's options, each `{key, label, desc, type, default}` with a `type` of `bool`, `choice` (`options`: `[{value, label, dots?}]`), `int` or `number` (`min`, `max`, `step`, `unit`) or `string` (`placeholder`). An option for people who know it can be `"hidden": true` (on no page; `atom set modules.<id>.config.<key>`), and only such a one can be `data`: a list or an object of your own. `default`, `min`, `max` and the choices are the only place they're said: Atom checks every change against them. **Where they show:** an option that changes what is seen says `"look": true` and is drawn on the **Theme page** (Modules: switches and choices only); every other one goes on the module's own page in **Atom Settings** (Settings → Atom → its name), under the heading its `section` names, in the manifest's order. A module needs no code for either. Read them live in QML with `Prefs.moduleOpt(id, key, fallback)`, in Python with `modules.module_config(id)` (whatever `settings.json` has, that gives you a value that can be).
 - **`capabilities` and `probes`** — what the module needs (a built-in one on `auto` is on where that's there; `auto` for one of yours is off). `capabilities` names them: the ones Atom probes (`battery`, `steam`, `nvidia`, `arch`...: `found()` in [atom/caps.py](../atom/caps.py)) or your own, each with a probe that says how it's found: any of the `commands` on the PATH, or any of the `paths` there (`~/` is the home). A name Atom probes keeps Atom's answer.
 - **Optional `colours`** — named colours of your own (`"#rrggbb"`), put in every palette at the next theme run: `{{chatgpt}}` in the templates, `pal.values.chatgpt` in QML. For `pal.chatgpt`, give your QML module a palette type of its own: `RicePalette { readonly property color chatgpt: values.chatgpt ?? "#10a37f" }` (example: `modules/claude/qml/AtomClaude/ClaudePalette.qml`). A name the palette has already stays the palette's.
 - **Optional `packages`** (modules in this repository only) — `{"arch": [{"pkg": "jq"}]}`: what the updater installs with an update while the module is set to on, and on a fresh install when it's detected.

@@ -9,7 +9,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from . import bar, depth, deskclock, displays, kde, layout, lock, migrate, palette, panel, presets, util, walls
+from . import bar, depth, deskclock, displays, kde, layout, lock, migrate, options, palette, panel, presets, util, walls
 from .util import CACHE, HOME, STATE
 from .walls import palette_for, with_meta
 
@@ -244,11 +244,11 @@ def desk_layout(img, s):
 
 
 def media_screen(ss, cfg):
-    """The screen whose clock carries the music card and the modules' overlays (its connector): settings desk_media
+    """The screen whose clock carries the music card and the modules' overlays (its connector): the setting desk.media
     (a display id, or a connector) while it's plugged in;
     else the only screen; else one beside the main bar's screen (with two, the other one; with more, the
     biggest of those touching it)."""
-    want = cfg.get("desk_media")
+    want = options.get("desk.media", cfg=cfg)
     chosen = next((s for s in ss if want and want in (s.get("id"), s["name"])), None)
     if chosen:
         return chosen["name"]
@@ -268,37 +268,10 @@ def media_screen(ss, cfg):
     return max(near, key=area)["name"]
 
 
-MUSIC = ("on", "off")
-
-
-def music_mode(cfg=None):
-    """settings desk.music: what's playing shows on the desk (the music card, and a line under the other clocks), or not."""
-    v = str(((cfg or {}).get("desk") or {}).get("music", "on")).lower()
-    return v if v in MUSIC else "on"
-
-
-TOP_SIZE = 1.05    # the top bar's own size on each screen's standard size (settings top.size)
-TOP_RANGE = (0.6, 2.0)
-
-
-def top_size(cfg):
-    """The top bar's own size (Glimpse's strip and the shelf it opens; the Theme page's "Top bar size"): times
-    each screen's standard size, apart from the taskbar's size (ui)."""
-    try:
-        v = float((cfg.get("top") or {}).get("size", TOP_SIZE))
-    except (TypeError, ValueError):
-        return TOP_SIZE
-    return round(min(TOP_RANGE[1], max(TOP_RANGE[0], v)), 2)
-
-
 def top_scale(s, cfg):
-    """The top bar's scale on screen s (palette _topScale), from s's standard size (`comfort`). Settings from
-    before it had a size of its own (ui.top: a ratio to the taskbar's size) keep that until migrate.py moves
-    them to top.size."""
-    ui = cfg.get("ui") or {}
-    if "top" in ui:
-        return round(s["ui"] * float(ui["top"]), 2)
-    return round(s.get("comfort", 1.0) * top_size(cfg), 2)
+    """The top bar's scale on screen s (palette _topScale: Glimpse's strip and the shelf it opens): its own size times the
+    screen's standard size (`comfort`), apart from the taskbar's."""
+    return round(s.get("comfort", 1.0) * options.get("strip.size", cfg=cfg), 2)
 
 
 def retop(cfg=None):
@@ -310,23 +283,19 @@ def retop(cfg=None):
         p = util.load_json(f)
         if not isinstance(p, dict) or "_standard" not in p:
             continue
-        t = top_scale({"ui": p.get("_scale", 1.0), "comfort": p["_standard"]}, cfg)
+        t = top_scale({"comfort": p["_standard"]}, cfg)
         if p.get("_topScale") != t:
             changed += util.write_if_changed(f, json.dumps(dict(p, _topScale=t), indent=2) + "\n")
     return changed
 
 
-CLOCK_PT = 11      # the bar clock's points at UI size 1 (settings ui.clock_pt)
+CLOCK_PT = 11      # the bar clock's points at size 1
 
 
-def clock_pt(s, cfg):
-    return round(float((cfg.get("ui") or {}).get("clock_pt", CLOCK_PT)) * s["ui"])
-
-
-def size_clocks(bars, by_screen, cfg):
-    """KDE's clock, on Atom's bars that have it, in its screen's size (ui.clock_pt x that screen's UI size): a bar moves
-    to another screen when screens are unplugged (the main bar always sits on screen 0)."""
-    want = {str(b["id"]): clock_pt(by_screen[b["screen"]], cfg) for b in bars if b["kind"] == "atom" and b["screen"] in by_screen}
+def size_clocks(bars, by_screen):
+    """KDE's clock, on Atom's bars that have it, in its screen's size: a bar moves to another screen when screens are
+    unplugged (the main bar always sits on screen 0)."""
+    want = {str(b["id"]): round(CLOCK_PT * by_screen[b["screen"]]["ui"]) for b in bars if b["kind"] == "atom" and b["screen"] in by_screen}
     if want:
         try:
             panel.shell(util.script("clock-sizes", want=want))
@@ -369,27 +338,26 @@ def apply_screens(ss, cfg, fallback):
     pals = {}
     ovs = presets.overrides()
     music = media_screen(ss, cfg)
-    theme_name = presets.current_theme(ss, ovs)
+    theme_name = presets.current_theme(ss)
     desk_mods = modules.desk_flags(cfg)
     desk_ovs = modules.desk_overlays(cfg)
     from . import materials
     top = {"overlays": modules.top_overlays()}         # modules' top-strip components (Glimpse's band loads them)
     control = {"tiles": modules.control_tiles()}       # modules' quick toggles (the Control Center)
     bar_buttons = buttons.every()                      # what a button on a bar can be (com.viviatech.button)
-    mats = materials.of_screens(ss, cfg)               # what each screen's surfaces are made of
     by_name = {}
     for s in ss:
         img = Path(s["image"]) if s["image"] else None
         is_media = s["name"] == music
         desk = {
-            "media": is_media and music_mode(cfg) == "on",
-            "music": music_mode(cfg) == "on",
+            "media": is_media and options.get("desk.music", cfg=cfg),
+            "music": options.get("desk.music", cfg=cfg),
             **{k: is_media and v for k, v in desk_mods.items()},
             "overlays": desk_ovs if is_media else [],
             "theme": theme_name,
         }
         p = dict(screen_palette(s, img, cfg, ovs.get(s["id"]), fallback, desk), _top=top, _control=control,
-                 _buttons=bar_buttons, _materials=mats[s["id"]])
+                 _buttons=bar_buttons)
         util.write_if_changed(STATE / f"palette-{s['name']}.json", json.dumps(p, indent=2) + "\n")
         pals[s["screen"]] = by_name[s["name"]] = p
     materials.write_windows(ss, by_name, cfg)          # the windows' material, for KWin (pkg/atom-glass)
@@ -400,4 +368,4 @@ def apply_screens(ss, cfg, fallback):
         bars = bar.bars()
     except (subprocess.CalledProcessError, ValueError):
         return
-    size_clocks(bars, {s["screen"]: s for s in ss}, cfg)
+    size_clocks(bars, {s["screen"]: s for s in ss})

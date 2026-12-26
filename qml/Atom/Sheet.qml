@@ -241,7 +241,7 @@ Item {
         rimB: sheet.rimB
         lift: sheet.lift
         material: sheet.material
-        area: "sheets"
+        area: "panels"
         live: sheet.liveGlass
         pal: sheet.pal
         screenSize: Qt.size(sheet.width, sheet.height)

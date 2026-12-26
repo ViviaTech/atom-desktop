@@ -2,14 +2,20 @@
 """Atom Desktop: set a wallpaper and re-theme the desktop from it.
 
     atom <image>             set a specific image
-    atom next|prev           step through the wallpaper collection (settings wallpaper_dir)
+    atom next|prev           step through the wallpaper collection (settings wallpaper.folder)
     atom random              pick a random one
     atom restore             re-apply the current wallpaper's theme
     atom screens-changed     after screens are plugged in, out or moved (atom-displayd runs it): every screen
                              gets all of Atom (wallpaper, desk, bar, tiling, palette; atom/reconcile.py)
+    atom set SETTING VALUE|default
+                             any of Atom's settings by its name (desk.date, taskbar.tint, launcher.size ...), checked, applied
+                             and undoable; a screen can have its own where --screen names one (without it: every screen)
+    atom get [SETTING] [--json]
+                             what a setting is, and what it can be; the start of a name (desk): all under it; nothing: all
+                             there are. Atom's own list, with what each does: atom/options/table.py
     atom settings patch [JSON]
-                             change settings.json by a JSON object (here or on stdin): only the keys it names, null
-                             takes one out (Atom Settings' Apply, the on-screen keyboard's size)
+                             `atom set` for several at once, as a JSON object like settings.json (here or on stdin): only
+                             what it names changes, null: as if never chosen (Atom Settings' Apply)
     atom setup               the one-shot settings that don't follow the wallpaper (window chrome, Dolphin,
                              Darkly): run once, and again only to put them back
     atom thumbs              (re)build picker thumbnails
@@ -19,25 +25,25 @@
                              glass or Clear (or one of yours), on a PLACE: taskbar, launcher (and the power page), panels,
                              windows (apps, notifications, the game menu, Atom Settings), keyboard, or everywhere
                              (default). `atom material taskbar blur`. --screen: a connector or display id (default: every
-                             screen). No NAME: what each screen wears. Settings materials.<display id>, by id: solid,
-                             satin, aurora, matte (Sanded glass), clear (Blur), liquid, none (Clear); with --id, NAME is one
-                             of those; --part PLACE,PLACE: the places as the settings name them (panels: sheets)
+                             screen). No NAME: what each screen wears. Settings <place>.material, by id: solid, satin,
+                             aurora, matte (Sanded glass), clear (Blur), liquid, none (Clear); with --id, NAME is one of
+                             those; --part PLACE,PLACE: several places at once
     atom material modifier [--screen NAME] PLACE KEY VALUE|auto
-                             what a place (a part, taskbar_docked or the keyboard's keys) adds to its material: readable
-                             on|off (keep text readable), tint surface|accent|primary|tertiary|#rrggbb, amount 0..1,
-                             frost 0..24 (Liquid glass, px), outline 0..1 and material NAME (the keys); PLACE reset;
-                             nothing: as they are. Settings material_places
+                             what a place (one of those, taskbar.docked or the keyboard's keys) adds to its material:
+                             readable on|off (keep text readable), tint surface|accent|primary|tertiary|#rrggbb, amount
+                             0..1, frost 0..24 (Liquid glass, px), outline 0..1 and material NAME (the keys); PLACE reset;
+                             nothing: as they are. Settings <place>.<key>
     atom material mix [--screen NAME] [save NAME PLACE | wear ID PLACE | remove ID]
                              a material and what a place adds to it, kept under a name to wear on any place (without
                              --screen: saved from the main screen, worn on every one); nothing: the ones there are.
-                             Settings material_mixes
+                             Settings mixes
     atom material add PATH      check a material of your own (a folder with material.json + material.glsl, or
                              one .glsl file with its manifest; qml/Atom/materials/README.md), build it for Atom
                              and KWin, keep it in ~/.config/atom-plasma/materials/<id> (the same id again replaces it)
     atom material check PATH      the same checks and builds, keeping nothing
     atom material list [--json]      every material there is (* = worn somewhere; yours marked)
     atom material remove ID      forget one of yours (screens wearing it go back to what they'd wear without it)
-    atom material set ID PARAM VALUE|default      a material's parameter (settings material_params.<id>)
+    atom material set ID PARAM VALUE|default      a material's parameter (settings materials.<id>.<param>)
     atom material sync       rebuild your materials that changed or were built for an older Atom
     atom bar [list]          every bar: id, Plasma screen, edge, style (or KDE's panel), its islands
     atom bar style [--bar ID|all] [NAME]
@@ -56,10 +62,9 @@
                              a new Atom bar from today's template (default: the main screen's bottom edge)
     atom keys [--json]       Atom's keys that work anywhere (KDE's shortcut service has them): set KEY 'Meta+G' [--take: from
                              whoever has it], clear KEY, reset KEY|--all, run KEY (atom/keys.py)
-    atom backdrop NAME       = material --part launcher NAME (every screen; legacy `noise` and `atom blur` too)
     atom selector [NAME]     the focus's highlight (launcher pages, Atom Settings): fade (default; lands in place) or
                              glide (travels), or a style of yours in ~/.config/atom-plasma/selectors/<id>; no
-                             NAME lists them (* = in use); settings selector.style
+                             NAME lists them (* = in use); settings motion.ring
     atom lockscreen [NAME | depth on|off|auto]
                              the lock screen's face, over the wallpaper and under Plasma's own prompt: monument
                              (default; the time as wide as the screen), still, orbit, one of yours in
@@ -72,11 +77,11 @@
                              atom); any folder of the launcher's ui/styles/ with a Stage.qml is a style; settings
                              launcher.style, applied at the next opening
     atom top size F          the top strip's own size (and the shelf of windows it opens), apart from the taskbar's: 1 =
-                             each screen's standard size; settings top.size, applied live
+                             each screen's standard size; settings strip.size, applied live
     atom top strip [KEY=VALUE...]
                              the strip at the top of every screen: show on|off, look pills|line, height 3..16, names,
                              pictures and music on|off (what the open shelf shows), order name|screen|recent, hold MS (how
-                             long to push over a fullscreen window); nothing: as it is (atom/strip.py)
+                             long to push over a fullscreen window); nothing: as it is. settings strip.*
     atom desk clock [NAME]   the desktop's clock: quiet (default; small, on a calm corner), or a face of the lock screen's:
                              monument (as wide as the screen), still, orbit, one of yours in ~/.config/atom-plasma/lock-faces;
                              no NAME lists them (* = in use). settings desk.clock
@@ -93,10 +98,10 @@
                              (default on). settings desk.music
     atom icons [--json | NAME]
                              the icon themes there are (* the one in use), or this one from now on: Papirus-Rice is Atom's
-                             coloured set, its folders follow the wallpaper. settings icon_theme (atom/icons.py)
+                             coloured set, its folders follow the wallpaper. settings icons.set (atom/icons.py)
     atom bar gpus [busiest|each]
                              the taskbar's GPU rings: busiest (default) one ring for the busiest awake GPU; each:
-                             a ring per GPU, a sleeping one's empty and dimmed. settings bar.gpus, applied live
+                             a ring per GPU, a sleeping one's empty and dimmed. settings taskbar.gpus, applied live
     atom walls-index         every wallpaper as the theme engine sees it (mood, hue, the palette it would make), for
                              Atom's Theme page: ~/.cache/rice/walls-index.json, only new or changed files analysed
     atom launcher-data       the launcher's own data (~/.cache/rice/launcher.json): Steam's art for the
@@ -116,8 +121,8 @@
                              Atom goes and KDE's own desktop comes back as it was: it says what it will do and asks
                              first; what you changed since stays. --dry-run: every change it would make, making none;
                              --purge: your settings, saved looks and caches of Atom go too (atom/uninstall.py)
-    atom doctor              is Atom whole here? the machine's capabilities and features (settings
-                             `features` {name: auto|on|off}), the displays, and every installed piece
+    atom doctor              is Atom whole here? the machine's capabilities and modules, the displays, the
+                             settings, and every installed piece
     atom builds [tend [--wait] | glass on]
                              Atom's compiled parts after a system update: what each was built for; tend builds again
                              what another KWin or Qt outgrew (displayd runs it at login and when KWin is updated;
@@ -172,11 +177,11 @@
     atom theme reset         back to the wallpaper's own colours
     atom theme keep on|off
                              a screen's hand-picked colours stay with its next wallpaper (default off); settings
-                             displays.<display id>.keep_colours
+                             colours.keep
     atom undo [ID | --list]
                              back to how the desk was before the last change of its look (a wallpaper, colours, a
                              material, a size, the launcher, a saved look loaded, replaced or deleted...), all of
-                             it; again: the one before. The last six are kept: --list names them, ID goes back
+                             it; again: the one before. The last twenty are kept: --list names them, ID goes back
                              to before that one (atom/undo.py)
     atom redo                take an undo back
 
@@ -205,17 +210,9 @@ Writes / applies:
     kwinrc [Round-Corners]                      gradient window border (primary -> tertiary), per screen
     the icon theme, the look-and-feel's splash palette, VS Code, btop, MangoHud, Zen, fastfetch,
     keyboards on Automatic (rgb.py), the login screen's stage (boot.py)
-Settings: ~/.config/atom-plasma/settings.json over the repo's settings.default.json: soft_tint (how far the soft mood's surfaces lean toward
-Tokyo Night's indigo), depth (extra darkness for dark surfaces), light_ui (light wallpapers turn the
-desktop light: frosted Plasma Style "Rice-Light", a light KDE scheme, white-frost islands and popups;
-terminals and apps keep a dark twin palette), ui {auto (default true: each screen gets the standard size
-for its pixel density and viewing distance, atom/displays.py), size (the overall preference: x that with
-auto, the size itself without), top (the Glimpse band next to the bar widgets), clock_pt (the bar clock's
-points at size 1)}, displays {<display id>: {size}} (one screen's own size), icon_theme, desk_media (the
-display id whose desktop clock carries the music card and the modules' overlays; by default the only
-screen, else one beside the main bar's), weather {"city": ...} and calendar {"holidays": a country or region code, "none"} (without them the time zone's and the
-system's: atom/place.py), terminal {font, size, opacity, padding}, wallpaper_dir,
-wallhaven_* (wallhaven.py); what a module reads is in its folder. Display ids: `atom displays`. The current-wallpaper symlink is ~/.local/state/rice/wallpaper.
+Settings: ~/.config/atom-plasma/settings.json holds what was chosen; what there is to choose, and what each is until then, is
+atom/options/table.py's (`atom get`). A setting's name is its place in the file ("desk.date"), and what one screen has of its
+own is under screens.<display id> (`atom displays`). The current-wallpaper symlink is ~/.local/state/rice/wallpaper.
 """
 import difflib
 import json
@@ -287,13 +284,8 @@ def meant(what, word, there):
     return f"No {what} is called “{word}”." + (f" Did you mean “{next(t for t in there if t.lower() == near[0])}”?" if near else " There are: " + ", ".join(there))
 
 
-PLACES = {"taskbar": "taskbar", "launcher": "launcher", "panels": "sheets", "windows": "windows", "keyboard": "keyboard"}      # (as said: as kept)
-
-
-def launcher_styles():
-    """The launcher's styles: simplified (its Stage.qml) and every ui/styles/NAME/ holding a Stage.qml."""
-    d = util.ROOT / "plasmoids/com.viviatech.launcher/contents/ui/styles"
-    return ["simplified"] + sorted(x.name for x in d.iterdir() if (x / "Stage.qml").exists()) if d.is_dir() else ["simplified"]
+PLACES = ("taskbar", "launcher", "panels", "windows", "keyboard")
+FORMER = {"sheets": "panels", "taskbar_docked": "taskbar.docked", "keys": "keyboard.keys"}      # (places by the names they had)
 
 
 def bar_material(args, screen=None):
@@ -305,15 +297,27 @@ def bar_material(args, screen=None):
     return args[-1] not in bar.style_ids() and (screen is not None or bool(materials.find(args[-1])))
 
 
+def everywhere(ids, ss):
+    """The screens `ids` as options.change() takes them: None when they're all there are."""
+    return None if ids is None or set(ids) >= {s["id"] for s in ss} else ids
+
+
 def material_command(cmd, rest, screen=None):
-    """rice.py material add|check|list|remove|set|sync (atom/material_kit.py: materials as plugins) modifier (what a
-    place adds to its material, on `screen` or on every one) and mix (both under a name). Returns the exit status (0, or the message to exit with)."""
-    from atom import material_kit as kit, materials
+    """atom material add|check|list|remove|set|sync (atom/material_kit.py: materials as plugins) modifier (what a place adds to
+    its material, on `screen` or on every one) and mix (both under a name). Returns the exit status (0, or the message to
+    exit with)."""
+    from atom import material_kit as kit, materials, options
+    from atom.options.commands import screens_asked
+    from atom.options.table import ADDS
     by_id, rest = "--id" in rest, [a for a in rest if a != "--id"]
     mine = lambda name: (None if by_id else materials.find(name)) or name           # (a name on the Theme page, or an id)
-    area = lambda name: PLACES.get(name, name)
-    say = lambda v: "auto" if v in (None, "") else ("on" if v else "off") if isinstance(v, bool) else str(v)
-    adds = lambda title: lambda m: [f"{title}: " + "  ".join(f"{k} {say(v)}" for k, v in m.items())]
+    text = lambda path, v: options.find(path).kind.text(v)
+
+    def place(name):
+        name = FORMER.get(name, name)
+        if name not in ADDS:
+            raise ValueError(f"no place {name!r} ({', '.join(ADDS)})")
+        return name
     try:
         if cmd in ("add", "check"):
             if len(rest) != 1:
@@ -329,7 +333,7 @@ def material_command(cmd, rest, screen=None):
                   + (" and KWin" if checked else " (KWin's build not checked: needs glslangValidator)")
                   + f"\n  wear it: atom material {mid}  (or on the Theme page)")
             if was_worn:            # (worn already: its new build goes under the windows too)
-                materials.refresh_windows()
+                materials.apply()
             return 0
         if cmd == "list":
             cat = materials.catalog()
@@ -355,24 +359,17 @@ def material_command(cmd, rest, screen=None):
                 return f"no material of yours called “{rest[0]}”"
             print(f"removed {mid}")
             if worn:
-                print("  worn on " + ", ".join(f"{part} on {conn}" for conn, part in worn) + ": back to what they wore before")
+                print("  worn on " + ", ".join(f"{part} on {conn}" for conn, part in worn) + ": as if it had never been picked there")
                 materials.apply()
             return 0
         if cmd == "set":
             if len(rest) != 3:
                 return "atom material set ID PARAM VALUE|default"
             mid = mine(rest[0])
-            v = kit.set_param(mid, rest[1], rest[2])
-            print(f"{materials.name_of(mid)}: {rest[1]} = {v:g}")
-            if any(part == "windows" for _, part in materials.worn().get(mid, [])):
-                materials.refresh_windows()
+            path = f"materials.{mid}.{rest[1]}"
+            options.change({path: None if rest[2] == "default" else options.named(path).kind.parse(rest[2])})
+            print(f"{materials.name_of(mid)}: {rest[1]} = {text(path, options.get(path))}")
             return 0
-        ss, display = [], None
-        if cmd in ("modifier", "mix") and (cmd == "mix" or screen not in (None, "all")):
-            ss = screens.screens()
-            display = next((s["id"] for s in ss if screen in (s["name"], s["id"])), None)
-            if screen not in (None, "all") and not display:
-                return f"no screen {screen}"
         if cmd == "mix":
             if not rest or rest == ["--json"]:
                 found = materials.mixes()
@@ -381,38 +378,44 @@ def material_command(cmd, rest, screen=None):
                 for m in () if rest else found:
                     print(f"{m['id']:<16} {m['name']:<20} {m['material']:<10} " + "  ".join(f"{k} {v}" for k, v in m["adds"].items()))
                 return 0
-            util.hold_lock()        # (wearing one changes the palettes)
+            ss = screens.screens()
+            ids = screens_asked(screen, ss)
             if len(rest) == 3 and rest[0] == "save":
-                told.answer(materials.save_mix(rest[1], area(rest[2]), display or materials.main_id(ss), ss), lambda m: [f"“{m['name']}” is one of your mixes now. Wear it with: atom material mix wear {m['id']} PLACE"])
+                told.answer(materials.save_mix(rest[1], place(rest[2]), (ids or [materials.main_id(ss)])[0]),
+                            lambda m: [f"“{m['name']}” is one of your mixes now. Wear it with: atom material mix wear {m['id']} PLACE"])
                 return 0
             if len(rest) == 3 and rest[0] == "wear":
-                told.answer(materials.wear_mix(rest[1], area(rest[2]), display, ss), lambda m: [f"“{m['name']}” on the {rest[2]}"])
-                materials.apply()
+                told.answer(materials.wear_mix(rest[1], place(rest[2]), everywhere(ids, ss)), lambda m: [f"“{m['name']}” on the {rest[2]}"])
                 return 0
             if len(rest) == 2 and rest[0] == "remove":
                 return 0 if materials.remove_mix(rest[1]) else f"no mix {rest[1]!r}"
             return ("atom material mix [--screen NAME] [--json | save NAME PLACE | wear ID PLACE | remove ID]\n"
-                    f"places: {', '.join(a for a in PLACES)}, taskbar_docked")
+                    f"places: {', '.join(PLACES)}, taskbar.docked")
         if cmd == "modifier":
+            ids = screens_asked(screen) if screen not in (None, "all") else None
+            display = ids[0] if ids else None
             if not rest or rest == ["--json"]:
-                found = materials.all_modifiers(None, display)
+                found = {p: materials.adds(p, display) for p in ADDS}
                 if rest:
-                    print(json.dumps({a: dict(m, modified=materials.is_modified(a, None, display)) for a, m in found.items()}, indent=2))
+                    print(json.dumps(found, indent=2))
                     return 0
-                for a, m in found.items():
-                    print(f"{a:<16} " + "  ".join(f"{k} {say(v)}" for k, v in m.items()))
+                for p, m in found.items():
+                    print(f"{p:<16} " + "  ".join(f"{k} {text(f'{p}.{k}', v)}" for k, v in m.items()))
                 return 0
-            if len(rest) == 2 and rest[1] == "reset":
-                told.answer(materials.reset_modifiers(area(rest[0]), display), adds(rest[0]))
-                return 0
-            if len(rest) == 3:
-                value = mine(rest[2]) if rest[1] == "material" else rest[2]
-                told.answer(materials.set_modifier(area(rest[0]), rest[1], value, display), adds(rest[0]))
+            if len(rest) == 3 or len(rest) == 2 and rest[1] == "reset":
+                p = place(rest[0])
+                if len(rest) == 2:      # (as its material comes; where every screen has something, this one says it doesn't)
+                    values = {f"{p}.{k}": options.find(f"{p}.{k}").default if ids else None for k in ADDS[p]}
+                else:
+                    path, v = f"{p}.{rest[1]}", mine(rest[2]) if rest[1] == "material" else rest[2]
+                    opt = options.named(path)
+                    values = {path: opt.default if v in ("auto", "default", "none") else opt.kind.parse(v)}
+                options.change(values, ids)
+                told.answer(materials.adds(p, display), lambda m: [f"{p}: " + "  ".join(f"{k} {text(f'{p}.{k}', v)}" for k, v in m.items())])
                 return 0
             return ("atom material modifier [--screen NAME] [--json]\n"
                     "atom material modifier [--screen NAME] PLACE KEY VALUE|auto\n"
-                    "atom material modifier [--screen NAME] PLACE reset\n"
-                    f"places: {', '.join(PLACES)}, taskbar_docked, keys (the keyboard's); keys: {', '.join(materials.MODIFIERS)}")
+                    "atom material modifier [--screen NAME] PLACE reset\n" + "\n".join(f"{p}: {', '.join(ks)}" for p, ks in ADDS.items()))
         if cmd == "sync":
             errors = kit.sync()
             for mid, e in errors.items():
@@ -422,6 +425,51 @@ def material_command(cmd, rest, screen=None):
     except (kit.MaterialError, ValueError) as e:
         return f"material {cmd}: {e}"
     return 2
+
+
+def wear_material(arg, rest, given):
+    """atom material [--part PLACE,PLACE] [PLACE] [NAME] (`atom bar style NAME` too). Returns the exit status, or what to say."""
+    from atom import materials, options
+    from atom.options.commands import screens_asked
+    parts, words, by_id = PLACES if arg != "bar" else ("taskbar",), [], "--id" in rest
+    rest = [a for a in rest if a != "--id"]
+    as_places = lambda a: tuple(FORMER.get(x, x) for x in a.lower().split(","))
+    while rest:
+        a = rest.pop(0)
+        if a == "--part" and rest and arg == "material":
+            parts = as_places(rest.pop(0))
+        elif arg == "material" and not by_id and not words and (a.lower() in ("everywhere", "all") or set(as_places(a)) <= set(PLACES)):
+            parts = PLACES if a.lower() in ("everywhere", "all") else as_places(a)
+        else:
+            words.append(a)
+    name = " ".join(words)
+    if wrong := [p for p in parts if p not in PLACES]:
+        return meant("place", wrong[0], PLACES)
+    ss = screens.screens()
+    if not name and arg == "material":
+        for s in ss:
+            m = materials.of(s["id"])
+            print(f"{s['name']:<10} " + "  ".join(f"{p} {m[p] if by_id else materials.name_of(m[p])}" for p in parts))
+        return 0
+    mid = (materials.valid if by_id else materials.find)(name)
+    if not mid and len(words) > 1 and materials.find(" ".join(words[1:])):
+        return meant("place", words[0], PLACES)
+    if not mid:
+        return meant("material", name, materials.ids() if by_id else [materials.name_of(m) for m in materials.ids()]) if name else help_for(["material"])
+    try:
+        ids = everywhere(screens_asked(given, ss), ss)
+    except options.Wrong as e:
+        return str(e)
+    where = "everywhere" if len(parts) == len(PLACES) else "on the " + " and the ".join(p for p in PLACES if p in parts)
+    options.change({f"{p}.material": mid for p in parts}, ids, ("the new material", f"{materials.name_of(mid)} {where}"))
+    print(mid if by_id else f"{materials.name_of(mid)} {where}" + ("" if ids is None else ", on " + ", ".join(s["name"] for s in ss if s["id"] in ids)))
+    return 0
+
+
+def commands_of_one(args):
+    """Is this one setting under a shorter name (`atom desk date short`)?"""
+    from atom.options import commands as one
+    return one.short(args) is not None
 
 
 TELLS = ("update", "modules", "theme", "ui", "screens", "looks", "hdr", "tiling")     # (atom/told.py: words in a terminal, JSON elsewhere)
@@ -478,106 +526,27 @@ def command(arg, args, target, screen_given):
         print(home.write())
     elif arg == "material" and len(args) >= 2 and args[1] in ("add", "check", "list", "remove", "set", "sync", "modifier", "mix"):
         sys.exit(material_command(args[1], args[2:], screen_given))
-    elif arg in ("material", "backdrop", "blur") or bar_material(args, screen_given):
-        # what each screen's surfaces are made of (atom/materials.py; the shell reads the palettes live)
-        from atom import materials
-        rest = args[2:] if arg == "bar" else args[1:]
-        part = {"bar": "taskbar", "backdrop": "launcher", "blur": "launcher"}.get(arg)
-        where, name = screen_given or "all", None
-        if where == "focused":
-            where = theme.focused_output() or "all"
-        by_id, words = "--id" in rest, []
-        rest = [a for a in rest if a != "--id"]
-        while rest:
-            a = rest.pop(0)
-            if a == "--part" and rest and arg == "material":
-                part = rest.pop(0)
-            elif arg == "material" and not by_id and not words and (a.lower() in ("everywhere", "all") or all(x in PLACES or x in materials.PARTS for x in a.lower().split(","))):
-                part = None if a.lower() in ("everywhere", "all") else ",".join(PLACES.get(x, x) for x in a.lower().split(","))
-            else:
-                words.append(a)
-        name = " ".join(words) or None
-        ss = screens.screens()
-        if name is None and arg == "material":
-            for s in ss:
-                m = materials.of(s["id"], util.settings(), materials.main_id(ss))
-                print(f"{s['name']:<10} " + "  ".join(f"{place} {m[p] if by_id else materials.name_of(m[p])}" for place, p in PLACES.items()
-                                                       if not part or p in part.split(",")))
-            sys.exit(0)
-        parts = (part or ",".join(materials.PARTS)).split(",")
-        wrong = next((p for p in parts if p not in materials.PARTS), None)
-        if wrong is not None:
-            sys.exit(meant("place", wrong, list(PLACES)))
-        mid = (materials.valid if by_id else materials.find)(name or "")
-        if not mid and len(words) > 1 and materials.find(" ".join(words[1:])):
-            sys.exit(meant("place", words[0], list(PLACES)))
-        if not mid:
-            sys.exit(help_for(["material"]) if not name else meant("material", name, materials.ids() if by_id else [materials.name_of(m) for m in materials.ids()]))
-        ids = [s["id"] for s in ss if where in ("all", s["name"], s["id"])]
-        if not ids:
-            sys.exit(f"no screen {where}: " + ", ".join(s["name"] for s in ss))
-        util.hold_lock()
-        materials.choose(mid, parts, ids, ss)
-        materials.apply(ss)
-        places = "everywhere" if len(parts) == len(materials.PARTS) else "on the " + " and the ".join(p for p, i in PLACES.items() if i in parts)
-        print(mid if by_id else f"{materials.name_of(mid)} {places}" + ("" if len(ids) == len(ss) else ", on " + ", ".join(s["name"] for s in ss if s["id"] in ids)))
-    elif arg == "selector":         # the focus's highlight style (Rice Selector; Atom Prefs reads it live)
-        from atom import selectors
-        if len(args) < 2:
-            now = selectors.current()
-            for st in selectors.discover():
-                print(("* " if st["id"] == now else "  ") + f"{st['id']:<12} {st['name']}" + ("" if st["builtin"] else "  (yours)"))
-        elif not selectors.choose(args[1]):
-            sys.exit("atom selector " + "|".join(st["id"] for st in selectors.discover()))
-        else:
-            print(args[1])
-    elif arg == "lockscreen":       # Atom's part of Plasma's lock screen (atom/lock.py)
+    elif arg == "material" or bar_material(args, screen_given):       # what each screen's surfaces are made of (atom/materials.py)
+        sys.exit(wear_material(arg, args[2:] if arg == "bar" else args[1:], screen_given))
+    elif arg == "lockscreen" and args[1:2] == ["sync"]:       # Atom's part of Plasma's lock screen, as it is now (atom/lock.py)
         from atom import lock
-        sys.exit(lock.main(args[1:]))
-    elif arg == "top" and args[1:2] == ["strip"]:       # the strip as it is on every screen (each taskbar reads the file live)
-        from atom import strip
+        lock.main(args[1:])
+    elif arg == "icons" and args[1:] == ["--json"]:
+        print(json.dumps({"themes": theme.icon_themes()}))
+    elif arg == "top" and args[1:2] == ["strip"] and (len(args) == 2 or all("=" in a for a in args[2:])):
+        from atom import options
         try:
-            values = strip.parse(args[2:])
+            if len(args) > 2:
+                pairs = [a.partition("=")[::2] for a in args[2:]]
+                options.change({f"strip.{k}": options.named(f"strip.{k}").kind.parse(v) for k, v in pairs})
         except ValueError as e:
             sys.exit(f"top strip: {e}")
-        if values:
-            strip.choose(values)
-        print("\n".join(f"{k} {strip.say(k, v)}" for k, v in strip.now().items()))
-    elif arg == "top":              # its size (palettes' _topScale: Glimpse reads them live)
-        if len(args) < 3 or args[1] != "size":
-            sys.exit("atom top size F   (1 = the standard size on every screen)\natom top strip [KEY=VALUE...]")
-        try:
-            v = round(max(screens.TOP_RANGE[0], min(screens.TOP_RANGE[1], float(args[2]))), 2)
-        except ValueError:
-            sys.exit("the size is a number (1 = the standard size)")
-        util.hold_lock()        # (the palettes change too)
-        util.patch_settings({"top": {"size": v}, "ui": {"top": None}})     # (ui.top: the old ratio to the taskbar's size)
-        screens.retop()
-        print(v)
-    elif arg == "desk" or (arg == "bar" and len(args) >= 2 and args[1] == "gpus"):
-        # the desk clock's look, backing and date, the taskbar's GPU rings (the last three read live through Atom Prefs)
-        from atom import deskclock, gpus, layout, modules
-        known = {("desk", "clock"): ([f["id"] for f in deskclock.styles()], deskclock.current),
-                 ("desk", "backing"): (layout.BACKINGS, layout.backing_mode),
-                 ("desk", "date"): (layout.DATES, layout.date_mode),
-                 ("desk", "music"): (screens.MUSIC, screens.music_mode),
-                 ("bar", "gpus"): (gpus.RINGS, gpus.rings_mode)}
-        key = (arg, args[1] if len(args) > 1 else "")
-        if key not in known or (len(args) > 2 and args[2] not in known[key][0]):
-            sys.exit("\n".join(f"atom {s} {k} [{'|'.join(v[0])}]" for (s, k), v in known.items() if s == arg))
-        current = known[key][1]
-        if len(args) == 2 and key[1] == "clock":
-            deskclock.show()
-            sys.exit(0)
-        if len(args) == 2:
-            print(current(util.settings()))
-            sys.exit(0)
-        util.patch_settings({arg: {key[1]: args[2]}})
-        if key[1] in ("clock", "music"):    # (these are in the screens' palettes)
-            modules.refresh_desk(util.settings())
-        print(args[2])
-    elif arg == "icons":
-        sys.exit(theme.icons_command(args))
+        print("\n".join(f"{k} {options.find(f'strip.{k}').kind.text(v)}" for k, v in options.section("strip").items() if k != "size"))
+    elif arg in ("set", "get") or commands_of_one(args):
+        from atom.options import commands as one
+        sys.exit(one.run(args, screen_given))
+    elif arg in ("desk", "launcher", "top"):
+        sys.exit(help_for([arg]))
     elif arg == "bar":              # Atom bars: list, style, layout, window settings, new (atom/bar.py)
         from atom import bar
         try:
@@ -585,22 +554,6 @@ def command(arg, args, target, screen_given):
             sys.exit(bar.command(args[1:] + (["--screen", screen_given] if screen_given else [])))
         except ValueError as e:
             sys.exit(str(e))
-    elif arg == "launcher" and len(args) >= 2 and args[1] == "style":   # which launcher opens (read live, at the next opening)
-        styles = launcher_styles()
-        if len(args) < 3 or args[2] not in styles:
-            sys.exit("atom launcher style " + "|".join(styles))
-        util.patch_settings({"launcher": {"style": args[2]}})
-        print(args[2])
-    elif arg == "launcher":         # the launcher's own size (Atom Home reads settings.json live)
-        if len(args) < 3 or args[1] != "size":
-            sys.exit("atom launcher size F   (1 = the standard size on every screen)\n"
-                     "atom launcher style " + "|".join(launcher_styles()))
-        try:
-            v = round(max(0.6, min(2.0, float(args[2]))), 2)
-        except ValueError:
-            sys.exit("the size is a number (1 = the standard size)")
-        util.patch_settings({"launcher": {"size": v}})
-        print(v)
     elif arg == "displays":
         ds, cfg = displays.probe(), util.settings()
         if "--json" in args:
@@ -705,9 +658,8 @@ def command(arg, args, target, screen_given):
             ids = [s["id"] for s in ss if where in ("all", s["name"], s["id"])]
             if not r or not ids:
                 sys.exit(f"no screen {where}" if r else f"Atom has no look {name!r}: " + ", ".join(x["id"] for x in presets.READY))
-            presets.wear_ready(r, ids, ss)
-            from atom import materials
-            materials.apply(ss)
+            if failed := presets.wear_ready(r, ids, ss):
+                sys.exit(theme.not_applied(failed))
             print(r["name"])
             return
         if sub == "save":
@@ -716,16 +668,23 @@ def command(arg, args, target, screen_given):
             presets.preset_delete(name)
         else:
             theme.pick("", target, preset=name)
-    elif arg == "settings":     # Atom Settings' Apply: only the keys it names change, null takes one out
+    elif arg == "settings":     # several at once, as a JSON object
+        from atom import options
         if args[1:2] != ["patch"] or len(args) > 3:
-            sys.exit("atom settings patch [JSON]   (a JSON object, here or on stdin, merged into settings.json)")
+            sys.exit("atom settings patch [JSON]   (a JSON object like settings.json, here or on stdin)")
         try:
             patch = json.loads(args[2]) if len(args) > 2 else json.load(sys.stdin)
         except ValueError as e:
             sys.exit(f"settings patch: not JSON: {e}")
         if not isinstance(patch, dict):
             sys.exit("settings patch: a JSON object, please")
-        util.patch_settings(patch)
+        try:
+            _, failed = options.patch(patch)
+        except ValueError as e:
+            sys.exit(f"nothing was changed: {e}")
+        if failed:                  # (saved all the same: Atom Settings tells the two apart)
+            print(theme.not_applied(failed), file=sys.stderr)
+            sys.exit(3)
     elif arg == "manager":
         from atom import manager
         manager.main(args[1:])

@@ -75,7 +75,7 @@ class Declared(unittest.TestCase):
             (Path(d) / "mine").mkdir()
             (Path(d) / "mine/module.json").write_text(json.dumps({"id": "mine", "ui": {"bar_buttons": [{"id": "x"}]}}))
             with mock.patch.object(modules, "USER_DIR", Path(d)):
-                said = modules.problems({})
+                said = modules.problems()
         self.assertEqual(len(said), 1)
         self.assertIn("does nothing", said[0][0])
 

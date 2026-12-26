@@ -24,7 +24,7 @@ Item {
     readonly property var places: [
         { id: "taskbar", name: "Taskbar" },
         { id: "launcher", name: "Launcher" },
-        { id: "sheets", name: "Panels" },
+        { id: "panels", name: "Panels" },
         { id: "windows", name: "Windows" },
         { id: "keyboard", name: "Keyboard" },
     ]
@@ -38,8 +38,10 @@ Item {
     signal turned(string words, bool back)
     property double ranAt: 0                // when the last command began (seconds)
     WatchedJson { id: undoFile; path: sh.home + "/.local/state/rice/undo.json" }
-    readonly property var steps: (undoFile.value && undoFile.value.steps) || []
-    readonly property var redos: (undoFile.value && undoFile.value.redo) || []
+    readonly property var back: undoFile.value && undoFile.value.format === 2 ? undoFile.value : ({})      // (atom/undo.py FORMAT; one of before can't be gone back to)
+    readonly property var steps: back.steps || []
+    readonly property var before: steps.filter(s => s.desk && s.desk.look).slice(-6).reverse()       // (the desks of the last few, to look at)
+    readonly property var redos: back.redo || []
     function undo(id) { if (steps.length) { draft = ({}); run("live:undo", riceCmd(id ? ["undo", String(id)] : ["undo"])) } }
     function redo() { if (redos.length) { draft = ({}); run("live:redo", riceCmd(["redo"])) } }
     // (the file's watch answers a moment after the command that wrote it)
@@ -51,7 +53,7 @@ Item {
     property var activeDraftKeys: []
     property bool activeNoReload: false
     property var draft: ({})                // values shown while they're on their way: { "accent:primary": "#hex", intensity, "kb:<id>:<key>" }
-    readonly property real topSizeValue: draft["slider:top"] !== undefined ? Number(draft["slider:top"]) : ((page && page.top && page.top.size) ? Number(page.top.size) : 1.05)
+    readonly property real topSizeValue: draft["slider:top"] !== undefined ? Number(draft["slider:top"]) : Prefs.get("strip.size")
     // the screen whose own taskbar size can be set: the one being edited (every screen: none)
     readonly property var uiScreen: target === "all" ? null : ((page && page.ui && page.ui.screens) || []).find(s => s.name === target) || null
     readonly property real tsizeValue: {
@@ -188,7 +190,7 @@ Item {
         run("live:" + it.key, riceCmd(argv), { draftKeys: [dk], noReload: it.key === "lsize" })
     }
     function sizeText(v) { return Words.times(v) }
-    // the strip at the top of every screen (atom/strip.py: every taskbar shares ~/.local/state/rice/glimpse.json, live)
+    // the strip at the top of every screen (settings strip.*: every taskbar shares ~/.local/state/rice/glimpse.json, live)
     WatchedJson { id: stripFile; path: sh.home + "/.local/state/rice/glimpse.json" }
     readonly property var strip: Object.assign({ showStrip: true, glimpseStyle: "pills", stripHeight: 8, showNames: false, thumbnails: true, showMedia: true,
                                                  order: "alpha", dwellDelay: 700 }, stripFile.value || {}, draft.strip || {})
@@ -204,7 +206,7 @@ Item {
             if (d && Object.keys(d).every(k => d[k] === v[k])) { const n = Object.assign({}, lm.draft); delete n.strip; lm.draft = n }
         }
     }
-    // the taskbar's GPU rings (settings bar.gpus, read live by sysstats through Prefs.barGpus): offered on machines
+    // the taskbar's GPU rings (settings taskbar.gpus, read live by sysstats): offered on machines
     // with two or more GPUs that can tell their load (Shell.gpus: what sysstats found)
     readonly property int gpuCount: Shell.gpus && Shell.gpus.found && Shell.gpus.found.gpus
         ? Shell.gpus.found.gpus.filter(g => g.smi || (g.missing || []).indexOf("load") < 0).length : 0
@@ -214,7 +216,7 @@ Item {
         { mode: "each", name: "One per GPU", icon: "view_week",
           desc: "A ring for each GPU on the taskbar, a sleeping one's empty and dimmed." },
     ]
-    readonly property string gpuRingsValue: draft.gpus !== undefined ? draft.gpus : Prefs.barGpus
+    readonly property string gpuRingsValue: draft.gpus !== undefined ? draft.gpus : Prefs.get("taskbar.gpus")
     function setGpuRings(mode) {
         if (gpuRingsValue === mode) return
         setDraft("gpus", mode, false)
@@ -257,7 +259,7 @@ Item {
         draftBar({ options: o })
         run("live:baropt:" + key, riceCmd(["bar", "option"].concat(barArgs(), [key + "=" + v])), { draftKeys: ["bar"] })
     }
-    readonly property bool barFollow: draft.follow !== undefined ? draft.follow : Prefs.barFollow
+    readonly property bool barFollow: draft.follow !== undefined ? draft.follow : Prefs.get("taskbar.follow")
     function setBarFollow(on) { setDraft("follow", on, false); run("live:barfollow", riceCmd(["bar", "follow", on ? "on" : "off"]), { draftKeys: ["follow"], noReload: true }) }
     readonly property bool barNewScreens: draft.newScreens !== undefined ? draft.newScreens : barInfo.newScreens !== false
     function setBarNewScreens(on) { setDraft("newScreens", on, false); run("live:barnew", riceCmd(["bar", "new-screens", on ? "on" : "off"]), { draftKeys: ["newScreens"] }) }
@@ -275,7 +277,7 @@ Item {
                      kind: "live", builtin: true, author: "", animated: false, params: [] }
     })
     readonly property var materialNames: {
-        const o = { noise: "Grain" }
+        const o = {}
         for (const m of materialCatalog) o[m.id] = m.name
         return o
     }
@@ -289,14 +291,14 @@ Item {
     function setMaterialParam(mid, pid, v) {
         run("live:mparam:" + mid + ":" + pid, riceCmd(["material", "set", "--id", mid, pid, String(v)]), { noReload: true })
     }
-    // what a place (a part, "taskbar_docked" or "keys") adds to its material, on the screens edited: read back live
+    // what a place (a part, "taskbar.docked" or "keyboard.keys") adds to its material, on the screens edited: read back live
     // through Prefs.adds()
     function placeCmd(area, rest) { return riceCmd(["material", "modifier", "--id"].concat(target === "all" ? [] : ["--screen", target], [area], rest)) }
     function setPlace(area, key, v) { run("live:place:" + area + ":" + key, placeCmd(area, [key, String(v)]), { noReload: true }) }
     function resetPlace(area) { run("live:place:" + area + ":reset", placeCmd(area, ["reset"]), { noReload: true }) }
     // the mixes (Prefs.mixes: live, no reload needed but for what the screens wear)
     function wearMix(m, area) {
-        setDraft("material", { target: target, parts: [area === "taskbar_docked" ? "taskbar" : area], style: m.material })
+        setDraft("material", { target: target, parts: [area === "taskbar.docked" ? "taskbar" : area], style: m.material })
         run("live:material", riceCmd(["material", "mix"].concat(target === "all" ? [] : ["--screen", target], ["wear", m.id, area])), { draftKeys: ["material"] })
     }
     function saveMix(name, area) {
@@ -312,9 +314,8 @@ Item {
     }
     // what a screen wears, with a pick on its way shown already
     function wearing(s) {
-        const m = Object.assign({}, (s && s.materials) || {})
-        const d = draft.material
-        if (d && s && (d.target === "all" || d.target === s.name)) for (const p of d.parts) m[p] = d.style
+        const m = {}, d = draft.material
+        for (const p of places) m[p.id] = d && (d.target === "all" || d.target === s.name) && d.parts.indexOf(p.id) >= 0 ? d.style : Prefs.get(p.id + ".material", s.id)
         return m
     }
     // the materials worn on the places `ps` of the screens edited, by name
@@ -323,16 +324,16 @@ Item {
         for (const s of targets) for (const p of ps) { const n = materialNames[wearing(s)[p]]; if (n && out.indexOf(n) < 0) out.push(n) }
         return out
     }
-    // the looks that come with Atom ([{ id, name, desc, bar: { style, options }, materials }]: atom/presets.py READY), and one of
+    // the looks that come with Atom ([{ id, name, desc, bar: { style, options }, set: { setting: value } }]: atom/presets.py READY), and one of
     // them as a look for its card: this desk with the edited screens in it
     readonly property var ready: (page && page.ready) || []
     function readyLook(r) {
-        return { layout: deskLook.layout.map(e => target === "all" || target === e.name ? Object.assign({}, e, { materials: r.materials, bar: r.bar }) : e) }
+        return { layout: deskLook.layout.map(e => target === "all" || target === e.name ? Object.assign({}, e, { set: Object.assign({}, e.set, r.set), bar: r.bar }) : e) }
     }
     function wearsReady(r) {
         const same = s => {
             const m = wearing(s), b = (barInfo.screens || {})[s.name]
-            return Object.keys(r.materials).every(p => m[p] === r.materials[p])
+            return places.every(p => m[p.id] === r.set[p.id + ".material"])
                 && (!b || (b.style === r.bar.style && Object.keys(r.bar.options).every(k => (b.options || {})[k] === r.bar.options[k])))
         }
         return targets.length > 0 && targets.every(same)
@@ -344,7 +345,12 @@ Item {
         return l.find(e => pl && e.id === pl.from) || l.find(e => e.main) || l[0] || null
     }
     // this desk as a look: what saving it would keep, as far as its card shows it
-    readonly property var deskLook: ({ layout: screens.map(s => Object.assign({}, s, { materials: wearing(s), bar: (barInfo.screens || {})[s.name] })) })
+    readonly property var deskLook: ({ layout: screens.map(s => {
+        const m = wearing(s), ov = s.overrides || {}, set = {}
+        for (const p in m) set[p + ".material"] = m[p]
+        for (const k of ["mood", "primary", "secondary", "tertiary"]) if (ov[k]) set["colours." + k] = ov[k]
+        return Object.assign({}, s, { set: set, bar: (barInfo.screens || {})[s.name] })
+    }) })
     // a fresh page replaces what was shown while on its way
     onPageRawChanged: if (!busy && !hasLive) {
         const d = {}
@@ -352,9 +358,16 @@ Item {
         draft = d
     }
     onTargetChanged: fresh()
+    // the settings say what was on its way: draft's name for it -> the setting
+    property var draftOf: ({ follow: "taskbar.follow", gpus: "taskbar.gpus" })
     Connections {
         target: Prefs
-        function onBarFollowChanged() { if (lm.draft.follow === Prefs.barFollow) { const d = Object.assign({}, lm.draft); delete d.follow; lm.draft = d } }
-        function onBarGpusChanged() { if (lm.draft.gpus === Prefs.barGpus) { const d = Object.assign({}, lm.draft); delete d.gpus; lm.draft = d } }
+        function onValueChanged() {
+            const there = Object.keys(lm.draftOf).filter(k => lm.draft[k] !== undefined && lm.draft[k] === Prefs.get(lm.draftOf[k]))
+            if (!there.length) return
+            const d = Object.assign({}, lm.draft)
+            for (const k of there) delete d[k]
+            lm.draft = d
+        }
     }
 }

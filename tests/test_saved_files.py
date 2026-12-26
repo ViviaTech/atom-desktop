@@ -14,7 +14,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from atom import migrate, presets, util  # noqa: E402
+from atom import migrate, options, presets, util  # noqa: E402
 
 BROKEN = '{"launcher": {"style": "atom"},\n  "ui": {"size": 1.2},\n}\n'       # (a comma too many: a slip in a hand edit)
 
@@ -51,7 +51,7 @@ class Settings(Folder):
 
     def test_a_section_set_in_part_keeps_the_other_defaults(self):
         self.write('{"launcher": {"style": "atom"}}')
-        self.assertEqual(util.settings()["launcher"], {"size": 1.0, "style": "atom"})
+        self.assertEqual({k: v for k, v in options.section("launcher").items() if k in ("style", "size")}, {"size": 1.0, "style": "atom"})
 
     def test_missing_or_empty_is_a_start_from_the_defaults(self):
         for text in (None, "", "\n"):
@@ -60,7 +60,7 @@ class Settings(Folder):
             with util.edit_settings() as cfg:
                 self.assertEqual(cfg, {})
                 cfg["ui"] = {"size": 1}
-            self.assertEqual(json.loads(self.settings.read_text()), {"ui": {"size": 1}})
+            self.assertEqual(json.loads(self.settings.read_text()), {"version": 3, "ui": {"size": 1}})
             self.settings.unlink()
 
     def test_not_an_object_counts_as_broken(self):
@@ -76,10 +76,14 @@ class Settings(Folder):
         self.assertEqual(json.loads(self.settings.read_text()), {"a": 1})
 
     def test_patch_changes_only_what_it_names(self):
-        self.write('{"pad": {"mode": "auto", "speed": 1700}, "mine": [1], "gamekeeper": {"x": true}}')
-        util.patch_settings({"pad": {"speed": 900}, "gamekeeper": None, "battery_saver": {"auto_start": True}})
-        self.assertEqual(json.loads(self.settings.read_text()),
-                         {"pad": {"mode": "auto", "speed": 900}, "mine": [1], "battery_saver": {"auto_start": True}})
+        self.write('{"version": 3, "pad": {"mode": "game", "speed": 1700}, "mine": [1], "gamekeeper": {"notify": false}}')
+        options.patch({"pad": {"speed": 900}, "gamekeeper": {"notify": None}, "battery_saver": {"auto_start": True}, "screens": {"X-1": {"keyboard": {"size": 0.8}}}})
+        now = {"version": 3, "pad": {"mode": "game", "speed": 900}, "mine": [1], "battery_saver": {"auto_start": True}, "screens": {"X-1": {"keyboard": {"size": 0.8}}}}
+        self.assertEqual(json.loads(self.settings.read_text()), now)
+        for wrong in ({"pad": {"sped": 900}}, {"pad": {"speed": "fast"}}, {"screens": {"X-1": {"pad": {"speed": 900}}}}):
+            with self.assertRaises(ValueError):
+                options.patch(wrong)
+        self.assertEqual(json.loads(self.settings.read_text()), now)
 
     def test_the_patch_command_atom_settings_uses(self):
         home = self.t / "home/.config/atom-plasma"
@@ -90,12 +94,12 @@ class Settings(Folder):
             return subprocess.run([sys.executable, str(ROOT / "rice.py"), "settings", "patch"], input=text, text=True,
                                   capture_output=True, env={**os.environ, "HOME": str(self.t / "home")}, timeout=60)
         self.assertEqual(patch('{"pad": {"mode": null}}').returncode, 0)
-        self.assertEqual(json.loads((home / "settings.json").read_text()), {"pad": {"speed": 1500}})
-        r = subprocess.run([sys.executable, str(ROOT / "rice.py"), "settings", "patch", '{"osk": {"AUS-1": {"size": 0.8}}}'],
+        self.assertEqual(json.loads((home / "settings.json").read_text()), {"version": 3, "pad": {"speed": 1500}})
+        r = subprocess.run([sys.executable, str(ROOT / "rice.py"), "settings", "patch", '{"screens": {"AUS-1": {"keyboard": {"size": 0.8}}}}'],
                            stdin=subprocess.DEVNULL, env={**os.environ, "HOME": str(self.t / "home")}, timeout=60)     # (the keyboard's)
         self.assertEqual(r.returncode, 0)
-        self.assertEqual(json.loads((home / "settings.json").read_text()), {"pad": {"speed": 1500}, "osk": {"AUS-1": {"size": 0.8}}})
-        for wrong in ("[1]", "{", ""):
+        self.assertEqual(json.loads((home / "settings.json").read_text()), {"version": 3, "pad": {"speed": 1500}, "screens": {"AUS-1": {"keyboard": {"size": 0.8}}}})
+        for wrong in ("[1]", "{", "", '{"pad": {"mode": "fly"}}'):
             self.assertNotEqual(patch(wrong).returncode, 0)
         (home / "settings.json").write_text(BROKEN)
         r = patch('{"pad": {"mode": "auto"}}')
@@ -110,7 +114,7 @@ class Settings(Folder):
                 "    with util.edit_settings() as cfg: cfg[f'{sys.argv[3]}{i}'] = i\n")
         ps = [subprocess.Popen([sys.executable, "-c", code, str(ROOT), str(self.t), n]) for n in "abc"]
         self.assertEqual([p.wait(60) for p in ps], [0, 0, 0])
-        self.assertEqual(len(json.loads(self.settings.read_text())), 75)
+        self.assertEqual(len(json.loads(self.settings.read_text())), 76)      # (and the version)
 
 
 class OtherChoices(Folder):
@@ -200,6 +204,32 @@ class Upgrades(Folder):
         with mock.patch.object(migrate, "namespace_v4") as n, mock.patch.object(migrate, "colorizer_v5") as c:
             migrate.upgrade()
         self.assertEqual((n.called, c.called, self.v.read_text()), (False, False, f"{migrate.VERSION}\n"))
+
+    def test_the_names_of_before(self):
+        """6: settings.json and the saved looks in today's names, once; what they were stays beside."""
+        self.v.parent.mkdir()
+        self.v.write_text("5\n")
+        old = '{"version": 2, "icon_theme": "breeze-dark", "desk": {"music": "off"}}'
+        self.write(old)
+        looks = self.t / "looks.json"
+        night = '[{"name": "Night", "layout": [{"id": "Q", "image": "/q.jpg"}], "values": {"icon_theme": "zed"}}]'
+        looks.write_text(night)
+        with mock.patch.object(presets, "PRESETS", looks):
+            migrate.upgrade()
+            self.assertEqual(json.loads(self.settings.read_text()), {"version": 3, "icons": {"set": "breeze-dark"}, "desk": {"music": False}})
+            self.assertEqual((self.settings.with_name("settings.v2.json").read_text(), self.v.read_text()), (old, "6\n"))
+            self.assertEqual([(p["format"], p["set"]) for p in json.loads(looks.read_text())], [(3, {"icons.set": "zed"})])
+            self.assertEqual(looks.with_name("presets.v2.json").read_text(), night)
+            self.assertFalse(migrate.names_v6())
+            self.assertEqual(looks.with_name("presets.v2.json").read_text(), night)
+
+    def test_settings_that_cant_be_read_wait(self):
+        self.v.parent.mkdir()
+        self.v.write_text("5\n")
+        self.write(BROKEN)
+        with mock.patch.object(presets, "PRESETS", self.t / "none.json"):
+            migrate.upgrade()
+        self.assertEqual((self.settings.read_text(), self.v.read_text()), (BROKEN, "5\n"))
 
     def test_an_older_state_runs_what_it_lacks(self):
         self.v.parent.mkdir()

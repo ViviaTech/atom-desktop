@@ -20,7 +20,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import bar, changes, kde, kwin, panel, place, presets, screens, style, theme, util, walls, welcome
+from . import bar, changes, kde, kwin, options, panel, place, presets, screens, style, theme, util, walls, welcome
 from .util import HOME, STATE
 
 STEPS = STATE / "first-run.json"
@@ -56,7 +56,7 @@ def _plugin(rel):
 # ---------------------------------------------------------------- the steps
 def where():
     """The weather's city and the holidays' country. The guess isn't saved: it follows the system."""
-    here, chosen = place.here(), (util.settings().get("weather") or {}).get("city")
+    here, chosen = place.here(), options.get("weather.city")
     guess = ", ".join(p for p in (here["city"], place.country_name(here["country"])) if p)
     if chosen:
         return chosen
@@ -66,11 +66,11 @@ def where():
         try:
             hit = place.find(typed)
         except (OSError, ValueError):
-            util.patch_settings({"weather": {"city": typed}})
+            options.change({"weather.city": typed})
             return f"{typed} (looked up once there's a connection)"
         if hit:
             abroad = hit["country"] and hit["country"] != here["country"]
-            util.patch_settings({"weather": {"city": typed}} | ({"calendar": {"holidays": hit["country"].lower()}} if abroad else {}))
+            options.change({"weather.city": typed} | ({"calendar.holidays": hit["country"].lower()} if abroad else {}))
             return hit["label"]
         typed = answer(f"There's no place called {typed}. Another way to write it, or a bigger town nearby (Enter for "
                        + (f"{guess}): " if here["city"] else "no weather): "))

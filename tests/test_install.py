@@ -14,7 +14,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from atom import caps, install, modules, util  # noqa: E402
+from atom import caps, install, modules, undo, util  # noqa: E402
 
 # FAKE_FAIL: words; a command with one of them in its arguments fails
 FAIL = 'for f in $FAKE_FAIL; do case "$*" in *"$f"*) echo "error: $f is broken" >&2; exit 1;; esac; done\n'
@@ -223,7 +223,7 @@ class SwitchingAModule(unittest.TestCase):
         self.ran, self.broken = [], ()
         for target, name, value in ((modules, "HOME", self.tmp), (modules, "USER_DIR", self.tmp / "modules"),
                                     (util, "SETTINGS", self.tmp / "settings.json"), (util, "STATE", self.tmp / "state"),
-                                    (util, "run", self.fake_run)):
+                                    (util, "run", self.fake_run), (undo, "keep", lambda **k: None)):       # (the desk: tests/test_undo.py)
             p = mock.patch.object(target, name, value)
             p.start()
             self.addCleanup(p.stop)

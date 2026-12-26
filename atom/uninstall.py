@@ -172,7 +172,7 @@ def module_hooks(u):
                 u.left += [str(x) for x in said.get("blocked") or []]
                 u.removed |= {Path(x) for x in said.get("rewritten") or []}
                 continue
-        elif "disable" in m["lifecycle"] and modules.is_enabled(m["id"]):
+        elif "disable" in m["lifecycle"] and modules.is_enabled(m):
             done.append(f"{m['name']}: switched off")
             if u.dry:
                 continue

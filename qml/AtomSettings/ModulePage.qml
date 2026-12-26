@@ -16,7 +16,6 @@ Item {
     readonly property var mod: (AtomBackend.modules || ({}))[moduleId] || ({})
     readonly property var feature: (AtomBackend.features || []).find(f => f.id === moduleId) || null
     readonly property var sections: mod.sections || []
-    readonly property var config: mod.config || ({})
 
     implicitWidth: 1000
     implicitHeight: pageCol.implicitHeight
@@ -75,14 +74,15 @@ Item {
                         model: sec.options.length
                         delegate: AtomOptionRow {
                             required property int index
+                            readonly property string path: "modules." + modPage.moduleId + ".config." + option.key
                             Layout.fillWidth: true
                             Layout.maximumWidth: 1000
                             nav: modPage.nav
                             option: sec.options[index] || ({})
-                            value: modPage.config[option.key]
+                            value: AtomBackend.values[path] ?? option.default
                             fkey: "mod:" + modPage.moduleId + ":" + option.key
                             sectionItem: sec
-                            onPicked: next => AtomBackend.setModuleOption(modPage.moduleId, option.key, next)
+                            onPicked: next => AtomBackend.set(path, next)
                         }
                     }
                 }

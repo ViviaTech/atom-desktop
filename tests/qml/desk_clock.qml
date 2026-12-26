@@ -4,7 +4,7 @@ import Atom
 
 // The desk's clock (plasmoids/com.viviatech.desk ClockWindow.qml), offscreen. The test (tests/test_desk_clock.py)
 // copies ClockWindow.qml and Weather.js beside this file with stand-ins: a plain transparent DeskWindow (the
-// real one is a layer-shell window) and an Atom module holding only Prefs (deskBacking, deskDate from the
+// real one is a layer-shell window) and an Atom module holding only Prefs (desk.backing, desk.date from the
 // arguments). Saves the clock's window (the test lays it over the wallpaper) and prints "clock <json>": what it kept,
 // where the text lies (all of it, the time, the date), the date's text, the backing, the depth effect.
 // <depth.json>: the palette's `_depth` (atom/depth.py), or "" for none. <notice>: a notice's text, or "" for none.
@@ -43,8 +43,7 @@ Window {
         }
     }
     Component.onCompleted: {
-        Prefs.deskBacking = win.args[5]
-        Prefs.deskDate = win.args[8] || "auto"
+        Prefs.set = { "desk.backing": win.args[5], "desk.date": win.args[8] || "auto" }
         function read(f) {
             const xhr = new XMLHttpRequest()
             xhr.open("GET", "file://" + f, false)

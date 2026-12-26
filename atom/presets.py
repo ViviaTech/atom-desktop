@@ -1,68 +1,65 @@
-"""Themes (presets, "saved looks"): everything the Theme page sets but Modules, under a short name: every
-screen's wallpaper, hand-picked colours, materials (and what each place adds to its own), taskbar style (with its
-options, edge and length: how it looks, never which widgets are on it) and own taskbar size, the screen that drives
-the theme, the launcher's style and size, the selector, the top bar's and taskbar's sizes, the lock screen, the icons and the
-keyboards' lighting; and the hand-picked colours themselves (overrides), per display. Beside that each screen's `colours` as
-they were, for its card only (the Theme page draws a look from what it holds: LookCard.qml).
+"""Themes (presets, "saved looks"), under a short name: every setting that is part of the look (atom/options/table.py: part
+LOOK) as it was used, everybody's (`set`) and what each screen had (its entry's `set`: hand-picked colours, materials, sizes),
+every screen's wallpaper and how its taskbar looks (`bar`: style, options, edge and length, never which widgets are on it), and
+the screen that drives the theme. Beside that each screen's `colours` as they were, for its card only (the Theme page draws a
+look from what it holds: LookCard.qml).
 
 Everything here is keyed by display id (atom/displays.py: the monitor's EDID identity), not by connector, so
 a monitor keeps its colours and its place in a theme when it moves to another port.
 
-A theme remembers the screens it was saved on (`layout`: id, name, label, place and size, main, image,
-hand-picked colours). Loaded on another set of screens, plan() maps it:
+A theme remembers the screens it was saved on (`layout`: id, name, label, place and size, main, image, set). Loaded on another
+set of screens, plan() maps it:
   1. same monitor            -> its own wallpaper (and colours)
   2. by role                 -> the theme's main screen to the main screen now, then the theme's other
                                 screens to the remaining ones, left to right
   3. screens still left over -> the main screen's wallpaper (a new screen mirrors the main one; the user
                                 changes it from there)
-A screen's materials and taskbar style go with its wallpaper; its own taskbar size only to the same monitor (a size fits a
-monitor, not a role). Looks saved before a part was stored leave that part as it is when loaded. A look keeps the
-parameters of the materials it wears (`material_params`); a material of yours removed since leaves the parts that
-wore it as they are.
+A screen's settings and taskbar style go with its wallpaper; its own size only to the same monitor (a size fits a monitor, not
+a role). A setting a look doesn't have (it was saved before there was one) or can't have any more (a material removed since)
+stays as it is when it's loaded. Of the materials' parameters a look keeps those of the ones it wears.
 """
-import json
 import sys
 from pathlib import Path
 
-from . import displays, materials, util
+from . import options, util
+from .options import format as names
+from .options.table import ADDS, PLACES as SURFACES
 from .util import STATE
 from .walls import CURRENT
 
 PRESETS = STATE / "presets.json"
 OVERRIDES = STATE / "overrides.json"    # {display id: {mood, primary, secondary, tertiary, intensity}}
 LEAD = STATE / "theme-screen"           # the display id whose wallpaper drives the global theme
-FORMAT = 2                              # presets.json entries: 1 = {screens: {connector: image}}, 2 = layout
 
 PRESET_LEN = 24     # the longest name: one line under its card
 LIGHTS = STATE / "rgb.json"             # the keyboards' lighting (bin/rgb.py)
-# the settings a look keeps (settings.json section -> keys): the Theme page's Launcher, Desktop and Lock screen; and those that
-# are no section (a look's `values`)
-LOOK_SETTINGS = {"launcher": ("style", "size"), "selector": ("style",), "top": ("size",), "ui": ("size", "auto"),
-                 "desk": ("clock", "backing", "date", "music"), "bar": ("gpus",), "lock": ("face", "depth")}
-LOOK_VALUES = ("icon_theme",)
 # The looks that come with Atom: the taskbar's style and shape, and what every surface is made of. They leave the wallpaper and
 # its colours alone, so they're worn over any (`rice.py look wear ID`).
-_every = lambda m, **other: {**{p: m for p in materials.PARTS}, **other}
+_every = lambda m, **other: {f"{p}.material": other.get(p, m) for p, (_, _, own) in SURFACES.items() if own}
 READY = (
     {"id": "solid-ground", "name": "Solid ground", "desc": "Islands at the screen's edge. Nothing shows through anything.",
-     "bar": {"style": "islands", "options": {"corner": "soft", "gap": "normal"}}, "materials": _every("solid")},
+     "bar": {"style": "islands", "options": {"corner": "soft", "gap": "normal"}}, "set": _every("solid")},
     {"id": "clear-water", "name": "Clear water", "desc": "Drops of glass that bend what's behind them, far apart.",
-     "bar": {"style": "bubbles", "options": {"corner": "pill", "gap": "wide"}}, "materials": _every("liquid")},
+     "bar": {"style": "bubbles", "options": {"corner": "pill", "gap": "wide"}}, "set": _every("liquid")},
     {"id": "frosted-glass", "name": "Frosted glass", "desc": "One bar from side to side; everything is blurred under fine grain.",
-     "bar": {"style": "full", "options": {"gap": "normal"}}, "materials": _every("matte")},
+     "bar": {"style": "full", "options": {"gap": "normal"}}, "set": _every("matte")},
     {"id": "northern-light", "name": "Northern light", "desc": "Round islands washed with the wallpaper's three colours.",
-     "bar": {"style": "islands", "options": {"corner": "round", "gap": "wide"}}, "materials": _every("aurora")},
+     "bar": {"style": "islands", "options": {"corner": "round", "gap": "wide"}}, "set": _every("aurora")},
     {"id": "soft-silk", "name": "Soft silk", "desc": "Floating groups with a sheen, close together.",
-     "bar": {"style": "bubbles", "options": {"corner": "soft", "gap": "tight"}}, "materials": _every("satin")},
+     "bar": {"style": "bubbles", "options": {"corner": "soft", "gap": "tight"}}, "set": _every("satin")},
     {"id": "bare-desk", "name": "Bare desk", "desc": "The taskbar steps aside for your windows; what's left is clear.",
      "bar": {"style": "drawer", "options": {"corner": "round", "gap": "tight"}},
-     "materials": _every("none", windows="clear", keyboard="clear")},
+     "set": _every("none", windows="clear", keyboard="clear")},
 )
 CARD_COLOURS = ("primary", "secondary", "tertiary", "surfaceLowest", "fg")
 
 
 def presets():
-    return util.load_json(PRESETS, []) or []
+    ps = util.load_json(PRESETS, []) or []
+    if any(p.get("format", 1) < names.LOOKS for p in ps):
+        _, base, _ = names.machine()
+        ps = [names.look(p, base) for p in ps]
+    return ps
 
 
 def save_presets(ps):
@@ -90,34 +87,10 @@ def current_wallpaper():
         return ""
 
 
-def look_settings(cfg):
-    """The settings a look keeps, as they are now (defaults included: loading it brings them back exactly)."""
-    return {sec: {k: (cfg.get(sec) or {})[k] for k in keys if k in (cfg.get(sec) or {})}
-            for sec, keys in LOOK_SETTINGS.items()}
-
-
 def colours(connector):
     """The colours screen `connector` wears now, as much of them as a look's card shows."""
     p = util.load_json(util.STATE / f"palette-{connector}.json")
     return {k: p[k] for k in CARD_COLOURS if k in p} if isinstance(p, dict) else {}
-
-
-def look_params(worn, cfg=None):
-    """{material id: {param: value}} of the materials in `worn` (dicts of part -> id) that have parameters, as
-    they are now (defaults included: loading the look brings them back exactly)."""
-    from . import material_kit
-    ids = {m for w in worn for m in (w or {}).values()}
-    out = {}
-    for mid in sorted(ids):
-        vals = material_kit.params(mid, cfg)
-        if vals:
-            out[mid] = vals
-    return out
-
-
-def _look_materials(w):
-    """A look entry's materials that are still there: {part: id} (one of yours removed since: left out)."""
-    return materials.entry(w.get("materials") or {})
 
 
 def bar_looks(ss):
@@ -164,56 +137,50 @@ def ready(name):
 def wear_ready(r, ids, ss):
     """Atom's look `r` on the screens `ids` (display ids): each surface as its material comes, the taskbar in its style."""
     from . import bar
-    materials.wear(r["materials"], ids, ss)
-    with util.edit_settings() as cfg:
-        for i in ids:
-            materials.wear_chosen(cfg, i, {})
+    from .options import effects
+    d = options.Draft()
+    asit = {f"{p}.{k}": options.find(f"{p}.{k}").default for p in SURFACES for k in ADDS[p]}
+    d.want(r["set"] | asit, None if set(ids) >= {s["id"] for s in ss} else ids)
+    failed = effects.run(d.write())
     on = {s["screen"] for s in ss if s["id"] in ids}
     bars = [b["id"] for b in bar.bars() if b["kind"] == "atom" and b["screen"] in on]
     if bars:
         bar.set_style(bars, r["bar"]["style"], r["bar"]["options"])
+    return failed
 
 
-def look_now(name, ss, cfg):
-    """The desk as it is, as a look called `name`: every screen (wallpaper, place, hand-picked colours, materials,
-    taskbar, own size), the one driving the global theme, the look's settings and the keyboards' lighting. None when no
-    screen shows a wallpaper."""
+def look_now(name, ss):
+    """The desk as it is, as a look called `name`. None when no screen shows a wallpaper."""
     shown = [s for s in ss if s["image"]]
     if not shown:
         return None
-    ovs, lead = overrides(), lead_screen(ss)
-    mats = materials.of_screens(ss, cfg)
-    own = cfg.get("displays") or {}
-    bars = bar_looks(shown)
+    lead, bars = lead_screen(ss), bar_looks(shown)
+    shared, own = options.worn([s["id"] for s in shown])
+    in_use = {v for w in own.values() for p, v in w.items() if p.endswith(".material")}
+    shared = {p: v for p, v in shared.items() if not p.startswith("materials.") or p.split(".")[1] in in_use}
     layout = []
     for s in shown:
         e = {k: s.get(k) for k in ("id", "name", "label", "x", "y", "w", "h", "main", "image")}
         e["name"] = s.get("display", {}).get("name") or s["name"]      # the monitor's name, not the connector
-        if ovs.get(s["id"]):
-            e["overrides"] = ovs[s["id"]]
-        e["materials"] = mats.get(s["id"]) or dict(materials.DEFAULTS)
-        e["places"] = materials.chosen(s["id"], cfg)
-        e["size"] = (own.get(s["id"]) or {}).get("size")                # None: it follows the taskbar size
+        e["set"] = own[s["id"]]
         if s["id"] in bars:
             e["bar"] = bars[s["id"]]
         e["colours"] = colours(s["name"])
         layout.append(e)
     theme = current_wallpaper()
     lead_entry = next((e for e in layout if e["id"] == lead), None)
-    entry = {"name": name, "format": FORMAT, "layout": layout,
-             "theme": theme if any(e["image"] == theme for e in layout) else layout[0]["image"],
-             "settings": look_settings(cfg), "values": {k: cfg[k] for k in LOOK_VALUES if k in cfg}, "lights": lights(),
-             "material_params": look_params((e["materials"] for e in layout), cfg)}
+    entry = {"name": name, "format": names.LOOKS, "layout": layout,
+             "theme": theme if any(e["image"] == theme for e in layout) else layout[0]["image"], "set": shared}
     entry["lead"] = lead if lead_entry and lead_entry["image"] == entry["theme"] else \
         next(e["id"] for e in layout if e["image"] == entry["theme"])
     return entry
 
 
-def preset_save(name, ss, cfg=None):
+def preset_save(name, ss):
     """The desk as it is (look_now) among the saved looks; one with the same name (any case) is replaced in place,
     keeping its entries for monitors that aren't plugged in now."""
     name = preset_name(name)
-    entry = look_now(name, ss, util.settings() if cfg is None else cfg)
+    entry = look_now(name, ss)
     if not entry:
         sys.exit("no wallpapers to save")
     ps = presets()
@@ -238,24 +205,20 @@ def preset_delete(name):
 
 
 def plan(p, ss):
-    """Where a theme's wallpapers go on the screens now: {screen id: {image, overrides, materials ({} = not
-    saved), from (theme screen id), how ("same" | "role" | "mirror")}}, plus `places` (what each adds to its material)
-    and `bar` (how the taskbar looks) when the look has them, and `size` (the own taskbar size, None = none) on the same
-    monitor. See the module docstring for the rules."""
+    """Where a theme's wallpapers go on the screens now: {screen id: {image, set, from (theme screen id), how ("same" | "role" |
+    "mirror")}}, plus `bar` (how the taskbar looks) when the look has it. See the module docstring for the rules."""
     layout = [e for e in p.get("layout", []) if e.get("image")]
     if not layout or not ss:
         return {}
 
     def take(e, how):
-        return dict(image=e["image"], overrides=e.get("overrides") or {}, materials=e.get("materials") or {},
-                    how=how, **{"from": e["id"]}, **{k: e[k] for k in ("places", "bar") if isinstance(e.get(k), dict)})
+        its = {k: v for k, v in (e.get("set") or {}).items() if how == "same" or k != "ui.size"}
+        return dict(image=e["image"], set=its, how=how, **{"from": e["id"]}, **({"bar": e["bar"]} if isinstance(e.get("bar"), dict) else {}))
     out, used = {}, set()
     for s in ss:                                                # 1. the same monitor
         e = next((e for e in layout if e["id"] == s["id"]), None)
         if e:
             out[s["id"]] = take(e, "same")
-            if "size" in e:
-                out[s["id"]]["size"] = e["size"]
             used.add(e["id"])
     left = [s for s in ss if s["id"] not in out]                # 2. by role: main first, then left to right
     spare = sorted((e for e in layout if e["id"] not in used), key=lambda e: (not e.get("main"), e.get("x", 0)))
@@ -267,71 +230,37 @@ def plan(p, ss):
     src = out.get(main["id"]) or next(iter(out.values()), None) or take(layout[0], "")
     for s in ss:
         if s["id"] not in out:
-            out[s["id"]] = dict({k: v for k, v in src.items() if k != "size"}, how="mirror")
+            out[s["id"]] = dict(src, how="mirror", set={k: v for k, v in src["set"].items() if k != "ui.size"})
     return out
 
 
-def apply_look(p, want, cfg):
-    """Puts a look's settings, materials and own taskbar sizes into `cfg` (the user's settings.json, saved by
-    the caller) for the screens in `want` (plan()), and its keyboards' lighting into rgb.json. Parts a look
-    doesn't have stay as they are. Returns whether a size of the taskbar changed (its bars need refitting)."""
-    sized = False
-    for sec, vals in (p.get("settings") or {}).items():
-        for k, v in (vals or {}).items():
-            if k in LOOK_SETTINGS.get(sec, ()) and (cfg.get(sec) or {}).get(k) != v:
-                cfg.setdefault(sec, {})[k] = v
-                sized = sized or sec == "ui"
-    cfg.update({k: v for k, v in (p.get("values") or {}).items() if k in LOOK_VALUES})
-    mats = cfg.setdefault("materials", {})
+def apply_look(p, want):
+    """A look's settings from now on, for the screens in `want` (plan()). Returns the Changes; nothing is applied."""
+    with util.locked():
+        d = options.Draft()
+        shared = dict(p.get("set") or {})
+        size = {k: shared.pop(k) for k in ("ui.size",) if k in shared}         # (one that fits a monitor: another's stays as it is)
+        d.want(shared, None, strict=False)
+        d.want(size, None, strict=False, keep=True)
+        for i, w in want.items():
+            d.want(w["set"], [i], strict=False)
+        return d.write()
+
+
+def look_matches(p, want, ss, worn):
+    """The look's settings are the ones in use (`worn`: options.worn()), those it has and that can still be."""
+    shared, own = worn
+
+    def holds(path, v, now):
+        opt = now.get(path) != v and options.find(path)
+        return not opt or opt.kind.near(v) is None
     for i, w in want.items():
-        m = _look_materials(w)
-        if m:
-            mats[i] = dict(materials.of(i, cfg), **m)
-        if "places" in w:
-            materials.wear_chosen(cfg, i, w["places"])
-        if "size" in w:
-            own = cfg.setdefault("displays", {}).setdefault(i, {})
-            if own.get("size") != w["size"]:
-                sized = True
-                if w["size"] is None:
-                    own.pop("size", None)
-                else:
-                    own["size"] = w["size"]
-    if not mats:
-        cfg.pop("materials", None)
-    if "displays" in cfg:
-        cfg["displays"] = {k: v for k, v in cfg["displays"].items() if v}
-    own = {mid: vals for mid, vals in (p.get("material_params") or {}).items()
-           if isinstance(vals, dict) and materials.valid(mid) == mid}
-    if own:
-        table = cfg.setdefault("material_params", {})
-        for mid, vals in own.items():
-            table[mid] = dict(table.get(mid) or {}, **vals)
-    if "lights" in p and isinstance(p["lights"], dict) and p["lights"] != lights():
-        with util.locked("rgb"):        # (rgb.py's own lock: its watcher and the tab write the same file)
-            util.save_choices(LIGHTS, p["lights"])
-    return sized
-
-
-def look_matches(p, want, ss, cfg):
-    """The look's settings and the screens' materials are the ones in use (the parts the look has)."""
-    now = look_settings(cfg)
-    for sec, vals in (p.get("settings") or {}).items():
-        if any(k in LOOK_SETTINGS.get(sec, ()) and now.get(sec, {}).get(k) != v for k, v in (vals or {}).items()):
+        its = (p.get("set") or {}) | w["set"]
+        now = shared | own.get(i, {})
+        if "ui.size" in its and "ui.size" not in w["set"]:
+            its.pop("ui.size")              # (a size on another monitor: everybody's)
+        if not all(holds(path, v, now) for path, v in its.items()):
             return False
-    if any(k in LOOK_VALUES and cfg.get(k) != v for k, v in (p.get("values") or {}).items()):
-        return False
-    worn = materials.of_screens(ss, cfg)
-    if not all(worn.get(i, {}).get(part) == v for i, w in want.items() for part, v in _look_materials(w).items()):
-        return False
-    if any("places" in w and materials.chosen(i, cfg) != w["places"] for i, w in want.items()):
-        return False
-    from . import material_kit
-    for mid, vals in (p.get("material_params") or {}).items():
-        if isinstance(vals, dict) and materials.valid(mid) == mid:
-            now = material_kit.params(mid, cfg)
-            if any(k in now and now[k] != v for k, v in vals.items()):
-                return False
     wanted = {i: w["bar"] for i, w in want.items() if w.get("bar")}
     if wanted:                      # (asked last: it's a question to plasmashell)
         from . import bar
@@ -340,17 +269,16 @@ def look_matches(p, want, ss, cfg):
     return True
 
 
-def current_theme(ss, ovs, cfg=None):
-    """The saved theme the screens show right now (what plan() would put on them, the same hand-picked colours,
-    the same wallpaper driving the theme, its settings and materials), or ""."""
-    cur = current_wallpaper()
-    cfg = util.settings() if cfg is None else cfg
+def current_theme(ss):
+    """The saved theme the screens show right now (what plan() would put on them, the same wallpaper driving the theme, its
+    settings), or ""."""
+    cur, worn = current_wallpaper(), None
     for p in presets():
-        want = plan(p, ss)
-        if want and p.get("theme") == cur and all(
-                s["image"] == want[s["id"]]["image"] and (ovs.get(s["id"]) or {}) == want[s["id"]]["overrides"]
-                for s in ss if s["id"] in want) and look_matches(p, want, ss, cfg):
-            return p["name"]
+        want = plan(p, ss) if p.get("theme") == cur else {}
+        if want and all(s["image"] == want[s["id"]]["image"] for s in ss if s["id"] in want):
+            worn = worn or options.worn([s["id"] for s in ss])
+            if look_matches(p, want, ss, worn):
+                return p["name"]
     return ""
 
 

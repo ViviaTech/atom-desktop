@@ -6,7 +6,7 @@
 #
 # Builds nothing: it takes the effect from pkg/atom-glass/build (./build.sh there, or cmake --build) and
 # Atom.Native from ATOM_NESTED_QML (or the installed one). The shell reads its settings from $HOME: it gets a
-# scratch HOME whose settings.json is the user's with bar.style "liquid" (nothing of the user's is written).
+# scratch HOME whose settings.json is the user's with the taskbar of Liquid glass (nothing of the user's is written).
 # --off: the same without the effect (the glass falls back to the wallpaper picture), for a side-by-side.
 # Shots in $N/out: live.png (the sheet open over the stripes window). Exit 0 = all good.
 set -u
@@ -34,7 +34,7 @@ try:
     s = json.load(open(sys.argv[1]))
 except Exception:
     s = {}
-s.setdefault("bar", {})["style"] = "liquid"
+s.setdefault("taskbar", {})["material"] = "liquid"
 json.dump(s, open(sys.argv[2], "w"))
 PY
 ln -s "$HOME/.local/lib" "$t/home/.local/lib"

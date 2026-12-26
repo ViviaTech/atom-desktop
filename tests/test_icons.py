@@ -9,7 +9,8 @@ from pathlib import Path
 from unittest import mock
 
 import api  # noqa: F401  (puts the repo on sys.path)
-from atom import icons, theme, util, walls
+import rice
+from atom import icons, undo, util, walls
 
 FOUR = ("folder", "web-browser", "utilities-terminal", "preferences-system")
 
@@ -90,17 +91,21 @@ class Icons(unittest.TestCase):
     def command(self, *args):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), mock.patch.object(walls, "CURRENT", self.t / "none"), mock.patch.object(walls, "walls", lambda: []), \
-                mock.patch.object(icons, "use_theme") as used:
-            code = theme.icons_command(["icons", *args])
+                mock.patch.object(undo, "desk_now", lambda bars: {"look": None, "set": []}), mock.patch.object(icons, "use_theme") as used:
+            try:
+                rice.command("icons", ["icons", *args], "focused", None)
+                code = 0
+            except SystemExit as e:
+                code = e.code or 0
         return code, out.getvalue(), [c.args[0] for c in used.call_args_list]
 
     def test_the_command(self):
         self.theme("zed")
         code, out, used = self.command("--json")
         self.assertEqual((code, [t["id"] for t in json.loads(out)["themes"]], used), (0, [icons.ATOMS, "zed"], []))
-        self.assertEqual(self.command("ZED"), (0, "", ["zed"]))         # (without a wallpaper too)
-        self.assertEqual(util.settings()["icon_theme"], "zed")
+        self.assertEqual(self.command("ZED"), (0, "zed\n", ["zed"]))     # (without a wallpaper too)
+        self.assertEqual(util.settings()["icons"]["set"], "zed")
         self.assertIn("* zed", self.command()[1])
         self.assertIn("Papirus icon theme first", self.command(icons.ATOMS)[0])     # it isn't there: said, and nothing changes
-        self.assertIn("atom icons", self.command("nope")[0])
-        self.assertEqual(util.settings()["icon_theme"], "zed")
+        self.assertIn("icons.set is one of", self.command("nope")[0])
+        self.assertEqual(util.settings()["icons"]["set"], "zed")

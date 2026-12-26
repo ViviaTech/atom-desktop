@@ -17,24 +17,17 @@ import json, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from atom import screens, util
+from atom.options import stores
 ss = screens.screens()
 s = next((x for x in ss if x["main"]), ss[0])
 s = dict(s, name="Virtual-0", w=1600, h=900, display=dict(s.get("display") or {}, scale=1, portrait=False))
+cfg = util.settings()
+stores.write(cfg, ["colours", "light"], True)
 wall = Path.home() / "Pictures/Wallpapers/wallhaven-2yzoly.png"       # (the light one of tools/nested/test-control.sh)
-print(json.dumps(screens.screen_palette(s, wall, dict(util.settings(), light_ui=True), desk={"media": False, "clawd": False, "theme": ""})))
+print(json.dumps(screens.screen_palette(s, wall, cfg, desk={"media": False, "clawd": False, "theme": ""})))
 P
 }
-material() {
-    python3 - "$PAL" "$1" <<'P'
-import json, os, sys
-p = json.load(open(sys.argv[1]))
-p["_materials"] = {k: sys.argv[2] for k in ("taskbar", "launcher", "sheets", "windows", "keyboard")}
-p["_places"] = {}
-p["_wallFade"] = {"ms": 0, "curve": "Linear"}
-json.dump(p, open(sys.argv[1] + ".new", "w"))
-os.replace(sys.argv[1] + ".new", sys.argv[1])
-P
-}
+material() { "$REPO/tools/nested/wear.py" "$PAL" --bare --now "$1"; }
 news_start() {
     mkfifo "$N/news"
     python3 "$REPO/tools/nested/newsapp.py" "$N/news" >> "$A" 2>&1 & newsapp=$!

@@ -4,7 +4,7 @@ import Atom
 
 // The desk's clock as a face of the lock screen's (plasmoids/com.viviatech.desk FaceWindow.qml), offscreen; how it's staged:
 // tests/test_desk_clock.py. The job (a JSON file) is { clock: the palette's `_clock`, shots, out, overlay }: for each shot what
-// it holds is set ({ time: [h, m], date: Prefs.deskDate, music, overlay: true, still: false = no way in, clock: another
+// it holds is set ({ time: [h, m], date: settings desk.date, music, overlay: true, still: false = no way in, clock: another
 // `_clock`, gone: true, wait: ms }), then "face <json>" says how it stands and the window is saved to <out><n>.png.
 Window {
     id: win
@@ -42,7 +42,7 @@ Window {
         if (at >= job.shots.length) { Qt.quit(); return }
         const s = job.shots[at]
         if (s.time) desk.now = new Date(2026, 11, 17, s.time[0], s.time[1])
-        if (s.date) Prefs.deskDate = s.date
+        if (s.date) Prefs.set = Object.assign({}, Prefs.set, { "desk.date": s.date })
         if (s.music) desk.player = { present: true, track: s.music, artist: "" }
         if (s.overlay) desk.desk = { overlays: [{ id: "test", qml: job.overlay }], media: false }
         if (s.clock) desk.clock = s.clock

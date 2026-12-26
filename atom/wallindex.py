@@ -37,11 +37,11 @@ def _job(args):
 
 
 def build(files=None, out=OUT, settings=None, workers=None):
-    settings = util.settings() if settings is None else settings
+    shade = walls.shade(util.settings() if settings is None else settings)
     files = list(walls.walls()) if files is None else [Path(f) for f in files]
     try:
         old = json.loads(Path(out).read_text())
-        if old.get("version") != VERSION or old.get("light_ui") != bool(settings.get("light_ui")):
+        if old.get("version") != VERSION or old.get("light") != shade["light"]:
             old = {}
     except (OSError, ValueError):
         old = {}
@@ -62,12 +62,12 @@ def build(files=None, out=OUT, settings=None, workers=None):
             todo.append((f, sig))
     if todo:
         with ProcessPoolExecutor(max_workers=workers or max(1, (os.cpu_count() or 2) - 1)) as ex:
-            for (f, sig), (_, res, err) in zip(todo, ex.map(_job, [(f, settings) for f, _ in todo])):
+            for (f, sig), (_, res, err) in zip(todo, ex.map(_job, [(f, shade) for f, _ in todo])):
                 if res is None:
                     bad[f.name] = sig
                 else:
                     entries[f.name] = dict(res, sig=sig, path=str(f))
-    data = {"version": VERSION, "light_ui": bool(settings.get("light_ui")), "walls": entries, "bad": bad}
+    data = {"version": VERSION, "light": shade["light"], "walls": entries, "bad": bad}
     util.write_if_changed(out, json.dumps(data, sort_keys=True, separators=(",", ":")))
     return data
 

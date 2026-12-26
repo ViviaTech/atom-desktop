@@ -76,8 +76,8 @@ class Discovery(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         home = Path(self.tmp.name)
-        from atom import selectors, util
-        self.sel, self.util = selectors, util
+        from atom import options, selectors, util
+        self.sel, self.options = selectors, options
         self.user = home / "selectors"
         for k, v in (("USER_DIR", self.user),):
             p = mock.patch.object(selectors, k, v)
@@ -112,12 +112,12 @@ class Discovery(unittest.TestCase):
 
     def test_choose(self):
         self.assertEqual(self.sel.current(), "fade")
-        self.assertFalse(self.sel.choose("nope"))
-        self.assertTrue(self.sel.choose("glide"))
-        self.assertEqual(self.util.load_json(self.util.SETTINGS)["selector"], {"style": "glide"})
-        self.assertEqual(self.sel.current(self.util.load_json(self.util.SETTINGS)), "glide")
-        self.assertEqual(self.sel.current({"selector": {"style": "gone"}}), "fade")      # (removed: as the QML does)
-        info = self.sel.info({"selector": {"style": "glide"}})
+        with self.assertRaises(ValueError):
+            self.options.put({"motion.ring": "nope"})
+        self.options.put({"motion.ring": "glide"})
+        self.assertEqual(self.sel.current(), "glide")
+        self.assertEqual(self.sel.current({"motion": {"ring": "gone"}}), "fade")        # (removed: as the QML does)
+        info = self.sel.info({"motion": {"ring": "glide"}})
         self.assertEqual([s["id"] for s in info["styles"] if s["current"]], ["glide"])
 
 

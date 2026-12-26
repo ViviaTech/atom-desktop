@@ -6,7 +6,7 @@ import Rice
 
 // A docked bar's floor, kept on its screen while the islands are on another one. Shares the exact same docking
 // trigger as Bar.qml (maximized window, Krohnkite tiling with ≥1 open window, or strict window overflow under the
-// strip) AND renders the screen's actual taskbar material + composable `taskbar_docked` readability layer via the
+// strip) AND renders the screen's actual taskbar material + composable `taskbar.docked` readability layer via the
 // same shader source of truth (`Material` / unified `LiquidGlass` + `BlurBehind` only when the material blurs).
 Window {
     id: fw
@@ -62,7 +62,7 @@ Window {
         || (fw.opacityMode === 0 && !!fw.strip
             && (Windows.maximized[fw.screenName] === true || Windows.tiled[fw.screenName] === true || fw.overflowing)))
     readonly property var dockLayer: Prefs.dockedLayer(fw.mat, fwPal, fw.stripInfo, fw.overflowing, 1)
-    readonly property var dockGlass: Prefs.glass("taskbar_docked", fwPal, true)
+    readonly property var dockGlass: Prefs.glass("taskbar.docked", fwPal, true)
 
     readonly property bool here: Shell.barShown(screenName)         // the islands are on this screen
     readonly property bool screenBusy: Shell.kind === "power"

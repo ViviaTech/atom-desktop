@@ -69,8 +69,8 @@ Column {
                     lineHeight: 0.9
                 }
                 Row_ {
-                    visible: Prefs.deskDate !== "off"
-                    text: Region.date(cards.now, quiet.stacked || Prefs.deskDate === "short" ? "ddd  ·  d MMM" : "dddd  ·  d MMMM").toUpperCase()
+                    visible: Prefs.get("desk.date") !== "off"
+                    text: Region.date(cards.now, quiet.stacked || Prefs.get("desk.date") === "short" ? "ddd  ·  d MMM" : "dddd  ·  d MMMM").toUpperCase()
                     opacity: 0.76
                     font.family: Tokens.font.ui; font.weight: Font.DemiBold
                     px: quiet.bh * (quiet.stacked ? 0.045 : 0.062); spaced: 0.32

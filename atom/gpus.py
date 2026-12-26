@@ -52,7 +52,6 @@ SMI_FIELDS = [("id", "pci.bus_id"), ("name", "name"), ("load", "utilization.gpu"
               ("clock", "clocks.gr"), ("clockMax", "clocks.max.gr")]
 PCI_IDS = ("usr/share/hwdata/pci.ids", "usr/share/misc/pci.ids", "usr/share/pci.ids")
 GIB = 1 << 30
-RINGS = ("busiest", "each")     # settings bar.gpus: the bar's one ring for the busiest awake GPU, or one per GPU
 
 
 def _read(p):
@@ -548,11 +547,3 @@ def _pmon(ask, awake_nv, runner=None):
         rows.append({"name": " ".join(c[cols - 1:]), "value": nvidia_load(float(c[3]), clock, cmax),
                      "gpu": short.get(gid, "")})
     return rows
-
-
-def rings_mode(cfg):
-    """settings bar.gpus: "busiest" (the bar's one GPU ring, the busiest awake GPU's: the default) or "each" (a ring
-    per GPU that can tell its load, a sleeping one's empty and dimmed)."""
-    v = str(((cfg or {}).get("bar") or {}).get("gpus", "busiest")).lower()
-    return v if v in RINGS else "busiest"
-

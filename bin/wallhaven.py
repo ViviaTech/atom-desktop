@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fetch new wallpapers from wallhaven.cc into the collection (settings wallpaper_dir, else Pictures/Wallpapers).
+"""Fetch new wallpapers from wallhaven.cc into the collection (the setting wallpaper.folder, else Pictures/Wallpapers).
 
     wallhaven.py [--dry-run] [--screen focused|<output>|<display id>] [count] [tags]
     wallhaven.py --browse [--skip ID,ID...] [--screen ...] [count] [tags]   the picks to look at, nothing kept
@@ -14,7 +14,7 @@ tags: comma-separated, e.g. "modern, clean, aesthetic". wallhaven finds nothing 
 most multi-word queries, so each tag is searched on its own and the results are
 ranked: pictures found under more of the tags first, then the tags take turns, each
 giving its most favourited picture you don't have yet. So every click brings the
-next best ones. Without tags, one of "wallhaven_queries" (settings.json) is used.
+next best ones. Without tags, one of the setting wallhaven.queries is used.
 
 A tag with few results is helped along: vibe words ("cozy", "modern"...) are
 translated into tags wallhaven knows (VIBES), a phrase is split into its words, and
@@ -39,7 +39,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # (bin/..: the atom package)
-from atom import util  # noqa: E402
+from atom import options, util  # noqa: E402
 
 SEEN = util.CACHE / "wallhaven-seen.json"
 THUMBS = util.CACHE / "wallhaven-thumbs"        # --browse's previews (kept a week)
@@ -227,10 +227,10 @@ def main():
     WALLDIR = util.wallpaper_dir(cfg)
     query = args[1].strip() if len(args) > 1 else ""
     if not query:
-        query = random.choice(cfg.get("wallhaven_queries") or DEFAULT_QUERIES)
+        query = random.choice(options.get("wallhaven.queries", cfg=cfg) or DEFAULT_QUERIES)
     tags = [t.strip() for t in re.split(r"[,;]+", query) if t.strip()][:6]
-    cats = cfg.get("wallhaven_categories") or "010"
-    exclude = cfg.get("wallhaven_exclude", ["anime girls"])
+    cats = options.get("wallhaven.categories", cfg=cfg)
+    exclude = options.get("wallhaven.exclude", cfg=cfg)
     if not re.search(r"girl|boy|character|people|person|waifu|anime girls", query, re.I):
         Search.exclude = "".join(f' -"{t}"' for t in exclude)
 

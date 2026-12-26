@@ -11,31 +11,26 @@ Each is a field as big as the screen, and every surface shows its own cut of it,
 every surface of a screen. All but Liquid glass are plugins: one GLSL function in Atom's frame, with a manifest
 (qml/Atom/materials/README.md; atom/material_kit.py reads, checks and builds them).
 
-Each screen (display id) keeps five plain values, one per part (settings materials.<display id> = {taskbar,
-launcher, sheets, windows, keyboard}). Nothing links or overrides them. The Theme page's "All screens" and its
-place picker only choose what one pick writes. A screen with no entry wears the main screen's, so a new screen
-mirrors the main one. With no entries at all, the old settings apply: bar.style, backdrop.style, and Blur for the
-windows. The first pick writes an entry for every screen plugged in, so a later pick never changes a screen it
-wasn't made on. (An entry from before the panels and the keyboard had their own: they wear its taskbar's and its
-windows', as they did then.)
+A screen's surfaces are settings like any other (atom/options): taskbar.material, launcher.material, panels.material,
+windows.material and keyboard.material, and what each place adds to its own (taskbar.tint, panels.frost ...). What a screen
+has of its own is its own; else it wears what every screen does; else what Atom starts with.
 
-Every palette carries its screen's (`_materials`) for the shell (Prefs.material(), Atom Material). The windows' part
-also goes to KWin (WINDOWS, window-materials.json): pkg/atom-glass draws it under each app window on that screen.
+The shell reads the settings themselves (Prefs.material(), Prefs.adds). KWin gets the windows' part (WINDOWS,
+window-materials.json): pkg/atom-glass draws it under each app window on that screen.
 
-What can be adjusted: a material's own parameters (settings material_params.<id>), the same wherever it's worn; and
-per place (AREAS), on every screen or on one, its colour, how much of it, the frost of Liquid glass, and whether text
-is kept readable there (settings material_places.<area>, and material_places.<display id>.<area> over it).
+A material's own parameters (settings materials.<id>.<param>) are the same wherever it's worn.
 
-A mix is a material with those choices under a name (settings material_mixes.<id> = {name, material, adds}), to wear on
-any place. Wearing one writes the same plain values as picking them one by one: changing or deleting it later changes
+A mix is a material with a place's choices under a name (settings mixes.<id> = {name, material, adds}), to wear on any
+place. Wearing one writes the same plain settings as picking them one by one: changing or deleting it later changes
 nothing that wears it.
 """
-import contextlib
 import json
 import os
 import re
 
-from . import kde, material_kit, palette, tokens, util
+from . import kde, material_kit, options, palette, tokens, util
+from .options import stores
+from .options.table import ADDS, PLACES
 from .util import STATE
 
 # Atom's own: id -> (Theme page name, kind, the window contract's mode for effects built before materials were
@@ -50,25 +45,8 @@ MATERIALS = {
     "liquid": ("Liquid glass", "live", None),
     "none": ("Clear", "transparent", 4),
 }
-PARTS = ("taskbar", "launcher", "sheets", "windows", "keyboard")
-FOLLOWS = {"sheets": "taskbar", "keyboard": "windows"}      # a part an entry doesn't have wears that one's
-DEFAULTS = {"taskbar": "solid", "launcher": "matte", "sheets": "solid", "windows": "clear", "keyboard": "clear"}
-LEGACY = {"noise": "none"}          # backdrop.style's sharp wallpaper with grain (before 1.2): now Clear
-
-# What a place adds to its material (settings `material_places.<area>`, `material_places.<display id>.<area>`):
-#   readable   keep text readable: just enough of the screen's darkest (lightest) surface over the material for text to
-#              reach 4.5:1 over whatever can lie behind it; nothing over a material that hides what's behind
-#   tint       a colour: "" (the material's own), one of the palette's (TINTS) or #rrggbb
-#   amount     how much of it, 0..1 (None: TINT_AMOUNT, or Liquid glass's own)
-#   frost      Liquid glass: how blurred what's behind is, px (None: its own)
-#   outline    the keys' outline, 0..1 (None: their own)
-#   material   the keys' own material ("": none, they're a light fill over the keyboard's), one that hides what's behind
-# "keys" are the on-screen keyboard's keys, over its material.
-AREAS = ("taskbar", "taskbar_docked", "launcher", "sheets", "windows", "keyboard", "keys")
-MODIFIERS = {"readable": True, "tint": "", "amount": None, "frost": None, "outline": None, "material": ""}
-TINTS = ("surface", "accent", "primary", "tertiary")
-TINT_AMOUNT = 0.25
-FROST_MAX = 24.0
+PARTS = tuple(p for p, (_, _, material) in PLACES.items() if material)      # the places with a material of their own
+TINT_AMOUNT = 0.25      # how much of a place's colour, where nobody chose (Liquid glass: its own)
 
 LIQUID_DESC = "A lens: what's behind it bends at the rim."
 # Liquid glass's own tint and frost on a surface that carries text ("card": the reference's GlassCard), light and dark:
@@ -83,8 +61,7 @@ WINDOWS_FORMAT = 1
 
 
 def valid(name):
-    """A material id (legacy names mapped): Atom's own or one of yours that is built, else None."""
-    name = LEGACY.get(name, name)
+    """A material's id: one of Atom's own, or of yours that is built; else None."""
     return name if name in MATERIALS or name in material_kit.user_ids() else None
 
 
@@ -138,67 +115,42 @@ def worn(ss=None, cfg=None):
     ss = screens.screens(cfg) if ss is None else ss
     out = {}
     for s in ss:
-        for part, mid in of(s["id"], cfg, main_id(ss)).items():
+        for part, mid in of(s["id"], cfg).items():
             out.setdefault(mid, []).append((s["name"], part))
     return out
 
 
 def forget(mid):
-    """Takes material `mid` off every screen's own entry (each part falls back as if never picked there: to the
-    main screen's, the old settings, the defaults). For removing a material. Returns whether any entry changed."""
-    changed = False
+    """What the settings say of material `mid` goes (it's being removed): every place that wore it is as if it had never been
+    picked there. Returns whether they said anything."""
     with util.edit_settings() as cfg:
-        table = cfg.get("materials") if isinstance(cfg.get("materials"), dict) else {}
-        for i, e in list(table.items()):
-            if isinstance(e, dict) and mid in e.values():
-                table[i] = {k: v for k, v in e.items() if v != mid}
-                changed = True
-        if isinstance(cfg.get("material_params"), dict) and mid in cfg["material_params"]:
-            cfg["material_params"] = {k: v for k, v in cfg["material_params"].items() if k != mid}
-            changed = True
-    return changed
+        table = cfg.get("screens")
+        said = stores.read(cfg, ["materials", mid]) is not None
+        stores.write(cfg, ["materials", mid], None)
+        for e in [cfg, *(e for e in (table.values() if isinstance(table, dict) else ()) if isinstance(e, dict))]:
+            for place in PLACES:
+                at = [*place.split("."), "material"]
+                if stores.read(e, at) == mid:
+                    stores.write(e, at, None)
+                    said = True
+    return said
 
 
-def legacy(cfg):
-    """The parts as the settings before per-screen materials had them (bar.style, backdrop.style)."""
-    out = dict(DEFAULTS)
-    bar = valid(((cfg.get("bar") or {}).get("style")) or "")
-    bd = valid(((cfg.get("backdrop") or cfg.get("blur") or {}).get("style")) or "")
-    if bar:
-        out["taskbar"] = out["sheets"] = bar
-    if bd:
-        out["launcher"] = bd
-    return out
-
-
-def of(display_id, cfg=None, main_id=None):
-    """Screen `display_id`'s materials {part: id}: its own, else the main screen's, else the old settings (see the
-    module docstring)."""
+def of(display, cfg=None):
+    """What screen `display`'s surfaces are made of, {part: id}."""
     cfg = util.settings() if cfg is None else cfg
-    table = cfg.get("materials") if isinstance(cfg.get("materials"), dict) else {}
-    out = legacy(cfg)
-    for i in (main_id, display_id):
-        if i and isinstance(table.get(i), dict):
-            out.update(entry(table[i]))
-    return out
+    return {p: options.get(f"{p}.material", display, cfg) for p in PARTS}
 
 
-def entry(e):
-    """The parts a screen's entry (settings, a saved look) says, by their materials that are there: the panels and the
-    keyboard of one from before they had their own wear its taskbar's and its windows'."""
-    m = {p: valid(e.get(p) or "") for p in PARTS}
-    return {p: v for p, v in ((p, m[p] or (m[FOLLOWS[p]] if p in FOLLOWS and p not in e else None)) for p in PARTS) if v}
+def adds(place, display=None, cfg=None):
+    """What `place` adds to its material on screen `display` (None: what holds on every screen): {tint, amount, frost, readable}
+    (the keys: their material and outline too)."""
+    cfg = util.settings() if cfg is None else cfg
+    return {k: options.get(f"{place}.{k}", display, cfg) for k in ADDS[place]}
 
 
 def main_id(ss):
     return next((s["id"] for s in ss if s.get("main")), ss[0]["id"] if ss else None)
-
-
-def of_screens(ss, cfg=None):
-    """{display id: {part: id}} for the screens `ss` (screens.screens())."""
-    cfg = util.settings() if cfg is None else cfg
-    m = main_id(ss)
-    return {s["id"]: of(s["id"], cfg, m) for s in ss}
 
 
 def under_apps(ss, cfg=None, theme=None):
@@ -206,272 +158,77 @@ def under_apps(ss, cfg=None, theme=None):
     own colours are the same on every screen. No in a light theme: there the glass is light, and the apps that keep their
     dark colours need their own fill."""
     theme = util.load_json(STATE / "palette.json", {}) if theme is None else theme
-    mats = of_screens(ss, cfg).get(main_id(ss)) or {}
-    return mats.get("windows") in ("liquid", "none") and theme.get("_scheme") != "light"
-
-
-def choose(name, parts, ids, ss):
-    """Wear `name` on `parts` of the screens `ids` (wear())."""
-    name = valid(name)
-    if not name:
-        raise ValueError("no such material")
-    return wear({p: name for p in [p for p in parts if p in PARTS] or PARTS}, ids, ss)
-
-
-def wear(want, ids, ss):
-    """Wear `want` ({part: material}) on the screens `ids` (display ids). Every screen plugged in gets an entry of its
-    own first (what it wears now), so this pick changes only what it names. Returns the new table."""
-    with util.edit_settings() as cfg:
-        eff = util.settings()
-        table = dict(cfg.get("materials") or {}) if isinstance(cfg.get("materials"), dict) else {}
-        for i, now in of_screens(ss, eff).items():
-            table[i] = dict(now, **entry(table.get(i) or {}))
-        for i in ids:
-            table[i] = dict(table.get(i) or of(i, eff, main_id(ss)), **want)
-        cfg["materials"] = table
-    return table
-
-
-# ------------------------------------------------------------------------------------------- what a place adds
-def _number(v, hi):
-    """A number from 0 to `hi`, or None (no choice of its own)."""
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v:
-        return None
-    return round(min(hi, max(0.0, float(v))), 4)
-
-
-def _tint(v):
-    s = str(v or "").strip().lower()
-    if s in TINTS or len(s) == 7 and s.startswith("#") and all(c in "0123456789abcdef" for c in s[1:]):
-        return s
-    return ""
-
-
-def _area(area):
-    if area not in AREAS:
-        raise ValueError(f"no place {area!r} ({', '.join(AREAS)})")
-    return area
-
-
-def _hides(v):
-    """A material that hides what's behind it (what keys can be made of), or ""."""
-    name = valid(str(v or ""))
-    info = material_kit.infos().get(name) or {}
-    return name if info.get("kind") in ("opaque", "wallpaper") else ""
-
-
-_READ = {"readable": lambda v: v if isinstance(v, bool) else True, "tint": _tint, "amount": lambda v: _number(v, 1.0),
-         "frost": lambda v: _number(v, FROST_MAX), "outline": lambda v: _number(v, 1.0), "material": _hides}
-
-
-def _entry(table, *keys):
-    for k in keys:
-        table = table.get(k) if isinstance(table, dict) else None
-    return table if isinstance(table, dict) else {}
-
-
-def _places(cfg):
-    """The table of what the places add. Before 2.0's alpha 3 it was `surface_modifiers` (one for every screen, a 0 or
-    "" in it meaning nothing chosen): what was chosen there, until the first change writes this one."""
-    if isinstance(cfg.get("material_places"), dict):
-        return cfg["material_places"]
-    out = {}
-    for area, e in _entry(cfg, "surface_modifiers").items():
-        if area in AREAS and isinstance(e, dict):
-            now = {"readable": False} if e.get("adaptive") is False else {}
-            if e.get("tint") and e.get("tintAlpha"):
-                now.update(tint=e["tint"], amount=e["tintAlpha"])
-            if e.get("frost"):
-                now["frost"] = e["frost"]
-            out[area] = now
-    return {a: e for a, e in out.items() if e}
-
-
-@contextlib.contextmanager
-def _edit_places():
-    with util.edit_settings() as cfg:
-        table = dict(_places(cfg))
-        yield table
-        cfg.pop("surface_modifiers", None)
-        cfg["material_places"] = {k: e for k, e in table.items() if e}
-
-
-def modifiers(area, cfg=None, display=None):
-    """What `area` (AREAS) adds to its material on screen `display` (its id; None: what holds on every screen)."""
-    table = _places(util.settings() if cfg is None else cfg)
-    raw = dict(_entry(table, _area(area)), **(_entry(table, display, area) if display else {}))
-    return {k: _READ[k](raw[k]) if k in raw else v for k, v in MODIFIERS.items()}
-
-
-def all_modifiers(cfg=None, display=None):
-    cfg = util.settings() if cfg is None else cfg
-    return {a: modifiers(a, cfg, display) for a in AREAS}
-
-
-def is_modified(area, cfg=None, display=None):
-    """True when `area` is anything but its material as it comes."""
-    return modifiers(area, cfg, display) != MODIFIERS
-
-
-def chosen(display, cfg=None):
-    """What's chosen for the places on screen `display`: {area: {key: value}}, only what isn't as it comes (a saved
-    look keeps it)."""
-    now = all_modifiers(cfg, display)
-    out = {a: {k: v for k, v in m.items() if v != MODIFIERS[k]} for a, m in now.items()}
-    return {a: e for a, e in out.items() if e}
-
-
-def wear_chosen(cfg, display, saved):
-    """`saved` (chosen()) back on screen `display`, in the user's settings `cfg`: every place it doesn't name is as its
-    material comes there."""
-    table = dict(_places(cfg))
-    own = {a: _own(table, a, saved.get(a)) for a in AREAS}
-    table[display] = {a: e for a, e in own.items() if e}
-    cfg.pop("surface_modifiers", None)
-    cfg["material_places"] = {k: e for k, e in table.items() if e}
-
-
-def _own(table, area, saved):
-    """What a screen must say for `area` to be just as `saved` has it, whatever holds on every screen."""
-    e = saved if isinstance(saved, dict) else {}
-    want = {k: _READ[k](e[k]) if k in e else v for k, v in MODIFIERS.items()}
-    shared = {k: _READ[k](v) for k, v in _entry(table, area).items() if k in MODIFIERS}
-    return {k: v for k, v in want.items() if v != shared.get(k, MODIFIERS[k])}
-
-
-def _parse(key, value):
-    s = str(value).strip().lower()
-    if key not in MODIFIERS:
-        raise ValueError(f"no such choice {key!r} ({', '.join(MODIFIERS)})")
-    if key == "readable":
-        if s not in ("true", "on", "yes", "1", "false", "off", "no", "0"):
-            raise ValueError("readable is on or off")
-        return s in ("true", "on", "yes", "1")
-    if s in ("", "none", "auto", "default"):
-        return MODIFIERS[key]
-    if key == "tint":
-        if not _tint(s):
-            raise ValueError(f"tint is {', '.join(TINTS)}, #rrggbb or auto")
-        return _tint(s)
-    if key == "material":
-        if not _hides(s):
-            raise ValueError("the keys' own material is one that hides what's behind it, or auto")
-        return _hides(s)
-    try:
-        v = _number(float(s), FROST_MAX if key == "frost" else 1.0)
-    except ValueError:
-        v = None
-    if v is None:
-        raise ValueError(f"{key} is a number from 0 to {FROST_MAX if key == 'frost' else 1:g}, or auto")
-    return v
-
-
-def set_modifier(area, key, value, display=None):
-    """One choice for `area`: on screen `display`, or on every screen (the screens' own answer to it goes)."""
-    v = _parse(key, value)
-    _area(area)
-    with _edit_places() as table:
-        if display:
-            table[display] = dict(_entry(table, display), **{area: dict(_entry(table, display, area), **{key: v})})
-        else:
-            for i in [k for k in table if k not in AREAS]:
-                own = {k: x for k, x in _entry(table, i, area).items() if k != key}
-                table[i] = {a: e for a, e in dict(_entry(table, i), **{area: own}).items() if e}
-            table[area] = dict(_entry(table, area), **{key: v})
-    if area == "windows":
-        refresh_windows()
-    return modifiers(area, None, display)
-
-
-def reset_modifiers(area, display=None):
-    """`area` back to its material as it comes, on one screen or on every one."""
-    _area(area)
-    with _edit_places() as table:
-        if display:
-            # (where every screen has something, this one says it doesn't)
-            here = {k: MODIFIERS[k] for k in _entry(table, area) if k in MODIFIERS}
-            table[display] = {a: e for a, e in dict(_entry(table, display), **{area: here}).items() if e}
-        else:
-            table.pop(area, None)
-            for i in [k for k in table if k not in AREAS]:
-                table[i] = {a: e for a, e in _entry(table, i).items() if a != area}
-    if area == "windows":
-        refresh_windows()
-    return modifiers(area, None, display)
+    return bool(ss) and options.get("windows.material", main_id(ss), cfg) in ("liquid", "none") and theme.get("_scheme") != "light"
 
 
 # ------------------------------------------------------------------------------------------- mixes
 MIX_NAME = 20           # characters
-MIXABLE = ("readable", "tint", "amount", "frost")       # (the rest is the keys')
+MIXABLE = ("tint", "amount", "frost", "readable")
 
 
-def _part(area):
-    """The part whose material `area` shows; the keyboard's keys aren't one: they lie over its."""
-    part = "taskbar" if _area(area) == "taskbar_docked" else area
+def _part(place):
+    """The part whose material `place` shows; the keyboard's keys aren't one: they lie over its."""
+    part = "taskbar" if place == "taskbar.docked" else place
     if part not in PARTS:
-        raise ValueError("a mix is for a place, not for the keys on it")
+        raise ValueError("a mix is for " + ", ".join(p for p in PLACES if p != "keyboard.keys"))
     return part
+
+
+def _own(place, chosen):
+    """{setting: value} of just `chosen` ({key: value}) on `place`: the rest as its material comes."""
+    return {f"{place}.{k}": chosen.get(k, options.find(f"{place}.{k}").default) for k in MIXABLE}
 
 
 def mixes(cfg=None):
     """[{id, name, material, adds}], in the order they were saved; one whose material is gone is left out."""
-    table = (util.settings() if cfg is None else cfg).get("material_mixes")
     out = []
-    for i, m in (table.items() if isinstance(table, dict) else ()):
-        mat = valid(str(m.get("material") or "")) if isinstance(m, dict) else None
-        if mat:
+    for i, m in options.get("mixes", cfg=cfg).items():
+        if isinstance(m, dict) and (mat := valid(m.get("material"))):
             adds = m.get("adds") if isinstance(m.get("adds"), dict) else {}
-            adds = {k: _READ[k](adds[k]) for k in MIXABLE if k in adds}
-            out.append({"id": i, "name": str(m.get("name") or i), "material": mat,
-                        "adds": {k: v for k, v in adds.items() if v != MODIFIERS[k]}})
+            kinds = {k: options.find(f"taskbar.{k}") for k in MIXABLE if k in adds}
+            adds = {k: v for k, o in kinds.items() if (v := o.kind.near(adds[k])) is not None and v != o.default}
+            out.append({"id": i, "name": str(m.get("name") or i), "material": mat, "adds": adds})
     return out
 
 
-def save_mix(name, area, display, ss):
-    """What `area` wears on screen `display`, under `name` (one of that name is saved over). Returns the mix."""
+def save_mix(name, place, display):
+    """What `place` wears on screen `display`, under `name` (one of that name is saved over). Returns the mix."""
     name = " ".join(str(name).split())[:MIX_NAME].strip()
     if not name:
         raise ValueError("a mix needs a name")
-    cfg = util.settings()
-    adds = {k: v for k, v in chosen(display, cfg).get(area, {}).items() if k in MIXABLE}
-    mix = {"name": name, "material": of(display, cfg, main_id(ss))[_part(area)], "adds": adds}
-    with util.edit_settings() as mine:
-        table = mine.get("material_mixes") if isinstance(mine.get("material_mixes"), dict) else {}
-        mid = next((i for i, m in table.items() if isinstance(m, dict) and str(m.get("name")).lower() == name.lower()), None)
-        if not mid:
-            base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "mix"
-            mid = next(i for i in [base] + [f"{base}-{n}" for n in range(2, len(table) + 3)] if i not in table)
-        mine["material_mixes"] = dict(table, **{mid: mix})
+    part, now = _part(place), adds(place, display)
+    mix = {"name": name, "material": options.get(f"{part}.material", display),
+           "adds": {k: now[k] for k in MIXABLE if now[k] != options.find(f"{place}.{k}").default}}
+    table = options.get("mixes")
+    mid = next((i for i, m in table.items() if isinstance(m, dict) and str(m.get("name")).lower() == name.lower()), None)
+    if not mid:
+        base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "mix"
+        mid = next(i for i in [base] + [f"{base}-{n}" for n in range(2, len(table) + 3)] if i not in table)
+    options.change({"mixes": table | {mid: mix}}, words=(f"the mix “{name}”", f"Saved the mix “{name}”"))
     return dict(mix, id=mid)
 
 
-def wear_mix(mid, area, display, ss):
-    """Mix `mid` on `area` of screen `display`, or of every one (None): its material, and only its choices."""
+def wear_mix(mid, place, displays=None):
+    """Mix `mid` on `place` of the screens `displays` (ids; None: of every one): its material, and only its choices."""
     mix = next((m for m in mixes() if m["id"] == mid), None)
     if not mix:
         raise ValueError(f"no mix {mid!r}")
-    choose(mix["material"], [_part(area)], [display] if display else [s["id"] for s in ss], ss)
-    with _edit_places() as table:
-        if display:
-            table[display] = {a: e for a, e in dict(_entry(table, display), **{area: _own(table, area, mix["adds"])}).items() if e}
-        else:
-            for i in [k for k in table if k not in AREAS]:
-                table[i] = {a: e for a, e in _entry(table, i).items() if a != area}
-            table[area] = mix["adds"]
+    options.change({f"{_part(place)}.material": mix["material"]} | _own(place, mix["adds"]), displays,
+                   (f"the mix “{mix['name']}”", f"The mix “{mix['name']}” is on"))
     return mix
 
 
 def remove_mix(mid):
-    with util.edit_settings() as cfg:
-        table = cfg.get("material_mixes")
-        if not isinstance(table, dict) or mid not in table:
-            return False
-        cfg["material_mixes"] = {i: m for i, m in table.items() if i != mid}
-    return True
+    table = options.get("mixes")
+    gone = table.pop(mid, None)
+    if gone:
+        options.change({"mixes": table or None}, words=(f"the mix “{gone.get('name') or mid}”", f"Deleted the mix “{gone.get('name') or mid}”"))
+    return bool(gone)
 
 
+# ------------------------------------------------------------------------------------------- what's readable
 def tint_color(tint, p):
-    """A tint's colour in palette `p` (TINTS or #rrggbb; "" for none)."""
+    """A tint's colour in palette `p` (a name of the table's TINTS or #rrggbb; "" for none)."""
     c = lambda k: p.get(k) or tokens.FALLBACK.get(k, "#000000")
     if tint == "accent":
         return palette.mix_srgb(c("surface_lowest"), c("primary"), 0.25)
@@ -516,14 +273,12 @@ def window_contract(ss, pals, cfg=None):
         (`color`, `amount`, `frost`) where it has them, and the tint (`tint`, `tintAlpha`) over the glass's.
     `opaque`: the field hides what's behind it (`opaque` and `wallpaper` kinds; false for `live` and `transparent`)."""
     cfg = util.settings() if cfg is None else cfg
-    m = main_id(ss)
     infos = material_kit.infos()
     out = {}
     for s in ss:
         p = pals.get(s["name"]) or {}
         light = p.get("_scheme") == "light"
-        mat = of(s["id"], cfg, m)["windows"]
-        mod = modifiers("windows", cfg, s["id"])
+        mat, mod = options.get("windows.material", s["id"], cfg), adds("windows", s["id"], cfg)
         i = infos.get(mat)
         kind = i.get("kind") if i else ("live" if mat == "liquid" else "opaque")
         look = i.get("windows") if i else None
@@ -556,7 +311,7 @@ def window_contract(ss, pals, cfg=None):
         if mat == "liquid":
             o["liquid"] = dict(WINDOW_LIQUID)
             for k, v in (("color", tint_color(mod["tint"], p)), ("amount", mod["amount"]), ("frost", mod["frost"])):
-                if v not in ("", None):
+                if v not in ("", "auto"):
                     o["liquid"][k] = v
             if alpha > 0.001:
                 o["liquid"].update(tint=tint, tintAlpha=alpha)
@@ -570,11 +325,11 @@ def window_tint(mat, kind, mod, p, light):
     and Sanded glass keep none: the apps' own fills are heavy there (atom/apps.py)."""
     behind = "#000000" if light else "#ffffff"
     base = p.get("surface_lowest") or tokens.FALLBACK["surface_lowest"]
-    amount = TINT_AMOUNT if mod["amount"] is None else mod["amount"]
+    amount = TINT_AMOUNT if mod["amount"] == "auto" else mod["amount"]
     tint, alpha = (tint_color(mod["tint"], p), amount) if mod["tint"] and mat != "liquid" else (base, 0.0)
     if mat == "liquid":
         colour, amount, _ = CARD[light]
-        behind = cover(behind, tint_color(mod["tint"], p) or colour, amount if mod["amount"] is None else mod["amount"])
+        behind = cover(behind, tint_color(mod["tint"], p) or colour, amount if mod["amount"] == "auto" else mod["amount"])
     elif kind != "transparent":
         return tint, alpha
     need = readable(p, cover(behind, tint, alpha), APP_FILL) if mod["readable"] else 0.0
@@ -595,38 +350,15 @@ def write_windows(ss, pals, cfg=None):
     return util.write_if_changed(path, json.dumps(window_contract(ss, pals, cfg), indent=2) + "\n")
 
 
-def refresh_windows(ss=None, cfg=None):
-    """The windows' file again, from the palettes as they are (a material's build or parameters changed: nothing
-    else needs redoing)."""
-    from . import screens
+def apply(ss=None, cfg=None):
+    """What a change of the windows' material (or of a parameter, or of a build of yours) takes, from the palettes as they are:
+    their file for KWin, and the apps' own fills. The shell reads the rest by itself."""
+    from . import apps, screens
     cfg = util.settings() if cfg is None else cfg
     ss = screens.screens(cfg) if ss is None else ss
     pals = {s["name"]: util.load_json(STATE / f"palette-{s['name']}.json") or {} for s in ss}
-    return write_windows(ss, pals, cfg)
-
-
-# ------------------------------------------------------------------------------------------- applying
-def apply(ss=None, cfg=None):
-    """After a pick: each palette's `_materials` (the shell and the bars read them live) and the windows' file for
-    KWin. Returns how many palettes changed."""
-    from . import screens
-    cfg = util.settings() if cfg is None else cfg
-    ss = screens.screens(cfg) if ss is None else ss
-    mats = of_screens(ss, cfg)
-    pals, changed = {}, 0
-    for s in ss:
-        f = STATE / f"palette-{s['name']}.json"
-        p = util.load_json(f)
-        if not isinstance(p, dict):
-            continue
-        if p.get("_materials") != mats[s["id"]]:
-            p = dict(p, _materials=mats[s["id"]])
-            changed += util.write_if_changed(f, json.dumps(p, indent=2) + "\n")
-        pals[s["name"]] = p
     write_windows(ss, pals, cfg)
-    from . import apps
     try:
         apps.windows_changed(under_apps(ss, cfg))
     except Exception as e:      # (no Zen, no theme yet: the pick stands)
         util.warn("materials: the apps' fills: %s", e)
-    return changed

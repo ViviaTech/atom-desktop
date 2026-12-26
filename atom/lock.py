@@ -27,12 +27,11 @@ import json
 import os
 import re
 import subprocess
-import sys
 import tempfile
 import time
 from pathlib import Path
 
-from . import changes, util
+from . import changes, options, util
 from .util import CACHE, HOME, ROOT, STATE
 
 PLUGIN = "com.viviatech.lock"
@@ -40,7 +39,6 @@ PACKAGE = ROOT / "wallpapers" / PLUGIN
 FACES = ROOT / "qml/AtomLock/faces"
 USER_FACES = HOME / ".config/atom-plasma/lock-faces"
 ORDER = ("monument", "still", "orbit")
-DEFAULT = "monument"
 PLASMA = "plasma"                       # Plasma's own lock screen picture and clock
 ID = re.compile(r"^[a-z0-9-]+$")
 OUT = STATE / "lock"
@@ -75,15 +73,9 @@ def faces():
     return sorted(out.values(), key=lambda f: (rank.get(f["id"], len(ORDER)), f["name"].lower()))
 
 
-def _mine(cfg):
-    v = (util.settings() if cfg is None else cfg).get("lock")
-    return v if isinstance(v, dict) else {}
-
-
 def current(cfg=None):
     """The face in use, or PLASMA."""
-    want = str(_mine(cfg).get("face") or DEFAULT)
-    return want if want == PLASMA or any(f["id"] == want for f in faces()) else DEFAULT
+    return options.get("lock.face", cfg=cfg)
 
 
 def on(cfg=None):
@@ -93,8 +85,8 @@ def on(cfg=None):
 def depth_on(cfg=None):
     """Does the time stand behind the wallpaper's foreground?"""
     from . import depth
-    v = _mine(cfg).get("depth", "auto")
-    return on(cfg) and (v if isinstance(v, bool) else depth.enabled(cfg))
+    v = options.get("lock.depth", cfg=cfg)
+    return on(cfg) and (depth.enabled(cfg) if v == "auto" else v == "on")
 
 
 # ---------------------------------------------------------------------------------------------- places
@@ -732,23 +724,6 @@ def ask_depth(cfg=None):
     return depth.request([_screen(d, n) for n, d in (_last().get("screens") or {}).items()], cfg)
 
 
-def choose(face):
-    """Use this face, or Plasma's own lock screen (PLASMA). False when there's no such face."""
-    if face != PLASMA and not any(f["id"] == face for f in faces()):
-        return False
-    with util.edit_settings() as cfg:
-        cfg.setdefault("lock", {})["face"] = face
-    sync()
-    return True
-
-
-def set_depth(v):
-    """The time behind the wallpaper's foreground: True, False or "auto" (as the desk clock's)."""
-    with util.edit_settings() as cfg:
-        cfg.setdefault("lock", {})["depth"] = v
-    sync()
-
-
 def info(cfg=None):
     """For the Theme page: the faces, what's in use, what the depth effect costs (its cards draw what's in LAST)."""
     from . import depth
@@ -773,24 +748,8 @@ def doctor():
 
 
 def main(args):
-    """`rice.py lockscreen [FACE | depth on|off|auto | sync]`"""
-    if not args:
-        now = current()
-        for f in faces():
-            print(("* " if f["id"] == now else "  ") + f["id"].ljust(12) + f["description"])
-        print(("* " if now == PLASMA else "  ") + PLASMA.ljust(12) + "Plasma's own picture and clock")
-        print("time behind the picture's foreground:", "on" if depth_on() else "off")
-        return 0
-    if args[0] == "depth" and args[1:] in (["on"], ["off"], ["auto"]):
-        set_depth({"on": True, "off": False}.get(args[1], "auto"))
-        return 0
+    """`atom lockscreen sync` (the face and its depth are settings: `atom lockscreen [NAME | depth on|off|auto]`)."""
     if args == ["sync"]:
         sync()
         return 0
-    if len(args) == 1 and choose(args[0]):
-        if on() and not (util.load_json(WORKS, {}) or {}).get("ok"):
-            print("Plasma's lock screen didn't open Atom's on a try, so Plasma's own stays (see ~/.local/state/rice/rice.log)", file=sys.stderr)
-            return 1
-        return 0
-    print("atom lockscreen [" + "|".join([*(f["id"] for f in faces()), PLASMA]) + "] | depth on|off|auto")
-    return 1
+    return "atom lockscreen [" + "|".join([*(f["id"] for f in faces()), PLASMA]) + "] | depth on|off|auto"

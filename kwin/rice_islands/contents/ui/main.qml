@@ -7,7 +7,7 @@
 //     behind the bar and no longer counts). Then the islands go to the best free screen: the most
 //     pixels, the nearest to the pointer's screen on a tie;
 //   - every screen covered: no islands anywhere.
-//   - or the islands stay on every screen (settings bar.follow off, read in the same "cover" state: `every`): then
+//   - or the islands stay on every screen (settings taskbar.follow off, read in the same "cover" state: `every`): then
 //     only a covered screen's go, and the screen picked as above is the one the shell opens things on.
 //   - the shell's own full-screen surfaces move them the same way (the launcher: its screens are the shell's
 //     Bus state "cover", read back over D-Bus whenever one of its windows comes or goes), but they aren't

@@ -53,7 +53,27 @@ It splits cleanly into three halves that communicate through watched JSON state,
 1. `atom next` (or the Theme page) picks an image. `atom/theme.py` analyses it in OKLab, builds a palette, and applies it across the KDE colour scheme, Plasma Style, Atom Settings Union CSS, terminals, VS Code, Zen, and keyboard RGB. Each screen gets its own `~/.local/state/rice/palette-<connector>.json` (plus `_desk.overlays` populated dynamically from enabled modules).
 2. Every widget owns a `RicePalette { output: Screen.name }`. Its `WatchedJson` receives the inotify event through `Atom.Native`'s shared `FileWatch`, reads the file via `XMLHttpRequest` (zero subprocesses), and updates every colour binding instantaneously.
 
-User settings live in `~/.config/atom-plasma/settings.json` over `settings.default.json`. `Atom.Prefs` watches that file live across every widget (`Prefs.moduleEnabled`, `Prefs.moduleMode`, `Prefs.moduleOpt`, `launcherStyle`, `launcherSize`). Each screen's three materials (`settings.materials.<display id>` = taskbar, launcher, windows; `atom/materials.py`) ride in its palette (`_materials`, read with `Prefs.material(pal, part)`) and in `~/.local/state/rice/window-materials.json`, which KWin's `atom_glass` effect reads to draw them under translucent app windows.
+### Settings are declared once
+
+`atom/options/table.py` has a line for every setting: its name, what it can be (`kinds.py`), what it is until somebody
+chooses, what it's called and what it does, whose it is, what it's part of and what showing a change of it runs
+(`effects.py`). A module's options and a material's parameters come from their manifests as `modules.<id>.config.<key>` and
+`materials.<id>.<param>`, with nothing to add there. Everything else follows from those lines: the checks, `atom set` and
+`atom get`, undo (`undo.py` keeps the settings word for word before a change), saved looks (every setting that is part of the
+look), what `atom doctor` says of a wrong one, and the shell's own reading (`qml/Atom/options.js` is generated from the table).
+
+- A setting's name is its place in `~/.config/atom-plasma/settings.json`: `desk.date` is `{"desk": {"date": ...}}`. What one
+  screen has of its own is under `screens.<display id>`. One rule everywhere: this screen's own, else everybody's, else the
+  default. A value that can't be is as if it weren't there. The file has only what was chosen, never a default.
+- `stores.py` says where the few that aren't in `settings.json` are kept (the hand-picked colours, the keyboards' lights, the
+  top strip's), so nothing else has to know.
+- Read with `options.get("desk.date", screen)`, change with `options.change({"desk.date": "short"}, screens)`: checked, kept,
+  undoable and shown. In QML `Atom.Prefs` watches the file and has the same rule: `Prefs.get("taskbar.tint", pal)`.
+- `format.py` brings the files of an older Atom to today's names (`migrate.py` does it once, and keeps the settings as they
+  were in the file `settings` of format 2 beside it).
+
+What app windows are made of also goes to `~/.local/state/rice/window-materials.json`, which KWin's `atom_glass` effect reads to
+draw it under them.
 
 ### Materials are plugins
 
@@ -85,7 +105,7 @@ yours go in `~/.config/atom-plasma/materials/<id>/` (`atom material add|check|li
   `Tokens.ms`). The pipeline does it, not the material: each output (KWin) or surface (`Material.qml`) keeps up to
   three layers, each drawn with its own shader, pictures and colours at its share of the fade, so every material
   fades the same way.
-- Parameters are a material's own, the same on every screen: settings `material_params.<id>`, read live by Atom
+- Parameters are a material's own, the same on every screen: settings `materials.<id>.<param>`, read live by Atom
   Prefs, written into the window contract, kept by saved looks.
 
 ---
@@ -98,14 +118,14 @@ yours go in `~/.config/atom-plasma/materials/<id>/` (`atom material add|check|li
 - **One set of islands.** Every screen has a bar, while KWin's `rice_islands` script shows islands on one screen at a time and broadcasts `{screen, covered, pointer}` over D-Bus (`org.viviatech.Atom`, `/Atom`, `Post`). Widgets on hidden bars (`Shell.barShown(screen) === false`) stop their timers and file reads.
 - **Desk overlays (`com.viviatech.desk`).** `ClockWindow.qml` exposes a generic `setNotice(id, ...)` / `clearNotice(id)` API and loads enabled modules declaring `ui.desk_clock_qml` dynamically via `Loader`, keeping the Core desk plasmoid decoupled from optional modules. `FaceWindow.qml` (below) gives them the same.
 - **The desk clock's looks (`atom/deskclock.py`, `FaceWindow.qml`).** Settings `desk.clock`: `quiet` (the small clock, `ClockWindow.qml`) or a face of `qml/AtomLock` ([its README](../qml/AtomLock/README.md)). `lock.place(…, desk=)` places a face for the desktop: `desk` keeps off the upper-left quadrant, `icons` (the desktop folder holds something Plasma shows) makes Monument do that too, and the music card gets a corner off the time; both variants are cached per wallpaper and screen, their foreground masks by the depth job. `deskclock.dress` puts it into the screen's palette as `_clock` (`face`, `url`, `d`) and drops `_depth` (the quiet clock's). `FaceWindow` is one window on the bottom layer, as large as the face's `bounds`; its input region is only the overlays' `touch` items and a notice with a click, so the digits never take one from the desktop. A face whose QML doesn't load sets `broken`, and the quiet clock is back. `deskclock.publish` writes every look's places to `~/.local/state/rice/desk-clock.json` for the Theme page's cards, which load the same `Face.qml`.
-- **The desk clock (`com.viviatech.desk`, `atom/layout.py`).** `layout.place()` picks the clock's spot per screen from the covered wallpaper (maps per 8 px cell in `analyse`, scored by `box_scores`/`calm_scores`; another mode passes its own `scorer`) and reports `busy`, `contrast`, `backing` and `stacked` with it (cached by `screens.py` into the palette's `_layout`). `ClockWindow.qml` is that box plus a clear margin: under the text a soft frost backing (the screen's `_glassFull`, masked by the blurred outline of the text's rows) shows per settings `desk.backing` (`off`, `auto` = where the layout says `backing`, `always`; `Prefs.deskBacking`, Theme › Desktop); the hours stack over the minutes on portrait screens, and on tiny ones the rows under the time drop from the last (`kept`). Its `front` item is the seam for layers drawn over everything, lined up with the wallpaper by `placed` and `screenSize`.
+- **The desk clock (`com.viviatech.desk`, `atom/layout.py`).** `layout.place()` picks the clock's spot per screen from the covered wallpaper (maps per 8 px cell in `analyse`, scored by `box_scores`/`calm_scores`; another mode passes its own `scorer`) and reports `busy`, `contrast`, `backing` and `stacked` with it (cached by `screens.py` into the palette's `_layout`). `ClockWindow.qml` is that box plus a clear margin: under the text a soft frost backing (the screen's `_glassFull`, masked by the blurred outline of the text's rows) shows per settings `desk.backing` (`off`, `auto` = where the layout says `backing`, `always`; Theme › Desktop); the hours stack over the minutes on portrait screens, and on tiny ones the rows under the time drop from the last (`kept`). Its `front` item is the seam for layers drawn over everything, lined up with the wallpaper by `placed` and `screenSize`.
 - **The clock's depth effect (native module `depth`, `atom/depth.py`, `bin/depth.py`; opt-in).** Research and model choice: `docs/research/depth-clock.md`. Turning it on (`rice.py modules enable depth`, Theme › Desktop) builds a venv (`~/.local/share/atom-plasma/depth/venv`, pinned by `atom/data/depth-requirements.txt`) and downloads Depth Anything V2 Small (int8 ONNX, pinned URL + sha256). `screens.screen_palette` only reads finished results (`depth.lookup`) and `apply_screens` queues the screens without one (`depth.request`); the job (`bin/depth.py job`: one at a time, nice, progress in `~/.cache/rice/depth/status.json`) computes per wallpaper, screen size and scale: depth on the wallpaper as Plasma covers and crops it (`depth.fit`), the depth's planes (Otsu), a spot behind a nearer layer by Apple-like rules (`depth.choose`, else the plain layout), and a soft mask at device pixels snapped to the picture (guided filter). It writes `_layout` (`arrangement: "depth"`) and `_depth` (`mask`, `box`, `region` in device px, `scale`) into the palettes still showing that wallpaper. `ClockWindow.qml` then puts the date and status line above the time (by `Translate`, keeping the column's measures) and cuts the time, its shadow and backing out where the mask is (`stage`'s layer, an inverted `MultiEffect` mask), so the wallpaper under the window shows through: no second copy of the wallpaper has to match Plasma's resampling, only the soft mask lines up. It is native rather than an optional module because it changes the clock's placement and drawing in Core, which optional modules can't; its weight (the venv and model) is downloaded only when it's on.
 - **The system meters (`com.viviatech.sysstats`).** CPU and RAM come from ksystemstats; the GPUs are Atom's own (`atom/gpus.py`, `bin/gpus.py`, the widget's `Gpus.qml`). They are found at runtime, any number and vendor, by PCI address (never `cardN`, which changes between boots): `bin/gpus.py find` runs once per session and lists, per GPU, the sysfs files readable without root (amdgpu's busy %, VRAM or an APU's carve-out + GTT, hwmon temperature and power; Intel's clock, for an estimated load) or that it is read through `nvidia-smi`. The shown bar reads those files with `XMLHttpRequest` each tick, `power/runtime_status` first: a runtime-suspended GPU is reported asleep and nothing else of it is read, since reading it would wake it. `nvidia-smi` runs only for awake NVIDIA GPUs, an idle one at most every 20 s, so the reads never keep a laptop's dGPU awake (ksystemstats' NVIDIA reader keeps `nvidia-smi dmon` running, which does). The bar shows one GPU ring, the busiest awake GPU's (its width never changes as GPUs wake and sleep; no ring without a GPU that tells its load); the popup lists every GPU.
 - **The look deck (`qml/Atom/look/`, Shell kind `look`).** The one place for how the desktop looks: a low deck over the real
   desktop, clear of the taskbar it changes. Doors: `rice.py look edit [TAB]` (Bus `look`), the Theme page's Materials and
   Taskbar, the taskbar editor's Look tab, the search's places, the app icons' own dialog (all `Shell.tryOn()`).
   - Its window is made on the screen it's asked for, when it's asked for, and goes with it (`ScreenSurfaces.lookUp`).
-  - What's lit is worn at once and in QML alone: `Prefs.trying` ({on: a screen or "all", materials, adds, bar}: every surface
+  - What's lit is worn at once and in QML alone: `Prefs.trying` ({on: a screen or "all", set, bar}: every surface
     already asks Prefs what it wears) and `Bar.styleOverride`. Its command (`rice.py material|bar|ui|top|look wear`) follows once
     the light rests, and what was tried on goes as soon as the files say the same. A walked row is one step of `atom undo`.
   - The launcher, the Control Center and the keyboard come up behind it on their tabs (`Shell.showBehind()`): the real ones,
@@ -295,8 +315,8 @@ Releases are git tags `vVERSION`, made by `rice.py release` and signed with Atom
 - **Hidden things rest.** Bars whose islands are elsewhere do zero work; full-screen surfaces release GPU resources via `WindowRest` when hidden or under fullscreen apps.
 - **Sleeping hardware stays asleep.** Nothing reads a runtime-suspended device to show its state: its `power/runtime_status` is read first (that never wakes it). The one process per read left is `nvidia-smi` for an awake NVIDIA GPU (it has no sysfs to read).
 - **Writes are atomic.** The Python engine writes via `util.write_if_changed` / `util.save_json` (temp file + rename), and pictures and other files made by a command with `util.make`, so there's never half a file.
-- **What the user chose is never lost.** Everything that changes `settings.json` goes through `util.edit_settings()` /
-  `util.patch_settings()`: under one lock, over the file as it is at that moment, only the keys that change. Atom
+- **What the user chose is never lost.** Everything that changes `settings.json` goes through `options.change()` / `put()`
+  and, under them, `util.edit_settings()`: under one lock, over the file as it is at that moment, only the keys that change. Atom
   Settings (C++) does the same with `rice.py settings patch`. A file that can't be read is never written over: Atom
   goes on with the last one that could (`settings.last-good.json`) and says what's wrong. A lock that isn't free
   after two minutes names the process that has it, and `displayd` ends a reconcile that hangs.

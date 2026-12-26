@@ -35,7 +35,7 @@ from pathlib import Path
 import re
 import shutil
 
-from . import caps, changes, kde, kwin, modules, util
+from . import caps, changes, kde, kwin, migrate, modules, util
 from .util import HOME, ROOT
 
 APPS = HOME / ".local/share/applications"
@@ -575,6 +575,13 @@ def install(dry=False):
             mod = modules.get(owner.get(u))
             p.run("systemctl", "--user", "enable", "--now", u, ours=not mod or mod["tier"] != "user")
 
+    if not dry:                         # (last: the shell that runs until the restart reads them as they were)
+        try:
+            with util.locked():
+                if migrate.names_v6():
+                    p.done.append("settings and saved looks in today's names")
+        except util.Refused as e:
+            p.blocked.append(str(e))
     if not dry and (SERVICEMENUS / "rice.desktop").exists():
         (SERVICEMENUS / "rice.desktop").chmod(0o755)        # Dolphin only runs executable service menus
         (ROOT / "bin/servicemenu.sh").chmod(0o755)

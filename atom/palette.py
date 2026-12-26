@@ -283,15 +283,13 @@ def _neon_L(h):
     return 0.64
 
 
-def build_v2(a, settings=None, ov=None):
-    """a: analyse(); ov: Theme page overrides {mood, primary, secondary, tertiary, intensity}.
+def build_v2(a, shade, ov=None):
+    """a: analyse(); shade: {light: may it be a light palette, blue, dark} (the settings colours.*: walls.shade()); ov: Theme page overrides {mood, primary, secondary, tertiary, intensity}.
     Returns the rice palette (v1 keys + meta)."""
-    settings = settings or {}
     ov = ov or {}
     mood = ov.get("mood") if ov.get("mood") in MOODS else mood_of(a)
-    # until the bars, popups and Plasma Style can go light (settings light_ui), a light mood is drawn
-    # dark: silver for a white wallpaper, soft pastel for a calm-light one
-    if mood == "light" and not settings.get("light_ui", False):
+    # where nothing may go light, a light mood is drawn dark: silver for a white wallpaper, soft pastel for a calm-light one
+    if mood == "light" and not shade["light"]:
         mood = "graphite" if a["C"] < 0.02 else "soft"
     k = float(ov.get("intensity", 1.0))
     hues, mono = _accent_hues(a)
@@ -364,13 +362,13 @@ def build_v2(a, settings=None, ov=None):
         if mood == "neon":
             sh, sc = ph, 0.038 * min(1.2, k)
         elif mood == "soft":
-            sh = hue_toward(ph, TOKYO_HUE, settings.get("soft_tint", 0.35))     # settings.json soft_tint
+            sh = hue_toward(ph, TOKYO_HUE, shade["blue"])
             sc = 0.024
         else:
             sh, sc = ph, 0.005
         fg = (0.91, 0.76, 0.58)
     for name, L in ladder.items():
-        p[name] = oklch(L - settings.get("depth", 0.0) * (0 if light else 1),
+        p[name] = oklch(L - shade["dark"] * (0 if light else 1),
                         sc * (1.5 if name.startswith("outline") else 1.0), sh)
     p["on_surface"] = oklch(fg[0], min(sc, 0.03) if not light else 0.012, sh)
     p["on_surface_variant"] = oklch(fg[1], min(sc * 1.3, 0.04) if not light else 0.015, sh)

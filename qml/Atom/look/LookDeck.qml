@@ -87,7 +87,7 @@ Item {
 
     // ---- the surfaces, their questions ----
     readonly property var tabs: [{ id: "whole", name: "Whole look" }, { id: "taskbar", name: "Taskbar", part: "taskbar" }, { id: "strip", name: "Top strip" },
-                                 { id: "launcher", name: "Launcher", part: "launcher", behind: "launcher" }, { id: "panels", name: "Panels", part: "sheets", behind: "control" },
+                                 { id: "launcher", name: "Launcher", part: "launcher", behind: "launcher" }, { id: "panels", name: "Panels", part: "panels", behind: "control" },
                                  { id: "windows", name: "Windows", part: "windows" }, { id: "keyboard", name: "Keyboard", part: "keyboard", behind: "keyboard" }]
     property string tab: "whole"
     readonly property var place: win.tabs.find(t => t.id === win.tab)
@@ -142,7 +142,7 @@ Item {
         switch (win.question) {
         case "ready": return looks.ready.map(r => ({ id: r.id, name: r.name, line: r.desc, kind: "look", value: looks.readyLook(r) }))
         case "saved": return ((looks.page && looks.page.presets) || []).map(p => ({ id: p.name, name: p.name, line: "It brings its wallpapers and colours too.", kind: "look", value: p, press: true }))
-        case "lately": return looks.steps.filter(s => s.desk && s.desk.look).filter((s, i, all) => !all[i + 1] || JSON.stringify(all[i + 1].desk.look) !== JSON.stringify(s.desk.look)).reverse()
+        case "lately": return looks.before.filter((s, i, all) => !i || JSON.stringify(all[i - 1].desk.look) !== JSON.stringify(s.desk.look))
             .map(s => ({ id: String(s.id), name: win.time(s.at), line: "How everything was before " + s.what + ".", kind: "look", value: s.desk.look, press: true }))
         case "style": return looks.barStyles.map(s => ({ id: s.id, name: s.name, line: s.description || "", kind: "style", value: s.preview || {} }))
         case "material": return looks.materialCatalog.map(m => ({ id: m.id, name: m.name, line: m.desc + (m.author && !m.builtin ? " By " + m.author + "." : ""), kind: "material", material: m.id }))
@@ -174,7 +174,7 @@ Item {
         case "saved": { const p = ((looks.page && looks.page.presets) || []).find(x => x.current); return p ? p.name : "" }
         case "style": return looks.barNow ? looks.barNow.style : ""
         case "material": {
-            const id = Prefs.material(win.pal, win.part), m = Prefs.mixes.find(x => Object.keys(x.adds).length && Prefs.wearsMix(x, win.part, win.pal, id))
+            const id = Prefs.material(win.pal, win.part), m = Prefs.mixes.find(x => Object.keys(x.adds).length && Prefs.wearsMix(x, win.part, win.pal))
             return m ? "mix:" + m.id : id
         }
         case "corner": case "gap": { const o = win.option(win.question); return o ? String(looks.barOption(o)) : "" }
@@ -235,9 +235,8 @@ Item {
         const v = a.value
         switch (win.question) {
         case "ready": {
-            const r = looks.ready.find(x => x.id === a.id), none = {}
-            for (const area of ["taskbar", "taskbar_docked", "launcher", "sheets", "windows", "keyboard", "keys"]) none[area] = ({})
-            win.tryOn({ materials: r.materials, adds: none, bar: r.bar.options })
+            const r = looks.ready.find(x => x.id === a.id)
+            win.tryOn({ set: Object.assign({}, r.set, ...Object.keys(Prefs.addsOf).map(Prefs.asItComes)), bar: r.bar.options })
             win.tryStyle(r.bar.style)
             win.pend("ready", () => looks.wearReady(r))
             break
@@ -247,7 +246,7 @@ Item {
         case "style": win.tryStyle(a.id); win.pend("style", () => looks.setBarStyle(a.id)); break
         case "material": {
             const part = win.part, mix = a.mix ? Prefs.mixes.find(m => m.id === a.mix) : null
-            win.tryOn(mix ? { materials: { [part]: a.material }, adds: { [part]: mix.adds } } : { materials: { [part]: a.material } })
+            win.tryOn({ set: mix ? Prefs.mixOn(mix, part) : { [part + ".material"]: a.material } })
             win.pend("material " + part, () => { if (mix) looks.wearMix(mix, part); else looks.wear(a.material, [part]) }, part === "windows")
             break
         }
@@ -602,9 +601,11 @@ Item {
                                 area: win.part || "taskbar"
                                 material: card.modelData.material
                                 pal: card.modelData.mix ? mixed : win.pal
-                                RicePalette {
+                                RicePalette {       // (its choices, not the screen's)
                                     id: mixed
-                                    output: win.screenName
+                                    readonly property var mix: card.modelData.mix ? Prefs.mixes.find(m => m.id === card.modelData.mix) || null : null
+                                    given: true
+                                    values: mix ? Object.assign({}, win.pal.values, { _set: Prefs.mixOn(mix, win.part || "taskbar") }) : win.pal.values
                                 }
                             }
                         }

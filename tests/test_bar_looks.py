@@ -104,7 +104,7 @@ class Looks(Bars):
             self.assertEqual(self.command("style", "--screen", "eDP-1", "full"), (0, ["2"]))
 
     def test_the_page(self):
-        with mock.patch.object(util, "settings", lambda: {"bar": {"follow": False}}):
+        with mock.patch.object(util, "settings", lambda: {"taskbar": {"follow": False}}):
             p = bar.page()
         self.assertEqual({n: (s["bar"], s["style"], s["widgets"]) for n, s in p["screens"].items()},
                          {"DP-2": (1, "bubbles", ["com.viviatech.launcher"]), "eDP-1": (2, "islands", ["com.viviatech.launcher"])})
@@ -121,7 +121,7 @@ class SavedLooks(Bars):
         with tempfile.TemporaryDirectory() as t, mock.patch.object(presets, "PRESETS", Path(t) / "p.json"), \
                 mock.patch.object(presets, "LIGHTS", Path(t) / "rgb.json"), mock.patch.object(presets, "current_wallpaper", lambda: "/w/q.jpg"), \
                 mock.patch.object(presets, "overrides", lambda: {}):
-            presets.preset_save("mine", copy.deepcopy(SS), {})
+            presets.preset_save("mine", copy.deepcopy(SS))
             p = json.loads((Path(t) / "p.json").read_text())[0]
         self.assertEqual({e["id"]: e["bar"]["style"] for e in p["layout"]}, {"Q": "bubbles", "L": "islands"})
         want = presets.plan(p, SS)
@@ -133,11 +133,11 @@ class SavedLooks(Bars):
     def test_it_matches_only_with_its_bars(self):
         p = self.saved()
         want = presets.plan(p, SS)
-        self.assertTrue(presets.look_matches(p, want, SS, {}))
+        self.assertTrue(presets.look_matches(p, want, SS, ({}, {})))
         self.bars[1]["style"] = "full"
-        self.assertFalse(presets.look_matches(p, want, SS, {}))
+        self.assertFalse(presets.look_matches(p, want, SS, ({}, {})))
         with mock.patch.object(bar, "bars", side_effect=OSError("no plasmashell")):
-            self.assertTrue(presets.look_matches(p, want, SS, {}))          # (nobody to ask: the rest decides)
+            self.assertTrue(presets.look_matches(p, want, SS, ({}, {})))          # (nobody to ask: the rest decides)
 
     def test_an_older_look_leaves_the_bars_alone(self):
         self.assertEqual(presets.wear_bars(presets.plan({"layout": copy.deepcopy(SS)}, SS), SS), [])

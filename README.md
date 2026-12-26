@@ -277,7 +277,7 @@ Shortcuts: `Meta` opens the launcher; `Meta+V` clipboard history; `Meta+S` Contr
 | `tests/` | `python3 -m unittest discover -s tests` (golden outputs, 20+ display topologies, module boundary guards, material shaders, offscreen QML tests, `qmllint`) |
 | `tools/nested/` | Isolated nested KWin + plasmashell test harness and Atom Settings 57-KCM conformance suite |
 
-User settings live in `~/.config/atom-plasma/settings.json` (overriding `settings.default.json`). State lives in `~/.local/state/rice/` and caches in `~/.cache/rice/`.
+What you choose is in `~/.config/atom-plasma/settings.json`; `atom get` lists every setting there is and `atom set NAME VALUE` changes one (with undo). State lives in `~/.local/state/rice/` and caches in `~/.cache/rice/`.
 
 ## Contributing
 

@@ -1,4 +1,4 @@
-"""The looks that come with Atom (atom/presets.py READY), the top strip's own settings (atom/strip.py) and the way into the
+"""The looks that come with Atom (atom/presets.py READY), the top strip's own settings and the way into the
 place where both are tried on (`rice.py look edit`)."""
 import json
 import re
@@ -10,7 +10,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 import test_undo  # noqa: E402
-from atom import bar, materials, presets, strip, util, widgets  # noqa: E402
+from atom import bar, materials, options, presets, util, widgets  # noqa: E402
 
 
 class Ready(test_undo.Desk):
@@ -18,24 +18,22 @@ class Ready(test_undo.Desk):
         styles = {s["id"]: {o["key"]: o["values"] for o in s["options"]} for s in widgets.styles()}
         for r in presets.READY:
             with self.subTest(r["name"]):
-                self.assertEqual(set(r["materials"]), set(materials.PARTS))
-                self.assertTrue(all(materials.valid(m) == m for m in r["materials"].values()))
+                self.assertEqual(set(r["set"]), {f"{p}.material" for p in materials.PARTS})
+                self.assertTrue(all(materials.valid(m) == m for m in r["set"].values()))
                 self.assertTrue(all(v in styles[r["bar"]["style"]][k] for k, v in r["bar"]["options"].items()))
                 self.assertEqual(len(r["name"].split()), 2)
-        self.assertEqual(len({json.dumps([r["bar"], r["materials"]], sort_keys=True) for r in presets.READY}), len(presets.READY))
+        self.assertEqual(len({json.dumps([r["bar"], r["set"]], sort_keys=True) for r in presets.READY}), len(presets.READY))
 
     def test_worn_on_one_screen_leaves_the_other_the_wallpapers_and_the_colours(self):
-        util.patch_settings({"material_places": {"taskbar": {"tint": "accent"}}})
-        materials.choose("satin", ["windows"], ["Q", "L"], self.ss)
+        options.put({"taskbar.tint": "accent", "windows.material": "satin"})
         before, colours = self.files(), presets.overrides()
         self.assertIsNone(self.rice("look", "wear", "northern-light", "--screen", "DP-1")[1])
-        now = materials.of_screens(self.ss)
-        self.assertEqual(set(now["Q"].values()), {"aurora"})
-        self.assertEqual(now["L"]["windows"], "satin")
+        self.assertEqual(set(materials.of("Q").values()), {"aurora"})
+        self.assertEqual(materials.of("L")["windows"], "satin")
         self.assertEqual([b["style"] for b in self.bars], ["islands", "islands"])
         self.assertEqual(json.loads(self.bars[0]["styleOptions"]), {"corner": "round", "gap": "wide"})
         self.assertEqual(self.bars[1]["styleOptions"], "")
-        self.assertEqual((materials.modifiers("taskbar", display="Q")["tint"], materials.modifiers("taskbar", display="L")["tint"]), ("", "accent"))
+        self.assertEqual((options.get("taskbar.tint", "Q"), options.get("taskbar.tint", "L")), ("", "accent"))
         self.assertEqual((self.files()[1], self.files()[2], presets.overrides()), (before[1], before[2], colours))
         self.rice("undo")
         self.assertEqual(self.files(), before)
@@ -56,18 +54,21 @@ class Strip(test_undo.Desk):
         self.assertIsNone(self.rice("top", "strip", "look=line", "height=99", "music=off")[1])
         self.assertEqual(util.load_json(util.STATE / "glimpse.json"),
                          {"launcherMark": "glow", "stripHeight": 16, "glimpseStyle": "hairline", "showMedia": False})
-        self.assertEqual({k: strip.now()[k] for k in ("show", "look", "height", "names")}, {"show": True, "look": "hairline", "height": 16, "names": False})
+        self.assertEqual([options.get(f"strip.{k}") for k in ("show", "look", "height", "names", "music")], [True, "line", 16, False, False])
 
     def test_a_word_it_doesnt_know(self):
-        for bad in ("look=dots", "show=maybe", "height=tall", "width=3", "names"):
-            self.assertIn("top strip:", str(self.rice("top", "strip", bad)[1]))
+        for bad, says in (("look=dots", "one of pills, line"), ("show=maybe", "on or off"), ("height=tall", "a number from 3 to 16"),
+                          ("width=3", "no setting 'strip.width'"), ("names", "atom top strip [KEY=VALUE...]")):
+            self.assertIn(says, str(self.rice("top", "strip", bad)[1]))
         self.assertFalse((util.STATE / "glimpse.json").exists())
 
     def test_its_choices_are_glimpses(self):
         xml = (ROOT / "plasmoids/com.viviatech.glimpse/contents/config/main.xml").read_text()
         own = dict(re.findall(r'<entry name="(\w+)" type="\w+"><default>([^<]*)</default>', xml))
-        for key, default, _ in strip.CHOICES.values():
-            self.assertEqual(own[key], str(default).lower() if isinstance(default, bool) else str(default))
+        for o in options.TABLE:
+            if o.store == "strip":
+                word = options.STORES["strip"].SAYS.get(o.path, {}).get(o.default, o.default) if isinstance(o.default, str) else o.default
+                self.assertEqual(own[o.key], str(word).lower() if isinstance(word, bool) else str(word), o.path)
 
 
 class WayIn(unittest.TestCase):

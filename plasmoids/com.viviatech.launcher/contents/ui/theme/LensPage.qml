@@ -191,10 +191,10 @@ Item {
     }
 
     // ---------------------------------------------------------------- the lens: Rice Selector (its style says how it moves:
-    // Prefs.selectorStyle), clipped to the grid or the body it's in; a part's own parts (a grid's tiles) are other
+    // settings motion.ring), clipped to the grid or the body it's in; a part's own parts (a grid's tiles) are other
     // places for it (Focusable.at)
     readonly property Selector selector: sel
-    Selector { id: sel; style: Prefs.selectorStyle; unit: lp.d(1) }
+    Selector { id: sel; style: Prefs.get("motion.ring"); unit: lp.d(1) }
     property bool lensValid: false
     property bool lensFromOutside: false        // (just came into a clipped place from outside: not clipped till it settles)
     property real lensClipY: 0
