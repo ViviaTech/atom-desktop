@@ -7,8 +7,8 @@ import "../parts"
 
 // The calendar panel (the clock island): the month on the left (today a filled circle, holidays in the
 // tertiary colour, events as dots under their day; months slide when you change them) and the chosen
-// day's agenda on the right (its holiday, its events, and, on today, what's next): always a day of the month
-// beside it. Data: agenda.py (~/.cache/rice/calendar.json: the holidays where you are + your calendars, which Atom
+// day's agenda on the right (its weather, its holiday, its events, and, on today, what's next): always a day of the month
+// beside it; the other way round where the agenda comes first (its options: addon.json). Data: agenda.py (~/.cache/rice/calendar.json: the holidays where you are + your calendars, which Atom
 // Settings connects). Keys: arrows move the day, Page Up/Down the month, Home goes back to today, Enter connects a
 // calendar while there's none, Esc closes.
 SheetContent {
@@ -18,12 +18,23 @@ SheetContent {
     readonly property real gridW: 7 * cell
     readonly property real agendaW: u(300)
     implicitWidth: gridW + u(28) + agendaW
+    readonly property bool agendaFirst: options.first === "agenda"
+    readonly property int firstDay: options.week === "mon" ? 1 : options.week === "sun" ? 0 : Region.firstDay()
     implicitHeight: Math.max(left.implicitHeight, u(360))
 
     // ------------------------------------------------------------------ data
     WatchedJson {
         id: agenda
         path: String(StandardPaths.writableLocation(StandardPaths.HomeLocation)).replace(/^file:\/\//, "") + "/.cache/rice/calendar.json"
+    }
+    WatchedJson { id: sky; path: cal.options.weather === false ? "" : String(StandardPaths.writableLocation(StandardPaths.HomeLocation)).replace(/^file:\/\//, "") + "/.cache/rice/weather.json" }
+    // the chosen day's: { icon, words }; null for a day nobody knows yet
+    readonly property var weather: {
+        const w = options.weather === false ? null : sky.value, d = w && (w.days || []).find(x => x.date === key(selected))
+        if (!d) return null
+        const now = todayPicked && w.now
+        return now ? { icon: Sky.icon(w.now.code, w.now.day), words: Region.temp(w.now.temp) + "°, " + Sky.word(w.now.code).toLowerCase() + " · up to " + Region.temp(d.hi) + "°" }
+                   : { icon: Sky.icon(d.code, true), words: Sky.word(d.code) + ", " + Region.temp(d.lo) + "° to " + Region.temp(d.hi) + "°" }
     }
     RiceShell { id: sh; onNewData: (source, data) => disconnectSource(source) }
     readonly property var feed: agenda.value || ({})      // (not `data`: every Item has one)
@@ -110,6 +121,7 @@ SheetContent {
     // ------------------------------------------------------------------ the month
     ColumnLayout {
         id: left
+        x: cal.agendaFirst ? cal.agendaW + cal.u(28) : 0
         width: cal.gridW
         spacing: cal.u(8)
 
@@ -169,7 +181,7 @@ SheetContent {
 
         Row {       // the week, from the region's first day on
             Repeater {
-                model: Region.week()
+                model: Region.week(cal.firstDay)
                 Text {
                     required property var modelData
                     width: cal.cell
@@ -196,7 +208,7 @@ SheetContent {
                 transform: Translate { id: shift }
                 // 42 days from the first day of the week the 1st is in
                 readonly property date first: {
-                    const d = new Date(cal.month), wd = (d.getDay() - Region.firstDay() + 7) % 7
+                    const d = new Date(cal.month), wd = (d.getDay() - cal.firstDay + 7) % 7
                     d.setDate(d.getDate() - wd)
                     return d
                 }
@@ -279,14 +291,14 @@ SheetContent {
 
     // ------------------------------------------------------------------ the day's agenda
     Rectangle {
-        x: cal.gridW + cal.u(14)
+        x: (cal.agendaFirst ? cal.agendaW : cal.gridW) + cal.u(14)
         width: 1
         height: cal.height
         color: C.alpha(cal.pal.edge, Tokens.alpha.outline)
     }
     ColumnLayout {
         id: right
-        x: cal.gridW + cal.u(28)
+        x: cal.agendaFirst ? 0 : cal.gridW + cal.u(28)
         width: cal.agendaW
         height: cal.height
         spacing: cal.u(10)
@@ -307,6 +319,13 @@ SheetContent {
             font.family: Tokens.font.display
             font.weight: Font.Light
             font.pixelSize: cal.u(30)
+        }
+        Row {           // its weather
+            visible: !!cal.weather
+            Layout.topMargin: -cal.u(4)
+            spacing: cal.u(8)
+            Text { anchors.verticalCenter: parent.verticalCenter; text: cal.weather ? cal.weather.icon : ""; color: cal.pal.fgDim; font.family: Tokens.font.icons; font.pixelSize: cal.u(18) }
+            Text { anchors.verticalCenter: parent.verticalCenter; text: cal.weather ? cal.weather.words : ""; color: cal.pal.fgDim; font.family: Tokens.font.ui; font.weight: Font.Medium; font.pixelSize: cal.u(13) }
         }
         Rectangle {     // its holiday
             visible: !!cal.holidays[cal.key(cal.selected)]

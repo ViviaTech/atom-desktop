@@ -356,6 +356,15 @@ Item {
     readonly property real ui_: ui.k
     function listed(list) { return Places.there(here, list).map(p => ({ id: p.id, name: p.name, icon: p.icon, line: p.line, sum: p.sum(here) })) }
 
+    // ---- the volume and brightness pop-up: a change of it shows at once, where it will stand ----
+    AnnouncePlate {
+        z: 30
+        x: spot.x; y: spot.y
+        screenName: page.screenName
+        screenSize: Qt.size(page.width, page.height)
+        pal: colours
+    }
+
     // ---- the desktop as it is, for as long as it's asked for ----
     HoverHandler { id: hovers; onPointChanged: { const p = hovers.point.scenePosition; stage.lean(p.x, p.y) } }
     property bool peeking: false
@@ -441,10 +450,10 @@ Item {
     property var after: null
     function leave(then) { page.after = then; Shell.close("customize") }
     onWantedChanged: {
-        if (page.wanted) { page.over = page.under(); page.goAsked(); keys.forceActiveFocus(); here.ask() }
+        if (page.wanted) { page.over = page.under(); page.goAsked(); keys.forceActiveFocus(); here.ask(); Hotkeys.ears() }
         else { here.finish(); if (page.after) { const f = page.after; page.after = null; Qt.callLater(f) } }
     }
     Connections { target: Shell; function onArgsChanged() { if (page.wanted) page.goAsked() } }
     function under() { return Shell.under && Shell.under.kind === "launcher" ? "launcher" : "" }
-    Component.onCompleted: { page.over = page.under(); page.goAsked(); keys.forceActiveFocus(); here.ask() }
+    Component.onCompleted: { page.over = page.under(); page.goAsked(); keys.forceActiveFocus(); here.ask(); Hotkeys.ears() }
 }

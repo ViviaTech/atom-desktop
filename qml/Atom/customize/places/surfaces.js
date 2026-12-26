@@ -20,14 +20,29 @@ const launcher = {
         R.group("g", "Style", [R.drawn("Launchers", { path: "launcher.style", name: "" }), R.opt("launcher.size", { wide: true })])],
     parts: { material: c => R.material(c, "launcher", "Material") }
 }
+// what some of them have of Atom's own settings, beside their add-on's
+const OF = {
+    notifications: () => [R.opt("notices.corner"), R.opt("notices.stay", { wide: true })],
+    clipboard: () => [R.opt("clipboard.keeps", { wide: true }), R.opt("clipboard.pictures", { wide: true })]
+}
+const SWITCHER = "Going through your windows, with the key held.", OSD = "What shows for a moment while you turn them."
 const panels = {
-    id: "panels", layer: true, name: "Panels", icon: "dashboard", line: "What opens over the desktop: the Control Center, the calendar, notifications, the keyboard on screen.", words: "popups sheets", pose: "open", owns: ["panels.", "keyboard."],
+    id: "panels", layer: true, name: "Panels", icon: "dashboard", line: "What opens over the desktop: the Control Center, the calendar, notifications, the window switcher.", words: "popups sheets", pose: "open", owns: ["panels.", "keyboard."],
     sum: c => c.said("panels.material") + ", " + c.panels.length + " of them",
     groups: c => [
         R.group("g", "Every panel", [R.door("material", "Material", "texture", c.said("panels.material"), "Every panel wears it, and widgets on glass.", { mat: "panels" })]),
-        R.group("each", "One by one", c.panels.map(p => R.door(p.key, p.name, p.icon, "", p.line, { keys: c.keysOf(p) })).concat([R.door("keyboard", "Keyboard on screen", "keyboard", c.said("keyboard.material"), "Its material, its keys and when it opens.")]))],
+        R.group("each", "One by one", c.panels.map(p => R.door(p.key, p.name, p.icon, "", p.line, { keys: c.keysOf(p) })).concat([
+            R.door("switcher", "Window switcher", "select_window", c.said("switcher.shows"), SWITCHER, { keys: c.keysOf({ key: "switcher" }) }),
+            R.door("osd", "Volume and brightness", "volume_up", c.get("osd.on") ? c.said("osd.place") : "Off", OSD),
+            R.door("keyboard", "Keyboard on screen", "keyboard", c.said("keyboard.material"), "Its material, its keys and when it opens.")]))],
     parts: {
         material: c => R.material(c, "panels", "Material"),
+        switcher: c => ({ name: "Window switcher", icon: "select_window", line: SWITCHER, words: "alt tab task", groups: [
+            R.group("open", "", [R.drawn("Key", { panel: { key: "switcher", name: "the window switcher" }, name: "Opens with" })]),
+            R.group("own", "Its own settings", [R.opt("switcher.shows"), R.opt("switcher.all", { wide: true })])] }),
+        osd: c => ({ name: "Volume and brightness", icon: "volume_up", line: OSD, words: "osd pop-up", groups: [
+            R.group("g", "", [R.opt("osd.on", { wide: true }), c.get("osd.on") && R.opt("osd.place"), c.get("osd.on") && R.opt("osd.number", { wide: true })]),
+            c.get("osd.on") ? R.group("see", "", [R.acts("see", [R.act("Show it", "visibility", "Where it stands and how it looks, on this screen.", "announce")])]) : null].filter(g => g) }),
         keyboard: c => ({ name: "Keyboard on screen", icon: "keyboard", line: "Its material, its keys and when it opens.", groups: [
             R.group("g", "", [R.door("material", "Material", "texture", c.said("keyboard.material"), "What it's made of.", { mat: "keyboard" }), R.door("keys", "Its keys", "keyboard_keys", c.said("keyboard.keys.material") || "Plain", "What the keys are made of."), R.opt("keyboard.size", { wide: true })]),
             R.group("open", "When it opens", [R.opt("pad.osk_auto", { wide: true }), R.opt("pad.osk_position")])] })
@@ -38,7 +53,7 @@ const panels = {
         return { name: p.name, icon: p.icon, line: p.line, groups: [
             R.group("open", "", [R.drawn("Key", { panel: p, name: "Opens with" })]),
             id === "control" ? R.group("switches", "", [R.drawn("Switches", { name: "Its switches" })]) : null,
-            R.group("own", id === "control" ? "" : "Its own settings", R.options(c.module(p.addon))),
+            R.group("own", id === "control" ? "" : "Its own settings", (OF[id] ? OF[id](c) : []).concat(R.options(p), R.options(c.module(p.addon)))),
             R.group("see", "", [R.acts("see", [R.act("Open it", "open_in_new", "On this screen, as its key would.", "openPanel", { with: p.key })])])].filter(g => g && g.rows.length) }
     },
     // (a panel's part can have the keyboard's material and keys under it)

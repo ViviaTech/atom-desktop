@@ -258,6 +258,24 @@ _corners = Kept([("kwinrc", "Round-Corners", "Size"), ("kwinrc", "Round-Corners"
 _shadow = Kept([(KLASSY, "ShadowStyle", "ShadowStrengthActive"), (KLASSY, "ShadowStyle", "ShadowStrengthInactive")],
                lambda a, _: round(float(a) / 2.55) if a else 90, lambda v, *_: [str(round(v * 2.55)), str(round(v * 1.66))])
 
+# ---------------------------------------------------------------- going through the windows (Alt+Tab): KWin runs whichever this names
+TABS = ("kwinrc", "TabBox")
+SWITCHERS = {"cards": "atom_cards", "names": "atom_names"}          # (kwin/*); any other is KDE's
+_switcher = Kept([(*TABS, "LayoutName")], lambda name: next((v for v, i in SWITCHERS.items() if i == name), "kde"),
+                 lambda v, was: [SWITCHERS.get(v) or (None if was and was not in SWITCHERS.values() else "thumbnail_grid")])
+
+
+def first_switcher(dry=False):
+    """Atom's window switcher, where nobody has chosen one yet. Was that so?"""
+    files = Files()
+    if files.get(*TABS, "LayoutName") is not None:
+        return False
+    if not dry:
+        KEPT["switcher.shows"].put(files, "cards")
+        files.save()
+    return True
+
+
 # ---------------------------------------------------------------- the evening
 WHEN = {"times": "Times", "sun": "Location"}
 WARMEST, COOLEST = 2000, 6000                   # kelvin at 100% and at 0%
@@ -298,6 +316,10 @@ KEPT = {
     "motion.minimize": _minimize(), "motion.move": one_of(MOVING, ""), "motion.desks": one_of(DESKS, "slide"),
     "windows.frame": _frame, "windows.bar": _bar, "windows.side": Kept([LEFT, RIGHT], _side, lambda v, l, r: _buttons(v, _which(l, r), l, r)),
     "windows.buttons": Kept([LEFT, RIGHT], _which, lambda v, l, r: _buttons(_side(l, r), v, l, r)), "windows.corners": _corners, "windows.shadow": _shadow,
+    "switcher.shows": _switcher, "switcher.all": Kept([(*TABS, "MultiScreenMode")], lambda v: str(v or 0) != "1", lambda v, _: [str(int(not v))]),
+    "osd.on": flag("plasmarc", "OSD", "Enabled", True),
+    "notices.stay": Kept([("plasmanotifyrc", "Notifications", "PopupTimeout")], lambda ms: max(2, min(20, round(float(ms) / 1000))) if ms else 6, lambda v, _: [str(v * 1000)]),
+    "clipboard.keeps": plain("klipperrc", "General", "MaxClipItems", 20), "clipboard.pictures": flag("klipperrc", "General", "SaveImages", False),
     "night.light": _night, "night.warmth": _warmth, "night.from": _hour("SunsetStart", "18:00"), "night.until": _hour("SunriseStart", "06:00"),
     "apps.style": Kept([("kdeglobals", "KDE", "widgetStyle")], lambda v: (v or "breeze").capitalize() if (v or "breeze").isalpha() and (v or "breeze").islower() else v, lambda v, _: [v]),
     "login.splash": Kept([("ksplashrc", "KSplash", "Theme"), ("ksplashrc", "KSplash", "Engine")], _splash,

@@ -87,10 +87,10 @@ function month(d) { return _start(names().standaloneMonthName(d.getMonth(), 0)) 
 
 // ---- the week
 function firstDay() { return home().firstDayOfWeek % 7 }                     // (0: Sunday)
-function week() {
-    const works = home().weekDays || [], out = []
+function week(from) {                 // (`from`: the day it starts on, for who wants another than the region's)
+    const works = home().weekDays || [], out = [], first = from === undefined ? firstDay() : from
     for (let i = 0; i < 7; i++) {
-        const day = (firstDay() + i) % 7
+        const day = (first + i) % 7
         out.push({ day: day, letter: names().standaloneDayName(day, 2).toUpperCase(), name: names().standaloneDayName(day, 0),       // (2: Locale.NarrowFormat)
                    weekend: works.length ? works.map(w => w % 7).indexOf(day) < 0 : day === 0 || day === 6 })
     }

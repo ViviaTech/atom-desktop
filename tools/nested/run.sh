@@ -17,7 +17,7 @@
 # ATOM_NESTED_LOCK=1: with KWin's screen locker, on its own: no system bus (KDE's locker tells logind that the session is
 # locked, and it would tell the user's), and a password of the test's: PAM's "kde" service is a stand-in in there that
 # takes only $ATOM_NESTED_LOCK_PASSWORD ("test"), so nothing tried counts against the user's account. What's written under
-# ~/.cache/rice, ~/.local/state/rice and ~/.config/atom-plasma stays inside too. ATOM_NESTED_PERMS=1: KWin checks
+# ~/.cache/rice, ~/.local/state/rice and ~/.config/atom-plasma stays inside too, and KDE's own files of this account are read-only. ATOM_NESTED_PERMS=1: KWin checks
 # who may use its private protocols, as on a real login (no fakein then). ATOM_NESTED_ID: another session of the
 # same checkout, side by side. ATOM_NESTED_KEYS=1: with KDE's global shortcuts, a set of its own (FILE: a kglobalshortcutsrc
 # it starts from).
@@ -110,6 +110,10 @@ if [ -n "${ATOM_NESTED_LOCK:-}" ]; then
     case "${DBUS_SYSTEM_BUS_ADDRESS:-}" in *atom-nested-*) ;; *) as+=(--setenv DBUS_SYSTEM_BUS_ADDRESS "unix:path=$N/no-system-bus");; esac      # (or one of the test's own)
     for d in "$HOME/.cache/rice" "$HOME/.local/state/rice" "$HOME/.config/atom-plasma"; do
         [ -d "$d" ] && as+=(--overlay-src "$d" --tmp-overlay "$d")
+    done
+    # (what KDE keeps for this account can't be written at all: a test that changes any of it needs a home of its own, home.sh own_home)
+    for f in kwinrc kdeglobals kcminputrc plasmarc plasmanotifyrc klipperrc knighttimerc ksplashrc plasmaparc kglobalshortcutsrc klassy/klassyrc; do
+        [ -f "$HOME/.config/$f" ] && as+=(--ro-bind "$HOME/.config/$f" "$HOME/.config/$f")
     done
 fi
 keys=(--no-global-shortcuts)

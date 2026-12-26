@@ -510,7 +510,8 @@ class KeptColours(Desk):
         self.assertIsNone(self.rice("theme", "keep", "on", "--screen", "DP-1")[1])
         self.pick(RED, "all")
         self.assertEqual(presets.overrides(), {"Q": mine})
-        self.rice("random", "--screen", "all")
+        with mock.patch.object(walls.random, "choice", lambda ws: self.walls / GREEN):          # (never the first one again: that's no step back)
+            self.rice("random", "--screen", "all")
         self.assertEqual(presets.overrides(), {"Q": mine})
         info = {s["id"]: s["keepColours"] for s in theme.screens_info(copy.deepcopy(self.ss))}
         self.assertEqual(info, {"Q": True, "L": False})

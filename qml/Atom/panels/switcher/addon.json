@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "switcher",
+  "name": "Window switcher",
+  "order": 92,
+  "line": "How going through your windows looks, for the Customize page.",
+  "icon": "select_window",
+  "brings": [{"kind": "panel", "file": "Panel.qml", "inner": true}]
+}

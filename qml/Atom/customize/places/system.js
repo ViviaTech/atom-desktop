@@ -15,6 +15,8 @@ const sounds = {
         c.there("sounds.set").length > 0 && R.opt("sounds.set", { t: "Choice", of: c.there("sounds.set"), run: "hearSet", is: c.get("sounds.set") }), R.opt("sounds.volume", { wide: true }),
         R.drawn("Many", { key: "moments", name: "What makes one", line: "Every moment there's a sound for.", words: "notification login battery screenshot", of: MOMENTS.map(m => ({ path: "sounds." + m[0], icon: m[1] })), says: ["it makes a sound", "silent"], run: "hearOne" })]))]
 }
+const FEEL = [["calm", "Calm"], ["normal", "Normal"], ["quick", "Quick"], ["none", "None"], ["own", "Yours"]], SPEEDS = { calm: 0.6, normal: 1, quick: 1.5, none: 0 }
+function feel(v) { return Object.keys(SPEEDS).find(f => SPEEDS[f] === v) || "own" }
 const motion = {
     id: "motion", name: "Motion", icon: "animation", line: "How things move, and how fast.", words: "animation animations effects reduce selection highlight ring", pose: "open", lifts: "windows",
     sum: c => { const v = c.get("motion.speed"), f = FEEL.find(x => x[0] === feel(v)); return v === 0 ? "None" : f[1] + ", " + c.said("motion.speed") },
@@ -25,8 +27,6 @@ const motion = {
         R.group("ring", "The focus ring", [R.opt("motion.ring", { name: "It goes by", line: "What shows where the keys or the controller are: in the launcher, the panels, here and in Settings." })]),
         R.group("own", (c.thing("ring", c.get("motion.ring")) || {}).name || "", R.options(c.thing("ring", c.get("motion.ring"))))]
 }
-const FEEL = [["calm", "Calm"], ["normal", "Normal"], ["quick", "Quick"], ["none", "None"], ["own", "Yours"]], SPEEDS = { calm: 0.6, normal: 1, quick: 1.5, none: 0 }
-function feel(v) { return Object.keys(SPEEDS).find(f => SPEEDS[f] === v) || "own" }
 const lock = {
     id: "lock", name: "Lock and login", icon: "lock", line: "What greets you: locked, signing in, starting up.", words: "lock screen screensaver password boot splash login", pose: "flat", tray: "Lock",
     sum: c => c.lockName,
@@ -39,12 +39,12 @@ const lock = {
             c.greets.can.start && R.drawn("Switch", { key: "start", name: "Starting up too", line: "The computer's start in these colours.", note: "Asks for your password once.", words: "boot plymouth", is: c.greets.start, run: "greets:start", wide: true }),
             R.opt("login.splash")])]
 }
+const FOLLOW = ["terminal", "editor", "browser", "btop", "game"]
 const apps = {
     id: "apps", name: "Apps", icon: "deployed_code", line: "How far the wallpaper's colours go.", words: "terminal gtk qt style", pose: "flat",
     sum: c => FOLLOW.filter(f => c.get("apps." + f)).length + " follow the colours",
     groups: c => [R.group("g", "In the wallpaper's colours", FOLLOW.map(f => R.opt("apps." + f))), R.group("style", "Buttons and lists", [R.opt("apps.style")])]
 }
-const FOLLOW = ["terminal", "editor", "browser", "btop", "game"]
 const screens = {
     id: "screens", name: "Screens", icon: "desktop_windows", line: "Which one leads, how big things are on each, and what a new one gets.", words: "monitor display second screen resolution scale", pose: "flat", owns: ["ui."],
     sum: c => c.many ? c.screens.length + ", " + c.leadName.toLowerCase() + " leads" : c.said("ui.size"),

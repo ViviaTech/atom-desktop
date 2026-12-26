@@ -24,12 +24,22 @@ QtObject {
     function text(k) { return words(bound[k === "quick" ? "control" : k] || 0) }
     // " · Meta+N", to go after a hint's words; nothing while there's no key
     function after(k) { const t = text(k); return t ? "  ·  " + t : "" }
+    readonly property var named: ({ 0x20: "Space", 0x01000001: "Tab", 0x01000002: "Tab", 0x01000003: "Backspace", 0x01000004: "Return", 0x01000005: "Enter", 0x01000006: "Ins", 0x01000007: "Del",
+        0x01000008: "Pause", 0x01000009: "Print", 0x01000010: "Home", 0x01000011: "End", 0x01000012: "Left", 0x01000013: "Up", 0x01000014: "Right", 0x01000015: "Down", 0x01000016: "PgUp", 0x01000017: "PgDown" })
     function words(code) {
         const c = code & 0x01ffffff
-        const key = c > 0x20 && c < 0x7f ? String.fromCharCode(c) : c >= 0x01000030 && c <= 0x01000052 ? "F" + (c - 0x0100002f) : ""
+        const key = c > 0x20 && c < 0x7f ? String.fromCharCode(c) : c >= 0x01000030 && c <= 0x01000052 ? "F" + (c - 0x0100002f) : named[c] || ""
         if (!key) return ""
         return [[meta, "Meta"], [0x04000000, "Ctrl"], [0x08000000, "Alt"], [0x02000000, "Shift"]].filter(m => code & m[0]).map(m => m[1]).concat(key).join("+")
     }
+
+    // The keys of what KWin runs, for the Customize page: { kind: its action in KDE's service }. Asked for while that's open (ears()).
+    readonly property var kwins: ({ switcher: ["kwin", "Walk Through Windows", "KWin", "Walk Through Windows"] })
+    function ears() {
+        for (const k in kwins)
+            ask("shortcut", [kwins[k]], "(as)", keys => take(k, first(Array.from(keys || []).map(c => Number(plain(c))))))
+    }
+    function first(codes) { return codes.find(c => c && c !== (meta | 0x01000001)) || codes.find(c => c) || 0 }      // (KDE keeps them in no order: Super+Tab is its second one)
 
     property bool on: false
     function start() { on = true; if (service.registered) register() }
@@ -115,6 +125,8 @@ QtObject {
         path: "/kglobalaccel"
         iface: "org.kde.KGlobalAccel"
         function dbusyourShortcutsChanged(id, keys) {
+            const of = Object.keys(hk.kwins).find(k => hk.kwins[k][0] === String(hk.plain(id[0])) && hk.kwins[k][1] === String(hk.plain(id[1])))
+            if (of) hk.take(of, hk.first(Array.from(keys || []).map(c => Number(hk.plain(c[0][0])))))
             if (String(hk.plain(id[0])) !== hk.component) return
             const k = hk.kindOf(id[1])
             if (k) hk.take(k, keys && keys.length ? Number(hk.plain(keys[0][0][0])) : 0)

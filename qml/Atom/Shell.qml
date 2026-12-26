@@ -173,6 +173,7 @@ QtObject {
         shell.hosting = true
         shell.syncScreens()
         LogoutPrompt.active = true
+        Announce.start()
         Hotkeys.start()
         Welcome.start()
     }

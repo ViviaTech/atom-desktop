@@ -24,6 +24,8 @@ WORDS = {"Esc": 0x01000000, "Tab": 0x01000001, "Backspace": 0x01000003, "Return"
 LAUNCH = "_launch"          # (what KDE calls the one action of an application)
 SHELL = "atom_desktop"      # the shell's own, which are its panels' (qml/Atom/Hotkeys.qml registers them)
 CLIPBOARD = ("plasmashell", "show-on-mouse-pos")        # KDE's clipboard list
+SWITCHER = ("kwin", "Walk Through Windows")
+BACK = {SWITCHER: ("kwin", "Walk Through Windows (Reverse)")}       # what goes the other way with Shift held: it follows its key
 
 
 def text(code):
@@ -144,6 +146,7 @@ def _own(cfg):
         "next": ("The look", "Next wallpaper", *launcher("net.local.rice-wall-next"), None),
         "previous": ("The look", "Previous wallpaper", *launcher("net.local.rice-wall-prev"), None),
         "random": ("The look", "A random wallpaper", *launcher("net.local.rice-wall-random"), None),
+        "switcher": ("Windows and games", "Window switcher", SWITCHER, ["Alt+Tab", "Meta+Tab"], None),
         "tiling": ("Windows and games", "Arrange windows automatically", *launcher("net.local.rice-tiling"), _tool("tiling")),
         "games": ("Windows and games", "Game menu", *launcher("net.local.rice-gamemenu"), _tool("gamekeeper")),
         **_panel_rows(cfg, False),
@@ -271,6 +274,12 @@ def _find(rows, i):
     return row
 
 
+def _set(service, who, codes):
+    service.set(who, codes)
+    if back := BACK.get(tuple(who)):
+        service.set(back, [c | SHIFT for c in codes if not c & SHIFT and not [h for h in service.holders(c | SHIFT) if h[0] != back]])
+
+
 def give(i, code, take=False, service=None, cfg=None):
     """Make `code` the key of `i` (0: none): {ok} or {ok: False, why} or {ok: False, holders: [who has it]}. `take`: from them.
     A second key it had (Alt+F1 for the launcher) stays."""
@@ -278,7 +287,7 @@ def give(i, code, take=False, service=None, cfg=None):
     rows = _rows(cfg)
     row = _find(rows, i)
     if not code:
-        service.set(row["who"], [])
+        _set(service, row["who"], [])
         return {"ok": True}
     why = usable(code)
     if why:
@@ -290,7 +299,7 @@ def give(i, code, take=False, service=None, cfg=None):
         return {"ok": False, "holders": [_whose(rows, h) for h in others]}
     for who, *_ in others:
         service.set(who, [c for c in service.codes(who) if c != code])
-    service.set(row["who"], [code] + [c for c in _codes(service, row)[1:] if c != code])
+    _set(service, row["who"], [code] + [c for c in _codes(service, row)[1:] if c != code])
     return {"ok": True}
 
 
@@ -302,7 +311,7 @@ def reset(i=None, service=None, cfg=None):
     kept, free = [], {}
     if not i:                       # (two that swapped keys: both let go first)
         for r in todo:
-            service.set(r["who"], [])
+            _set(service, r["who"], [])
     for r in todo:
         free[r["id"]] = []
         for c in r["own"]:
@@ -311,7 +320,7 @@ def reset(i=None, service=None, cfg=None):
                 kept.append((r["name"], text(c), _whose(rows, others[0])))
             else:
                 free[r["id"]].append(c)
-        service.set(r["who"], free[r["id"]])
+        _set(service, r["who"], free[r["id"]])
     return {"ok": not kept, "kept": kept}
 
 

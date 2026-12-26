@@ -4,8 +4,8 @@ import Atom
 // The shell's own surfaces on one screen (Shell.host() makes a set per screen, docs/taskbar/README.md R8): the sheet
 // its panels morph on (SheetWindow), the on-screen keyboard (KeyboardWindow, its own surface so it can appear above
 // the lock screen without exposing panels or notifications), its part of the power overlay (PowerWindow) and Game
-// Keeper's game menu over a game there (GameMenu, only while that module is on), and the Customize page while
-// they're open. They belong to the screen, not to a
+// Keeper's game menu over a game there (GameMenu, only while that module is on), the volume and brightness pop-up
+// (AnnounceWindow) and the Customize page while they're open. They belong to the screen, not to a
 // bar: a screen with no bar, or with two, still has exactly one of each. (A bar's own things, such as a docked floor,
 // stay with the bar.)
 QtObject {
@@ -75,6 +75,20 @@ QtObject {
         }
     }
     property Visitor customize: Visitor { kind: "customize"; file: "customize/CustomizeWindow.qml" }
+    // what just changed, for a moment (Announce; the Customize page draws it itself: KWin keeps a window that takes no keys under it)
+    property bool saying: false
+    property Connections said: Connections {
+        target: Announce
+        function onCountChanged() { if (Announce.screen === surfaces.name && !Announce.inPage) surfaces.saying = true }
+    }
+    property Instantiator announce: Instantiator {
+        model: surfaces.saying ? surfaces.here : []
+        delegate: AnnounceWindow {
+            required property var modelData
+            screenObj: modelData
+        }
+        onObjectAdded: (index, o) => o.gone.connect(() => { surfaces.saying = false })
+    }
     // made only once the module is on
     property Instantiator gameMenu: Instantiator {
         model: Prefs.moduleEnabled("gamekeeper") ? surfaces.here : []

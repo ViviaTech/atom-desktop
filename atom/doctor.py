@@ -83,7 +83,7 @@ def checks():
         out.append((_linked(at, d), f"wallpaper plugin {d.name}", f"ln -sfn {d} {at}"))
     out += lock.doctor() + login_keyboard()
     for src, link in kwin.packages():
-        kind = "script" if link.parent.name == "scripts" else "effect"
+        kind = {"scripts": "script", "tabbox": "window switcher"}.get(link.parent.name, "effect")
         out.append((_linked(link, src), f"KWin {kind} {src.name}", "atom setup"))
     for name, on in kwin.KWIN_SCRIPTS.items():
         r = util.run("qdbus6", "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.isScriptLoaded", name, quiet=True)

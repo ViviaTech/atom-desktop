@@ -102,6 +102,7 @@ QtObject {
         case "lead": deeds.rice("lead", ["look", "lead", w]); return
         case "fixScreens": deeds.rice("fix", ["displays", "--fix"]); return
         case "openPanel": deeds.page.leave(() => Shell.open(w, null)); return
+        case "announce": Announce.show(Shell.screen); return
         case "undo": m.undo(w); return
         case "asOpened": m.asOpened(); return
         case "undoOnly": deeds.rice("undo", ["undo", "--only", String(w)]); return

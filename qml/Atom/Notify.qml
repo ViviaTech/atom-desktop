@@ -44,6 +44,8 @@ QtObject {
     // Do Not Disturb: yours (the control center), one an app asks for (a presentation, a shared screen), or two screens
     // showing the same. Plasma leaves it to the shell to say so: it's what the cards go by, and what apps are told.
     property NM.Settings settings: NM.Settings {}
+    // How long a card shows, where the app doesn't say (Customize > Panels > Notifications)
+    readonly property int showMs: 1000 * ((Tokens.chosen.value || {})["notices.stay"] || 6)
     property int quietTick: 0                   // (yours ends by itself: looked at again then)
     readonly property bool quiet: {
         void quietTick

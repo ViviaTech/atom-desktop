@@ -36,6 +36,7 @@ import re
 import shutil
 
 from . import caps, changes, kde, kwin, migrate, modules, util
+from .options.kdekeys import first_switcher
 from .util import HOME, ROOT
 
 APPS = HOME / ".local/share/applications"
@@ -513,8 +514,12 @@ def install(dry=False):
     p.unlink_stale(HOME / ".local/share/plasma/wallpapers", wallpapers)
     for d in sorted(x for x in wallpapers.iterdir() if x.is_dir()):
         p.link(HOME / ".local/share/plasma/wallpapers" / d.name, d)
-    for src, link in kwin.packages():         # effects and scripts, each where KWin looks for it
+    for src, link in kwin.packages():         # effects, scripts and window switchers, each where KWin looks for it
         p.link(link, src)
+    if first_switcher(dry):
+        p.done.append("Atom's window switcher (Alt+Tab)")
+        if not dry:
+            kwin.reconfigure()
     for f in sorted((ROOT / "systemd").glob("*.service")) + sorted((ROOT / "systemd").glob("*.timer")):
         p.link(UNITS / f.name, f)
     p.write(DROPIN, DROPIN_TEXT, ours_marker=("Atom Desktop", "Atom Plasma"))

@@ -135,6 +135,18 @@ Window {
     property bool handingBack: false
     function handBack() { handingBack = true; Qt.callLater(() => { handingBack = false }) }
 
+    // what a taskbar's islands take of this screen, at the top and at the bottom
+    readonly property var barRoom: {
+        let top = 0, bottom = 0
+        for (const k in Shell.islands) {
+            if (!k.startsWith(win.screenName + "/")) continue
+            const r = win.local(Shell.islands[k])
+            if (r.width <= 0 || win.localSideBar(Shell.islands[k])) continue
+            if (r.y + r.height / 2 < win.height / 2) top = Math.max(top, r.y + r.height)
+            else bottom = Math.max(bottom, win.height - r.y)
+        }
+        return { top: top, bottom: bottom }
+    }
     // the notification cards: on the screen you're working on, out of the status island
     Toasts {
         id: toasts
@@ -145,6 +157,8 @@ Window {
         readonly property var statusIsland: Shell.statusIsland(win.screenName)
         island: statusIsland ? win.local(statusIsland) : Qt.rect(win.width - Math.round(64 * win.ui), win.height - Math.round(52 * win.ui), Math.round(48 * win.ui), Math.round(36 * win.ui))
         sideBar: win.localSideBar(statusIsland)
+        corner: Prefs.get("notices.corner")
+        room: win.barRoom
         blocked: sheet.shown && sheet.kind === "notifications"
         avoid: sheet.shown && sheet.phase !== "closing" && !blocked ? sheet.target : null
         // an answer typed on a card takes the keyboard, and gives it back to the window that had it (or the open panel)

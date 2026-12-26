@@ -26,13 +26,16 @@ BLUR_CLASSES = ["zen", "dolphin", "Alacritty"]   # force-blurred: these don't as
 FX = "org.kde.kwin.Effects"
 
 
+FOLDERS = {"KWin/Script": "scripts", "KWin/WindowSwitcher": "tabbox"}
+
+
 def packages():
-    """The rice's KWin packages (plasma-rice/kwin/*) and where KWin looks for each: effects or scripts, by
-    the package's own KPackageStructure."""
+    """The rice's KWin packages (plasma-rice/kwin/*) and where KWin looks for each: effects, scripts or window switchers,
+    by the package's own KPackageStructure."""
     out = []
     for src in sorted(x for x in (ROOT / "kwin").iterdir() if x.is_dir()):
         kind = (util.load_json(src / "metadata.json") or {}).get("KPackageStructure", "KWin/Effect")
-        out.append((src, HOME / ".local/share/kwin" / ("scripts" if kind == "KWin/Script" else "effects") / src.name))
+        out.append((src, HOME / ".local/share/kwin" / FOLDERS.get(kind, "effects") / src.name))
     return out
 
 

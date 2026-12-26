@@ -12,13 +12,14 @@ from atom.keys import code_of, text  # noqa: E402
 LAUNCHER = ("plasmashell", "activate application launcher")
 CLIPBOARD = ("atom_desktop", "clipboard")
 OVERVIEW = ("kwin", "Overview")
+SWITCHER, BACK = ("kwin", "Walk Through Windows"), ("kwin", "Walk Through Windows (Reverse)")
 
 
 class Service:
     def __init__(self):
         self.keys = {LAUNCHER: ["Alt+F1", "Meta"], CLIPBOARD: ["Meta+V"], OVERVIEW: ["Meta+W"], ("ksmserver", "Log Out"): ["Ctrl+Alt+Del"],
                      ("atom_desktop", "control-center"): ["Meta+S"], ("atom_desktop", "notifications"): ["Meta+N"],
-                     ("atom_desktop", "calendar"): [], ("net.local.rice-wall-next.desktop", "_launch"): ["Meta+Alt+N"]}
+                     SWITCHER: ["Alt+Tab", "Meta+Tab"], BACK: ["Alt+Shift+Tab", "Meta+Shift+Tab"], ("atom_desktop", "calendar"): [], ("net.local.rice-wall-next.desktop", "_launch"): ["Meta+Alt+N"]}
         self.keys = {k: [code_of(c) for c in v] for k, v in self.keys.items()}
         self.ran, self.learns, self.first = [], True, {}
 
@@ -90,6 +91,17 @@ class Keys(unittest.TestCase):
         self.assertEqual(self.row("control")["text"], ["Meta+S"])
         self.assertEqual(self.give("control", "Meta+W", take=True), {"ok": True})
         self.assertEqual((self.row("control")["text"], self.s.keys[OVERVIEW]), (["Meta+W"], []))
+
+    def test_the_way_back_follows_the_switchers_key(self):
+        self.assertFalse(self.row("switcher")["changed"])
+        self.give("switcher", "Ctrl+Tab")
+        self.assertEqual(self.row("switcher")["text"], ["Ctrl+Tab", "Meta+Tab"])
+        self.assertEqual([text(c) for c in self.s.keys[BACK]], ["Ctrl+Shift+Tab", "Meta+Shift+Tab"])
+        self.s.keys[("other", "x")] = [code_of("Meta+Shift+G")]
+        self.give("switcher", "Meta+G")                         # (what somebody else has with Shift stays theirs)
+        self.assertEqual(([text(c) for c in self.s.keys[BACK]], self.s.keys[("other", "x")]), (["Meta+Shift+Tab"], [code_of("Meta+Shift+G")]))
+        self.assertTrue(keys.reset("switcher", self.s, {})["ok"])
+        self.assertEqual([text(c) for c in self.s.keys[BACK]], ["Alt+Shift+Tab", "Meta+Shift+Tab"])
 
     def test_none(self):
         keys.give("launcher", 0, service=self.s, cfg={})

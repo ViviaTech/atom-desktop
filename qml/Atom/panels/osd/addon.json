@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "osd",
+  "name": "Volume and brightness",
+  "order": 93,
+  "line": "How the volume looks while you turn it, for the Customize page.",
+  "icon": "volume_up",
+  "brings": [{"kind": "panel", "file": "Panel.qml", "inner": true}]
+}

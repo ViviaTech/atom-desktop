@@ -77,6 +77,13 @@ TestCase {
         compare(Region.date(at, "dddd, d MMMM yyyy"), "Donnerstag, 24. Dezember 2026")
         compare(Region.week()[0].letter, "M")
     }
+    function test_a_week_from_another_day() {
+        Region.pretend("de_DE", "en_US")
+        compare(Region.week(0).map(d => d.day), [0, 1, 2, 3, 4, 5, 6])
+        compare(Region.week(6)[0].name, "Saturday")
+        compare(Region.week(0).filter(d => d.weekend).map(d => d.day), [0, 6])
+        compare(Region.week()[0].day, 1)
+    }
     function test_nothing_breaks_anywhere() {
         for (const l of ["fr_FR", "es_ES", "it_IT", "nl_NL", "pl_PL", "cs_CZ", "fi_FI", "da_DK", "sv_SE", "tr_TR", "ru_RU", "ja_JP", "zh_CN", "ko_KR", "ar_EG", "he_IL", "hu_HU", "pt_BR", "C"]) {
             Region.pretend(l, l)

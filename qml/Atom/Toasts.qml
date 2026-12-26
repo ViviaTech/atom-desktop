@@ -11,7 +11,8 @@ import "panels/parts"
 
 // A screen's notification cards (in its SheetWindow): they show on the screen you're working on (the
 // active window's; the main bar's when none), grow out of the status island (or the bar's corner),
-// settle in a stack above it, newest nearest the island, and fold back into it when they go. The same
+// settle in a stack above it, newest nearest the island, and fold back into it when they go (or come in at the
+// corner of the screen that was chosen: `corner`). The same
 // app and sender (a chat) share one card with a count. Three at most; the rest wait behind "n more".
 // While a panel is open over that spot (`avoid`) they stand beside it, or above it, and slide back when it closes.
 // Hover holds a card; a click runs its default action; the actions are pills, an answer is typed in the card itself
@@ -26,6 +27,8 @@ Item {
     property real ui: 1
     property rect island: Qt.rect(width - u(64), height - u(52), u(48), u(36))   // this window's coordinates (default: the bar's corner)
     property var sideBar: null                  // the bar that island is on, when it stands on a side of the screen ({edge, x, width}), else null
+    property string corner: "bar"               // where they come in: over that island, or in a corner of the screen: "tr", "tl", "br"
+    property var room: ({ top: 0, bottom: 0 })  // what the taskbar takes there, at the top and at the bottom
     property bool blocked: false                // the notifications' panel is open here: news goes there
     property var avoid: null                    // the panel that's open here (this window's coordinates), or null
     property string material: ""                // the cards' material (Glass): the screen's windows material
@@ -141,14 +144,18 @@ Item {
 
     // ------------------------------------------------------------------ the stack
     readonly property real cardW: u(380)
-    readonly property real edgeRight: Math.min(width - u(12), island.x + island.width)    // (not "right": FINAL on every Item)
-    readonly property real homeX: !sideBar ? Math.max(u(12), edgeRight - cardW)
-                                  : sideBar.edge === "left" ? sideBar.x + sideBar.width + u(12) : sideBar.x - u(12) - cardW
-    readonly property bool hangs: !sideBar && island.y + island.height / 2 < height / 2     // from a taskbar at the top: it grows down
+    // what they grow out of: the island, or a spot at the edge of the screen in their corner
+    readonly property bool byBar: corner === "bar"
+    readonly property var beside: byBar ? sideBar : null
+    readonly property rect out: byBar ? island : Qt.rect(corner === "tl" ? u(24) : width - u(72), corner === "br" ? height - room.bottom - u(8) : room.top + u(8), u(48), 0)
+    readonly property real edgeRight: corner === "tl" ? u(24) + cardW : Math.min(width - u(byBar ? 12 : 24), out.x + out.width)    // (not "right": FINAL on every Item)
+    readonly property real homeX: !beside ? Math.max(u(12), edgeRight - cardW)
+                                  : beside.edge === "left" ? beside.x + beside.width + u(12) : beside.x - u(12) - cardW
+    readonly property bool hangs: !beside && out.y + out.height / 2 < height / 2     // from a taskbar at the top: it grows down
     // Where its foot stands (its top, when it hangs): over the island, or beside it on a bar at the screen's side; with a panel open there, on the side of it that has room for a card, else on
     // top of it
     readonly property point place: {
-        const a = avoid, gap = u(12), foot = hangs ? island.y + island.height + gap : Math.max(u(170), Math.min(height - gap, sideBar ? island.y + island.height : island.y - gap))
+        const a = avoid, gap = u(12), foot = hangs ? out.y + out.height + gap : Math.max(u(170), Math.min(height - gap, beside ? out.y + out.height : out.y - gap))
         if (!a || a.x >= homeX + cardW + gap || a.x + a.width + gap <= homeX) return Qt.point(homeX, foot)
         if (a.x + a.width + gap + cardW <= width - u(12)) return Qt.point(a.x + a.width + gap, foot)
         if (a.x - gap - cardW >= u(12)) return Qt.point(a.x - gap - cardW, foot)
@@ -254,12 +261,13 @@ Item {
                 readonly property bool buttons: canReply || model.hasDefaultAction === true || (model.actionNames || []).length > 0
                 onButtonsChanged: if (buttons) Qt.callLater(() => { if (card) popups.stopTimeout(popups.index(card.index, 0)) })
 
-                // time: its own, or 6 s (critical ones stay, and a job that isn't done); hover holds it
+                // time: its own, or what was chosen (critical ones stay, and a job that isn't done); hover holds it
                 property bool leaving: false
+                readonly property real born: Date.now()
                 readonly property bool stays: critical || answered || (isJob && (!jobOver || jobFailed))
                 Timer {
                     id: life
-                    interval: card.model.timeout > 0 ? card.model.timeout : 6500
+                    interval: card.model.timeout > 0 ? card.model.timeout : Notify.showMs
                     running: card.shown && !card.stays && !hold.hovered && !card.leaving
                     onTriggered: card.leave(false)
                 }
@@ -270,6 +278,7 @@ Item {
                 }
                 function leave(closeIt) {
                     if (toasts.answerCard === card) toasts.answer(null, false)
+                    if (Shell.debug) console.warn("ATOM card leaves", card.model.summary, "after", Math.round((Date.now() - born) / 100))
                     leaving = true
                     toasts.remeasureSoon()
                     fold.closeIt = closeIt
@@ -280,7 +289,7 @@ Item {
                 property real g: 1
                 readonly property point from: {
                     const aside = toasts.place.x !== toasts.homeX
-                    return toasts.mapToItem(card, aside ? toasts.place.x + toasts.cardW / 2 : toasts.island.x + toasts.island.width / 2, toasts.island.y + toasts.island.height / 2)
+                    return toasts.mapToItem(card, aside ? toasts.place.x + toasts.cardW / 2 : toasts.out.x + toasts.out.width / 2, toasts.out.y + toasts.out.height / 2)
                 }
                 NumberAnimation { id: grow; target: card; property: "g"; from: 0; to: 1; duration: Tokens.ms(480); easing.type: Tokens.grow }
                 SequentialAnimation {

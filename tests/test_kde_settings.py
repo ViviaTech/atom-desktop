@@ -136,6 +136,34 @@ class Files(unittest.TestCase):
             said = json.loads((util.STATE / kdekeys.MIRROR).read_text())
             self.assertEqual((said["screens"]["L"]["files.order"], said["fonts.ui"]), ("newest", "Noto Sans"))
 
+    def test_the_window_switcher(self):
+        self.assertEqual((self.kept("switcher.shows"), self.kept("switcher.all")), ("kde", True))
+        self.assertTrue(kdekeys.first_switcher(dry=True))
+        self.assertEqual(self.file("kwinrc"), {})
+        self.assertTrue(kdekeys.first_switcher())
+        self.assertFalse(kdekeys.first_switcher())              # (theirs from here on)
+        self.assertEqual(self.file("kwinrc")[("TabBox",)]["LayoutName"], "atom_cards")
+        self.put("switcher.shows", "names")
+        self.assertEqual((self.kept("switcher.shows"), self.file("kwinrc")[("TabBox",)]["LayoutName"]), ("names", "atom_names"))
+        self.put("switcher.shows", "kde")
+        self.assertEqual(self.file("kwinrc")[("TabBox",)]["LayoutName"], "thumbnail_grid")
+        self.file("kwinrc", "[TabBox]\nLayoutName=big_icons\n")
+        self.put("switcher.shows", "kde")                       # (which of KDE's: theirs to say)
+        self.assertEqual(self.file("kwinrc")[("TabBox",)]["LayoutName"], "big_icons")
+        self.put("switcher.all", False)
+        self.assertEqual((self.kept("switcher.all"), self.file("kwinrc")[("TabBox",)]["MultiScreenMode"]), (False, "1"))
+
+    def test_the_panels_own(self):
+        self.assertEqual([self.kept(p) for p in ("osd.on", "notices.stay", "clipboard.keeps", "clipboard.pictures")], [True, 6, 20, False])
+        for path, v, file, group, key, raw in (("osd.on", False, "plasmarc", "OSD", "Enabled", "false"),
+                                               ("notices.stay", 8, "plasmanotifyrc", "Notifications", "PopupTimeout", "8000"),
+                                               ("clipboard.keeps", 50, "klipperrc", "General", "MaxClipItems", "50"),
+                                               ("clipboard.pictures", True, "klipperrc", "General", "SaveImages", "true")):
+            self.put(path, v)
+            self.assertEqual((self.kept(path), self.file(file)[(group,)][key]), (v, raw), path)
+        self.file("plasmanotifyrc", "[Notifications]\nPopupTimeout=60000\n")
+        self.assertEqual(self.kept("notices.stay"), 20)
+
     def test_running_programs_are_told_once(self):
         with mock.patch.object(apps, "dress_terminals", lambda: self.told.append("terminals")):
             options.change({"fonts.ui": options.get("fonts.ui"), "motion.speed": 1.5})

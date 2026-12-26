@@ -235,6 +235,18 @@ TABLE = [
     # ---- what lies on what
     *(o for p, (name, said, mat) in PLACES.items() for o in _place(p, name, said, mat)),
     Option("mixes", Data({}), {}, "Mixes", "Materials with what a place adds to them, under a name.", "your mixes", part=DESK),
+    # ---- what comes up by itself: notifications, the volume, the windows you go through; and how much the clipboard keeps
+    Option("notices.corner", Choice({"bar": "By the taskbar", "tr": "Top right", "tl": "Top left", "br": "Bottom right"}), "bar", "They come in", "Where a new one shows.",
+           "where notifications come in", "popup position corner toast", part=DESK),
+    Option("notices.stay", Number(2, 20, 1, "s"), 6, "They stay", "Then they wait in the panel. An app can ask for a time of its own.", "how long notifications stay", "popup time duration timeout", part=DESK, store="kde"),
+    Option("clipboard.keeps", Number(10, 200, 10), 20, "Keeps", "The last things you copied. A change counts from your next login.", "how much the clipboard keeps", "history length items", part=DESK, store="kde"),
+    Option("clipboard.pictures", Switch(), False, "Pictures too", "And not only text. A change counts from your next login.", "pictures on the clipboard", "images screenshots", part=DESK, store="kde"),
+    Option("osd.on", Switch(), True, "Show it", "While you turn the volume or the brightness, and when the like of them changes.", "the volume pop-up", "osd on screen display", part=DESK, store="kde"),
+    Option("osd.place", Choice({"bottom": "Bottom", "top": "Top", "side": "Side"}), "bottom", "Where", "Of the screen you're using.", "the volume pop-up's place", "osd position", part=DESK),
+    Option("osd.number", Switch(), False, "The number", "Beside the bar.", "the volume pop-up's number", "osd percent", part=DESK),
+    Option("switcher.shows", Choice({"cards": "Live pictures", "names": "Names", "kde": "KDE's own"}), "cards", "Shows", "What you pick from.", "the window switcher",
+           "alt tab task switcher", part=DESK, store="kde", applies="kwin"),
+    Option("switcher.all", Switch(), True, "Every screen's", "Or only the ones on this screen.", "whose windows the switcher has", "alt tab monitors", part=DESK, store="kde", applies="kwin"),
     # ---- the keyboard on screen (a controller's, a touch screen's)
     Option("keyboard.size", Number(0.6, 1.5), 1.0, "Size", "How big its keys are.", "the keyboard's size", whose=EACH, part=DESK),
     Option("keyboard.x", Number(0, 1, 0.001, auto=True), "auto", "Place, sideways", "A share of the room around it.", "the keyboard's place", whose=EACH),

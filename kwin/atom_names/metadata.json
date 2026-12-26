@@ -1,0 +1,16 @@
+{
+    "KPackageStructure": "KWin/WindowSwitcher",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "ViVia Technologies (Atom Desktop)"
+            }
+        ],
+        "Description": "Your windows as a list of names",
+        "Icon": "preferences-system-windows-switcher-compact",
+        "Id": "atom_names",
+        "License": "GPL-3.0-or-later",
+        "Name": "Atom: names",
+        "Website": "https://viviatechnologies.com/atom/"
+    }
+}

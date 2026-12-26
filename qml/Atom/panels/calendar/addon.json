@@ -6,5 +6,9 @@
   "line": "The month, your agenda and the holidays.",
   "words": "date events appointments",
   "icon": "calendar_month",
-  "brings": [{"kind": "panel", "file": "Panel.qml", "keys": "Meta+C"}]
+  "brings": [{"kind": "panel", "file": "Panel.qml", "keys": "Meta+C", "options": [
+    {"id": "first", "type": "choice", "name": "Shows first", "line": "The other one stands beside it.", "of": {"month": "Month", "agenda": "Agenda"}, "default": "month", "words": "order side left"},
+    {"id": "week", "type": "choice", "name": "Weeks start on", "line": "Where you live: as your region has it.", "of": {"region": "Where you live", "mon": "Monday", "sun": "Sunday"}, "default": "region", "words": "first day monday sunday"},
+    {"id": "weather", "type": "switch", "name": "The day's weather", "line": "Of the day you're on, a week ahead.", "default": true, "words": "forecast temperature"}
+  ]}]
 }

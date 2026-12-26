@@ -1,0 +1,16 @@
+{
+    "KPackageStructure": "KWin/WindowSwitcher",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "ViVia Technologies (Atom Desktop)"
+            }
+        ],
+        "Description": "Your windows side by side, live",
+        "Icon": "preferences-system-windows-switcher-thumbnail",
+        "Id": "atom_cards",
+        "License": "GPL-3.0-or-later",
+        "Name": "Atom: live pictures",
+        "Website": "https://viviatechnologies.com/atom/"
+    }
+}

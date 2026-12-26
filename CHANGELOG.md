@@ -42,11 +42,21 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - **The Control Center's switches** are dragged into the order you like. A right click on any setting has the way back to how Atom comes, and the command for it.
 - KDE's own settings show the same, whoever changes them.
 
+**The volume pop-up and Alt+Tab are Atom's**
+- **The volume, the brightness, the touchpad** and the like show in a small plate in your panels' material: at the bottom, the top or the side, with
+  the number or without, or not at all. With the volume over 100% a mark says where 100% is.
+- **Going through your windows** (`Alt+Tab`) shows them as cards, live, or as a list of names, in the wallpaper's colours; KDE's own is still
+  there to choose. This screen's windows or every screen's, and its key is changed like any other.
+- **The calendar** can open on your agenda, start its weeks on the day you like and says the weather of the day you're on.
+- **Notifications** stand by the taskbar or in the corner you choose, for as long as you say. **The clipboard** keeps as many as you say, pictures too (from the next login).
+- All of it is on the Customize page, at Panels.
+
 **The Customize page moves better**
 - It opens at once, and from the launcher as one movement. What the pointer is over lights up again.
 - **The left stick of a controller is the pointer** there, in the launcher and on the power page. The D-pad goes from one setting to the next.
 
-**Bluetooth headphones that connect without their sound** say so in the Control Center, and a press brings it back.
+**Bluetooth**
+- **Headphones that connect without their sound** say so in the Control Center, and a press brings it back.
 
 **Widgets on the desktop**
 - **The desktop is a list of widgets now**, each screen's its own: the clock and the music you know, and with them the weather (the next
