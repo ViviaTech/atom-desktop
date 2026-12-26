@@ -8,7 +8,7 @@ import Atom.Native
 // controller themselves: Shell(kind)) and holds the on-screen keyboard's state, which Keyboard (on each
 // screen's dedicated KeyboardWindow, allowed above the lock screen) draws. The daemon talks back on the Bus, topic "pad":
 //   { osk: "show" | "hide" | "toggle" | "move" (dx, dy) | "press" (held) | "release" | "shift" | "layer" | "flip" | "used", locked?: bool }
-//   { locked: bool }   { action: "power" }
+//   { locked: bool }   { action: "power" }   { pointing: bool } (on a surface that reads the controller: the stick was used last, or the D-pad)
 //   { action: "gamemenu", window: { id, pid, cls, caption, screen }, pointer, pad, input }   { action: "gamemenu", close: true }
 // and types what the keyboard's keys say: Key({code, mods}) a key with its modifiers, Text(s) anything. The
 // keyboard's sticky modifiers (Shift, Ctrl, Alt, Super: off, the next key, locked) go to it as Mods(): it holds
@@ -44,7 +44,9 @@ QtObject {
     // the daemon learns the shell's state (and asks for it with Peek "padShell" when it starts)
     function tell() {
         Bus.set("padShell", { kind: Shell.kind, osk: oskShown })
-        call("Shell", [Shell.kind])
+        const r = DBus.SessionBus.asyncCall({ service: "org.viviatech.AtomPad", path: "/Pad", iface: "org.viviatech.AtomPad",
+                                              member: "Shell", arguments: [Shell.kind] })
+        r.finished.connect(() => { Gamepad.sticks = !r.isError && (r.value && r.value.value !== undefined ? r.value.value : r.value) === true; r.destroy() })
         call("Osk", [JSON.stringify({ shown: oskShown, screen: oskScreen })])
     }
     // where it comes up: an open shell surface's screen (the launcher minimizes the windows on its own, so the
@@ -122,6 +124,12 @@ QtObject {
         if (!d) return
         if (d.dry !== undefined && Shell.debug) dry = !!d.dry
         if (d.locked !== undefined) locked = !!d.locked
+        if (d.pointing !== undefined) {
+            Gamepad.sticks = true
+            Gamepad.pointing = !!d.pointing
+            if (Shell.debug) console.warn("ATOM pad pointing", Gamepad.pointing)
+            return
+        }
         if (d.action === "power") { if (!locked) Shell.toggle("power", Windows.activeScreen || Shell.home(""), null); return }
         if (d.action === "gamemenu") { if (!locked) gameMenu(d); return }
         if (d.pad) padBusy.restart()

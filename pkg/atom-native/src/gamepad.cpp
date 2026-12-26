@@ -82,6 +82,7 @@ void Gamepad::setActive(bool on)
         m_rescan->stop();
         closeAll();
         setInUse(false);
+        setPointing(false);
     }
     Q_EMIT activeChanged();
 }
@@ -92,6 +93,29 @@ void Gamepad::setInUse(bool on)
         m_inUse = on;
         Q_EMIT inUseChanged();
     }
+}
+
+void Gamepad::setSticks(bool on)
+{
+    if (on == m_sticks) {
+        return;
+    }
+    m_sticks = on;
+    Q_EMIT sticksChanged();
+    steer();                                // (one pushed over at the moment isn't an arrow any more)
+}
+
+void Gamepad::setPointing(bool on)
+{
+    on = on && m_active;
+    if (on == m_pointing) {
+        return;
+    }
+    m_pointing = on;
+    if (on) {
+        setInUse(true);
+    }
+    Q_EMIT pointingChanged();
 }
 
 void Gamepad::scan()
@@ -269,11 +293,12 @@ void Gamepad::read(PadRef pad)
                     if (!down) {
                         break;
                     }
+                    // (after a stick, A and X are the mouse's buttons: the pad daemon presses them)
                     const int place = p->xbox && e.code == BTN_NORTH ? BTN_WEST : p->xbox && e.code == BTN_WEST ? BTN_NORTH : e.code;
                     switch (place) {
-                    case BTN_SOUTH: tap(Qt::Key_Return, QStringLiteral("south")); break;
+                    case BTN_SOUTH: if (!m_pointing) { tap(Qt::Key_Return, QStringLiteral("south")); } break;
                     case BTN_EAST: tap(Qt::Key_Escape, QStringLiteral("east")); break;
-                    case BTN_WEST: tap(Qt::Key_Menu, QStringLiteral("west")); break;
+                    case BTN_WEST: if (!m_pointing) { tap(Qt::Key_Menu, QStringLiteral("west")); } break;
                     case BTN_NORTH: tap(0, QStringLiteral("north")); break;
                     case BTN_TL: tap(Qt::Key_Backtab, QStringLiteral("lb"), Qt::ShiftModifier); break;
                     case BTN_TR: tap(Qt::Key_Tab, QStringLiteral("rb")); break;
@@ -294,8 +319,8 @@ void Gamepad::steer()
 {
     int dx = 0, dy = 0;
     for (const PadRef &p : std::as_const(m_pads)) {
-        dx += p->hatX + p->padX + p->stickX;
-        dy += p->hatY + p->padY + p->stickY;
+        dx += p->hatX + p->padX + (m_sticks ? 0 : p->stickX);
+        dy += p->hatY + p->padY + (m_sticks ? 0 : p->stickY);
     }
     dx = dx < 0 ? -1 : dx > 0 ? 1 : 0;
     dy = dy < 0 ? -1 : dy > 0 ? 1 : 0;

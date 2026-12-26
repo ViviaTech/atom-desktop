@@ -11,30 +11,43 @@ Item {
     required property var level                 // { key, at, name, icon, line, groups, tools: [act] }
     required property int under
     required property real room                 // how high it can be
+    property bool gone: false                   // it's on its way out
+    property bool back: false                   // ... to the side it came from: you went back from it
+    property bool late: false                   // it waits a moment before it comes
     readonly property bool front: sheet.under === 0
-    readonly property bool open: sheet.front && sheet.opacity >= 0.5 && inside.opacity >= 0.5     // it can be used
+    readonly property bool open: sheet.front && !sheet.gone && sheet.come >= 0.5 && inside.opacity >= 0.5     // it can be used
     readonly property alias view: flick
     readonly property alias rows: list
-    property bool here: false                   // it has come in
-    Component.onCompleted: sheet.here = true
+    property bool here: false                   // it's there: what changes now is seen to change
+    property real come: 0                       // how far in it is, 0 to 1 (one that lies under another from the start only fades in)
+    property real deep: sheet.under             // how far under, on its way
+    property real off: 0                        // how far out
+    property bool slides: true
+    Component.onCompleted: { sheet.slides = sheet.under === 0; coming.start(); Qt.callLater(() => { if (sheet) sheet.here = true }) }
+    SequentialAnimation {
+        id: coming
+        PauseAnimation { duration: sheet.late ? sheet.ui.ms(70) : 0 }
+        Glide { ui: sheet.ui; target: sheet; property: "come"; to: 1 }
+    }
+    Behavior on deep { enabled: sheet.here; Glide { ui: sheet.ui } }
+    Behavior on off { NumberAnimation { duration: sheet.ui.ms(150); easing.type: Easing.OutQuad } }
+    onGoneChanged: { sheet.off = sheet.gone ? 1 : 0; if (!sheet.gone && sheet.come < 1) coming.restart() }
 
     height: Math.min(sheet.room, head.height + list.height + ui.d(44))
-    Behavior on height { enabled: sheet.here; NumberAnimation { duration: Tokens.morph; easing.type: Easing.OutCubic } }
+    Behavior on height { enabled: sheet.here && sheet.open; Glide { ui: sheet.ui; of: 420 } }
     transformOrigin: Item.Left
-    x: (sheet.here ? 0 : ui.d(60)) - sheet.under * ui.d(42)
-    scale: 1 - sheet.under * 0.035
-    opacity: sheet.here ? sheet.under > 2 ? 0 : 1 : 0
+    x: (sheet.slides ? (1 - sheet.come) * ui.d(70) : 0) - sheet.deep * ui.d(42) + (sheet.back ? sheet.off * ui.d(40) : 0)
+    scale: 1 - sheet.deep * 0.035
+    opacity: Math.min(1, sheet.come * 1.15) * (1 - sheet.off) * Math.max(0, Math.min(1, 3 - sheet.deep))
     visible: opacity > 0
-    Behavior on x { NumberAnimation { duration: Tokens.ms(420); easing.type: Easing.OutCubic } }
-    Behavior on scale { NumberAnimation { duration: Tokens.ms(420); easing.type: Easing.OutCubic } }
-    Behavior on opacity { NumberAnimation { duration: Tokens.base } }
+    enabled: !sheet.gone
 
     Rectangle {                                 // (over another one it lets nothing of that through)
         anchors.fill: parent
         radius: sheet.ui.d(30)
         color: sheet.front ? C.alpha(sheet.ui.plate, sheet.level.at.length > 1 ? 1 : sheet.ui.plate.a) : C.mix(sheet.ui.pal.surfaceLowest, sheet.ui.pal.surfaceHigh, 0.4)
         border { width: 1; color: sheet.ui.rim }
-        Behavior on color { ColorAnimation { duration: Tokens.base } }
+        Behavior on color { enabled: sheet.here; ColorAnimation { duration: sheet.ui.ms(240) } }
     }
     MouseArea { anchors.fill: parent; hoverEnabled: true; onWheel: event => event.accepted = true }      // (the picture behind doesn't take what misses a row)
 
@@ -44,7 +57,7 @@ Item {
         opacity: sheet.front ? 1 : 0
         visible: opacity > 0
         enabled: sheet.front
-        Behavior on opacity { NumberAnimation { duration: Tokens.fast } }
+        Behavior on opacity { enabled: sheet.here; NumberAnimation { duration: sheet.ui.ms(150) } }
         Item {
             id: head
             width: parent.width

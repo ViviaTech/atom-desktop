@@ -6,6 +6,7 @@
 #            meanwhile, a controller
 #   taskbar  what's on it, moved with the pointer, taken off, put back and added; its ways to be laid out; a click on it in Plasma's edit mode
 #   keys     the same moves with the keys
+#   stick    a controller's left stick is the pointer there, in the launcher too, and A clicks after it; the D-pad has the settings (bin/pad.py)
 #   tools/nested/test-customize.sh [OUT_DIR]        (copies the logs and the shots there)      ATOM_NESTED_RUNS="page taskbar": only those
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -43,7 +44,8 @@ def small(c, screen):
     return bar(c, screen, [("go", [(c + 1, "com.viviatech.launcher")])], [("time", [(c + 2, "com.viviatech.clock")])])
 
 
-(t / "page").write_text("\n".join(small(1, 0) + desk(0)))
+for part in ("page", "stick"):
+    (t / part).write_text("\n".join(small(1, 0) + desk(0)))
 (t / "screens").write_text("\n".join(small(1, 0) + small(20, 1) + desk(0) + desk(1)))
 for part in ("taskbar", "keys"):
     (t / part).write_text("\n".join(bar(1, 0, [("go", [(2, "com.viviatech.launcher")]), ("pins", [(3, "com.viviatech.glimpse")])],
@@ -157,8 +159,29 @@ customize taskbar; sleep 2.6; K 106; to "Network speed"; hold; K 105; state held
 to "Network speed"; hold; K 108; state over; K 1; state let.go
 to "Network speed"; hold; K 108 28; state away; undo
 I
+cat > "$t/part-stick" <<'I'
+listen
+mkfifo "$N/keys"; exec 6<> "$N/keys"         # (what the daemon would press, for this session alone)
+"$F" stream < "$N/keys" > "$N/out/fakein.log" 2>&1 6>&- &
+printf 'atom\n' > "$N/config/atom-test-style"
+ATOM_PAD_TEST="$N/keys" python3 -B "$REPO/bin/pad.py" run > "$N/out/pad.log" 2>&1 6>&- & daemon=$!
+exec 3> >(python3 "$REPO/tools/nested/pad.py" - > /dev/null 6>&-)
+pad() { echo "gap:250 $*" >&3; sleep "$(python3 -c "print(0.7 + 0.35 * $#)")"; }
+sleep 3
+customize windows; sleep 2.2; pad down; pad down; mark "keys on $(focus)"
+$F move 700 300 wait 300
+mark "push"; pad hold:400 stick-right; mark "let go"; state stick
+at "Material: Solid" > "$N/out/solid"; read -r x y < "$N/out/solid"
+$F move "$x" "$y" wait 400
+pad south; sleep 1.2; state stick.chosen
+mark "dpad"; pad hold:60 down; mark "enter"; pad south; sleep 1; state dpad
+pad east; pad east; pad east; sleep 1.5
+post open '{"panel":"launcher","screen":"Virtual-0"}'; sleep 2
+mark "over there"; $F move 700 300 wait 300; pad hold:300 stick-left; mark "done there"; pad east; sleep 1
+exec 3>&-; kill $daemon; exec 6>&-
+I
 chmod +x "$t/inner.sh"
-runs=${ATOM_NESTED_RUNS:-page screens taskbar keys}
+runs=${ATOM_NESTED_RUNS:-page screens taskbar keys stick}
 for part in $runs; do
     outputs=1; [ "$part" = screens ] && outputs=2
     PART="$t/part-$part" WALLS="$t/walls" ATOM_NESTED_OUTPUTS=$outputs ATOM_NESTED_ID=${ATOM_NESTED_ID:-customize}-$part "$here/run.sh" --plasma "$t/$part" "$t/inner.sh" 170 | tail -1 > "$t/$part.at" &
@@ -241,6 +264,16 @@ if part == "keys":
     check("Enter again keeps it", on("stepped") != on("start") and "network" in str(on("stepped")["end"]) and on("stepped.undone") == on("start"), (on("stepped"), on("stepped.undone")))
     check("Esc puts it back", on("let.go") == on("start"), on("let.go"))
     check("Down takes it off", on("away")["away"] == ["network"], on("away"))
+if part == "stick":
+    step = lambda a, b: log.split(f"ATOM ## {a}")[-1].split(f"ATOM ## {b}")[0]
+    first = re.search(r"ATOM ## keys on (.*) \d+", log)
+    check("the D-pad goes through the settings", bool(first and first[1].strip()), first and first[0])
+    push = step("push", "let go")
+    check("the stick is the pointer: the keys let go, and nothing moves on from where they were", "pad pointing true" in push and "customize keys on" not in push and "customize focus" not in push, push[-600:])
+    check("...it's seen moving", "ATOM customize points at" in push, push[-600:])
+    check("A clicks what's under it", S["stick.chosen"]["materials"][A]["windows"] == "solid" and S["stick"]["materials"][A]["windows"] != "solid", (S["stick"]["materials"][A], S["stick.chosen"]["materials"][A]))
+    check("the D-pad has the keys again, and A is Enter", "pad pointing false" in step("dpad", "enter") and "customize keys on" in step("dpad", "enter"), step("dpad", "enter")[-600:])
+    check("the launcher's too", "pad pointing true" in step("over there", "done there"), step("over there", "done there")[-600:])
 lost = text("lost")
 check("everything it pressed was there", not lost, lost)
 bad = sorted({x for x in log.splitlines() if re.search(r"(qml/Atom/customize|AtomBar|KdeWidgets).*(Error|Warning|undefined|not a |Unable|loop)|Atom customize:", x)})

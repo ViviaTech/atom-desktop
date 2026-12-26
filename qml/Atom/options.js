@@ -53,6 +53,7 @@ var OPTIONS = {
     "keyboard.size": {"kind": "number", "lo": 0.6, "hi": 1.5, "step": 0.05, "default": 1.0, "each": true},
     "keyboard.x": {"kind": "number", "lo": 0, "hi": 1, "step": 0.001, "auto": true, "default": "auto", "each": true},
     "keyboard.y": {"kind": "number", "lo": 0, "hi": 1, "step": 0.001, "auto": true, "default": "auto", "each": true},
+    "motion.page": {"kind": "number", "lo": 0.25, "hi": 2, "step": 0.05, "default": 1.0},
     "motion.ring": {"kind": "choice", "default": "fade"},
     "icons.set": {"kind": "choice", "default": "Papirus-Rice"},
     "lock.face": {"kind": "choice", "default": "monument"},

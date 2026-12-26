@@ -294,6 +294,12 @@ class Modes(unittest.TestCase):
         self.assertEqual(pad.pick(game=False, osk=True, choice="game"), "game")
         self.assertEqual(pad.pick(game=True, shell="power", choice="desktop"), "shell")
 
+    def test_the_sticks_are_the_pointer_on_the_shells_own_pages_too(self):
+        self.assertIn(pad.pick(game=False, shell="customize"), pad.POINTS)
+        self.assertIn(pad.pick(game=False, shell="launcher"), pad.POINTS)
+        self.assertNotIn(pad.pick(game=True), pad.POINTS)
+        self.assertNotIn(pad.pick(game=True, shell="gamemenu"), pad.POINTS)
+
     def test_lock_screen_wins_over_game_and_shell(self):
         self.assertEqual(pad.pick(game=True, locked=True), "desktop")
         self.assertEqual(pad.pick(game=True, hold="game", locked=True), "desktop")

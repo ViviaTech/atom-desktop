@@ -5,7 +5,7 @@
 const motion = {
     id: "motion", name: "Motion", icon: "animation", line: "How what you're on is shown.", words: "animation animations effects selection highlight ring", pose: "open",
     sum: c => c.said("motion.ring"),
-    groups: c => [R.group("ring", "The focus ring", [R.opt("motion.ring", { name: "It goes by", line: "What shows where the keys or the controller are: in the launcher, the panels, here and in Settings." })]),
+    groups: c => [R.group("speed", "", [R.opt("motion.page")]), R.group("ring", "The focus ring", [R.opt("motion.ring", { name: "It goes by", line: "What shows where the keys or the controller are: in the launcher, the panels, here and in Settings." })]),
         R.group("own", (c.thing("ring", c.get("motion.ring")) || {}).name || "", R.options(c.thing("ring", c.get("motion.ring"))))]
 }
 const lock = {

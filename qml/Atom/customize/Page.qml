@@ -21,6 +21,7 @@ Item {
     // ---- where you are: [] = every layer apart, ["taskbar", "material"] ... ----
     property var at: []
     property string hot: ""                     // the layer pointed at
+    property string under_: ""                  // (tests: said when it changes)
     readonly property var levels: Places.levels(here, page.at)
     readonly property var level: page.levels[page.levels.length - 1] || null
     readonly property var place: Places.find(page.at[0] || "")
@@ -129,25 +130,30 @@ Item {
         corner: 40 * ui.k
         marks: page.marks
         ring: ({ line: page.d(2.5), color: ui.lens })
+        ui: ui
+        had: page.over
         onHomeChanged: if (stage.home && !page.wanted) Qt.callLater(() => { if (!page.there) page.gone() })
-        onPointed: (layer, part) => page.hot = layer === "wall" && page.at.length ? "" : layer
+        onPointed: (layer, part) => { page.hot = layer === "wall" && page.at.length ? "" : layer; if (Shell.debug && page.under_ !== layer + "/" + part) { page.under_ = layer + "/" + part; console.warn("ATOM customize points at", page.under_) } }
         onPressed: (layer, part) => { if (part.startsWith("bar:")) { page.run("pickBar", Number(part.slice(4))); page.go([layer]) } else if (!layer) page.go(page.at.length > 1 ? [page.at[0]] : []); else page.go(part ? [layer].concat(part.split("/")) : [layer]) }
         onTurned: by => page.through(by)
     }
 
+    // what was open when this was asked for, which is lifted off with the desktop it's on
+    property string over: ""
+
     // The launcher and a panel are up for their layers, once this stands in the desktop's place (nobody sees them come): the panel you're
     // on, else the Control Center.
-    readonly property string shows: !page.wanted || !stage.up ? "" : page.at[0] === "panels" && (page.at[1] === "keyboard" || page.at[1] in Shell.panels) ? page.at[1] : "control"
+    readonly property string shows: !page.wanted || !stage.up || stage.fresh ? "" : page.at[0] === "panels" && (page.at[1] === "keyboard" || page.at[1] in Shell.panels) ? page.at[1] : "control"
     onShowsChanged: if (page.shows) Shell.show(page.shows)
 
     // ---- all that's round it ----
     Item {
         id: around
         anchors.fill: parent
-        opacity: page.wanted && stage.up && !page.peeking ? 1 : 0
+        opacity: page.wanted && stage.up && !stage.fresh && !page.peeking ? 1 : 0
         enabled: opacity > 0.5
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: Tokens.ms(320) } }
+        Behavior on opacity { NumberAnimation { duration: ui.ms(page.wanted ? 320 : 160); easing.type: Easing.OutQuad } }
         SelectorLayer { selector: walk.selector; part: "glow"; anchors.fill: parent; visible: walk.keyed && !!walk.focusItem; glow: C.alpha(ui.pal.primary, 0.4); blur: ui.d(30) }
 
         Names {
@@ -160,7 +166,7 @@ Item {
             opacity: page.level ? 0 : 1
             visible: opacity > 0
             enabled: !page.level
-            Behavior on opacity { NumberAnimation { duration: Tokens.base } }
+            Behavior on opacity { NumberAnimation { duration: ui.ms(page.level ? 90 : 260); easing.type: Easing.OutQuad } }     // (gone before a sheet lies there)
             onGo: to => page.go(to)
             onPoint: layer => page.hot = layer
         }
@@ -185,18 +191,20 @@ Item {
                 width: parent.width
                 ui: ui; c: here; host: page; stage: stage; carry: carry
                 enabled: page.at[0] === "taskbar" && page.at[1] !== "strip" && !!here.arrangement.bar
-                opacity: enabled ? 1 : 0
+                opacity: benchUp.at
                 visible: opacity > 0
-                Behavior on opacity { NumberAnimation { duration: Tokens.base } }
+                transform: Translate { y: (1 - benchUp.at) * page.d(26) }
+                Rise { id: benchUp; ui: ui; up: bench.enabled }
             }
             DeskBench {
                 id: yard
                 width: parent.width
                 ui: ui; c: here; host: page; stage: stage; carry: carry
                 enabled: page.at[0] === "desktop" && here.pictured
-                opacity: enabled ? 1 : 0
+                opacity: yardUp.at
                 visible: opacity > 0
-                Behavior on opacity { NumberAnimation { duration: Tokens.base } }
+                transform: Translate { y: (1 - yardUp.at) * page.d(26) }
+                Rise { id: yardUp; ui: ui; up: yard.enabled }
             }
         }
         Header {
@@ -251,6 +259,7 @@ Item {
             id: walk
             anchors.fill: parent
             page: around
+            around: page
             pal: ui.pal
             ui: page.ui_
             view: sheets.front ? sheets.front.view : null
@@ -266,6 +275,7 @@ Item {
     function listed(list) { return Places.there(here, list).map(p => ({ id: p.id, name: p.name, icon: p.icon, line: p.line, sum: p.sum(here) })) }
 
     // ---- the desktop as it is, for as long as it's asked for ----
+    HoverHandler { id: hovers; onPointChanged: { const p = hovers.point.scenePosition; stage.lean(p.x, p.y) } }
     property bool peeking: false
     onPeekingChanged: if (Shell.debug) console.warn("ATOM customize looks at the desktop", peeking)
 
@@ -348,9 +358,10 @@ Item {
     property var after: null
     function leave(then) { page.after = then; Shell.close("customize") }
     onWantedChanged: {
-        if (page.wanted) { page.goAsked(); keys.forceActiveFocus(); here.ask() }
+        if (page.wanted) { page.over = page.under(); page.goAsked(); keys.forceActiveFocus(); here.ask() }
         else { here.finish(); if (page.after) { const f = page.after; page.after = null; Qt.callLater(f) } }
     }
     Connections { target: Shell; function onArgsChanged() { if (page.wanted) page.goAsked() } }
-    Component.onCompleted: { page.goAsked(); keys.forceActiveFocus(); here.ask() }
+    function under() { return Shell.under && Shell.under.kind === "launcher" ? "launcher" : "" }
+    Component.onCompleted: { page.over = page.under(); page.goAsked(); keys.forceActiveFocus(); here.ask() }
 }

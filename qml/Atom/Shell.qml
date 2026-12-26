@@ -234,6 +234,8 @@ QtObject {
         // screen's host reacts to the screen and must find the anchor and args already there
         if (k === "power" && kind === "launcher" && (scr || "") === screen && !(args && args.searchOnly))
             under = { kind: kind, screen: screen, args: args }      // (first: the launcher never sees itself go)
+        else if (k === "customize" && kind === "launcher" && (scr || "") === screen && !(args && args.searchOnly))
+            under = { kind: kind, screen: screen, args: args }      // (its layer lifts off with the rest: it never closes first)
         else if ((k === "launcher" || k === "power") && kind === "gamemenu")
             under = { kind: kind, screen: screen, args: args }      // (Game Keeper's game menu: B brings you back to it)
         else if (k !== kind) under = null

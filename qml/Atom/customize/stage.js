@@ -34,11 +34,24 @@ function pose(name, o) {
     }
     return home
 }
-// between two of them
-function between(a, b, t) {
-    if (t >= 1) return b
-    const out = {}
-    for (const k in b) out[k] = a[k] + (b[k] - a[k]) * t
+// ---- on the way from one to the other ----
+// Each number goes to its aim like a thing let go in water: off at once, most of the way in the first fifth of a second, then ever slower
+// (cubic-bezier(.16, 1, .3, 1) over 860 ms, as it was drawn). It knows only where it is and how fast it goes, so an aim that changes on
+// the way takes it from there: it never stops to start again. `at`, `speed`, `aim`: { name: number }, `dt` in seconds.
+// -> { at, speed, there: every one has arrived (`near`: ... that many times as near as it has to be), near: nothing of it is still seen to move }
+const OFF = 70, REST = 8.4
+const FINE = { k: 0.0002, rx: 0.02, ry: 0.02, rz: 0.02, away: 0.002 }         // when one has arrived; the rest, in px
+function glide(at, speed, aim, dt, near) {
+    const fast = Math.exp(-OFF * dt), slow = Math.exp(-REST * dt), out = { at: {}, speed: {}, there: true, near: true }
+    for (const k in aim) {
+        const off = (at[k] || 0) - aim[k], v = speed[k] || 0, a = (v + REST * off) / (REST - OFF), b = off - a
+        const left = a * fast + b * slow, going = -OFF * a * fast - REST * b * slow, fine = (FINE[k] || 0.3) * (near || 1)
+        const here = Math.abs(left) <= fine && Math.abs(going) <= fine * REST * 2
+        out.at[k] = here ? aim[k] : aim[k] + left
+        out.speed[k] = here ? 0 : going
+        if (!here) out.there = false
+        if (Math.abs(left) > fine * 60) out.near = false
+    }
     return out
 }
 // how far a layer stands off the wallpaper, in layers. `picked`: the one a place is about, `hot`: the one pointed at
@@ -65,9 +78,11 @@ function turn(axis, deg) {
          : [c, -s, 0, 0, s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
 }
 // pose p, a layer `z` off the wallpaper (px), seen from 3600 away over the middle of a screen of w x h
+// (`p.nodX`, `p.nodY`: the whole of it leans a little to where the pointer is)
 function matrix(p, z, w, h) {
     const d = 3600 * Math.min(w / W, h / H), ox = w / 2, oy = h * 0.34
     let m = mul(mul(move(ox, oy, 0), [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -1 / d, 1]), move(-ox, -oy, 0))
+    if (p.nodX || p.nodY) m = mul(mul(mul(mul(m, move(w / 2, h / 2, 0)), turn("x", p.nodX || 0)), turn("y", p.nodY || 0)), move(-w / 2, -h / 2, 0))
     m = mul(mul(m, move(p.x, p.y, p.z)), size(p.k))
     m = mul(mul(mul(mul(m, move(0, p.about, 0)), turn("x", p.rx)), turn("y", p.ry)), move(0, -p.about, 0))
     m = mul(mul(m, turn("z", p.rz)), move(0, 0, z))
@@ -115,8 +130,9 @@ function hit(planes, X, Y) {
 }
 
 // ---- how much of a layer shows: all of them while they're apart (the one pointed at lit), else the desktop and what a place is about ----
-function light(layer, name, picked, hot) {
-    if (name === "home") return layer === "launcher" || layer === "panels" ? 0 : 1
+// (`had`: what was open over the desktop, "launcher" or nothing: it's lifted off with the rest)
+function light(layer, name, picked, hot, had) {
+    if (name === "home") return (layer === "launcher" || layer === "panels") && layer !== had ? 0 : 1
     if (picked === "launcher" && name !== "all" && name !== "side") return layer === "wall" || layer === "launcher" ? 1 : 0      // (it has the screen to itself)
     if (name === "all" || name === "side") return !hot || hot === layer ? 1 : layer === "wall" ? 0.62 : 0.38
     if (layer === "windows" || layer === "launcher" || layer === "panels" || layer === "pointer") return picked === layer ? 1 : 0

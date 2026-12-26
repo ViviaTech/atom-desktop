@@ -4,8 +4,11 @@
 // without grabbing it, so games and Steam still see everything) becomes the keys those surfaces already
 // answer, sent to the window that has the keyboard as ordinary key events. The pad drives exactly what the
 // keyboard drives, so nothing needs a second path:
-//   D-pad, left stick   the arrows (held: they repeat)       A (south)   Enter       B (east)   Escape
+//   D-pad               the arrows (held: they repeat)       A (south)   Enter       B (east)   Escape
 //   LB / RB             Shift+Tab / Tab (the pages)          X (west)    Menu (an item's options)
+// The left stick is the pointer, as everywhere: the pad daemon (bin/pad.py) moves it, scrolls with the right one and clicks with
+// A and X after it. `sticks` says the daemon is there for that, `pointing` that a stick was used last: A and X are the mouse's
+// then, and nothing here. With no daemon the left stick is the arrows too.
 // (buttons by their place: an Xbox pad's X is the left one, Y the top one, whatever codes its driver sends)
 // Every press is also a signal, `button(name)`, for what has no key (Y, north: the way from the launcher to the Customize page).
 // Inactive, no device is open: a game in the foreground is never read.
@@ -34,6 +37,8 @@ class Gamepad : public QObject
     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
     Q_PROPERTY(bool present READ present NOTIFY presentChanged)
     Q_PROPERTY(bool inUse READ inUse WRITE setInUse NOTIFY inUseChanged)
+    Q_PROPERTY(bool sticks READ sticks WRITE setSticks NOTIFY sticksChanged)
+    Q_PROPERTY(bool pointing READ pointing WRITE setPointing NOTIFY pointingChanged)
     Q_PROPERTY(bool sending READ sending)       // inside a key event the pad sent (read from a key handler) clazy:exclude=qproperty-without-notify
     Q_PROPERTY(QString name READ name NOTIFY presentChanged)
 
@@ -45,12 +50,18 @@ public:
     bool inUse() const { return m_inUse; }
     void setInUse(bool on);
     bool sending() const { return m_sending; }
+    bool sticks() const { return m_sticks; }
+    void setSticks(bool on);
+    bool pointing() const { return m_pointing; }
+    void setPointing(bool on);
     QString name() const;
 
 Q_SIGNALS:
     void activeChanged();
     void presentChanged();
     void inUseChanged();
+    void sticksChanged();
+    void pointingChanged();
     void button(const QString &name);
 
 private:
@@ -83,6 +94,8 @@ private:
     bool m_active = false;
     bool m_inUse = false;
     bool m_sending = false;
+    bool m_sticks = false;
+    bool m_pointing = false;
     QHash<QString, PadRef> m_pads;
     QFileSystemWatcher *m_watch = nullptr;
     QTimer *m_repeat = nullptr;

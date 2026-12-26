@@ -40,8 +40,10 @@ Steam game, Wine or Proton, a Lutris or Heroic game, gamescope, Steam's Big Pict
 game menu over it (also on a game given the pointer); View + Menu held, desktop mode for that window. The game menu
 (menu mode) grabs the controller, so the game sees none of it, and drives the menu as keys: the D-pad or the left
 stick the arrows, A Enter (held as long as A is: Force quit's ring), B Esc, Guide closes it. The shell's own
-full-screen surfaces (the launcher, the power page) read the controller themselves (Atom.Native Gamepad): while one
-is open this steps back (the shell tells it: Shell(kind)). In every mode, real controller input (buttons, D-pad,
+full-screen surfaces (the launcher, the power page, the Customize page) read the D-pad and the buttons themselves
+(Atom.Native Gamepad): while one is open (the shell tells it: Shell(kind)) this leaves them those and keeps the sticks:
+the left one is the pointer and the right one scrolls, as everywhere, and A and X click after the stick. Which of the two
+was used last is told to the shell ({"pointing": bool}), so a press never counts twice. In every mode, real controller input (buttons, D-pad,
 deliberate stick or trigger movement beyond the deadzone) notifies KWin (org.freedesktop.ScreenSaver.SimulateUserActivity,
 throttled) so the screen never dims or powers off while playing, and wakes a powered-down screen on input.
 While another session is on the screens (the login screen after "Switch user", somebody else's desktop, a console) the
@@ -283,6 +285,9 @@ def osk_move(field, up, itself, recent, auto):
     if field:
         return True if recent and auto and not up else None
     return False if up and itself else None
+
+
+POINTS = ("desktop", "osk", "shell")     # the modes in which the sticks are the pointer and the wheel
 
 
 def pick(game, hold=None, choice=None, osk=False, shell="", locked=False):
@@ -732,13 +737,16 @@ def run():
                     self.later("grab", 100, self.apply_mode)
                     continue
                 pad.grab(grab)
-            if m in ("game", "shell"):
+            fresh = getattr(self, "_mode", None) != m
+            if m == "game" or m == "shell" and fresh:       # (a slider held with A stays held while its page is open)
                 self.release_all()
                 self.stick_dir = None
             self.send(self.mods.set(live=self.front and self.osk and m == "osk"))     # (down only while the keyboard has the controller)
-            if getattr(self, "_mode", None) != m:
+            if fresh:
                 log("mode", m)
                 self._mode = m
+            if m == "shell":
+                post({"pointing": self.last == "pointer"})
 
         # ---- reading
         def read(self, pad, cond):
@@ -811,7 +819,7 @@ def run():
                     if (self.opt["osk_auto"] and time.monotonic() - self.locked_at > 1.2
                             and math.hypot(pad.v["lx"], pad.v["ly"]) > 0.6):
                         self.lock_press("stick")
-                elif m in ("desktop", "osk") and self.loop_id is None and self.moving(pad):
+                elif m in POINTS and self.loop_id is None and self.moving(pad):
                     self.t_last = time.monotonic()
                     self.loop_id = GLib.timeout_add(TICK_MS, self.tick)
             elif ev.type == e.EV_KEY:
@@ -858,7 +866,7 @@ def run():
             dt = min(0.05, max(0.0, now - self.t_last))
             self.t_last = now
             m = self.mode()
-            if m not in ("desktop", "osk") or self.locked and (m == "osk" or self.lock_fresh):
+            if m not in POINTS or self.locked and (m == "osk" or self.lock_fresh):
                 self.loop_id = None
                 return False
             dz = self.opt["deadzone"]
@@ -889,8 +897,7 @@ def run():
                     if iy:
                         self.ptr.write(e.EV_REL, e.REL_Y, iy)
                     self.ptr.syn()
-                if self.last != "pointer":
-                    self.last = "pointer"
+                self.use("pointer")
                 self.last_pad_input = now
             else:
                 self.full_tilt = 0.0
@@ -926,6 +933,14 @@ def run():
                 return False
             return True
 
+        def use(self, what):
+            """The input used last: "keys" (the D-pad) or "pointer" (the stick). A surface of the shell's reads the same
+            buttons and has to know whose A and X are."""
+            if what != self.last:
+                self.last = what
+                if self.mode() == "shell":
+                    post({"pointing": what == "pointer"})
+
         # ---- the D-pad
         def dpad(self, m, axis, sign, down):
             name = ("left", "right", "up", "down")[axis * 2 + (sign > 0)]
@@ -934,10 +949,13 @@ def run():
                 self.cancel("dpad-repeat")
                 if m != "osk":
                     return
-            if m in ("game", "shell"):
+            if m == "game":
                 return
             if down:
-                self.last = "keys"
+                self.use("keys")
+            if m == "shell":            # (its own to answer)
+                return
+            if down:
                 self.last_pad_input = time.monotonic()
                 if self.locked and m != "osk":
                     self.lock_press("dpad")
@@ -977,7 +995,7 @@ def run():
             if name in ("view", "menu"):        # (every mode: held together they switch it; a tap does theirs on release)
                 self.chord(name, down)
                 return
-            if m in ("game", "shell"):
+            if m == "game" or m == "shell" and not (name in ("l3", "r3") or name in ("a", "x") and self.last == "pointer"):
                 return
             if not down:
                 self.undo(name)
@@ -1152,6 +1170,7 @@ def run():
                 elif m != "game":
                     if self.osk:
                         self.show_keyboard(False)
+                    self.use("keys")            # (A opens what has the focus there, not what's under the pointer)
                     post({"input": "pad"})      # (first, on the same bus: the launcher opens showing the pad's buttons)
                     call("org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell", "activateLauncherMenu")
 
@@ -1166,6 +1185,7 @@ def run():
                 post({"input": "pad"})
                 call("org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell", "activateLauncherMenu")
             else:
+                self.use("keys")
                 post({"action": "power"})
             for p in self.pads.values():
                 p.buzz(60)
@@ -1393,11 +1413,12 @@ def run():
         raise dbus.DBusException(f"only {name} may call this", name="org.freedesktop.DBus.Error.AccessDenied")
 
     class Service(dbus.service.Object):
-        @dbus.service.method(IFACE, in_signature="s", sender_keyword="sender")
-        def Shell(self, kind, sender=None):
+        @dbus.service.method(IFACE, in_signature="s", out_signature="b", sender_keyword="sender")
+        def Shell(self, kind, sender=None):     # -> True: the sticks are this one's, on the shell's surfaces too
             only(SHELL, sender)
             d.shell = str(kind)
             d.apply_mode()
+            return True
 
         @dbus.service.method(IFACE, in_signature="s", sender_keyword="sender")
         def Osk(self, state, sender=None):      # {"shown": bool, "screen": name}

@@ -66,6 +66,7 @@ var SETTINGS = {
     "keyboard.size": {"path": "keyboard.size", "name": "Size", "line": "How big its keys are.", "kind": "number", "lo": 0.6, "hi": 1.5, "step": 0.05, "default": 1.0, "each": true},
     "keyboard.x": {"path": "keyboard.x", "name": "Place, sideways", "line": "A share of the room around it.", "kind": "number", "lo": 0, "hi": 1, "step": 0.001, "auto": true, "default": "auto", "each": true},
     "keyboard.y": {"path": "keyboard.y", "name": "Place, up and down", "line": "A share of the room around it.", "kind": "number", "lo": 0, "hi": 1, "step": 0.001, "auto": true, "default": "auto", "each": true},
+    "motion.page": {"path": "motion.page", "name": "This page", "line": "How fast Customize itself moves, whatever everything else does.", "words": "animation speed slow fast", "kind": "number", "lo": 0.25, "hi": 2, "step": 0.05, "default": 1.0},
     "motion.ring": {"path": "motion.ring", "name": "It goes by", "line": "What shows where the keys or the controller are.", "words": "selector controller highlight gamepad focus", "kind": "choice", "default": "fade", "thing": "ring"},
     "icons.set": {"path": "icons.set", "name": "Set", "line": "Every app and file.", "words": "theme", "kind": "choice", "default": "Papirus-Rice"},
     "lights.laptop.on": {"path": "lights.laptop.on", "name": "Lights", "line": "On or off.", "words": "rgb backlight", "kind": "switch", "default": true, "store": "lights", "key": "laptop.on"},

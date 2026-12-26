@@ -197,6 +197,8 @@ TABLE = [
     Option("keyboard.x", Number(0, 1, 0.001, auto=True), "auto", "Place, sideways", "A share of the room around it.", "the keyboard's place", whose=EACH),
     Option("keyboard.y", Number(0, 1, 0.001, auto=True), "auto", "Place, up and down", "A share of the room around it.", "the keyboard's place", whose=EACH),
     # ---- motion, icons, lights, the lock screen
+    Option("motion.page", Number(0.25, 2, 0.05), 1.0, "This page", "How fast Customize itself moves, whatever everything else does.", "Customize's own speed",
+           "animation speed slow fast", part=DESK),
     Option("motion.ring", Choice(things_of("ring"), things="ring"), "fade", "It goes by", "What shows where the keys or the controller are.", "the selection ring",
            "selector controller highlight gamepad focus", part=LOOK),
     Option("icons.set", Installed(_icons, _icons_lack), "Papirus-Rice", "Set", "Every app and file.", "the icons", "theme", part=LOOK, applies="icons"),

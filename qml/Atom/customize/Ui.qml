@@ -1,4 +1,5 @@
 import QtQuick
+import Atom
 import Rice
 
 // What every part of the Customize page is drawn with: the palette, the inks and fills made from it, the page's scale and its fonts;
@@ -8,6 +9,9 @@ QtObject {
     required property RicePalette pal
     property real k: 1                          // the page's scale: it's drawn on 2226 x 1252
     function d(n) { return Math.round(n * ui.k) }
+    // Its own speed (Motion's "This page"), apart from the desk's, which would make a different page of it; still when the desk is
+    readonly property real pace: Tokens.speed > 0 ? Prefs.get("motion.page") : 0
+    function ms(n) { return ui.pace > 0 ? Math.round(n / ui.pace) : 0 }
 
     readonly property bool light: ui.pal.light
     readonly property color ink: ui.pal.fg

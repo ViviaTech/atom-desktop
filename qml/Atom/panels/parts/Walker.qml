@@ -34,6 +34,8 @@ Item {
     property Flickable view: null               // what scrolls: the focused stop is brought into it
     property var first: null                    // () => the stop the keys start on (default: the first)
     property bool ready: true                   // false: what's to be walked is still on its way in, and the keys start once it's there
+    property Item around: w.parent              // where the pointer moving is seen: all that the panel stands on (never something that lies over
+                                                // what the pointer should reach: Qt gives what's behind a hovered thing no hover)
     property string log: ""                     // tests: what its lines in the log start with
     property alias selector: sel
     function u(n) { return Math.round(n * ui) }
@@ -160,7 +162,7 @@ Item {
     }
 
     HoverHandler {      // (by the pointer's place on the screen: a still one over a panel that grows doesn't hide the ring)
-        parent: w.parent        // (never on the Walker itself: it lies over the panel, and Qt gives what's behind a hovered thing no hover)
+        parent: w.around
         property point last: Qt.point(-1, -1)
         onPointChanged: {
             const p = point.scenePosition

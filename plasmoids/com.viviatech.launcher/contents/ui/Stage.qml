@@ -120,6 +120,7 @@ Window {
         coverMove.to = powerOver && Shell.kind === "power" ? 1 : 0
         coverAnim.start()
         if (!powerOver) Qt.callLater(() => keys.forceActiveFocus())
+        else if (Shell.looking) Windows.restore(screenName, "launcher", true)       // (the picture has the desktop's windows in it)
         if (Shell.debug) console.warn("ATOM stage", screenName, powerOver ? "under the power page" : "back from the power page")
     }
     SequentialAnimation {
