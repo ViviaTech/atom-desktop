@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass, replace
 
 from .. import lights, tokens
-from .kinds import Choice, Colour, Data, Installed, Kind, Number, Switch, Text
+from .kinds import Choice, Colour, Data, Font, Hour, Installed, Kind, Number, Switch, Text
 
 # whose it is
 ALL = "all"         # one for every screen
@@ -42,6 +42,7 @@ class Option:
     hint: str = ""              # what an empty text field says
     hidden: bool = False        # no page shows it (what only its own code writes)
     look: bool = False          # it changes what you see: the Customize page's; the rest: Atom Settings'
+    shown: tuple = ()           # a number that stands for a thing: what each is called, from the first on
 
     def __post_init__(self):
         if not self.said:
@@ -75,6 +76,26 @@ def _icons_lack(v):
     from .. import icons
     return "Atom's coloured set is made of the Papirus icons: install the Papirus icon theme first" \
         if any(t["missing"] for t in icons.installed() if t["id"] == v) else ""
+
+
+def _sounds():
+    from .. import sounds
+    return sounds.installed()
+
+
+def _pointers():
+    from .. import pointers
+    return pointers.names()
+
+
+def _frames():
+    from . import kdekeys
+    return kdekeys.frames()
+
+
+def _app_styles():
+    from .. import apps
+    return apps.styles()
 
 
 def _moods():
@@ -138,6 +159,29 @@ def _lights(dev, said):
     ]
 
 
+# (moment, does it make a sound at first, where it's kept, its name, when, "the sound of ...", other words)
+SOUNDS = (
+    ("login", False, "kde", "Signing in", "When the desktop is there.", "signing in", "startup login"),
+    ("notice", False, "settings", "Notification", "When one comes in.", "a notification", "message"),
+    ("plugged", True, "kde", "Plugged in", "The charger.", "the charger plugged in", "power"),
+    ("unplugged", True, "kde", "Unplugged", "The charger.", "the charger unplugged", "power"),
+    ("device", True, "kde", "A device", "Plugged in or pulled out.", "a device", "usb disk"),
+    ("trash", True, "kde", "Trash emptied", "", "the trash emptied", "bin"),
+    ("error", True, "kde", "An error", "When something fails.", "an error", "warning"),
+    ("done", False, "settings", "Finished", "When something long is done.", "something finished", "copy job"),
+    ("battery", True, "kde", "Battery low", "Low, and nearly empty.", "a low battery", "power"),
+    ("shot", False, "kde", "Screenshot", "When one is taken.", "a screenshot", "camera"),
+    ("level", True, "kde", "Volume", "As you turn it.", "the volume", "loud"),
+    ("logout", False, "kde", "Signing out", "When the desktop goes.", "signing out", "logout"),
+)
+# (what it is, its name, the line, "whether ... the colours", other words): what takes the wallpaper's colours along
+FOLLOW = (
+    ("terminal", "Terminal", "Konsole, Alacritty and what runs in them.", "the terminal follows", "konsole alacritty console"),
+    ("editor", "Code editor", "VS Code.", "the editor follows", "vs code vscode"),
+    ("browser", "Browser", "Zen's own frame, not the pages.", "the browser follows", "zen firefox"),
+    ("btop", "System monitor", "btop.", "btop follows", "monitor"),
+    ("game", "Game overlay", "MangoHud.", "MangoHud follows", "mangohud fps overlay"),
+)
 BUSY = {"busiest": "The busiest", "each": "One per GPU"}
 
 TABLE = [
@@ -170,7 +214,6 @@ TABLE = [
            "the clocks' hours", "24 hour 12 am pm time format", part=DESK, applies="hours"),
     # ---- the taskbar
     Option("taskbar.follow", Switch(), True, "Follow the pointer", "One set of islands, on the screen you use; the others rest.", "where the islands are", part=DESK),
-    Option("taskbar.new", Switch(), True, "On new screens", "A screen plugged in for the first time gets a taskbar.", "new screens' taskbar", part=DESK),
     Option("taskbar.gpus", Choice(BUSY), "busiest", "GPU rings", "One ring for whichever works hardest, or a ring each.", "the GPU rings", "graphics card meter", part=LOOK),
     # ---- the strip at the top
     Option("strip.size", Number(0.6, 2), 1.05, "Size", "Of what opens from it.", "the top strip's size", "zoom top bar", part=LOOK, applies="strip"),
@@ -202,17 +245,101 @@ TABLE = [
     Option("motion.ring", Choice(things_of("ring"), things="ring"), "fade", "It goes by", "What shows where the keys or the controller are.", "the selection ring",
            "selector controller highlight gamepad focus", part=LOOK),
     Option("icons.set", Installed(_icons, _icons_lack), "Papirus-Rice", "Set", "Every app and file.", "the icons", "theme", part=LOOK, applies="icons"),
+    Option("icons.follow", Switch(), True, "Folders follow the wallpaper", "In its accent colour, in Atom's own set.", "the folders' colour", "color accent", part=LOOK,
+           applies="icons"),
     *(o for dev, said in lights.DEVICES.items() for o in _lights(dev, said)),
+    Option("lights.dark", Switch(), True, "Dark when the screens are", "They go out with the last screen.", "when the keyboards go dark", "sleep off idle", part=DESK),
     Option("lock.face", Choice(_lock_faces, things="face"), "monument", "Face", "KDE keeps the locking and the password in all of them.", "the lock screen", "clock screensaver",
            part=LOOK, applies="lock"),
     Option("lock.depth", Choice({"auto": "As the desktop's", "on": "On", "off": "Off"}), "auto", "Depth", "What's near stands in front of the time.",
            "the lock screen's depth", part=LOOK, applies="lock"),
+    # ---- screens
+    Option("displays.new", Choice({"main": "The same as the main one", "bare": "Only a taskbar", "none": "Nothing on it"}), "main", "It starts with",
+           "Its wallpaper, taskbar and widgets. One you had before gets its own back.", "what a new screen starts with", "new screen second monitor mirror", part=DESK),
+    # ---- what changes by itself (atom/turns.py)
+    Option("wallpaper.every", Choice({"off": "Never", "hour": "Hourly", "day": "Daily", "login": "At login"}), "off", "How often", "It changes by itself.",
+           "how often the wallpaper changes", "slideshow change every rotate timer", part=DESK),
+    Option("wallpaper.from", Choice({"mood": "The same mood", "some": "The starred ones", "all": "All"}), "mood", "From", "Star a picture above to pick it.",
+           "which wallpapers take turns", "slideshow favourites", part=DESK),
+    Option("wallpaper.order", Choice({"mix": "Shuffled", "row": "One after the other"}), "mix", "Order", "Which one is next.", "the order of the wallpapers", part=DESK),
+    Option("wallpaper.each", Switch(), False, "Each screen its own", "Or the same one everywhere.", "whether each screen has its own", part=DESK),
+    Option("wallpaper.starred", Data([]), [], "Starred", "The pictures you starred.", "the starred pictures", part=DESK, hidden=True),
+    Option("day.on", Switch(), False, "Two looks", "One while it's light, one when it's dark.", "the looks of day and night", "dark mode light mode automatic schedule", part=DESK),
+    Option("day.light", Text(), "", "By day", "Any of your looks.", "the look of the day", "light mode", part=DESK),
+    Option("day.dark", Text(), "", "By night", "Any of your looks.", "the look of the night", "dark mode", part=DESK),
+    Option("day.when", Choice({"sun": "With the sun", "times": "At these times", "hand": "By hand"}), "sun", "They swap", "By hand: with a switch in the Control Center.",
+           "when the looks swap", part=DESK),
+    Option("day.from", Hour(), "07:00", "Day from", "", "when the day begins", part=DESK),
+    Option("day.to", Hour(), "19:00", "Night from", "", "when the night begins", part=DESK),
+    # ---- what KDE keeps (kdekeys.py says which of its keys each of them is)
+    Option("fonts.ui", Font(), tokens.TOKENS["font"]["ui"], "Everything", "Menus, windows, panels.", "the font", "typeface text letters", part=LOOK, store="kde", applies="fonts"),
+    Option("fonts.wide", Font(), tokens.TOKENS["font"]["display"], "Titles and clocks", "The big numbers and the names of pages.", "the titles' font", "clock font typeface",
+           part=LOOK, applies="fonts"),
+    Option("fonts.mono", Font(mono=True), tokens.TOKENS["font"]["mono"], "Code", "Terminal and editor.", "the font of code", "monospace fixed width terminal", part=LOOK,
+           store="kde", applies="fonts"),
+    Option("fonts.size", Number(8, 16, 0.5, "pt"), 10, "Size", "Everywhere text is.", "the size of text", "bigger text size font size larger accessibility zoom", part=LOOK,
+           store="kde", applies="fonts"),
+    Option("sounds.on", Switch(), True, "Play sounds", "All of them.", "the sounds", "mute silent", part=DESK, store="kde"),
+    Option("sounds.set", Installed(_sounds), "ocean", "Set", "A click plays one.", "the set of sounds", "sound theme", part=DESK, store="kde"),
+    Option("sounds.volume", Number(0, 100, 5, "%"), 100, "How loud", "Beside your music's volume.", "how loud the sounds are", "volume", part=DESK, store="kde"),
+    *(Option(f"sounds.{m}", Switch(), on, name, line, f"the sound of {what}", words, part=DESK, store=store) for m, on, store, name, line, what, words in SOUNDS),
+    Option("pointer.theme", Installed(_pointers), "breeze_cursors", "Pointer", "Every shape is redrawn to match.", "the pointer", "cursor theme mouse arrow", part=LOOK,
+           store="kde", applies="pointer"),
+    Option("pointer.size", Number(16, 64, 4, "px"), 24, "Size", "On every screen alike.", "the pointer's size", "bigger cursor mouse accessibility", part=LOOK, store="kde",
+           applies="pointer"),
+    Option("pointer.shake", Switch(), True, "Grows when shaken", "To find it again.", "the shaken pointer", "find lost cursor", part=DESK, store="kde", applies="effects"),
+    Option("motion.speed", Number(0, 2, 0.1), 1.0, "Speed", "Of everything that moves.", "how fast things move", "animation animations speed slow fast reduce motion off", part=LOOK,
+           store="kde", applies="kwin"),
+    Option("motion.open", Choice({"grow": "Grow", "fade": "Fade", "rise": "Rise"}), "grow", "Open", "And close the same way back.", "how windows open", "animation close", part=LOOK,
+           store="kde", applies="effects"),
+    Option("motion.minimize", Choice({"island": "Into the island", "shrink": "Shrink", "fade": "Fade"}), "shrink", "Minimize", "Where they go.", "how windows are minimized",
+           "animation magic lamp squash genie", part=LOOK, store="kde", applies="effects"),
+    Option("motion.move", Choice({"none": "Nothing", "see": "See-through", "wobble": "It wobbles"}), "none", "While you move one", "What it does under your hand.",
+           "what a moved window does", "wobbly drag translucent", part=LOOK, store="kde", applies="effects"),
+    Option("motion.desks", Choice({"slide": "Slide", "fade": "Fade", "none": "Nothing"}), "slide", "Between desktops", "From one to the next.", "how desktops change",
+           "virtual desktops", part=LOOK, store="kde", applies="effects"),
+    Option("windows.frame", Installed(_frames), "org.kde.klassy", "Drawn by", "Klassy is the one whose height and shadow are chosen here.", "what draws the windows' frames",
+           "decoration title bar theme breeze klassy", part=LOOK, store="kde", applies="frame"),
+    Option("windows.bar", Choice({"slim": "Slim", "normal": "Normal", "none": "None"}), "normal", "Title bar", "Its height.", "the windows' title bar",
+           "decoration frame borderless", part=LOOK, store="kde", applies="frame"),
+    Option("windows.side", Choice({"left": "Left", "right": "Right"}), "right", "Buttons", "The side they're on.", "the side of the windows' buttons", "close minimize maximize",
+           part=LOOK, store="kde", applies="frame"),
+    Option("windows.buttons", Choice({"three": "All three", "close": "Only close"}), "three", "Buttons shown", "Minimize, maximize, close.", "the windows' buttons",
+           "close button minimize maximize", part=LOOK, store="kde", applies="frame"),
+    Option("windows.corners", Number(0, 26, 1, "px"), tokens.TOKENS["radius"]["md"], "Corners", "How round.", "the windows' corners", "rounded radius", part=LOOK, store="kde",
+           applies="frame"),
+    Option("windows.border", Choice({"accent": "Accent", "rim": "Rim", "none": "None"}), "accent", "Border", "The line around the one in use.", "the windows' border", "outline",
+           part=LOOK, applies="frame"),
+    Option("windows.shadow", Number(0, 100, 5, "%"), 90, "Shadow", "How deep.", "the windows' shadow", part=LOOK, store="kde", applies="frame"),
+    Option("night.light", Choice({"never": "Never", "sun": "With the sun", "times": "At these times", "always": "Always"}), "never", "When",
+           "KDE's Night Light. The Control Center has a switch for it.", "the warmer light at night", "night light blue light", part=DESK, store="kde", applies="kwin"),
+    Option("night.warmth", Number(0, 100, 5, "%"), 40, "How warm", "From a little to candlelight.", "how warm the light at night is", "night light temperature", part=DESK, store="kde",
+           applies="kwin"),
+    Option("night.from", Hour(), "18:00", "From", "", "when the light turns warm", part=DESK, store="kde", applies="kwin"),
+    Option("night.until", Hour(), "06:00", "Until", "", "when the light turns back", part=DESK, store="kde", applies="kwin"),
+    Option("apps.style", Installed(_app_styles), "Darkly", "Style", "In KDE's apps, and those made like them.", "how apps draw buttons", "application style kvantum qt", part=LOOK,
+           store="kde", applies="apps"),
+    *(Option(f"apps.{a}", Switch(), True, name, line, f"whether {what} the colours", words, part=DESK, applies="follow") for a, name, line, what, words in FOLLOW),
+    Option("login.splash", Choice({"atom": "Atom's", "none": "Nothing", "kde": "KDE's"}), "atom", "While it loads", "Between signing in and the desktop.",
+           "what shows while it loads", "splash screen", part=DESK, store="kde"),
+    # (the desktop's files are Plasma's folder view, on each screen)
+    Option("files.show", Switch(), True, "Show files", "What's in your Desktop folder.", "the desktop's files", "desktop icons hide", OWN, DESK, "files"),
+    Option("files.size", Number(0, 6, 1), 3, "Size", "How big a file's picture is.", "the size of the desktop's files", "desktop icons bigger", OWN, DESK, "files",
+           shown=("22 px", "32 px", "48 px", "64 px", "96 px", "128 px", "256 px")),
+    Option("files.order", Choice({"hand": "By hand", "name": "Name", "newest": "Newest", "kind": "Kind", "size": "Size"}), "hand", "Order",
+           "How they're sorted. By hand: they stay where you drop them.", "the order of the desktop's files", "sort desktop icons", OWN, DESK, "files"),
+    Option("files.across", Choice({"rows": "In rows", "columns": "In columns"}), "rows", "They fill", "From the top left corner on.", "how the desktop's files stand",
+           "grid align", OWN, DESK, "files"),
+    Option("files.gap", Choice({"close": "Close", "normal": "Normal", "wide": "Wide"}), "normal", "Between them", "From one to the next.", "the room between the desktop's files",
+           "grid spacing", OWN, DESK, "files"),
+    Option("files.names", Switch(), True, "Names", "The name under each.", "the names of the desktop's files", "labels", OWN, DESK, "files"),
+    Option("files.locked", Switch(), False, "Keep them in place", "They can't be dragged about.", "whether the desktop's files stay", "lock", OWN, DESK, "files"),
     # ---- what isn't the look
     Option("wallpaper.folder", Text(), "", "Your pictures", "The folder they're in; none: Wallpapers in your Pictures.", "the pictures' folder"),
     Option("wallhaven.queries", Data([]), [], "What to look for", "One of these is looked for when nothing is asked."),
     Option("wallhaven.categories", Text("[01]{3}", "three digits: general, anime, people, each 0 or 1"), "010", "Kinds of pictures"),
     Option("wallhaven.exclude", Data([]), ["anime girls"], "What to leave out"),
-    Option("terminal.font", Text(), tokens.TOKENS["font"]["mono"], "Terminal's font"),
+    Option("terminal.font", Text(), "", "Terminal's font", "None: the one all code is in.", applies="fonts"),
     Option("terminal.size", Number(6, 32, 0.5, "pt"), 11, "Terminal's text size"),
     Option("terminal.opacity", Number(0, 1), 0.85, "Terminal's background", "How much of it hides what's behind."),
     Option("terminal.padding", Number(0, 64, 1, "px"), tokens.TOKENS["space"]["lg"], "Room around the terminal's text"),

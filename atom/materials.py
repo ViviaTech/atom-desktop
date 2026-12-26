@@ -301,7 +301,7 @@ def window_contract(ss, pals, cfg=None):
                     o["liquid"][k] = v
             if alpha > 0.001:
                 o["liquid"].update(tint=tint, tintAlpha=alpha)
-    return {"format": WINDOWS_FORMAT, "radius": tokens.TOKENS["radius"]["md"], "fade": kde.wallpaper_fade(),
+    return {"format": WINDOWS_FORMAT, "radius": options.get("windows.corners") or -1, "fade": kde.wallpaper_fade(),
             "exclude": ["atom-settings", "systemsettings", "org.kde.plasmashell", "plasmashell"], "outputs": out}
 
 
@@ -329,6 +329,14 @@ def write_windows(ss, pals, cfg=None):
     """The windows' file for KWin."""
     path = os.environ.get("ATOM_WINDOW_MATERIALS") or str(WINDOWS)
     return util.write_if_changed(path, json.dumps(window_contract(ss, pals, cfg), indent=2) + "\n")
+
+
+def windows_again(cfg=None):
+    """The windows' file for KWin, from the palettes as they are."""
+    from . import screens
+    cfg = util.settings() if cfg is None else cfg
+    ss = screens.screens(cfg)
+    write_windows(ss, {s["name"]: util.load_json(STATE / f"palette-{s['name']}.json") or {} for s in ss}, cfg)
 
 
 def apply(ss=None, cfg=None):

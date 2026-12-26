@@ -7,6 +7,7 @@ from pathlib import Path
 
 from . import apps, changes, depth, displays, icons, kde, kwin, materials, options, palette, presets, screens, settings_skin, terminals, told, tokens, undo, util, walls
 from .addons import commands, index, store
+from .options import effects, kdekeys
 from .util import HOME, ROOT, STATE
 
 COLOURS = {"mood": "colours.mood", "primary": "colours.primary", "secondary": "colours.secondary", "tertiary": "colours.tertiary",
@@ -128,8 +129,9 @@ def stage_login(p, img):
 def write_palettes(p, tp):
     """palette.json (the theme's), Alacritty's colours, the templates and the splash's palette."""
     util.write_if_changed(STATE / "palette.json", json.dumps(p, indent=2) + "\n")
-    util.write_if_changed(HOME / ".config/alacritty/plasma-rice.toml", terminals.alacritty(tp))
-    render_templates(tp)
+    own = apps.worn_by("terminal", tp)
+    util.write_if_changed(HOME / ".config/alacritty/plasma-rice.toml", terminals.alacritty(own))
+    render_templates(own)
     util.write_if_changed(SPLASH_PALETTE, ".pragma library\n// Written by ~/.config/plasma-rice/rice.py\n"
                           f"var wallpaper = {json.dumps(p.get('_wallpaper', ''))};\n"
                           f"var colors = {json.dumps({k: v for k, v in p.items() if not k.startswith('_')})};\n")
@@ -166,7 +168,7 @@ def retheme(ss, img, cfg):
         ("settings skin", settings_skin.apply, p),
         ("login screen", stage_login, p, img),
         ("window borders", kwin.apply_kwin, p),
-        ("Konsole", terminals.apply_konsole, tp),
+        ("Konsole", lambda: terminals.apply_konsole(apps.worn_by("terminal", tp))),
         ("icons", icons.apply, tp["primary"], icons.current(cfg)),
         ("apps", apps.apply, tp, materials.under_apps(ss, cfg, p)),
         ("keyboards", apply_rgb),
@@ -199,7 +201,10 @@ def preset_prepare(name, ss):
         next((i for i, w in want.items() if w["image"] == p.get("theme")),
              next((s["id"] for s in ss if s["main"] and s["id"] in want), next(iter(want))))
     from . import lock
-    changed = {c.option.applies for c in presets.apply_look(p, want)}
+    changes_made = presets.apply_look(p, want)
+    changed = {c.option.applies for c in changes_made}
+    if kdes := changed & effects.KDES:
+        effects.told(kdes, changes_made)
     if "lock" in changed and not lock.on():         # (Plasma's own lock screen: Atom's goes; the re-theme brings Atom's)
         lock.sync()
     try:
@@ -228,9 +233,10 @@ def refit(ss):
         s["ui"] = next((f["ui"] for f in fresh if f["id"] == s["id"]), s["ui"])
 
 
-def pick(arg, target="focused", preset=""):
+def pick(arg, target="focused", preset="", quiet=False):
     """A wallpaper (next | prev | random | restore | a file) on the target screens (all | focused | an
-    output), or a theme (preset) loaded, then the whole re-theme. Exits non-zero if a step failed."""
+    output), or a theme (preset) loaded, then the whole re-theme. `quiet`: nobody asked for it now, so nothing is said of it.
+    Exits non-zero if a step failed."""
     util.hold_lock()
     tokens.write()      # qml/Rice/Tokens.qml, from the design tokens
     options.write_js()          # qml/Atom/options.js, from the settings there are
@@ -275,7 +281,7 @@ def pick(arg, target="focused", preset=""):
         kde.set_lockscreen(img)
 
     failed = retheme(ss, img, cfg)
-    if arg != "restore":
+    if arg != "restore" and not quiet:
         where = one["label"] if one and len(ss) > 1 else "all screens" if len(ss) > 1 else ""
         lost = "The colours you picked went with the old one." if gone else ""
         if gone:
@@ -355,9 +361,11 @@ def ui_set(args, screen=None):
 
 
 def setup():
-    """The one-shot desktop settings that don't follow the wallpaper: window chrome, Dolphin, Darkly."""
+    """The one-shot desktop settings that don't follow the wallpaper: window chrome, Dolphin, Darkly, the fonts."""
     kwin.setup_chrome()
     apps.setup()
+    kdekeys.first_fonts()
+    kdekeys.mirror()
 
 
 # ---------------------------------------------------------------- what the picker shows
@@ -410,6 +418,7 @@ def page():
     the small ones that aren't there yet: `rice.py walls-index`, which the page starts beside this, makes them (walls.MADE)."""
     from . import bar, deskclock, lock, modules
     cfg = util.settings()
+    kdekeys.mirror()            # (what KDE's own pages changed since)
     ss = screens.screens()
     ds = displays.probe()
     issues = displays.check(ds)

@@ -17,7 +17,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import changes, kde, palette, terminals, util, vscode
+from . import changes, kde, options, palette, terminals, util, vscode
 from .util import HOME, ROOT
 
 
@@ -28,6 +28,46 @@ ZEN_FILL = {False: (0.72, 0.84, 0.68), True: (0.42, 0.55, 0.42)}
 DARKLY_FILL = {"DolphinViewOpacity": 72, "DolphinSidebarOpacity": 55}
 DARKLY_GLASS_FILL = {"DolphinViewOpacity": 45, "DolphinSidebarOpacity": 30, "ToolBarOpacity": 45, "TabBarOpacity": 45}
 DARKLY_BEFORE = util.STATE / "darkly-fills.json"       # {key: what it was before the glass, or null}, while the thin ones are on
+
+
+OWN = util.STATE / "app-colours.json"       # {app: the palette it had when it was told not to follow the wallpaper}
+STYLES = Path("/usr/lib/qt6/plugins/styles"), Path("/usr/lib64/qt6/plugins/styles"), *Path("/usr/lib").glob("*-linux-gnu/qt6/plugins/styles")
+
+
+def styles():
+    """The ways of drawing buttons and lists there are for KDE's apps, {the name Qt knows it by: what it's called}: Atom's first."""
+    found = {re.sub(r"^lib|(Widgets)?Style$|\d+$", "", f.stem) for d in STYLES if d.is_dir() for f in d.glob("*.so")}
+    there = {n[:1].upper() + n[1:]: n[:1].upper() + n[1:] for n in sorted(found) if n}
+    return ({"Darkly": "Atom's"} if "Darkly" in there else {}) | {n: t for n, t in there.items() if n != "Darkly"} | {"Fusion": "Fusion"}
+
+
+def worn_by(app, p):
+    """The palette `app` (a setting apps.<app>) wears: `p`, or, where it doesn't follow the wallpaper, the one it had when that was said."""
+    if options.get(f"apps.{app}"):
+        return p
+    own = util.load_json(OWN, {})
+    if app not in own:
+        own[app] = p
+        util.save_json(OWN, own)
+    return own[app]
+
+
+def follow(on):
+    """The apps `on` take the wallpaper's colours again; those that don't any more keep today's."""
+    own = util.load_json(OWN, {})
+    if on & set(own):
+        util.save_json(OWN, {a: p for a, p in own.items() if a not in on})
+    p = palette_now()
+    dress_terminals(p)
+    from . import materials, screens
+    apply(p, materials.under_apps(screens.screens()))
+
+
+def dress_terminals(p=None):
+    """Konsole and Alacritty in their colours and their font."""
+    p = worn_by("terminal", p or palette_now())
+    util.write_if_changed(HOME / ".config/alacritty/plasma-rice.toml", terminals.alacritty(p))
+    terminals.apply_konsole(p)
 
 
 def rgba(h, a):
@@ -385,8 +425,8 @@ def setup():
 
 def apply(p, glass=False):
     """Every app's colours from the palette `p`; `glass`: materials.under_apps()."""
-    for fn, *args in ((vscode.apply_vscode, p), (apply_btop, p), (apply_mangohud, p), (apply_zen, p, glass),
-                      (darkly_fills, glass), (apply_fastfetch, p)):
+    for fn, *args in ((vscode.apply_vscode, worn_by("editor", p)), (apply_btop, worn_by("btop", p)), (apply_mangohud, worn_by("game", p)),
+                      (apply_zen, worn_by("browser", p), glass), (darkly_fills, glass), (apply_fastfetch, worn_by("terminal", p))):
         try:
             fn(*args)
         except Exception as e:  # one broken app must not stop the rest of the re-theme
@@ -395,7 +435,7 @@ def apply(p, glass=False):
 
 def windows_changed(glass):
     """The windows wear another material: only the apps whose fills depend on it."""
-    apply_zen(palette_now(), glass)
+    apply_zen(worn_by("browser", palette_now()), glass)
     darkly_fills(glass)
 
 

@@ -429,7 +429,7 @@ def ensure(ss, cfg=None):
     screen: take_size()). One of Atom's bars from before
     2.0 (KDE's panel with Panel Colorizer) on a present screen is converted (convert(), the main screen's first, the
     others in its style). A screen with no bar gets one like the main screen's (its islands, style and style options;
-    today's bar when the main screen has none), unless the setting taskbar.new is off or that display's bar was
+    today's bar when the main screen has none), unless the setting displays.new says nothing or that display's bar was
     deleted (a bar Atom made whose containment is gone: the user removed it, Plasma keeps unplugged screens' panels).
     A deletion counts until the display has an Atom bar again, and not at all when the whole layout was replaced.
     KDE's other panels are the user's own: left alone. Returns the new bars' ids (converted ones too)."""
@@ -481,7 +481,7 @@ def ensure(ss, cfg=None):
     reg["sizes"] = {k: v for k, v in reg["sizes"].items() if int(k) in ids}
     reg["sizes"].update({str(p["id"]): p["follows"] for p in panels if "follows" in p})
     want = [s for s in ss if s["screen"] not in taken and s["id"] not in reg["declined"]]
-    if want and options.get("taskbar.new", cfg=cfg):
+    if want and options.get("displays.new", cfg=cfg) != "none":
         main = next((b for b in bars() if b["kind"] == "atom" and b["screen"] == 0), None)
         t = (template_of(main) if main else None) or default_template(cfg)
         style = (main or {}).get("style") or "islands"
@@ -624,7 +624,7 @@ def checks(ss=None):
     for s in ss:
         if s["screen"] in on:
             continue
-        meant = s["id"] in reg["declined"] or not options.get("taskbar.new", cfg=cfg)
+        meant = s["id"] in reg["declined"] or options.get("displays.new", cfg=cfg) == "none"
         out.append((meant, f"screen {s['name']} has no bar"
                     + (f" (on purpose; `atom bar new --screen {s['name']}` makes one)" if meant else ""),
                     "atom screens-changed (or Add Panel > Atom Taskbar)"))

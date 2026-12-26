@@ -15,8 +15,9 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+import kdefiles  # noqa: E402
 import rice  # noqa: E402
-from atom import bar, barkeep, kde, lock, materials, modules, options, panel, presets, reconcile, screens, theme, undo, util, walls, widgets  # noqa: E402
+from atom import apps, bar, barkeep, kde, lock, materials, modules, options, panel, presets, reconcile, screens, theme, undo, util, walls, widgets  # noqa: E402
 from atom.desk import show  # noqa: E402
 
 BLUE, RED, GREEN = "blue.png", "red.png", "green.png"
@@ -99,10 +100,14 @@ class Desk(unittest.TestCase):
                 (bar, "window", place), (bar, "REGISTRY", self.state / "bars.json"), (bar, "backup", lambda: self.t), (panel, "ensure_bars", ran("bars")), (lock, "WORKS", self.state / "lock-works.json"), (lock, "start", ran("lock")), (lock, "sync", ran("lock")),
                 (materials, "apply", ran("materials")), (undo.subprocess, "Popen", ran("offer")), (undo, "_kept", None)):
             self.enterContext(mock.patch.object(obj, name, value))
+        kdefiles.stand_in(self, self.t)
+        self.enterContext(mock.patch.object(apps, "dress_terminals", ran("")))
+        self.enterContext(mock.patch.object(apps, "follow", ran("")))
+        self.enterContext(mock.patch.object(materials, "windows_again", ran("")))
         self.addCleanup(self.unlock)
         walls.set_current(self.walls / BLUE)
         presets.set_lead("Q")
-        util.save_json(util.SETTINGS, {"version": 4, "launcher": {"size": 1.1}, "screens": {"L": {"ui": {"size": 1.2}}}, "other": {"kept": 1}})
+        util.save_json(util.SETTINGS, {"version": 5, "launcher": {"size": 1.1}, "screens": {"L": {"ui": {"size": 1.2}}}, "other": {"kept": 1}})
         presets.save_overrides({"Q": {"mood": "neon", "primary": "#ff0066"}})
         util.save_json(presets.LIGHTS, {"razer": {"brightness": 40}})
         util.save_json(lock.WORKS, {"ok": True})            # (Plasma's greeter has opened Atom's)
@@ -447,7 +452,7 @@ class SavedLooks(Desk):
             self.assertEqual(presets.current_theme(self.ss), "", mine)
         self.assertIsNone(self.rice("look", "load", look["name"])[1])
         cfg = util.settings()
-        self.assertEqual((cfg["lock"], cfg["icons"]), ({"face": "still", "depth": "off"}, {"set": "breeze-dark"}))
+        self.assertEqual((cfg["lock"], cfg["icons"]), ({"face": "still", "depth": "off"}, {"set": "breeze-dark", "follow": True}))
 
     def test_a_look_with_plasmas_lock_screen_takes_atoms_off(self):
         options.put({"lock.face": "plasma"})

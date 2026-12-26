@@ -485,6 +485,12 @@ def razer_set_level(found, level):
         os.close(fd)
 
 
+def stays_dark():
+    """Do the keyboards go out with the screens? (the setting lights.dark)"""
+    from atom import options
+    return options.get("lights.dark")
+
+
 def dark(laptop_level):
     """Screens off: note each keyboard's brightness, then turn them off. laptop_level: asusd's step from
     while the screens were still on (PowerDevil zeroes it itself when it turns them off on idle)."""
@@ -542,7 +548,7 @@ def watch():
         try:
             if tick % 30 == 0:
                 conns = connectors()
-            off = screens_off(conns)
+            off = screens_off(conns) and stays_dark()
             if off != DARK.exists():
                 with util.locked("rgb"):
                     if off:

@@ -29,6 +29,10 @@ def another(o):
         return "#123456"
     if isinstance(k, kinds.Spot):
         return {"at": "bottom right", "x": 40, "y": 60}
+    if isinstance(k, kinds.Font):
+        return "Rubik"
+    if isinstance(k, kinds.Hour):
+        return "09:30"
     if isinstance(k, kinds.Data):
         return {"a": {"name": "A", "material": "satin", "adds": {}}} if isinstance(k.like, dict) else ["a"]
     return "101" if k.like else "words"
@@ -41,7 +45,8 @@ class Declared(unittest.TestCase):
         for o in there:
             with self.subTest(o.path):
                 self.assertEqual(o.kind.near(o.default), o.default)
-                if not (hasattr(o.kind, "lacks") and o.kind.lacks(o.default)):      # (an icon theme that isn't installed here)
+                if not isinstance(o.kind, kinds.Font) and not (isinstance(o.kind, kinds.Installed) and o.default not in o.kind.of) \
+                        and not (hasattr(o.kind, "lacks") and o.kind.lacks(o.default)):         # (what isn't installed here)
                     self.assertEqual(o.kind.parse(o.kind.text(o.default)), o.default)
                 self.assertTrue(o.name and o.said and o.kind.takes())
                 self.assertIn(o.whose, (ALL, EACH, OWN))
@@ -169,7 +174,7 @@ class Whose(unittest.TestCase):
 
     def test_whats_wrong_in_the_file(self):
         self.assertEqual(options.problems({}), [])
-        said = " | ".join(w for w, _ in options.problems({"version": 4, "strip": {"ordr": 1, "order": "loud"}, "x": 1, "screens": {"Q": {"strip": {"order": "screen"}, "ui": {"size": "big"}}}}))
+        said = " | ".join(w for w, _ in options.problems({"version": 5, "strip": {"ordr": 1, "order": "loud"}, "x": 1, "screens": {"Q": {"strip": {"order": "screen"}, "ui": {"size": "big"}}}}))
         for words in ("'strip.ordr', which is none (did you mean strip.order?)", "strip.order is one of name, screen, recent, not 'loud': Name is used",
                       "'x'", "strip.order is the same on every screen: what Q has", "ui.size on Q is a number from 0.5 to 3.5"):
             self.assertIn(words, said)
@@ -196,7 +201,7 @@ class Commands(unittest.TestCase):
         self.assertEqual(self.run_("set", "strip.order", "name"), (0, "name"))
         self.assertEqual(self.run_("desk", "date", "default"), (0, "auto"))
         self.assertEqual(self.run_("bar", "follow", "off"), (0, "off"))
-        self.assertEqual(json.loads(util.SETTINGS.read_text()), {"version": 4, "taskbar": {"follow": False}})
+        self.assertEqual(json.loads(util.SETTINGS.read_text()), {"version": 5, "taskbar": {"follow": False}})
         self.assertEqual(self.run_("set", "strip.order", "loud")[0], "strip.order is one of name, screen, recent, not 'loud'")
         self.assertIn("did you mean strip.order", self.run_("set", "strip.orders", "screen")[0])
 
@@ -309,10 +314,10 @@ OLD = {
     "pad": {"mode": "auto", "speed": 900}, "tv_focus": {"rgb": True}, "mine": {"kept": 1},
 }
 NEW = {
-    "version": 4, "colours": {"blue": 0.4, "dark": 0.03, "light": False}, "icons": {"set": "breeze-dark"}, "wallpaper": {"folder": "~/Pics"},
+    "version": 5, "colours": {"blue": 0.4, "dark": 0.03, "light": False}, "icons": {"set": "breeze-dark"}, "wallpaper": {"folder": "~/Pics"},
     "wallhaven": {"exclude": ["cars"]}, "ui": {"fit": True, "size": 1.2}, "strip": {"size": 1.1}, "launcher": {"style": "atom", "size": 1.3, "material": "matte"},
     "motion": {"ring": "glide"}, "lock": {"face": "orbit", "depth": "on"}, "desk": {"clock": {"face": "monument", "date": "short"}, "widgets": ["clock"], "media": "L"},
-    "taskbar": {"gpus": "each", "follow": False, "new": False, "material": "satin", "docked": {"frost": 0}}, "panels": {"material": "satin", "tint": "accent"},
+    "displays": {"new": "none"}, "taskbar": {"gpus": "each", "follow": False, "material": "satin", "docked": {"frost": 0}}, "panels": {"material": "satin", "tint": "accent"},
     "windows": {"material": "liquid"}, "keyboard": {"material": "liquid"},
     "materials": {"satin": {"sheen": 0.7}}, "mixes": {"night": {"name": "Night", "material": "liquid", "adds": {"frost": 9}}},
     "modules": {"claude": {"mode": "off", "config": {"alerts": False}}, "voice": {"mode": "on"}, "tiling": {"mode": "on"}, "gamekeeper": {"mode": "off"},
@@ -340,13 +345,13 @@ class Before(unittest.TestCase):
         self.assertEqual([w for w, _ in options.problems(got)], ["the settings have 'materials.satin.sheen', which is none", "the settings have 'mine.kept', which is none"])
 
     def test_the_oldest_kinds(self):
-        self.assertEqual(self.settings({}), {"version": 4})
+        self.assertEqual(self.settings({}), {"version": 5})
         # one material for all the bars, another for the launcher; a 0 or "" that was "nothing chosen"
         old = {"bar": {"style": "liquid"}, "blur": {"style": "noise"}, "ui": {"top": 1.05, "size": 1.2},
                "surface_modifiers": {"taskbar_docked": {"adaptive": False, "scrim": 0.0, "tint": "", "tintAlpha": 0.0, "frost": 0.0},
                                      "sheets": {"tint": "accent", "tintAlpha": 0.3, "frost": 6}}}
         self.assertEqual(self.settings(old), {
-            "version": 4, "taskbar": {"material": "liquid", "docked": {"readable": False}}, "launcher": {"material": "none"},
+            "version": 5, "taskbar": {"material": "liquid", "docked": {"readable": False}}, "launcher": {"material": "none"},
             "panels": {"material": "liquid", "tint": "accent", "amount": 0.3, "frost": 6}, "ui": {"size": 1.2}, "strip": {"size": 1.26}})
 
     def test_a_screen_unplugged_keeps_what_it_wore(self):
@@ -367,7 +372,7 @@ class Before(unittest.TestCase):
 
     def test_capitals_counted(self):
         self.assertEqual(self.settings({"desk": {"date": "Long", "backing": " ALWAYS"}, "wallhaven_categories": "010"}),
-                         {"version": 4, "desk": {"clock": {"date": "long", "back": "shade"}}, "wallhaven": {"categories": "010"}})
+                         {"version": 5, "desk": {"clock": {"date": "long", "back": "shade"}}, "wallhaven": {"categories": "010"}})
 
     def test_the_desktop_of_format_3(self):
         """The clock was the desktop's only widget, the music a switch of its own."""
@@ -378,6 +383,11 @@ class Before(unittest.TestCase):
         look = names.look({"name": "Night", "format": 3, "set": {"desk.clock": "orbit", "desk.music": True, "ui.size": 1.1}, "layout": [{"id": "Q", "set": {"windows.tint": ""}}]})
         self.assertEqual(look, {"name": "Night", "format": 4, "set": {"desk.clock.face": "orbit", "desk.widgets": ["clock", "music"], "ui.size": 1.1},
                                 "layout": [{"id": "Q", "set": {"windows.tint": ""}}]})
+
+    def test_what_a_new_screen_got_in_format_4(self):
+        got = lambda bar: {k: v for k, v in self.settings({"version": 4, "taskbar": bar}).items() if k != "version"}
+        self.assertEqual(got({"new": False, "follow": False}), {"taskbar": {"follow": False}, "displays": {"new": "none"}})
+        self.assertEqual(got({"new": True}), {})
 
     def test_the_switches_go_by_what_they_switch(self):
         """The Control Center's had names of their own; what's an add-on's now goes by it."""

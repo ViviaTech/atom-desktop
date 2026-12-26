@@ -63,7 +63,7 @@ const place = {
         behaves: c => ({ name: "How it behaves", icon: "motion_mode", line: "When it hides, and on which screen it is.", groups: [R.group("g", "", [
             R.opt("bar.window.hiding", { t: "Choice", name: "With windows", line: "What it does when a window needs the room.", of: HIDES }),
             !c.arrangement.every && R.opt("bar.window.focusShortcut", { t: "Key", name: "The key that goes to it", line: "The keyboard is on it then: Tab walks along." }),
-            c.many && R.opt("taskbar.follow"), R.opt("taskbar.new")])] }),
+            c.many && R.opt("taskbar.follow")])] }),
         strip: c => ({ name: "Top strip", icon: "border_top", line: "What the top edge shows, and what opens from it.", pose: "lean2", groups: [
             R.group("rest", "At rest", [R.opt("strip.show"), c.get("strip.show") && R.opt("strip.look"), c.get("strip.show") && R.opt("strip.height"), R.opt("strip.hold")]),
             R.group("open", "Open", [R.opt("strip.size"), R.opt("strip.order"), R.opt("strip.pictures"), R.opt("strip.names"), R.opt("strip.music")])] })

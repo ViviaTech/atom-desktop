@@ -8,7 +8,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from . import kde, palette, tokens, util
+from . import kde, options, palette, tokens, util
 from .util import HOME, ROOT, STATE
 
 KWIN_EFFECTS = {   # effect id -> on; rice_* live in plasma-rice/kwin (setup_chrome links them for KWin)
@@ -174,20 +174,54 @@ def effects(method, *args):
     return util.run("qdbus6", "org.kde.KWin", "/Effects", f"{FX}.{method}", *args)
 
 
-def apply_kwin(p):
-    """The active window's gradient border (primary -> tertiary, HyDE style), in the palette of the screen
-    the window is on ([Round-Corners][Output <name>], read by the patched local build; `p`, the theme's
-    palette, is the fallback)."""
+def reconfigure():
+    """KWin and its decorations read their settings again (its scripts stay as they are)."""
+    util.run("qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure")
+
+
+def switch_effects(chosen):
+    """KWin's effects as `chosen` ({setting: value}, already in its file) has them, at once."""
+    from .options import kdekeys
+    for path, v in chosen.items():
+        for on, e in kdekeys.EFFECTS.get(path, {}).items():
+            if e:
+                effects("loadEffect" if on == v else "unloadEffect", e)
+    if {"motion.open", "motion.minimize"} & set(chosen):
+        effects("reconfigureEffect", "rice_window")
+
+
+BORDERS = {"accent": (2, 1), "rim": (1, 1), "none": (0, 0)}         # px: the active window's, the others'
+
+
+def reframe():
+    """The windows' corners and border as they're chosen."""
+    active, rest = BORDERS[options.get("windows.border")]
+    kde.kde_set("kwinrc", {"Round-Corners": {"OutlineThickness": active, "InactiveOutlineThickness": rest}})
+    if p := util.load_json(STATE / "palette.json"):
+        apply_kwin(p)
+    effects("reconfigureEffect", CORNERS)
+
+
+def _border(p, rim):
+    """The two colours the active window's border goes between."""
     c = palette.rgb_csv
+    return {"OutlineColor": c(p["outline" if rim else "primary"]), "OutlineColor2": c(p["outline" if rim else "tertiary"])}
+
+
+def apply_kwin(p):
+    """The active window's gradient border (primary -> tertiary, HyDE style; a plain rim where that's chosen), in the palette of the
+    screen the window is on ([Round-Corners][Output <name>], read by the patched local build; `p`, the theme's
+    palette, is the fallback)."""
+    c, rim = palette.rgb_csv, options.get("windows.border") == "rim"
     corners = kde.kde_set("kwinrc", {"Round-Corners": {
-        "OutlineColor": c(p["primary"]), "OutlineColor2": c(p["tertiary"]),
+        **_border(p, rim),
         "InactiveOutlineColor": c(p["outline_variant"]), "InactiveOutlineColor2": c(p["outline_variant"])}})
     for f in sorted(STATE.glob("palette-*.json")):
         sp = util.load_json(f)
         if not sp:
             continue
         corners |= kde.kde_set("kwinrc", {("Round-Corners", f"Output {f.stem.removeprefix('palette-')}"): {
-            "OutlineColor": c(sp["primary"]), "OutlineColor2": c(sp["tertiary"]),
+            **_border(sp, rim),
             "InactiveOutlineColor": c(sp["outline_variant"])}})
     if corners:
         effects("reconfigureEffect", CORNERS)
@@ -213,18 +247,28 @@ def chrome_keys():
     ]
 
 
+# those a person chooses on the Customize page (or in KDE's own settings): written only where nobody has yet
+CHOSEN = {"Size", "InactiveCornerRadius", "ButtonsOnLeft", "ButtonsOnRight", "WindowCornerRadius", "ShadowStrengthActive", "ShadowStrengthInactive"}
+
+
+def unwritten(name, groups):
+    """`groups` without the keys in CHOSEN that the file has."""
+    have = kde.kde_read(HOME / ".config" / name)
+    return {g: {k: v for k, v in ks.items() if k not in CHOSEN or k not in have.get((g,), {})} for g, ks in groups.items()}
+
+
 def setup_chrome():
     """Window chrome, once. ShapeCorners clips every window to the windows radius (tokens md); Klassy draws
     the titlebar and a neutral shadow with the same round corner (a squircle clip would leave Klassy's
     round shadow peeking out at the corners; a tinted shadow can't follow the screen). The rice's window
     motion effects on, the blur settings, and the rice effects linked where KWin finds them."""
-    corners, blur, deco, klassy, _ = [kde.kde_set(name, groups) for name, groups in chrome_keys()]
+    corners, blur, deco, klassy, _ = [kde.kde_set(name, unwritten(name, groups)) for name, groups in chrome_keys()]
     if corners:
         effects("reconfigureEffect", CORNERS)
     if blur:
         effects("reconfigureEffect", "better_blur_dx")
     if deco or klassy:    # decorations only re-read their settings on a KWin reconfigure (scripts stay as they are)
-        util.run("qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure")
+        reconfigure()
     for src, link in packages():
         if link.is_symlink() or link.exists():
             continue

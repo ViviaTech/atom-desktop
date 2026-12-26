@@ -15,6 +15,7 @@ import json
 from typing import NamedTuple
 
 from .. import util
+from . import kdekeys                                                       # noqa: F401  (its stores)
 from .kinds import Choice, Wrong                                            # noqa: F401
 from .stores import STORES                                                 # noqa: F401
 from .table import ALL, DESK, EACH, LOOK, OWN, TABLE, Option, every, find, of_addon    # noqa: F401
@@ -231,7 +232,7 @@ def back_to(saved):
     """A Draft with everything as in `saved` (snapshot()), and nothing else. What's no setting any more is left out."""
     d, then = Draft(), {(p, s): v for p, s, v in saved}
     for p, s, _ in snapshot():
-        if (p, s) not in then:
+        if (p, s) not in then and not STORES[find(p).store].whole:
             d.set(find(p), s, None)
     for (p, s), v in then.items():
         if opt := find(p):
@@ -320,10 +321,12 @@ def words_js():
             e |= {k: v for k, v in (("dots", o.kind.dots), ("thing", o.kind.things)) if v}
         if unit := getattr(o.kind, "unit", ""):
             e["unit"] = unit
+        if o.shown:
+            e["shown"] = list(o.shown)
         if o.whose != ALL:
             e[o.whose] = True
         if o.store != "settings":
-            e |= {"store": o.store, "key": o.key} | ({"says": says} if (says := STORES[o.store].SAYS.get(o.path)) else {})
+            e |= {"store": o.store, "key": o.key or o.path} | ({"says": says} if (says := STORES[o.store].SAYS.get(o.path)) else {})
         rows.append(json.dumps(o.path) + ": " + json.dumps(e, ensure_ascii=False))
     return ("// Made by atom/options from atom/options/table.py (write_js()): a change here is lost.\n.pragma library\n"
             "var SETTINGS = {\n    " + ",\n    ".join(rows) + "\n}\n")

@@ -72,11 +72,11 @@ def kde_dump(groups):
                      + "".join(f"{k}={v}\n" for k, v in keys.items()) for name, keys in groups.items())
 
 
-def kde_set(name, groups):
+def kde_set(name, groups, notify=False):
     """Set keys in a KDE config file, running kwriteconfig6 (which locks the file, so it can't race the
     app that owns it) only for the keys that differ. groups: {group or (group, subgroup): {key: value}};
     None deletes a key. name: a file in ~/.config or an absolute path. What it changes is recorded first
-    (atom/changes.py). Returns True if anything changed."""
+    (atom/changes.py). `notify`: the programs that listen are told. Returns True if anything changed."""
     path = Path(name) if Path(name).is_absolute() else HOME / ".config" / name
     have = kde_read(path)
     todo = {}
@@ -91,13 +91,34 @@ def kde_set(name, groups):
                         for g, ks in todo.items()})
     for g, keys in todo.items():
         for k, v in keys.items():
-            cmd = ["kwriteconfig6", "--file", str(path)]
+            cmd = ["kwriteconfig6", *(["--notify"] if notify else []), "--file", str(path)]
             for part in g:
                 cmd += ["--group", part]
             cmd += ["--key", k] + (["--delete"] if v is None else
                                    [str(v).lower() if isinstance(v, bool) else str(v)])
             util.run(*cmd)
     return bool(todo)
+
+
+def tell(*signals):
+    """What KDE's programs listen for, said to all of them: [(path, interface, member, *arguments)]."""
+    import dbus
+    from dbus.lowlevel import SignalMessage
+    bus = dbus.SessionBus()
+    for path, iface, member, *args in signals:
+        m = SignalMessage(path, iface, member)
+        m.append(*args, signature="i" * len(args))
+        bus.send_message(m)
+    bus.flush()
+
+
+# what changed of a program's look, as KDE numbers it: they read it again
+FONTS, STYLE_OF_APPS, POINTER = 1, 2, 5
+
+
+def changed(*kinds):
+    tell(*(("/KGlobalSettings", "org.kde.KGlobalSettings", "notifyChange", k, 0) for k in kinds),
+         *([("/KDEPlatformTheme", "org.kde.KDEPlatformTheme", "refreshFonts")] if FONTS in kinds else []))
 
 
 STYLE = {"dark": "Rice", "light": "Rice-Light"}    # Plasma Style variants (plasma-style/build.py)

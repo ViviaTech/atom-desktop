@@ -10,7 +10,7 @@ SHORT = {
     ("selector",): "motion.ring", ("icons",): "icons.set", ("lockscreen",): "lock.face", ("lockscreen", "depth"): "lock.depth",
     ("launcher", "style"): "launcher.style", ("launcher", "size"): "launcher.size", ("top", "size"): "strip.size",
     ("desk", "clock"): "desk.clock.face", ("desk", "date"): "desk.clock.date",
-    ("bar", "gpus"): "taskbar.gpus", ("bar", "follow"): "taskbar.follow", ("bar", "new-screens"): "taskbar.new",
+    ("bar", "gpus"): "taskbar.gpus", ("bar", "follow"): "taskbar.follow", ("bar", "new-screens"): "displays.new",
 }
 CLEAR = ("default", "reset")
 

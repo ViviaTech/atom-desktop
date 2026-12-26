@@ -39,6 +39,7 @@ def write(data, keys, v):
 class Store:
     """A JSON object in a file. What a kind of store has to say: its lock, load(), save(), and at() where that isn't one key."""
     lock = "rice"
+    whole = False           # is every setting of it always there, so one that a step back or a look doesn't have stays as it is?
     SAYS = {}               # {setting: {its value: the file's word for it}}
 
     def load(self):
@@ -134,4 +135,5 @@ class Lights(Store):
         util.save_choices(presets.LIGHTS, data)
 
 
+# (and KDE's own: kdekeys.py)
 STORES = {"settings": Settings(), "strip": Strip(), "colours": Colours(), "lights": Lights()}

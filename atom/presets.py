@@ -194,6 +194,21 @@ def preset_delete(name):
         save_presets(ps)
 
 
+def preset_rename(name, to):
+    """The look `name` is called `to` from now on (the settings that name it too). Returns its new name."""
+    ps, to = presets(), preset_name(to)
+    old = find_preset(ps, name)
+    if not old:
+        sys.exit(f"there's no saved look called “{name}”")
+    if (other := find_preset(ps, to)) and other is not old:
+        sys.exit(f"there's a look called “{other['name']}” already")
+    was, old["name"] = old["name"], to
+    save_presets(ps)
+    if days := {p: to for p in ("day.light", "day.dark") if options.get(p) == was}:
+        options.put(days)
+    return to
+
+
 def plan(p, ss):
     """Where a theme's wallpapers go on the screens now: {screen id: {image, set, from (theme screen id), how ("same" | "role" |
     "mirror")}}, plus `bar` (how the taskbar looks) when the look has it. See the module docstring for the rules."""

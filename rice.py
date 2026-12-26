@@ -16,6 +16,15 @@
     atom settings patch [JSON]
                              `atom set` for several at once, as a JSON object like settings.json (here or on stdin): only
                              what it names changes, null: as if never chosen (Atom Settings' Apply)
+    atom look kde [ID [PART,PART]]
+                             KDE's global themes, as JSON with the parts each would change; ID: worn as a look of Atom's, all
+                             of it or those parts (wallpaper, colours, icons, pointer, style, frame, sounds)
+    atom day [light|dark|toggle]
+                             the look of the day or that of the night, now (settings day.*); nothing: which one is on
+    atom turns [login]       does what's due of what changes by itself with the hours, and says when to ask again (atom-displayd
+                             runs it): the next wallpaper (wallpaper.every), the looks of day and night
+    atom sound [MOMENT [SET]]        plays the sound of a moment (login, error, battery ...); nothing: the sets there are
+    atom font FILE ...       installs fonts for you
     atom setup               the one-shot settings that don't follow the wallpaper (window chrome, Dolphin,
                              Darkly): run once, and again only to put them back
     atom thumbs              (re)build picker thumbnails
@@ -657,8 +666,17 @@ def command(arg, args, target, screen_given):
         sys.exit(undo.main(args))
     elif arg == "look":
         sub, name = (args[1:3] + ["", ""])[:2]
-        if sub not in ("save", "load", "delete", "wear", "lead"):
-            sys.exit("atom look save|load|delete <name>\natom look wear [NAME]\natom look lead [SCREEN]")
+        if sub not in ("save", "load", "delete", "wear", "lead", "rename", "kde", "give", "take", "show"):
+            sys.exit("atom look save|load|delete <name>\natom look rename NAME ANOTHER\natom look wear [NAME]\natom look lead [SCREEN]\n"
+                     "atom look kde [ID [PART,PART]]\natom look give NAME FILE [--pictures]\natom look take|show FILE")
+        if sub == "kde":            # KDE's global themes (atom/kdelooks.py)
+            from atom import kdelooks
+            kdelooks.main(args[2:])
+            return
+        if sub in ("give", "take", "show"):
+            from atom import lookfile
+            lookfile.main(args[1:])
+            return
         if sub == "lead":
             theme.lead(name)
             return
@@ -681,8 +699,22 @@ def command(arg, args, target, screen_given):
             presets.preset_save(name, screens.screens())
         elif sub == "delete":
             presets.preset_delete(name)
+        elif sub == "rename":
+            print(presets.preset_rename(name, (args[3:] or [""])[0]))
         else:
             theme.pick("", target, preset=name)
+    elif arg in ("turns", "day"):       # what changes by itself with the hours (atom/turns.py)
+        from atom import turns
+        turns.main(args)
+    elif arg == "sound":
+        from atom import sounds
+        if len(args) < 2:
+            print("\n".join(f"{i}  {n}" for i, n in sounds.installed().items()))
+        elif not sounds.play(args[1], (args[2:] or [None])[0]):
+            sys.exit(f"there's no sound for {args[1]!r}")
+    elif arg == "font" and len(args) > 1:
+        from atom import fonts
+        print("\n".join(fonts.add(f) for f in args[1:]))
     elif arg == "settings":     # several at once, as a JSON object
         from atom import options
         if args[1:2] != ["patch"] or len(args) > 3:

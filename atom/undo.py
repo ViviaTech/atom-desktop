@@ -73,6 +73,16 @@ def change(args, target="focused"):
             there = presets.find_preset(presets.presets(), presets.preset_name(args[2]))
             did = "Deleted " if sub == "delete" else "Replaced " if there else "Saved "
             return {"key": "", "looks": [presets.preset_name(args[2])]} | _one(name, did + name) if there or sub == "save" else None
+    if arg == "look" and sub == "rename" and n > 3:
+        was, to = (presets.preset_name(a) for a in args[2:4])
+        return {"key": "", "looks": [was, to]} | _one(f"“{was}”'s new name", f"“{was}” is “{to}” now")
+    if arg == "look" and sub == "take" and n > 2:
+        from . import lookfile
+        return {"key": "", "looks": [lookfile.name(args[2])]} | _one("the look you were given", "A look of somebody else's")
+    if arg == "look" and sub == "kde" and n > 2:
+        from . import kdelooks
+        name = next((f"“{t['name']}”" for t in kdelooks.there() if t["id"] == args[2]), "")
+        return {"key": "look kde"} | _one(name, name + " is on") if name else None
     if arg == "look" and sub == "lead" and n > 2:
         return {"key": "lead"} | _one("the screen that leads", "Another screen leads")
     if arg == "bar":

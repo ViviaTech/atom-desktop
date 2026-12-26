@@ -20,6 +20,9 @@ displays if the TV disconnects during TV focus mode) and at the session start.
 It sees plasmashell come and go: one that crashes twice just after its start, with add-ons of the user's on, gets them held
 (atom/addons/guard.py).
 
+What changes by itself with the hours (the next wallpaper, the looks of day and night: atom/turns.py) is done from here: at the
+session's start, when something is due, when the settings change and when the computer wakes up.
+
 And it has Atom's compiled parts built again when a system update outgrew them (rice.py builds tend, atom/builds.py): at
 the session's start and when KWin's program changes on disk, or when the live glass kept itself off after crashes.
 
@@ -37,6 +40,7 @@ from gi.repository import Gio, GLib
 
 ROOT = Path(__file__).resolve().parent.parent      # (bin/..)
 sys.path.insert(0, str(ROOT))
+from atom import turns, util  # noqa: E402
 from atom.addons.guard import Guard  # noqa: E402
 from atom.displays import text_scale  # noqa: E402
 
@@ -182,6 +186,41 @@ class Watcher:
         self.shell = Gio.bus_watch_name(Gio.BusType.SESSION, "org.kde.plasmashell", Gio.BusNameWatcherFlags.NONE,
                                         lambda *_: self.guard.starts(), lambda *_: GLib.timeout_add(1500, ended, self.guard.gone()))
 
+    # ------------------------------------------------------------ what changes with the hours
+    def watch_hours(self):
+        self.hour = 0
+        self.settings = Gio.File.new_for_path(str(util.SETTINGS)).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
+        self.settings.connect("changed", lambda m, f, o, ev: ev in WROTE and self.look_again(4))
+        try:
+            self.wakes = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+            self.wakes.signal_subscribe("org.freedesktop.login1", "org.freedesktop.login1.Manager", "PrepareForSleep", "/org/freedesktop/login1", None,
+                                        Gio.DBusSignalFlags.NONE, lambda c, s, p, i, n, v: v.unpack()[0] or self.look_again(6))
+        except GLib.Error as e:
+            print("waking up isn't noticed:", e.message, flush=True)
+
+    def look_again(self, seconds, *args):
+        """What's due, that many seconds from now (nothing, where nothing changes by itself)."""
+        if self.hour:
+            GLib.source_remove(self.hour)
+        self.hour = GLib.timeout_add_seconds(seconds, self.hours, *args)
+
+    def hours(self, *args):
+        self.hour = 0
+        try:
+            if not turns.wants():
+                return False
+        except Exception as e:              # (half a settings.json: its next write asks again)
+            print("hours:", e, flush=True)
+            return False
+        p = subprocess.Popen([sys.executable, str(ROOT / "rice.py"), "turns", *args], stdout=subprocess.PIPE, text=True)
+
+        def done(pid, status):
+            said = p.stdout.read().split()
+            p.stdout.close()
+            self.look_again(int(said[-1]) if status == 0 and said and said[-1].isdigit() and int(said[-1]) else turns.LONGEST)
+        GLib.child_watch_add(GLib.PRIORITY_DEFAULT, p.pid, done)
+        return False
+
     # ------------------------------------------------------------ the battery saver & TV focus
     def saver(self, why):
         """battery-saver.py sync, in the background (it takes its own lock; a no-op unless there is work)."""
@@ -216,6 +255,7 @@ class Watcher:
         if r.returncode == 0 or waited >= START_WAIT:
             self.poke("session start")
             self.builds("session start")
+            self.look_again(15, "login")
             return False
         GLib.timeout_add_seconds(3, self.at_start, waited + 3)
         return False
@@ -227,6 +267,7 @@ class Watcher:
         self.watch_power()
         self.watch_builds()
         self.watch_shell()
+        self.watch_hours()
         self.at_start()
         self.loop.run()
         if self.udev.poll() is None:

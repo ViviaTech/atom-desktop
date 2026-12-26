@@ -564,7 +564,7 @@ class Ensure(unittest.TestCase):
         self.assertEqual(bar.ensure([screen(0, "A")], TILING_ON), [])
         sh.state["screens"] = screens(3)
         sh.state["panels"] = [self.main_bar()]
-        off = dict(TILING_ON, taskbar={"new": False})
+        off = dict(TILING_ON, displays={"new": "none"})
         self.assertEqual(bar.ensure([screen(0, "A"), screen(1, "B"), screen(2, "C")], off), [])
         self.assertEqual(len(sh.state["panels"]), 1)
 

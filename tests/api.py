@@ -43,9 +43,10 @@ zen_chrome = apps.zen_chrome
 zen_content = apps.zen_content
 zen_userjs = apps.zen_userjs
 kde_scheme = kde.kde_scheme
-konsole = lambda p: terminals.konsole(p, terminals.look({}))  # noqa: E731
-konsole_tabs = lambda p: terminals.konsole_tabs(p, terminals.look({}))  # noqa: E731
-alacritty = lambda p: terminals.alacritty(p, terminals.look({}))  # noqa: E731
+LOOK = lambda: terminals.look({"terminal": {"font": tokens.TOKENS["font"]["mono"]}})  # noqa: E731
+konsole = lambda p: terminals.konsole(p, LOOK())  # noqa: E731
+konsole_tabs = lambda p: terminals.konsole_tabs(p, LOOK())  # noqa: E731
+alacritty = lambda p: terminals.alacritty(p, LOOK())  # noqa: E731
 # placement and screens
 rim = screens.rim
 top_scale = screens.top_scale

@@ -275,7 +275,7 @@ class Compute(Results):
 
     def run_on(self, im, **desk):
         """The clock as the desktop's file has it after the job looked at the picture `im`."""
-        util.save_json(util.SETTINGS, {"version": 4, "modules": {"depth": {"mode": "on"}}, "desk": {"widgets": ["clock"]} | desk})
+        util.save_json(util.SETTINGS, {"version": 5, "modules": {"depth": {"mode": "on"}}, "desk": {"widgets": ["clock"]} | desk})
         im.save(self.img)
         show.publish([self.s])
         self.assertEqual([s["name"] for s in json.loads(depth.QUEUE.read_text())["screens"]], ["DP-1"])

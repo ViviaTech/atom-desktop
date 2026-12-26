@@ -57,7 +57,7 @@ class Own(unittest.TestCase):
         self.d = scene(self.img)
 
     def set(self, **cfg):
-        util.save_json(util.SETTINGS, {"version": 4} | cfg)
+        util.save_json(util.SETTINGS, {"version": 5} | cfg)
         return util.settings()
 
 
@@ -427,7 +427,7 @@ class Drawn(unittest.TestCase):
         cls.figure = {"key": "claude/test", "addon": "claude", "url": (cls.tmp / "Figure.qml").as_uri(), "when": "", "stands": True, "options": {}}
         cls.home = cls.tmp / "home"
         (cls.home / ".config/atom-plasma").mkdir(parents=True)
-        (cls.home / ".config/atom-plasma/settings.json").write_text('{"version": 4, "modules": {"claude": {"mode": "on"}}}')
+        (cls.home / ".config/atom-plasma/settings.json").write_text('{"version": 5, "modules": {"claude": {"mode": "on"}}}')
         (cls.home / ".local/state/rice").mkdir(parents=True)
 
     # ---- making one

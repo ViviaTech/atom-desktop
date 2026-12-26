@@ -23,7 +23,7 @@ const screens = {
         c.overlap ? R.group("fix", "", [R.note("overlap", "error", "Two of them overlap", c.overlap, [R.act("Fix it", "auto_fix", "", "fixScreens", { strong: true })], { bad: true })]) : null,
         c.many ? R.group("lead", "The one that leads", [R.drawn("Screens", { name: "", line: "Its wallpaper colours what isn't on one screen alone: apps, icons, keyboards." })]) : null,
         R.group("size", "Size", [R.opt("ui.size", { name: c.all || !c.many ? "Of all that Atom draws" : "On " + (c.shown.label || "this one") }), R.opt("ui.fit")]),
-        R.group("new", "When you plug in another", [R.opt("taskbar.new", { line: "A screen plugged in for the first time gets a taskbar like the main one's." })])].filter(g => g)
+        R.group("new", "When you plug in another", [R.opt("displays.new")])].filter(g => g)
 }
 const addons = {
     id: "addons", name: "Add-ons", icon: "extension", line: "What comes with Atom and can be left out, and what others made.", words: "plugin plugins extension install import download modules", pose: "flat",

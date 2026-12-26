@@ -18,6 +18,7 @@ SRC = Path("/usr/share/icons/Papirus")
 DST = Path.home() / ".local/share/icons/Papirus-Rice"
 STATE = Path.home() / ".local/state/rice/papirus-colors.json"
 SKIP = {"black", "white", "grey", "yaru"}   # neutral; only used for grey wallpapers
+PLAIN = "blue"                              # Papirus' own folders
 ATOMS = "Papirus-Rice"                      # Atom's coloured set
 # what a theme's card shows, each by the names themes know it by
 SAMPLES = (("folder",), ("internet-web-browser", "web-browser", "firefox"), ("utilities-terminal", "org.kde.konsole"),
@@ -189,7 +190,7 @@ def apply(accent, theme=ATOMS):
         util.log("icons: %s isn't installed (papirus-icon-theme): the icon theme stays as it is", SRC.name)
         return None, False
     use_theme(theme)
-    color = nearest(accent)
+    color = nearest(accent) if options.get("icons.follow") else PLAIN
     marker = DST / ".color"
     if marker.exists() and marker.read_text() == color:
         return color, False

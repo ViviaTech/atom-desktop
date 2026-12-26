@@ -65,7 +65,7 @@ class Keys(unittest.TestCase):
         self.assertEqual((self.row("clipboard")["text"], self.row("calendar")["changed"]), (["Meta+V"], True))
 
     def test_the_panels_are_what_the_add_ons_bring(self):
-        there = lambda cfg: {r["id"]: r for r in keys.listed(self.s, {"version": 4, "modules": cfg})}
+        there = lambda cfg: {r["id"]: r for r in keys.listed(self.s, {"version": 5, "modules": cfg})}
         got = there({"claude": {"mode": "on"}, "room": {"mode": "off"}})
         self.assertEqual([i for i, r in got.items() if r["group"] == "Everywhere"],
                          ["launcher", "search", "control", "notifications", "calendar", "clipboard", "stats", "settings", "power"])
@@ -140,7 +140,7 @@ class Keys(unittest.TestCase):
 
 class First(unittest.TestCase):
     """What a panel gets on a first run (keys.give_first())."""
-    CFG = {"version": 4, "modules": {i: {"mode": "on" if i == "claude" else "off"} for i in ("claude", "gemini", "room", "gamekeeper")}}
+    CFG = {"version": 5, "modules": {i: {"mode": "on" if i == "claude" else "off"} for i in ("claude", "gemini", "room", "gamekeeper")}}
 
     def give(self, *held, at_first="Meta+V"):
         """`held`: (who, key). What's given."""

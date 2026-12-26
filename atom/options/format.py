@@ -1,7 +1,8 @@
-"""What Atom of before wrote, in today's names: settings.json (its format 4) and the saved looks (theirs too). Only
+"""What Atom of before wrote, in today's names: settings.json (its format 5) and the saved looks (theirs too). Only
 translates; atom/util.py and atom/presets.py read and save. What has a name of today's stays as it is.
 
-3 (3.0's first days) had everything by today's names but the desktop's clock, which wasn't a widget yet; 2 and before nothing."""
+4 had everything by today's names but what a new screen starts with; 3 (3.0's first days) the desktop's clock too, which wasn't a
+widget yet; 2 and before nothing."""
 import copy
 import functools
 
@@ -9,18 +10,18 @@ from .kinds import Choice
 from .stores import read, write
 from .table import BY_PATH, PLACES
 
-VERSION = 4
+VERSION = 5
 # before -> today's name, where nothing but the name changed
 MOVED = {
     "depth": "colours.dark", "soft_tint": "colours.blue", "light_ui": "colours.light", "icon_theme": "icons.set", "ui.auto": "ui.fit",
-    "top.size": "strip.size", "selector.style": "motion.ring", "bar.follow": "taskbar.follow", "bar.new_screens": "taskbar.new",
+    "top.size": "strip.size", "selector.style": "motion.ring", "bar.follow": "taskbar.follow", "bar.new_screens": "displays.new",
     "bar.gpus": "taskbar.gpus", "desk_media": "desk.media", "wallpaper_dir": "wallpaper.folder", "wallhaven_queries": "wallhaven.queries",
     "wallhaven_categories": "wallhaven.categories", "wallhaven_exclude": "wallhaven.exclude",
 }
 PLACED = {"taskbar_docked": "taskbar.docked", "sheets": "panels", "keys": "keyboard.keys"}      # a surface's name (the rest kept theirs)
 PARTS = {"taskbar": "", "launcher": "", "sheets": "taskbar", "windows": "", "keyboard": "windows"}      # ... with a material; without: that one's
 MATERIAL = {"noise": "none"}
-SAYS = {"lock.depth": {True: "on", False: "off"}}
+SAYS = {"lock.depth": {True: "on", False: "off"}, "displays.new": {True: "main", False: "none"}}
 BACKING = {"off": "none", "always": "shade"}
 SWITCHES = {"saver": "battery_saver", "tv": "tv_focus"}         # the Control Center's, by the names of what they switch
 
@@ -64,7 +65,7 @@ CLOCK = ("desk.clock", "desk.date", "desk.backing", "desk.music")
 
 def settings(cfg, main=lambda: "", base=lambda screen, fit: None, module=lambda name: None):
     """settings.json as an Atom of before wrote it, with today's names (_named() has the arguments)."""
-    out = copy.deepcopy(cfg) if cfg.get("version", 1) == 3 else _named(cfg, main, base, module)
+    out = copy.deepcopy(cfg) if cfg.get("version", 1) >= 3 else _named(cfg, main, base, module)
     desk = out.get("desk")
     if isinstance(desk, dict):
         was = {p: desk.pop(p[5:]) for p in CLOCK if p[5:] in desk and not isinstance(desk[p[5:]], dict)}
@@ -73,6 +74,10 @@ def settings(cfg, main=lambda: "", base=lambda screen, fit: None, module=lambda 
                 write(out, now.split("."), value)
         if not desk:
             del out["desk"]
+    if isinstance(v := read(out, ["taskbar", "new"]), bool):            # (it was only whether it got a taskbar)
+        write(out, ["taskbar", "new"], None)
+        if not v:
+            write(out, ["displays", "new"], "none")
     for path in ("control.order", "control.hidden"):
         if isinstance(v := read(out, path.split(".")), list):
             write(out, path.split("."), [_switch(i) for i in v])
@@ -90,7 +95,7 @@ def _named(cfg, main, base, module):
     _modules(old, put, module)
     for was, path in MOVED.items():
         if (v := read(old, was.split("."))) is not None:
-            put(path, v)
+            put(path, _say(path, v))
             write(old, was.split("."), None)
 
     ui, size = _dict(old.get("ui")), read(old, "ui.size".split("."))

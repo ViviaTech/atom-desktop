@@ -1,6 +1,7 @@
 /*
     Rice window motion (plasma-rice): KWin's Scale effect with the rice's motion tokens.
-    Open: fade in from 96 % size, OutCubic. Close: fade out to 98 %, InCubic, a little quicker.
+    Open: fade in from 96 % size, OutCubic. Close: fade out to 98 %, InCubic, a little quicker. Style (the setting
+    motion.open) makes that a plain fade, or a rise from a little lower. Fades: minimizing is the same fade.
     Small scales on purpose: the user chose "smooth and subtle" over glide/zoom effects.
 
     Based on scale/main.js:
@@ -28,6 +29,8 @@ class RiceWindowEffect {
         effects.windowAdded.connect(this.slotWindowAdded.bind(this));
         effects.windowClosed.connect(this.slotWindowClosed.bind(this));
         effects.windowDataChanged.connect(this.slotWindowDataChanged.bind(this));
+        effects.windowAdded.connect(this.follow.bind(this));
+        effects.stackingOrder.forEach(this.follow.bind(this));
 
         this.loadConfig();
     }
@@ -38,6 +41,44 @@ class RiceWindowEffect {
         this.outDuration = animationTime(effect.readConfig("OutDuration", 160) || 160);
         this.inScale = effect.readConfig("InScale", 0.96);
         this.outScale = effect.readConfig("OutScale", 0.98);
+        this.style = String(effect.readConfig("Style", "grow"));
+        this.fades = effect.readConfig("Fades", false);
+        this.rise = effect.readConfig("Rise", 28);
+    }
+
+    // where a window comes from (`arriving`) or goes to, as the style has it
+    ways(arriving) {
+        const end = arriving ? "from" : "to", out = [{ type: Effect.Opacity, [end]: 0 }];
+        if (this.style === "rise") {
+            out.push({ type: Effect.Translation, [end]: { value1: 0, value2: arriving ? this.rise : this.rise / 2 } });
+        } else if (this.style !== "fade") {
+            out.push({ type: Effect.Scale, [end]: arriving ? this.inScale : this.outScale });
+        }
+        return out;
+    }
+
+    follow(window) {
+        window.minimizedChanged.connect(this.slotMinimizedChanged.bind(this, window));
+    }
+
+    // (only where no other effect does it: magic lamp and squash are off then)
+    slotMinimizedChanged(window) {
+        if (!this.fades || effects.hasActiveFullScreenEffect || !RiceWindowEffect.isAnimatedWindow(window)) {
+            return;
+        }
+        const goes = window.minimized, before = goes ? "riceBack" : "riceAway";
+        if (window[before]) {
+            cancel(window[before]);
+            delete window[before];
+        }
+        this.setupForcedRoles(window);
+        window[goes ? "riceAway" : "riceBack"] = animate({
+            window: window,
+            curve: goes ? QEasingCurve.InCubic : QEasingCurve.OutCubic,
+            duration: goes ? this.outDuration : this.inDuration,
+            keepAlive: false,
+            animations: this.ways(!goes)
+        });
     }
 
     static isAnimatedWindow(window) {
@@ -104,16 +145,7 @@ class RiceWindowEffect {
             window: window,
             curve: QEasingCurve.OutCubic,
             duration: this.inDuration,
-            animations: [
-                {
-                    type: Effect.Scale,
-                    from: this.inScale
-                },
-                {
-                    type: Effect.Opacity,
-                    from: 0
-                }
-            ]
+            animations: this.ways(true)
         });
     }
 
@@ -139,16 +171,7 @@ class RiceWindowEffect {
             window: window,
             curve: QEasingCurve.InCubic,
             duration: this.outDuration,
-            animations: [
-                {
-                    type: Effect.Scale,
-                    to: this.outScale
-                },
-                {
-                    type: Effect.Opacity,
-                    to: 0
-                }
-            ]
+            animations: this.ways(false)
         });
     }
 

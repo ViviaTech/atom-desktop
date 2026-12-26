@@ -218,6 +218,39 @@ class Text(Kind):
         return {"kind": "text"}
 
 
+class Font(Text):
+    """A family of fonts, by its name. One that isn't installed stays chosen (something near it stands in)."""
+
+    def __init__(self, mono=False):
+        super().__init__("[^/,]+", "the name of a font that's installed")
+        self.mono = mono
+
+    def parse(self, text):
+        from .. import fonts
+        v = next((f for f in fonts.families() if f.lower() == str(text).strip().lower()), None)
+        if v is None:
+            raise Wrong(self.takes())
+        return v
+
+    def js(self):
+        return {"kind": "font"} | ({"mono": True} if self.mono else {})
+
+
+class Hour(Text):
+    """A time of the day, "18:30"."""
+    empty = "18:00"
+
+    def __init__(self):
+        super().__init__(r"([01]\d|2[0-3]):[0-5]\d", "a time of the day, such as 18:30")
+
+    def near(self, v):
+        v = f"0{v}" if isinstance(v, str) and re.fullmatch(r"\d:\d\d", v) else v
+        return super().near(v)
+
+    def js(self):
+        return {"kind": "hour"}
+
+
 class Spot(Kind):
     """Where something stands on a screen: "auto", or {"at": one of nine spots, "x", "y"}: how far from there, in design pixels
     (atom/spots.py unit()), so it stands the same on a bigger screen. Off an edge that's inwards, off the middle right and down."""

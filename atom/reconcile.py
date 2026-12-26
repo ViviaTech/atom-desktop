@@ -2,7 +2,8 @@
 
 Run after any change of screens (atom-displayd, `rice.py screens-changed`), safe to run any time:
   1. wallpapers  a screen showing no wallpaper of ours (Plasma's default, or none) mirrors the main screen's, and
-                 what that one has of its own (a new screen starts as a copy of the main one)
+                 what that one has of its own (a new screen starts as a copy of the main one, or, where displays.new
+                 says so, with nothing on its desktop)
   2. desks       one com.viviatech.desk applet on every screen's desktop (it draws what atom/desk puts there)
   3. bars        a rice bar on every screen (main template on Plasma screen 0, secondary elsewhere), each as
                  thick as its screen's UI size asks (atom/panel.py ensure_bars)
@@ -81,7 +82,11 @@ def run(palette=None):
         return
     if fresh := ensure_wallpapers(ss):
         main = next((s for s in ss if s["main"]), ss[0])
-        if options.like(main["id"], [s["id"] for s in fresh if s is not main]):
+        new = [s["id"] for s in fresh if s is not main]
+        if options.like(main["id"], new):
+            cfg = util.settings()
+        if new and options.get("displays.new", cfg=cfg) != "main":
+            options.put({"desk.widgets": []}, new)
             cfg = util.settings()
     added = ensure_desks()
     if added:

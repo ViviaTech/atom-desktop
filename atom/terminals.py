@@ -9,8 +9,9 @@ from . import kde, options, palette, tokens, util
 from .util import HOME
 
 def look(cfg=None):
-    """{font, size, opacity, padding}, the same in Konsole and in Alacritty."""
-    return options.section("terminal", cfg=cfg)
+    """{font, size, opacity, padding}, the same in Konsole and in Alacritty. The font of all code, where they have none of their own."""
+    has = options.section("terminal", cfg=cfg)
+    return has | {"font": has["font"] or options.get("fonts.mono")}
 
 
 ANSI = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"]
