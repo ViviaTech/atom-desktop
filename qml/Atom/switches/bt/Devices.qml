@@ -6,7 +6,7 @@ import Rice
 import "devices.js" as Bt
 
 // The control center's Bluetooth page: what's connected first, then what's paired (devices.js: the same list its tile counts); a
-// press connects or disconnects. "Add a device" searches right here: a press pairs and connects what it finds. What a device asks
+// press connects or disconnects, or brings back the sound of headphones that lost it (Silent.qml). "Add a device" searches right here: a press pairs and connects what it finds. What a device asks
 // for while pairing (a code to confirm or type) is KDE's own pairing agent's window.
 ColumnLayout {
     id: bp
@@ -17,6 +17,7 @@ ColumnLayout {
     readonly property bool adapter: (bt.adapters || []).length > 0
     readonly property var devices: Array.prototype.slice.call(bt.devices || [])      // a QML list: as an array
     readonly property var known: Bt.list(devices)
+    Silent { id: silent }
     signal turnOn()
     function u(n) { return Math.round(n * ui) }
     spacing: u(8)
@@ -48,6 +49,13 @@ ColumnLayout {
         const a = d.address
         if (busy[a]) return
         set("failed", a, "")
+        if (silent.silent(d)) {
+            act("bt sound " + d.name, () => {
+                bp.set("busy", a, "Bringing its sound back…")
+                silent.wake(d, ok => { bp.set("busy", a, ""); if (!ok) bp.set("failed", a, Bt.NOT_BACK) })
+            })
+            return
+        }
         act("bt " + (d.connected ? "leave " : "use ") + d.name, () => {
             const off = d.connected
             bp.set("busy", a, off ? "Disconnecting…" : "Connecting…")
@@ -95,13 +103,14 @@ ColumnLayout {
         delegate: PanelRow {
             required property var modelData
             readonly property string a: modelData.address
+            readonly property bool quiet_: silent.silent(modelData)
             pal: bp.pal; ui: bp.ui
             glyph: Bt.glyph(modelData.icon)
             title: modelData.name
             busy: !!bp.busy[a]
-            bad: !busy && !!bp.failed[a] && !modelData.connected
-            sub: bp.busy[a] || (bad ? bp.failed[a] : modelData.connected ? "Connected" + (modelData.battery ? "  ·  " + modelData.battery.percentage + "%" : "") : "Not connected")
-            on: modelData.connected
+            bad: !busy && !!bp.failed[a] && (!modelData.connected || quiet_)
+            sub: bp.busy[a] || (bad ? bp.failed[a] : quiet_ ? Bt.SILENT : modelData.connected ? "Connected" + (modelData.battery ? "  ·  " + modelData.battery.percentage + "%" : "") : "Not connected")
+            on: modelData.connected && !quiet_
             onClicked: bp.flip(modelData)
         }
     }

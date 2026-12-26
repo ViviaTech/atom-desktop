@@ -2,7 +2,7 @@
 """A stand-in NetworkManager and BlueZ for a nested session, on a system bus of its own (never this machine's: it refuses),
 so a test can really join a network and pair a device.
 
-    radios.py [--cable] [--vpn] [--bare] [--off]      (DBUS_SYSTEM_BUS_ADDRESS: the nested one)
+    radios.py [--cable] [--vpn] [--bare] [--off] [--silent]      (DBUS_SYSTEM_BUS_ADDRESS: the nested one)
 
 Wi-Fi: "Home-5G" (saved, connected), "Praia Hotel" (open), "Casa da Ana" (its password is "letmein22"), "Library" (WPA3, same
 password), "Campus" (a company network: it needs more than a password) and a hidden one, "Attic" ("letmein22"). A wrong
@@ -10,6 +10,7 @@ password asks an agent again, as NetworkManager does, and with none there gives 
 VPNs, "Work" and "Lisbon". --bare: no saved network, nothing paired. --off: both radios off.
 Bluetooth: "WH-1000XM5" and "Xbox Wireless Controller" (paired), "LED_BLE_E095" (connected, never paired); searching finds
 "Pixel Buds" (pairs) and "Old Speaker" (doesn't answer).
+--silent: the headphones are connected without their sound (only the low-energy half of the two), till that is connected too.
 Every call that changes something is printed ("radio join 'Casa da Ana' wrong password").
 """
 import argparse
@@ -529,7 +530,7 @@ class Agents(dbus.service.Object):
 
 
 # --------------------------------------------------------------------------------------------- BlueZ
-ADAPTER, DEVICE, BATTERY = "org.bluez.Adapter1", "org.bluez.Device1", "org.bluez.Battery1"
+ADAPTER, DEVICE, BATTERY, CLASSIC = "org.bluez.Adapter1", "org.bluez.Device1", "org.bluez.Battery1", "org.bluez.Bearer.BREDR1"
 HCI = "/org/bluez/hci0"
 
 
@@ -551,11 +552,22 @@ class BtManager(dbus.service.Object):
         pass
 
 
-class BtDevice(Thing):
+class BtClassic(Thing):
+    """The half of a device that carries its sound (a class of its own: it has a Connect too)."""
+
+    @dbus.service.method(CLASSIC, async_callbacks=("done", "failed"))
+    def Connect(self, done, failed):
+        say("bt sound", repr(self.name))
+        later(900, lambda: (self.put(CLASSIC, Connected=True), done()))
+
+
+class BtDevice(BtClassic):
     def __init__(self, tooth, name, icon, klass, address, paired=False, connected=False, battery=None, answers=True, uuids=()):
         props = {DEVICE: {"Address": address, "AddressType": "public", "Name": name, "Alias": name, "Icon": icon, "Class": U(klass), "Appearance": dbus.UInt16(0),
                           "Paired": paired, "Bonded": paired, "Trusted": paired, "Blocked": False, "Connected": connected, "LegacyPairing": False,
                           "UUIDs": dbus.Array(uuids, signature="s"), "Adapter": P(HCI), "ServicesResolved": connected, "RSSI": dbus.Int16(-50)}}
+        if uuids and paired:
+            props[CLASSIC] = {"Connected": connected and not tooth.silent, "Paired": True, "Bonded": True, "Adapter": P(HCI)}
         if battery is not None and connected:
             props[BATTERY] = {"Percentage": Y(battery)}
         super().__init__(tooth.bus, f"{HCI}/dev_{address.replace(':', '_')}", props)
@@ -597,7 +609,7 @@ class Tooth(Thing):
     """The Bluetooth adapter."""
 
     def __init__(self, bus, root, opt):
-        self.bus, self.root, self.searching = bus, root, False
+        self.bus, self.root, self.searching, self.silent = bus, root, False, opt.silent
         super().__init__(bus, HCI, {ADAPTER: {
             "Address": "02:00:00:00:02:00", "AddressType": "public", "Name": "atom-nested", "Alias": "atom-nested", "Class": U(0x6c010c), "Powered": not opt.off,
             "PowerState": "off" if opt.off else "on", "Discoverable": False, "DiscoverableTimeout": U(180), "Pairable": True, "PairableTimeout": U(0),
@@ -639,7 +651,7 @@ class Tooth(Thing):
 
 def main():
     ap = argparse.ArgumentParser()
-    for f in ("cable", "vpn", "bare", "off"):
+    for f in ("cable", "vpn", "bare", "off", "silent"):
         ap.add_argument("--" + f, action="store_true")
     opt = ap.parse_args()
     DBusGMainLoop(set_as_default=True)

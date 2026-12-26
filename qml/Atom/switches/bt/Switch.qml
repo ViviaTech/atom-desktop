@@ -10,7 +10,8 @@ ControlSwitch {
     readonly property var devices: Array.prototype.slice.call(bt.devices || [])      // (a QML list: as an array)
     on: bt.bluetoothOperational
     icon: !on ? "bluetooth_disabled" : devices.some(d => d.connected) ? "bluetooth_connected" : "bluetooth"
-    sub: on ? Bt.summary(devices) : "Off"
+    sub: on ? silent.list.length ? silent.list[0].name + ", no sound" : Bt.summary(devices) : "Off"
+    Silent { id: silent }
     settings: "kcm_bluetooth"
     function press() { turn(!on) }
     function turn(on) {

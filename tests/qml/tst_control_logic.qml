@@ -26,6 +26,9 @@ TestCase {
     }
     function test_bluetooth_found() {
         compare(Bt.found([headset, nameless, led, buds]).map(d => d.name), ["Pixel Buds"])
+        verify(Bt.sounds({ uuids: ["0000110b-0000-1000-8000-00805f9b34fb"] }))
+        verify(!Bt.sounds({ uuids: ["0000110b-0000-1000-8000-00805f9b34fb", "0000184e-0000-1000-8000-00805f9b34fb"] }))     // (LE Audio)
+        verify(!Bt.sounds({ uuids: ["00001124-0000-1000-8000-00805f9b34fb"] }) && !Bt.sounds({}))
         compare(Bt.glyph("audio-headset"), "headphones")
         compare(Bt.glyph("input-gaming"), "sports_esports")
         compare(Bt.glyph(""), "bluetooth")

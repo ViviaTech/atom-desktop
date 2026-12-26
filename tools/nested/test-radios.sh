@@ -107,6 +107,12 @@ step "bt pair bad";    to "Old Speaker"; key $ENTER; $F wait 1800; shot bt-bad
 step "vpn";            key $ESC; $F wait 400; to "Night light"; key $RIGHT $MENU; $F wait 500; to Work; key $ENTER; $F wait 1800; shot vpn; key $ESC; $F wait 500; shot main-2
 step end
 I
+cat > "$t/silent.sh" <<'I'
+$F move $C wait 1200 click wait 1500;            shot silent-main
+step "bluetooth page"; key $DOWN; to Bluetooth; key $MENU; $F wait 600; shot silent-bt
+step "bt sound";       to "WH-1000XM5"; key $ENTER; $F wait 2200; shot silent-back
+step end
+I
 cat > "$t/off.sh" <<'I'
 $F move $C wait 1200 click wait 1500;            shot off-main
 step "wifi off";       key $DOWN; to Wi-Fi; key $MENU; $F wait 700;        shot off-wifi
@@ -123,16 +129,17 @@ run() {     # NAME STEPS RADIOS...
 chmod +x "$t/inner.sh"
 run joins joins --vpn & sleep 1
 run pairs pairs --vpn & sleep 1
-run off off --off --bare & wait
+run off off --off --bare & sleep 1
+run silent silent --silent & wait
 fail=0
 [ -n "$out" ] && mkdir -p "$out"
-for n in joins pairs off; do
+for n in joins pairs off silent; do
     N=$(cat "$t/$n.dir"); [ -n "$out" ] && cp "$N"/out/*.png "$out"/ 2>/dev/null
     [ -n "$out" ] && { cp "$N/out/radios.log" "$out/$n-radios.log"; cp "$N/out/plasmashell.log" "$out/$n-shell.log"; }
     errs=$(grep -E "Control|Networks|Devices|Arrange|Pillar|Round|PanelRow|Field|Push|parts/|Atom" "$N/out/plasmashell.log" | grep -v "Solid::Backends" | grep -E "Error|Cannot|Unable|not a type|is not defined|Could not set|Binding loop|Invalid property|no panel for" | sort -u | head)
     [ -n "$errs" ] && { echo "$n: $errs"; fail=1; }
 done
-J="$(cat "$t/joins.dir")/out" B="$(cat "$t/pairs.dir")/out" O="$(cat "$t/off.dir")/out"
+J="$(cat "$t/joins.dir")/out" B="$(cat "$t/pairs.dir")/out" O="$(cat "$t/off.dir")/out" Q="$(cat "$t/silent.dir")/out"
 check() { if grep -q -- "$2" "$3"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 check "a wrong password was tried" "join 'Casa da Ana'.*wrong password" "$J/radios.log"
 check "it says so" 'ATOM control wifi failed Casa da Ana.*check the password' "$J/plasmashell.log"
@@ -142,9 +149,13 @@ check "an open network takes one press" "connected 'Praia Hotel'" "$J/radios.log
 check "a hidden network joins by its name" "connected 'Attic'" "$J/radios.log"
 check "a new device pairs" "ATOM control bt paired Pixel Buds" "$B/plasmashell.log"
 check "one that doesn't answer says so" "ATOM control bt failed Old Speaker" "$B/plasmashell.log"
+check "headphones without their sound are told apart" "ATOM control bt WH-1000XM5 has no sound" "$Q/plasmashell.log"
+check "a press brings the sound back, and disconnects nothing" "bt sound 'WH-1000XM5'" "$Q/radios.log"
+if grep -q "bt disconnect" "$Q/radios.log"; then echo "FAIL it was disconnected"; fail=1; fi
+check "...and it's there again" "ATOM control bt WH-1000XM5 has its sound" "$Q/plasmashell.log"
 check "a VPN comes up" "connected 'Work'" "$B/radios.log"
 check "a button that is only an icon says its name" 'ATOM control hint "Arrange"' "$O/plasmashell.log"
 check "a switch moves up, another is hidden" 'ATOM settings run {"control":{"order":."night","dnd".*"hidden":."hdr".' "$O/plasmashell.log"
 check "Turn on switches Wi-Fi on" "set WirelessEnabled 1" "$O/radios.log"
-echo "logs: $J $B $O"
+echo "logs: $J $B $O $Q"
 exit $fail

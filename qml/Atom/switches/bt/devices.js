@@ -26,6 +26,12 @@ function summary(devices) {
 function found(devices) {
     return devices.filter(d => !d.paired && !d.connected && named(d)).sort((a, b) => (useful(b) ? 1 : 0) - (useful(a) ? 1 : 0) || String(a.name).localeCompare(String(b.name)))
 }
+// it plays sound over the classic connection (A2DP, or a headset's calls), and has none of LE Audio's way to do without it
+function sounds(d) {
+    const has = id => Array.prototype.some.call(d.uuids || [], u => String(u).toLowerCase().indexOf("0000" + id) === 0)
+    return (has("110b") || has("111e")) && !has("184e")
+}
+const SILENT = "Connected, but without its sound: press to bring it back", NOT_BACK = "Its sound didn't come back: turn it off and on again"
 // Material Symbols for BlueZ's icon names
 function glyph(icon) {
     const i = String(icon || "")

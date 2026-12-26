@@ -44,6 +44,13 @@ ColumnLayout {
         model: Vol.SinkModel {}
         delegate: Device { kind: "output"; now: "Playing here"; glyph: page.of.formIcon(po) }
     }
+    // (headphones that are connected but lost their sound aren't an output: a way to bring them back. Nothing where there's no Bluetooth)
+    Loader {
+        id: silent
+        Layout.fillWidth: true
+        visible: !!item && item.visible
+        Component.onCompleted: setSource(Qt.resolvedUrl("../../switches/bt/SilentRows.qml"), { pal: Qt.binding(() => page.pal), ui: Qt.binding(() => page.ui) })
+    }
     Caption { text: "Input" }
     Repeater {
         model: Vol.SourceModel {}
