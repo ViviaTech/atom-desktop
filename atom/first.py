@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 
 from . import bar, changes, kde, kwin, options, panel, place, presets, screens, style, theme, util, walls, welcome
+from .options import kdekeys
 from .util import HOME, STATE
 
 STEPS = STATE / "first-run.json"
@@ -96,7 +97,7 @@ def look():
     if _plugin("org.kde.kdecoration3/org.kde.klassy.so"):
         kde.kde_set("kwinrc", {"org.kde.kdecoration2": {"library": "org.kde.klassy", "theme": "Klassy",
                                                         "BorderSize": "None", "BorderSizeAuto": False}})
-    theme.setup()
+    theme.setup(fonts=False)            # (they come after the taskbar: taskbar())
 
 
 def _shell_env():
@@ -193,6 +194,8 @@ def taskbar():
         except ValueError as e:
             raise Stop(f"The taskbar of {s['label']} is still KDE's: {e}.") from None
     bar.ensure(ss, cfg)
+    # another font is another grid unit, which KDE's panel is measured by: before this, one as it came would look changed
+    kdekeys.first_fonts()
     if mine:
         return ("your own taskbar stays on " + ", ".join(s["label"] for _, s in mine)
                 + f": `atom bar convert {mine[0][0]['id']} --yes` makes it Atom's")

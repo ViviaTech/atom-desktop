@@ -155,6 +155,8 @@ class Taskbar(Home):
         found = [{"id": 2, "screen": 0, "location": "bottom", "asLaidOut": as_laid_out, "differs": ["height"], "launchers": "applications:mine.desktop"}]
         self.patch(bar, kde_panels=lambda: found if any(p["id"] == 2 for p in self.shell.state["panels"]) else [])
         self.patch(first, ask=lambda q: asked.append(q) or yes)
+        self.fonts = []         # (which taskbars there were when the fonts were set)
+        self.patch(first.kdekeys, first_fonts=lambda: self.fonts.append(self.types()))
         return first.taskbar(), asked
 
     def types(self):
@@ -163,6 +165,7 @@ class Taskbar(Home):
     def test_kdes_own_goes_without_a_question(self):
         self.assertEqual(self.go(True), (None, []))
         self.assertEqual(self.types(), [(0, "com.viviatech.bar"), (1, "com.viviatech.bar")])
+        self.assertEqual(self.fonts, [self.types()])        # (KDE's panel is measured by the font: another one first, and it isn't as it came)
         pins = next(w for w in self.shell.state["panels"][0]["widgets"] if w["type"] == test_bar.GLIMPSE)
         self.assertEqual(pins["config"]["General"]["launchers"], ["applications:mine.desktop"])
         # what an uninstall puts back, and nobody else's
