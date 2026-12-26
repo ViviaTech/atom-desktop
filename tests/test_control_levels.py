@@ -13,7 +13,7 @@ what it plays (its own title unless generic like Zen's "AudioCallbackDriver", el
 can only be that stream), sound effects left out, a stream on another output says so.
 
 The key walk (qml/Atom/panels/parts/walk.js, tests/qml/tst_walk.qml): Up/Down stay in their column, Left/Right cross
-the columns, Tab goes through the groups in reading order. The whole panel's keys run nested in
+the columns, Tab goes through the groups in reading order; what's under the walker still gets the pointer (tst_walker.qml). The whole panel's keys run nested in
 tools/nested/test-control.sh."""
 import os
 import shutil
@@ -48,6 +48,12 @@ class Levels(unittest.TestCase):
 
     def test_walk(self):
         out = run("tst_walk.qml")
+        text = out.stdout + out.stderr
+        self.assertIn("Totals:", text, text[-3000:])
+        self.assertEqual(out.returncode, 0, "\n".join(l for l in text.splitlines() if l.startswith(("FAIL", "   ", "Totals")))[-3000:])
+
+    def test_walker(self):
+        out = run("tst_walker.qml")
         text = out.stdout + out.stderr
         self.assertIn("Totals:", text, text[-3000:])
         self.assertEqual(out.returncode, 0, "\n".join(l for l in text.splitlines() if l.startswith(("FAIL", "   ", "Totals")))[-3000:])

@@ -154,6 +154,7 @@ Item {
     }
 
     HoverHandler {      // (by the pointer's place on the screen: a still one over a panel that grows doesn't hide the ring)
+        parent: w.parent        // (never on the Walker itself: it lies over the panel, and Qt gives what's behind a hovered thing no hover)
         property point last: Qt.point(-1, -1)
         onPointChanged: {
             const p = point.scenePosition

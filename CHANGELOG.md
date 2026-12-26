@@ -332,6 +332,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   one on its own. `rice.py hdr` does the same.
 
 **Panels**
+- The panels light up under the pointer again, and their little names show: the Control Center, notifications, the meters' and the
+  other panels had gone without since the last change to their keys.
 - The faint light at the top of Claude's, Gemini's, the system's, the network's, the storage's and the apps' panels no
   longer ends in a straight edge, like a box inside the panel: it fills the panel up to its round corners and moves
   with it.
