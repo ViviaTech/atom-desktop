@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "id": "you.downloads",
+  "name": "Downloads",
+  "version": "1.0",
+  "atom": "2.0",
+  "by": "You",
+  "line": "Opens your downloads. A dot when there's something new.",
+  "icon": "download",
+  "options": [
+    {"id": "dot", "type": "switch", "name": "A dot for new files", "default": true, "look": true}
+  ],
+  "brings": [{"kind": "button", "file": "Button.qml"}]
+}

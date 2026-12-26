@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import added
 from atom import deskclock, depth, kde, layout, lock, screens, util
 from test_lock import scene
 
@@ -24,7 +25,7 @@ class Desk(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         t = self.t = Path(self.tmp.name)
         for obj, kv in ((util, {"HOME": t, "STATE": t / "state", "SETTINGS": t / "settings.json"}), (screens, {"CACHE": t / "cache", "STATE": t / "state"}),
-                        (lock, {"CACHE": t / "cache", "USER_FACES": t / "faces"}), (kde, {"HOME": t}),
+                        (lock, {"CACHE": t / "cache", "HOME": t}), (kde, {"HOME": t}),
                         (depth, {"DIR": t / "depth", "QUEUE": t / "depth/queue.json", "start": lambda: self.started.append(1)})):
             for k, v in kv.items():
                 p = mock.patch.object(obj, k, v)
@@ -46,12 +47,12 @@ class Desk(unittest.TestCase):
         return lay, deskclock.dress({"primary": "#aabbcc", "_layout": lay, "_depth": {"mask": "x"}}, self.s, self.img, cfg)
 
     def test_the_looks_there_are(self):
-        self.assertEqual([f["id"] for f in deskclock.styles()], ["quiet", "monument", "still", "orbit"])
-        for i in ("mine", "quiet"):                 # (one of yours can't take the quiet clock's name)
-            (self.t / "faces" / i).mkdir(parents=True)
-            (self.t / "faces" / i / "Face.qml").write_text(FACE)
-        self.assertEqual([f["id"] for f in deskclock.styles()], ["quiet", "monument", "still", "orbit", "mine"])
-        for want, got in (("mine", "mine"), ("orbit", "orbit"), ("monolith", "quiet"), (None, "quiet"), ("plasma", "quiet")):
+        self.assertEqual([f.key for f in deskclock.styles()], ["quiet", "monument", "still", "orbit"])
+        added.kept(self, self.t / "config", self.t / "state")
+        added.add(added.make(self.t / "mine", "marta.mine", [{"kind": "face"}], {"Face.qml": FACE}))
+        added.add(added.make(self.t / "locked", "marta.locked", [{"kind": "face", "where": ["lock"]}]))
+        self.assertEqual([f.key for f in deskclock.styles()], ["quiet", "monument", "still", "orbit", "marta.mine"])
+        for want, got in (("marta.mine", "marta.mine"), ("marta.locked", "quiet"), ("orbit", "orbit"), ("monolith", "quiet"), (None, "quiet"), ("plasma", "quiet")):
             self.assertEqual(deskclock.current(self.cfg(want)), got)
         self.assertEqual(deskclock.current({}), "quiet")
 
@@ -108,7 +109,7 @@ class Desk(unittest.TestCase):
     def test_a_face_in_the_palette(self):
         lay, p = self.pal(self.cfg("orbit"))
         c = p["_clock"]
-        self.assertEqual((c["face"], c["url"]), ("orbit", (lock.FACES / "orbit/Face.qml").as_uri()))
+        self.assertEqual((c["face"], c["url"]), ("orbit", (util.ROOT / "qml/AtomLock/faces/orbit/Face.qml").as_uri()))
         self.assertEqual((c["d"]["w"], c["d"]["h"], c["d"]["primary"], c["d"]["masks"]), (1600, 900, "#aabbcc", {}))
         m = c["d"]["places"]["orbit"]["media"]
         self.assertEqual(p["_layout"]["media"], {k: m[k] for k in "xywh"})
@@ -161,10 +162,10 @@ class Desk(unittest.TestCase):
         d = util.load_json(deskclock.last())
         self.assertEqual((d["main"], list(d["screens"])), ("DP-1", ["DP-1"]))
         s = d["screens"]["DP-1"]
-        self.assertEqual(set(s["places"]), set(lock.ORDER))
+        self.assertEqual(set(s["places"]), {"monument", "still", "orbit"})
         self.assertEqual((s["quiet"]["clock"], s["picture"]), (lay["clock"], self.img.as_uri()))
         i = deskclock.info(self.cfg("still"))
-        self.assertEqual((i["current"], i["last"], len(i["styles"])), ("still", str(deskclock.last()), 4))
+        self.assertEqual(i, {"current": "still", "last": str(deskclock.last())})
         self.img.unlink()                                                       # (a picture that's gone: what was found stays)
         deskclock.refresh(self.cfg())
         self.assertEqual(util.load_json(deskclock.last()), d)

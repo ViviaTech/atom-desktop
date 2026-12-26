@@ -16,9 +16,8 @@ import "geometry.js" as G
 
 // One Atom Bar (docs/taskbar/README.md): a Plasma panel's widgets as islands. It owns the structure (zones ->
 // islands -> items + the stash, model.js, saved in the container's config), places every widget (geometry.js),
-// keeps KDE's AppletOrder in step, and hosts the bar's STYLE: a plugin that gives the measures and draws the
-// islands (BarStyle.qml; built-ins in styles/<id>/, the user's in ~/.config/atom-plasma/bar-styles/<id>/). The
-// container package (plasmoids/com.viviatech.bar) only connects it to Plasma.
+// keeps KDE's AppletOrder in step, and hosts the bar's STYLE: what gives the measures and draws the islands
+// (BarStyle.qml; Atom's own in styles/<id>/, any other an add-on's: docs/ADDONS.md). The container package (plasmoids/com.viviatech.bar) only connects it to Plasma.
 Item {
     id: bar
     required property Item container           // the ContainmentItem
@@ -117,29 +116,31 @@ Item {
     readonly property RicePalette pal: barPal
 
     // ---- the style ----
-    readonly property var builtinStyles: ["islands", "bubbles", "full", "drawer"]     // (tests/test_atombar.py: the folders)
-    readonly property string home: String(StandardPaths.writableLocation(StandardPaths.HomeLocation)).replace(/^file:\/\//, "")
     // (the editor shows a style on the bar while it's focused, before it's picked: styleOverride)
     property string styleOverride: ""
     readonly property string styleName: bar.styleOverride || String(bar.applet.configuration.Style || "islands")
     property bool styleFailed: false
     onStyleNameChanged: bar.styleFailed = false
     function styleFallback() { if (styleLoader.status === Loader.Error) bar.styleFailed = true }
-    readonly property string styleId: !bar.styleFailed && /^[a-z0-9-]+$/.test(bar.styleName) ? bar.styleName : "islands"
-    readonly property url styleUrl: bar.builtinStyles.indexOf(bar.styleId) >= 0 ? Qt.resolvedUrl("styles/" + bar.styleId + "/Style.qml")
-                                    : "file://" + bar.home + "/.config/atom-plasma/bar-styles/" + bar.styleId + "/Style.qml"
+    // (Rice Things: an add-on's thing of the kind "style"; one that isn't there, or doesn't load: the islands)
+    readonly property var styleAsked: Things.get("style", bar.styleName)
+    readonly property bool styleGone: Things.ready && !bar.styleAsked
+    onStyleGoneChanged: if (bar.styleGone) console.warn("Atom bar: there's no style \"" + bar.styleName + "\": using islands")
+    readonly property var styleThing: (!bar.styleFailed && bar.styleAsked) || Things.get("style", "islands")
+    readonly property string styleId: bar.styleThing.key
+    readonly property url styleUrl: Things.url(bar.styleThing)
     readonly property var styleOptions: {
         try { return JSON.parse(String(bar.applet.configuration.StyleOptions || "{}")) || {} } catch (e) { return {} }
     }
     onStyleOptionsChanged: if (Shell.debug) Qt.callLater(bar.logReport)
     // the bar's own state on the Bus for `rice.py doctor` (atom/bar.py health(), topic "atombar:<id>"): the style it
-    // runs, the one it asks for, whether that failed, how many islands show; posted when one changes
-    readonly property string healthKey: bar.styleName + "|" + (bar.style ? bar.styleId : "") + "|" + bar.styleFailed + "|" + islandModel.count
+    // runs, the one it asks for, whether that failed or isn't there, how many islands show; posted when one changes
+    readonly property string healthKey: bar.styleName + "|" + (bar.style ? bar.styleId : "") + "|" + bar.styleFailed + "|" + bar.styleGone + "|" + islandModel.count
                                         + "|" + bar.screenName
     onHealthKeyChanged: Qt.callLater(bar.postHealth)
     function postHealth() {
         Bus.set("atombar:" + bar.applet.id, { style: bar.style ? bar.styleId : "", wanted: bar.styleName,
-                                              failed: bar.styleFailed, islands: islandModel.count, screen: bar.screenName })
+                                              failed: bar.styleFailed, gone: bar.styleGone, islands: islandModel.count, screen: bar.screenName })
     }
     Component.onDestruction: {
         Bus.set("atombar:" + bar.applet.id, null)

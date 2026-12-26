@@ -4,8 +4,10 @@ A **face** is how the time stands on the wallpaper: while the screen is locked, 
 
 On the lock screen Plasma's own greeter draws the lock screen:
 Atom gives it the picture and the time (`wallpapers/com.viviatech.lock`), and the password prompt that comes over them at a
-touch is Plasma's. A face never sees a password, and one that doesn't load just isn't there: the picture, a plain clock and
-the prompt are.
+touch is Plasma's. Atom's faces have nothing to do with it; one that somebody made is code in the same window, so whoever adds it
+is told. One that doesn't load just isn't there: the picture, a plain clock and the prompt are. And before the lock screen wears one
+that was added, Plasma's greeter opens it once on the side (`lock.fits()`): a face that doesn't start from `LockFace`, doesn't load or
+stops answering leaves Atom's first one in its place.
 
 Built in:
 
@@ -15,15 +17,15 @@ Built in:
 | `still`    | Still    | The desk's own clock, grown, on the picture's calmest spot. |
 | `orbit`    | Orbit    | A ring of light with the minute going round it, the time in the middle; it closes round the prompt at a touch. |
 
-Pick one on the Theme page (Lock screen), or with `rice.py lockscreen NAME` (`rice.py lockscreen` lists them; `plasma` =
+Pick one on the Theme page (Lock screen), or with `atom lockscreen NAME` (`atom lockscreen` lists them; `plasma` =
 Plasma's own picture and clock). It's `lock.face` in `~/.config/atom-plasma/settings.json`, used at the next lock.
 
-`lock.depth` (`rice.py lockscreen depth on|off|auto`) puts the time behind the wallpaper's foreground. It uses the desk
+`lock.depth` (`atom lockscreen depth on|off|auto`) puts the time behind the wallpaper's foreground. It uses the desk
 clock's depth model (`atom/depth.py`), downloaded the first time; `auto` follows the desk clock's own depth effect.
 
 ## On the desktop
 
-The desktop's clock wears the same faces (Theme page, Desktop, or `rice.py desk clock NAME`; `desk.clock` in the settings).
+The desktop's clock wears the same faces (Theme page, Desktop, or `atom desk clock NAME`; `desk.clock` in the settings).
 `quiet` is its own small clock, the default. There a face keeps off the upper left, where the shortcuts are; it stands behind
 the wallpaper's foreground when the clock's depth effect is on; every click goes through it to the desktop; and a face that
 doesn't load leaves the quiet clock there. `atom/deskclock.py` says which one and where, `FaceWindow.qml`
@@ -31,31 +33,26 @@ doesn't load leaves the quiet clock there. `atom/deskclock.py` says which one an
 
 ## Making your own
 
-A face is a folder in `~/.config/atom-plasma/lock-faces/<id>/` (`<id>`: lowercase letters, digits, `-`; a built-in id always
-means the built-in face):
+One of yours is an add-on that brings a `face` ([docs/ADDONS.md](../../docs/ADDONS.md); `atom addon new face you.corner` is a working
+one to start from). `"where": ["desktop"]` or `["lock"]` if it's only for one of the two; `"depth": true` if what's near in the picture
+may stand in front of it.
 
-```
-~/.config/atom-plasma/lock-faces/corner/
-    face.json     {"name": "Corner", "description": "Small and out of the way."}
-    Face.qml      the face (required)
-```
-
-`Face.qml` starts from `LockFace` (`qml/AtomLock/parts`; import that folder by its path, the greeter knows no module of
-Atom's):
+`Face.qml` starts from `LockFace`. Atom puts it beside the file, with everything else its own faces are made of (`parts/` here), as
+`AtomParts`: the greeter knows no module of Atom's.
 
 ```qml
 import QtQuick
-import "file:///home/me/.config/plasma-rice/qml/AtomLock/parts"
+import "AtomParts"
 
 LockFace {
-    id: face
-    id_: "still"                    // whose place to stand at (atom/lock.py places the built-in faces)
+    id: clock
+    id_: "still"                    // whose place to stand at (atom/lock.py places Atom's own faces)
     Text {
-        x: face.place.box.x; y: face.place.box.y
-        text: face.hh + ":" + face.mm
-        color: face.ink
-        font.pixelSize: 120 * face.u
-        opacity: face.away ? 1 : 0  // make room for the prompt
+        x: clock.place.box.x; y: clock.place.box.y
+        text: clock.hh + ":" + clock.mm
+        color: clock.ink
+        font.pixelSize: (clock.options.size ?? 120) * clock.u
+        opacity: clock.away ? 1 : 0  // make room for the prompt
     }
 }
 ```
@@ -64,6 +61,7 @@ It fills its screen and is given:
 
 | property  | what it is |
 |-----------|------------|
+| `options` | its own options, `{ size: 120 }` |
 | `d`       | this screen: `w`, `h`, `primary` (the palette's accent), `places` and `masks` by face id (`atom/lock.py`: `place()`) |
 | `weather` | `temp`, `sky`, `at`; `{}` without any. `face.sky` is the line to show ("16° Overcast"), empty when it's old |
 | `now`     | the time, every second |

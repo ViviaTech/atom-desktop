@@ -304,6 +304,7 @@ Item {
         }
 
         Row {
+            visible: AtomKeys.rows.length > 0 || !!AtomKeys.error       // (alone there before the rows come, the highlight would start here)
             Layout.topMargin: 28
             spacing: 12
             AtomPill {

@@ -41,7 +41,7 @@ Item {
         const scr = Shell.screen
         return places.filter(p => {
             if (p.portal && !Shell.portals[scr + "/" + p.place]) return false          // (its widget isn't on this screen's bar)
-            if (p.module && !Prefs.moduleEnabled("gamekeeper", Prefs.moduleEnabled("gamepad", true))) return false
+            if (p.module && !Prefs.moduleEnabled("gamekeeper")) return false
             const name = p.name.toLowerCase()
             return name.startsWith(low) || (name + " " + p.words).split(" ").some(w => w.startsWith(low))
         }).map(p => ({ key: "atom/" + p.place, name: p.name, desc: p.desc, kind: "Atom", glyph: p.glyph, place: p.place }))

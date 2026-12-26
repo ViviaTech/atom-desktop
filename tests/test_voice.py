@@ -27,19 +27,17 @@ class Manifest(unittest.TestCase):
     def test_discovered_off_by_default(self):
         mod = modules.get("voice")
         self.assertIsNotNone(mod)
-        self.assertIs(mod["default_enabled"], False)          # it listens to a mic and needs an API key: opt in
-        self.assertEqual(mod["systemd"], ["atom-plasma-voice.service"])
-        self.assertTrue(any(p.endswith("atom-plasma-voice.service") for p in mod["systemd_paths"]))
+        self.assertIs(mod.starts, False)          # it listens to a mic and needs an API key: opt in
+        self.assertEqual(list(mod.units), ["atom-plasma-voice.service"])
+        self.assertIn("atom-plasma-voice.service", [f.name for f in mod.unit_files])
 
     def test_its_options_are_on_its_page_in_atom_settings(self):
         """Nothing of it is a look (its options change what it does), and each is under a heading."""
         mod = modules.get("voice")
-        self.assertGreaterEqual(len(mod["schema"]), 16)
-        for o in mod["schema"]:
-            self.assertFalse(o["look"], o["key"])
-            self.assertTrue(o["section"] and o["desc"], o["key"])
-            if o["type"] == "choice":
-                self.assertIn(o["default"], [x["value"] for x in o["options"]], o["key"])
+        self.assertGreaterEqual(len(mod.options), 16)
+        for o in mod.options:
+            self.assertFalse(o.look, o.path)
+            self.assertTrue(o.group and o.line, o.path)
 
     def test_models_are_pinned(self):
         spec = json.loads((VOICE / "models.json").read_text())
@@ -821,10 +819,8 @@ class Pauses(unittest.TestCase):
         return [0.05] * round(s / 0.08)
 
     def test_patient_is_the_default(self):
-        man = json.loads((VOICE / "module.json").read_text())
-        opt = next(o for o in man["config"] if o["key"] == "pause")
-        self.assertEqual(opt["default"], "patient")
-        self.assertEqual([o["value"] for o in opt["options"]], ["patient", "normal", "snappy"])
+        opt = modules.get("voice").option("pause")
+        self.assertEqual((opt.default, list(opt.kind.of)), ("patient", ["patient", "normal", "snappy"]))
         from atomvoice import endpoint
         self.assertEqual(set(endpoint.PAUSES), {"patient", "normal", "snappy"})
         self.assertIs(endpoint.preset("nonsense"), endpoint.PAUSES["patient"])
@@ -2239,7 +2235,7 @@ class Typing(unittest.TestCase):
         from unittest import mock
         from atomvoice import config, desktop
         self.desktop = desktop
-        self.listed = {o["key"]: o for o in modules.get("voice")["schema"]}["type_into"]["default"]
+        self.listed = modules.get("voice").option("type_into").default
         self.sent, self.focus = [], []
 
         def send(req):

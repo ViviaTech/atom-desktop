@@ -248,7 +248,7 @@ LensPage {
             return k.some(x => x.connected && !x.ready) ? "A keyboard to set up" : k.length ? k.filter(x => x.ready && Object.assign({}, x.settings || {}, model.kbDraft(x.id)).on !== false).length + " of " + k.length + " keyboards on" : "No keyboards" }
         if (id === "modules") { const m = model.lookModules; model.draft
             if (!m.length) return "None installed"
-            const on = m.filter(x => { const d = model.modDraft(x.id); return d.enabled !== undefined ? !!d.enabled : !!x.enabled })
+            const on = m.filter(x => { const d = model.modDraft(x.id); return d.enabled !== undefined ? !!d.enabled : !!x.on })
             return on.length + " of " + m.length + " on" + (on.length ? " · " + on.map(x => x.name).join(", ") : "") }
         return ""
     }

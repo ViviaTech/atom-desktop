@@ -15,6 +15,7 @@ from unittest import mock
 import numpy as np
 from PIL import Image, ImageDraw
 
+import added
 from atom import changes, depth, kde, lock, options, util
 
 LOCK = util.ROOT / "qml/AtomLock"
@@ -101,7 +102,7 @@ class Written(unittest.TestCase):
         t = Path(self.tmp.name)
         self.img = t / "a wall #1 “x”.png"
         for obj, kv in ((lock, {"CACHE": t / "cache", "OUT": t / "lock", "DATA": t / "lock/Data.qml", "LAST": t / "lock/data.json", "WEATHER": t / "lock/Weather.qml",
-                                "WORKS": t / "lock/works.json", "HOME": t, "STATE": t, "USER_FACES": t / "faces"}),
+                                "WORKS": t / "lock/works.json", "HOME": t, "STATE": t}),
                         (kde, {"HOME": t}), (util, {"HOME": t, "STATE": t, "SETTINGS": t / "settings.json"}),
                         (depth, {"DIR": t / "depth", "QUEUE": t / "depth/queue.json", "start": lambda: self.started.append(1)})):
             for k, v in kv.items():
@@ -131,7 +132,7 @@ class Written(unittest.TestCase):
         self.assertEqual((d["face"], d["main"]), ("monument", "DP-1"))
         s = d["screens"]["DP-1"]
         self.assertEqual(s["fallback"], self.img.as_uri())           # (a name with # and quotes is still that file)
-        self.assertEqual(set(s["places"]), set(lock.ORDER))
+        self.assertEqual(set(s["places"]), {"monument", "still", "orbit"})
         self.assertEqual(s["masks"], {})
         self.assertFalse(lock.publish([self.s], self.pal, self.cfg(face="plasma")))
         self.assertTrue(lock.WEATHER.is_file())
@@ -232,14 +233,67 @@ class Written(unittest.TestCase):
             self.assertTrue(lock.depth_on(self.cfg(depth="on")))
 
     def test_faces(self):
-        mine = lock.USER_FACES / "mine"
-        mine.mkdir(parents=True)
-        (mine / "Face.qml").write_text("import QtQuick\nItem {}\n")
-        (lock.USER_FACES / "still").mkdir()
-        (lock.USER_FACES / "still/Face.qml").write_text("x")          # (a built-in's id means the built-in)
-        (lock.USER_FACES / "empty").mkdir()
-        got = [(f["id"], f["name"], f["builtin"]) for f in lock.faces()]
-        self.assertEqual(got, [("monument", "Monument", True), ("still", "Still", True), ("orbit", "Orbit", True), ("mine", "Mine", False)])
+        added.kept(self, self.t / "config", self.t / "state")
+        a = added.add(added.make(self.t / "mine", "marta.mine", [{"kind": "face"}]))
+        added.add(added.make(self.t / "desk", "marta.desk", [{"kind": "face", "where": ["desktop"]}]))
+        self.assertEqual([(f.key, f.name, f.addon.own) for f in lock.faces()],
+                         [("monument", "Monument", True), ("still", "Still", True), ("orbit", "Orbit", True), ("marta.mine", "Mine", False)])
+        self.assertEqual((a.things[0].file.parent / "AtomParts").readlink(), self.t / ".config/plasma-rice/qml/AtomLock/parts")      # (what its face imports)
+
+    def theirs(self, name="mine", qml=None, **more):
+        """A face somebody made, on, and the settings that have it on the lock screen."""
+        if lock.addons.store.HERE != self.t / "config/addons":
+            added.kept(self, self.t / "config", self.t / "state")
+        (self.t / ".config").mkdir(exist_ok=True)
+        if not (self.t / ".config/plasma-rice").is_symlink():
+            (self.t / ".config/plasma-rice").symlink_to(util.ROOT)
+        added.add(added.make(self.t / name, f"marta.{name}", [{"kind": "face"}], {"Face.qml": qml} if qml else {}, **more))
+        return self.cfg(face=f"marta.{name}")
+
+    def test_somebody_elses_face_is_tried_before_its_worn(self):
+        """Once per version of it and of the greeter; one that doesn't open leaves Atom's first there, and that's said."""
+        cfg = self.theirs()
+        worn = lambda c: lock.publish([self.s], self.pal, c) and unqml(lock.DATA)["face"]
+        with mock.patch.object(lock, "greeter", lambda: sys.executable), mock.patch.object(lock, "try_face", return_value=True) as t:
+            self.assertEqual(worn(self.cfg(face="orbit")), "orbit")
+            self.assertEqual(t.call_count, 0, "Atom's own aren't")
+            self.assertEqual(worn(cfg), "marta.mine")
+            lock.write_data(lock._last()["screens"], "", cfg)
+            self.assertEqual((t.call_count, lock.refused(cfg)), (1, ""))
+
+            t.side_effect = lambda exe, d: d["face"] == "monument"
+            self.theirs(version="1.1")
+            self.assertEqual(worn(cfg), "monument")
+            self.assertIn("Mine didn't open there on a try", lock.refused(cfg))
+            self.assertEqual(lock.refused(self.cfg()), "", "it's of the one that should be there")
+            self.assertIn("Mine didn't open", lock.info(cfg)["refused"])
+            tries = t.call_count
+            lock.write_data(lock._last()["screens"], "", cfg)
+            self.assertEqual(t.call_count, tries, "its answer holds")
+
+    def test_no_answer_is_not_a_no(self):
+        """No graphics here, or not even Atom's own draws: it isn't the face's fault, and it's asked again."""
+        cfg = self.theirs()
+        for says in (lambda exe, d: "", lambda exe, d: False):
+            with mock.patch.object(lock, "greeter", lambda: sys.executable), mock.patch.object(lock, "try_face", side_effect=says):
+                lock.publish([self.s], self.pal, cfg)
+            self.assertEqual((unqml(lock.DATA)["face"], lock.refused(cfg)), ("marta.mine", ""))
+            self.assertNotIn("face", util.load_json(lock.WORKS, {}) or {})
+
+    @unittest.skipUnless(lock.greeter(), "needs Plasma's greeter")
+    def test_the_greeter_tells_a_face_from_what_isnt_one(self):
+        screen = {"w": 800, "h": 800, "scale": 1, "picture": "", "fallback": "", "original": "", "primary": "#88aaff", "places": {}, "masks": {}, "options": {}, "trial": True}
+        good = 'import QtQuick\nimport "AtomParts"\nLockFace { id_: "still"; Text { text: "hi" } }\n'
+        for name, qml in (("good", good), ("item", "import QtQuick\nItem {}\n")):
+            self.theirs(name, qml)
+        by = {f.key: f for f in lock.faces()}
+        given = lambda f: {"face": f.key, "url": f.file.as_uri(), "main": "", "screens": {"": screen}}
+        with mock.patch.object(util, "warn"):
+            said = lock.try_face(lock.greeter(), given(by["marta.good"]))
+            if said == "":
+                return              # (no graphics off screen here: nothing can be told, and nothing is refused)
+            self.assertTrue(said)
+            self.assertFalse(lock.try_face(lock.greeter(), given(by["marta.item"])))
 
 
 class Plugin(unittest.TestCase):
@@ -255,7 +309,7 @@ class Plugin(unittest.TestCase):
     def test_the_faces_import_nothing_of_the_shells(self):
         for f in LOCK.rglob("*.qml"):
             for i in re.findall(r"^import (\S+)", f.read_text(), re.M):
-                self.assertIn(i, ("QtQuick", "QtQuick.Effects", '"../../parts"', '"../../Rice/Region.js"'), f)
+                self.assertIn(i, ("QtQuick", "QtQuick.Effects", '"../../parts"', '"Region.js"'), f)
         self.assertNotIn(".import", (util.ROOT / "qml/Rice/Region.js").read_text())     # (plain, on its own)
 
     def test_shaders(self):

@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "id": "login_theme",
+  "name": "Login theme",
+  "core": true,
+  "order": 60,
+  "line": "The login screen looks like your desktop",
+  "icon": "login",
+  "needs": ["plasma_login"]
+}

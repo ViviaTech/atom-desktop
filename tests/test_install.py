@@ -14,6 +14,9 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+sys.path.insert(0, str(ROOT / "tests"))
+
+import added  # noqa: E402
 from atom import caps, install, modules, undo, util  # noqa: E402
 
 # FAKE_FAIL: words; a command with one of them in its arguments fails
@@ -107,16 +110,16 @@ class Install(unittest.TestCase):
         self.assertFalse((self.home / ".local/bin/atom-settings").exists())
 
     def test_what_is_yours_is_said_not_failed(self):
-        """A file in the way, and a module of yours whose unit and hook don't work."""
+        """A file in the way, and a module of yours from before there were add-ons, whose unit and hook don't work."""
         (self.home / ".local/bin").mkdir(parents=True)
         (self.home / ".local/bin/atom").write_text("mine\n")
         mod = self.home / ".config/atom-plasma/modules/acme"
         (mod / "systemd").mkdir(parents=True)
         (mod / "systemd/acme.service").write_text("[Service]\nExecStart=/bin/true\n")
-        (mod / "module.json").write_text(json.dumps({"id": "acme", "systemd": ["acme.service"], "setup": "gone.py",
-                                                     "lifecycle": ["install"]}))
+        (mod / "module.json").write_text(json.dumps({"id": "acme", "systemd": ["acme.service"], "setup": "setup.py", "lifecycle": ["install"]}))
+        (mod / "setup.py").write_text("raise SystemExit('error: no luck')\n")
         r = self.run_install(fail="acme.service")
-        self.assertIn("your module Acme is off until you switch it on: atom modules enable acme", r.stdout)
+        self.assertIn("Acme (off until you switch it on: atom addon on acme) is an add-on now", r.stdout)
         self.assertNotIn("acme.service", r.stdout)                      # (nothing of it is placed or run before that)
         self.assertFalse((self.home / ".config/systemd/user/acme.service").is_symlink())
         self.settings({"modules": {"acme": {"mode": "on"}}})
@@ -124,7 +127,7 @@ class Install(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn(f"skipped: {self.home}/.local/bin/atom is in the way", r.stdout)
         self.assertRegex(r.stdout, r"skipped: run systemctl --user enable --now acme\.service: error: .*\(a module you added\)")
-        self.assertRegex(r.stdout, r"skipped: the install hook of acme: .*gone\.py is missing")
+        self.assertIn("skipped: the install hook of acme: error: no luck", r.stdout)
 
     def test_a_built_in_modules_hook_that_fails_fails_the_install(self):
         self.settings({"modules": {"claude": {"mode": "on"}, "gemini": {"mode": "off"}, "update_check": {"mode": "off"}}})
@@ -199,7 +202,7 @@ class RebuildChecks(unittest.TestCase):
         for f, want in (("qml/Atom/liquid_glass.frag", [True, True, False]), ("pkg/atom-glass/atom-glass-v1.xml", [True, True, False]),
                         ("qml/Atom/materials/frame.frag", [False, True, False]),
                         ("qml/Atom/materials/satin/material.glsl", [False, True, False]),
-                        ("qml/Atom/materials/new/material.json", [False, True, False]),
+                        ("qml/Atom/materials/new/addon.json", [False, True, False]),
                         ("pkg/atom-glass/material_shader.py", [False, True, False]),
                         ("pkg/atom-native/src/tray.cpp", [True, False, False]),
                         ("pkg/atom-settings/src/main.cpp", [False, False, True]),
@@ -218,15 +221,9 @@ class SwitchingAModule(unittest.TestCase):
     """modules.set_mode: "on" is only said when its units started, its hook ran and its widget is on the bars."""
 
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.ran, self.broken = [], ()
-        for target, name, value in ((modules, "HOME", self.tmp), (modules, "USER_DIR", self.tmp / "modules"),
-                                    (util, "SETTINGS", self.tmp / "settings.json"), (util, "STATE", self.tmp / "state"),
-                                    (util, "run", self.fake_run), (undo, "keep", lambda **k: None)):       # (the desk: tests/test_undo.py)
-            p = mock.patch.object(target, name, value)
-            p.start()
-            self.addCleanup(p.stop)
+        self.tmp, self.broken = added.home(self), ()
+        for target, name, value in ((util, "run", self.fake_run), (undo, "keep", lambda **k: None)):       # (the desk: tests/test_undo.py)
+            self.enterContext(mock.patch.object(target, name, value))
         self.addCleanup(util._locks.clear)
         self.addCleanup(lambda: [f.close() for f in util._locks.values()])
 
@@ -235,21 +232,19 @@ class SwitchingAModule(unittest.TestCase):
         bad = any(b in self.ran[-1] for b in self.broken)
         return subprocess.CompletedProcess(cmd, int(bad), "", "Job failed. See the journal." if bad else "")
 
-    def module(self, **manifest):
-        d = self.tmp / "modules/acme"
-        (d / "systemd").mkdir(parents=True)
-        (d / "systemd/acme.service").write_text("[Service]\nExecStart=/bin/true\n")
-        (d / "setup.py").write_text("")
-        (d / "module.json").write_text(json.dumps({"id": "acme", "systemd": ["acme.service"], "setup": "setup.py"} | manifest))
+    def module(self):
+        added.add(added.make(self.tmp / "it", "you.acme", [{"kind": "service", "units": ["acme.service"]}], {"systemd/acme.service": "[Service]\nExecStart=/bin/true\n", "setup.py": ""},
+                             setup="setup.py"))
+        modules.set_mode("you.acme", "off", apply_live=False)
 
     def test_a_unit_that_does_not_start_is_named(self):
         self.module()
         self.broken = ("enable --now acme.service",)
         with self.assertRaises(modules.Incomplete) as e:
-            modules.set_mode("acme", "on")
+            modules.set_mode("you.acme", "on")
         self.assertTrue(e.exception.on)
         self.assertEqual(e.exception.failed, ["acme.service didn't start: Job failed. See the journal."])
-        self.assertEqual(modules.mode("acme"), "on")         # (what you asked for stays: the next install tries again)
+        self.assertEqual(modules.mode("you.acme"), "on")         # (what you asked for stays: the next install tries again)
 
     def test_the_command_says_it_and_exits_non_zero(self):
         import contextlib
@@ -258,16 +253,16 @@ class SwitchingAModule(unittest.TestCase):
         self.broken = ("setup.py enable",)
         out = io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as e:
-            modules.main(["enable", "acme"])
+            modules.main(["enable", "you.acme"])
         self.assertEqual(json.loads(out.getvalue()),
-                         {"id": "acme", "enabled": True, "mode": "on",
+                         {"id": "you.acme", "on": True, "mode": "on",
                           "failed": ["its enable hook failed: Job failed. See the journal."]})
         self.assertEqual(str(e.exception), "Acme is on, but its enable hook failed: Job failed. See the journal.")
         self.broken = ()
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            modules.main(["disable", "acme"])
-        self.assertEqual(json.loads(out.getvalue()), {"id": "acme", "enabled": False, "mode": "off"})
+            modules.main(["disable", "you.acme"])
+        self.assertEqual(json.loads(out.getvalue()), {"id": "you.acme", "on": False, "mode": "off"})
 
     def test_a_native_modules_unit_is_linked_again(self):
         """`systemctl disable` drops the link to a unit file outside systemd's folders: switching on puts it back."""

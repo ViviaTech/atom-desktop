@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "id": "boot_theme",
+  "name": "Boot theme",
+  "core": true,
+  "order": 50,
+  "line": "The start-up menu and splash look like your desktop",
+  "icon": "restart_alt",
+  "needs": ["limine", "plymouth"]
+}

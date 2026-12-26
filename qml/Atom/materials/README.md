@@ -8,7 +8,7 @@ the look deck (`atom look edit`) or with `atom material NAME`.
 Every material is a **field as big as the screen**, and every surface wearing it shows its own cut of that field,
 so the islands, the launcher and the windows of one screen wear exactly the same material.
 
-Built in, each one a folder here in the same format as yours:
+Atom's own, each one a folder here in the same format as yours:
 
 | id       | name         | kind        | what it is |
 |----------|--------------|-------------|------------|
@@ -24,51 +24,39 @@ Liquid glass (`liquid`) isn't one of these: it bends what lies behind it, so it 
 
 ## Making your own
 
-A material is a folder (its name is its id: lowercase letters, digits and `-`, a letter first):
+One of yours is an add-on that brings a `material` ([docs/ADDONS.md](../../../docs/ADDONS.md)). It's made of an `addon.json` and a
+`material.glsl`, one function: the colour of its field at a point of the screen.
 
 ```
-ember/
-    material.json     what it is: name, kind, the inputs it reads, its parameters
-    material.glsl     one function: the colour of its field at a point of the screen
-```
-
-Check it, build it and keep it:
-
-```
-atom material add ~/Downloads/ember          # checks it, builds it for Atom and for KWin, keeps it
+atom addon new material you.ember            # a working one to start from
+atom addon link ember                        # used from that folder (atom addon check ember: does it build?)
 atom material ember                          # wear it everywhere (or pick it: atom look edit)
-atom material list                           # every material there is (* = worn somewhere)
-atom material set ember glow 0.8             # a parameter (or in the look deck, Fine tune)
-atom material remove ember
+atom material set ember glow 0.8             # an option (or in the look deck, Fine tune)
 ```
 
-`add` copies the folder to `~/.config/atom-plasma/materials/<id>/`; adding one with the same id again replaces it
-(edit, add, look). `atom material check PATH` does everything `add` does but keep it. A whole material also fits
-in one file, to pass around: a `.glsl` file starting with its manifest in a comment (`add` makes a folder of it):
+A whole material also fits in one file, to pass around: a `.glsl` file starting with its addon.json in a comment.
 
-```glsl
-/* material.json
-{"format": 1, "name": "Ember", "kind": "opaque", "inputs": ["palette"]}
-*/
-vec4 atomMaterial(AtomMaterial m) { ... }
+### In addon.json
+
+```json
+"brings": [{
+    "kind": "material",
+    "ground": "opaque",
+    "inputs": ["palette", "time"],
+    "options": [{"id": "glow", "type": "number", "name": "Glow", "min": 0, "max": 1, "step": 0.05, "default": 0.6}],
+    "surfaces": {"veil": 0.25},
+    "windows": {"veil": 0.1}
+}]
 ```
 
-`docs/examples/materials/ember/` is a small one to start from.
-
-### material.json
-
-| key | | |
+| field | | |
 |---|---|---|
-| `format` | `1` | |
-| `name` | required | as the look deck shows it (up to 32 characters) |
-| `description` | | one sentence, on its card |
-| `author` | | |
-| `kind` | `"opaque"` (default) | a field you compute: it hides whatever is behind; Atom dithers it against banding |
+| `ground` | `"opaque"` (default) | a field you compute: it hides whatever is behind; Atom dithers it against banding |
 | | `"wallpaper"` | it shows the screen's picture (reads `frost` or `wallpaper`): it hides the windows behind |
 | | `"live"` | it lies over KWin's live blur of whatever is behind, windows included: its alpha lets the blur show |
 | | `"transparent"` | true transparency with no blur behind: its alpha lets whatever is behind show sharp |
 | `inputs` | `["palette"]` | what it reads besides the palette: `"frost"`, `"wallpaper"`, `"time"` (see below) |
-| `params` | `[]` | up to 4: `{"id": "glow", "name": "Glow", "min": 0, "max": 1, "step": 0.05, "default": 0.6}` (`step`: at most 100 from `min` to `max`, default 20; each one a slider in the look deck, Fine tune) |
+| `options` | `[]` | up to 4 numbers, each one a slider in the look deck, Fine tune |
 | `grain` | `0` | Atom's fine grain over it (0..1; Sanded glass 0.05, Satin 0.075) |
 | `veilScale` | `1` | how much of a surface's veil (the palette's darkest surface laid over it so text reads) it takes: Aurora 0.42, so its colours stay |
 | `surfaces` | `{"veil": 0}` | the veil on surfaces carrying icons and text: the bar's islands, the sheets, the keyboard |
@@ -95,7 +83,7 @@ vec4 atomMaterial(AtomMaterial m)
 | `float ripple` | a ripple's glow at this point (0..0.22: the launcher opening as a growing circle); add it or not |
 | `vec3 base`, `high` | the palette's darkest surface and a high one |
 | `vec3 primary`, `secondary`, `tertiary` | the palette's three accents (from the wallpaper, or picked by hand) |
-| `float <param>` | each parameter by its id: `m.glow` |
+| `float <option>` | each option by its id: `m.glow` |
 
 It returns the field's colour: **non-linear sRGB** (the encoding the palette's colours come in), alpha **not**
 premultiplied. Opaque and wallpaper materials are opaque whatever alpha they return; a live material's alpha is how
@@ -113,7 +101,7 @@ What it can call besides GLSL's own functions:
 Atom does the rest, the same for every material (`frame.frag`): the surface's shape (rounded corners, a ripple's
 circle), the veil, the grain, the light along its top, the hairline rim, the opacity.
 
-**Rules** (`add` refuses a material that breaks one, naming the line): define `atomMaterial` once, with that
+**Rules** (one that breaks one is refused, naming the line): define `atomMaterial` once, with that
 signature; no `#version`, `#extension`, `layout`, `uniform`, `in`/`out` globals or samplers (the frame owns them);
 no texture reads of your own (`atomFrost`, `atomWallpaper`); loops only as `for (int i = A; i < B; i++)` with whole
 numbers and at most 64 turns (no `while`); no constant arrays or array constructors (NVIDIA's GLSL rejects them);
@@ -127,7 +115,7 @@ It wraps every hour.
 
 ## How it is built, where it goes
 
-`add` composes the material into Atom's frame and builds it twice:
+Atom puts the material into its frame and builds it twice:
 
 - **Qt**: a `.qsb` (Qt's `qsb`, every backend), loaded by Atom Material (`qml/Atom/Material.qml`).
 - **KWin**: plain GLSL (the fragment stage, as KWin compiles it: GLSL ES 3.00 or desktop GLSL with KWin's own first
@@ -136,15 +124,14 @@ It wraps every hour.
 
 | | |
 |---|---|
-| `~/.config/atom-plasma/materials/<id>/` | yours, as added |
-| `~/.local/state/rice/materials/<id>/` | its builds, named by a hash of what was built (`<hash>.frag.qsb`, `<hash>.kwin.frag`; `material.frag` is the whole shader, to read) |
-| `~/.local/state/rice/materials.json` | the list the shell reads (Atom Prefs): each material's manifest, builds and the frame it was built against |
-| settings `materials.<id>.<param>` | its parameters' values |
+| `~/.config/atom-plasma/addons/<add-on>/now/` | yours, as added |
+| `~/.local/state/rice/materials/<name>/` | its builds, named by a hash of what was built (`<hash>.frag.qsb`, `<hash>.kwin.frag`; `material.frag` is the whole shader, to read) |
+| `~/.local/state/rice/addons.json` | the list the shell reads (Rice Things): each added thing, a material's with its builds and the frame it was built against |
+| settings `materials.<name>.<option>` | its options' values |
 | `~/.local/state/rice/window-materials.json` | what KWin draws under windows: per output `material`, `shader` (your build's GLSL), `params`, `frost`, `wallpaper` |
 
-A material built against an older frame is left out until it's rebuilt: `atom material sync` (every re-theme and
-pick runs it too) rebuilds what changed. Saved looks keep the materials and their parameters; a look naming one
-you've removed leaves that part as it is.
+One built against an older frame is left out until it's built again: every re-theme and pick does that by itself. Saved looks keep the
+materials and their options; a look naming one you've removed leaves that part as it is.
 
 **When a shader fails anyway** (a driver stricter than the checks): the surface draws nothing of the material (Atom
 Material hides itself and says why in the journal), and KWin draws no underlay for it (`atom.glass` in the journal,
@@ -152,8 +139,8 @@ once). Nothing else breaks.
 
 ## For Atom's maintainers
 
-The built-in materials are built into the repo: each folder's `material.frag.qsb`, and `builtin.js` (their
-manifests for QML, and the frame's hash). After changing one, or `frame.frag`:
+Atom's own are built into the repo: each folder's `material.frag.qsb`, and `builds.json` (what each was built from). After
+changing one, or `frame.frag`:
 
 ```
 python3 -m atom.material_kit build

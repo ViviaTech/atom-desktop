@@ -40,12 +40,8 @@ Item {
     // ---- the caption ----
     readonly property var disp: bench.w.pal.values._display || ({})
     readonly property string screenLabel: bench.disp.label || bench.w.screenName
-    readonly property var styleInfo: (Editor.catalog.styles || []).find(s => bench.b && s.id === bench.b.styleId) ?? null
-    readonly property string materialName: {
-        const id = Prefs.material(bench.w.pal, "taskbar")
-        const m = (Editor.catalog.materials || []).find(x => x.id === id)
-        return m ? m.name : id
-    }
+    readonly property var styleInfo: bench.b ? Things.get("style", bench.b.styleId) : null
+    readonly property string materialName: { const id = Prefs.material(bench.w.pal, "taskbar"), m = Things.get("material", id); return m ? m.name : id }
     Item {
         id: caption
         opacity: bench.shown

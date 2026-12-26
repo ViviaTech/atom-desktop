@@ -142,7 +142,7 @@ class KWinScriptReload(unittest.TestCase):
                 return _cp("active\n" if unit in ("atom-plasma-displayd.service", "atom-plasma-demo.service") else "inactive\n")
 
             with mock.patch.object(updater, "ROOT", root), \
-                 mock.patch("atom.modules.discover", return_value=[{"systemd_paths": [str(mod_svc)]}]), \
+                 mock.patch("atom.modules.discover", return_value=[mock.Mock(unit_files=[mod_svc])]), \
                  mock.patch.object(updater.util, "run", side_effect=fake_run):
                 self.assertEqual(updater._running_daemons(),
                                  ["atom-plasma-displayd.service", "atom-plasma-demo.service"])

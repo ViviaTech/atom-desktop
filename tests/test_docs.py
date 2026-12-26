@@ -43,6 +43,21 @@ def spelled_out(path):
 
 
 class Docs(unittest.TestCase):
+    def test_links_lead_somewhere(self):
+        """To a file that's there, and a heading it has (docs/ADDONS.md and the pages beside the code, too)."""
+        pages = [ROOT / d for d in (*DOCS, "docs/ADDONS.md")] + [ROOT / d / "README.md" for d in ("qml/AtomBar/styles", "qml/AtomLock", "qml/Rice/selectors", "qml/Atom/materials")]
+        anchor = lambda h: re.sub(r"[^\w -]", "", re.sub(r"\[([^]]*)\]\([^)]*\)", r"\1", h).lower()).strip().replace(" ", "-")
+        lost = []
+        for page in pages:
+            for to in re.findall(r"\]\(([^)\s]+)\)", re.sub(r"```.*?```", "", page.read_text(), flags=re.S)):
+                if re.match(r"https?:|mailto:", to):
+                    continue
+                path, _, head = to.partition("#")
+                at = (page.parent / path).resolve() if path else page
+                if not at.exists() or head and at.suffix == ".md" and head not in {anchor(h) for h in re.findall(r"^#+ (.+)$", at.read_text(), re.M)}:
+                    lost.append(f"{page.relative_to(ROOT)}: {to}")
+        self.assertEqual(lost, [])
+
     def test_the_paths_are_there(self):
         files = tracked()
         top = {f.split("/")[0] for f in files}
@@ -66,8 +81,8 @@ class Docs(unittest.TestCase):
         self.assertEqual(gone, [], "named in the docs, not in the repo")
 
     def test_every_module_is_listed(self):
-        ids = {m["id"] for m in modules.discover(("native", "optional"))}
-        folders = {Path(m["dir"]).name: m["id"] for m in modules.discover(("optional",))}
+        ids = {a.id for a in modules.discover(("native", "optional"))}
+        folders = {a.folder.name: a.id for a in modules.discover(("optional",))}
         for doc in TIERS:
             said = {folders.get(w.strip("/"), w) for w in ticked(doc)}
             self.assertEqual(sorted(ids - said), [], f"{doc} doesn't name these modules")
@@ -75,7 +90,7 @@ class Docs(unittest.TestCase):
     def test_the_readme_table_is_the_registry(self):
         section = text("README.md").split("## Native Modules", 1)[1].split("\n## ", 1)[0]
         rows = re.findall(r"^\| `(\w+)` \|", section, re.M)
-        self.assertEqual(sorted(rows), sorted(m["id"] for m in modules.discover(("native",))))
+        self.assertEqual(sorted(rows), sorted(a.id for a in modules.discover(("native",))))
 
     def test_the_cpp_standards(self):
         std = {f.parent.name: m[1] for f in (ROOT / "pkg").glob("*/CMakeLists.txt")

@@ -6,6 +6,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocale>
+#include <QMap>
 
 #include <algorithm>
 #include <cstdio>
@@ -14,13 +15,26 @@ using KHolidays::HolidayRegion;
 
 namespace Holidays {
 
+// Every region's name by its code, read once: KHolidays opens the region's file each time it's asked
+static const QMap<QString, QString> &names()
+{
+    static const QMap<QString, QString> all = [] {
+        QMap<QString, QString> read;
+        for (const QString &code : HolidayRegion::regionCodes()) {
+            read.insert(code, HolidayRegion::name(code));
+        }
+        return read;
+    }();
+    return all;
+}
+
 QString regionOf(const QString &code)
 {
     const QString c = code.trimmed().toLower();
     if (c.isEmpty()) {
         return {};
     }
-    return HolidayRegion::regionCodes().contains(c) ? c : HolidayRegion::defaultRegionCode(c);
+    return names().contains(c) ? c : HolidayRegion::defaultRegionCode(c);
 }
 
 QString nameOf(const QString &region)
@@ -28,12 +42,8 @@ QString nameOf(const QString &region)
     if (region.isEmpty()) {
         return {};
     }
-    const QString name = HolidayRegion::name(region);
-    const QStringList all = HolidayRegion::regionCodes();
-    const bool several = std::any_of(all.cbegin(), all.cend(), [&](const QString &other) {
-        return other != region && HolidayRegion::name(other) == name;
-    });
-    if (!several) {
+    const QString name = names().value(region);
+    if (names().keys(name).size() < 2) {
         return name;
     }
     const QLocale::Language lang = QLocale(HolidayRegion::languageCode(region)).language();
@@ -50,9 +60,7 @@ QString find(const QString &text)
     // is the country's own, and for a country with one plan per language the one this computer speaks.
     QString best;
     int bestScore = 0;
-    const QStringList all = HolidayRegion::regionCodes();
-    for (const QString &code : all) {
-        const QString name = HolidayRegion::name(code);
+    for (const auto &[code, name] : names().asKeyValueRange()) {
         const QStringList parts = name.split(QStringLiteral(", "));
         int score = 0;
         if (nameOf(code).compare(t, Qt::CaseInsensitive) == 0) {

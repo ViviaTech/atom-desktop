@@ -10,12 +10,12 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 import test_undo  # noqa: E402
-from atom import bar, materials, options, presets, util, widgets  # noqa: E402
+from atom import addons, bar, materials, options, presets, util  # noqa: E402
 
 
 class Ready(test_undo.Desk):
     def test_each_wears_what_there_is(self):
-        styles = {s["id"]: {o["key"]: o["values"] for o in s["options"]} for s in widgets.styles()}
+        styles = {t.key: {o.path: o.kind.of for o in t.options} for t in addons.things("style")}
         for r in presets.READY:
             with self.subTest(r["name"]):
                 self.assertEqual(set(r["set"]), {f"{p}.material" for p in materials.PARTS})

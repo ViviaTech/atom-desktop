@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "still",
+  "name": "Still",
+  "order": 30,
+  "line": "The desktop's quiet clock, grown, on the picture's calmest spot.",
+  "icon": "schedule",
+  "brings": [{"kind": "face"}]
+}

@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "id": "atom",
+  "name": "Atom",
+  "core": true,
+  "always": true,
+  "order": 5,
+  "line": "What Atom comes with.",
+  "icon": "blur_on",
+  "brings": [
+    {
+      "kind": "launcher",
+      "name": "Atom's",
+      "line": "Your apps as an atom: rings round a glass core you turn, games as banners, your wallpapers as a colour wheel.",
+      "file": "@/plasmoids/com.viviatech.launcher/contents/ui/styles/atom/Stage.qml"
+    },
+    {
+      "kind": "button",
+      "id": "clipboard",
+      "name": "Clipboard",
+      "line": "What you copied, as Meta+V shows it",
+      "icon": "content_paste",
+      "panel": "clipboard"
+    },
+    {"kind": "button", "id": "theme", "name": "Theme & look", "line": "The launcher's Theme page", "icon": "palette", "run": ["@/bin/wallpapers.sh"]},
+    {"kind": "button", "id": "settings", "name": "Settings", "line": "Atom Settings", "icon": "settings", "run": ["@/bin/systemsettings"]},
+    {
+      "kind": "button",
+      "id": "overview",
+      "name": "Overview",
+      "line": "Every window and desktop at once",
+      "icon": "select_window",
+      "run": ["qdbus6", "org.kde.kglobalaccel", "/component/kwin", "org.kde.kglobalaccel.Component.invokeShortcut", "Overview"]
+    }
+  ]
+}

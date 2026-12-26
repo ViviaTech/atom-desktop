@@ -34,7 +34,7 @@ LookModel {
     readonly property real lsizeValue: draft["slider:lsize"] !== undefined ? Number(draft["slider:lsize"]) : launcher.homeSize
     readonly property var modules: page && page.modules ? page.modules : []
     // the ones there is something of to see: their look is chosen here, everything else about a module in Atom Settings
-    readonly property var lookModules: modules.filter(m => m.plasmoid || (m.schema || []).some(o => o.look))
+    readonly property var lookModules: modules.filter(m => m.widget || (m.options || []).some(o => o.look))
     readonly property var missingBarModules: page && page.missingBarModules ? page.missingBarModules : []
     keptDrafts: ["slider:lsize"]            // (until onHomeSizeChanged drops it: no snap back while the settings are read)
     RiceShell {
@@ -90,12 +90,12 @@ LookModel {
     // how the desktop's clock looks (page.clock: atom/deskclock.py): the quiet one, whose backing that is, or a face of the
     // lock screen's; and what the cards draw them with, per screen (clockData)
     readonly property var clockInfo: page && page.clock ? page.clock : null
-    readonly property var clockStyles: clockInfo ? clockInfo.styles : []
+    readonly property var clockStyles: Things.all("face").filter(t => t.where.indexOf("desktop") >= 0)
     readonly property string clockStyle: draft.clock !== undefined ? draft.clock : clockInfo ? clockInfo.current : "quiet"
     readonly property bool clockQuiet: clockStyle === "quiet"
     WatchedJson { id: clockLast; path: tm.clockInfo ? tm.clockInfo.last : "" }
     readonly property var clockData: clockLast.value
-    function clockName(id) { const f = clockStyles.find(x => x.id === id); return f ? f.name : "" }
+    function clockName(id) { const f = clockStyles.find(x => x.key === id); return f ? f.name : "" }
     function setClock(id) {
         if (clockStyle === id) return
         setDraft("clock", id, false)
@@ -127,7 +127,7 @@ LookModel {
     // runtimeMB, installed }; while it's on, its job's state ({ state: setup | working | ready | error | idle, step,
     // progress 0..1, done, total, message }) is watched, so the page shows the download as it goes
     readonly property var depthInfo: page && page.depth ? page.depth : null
-    readonly property bool depthSet: Prefs.moduleEnabled("depth", false)
+    readonly property bool depthSet: Prefs.moduleEnabled("depth")
     onDepthSetChanged: dropDraft("depth", depthSet)
     readonly property bool depthOn: draft.depth !== undefined ? draft.depth : depthSet
     WatchedJson { id: depthJob; path: sh.home + "/.cache/rice/depth/status.json"; active: tm.depthOn || tm.lockDepth }
@@ -158,12 +158,12 @@ LookModel {
     // the lock screen (page.lock: atom/lock.py): Atom's face on it or "plasma", its own depth effect's switch, and what it
     // was last given per screen (lockData), which the cards draw
     readonly property var lockInfo: page && page.lock ? page.lock : null
-    readonly property var lockFaces: lockInfo ? lockInfo.faces : []
+    readonly property var lockFaces: Things.all("face").filter(t => t.where.indexOf("lock") >= 0)
     readonly property string lockFace: draft.lockFace !== undefined ? draft.lockFace : lockInfo ? lockInfo.current : ""
     readonly property bool lockDepth: lockFace !== "plasma" && (draft.lockDepth !== undefined ? draft.lockDepth : !!(lockInfo && lockInfo.depth))
     WatchedJson { id: lockLast; path: tm.lockInfo ? tm.lockInfo.last : "" }
     readonly property var lockData: lockLast.value
-    function lockName(id) { const f = lockFaces.find(x => x.id === id); return f ? f.name : id === "plasma" ? "Plasma's own" : "" }
+    function lockName(id) { const f = lockFaces.find(x => x.key === id); return f ? f.name : id === "plasma" ? "Plasma's own" : "" }
     function setLockFace(id) {
         if (lockFace === id) return
         setDraft("lockFace", id, false)
@@ -227,7 +227,7 @@ LookModel {
         sh.connectSource('setsid -f python3 "$HOME/.config/plasma-rice/bin/rgb.py" setup >/dev/null 2>&1 #kbsetup')
         launcher.close(true)
     }
-    // Modules: on or off, and the options that change how they look (`look` in their module.json)
+    // Modules: on or off, and the options that change how they look (`look` in their addon.json)
     function setModuleEnabled(id, on) {
         setDraft("mod:" + id + ":enabled", !!on)
         run("live:mod:" + id, riceCmd(["modules", on ? "enable" : "disable", id]))
@@ -342,17 +342,14 @@ LookModel {
                [sizeText(lnow), "Each screen's normal size × this"]) ] })
         // which launcher this is (settings launcher.style): picking the other closes this one and opens it (main.qml restyle)
         const ls = Shell.styleOverride || launcherStyle
-        const L = (style, name, desc) => ({ kind: "launcherstyle", key: "lstyle:" + style, style: style, name: name, current: ls === style,
-                                            meta: [ls === style ? "Now" : "Opens at once"], desc: desc })
-        out.push({ id: "lstyle", title: "Launcher style", items: [
-            L("simplified", "Simplified", "Rows of your apps and games under a big picture of the one in focus."),
-            L("atom", "Atom's", "Your apps as an atom: rings round a glass core you turn, games as banners, your wallpapers as a colour wheel."),
-        ] })
-        // the focus's highlight (Rice Selector: settings motion.ring): the built-in styles, then the user's own
-        const sn = ring, sels = ((page.selector || {}).styles || [])
-        out.push({ id: "selector", title: "Selector", items: sels.map(st => ({
-            kind: "selector", key: "selector:" + st.id, style: st.id, name: st.name, current: sn === st.id, user: !st.builtin,
-            meta: [sn === st.id ? "Now" : st.builtin ? "The launcher and Atom Settings" : "Yours"], desc: st.description || "" })) })
+        out.push({ id: "lstyle", title: "Launcher style", items: Things.all("launcher").map(t => ({
+            kind: "launcherstyle", key: "lstyle:" + t.key, style: t.key, name: t.name, current: ls === t.key,
+            meta: [ls === t.key ? "Now" : "Opens at once"], desc: t.line || "" })) })
+        // the focus's highlight (Rice Selector: settings motion.ring)
+        const sn = ring
+        out.push({ id: "selector", title: "Selector", items: Things.all("ring").map(t => ({
+            kind: "selector", key: "selector:" + t.key, style: t.key, name: t.name, current: sn === t.key, user: Things.yours(t),
+            meta: [sn === t.key ? "Now" : Things.yours(t) ? "Yours" : "The launcher and Atom Settings"], desc: t.line || "" })) })
         // keyboard lighting: one row per keyboard, each its own: which screen it follows (its colours come from that
         // screen's palette), how it shows them (styles), or its own effect and colour (manual), its brightness, on/off
         const kbs = tm.lights && tm.lights.devices ? tm.lights.devices : []
@@ -401,5 +398,5 @@ LookModel {
     }
     readonly property string ring: Prefs.get("motion.ring")
     onRingChanged: build()
-    Connections { target: Prefs; function onUserMaterialsChanged() { tm.build() } }
+    Connections { target: Prefs; function onMaterialListChanged() { tm.build() } }
 }

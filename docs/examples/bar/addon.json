@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "you.cups",
+  "name": "Cups",
+  "version": "1.0",
+  "atom": "2.0",
+  "by": "You",
+  "line": "How many cups of water you've had today.",
+  "icon": "water_drop",
+  "options": [
+    {"id": "goal", "type": "number", "name": "Cups a day", "min": 1, "max": 16, "step": 1, "default": 8, "look": true}
+  ],
+  "brings": [
+    {"kind": "bar", "widget": "com.you.cups"},
+    {"kind": "panel"}
+  ]
+}

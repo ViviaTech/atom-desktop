@@ -108,7 +108,7 @@ class Looks(Bars):
             p = bar.page()
         self.assertEqual({n: (s["bar"], s["style"], s["widgets"]) for n, s in p["screens"].items()},
                          {"DP-2": (1, "bubbles", ["com.viviatech.launcher"]), "eDP-1": (2, "islands", ["com.viviatech.launcher"])})
-        self.assertEqual((p["follow"], p["newScreens"], p["styles"][0]["id"]), (False, True, "islands"))
+        self.assertEqual((p["follow"], p["newScreens"]), (False, True))
         with mock.patch.object(bar, "bars", side_effect=OSError("no plasmashell")):
             self.assertEqual(bar.page()["screens"], {})
 

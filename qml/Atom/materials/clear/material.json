@@ -1,9 +1,0 @@
-{
-  "format": 1,
-  "name": "Blur",
-  "description": "What's behind it, blurred.",
-  "author": "ViVia Technologies",
-  "kind": "live",
-  "inputs": ["palette"],
-  "windows": false
-}

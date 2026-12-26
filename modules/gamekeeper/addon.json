@@ -1,0 +1,46 @@
+{
+  "format": 1,
+  "id": "gamekeeper",
+  "name": "Game Keeper",
+  "core": true,
+  "order": 70,
+  "line": "Use the desktop with a controller, and Steam games stay tuned",
+  "icon": "sports_esports",
+  "needs": [["uinput", "steam"]],
+  "settings_page": "pad",
+  "brings": [
+    {
+      "kind": "button",
+      "id": "panel",
+      "line": "The game you were playing, and what its controller does",
+      "icon": "sports_esports",
+      "panel": "gamekeeper"
+    },
+    {
+      "kind": "service",
+      "id": "pad",
+      "name": "The controller",
+      "line": "The desktop from the couch.",
+      "needs": ["uinput"],
+      "units": ["atom-plasma-pad.service"]
+    },
+    {
+      "kind": "service",
+      "id": "tuning",
+      "name": "Looks after your games",
+      "line": "Every six hours.",
+      "needs": ["steam"],
+      "units": ["atom-plasma-gamekeeper.timer"],
+      "starts": ["atom-plasma-gamekeeper.service"]
+    },
+    {
+      "kind": "service",
+      "id": "steam",
+      "name": "Changes that waited for Steam",
+      "line": "Once it closes.",
+      "needs": ["steam_user"],
+      "units": ["atom-plasma-gamekeeper-steam.path"],
+      "starts": ["atom-plasma-gamekeeper-pending.service"]
+    }
+  ]
+}

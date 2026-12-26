@@ -574,7 +574,7 @@ PlasmoidItem {
         id: restyleTimeout; interval: 5000
         onTriggered: if (root.restyling) { Windows.restore(root.restyling.screen, "restyle"); root.restyling = null }
     }
-    function styleUrl(name) { return Qt.resolvedUrl(name === "simplified" ? "Stage.qml" : "styles/" + name + "/Stage.qml") }
+    function styleUrl(name) { return Things.url(Things.get("launcher", name) || Things.get("launcher", "simplified")) }
     // Defer Stage creation until panels settle (~1.2 s + 250 ms stagger per screen, or immediately if
     // the launcher is opened first): avoids transient-screen tears at login (QQmlVMEMetaObject errors)
     // and keeps login off the critical path.

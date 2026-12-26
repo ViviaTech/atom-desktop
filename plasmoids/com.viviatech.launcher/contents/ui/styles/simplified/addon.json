@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "simplified",
+  "name": "Simplified",
+  "order": 1,
+  "line": "Rows of your apps and games under a big picture of the one in focus.",
+  "icon": "blur_on",
+  "brings": [{"kind": "launcher", "file": "@/plasmoids/com.viviatech.launcher/contents/ui/Stage.qml"}]
+}

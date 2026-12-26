@@ -41,7 +41,7 @@ Item {
     function materialTiles() {
         const out = [], a = ft.adds
         if (ft.keys) out.push({ id: "material", kind: "pick", name: "Material", value: a.material, line: "What the keys are made of, over the keyboard's own material.",
-            of: [["", "The keyboard's"]].concat(ft.model.materialCatalog.filter(m => m.kind === "opaque" || m.kind === "wallpaper").map(m => [m.id, m.name])), set: v => ft.set(ft.area, "material", v || "auto") })
+            of: [["", "The keyboard's"]].concat(ft.model.materialList.filter(m => Prefs.keyMaterials.includes(m.key)).map(m => [m.key, m.name])), set: v => ft.set(ft.area, "material", v || "auto") })
         const about = { "": ft.keys ? "The keys' own grey." : ft.matName + " with no colour added.", surface: "The screen's darkest surface.", accent: "The darkest surface with a breath of the accent.",
                         primary: "The screen's main accent.", tertiary: "The screen's third accent." }
         out.push({ id: "tint", kind: "colour", name: "Colour", value: a.tint, line: (about[a.tint] || "A colour of your own, whatever the wallpaper.") + (a.tint && a.tint[0] !== "#" ? " It follows the wallpaper." : ""),
@@ -63,9 +63,9 @@ Item {
             out.push({ id: "readable", kind: "switch", name: "Keep text readable", value: a.readable,
                 line: a.readable ? "Just enough shade for text to read over anything behind it." : ft.matName + " as it is: hard to read over a bright window.", set: v => ft.set(ft.area, "readable", v) })
         const info = ft.keys ? null : Prefs.materialInfo(ft.mat), now = Prefs.materialParams(ft.mat)
-        for (const [i, p] of (info && info.params || []).slice(0, 4).entries())
-            out.push({ id: "own:" + p.id, kind: "slider", name: p.name, value: now[["x", "y", "z", "w"][i]], own: p.default, min: p.min, max: p.max, step: p.step,
-                say: v => Number(v).toFixed(p.step < 0.1 ? 2 : p.step < 1 ? 1 : 0), line: ft.matName + "'s own: it changes everywhere " + ft.matName + " is worn.", set: v => ft.setParam(p.id, v) })
+        for (const [i, o] of (info && info.options || []).slice(0, 4).entries())
+            out.push({ id: "own:" + o.id, kind: "slider", name: o.name, value: now[["x", "y", "z", "w"][i]], own: o.default, min: o.lo, max: o.hi, step: o.step,
+                say: v => Number(v).toFixed(o.step < 0.1 ? 2 : o.step < 1 ? 1 : 0) + (o.unit ? " " + o.unit : ""), line: ft.matName + "'s own: it changes everywhere " + ft.matName + " is worn.", set: v => ft.setParam(o.id, v) })
         return out
     }
     function barTiles() {
@@ -75,11 +75,11 @@ Item {
         if (alone) out.push({ id: "own", kind: "switch", name: "Its own size", value: ft.deck.ownSize, line: ft.deck.ownSize ? "Only this screen uses this size." : "This screen follows the size every screen has.",
             set: v => ft.deck.pend("own", () => m.setOwnSize(v)) })
         for (const o of (m.barStyle && m.barStyle.options) || []) {
-            if (o.type === "enum" && (o.key === "corner" || o.key === "gap")) continue          // (questions of their own)
-            const t = { id: "opt:" + o.key, name: o.label || o.key, value: m.barOption(o), line: "The style " + m.barStyle.name + "'s own.",
-                        set: v => { ft.deck.tryOn({ bar: { [o.key]: v } }); ft.deck.pend("opt:" + o.key, () => m.setBarOption(o.key, v)) } }
-            out.push(Object.assign(t, o.type === "bool" ? { kind: "switch" } : o.type === "enum" ? { kind: "pick", of: o.values.map(v => [v, Words.shape(v)]) }
-                : { kind: "slider", own: Number(o.default) || 0, min: o.min ?? 0, max: o.max ?? 100, step: o.step ?? 1, say: v => v + (o.unit ? " " + o.unit : "") }))
+            if (o.kind === "choice" && (o.id === "corner" || o.id === "gap") || !["switch", "choice", "number"].includes(o.kind)) continue         // (questions of their own)
+            const t = { id: "opt:" + o.id, name: o.name, value: m.barOption(o), line: o.line || "The style " + m.barStyle.name + "'s own.",
+                        set: v => { ft.deck.tryOn({ bar: { [o.id]: v } }); ft.deck.pend("opt:" + o.id, () => m.setBarOption(o.id, v)) } }
+            out.push(Object.assign(t, o.kind === "switch" ? { kind: "switch" } : o.kind === "choice" ? { kind: "pick", of: o.of.map(v => [v, o.names[v]]) }
+                : { kind: "slider", own: o.default, min: o.lo, max: o.hi, step: o.step, say: v => v + (o.unit ? " " + o.unit : "") }))
         }
         return out
     }

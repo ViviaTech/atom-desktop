@@ -30,7 +30,7 @@ Kirigami.ShadowedRectangle {
         const moods = scrs.map(e => said("colours.mood", e)).filter((m, i, a) => m && m !== "auto" && a.indexOf(m) === i)
         if (moods.length) out.push(moods.map(cap).join(" and "))
         if (scrs.some(e => Object.keys(picked(e)).length)) out.push("your own accents")
-        const bar = main.bar && (model.barStyles.find(s => s.id === main.bar.style) || { name: cap(main.bar.style) }).name
+        const bar = main.bar && (model.barStyles.find(s => s.key === main.bar.style) || { name: cap(main.bar.style) }).name
         const mat = model.materialNames[said("taskbar.material", main)]
         if (bar || mat) out.push((bar || "Taskbar") + (mat ? " in " + mat : ""))
         const launcher = said("launcher.style"), lock = said("lock.face")
@@ -94,7 +94,7 @@ Kirigami.ShadowedRectangle {
                 visible: !!scr.e.bar
                 StyleMini {
                     readonly property real a: scr.through("taskbar") ? 0.55 : 1
-                    preview: scr.e.bar ? (card.model.barStyles.find(s => s.id === scr.e.bar.style) || {}).preview || {} : ({})
+                    preview: scr.e.bar ? (card.model.barStyles.find(s => s.key === scr.e.bar.style) || {}).preview || {} : ({})
                     pal: ({ surfaceLowest: C.alpha(scr.pal.surfaceLowest, a), fg: C.alpha(scr.pal.fg, a), primary: scr.pal.primary })
                     unit: parent.width / 170
                 }

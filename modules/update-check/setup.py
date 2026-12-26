@@ -15,7 +15,7 @@ ROOT = MOD_DIR.parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from atom import caps, util  # noqa: E402
+from atom import modules, util  # noqa: E402
 
 HOME = Path.home()
 SETTINGS = HOME / ".claude/settings.json"
@@ -84,7 +84,7 @@ def plan(text, enabled=True):
 
 
 def _apply(enabled=True, dry=False):
-    if enabled and not caps.found().get("claude") and not SETTINGS.exists():
+    if enabled and not modules.has("update_check", "claude") and not SETTINGS.exists():
         return {"done": [], "blocked": [], "notes": [], "rewritten": []}
     if not enabled and not SETTINGS.exists():
         return {"done": [], "blocked": [], "notes": [], "rewritten": []}
@@ -103,7 +103,7 @@ def _apply(enabled=True, dry=False):
 
 
 def _doctor():
-    if not caps.found().get("claude"):
+    if not modules.has("update_check", "claude"):
         return []
     try:
         _, todo = plan(SETTINGS.read_text() if SETTINGS.exists() else "", enabled=True)

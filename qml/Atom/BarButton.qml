@@ -1,6 +1,6 @@
 import QtQuick
 
-// What a bar button shows live (com.viviatech.button, atom/buttons.py): the root of the file a button's `qml` names.
+// What a bar button shows live (com.viviatech.button, atom/buttons.py): the root of the file a button names (docs/ADDONS.md).
 // It draws nothing: the widget does, the same for every button. Set what you know, leave the rest.
 //
 //   import Atom

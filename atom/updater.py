@@ -250,11 +250,11 @@ def custom_reasons(target=None):
 
 # ---------------------------------------------------------------- the system and what it needs
 def _manifests(ref=None):
-    """The module.json files a version ships (without a ref: this copy's), as text."""
+    """The modules' manifests a version ships (without a ref: this copy's), as text. (module.json: before 2.0.0-alpha.9.)"""
     if not ref:
-        return [f.read_text() for f in sorted((ROOT / "modules").glob("*/module.json"))]
+        return [f.read_text() for f in sorted((ROOT / "modules").glob("*/addon.json"))]
     paths = out("ls-tree", "-r", "--name-only", ref, "modules/").splitlines()
-    return [out("show", f"{ref}:{p}") for p in paths if re.fullmatch(r"modules/[^/]+/module\.json", p)]
+    return [out("show", f"{ref}:{p}") for p in paths if re.fullmatch(r"modules/[^/]+/(addon|module)\.json", p)]
 
 
 def requirements(ref=None):
@@ -604,11 +604,9 @@ def keep(cur, target):
 
 def saved():
     """What a rollback puts back besides the code, as paths under the home folder: settings.json (nothing else of
-    ~/.config/atom-plasma: keys and tokens live there), Plasma's layout and the saved state, with the builds
-    of your materials (they go with materials.json)."""
+    ~/.config/atom-plasma: keys and tokens live there), Plasma's layout and the saved state."""
     files = [util.SETTINGS] + [HOME / ".config" / f for f in LAYOUT]
     files += [f for f in STATE.glob("*") if (f.is_symlink() or f.is_file()) and not any(fnmatch.fnmatch(f.name, n) for n in NOT_KEPT)]
-    files += [f for f in (STATE / "materials").rglob("*") if f.is_file()]
     return {f.relative_to(HOME) for f in files if f.exists() or (f.is_symlink() and f.parent == STATE)}
 
 
@@ -772,7 +770,7 @@ def _running_daemons():
     """Currently-active long-running Atom user services (skipping oneshots and the updater itself)."""
     cands = list((ROOT / "systemd").glob("*.service"))
     for m in modules.discover():
-        cands += [Path(u) for u in m["systemd_paths"] if str(u).endswith(".service")]
+        cands += [f for f in m.unit_files if f.suffix == ".service"]
     out, seen = [], set()
     for p in cands:
         if p.name in seen or p.name in (UNIT + ".service", "atom-plasma-updater.service"):

@@ -473,6 +473,7 @@ def root_steps(cfg):
 def install(dry=False):
     """Every step (module doc). Returns (the report, the steps that failed)."""
     p = Plan(dry)
+    from .addons import commands as addon
     cfg = util.settings()
     # the units and the widgets call ~/.config/plasma-rice/...: a clone kept elsewhere is reached through it
     if ROOT != CANONICAL:
@@ -486,18 +487,14 @@ def install(dry=False):
     p.unlink_stale(UNITS, ROOT / "modules")
     for d in sorted(x for x in core_plasmoids.iterdir() if x.is_dir()):
         p.link(HOME / ".local/share/plasma/plasmoids" / d.name, d)
-    # the modules' widgets, QML modules and systemd units (one of the user's own: once it's switched on)
-    for m in modules.in_place(cfg):
-        if m["plasmoid"] and m["plasmoid_path"]:
-            mp = Path(m["plasmoid_path"])
-            if not mp.is_relative_to(core_plasmoids):
-                p.link(HOME / ".local/share/plasma/plasmoids" / m["plasmoid"], mp)
-        for q in m.get("qml_paths") or ():
-            qp = Path(q)
-            p.link(qml_user / qp.name, qp)
-        for u in m["systemd_paths"]:
-            up = Path(u)
-            p.link(UNITS / up.name, up)
+    if not dry and (brought := addon.bring_over())[0] + brought[1]:      # (add-ons in the folders of before)
+        p.done += [f"{name} is an add-on now" for name in brought[0]]
+        p.blocked += brought[1]
+        cfg = util.settings()
+    # the modules' widgets, QML modules and systemd units (an added one's: while it's on)
+    for a in modules.in_place(cfg):
+        for at, to in modules.links(a).items():
+            p.link(at, to)
     # Plasma's "Add Panel" menu offers an Atom bar: a layout template, written (it holds today's template), not linked
     from . import bar
     for rel, text in bar.layout_template(cfg).items():
@@ -573,7 +570,7 @@ def install(dry=False):
         r = util.run("systemctl", "--user", "is-enabled", u, quiet=True)
         if r.stdout.strip() != "enabled":
             mod = modules.get(owner.get(u))
-            p.run("systemctl", "--user", "enable", "--now", u, ours=not mod or mod["tier"] != "user")
+            p.run("systemctl", "--user", "enable", "--now", u, ours=not mod or mod.own)
 
     if not dry:                         # (last: the shell that runs until the restart reads them as they were)
         try:
@@ -595,7 +592,7 @@ def install(dry=False):
     cmds, mods = missing()
     out = [("would " if dry else "") + x for x in p.done] or ["everything was in place"]
     out += [f"skipped: {b}" for b in p.blocked]
-    out += hook_notes + modules.waiting(cfg)
+    out += hook_notes
     rewritten = {APPS / f"{i}.desktop" for i in LAUNCHERS} | {APPS / "systemsettings.desktop", SERVICEMENUS / "rice.desktop"} | hook_rewritten
     for f, n, line in old_paths():
         if not (dry and f in rewritten):     # (a dry run hasn't rewritten its own files yet)

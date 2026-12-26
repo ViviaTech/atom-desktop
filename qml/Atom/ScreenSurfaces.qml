@@ -71,7 +71,7 @@ QtObject {
     }
     // made only once the module is on
     property Instantiator gameMenu: Instantiator {
-        model: Prefs.moduleEnabled("gamekeeper", Prefs.moduleEnabled("gamepad", true)) ? surfaces.here : []
+        model: Prefs.moduleEnabled("gamekeeper") ? surfaces.here : []
         delegate: GameMenu {
             required property var modelData
             screenObj: modelData

@@ -41,14 +41,14 @@ First-party **core desktop capabilities** that belong to Atom Desktop's identity
 - **`room`** — Generic Smart Room / Lighting **connector & UI shell** (`qml/Atom/RoomLight.qml`, `qml/Atom/panels/Room.qml`, Control Center room row). **Hard driver rule:** Atom ships ONLY the generic Room connector protocol/UI and stays hidden when no driver answers; **individual lamp/light hardware drivers are optional user-local plugins/services and MUST NEVER be shipped or pushed to this repository.**
 
 ### Tier 3 — Optional / Extension Modules (`tier: "optional"` + User Drop-Ins)
-Personal, AI, voice, or distro-specific integrations outside the core desktop shell identity. **Unlike Native Modules, Optional Modules MUST NOT be woven into Core.** Built-in optional modules live self-contained under `modules/<id>/`; user drop-ins live in `~/.config/atom-plasma/modules/<id>/` (see [modules/README.md](modules/README.md)):
+Personal, AI, voice, or distro-specific integrations outside the core desktop shell identity. **Unlike Native Modules, Optional Modules MUST NOT be woven into Core.** Built-in optional modules live self-contained under `modules/<id>/`; what people add is kept in `~/.config/atom-plasma/addons/` ([docs/ADDONS.md](docs/ADDONS.md)):
 - **`claude`** — Claude Code hooks, Clawd mascot (bar/roof/desk/popup), usage rings (`modules/claude/`).
 - **`gemini`** — Gemini / Antigravity / T3 Code usage meter and gravity waves (`modules/gemini/`).
 - **`voice`** — Local-speech + LLM desktop voice assistant (`modules/voice/`).
 - **`update_check`** — Arch/CachyOS + CVE update advisor (`modules/update-check/`).
-- **Third-party drop-ins & user room drivers** — User-installed modules (ChatGPT, Grok, Codex, etc.) and local Room lighting drivers outside the repo.
+- **Added add-ons & user room drivers** — what people add themselves, and local Room lighting drivers outside the repo.
 
-**Hard boundary:** Atom Core MUST NEVER hardcode, import, or branch on optional module IDs, and MUST NEVER ship personal lamp/light hardware drivers. Optional modules integrate strictly through the module contract (`module.json` manifest, `Atom.Prefs`, `Bus`, `PortalHost`, dynamic bar slots / panels / control-center extension points, `systemd`, and `setup` scripts).
+**Hard boundary:** Atom Core MUST NEVER hardcode, import, or branch on optional module IDs, and MUST NEVER ship personal lamp/light hardware drivers. Optional modules integrate strictly through the add-on format (`addon.json`: what they bring, their options, units and hooks; `Atom.Prefs`, `Bus`, `PortalHost`).
 
 ---
 
@@ -59,7 +59,8 @@ Follow these rules on **every** change:
 1. **Stop deepening Core ↔ Module coupling.**
    - Do **not** add new optional-module QML to `qml/Rice/` or `qml/Atom/`.
    - Do **not** add new optional-module Python to `atom/`.
-   - Do **not** name an optional module anywhere in Core, in code or in a comment: `tests/test_modules.py` reads everything that ships. What Core needs to know of one goes in its manifest (`probes`, `colours`, `packages`, `bar_slot`...: [modules/README.md](modules/README.md)).
+   - Do **not** name an optional module anywhere in Core, in code or in a comment: `tests/test_modules.py` reads everything that ships. What Core needs to know of one goes in its `addon.json` ([docs/ADDONS.md](docs/ADDONS.md), [modules/README.md](modules/README.md)).
+   - A new kind of thing people can bring = an entry in `atom/addons/kinds.py`, what shows it, and an example in `docs/examples/`. Atom's own are add-ons too: nothing of theirs is listed anywhere else.
 2. **Design new capabilities against the module contract.**
    - New native desktop features (like `tv-focus` or future hardware/workflow modules) should expose a clean capability check, toggleable `auto | on | off` state, units/hooks, and declarative config rather than scattering one-off checks across Core.
 3. **Keep `qml/Rice/` purely design-system & generic primitives.**
@@ -78,9 +79,9 @@ Follow these rules on **every** change:
 
 ## 4. Where the Refactoring Stands
 
-The move to the three tiers is done: one module registry (`atom/modules.py`), Claude, Gemini and the update check in `modules/`, `room` as a driver-free connector, the `atom` CLI (`rice.py` stays as its compatible entry point), and Atom's own bar container ([docs/taskbar/](docs/taskbar/README.md)). What's left is in [TODO.md](TODO.md)'s batches.
+The move to the three tiers is done: one add-on format (`atom/addons/`) behind one registry (`atom/modules.py`), Claude, Gemini and the update check in `modules/`, `room` as a driver-free connector, the `atom` CLI (`rice.py` stays as its compatible entry point), and Atom's own bar container ([docs/taskbar/](docs/taskbar/README.md)). What's left is in [TODO.md](TODO.md)'s batches.
 
-- **Where a setting goes:** the Theme page has only options that change what you see. Everything else is in Atom Settings: a module's on its own page there (`"look": true` in its `module.json` says which is which, `modules/README.md`).
+- **Where a setting goes:** the Theme page has only options that change what you see. Everything else is in Atom Settings: a module's on its own page there (`"look": true` in its `addon.json` says which is which).
 
 ---
 

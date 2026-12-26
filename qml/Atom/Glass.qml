@@ -41,9 +41,9 @@ Item {
     readonly property bool liquidCard: placed && material === "liquid"
     readonly property bool liveActive: liquidCard && live
     readonly property bool obsidian: !fielded && !liquidCard
-    readonly property bool opaque: fielded && (info.kind === "opaque" || info.kind === "wallpaper")
+    readonly property bool opaque: fielded && (info.ground === "opaque" || info.ground === "wallpaper")
     // whether the owner keeps KWin's live blur under it (obsidian fallback, Blur, Sanded glass, live user materials)
-    readonly property bool blurs: obsidian || (fielded && info.kind === "live")
+    readonly property bool blurs: obsidian || (fielded && info.ground === "live")
     readonly property var cover: Prefs.coat(g.area, g.material, g.pal)     // its tint, and what keeps text readable
     readonly property var glass: Prefs.glass(g.area, g.pal)
 

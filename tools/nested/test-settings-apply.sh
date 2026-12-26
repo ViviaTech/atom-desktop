@@ -1,8 +1,8 @@
 #!/bin/bash
 # Atom Settings' Apply (nested KWin, a throwaway home): it saves only what was changed on the page, over what another
 # part of Atom saved meanwhile; a settings.json that can't be read is never written over and the page says so, its
-# changes still there; leaving or closing with "Apply" waits until it's saved. A module's page is drawn from its
-# module.json (here one in the throwaway home): a line typed in, a switch, a number, saved together. The weather's city is
+# changes still there; leaving or closing with "Apply" waits until it's saved. An add-on's page is drawn from its
+# addon.json (here one added to the throwaway home): a line typed in, a switch, a number, saved together. The weather's city is
 # looked up (in a stand-in for the place search) before it's kept, and the holidays' region goes by its name. A calendar's
 # address is pasted, looked at, connected with Apply and removed the same way; a page that isn't one isn't kept.
 # ATOM_SETTINGS_BIN: another build than ~/.local/bin's. Exit 0 = all good.
@@ -37,15 +37,17 @@ $F move 1511 64 click wait 700; shot closing                    # the window's x
 $F key 28 wait 2500; save closed
 kill -0 $app 2>/dev/null && { echo "still running" >> "$N/out/settings.log"; kill $app; }
 
-M="$HOME/.config/atom-plasma/modules/probe"; mkdir -p "$M"      # a module of the user's own
-cat > "$M/module.json" <<'J'
-{"id": "probe", "name": "Probe", "subtitle": "A module for a test", "default_enabled": false, "config": [
-  {"key": "tint", "label": "Tint", "type": "bool", "default": true, "look": true},
-  {"key": "name", "label": "Name", "type": "string", "default": "Jarvis", "section": "Who it is", "desc": "What it's called."},
-  {"key": "loud", "label": "Loud", "type": "bool", "default": false, "section": "Sound"},
-  {"key": "level", "label": "Level", "type": "number", "default": 0.5, "min": 0, "max": 1, "step": 0.05, "section": "Sound"}]}
+mkdir -p "$N/probe"                                             # one somebody added
+cat > "$N/probe/addon.json" <<'J'
+{"format": 1, "id": "test.probe", "name": "Probe", "line": "An add-on for a test", "version": "1", "atom": "2.0", "on": false, "options": [
+  {"id": "tint", "name": "Tint", "default": true, "look": true},
+  {"id": "name", "name": "Name", "type": "text", "default": "Jarvis", "group": "Who it is", "line": "What it's called."},
+  {"id": "loud", "name": "Loud", "group": "Sound"},
+  {"id": "level", "name": "Level", "type": "number", "default": 0.5, "min": 0, "max": 1, "step": 0.05, "group": "Sound"}],
+  "brings": [{"kind": "switch"}]}
 J
-"$ATOM_SETTINGS_BIN" --width 1500 --height 860 atom_module_probe >> "$N/out/settings.log" 2>&1 & app=$!
+python3 "$REPO/rice.py" addon add "$N/probe" --yes >> "$N/out/addon.log" 2>&1
+"$ATOM_SETTINGS_BIN" --width 1500 --height 860 atom_module_test.probe >> "$N/out/settings.log" 2>&1 & app=$!
 sleep 5; shot module
 $F key 106 wait 400 key 108 wait 400                            # into the page, down to the name
 $F key 28 wait 300 key 49 key 23 key 49 key 24 wait 300; shot typing
@@ -127,9 +129,9 @@ check("leaving with Apply saved the page's change", json.loads((out / "left.json
 closed = json.loads((out / "closed.json").read_text())
 check("closing with Apply saved the Features page", closed.get("modules"), {"battery_saver": {"mode": "on"}})
 check("and it closed", "still running" in (out / "settings.log").read_text(), False)
-module = json.loads((out / "module.json").read_text())["modules"].get("probe")
-check("a module's options are saved together, its look left alone", module, {"config": {"name": "nino", "loud": True, "level": 0.6}})
-check("Esc puts back what was typed over", json.loads((out / "module2.json").read_text())["modules"].get("probe"), module)
+module = json.loads((out / "module.json").read_text())["modules"]["test"].get("probe")
+check("an add-on's options are saved together, its look left alone", module, {"config": {"name": "nino", "loud": True, "level": 0.6}})
+check("Esc puts back what was typed over", json.loads((out / "module2.json").read_text())["modules"]["test"].get("probe"), module)
 def place(name):
     c = json.loads((out / f"{name}.json").read_text())
     return c.get("weather"), c.get("calendar")

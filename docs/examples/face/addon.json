@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "id": "you.corner",
+  "name": "Corner",
+  "version": "1.0",
+  "atom": "2.0",
+  "by": "You",
+  "line": "Small, in the picture's calmest spot, with the date under it.",
+  "brings": [
+    {
+      "kind": "face",
+      "where": ["desktop", "lock"],
+      "options": [
+        {"id": "size", "type": "number", "name": "Size", "min": 60, "max": 240, "step": 10, "default": 120},
+        {"id": "colon", "type": "switch", "name": "Colon in the accent", "default": true}
+      ]
+    }
+  ]
+}

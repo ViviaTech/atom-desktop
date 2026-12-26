@@ -1,4 +1,4 @@
-// Atom › a module's own page (`atom_module_<id>`): on or off, then its options by section, drawn from its module.json.
+// Atom › a module's own page (`atom_module_<id>`): on or off, then its options by section, from its addon.json.
 // The options that change what you see are the Theme page's (`"look": true` there): a door at the end leads to them.
 // Edits stage into AtomBackend.dirty and commit via the footer's explicit Apply pill.
 import QtQuick
@@ -74,13 +74,13 @@ Item {
                         model: sec.options.length
                         delegate: AtomOptionRow {
                             required property int index
-                            readonly property string path: "modules." + modPage.moduleId + ".config." + option.key
+                            readonly property string path: "modules." + modPage.moduleId + ".config." + option.id
                             Layout.fillWidth: true
                             Layout.maximumWidth: 1000
                             nav: modPage.nav
                             option: sec.options[index] || ({})
                             value: AtomBackend.values[path] ?? option.default
-                            fkey: "mod:" + modPage.moduleId + ":" + option.key
+                            fkey: "mod:" + modPage.moduleId + ":" + option.id
                             sectionItem: sec
                             onPicked: next => AtomBackend.set(path, next)
                         }

@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "id": "keyboard_lights",
+  "name": "Keyboard lights",
+  "core": true,
+  "order": 30,
+  "line": "Your keyboard's lights follow the wallpaper's colours",
+  "icon": "keyboard",
+  "needs": [["asus_keyboard", "razer"]],
+  "brings": [
+    {
+      "kind": "service",
+      "id": "dark",
+      "units": ["atom-plasma-rgb-watch.service"],
+      "starts": ["atom-plasma-rgb.service"],
+      "name": "Dark with the screens",
+      "line": "The keyboards' lights go out while every screen is off."
+    }
+  ]
+}

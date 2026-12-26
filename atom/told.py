@@ -61,23 +61,18 @@ def started(what):
 def modules(d):
     rows = []
     for m in d["modules"]:
-        state = "on" if m["enabled"] else "off"
-        rows.append([("* " if m["enabled"] else "  ") + m["id"], m["name"], state + ("" if m["mode"] == "auto" else " (set)"),
-                     m["subtitle"] + (" · needs " + ", ".join(m["missing"]).replace("_", " ") if m["missing"] else "")])
-    return table(rows) + ["", "Switch one with: atom modules enable|disable ID. Your own go in " + d["dir"].replace(str(_home()), "~")]
-
-
-def _home():
-    from .util import HOME
-    return HOME
+        state = "on" if m["on"] else "off"
+        rows.append([("* " if m["on"] else "  ") + m["id"], m["name"], state + ("" if m["mode"] == "auto" else " (set)"),
+                     m["line"] + (" · needs " + " and ".join(m["missing"]) if m["missing"] else "")])
+    return table(rows) + ["", "Switch one with: atom modules enable|disable ID. More of them: atom addon"]
 
 
 def module(name):
-    return lambda r: [f"{name} is {'on' if r['enabled'] else 'off'}" + (", chosen by what this machine has." if r["mode"] == "auto" else ".")]
+    return lambda r: [f"{name} is {'on' if r['on'] else 'off'}" + (", chosen by what this machine has." if r["mode"] == "auto" else ".")]
 
 
 def options(name):
-    return lambda r: [f"{name}: {k} is {v}" for k, v in (r.get("values") or {r.get("key"): r.get("value")}).items()]
+    return lambda r: [f"{name}: {k} is {v}" for k, v in r["values"].items()]
 
 
 # ---- the look

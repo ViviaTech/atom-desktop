@@ -1,9 +1,0 @@
-{
-  "format": 1,
-  "name": "Solid",
-  "description": "Solid: nothing behind it ever shows.",
-  "author": "ViVia Technologies",
-  "kind": "opaque",
-  "inputs": ["palette"],
-  "windows": {"veil": 0.0, "grain": 0.0}
-}

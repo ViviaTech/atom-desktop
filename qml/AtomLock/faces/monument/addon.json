@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "monument",
+  "name": "Monument",
+  "order": 20,
+  "line": "The time as wide as the screen, part of the scenery: what's near in the picture stands in front of it.",
+  "icon": "schedule",
+  "brings": [{"kind": "face", "depth": true}]
+}

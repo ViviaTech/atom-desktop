@@ -87,15 +87,14 @@ AtomBackend::ProbeData AtomBackend::probeSync(const QString &repoRoot)
 {
     ProbeData data;
 
-    // 1. The settings as Atom reads them (atom/options), the tiered module registry, capabilities and version
+    // 1. The settings as Atom reads them (atom/options), the modules and the version
     const QString pyCode = QStringLiteral(
         "import json, sys; sys.path.insert(0, sys.argv[1]); "
-        "import atom; from atom import calendars, caps, modules, options, place, updater; "
+        "import atom; from atom import calendars, modules, options, place, updater; "
         "print(json.dumps({"
         "'values': options.values(), "
         "'channel': updater.channel(), "
         "'version': getattr(atom, '__version__', ''), "
-        "'found': caps.found(), "
         "'place': place.here(), "
         "'calendars': calendars.here(), "
         "'native': modules.state_list(tiers=('native',)), "
@@ -107,7 +106,6 @@ AtomBackend::ProbeData AtomBackend::probeSync(const QString &repoRoot)
         data.values = obj.value(QStringLiteral("values")).toObject().toVariantMap();
         data.channel = obj.value(QStringLiteral("channel")).toString();
         data.version = obj.value(QStringLiteral("version")).toString();
-        data.capsFound = obj.value(QStringLiteral("found")).toObject().toVariantMap();
         data.place = obj.value(QStringLiteral("place")).toObject();
         data.calendars = obj.value(QStringLiteral("calendars")).toArray();
         data.nativeModules = obj.value(QStringLiteral("native")).toArray();
@@ -166,11 +164,11 @@ AtomBackend::FeatureSpec AtomBackend::featureOf(const QJsonObject &mod, bool isM
     fs.id = mod.value(QStringLiteral("id")).toString();
     fs.name = mod.value(QStringLiteral("name")).toString(fs.id);
     fs.glyph = mod.value(QStringLiteral("icon")).toString(QStringLiteral("toggle_on"));
-    fs.desc = mod.value(QStringLiteral("subtitle")).toString();
-    fs.found = mod.value(QStringLiteral("detected")).toBool(true);
+    fs.desc = mod.value(QStringLiteral("line")).toString();
+    fs.found = mod.value(QStringLiteral("here")).toBool(true);
     fs.autoOn = mod.value(QStringLiteral("auto")).toBool(fs.found);
-    fs.foundText = mod.value(QStringLiteral("foundText")).toString(fs.found ? QStringLiteral("Available") : QStringLiteral("Not detected"));
-    fs.settingsPage = mod.value(QStringLiteral("ui")).toObject().value(QStringLiteral("settings_page")).toString();
+    fs.foundText = mod.value(QStringLiteral("needs")).toString();
+    fs.settingsPage = mod.value(QStringLiteral("settings")).toString();
     fs.isModule = isModule;
     return fs;
 }
@@ -181,14 +179,14 @@ QVariantMap AtomBackend::modulePageOf(const QJsonObject &mod)
     QStringList names;
     QMap<QString, QVariantList> options;
     bool looks = false;
-    const QJsonArray schema = mod.value(QStringLiteral("schema")).toArray();
-    for (const QJsonValue &ov : schema) {
+    const QJsonArray declared = mod.value(QStringLiteral("options")).toArray();
+    for (const QJsonValue &ov : declared) {
         const QJsonObject o = ov.toObject();
         if (o.value(QStringLiteral("look")).toBool()) {
             looks = true;
             continue;
         }
-        const QString section = o.value(QStringLiteral("section")).toString();
+        const QString section = o.value(QStringLiteral("group")).toString();
         if (!names.contains(section)) {
             names << section;
         }

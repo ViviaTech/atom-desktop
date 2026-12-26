@@ -2,7 +2,6 @@ pragma Singleton
 import QtQuick
 import QtCore
 import Rice
-import "materials/builtin.js" as BuiltinMaterials
 import "options.js" as Options
 
 // Atom's settings as the shell uses them, read live from settings.json (~/.config/atom-plasma, written by atom/options: a
@@ -13,18 +12,20 @@ import "options.js" as Options
 //                               there, else its own, else everybody's, else the default
 //   material(pal, part)         what a place is made of: "taskbar" | "launcher" | "panels" | "windows" | "keyboard" -> "solid"
 //                               (Solid) | "satin" (Satin) | "aurora" (Aurora) | "matte" (Sanded glass) | "clear" (Blur) |
-//                               "liquid" (Liquid glass) | "none" (Clear) | yours
+//                               "liquid" (Liquid glass) | "none" (Clear) | one somebody added
 //   adds(place, pal)            what a place adds to it: its colour, the frost of Liquid glass, what keeps text readable there;
 //                               also "taskbar.docked" (a window touches it) and "keyboard.keys". coat(), glass(): drawn
-//   materialInfo(id)            a field material's manifest and build (qml/Atom/materials: builtin.js for Atom's own, yours
-//                               from ~/.local/state/rice/materials.json, `atom material add`), or null (liquid, unknown)
-//   materialParams(id)          its parameters' values as a vector4d
-//   moduleMode, moduleEnabled, moduleOpt      a module's switch and its options (modules.<id>)
+//   materialInfo(id)            the material as its add-on declares it, with its build (`qsb`: a url); null: Atom draws that one
+//                               itself (Liquid glass), or there's none of that name
+//   materialParams(id)          its options' values as a vector4d
+//   moduleEnabled("marta.tides"), moduleOpt("marta.tides", "sea")  is an add-on on, and one of its options as it is
+//   things("button")            what the add-ons that are on bring (Rice Things has them all); optionsOf(thing): what one has to set
 Item {
     id: prefs
     visible: false
     WatchedJson {
         id: file
+        atOnce: true
         path: String(StandardPaths.writableLocation(StandardPaths.HomeLocation)).replace(/^file:\/\//, "") + "/.config/atom-plasma/settings.json"
     }
     readonly property var value: file.value || ({})             // the file as it is: only what was chosen
@@ -34,12 +35,7 @@ Item {
         return data
     }
     // what's declared of it: { kind, default, each (a screen can have its own) ... }, null when there's none of that name
-    function option(path) {
-        if (Options.OPTIONS[path]) return Options.OPTIONS[path]
-        const way = path.split("."), i = way.length === 3 && way[0] === "materials" ? materialInfo(way[1]) : null
-        const p = i && (i.params || []).find(p => p.id === way[2])
-        return p ? { kind: "number", lo: p.min, hi: p.max, step: p.step, default: p.default } : null
-    }
+    function option(path) { return Options.OPTIONS[path] || Things.options[path] || null }
     // `v` as option `o` can have it (a number past an end is that end), undefined where it makes no sense: atom/options/kinds.py near()
     function near(o, v) {
         switch (o.kind) {
@@ -52,7 +48,7 @@ Item {
         }
         case "choice": {
             const of = o.of || (o.there ? prefs[o.there] : null)
-            return typeof v === "string" && (of ? of.indexOf(v) >= 0 : /^[\w-]+$/.test(v)) ? v : undefined
+            return typeof v === "string" && (of ? of.indexOf(v) >= 0 : /^[\w./-]+$/.test(v)) ? v : undefined
         }
         case "colour": {
             const s = typeof v === "string" ? v.trim().toLowerCase() : null
@@ -67,6 +63,10 @@ Item {
     function get(path, on) {
         const o = option(path)
         if (!o) { console.warn("Atom has no setting called", path); return undefined }
+        return chosen(o, path, on)
+    }
+    // (what's declared of it in hand: the options of a thing that's just going aren't in `option()` any more)
+    function chosen(o, path, on) {
         const pal = on && typeof on === "object" ? on : null, v = (pal && pal.values) || ({})
         const id = pal ? (v._display ? v._display.id : "") : on || ""
         const worn = o.each ? tried("set", pal && pal.output) : trying && trying.set
@@ -88,41 +88,32 @@ Item {
     // under a veil it faded to half), at this strength; the glass's veil is the power page's.
     readonly property real grainAlpha: 0.05
     readonly property real glassVeil: 0.52
-    // your materials, as `atom material add/sync` built them: only the ones built against this frame
-    WatchedJson {
-        id: userMaterialsFile
-        path: String(StandardPaths.writableLocation(StandardPaths.HomeLocation)).replace(/^file:\/\//, "") + "/.local/state/rice/materials.json"
-    }
-    readonly property var userMaterials: {
-        const v = userMaterialsFile.value
+    // the ones there are (an added one built for another frame than this one waits for its new build: atom/material_kit.py)
+    readonly property var materialList: Things.all("material").filter(t => !t.frame || t.frame === Things.frame)
+    readonly property var materials: materialList.map(t => t.key)
+    readonly property var keyMaterials: [""].concat(materialList.filter(t => t.ground === "opaque" || t.ground === "wallpaper").map(t => t.key))
+    readonly property var fields: {
         const out = {}
-        if (v && v.materials)
-            for (const id in v.materials) {
-                const i = v.materials[id]
-                if (i && i.frame === BuiltinMaterials.FRAME && !BuiltinMaterials.MATERIALS[id] && String(i.qsb || "").startsWith("file://"))
-                    out[id] = i
-            }
+        for (const t of materialList) if (t.qsb) out[t.key] = Object.assign({}, t, { qsb: Things.at(t.qsb) })
         return out
     }
-    readonly property var materials: ["solid", "satin", "aurora", "matte", "clear", "liquid", "none"].concat(Object.keys(userMaterials))
-    readonly property var keyMaterials: [""].concat(materials.filter(id => { const i = materialInfo(id); return !!i && (i.kind === "opaque" || i.kind === "wallpaper") }))
-    function materialInfo(id) { return BuiltinMaterials.MATERIALS[id] || userMaterials[id] || null }
+    function materialInfo(id) { return fields[id] || null }
     function material(pal, part) { return get(part + ".material", pal) }
     function materialParams(id) {
         const i = materialInfo(id), v = [0, 0, 0, 0]
-        for (const [k, p] of ((i && i.params) || []).slice(0, 4).entries()) v[k] = get("materials." + id + "." + p.id)
+        for (const [k, o] of ((i && i.options) || []).slice(0, 4).entries()) v[k] = chosen(o, o.path)
         return Qt.vector4d(v[0], v[1], v[2], v[3])
     }
     // how much of the screen's darkest surface lies over a field material on a surface carrying content (the
     // bar's islands, the sheets, the keyboard): the wallpaper and the mesh stay calm behind icons and text
-    // (the manifests' surfaces.veil: Sanded glass and Clear 0.5, Aurora 0.3)
-    function surfaceVeil(m) { const i = materialInfo(m); return i ? i.surfaceVeil : 0 }
+    // (their surfaces.veil: Sanded glass and Clear 0.5, Aurora 0.3)
+    function surfaceVeil(m) { const i = materialInfo(m); return i ? i.surfaces.veil : 0 }
     // the grain a material wears (Sanded glass 0.05, Satin 0.075; 0: none)
     function materialGrain(m) { const i = materialInfo(m); return i ? i.grain : 0 }
-    // whether owners keep KWin's live blur under it (Blur, Sanded glass, and user materials of the "live" kind)
-    function materialBlurs(m) { const i = materialInfo(m); return !!i && i.kind === "live" }
-    // true transparency (Clear, and user materials of the "transparent" kind): no fill and no KWin blur
-    function materialTransparent(m) { const i = materialInfo(m); return !!i && i.kind === "transparent" }
+    // whether owners keep KWin's live blur under it (laid on what's live: Blur, Sanded glass)
+    function materialBlurs(m) { const i = materialInfo(m); return !!i && i.ground === "live" }
+    // true transparency (Clear): no fill and no KWin blur
+    function materialTransparent(m) { const i = materialInfo(m); return !!i && i.ground === "transparent" }
     // see-through materials where content behind is visible (Clear, Blur, Sanded glass, Liquid glass, user live/transparent)
     function materialSeeThrough(m) { return m === "liquid" || materialBlurs(m) || materialTransparent(m) }
     // ---- what a place adds to its material ----
@@ -253,8 +244,10 @@ Item {
         const l = own.alpha >= calm ? own : over(own, { color: col, alpha: (calm - own.alpha) / Math.max(0.001, 1 - own.alpha) })
         return { color: l.color, alpha: l.alpha * k, frost: mat === "liquid" && a.frost === "auto" ? (overflowing ? 12 : Math.round(4 + 10 * busy)) * k : 0 }
     }
-    // ---- a module: its switch ("on" | "off" | "auto") and its options, over its manifest's own ----
+    // ---- the add-ons: is one on ("on" | "off" | "auto": as it is by itself here), its options, what the ones that are on bring ----
     function moduleMode(id) { const m = at(value, "modules." + id + ".mode"); return m === "on" || m === "off" ? m : "auto" }
-    function moduleEnabled(id, fallback) { const m = moduleMode(id); return m === "auto" ? fallback === undefined || !!fallback : m === "on" }
-    function moduleOpt(id, key, fallback) { const v = at(value, "modules." + id + ".config." + key); return v === undefined || v === null ? fallback : v }
+    function moduleEnabled(id) { const m = moduleMode(id), a = Things.addon(id); return !!a && (a.always || (m === "auto" ? Things.auto(id) : m === "on")) }
+    function moduleOpt(id, key) { return get("modules." + id + ".config." + key) }
+    function optionsOf(thing) { const out = {}; for (const o of thing.options || []) out[o.id] = chosen(o, o.path); return out }
+    function things(kind) { return Things.all(kind).filter(t => moduleEnabled(t.addon)) }
 }

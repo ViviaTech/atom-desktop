@@ -17,7 +17,7 @@ from typing import NamedTuple
 from .. import util
 from .kinds import Wrong                                                    # noqa: F401
 from .stores import STORES                                                 # noqa: F401
-from .table import ALL, DESK, EACH, LOOK, OWN, TABLE, Option, every, find, of_module   # noqa: F401
+from .table import ALL, DESK, EACH, LOOK, OWN, TABLE, Option, every, find, of_addon    # noqa: F401
 
 
 class Unknown(ValueError):
@@ -65,6 +65,12 @@ def own(path, screen, cfg=None):
     opt = named(path)
     store = STORES[opt.store]
     return store.get(cfg if cfg is not None and opt.store == "settings" else store.load(), opt, screen)
+
+
+def of_thing(t, cfg=None):
+    """{name: value} of what a thing an add-on brings has to set (atom/addons)."""
+    cfg = util.settings() if cfg is None else cfg
+    return {o.path.rpartition(".")[2]: used(o, cfg) for o in t.options}
 
 
 def section(prefix, screen=None, cfg=None):

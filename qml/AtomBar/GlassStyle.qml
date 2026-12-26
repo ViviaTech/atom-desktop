@@ -24,7 +24,7 @@ BarStyle {
     property real plateCorner: 0                // the plate's corners toward the desktop
     property real plateInset: 0                 // on the plate, an island's own look (jewel, hover) sits this far inside its place
 
-    // an enum of this style's options (style.json), or the one being tried on: `map`'s value for it, else `map[fallback]`
+    // a choice of this style's options, or the one being tried on: `map`'s value for it, else `map[fallback]`
     readonly property var tried: Prefs.tried("bar", style.bar ? style.bar.screenName : "") || ({})
     function pick(key, map, fallback) {
         const v = String(style.tried[key] ?? (style.options || {})[key] ?? "")

@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "quiet",
+  "name": "Quiet",
+  "order": 10,
+  "line": "Small, on a calm corner of the wallpaper; point at it for the next hours' weather.",
+  "icon": "schedule",
+  "brings": [{"kind": "face", "where": ["desktop"], "depth": true, "built_in": true}]
+}

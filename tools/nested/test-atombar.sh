@@ -353,7 +353,7 @@ if made:
           (tp and [(i["id"], [x[1] for x in i["items"]]) for i in tp["islands"]], re.findall(r"templated .*", app)))
     sy, sb = last(phase("styled"), made.group(1)), last(phase("styled back"), made.group(1))
     check("a Style and StyleOptions written by script reach the running bar (an unknown style: islands)",
-          'the style "nope" didn\'t load' in phase("styled") and sy is not None and sy["style"] == "islands"
+          'there\'s no style "nope"' in phase("styled") and sy is not None and sy["style"] == "islands"
           and sy["options"] == {"probe": 1}, (sy and sy["options"], re.findall(r"styled .*", app)))
     check("and back", sb is not None and sb["options"] == {} and sb["style"] == "islands", sb and (sb["style"], sb["options"]))
 br, brr, brb = reports("bridge"), reports("bridge read"), reports("bridge back")

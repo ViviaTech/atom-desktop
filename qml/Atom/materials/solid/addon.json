@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "solid",
+  "name": "Solid",
+  "order": 10,
+  "line": "Solid: nothing behind it ever shows.",
+  "icon": "texture",
+  "brings": [{"kind": "material", "ground": "opaque", "inputs": ["palette"], "windows": {"veil": 0.0, "grain": 0.0}}]
+}

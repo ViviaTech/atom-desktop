@@ -92,7 +92,7 @@ Item {
     property string tab: "whole"
     readonly property var place: win.tabs.find(t => t.id === win.tab)
     readonly property string part: win.place.part || ""
-    function option(key) { return ((looks.barStyle && looks.barStyle.options) || []).find(o => o.key === key && o.type === "enum") || null }
+    function option(key) { return ((looks.barStyle && looks.barStyle.options) || []).find(o => o.id === key && o.kind === "choice") || null }
     readonly property var questions: win.tab === "whole" ? [{ id: "ready", name: "Atom's looks" }, { id: "saved", name: "Your looks" }, { id: "lately", name: "Worn lately" }]
         : win.tab === "strip" ? [{ id: "strip", name: "Look" }, { id: "stripsize", name: "Size" }, { id: "fine", name: "Fine tune" }]
         : win.tab !== "taskbar" ? [{ id: "material", name: "Material" }, { id: "fine", name: "Fine tune" }]
@@ -138,16 +138,17 @@ Item {
     }
     function nearest(list, now) { const s = list.find(x => Math.abs(x[1] - now) < 0.02); return (s ? s[1] : now).toFixed(2) }
     function time(at) { const t = new Date(at * 1000); return (t.toDateString() === new Date().toDateString() ? "" : Region.date(t, "ddd") + " ") + Region.time(t) }
+    function madeBy(thing) { const a = Things.addon(thing.addon); return a && a.by ? " By " + a.by + "." : "" }        // (nothing for Atom's own)
     function answersNow() {
         switch (win.question) {
         case "ready": return looks.ready.map(r => ({ id: r.id, name: r.name, line: r.desc, kind: "look", value: looks.readyLook(r) }))
         case "saved": return ((looks.page && looks.page.presets) || []).map(p => ({ id: p.name, name: p.name, line: "It brings its wallpapers and colours too.", kind: "look", value: p, press: true }))
         case "lately": return looks.before.filter((s, i, all) => !i || JSON.stringify(all[i - 1].desk.look) !== JSON.stringify(s.desk.look))
             .map(s => ({ id: String(s.id), name: win.time(s.at), line: "How everything was before " + s.what + ".", kind: "look", value: s.desk.look, press: true }))
-        case "style": return looks.barStyles.map(s => ({ id: s.id, name: s.name, line: s.description || "", kind: "style", value: s.preview || {} }))
-        case "material": return looks.materialCatalog.map(m => ({ id: m.id, name: m.name, line: m.desc + (m.author && !m.builtin ? " By " + m.author + "." : ""), kind: "material", material: m.id }))
+        case "style": return looks.barStyles.map(s => ({ id: s.key, name: s.name, line: s.line || "", kind: "style", value: s.preview || {} }))
+        case "material": return looks.materialList.map(m => ({ id: m.key, name: m.name, line: (m.line || "") + win.madeBy(m), kind: "material", material: m.key }))
             .concat(Prefs.mixes.map(m => ({ id: "mix:" + m.id, name: m.name, line: "Your mix, with " + looks.materialNames[m.material] + ".", kind: "material", material: m.material, mix: m.id })))
-        case "corner": case "gap": return win.option(win.question).values.map(v => ({ id: v, name: Words.shape(v), line: Words.shapeLine(v), kind: win.question, value: v }))
+        case "corner": case "gap": return win.option(win.question).of.map(v => ({ id: v, name: win.option(win.question).names[v], line: Words.shapeLine(v), kind: win.question, value: v }))
         case "size": return win.sizes("size", win.barSizes, win.sizeNow, { Normal: "What suits this screen and how far away it is.", Huge: "For a screen across the room." })
         case "strip": return [{ id: "pills", name: "Pills", line: "A pill for each open window.", kind: "strip", value: "pills" }, { id: "line", name: "Line", line: "Thinner, for games and films.", kind: "strip", value: "line" },
                               { id: "off", name: "Hidden", line: "Nothing at the top of the screen.", kind: "strip", value: "off" }]

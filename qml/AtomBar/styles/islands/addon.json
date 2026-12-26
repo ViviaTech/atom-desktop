@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "id": "islands",
+  "name": "Islands",
+  "order": 10,
+  "line": "Notches in the screen's edge, the outer ones tucked into its corners.",
+  "icon": "dock_to_bottom",
+  "brings": [
+    {
+      "kind": "style",
+      "window": {"floating": false, "floatingApplets": false, "lengthMode": "fill"},
+      "options": [
+        {"id": "corner", "type": "choice", "name": "Corners", "default": "soft", "of": {"square": "Square", "soft": "Soft", "round": "Round"}},
+        {"id": "gap", "type": "choice", "name": "Between islands", "default": "normal", "of": {"tight": "Tight", "normal": "Normal", "wide": "Airy"}}
+      ],
+      "each": [{"id": "role", "type": "choice", "name": "Role", "of": {"": "Plain", "jewel": "Jewel"}, "default": ""}],
+      "honours": ["position", "alignment", "length", "size", "visibility"],
+      "preview": {"island": 4}
+    }
+  ]
+}

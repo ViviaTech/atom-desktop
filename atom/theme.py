@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 from . import apps, changes, depth, displays, icons, kde, kwin, materials, options, palette, presets, screens, settings_skin, terminals, told, tokens, undo, util, walls
+from .addons import commands, index, store
 from .util import HOME, ROOT, STATE
 
 COLOURS = {"mood": "colours.mood", "primary": "colours.primary", "secondary": "colours.secondary", "tertiary": "colours.tertiary",
@@ -232,7 +233,11 @@ def pick(arg, target="focused", preset=""):
     output), or a theme (preset) loaded, then the whole re-theme. Exits non-zero if a step failed."""
     util.hold_lock()
     tokens.write()      # qml/Rice/Tokens.qml, from the design tokens
-    options.write_js()  # qml/Atom/options.js, from the settings there are
+    options.write_js()          # qml/Atom/options.js, from the settings there are
+    index.write_js()            # qml/Rice/things.js, from the addon.json of Atom's own things
+    if arg == "restore":        # (at login)
+        commands.verify()
+        store.tidy()
     ss = screens.screens()
     if preset:      # load: the other screens first, then the lead one themes everything like a pick
         arg, target, preset = preset_prepare(preset, ss)
@@ -380,7 +385,7 @@ def pictures(ss=None):
 def page():
     """Everything the Theme page shows, in one go (one process instead of three), at once: it makes no pictures. `pending` are
     the small ones that aren't there yet: `rice.py walls-index`, which the page starts beside this, makes them (walls.MADE)."""
-    from . import bar, deskclock, lock, modules, panel, selectors
+    from . import bar, deskclock, lock, modules, panel
     cfg = util.settings()
     ss = screens.screens()
     ds = displays.probe()
@@ -396,12 +401,11 @@ def page():
             "screens": screens_info([dict(s) for s in ss]), "presets": presets_info(ss),
             "presetLen": presets.PRESET_LEN, "moods": list(palette.MOODS), "ui": ui_info(ds),
             "ready": presets.READY,                     # the looks that come with Atom
-            "bar": bar.page(),                          # each screen's taskbar and the styles there are
+            "bar": bar.page(),                          # each screen's taskbar
             "modules": modules.state_list(cfg, tiers=modules.EXTERNAL_TIERS),
             "depth": depth.info(cfg),                   # the desk clock's depth effect (Desktop section)
             "clock": deskclock.info(cfg),               # what the desktop's clock looks like (the same section)
             "lock": lock.info(cfg),
             "icons": icons.current(cfg),
-            "selector": selectors.info(cfg),
             "missingBarModules": panel.missing_meter_plasmoids(cfg),
             "arrangement": {"problem": displays.describe(issues, ds), "fix": fix}}

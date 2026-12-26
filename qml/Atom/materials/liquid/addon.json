@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "liquid",
+  "name": "Liquid glass",
+  "order": 60,
+  "line": "A lens: what's behind it bends at the rim.",
+  "icon": "texture",
+  "brings": [{"kind": "material", "ground": "live", "inputs": ["palette"], "built_in": true}]
+}

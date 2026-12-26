@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "depth",
+  "name": "Depth effect",
+  "core": true,
+  "order": 85,
+  "line": "The desktop's clock stands behind the wallpaper's scenery",
+  "icon": "layers",
+  "setup": "@/bin/depth.py",
+  "hooks": ["enable", "disable", "doctor"],
+  "on": false,
+  "desk": true
+}

@@ -19,6 +19,7 @@ Item {
     property string path: ""            // absolute
     property bool active: true          // inactive: no reads (the watch stays, it costs nothing)
     property int debounce: 60           // ms
+    property bool atOnce: false         // what it says is there before anything asks (Prefs, Things: every widget starts by asking them)
     property var value: null            // the parsed file; null while it's missing or empty
     property string raw: ""             // the text `value` came from
     property bool answered: false       // a read has come back at all (without QML_XHR_ALLOW_FILE_READ, none does)
@@ -74,7 +75,8 @@ Item {
         } else {
             watch = folderWatch.createObject(wj)
         }
-        if (active) read()
+        if (active && atOnce && watch && typeof watch.read === "function") { answered = true; take(watch.read()) }       // (Atom.Native's)
+        else if (active) read()
     }
     onActiveChanged: if (active) read()
     onPathChanged: { raw = ""; if (active) read() }

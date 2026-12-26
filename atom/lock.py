@@ -2,18 +2,21 @@
 over it at a touch.
 
 Plasma's lock screen (kscreenlocker_greet) has one public way in: a wallpaper plugin of its own (kscreenlockerrc
-[Greeter] WallpaperPlugin). Atom's is `wallpapers/com.viviatech.lock`: the greeter shows it, blurs it and puts the
-password prompt over it when somebody touches the keyboard or the mouse, so nothing here ever sees a password.
+[Greeter] WallpaperPlugin). Atom's is `wallpapers/com.viviatech.lock`: the greeter shows it, blurs it and puts its own
+password prompt over it when somebody touches the keyboard or the mouse. Nothing of Atom's looks at that. A face somebody
+added runs in the same window and could, so adding one says that it draws there (atom/addons/commands.py about()).
 
     What must never happen is a lock screen that can't be opened. kscreenlocker 6.8.4 crashes on a plugin whose
     main.qml doesn't load, tries three more times without the graphics card and then gives up. So main.qml is a
     picture and a few Loaders, imports nothing of Atom's, and everything else (the data, the face) is loaded inside
     those: what fails to load isn't there, and the picture and the prompt are. And it's switched on only after
     Plasma's greeter opened it on the side (`works()`), once per version of the greeter: a Plasma update puts Plasma's
-    own back until that went well again (`ensure()`, at login and on every theming).
+    own back until that went well again (`ensure()`, at login and on every theming). A face somebody added is tried the same
+    way, with graphics, before the lock screen wears it (`fits()`): one that doesn't load, crashes the greeter or keeps it
+    from answering never gets there, and Atom's first face shows instead.
 
-A face is how the time stands on the picture: `qml/AtomLock/faces/<id>/Face.qml` + face.json (monument, still, orbit;
-the contract is in qml/AtomLock/README.md), yours in ~/.config/atom-plasma/lock-faces/<id>/. settings lock.face names
+A face is how the time stands on the picture: an add-on's thing of the kind "face" (qml/AtomLock/faces: monument, still, orbit;
+the contract is in qml/AtomLock/README.md). settings lock.face names
 one ("plasma": Plasma's own picture and clock); lock.depth puts the time behind the wallpaper's foreground (true, false
 or "auto": as the desk clock's own depth effect; the model is that one's, atom/depth.py, fetched the first time).
 
@@ -25,22 +28,17 @@ loads: every theming, a finished depth job and new weather write their part agai
 import hashlib
 import json
 import os
-import re
 import subprocess
 import tempfile
 import time
 from pathlib import Path
 
-from . import changes, options, util
+from . import addons, changes, options, util
 from .util import CACHE, HOME, ROOT, STATE
 
 PLUGIN = "com.viviatech.lock"
 PACKAGE = ROOT / "wallpapers" / PLUGIN
-FACES = ROOT / "qml/AtomLock/faces"
-USER_FACES = HOME / ".config/atom-plasma/lock-faces"
-ORDER = ("monument", "still", "orbit")
 PLASMA = "plasma"                       # Plasma's own lock screen picture and clock
-ID = re.compile(r"^[a-z0-9-]+$")
 OUT = STATE / "lock"
 DATA, WEATHER = OUT / "Data.qml", OUT / "Weather.qml"
 LAST = OUT / "data.json"                # the same for Atom itself: to redo it, and for the Theme page's cards
@@ -52,25 +50,9 @@ GREETERS = ("/usr/lib/kscreenlocker_greet", "/usr/libexec/kscreenlocker_greet", 
 
 # ---------------------------------------------------------------------------------------------- the faces
 
-def _face(d, builtin):
-    if not ID.match(d.name) or not (d / "Face.qml").is_file():
-        return None
-    meta = util.load_json(d / "face.json", {}) or {}
-    meta = meta if isinstance(meta, dict) else {}
-    return {"id": d.name, "name": str(meta.get("name") or d.name.replace("-", " ").capitalize()),
-            "description": str(meta.get("description") or ""), "depth": bool(meta.get("depth", False)), "builtin": builtin,
-            "path": str(d / "Face.qml")}
-
-
 def faces():
-    """Every face there is: the built-in ones, then yours (a built-in's id always means the built-in)."""
-    out = {}
-    for root, builtin in ((FACES, True), (USER_FACES, False)):
-        for d in sorted(root.iterdir()) if root.is_dir() else ():
-            if d.is_dir() and d.name not in out and d.name != PLASMA and (f := _face(d, builtin)):
-                out[d.name] = f
-    rank = {k: i for i, k in enumerate(ORDER)}
-    return sorted(out.values(), key=lambda f: (rank.get(f["id"], len(ORDER)), f["name"].lower()))
+    """Every face it can wear (atom/addons): Atom's, then the added ones."""
+    return [t for t in addons.things("face") if "lock" in t["where"]]
 
 
 def current(cfg=None):
@@ -551,7 +533,8 @@ def _uri(path):
 def _placed(d, cfg=None):
     """A screen's data with its places and masks as they are on file now."""
     where, masks = places(d["original"], _screen(d), cfg)
-    return dict(d, places=where, masks={k: _uri(m) for k, m in masks.items()})
+    f = addons.thing("face", current(cfg))
+    return dict(d, places=where, masks={k: _uri(m) for k, m in masks.items()}, options=options.of_thing(f, cfg) if f else {})
 
 
 def _screen(d, name=""):
@@ -560,10 +543,13 @@ def _screen(d, name=""):
 
 
 def write_data(screens, main="", cfg=None):
-    f = next((f for f in faces() if f["id"] == current(cfg)), None)
+    f = next((t for t in faces() if t.key == current(cfg)), None)
     if not f or not screens:
         return False
-    d = {"face": f["id"], "url": Path(f["path"]).as_uri(), "main": main, "screens": screens}
+    if not fits(f, screens):
+        f = faces()[0]
+        screens = {n: dict(x, options=options.of_thing(f, cfg)) for n, x in screens.items()}
+    d = {"face": f.key, "url": f.file.as_uri(), "main": main, "screens": screens}
     util.save_json(LAST, d)
     return util.write_if_changed(DATA, _qml(d))
 
@@ -631,9 +617,10 @@ def _stamp(exe):
 READY = "ATOM lock picture"             # what main.qml says once it's there
 
 
-def try_out(exe, seconds=8):
-    """Does Plasma's greeter open Atom's plugin? It runs in its testing mode (locks nothing), off screen, with a config
-    of its own, until the plugin says it's there."""
+def _testing(exe, env, seconds, answer, given=None):
+    """Plasma's greeter in its testing mode (it locks nothing), off screen, with a config of its own and Atom's plugin, which
+    gets `given` (the data; None: the real one). What `answer(what it said so far)` makes of it once that isn't None and the
+    greeter still runs; else False."""
     from . import kde
     with tempfile.TemporaryDirectory(prefix="atom-lock-") as d:
         conf = Path(d) / "config"
@@ -641,29 +628,74 @@ def try_out(exe, seconds=8):
         data = Path(d) / "data/plasma/wallpapers"
         data.mkdir(parents=True)
         (data / PLUGIN).symlink_to(PACKAGE)
-        (conf / "kscreenlockerrc").write_text(kde.kde_dump({g: {k: v for k, v in ks.items() if v is not None}
-                                                           for g, ks in plasma_keys(True).items()}))
+        keys = plasma_keys(True)
+        if given:
+            (Path(d) / DATA.name).write_text(_qml(given))
+            keys["Greeter", "Wallpaper", PLUGIN, "General"] = {"Folder": Path(d).as_uri() + "/"}
+        (conf / "kscreenlockerrc").write_text(kde.kde_dump({g: {k: v for k, v in ks.items() if v is not None} for g, ks in keys.items()}))
         env = {**os.environ, "XDG_CONFIG_HOME": str(conf), "XDG_DATA_HOME": str(Path(d) / "data"),
-               "QT_QPA_PLATFORM": "offscreen", "QT_QUICK_BACKEND": "software", "QT_FORCE_STDERR_LOGGING": "1"}
+               "QT_QPA_PLATFORM": "offscreen", "QT_FORCE_STDERR_LOGGING": "1", **env}
         env.pop("WAYLAND_DISPLAY", None)
         log = Path(d) / "log"
         with open(log, "wb") as f:
             p = subprocess.Popen([exe, "--testing"], env=env, stdin=subprocess.DEVNULL, stdout=f, stderr=f)
-            end = time.monotonic() + seconds
-            ok = False
-            while time.monotonic() < end and p.poll() is None:
-                if READY.encode() in log.read_bytes():
-                    time.sleep(0.5)                          # (past its first frame)
-                    ok = p.poll() is None
-                    break
+            end, said = time.monotonic() + seconds, None
+            while said is None and time.monotonic() < end and p.poll() is None:
                 time.sleep(0.1)
+                said = answer(log.read_text(errors="replace"))
+            time.sleep(0.5 if said else 0)                   # (past its first frame)
+            ok = said if p.poll() is None else False
             if p.poll() is None:
                 p.kill()
             p.wait()
-        if not ok:
-            util.warn("lock screen: Plasma's greeter didn't open Atom's: %s",
-                      " | ".join(log.read_text(errors="replace").strip().splitlines()[-4:]) or f"exit {p.returncode}")
-        return ok
+        if ok or ok == "":
+            return ok
+        util.warn("lock screen: Plasma's greeter didn't open %s: %s", given["url"] if given else "Atom's",
+                  " | ".join(log.read_text(errors="replace").strip().splitlines()[-4:]) or f"exit {p.returncode}")
+        return False
+
+
+def try_out(exe, seconds=8):
+    """Does Plasma's greeter open Atom's plugin?"""
+    return _testing(exe, {"QT_QUICK_BACKEND": "software"}, seconds, lambda said: True if READY in said else None)
+
+
+BEAT = "ATOM lock beat "                # and what it says every second of a trial: does it draw, the face's Loader, is it no face
+BEATS = 2                               # that many with the face there, one after the other: it loaded, and goes on answering
+BLIND = "false 0 false"                 # nothing is drawn: no graphics off screen here
+
+
+def try_face(exe, given, seconds=12):
+    """Does the greeter show the face of `given` (the lock screen's data) and go on? "": there's no telling here."""
+    def answer(said):
+        beats = [ln.partition(BEAT)[2].strip() for ln in said.splitlines() if BEAT in ln]
+        if len(beats) > 4 and set(beats) == {BLIND}:
+            return ""
+        now = [b for b in beats if b != BLIND]
+        return None if len(now) < BEATS else set(now) == {"true 1 false"}
+    return _testing(exe, {"QT_QUICK_BACKEND": "rhi", "QSG_RHI_BACKEND": "opengl"}, seconds, answer, given)
+
+
+def fits(f, screens):
+    """Can the lock screen wear the face `f`? Atom's own can; somebody else's is tried first, once per version of it and of the
+    greeter (the answer's on file). A few seconds."""
+    if f.addon.own or not (exe := greeter()):
+        return True
+    was, of = util.load_json(WORKS, {}) or {}, addons.store.digest(f.addon.folder) + _stamp(exe)
+    if (tried := was.get("face") or {}).get("of") != of or tried.get("key") != f.key:
+        one = dict(next(iter(screens.values())), trial=True)
+        trial = lambda x: try_face(exe, {"face": x.key, "url": x.file.as_uri(), "main": "", "screens": {"": one}})
+        said = trial(f)
+        if said == "" or not said and not trial(faces()[0]):        # (Atom's own doesn't draw here either: it's not the face)
+            return True
+        util.save_json(WORKS, was | {"face": (tried := {"of": of, "key": f.key, "name": f.name, "ok": said})})
+    return tried["ok"]
+
+
+def refused(cfg=None):
+    """Why the lock screen doesn't wear the face it should, in words; "": it does."""
+    tried = (util.load_json(WORKS, {}) or {}).get("face") or {}
+    return f"{tried['name']} didn't open there on a try, or didn't answer any more: {faces()[0].name} shows instead" if tried.get("key") == current(cfg) and tried.get("ok") is False else ""
 
 
 def works():
@@ -673,7 +705,7 @@ def works():
         return False
     stamp, was = _stamp(exe), util.load_json(WORKS, {}) or {}
     if was.get("stamp") != stamp:
-        was = {"stamp": stamp, "ok": try_out(exe)}
+        was |= {"stamp": stamp, "ok": try_out(exe)}
         util.save_json(WORKS, was)
     return bool(was.get("ok"))
 
@@ -725,12 +757,14 @@ def ask_depth(cfg=None):
 
 
 def info(cfg=None):
-    """For the Theme page: the faces, what's in use, what the depth effect costs (its cards draw what's in LAST)."""
+    """For the Theme page: the face in use, what the depth effect costs (its cards draw what's in LAST)."""
     from . import depth
     cfg = util.settings() if cfg is None else cfg
     was = util.load_json(WORKS, {}) or {}
-    return {"faces": faces(), "current": current(cfg), "depth": depth_on(cfg), "installed": depth.info(cfg)["installed"],
-            "refused": on(cfg) and was.get("ok") is False, "last": str(LAST)}
+    return {"current": current(cfg), "depth": depth_on(cfg), "installed": depth.info(cfg)["installed"],
+            "refused": "This version of Plasma didn't open Atom's lock screen when Atom tried it, so Plasma's own is up. Atom tries again after the next "
+                       "update of either." if on(cfg) and was.get("ok") is False else f"{why}." if (why := refused(cfg)) else "",
+            "last": str(LAST)}
 
 
 def doctor():
@@ -744,6 +778,8 @@ def doctor():
     out = [(have == PLUGIN, "the lock screen is Atom's", "atom lockscreen " + current())]
     if exe and was.get("stamp") == _stamp(exe):
         out.append((bool(was.get("ok")), "Plasma's lock screen opens Atom's part of it", "see ~/.local/state/rice/rice.log"))
+    if why := refused():
+        out.append((False, f"the lock screen's face: {why}", "atom lockscreen NAME for another; ~/.local/state/rice/rice.log says more"))
     return out
 
 
@@ -752,4 +788,4 @@ def main(args):
     if args == ["sync"]:
         sync()
         return 0
-    return "atom lockscreen [" + "|".join([*(f["id"] for f in faces()), PLASMA]) + "] | depth on|off|auto"
+    return "atom lockscreen [" + "|".join([*(t.key for t in faces()), PLASMA]) + "] | depth on|off|auto"

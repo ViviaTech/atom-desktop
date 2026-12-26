@@ -1,5 +1,5 @@
 import QtQuick
-import "../../Rice/Region.js" as Region
+import "Region.js" as Region      // (a link to Rice's: neither the lock screen nor an added face has a path to it)
 
 // What every face of the lock screen, and of the desktop's clock, starts from (qml/AtomLock/README.md has the contract): what it's given, and what
 // each of them works out of that.
@@ -28,6 +28,7 @@ Item {
     // ---- what it makes of it
     property string id_: ""              // the face's name in `places` and `masks`
     readonly property var place: d && d.places && d.places[id_] ? d.places[id_] : null
+    readonly property var options: (d && d.options) || ({})     // what it has to set (its addon.json), as it's set
     readonly property string near: d && d.masks && d.masks[id_] ? d.masks[id_] : ""     // the foreground's mask
     readonly property bool tall: height > width
     readonly property real u: Math.max(0.6, (tall ? width * 0.76 : Math.min(height, width * 0.5625)) / 1252)    // a design px

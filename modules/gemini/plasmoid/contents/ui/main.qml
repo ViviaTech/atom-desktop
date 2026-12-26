@@ -29,11 +29,11 @@ PlasmoidItem {
     readonly property real uiScale: pal.uiScale * ctx.grow
 
     // The module's live settings (Atom.Prefs watches ~/.config/atom-plasma/settings.json)
-    readonly property bool moduleOn: Prefs.moduleEnabled("gemini", true)
-    readonly property string starStyle: String(Prefs.moduleOpt("gemini", "star_style", "iridescent"))
-    readonly property bool ripplesOn: !!Prefs.moduleOpt("gemini", "ripples", true)
-    readonly property bool alertsOn: !!Prefs.moduleOpt("gemini", "alerts", true)
-    readonly property bool show3p: !!Prefs.moduleOpt("gemini", "show_3p", false)
+    readonly property bool moduleOn: Prefs.moduleEnabled("gemini")
+    readonly property string starStyle: String(Prefs.moduleOpt("gemini", "star_style"))
+    readonly property bool ripplesOn: Prefs.moduleOpt("gemini", "ripples")
+    readonly property bool alertsOn: Prefs.moduleOpt("gemini", "alerts")
+    readonly property bool show3p: Prefs.moduleOpt("gemini", "show_3p")
     onModuleOnChanged: if (!moduleOn && panelOpen) closePanel()
 
     readonly property bool live: moduleOn && (Shell.barShown(myScreenName) || panelOpen)

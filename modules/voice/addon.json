@@ -1,0 +1,217 @@
+{
+  "format": 1,
+  "id": "voice",
+  "name": "Voice Agent",
+  "order": 40,
+  "line": "Say its name and ask: it answers aloud and gets things done",
+  "icon": "graphic_eq",
+  "accent": "#5ec8e5",
+  "setup": "bin/atom-voice",
+  "on": false,
+  "options": [
+    {
+      "id": "name",
+      "type": "text",
+      "name": "Name",
+      "line": "What it calls itself, and the word that wakes it: just say the name, no “hey” needed, the English, Spanish or Portuguese way. Jarvis is the exception: it keeps its trained “hey Jarvis” model.",
+      "default": "Jarvis",
+      "group": "Its voice and language"
+    },
+    {
+      "id": "voice",
+      "type": "choice",
+      "name": "Voice",
+      "line": "How it sounds. Kokoro voices sound the most natural (English); Supertonic is quicker and speaks 31 languages. A new voice downloads its model the first time (Kokoro ~350 MB, Supertonic ~130 MB).",
+      "default": "kokoro:bm_george",
+      "group": "Its voice and language",
+      "of": {
+        "kokoro:bm_george": "George · British",
+        "kokoro:bm_lewis": "Lewis · British, deep",
+        "kokoro:bm_fable": "Fable · British",
+        "kokoro:am_michael": "Michael · American",
+        "kokoro:af_heart": "Heart · American",
+        "kokoro:bf_emma": "Emma · British",
+        "supertonic:5": "Supertonic · Male 1",
+        "supertonic:8": "Supertonic · Male 2",
+        "supertonic:0": "Supertonic · Female 1",
+        "supertonic:2": "Supertonic · Female 2"
+      }
+    },
+    {
+      "id": "language",
+      "type": "choice",
+      "name": "Main language",
+      "line": "Speak English, Spanish or Portuguese, whichever you like: it hears all three and answers in the one you used. This is the one it falls back on when it can't tell. Spanish and Portuguese answers use a Supertonic voice.",
+      "default": "en",
+      "group": "Its voice and language",
+      "of": {"en": "English", "pt": "Português", "es": "Español"}
+    },
+    {
+      "id": "pause",
+      "type": "choice",
+      "name": "Time to think",
+      "line": "How long you can pause mid-request before it answers. It listens for whether you sound finished: a pause that sounds unfinished (or ends on “the”, “and”, “um”) gets the longest wait. Talk on right after a request and it waits for the rest.",
+      "default": "patient",
+      "group": "Listening",
+      "of": {"patient": "Patient · up to 3 s", "normal": "Normal · up to 2.4 s", "snappy": "Snappy · up to 1.8 s"}
+    },
+    {
+      "id": "follow_up",
+      "type": "switch",
+      "name": "Keep the conversation going",
+      "line": "After it answers, it listens actively for a few seconds and then stays ready for a minute so you can keep talking without repeating its name.",
+      "default": true,
+      "group": "Listening"
+    },
+    {
+      "id": "barge_in",
+      "type": "switch",
+      "name": "Interrupt by talking",
+      "line": "Talking over it stops it. Needs headphones: through speakers it would hear itself. Its name always interrupts it.",
+      "default": false,
+      "group": "Listening"
+    },
+    {
+      "id": "speaker_lock",
+      "type": "switch",
+      "name": "Stick to your voice",
+      "line": "During follow-ups and interruptions, ignore other voices in the room (and its own speaker echo) unless someone calls it by name.",
+      "default": true,
+      "group": "Listening"
+    },
+    {
+      "id": "guard",
+      "type": "switch",
+      "name": "Ignore other talk",
+      "line": "After it hears its name, it checks that what followed sounds like a request for it. Noise, a story, or something said to someone else is ignored (it closes with its usual soft tone). Off: every wake is answered.",
+      "default": true,
+      "group": "Listening"
+    },
+    {
+      "id": "wake_threshold",
+      "type": "number",
+      "name": "How sure it must be",
+      "line": "How much a sound has to be like its name to wake it. Higher: it wakes less often by mistake, and misses you more often.",
+      "default": 0.5,
+      "group": "Listening",
+      "min": 0.1,
+      "max": 0.9,
+      "step": 0.05
+    },
+    {
+      "id": "mic",
+      "type": "text",
+      "name": "Microphone",
+      "line": "To listen on another one, a part of its name as `wpctl status` lists it under Sources.",
+      "default": "",
+      "group": "Listening",
+      "hint": "The default microphone"
+    },
+    {
+      "id": "engine",
+      "type": "choice",
+      "name": "Runs on",
+      "line": "Claude Code gives it Claude Code's tools, subagents and memory, on your Claude sign-in (it counts toward your plan's limits). The Claude API is lighter and needs a key (atom-voice key).",
+      "default": "claude_code",
+      "group": "What it runs on",
+      "of": {"claude_code": "Claude Code · your subscription", "api": "Claude API · an API key"}
+    },
+    {
+      "id": "brain",
+      "type": "choice",
+      "name": "Brain",
+      "line": "The model that talks with you and runs multi-step desktop actions. Sonnet handles complex requests reliably; Haiku is lighter and cheaper. Big coding jobs run on the model you name.",
+      "default": "sonnet",
+      "group": "What it runs on",
+      "of": {"sonnet": "Sonnet 5.5 · smarter", "haiku": "Haiku 5.5 · fast"}
+    },
+    {
+      "id": "t3_jobs",
+      "type": "switch",
+      "name": "Big jobs in T3 Code",
+      "line": "With T3 Code installed and open, real work (fixes, builds, long research) starts as a T3 Code thread you can watch and carry on there, and it can bring in other agents T3 Code runs (Gemini, Codex and more). Off, or without T3 Code, it runs as a hidden Claude Code subagent. Only when it runs on Claude Code.",
+      "default": true,
+      "group": "What it runs on"
+    },
+    {
+      "id": "claude_memory",
+      "type": "switch",
+      "name": "Knows what Claude Code knows",
+      "line": "With the Claude API, it reads your global Claude Code memory (~/.claude/CLAUDE.md) so it knows you and this machine. On Claude Code it always does.",
+      "default": true,
+      "group": "What it runs on"
+    },
+    {
+      "id": "web_search",
+      "type": "switch",
+      "name": "Web search",
+      "line": "It may search the web for current facts (news, scores, prices).",
+      "default": true,
+      "group": "What it runs on"
+    },
+    {
+      "id": "duck",
+      "type": "switch",
+      "name": "Lower other audio",
+      "line": "Games, music and videos go quieter while you talk with it, and come back after.",
+      "default": true,
+      "group": "While you talk"
+    },
+    {
+      "id": "chimes",
+      "type": "switch",
+      "name": "Chimes",
+      "line": "Soft tones when it starts and stops listening.",
+      "default": true,
+      "group": "While you talk"
+    },
+    {
+      "id": "horizon",
+      "type": "switch",
+      "name": "Light in the top strip",
+      "line": "A thin light in the strip along the top of the screen while you talk with it: it lights up when it hears its name, ripples with your voice and with its own as it answers, and fades when the conversation ends.",
+      "default": true,
+      "group": "While you talk"
+    },
+    {
+      "id": "confirm",
+      "type": "switch",
+      "name": "Ask before acting",
+      "line": "Before a risky step you didn't ask for in so many words (restarting the shell, darkening screens, closing a window), it asks and waits for a yes. Things you plainly asked for just happen.",
+      "default": true,
+      "group": "What it may do"
+    },
+    {
+      "id": "type_into",
+      "type": "text",
+      "name": "Apps it may type in",
+      "line": "It sends keys and text only to these apps (their window ids, separated by commas): browsers, media players, plain text and office apps. Leave terminals, code editors, file managers and AI agents out: a command typed there would run without anyone checking it.",
+      "default": "zen, app.zen_browser.zen, firefox, org.mozilla.firefox, librewolf, chromium, org.chromium.chromium, google-chrome, com.google.chrome, brave-browser, com.brave.browser, vivaldi-stable, microsoft-edge, org.kde.falkon, mpv, io.mpv.mpv, vlc, org.videolan.vlc, org.kde.haruna, org.kde.elisa, spotify, com.spotify.client, spotifast, stremio, com.stremio.stremio, org.kde.kwrite, org.gnome.texteditor, org.kde.okular, libreoffice-startcenter, libreoffice-writer, libreoffice-calc, libreoffice-impress, libreoffice-draw, onlyoffice",
+      "group": "What it may do"
+    }
+  ],
+  "brings": [
+    {
+      "kind": "button",
+      "id": "talk",
+      "name": "Talk to the Voice Agent",
+      "line": "It listens, as when you say its name",
+      "icon": "graphic_eq",
+      "run": ["bin/atom-voice", "wake"]
+    },
+    {
+      "kind": "switch",
+      "icon": "graphic_eq",
+      "off_icon": "voice_over_off",
+      "says": {"on": "Listening for its name", "off": "Off"},
+      "line": "Listening or not."
+    },
+    {"kind": "strip", "id": "light", "file": "qml/AtomVoice/Horizon.qml", "name": "Voice light", "line": "It ripples with your voice."},
+    {
+      "kind": "service",
+      "units": ["atom-plasma-voice.service"],
+      "line": "On this computer; nothing leaves it before you say its name.",
+      "name": "Listens for its name"
+    }
+  ]
+}

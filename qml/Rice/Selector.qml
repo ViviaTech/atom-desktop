@@ -1,13 +1,10 @@
 import QtQuick
-import QtCore
 
 // The selector: the highlight that marks where the keys', the pad's or the pointer's focus is. A page keeps ONE and
 // tells it where the focus is (place); SelectorLayers draw it (a glow under the content, the ring over it, or both).
 // How it gets from item to item is the STYLE's (settings motion.ring, `atom selector NAME`):
-//   qml/Rice/selectors/<id>/                  built in: fade (the default), glide
-//   ~/.config/atom-plasma/selectors/<id>/     your own (a built-in id always means the built-in one)
-// each a selector.json (name, description) and a Motion.qml; the contract is in qml/Rice/selectors/README.md.
-// A style that fails to load falls back to fade (one warning).
+// an add-on's thing of the kind "ring" (Rice Things: fade, the default; glide; what somebody added), a Motion.qml each; the
+// contract is in qml/Rice/selectors/README.md. One that isn't there or fails to load falls back to fade (one warning).
 //
 //   Selector { id: sel; style: Prefs.get("motion.ring"); unit: page.d(1) }
 //   sel.place({ x, y, w, h, radius }, how, item, sub, carry)
@@ -22,13 +19,11 @@ Item {
     visible: false
     property string style: "fade"
     property real unit: 1                   // one design px (the page's d(1)): the style's sizes are in these
-    readonly property var builtins: ["fade", "glide"]
-    readonly property string home: String(StandardPaths.writableLocation(StandardPaths.HomeLocation)).replace(/^file:\/\//, "")
     property bool failed: false
     onStyleChanged: failed = false
-    readonly property string styleId: !failed && /^[a-z0-9-]+$/.test(style) ? style : "fade"
-    readonly property url motionUrl: builtins.indexOf(styleId) >= 0 ? Qt.resolvedUrl("selectors/" + styleId + "/Motion.qml")
-                                     : "file://" + home + "/.config/atom-plasma/selectors/" + styleId + "/Motion.qml"
+    readonly property var thing: (!failed && Things.get("ring", style)) || Things.get("ring", "fade")
+    readonly property string styleId: thing.key
+    readonly property url motionUrl: Things.url(thing)
 
     readonly property Item motion: loader.status === Loader.Ready ? loader.item : null
     readonly property var marks: motion ? motion.marks : []

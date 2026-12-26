@@ -73,7 +73,7 @@ class Desk(unittest.TestCase):
                 (walls, "WALLDIR", self.walls), (walls, "THUMBS", self.t / "thumbs"),
                 (screens, "screens", lambda *a: copy.deepcopy(self.ss)), (screens, "set_images", set_images), (screens, "retop", ran("top")),
                 (theme, "retheme", ran("theme", [])), (theme, "refit", ran("size")), (reconcile, "run", ran("size")),
-                (modules, "refresh_desk", ran("desk")), (theme, "focused_output", lambda: "DP-1"), (theme, "apply_rgb", ran("lights")),
+                (screens, "refresh", ran("desk")), (theme, "focused_output", lambda: "DP-1"), (theme, "apply_rgb", ran("lights")),
                 (theme.tokens, "write", ran("")), (kde, "set_lockscreen", ran("")), (walls, "thumb", lambda i: walls.thumb_file(i)),
                 (bar, "bars", lambda: copy.deepcopy(self.bars)), (bar, "set_config", set_config), (bar, "apply", lay_out),
                 (bar, "window", ran("window")), (bar, "REGISTRY", self.state / "bars.json"), (bar, "backup", lambda: self.t), (panel, "ensure_bars", ran("bars")), (lock, "WORKS", self.state / "lock-works.json"), (lock, "start", ran("lock")), (lock, "sync", ran("lock")),
@@ -208,7 +208,7 @@ class OneWayBack(Desk):
     def test_a_module_there_is_something_of_to_see(self):
         before = self.files()
         with mock.patch.object(modules, "_sync_units", lambda *a: []), \
-                mock.patch.object(modules, "_sync_hooks", lambda *a: []), mock.patch.object(modules, "refresh_desk"):
+                mock.patch.object(modules, "_sync_hooks", lambda *a: []):
             self.rice("modules", "enable", "depth")
             self.assertTrue(modules.is_enabled("depth"))
             self.assertEqual(self.rice("undo"), ("Undone: the change to Depth effect", None))

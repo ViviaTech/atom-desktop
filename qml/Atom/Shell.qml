@@ -13,8 +13,8 @@ QtObject {
     id: shell
 
     // what the sheet can show: kind -> the panel's QML (each takes ricePalette, screenName, ui, kind, args).
-    // Any bar widget using Rice.PortalHost auto-registers its kind to portalUrl on demand; modules may also
-    // register custom panel URLs dynamically via Shell.registerPanel(kind, url).
+    // Any bar widget using Rice.PortalHost
+    // registers its kind to portalUrl on demand; Shell.registerPanel(kind, url) is for a panel of another file.
     readonly property url portalUrl: Qt.resolvedUrl("panels/Portal.qml")
     property var panels: ({
         calendar: Qt.resolvedUrl("panels/Calendar.qml"),

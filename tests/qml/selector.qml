@@ -1,8 +1,8 @@
 import QtQuick
 import Rice
 
-// Rice Selector with each built-in style, a missing style (falls back to fade) and a user's own (HOME given by the
-// test: ~/.config/atom-plasma/selectors/mine = SelectorFade with its own timing). Prints "sel <what> <json>" lines,
+// Rice Selector with each built-in style, a missing style (falls back to fade) and an added one (in the
+// addons.json of the test's HOME: SelectorFade with its own timing). Prints "sel <what> <json>" lines,
 // then quits (tests/test_selector.py).
 Item {
     id: top
@@ -12,7 +12,7 @@ Item {
     Selector { id: fade; style: "fade" }
     Selector { id: glide; style: "glide" }
     Selector { id: nope; style: "nope" }
-    Selector { id: mine; style: "mine" }
+    Selector { id: mine; style: "you.mine" }
     SelectorLayer { selector: fade; part: "both"; anchors.fill: parent; Item { objectName: "extra" } }
     function say(what, s) {
         const ms = (s.marks || []).map(o => ({ x: Math.round(o.x), y: Math.round(o.y), w: Math.round(o.w), h: Math.round(o.h), o: Math.round(o.opacity * 100) / 100 }))

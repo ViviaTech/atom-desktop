@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "id": "you.slate",
+  "name": "Slate",
+  "version": "1.0",
+  "atom": "2.0",
+  "by": "You",
+  "line": "Square tiles, a little off the screen's edge.",
+  "brings": [
+    {
+      "kind": "style",
+      "honours": ["position", "alignment", "length", "size", "visibility"],
+      "window": {"floating": false, "lengthMode": "fill"},
+      "options": [
+        {"id": "corner", "type": "choice", "name": "Corners", "of": {"square": "Square", "soft": "Soft"}, "default": "square"},
+        {"id": "gap", "type": "choice", "name": "Between islands", "of": {"tight": "Tight", "normal": "Normal", "wide": "Airy"}, "default": "tight"}
+      ],
+      "each": [{"id": "role", "type": "choice", "name": "Role", "of": {"": "Plain", "jewel": "Jewel"}, "default": ""}],
+      "preview": {"island": 1, "lift": 4}
+    }
+  ]
+}

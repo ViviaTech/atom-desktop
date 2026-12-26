@@ -67,10 +67,11 @@ class Switch(Kind):
 
 class Choice(Kind):
     """One of `of`: {value: what it's called}, or a function that gives them (what's installed: faces, icon themes). The shell
-    knows some of those itself: `there` is what Atom Prefs calls them ("": it takes any id)."""
+    knows some of those itself: `there` is what Atom Prefs calls them ("": it takes any id). `dots`: {value: [colours]} to show
+    beside its name. `things`: the kind of thing it is one of, where add-ons bring those (atom/addons)."""
 
-    def __init__(self, of, there=""):
-        self._of, self.there = of, there
+    def __init__(self, of, there="", dots=None, things=""):
+        self._of, self.there, self.dots, self.things = of, there, dots or {}, things
 
     @property
     def of(self):

@@ -43,11 +43,22 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - Clicks go through it: icons and the desktop's menu work under the digits. With icons on the desktop, the upper left stays theirs.
 - In a terminal: `atom desk clock`, `atom desk clock monument`.
 
-**Modules of your own**
-- **A module of your own waits for you**: one you put in `~/.config/atom-plasma/modules` is off until you switch it on in Settings >
-  Atom > Features (or `atom modules enable <id>`), and then everything it brings is put in place at once, without `atom install`.
-  If you had one running on Auto, switch it on once.
-- It keeps to its own folder, and an id, a widget or a unit of Atom's can't be used twice: `atom doctor` says which name to change.
+**Add what others made, or make your own**
+- **One way to add anything**: `atom addon add` takes a folder, a .zip or a link (a GitHub page too), whatever it brings: clock faces,
+  materials, taskbar styles, widgets and buttons, focus rings, switches, something on the desktop's clock or in the top strip.
+  `atom addon` lists yours; `update`, `on`, `off` and `remove` do what they say, and nothing of a removed one stays behind.
+- **You're told before you say yes** what it is, whether it works here, and whether it runs code on your computer or is only a shader or
+  only data. Atom keeps its own copy: if its files ever change by themselves it's switched off and asks again.
+- **One that crashes the desktop is switched off by itself**, with a notification that says which. From a text console,
+  `atom addon off --all` does the same.
+- **Making one starts from a working example**: `atom addon new face marta.tides`, and `atom addon link` to see it on your desktop while
+  you work on it. Its options need no code: say them once, and Atom draws, checks, keeps and undoes them. All of it is in
+  [docs/ADDONS.md](docs/ADDONS.md), and Atom's own faces, styles, rings, materials and modules are the same files.
+- What you had in `~/.config/atom-plasma` (materials, bar-styles, selectors, lock-faces, modules) comes over by itself, with your
+  choices. A module of yours is only on if you had switched it on; your folders stay where they are.
+- **Your lock screen can wear a face somebody made**: it's tried out on the side first, and one that doesn't open, or stops
+  answering, leaves Atom's own there and says so.
+- Several figures can stand on the desktop's clock without standing on each other, and a saved look keeps the options of a material you added.
 
 **Your region**
 - **Dates, times and temperatures follow your region** (Settings > Region & Language) on the taskbar, the desk, the calendar, the
@@ -77,6 +88,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
   status icons' panel is the Control Center, the small one too.
 - **Every list in Settings works with the keys and a controller**: the rows of Accessibility, Shortcuts, Window scripts, Search, Autostart
   and Background services, which only the mouse reached. "Defaults" asks first on a page that has no Apply.
+- Settings: what you move to is always in sight on a page only a little taller than the window, and Weather & calendar opens at once
+  (its list of countries held everything up for two seconds). Atom's keys starts on its first row, not on the button at its end.
 - The launcher's right-click menu says "Pin to the taskbar"; its search finds the taskbar's editor ("edit taskbar", "widgets").
 
 **After an install**

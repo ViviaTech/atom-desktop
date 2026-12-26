@@ -118,17 +118,8 @@ def system():
 def features(cfg=None):
     from . import modules
     cfg = util.settings() if cfg is None else cfg
-    out = []
-    for m in modules.discover():
-        out.append({
-            "id": m["id"],
-            "tier": m["tier"],
-            "on": modules.is_enabled(m, cfg),
-            "setting": modules.mode(m, cfg),
-            "what": m["subtitle"],
-            "missing": modules.missing_capabilities(m),
-        })
-    return out
+    return [{"id": a.id, "tier": a.tier, "on": modules.is_enabled(a, cfg), "setting": modules.mode(a, cfg), "what": a.line, "missing": modules.missing(a)}
+            for a in modules.discover()]
 
 
 def contributors():

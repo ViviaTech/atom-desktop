@@ -4,8 +4,8 @@
 A setting's name is its place in settings.json: "desk.date" is {"desk": {"date": ...}}, and what one screen has of its own is
 under screens.<its display id>. Everywhere the same: this screen's own, else everybody's, else the default.
 
-What isn't written here one by one comes from the thing's own manifest (families(), below): a module's options
-(modules.<id>.config.<key>), a material's parameters (materials.<id>.<param>).
+What an add-on has to set, Atom's own ones too, is in its addon.json (of_addon(), below): modules.<id>.config.<option>, and for a
+thing it brings <materials, faces, rings>.<the thing>.<option>.
 
 The taskbars aren't here: each is Plasma's own object with its own configuration (atom/bar.py)."""
 from dataclasses import dataclass
@@ -36,6 +36,11 @@ class Option:
     store: str = "settings"     # where it's kept (stores.py)
     key: str = ""               # ... and its name there, where it has another
     applies: str = ""           # what a change of it runs (effects.py); "": what shows it reads it live
+    # what a page does with it
+    group: str = ""             # the heading it stands under
+    hint: str = ""              # what an empty text field says
+    hidden: bool = False        # no page shows it (what only its own code writes)
+    look: bool = False          # it changes what you see: the Theme page's; the rest: Atom Settings'
 
     def __post_init__(self):
         if not self.said:
@@ -43,37 +48,21 @@ class Option:
 
 
 # ---------------------------------------------------------------- what's installed, for the choices that depend on it
-def _faces():
-    from .. import deskclock
-    return {f["id"]: f["name"] for f in deskclock.styles()}
+def _things(kind, ok=lambda t: True):
+    """The things of a kind there are (atom/addons), by name."""
+    def of():
+        from .. import addons
+        return {t.key: t.name for t in addons.things(kind) if ok(t)}
+    return of
 
 
 def _lock_faces():
     from .. import lock
-    return {f["id"]: f["name"] for f in lock.faces()} | {lock.PLASMA: "Plasma's own"}
-
-
-def _rings():
-    from .. import selectors
-    return {s["id"]: s["name"] for s in selectors.discover()}
-
-
-def _materials():
-    from .. import materials
-    return {i: materials.name_of(i) for i in materials.ids()}
+    return _things("face", lambda t: "lock" in t["where"])() | {lock.PLASMA: "Plasma's own"}
 
 
 def _key_materials():
-    from .. import material_kit
-    return {"": "None"} | {i: m.get("name", i) for i, m in material_kit.infos().items() if m.get("kind") in ("opaque", "wallpaper")}
-
-
-def _launchers():
-    from ..util import ROOT
-    d = ROOT / "plasmoids/com.viviatech.launcher/contents/ui/styles"
-    names = {"atom": "Atom's"}
-    more = sorted(x.name for x in d.iterdir() if (x / "Stage.qml").exists()) if d.is_dir() else []
-    return {"simplified": "Simplified"} | {n: names.get(n) or n.replace("-", " ").capitalize() for n in more}
+    return {"": "None"} | _things("material", lambda t: t["ground"] in ("opaque", "wallpaper"))()
 
 
 def _icons():
@@ -112,10 +101,10 @@ def _place(p, name, said, material):
     mine = dict(whose=EACH, part=LOOK, applies="materials" if p == "windows" else "")
     out = []
     if material:
-        out.append(Option(f"{p}.material", Choice(_materials, "materials"), material, "Material", "What it's made of.", f"{said} material",
+        out.append(Option(f"{p}.material", Choice(_things("material"), "materials", things="material"), material, "Material", "What it's made of.", f"{said} material",
                           "transparent transparency opacity opaque glass blur see-through texture", whose=EACH, part=LOOK, applies="materials"))
     if keys:
-        out.append(Option(f"{p}.material", Choice(_key_materials, "keyMaterials"), "", "Material", "What the keys are made of; none: a light fill.",
+        out.append(Option(f"{p}.material", Choice(_key_materials, "keyMaterials", things="material"), "", "Material", "What the keys are made of; none: a light fill.",
                           f"{said} material", "texture", **mine))
         out.append(Option(f"{p}.outline", Number(0, 1, 0.02, auto=True), "auto", "Outline", "The line around each key.", f"{said} outline", "border", **mine))
     out.append(Option(f"{p}.tint", Colour(TINTS), "", "Colour", "Over the material.", f"{said} colour", "tint color", **mine))
@@ -173,7 +162,7 @@ TABLE = [
     Option("ui.fit", Switch(), True, "Fit each screen by itself", "From how fine its pixels are and how far away you sit.", "the size of each screen",
            "automatic scale dpi", part=LOOK, applies="size"),
     # ---- the desktop
-    Option("desk.clock", Choice(_faces), "quiet", "Clock", "How the desktop's clock looks.", "the desktop's clock", "face style time", part=LOOK, applies="desk"),
+    Option("desk.clock", Choice(_things("face", lambda t: "desktop" in t["where"]), things="face"), "quiet", "Clock", "How the desktop's clock looks.", "the desktop's clock", "face style time", part=LOOK, applies="desk"),
     Option("desk.date", Choice({"auto": "Automatic", "short": "Short", "long": "Full", "off": "Hidden"}), "auto", "Date",
            "Automatic: long where there's room.", "the clock's date", part=LOOK),
     Option("desk.backing", Choice(WHEN), "auto", "Its background", "A soft frost behind it, only where the picture is too busy to read on.", "the clock's background",
@@ -200,7 +189,7 @@ TABLE = [
     Option("strip.hold", Number(100, 3000, 50, "ms"), 700, "Wait over a full screen", "How long the pointer rests before it opens over a game.",
            "how long the top strip waits", "delay games", part=DESK, store="strip", key="dwellDelay"),
     # ---- the launcher
-    Option("launcher.style", Choice(_launchers), "simplified", "Style", "Two different launchers.", "the launcher", part=LOOK),
+    Option("launcher.style", Choice(_things("launcher"), things="launcher"), "simplified", "Style", "Two different launchers.", "the launcher", part=LOOK),
     Option("launcher.size", Number(0.6, 2), 1.0, "Size", "Its own: the desk's size doesn't change it.", "the launcher's size", "zoom bigger", part=LOOK),
     # ---- what lies on what
     *(o for p, (name, said, mat) in PLACES.items() for o in _place(p, name, said, mat)),
@@ -210,11 +199,11 @@ TABLE = [
     Option("keyboard.x", Number(0, 1, 0.001, auto=True), "auto", "Place, sideways", "A share of the room around it.", "the keyboard's place", whose=EACH),
     Option("keyboard.y", Number(0, 1, 0.001, auto=True), "auto", "Place, up and down", "A share of the room around it.", "the keyboard's place", whose=EACH),
     # ---- motion, icons, lights, the lock screen
-    Option("motion.ring", Choice(_rings), "fade", "It goes by", "What shows where the keys or the controller are.", "the selection ring",
+    Option("motion.ring", Choice(_things("ring"), things="ring"), "fade", "It goes by", "What shows where the keys or the controller are.", "the selection ring",
            "selector controller highlight gamepad focus", part=LOOK),
     Option("icons.set", Installed(_icons, _icons_lack), "Papirus-Rice", "Set", "Every app and file.", "the icons", "theme", part=LOOK, applies="icons"),
     *(o for dev, said in lights.DEVICES.items() for o in _lights(dev, said)),
-    Option("lock.face", Choice(_lock_faces), "monument", "Face", "KDE keeps the locking and the password in all of them.", "the lock screen", "clock screensaver",
+    Option("lock.face", Choice(_lock_faces, things="face"), "monument", "Face", "KDE keeps the locking and the password in all of them.", "the lock screen", "clock screensaver",
            part=LOOK, applies="lock"),
     Option("lock.depth", Choice({"auto": "As the desktop's", "on": "On", "off": "Off"}), "auto", "Depth", "What's near stands in front of the time.",
            "the lock screen's depth", part=LOOK, applies="lock"),
@@ -256,68 +245,27 @@ TABLE = [
 ]
 BY_PATH = {o.path: o for o in TABLE}
 
-# ---------------------------------------------------------------- what the things themselves declare
+# ---------------------------------------------------------------- what the add-ons declare
 MODES = {"auto": "Automatic", "on": "On", "off": "Off"}
 
 
-def of_manifest(e):
-    """The kind an option of a manifest has (modules.py's schema)."""
-    t = e.get("type")
-    if t == "bool":
-        return Switch()
-    if t == "choice":
-        return Choice({o["value"]: o["label"] for o in e["options"]})
-    if t in ("int", "number"):
-        return Number(e["min"], e["max"], e["step"], e["unit"])
-    if t == "data":
-        return Data(e["default"] if isinstance(e.get("default"), (list, dict)) else {})
-    return Text()
+def of_addon(a):
+    """What there is to set of an add-on: whether it's on, its own options, and those of what it brings."""
+    seen = a.options[0].part if a.options else DESK if a.seen else ""
+    out = [] if a.always else [Option(f"modules.{a.id}.mode", Choice(MODES), "auto", a.name, a.line, a.name, part=seen, applies="module")]
+    return out + list(a.options) + [o for t in a.things if t.keeps for o in t.options]
 
 
-def of_module(m):
-    """A module's (modules.py): whether it's on, then what its manifest declares."""
-    seen = DESK if m["plasmoid"] or m["desk"] or any(o["look"] for o in m["schema"]) else ""      # (one there is something of to see)
-    return [Option(f"modules.{m['id']}.mode", Choice(MODES), "auto", m["name"], m["subtitle"], m["name"], part=seen, applies="module")] + [
-        Option(f"modules.{m['id']}.config.{o['key']}", k := of_manifest(o), o["default"] if k.near(o["default"]) is not None else k.empty, o["label"], o["desc"],
-               f"{m['name']}: {o['label']}", part=seen, applies="desk" if m["desk"] else "") for o in m["schema"]]
-
-
-def _a_module(mid):
-    from .. import modules
-    return modules.get(mid)
-
-
-def _modules():
-    from .. import modules
-    return modules.discover()
-
-
-def _material(i):
-    return [Option(f"materials.{i['id']}.{p['id']}", Number(p["min"], p["max"], p["step"]), p["default"], p["name"], "", f"{i['name']}: {p['name']}",
-                   part=LOOK, applies="materials") for p in i["params"]]
-
-
-def _all_materials():
-    from .. import material_kit
-    return [i | {"id": mid} for mid, i in material_kit.infos().items()]
-
-
-# prefix -> (the options of a thing, the thing called so (None: none is), all of them)
-FAMILIES = {"modules.": (of_module, _a_module, _modules),
-            "materials.": (_material, lambda mid: next((i for i in _all_materials() if i["id"] == mid), None), _all_materials)}
+def _of_addons():
+    from .. import addons
+    return [o for a in addons.every() for o in of_addon(a)]
 
 
 def find(path):
     """The setting called `path`, None when there's none."""
-    if path in BY_PATH:
-        return BY_PATH[path]
-    for prefix, (of, one, _) in FAMILIES.items():
-        if path.startswith(prefix):
-            thing = one(path[len(prefix):].partition(".")[0])
-            return next((o for o in of(thing) if o.path == path), None) if thing else None
-    return None
+    return BY_PATH.get(path) or (next((o for o in _of_addons() if o.path == path), None) if "." in path else None)
 
 
 def every():
-    """All of them, what the installed things declare included."""
-    return TABLE + [o for of, _, all_of in FAMILIES.values() for thing in all_of() for o in of(thing)]
+    """All of them, what the add-ons declare included."""
+    return TABLE + _of_addons()

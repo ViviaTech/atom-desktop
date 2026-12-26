@@ -41,7 +41,7 @@ panel feature listed above, which would all need rebuilding.
    widget order on every screen change: it sets Plasma's values only when it creates a bar or when the user
    picks a style. After that, the user's changes stick.
 4. **Styles interpret Plasma's options instead of fighting them.** Each style declares which Plasma options
-   it honours (`honours` in its `style.json`) and what they mean for it; the editor shows only those. The
+   it honours (`honours` in its `addon.json`) and what they mean for it; the editor shows only those. The
    built-in mapping:
 
    | Plasma option | Built-in meaning |
@@ -130,14 +130,12 @@ from `AtomBar` types. Python lives in `atom/bar.py` (replacing most of `atom/pan
 - Live changes from outside (rice.py, the Theme page) go to the container over Atom's Bus (topic `bar`), not
   by writing the config behind its back: Plasma scripting's writeConfig doesn't notify a running QML config.
 
-### 4.3 Styles (plugins, same pattern as materials and selectors)
+### 4.3 Styles (add-ons, as materials and focus rings are: docs/ADDONS.md)
 
-- Built-ins in `qml/AtomBar/styles/<id>/`, user styles in `~/.config/atom-plasma/bar-styles/<id>/`. The
-  contract: `qml/AtomBar/styles/README.md`.
-- `style.json`: `id`, `name`, `description`, `honours` (Plasma options it uses), `panel` (Plasma values it
+- Atom's own in `qml/AtomBar/styles/<id>/`. The contract: `qml/AtomBar/styles/README.md`.
+- `addon.json`: `honours` (Plasma options it uses), `window` (Plasma values it
   sets when picked: floating, floatingApplets, lengthMode, alignment, visibility, opacity, size factor),
-  `options` (a schema the look deck renders: key, type bool|enum|real|role, default, label, range), `island`
-  (island prop defaults and schema).
+  `options` (the look deck draws them), `each` (the same for one island).
 - `Style.qml`: a `BarStyle` (base type in AtomBar with today's defaults, so a style overrides only what
   differs). Inputs: the BarContext (edge, horizontal, thickness, length, floating, opacity mode, visibility,
   docked 0..1, revealed 0..1 for drawers, editing, palette, material, the islands with their rects, items,
@@ -210,7 +208,7 @@ expandable"). Built: `qml/AtomBar/Editor.qml` (the session, singleton) + `qml/At
     editor to that screen's bar; lit edges move the bar there (PanelBridge `location` / `screen`).
   - the Widgets shelf (`WidgetShelf.qml`, `rice.py bar catalog` = `atom/widgets.py`: Atom's widgets, the modules'
     (an off module's widget turns the module on), the buttons (`atom/buttons.py`: one widget, `com.viviatech.button`,
-    whose config says which; Atom's own and the modules' `ui.bar_buttons`), KDE's and others' (Qt plugin metadata read from the ELF note for
+    whose config says which; Atom's own and what add-ons bring), KDE's and others' (Qt plugin metadata read from the ELF note for
     compiled ones), "Get new widgets…" = KDE's store). Click or drag a widget onto the bar: Plasma makes it as the
     widget explorer's drop does (`processMimeData`), `Bar.placeNext` puts it where it was asked, and it's held.
   - the deck (`Deck.qml` + `DeckRow.qml`): tabs Bar (the arrangement; Plasma's window settings, only those the style
@@ -262,7 +260,7 @@ Each phase ends tested (unit + nested) and committed; the ledger has the task li
 - **P4 Editor**: lab design, doors, canvas, deck, direct manipulation, controller walk, Theme page and Atom
   Settings doors.
 - **P5 Styles**: notches, bubbles, full, drawer; the styles README; user styles.
-- **P6 Parts**: the generic button widget + manifest `ui.bar_buttons`; Control Center alternatives (one shared
+- **P6 Parts**: the generic button widget; Control Center alternatives (one shared
   provides-role so KDE's "Show Alternatives" swaps them); more meter widgets; layout templates per style;
   Atom's global theme layout.
 

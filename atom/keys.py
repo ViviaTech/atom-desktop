@@ -173,10 +173,10 @@ def _rows(service, cfg=None):
         out.append({"id": i, "group": group, "name": name, "who": who, "own": [code_of(k) for k in own], "widget": w})
     taken = {who[0] for _, _, who, *_ in _own().values() if who}         # (those that are off too: they aren't a module's)
     for m in modules.discover():
-        w = widget(m["plasmoid"]) if m["plasmoid"] and m["tier"] == "optional" and modules.is_enabled(m, cfg) else None
+        w = widget(m.widget) if m.widget and m.tier != "native" and modules.is_enabled(m, cfg) else None
         if w is not None:
-            out.append({"id": m["id"], "group": "Modules", "name": m["name"], "who": ("plasmashell", f"activate widget {w}"),
-                        "own": [code_of(m["shortcut"])] if m["shortcut"] else [], "widget": w})
+            out.append({"id": m.id, "group": "Modules", "name": m.name, "who": ("plasmashell", f"activate widget {w}"),
+                        "own": [code_of(m.keys)] if m.keys else [], "widget": w})
     # what a module put among the applications, with a key of its own
     for f in sorted(APPS.glob("*.desktop")) if APPS.is_dir() else []:
         d = None if f.name in taken else _desktop(f.name)

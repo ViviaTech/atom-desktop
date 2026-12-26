@@ -11,7 +11,7 @@ import Rice
 //   "aurora" the palette's accents as a soft mesh  "matte"  Sanded glass: the wallpaper frosted (_glassFull)
 //   "none"   Clear: the wallpaper itself (_wallFit) "clear"  Blur: the veil alone (the owner puts KWin's blur
 //                                                            under it: `blurs`)
-// and yours (~/.config/atom-plasma/materials, `rice.py material add`), all found through Prefs.materialInfo().
+// and the ones people add (atom/addons), all found through Prefs.materialInfo().
 // "liquid" (Liquid glass) isn't a field: owners draw LiquidGlass for it (Glass, Backdrop, the bar's islands style), and this
 // draws nothing; nor does it for an unknown material, or one whose shader fails to load (logged).
 // Place it where the surface is and say where that is on its screen (`screenPos`, logical px; `screenSize`).
@@ -49,14 +49,14 @@ Item {
 
     readonly property var info: Prefs.materialInfo(m.material)
     readonly property bool field: !!m.info
-    readonly property bool blurs: !!m.info && m.info.kind === "live"
-    readonly property bool transparent: !!m.info && m.info.kind === "transparent"
-    readonly property bool opaque: !!m.info && (m.info.kind === "opaque" || m.info.kind === "wallpaper")     // hides whatever lies behind
+    readonly property bool blurs: !!m.info && m.info.ground === "live"
+    readonly property bool transparent: !!m.info && m.info.ground === "transparent"
+    readonly property bool opaque: !!m.info && (m.info.ground === "opaque" || m.info.ground === "wallpaper")     // hides whatever lies behind
 
     readonly property var vals: m.pal && m.pal.values ? m.pal.values : ({})
     readonly property real dpr: Window.window && Window.window.devicePixelRatio ? Window.window.devicePixelRatio : 1
-    readonly property bool needsFrost: m.field && !!m.info.frost
-    readonly property bool needsWall: m.field && !!m.info.wallpaper
+    readonly property bool needsFrost: m.field && m.info.inputs.includes("frost")
+    readonly property bool needsWall: m.field && m.info.inputs.includes("wallpaper")
     property real clock: 0
     readonly property bool failed: !!m.front && m.front.failed
 
@@ -64,7 +64,7 @@ Item {
     // fades; the colours aren't in it (they glide).
     readonly property var look: !m.field ? null : ({
         material: m.material,
-        qsb: Qt.resolvedUrl(m.info.qsb),
+        qsb: m.info.qsb,
         opaque: m.opaque,
         frost: !m.needsFrost ? "" : m.vals._glassFull ? "file://" + m.vals._glassFull : m.vals._wallpaper ? "file://" + m.vals._wallpaper : "",
         // made for the screen already: as is; else the wallpaper itself, small (it blurs on scaling)
@@ -84,7 +84,7 @@ Item {
     onMaterialChanged: m.clock = 0
     // the clock of a moving material: only while it's wanted and seen (wraps every hour)
     FrameAnimation {
-        running: m.animate && m.field && !!m.info.animated && m.visible && m.width > 0.5 && m.height > 0.5
+        running: m.animate && m.field && m.info.inputs.includes("time") && m.visible && m.width > 0.5 && m.height > 0.5
         onTriggered: m.clock = (m.clock + frameTime) % 3600
     }
 
@@ -258,7 +258,7 @@ Item {
         visible: f.level >= 0 && f.started && f.pictures && !f.failed && f.opacity > 0.002 && m.width > 0.5 && m.height > 0.5
         // (an unused layer keeps a material's shader, Solid's when this one isn't a field (Liquid glass): an empty one is
         // Qt's default, which wants a `source` and says so in the log for each)
-        fragmentShader: f.look ? f.look.qsb : Qt.resolvedUrl(m.field ? m.info.qsb : "materials/solid/material.frag.qsb")
+        fragmentShader: f.look ? f.look.qsb : m.field ? m.info.qsb : Qt.resolvedUrl("materials/solid/material.frag.qsb")
 
         Image {
             id: fp

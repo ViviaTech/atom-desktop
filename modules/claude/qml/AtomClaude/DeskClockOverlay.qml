@@ -20,9 +20,9 @@ Item {
 
     readonly property bool ready: !!clockWindow && !!desk && !!anchorItem && !!col && !!timeRow
     readonly property bool active: ready
-                                 && Prefs.moduleEnabled("claude", true)
-                                 && !!Prefs.moduleOpt("claude", "clawd_desk", true)
-    readonly property bool updateModOn: Prefs.moduleEnabled("update_check", true)
+                                 && Prefs.moduleEnabled("claude")
+                                 && Prefs.moduleOpt("claude", "clawd_desk")
+    readonly property bool updateModOn: Prefs.moduleEnabled("update_check")
     readonly property bool dark: clockWindow ? clockWindow.dark : false
     readonly property real statusSize: clockWindow ? clockWindow.statusSize : 12
     readonly property bool toRight: clockWindow ? clockWindow.right : true

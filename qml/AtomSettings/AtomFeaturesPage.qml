@@ -109,7 +109,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.maximumWidth: 1000
                     Layout.topMargin: 4
-                    text: "Yours go in ~/.config/atom-plasma/modules, a folder each with its module.json. Each is off until you switch it on here."
+                    text: "Add what somebody made, or your own, with: atom addon add PATH. It says what it brings, and asks, before anything of it runs."
                     color: Skin.ink2 ?? "#a9b1d6"
                     font.family: Skin.uiFont || "Inter"
                     font.pixelSize: 14

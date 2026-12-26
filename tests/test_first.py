@@ -208,7 +208,7 @@ class Keys(Home):
         self.patch(bar, _shell=self.shell, _accel=lambda: accel, _keys=lambda *c: c,
                    holders=lambda a, code: [held[code]] if code in held else [])
         from atom import modules
-        self.patch(modules, discover=lambda: [{"id": "m", "plasmoid": "com.user.meter", "shortcut": "Meta+U"}], is_enabled=lambda *_a: True)
+        self.patch(modules, discover=lambda: [mock.Mock(widget="com.user.meter", keys="Meta+U")], is_enabled=lambda *_a: True)
         return bar.give_keys({}), freed
 
     def test_from_the_clipboard_list(self):

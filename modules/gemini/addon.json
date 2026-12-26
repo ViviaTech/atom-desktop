@@ -1,0 +1,50 @@
+{
+  "format": 1,
+  "id": "gemini",
+  "name": "Gemini",
+  "order": 20,
+  "line": "How much of your Gemini limits you've used, on the bar",
+  "icon": "auto_awesome",
+  "accent": "#9b72cb",
+  "needs": [{"id": "gemini", "name": "Gemini or Antigravity", "commands": ["gemini", "agy"], "paths": ["~/.gemini", "~/.t3/caches/antigravity.json"]}],
+  "setup": "setup.py",
+  "hooks": ["enable", "disable", "install", "uninstall", "doctor"],
+  "options": [
+    {
+      "id": "star_style",
+      "type": "choice",
+      "name": "Star colours",
+      "line": "Choose Gemini's iridescent gradient or the 4-colour Google star.",
+      "default": "iridescent",
+      "look": true,
+      "of": {"iridescent": "Gemini gradient", "google4": "4-colour star"},
+      "dots": {"iridescent": ["#4ecdc4", "#4285f4", "#9b72cb", "#d96570"], "google4": ["#ea4335", "#fbbc04", "#34a853", "#4285f4"]}
+    },
+    {
+      "id": "ripples",
+      "type": "switch",
+      "name": "Waves while it works",
+      "line": "Soft waves spread from the star while Antigravity is working.",
+      "default": true,
+      "look": true
+    },
+    {
+      "id": "alerts",
+      "type": "switch",
+      "name": "Warn me near a limit",
+      "line": "A notification when 80% of a limit is used, and another at 95%.",
+      "default": true
+    },
+    {
+      "id": "show_3p",
+      "type": "switch",
+      "name": "Antigravity's Claude and GPT limits",
+      "line": "The Gemini popup also shows how much is left of the Claude and GPT models in Antigravity.",
+      "default": false
+    }
+  ],
+  "brings": [
+    {"kind": "bar", "widget": "com.viviatech.geminiusage", "slot": "meters", "line": "The star, awake while it works."},
+    {"kind": "panel", "line": "Your limits, model by model."}
+  ]
+}

@@ -157,7 +157,7 @@ def look_now(name, ss):
     lead, bars = lead_screen(ss), bar_looks(shown)
     shared, own = options.worn([s["id"] for s in shown])
     in_use = {v for w in own.values() for p, v in w.items() if p.endswith(".material")}
-    shared = {p: v for p, v in shared.items() if not p.startswith("materials.") or p.split(".")[1] in in_use}
+    shared = {p: v for p, v in shared.items() if not p.startswith("materials.") or p.removeprefix("materials.").rpartition(".")[0] in in_use}
     layout = []
     for s in shown:
         e = {k: s.get(k) for k in ("id", "name", "label", "x", "y", "w", "h", "main", "image")}

@@ -1,0 +1,8 @@
+[Unit]
+Description=Stay awake: the screen stays lit and the computer doesn't sleep
+
+[Service]
+ExecStart=/usr/bin/kde-inhibit --power --screenSaver sleep infinity
+
+[Install]
+WantedBy=graphical-session.target

@@ -11,7 +11,7 @@
 // Not a shader on its own: atom/material_kit.py puts each material into it (the lines starting with `// @`) and
 // builds the result for Qt (a .qsb per material) and for KWin's atom_glass (plain GLSL: uniforms without the
 // block, no layout qualifiers). Keep it to one uniform block, plain types and samplers. Changing it rebuilds
-// every material: `python3 -m atom.material_kit build` (the built-ins), `rice.py material sync` (yours).
+// every material: `python3 -m atom.material_kit build` (the built-ins), the added ones by themselves.
 #version 440
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;

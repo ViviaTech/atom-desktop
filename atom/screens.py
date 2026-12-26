@@ -244,7 +244,7 @@ def desk_layout(img, s):
 
 
 def media_screen(ss, cfg):
-    """The screen whose clock carries the music card and the modules' overlays (its connector): the setting desk.media
+    """The screen whose clock carries the music card and what the add-ons put on it (its connector): the setting desk.media
     (a display id, or a connector) while it's plugged in;
     else the only screen; else one beside the main bar's screen (with two, the other one; with more, the
     biggest of those touching it)."""
@@ -306,7 +306,7 @@ def size_clocks(bars, by_screen):
 def screen_palette(s, img, cfg, overrides=None, fallback=None, desk=None):
     """Screen s's palette with its wallpaper `img` (a Path, or None: `fallback`): the theme engine's colours
     plus what its widgets read (the glass and frost, the text zones' measures, its sizes, the desk's layout,
-    the docked bar's floor). `desk`: {media, theme, the modules' flags and overlays} for the desk widgets."""
+    the docked bar's floor). `desk`: {media, music, figures, theme} for the desk widgets."""
     p = with_meta(palette_for(img, cfg, overrides), img) if img else fallback
     lay, dep = desk_layout(img, s), None
     found = depth.lookup(img, s, cfg) if img else None              # the depth effect's spot, once the job found it
@@ -334,30 +334,17 @@ def screen_palette(s, img, cfg, overrides=None, fallback=None, desk=None):
 
 def apply_screens(ss, cfg, fallback):
     """Each screen's palette (with its overrides), for the widgets on its bar, and its bar's island colours."""
-    from . import buttons, modules
-    pals = {}
-    ovs = presets.overrides()
-    music = media_screen(ss, cfg)
-    theme_name = presets.current_theme(ss)
-    desk_mods = modules.desk_flags(cfg)
-    desk_ovs = modules.desk_overlays(cfg)
     from . import materials
-    top = {"overlays": modules.top_overlays()}         # modules' top-strip components (Glimpse's band loads them)
-    control = {"tiles": modules.control_tiles()}       # modules' quick toggles (the Control Center)
-    bar_buttons = buttons.every()                      # what a button on a bar can be (com.viviatech.button)
-    by_name = {}
+    from .addons import index
+    pals, by_name = {}, {}
+    ovs = presets.overrides()
+    media, music = media_screen(ss, cfg), options.get("desk.music", cfg=cfg)
+    theme_name = presets.current_theme(ss)
+    index.write()                                       # (what this machine has may have changed)
     for s in ss:
         img = Path(s["image"]) if s["image"] else None
-        is_media = s["name"] == music
-        desk = {
-            "media": is_media and options.get("desk.music", cfg=cfg),
-            "music": options.get("desk.music", cfg=cfg),
-            **{k: is_media and v for k, v in desk_mods.items()},
-            "overlays": desk_ovs if is_media else [],
-            "theme": theme_name,
-        }
-        p = dict(screen_palette(s, img, cfg, ovs.get(s["id"]), fallback, desk), _top=top, _control=control,
-                 _buttons=bar_buttons)
+        p = screen_palette(s, img, cfg, ovs.get(s["id"]), fallback,
+                           {"media": s["name"] == media and music, "music": music, "figures": s["name"] == media, "theme": theme_name})
         util.write_if_changed(STATE / f"palette-{s['name']}.json", json.dumps(p, indent=2) + "\n")
         pals[s["screen"]] = by_name[s["name"]] = p
     materials.write_windows(ss, by_name, cfg)          # the windows' material, for KWin (pkg/atom-glass)
@@ -369,3 +356,10 @@ def apply_screens(ss, cfg, fallback):
     except (subprocess.CalledProcessError, ValueError):
         return
     size_clocks(bars, {s["screen"]: s for s in ss})
+
+
+def refresh(cfg):
+    """What the desk's widgets show, from the settings as they are now (into the screens' palettes)."""
+    p = util.load_json(STATE / "palette.json")
+    if p and (ss := screens(cfg)):
+        apply_screens(ss, cfg, p)

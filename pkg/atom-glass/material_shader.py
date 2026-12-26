@@ -2,7 +2,7 @@
 """Atom's built-in surface materials for the compositor: qml/Atom/materials/<id>/ -> a C++ header.
 
 Every surface on a screen (taskbar islands, launcher, sheets, and app window underlays) wears a cut of the same
-screen-sized field. A material is a plugin (qml/Atom/materials/README.md): one GLSL function inside Atom's frame,
+screen-sized field. A material is an add-on's (qml/Atom/materials/README.md): one GLSL function inside Atom's frame,
 composed by atom/material_kit.py, which also builds the .qsb Qt Quick loads. The atom_glass KWin effect draws the
 window underlay with the same composed shader in KWin's dialect, so the two never drift apart:
 
@@ -10,7 +10,7 @@ window underlay with the same composed shader in KWin's dialect, so the two neve
   - what goes around a fragment stage (kMaterialLead, kMaterialTail; around the materials people add too, when the
     effect compiles them): its colours, sRGB, turned into the screen's own (screen.glsl) as the last thing
   - a vertex stage taking KWin's `position` / `texcoord` attributes, which the effect also pairs with the GLSL of
-    the materials people add (`rice.py material add` writes it; the effect compiles it at runtime)
+    the materials people add (atom/material_kit.py writes it; the effect compiles it at runtime)
 
 Usage: material_shader.py OUT.h       (CMake runs it for the effect)
        material_shader.py --glsl DIR  (writes material.vert and <id>.frag as KWin compiles them, for
@@ -41,11 +41,8 @@ void main() {
 
 
 def fragments():
-    """{id: the built-in's fragment stage in KWin's dialect}, in the Theme page's order."""
-    out = {}
-    for mid, mat in material_kit.builtins().items():
-        out[mid] = material_kit.kwin(material_kit.compose(mid, mat["manifest"], mat["glsl"]))
-    return out
+    """{its name: its fragment stage in KWin's dialect} of Atom's own, in their order."""
+    return {t.key: material_kit.kwin(material_kit.shader(t)) for t in material_kit.own()}
 
 
 def header():

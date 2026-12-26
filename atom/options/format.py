@@ -206,6 +206,9 @@ def _flat(data, at=""):
 
 
 # ---------------------------------------------------------------- what this computer has to say for it
+FORMER = {"gamepad": "gamekeeper"}       # what a module was called then
+
+
 def machine():
     """(main, base, module) for settings() and look(), asked for only where they matter."""
     from .. import displays, modules, util
@@ -220,4 +223,4 @@ def machine():
                 return p["_standard"]
         return next((displays.standard(d) for d in probe() if d.id == screen), None)
     return (lambda: next((d.id for d in probe() if d.primary), ""), base,
-            lambda name: (modules.get(name) or {}).get("id"))
+            lambda name: getattr(modules.get(FORMER.get(name, name)), "id", None))

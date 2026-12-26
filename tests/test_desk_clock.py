@@ -44,8 +44,8 @@ Window {
     Item { id: body; anchors.fill: parent }
 }
 """
-OVERLAY = """import QtQuick
-// (a module's overlay: a figure on the clock, and a message)
+FIGURE = """import QtQuick
+// (an add-on's figure: something on the clock, and a message)
 Item {
     property var clockWindow: null
     property var desk: null
@@ -66,10 +66,10 @@ Item {
 
 def stage(d):
     """The desk's files and their stand-ins in folder `d`, for qml6 to run."""
-    for f in ("ClockWindow.qml", "FaceWindow.qml", "Notices.qml", "Weather.js"):
+    for f in ("ClockWindow.qml", "FaceWindow.qml", "Figures.qml", "Notices.qml", "Weather.js"):
         shutil.copy(DESK / f, d / f)
     (d / "DeskWindow.qml").write_text(DESK_WINDOW)
-    (d / "Overlay.qml").write_text(OVERLAY)
+    (d / "Figure.qml").write_text(FIGURE)
     for f in ("desk_clock.qml", "desk_face.qml"):
         shutil.copy(ROOT / "tests/qml" / f, d / f)
     (d / "Atom").mkdir()
@@ -91,9 +91,10 @@ def render_face(clock, wall, out, shots=({},), quiet=None):
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
         stage(d)
-        (d / "job.json").write_text(json.dumps({"clock": clock, "shots": list(shots), "out": str(d / "face"), "quiet": quiet,
-                                                "overlay": str(d / "Overlay.qml")}))
-        run = subprocess.run(["qml6", "-I", str(d), str(d / "desk_face.qml"), "--", str(d / "job.json")], env=dict(os.environ, **ENV),
+        (d / "job.json").write_text(json.dumps({"clock": clock, "shots": list(shots), "out": str(d / "face"), "quiet": quiet}))
+        (d / ".local/state/rice").mkdir(parents=True)
+        (d / ".local/state/rice/addons.json").write_text(json.dumps({"addons": [], "things": {"figure": [{"key": "test", "file": str(d / "Figure.qml")}]}}))
+        run = subprocess.run(["qml6", "-I", str(d), str(d / "desk_face.qml"), "--", str(d / "job.json")], env=dict(os.environ, HOME=str(d), **ENV),
                              capture_output=True, text=True, timeout=60)
         said = [json.loads(ln.split("face ", 1)[1]) for ln in run.stderr.splitlines() if "qml: face " in ln]
         for i, got in enumerate(said):
@@ -306,7 +307,7 @@ class DeskFace(unittest.TestCase):
         a[cls.H // 2:] = 255
         cls.mask = cls.tmp / "near.png"
         Image.merge("LA", (Image.new("L", (cls.W, cls.H), 255), Image.fromarray(a))).save(cls.mask)
-        cls.faces = {f["id"]: Path(f["path"]).as_uri() for f in lock.faces()}
+        cls.faces = {f.key: f.file.as_uri() for f in lock.faces()}
 
     @classmethod
     def tearDownClass(cls):
@@ -375,7 +376,7 @@ class DeskFace(unittest.TestCase):
 
     def test_a_modules_figure_and_message(self):
         for face in ("monument", "still", "orbit"):
-            (got,), (im,), err = self.draw("figure-" + face, self.clock(face), {"overlay": True})
+            (got,), (im,), err = self.draw("figure-" + face, self.clock(face), {"figure": True})
             self.clean(err)
             self.assertEqual(got["message"], "A message")
             message, figure = got["areas"]                                # what takes the pointer, in the window

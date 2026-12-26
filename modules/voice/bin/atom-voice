@@ -100,7 +100,7 @@ def config():
         return modules.module_config("voice")
     except Exception as e:          # (the agent still starts on its defaults)
         log(f"settings unreadable ({e}); using defaults")
-        return {o["key"]: o.get("default") for o in json.loads((MODULE / "module.json").read_text()).get("config", [])}
+        return {o["id"]: o.get("default") for o in json.loads((MODULE / "addon.json").read_text())["options"]}
 
 
 def tts_model(cfg):

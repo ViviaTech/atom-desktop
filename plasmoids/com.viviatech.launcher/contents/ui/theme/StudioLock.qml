@@ -26,8 +26,8 @@ Column {
     StudioFaces {
         id: cards
         studio: lc.studio
-        faces: lc.model.lockFaces.concat([{ id: "plasma", name: "Plasma's own", builtin: true, path: "",
-                                            description: "The lock screen your global theme brings, with the picture System Settings has for it." }])
+        faces: lc.model.lockFaces.concat([{ key: "plasma", addon: "atom", name: "Plasma's own",
+                                            line: "The lock screen your global theme brings, with the picture System Settings has for it." }])
         given: lc.given
         thumb: lc.thumb
         current: lc.model.lockFace
@@ -46,10 +46,10 @@ Column {
     Item { width: 1; height: lc.d(20); visible: refused.visible }
     Text {
         id: refused
-        visible: lc.atoms && !!(lc.model.lockInfo && lc.model.lockInfo.refused)
+        visible: lc.atoms && text !== ""
         width: lc.width
         wrapMode: Text.WordWrap
-        text: "This version of Plasma didn't open Atom's lock screen when Atom tried it, so Plasma's own is up. Atom tries again after the next update of either."
+        text: (lc.model.lockInfo && lc.model.lockInfo.refused) || ""
         color: lc.lk.bad
         font.family: Tokens.font.ui; font.pixelSize: lc.d(15)
     }

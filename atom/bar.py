@@ -18,11 +18,10 @@ the container config (Layout, AppletOrder, Style, StyleOptions) is written by sc
 takes it live (docs/taskbar/PLASMA.md). Nothing here runs plasmashell scripts at import."""
 import json
 import os
-import re
 import time
 from pathlib import Path
 
-from . import buttons, changes, options, palette, util
+from . import addons, buttons, changes, options, palette, util
 mix = palette.mix_srgb       # (the bar's colours have always blended in sRGB)
 
 CONTAINER = "com.viviatech.bar"
@@ -31,8 +30,6 @@ HEALTH = "atombar:"                     # + containment id: each running bar's o
 REGISTRY = util.STATE / "bars.json"     # what Atom did to the bars (_registry())
 TEMPLATE_ID = "com.viviatech.bar.taskbar"
 TEMPLATES = Path.home() / ".local/share/plasma/layout-templates"
-STYLES = util.ROOT / "qml" / "AtomBar" / "styles"
-USER_STYLES = Path.home() / ".config" / "atom-plasma" / "bar-styles"
 ZONES = ("start", "center", "end")
 REHOME_AFTER = 1.0                      # s after convert() removes the old panel: Bar.qml op "rehome"
 EDGES = ("bottom", "top", "left", "right")
@@ -54,22 +51,14 @@ def colors(p):
 
 # ---- styles ----
 
-def styles():
-    """Bar styles, built-in first: [{id, builtin, path}] (a folder with a Style.qml; user ones may not shadow a
-    built-in)."""
-    out, seen = [], set()
-    for base, builtin in ((STYLES, True), (USER_STYLES, False)):
-        for d in sorted(base.glob("*/Style.qml")) if base.is_dir() else []:
-            sid = d.parent.name
-            if sid in seen or not re.match(r"^[a-z0-9-]+$", sid):
-                continue
-            seen.add(sid)
-            out.append({"id": sid, "builtin": builtin, "path": str(d.parent)})
-    return out
-
-
 def style_ids():
-    return [s["id"] for s in styles()]
+    return [t.key for t in addons.things("style")]
+
+
+def _style_options(sid):
+    """What a style has to set, {name: Option}: each bar keeps its own."""
+    t = addons.thing("style", sid)
+    return {o.path: o for o in t.options} if t else {}
 
 
 # Plasma's own values for the window settings a style may bring
@@ -78,10 +67,9 @@ WINDOW_PLAIN = {"floating": False, "floatingApplets": False, "lengthMode": "fill
 
 
 def style_panel(sid):
-    """The Plasma window settings a style brings when it's picked (its style.json `panel`)."""
-    d = next((util.load_json(Path(s["path"]) / "style.json") for s in styles() if s["id"] == sid), None)
-    panel = d.get("panel") if isinstance(d, dict) else None
-    return panel if isinstance(panel, dict) else {}
+    """The Plasma window settings a style brings when it's picked (its `window`)."""
+    t = addons.thing("style", sid)
+    return t["window"] if t else {}
 
 
 def style_window(old, new):
@@ -95,13 +83,13 @@ def style_window(old, new):
 def default_template(cfg=None):
     """Today's bar as a template: the launcher (the jewel) and Glimpse's pins at the start; the meters (the modules'
     that have one, then the system rings), the status island (status, tiling when on, power) and the clock at the end.
-    A module that's off hides its meter itself, live; one left on auto on a machine without what it needs has none (its
-    widget can't tell), until it's turned on (add_meters()).
+    A module of Atom's that's off hides its meter itself, live; an added one that's off has none, nor has one left on auto on a
+    machine without what it needs (its widget can't tell), until it's turned on (add_meters()).
     (No shell's host: an Atom bar asks for the shell's surfaces itself.)"""
     from . import caps, modules, panel
     cfg = util.settings() if cfg is None else cfg
     status = [panel.STATUS] + ([panel.TILING] if caps.feature("tiling", cfg) else []) + ["com.viviatech.session"]
-    lacking = {m["plasmoid"] for m in modules.discover() if modules.mode(m, cfg) == "auto" and not modules.auto_on(m)}
+    lacking = {m.widget for m in modules.discover() if not modules.is_enabled(m, cfg) and (not m.own or modules.mode(m, cfg) == "auto")}
     meters = [x for x in panel.meter_plasmoids(cfg, include_disabled=True) if x not in lacking] + ["com.viviatech.sysstats"]
     return {"version": 1, "zones": {
         "start": [{"id": "launcher", "widgets": [panel.LAUNCHER], "props": {"role": "jewel"}},
@@ -114,31 +102,27 @@ def default_template(cfg=None):
 
 
 def arrangements(cfg=None):
-    """Ways to lay a bar's widgets out, for the taskbar editor and `rice.py bar layout`: [{id, name, description,
-    template, style}]. Atom's own, then what the bar styles bring (style.json `layouts`; id "<style>/<id>", style set)."""
-    from . import panel, widgets
+    """Ways to lay a bar's widgets out, for the taskbar editor and `rice.py bar layout`: [{id, name, line, template,
+    style}]. Atom's own, then what the bar styles bring (their `layouts`; id "<style>/<id>", style set)."""
+    from . import panel
     t = default_template(cfg)
     launcher, pins = t["zones"]["start"]
     meters, status, clock = t["zones"]["end"]
     quick = {"id": "status", "widgets": [panel.QUICK] + status["widgets"][1:], "props": {}}
     def of(start, center, end):
         return {"version": 1, "zones": {"start": start, "center": center, "end": end}, "stash": []}
-    out = [{"id": "atom", "name": "Atom's", "description": "The launcher and your apps, then the meters, the status and the clock",
+    out = [{"id": "atom", "name": "Atom's", "line": "The launcher and your apps, then the meters, the status and the clock",
             "template": t},
-           {"id": "centred", "name": "Centred", "description": "Your apps in the middle, everything else at the ends",
+           {"id": "centred", "name": "Centred", "line": "Your apps in the middle, everything else at the ends",
             "template": of([launcher], [pins], [meters, status, clock])},
-           {"id": "quiet", "name": "Quiet", "description": "No meters and no app icons: the launcher, your apps, quick settings and the clock",
+           {"id": "quiet", "name": "Quiet", "line": "No meters and no app icons: the launcher, your apps, quick settings and the clock",
             "template": of([launcher, pins], [], [quick, clock])}]
     for a in out:
         a["style"] = ""
-    for s in widgets.styles():
-        for d in s["layouts"]:
-            own = {"version": 1, "zones": {**{z: [] for z in ZONES}, **(d.get("zones") or {})}, "stash": []} if isinstance(d, dict) else None
-            if not own or not d.get("id") or check_template(own):
-                util.log("bar style %s: a layout of its style.json isn't one: %s", s["id"], check_template(own) if own and d.get("id") else d)
-                continue
-            out.append({"id": f"{s['id']}/{d['id']}", "name": str(d.get("name") or d["id"]), "description": str(d.get("description") or ""),
-                        "template": own, "style": s["id"]})
+    for t in addons.things("style"):
+        for d in t["layouts"]:
+            own = {"version": 1, "zones": {z: d["zones"].get(z, []) for z in ZONES}, "stash": []}
+            out.append({"id": f"{t.key}/{d['id']}", "name": d["name"], "line": d["line"], "template": own, "style": t.key})
     return out
 
 
@@ -272,8 +256,7 @@ def looks(ss, listed=None):
 
 def same_look(a, b):
     """Do two look()s say the same? (Options at their default count as left out.)"""
-    from . import widgets
-    defaults = next(({o["key"]: o.get("default") for o in s["options"]} for s in widgets.styles() if s["id"] == a.get("style")), {})
+    defaults = {k: o.default for k, o in _style_options(a.get("style")).items()}
     full = lambda x: {**defaults, **{k: v for k, v in (x.get("options") or {}).items() if k in defaults}}
     return (a.get("style") == b.get("style") and full(a) == full(b) and (a.get("window") or {}) == (b.get("window") or {})
             and all(abs(x - y) < 0.01 for x, y in zip(a.get("share") or [], b.get("share") or [])))
@@ -316,9 +299,9 @@ def copy(source, targets):
 
 
 def page():
-    """What the Theme page's Taskbar shows: {styles, screens: {name: {bar, bars, widgets, ...look()}}, newScreens, follow}.
+    """What the Theme page's Taskbar shows: {screens: {name: {bar, bars, widgets, ...look()}}, newScreens, follow}.
     No plasmashell to ask: no screens."""
-    from . import screens, widgets
+    from . import screens
     try:
         listed = bars()
     except Exception as e:
@@ -331,8 +314,7 @@ def page():
             t = template_of(mine[0]) or {"zones": {}}
             out[s["name"]] = dict(look(mine[0]), bar=mine[0]["id"], bars=len(mine),
                                   widgets=[w for z in ZONES for isl in t["zones"].get(z, []) for w in isl["widgets"]])
-    return {"styles": widgets.styles(), "screens": out, "newScreens": options.get("taskbar.new"),
-            "follow": options.get("taskbar.follow")}
+    return {"screens": out, "newScreens": options.get("taskbar.new"), "follow": options.get("taskbar.follow")}
 
 
 def add_meters(plugins):
@@ -357,6 +339,11 @@ def add_meters(plugins):
         if "error" not in apply(b["id"], t):
             changed.append(b["id"])
     return changed
+
+
+def drop(names):
+    """The widgets `names` (as templates have them) are on no panel any more. The ids of the panels that had one."""
+    return json.loads(_shell(util.script("atombar-drop", names=list(names), button=buttons.WIDGET)) or "[]")
 
 
 def set_config(ids, values):
@@ -611,13 +598,13 @@ META = 0x10000000
 
 def give_keys(cfg=None):
     """The keys of the main screen's bar: Meta+V on the status island or Quick settings (the clipboard's history) and the ones modules
-    ask for their widget (module.json `shortcut`, Meta and a letter). Only a key nobody has: Meta+V may also be taken
+    ask for their panel (`keys`, Meta and a letter). Only a key nobody has: Meta+V may also be taken
     from KDE's clipboard list while that still has it by default (the same history, drawn by Atom). A widget that has a
     key keeps it. Returns [(key, widget)] given."""
     from . import modules
     from .panel import QUICK, STATUS
-    want = {STATUS: "Meta+V", QUICK: "Meta+V"} | {m["plasmoid"]: m["shortcut"] for m in modules.discover()
-                                 if m["plasmoid"] and m["shortcut"] and modules.is_enabled(m, cfg)}
+    want = {STATUS: "Meta+V", QUICK: "Meta+V"} | {m.widget: m.keys for m in modules.discover()
+                                 if m.widget and m.keys and modules.is_enabled(m, cfg)}
     accel, given = _accel(), []
     main = next((b for b in bars() if b["kind"] == "atom" and b["screen"] == 0), None)
     for plugin, key in want.items():
@@ -656,7 +643,7 @@ def layout_template(cfg=None):
 
 
 def health(bar_id):
-    """A running bar's own report on the Bus ({style, wanted, failed, islands}), None when it isn't running."""
+    """A running bar's own report on the Bus ({style, wanted, failed, gone, islands}), None when it isn't running."""
     r = util.run("qdbus6", "org.kde.plasmashell", "/Atom", "org.viviatech.Atom.Peek", HEALTH + str(bar_id), quiet=True)
     try:
         return json.loads(r.stdout) if r is not None and r.stdout.strip() else None
@@ -669,6 +656,7 @@ def checks(ss=None):
     deleted on purpose); every Atom bar runs, in the style it asks for. KDE's panels are fine (kept on purpose,
     or not converted yet)."""
     from . import displays, screens
+    from .addons import store
     try:
         listed = bars()
     except Exception as e:                   # (no plasmashell: the doctor says so elsewhere)
@@ -696,6 +684,10 @@ def checks(ss=None):
         elif h is None:
             out.append((False, f"Atom bar {b['id']} isn't running (its QML failed to load?)",
                         "journalctl --user -u plasma-plasmashell | grep -i atombar"))
+        elif h.get("gone") and any(t.key == h.get("wanted") for a in store.added() for t in a.of("style")):
+            out.append((True, f"Atom bar {b['id']}: the style {h['wanted']!r} is an add-on's that is off (islands till it's on)", ""))
+        elif h.get("gone"):
+            out.append((False, f"Atom bar {b['id']}: there's no style {h.get('wanted')!r} (using {h.get('style')})", f"atom bar style --bar {b['id']} islands"))
         elif h.get("failed"):
             out.append((False, f"Atom bar {b['id']}: the style {h.get('wanted')!r} didn't load (using {h.get('style')})",
                         f"atom bar style --bar {b['id']} islands"))
@@ -761,7 +753,7 @@ def plan_convert(panel):
     else:
         zones = {"start": segments[0], "center": [i for g in segments[1:-1] for i in g], "end": segments[-1]}
     from . import modules
-    names = ISLAND_NAMES + [(m["plasmoid"], m["bar_slot"]) for m in modules.discover() if m["plasmoid"] and m["bar_slot"]]
+    names = ISLAND_NAMES + [(m.widget, m.slot) for m in modules.discover() if m.widget and m.slot]
     used, layout = set(), {"version": 1, "zones": {}, "stash": [w["id"] for w in stash]}
     for z in ZONES:
         layout["zones"][z] = []
@@ -993,30 +985,18 @@ def _on_screen(name, all_bars):
 
 
 def option_values(style, pairs):
-    """KEY=VALUE words as options of bar style `style` (its style.json `options`); ValueError says what's wrong."""
-    from . import widgets
-    known = {o["key"]: o for s in widgets.styles() if s["id"] == style for o in s["options"]}
+    """KEY=VALUE words as options of bar style `style`; ValueError says what's wrong."""
+    known = _style_options(style)
     out = {}
     for p in pairs:
         k, eq, v = p.partition("=")
         o = known.get(k)
         if not eq or o is None:
             raise ValueError(f"{p!r}: {style}'s options are {', '.join(known) or 'none'} (KEY=VALUE)")
-        if o["type"] == "bool":
-            if v.lower() not in ("true", "false", "on", "off"):
-                raise ValueError(f"{k} is on or off")
-            out[k] = v.lower() in ("true", "on")
-        elif o["type"] == "number":
-            try:
-                n = float(v)
-            except ValueError:
-                raise ValueError(f"{k} is a number") from None
-            n = max(o.get("min", n), min(o.get("max", n), n))
-            out[k] = int(n) if n == int(n) else n
-        elif v in o.get("values", []):
-            out[k] = v
-        else:
-            raise ValueError(f"{k} is one of {', '.join(o.get('values', []))}")
+        try:
+            out[k] = o.kind.parse(v)
+        except options.Wrong as e:
+            raise ValueError(f"{k} is {e}") from None
     return out
 
 
@@ -1092,7 +1072,7 @@ def command(args, out=print):
     if verb == "layout":
         if "--list" in args:
             for a in arrangements():
-                out(f"{a['id']:<16} {a['name']}: {a['description']}")
+                out(f"{a['id']:<16} {a['name']}: {a['line']}")
             return 0
         which, name = _take(args, "--bar"), _take(args, "--screen")
         all_bars = bars()

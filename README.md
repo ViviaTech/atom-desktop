@@ -62,8 +62,8 @@ keep them.
 | **Liquid glass** | `liquid` | Clear lenses and frosted cards (`Atom.LiquidGlass`, a native port of [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass)'s material): what is behind them (windows included: KWin draws it through Atom's own effect, `pkg/atom-glass`) bends, blurs and splits into colour toward the rims. Without the effect the glass reads the wallpaper. |
 | **Clear** | `none` | True transparency: whatever lies behind shows straight through. |
 
-Every surface shows its own cut of one screen-sized field (each material a small shader plugin in
-`qml/Atom/materials/`; add your own with `atom material add`), so islands,
+Every surface shows its own cut of one screen-sized field (each material a small shader in
+`qml/Atom/materials/`; [add more, or make your own](#make-it-yours)), so islands,
 launcher and windows on a screen line up. Text stays readable on all of them: Atom adds just the shade it takes. Windows: KWin's `atom_glass` effect draws the screen's material under
 translucent app windows (and see-through titlebars), so a see-through terminal or browser stays readable on a TV.
 Blur leaves windows as they are; with Liquid glass each see-through window wears a liquid glass pane of its own
@@ -96,7 +96,7 @@ Atom is organized into three explicit tiers behind one unified registry (`atom/m
 
 1. **Atom Core (Tier 1)** — Always-on desktop shell, pure design system (`qml/Rice/`), morphing sheets & GPU glass shaders (`qml/Atom/`, `pkg/atom-native/`), adaptive OKLab theme engine & EDID display reconciler (`atom/`, `bin/displayd.py`), standalone System Settings host (`pkg/atom-settings/`, `qml/AtomSettings/`), and release/rollback updater (`atom/updater.py`).
 2. **Native Modules (Tier 2)** — First-party desktop capabilities woven into Core and managed in **Settings → Atom → Features** (`auto | on | off`): `tiling`, `keyboard_lights`, `battery_saver`, `boot_theme`, `login_theme`, `gamekeeper`, `tv_focus`, `depth`, and `room` (a device-agnostic Smart Room Lighting connector driven by user-local drivers in `~/.config/atom-plasma/room.json`).
-3. **Optional & Drop-In Modules (Tier 3)** — Self-contained integrations under `modules/<id>/` (`claude`, `gemini`, `voice`, `update_check`) plus user drop-in modules in `~/.config/atom-plasma/modules/<id>/`, managed in **Settings → Atom → Features** or with `atom modules`. Atom Core never names one.
+3. **Optional & Drop-In Modules (Tier 3)** — Self-contained integrations under `modules/<id>/` (`claude`, `gemini`, `voice`, `update_check`) plus the add-ons you add yourself, managed in **Settings → Atom → Features** or with `atom modules`. Atom Core never names one.
 
 Underneath, the rest is KDE's: KWin (the compositor), the session and login manager, KDE Frameworks, the KDE apps, and plasmashell, whose panels hold Atom's bars.
 
@@ -104,7 +104,18 @@ Underneath, the rest is KDE's: KWin (the compositor), the session and login mana
 
 ## Optional Modules (Claude, Gemini, Voice, Update Check & Custom Extensions)
 
-Optional AI, voice, and distro integrations live self-contained under `modules/<id>/` and are managed in **Settings → Atom → Features** or via `atom modules`, each with a page of its own there; what you see of them is chosen in **Theme → Modules**. Turn any module on/off independently without affecting Core — or drop your own custom module (ChatGPT, Grok, Codex, etc.) into `~/.config/atom-plasma/modules/<id>/` (see [modules/README.md](modules/README.md)).
+Optional AI, voice, and distro integrations live self-contained under `modules/<id>/` and are managed in **Settings → Atom → Features** or via `atom modules`, each with a page of its own there; what you see of them is chosen in **Theme → Modules**. Turn any module on/off independently without affecting Core.
+
+### Make it yours
+
+Everything you see is made of things anybody can make: clock faces, materials, taskbar styles, widgets, buttons, focus rings, switches, characters on the desktop's clock. Atom's own are the same files as yours.
+
+```
+atom addon add ~/Downloads/tides.zip        # a folder, a .zip or a link (a GitHub page too)
+atom addon new face marta.tides             # a working example to start your own from
+```
+
+Before anything is added you're told what it is, whether it works and what it can do on your computer; it asks again if its files ever change, one that crashes the desktop is switched off by itself, and removing one takes everything of it away. Making one: [docs/ADDONS.md](docs/ADDONS.md).
 
 ### Claude + Clawd (`modules/claude/`)
 The meters island (and the desk clock on one screen via a dynamic desk overlay) hosts **Clawd**, Claude Code's pixel-art creature, alongside Claude's double usage ring and session reset timer. Clawd reflects what Claude Code is doing in real time (typing, thinking, running commands, reading, web search, delegating to subagents, compacting), tires as usage fills, and enjoys thirty seasonal/weather-aware hobbies off duty. On the bar, Clawd hops dynamically between the meters island roof (when space above is clear), inside the island (when occluded by a window), and inside the usage popup when open.
@@ -158,7 +169,7 @@ it, while Atom draws the rest.
   widgets; widgets you take off stay in the bar's stash with their settings, ready to come back.
 - **Bar styles are plugins.** A style draws the islands and their states (free, docked, hovered); built in are
   `islands` (notches in the screen's edge), `bubbles`, `full` and `drawer` (slides away when a window needs the room),
-  each with a few options. Your own go in `~/.config/atom-plasma/bar-styles/<id>/`: see
+  each with a few options. Yours is an [add-on](docs/ADDONS.md); what a style can say:
   [qml/AtomBar/styles/README.md](qml/AtomBar/styles/README.md).
 - **The taskbar editor.** Right-click a bar, **Edit Taskbar…** (or `atom bar edit`): the screen becomes a
   showroom around the bar. Drag widgets and islands along it, off it to remove them, or bring new ones in from the
@@ -260,8 +271,8 @@ Shortcuts: `Meta` opens the launcher; `Meta+V` clipboard history; `Meta+S` Contr
 | Path | What |
 | --- | --- |
 | `bin/atom`, `rice.py` | Canonical `atom` CLI entrypoint (symlinked to `~/.local/bin/atom`) and backwards-compatible `rice.py` implementation |
-| `atom/` | Python engine: unified tiered module registry (`modules.py`), capabilities (`caps.py`), displays & reconciler, OKLab palettes, saved looks, KDE/KWin/apps theming, the bars (`bar.py`, `panel.py`), updater, install, doctor |
-| `modules/` | Self-contained built-in Optional Modules (`claude/`, `gemini/`, `voice/`, `update-check/`), each with its own `module.json`, `setup.py`, and optional `plasmoid/`, `qml/`, `bin/`, `systemd/` plus [modules/README.md](modules/README.md) |
+| `atom/` | Python engine: add-ons (`addons/`), which of them are on (`modules.py`), every setting (`options/`), capabilities (`caps.py`), displays & reconciler, OKLab palettes, saved looks, KDE/KWin/apps theming, the bars (`bar.py`, `panel.py`), updater, install, doctor |
+| `modules/` | Self-contained built-in Optional Modules (`claude/`, `gemini/`, `voice/`, `update-check/`), each an add-on with its `addon.json`, and `setup.py`, `plasmoid/`, `qml/`, `bin/`, `systemd/` where it needs them ([modules/README.md](modules/README.md)) |
 | `bin/` | Core helper scripts for units, widgets, and shortcuts: `atom`, `displayd.py`, `rgb.py`, `pad.py`, `tv-focus.py`, `weather.py`, `agenda.py`, `wallhaven.py`, `battery-saver.py`, `settings-route` (KDE's `systemsettings`/`kcmshell6` calls -> Atom Settings) |
 | `qml/Rice/` | Pure Design System & generic primitives (`import Rice`): generated `Tokens`, per-screen `RicePalette`, `WatchedJson`, `PortalHost`, `RiceShell`, `BarFit`, colour/motion helpers (`C`, `M`) |
 | `qml/Atom/` | Desktop Shell (`import Atom`): switchboard (`Shell`), morphing sheets & the surfaces' materials (`Material`, `LiquidGlass`, in `Backdrop`, `Glass`), panels (`Control`, `Calendar`, `Clipboard`, `Room`, …), generic `RoomLight` connector, toasts, power overlay, on-screen keyboard |

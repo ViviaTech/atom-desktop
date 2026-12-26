@@ -5,14 +5,11 @@ Each check is one line: ok, or what's wrong and what to run."""
 import os
 import subprocess
 
-from pathlib import Path
-
 from . import bar, builds, caps, displays, install, kwin, lock, migrate, modules, options, settings_skin, util
+from .modules import PLASMOIDS, UNITS
 from .util import HOME, ROOT
 
-PLASMOIDS = HOME / ".local/share/plasma/plasmoids"
 LNF = HOME / ".local/share/plasma/look-and-feel"
-UNITS = HOME / ".config/systemd/user"
 DROPIN = UNITS / "plasma-plasmashell.service.d/rice.conf"
 KSPLASH_DROPIN = UNITS / "plasma-ksplash.service.d/rice.conf"
 
@@ -73,19 +70,12 @@ def checks():
     core_plasmoids = ROOT / "plasmoids"
     for d in sorted(p for p in core_plasmoids.iterdir() if p.is_dir()):
         out.append((_linked(PLASMOIDS / d.name, d), f"plasmoid {d.name}", f"ln -sfn {d} {PLASMOIDS / d.name}"))
-    qml_user = HOME / ".local/lib/qt6/qml"
     cfg = util.settings()
     placed = modules.in_place(cfg)
-    for m in placed:
-        if m["plasmoid"] and m["plasmoid_path"]:
-            mp = Path(m["plasmoid_path"])
-            if not mp.is_relative_to(core_plasmoids):
-                out.append((_linked(PLASMOIDS / m["plasmoid"], mp), f"plasmoid {m['plasmoid']}",
-                            f"ln -sfn {mp} {PLASMOIDS / m['plasmoid']}"))
-        for q in m.get("qml_paths") or ():
-            qp = Path(q)
-            out.append((_linked(qml_user / qp.name, qp), f"QML module {qp.name}",
-                        f"ln -sfn {qp} {qml_user / qp.name}"))
+    for a in placed:
+        for at, to in modules.links(a).items():
+            if at.parent != UNITS:
+                out.append((_linked(at, to), f"{'plasmoid' if at.parent == PLASMOIDS else 'QML module'} {at.name}", f"ln -sfn {to} {at}"))
     for d in sorted(p for p in (ROOT / "lnf").iterdir() if p.is_dir()):
         out.append((_linked(LNF / d.name, d), f"look-and-feel {d.name}", f"ln -sfn {d} {LNF / d.name}"))
     for d in sorted(p for p in (ROOT / "wallpapers").iterdir() if p.is_dir()):
@@ -111,12 +101,7 @@ def checks():
     inactive = modules.inactive_units() | {"atom-plasma-updater.service"}
     unit_files = [f for f in sorted((ROOT / "systemd").glob("*")) if f.suffix in (".service", ".timer")]
     seen_units = {f.name for f in unit_files}
-    for m in placed:
-        for u in m["systemd_paths"]:
-            up = Path(u)
-            if up.name not in seen_units:
-                unit_files.append(up)
-                seen_units.add(up.name)
+    unit_files += [f for a in placed for f in a.unit_files if f.suffix in (".service", ".timer") and f.name not in seen_units]
     for f in unit_files:
         linked = _linked(UNITS / f.name, f)
         wanted = f.name not in inactive

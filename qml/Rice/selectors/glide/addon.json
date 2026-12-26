@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "glide",
+  "name": "Glide",
+  "order": 20,
+  "line": "One ring that glides from item to item on soft springs.",
+  "icon": "select_all",
+  "brings": [{"kind": "ring"}]
+}

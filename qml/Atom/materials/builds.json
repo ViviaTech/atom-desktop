@@ -1,0 +1,26 @@
+{
+  "solid": {
+    "from": "5719afc4d819",
+    "qsb": "dd2a04d5628e"
+  },
+  "satin": {
+    "from": "c658f7987804",
+    "qsb": "8f3cb4f96d06"
+  },
+  "aurora": {
+    "from": "6cd0f27fc484",
+    "qsb": "4e94e9fedbc6"
+  },
+  "matte": {
+    "from": "5f658aeeae6c",
+    "qsb": "cfa8f99121d2"
+  },
+  "clear": {
+    "from": "8fb31496c1be",
+    "qsb": "cfa8f99121d2"
+  },
+  "none": {
+    "from": "782b55f1a3f9",
+    "qsb": "cfa8f99121d2"
+  }
+}

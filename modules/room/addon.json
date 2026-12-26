@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "id": "room",
+  "name": "Room",
+  "core": true,
+  "order": 90,
+  "line": "Your room's lights in the Control Center",
+  "icon": "light",
+  "needs": ["room_drivers"],
+  "brings": [
+    {
+      "kind": "button",
+      "id": "lights",
+      "name": "Room lights",
+      "line": "Lit while a light is on; the wheel dims them",
+      "icon": "lightbulb",
+      "panel": "room",
+      "file": "@/qml/Atom/buttons/Room.qml"
+    }
+  ]
+}

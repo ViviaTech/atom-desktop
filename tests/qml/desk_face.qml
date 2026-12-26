@@ -3,8 +3,8 @@ import QtQuick.Window
 import Atom
 
 // The desk's clock as a face of the lock screen's (plasmoids/com.viviatech.desk FaceWindow.qml), offscreen; how it's staged:
-// tests/test_desk_clock.py. The job (a JSON file) is { clock: the palette's `_clock`, shots, out, overlay }: for each shot what
-// it holds is set ({ time: [h, m], date: settings desk.date, music, overlay: true, still: false = no way in, clock: another
+// tests/test_desk_clock.py. The job (a JSON file) is { clock: the palette's `_clock`, shots, out }: for each shot what
+// it holds is set ({ time: [h, m], date: settings desk.date, music, figure: true (the test's own, in its home's addons.json), still: false = no way in, clock: another
 // `_clock`, gone: true, wait: ms }), then "face <json>" says how it stands and the window is saved to <out><n>.png.
 Window {
     id: win
@@ -27,7 +27,8 @@ Window {
             property color red: "#f7768e"
             property color orange: "#ff9e64"
         }
-        property var desk: ({ overlays: [], media: false })
+        property var desk: ({ media: false })
+        property var figures: []
         property date now: new Date(2026, 11, 17, 19, 36)
         property var weather: ({ now: { code: 3, day: true, temp: 14 }, updated: new Date(2026, 11, 17, 19, 0).getTime() / 1000, hours: [] })
         property var player: null
@@ -44,7 +45,7 @@ Window {
         if (s.time) desk.now = new Date(2026, 11, 17, s.time[0], s.time[1])
         if (s.date) Prefs.set = Object.assign({}, Prefs.set, { "desk.date": s.date })
         if (s.music) desk.player = { present: true, track: s.music, artist: "" }
-        if (s.overlay) desk.desk = { overlays: [{ id: "test", qml: job.overlay }], media: false }
+        if (s.figure) desk.figures = ["test"]
         if (s.clock) desk.clock = s.clock
         if (s.gone) desk.clock = null
         shot.interval = s.wait || 2600

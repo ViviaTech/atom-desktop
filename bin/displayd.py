@@ -17,6 +17,9 @@ it watches UPower's OnBattery, so the saver ends the moment the charger comes ba
 each reconcile (a refresh-rate restore that waited for the laptop screen, lid closed, or recovering desk
 displays if the TV disconnects during TV focus mode) and at the session start.
 
+It sees plasmashell come and go: one that crashes twice just after its start, with add-ons of the user's on, gets them held
+(atom/addons/guard.py).
+
 And it has Atom's compiled parts built again when a system update outgrew them (rice.py builds tend, atom/builds.py): at
 the session's start and when KWin's program changes on disk, or when the live glass kept itself off after crashes.
 
@@ -34,6 +37,7 @@ from gi.repository import Gio, GLib
 
 ROOT = Path(__file__).resolve().parent.parent      # (bin/..)
 sys.path.insert(0, str(ROOT))
+from atom.addons.guard import Guard  # noqa: E402
 from atom.displays import text_scale  # noqa: E402
 
 CONFIG = Path.home() / ".config/kwinoutputconfig.json"
@@ -165,6 +169,19 @@ class Watcher:
         GLib.child_watch_add(GLib.PRIORITY_DEFAULT, p.pid, lambda pid, status: None)     # (reaped, no zombie)
         return False
 
+    # ------------------------------------------------------------ the shell, and what people added to it
+    def watch_shell(self):
+        self.guard = Guard()
+
+        def ended(life):
+            if self.guard.ended(life):
+                print("the shell crashed twice just after its start: its add-ons are held", flush=True)
+                p = subprocess.Popen([sys.executable, str(ROOT / "rice.py"), "addon", "hold"])
+                GLib.child_watch_add(GLib.PRIORITY_DEFAULT, p.pid, lambda pid, status: None)
+            return False
+        self.shell = Gio.bus_watch_name(Gio.BusType.SESSION, "org.kde.plasmashell", Gio.BusNameWatcherFlags.NONE,
+                                        lambda *_: self.guard.starts(), lambda *_: GLib.timeout_add(1500, ended, self.guard.gone()))
+
     # ------------------------------------------------------------ the battery saver & TV focus
     def saver(self, why):
         """battery-saver.py sync, in the background (it takes its own lock; a no-op unless there is work)."""
@@ -209,6 +226,7 @@ class Watcher:
         self.watch_udev()
         self.watch_power()
         self.watch_builds()
+        self.watch_shell()
         self.at_start()
         self.loop.run()
         if self.udev.poll() is None:

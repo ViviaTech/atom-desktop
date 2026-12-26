@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "clear",
+  "name": "Blur",
+  "order": 50,
+  "line": "What's behind it, blurred.",
+  "icon": "texture",
+  "brings": [{"kind": "material", "ground": "live", "inputs": ["palette"], "windows": false}]
+}

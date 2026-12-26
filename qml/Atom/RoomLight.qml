@@ -54,7 +54,7 @@ Item {
     readonly property string roomBase: hubCfg && hubCfg.baseUrl ? String(hubCfg.baseUrl).replace(/\/+$/, "") : ""
     readonly property string roomHeader: hubCfg && hubCfg.header ? String(hubCfg.header) : "X-Atom-Room"
 
-    readonly property bool moduleAllowed: Prefs.moduleEnabled("room", true)
+    readonly property bool moduleAllowed: Prefs.moduleEnabled("room")
     readonly property bool configured: lampBase !== "" || roomBase !== ""
     readonly property bool active: moduleAllowed && configured
     readonly property bool lampConfigured: active && lampBase !== ""

@@ -726,7 +726,7 @@ QVariantMap readModuleValues(const QString &repoRoot)
         const QJsonObject m = mv.toObject();
         if (m.value(QStringLiteral("tier")).toString() != QLatin1String("native")) {
             out.insert(QStringLiteral("atom_module_") + m.value(QStringLiteral("id")).toString(),
-                       m.value(QStringLiteral("enabled")).toBool() ? QStringLiteral("On") : QStringLiteral("Off"));
+                       m.value(QStringLiteral("on")).toBool() ? QStringLiteral("On") : QStringLiteral("Off"));
         } else if (m.value(QStringLiteral("mode")).toString() != QLatin1String("auto")) {
             ++byHand;
         }

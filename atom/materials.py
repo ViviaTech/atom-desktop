@@ -2,14 +2,14 @@
 are made of. Panels are the taskbar's sheets (the Control Center, the calendar, an app's menu); windows are apps,
 notifications, the game menu and Atom Settings.
 
-Seven built in, in three kinds, and the ones people add (`rice.py material add`, ~/.config/atom-plasma/materials):
-  opaque     solid (Solid), satin (Satin), aurora (Aurora): nothing behind shows through
-  wallpaper  matte (Sanded glass: the wallpaper blurred), none (Clear: the wallpaper itself): the wallpaper
-             shows, never the windows behind
-  live       clear (Blur: KWin's live blur of whatever is behind), liquid (Liquid glass): windows behind show
+Seven of Atom's own, in four kinds (their `ground`), and the ones people add (`atom addon add`, atom/addons):
+  opaque       solid (Solid), satin (Satin), aurora (Aurora): nothing behind shows through
+  wallpaper    the wallpaper shows, blurred or not, never the windows behind
+  live         clear (Blur: KWin's blur of whatever is behind), matte (Sanded glass: that, with grain), liquid (Liquid glass)
+  transparent  none (Clear): whatever is behind, as it is
 Each is a field as big as the screen, and every surface shows its own cut of it, so one material looks the same on
-every surface of a screen. All but Liquid glass are plugins: one GLSL function in Atom's frame, with a manifest
-(qml/Atom/materials/README.md; atom/material_kit.py reads, checks and builds them).
+every surface of a screen. All but Liquid glass (LiquidGlass) are one GLSL function in Atom's frame, which an add-on brings
+(qml/Atom/materials/README.md; atom/material_kit.py checks and builds them).
 
 A screen's surfaces are settings like any other (atom/options): taskbar.material, launcher.material, panels.material,
 windows.material and keyboard.material, and what each place adds to its own (taskbar.tint, panels.frost ...). What a screen
@@ -18,7 +18,7 @@ has of its own is its own; else it wears what every screen does; else what Atom 
 The shell reads the settings themselves (Prefs.material(), Prefs.adds). KWin gets the windows' part (WINDOWS,
 window-materials.json): pkg/atom-glass draws it under each app window on that screen.
 
-A material's own parameters (settings materials.<id>.<param>) are the same wherever it's worn.
+A material's own options (settings materials.<its name>.<option>) are the same wherever it's worn.
 
 A mix is a material with a place's choices under a name (settings mixes.<id> = {name, material, adds}), to wear on any
 place. Wearing one writes the same plain settings as picking them one by one: changing or deleting it later changes
@@ -28,27 +28,16 @@ import json
 import os
 import re
 
-from . import kde, material_kit, options, palette, tokens, util
+from . import addons, kde, material_kit, options, palette, tokens, util
 from .options import stores
 from .options.table import ADDS, PLACES
 from .util import STATE
 
-# Atom's own: id -> (Theme page name, kind, the window contract's mode for effects built before materials were
-# plugins: 0..4 the field materials they had; None: not a field). The field ones are plugins in
-# qml/Atom/materials/ (their manifests hold the rest); Liquid glass is LiquidGlass.
-MATERIALS = {
-    "solid": ("Solid", "opaque", 0),
-    "satin": ("Satin", "opaque", 1),
-    "aurora": ("Aurora", "opaque", 2),
-    "matte": ("Sanded glass", "live", 3),
-    "clear": ("Blur", "live", 5),
-    "liquid": ("Liquid glass", "live", None),
-    "none": ("Clear", "transparent", 4),
-}
+# what KWin's effect calls some of Atom's own in its contract (`mode`)
+MODES = {"solid": 0, "satin": 1, "aurora": 2, "matte": 3, "none": 4, "clear": 5}
 PARTS = tuple(p for p, (_, _, material) in PLACES.items() if material)      # the places with a material of their own
 TINT_AMOUNT = 0.25      # how much of a place's colour, where nobody chose (Liquid glass: its own)
 
-LIQUID_DESC = "A lens: what's behind it bends at the rim."
 # Liquid glass's own tint and frost on a surface that carries text ("card": the reference's GlassCard), light and dark:
 # (colour, how much, frost). qml/Atom/LiquidGlass.qml and pkg/atom-glass/src/card.h have the same (tests hold them to it).
 CARD = {True: ("#ffffff", 0.85, 3.0), False: ("#282828", 0.62, 3.0)}
@@ -60,9 +49,14 @@ WINDOWS = STATE / "window-materials.json"
 WINDOWS_FORMAT = 1
 
 
+def there():
+    """Every material there is, {its name: the thing}: Atom's own in their order, then the added ones."""
+    return {t.key: t for t in addons.things("material")}
+
+
 def valid(name):
-    """A material's id: one of Atom's own, or of yours that is built; else None."""
-    return name if name in MATERIALS or name in material_kit.user_ids() else None
+    """The name of a material there is; else None."""
+    return name if name in there() else None
 
 
 def _bare(name):
@@ -70,42 +64,34 @@ def _bare(name):
 
 
 def find(name):
-    """What a person types, as an id: a name on the Theme page (Blur, Sanded glass, Clear; the case and the spaces don't
-    matter) before an id, as the id of Blur is `clear`. None: no such material."""
-    have = {mid: m[0] for mid, m in MATERIALS.items()} | {mid: i.get("name", mid) for mid, i in material_kit.infos().items() if mid not in MATERIALS}
-    return next((mid for mid, n in have.items() if _bare(n) == _bare(name) and valid(mid)), None) or valid(str(name).lower()) or valid(name)
+    """What a person types, as a material's name in the settings: what it's called (Blur, Sanded glass, Clear; the case and the
+    spaces don't matter) goes before that, as Blur's is `clear`. None: no such material."""
+    have = there()
+    return next((k for k, t in have.items() if _bare(t.name) == _bare(name)), None) or next((k for k in (str(name).lower(), name) if k in have), None)
 
 
 def name_of(mid):
-    return MATERIALS[mid][0] if mid in MATERIALS else material_kit.infos().get(mid, {}).get("name", mid)
+    t = there().get(mid)
+    return t.name if t else mid
 
 
 def ids():
-    """Every material there is: Atom's own (the Theme page's order), then yours by name."""
-    return list(MATERIALS) + [m for m in material_kit.infos() if m not in MATERIALS]
+    return list(there())
 
 
 def catalog(cfg=None):
-    """Every material for the Theme page and `rice.py material list`, in order: {id, name, desc, kind, builtin,
-    author, params (each with its value now)}."""
+    """Every material for `atom material list`: what the index says of each, `yours`, and its options with their values."""
+    from .addons import index
     cfg = util.settings() if cfg is None else cfg
-    infos = material_kit.infos()
-    out = []
-    for mid in ids():
-        if mid == "liquid":
-            name, kind, _ = MATERIALS[mid]
-            out.append({"id": mid, "name": name, "desc": LIQUID_DESC, "kind": kind, "builtin": True, "author": "",
-                        "params": []})
-            continue
-        i = infos.get(mid)
-        if not i:
-            continue
-        vals = material_kit.params(mid, cfg)
-        out.append({"id": mid, "name": i["name"], "desc": i["description"], "kind": i["kind"],
-                    "builtin": bool(i.get("builtin")), "author": i.get("author", ""),
-                    "animated": bool(i.get("animated")),
-                    "params": [dict(p, value=vals.get(p["id"], p["default"])) for p in i["params"]]})
-    return out
+    return [index.of_thing(t) | {"yours": not t.addon.own, "options": [index.of_option(o) | {"value": options.used(o, cfg)} for o in t.options]}
+            for t in there().values()]
+
+
+def param_vector(t, cfg=None):
+    """A material's options as its shader is handed them: four numbers."""
+    cfg = util.settings() if cfg is None else cfg
+    vals = [round(float(options.used(o, cfg)), 6) for o in t.options]
+    return vals + [0.0] * (material_kit.MAX_OPTIONS - len(vals))
 
 
 def worn(ss=None, cfg=None):
@@ -262,8 +248,8 @@ def readable(p, behind, fill=0.0):
 def window_contract(ss, pals, cfg=None):
     """What KWin's atom_glass effect draws under app windows, per output (connector): the windows' material on
     that screen, how it lies there (veil, grain), what the place adds (`tint`, `tintAlpha`: its colour, and what keeps
-    text readable), the palette's colours and the pictures it reads (`frost`, `wallpaper`), its parameters, and for one
-    of yours its KWin build (`shader`: the effect compiles it). The effect reads it again whenever the file changes.
+    text readable), the palette's colours and the pictures it reads (`frost`, `wallpaper`), its options, and for one
+    somebody added its KWin build (`shader`: the effect compiles it). The effect reads it again whenever the file changes.
     pals: {connector: palette}.
       - Blur (`clear`): `mode` -1 and no shader, KWin's blur stays (its shader only when there's a tint to draw).
       - Clear (`none`, `kind: "transparent"`): `transparent: true`, `mode` -1: atom_glass captures the sharp
@@ -273,41 +259,41 @@ def window_contract(ss, pals, cfg=None):
         (`color`, `amount`, `frost`) where it has them, and the tint (`tint`, `tintAlpha`) over the glass's.
     `opaque`: the field hides what's behind it (`opaque` and `wallpaper` kinds; false for `live` and `transparent`)."""
     cfg = util.settings() if cfg is None else cfg
-    infos = material_kit.infos()
+    have = there()
     out = {}
     for s in ss:
         p = pals.get(s["name"]) or {}
         light = p.get("_scheme") == "light"
         mat, mod = options.get("windows.material", s["id"], cfg), adds("windows", s["id"], cfg)
-        i = infos.get(mat)
-        kind = i.get("kind") if i else ("live" if mat == "liquid" else "opaque")
-        look = i.get("windows") if i else None
+        t = have[mat]
+        kind, reads = t["ground"], t["inputs"]
+        look = t["windows"] if t.file else None
         tint, alpha = window_tint(mat, kind, mod, p, light)
         # (a live material draws nothing of its own under windows: its shader only when there's a tint to draw)
         shaded = look or (kind == "live" and mat != "liquid" and alpha > 0.001)
-        frost = (p.get("_glassFull") or "") if look and i["frost"] else ""
-        wall = (p.get("_wallFit") or "") if look and i["wallpaper"] else ""
-        mode = MATERIALS[mat][2] if shaded and mat in MATERIALS else None
+        frost = (p.get("_glassFull") or "") if look and "frost" in reads else ""
+        wall = (p.get("_wallFit") or "") if look and "wallpaper" in reads else ""
+        mode = MODES.get(mat, -1) if shaded else -1
         o = out[s["name"]] = {
-            "material": mat, "mode": mode if mode is not None else -1, "light": light,
+            "material": mat, "mode": mode, "light": light,
             "opaque": kind in ("opaque", "wallpaper"),
             "transparent": kind == "transparent",
             "veil": look["veil"] if look else 0.0, "grain": look["grain"] if look else 0.0,
-            "picture": frost if mode == 3 and i and i["frost"] else wall if mode == 4 and i and i["wallpaper"] else "",
+            "picture": frost if mode == 3 else wall if mode == 4 else "",
             **{k: p.get(k, tokens.FALLBACK.get(k, "#000000"))
                for k in ("surface_lowest", "surface_high", "primary", "secondary", "tertiary")},
         }
         if alpha > 0.001:
             o["tint"], o["tintAlpha"] = tint, alpha
         if shaded:
-            if look and i["frost"]:
+            if look and "frost" in reads:
                 o["frost"] = frost
-            if look and i["wallpaper"]:
+            if look and "wallpaper" in reads:
                 o["wallpaper"] = wall
-            if i and i["params"]:
-                o["params"] = material_kit.param_vector(mat, cfg)
-            if i and not i.get("builtin"):
-                o["shader"] = i["kwin"]
+            if t.options:
+                o["params"] = param_vector(t, cfg)
+            if kwin := material_kit.ready(t).get("kwin"):
+                o["shader"] = str(kwin)
         if mat == "liquid":
             o["liquid"] = dict(WINDOW_LIQUID)
             for k, v in (("color", tint_color(mod["tint"], p)), ("amount", mod["amount"]), ("frost", mod["frost"])):
@@ -340,12 +326,7 @@ def window_tint(mat, kind, mod, p, light):
 
 
 def write_windows(ss, pals, cfg=None):
-    """The windows' file for KWin, after bringing your materials' builds up to date (material_kit.sync: cheap
-    when nothing changed; a material that no longer builds is left out, and the screens wearing it fall back)."""
-    try:
-        material_kit.sync()
-    except Exception as e:      # (a material must never stop a re-theme)
-        util.warn("materials not synced: %s", e)
+    """The windows' file for KWin."""
     path = os.environ.get("ATOM_WINDOW_MATERIALS") or str(WINDOWS)
     return util.write_if_changed(path, json.dumps(window_contract(ss, pals, cfg), indent=2) + "\n")
 

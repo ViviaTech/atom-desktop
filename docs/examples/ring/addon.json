@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "id": "you.brackets",
+  "name": "Brackets",
+  "version": "1.0",
+  "atom": "2.0",
+  "by": "You",
+  "line": "Four corners round what's chosen, as a camera's viewfinder has them.",
+  "brings": [{"kind": "ring"}]
+}

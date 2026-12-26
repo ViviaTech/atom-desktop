@@ -2,11 +2,10 @@
 
 Every Plasma widget installed for this user, the way Plasma's own widget explorer finds them: packages
 (`plasma/plasmoids/<id>/metadata.json` in the XDG data dirs) and compiled ones (`plasma/applets/*.so` in Qt's plugin
-dirs, their metadata read from the ELF note Qt writes, "qt-project!": a 4-byte header, then CBOR). Plus the bar styles
-(built-in `qml/AtomBar/styles/<id>/style.json`, the user's `~/.config/atom-plasma/bar-styles/<id>/style.json`) and the
-taskbar materials, so the editor asks once.
+dirs, their metadata read from the ELF note Qt writes, "qt-project!": a 4-byte header, then CBOR). Plus the
+arrangements there are and what a bar of each size comes to.
 
-Groups: "atom" (Atom's own widgets), "module" (a module's widget: its manifest names it, with the module's on/off),
+Groups: "atom" (Atom's own widgets), "module" (an add-on's, with whether that is on),
 "button" (one widget, a row per button: atom/buttons.py), "kde" (everything else, third party included). Left out: containments, NoDisplay widgets, KDE's private ones and Atom's
 hosts (the bar container, the desk, the shell's host widget).
 
@@ -19,12 +18,10 @@ import os
 import struct
 from pathlib import Path
 
-from . import buttons, util
+from . import addons, buttons, modules, util
 
 ROOT = Path(__file__).resolve().parent.parent
 HOME = Path.home()
-STYLES_BUILTIN = ROOT / "qml" / "AtomBar" / "styles"
-STYLES_USER = HOME / ".config" / "atom-plasma" / "bar-styles"
 # (Atom's hosts, and Panel Colorizer, which Atom's bars don't use)
 HIDDEN = {"com.viviatech.bar", "com.viviatech.desk", "com.viviatech.shell", "luisbocanegra.panel.colorizer"}
 NOTE = b"qt-project!\x00"
@@ -217,36 +214,19 @@ def installed():
 
 
 def _module_widgets():
-    """plugin id -> {module, name, icon, enabled} for every module that brings a bar widget."""
-    from . import modules
-    out = {}
-    try:
-        mods = modules.discover()
-    except Exception:
-        return out
-    for m in mods:
-        if m.get("plasmoid"):
-            try:
-                on = modules.is_enabled(m)
-            except Exception:
-                on = True
-            out[m["plasmoid"]] = {"module": m["id"], "name": m.get("name") or m["id"], "symbol": m.get("icon") or "",
-                                  "enabled": bool(on)}
-    return out
+    """plugin id -> {module, name, line, symbol, enabled} for every widget an add-on brings."""
+    cfg = util.settings()
+    return {t["widget"]: {"module": t.addon.id, "name": t.name, "line": t.line, "symbol": t.icon, "enabled": modules.is_enabled(t.addon, cfg)} for t in addons.things("bar")}
 
 
 def _buttons():
-    """The shelf's buttons, in their own order (Atom's, then the modules'): not the ones of a module this machine can't have."""
-    from . import modules
-    out = []
-    cfg = util.settings()
-    for b in buttons.every():
-        m = modules.get(b["module"]) if b["module"] else None
-        on = not m or modules.is_enabled(m, cfg)
-        if m and not on and not modules.detected(m):
-            continue
-        out.append({"id": buttons.named(buttons.WIDGET, b["key"]), "name": b["label"], "description": b["desc"], "icon": "",
-                    "symbol": b["icon"], "group": "button", "module": b["module"], "enabled": on or b["toggle"], "tray": False})
+    """The shelf's buttons: not the ones of a module this machine can't have."""
+    cfg, out = util.settings(), []
+    for t in addons.things("button"):
+        on = t.addon.always or modules.is_enabled(t.addon, cfg)
+        if on or modules.detected(t.addon):
+            out.append({"id": buttons.named(buttons.WIDGET, t.key), "name": t.name, "description": t.line, "icon": "", "symbol": t.icon, "group": "button",
+                        "module": "" if t.addon.always else t.addon.id, "enabled": on or t["toggle"], "tray": False})
     return out
 
 
@@ -267,48 +247,12 @@ def widgets():
     have = {w["id"] for w in out}
     for wid, m in mods.items():
         if wid not in have:
-            out.append({"id": wid, "name": m["name"], "description": "", "icon": "", "symbol": m["symbol"],
+            out.append({"id": wid, "name": m["name"], "description": m["line"], "icon": "", "symbol": m["symbol"],
                         "group": "module", "module": m["module"], "enabled": False, "tray": False})
     order = {"atom": 0, "module": 1, "kde": 3}
     out.sort(key=lambda w: (order[w["group"]], w["name"].casefold()))
     at = sum(1 for w in out if order[w["group"]] < 2)
     return out[:at] + (_buttons() if buttons.WIDGET in here else []) + out[at:]
-
-
-def styles():
-    """[{id, name, description, honours, panel, options, preview, island, layout, layouts, builtin}]: the built-ins, then the user's."""
-    out = []
-    for root, builtin in ((STYLES_BUILTIN, True), (STYLES_USER, False)):
-        if not root.is_dir():
-            continue
-        for sj in sorted(root.glob("*/style.json"), key=lambda f: (f.parent.name != "islands", f.parent.name)):     # (Atom's own first)
-            if not (sj.parent / "Style.qml").is_file():
-                continue
-            d = util.load_json(sj)
-            if not isinstance(d, dict):
-                continue
-            sid = str(d.get("id") or sj.parent.name)
-            if sid != sj.parent.name or any(s["id"] == sid for s in out):
-                continue
-            out.append({"id": sid, "name": str(d.get("name") or sid), "description": str(d.get("description") or ""),
-                        "honours": list(d.get("honours") or []), "panel": d.get("panel") or {},
-                        "options": list(d.get("options") or []), "preview": d.get("preview") or {}, "island": list(d.get("island") or []),
-                        "layout": str(d.get("layout") or ""), "layouts": list(d.get("layouts") or []), "builtin": builtin})
-    return out
-
-
-def materials():
-    """[{id, name}]: the taskbar materials, the built-ins then the user's (atom/materials.py)."""
-    from . import materials as mat
-    names = {"solid": "Solid", "satin": "Satin", "aurora": "Aurora", "matte": "Sanded glass", "clear": "Blur",
-             "liquid": "Liquid glass", "none": "Clear"}
-    out = []
-    for mid in mat.ids():
-        if mid == "noise":
-            continue
-        info = mat.info(mid) if hasattr(mat, "info") else None
-        out.append({"id": mid, "name": names.get(mid) or (info or {}).get("name") or mid.replace("-", " ").title()})
-    return out
 
 
 def sizes():
@@ -324,7 +268,7 @@ def sizes():
 
 def catalog():
     from . import bar
-    return {"widgets": widgets(), "styles": styles(), "materials": materials(), "sizes": sizes(), "layouts": bar.arrangements()}
+    return {"widgets": widgets(), "sizes": sizes(), "layouts": bar.arrangements()}
 
 
 def main(args):
@@ -335,9 +279,4 @@ def main(args):
     for w in data["widgets"]:
         flag = "" if w["enabled"] else "  (off)"
         print(f"{w['group']:<7} {w['id']:<44} {w['name']}{flag}")
-    print()
-    for s in data["styles"]:
-        print(f"style   {s['id']:<44} {s['name']}{'' if s['builtin'] else '  (yours)'}")
-    for m in data["materials"]:
-        print(f"material {m['id']:<43} {m['name']}")
     return 0

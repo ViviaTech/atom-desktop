@@ -82,7 +82,6 @@ private:
         QString version;
         QString channel;
         QVariantMap values;             // every setting's, by its name (atom/options)
-        QVariantMap capsFound;
         QJsonArray nativeModules;
         QJsonArray optionalModules;
         QJsonObject padStatus;

@@ -37,18 +37,25 @@
                              a material and what a place adds to it, kept under a name to wear on any place (without
                              --screen: saved from the main screen, worn on every one); nothing: the ones there are.
                              Settings mixes
-    atom material add PATH      check a material of your own (a folder with material.json + material.glsl, or
-                             one .glsl file with its manifest; qml/Atom/materials/README.md), build it for Atom
-                             and KWin, keep it in ~/.config/atom-plasma/materials/<id> (the same id again replaces it)
-    atom material check PATH      the same checks and builds, keeping nothing
     atom material list [--json]      every material there is (* = worn somewhere; yours marked)
-    atom material remove ID      forget one of yours (screens wearing it go back to what they'd wear without it)
-    atom material set ID PARAM VALUE|default      a material's parameter (settings materials.<id>.<param>)
-    atom material sync       rebuild your materials that changed or were built for an older Atom
+    atom material set NAME OPTION VALUE|default      a material's own option (settings materials.<its id>.<option>)
+    atom addon               what people made for Atom and you added: taskbar styles, widgets, buttons, clock faces,
+                             materials, focus rings, panels, switches ... each a folder with an addon.json (docs/ADDONS.md)
+    atom addon check PATH|LINK
+                             what one is, what it brings, whether it works, and whether it runs code; nothing changes
+    atom addon add PATH|LINK [--yes]
+                             says all that, asks, and it's yours: a copy in ~/.config/atom-plasma/addons. PATH: a folder, a
+                             .zip or .tar.gz, or a material in one .glsl file. If its files ever change by themselves it's
+                             switched off, and asks again
+    atom addon update [ID] [--yes]
+                             the newest from where it came
+    atom addon on|off ID | off --all | remove ID
+                             off --all works from a text console, when the desktop won't start; remove: everything of it goes
+    atom addon new KIND MAKER.NAME [PATH]
+                             a working example to start your own from; see it with: atom addon link PATH
     atom bar [list]          every bar: id, Plasma screen, edge, style (or KDE's panel), its islands
     atom bar style [--bar ID|all] [NAME]
-                             an Atom bar's style (qml/AtomBar/styles/<id>, or one of yours in
-                             ~/.config/atom-plasma/bar-styles/<id>), applied live; a material NAME instead =
+                             an Atom bar's style (or one you added), applied live; a material NAME instead =
                              material --part taskbar NAME (every screen, or --screen S); no NAME lists them
     atom bar layout [--bar ID] [default|FILE]
                              no FILE: an Atom bar's islands as a template (JSON, widget plugin names); default or
@@ -63,12 +70,11 @@
     atom keys [--json]       Atom's keys that work anywhere (KDE's shortcut service has them): set KEY 'Meta+G' [--take: from
                              whoever has it], clear KEY, reset KEY|--all, run KEY (atom/keys.py)
     atom selector [NAME]     the focus's highlight (launcher pages, Atom Settings): fade (default; lands in place) or
-                             glide (travels), or a style of yours in ~/.config/atom-plasma/selectors/<id>; no
+                             glide (travels), or one you added; no
                              NAME lists them (* = in use); settings motion.ring
     atom lockscreen [NAME | depth on|off|auto]
                              the lock screen's face, over the wallpaper and under Plasma's own prompt: monument
-                             (default; the time as wide as the screen), still, orbit, one of yours in
-                             ~/.config/atom-plasma/lock-faces/<id>, or plasma (Plasma's own picture and clock); no
+                             (default; the time as wide as the screen), still, orbit, one you added, or plasma (Plasma's own picture and clock); no
                              NAME lists them (* = in use). depth: the time behind the wallpaper's foreground (auto:
                              as the desk clock's depth effect); settings lock.face, lock.depth
     atom launcher size F     the launcher's own size, apart from the taskbar's (ui): 1 = each screen's standard
@@ -83,7 +89,7 @@
                              pictures and music on|off (what the open shelf shows), order name|screen|recent, hold MS (how
                              long to push over a fullscreen window); nothing: as it is. settings strip.*
     atom desk clock [NAME]   the desktop's clock: quiet (default; small, on a calm corner), or a face of the lock screen's:
-                             monument (as wide as the screen), still, orbit, one of yours in ~/.config/atom-plasma/lock-faces;
+                             monument (as wide as the screen), still, orbit, or one you added;
                              no NAME lists them (* = in use). settings desk.clock
     atom desk backing [off|auto|always]
                              the quiet clock's backing, a soft frost behind its text: auto (default) shows it
@@ -303,10 +309,9 @@ def everywhere(ids, ss):
 
 
 def material_command(cmd, rest, screen=None):
-    """atom material add|check|list|remove|set|sync (atom/material_kit.py: materials as plugins) modifier (what a place adds to
-    its material, on `screen` or on every one) and mix (both under a name). Returns the exit status (0, or the message to
-    exit with)."""
-    from atom import material_kit as kit, materials, options
+    """atom material list|set, modifier (what a place adds to its material, on `screen` or on every one) and mix (both under a
+    name). Returns the exit status (0, or the message to exit with)."""
+    from atom import materials, options
     from atom.options.commands import screens_asked
     from atom.options.table import ADDS
     by_id, rest = "--id" in rest, [a for a in rest if a != "--id"]
@@ -319,52 +324,23 @@ def material_command(cmd, rest, screen=None):
             raise ValueError(f"no place {name!r} ({', '.join(ADDS)})")
         return name
     try:
-        if cmd in ("add", "check"):
-            if len(rest) != 1:
-                return f"atom material {cmd} PATH  (a folder with material.json and material.glsl, or one .glsl file)"
-            if cmd == "check":
-                mat, checked = kit.check(rest[0])
-                print(f"{mat['id']} ({mat['manifest']['name']}): builds for Atom"
-                      + (" and KWin" if checked else " (KWin's build not checked: needs glslangValidator)"))
-                return 0
-            was_worn = bool(materials.worn().get(kit.read(rest[0])["id"])) if kit.REGISTRY.exists() else False
-            mid, info, checked = kit.add(rest[0])
-            print(f"added {mid} ({info['name']}): built for Atom"
-                  + (" and KWin" if checked else " (KWin's build not checked: needs glslangValidator)")
-                  + f"\n  wear it: atom material {mid}  (or on the Theme page)")
-            if was_worn:            # (worn already: its new build goes under the windows too)
-                materials.apply()
-            return 0
         if cmd == "list":
             cat = materials.catalog()
             worn = materials.worn()
-            if rest[:1] == ["--json"]:
-                print(json.dumps([dict(m, worn=[list(w) for w in worn.get(m["id"], [])]) for m in cat], indent=2))
+            if rest[:1] == ["--json"] or not told.in_words():
+                print(json.dumps([dict(m, worn=[list(w) for w in worn.get(m["key"], [])]) for m in cat], indent=2))
                 return 0
             for m in cat:
-                w = worn.get(m["id"], [])
+                w = worn.get(m["key"], [])
                 where = ", ".join(f"{part} on {conn}" for conn, part in w)
-                print(("* " if w else "  ") + f"{m['id']:<12} {m['name']:<16} {m['kind']:<9}"
-                      + ("" if m["builtin"] else " (yours)") + (f"  [{where}]" if where else ""))
-                for prm in m["params"]:
-                    print(f"      {prm['id']} = {prm['value']:g}  ({prm['min']:g}..{prm['max']:g}, default {prm['default']:g})")
-            return 0
-        if cmd == "remove":
-            if len(rest) != 1:
-                return "atom material remove ID"
-            mid = mine(rest[0])
-            worn = materials.worn().get(mid)
-            changed = materials.forget(mid)
-            if not kit.remove(mid) and not changed:
-                return f"no material of yours called “{rest[0]}”"
-            print(f"removed {mid}")
-            if worn:
-                print("  worn on " + ", ".join(f"{part} on {conn}" for conn, part in worn) + ": as if it had never been picked there")
-                materials.apply()
+                print(("* " if w else "  ") + f"{m['key']:<12} {m['name']:<16} {m['ground']:<11}"
+                      + (" (yours)" if m["yours"] else "") + (f"  [{where}]" if where else ""))
+                for o in m["options"]:
+                    print(f"      {o['id']} = {o['value']:g}  ({o['lo']:g}..{o['hi']:g}, default {o['default']:g})")
             return 0
         if cmd == "set":
             if len(rest) != 3:
-                return "atom material set ID PARAM VALUE|default"
+                return "atom material set NAME OPTION VALUE|default"
             mid = mine(rest[0])
             path = f"materials.{mid}.{rest[1]}"
             options.change({path: None if rest[2] == "default" else options.named(path).kind.parse(rest[2])})
@@ -416,13 +392,7 @@ def material_command(cmd, rest, screen=None):
             return ("atom material modifier [--screen NAME] [--json]\n"
                     "atom material modifier [--screen NAME] PLACE KEY VALUE|auto\n"
                     "atom material modifier [--screen NAME] PLACE reset\n" + "\n".join(f"{p}: {', '.join(ks)}" for p, ks in ADDS.items()))
-        if cmd == "sync":
-            errors = kit.sync()
-            for mid, e in errors.items():
-                print(f"{mid}: left out: {e}", file=sys.stderr)
-            print(f"{len(kit.user_ids())} of yours built")
-            return 1 if errors else 0
-    except (kit.MaterialError, ValueError) as e:
+    except ValueError as e:
         return f"material {cmd}: {e}"
     return 2
 
@@ -472,7 +442,7 @@ def commands_of_one(args):
     return one.short(args) is not None
 
 
-TELLS = ("update", "modules", "theme", "ui", "screens", "looks", "hdr", "tiling")     # (atom/told.py: words in a terminal, JSON elsewhere)
+TELLS = ("update", "modules", "addon", "material", "theme", "ui", "screens", "looks", "hdr", "tiling")     # (atom/told.py: words in a terminal, JSON elsewhere)
 
 
 def main(args):
@@ -524,7 +494,10 @@ def command(arg, args, target, screen_given):
     elif arg == "launcher-data":     # the launcher's own data: Steam's art for the games, when apps were used
         from atom import home
         print(home.write())
-    elif arg == "material" and len(args) >= 2 and args[1] in ("add", "check", "list", "remove", "set", "sync", "modifier", "mix"):
+    elif arg == "addon" or arg == "material" and args[1:2] and args[1] in ("add", "check", "remove"):       # what people made (atom/addons)
+        from atom.addons import commands as addon
+        addon.main(args[1:])
+    elif arg == "material" and args[1:2] and args[1] in ("list", "set", "modifier", "mix"):
         sys.exit(material_command(args[1], args[2:], screen_given))
     elif arg == "material" or bar_material(args, screen_given):       # what each screen's surfaces are made of (atom/materials.py)
         sys.exit(wear_material(arg, args[2:] if arg == "bar" else args[1:], screen_given))

@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import Atom
+import Rice
 import "model.js" as M
 
 // One widget's place on an Atom Bar: it holds the widget's item, reports its size hints along the bar to the
@@ -21,8 +22,8 @@ Item {
     }
 
     readonly property QtObject applet: slot.appletItem ? slot.appletItem.plasmoid : null
-    // a widget that asks to be hidden takes no room, except while the bar is being edited
-    readonly property bool shown: !!slot.applet && (slot.applet.status !== PlasmaCore.Types.HiddenStatus || slot.host.editing)
+    // a widget that asks to be hidden takes no room, except while the bar is being edited; nor does one of an add-on that's off
+    readonly property bool shown: !!slot.applet && (slot.applet.status !== PlasmaCore.Types.HiddenStatus && !Things.away(slot.applet.pluginName) || slot.host.editing)
     readonly property bool fillsArea: !!slot.applet && (slot.applet.constraintHints & Plasmoid.CanFillArea) === Plasmoid.CanFillArea
 
     // size hints along the bar (KDE's container reads the same: a widget's Layout is its representation's)

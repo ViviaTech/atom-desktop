@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "id": "tv_focus",
+  "name": "TV Focus",
+  "core": true,
+  "order": 80,
+  "line": "Everything moves to the TV, and back when you're done",
+  "icon": "tv",
+  "on": true,
+  "brings": [{"kind": "button", "id": "focus", "name": "TV focus", "line": "Only the TV stays lit", "icon": "tv", "file": "@/qml/Atom/buttons/TvFocus.qml"}]
+}

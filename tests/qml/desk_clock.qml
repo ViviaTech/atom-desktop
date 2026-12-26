@@ -26,7 +26,8 @@ Window {
             property color red: "#f7768e"
             property color orange: "#ff9e64"
         }
-        property var desk: ({ theme: "dusk", overlays: [], media: false })
+        property var desk: ({ theme: "dusk", media: false })
+        property var figures: []
         property date now: new Date(2026, 11, 17, 19, 36)
         property var weather: ({ now: { code: 3, day: true, temp: 14 },
                                  hours: [{ h: "20", code: 3, day: false, temp: 13 }, { h: "21", code: 61, day: false, temp: 12 },

@@ -30,7 +30,7 @@ add_custom_command(
 # the built-in materials (qml/Atom/materials/<id>/, composed into Atom's frame by atom/material_kit.py): their
 # window underlays are compiled into the effect; the ones people add come as GLSL files at runtime
 set(ATOM_MATERIALS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../qml/Atom/materials)
-file(GLOB ATOM_MATERIAL_SOURCES CONFIGURE_DEPENDS ${ATOM_MATERIALS_DIR}/*/material.json ${ATOM_MATERIALS_DIR}/*/material.glsl)
+file(GLOB ATOM_MATERIAL_SOURCES CONFIGURE_DEPENDS ${ATOM_MATERIALS_DIR}/*/addon.json ${ATOM_MATERIALS_DIR}/*/material.glsl)
 add_custom_command(
     OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/atom-material-shader.h
     COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/material_shader.py

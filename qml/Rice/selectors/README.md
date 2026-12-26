@@ -11,22 +11,20 @@ Built in:
 | `fade`  | Fade  | The default. No travel: the ring fades in on the new item (settling a few px onto it) while the old one fades out round its own item, opening a little. |
 | `glide` | Glide | One ring that glides from item to item on critically damped springs (Atom's selector up to 1.2). |
 
-Pick one on the Theme page (Launcher → Selector), or with `rice.py selector NAME` (`rice.py selector` lists them).
-It's `selector.style` in `~/.config/atom-plasma/settings.json`, read live: nothing restarts.
+Pick one on the Theme page (Launcher → Selector), or with `atom selector NAME` (`atom selector` lists them).
+It's `motion.ring` in the settings, read live: nothing restarts.
 
 ## Making your own
 
-A style is a folder in `~/.config/atom-plasma/selectors/<id>/` (`<id>`: lowercase letters, digits, `-`; a built-in id
-always means the built-in style):
+One of yours is an add-on that brings a `ring` ([docs/ADDONS.md](../../../docs/ADDONS.md); `atom addon new ring you.brackets` is a
+working one to start from). It's made of:
 
 ```
-~/.config/atom-plasma/selectors/slow-fade/
-    selector.json     {"name": "Slow fade", "description": "Fade, but calmer."}
-    Motion.qml        how it moves (required)
-    Mark.qml          how one ring looks (optional)
+Motion.qml        how it moves (needed)
+Mark.qml          how one ring looks
 ```
 
-The quickest style reuses a built-in motion with its own timing:
+The quickest one reuses one of Atom's motions with its own timing:
 
 ```qml
 // Motion.qml

@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "id": "full",
+  "name": "Full",
+  "order": 30,
+  "line": "One plate from end to end, always whole; the groups of widgets sit on it.",
+  "icon": "dock_to_bottom",
+  "brings": [
+    {
+      "kind": "style",
+      "window": {"floating": false, "floatingApplets": false, "lengthMode": "fill", "opacity": "opaque"},
+      "options": [{"id": "gap", "type": "choice", "name": "Between groups", "default": "normal", "of": {"tight": "Tight", "normal": "Normal", "wide": "Airy"}}],
+      "each": [{"id": "role", "type": "choice", "name": "Role", "of": {"": "Plain", "jewel": "Jewel"}, "default": ""}],
+      "honours": ["position", "alignment", "length", "size", "visibility"],
+      "preview": {"plate": true, "island": 2}
+    }
+  ]
+}

@@ -29,11 +29,11 @@ def run(changes, themed=False):
     cfg, failed = util.settings(), []
     of = lambda name: [c for c in changes if c.option.applies == name]
 
-    for mid in dict.fromkeys(c.option.path.split(".")[1] for c in of("module")):
+    for mid in dict.fromkeys(c.option.path.removeprefix("modules.").removesuffix(".mode") for c in of("module")):
         try:
             modules.follow(mid)
         except modules.Incomplete as e:
-            failed += [f"{modules.get(mid)['name']}: {x}" for x in e.failed]
+            failed += [f"{modules.get(mid).name}: {x}" for x in e.failed]
     if "size" in want:
         if sized := {c.screen or "*" for c in of("size") if c.option.path == "ui.size"}:        # (a bar resized by hand follows again)
             bar.take_size(sorted(sized))
@@ -47,7 +47,7 @@ def run(changes, themed=False):
         reconcile.run()                 # (each screen's palette, its bars)
         want -= {"desk", "strip"}
     if "desk" in want:
-        modules.refresh_desk(cfg)
+        screens.refresh(cfg)
     if "materials" in want:
         materials.apply(cfg=cfg)
     if "strip" in want:
@@ -59,4 +59,6 @@ def run(changes, themed=False):
         theme.apply_rgb()
     if "lock" in want and lock.sync(cfg) is False and lock.on(cfg):
         failed.append("the lock screen (Plasma's didn't open Atom's on a try, so its own stays)")
+    elif "lock" in want and (why := lock.refused(cfg)):
+        failed.append(f"the lock screen ({why})")
     return failed

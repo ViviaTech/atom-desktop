@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "id": "battery_saver",
+  "name": "Battery saver",
+  "core": true,
+  "order": 40,
+  "line": "One switch that makes the battery last longer",
+  "icon": "battery_saver",
+  "needs": ["battery"],
+  "settings_page": "battery"
+}

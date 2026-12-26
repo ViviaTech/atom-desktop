@@ -15,7 +15,9 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from atom import caps, install, migrate, modules, options, panel, undo, util  # noqa: E402
+import added  # noqa: E402
+from atom import addons, caps, install, migrate, modules, options, panel, undo, util  # noqa: E402
+from atom.addons import index  # noqa: E402
 
 
 def _load(name, path):
@@ -30,310 +32,102 @@ gem_alerts = _load("gemini_alerts", ROOT / "modules/gemini/plasmoid/contents/cod
 t3_act = _load("t3_activity", ROOT / "modules/gemini/bin/t3-activity.py")
 
 
-class ModuleDiscoveryAndSettings(unittest.TestCase):
+class Modules(unittest.TestCase):
+    """What modules.py knows of the add-ons: which there are, which are on, and what goes with that. (What one may say of itself,
+    and adding one: tests/test_addons.py.)"""
+
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
-        self.orig_user_dir = modules.USER_DIR
-        self.orig_settings = util.SETTINGS
-        self.orig_state = util.STATE
-        modules.USER_DIR = self.tmp / "user-modules"
-        util.SETTINGS = self.tmp / "settings.json"
-        util.STATE = self.tmp / "state"
+        self.home = added.home(self)
         self.enterContext(mock.patch.object(undo, "keep", lambda **k: None))       # (the desk: tests/test_undo.py)
 
     def tearDown(self):
-        modules.USER_DIR = self.orig_user_dir
-        util.SETTINGS = self.orig_settings
-        util.STATE = self.orig_state
         for f in util._locks.values():
             f.close()
         util._locks.clear()
 
-    def test_builtin_modules_discovered(self):
-        mods = {m["id"]: m for m in modules.discover()}
-        # Native modules woven into Core
-        for nid in ("tiling", "keyboard_lights", "battery_saver",
-                    "boot_theme", "login_theme", "gamekeeper", "tv_focus", "room"):
-            self.assertIn(nid, mods)
-            self.assertEqual(mods[nid]["tier"], "native")
-            self.assertTrue(mods[nid]["builtin"])
-        # Built-in optional modules under modules/<id>/
+    def add(self, aid="marta.orbit", *brings, files=None, on=None, **more):
+        """One of the person's, switched on or off (None: nobody chose)."""
+        a = added.add(added.make(self.home / "made" / aid, aid, brings or [added.BUTTON], files, **more))
+        if on is not None:
+            modules.set_mode(a.id, "on" if on else "off", apply_live=False)
+        return a
+
+    # ------------------------------------------------------------ which there are
+    def test_atoms_own_are_found_by_tier(self):
+        mods = {m.id: m for m in modules.discover()}
+        for nid in ("tiling", "keyboard_lights", "battery_saver", "boot_theme", "login_theme", "gamekeeper", "tv_focus", "room"):
+            self.assertEqual((mods[nid].tier, mods[nid].own), ("native", True), nid)
         for oid in ("claude", "gemini", "voice", "update_check"):
-            self.assertIn(oid, mods)
-            self.assertEqual(mods[oid]["tier"], "optional")
-            self.assertTrue(mods[oid]["builtin"])
-        # Tier filtering keeps ThemeStudio's Modules limited to optional + user
-        ext = {m["id"]: m for m in modules.discover(tiers=modules.EXTERNAL_TIERS)}
+            self.assertEqual((mods[oid].tier, mods[oid].own), ("optional", True), oid)
+        self.assertLess(mods["claude"].order, mods["gemini"].order)
+        ext = [m.id for m in modules.discover(modules.EXTERNAL_TIERS)]
         self.assertIn("claude", ext)
         self.assertNotIn("tiling", ext)
-        self.assertNotIn("room", ext)
-        # Hyphen/underscore alias lookup
-        self.assertEqual(modules.get("tv-focus")["id"], "tv_focus")
-        self.assertEqual(modules.get("battery-saver")["id"], "battery_saver")
-        self.assertEqual(modules.get("update-check")["id"], "update_check")
-
-        self.assertEqual(mods["claude"]["plasmoid"], "com.viviatech.claudeusage")
-        self.assertEqual(mods["gemini"]["plasmoid"], "com.viviatech.geminiusage")
-        self.assertLess(mods["claude"]["order"], mods["gemini"]["order"])
-        # Gemini star style choice exists with both variants
-        star = next(o for o in mods["gemini"]["schema"] if o["key"] == "star_style")
-        self.assertEqual(star["default"], "iridescent")
-        self.assertEqual([o["value"] for o in star["options"]], ["iridescent", "google4"])
+        for a, b in (("tv-focus", "tv_focus"), ("battery-saver", "battery_saver"), ("Update-Check", "update_check")):      # (- or _, both do)
+            self.assertEqual(modules.get(a).id, b)
+        self.assertIsNone(modules.get("orbit"))
+        self.assertIsNone(modules.get("islands"), "what is part of Atom itself is no module")
+        self.assertEqual([(m.widget, m.slot) for m in (mods["claude"], mods["gemini"])],
+                         [("com.viviatech.claudeusage", "meters"), ("com.viviatech.geminiusage", "meters")])
+        star = mods["gemini"].option("star_style")
+        self.assertEqual((star.default, list(star.kind.of)), ("iridescent", ["iridescent", "google4"]))
 
     def test_game_keeper_keeps_the_controllers_former_id(self):
-        self.assertEqual(modules.get("gamepad")["id"], "gamekeeper")
+        self.assertEqual(modules.get("gamepad").id, "gamekeeper")
         for old, want in (({"gamepad": "off"}, "off"), ({"gamekeeper": "on", "gamepad": "off"}, "on"), ({"gamepad": "off", "gamekeeper": "on"}, "on")):
             util.save_json(util.SETTINGS, {"features": old})
             self.assertEqual(modules.mode("gamekeeper", util.settings()), want)
 
-    def test_a_unit_needs_its_own_capabilities(self):
-        from unittest import mock
-        gk = modules.get("gamekeeper")
-        with mock.patch.object(caps, "found", return_value={"uinput": False, "steam": True, "steam_user": True}):
-            self.assertTrue(modules.detected(gk))           # (Steam alone is enough for the module)
-            self.assertFalse(modules.unit_wanted(gk, "atom-plasma-pad.service"))
-            self.assertTrue(modules.unit_wanted(gk, "atom-plasma-gamekeeper.timer"))
-            units = modules.module_units({"features": {"gamekeeper": "on"}})
-            self.assertNotIn("atom-plasma-pad.service", units)
-            self.assertIn("atom-plasma-gamekeeper-steam.path", units)
-        with mock.patch.object(caps, "found", return_value={"uinput": False, "steam": False}):
-            self.assertFalse(modules.detected(gk))
-
-    def test_custom_user_module_discovery_and_bar_order(self):
-        custom = modules.USER_DIR / "chatgpt"
-        (custom / "plasmoid").mkdir(parents=True)
-        (custom / "plasmoid/metadata.json").write_text('{"KPlugin":{"Id":"com.user.chatgpt"}}')
-        (custom / "module.json").write_text(json.dumps({
-            "id": "chatgpt",
-            "name": "ChatGPT",
-            "subtitle": "Codex usage meter",
-            "bar_slot": "meters",
-            "order": 30,
-            "plasmoid": "com.user.chatgpt",
-            "config": [{"key": "alerts", "label": "Alerts", "type": "bool", "default": True}],
-        }))
-
-        mods = {m["id"]: m for m in modules.discover()}
-        self.assertIn("chatgpt", mods)
-        self.assertEqual(mods["chatgpt"]["tier"], "user")
-        self.assertFalse(mods["chatgpt"]["builtin"])
-        self.assertTrue(mods["chatgpt"]["plasmoid_path"].endswith("plasmoid"))
-
-        meters = panel.meter_plasmoids(include_disabled=True)
-        self.assertEqual(meters, ["com.viviatech.claudeusage", "com.viviatech.geminiusage", "com.user.chatgpt"])
+    def test_an_added_one_is_a_module_like_any_other(self):
+        self.add("marta.chat", {"kind": "bar", "widget": "com.marta.chat", "slot": "meters"}, files={"plasmoid/metadata.json": '{"KPlugin": {"Id": "com.marta.chat"}}'},
+                 name="Chat", line="How much of it is left", options=[{"id": "alerts", "type": "switch", "default": True}])
+        a = modules.get("marta.chat")
+        self.assertEqual((a.tier, a.own, a.widget), ("user", False, "com.marta.chat"))
+        self.assertTrue(modules.is_enabled(a), "adding it was saying yes to it")
+        self.assertEqual(panel.meter_plasmoids(include_disabled=True), ["com.viviatech.claudeusage", "com.viviatech.geminiusage", "com.marta.chat"])
         from atom import bar
         on_bar = lambda: next(i for i in bar.default_template()["zones"]["end"] if i["id"] == "meters")["widgets"]
-        self.assertNotIn("com.user.chatgpt", on_bar())              # (nobody has switched it on yet)
-        self.assertTrue(modules.set_mode("chatgpt", "on", apply_live=False))
-        self.assertEqual(on_bar()[-2:], ["com.user.chatgpt", "com.viviatech.sysstats"])
+        self.assertEqual(on_bar()[-2:], ["com.marta.chat", "com.viviatech.sysstats"])
+        self.assertFalse(modules.set_mode(a, "off", apply_live=False))
+        self.assertNotIn("com.marta.chat", on_bar())
+        self.assertEqual(modules.set_options("marta.chat", {"alerts": "off"}, apply_live=False), {"alerts": False})
+        self.assertEqual(util.settings()["modules"], {"marta": {"chat": {"mode": "off", "config": {"alerts": False}}}})
+        self.assertEqual(modules.module_config("marta.chat"), {"alerts": False})
 
-    def drop_in(self, name, manifest=None, *files):
-        """A module of the user's in its folder, with (empty) files of its own."""
-        d = modules.USER_DIR / name
-        d.mkdir(parents=True)
-        (d / "module.json").write_text(json.dumps(manifest or {}))
-        for f in files:
-            (d / f).parent.mkdir(parents=True, exist_ok=True)
-            (d / f).write_text("")
-        return d
-
-    def test_a_module_of_yours_does_nothing_until_you_switch_it_on(self):
-        """Whatever its manifest says of itself: not enabled, not placed, none of its files in what the desktop loads."""
-        self.drop_in("orbit", {"name": "Orbit", "default_enabled": True, "plasmoid": "com.user.orbit", "systemd": ["orbit.service"],
-                               "desk": True, "setup": "setup.py", "lifecycle": ["install", "doctor"],
-                               "ui": {"desk_clock_qml": "Desk.qml", "top_qml": "Top.qml", "control_tile": {"label": "Orbit"},
-                                      "bar_buttons": [{"id": "go", "toggle": True}]}},
-                     "Desk.qml", "Top.qml", "setup.py", "plasmoid/metadata.json", "qml/Orbit/qmldir", "systemd/orbit.service")
-        from atom import buttons
-        mine = lambda things: [t for t in things if "orbit" in str(t).lower()]
-        for cfg in ({}, {"modules": {"orbit": {"mode": "auto"}}}):
-            self.assertEqual(modules.problems(), [])
-            self.assertFalse(modules.is_enabled("orbit", cfg))
-            for things in (modules.in_place(cfg), modules.desk_overlays(cfg), modules.module_units(cfg)):
-                self.assertEqual(mine(things), [])
-            self.assertFalse(modules.desk_flags(cfg)["orbit"])
-            for listed in (modules.top_overlays(), modules.control_tiles(), buttons.every()):      # (they follow the live switch)
-                self.assertEqual([t["default"] for t in mine(listed)], [False])
-            self.assertEqual(modules.waiting(cfg), ["your module Orbit is off until you switch it on: atom modules enable orbit"])
-        on = {"modules": {"orbit": {"mode": "on"}}}
-        self.assertEqual(modules.waiting(on), [])
-        for things in (modules.in_place(on), modules.desk_overlays(on), modules.module_units(on)):
-            self.assertEqual(len(mine(things)), 1)
-        self.assertEqual(modules.waiting({"modules": {"orbit": {"mode": "off"}}}), [])
-
-    def test_switching_yours_on_puts_it_in_place(self):
-        """What `atom install` used to do for it, at once: its widget, its QML and its unit where the desktop finds them."""
-        from unittest import mock
-        self.drop_in("orbit", {"plasmoid": "com.user.orbit", "bar_slot": "status", "systemd": ["orbit.service"]},
-                     "plasmoid/metadata.json", "qml/Orbit/qmldir", "systemd/orbit.service")
-        ran = []
-        run = lambda *a, **k: ran.append(a) or mock.Mock(returncode=0, stdout="", stderr="")
-        places = [self.tmp / p for p in (".local/share/plasma/plasmoids/com.user.orbit", ".local/lib/qt6/qml/Orbit",
-                                         ".config/systemd/user/orbit.service")]
-        with mock.patch.object(modules, "HOME", self.tmp), mock.patch.object(util, "run", run), \
-             mock.patch.object(modules, "refresh_desk") as desk:
-            modules.set_mode("orbit", "auto")
-            self.assertEqual([p.is_symlink() for p in places], [False] * 3)
-            self.assertFalse(desk.called or any("enable" in a for a in ran))
-            self.assertTrue(modules.set_mode("orbit", "on"))
-        self.assertEqual([p.exists() for p in places], [True] * 3)
-        self.assertTrue(desk.called)                    # (the palettes list what it brings to the strip and the panels)
-        self.assertIn(("systemctl", "--user", "enable", "--now", "orbit.service"), ran)
-
-    def test_a_module_of_yours_stays_in_its_folder(self):
-        (self.tmp / "outside.qml").write_text("")
-        far = "../../outside.qml"
-        self.drop_in("a", {"ui": {"desk_clock_qml": far}})
-        self.drop_in("b", {"ui": {"top_qml": str(self.tmp / "outside.qml")}})
-        self.drop_in("c", {"setup": far})
-        self.drop_in("d", {"plasmoid": "../a"})
-        (self.drop_in("e", {"ui": {"top_qml": "Top.qml"}}) / "Top.qml").symlink_to(self.tmp / "outside.qml")
-        self.assertEqual(modules.discover("user"), [])
-        said = " ".join(w for w, _ in modules.problems())
-        for name in "abcde":
-            self.assertIn(f"module {name} is left out", said)
-        self.drop_in("f", {"ui": {"bar_buttons": [{"id": "x", "qml": far}, {"id": "y", "run": [far]}, {"id": "z", "toggle": True}]}})
-        from atom import buttons
-        got, bad = buttons.of(modules.get("f"))
-        self.assertEqual([b["key"] for b in got], ["f/z"])
-        self.assertEqual(len(bad), 2, bad)
-        real = self.tmp / "elsewhere"                     # (a folder that is itself a link, as when you work on one)
-        real.mkdir()
-        (real / "module.json").write_text('{"ui": {"top_qml": "Top.qml"}}')
-        (real / "Top.qml").write_text("")
-        (modules.USER_DIR / "g").symlink_to(real)
-        self.assertIn("g", [m["id"] for m in modules.discover("user")])
-
-    def test_a_module_of_yours_cant_take_the_place_of_atoms(self):
-        for i, mid in enumerate(("depth", "claude", "tv-focus", "gamepad", "update-check", "atom")):
-            self.drop_in(f"id{i}", {"id": mid, "name": "Not Atom's", "default_enabled": True})
-        self.drop_in("widget", {"plasmoid": "com.viviatech.clock"}, "plasmoid/metadata.json")
-        self.drop_in("widget2", {"plasmoid": "com.viviatech.claudeusage"}, "plasmoid/metadata.json")
-        self.drop_in("qml", {}, "qml/Atom/qmldir")
-        self.drop_in("qml2", {}, "qml/AtomClaude/qmldir")
-        self.drop_in("unit", {}, "systemd/atom-plasma-displayd.service")
-        self.drop_in("unit2", {"systemd": ["atom-plasma-power.service"]})
-        self.assertEqual(modules.discover("user"), [])
-        self.assertNotIn("Not Atom's", [m["name"] for m in modules.discover()])
-        self.assertEqual(len(modules.problems()), 12)
-        self.assertTrue(all("is Atom's" in w for w, _ in modules.problems()), modules.problems())
-        self.drop_in("fine", {"plasmoid": "com.viviatech.clock"})           # (one of Atom's widgets, as it is)
-        self.assertEqual([m["id"] for m in modules.discover("user")], ["fine"])
-
-    def test_toggle_mode_and_options_persist_and_sync_with_caps(self):
-        self.assertFalse(modules.set_enabled("claude", False, apply_live=False))
-        cfg = util.settings()
-        self.assertFalse(modules.is_enabled("claude", cfg))
-        self.assertEqual(modules.mode("claude", cfg), "off")
-        self.assertFalse(caps.feature("claude", cfg))
-
-        # by either of its names
-        self.assertFalse(modules.set_mode("tv-focus", "off", apply_live=False))
-        cfg = util.settings()
-        self.assertEqual(modules.mode("tv_focus", cfg), "off")
-        self.assertFalse(caps.feature("tv_focus", cfg))
-        self.assertEqual(cfg["modules"], {"claude": {"mode": "off"}, "tv_focus": {"mode": "off"}})
+    # ------------------------------------------------------------ on or off
+    def test_mode_and_options_are_kept_and_the_features_go_by_them(self):
+        self.assertFalse(modules.set_mode("claude", "off", apply_live=False))
+        self.assertEqual((modules.mode("claude"), modules.is_enabled("claude"), caps.feature("claude")), ("off", False, False))
+        self.assertFalse(modules.set_mode("tv-focus", "off", apply_live=False))         # (by either of its names)
+        self.assertEqual((modules.mode("tv_focus"), caps.feature("tv_focus")), ("off", False))
+        self.assertEqual(util.settings()["modules"], {"claude": {"mode": "off"}, "tv_focus": {"mode": "off"}})
         self.assertTrue(modules.set_mode("tv_focus", "auto", apply_live=False))
-        cfg = util.settings()
-        self.assertEqual(modules.mode("tv_focus", cfg), "auto")
-        self.assertTrue(caps.feature("tv_focus", cfg))
-
+        self.assertTrue(caps.feature("tv_focus"))
         self.assertFalse(modules.is_enabled("room", {"modules": {"room": {"mode": "off"}}}))
         self.assertTrue(modules.is_enabled("room", {"modules": {"room": {"mode": "on"}}}))
         self.assertEqual(modules.is_enabled("room", {}), caps.found()["room_drivers"])
-        self.assertTrue(modules.is_enabled("tv_focus", {}))
 
-        # Desk flags driven declaratively by module manifests
-        self.assertEqual(modules.desk_flags({"modules": {"claude": {"mode": "off"}}})["clawd"], False)
-        self.assertEqual(
-            modules.desk_flags({"modules": {"claude": {"mode": "on", "config": {"clawd_desk": False}}}})["clawd"],
-            False,
-        )
-        self.assertEqual(
-            modules.desk_flags({"modules": {"claude": {"mode": "on", "config": {"clawd_desk": True}}}})["clawd"],
-            True,
-        )
-
-        self.assertTrue(modules.set_enabled("gemini", True, apply_live=False))
         self.assertEqual(modules.set_options("gemini", {"star_style": "google4"}, apply_live=False), {"star_style": "google4"})
         self.assertEqual(modules.set_options("gemini", {"ripples": "false"}, apply_live=False), {"ripples": False})
-
-        gcfg = modules.module_config("gemini")
-        self.assertEqual(gcfg["star_style"], "google4")
-        self.assertFalse(gcfg["ripples"])
-        self.assertTrue(gcfg["alerts"])
-
+        got = modules.module_config("gemini")
+        self.assertEqual((got["star_style"], got["ripples"], got["alerts"]), ("google4", False, True))
         # several at once are one write, and one that isn't right leaves them all as they were
-        self.assertEqual(modules.set_options("gemini", {"ripples": "true", "alerts": "off"}, apply_live=False),
-                         {"ripples": True, "alerts": False})
-        with self.assertRaises(SystemExit):
-            modules.set_options("gemini", {"ripples": "false", "nonexistent": "1"}, apply_live=False)
+        self.assertEqual(modules.set_options("gemini", {"ripples": "true", "alerts": "off"}, apply_live=False), {"ripples": True, "alerts": False})
+        for wrong in ({"ripples": "false", "nonexistent": "1"}, {"star_style": "neon_rainbow"}):
+            with self.assertRaises(SystemExit):
+                modules.set_options("gemini", wrong, apply_live=False)
         self.assertTrue(modules.module_config("gemini")["ripples"])
-
-        with self.assertRaises(SystemExit):
-            modules.set_options("gemini", {"star_style": "neon_rainbow"}, apply_live=False)
-        with self.assertRaises(SystemExit):
-            modules.set_options("gemini", {"nonexistent": "true"}, apply_live=False)
         with self.assertRaises(SystemExit):
             modules.set_mode("room", "maybe", apply_live=False)
 
-    def test_generic_lifecycle_hooks_install_and_doctor(self):
-        custom = modules.USER_DIR / "acme"
-        custom.mkdir(parents=True)
-        (custom / "setup.py").write_text(
-            "import json, sys\n"
-            "cmd = sys.argv[1]\n"
-            "if cmd == 'install':\n"
-            "    print(json.dumps({'done': ['acme installed'], 'blocked': [], 'notes': ['restart acme'], 'rewritten': ['/tmp/acme.json']}))\n"
-            "elif cmd == 'doctor':\n"
-            "    print(json.dumps([{'ok': True, 'what': 'acme healthy', 'fix': ''}]))\n"
-            "else:\n"
-            "    print(json.dumps({'done': [cmd]}))\n"
-        )
-        (custom / "module.json").write_text(json.dumps({
-            "id": "acme",
-            "name": "Acme",
-            "default_enabled": True,
-            "setup": "setup.py",
-            "lifecycle": ["enable", "disable", "install", "doctor"],
-        }))
-
-        class FakePlan:
-            dry = True
-            done = []
-            blocked = []
-
-        plan = FakePlan()
-        notes, rewritten = modules.run_install_hooks(plan, cfg={"modules": {"acme": {"mode": "on"}, "claude": {"mode": "off"}, "gemini": {"mode": "off"}}})
-        self.assertIn("acme installed", plan.done)
-        self.assertIn("restart acme", notes)
-        self.assertIn(Path("/tmp/acme.json"), rewritten)
-
-        checks = modules.doctor_checks(cfg={"modules": {"acme": {"mode": "on"}, "claude": {"mode": "off"}, "gemini": {"mode": "off"}}})
-        self.assertIn((True, "acme healthy", ""), checks)
-
-    def test_a_bad_drop_in_is_left_out_and_named(self):
-        """Nothing that reads the modules breaks on one whose manifest can't be used; problems() (the doctor) names it."""
-        bad = {"abc-order": '{"order": "abc"}', "needs-list": '{"unit_needs": ["x"]}', "needs-word": '{"unit_needs": {"a": "x"}}',
-               "units-number": '{"systemd": 5}', "units-word": '{"systemd": "a.service"}', "config-true": '{"config": true}',
-               "ui-word": '{"ui": "x"}', "overlay-number": '{"desk": true, "ui": {"desk_clock_qml": 5}}',
-               "bad-id": '{"id": "a b/c"}', "not-json": "{", "a-list": "[1]", "not-text": b"\xff\xfe"}
-        for name, text in bad.items():
-            (modules.USER_DIR / name).mkdir(parents=True)
-            (modules.USER_DIR / name / "module.json").write_bytes(text if isinstance(text, bytes) else text.encode())
-        (modules.USER_DIR / "good").mkdir()
-        (modules.USER_DIR / "good/module.json").write_text('{"order": "7", "subtitle": "still here"}')
-        cfg = {}
-        self.assertEqual([m["id"] for m in modules.discover(tiers="user")], ["good"])
-        for read in (modules.state_list, modules.desk_flags, modules.desk_overlays, modules.module_units, caps.report):
-            read(cfg)
-        modules.top_overlays(), modules.control_tiles(), modules.all_module_units(), modules.inactive_units()
-        named = [what for what, fix in modules.problems()]
-        self.assertEqual(sorted(n.split(" is left out: ")[0] for n in named), sorted(f"module {b}" for b in bad))
-        self.assertIn('module abc-order is left out: "order" should be a number', named)
-        self.assertIn('module units-word is left out: "systemd" should be a list', named)
-        self.assertTrue(all((False, what, fix) in modules.doctor_checks({"modules": {m: {"mode": "off"} for m in ("claude", "gemini", "update_check")}})
-                            for what, fix in modules.problems()))
+    def test_auto_is_what_it_comes_to_here(self):
+        """One that asks to be turned on by hand is off on auto, with everything it needs there."""
+        state = {m["id"]: m for m in modules.state_list({})}
+        self.assertEqual([state["depth"][k] for k in ("here", "auto", "on")], [True, False, False])
+        self.assertTrue(state["tv_focus"]["auto"])
+        self.assertFalse({m["id"]: m for m in modules.state_list({"modules": {"tv_focus": {"mode": "off"}}})}["tv_focus"]["on"])
+        waits = added.add(added.make(self.home / "made/waits", "marta.waits", on=False))
+        self.assertFalse(modules.is_enabled(waits), "it asks to be switched on by hand")
 
     def test_settings_that_are_not_objects_are_ignored_and_named(self):
         """`"modules": {"claude": true}`: read as if it weren't there, named by the doctor, replaced when you set it."""
@@ -341,7 +135,7 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
                     {"modules": {"claude": {"config": [1]}}}, {"modules": ["claude"]}):
             self.assertEqual(modules.mode("claude", cfg), "auto")
             self.assertTrue(modules.module_config("claude", cfg)["clawd_seat"])
-            modules.state_list(cfg), modules.desk_flags(cfg), modules.desk_overlays(cfg), modules.module_units(cfg)
+            modules.state_list(cfg), modules.module_units(cfg), index.here(cfg)
             self.assertTrue(options.problems(cfg), cfg)
             for version in (2, 3):
                 util.save_json(util.SETTINGS, {"version": version} | cfg)
@@ -351,29 +145,91 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
         self.assertEqual(options.problems({"modules": {"claude": {"mode": "off", "config": {}}, "voice": {}}}), [])
         self.assertIn("'modules.claude'", options.problems({"modules": {"claude": True}})[0][0])
 
+    # ------------------------------------------------------------ what goes with being on
+    def test_a_unit_needs_its_own_capabilities(self):
+        gk = modules.get("gamekeeper")
+        with mock.patch.object(caps, "found", return_value={"uinput": False, "steam": True, "steam_user": True}):
+            self.assertTrue(modules.detected(gk))           # (Steam alone is enough for the module)
+            self.assertFalse(modules.unit_wanted(gk, "atom-plasma-pad.service"))
+            self.assertTrue(modules.unit_wanted(gk, "atom-plasma-gamekeeper.timer"))
+            units = modules.module_units({"modules": {"gamekeeper": {"mode": "on"}}})
+            self.assertNotIn("atom-plasma-pad.service", units)
+            self.assertIn("atom-plasma-gamekeeper-steam.path", units)
+        with mock.patch.object(caps, "found", return_value={"uinput": False, "steam": False}):
+            self.assertFalse(modules.detected(gk))
+            self.assertEqual(len(modules.missing(gk)), 1)
+        self.assertIn("atom-plasma-gamekeeper.service", modules.inactive_units())
+
+    ORBIT = [{"kind": "bar", "widget": "com.marta.orbit", "slot": "status"}, {"kind": "service", "units": ["orbit.service"]}]
+    ITS_FILES = {"plasmoid/metadata.json": '{"KPlugin": {"Id": "com.marta.orbit"}}', "qml/Orbit/qmldir": "module Orbit\n", "systemd/orbit.service": "[Service]\n"}
+
+    def test_switching_one_on_puts_it_in_place_and_off_stops_it(self):
+        """Its widget, its QML and its unit where the desktop finds them, without `atom install`."""
+        a = self.add("marta.orbit", *self.ORBIT, files=self.ITS_FILES, on=False)
+        places = [modules.PLASMOIDS / "com.marta.orbit", modules.QML / "Orbit", modules.UNITS / "orbit.service"]
+        self.assertNotIn(a, modules.in_place())
+        self.assertEqual([p.is_symlink() for p in places], [False] * 3)
+        with mock.patch.object(panel, "sync_meter_modules", return_value=[]):
+            self.assertTrue(modules.set_mode("marta.orbit", "on"))
+            self.assertEqual([p.exists() for p in places], [True] * 3)
+            self.assertIn("now", places[0].readlink().parts, "a new version moves with it")
+            self.assertIn("enable --now orbit.service", self.ran)
+            self.assertIn(a.id, [x.id for x in modules.in_place()])
+            self.assertFalse(modules.set_mode("marta.orbit", "off"))
+        self.assertIn("disable --now orbit.service", self.ran)
+
+    def test_hooks_run_and_say_what_they_did(self):
+        self.add("marta.acme", files={"setup.py": "import json, sys\ncmd = sys.argv[1]\n"
+                 "if cmd == 'install':\n    print(json.dumps({'done': ['acme installed'], 'notes': ['restart acme'], 'rewritten': ['/tmp/acme.json']}))\n"
+                 "elif cmd == 'doctor':\n    print(json.dumps([{'ok': True, 'what': 'acme healthy', 'fix': ''}]))\n"},
+                 setup="setup.py", hooks=["enable", "disable", "install", "doctor"])
+
+        class Plan:
+            dry, done, blocked = True, [], []
+
+        cfg = {"modules": {m.id: {"mode": "off"} for m in modules.discover("optional")}}
+        notes, rewritten = modules.run_install_hooks(Plan, cfg)
+        self.assertEqual((Plan.done, notes, rewritten), (["acme installed"], ["restart acme"], {Path("/tmp/acme.json")}))
+        self.assertIn((True, "acme healthy", ""), modules.doctor_checks(cfg))
+        off = cfg | {"modules": cfg["modules"] | {"marta": {"acme": {"mode": "off"}}}}
+        self.assertEqual(modules.run_install_hooks(Plan, off), ([], set()))
+
+    def test_what_one_brings_itself(self):
+        """How it's found on a machine, its own colour in every palette, the packages it needs: all from its addon.json."""
+        from atom import updater, walls
+        self.add("marta.orbit", needs=[{"id": "orbit_cli", "name": "Orbit", "commands": ["no-such-orbit"], "paths": ["~/.orbit"]}],
+                 colours={"orbit": "#10a37f", "primary": "#ff0000"})
+        a = modules.get("marta.orbit")
+        with mock.patch.object(caps, "HOME", self.home):
+            caps._looked.cache_clear()
+            self.assertEqual((modules.detected(a), modules.missing(a)), (False, ["Orbit"]))
+            (self.home / ".orbit").mkdir()
+            caps._looked.cache_clear()
+            self.assertTrue(modules.detected(a))
+        with mock.patch.object(walls, "thumb", lambda img: "thumb"):
+            p = walls.with_meta({"primary": "#7aa2f7"}, "wall.jpg")
+        self.assertEqual((p["orbit"], p["primary"]), ("#10a37f", "#7aa2f7"))      # (the palette's own names win)
+        self.assertEqual(updater.requirements()["families"]["arch"]["features"]["claude"], [{"pkg": "jq"}])
+        wanted = lambda cfg: [p["pkg"] for p in updater.wanted_packages(updater.requirements(), cfg)]
+        self.assertIn("jq", wanted({"modules": {"claude": {"mode": "on"}}}))
+        self.assertNotIn("jq", wanted({"modules": {"claude": {"mode": "off"}}}))
+
+    # ------------------------------------------------------------ Atom's own, each in its place
     def test_what_you_see_is_on_the_theme_page_and_the_rest_in_atom_settings(self):
-        """`look` options are drawn by the Theme page, which knows switches and choices; the others by their page in
-        Atom Settings, whose sections come from the manifest."""
+        """`look` options are drawn by the Theme page, which knows switches and choices; the others by their page in Atom Settings."""
         for m in modules.discover():
-            for o in m["schema"]:
-                self.assertIn(o["type"], ("bool", "choice", "int", "number", "string") + (("data",) if o["hidden"] else ()), f"{m['id']}.{o['key']}")
-                if o["look"]:
-                    self.assertIn(o["type"], ("bool", "choice"), f"{m['id']}.{o['key']}")
-        opts = {o["key"]: o for o in modules.get("claude")["schema"]}
-        self.assertTrue(opts["clawd_seat"]["look"])
-        self.assertFalse(opts["alerts"]["look"])
+            for o in m.options:
+                if o.look:
+                    self.assertIn(type(o.kind).__name__, ("Switch", "Choice"), o.path)
+                if type(o.kind).__name__ == "Data":
+                    self.assertTrue(o.hidden, o.path)
+        claude = modules.get("claude")
+        self.assertTrue(claude.option("clawd_seat").look)
+        self.assertFalse(claude.option("alerts").look)
 
-    def test_auto_is_what_it_comes_to_here(self):
-        """A module that asks to be turned on by hand is off on Auto, with everything it needs there."""
-        state = {m["id"]: m for m in modules.state_list({})}
-        self.assertTrue(state["depth"]["detected"])
-        self.assertFalse(state["depth"]["auto"])
-        self.assertFalse(state["depth"]["enabled"])
-        self.assertTrue(state["tv_focus"]["auto"])
-        self.assertFalse({m["id"]: m for m in modules.state_list({"modules": {"tv_focus": {"mode": "off"}}})}["tv_focus"]["enabled"])
-
-    def test_every_built_in_manifest_can_be_used(self):
-        self.assertEqual([what for what, _ in modules.problems()], [])
+    def test_everything_of_atoms_own_can_be_read(self):
+        self.assertEqual([what for what, _ in addons.problems()], [])
+        self.assertEqual([(a.id, a.notes) for a in addons.own() if a.notes], [])
 
     # where Core may say a module's name, and why
     MAY_NAME = {
@@ -382,21 +238,21 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
         "atom/manager.py": "who wrote the commits, by the names in them",
         "plasmoids/com.viviatech.launcher/contents/ui/manager/ManagerPage.qml": "the pages of who wrote the commits",
         "atom/install.py": "the files of the user's that may call Atom's scripts",
+        "qml/Rice/things.js": "made from every addon.json that comes with this copy (atom/addons/index.py)",
         "qml/Atom/panels/parts/audio.js": "what a browser calls a call's audio stream",
     }
 
     def test_core_never_names_an_optional_module(self):
         """Atom Core (everything that ships but modules/) doesn't name a module of modules/, in code or in words: what
-        it needs to know of one is in the module's manifest (modules/README.md)."""
+        it needs to know of one is in the module's addon.json (docs/ADDONS.md)."""
         core = ("atom", "bin", "qml", "plasmoids", "kwin", "lnf", "wallpapers", "pkg", "templates", "shell", "systemd", "plasma-style",
                 "rice.py", "install.sh")
         names = set()
-        for m in modules.discover(("optional",)):
-            d = Path(m["dir"])
-            names |= {m["id"], m["id"].replace("_", "-"), d.name, m["plasmoid"], m["portal_kind"], m["desk_flag"], m["desk_opt"],
-                      *m["systemd"], *m["systemd_inactive"], *(Path(q).name for q in m["qml_paths"]),
-                      *(o["key"] for o in m["schema"] if "_" in o["key"])}         # (a one-word key is anybody's)
-        names -= {""}
+        for a in modules.discover("optional"):
+            ids = [o.path.rpartition(".")[2] for o in a.options]
+            names |= {a.id, a.id.replace("_", "-"), a.folder.name, a.widget, *a.units, *(q.name for q in a.extras),
+                      *(t.id for k in ("figure", "panel") for t in a.of(k)), *(i for i in ids if "_" in i)}         # (a one-word option is anybody's)
+        names -= {"", "notice"}
         self.assertGreaterEqual(names, {"claude", "clawd", "gemini", "voice", "update-check", "AtomClaude"})
         named = {}
         files = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-co", "--exclude-standard", "--", *core], capture_output=True,
@@ -421,38 +277,9 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
             text = (ROOT / f).read_text()
             self.assertEqual([d for d in devices if d in text], [], f)
 
-    def test_what_a_module_brings_itself(self):
-        """Its own capability probe, its own colour in every palette, the packages it needs: all from its manifest."""
-        from atom import updater, walls
-        with tempfile.TemporaryDirectory() as d:
-            d = Path(d)
-            mod = d / "modules/orbit"
-            mod.mkdir(parents=True)
-            manifest = {"id": "orbit", "capabilities": ["orbit_cli"], "colours": {"orbit": "#10a37f", "primary": "#ff0000"},
-                        "probes": {"orbit_cli": {"commands": ["no-such-orbit"], "paths": ["~/.orbit"]}}}
-            (mod / "module.json").write_text(json.dumps(manifest))
-            with mock.patch.object(modules, "USER_DIR", d / "modules"), mock.patch.object(caps, "HOME", d):
-                found = caps.found.__wrapped__
-                self.assertIs(found()["orbit_cli"], False)
-                (d / ".orbit").mkdir()
-                self.assertIs(found()["orbit_cli"], True)
-                with mock.patch.object(walls, "thumb", lambda img: "thumb"):
-                    p = walls.with_meta({"primary": "#7aa2f7"}, "wall.jpg")
-                self.assertEqual((p["orbit"], p["primary"]), ("#10a37f", "#7aa2f7"))      # (the palette's own names win)
-                for bad in ({"probes": {"x": ["orbit"]}}, {"probes": {"x": {"paths": "~/.orbit"}}}, {"colours": {"x": "red"}},
-                            {"colours": ["#10a37f"]}):
-                    (mod / "module.json").write_text(json.dumps(manifest | bad))
-                    self.assertIsNone(modules.get("orbit"), bad)
-                    self.assertIn("orbit is left out", " ".join(w for w, _ in modules.problems()))
-        feats = updater.requirements()["families"]["arch"]["features"]
-        self.assertEqual(feats["claude"], [{"pkg": "jq"}])
-        wanted = lambda cfg: [p["pkg"] for p in updater.wanted_packages(updater.requirements(), cfg)]
-        self.assertIn("jq", wanted({"modules": {"claude": {"mode": "on"}}}))
-        self.assertNotIn("jq", wanted({"modules": {"claude": {"mode": "off"}}}))
-
     def test_a_module_colour_has_the_same_fallback_in_its_qml(self):
         text = (ROOT / "modules/claude/qml/AtomClaude/ClaudePalette.qml").read_text()
-        self.assertIn(f'values.claude ?? "{modules.get("claude")["colours"]["claude"]}"', text)
+        self.assertIn(f'values.claude ?? "{modules.get("claude").colours["claude"]}"', text)
 
     def test_optional_modules_live_in_their_own_folder(self):
         self.assertFalse((ROOT / "atom/claude.py").exists())
@@ -464,17 +291,6 @@ class ModuleDiscoveryAndSettings(unittest.TestCase):
         for name in rice_files:
             self.assertFalse(name.startswith(("Clawd", "Claude", "Gemini")),
                              f"qml/Rice/{name} belongs inside modules/, not Core Design System")
-
-    def test_desk_overlays_discovery(self):
-        ovs = modules.desk_overlays(cfg={"modules": {"claude": {"mode": "on"}, "update_check": {"mode": "on"}}})
-        ids = [o["id"] for o in ovs]
-        self.assertIn("claude", ids)
-        self.assertIn("update_check", ids)
-        for o in ovs:
-            self.assertTrue(Path(o["qml"]).is_file(), o)
-        # Disabling claude leaves update_check standalone overlay active
-        ovs_uc = modules.desk_overlays(cfg={"modules": {"claude": {"mode": "off"}, "update_check": {"mode": "on"}}})
-        self.assertEqual([o["id"] for o in ovs_uc], ["update_check"])
 
 
 class GeminiHooks(unittest.TestCase):

@@ -1,690 +1,154 @@
-"""Unified tiered module registry for Atom.
+"""Which add-ons are on, and what goes with that: their units, their hooks, their widgets where the desktop finds them.
 
-Three-tier module model:
-  1. Native modules (`tier: "native"`): first-party core desktop capabilities woven into
-     Atom Core (gamekeeper, tv_focus, tiling, battery_saver, keyboard_lights,
-     boot_theme, login_theme, depth, room), auto-enabled from hardware/software capabilities
-     (or, like depth, opt-in: `default_enabled: False`).
-  2. Built-in optional modules (`tier: "optional"`): self-contained integrations under
-     `<repo>/modules/<id>/module.json`.
-  3. User drop-in modules (`tier: "user"`): standalone third-party modules under
-     `~/.config/atom-plasma/modules/<id>/module.json`. Off until switched on by hand, whatever their manifest says: until
-     then nothing of one is linked, started or loaded. What's Atom's (ids, widgets, QML modules, units) they can't bring.
+A module is an add-on (atom/addons, docs/ADDONS.md) that can be on or off. Three tiers of them:
+  native    Atom's features: tiling, the battery saver, Game Keeper ... on where this machine has what they need
+  optional  what comes with Atom and stands on its own (modules/): the same
+  user      the ones somebody added (atom/addons/store.py): on since they said yes to it, and only so
+The core never names one that isn't its own: whatever it needs to know of it is in its addon.json.
 
-Every module shares one contract: tri-state `mode` (`auto | on | off`), capabilities (the machine's, which caps.py
-probes, and the module's own: `probes`), colours of its own in every palette (`colours`), the packages it needs (`packages`),
-declarative config `schema`, `systemd` units (each may need its own capabilities: `unit_needs`
-{unit: [capability, ...]}, a unit whose needs this machine lacks is never enabled), lifecycle `setup` hooks (`enable`, `disable`,
-`install`, `doctor`), and UI extension metadata (`bar_slot`, `portal_kind`, `desk`, `ui`).
-Atom Core never hardcodes or branches on optional module IDs.
-
-A module's own mode and options are settings like any other (modules.<id>.mode, modules.<id>.config.<key>: atom/options/table.py
-makes them from its manifest). One whose manifest can't be used is left out: everything else goes on without it, and problems()
-names it (`atom doctor` shows it).
-"""
+Each has a mode, a setting like any other: modules.<id>.mode is "auto", "on" or "off"; its options are modules.<id>.config.<option>.
+Everywhere here `mod` is an id or the add-on itself."""
 import json
-import re
 import subprocess
 import sys
 from pathlib import Path
 
-from . import caps, options, told, util
-from .util import HOME, ROOT
+from . import addons, caps, options, told, util
+from .addons import store
+from .addons.format import Addon
+from .options.format import FORMER
+from .util import HOME
 
 TIERS = ("native", "optional", "user")
 EXTERNAL_TIERS = ("optional", "user")
-BUILTIN_DIR = ROOT / "modules"
-USER_DIR = HOME / ".config/atom-plasma/modules"
-
-# First-party desktop capabilities woven into Core.
-# for seamless backwards compatibility.
-NATIVE_MODULES = [
-    {
-        "id": "tiling",
-        "name": "Tiling",
-        "subtitle": "Windows arrange themselves side by side (Meta+Alt+T)",
-        "icon": "grid_view",
-        "bar_slot": "status",
-        "order": 10,
-        "plasmoid": "com.viviatech.tiling",
-        "capabilities": ["krohnkite"],
-    },
-    {
-        "id": "keyboard_lights",
-        "name": "Keyboard lights",
-        "subtitle": "Your keyboard's lights follow the wallpaper's colours",
-        "icon": "keyboard",
-        "order": 30,
-        "capabilities": [],
-        "capabilities_any": ["asus_keyboard", "razer"],
-        "capability_missing": "an ASUS or Razer keyboard",
-        "systemd": ["atom-plasma-rgb-watch.service"],
-        "systemd_inactive": ["atom-plasma-rgb.service"],
-    },
-    {
-        "id": "battery_saver",
-        "name": "Battery saver",
-        "subtitle": "One switch that makes the battery last longer",
-        "icon": "battery_saver",
-        "order": 40,
-        "capabilities": ["battery"],
-        "ui": {"settings_page": "battery"},
-    },
-    {
-        "id": "boot_theme",
-        "name": "Boot theme",
-        "subtitle": "The start-up menu and splash look like your desktop",
-        "icon": "restart_alt",
-        "order": 50,
-        "capabilities": ["limine", "plymouth"],
-    },
-    {
-        "id": "login_theme",
-        "name": "Login theme",
-        "subtitle": "The login screen looks like your desktop",
-        "icon": "login",
-        "order": 60,
-        "capabilities": ["plasma_login"],
-    },
-    {
-        "id": "gamekeeper",
-        "name": "Game Keeper",
-        "subtitle": "Use the desktop with a controller, and Steam games stay tuned",
-        "icon": "sports_esports",
-        "order": 70,
-        "capabilities_any": ["uinput", "steam"],
-        "capability_missing": "controller support (uinput) or Steam",
-        "systemd": ["atom-plasma-pad.service", "atom-plasma-gamekeeper.timer", "atom-plasma-gamekeeper-steam.path"],
-        "systemd_inactive": ["atom-plasma-gamekeeper.service", "atom-plasma-gamekeeper-pending.service"],
-        "unit_needs": {"atom-plasma-pad.service": ["uinput"],
-                       "atom-plasma-gamekeeper.timer": ["steam"],
-                       "atom-plasma-gamekeeper-steam.path": ["steam_user"]},
-        "ui": {"settings_page": "pad",
-               "bar_buttons": [{"id": "panel", "label": "Game Keeper", "icon": "sports_esports", "panel": "gamekeeper",
-                                "desc": "The game you were playing, and what its controller does"}]},
-    },
-    {
-        "id": "tv_focus",
-        "name": "TV Focus",
-        "subtitle": "Everything moves to the TV, and back when you're done",
-        "icon": "tv",
-        "order": 80,
-        "default_enabled": True,
-        "ui": {"bar_buttons": [{"id": "focus", "label": "TV focus", "icon": "tv", "qml": "qml/Atom/buttons/TvFocus.qml",
-                                "desc": "Only the TV stays lit"}]},
-    },
-    {
-        # the desk clock's depth effect (atom/depth.py): opt-in, since turning it on downloads a model and its
-        # runtime (bin/depth.py builds them in their own venv); the Theme page's Desktop section turns it on
-        "id": "depth",
-        "name": "Depth effect",
-        "subtitle": "The desktop's clock stands behind the wallpaper's scenery",
-        "icon": "layers",
-        "order": 85,
-        "default_enabled": False,
-        "desk": True,
-        "setup": "bin/depth.py",
-        "lifecycle": ["enable", "disable", "doctor"],
-    },
-    {
-        "id": "room",
-        "name": "Room",
-        "subtitle": "Your room's lights in the Control Center",
-        "icon": "light",
-        "order": 90,
-        "capabilities": ["room_drivers"],
-        "capability_missing": "local drivers in ~/.config/atom-plasma/room.json",
-        "ui": {"panel_kind": "room", "control_section": "room",
-               "bar_buttons": [{"id": "lights", "label": "Room lights", "icon": "lightbulb", "panel": "room",
-                                "qml": "qml/Atom/buttons/Room.qml", "desc": "Lit while a light is on; the wheel dims them"}]},
-    },
-]
+UNITS = HOME / ".config/systemd/user"
+PLASMOIDS = HOME / ".local/share/plasma/plasmoids"
+QML = HOME / ".local/lib/qt6/qml"
 
 
-# ids a module had before (settings.json may still name them): new id -> old ids
-FORMER_IDS = {"gamekeeper": ("gamepad",)}
-
-
-def _alias_keys(mod_id):
-    s = str(mod_id or "").strip().lower()
-    if not s:
-        return ()
-    out = [s]
-    for alt in (s.replace("-", "_"), s.replace("_", "-")):
-        if alt not in out:
-            out.append(alt)
-    for new, old in FORMER_IDS.items():
-        if s == new:
-            out.extend(o for o in old if o not in out)
-        elif s in old and new not in out:
-            out.append(new)
-    return tuple(out)
-
-
-LISTS = ("capabilities", "capabilities_any", "systemd", "systemd_inactive", "lifecycle", "config")
-OBJECTS = ("unit_needs", "ui", "probes", "colours", "packages")
-
-
-def _check_manifest(raw):
-    """Raises ValueError for a field of the wrong kind (its reader would break, or take a word for its letters)."""
-    for keys, kind, name in ((LISTS, list, "a list"), (OBJECTS, dict, "an object")):
-        for k in keys:
-            if raw.get(k) is not None and not isinstance(raw[k], kind):
-                raise ValueError(f"\"{k}\" should be {name}")
-    for u, needs in (raw.get("unit_needs") or {}).items():
-        if not isinstance(needs, list):
-            raise ValueError(f"\"unit_needs\" of {u} should be a list")
-    for name, probe in (raw.get("probes") or {}).items():
-        if not isinstance(probe, dict) or not all(isinstance(probe.get(k, []), list) for k in ("commands", "paths")):
-            raise ValueError(f"the probe {name!r} should be {{\"commands\": [...], \"paths\": [...]}}")
-    for name, colour in (raw.get("colours") or {}).items():
-        if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(colour)):
-            raise ValueError(f"the colour {name!r} should be a \"#rrggbb\"")
-    for k in ("desk_clock_qml", "top_qml"):
-        if not isinstance((raw.get("ui") or {}).get(k, ""), str):
-            raise ValueError(f"\"ui.{k}\" should be a path")
-    try:
-        int(raw.get("order", 100))
-    except (TypeError, ValueError):
-        raise ValueError("\"order\" should be a number") from None
-
-
-def within(folder, rel, what):
-    """`rel`, a path in a manifest, from the module's folder. Raises ValueError when it leads out of there."""
-    p = Path(folder) / rel
-    if not p.resolve().is_relative_to(Path(folder).resolve()):
-        raise ValueError(f"{what} should be a file in its own folder")
-    return p
-
-
-def _check_paths(raw, mdir):
-    ui = raw.get("ui") or {}
-    for k in ("desk_clock_qml", "top_qml"):
-        within(mdir, ui.get(k) or "", f"\"ui.{k}\"")
-    within(mdir, str(raw.get("setup") or "").strip(), "\"setup\"")
-    if not re.fullmatch(r"(\w[\w.-]*)?", str(raw.get("plasmoid") or "").strip()):
-        raise ValueError("\"plasmoid\" should be a widget's id")
-
-
-def _check_names(mod):
-    """Raises ValueError when a module of the user's brings something under a name of Atom's: it would take its place."""
-    ids, widgets, qml, units = {"atom"}, set(), set(), set()
-    for m in discover(("native", "optional")):
-        ids.update(_alias_keys(m["id"]))
-        widgets.add(m["plasmoid"])
-        qml.update(Path(q).name for q in m["qml_paths"])
-        units.update(m["systemd"] + m["systemd_inactive"] + [Path(u).name for u in m["systemd_paths"]])
-    widgets.update(d.name for d in (ROOT / "plasmoids").iterdir())
-    qml.update(d.name for d in (ROOT / "qml").iterdir())
-    units.update(f.name for f in (ROOT / "systemd").iterdir())
-    if mod["id"] in ids:
-        raise ValueError(f"the id {mod['id']!r} is Atom's: give it one of its own")
-    brings = Path(mod["plasmoid_path"]).is_relative_to(mod["dir"]) if mod["plasmoid_path"] else False
-    for taken, names, what in ((widgets, [mod["plasmoid"]] if brings else [], "widget"),
-                               (qml, [Path(q).name for q in mod["qml_paths"]], "QML module"),
-                               (units, mod["systemd"] + mod["systemd_inactive"] + [Path(u).name for u in mod["systemd_paths"]], "unit")):
-        for name in names:
-            if name in taken:
-                raise ValueError(f"the {what} {name} is Atom's: give it a name of its own")
-
-
-OPTION_TYPES = ("bool", "choice", "int", "number", "string", "data")
-
-
-def _normalize_schema(raw_config):
-    schema = []
-    for opt in raw_config or []:
-        if not isinstance(opt, dict) or not opt.get("key"):
-            continue
-        entry = {
-            "key": str(opt["key"]),
-            "label": str(opt.get("label") or opt["key"]),
-            "type": str(opt.get("type") or "bool"),
-            "default": opt.get("default"),
-            "desc": str(opt.get("desc") or ""),
-            "look": opt.get("look") is True,        # it changes what you see: the Theme page's; the rest: Atom Settings'
-            "section": str(opt.get("section") or ""),
-            "hidden": opt.get("hidden") is True,    # no page shows it (what its own code writes)
-        }
-        if entry["type"] not in OPTION_TYPES:
-            raise ValueError(f"the option {entry['key']!r} should be one of {', '.join(OPTION_TYPES)}, not {entry['type']!r}")
-        if entry["type"] == "choice":
-            entry["options"] = [
-                {"value": str(o["value"]), "label": str(o.get("label") or o["value"]),
-                 "dots": list(o.get("dots") or [])}
-                for o in (opt.get("options") or []) if isinstance(o, dict) and "value" in o
-            ]
-        elif entry["type"] in ("int", "number"):
-            entry["min"] = opt.get("min", 0)
-            entry["max"] = opt.get("max", 100)
-            entry["step"] = opt.get("step", 1)
-            entry["unit"] = str(opt.get("unit") or "")
-        elif entry["type"] == "string":
-            entry["placeholder"] = str(opt.get("placeholder") or "")
-        schema.append(entry)
-    return schema
-
-
-def _normalize_entry(raw, tier, builtin, mdir):
-    """A manifest with its defaults filled in. Raises ValueError when it can't be used."""
-    _check_manifest(raw)
-    _check_paths(raw, mdir)
-    mid = str(raw.get("id") or mdir.name).strip().lower()
-    if not mid or not all(c.isalnum() or c in "-_" for c in mid):
-        raise ValueError(f"the id {mid!r} should be letters, digits, - and _")
-    plasmoid = str(raw.get("plasmoid") or "").strip()
-    plasmoid_path = None
-    if plasmoid:
-        for cand in (mdir / "plasmoid", mdir / plasmoid, ROOT / "plasmoids" / plasmoid):
-            if (cand / "metadata.json").is_file():
-                plasmoid_path = cand
-                break
-    systemd_units = [str(u) for u in (raw.get("systemd") or []) if isinstance(u, str) and u.strip()]
-    systemd_inactive = [str(u) for u in (raw.get("systemd_inactive") or []) if isinstance(u, str) and u.strip()]
-    systemd_paths = []
-    qml_paths = []
-    if tier != "native":
-        if (mdir / "systemd").is_dir():
-            systemd_paths = sorted(f for f in (mdir / "systemd").iterdir() if f.suffix in (".service", ".timer"))
-        qml_dir = mdir / "qml"
-        if qml_dir.is_dir():
-            qml_paths = sorted(d for d in qml_dir.iterdir() if d.is_dir() and (d / "qmldir").is_file())
-    setup = str(raw.get("setup") or "").strip()
-    raw_lc = raw.get("lifecycle")
-    if isinstance(raw_lc, list):
-        lifecycle = [str(x).strip().lower() for x in raw_lc if isinstance(x, str) and x.strip()]
-    elif setup:
-        lifecycle = ["enable", "disable"]
-    else:
-        lifecycle = []
-    ui_raw = raw.get("ui")
-    ui = {str(k): v for k, v in ui_raw.items()} if isinstance(ui_raw, dict) else {}
-    return {
-        "id": mid,
-        "tier": tier,
-        "name": str(raw.get("name") or mid.replace("_", " ").replace("-", " ").title()),
-        "subtitle": str(raw.get("subtitle") or ""),
-        "icon": str(raw.get("icon") or "extension"),
-        "accent": str(raw.get("accent") or ""),
-        "bar_slot": str(raw.get("bar_slot") or ""),
-        "order": int(raw.get("order", 100)),
-        "plasmoid": plasmoid,
-        "shortcut": str(raw.get("shortcut") or "") if re.fullmatch(r"Meta\+[A-Z]", str(raw.get("shortcut") or "")) else "",
-        "portal_kind": str(raw.get("portal_kind") or ""),
-        "desk": bool(raw.get("desk", False)),
-        "desk_flag": str(raw.get("desk_flag") or ""),
-        "desk_opt": str(raw.get("desk_opt") or ""),
-        "capabilities": [str(c) for c in (raw.get("capabilities") or []) if isinstance(c, str)],
-        "capabilities_any": [str(c) for c in (raw.get("capabilities_any") or []) if isinstance(c, str)],
-        "capability_missing": str(raw.get("capability_missing") or ""),
-        "probes": {str(n): {k: [str(v) for v in p.get(k) or []] for k in ("commands", "paths")}
-                   for n, p in (raw.get("probes") or {}).items()},
-        "colours": {str(n): str(c) for n, c in (raw.get("colours") or {}).items()},
-        "default_enabled": raw.get("default_enabled") if isinstance(raw.get("default_enabled"), bool) else None,
-        "systemd": systemd_units,
-        "systemd_inactive": systemd_inactive,
-        "unit_needs": {str(u): [str(c) for c in (n or []) if isinstance(c, str)]
-                       for u, n in (raw.get("unit_needs") or {}).items()},
-        "setup": setup,
-        "lifecycle": lifecycle,
-        "ui": ui,
-        "schema": _normalize_schema(raw.get("config")),
-        "builtin": builtin,
-        "dir": str(mdir),
-        "plasmoid_path": str(plasmoid_path) if plasmoid_path else "",
-        "systemd_paths": [str(p) for p in systemd_paths],
-        "qml_paths": [str(p) for p in qml_paths],
-    }
-
-
-def _load_manifest(path, builtin):
-    """The module of a module.json. Raises ValueError, saying why, when it can't be used."""
-    try:
-        raw = json.loads(path.read_text())
-    except OSError as e:
-        raise ValueError(f"it can't be read: {e.strerror}") from None
-    except ValueError as e:
-        raise ValueError(f"it isn't JSON: {e}") from None
-    if not isinstance(raw, dict):
-        raise ValueError("it should be an object")
-    raw_tier = str(raw.get("tier") or "").strip().lower()
-    if builtin:
-        tier = raw_tier if raw_tier in ("native", "optional") else "optional"
-    else:
-        tier = "user"
-    try:
-        mod = _normalize_entry(raw, tier=tier, builtin=builtin, mdir=path.parent)
-        if not builtin:
-            _check_names(mod)
-        return mod
-    except (TypeError, AttributeError, KeyError, OSError, RuntimeError) as e:       # (whatever _check_manifest doesn't know of)
-        raise ValueError(str(e)) from e
-
-
-def _want_tiers(tiers):
-    if tiers is None:
-        return set(TIERS)
-    if isinstance(tiers, str):
-        return {tiers}
-    return set(tiers)
-
-
-def _manifests(root):
-    """The module.json files in a modules folder."""
-    try:
-        return [d / "module.json" for d in sorted(root.iterdir()) if (d / "module.json").is_file()]
-    except OSError:
-        return []
-
-
+# ---------------------------------------------------------------- which there are
 def discover(tiers=None):
-    """All discovered modules across requested tiers (`native`, `optional`, `user`), ordered cleanly. One whose
-    manifest can't be used is left out (problems() names it)."""
-    want = _want_tiers(tiers)
-    by_id = {}
-    if "native" in want:
-        for raw in NATIVE_MODULES:
-            mod = _normalize_entry(raw, tier="native", builtin=True, mdir=ROOT)
-            by_id[mod["id"]] = mod
-    for root, builtin, default_tier in ((BUILTIN_DIR, True, "optional"), (USER_DIR, False, "user")):
-        if default_tier not in want and not (builtin and "native" in want):
-            continue
-        for mf in _manifests(root):
-            try:
-                mod = _load_manifest(mf, builtin)
-            except ValueError:
-                continue
-            if mod["tier"] in want:
-                by_id[mod["id"]] = mod
-    return sorted(by_id.values(), key=lambda m: (0 if m["tier"] == "native" else 1, m["order"], m["id"]))
+    """The modules of `tiers` (None: all): Atom's features first, each in its own order."""
+    want = TIERS if tiers is None else (tiers,) if isinstance(tiers, str) else tuple(tiers)
+    return sorted((a for a in addons.every() if not a.always and a.tier in want), key=lambda a: (TIERS.index(a.tier), a.order, a.id))
 
 
-def problems():
-    """What is left out, as [(what is wrong, what to do)]: the manifests that can't be used. (What's wrong in the settings:
-    options.problems().)"""
-    out = []
-    for root, builtin in ((BUILTIN_DIR, True), (USER_DIR, False)):
-        for mf in _manifests(root):
-            try:
-                mod = _load_manifest(mf, builtin)
-            except ValueError as e:
-                out.append((f"module {mf.parent.name} is left out: {e}", f"put {mf} right, or take its folder away"))
-                continue
-            from . import buttons                   # (it reads this registry)
-            out += [(f"module {mod['id']}: {bad}", f"put its \"bar_buttons\" right in {mf}") for bad in buttons.of(mod)[1]]
-    return out
+def get(mod):
+    """One of them, by its id (- or _, both do); None: there's none."""
+    if isinstance(mod, Addon) or not mod:
+        return mod or None
+    word = str(mod).strip().lower()
+    a = addons.get(FORMER.get(word, word))
+    return a if a and not a.always else None
 
 
-def get(mod_id, tiers=None):
-    """Find a module by canonical ID or hyphen/underscore alias (a module itself is that one: nothing is read again)."""
-    if isinstance(mod_id, dict):
-        return mod_id
-    aliases = _alias_keys(mod_id)
-    if not aliases:
-        return None
-    mods = discover(tiers=tiers)
-    for key in aliases:
-        for m in mods:
-            if m["id"] == key:
-                return m
-    return None
+def missing(mod):
+    """What this machine doesn't have of what it needs, in words."""
+    return [caps.named(n) for n in get(mod).needs if not caps.has(n)]
 
 
-def probes():
-    """The capabilities modules bring their own probe for: {name: [{"commands": [...], "paths": [...]}, ...]} (two
-    modules may need the same program: each says how it's found)."""
-    out = {}
-    for m in discover():
-        for name, probe in m["probes"].items():
-            out.setdefault(name, []).append(probe)
-    return out
+def detected(mod):
+    return not missing(mod)
+
+
+def has(mod, need):
+    """Is one of the things it needs here, by its id?"""
+    return any(n.id == need and caps.has(n) for x in get(mod).needs for n in (x if type(x) is tuple else (x,)))
+
+
+def found_text(mod):
+    """What of it is here, for a page."""
+    bare = lambda s: (s := s.removeprefix("an ").removeprefix("a "))[:1].upper() + s[1:]
+    if lacks := missing(mod):
+        return "Needs " + " and ".join(lacks)
+    needs = [n for need in get(mod).needs for n in (need if type(need) is tuple else (need,))]
+    return " · ".join(bare(caps.named(n)) for n in needs if caps.has(n)) or "Available"
+
+
+# ---------------------------------------------------------------- on or off
+def mode(mod, cfg=None):
+    """What was chosen: "auto", "on" or "off"."""
+    a = get(mod)
+    return options.used(options.of_addon(a)[0], util.settings() if cfg is None else cfg) if a else "auto"
+
+
+def auto_on(mod):
+    """What "auto" comes to: as it says itself, else on where this machine has what it needs. One somebody added: on, since adding
+    it was saying yes (what isn't agreed to isn't there at all: store.py)."""
+    a = get(mod)
+    return a.starts if a.starts is not None else detected(a)
+
+
+def is_enabled(mod, cfg=None):
+    a = get(mod)
+    if not a or a.held:
+        return False
+    chosen = mode(a, cfg)
+    return auto_on(a) if chosen == "auto" else chosen == "on"
+
+
+def in_place(cfg=None):
+    """The ones whose widgets, QML and units are linked where the desktop finds them: Atom's, and the added ones that are on."""
+    cfg = util.settings() if cfg is None else cfg
+    return [a for a in discover() if a.own or is_enabled(a, cfg)]
+
+
+def links(a):
+    """{where the desktop looks: what's there} of all that an add-on has to be linked for (Atom's own widgets aside: install.py)."""
+    out = {PLASMOIDS / t["widget"]: d for t in a.of("bar") if (d := t.package) and d.is_relative_to(a.place)}
+    out |= {QML / d.name: d for d in a.extras}
+    return out | ({UNITS / f.name: f for f in a.unit_files} if a.tier != "native" else {})
+
+
+def module_config(mod, cfg=None):
+    """A module's options as they are, {name: value}."""
+    a, cfg = get(mod), util.settings() if cfg is None else cfg
+    return {o.path.rpartition(".")[2]: options.used(o, cfg) for o in a.options} if a else {}
 
 
 def colours():
     """The colours modules bring, {name: "#rrggbb"}, for the palettes (walls.with_meta), whether the module is on or not:
     switching one on needs no new theme run."""
-    return {name: c for m in discover() for name, c in m["colours"].items()}
-
-
-def detected(mod):
-    """Whether this machine appears to have what `mod` needs."""
-    needs = mod.get("capabilities") or []
-    any_of = mod.get("capabilities_any") or []
-    if not needs and not any_of:
-        return True
-    f = caps.found()
-    if not all(f.get(c, False) for c in needs):
-        return False
-    if any_of and not any(f.get(c, False) for c in any_of):
-        return False
-    return True
-
-
-CAP_LABELS = {
-    "krohnkite": "Krohnkite",
-    "asus_keyboard": "ASUS keyboard",
-    "razer": "Razer keyboard",
-    "battery": "Battery",
-    "limine": "Limine",
-    "plymouth": "Plymouth",
-    "plasma_login": "Plasma Login Manager",
-    "uinput": "controller support (uinput)",
-    "steam": "Steam",
-    "steam_user": "a Steam login",
-    "room_drivers": "a driver for your lights (room.json)",
-    "arch": "Arch/CachyOS",
-}
-
-
-def _cap_label(cap):
-    """How a capability reads on a page: one a module probes for itself is named by its id."""
-    return CAP_LABELS.get(cap) or (cap if " " in cap else cap.replace("_", " ").capitalize())
-
-
-def missing_capabilities(mod):
-    """List of missing capability names (or human hint for `capabilities_any`) for `mod`."""
-    f = caps.found()
-    missing = [c for c in (mod.get("capabilities") or []) if not f.get(c, False)]
-    any_of = mod.get("capabilities_any") or []
-    if any_of and not any(f.get(c, False) for c in any_of):
-        missing.append(mod.get("capability_missing") or " or ".join(any_of))
-    return missing
-
-
-def found_text(mod):
-    """Short human-readable hardware/dependency probe status for UI surfaces (AtomSettings, CLI)."""
-    needs = mod.get("capabilities") or []
-    any_of = mod.get("capabilities_any") or []
-    if not needs and not any_of:
-        return "Available"
-    f = caps.found()
-    if detected(mod):
-        present = [_cap_label(c) for c in [*needs, *any_of] if f.get(c, False)]
-        return " · ".join(present) if present else "Available"
-    miss = missing_capabilities(mod)
-    if len(miss) == 1 and miss[0] == "battery":
-        return "No battery on this machine"
-    if len(miss) == 1 and miss[0] in ("krohnkite", "plasma_login"):
-        return f"{CAP_LABELS[miss[0]]} not found"
-    pretty = [_cap_label(c) for c in miss]
-    return "Needs " + " + ".join(pretty)
-
-
-def mode(mod_id, cfg=None):
-    """What was chosen for `mod_id`: "auto" | "on" | "off"."""
-    mod = get(mod_id)
-    return options.used(options.of_module(mod)[0], util.settings() if cfg is None else cfg) if mod else "auto"
-
-
-def auto_on(mod):
-    """What `auto` comes to for `mod`: its own default where it has one, else on where this machine has what it needs. One
-    of the user's own runs only once it's switched on by hand."""
-    if mod["tier"] == "user":
-        return False
-    own = mod.get("default_enabled")
-    return own if isinstance(own, bool) else detected(mod)
-
-
-def is_enabled(mod_id, cfg=None):
-    """Whether module `mod_id` is effectively enabled."""
-    mod = get(mod_id)
-    if not mod:
-        return False
-    chosen = mode(mod, cfg)
-    return auto_on(mod) if chosen == "auto" else chosen == "on"
-
-
-def in_place(cfg=None):
-    """The modules whose widgets, QML and units are linked where the desktop finds them: Atom's, and the user's that are on."""
-    cfg = util.settings() if cfg is None else cfg
-    return [m for m in discover() if m["tier"] != "user" or is_enabled(m, cfg)]
-
-
-def waiting(cfg=None):
-    """The user's modules nobody has decided about yet, in words (`atom install` says them)."""
-    cfg = util.settings() if cfg is None else cfg
-    return [f"your module {m['name']} is off until you switch it on: atom modules enable {m['id']}"
-            for m in discover(("user",)) if mode(m, cfg) == "auto"]
-
-
-def module_config(mod_id, cfg=None):
-    """A module's options as they are, {key: value}."""
-    mod, cfg = get(mod_id), util.settings() if cfg is None else cfg
-    return {o.path.split(".config.", 1)[1]: options.used(o, cfg) for o in options.of_module(mod)[1:]} if mod else {}
-
-
-def desk_flags(cfg=None):
-    """Map of `{desk_flag: bool}` for every module participating in the desktop layer (`_desk`)."""
-    cfg = util.settings() if cfg is None else cfg
-    out = {}
-    for m in discover():
-        if not m["desk"]:
-            continue
-        flag = m["desk_flag"] or m["id"]
-        on = is_enabled(m, cfg)
-        if on and m["desk_opt"]:
-            on = bool(module_config(m, cfg).get(m["desk_opt"], True))
-        out[flag] = on
-    return out
-
-
-def desk_overlays(cfg=None):
-    """List of `{"id": mod_id, "qml": abs_path}` for every enabled module declaring `ui.desk_clock_qml`."""
-    cfg = util.settings() if cfg is None else cfg
-    out = []
-    for m in discover():
-        rel = (m.get("ui") or {}).get("desk_clock_qml")
-        if not rel or not is_enabled(m, cfg):
-            continue
-        if m["desk_opt"] and not bool(module_config(m, cfg).get(m["desk_opt"], True)):
-            continue
-        qml_path = (Path(m["dir"]) / rel).resolve()
-        if qml_path.is_file():
-            out.append({"id": m["id"], "qml": str(qml_path)})
-    return out
-
-
-def top_overlays():
-    """List of `{"id", "qml", "default"}` for every module declaring `ui.top_qml`: a component the top strip
-    (com.viviatech.glimpse's band, one per screen) lays over its bezel while that module is on (it reads the
-    module's live mode through Atom.Prefs, so turning a module on or off needs no palette rewrite; `default` = its
-    default_enabled)."""
-    out = []
-    for m in discover():
-        rel = (m.get("ui") or {}).get("top_qml")
-        if not rel:
-            continue
-        qml_path = (Path(m["dir"]) / rel).resolve()
-        if qml_path.is_file():
-            out.append({"id": m["id"], "qml": str(qml_path), "default": auto_on(m)})
-    return out
-
-
-def control_tiles():
-    """List of `{"id", "label", "icon", "offIcon", "onSub", "offSub", "default"}` for every module declaring
-    `ui.control_tile`: a quick toggle in the Control Center that switches the whole module on or off (its units
-    start and stop with it, so turning one off frees what it holds). The tile reads the live mode through
-    Atom.Prefs, so it is listed whether the module is on or off; `default` = its default_enabled."""
-    out = []
-    for m in discover():
-        t = (m.get("ui") or {}).get("control_tile")
-        if not isinstance(t, dict):
-            continue
-        icon = str(t.get("icon") or m.get("icon") or "extension")
-        out.append({"id": m["id"], "label": str(t.get("label") or m["name"]), "icon": icon,
-                    "offIcon": str(t.get("off_icon") or icon), "onSub": str(t.get("on_sub") or "On"),
-                    "offSub": str(t.get("off_sub") or "Off"), "default": auto_on(m)})
-    return out
-
-
-def unit_wanted(mod, unit):
-    """Whether this machine has what one of `mod`'s units needs (manifest `unit_needs`)."""
-    f = caps.found()
-    return all(f.get(c, False) for c in (mod.get("unit_needs") or {}).get(unit, ()))
-
-
-def module_units(cfg=None):
-    """Systemd user units belonging to enabled modules (deduplicated, preserving order; a unit whose
-    needs this machine lacks is left out)."""
-    cfg = util.settings() if cfg is None else cfg
-    out = []
-    for m in discover():
-        if is_enabled(m, cfg):
-            for u in m["systemd"]:
-                if u not in out and unit_wanted(m, u):
-                    out.append(u)
-    return out
-
-
-def all_module_units():
-    """Map of `{unit_name: module_id}` for all units declared by any module."""
-    out = {}
-    for m in discover():
-        for u in m["systemd"] + m["systemd_inactive"]:
-            out[u] = m["id"]
-    return out
-
-
-def inactive_units():
-    """Set of module-owned unit names that are triggered on demand (timer/udev) rather than kept active."""
-    out = set()
-    for m in discover():
-        out.update(m["systemd_inactive"])
-    return out
+    return {name: c for a in discover() for name, c in a.colours.items()}
 
 
 def state_list(cfg=None, tiers=None):
-    """JSON-serializable list of modules with live enabled/mode/detected state and resolved config."""
+    """The modules as they are now, for the pages and `atom modules`: what the index says of each (addons/index.py), whether it's
+    on, what's missing of what it needs and its options' values."""
+    from .addons import index
     cfg = util.settings() if cfg is None else cfg
-    out = []
-    for m in discover(tiers=tiers):
-        out.append({
-            "id": m["id"],
-            "tier": m["tier"],
-            "name": m["name"],
-            "subtitle": m["subtitle"],
-            "icon": m["icon"],
-            "accent": m["accent"],
-            "barSlot": m["bar_slot"],
-            "order": m["order"],
-            "plasmoid": m["plasmoid"],
-            "portalKind": m["portal_kind"],
-            "desk": m["desk"],
-            "ui": m["ui"],
-            "builtin": m["builtin"],
-            "dir": m["dir"],
-            "detected": detected(m),
-            "foundText": found_text(m),
-            "missing": missing_capabilities(m),
-            "mode": mode(m, cfg),
-            "enabled": is_enabled(m, cfg),
-            "auto": auto_on(m),
-            "config": module_config(m, cfg),
-            "schema": [o for o in m["schema"] if not o["hidden"]],
-        })
-    return out
+    return [index.of_addon(a) | {"tier": a.tier, "mode": mode(a, cfg), "on": is_enabled(a, cfg), "auto": auto_on(a), "here": detected(a),
+                                 "needs": found_text(a), "missing": missing(a), "values": module_config(a, cfg), "widget": a.widget,
+                                 "options": [index.of_option(o) for o in a.options if not o.hidden]}
+            for a in discover(tiers)]
 
 
+# ---------------------------------------------------------------- its units
+def unit_wanted(mod, unit):
+    """Is it one that's on with its module, and does this machine have what it needs?"""
+    a = get(mod)
+    needs = a.units.get(unit)
+    own = {n.id: n for need in a.needs for n in (need if type(need) is tuple else (need,))}
+    return needs is not None and all(caps.has(own.get(n, n)) for n in needs)
+
+
+def module_units(cfg=None):
+    """The units that belong to the modules that are on, and that this machine has the needs of."""
+    cfg = util.settings() if cfg is None else cfg
+    return list(dict.fromkeys(u for a in discover() if is_enabled(a, cfg) for u in a.units if unit_wanted(a, u)))
+
+
+def all_module_units():
+    """{unit: the id of the module that has it}."""
+    return {u: a.id for a in discover() for u in a.units}
+
+
+def inactive_units():
+    """The units that others start (a timer's service): they aren't kept running."""
+    return {u for a in discover() for u, needs in a.units.items() if needs is None}
+
+
+# ---------------------------------------------------------------- what goes with being on
 class Incomplete(Exception):
     """A module's new mode is saved, but part of it didn't follow: `on` (is it on now) and `failed` (in words)."""
 
@@ -699,55 +163,72 @@ def why(res):
     return next((x for x in lines if "error" in x.lower()), lines[-1] if lines else f"exit status {res.returncode}")[:200]
 
 
-def _run_setup(mod, *args, timeout=20):
-    if not mod.get("setup"):
-        return None
-    script = Path(mod["dir"]) / mod["setup"]
-    if not script.is_file():
-        return subprocess.CompletedProcess([str(script)], 127, "", f"{script} is missing")
-    cmd = (sys.executable, str(script), *args) if script.suffix == ".py" else (str(script), *args)
-    return util.run(*cmd, quiet=True, timeout=timeout)
-
-
-def _parse_json_stdout(res):
-    if res is None or res.returncode != 0:
-        return None
-    text = (res.stdout or "").strip()
-    if not text:
-        return None
+def hook(mod, name, *args, timeout=20):
+    """Runs a module's hook. (Its result, what it said as JSON or None); (None, None) when it has none of that name."""
+    a = get(mod)
+    if not a.setup or name not in a.hooks:
+        return None, None
+    cmd = (*((sys.executable,) if a.setup.suffix == ".py" else ()), str(a.setup), name, *args)
+    r = util.run(*cmd, quiet=True, timeout=timeout) if a.setup.is_file() else subprocess.CompletedProcess(cmd, 127, "", f"{a.setup} is missing")
     try:
-        return json.loads(text)
+        return r, json.loads(r.stdout) if r.returncode == 0 and (r.stdout or "").strip() else None
     except ValueError:
-        return None
+        return r, None
 
 
-def _unit_files(mod):
-    """The unit files a module brings: the ones in its own systemd/, a native module's in the repo's."""
-    if mod["tier"] != "native":
-        return [Path(p) for p in mod["systemd_paths"]]
-    return [f for u in mod["systemd"] + mod["systemd_inactive"] if (f := ROOT / "systemd" / u).is_file()]
+def somebodys(at):
+    """Is there something at `at` that Atom didn't put there (a file, a link to elsewhere)?"""
+    if not at.is_symlink():
+        return at.exists()
+    return at.exists() and not any(d in at.readlink().parents for d in (util.ROOT, HOME / ".config/plasma-rice", store.HERE.parent))
 
 
-def _sync_units(mod, on):
-    """Start or stop a module's units. Returns what didn't work, in words (a unit this machine lacks the needs of
-    (`unit_needs`) isn't wanted, so it's no failure)."""
-    # `systemctl disable` on a linked unit removes the link itself, so switching a module back on links
-    # its unit files again (as `rice.py install` does), else the enable below would find nothing
-    units_dir = HOME / ".config/systemd/user"
-    failed = []
-    if on:
-        relinked = False
-        for src in _unit_files(mod):
-            dst = units_dir / src.name
-            if not dst.exists() and not dst.is_symlink():
-                units_dir.mkdir(parents=True, exist_ok=True)
-                dst.symlink_to(src)
-                relinked = True
-        if relinked:
-            util.run("systemctl", "--user", "daemon-reload", quiet=True, timeout=15)
-    for u in mod["systemd"]:
-        want = on and unit_wanted(mod, u)
-        if not want and not (units_dir / u).exists():
+def _link(a, links_):
+    """Makes the links `a` needs that aren't there: what's in their place is said, or, when it was Atom's (another version's, a
+    folder from before), replaced. Returns what didn't work."""
+    reload, failed = False, []
+    for at, to in links_.items():
+        if at.exists() and (a.own or at.is_symlink() and at.readlink() == to):
+            continue
+        if somebodys(at):
+            failed.append(f"{at.name} isn't used: there's another in {at.parent} that isn't Atom's")
+            continue
+        try:
+            at.parent.mkdir(parents=True, exist_ok=True)
+            at.unlink(missing_ok=True)
+            at.symlink_to(to)
+            reload = reload or at.parent == UNITS
+        except OSError as e:
+            failed.append(f"{at.name} isn't linked: {e}")
+    if reload:
+        util.run("systemctl", "--user", "daemon-reload", quiet=True, timeout=15)
+    return failed
+
+
+def put_away(aid, keep=()):
+    """Nothing of the added add-on `aid` is left where systemd and the desktop find it (but the links in `keep`): its units stop, its
+    links go. It needn't be one that can be read. (What was linked, what didn't work.)"""
+    mine = [f for d in (UNITS, *UNITS.glob("*.wants"), PLASMOIDS, QML) for f in (list(d.iterdir()) if d.is_dir() else ())
+            if f.is_symlink() and f not in keep and store.HERE / aid in f.readlink().parents]
+    units, failed = [f.name for f in mine if f.parent == UNITS and "@." not in f.name], []
+    for u in units:                 # (`disable` takes the link of a linked unit away itself)
+        r = util.run("systemctl", "--user", "disable", "--now", u, quiet=True, timeout=30)
+        if r.returncode:
+            failed.append(f"{u} didn't stop: {why(r)}")
+    for f in mine:
+        f.unlink(missing_ok=True)
+    if units:
+        util.run("systemctl", "--user", "daemon-reload", quiet=True, timeout=15)
+    return sorted({f.name for f in mine}), failed
+
+
+def _sync_units(a, on):
+    """Starts or stops a module's units. Returns what didn't work, in words (one this machine lacks the needs of isn't wanted, so
+    it's no failure)."""
+    failed = _link(a, {UNITS / f.name: f for f in a.unit_files}) if on else []
+    for u, needs in a.units.items():
+        want = on and unit_wanted(a, u)
+        if needs is None or not want and not (UNITS / u).exists():
             continue
         r = util.run("systemctl", "--user", "enable" if want else "disable", "--now", u, quiet=True, timeout=15)
         if r.returncode:
@@ -755,177 +236,128 @@ def _sync_units(mod, on):
     return failed
 
 
-def _sync_hooks(mod, on):
-    """A module's own enable or disable hook. Returns what didn't work, in words."""
-    action = "enable" if on else "disable"
-    if not mod.get("setup") or action not in mod.get("lifecycle", ()):
-        return []
-    r = _run_setup(mod, action)
-    return [f"its {action} hook failed: {why(r)}"] if r.returncode else []
+def _sync_hooks(a, on):
+    r, _ = hook(a, name := "enable" if on else "disable")
+    return [f"its {name} hook failed: {why(r)}"] if r and r.returncode else []
 
 
-def run_install_hooks(plan, cfg=None):
-    """Run declared `install` lifecycle hooks for every enabled module; one that fails is a failed step of `plan`.
-    Returns `(notes: list[str], rewritten: set[Path])`."""
-    cfg = util.settings() if cfg is None else cfg
-    notes = []
-    rewritten = set()
-    for m in discover():
-        if not is_enabled(m, cfg) or not m["setup"] or "install" not in m["lifecycle"]:
-            continue
-        res = _run_setup(m, "install", *(["--dry"] if plan.dry else []))
-        data = _parse_json_stdout(res)
-        if not isinstance(data, dict):
-            plan.fail(f"the install hook of {m['id']}", why(res) if res.returncode else "it doesn't answer with a JSON object",
-                      ours=m["tier"] != "user")
-            continue
-        plan.done += [str(x) for x in (data.get("done") or [])]
-        plan.blocked += [str(x) for x in (data.get("blocked") or [])]
-        notes += [str(x) for x in (data.get("notes") or [])]
-        for p in data.get("rewritten") or []:
-            if isinstance(p, str) and p:
-                rewritten.add(Path(p))
-    return notes, rewritten
-
-
-def doctor_checks(cfg=None):
-    """What is left out (problems()), then the declared `doctor` lifecycle hook of every enabled module.
-    Returns `[(ok: bool, what: str, fix: str)]`."""
-    cfg = util.settings() if cfg is None else cfg
-    out = [(False, what, fix) for what, fix in problems()] or [(True, "every module can be read", "")]
-    for m in discover():
-        if not is_enabled(m, cfg) or not m["setup"] or "doctor" not in m["lifecycle"]:
-            continue
-        res = _run_setup(m, "doctor")
-        data = _parse_json_stdout(res)
-        if not isinstance(data, list):
-            out.append((False, f"module {m['id']} can't check itself: "
-                        + (why(res) if res.returncode else "its doctor hook doesn't answer with a JSON list"),
-                        f"look at {Path(m['dir']) / m['setup']}"))
-            continue
-        for item in data:
-            if isinstance(item, dict) and "ok" in item and "what" in item:
-                out.append((bool(item["ok"]), str(item["what"]), str(item.get("fix") or "")))
-    return out
-
-
-def refresh_desk(cfg):
-    """What the desk's widgets show, from the settings as they are now (into the screens' palettes)."""
-    try:
-        from . import screens
-        p = util.load_json(util.STATE / "palette.json")
-        if p and (ss := screens.screens(cfg)):
-            screens.apply_screens(ss, cfg, p)
-    except Exception as e:
-        util.warn("modules: desk refresh skipped: %s", e)
-
-
-def _ensure_bar_widget(mod, cfg):
-    """A module's QML and widget where the desktop finds them and, for a meter, on every bar. Returns what didn't work, in
-    words."""
-    failed = []
-    qml_dest = HOME / ".local/lib/qt6/qml"
-    for qp_str in mod.get("qml_paths") or ():
-        qp = Path(qp_str)
-        link = qml_dest / qp.name
-        if not link.exists():
-            try:
-                link.parent.mkdir(parents=True, exist_ok=True)
-                link.symlink_to(qp)
-            except OSError as e:
-                failed.append(f"its QML isn't linked: {e}")
-    if mod["plasmoid_path"]:
-        link = HOME / ".local/share/plasma/plasmoids" / mod["plasmoid"]
-        if not link.exists():
-            try:
-                link.parent.mkdir(parents=True, exist_ok=True)
-                link.symlink_to(Path(mod["plasmoid_path"]))
-            except OSError as e:
-                failed.append(f"its widget isn't linked: {e}")
-    if not mod["plasmoid"] or mod["bar_slot"] != "meters":
-        return failed
-    try:
-        from . import panel
-        if mod["plasmoid"] in panel.sync_meter_modules(cfg):
-            failed.append("its widget isn't on every bar")
-    except Exception as e:
-        failed.append(f"its widget isn't on the bar: {e}")
+def _sync_widget(a, cfg):
+    """A module's QML and widget where the desktop finds them and, for a meter, on every bar. Returns what didn't work."""
+    failed = _link(a, {at: to for at, to in links(a).items() if at.parent != UNITS})
+    if a.slot == "meters":
+        try:
+            from . import panel
+            if a.widget in panel.sync_meter_modules(cfg):
+                failed.append("its widget isn't on every bar")
+        except Exception as e:
+            failed.append(f"its widget isn't on the bar: {e}")
     return failed
 
 
-def follow(mod_id):
-    """What module `mod_id` brings starts or stops, as the settings have it now: its units, its hooks, its widgets. Incomplete when
-    a part of it didn't."""
-    mod, cfg = get(mod_id), util.settings()
-    on = is_enabled(mod, cfg)
-    failed = _sync_units(mod, on) + _sync_hooks(mod, on)
-    if on:
-        failed += _ensure_bar_widget(mod, cfg)
-    if mod["desk"] or (on and mod["tier"] == "user"):       # (one of yours may be new to the palettes, which list what it brings)
-        refresh_desk(cfg)
+def follow(mod):
+    """What a module brings starts or stops, as the settings have it now: its units, its hooks, its widgets, and with an added one
+    whatever wears a thing of it. Incomplete when a part of it didn't."""
+    a, cfg = get(mod), util.settings()
+    on = is_enabled(a, cfg)
+    if on or a.own:
+        failed = _sync_units(a, on) + _sync_hooks(a, on) + (_sync_widget(a, cfg) if on else [])
+    else:           # (nothing of it is there for the desktop's next start; files nobody agreed to don't run once more)
+        failed = (_sync_hooks(a, on) if a.held != "changed" else []) + put_away(a.id)[1]
+    if a.desk:
+        from . import screens
+        try:
+            screens.refresh(cfg)
+        except Exception as e:      # (no session: they're right the next time anything changes)
+            util.warn("modules: the desktop isn't drawn again: %s: %s", type(e).__name__, e)
+    if not a.own:
+        from .addons import index, wear
+        index.write()           # (what an added one brings is offered while it's on)
+        failed += wear.again(a, cfg)
     if failed:
         raise Incomplete(on, failed)
 
 
-def _there(mod_id):
-    mod = get(mod_id)
-    if not mod:
-        raise SystemExit(f"unknown module {mod_id!r}")
-    return mod
+def run_install_hooks(plan, cfg=None):
+    """The `install` hooks of the modules that are on; one that fails is a failed step of `plan`. Returns (notes, the files they
+    wrote)."""
+    cfg = util.settings() if cfg is None else cfg
+    notes, rewritten = [], set()
+    for a in discover():
+        r, said = hook(a, "install", *["--dry"] * bool(plan.dry)) if is_enabled(a, cfg) else (None, None)
+        if not r:
+            continue
+        if not isinstance(said, dict):
+            plan.fail(f"the install hook of {a.id}", why(r) if r.returncode else "it doesn't answer with a JSON object", ours=a.own)
+            continue
+        plan.done += [str(x) for x in said.get("done") or []]
+        plan.blocked += [str(x) for x in said.get("blocked") or []]
+        notes += [str(x) for x in said.get("notes") or []]
+        rewritten |= {Path(p) for p in said.get("rewritten") or [] if isinstance(p, str) and p}
+    return notes, rewritten
 
 
-def set_mode(mod_id, raw_mode, apply_live=True):
-    """Module `mod_id` on "auto", "on" or "off" from now on, and what it brings with it. Returns whether it's on; Incomplete when
-    a part of it didn't follow (the setting stays as asked)."""
-    path = f"modules.{_there(mod_id)['id']}.mode"
+def doctor_checks(cfg=None):
+    """What of the add-ons can't be used, then the `doctor` hooks of the modules that are on: [(is it all right, what, the fix)]."""
+    cfg = util.settings() if cfg is None else cfg
+    out = [(False, what, fix) for what, fix in addons.problems()] or [(True, "every add-on can be read", "")]
+    for a in discover():
+        r, said = hook(a, "doctor") if is_enabled(a, cfg) else (None, None)
+        if r and not isinstance(said, list):
+            out.append((False, f"{a.name} can't check itself: " + (why(r) if r.returncode else "its doctor hook doesn't answer with a JSON list"), f"look at {a.setup}"))
+        out += [(bool(x["ok"]), str(x["what"]), str(x.get("fix") or "")) for x in said or [] if isinstance(x, dict) and "ok" in x and "what" in x]
+    return out
+
+
+# ---------------------------------------------------------------- changing it
+def _there(mod):
+    if not (a := get(mod)):
+        raise SystemExit(f"there's no module {mod!r}: atom modules list")
+    return a
+
+
+def set_mode(mod, raw, apply_live=True):
+    """`mod` on "auto", "on" or "off" from now on, and what it brings with it. Returns whether it's on; Incomplete when a part of it
+    didn't follow (the setting stays as asked)."""
+    a = _there(mod)
+    path = f"modules.{a.id}.mode"
     try:
-        want = {path: options.named(path).kind.parse(raw_mode)}
+        want = {path: options.named(path).kind.parse(raw)}
     except options.Wrong as e:
-        raise SystemExit(f"mode is {e} (got {raw_mode!r})") from None
+        raise SystemExit(f"mode is {e} (got {raw!r})") from None
     failed = []
     if apply_live:
         changed, failed = options.change(want)
-        failed = [f.removeprefix(f"{_named(mod_id)}: ") for f in failed]
+        failed = [f.removeprefix(f"{a.name}: ") for f in failed]
         if not changed:         # (it was already: what isn't there of it, now)
-            follow(mod_id)
+            follow(a)
     else:
         options.put(want)
-    on = is_enabled(mod_id)
+    on = is_enabled(a)
     if failed:
         raise Incomplete(on, failed)
     return on
 
 
-def set_enabled(mod_id, on, apply_live=True):
-    return set_mode(mod_id, "on" if on else "off", apply_live=apply_live)
-
-
-def set_options(mod_id, raw_values, apply_live=True):
-    """Options of module `mod_id` from what a person typed, {key: value} (one that isn't right: none is set). Returns the
-    values as saved."""
-    mod, vals = _there(mod_id), {}
-    for key, raw in raw_values.items():
-        opt = options.find(f"modules.{mod['id']}.config.{key}")
-        if not opt:
-            raise SystemExit(f"module {mod['id']!r} has no option {key!r}")
+def set_options(mod, raw, apply_live=True):
+    """Options of a module from what a person typed, {name: value} (one that isn't right: none is set). Returns them as saved."""
+    a, vals = _there(mod), {}
+    for k, v in raw.items():
+        if not (o := a.option(k)):
+            raise SystemExit(f"{a.name} has no option {k!r}")
         try:
-            vals[key] = opt.kind.parse(raw)
+            vals[k] = o.kind.parse(v)
         except options.Wrong as e:
-            raise SystemExit(f"{key} is {e}") from None
-    (options.change if apply_live else options.put)({f"modules.{mod['id']}.config.{k}": v for k, v in vals.items()})
+            raise SystemExit(f"{k} is {e}") from None
+    (options.change if apply_live else options.put)({a.option(k).path: v for k, v in vals.items()})
     return vals
 
 
-def _named(mod_id):
-    return (get(mod_id) or {"name": mod_id})["name"]
-
-
-def _switch(mod_id, raw_mode):
-    """`modules enable|disable|toggle|mode`: what it came to (told.py). A part that didn't follow is named there, on
-    stderr (the Theme page shows its last line) and by the exit status."""
-    failed = []
+def switch(mod, raw):
+    """`atom modules enable|disable|mode`: what it came to (told.py). A part that didn't follow is named there, on stderr (the
+    Theme page shows its last line) and by the exit status."""
+    a, failed = _there(mod), []
     try:
-        on = set_mode(mod_id, raw_mode)
+        on = set_mode(a, raw)
     except Incomplete as e:
         on, failed = e.on, e.failed
     if on:
@@ -933,36 +365,24 @@ def _switch(mod_id, raw_mode):
             from . import keys
             keys.wake()             # (a key it brought works at once, not from the next login)
         except Exception as e:
-            util.warn("modules, %s's key: %s: %s", mod_id, type(e).__name__, e)
+            util.warn("modules, %s's key: %s: %s", a.id, type(e).__name__, e)
     if not (failed and told.in_words()):        # (in words the line below says both)
-        told.answer({"id": mod_id, "enabled": on, "mode": mode(mod_id)} | ({"failed": failed} if failed else {}), told.module(_named(mod_id)))
+        told.answer({"id": a.id, "on": on, "mode": mode(a)} | ({"failed": failed} if failed else {}), told.module(a.name))
     if failed:
-        raise SystemExit(f"{_named(mod_id)} is {'on' if on else 'off'}, but " + "; ".join(failed))
+        raise SystemExit(f"{a.name} is {'on' if on else 'off'}, but " + "; ".join(failed))
 
 
 def main(args):
     sub = args[0] if args else "list"
     if sub == "list":
-        tiers = None
-        if len(args) >= 3 and args[1] == "--tier":
-            t = args[2].strip().lower()
-            tiers = None if t == "all" else tuple(x.strip() for x in t.split(",") if x.strip())
-        told.answer({"dir": str(USER_DIR), "modules": state_list(tiers=tiers)}, told.modules)
-    elif sub in ("enable", "disable", "toggle"):
-        if len(args) < 2:
-            raise SystemExit(f"atom modules {sub} <id>")
-        mid = args[1]
-        on = True if sub == "enable" else False if sub == "disable" else not is_enabled(mid)
-        _switch(mid, "on" if on else "off")
-    elif sub == "mode":
-        if len(args) < 3:
-            raise SystemExit("atom modules mode <id> auto|on|off")
-        _switch(args[1], args[2])
-    elif sub == "set":
-        if len(args) < 4 or len(args) % 2:
-            raise SystemExit("atom modules set <id> <key> <value> [<key> <value> ...]")
+        tiers = args[2].strip().lower() if len(args) > 2 and args[1] == "--tier" else "all"
+        told.answer({"modules": state_list(tiers=None if tiers == "all" else [t.strip() for t in tiers.split(",")])}, told.modules)
+    elif sub in ("enable", "disable", "toggle") and len(args) > 1:
+        switch(args[1], "on" if sub == "enable" or sub == "toggle" and not is_enabled(args[1]) else "off")
+    elif sub == "mode" and len(args) > 2:
+        switch(args[1], args[2])
+    elif sub == "set" and len(args) > 3 and not len(args) % 2:
         vals = set_options(args[1], dict(zip(args[2::2], args[3::2])))
-        told.answer({"id": args[1], "values": vals} if len(vals) > 1 else {"id": args[1], "key": args[2], "value": vals[args[2]]},
-                    told.options(_named(args[1])))
+        told.answer({"id": args[1], "values": vals}, told.options(_there(args[1]).name))
     else:
-        raise SystemExit("atom modules list [--tier native|optional|user|all]|enable|disable|toggle|mode|set ...")
+        raise SystemExit("atom modules [list [--tier native|optional|user|all]] | enable|disable|toggle ID | mode ID auto|on|off | set ID OPTION VALUE ...")

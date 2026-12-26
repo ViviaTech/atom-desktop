@@ -1,6 +1,6 @@
 import QtQuick
 
-// What the modules' overlays have to say on the desk's clock (`_desk.overlays`): one message shows, the one of the
+// What the figures have to say on the desk's clock: one message shows, the one of the
 // highest priority. A message is { active, priority, text, color, wrap, onClick, handlesUpdates }.
 QtObject {
     id: notices

@@ -459,13 +459,11 @@ FocusScope {
     Component.onDestruction: RoomLight.watch("control/" + screenName, false)
     function openRoom() { Shell.open("room", cc.screenName, Shell.anchor) }
     function openAll() { Shell.open("control", cc.screenName, Shell.anchor, { from: "quick" }) }
-    // modules' quick toggles, from the palette (`_control.tiles`, written by rice.py from the manifests); the
-    // key string keeps the Repeater's tiles across palette rewrites that don't change them
-    readonly property string moduleTilesKey: JSON.stringify(pal && pal.values._control && pal.values._control.tiles ? pal.values._control.tiles : [])
-    readonly property var moduleTiles: JSON.parse(moduleTilesKey)
+    // the add-ons' own switches (Rice Things, the kind "switch"): each turns its add-on on and off
+    readonly property var moduleTiles: Things.all("switch")
     property var moduleWant: ({})               // id -> the state asked for, until rice.py answers
     function setModule(id, on) {
-        if (!/^[a-z0-9_-]+$/.test(id)) return
+        if (!/^[a-z0-9._-]+$/.test(id)) return
         const next = Object.assign({}, moduleWant); next[id] = on; moduleWant = next
         cc.run('"$HOME/.config/plasma-rice/rice.py" modules ' + (on ? "enable " : "disable ") + id, "module-" + id)
     }
@@ -499,13 +497,13 @@ FocusScope {
         o.saver = { name: "Battery saver", icon: "eco", label: "Battery saver", on: saverOn, here: unplugged || saverOn, must: saverOn, why: "shows on battery",
                     press: () => { if (saverOn || unplugged) act("battery-saver", () => run('python3 "$HOME/.config/plasma-rice/bin/battery-saver.py" ' + (saverOn ? "off" : "on"))) } }
         // (while on it always shows, even with the feature switched off since: the way back)
-        o.tv = { name: "TV focus", icon: "tv", label: "TV focus", on: tvOn, here: tvOn || (tvReady && Prefs.moduleEnabled("tv_focus", true)), must: tvOn, why: "shows with a TV plugged in", press: () => tvFocus(!tvOn) }
+        o.tv = { name: "TV focus", icon: "tv", label: "TV focus", on: tvOn, here: tvOn || (tvReady && Prefs.moduleEnabled("tv_focus")), must: tvOn, why: "shows with a TV plugged in", press: () => tvFocus(!tvOn) }
         o.hdr = { name: "HDR", icon: hdrOn ? "hdr_on" : "hdr_off", label: "HDR", on: hdrOn, busy: hdrBusy, more: hdrScreens.length > 1, here: hdrScreens.length > 0, why: "shows with an HDR screen",
                   press: () => toggleHdr(), open: () => page = "hdr" }
-        for (const m of moduleTiles) {      // modules' own quick toggles (manifest ui.control_tile): the whole module on or off
+        for (const m of moduleTiles) {
             // the answer shows at once; the settings file catches up when rice.py has written it
-            const id = m.id, shown = moduleWant[id] !== undefined ? moduleWant[id] : Prefs.moduleEnabled(id, m.default)
-            o["module:" + id] = { name: m.label, icon: shown ? m.icon : m.offIcon, label: m.label, on: shown, busy: moduleWant[id] !== undefined, here: true,
+            const id = m.addon, shown = moduleWant[id] !== undefined ? moduleWant[id] : Prefs.moduleEnabled(id)
+            o["module:" + m.key] = { name: m.name, icon: shown ? m.icon : m.off_icon || m.icon, label: m.name, on: shown, busy: moduleWant[id] !== undefined, here: true,
                                   press: () => act("module " + id, () => setModule(id, !shown)) }
         }
         return o
@@ -513,7 +511,7 @@ FocusScope {
     // their order and which ones show (settings control.*); what's just been arranged shows at once
     property var arrangeWant: null
     readonly property var arranged: arrangeWant || ({ order: Prefs.get("control.order"), hidden: Prefs.get("control.hidden") })
-    readonly property var order: Order.arrange(["dnd", "night", "vpn", "airplane", "power", "saver", "tv", "hdr"].concat(moduleTiles.map(m => "module:" + m.id)), arranged.order, arranged.hidden)
+    readonly property var order: Order.arrange(["dnd", "night", "vpn", "airplane", "power", "saver", "tv", "hdr"].concat(moduleTiles.map(m => "module:" + m.key)), arranged.order, arranged.hidden)
     function wears(id) { return arranged.hidden.indexOf(id) < 0 }
     // (a string: the circles keep their items while only what they say changes)
     readonly property string roundKey: { const ids = order.filter(e => sw[e.id] && sw[e.id].here && (e.shown || sw[e.id].must)).map(e => e.id); return JSON.stringify(light ? ids.slice(0, 3) : ids) }
@@ -614,7 +612,7 @@ FocusScope {
             }
             Repeater {
                 model: (cc.light ? [] : [{ glyph: "edit", tip: "Arrange", act: "arrange" }, { glyph: "content_paste", tip: "Clipboard", act: "clipboard" }])
-                       .concat(!cc.light && Prefs.moduleEnabled("gamekeeper", Prefs.moduleEnabled("gamepad", true)) ? [{ glyph: "sports_esports", tip: "Game Keeper", act: "gamekeeper" }] : [])
+                       .concat(!cc.light && Prefs.moduleEnabled("gamekeeper") ? [{ glyph: "sports_esports", tip: "Game Keeper", act: "gamekeeper" }] : [])
                        .concat([{ glyph: "settings", tip: "Settings", act: "settings" }, { glyph: "power_settings_new", tip: "Power", act: "power" }])
                 delegate: Rectangle {
                     id: hb

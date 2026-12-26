@@ -327,8 +327,7 @@ class Before(unittest.TestCase):
         return {"Q": 1.0, "L": 1.2}.get(screen)
 
     def settings(self, cfg, main="Q"):
-        from atom import modules
-        return names.settings(cfg, lambda: main, self.base, lambda n: (modules.get(n) or {}).get("id"))
+        return names.settings(cfg, lambda: main, self.base, names.machine()[2])
 
     def test_the_settings(self):
         got = self.settings(OLD)

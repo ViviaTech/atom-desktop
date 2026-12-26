@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "none",
+  "name": "Clear",
+  "order": 70,
+  "line": "What's behind it, sharp, a little darker.",
+  "icon": "texture",
+  "brings": [{"kind": "material", "ground": "transparent", "inputs": ["palette"], "surfaces": {"veil": 0.0}, "windows": false}]
+}

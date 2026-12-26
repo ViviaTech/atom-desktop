@@ -14,7 +14,7 @@
     <entry name="Layout" type="String">
       <label>The bar's islands</label>
     </entry>
-    <!-- the bar style's id (qml/AtomBar/styles/ID, or ~/.config/atom-plasma/bar-styles/ID) -->
+    <!-- the bar style's id (qml/AtomBar/styles/ID, or an add-on's: marta.tides) -->
     <entry name="Style" type="String">
       <label>Bar style</label>
       <default>islands</default>

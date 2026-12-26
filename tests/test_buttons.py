@@ -2,7 +2,6 @@
 wrong one, and a button keeping which one it is through templates and Plasma's scripts (tests/test_bar.py's stand-in)."""
 import json
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -10,80 +9,64 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
-from atom import bar, buttons, modules, widgets  # noqa: E402
+import added  # noqa: E402
 import test_bar  # noqa: E402
-
-KEYS = {"key", "module", "label", "icon", "desc", "panel", "run", "toggle", "qml", "default"}
-
-
-def module(folder, *declared):
-    return modules._normalize_entry({"id": "mine", "name": "Mine", "ui": {"bar_buttons": list(declared)}}, tier="user",
-                                    builtin=False, mdir=Path(folder))
+from atom import addons, bar, buttons, modules, widgets  # noqa: E402
+from atom.addons.format import Bad, parse  # noqa: E402
 
 
 class Declared(unittest.TestCase):
+    def setUp(self):
+        self.every = addons.things("button")
+
     def test_all_are_whole_and_named_once(self):
-        every = buttons.every()
-        for b in every:
-            self.assertEqual(set(b), KEYS)
-            self.assertTrue(b["label"] and b["icon"] and b["desc"], b)
-            if b["run"] and b["run"][0].startswith("/"):
-                self.assertTrue(Path(b["run"][0]).exists(), b["run"][0])
-        self.assertEqual(len({b["key"] for b in every}), len(every))
-        for m in modules.discover(tiers=("native", "optional")):
-            self.assertEqual(buttons.of(m)[1], [], m["id"])
+        for t in self.every:
+            self.assertTrue(t.name and t.icon and t.line, t)
+            if t["run"] and t["run"][0].startswith("/"):
+                self.assertTrue(Path(t["run"][0]).exists(), t["run"][0])
+        self.assertEqual(len({t.key for t in self.every}), len(self.every))
 
     def test_the_rooms_lights(self):
-        b = next(b for b in buttons.every() if b["key"] == "room/lights")
-        self.assertEqual((b["module"], b["panel"], b["qml"].rsplit("/", 2)[1:]), ("room", "room", ["buttons", "Room.qml"]))
+        t = addons.thing("button", "room/lights")
+        self.assertEqual((t.addon.id, t["panel"], t.file.parts[-2:]), ("room", "room", ("buttons", "Room.qml")))
 
     def test_panels_are_the_shells(self):
         shell = (ROOT / "qml/Atom/Shell.qml").read_text()
-        for b in buttons.every():
-            if b["panel"] and b["module"] not in [m["id"] for m in modules.discover(tiers=("optional", "user"))]:
-                self.assertIn(f"        {b['panel']}: Qt.resolvedUrl(", shell, b["key"])
+        for t in self.every:
+            if t["panel"] and t.addon.tier == "native":
+                self.assertIn(f"        {t['panel']}: Qt.resolvedUrl(", shell, t.key)
 
     def test_live_files_are_bar_buttons(self):
-        for b in buttons.every():
-            if b["qml"]:
-                text = Path(b["qml"].removeprefix("file://")).read_text()
-                self.assertRegex(text, r"(?m)^BarButton \{", b["key"])
+        for t in self.every:
+            if t.file:
+                self.assertRegex(t.file.read_text(), r"(?m)^BarButton \{", t.key)
 
-    def test_a_modules_own(self):
-        with tempfile.TemporaryDirectory() as d:
-            (Path(d) / "Light.qml").write_text("BarButton {}")
-            got, bad = buttons.of(module(d, {"id": "go", "run": ["bin/go", "now"]}, {"id": "on", "toggle": True},
-                                         {"id": "look", "label": "Look", "icon": "eye", "qml": "Light.qml", "panel": "mine"}))
-        self.assertEqual(bad, [])
-        self.assertEqual([b["key"] for b in got], ["mine/go", "mine/on", "mine/look"])
-        self.assertEqual(got[0]["run"], [f"{d}/bin/go", "now"])
-        self.assertTrue(got[1]["toggle"])
-        self.assertEqual((got[2]["label"], got[2]["qml"]), ("Look", f"file://{d}/Light.qml"))
+    def test_what_one_does(self):
+        home = added.home(self)
+        d = added.make(home / "it", "marta.mine", [{"kind": "button", "id": "go", "run": ["bin/go", "now"]}, {"kind": "button", "id": "on", "toggle": True},
+                                                  {"kind": "button", "id": "look", "name": "Look", "file": "Light.qml", "panel": "mine"}],
+                       {"Light.qml": "BarButton {}", "bin/go": ""})
+        go, on, look = added.add(d).of("button")
+        self.assertEqual([t.key for t in (go, on, look)], ["marta.mine/go", "marta.mine/on", "marta.mine/look"])
+        self.assertEqual(go["run"], [str(go.addon.folder / "bin/go"), "now"])
+        self.assertEqual((on["toggle"], look.name, look.file.name), (True, "Look", "Light.qml"))
 
-    def test_wrong_ones_are_left_out_and_said(self):
-        with tempfile.TemporaryDirectory() as d:
-            got, bad = buttons.of(module(d, "x", {"id": "Big Name", "toggle": True}, {"id": "two", "panel": "a", "run": ["b"]},
-                                         {"id": "none"}, {"id": "words", "run": "rm -rf"}, {"id": "file", "qml": "No.qml"},
-                                         {"id": "ok", "panel": "room"}, {"id": "ok", "panel": "room"}))
-            self.assertEqual([b["key"] for b in got], ["mine/ok"])
-            self.assertEqual(len(bad), 7, bad)
-            self.assertEqual(buttons.of(module(d) | {"ui": {"bar_buttons": {}}})[1], [])
-            self.assertEqual(len(buttons.of(module(d) | {"ui": {"bar_buttons": {"id": "x"}}})[1]), 1)
-
-    def test_the_doctor_says_so(self):
-        with tempfile.TemporaryDirectory() as d:
-            (Path(d) / "mine").mkdir()
-            (Path(d) / "mine/module.json").write_text(json.dumps({"id": "mine", "ui": {"bar_buttons": [{"id": "x"}]}}))
-            with mock.patch.object(modules, "USER_DIR", Path(d)):
-                said = modules.problems()
-        self.assertEqual(len(said), 1)
-        self.assertIn("does nothing", said[0][0])
+    def test_wrong_ones_are_said(self):
+        home = added.home(self)
+        for i, (one, says) in enumerate(((("x"), "should be an object"), ({"id": "Big Name", "toggle": True}, "id: should be"), ({"panel": "a", "run": ["b"]}, "one thing"),
+                                         ({}, "needs a"), ({"run": "rm -rf"}, "a list of words"), ({"file": "No.qml"}, "there's no file No.qml"), ({"run": ["../out"]}, "own folder"))):
+            d = added.make(home / str(i), "marta.mine", [])
+            raw = json.loads((d / "addon.json").read_text())
+            raw["brings"] = [{"kind": "button"} | one if isinstance(one, dict) else one]
+            with self.assertRaises(Bad) as e:
+                parse(raw, d)
+            self.assertIn(says, str(e.exception))
 
 
 class Shelf(unittest.TestCase):
     def shelf(self, cfg):
         with mock.patch.object(widgets.util, "settings", return_value=cfg), \
-             mock.patch.object(modules, "detected", lambda m: m["id"] != "room"):
+             mock.patch.object(modules, "detected", lambda a: a.id != "room"):
             return {w["id"]: w for w in widgets._buttons()}
 
     def test_a_row_each(self):

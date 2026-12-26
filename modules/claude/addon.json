@@ -1,0 +1,83 @@
+{
+  "format": 1,
+  "id": "claude",
+  "name": "Claude + Clawd",
+  "order": 10,
+  "line": "How much of your Claude limits you've used, and Clawd on the bar",
+  "icon": "smart_toy",
+  "accent": "#d97757",
+  "needs": [{"id": "claude", "name": "Claude Code", "commands": ["claude"], "paths": ["~/.claude"]}],
+  "colours": {"claude": "#d97757"},
+  "setup": "setup.py",
+  "hooks": ["enable", "disable", "install", "uninstall", "doctor"],
+  "packages": {"arch": [{"pkg": "jq"}]},
+  "options": [
+    {
+      "id": "clawd_seat",
+      "type": "switch",
+      "name": "Little Clawd",
+      "line": "Clawd sits in the bar's meters island, beside the rings. Off: he shows up only on the island's roof (if that's on) and in the popup.",
+      "default": true,
+      "look": true
+    },
+    {
+      "id": "usage_bar",
+      "type": "switch",
+      "name": "Claude usage",
+      "line": "The session and weekly double ring and the time until the session resets, on the bar. Off: the island holds just Clawd (the popup keeps the numbers).",
+      "default": true,
+      "look": true
+    },
+    {
+      "id": "clawd_overlay",
+      "type": "switch",
+      "name": "Unbound Clawd",
+      "line": "Clawd draws on his own layer above the bar and the windows, so his hats, props and jumps are never cut off by the bar's top edge.",
+      "default": true,
+      "look": true
+    },
+    {
+      "id": "clawd_roof",
+      "type": "switch",
+      "name": "Clawd on bar roof",
+      "line": "Let Clawd hop up onto the island's roof when the space above the bar is clear.",
+      "default": true,
+      "look": true
+    },
+    {
+      "id": "clawd_desk",
+      "type": "switch",
+      "name": "Clawd on desktop clock",
+      "line": "Show Clawd standing on top of the desktop clock on your main desk screen.",
+      "default": true,
+      "look": true
+    },
+    {
+      "id": "alerts",
+      "type": "switch",
+      "name": "Warn me near a limit",
+      "line": "A notification when 80% of a limit is used, and another at 95%.",
+      "default": true
+    }
+  ],
+  "brings": [
+    {"kind": "bar", "widget": "com.viviatech.claudeusage", "slot": "meters", "line": "The usage rings, and Clawd beside them."},
+    {"kind": "panel", "keys": "Meta+U", "name": "Claude", "line": "Your limits, and when they start over."},
+    {
+      "kind": "figure",
+      "id": "clawd",
+      "file": "qml/AtomClaude/DeskClockOverlay.qml",
+      "when": "clawd_desk",
+      "name": "Clawd on the clock",
+      "line": "He stands on the desktop's clock."
+    },
+    {
+      "kind": "service",
+      "id": "usage",
+      "units": ["atom-plasma-claude-usage.timer"],
+      "starts": ["atom-plasma-claude-usage.service"],
+      "name": "Reads your usage",
+      "line": "Every five minutes, from Claude Code on this computer."
+    }
+  ]
+}

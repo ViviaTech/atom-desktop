@@ -11,14 +11,10 @@ Item {
     id: ov
     property var clockWindow: null
     property var desk: null
-    property Item anchorItem: null
-    property Item col: null
-    property Item timeRow: null
-    property bool hovered: false
 
     anchors.fill: parent
 
-    readonly property bool watchActive: !!clockWindow && !!desk && Prefs.moduleEnabled("update_check", true)
+    readonly property bool watchActive: !!clockWindow && !!desk && Prefs.moduleEnabled("update_check")
     readonly property string stateDir: String(StandardPaths.writableLocation(StandardPaths.HomeLocation)).replace(/^file:\/\//, "") + "/.local/state/rice"
     property var notice: null
     readonly property bool active: watchActive && notice !== null && !(Number(notice.ack) > 0)

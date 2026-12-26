@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "id": "you.ember",
+  "name": "Ember",
+  "version": "1.0",
+  "atom": "2.0",
+  "by": "You",
+  "line": "The screen's darkest surface, lit from below by a slow glow of its accents.",
+  "brings": [
+    {
+      "kind": "material",
+      "ground": "opaque",
+      "inputs": ["palette", "time"],
+      "options": [
+        {"id": "glow", "type": "number", "name": "Glow", "min": 0, "max": 1, "step": 0.05, "default": 0.6},
+        {"id": "height", "type": "number", "name": "Height", "min": 0.1, "max": 1, "step": 0.05, "default": 0.45}
+      ],
+      "surfaces": {"veil": 0.25},
+      "windows": {"veil": 0.1}
+    }
+  ]
+}

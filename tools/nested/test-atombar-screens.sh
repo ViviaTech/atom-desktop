@@ -187,9 +187,9 @@ if tm:
 ck = [json.loads(x) for x in re.findall(r"checks (\[.*\])", app)]
 check("the doctor's bar checks pass", bool(ck) and all(c[0] for c in ck[0]) and any("2 Atom" in c[1] for c in ck[0]), ck[:1])
 hb = health(1)
-check("a style that doesn't load shows in its health", len(hb) > 1 and hb[-1]["failed"] is True and hb[-1]["wanted"] == "nope"
+check("a style that isn't there shows in its health", len(hb) > 1 and hb[-1]["gone"] is True and hb[-1]["wanted"] == "nope"
       and hb[-1]["style"] == "islands", hb)
-check("and the doctor names it", len(ck) > 1 and any(not c[0] and "'nope' didn't load" in c[1] for c in ck[1]), ck[1:])
+check("and the doctor names it", len(ck) > 1 and any(not c[0] and "no style 'nope'" in c[1] for c in ck[1]), ck[1:])
 kp = re.search(r"kde panel (\d+)", app)
 after = re.findall(r"^after (.*)$", app, re.M)
 after = json.loads(after[-1]) if after else []

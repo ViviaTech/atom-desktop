@@ -325,13 +325,12 @@ class Compute(Results):
 class Module(unittest.TestCase):
     def test_native_opt_in_desk_module(self):
         m = modules.get("depth")
-        self.assertEqual(m["tier"], "native")
+        self.assertEqual(m.tier, "native")
         self.assertFalse(modules.is_enabled("depth", {}))
         self.assertTrue(modules.is_enabled("depth", {"modules": {"depth": {"mode": "on"}}}))
-        self.assertTrue(m["desk"])
-        script = ROOT / m["setup"]
+        self.assertTrue(m.desk and m.seen)
+        script = m.setup
         self.assertTrue(script.is_file() and os.access(script, os.X_OK))
-        self.assertIn("depth", modules.desk_flags({}))
 
     def test_importing_needs_no_model_runtime(self):
         code = "import sys; sys.path.insert(0, %r); import atom.depth, atom.screens; " \

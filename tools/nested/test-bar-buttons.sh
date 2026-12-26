@@ -1,6 +1,6 @@
 #!/bin/bash
 # Bar buttons (plasmoids/com.viviatech.button, atom/buttons.py) in a nested Plasma: a bar with a button of the test's own
-# (a BarButton that says what happens to it), the clipboard's, one that turns a module on, the room's lights (there only
+# (a BarButton that says what happens to it), the clipboard's, one that turns its add-on on, the room's lights (there only
 # where lights answer) and one nobody declares; pressed, wheeled and middle-clicked, then one brought in from the
 # editor's shelf. Commands are only logged (Shell.debug).
 #   tools/nested/test-bar-buttons.sh [OUT_DIR]      (copies the log and shots there too)
@@ -8,8 +8,7 @@ set -u
 here=$(cd "$(dirname "$0")" && pwd)
 copy_to=${1:-}
 repo=$(cd "$here/../.." && pwd)
-pal="$HOME/.local/state/rice/palette-Virtual-0.json"
-[ -e "$pal" ] && { echo "a palette-Virtual-0.json is already there: not touching it" >&2; exit 2; }
+export ATOM_NESTED_LOCK=1        # (nothing real is written: the test's add-ons are added in there)
 main=$("$here/main-palette.sh") || exit 2
 t=$(mktemp -d)
 cat > "$t/Live.qml" <<'EOF'
@@ -27,20 +26,11 @@ BarButton {
     onScrolled: n => { b.notches += n; console.warn("ATOM test scrolled", b.notches) }
 }
 EOF
-python3 - "$repo" "$main" "$t" <<'EOF'
-import json, sys
-sys.path.insert(0, sys.argv[1])
-from atom import bar, buttons
-p = json.load(open(sys.argv[2]))
-p["_bar"] = bar.colors(p)
-plain = {"module": "", "desc": "", "panel": "", "run": [], "toggle": False, "qml": "", "default": True}
-p["_buttons"] = buttons.every() + [
-    {**plain, "key": "test/live", "label": "Mine", "icon": "bolt", "qml": f"file://{sys.argv[3]}/Live.qml"},
-    {**plain, "key": "test/switch", "label": "A switch", "icon": "toggle_on", "module": "nobody", "toggle": True, "default": False}]
-json.dump(p, open(sys.argv[3] + "/pal-base.json", "w"))
-EOF
-cp "$t/pal-base.json" "$pal"
-trap 'rm -f "$pal"' EXIT
+mkdir "$t/live" "$t/switch"
+mv "$t/Live.qml" "$t/live/"
+addon() { echo "{\"format\": 1, \"id\": \"test.$1\", \"name\": \"$2\", \"version\": \"1\", \"atom\": \"2.0\", \"brings\": [{\"kind\": \"button\", $3}]}" > "$t/$1/addon.json"; }
+addon live Mine '"icon": "bolt", "file": "Live.qml"'
+addon switch "A switch" '"icon": "toggle_on", "toggle": true'
 wall=$(python3 -c "import json; print(json.load(open('$main'))['_wallpaper'])")
 applet() { printf '[Containments][1][Applets][%s]\nimmutability=1\nplugin=%s\n\n' "$1" "$2"; [ -n "${3:-}" ] && printf '[Containments][1][Applets][%s][Configuration][General]\nbutton=%s\n\n' "$1" "$3"; }
 {
@@ -57,9 +47,9 @@ wallpaperplugin=org.kde.image
 EOF
 applet 2 com.viviatech.launcher
 applet 3 com.atom.test.islanda
-applet 4 com.viviatech.button test/live
+applet 4 com.viviatech.button test.live
 applet 5 com.viviatech.button atom/clipboard
-applet 6 com.viviatech.button test/switch
+applet 6 com.viviatech.button test.switch
 applet 7 com.viviatech.button nobody/knows
 applet 8 com.viviatech.button room/lights
 applet 9 com.viviatech.status
@@ -86,7 +76,9 @@ cat > "$t/inner.sh" <<'I'
 #!/bin/bash
 source "$ATOM_NESTED/env.sh"
 printf '[PlasmaViews][Panel 1]\nfloating=0\n\n[PlasmaViews][Panel 1][Defaults]\nthickness=52\n' > "$N/config/plasmashellrc"
-cp "$T/pal-base.json" "$PAL"
+cp "$MAIN" "$HOME/.local/state/rice/palette-Virtual-0.json"
+A() { python3 "$REPO/rice.py" addon "$@" >> "$N/out/addon.log" 2>&1; }
+A add "$T/live" --yes; A add "$T/switch" --yes; A off test.switch
 start_plasma 12
 js() { qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$1"; }
 report() { grep -o "ATOM bar 1 {.*}" "$L" | tail -1 | sed 's/^ATOM bar 1 //'; }
@@ -118,7 +110,7 @@ x=$(at "$o"); mark "overview"; $F move "$x" 1226 wait 200 move $((x + 1)) 1227 w
 stop_plasma
 I
 chmod +x "$t/inner.sh"
-N=$(PAL="$pal" T="$t" ATOM_NESTED_W=2560 ATOM_NESTED_H=1440 ATOM_NESTED_SCALE=1.15 "$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" 120 | tail -1)
+N=$(MAIN="$main" T="$t" ATOM_NESTED_W=2560 ATOM_NESTED_H=1440 ATOM_NESTED_SCALE=1.15 "$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" 120 | tail -1)
 python3 - "$N" <<'PY'
 import json, re, sys
 N = sys.argv[1]
@@ -143,7 +135,7 @@ check("the middle button too", "ATOM test middle" in phase("middle"), phase("mid
 check("and the wheel, a notch at a time", re.search(r"ATOM test scrolled [23]", phase("wheel")) is not None, phase("wheel")[:300])
 check("the clipboard's button opens its panel", 'ATOM shell kind "clipboard" screen Virtual-0' in phase("clipboard"), phase("clipboard")[:400])
 check("and closes it", 'ATOM shell kind ""' in phase("clipboard closed"), phase("clipboard closed")[:400])
-check("a switch turns its module on", "ATOM button test/switch toggle true" in phase("switch"), phase("switch")[:300])
+check("a switch turns its module on", "ATOM button test.switch toggle true" in phase("switch"), phase("switch")[:300])
 rooms = re.findall(r"ATOM island room at (\d+) ", log.split("ATOM ## live")[0])
 if widths.get(8, 0) > 0:
     x = next(x for i in b["islands"] for x in i["items"] if x[0] == 8)

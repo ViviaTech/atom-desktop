@@ -222,11 +222,11 @@ Item {
         setDraft("gpus", mode, false)
         run("live:gpus", riceCmd(["bar", "gpus", mode]), { draftKeys: ["gpus"], noReload: true })
     }
-    // The taskbars (page.bar, atom/bar.py page(): { styles, screens: { name: { bar, bars, widgets, style, options } },
+    // The taskbars (page.bar, atom/bar.py page(): { screens: { name: { bar, bars, widgets, style, options } },
     // newScreens, follow }): the style and its options go to the screens edited; what's on the bars is arranged on
     // them, in Atom's taskbar editor.
-    readonly property var barInfo: page && page.bar ? page.bar : ({ styles: [], screens: {}, newScreens: true, follow: true })
-    readonly property var barStyles: barInfo.styles || []
+    readonly property var barInfo: page && page.bar ? page.bar : ({ screens: {}, newScreens: true, follow: true })
+    readonly property var barStyles: Things.all("style")
     readonly property int barCount: Object.keys(barInfo.screens || {}).length
     // the bar shown: the screen's being edited (every screen: the launcher's own, then any)
     readonly property string barScreen: {
@@ -241,8 +241,8 @@ Item {
         if (!d || (d.target !== "all" && d.target !== barScreen)) return b
         return Object.assign({}, b, d.style ? { style: d.style } : {}, { options: Object.assign({}, b.options || {}, d.options || {}) })
     }
-    readonly property var barStyle: barNow ? barStyles.find(s => s.id === barNow.style) || null : null
-    function barOption(o) { const v = ((barNow && barNow.options) || {})[o.key]; return v === undefined ? o.default : v }
+    readonly property var barStyle: barNow ? barStyles.find(s => s.key === barNow.style) || null : null
+    function barOption(o) { const v = ((barNow && barNow.options) || {})[o.id]; return v === undefined ? o.default : v }
     function barArgs() { return target === "all" ? ["--bar", "all"] : ["--screen", target] }
     function draftBar(change) {
         const d = draft.bar && draft.bar.target === target ? draft.bar : { target: target, options: {} }
@@ -266,19 +266,11 @@ Item {
     // the screen whose colours are shown: the one being edited (every screen: the launcher's own)
     function here() { const n = target === "all" ? screenName : target; return screens.find(s => s.name === n) || screens.find(s => s.name === screenName) || screens.find(s => s.main) || screens[0] || {} }
     function screenLabel(name) { const sc = screens.find(x => x.name === name || x.id === name); return sc ? sc.label : name }
-    // every material there is, live from Atom Prefs (Atom's own, then yours as `atom material add` built them: one
-    // added shows up at once), each { id, name, desc, kind, builtin, author, animated, params: [{ id, name, min,
-    // max, step, default }] }. Liquid glass isn't a field material: its entry is here.
-    readonly property var materialCatalog: Prefs.materials.map(id => {
-        const i = Prefs.materialInfo(id)
-        return i ? { id: id, name: i.name, desc: i.description || "", kind: i.kind, builtin: !!i.builtin, author: i.author || "",
-                     animated: !!i.animated, params: i.params || [] }
-                 : { id: id, name: "Liquid glass", desc: "A lens: what's behind it bends at the rim.",
-                     kind: "live", builtin: true, author: "", animated: false, params: [] }
-    })
+    // every material there is, live (Rice Things): one that's added shows up at once
+    readonly property var materialList: Prefs.materialList
     readonly property var materialNames: {
         const o = {}
-        for (const m of materialCatalog) o[m.id] = m.name
+        for (const m of materialList) o[m.key] = m.name
         return o
     }
     // `style` on the places `parts` of the screens edited

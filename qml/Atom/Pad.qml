@@ -74,7 +74,7 @@ QtObject {
     property string searchScreen: ""        // the screen whose search it came up for
     function forSearch(scr, on) {
         if (on) {
-            if (!Prefs.moduleEnabled("gamekeeper", Prefs.moduleEnabled("gamepad", true))) return      // (nobody to type)
+            if (!Prefs.moduleEnabled("gamekeeper")) return      // (nobody to type)
             searchScreen = scr
             if (!(oskShown && oskScreen === scr)) show(scr)
         } else if (searchScreen === scr) {
@@ -143,7 +143,7 @@ QtObject {
     // Meta+Esc again (or Guide tapped in it) closes it
     function gameMenu(d) {
         if (Shell.kind === "gamemenu" || d.close) { Shell.close("gamemenu"); return }
-        if (!Prefs.moduleEnabled("gamekeeper", Prefs.moduleEnabled("gamepad", true))) return     // (no GameMenu is made then)
+        if (!Prefs.moduleEnabled("gamekeeper")) return     // (no GameMenu is made then)
         if (Shell.kind === "launcher" || Shell.kind === "power") return
         const w = d.window || {}
         Shell.open("gamemenu", w.screen || Windows.activeScreen || Shell.home(""), null,

@@ -3,9 +3,9 @@ import Atom
 import Rice
 
 // The Theme page's Modules: the optional modules there is something of to see (a widget on the bar, or an option with
-// `"look": true` in its module.json): on or off, and those options (switches, choices with their colours). Everything
+// `"look": true` in its addon.json): on or off, and those options (switches, choices with their colours). Everything
 // else about a module is in Atom Settings, on a page of its own, and so are the modules with no look at all
-// (atom/modules.py finds them in <repo>/modules and ~/.config/atom-plasma/modules).
+// (atom/modules.py).
 Column {
     id: mm
     required property Item studio
@@ -30,10 +30,10 @@ Column {
             required property var modelData
             readonly property var mod: modelData
             readonly property var mDraft: { mm.studio.model.draft; return mm.studio.model.modDraft(mod.id) }
-            readonly property bool modOn: mDraft.enabled !== undefined ? !!mDraft.enabled : !!mod.enabled
-            readonly property var cfg: Object.assign({}, mod.config || {}, mDraft.config || {})
-            readonly property var looks: (mod.schema || []).filter(o => o.look)
-            readonly property bool hasMore: (mod.schema || []).some(o => !o.look)
+            readonly property bool modOn: mDraft.enabled !== undefined ? !!mDraft.enabled : !!mod.on
+            readonly property var cfg: Object.assign({}, mod.values || {}, mDraft.config || {})
+            readonly property var looks: (mod.options || []).filter(o => o.look)
+            readonly property bool hasMore: (mod.options || []).some(o => !o.look && !o.hidden)
             readonly property color accentCol: mod.accent ? mod.accent : mm.lk.primary
             width: mm.width
             implicitHeight: cardCol.implicitHeight + mm.d(40)
@@ -50,7 +50,7 @@ Column {
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: mm.d(22) }
                 spacing: mm.d(18)
 
-                // Header: icon badge + name/subtitle + master On/Off toggle
+                // Header: icon badge + name/line + master On/Off toggle
                 Item {
                     width: parent.width
                     height: Math.max(mm.d(56), titleCol.implicitHeight)
@@ -92,15 +92,15 @@ Column {
                                     font.pixelSize: mm.d(22)
                                 }
                                 Rectangle {
-                                    visible: !card.mod.builtin || !card.mod.detected
+                                    visible: !card.mod.own || !card.mod.here
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: badgeT.implicitWidth + mm.d(16); height: mm.d(22); radius: height / 2
-                                    color: !card.mod.builtin ? C.alpha(mm.lk.primary, 0.18) : C.alpha(mm.lk.fg, 0.10)
+                                    color: !card.mod.own ? C.alpha(mm.lk.primary, 0.18) : C.alpha(mm.lk.fg, 0.10)
                                     Text {
                                         id: badgeT
                                         anchors.centerIn: parent
-                                        text: !card.mod.builtin ? "Custom" : "Not detected"
-                                        color: !card.mod.builtin ? mm.lk.primary : mm.lk.fgDim
+                                        text: !card.mod.own ? "Custom" : "Not detected"
+                                        color: !card.mod.own ? mm.lk.primary : mm.lk.fgDim
                                         font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: mm.d(11.5)
                                     }
                                 }
@@ -108,7 +108,7 @@ Column {
                             Text {
                                 width: parent.width
                                 elide: Text.ElideRight
-                                text: card.mod.subtitle || ""
+                                text: card.mod.line || ""
                                 color: mm.lk.fgDim
                                 font.family: Tokens.font.ui; font.pixelSize: mm.d(14.5)
                             }
@@ -123,12 +123,12 @@ Column {
                         fkey: "mod:on:" + card.mod.id
                         text: card.modOn ? "On" : "Off"
                         chosen: card.modOn
-                        desc: "<b>" + card.mod.name + "</b> " + (card.mod.subtitle || "Toggle this module on or off.")
+                        desc: "<b>" + card.mod.name + "</b> " + (card.mod.line || "Toggle this module on or off.")
                         onActivated: { mm.studio.model.setModuleEnabled(card.mod.id, !card.modOn); mm.studio.relensSoon() }
                     }
                 }
 
-                // Its look, from module.json's `config`
+                // Its look
                 Column {
                     visible: card.modOn && (card.looks.length > 0 || card.hasMore)
                     width: parent.width
@@ -138,30 +138,30 @@ Column {
 
                     // Choice options (each its own labelled chip group, e.g. a meter's colours)
                     Repeater {
-                        model: card.looks.filter(o => o.type === "choice")
+                        model: card.looks.filter(o => o.kind === "choice")
                         Column {
                             id: choiceRow
                             required property var modelData
                             readonly property var opt: modelData
-                            readonly property string curVal: String(card.cfg[opt.key] ?? opt.default ?? "")
+                            readonly property string curVal: String(card.cfg[opt.id])
                             width: parent.width
                             spacing: mm.d(8)
 
-                            StudioCap { studio: mm.studio; text: choiceRow.opt.label }
+                            StudioCap { studio: mm.studio; text: choiceRow.opt.name }
                             Flow {
                                 width: parent.width
                                 spacing: mm.d(10)
                                 Repeater {
-                                    model: choiceRow.opt.options || []
+                                    model: choiceRow.opt.of
                                     StudioChip {
-                                        required property var modelData
+                                        required property string modelData
                                         studio: mm.studio
-                                        fkey: "mod:" + card.mod.id + ":" + choiceRow.opt.key + ":" + modelData.value
-                                        text: modelData.label
-                                        dots: modelData.dots || []
-                                        chosen: choiceRow.curVal === String(modelData.value)
-                                        desc: "<b>" + modelData.label + "</b> " + (choiceRow.opt.desc || "")
-                                        onActivated: mm.studio.model.setModuleOption(card.mod.id, choiceRow.opt.key, modelData.value)
+                                        fkey: "mod:" + card.mod.id + ":" + choiceRow.opt.id + ":" + modelData
+                                        text: choiceRow.opt.names[modelData]
+                                        dots: (choiceRow.opt.dots || {})[modelData] || []
+                                        chosen: choiceRow.curVal === modelData
+                                        desc: "<b>" + text + "</b> " + (choiceRow.opt.line || "")
+                                        onActivated: mm.studio.model.setModuleOption(card.mod.id, choiceRow.opt.id, modelData)
                                     }
                                 }
                             }
@@ -175,18 +175,18 @@ Column {
                         spacing: mm.d(10)
                         Repeater {
                             id: boolRep
-                            model: card.looks.filter(o => o.type === "bool")
+                            model: card.looks.filter(o => o.kind === "switch")
                             StudioChip {
                                 required property var modelData
-                                readonly property bool val: card.cfg[modelData.key] !== undefined ? !!card.cfg[modelData.key] : !!modelData.default
+                                readonly property bool val: !!card.cfg[modelData.id]
                                 studio: mm.studio
-                                fkey: "mod:" + card.mod.id + ":" + modelData.key
+                                fkey: "mod:" + card.mod.id + ":" + modelData.id
                                 icon: val ? "check" : ""
-                                text: modelData.label
+                                text: modelData.name
                                 chosen: val
-                                desc: "<b>" + modelData.label + "</b> " + (modelData.desc || "")
+                                desc: "<b>" + modelData.name + "</b> " + (modelData.line || "")
                                 act: val ? "Turn off" : "Turn on"
-                                onActivated: mm.studio.model.setModuleOption(card.mod.id, modelData.key, !val)
+                                onActivated: mm.studio.model.setModuleOption(card.mod.id, modelData.id, !val)
                             }
                         }
                         StudioChip {
@@ -195,7 +195,7 @@ Column {
                             fkey: "mod:" + card.mod.id + ":settings"
                             icon: "tune"
                             text: "More in Settings"
-                            desc: "<b>" + card.mod.name + "</b> Its other options, " + (card.mod.schema || []).filter(o => !o.look).map(o => o.label.toLowerCase()).slice(0, 3).join(", ") + ", are in Settings."
+                            desc: "<b>" + card.mod.name + "</b> Its other options, " + (card.mod.options || []).filter(o => !o.look && !o.hidden).map(o => o.name.toLowerCase()).slice(0, 3).join(", ") + ", are in Settings."
                             act: "Open"
                             onActivated: mm.studio.model.openSettings("atom_module_" + card.mod.id)
                         }

@@ -16,8 +16,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 t = Path(sys.argv[1])
 (t / "home/Pictures/Wallpapers").mkdir(parents=True)
-(t / "home/.config/atom-plasma/lock-faces/broken").mkdir(parents=True)
-(t / "home/.config/atom-plasma/lock-faces/broken/Face.qml").write_text("import QtQuick\nNoSuchThing { }\n")
+(t / "home/.config/atom-plasma").mkdir(parents=True)
 for n, sky, hill in (("night", (24, 34, 70), (14, 18, 34)), ("day", (226, 232, 238), (120, 150, 110))):
     im = Image.new("RGB", (1600, 900), sky)
     ImageDraw.Draw(im).polygon([(0, 900), (0, 800), (900, 760), (1600, 840), (1600, 900)], fill=hill)
@@ -101,7 +100,9 @@ R undo;                      at undone
 R desk clock still;          at still
 R modules set claude clawd_desk true;  at figure
 R modules set claude clawd_desk false
-R desk clock broken;         at broken
+python3 "$REPO/rice.py" addon new face test.broken "$HOME/broken" >/dev/null; R addon link "$HOME/broken"
+printf 'import QtQuick\nNoSuchThing { }\n' > "$HOME/broken/Face.qml"
+R desk clock test.broken;    at broken
 R desk clock quiet;          at quiet-again
 R desk clock monolith
 qdbus6 org.kde.plasmashell /Atom org.viviatech.Atom.Post themeOpen "{\"tab\":\"desk\",\"at\":$(date +%s)}" >/dev/null
@@ -156,7 +157,7 @@ b = still("figure"); over = (b[0], b[1] - 60, b[2], 58)
 check("a module's figure stands on it", lit("figure", over, day) > lit("still", over, day) + 0.004, (lit("figure", over, day), lit("still", over, day)))
 check("a face that doesn't load: the quiet clock is there", "this clock doesn't load" in log and lit("broken", rect(S["broken"]["layout"]["clock"]), day) > 0.03)
 check("back to the quiet one", S["quiet-again"]["clock"] is None and lit("quiet-again", rect(S["quiet-again"]["layout"]["clock"]), day) > 0.03)
-check("a name there isn't: said, nothing changed", "is one of quiet, monument, still, orbit, broken, not 'monolith'" in said and re.search(r"exit 1 rice.py desk clock monolith", said), said[-600:])
+check("a name there isn't: said, nothing changed", "is one of quiet, monument, still, orbit, test.broken, not 'monolith'" in said and re.search(r"exit 1 rice.py desk clock monolith", said), said[-600:])
 check("the Theme page's next card, Enter: worn", S["page-worn"]["set"] == "monument" and S["page-worn"]["clock"] and lit("page-worn", digits("page-worn")[0], day) > 0.05, S["page-worn"]["set"])
 bad = sorted({x for x in log.splitlines() if re.search(r"(viviatech\.desk|AtomLock|StudioFaces|StudioDesktop|StudioLock|ThemeModel).*(Error|Warning|undefined|not a |Unable|loop)", x) and "broken" not in x})
 check("no errors of theirs in the log", not bad, bad[:5])

@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "satin",
+  "name": "Satin",
+  "order": 20,
+  "line": "Solid, with a sheen and fine grain.",
+  "icon": "texture",
+  "brings": [{"kind": "material", "ground": "opaque", "inputs": ["palette"], "grain": 0.075, "windows": {"veil": 0.0, "grain": 0.075}}]
+}

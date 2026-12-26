@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "orbit",
+  "name": "Orbit",
+  "order": 40,
+  "line": "A ring of light with the minute going round it, the time in the middle.",
+  "icon": "schedule",
+  "brings": [{"kind": "face", "depth": true}]
+}

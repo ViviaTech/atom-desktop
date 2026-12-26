@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "fade",
+  "name": "Fade",
+  "order": 10,
+  "line": "Snappy, in place: the ring fades in on the new item and the old one fades out round its own.",
+  "icon": "select_all",
+  "brings": [{"kind": "ring"}]
+}

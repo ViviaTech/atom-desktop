@@ -7,8 +7,8 @@ import Atom
 import Rice
 
 // Atom Desk: the desktop's information layer, one per screen. A clock with the date and a status
-// line (weather · theme · music) on every screen (the quiet one, ClockWindow, or a face, FaceWindow), plus the music card and any enabled module desk
-// overlays (`_desk.overlays`) on the designated desk screen. Everything is drawn in layer-shell
+// line (weather · theme · music) on every screen (the quiet one, ClockWindow, or a face, FaceWindow), plus the music card and what add-ons have
+// there (`figures`) on one of them. Everything is drawn in layer-shell
 // windows on the bottom layer (over the wallpaper, under every window), placed by rice.py in the
 // wallpaper's quiet zone (layout.py -> palette `_layout`; never the upper-left quadrant) in light
 // or dark ink. The applet itself is an invisible speck on the desktop (the bar covers it).
@@ -39,6 +39,9 @@ PlasmoidItem {
     }
     readonly property var lay: pal.values._layout ?? null
     readonly property var desk: pal.values._desk ?? ({})
+    // what add-ons have on the clock (Rice Things, the kind "figure"): a character, a notice. By their keys: the same list is no change
+    readonly property string figureKeys: desk.figures === true ? Things.all("figure").filter(t => Prefs.moduleEnabled(t.addon) && (!t.when || Prefs.moduleOpt(t.addon, t.when))).map(t => t.key).join(" ") : ""
+    readonly property var figures: figureKeys ? figureKeys.split(" ") : []
     // the face the clock wears (atom/deskclock.py), null: the quiet clock. One that doesn't load is left alone till the next start
     property string broken: ""
     readonly property var clock: { const c = pal.values._clock ?? null; return c && c.url && c.url !== broken ? c : null }
@@ -74,8 +77,8 @@ PlasmoidItem {
     Timer { interval: 2500; running: true; onTriggered: root.refreshWeather() }
     Timer { interval: 15 * 60 * 1000; running: true; repeat: true; onTriggered: root.refreshWeather() }
 
-    // (screens plugged in or out: atom-displayd runs rice.py screens-changed, which moves the music card and
-    // desk module overlays through `_desk` in this screen's palette)
+    // (screens plugged in or out: atom-displayd runs rice.py screens-changed, which moves the music card
+    // through `_desk` in this screen's palette)
 
     // ---- the desktop icons start under Glimpse's strip: Plasma only keeps them clear of its own panels, and
     // the strip (a layer-shell window with an exclusive zone) clipped their top. This applet shares the

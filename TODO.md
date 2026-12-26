@@ -234,8 +234,9 @@ windows in 3D, and KDE's widgets with their settings drawn by Atom, so no window
 - [x] **0. Modules of your own wait until you switch them on**, keep to their folder and can't use a name of Atom's.
 - [x] **1. A setting is declared once** (path, kind, default, values, a screen's own or everyone's, where it's kept, how it's applied, its words):
   the defaults, the checks, `atom set`, undo, saved looks, the shell and Atom Settings all come from that (`atom/options`); the page's rows and its search do too (5).
-- [ ] **2. One format for everything people add** (widgets, faces, materials, taskbar styles, panels, switches, rings, pointers, looks), with
-  a version, a check, add, update and remove. Adding one keeps a copy of its files; changed files ask again.
+- [x] **2. One format for everything people add** (`docs/ADDONS.md`, `atom/addons`): taskbar widgets, buttons and styles, faces, figures, the strip,
+  rings, materials, panels, switches, services; with a version, a check, add, update and remove. Adding one keeps a copy of its files; changed
+  files ask again. Still to come as kinds: desktop widgets (3), saved looks (5), icons and sounds (18), pointers (19).
 - [ ] **3. The desktop is a list of widgets for each screen**: the clock, the music and what modules bring become three of them.
 - [ ] **4. Panels and the Control Center's switches** come from the same declarations.
 - [ ] **5. The page.** The Theme page, the look deck and the taskbar's editor stay until it does all they do.

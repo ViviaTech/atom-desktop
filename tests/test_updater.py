@@ -636,7 +636,7 @@ class Rollback(Releases):
         """A home as it is before an update."""
         self.put("one.jpg", {
             self.CONF + "settings.json": '{"ui": 1}', self.CONF + "secrets.json": "the key", self.CONF + "room.json": "a token",
-            self.STATE + "presets.json": "mine", self.STATE + "materials/silk/silk.qsb": "a build",
+            self.STATE + "presets.json": "mine",
             self.STATE + "some.log": "a line", self.STATE + "tv-focus.json": "off",
             ".config/plasmashellrc": "layout", self.APPLETS: "bars"})
         (self.home / self.CONF / "settings.json").chmod(0o600)
@@ -645,7 +645,7 @@ class Rollback(Releases):
         """The same home once the new version and you have been at it."""
         self.put("two.jpg", {
             self.CONF + "settings.json": '{"ui": 2, "new": true}', self.CONF + "secrets.json": "a new key", self.CONF + "room.json": "a new token",
-            self.STATE + "presets.json": "mine and more", self.STATE + "materials/silk/silk.qsb": "a new build",
+            self.STATE + "presets.json": "mine and more",
             self.STATE + "some.log": "two lines", self.STATE + "tv-focus.json": "on: the way back", self.STATE + "state-version": "99",
             ".config/plasmashellrc": "another layout", self.APPLETS: "other bars"})
 

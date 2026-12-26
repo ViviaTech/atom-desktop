@@ -56,17 +56,18 @@ make(sys.argv[1], (150, 60, 190), 1)    # violet
 make(sys.argv[2], (40, 170, 160), 2)    # teal
 PY
 
-# The material: the sharp wallpaper, built for KWin as `rice.py material add` builds it.
+# The material: the sharp wallpaper, built for KWin as `atom addon add` builds it.
 mkdir "$t/wall"
-echo '{"format": 1, "name": "Wall", "kind": "wallpaper", "inputs": ["wallpaper"]}' > "$t/wall/material.json"
+echo '{"format": 1, "id": "wall", "name": "Wall", "version": "1", "atom": "2.0", "brings": [{"kind": "material", "ground": "wallpaper", "inputs": ["wallpaper"]}]}' > "$t/wall/addon.json"
 echo 'vec4 atomMaterial(AtomMaterial m) { return vec4(atomWallpaper(m.uv), 1.0); }' > "$t/wall/material.glsl"
 PYTHONPATH="$repo" python3 - "$t" <<'PY'
 import sys
 from pathlib import Path
 from atom import material_kit as kit
+from atom.addons.format import read
 t = Path(sys.argv[1])
-mat = kit.read(t / "wall")
-(t / "wall.kwin.frag").write_text(kit.kwin(kit.compose(mat["id"], mat["manifest"], mat["glsl"])))
+m = read(t / "wall", plain=True).things[0]
+(t / "wall.kwin.frag").write_text(kit.kwin(kit.shader(m)))
 PY
 
 cat > "$t/front.qml" <<'Q'

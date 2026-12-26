@@ -16,7 +16,7 @@ too (`found()`), and then puts them in the palettes (`dress()`).
 import os
 from pathlib import Path
 
-from . import lock, options, util
+from . import addons, lock, options, util
 
 QUIET = "quiet"
 
@@ -27,10 +27,8 @@ def last():
 
 
 def styles():
-    """Every look there is: the quiet clock, then the lock screen's faces (yours too)."""
-    return [{"id": QUIET, "name": "Quiet", "builtin": True, "path": "", "depth": True,
-             "description": "Small, on a calm corner of the wallpaper; point at it for the next hours' weather."},
-            *(f for f in lock.faces() if f["id"] != QUIET)]
+    """Every look there is (atom/addons): the quiet clock, which has no file of its own, then the faces."""
+    return [t for t in addons.things("face") if "desktop" in t["where"]]
 
 
 def current(cfg=None):
@@ -39,8 +37,7 @@ def current(cfg=None):
 
 def face(cfg=None):
     """The face the desktop's clock wears; None: it's the quiet one."""
-    now = current(cfg)
-    return None if now == QUIET else next(f for f in styles() if f["id"] == now)
+    return next((t for t in styles() if t.key == current(cfg) and t.file), None)
 
 
 def icons():
@@ -99,12 +96,12 @@ def dress(p, s, img, cfg=None):
     try:
         d = data(img, s, p["primary"], cfg)
     except Exception as e:                      # (a picture that can't be read: the quiet clock stays)
-        util.warn("desk clock: %s on %s: %s: %s", f["id"], s.get("name"), type(e).__name__, e)
+        util.warn("desk clock: %s on %s: %s: %s", f.key, s.get("name"), type(e).__name__, e)
         return p
-    at = d["places"].get(f["id"]) or d["places"]["still"]       # (one of yours says itself whose place it takes: often Still's)
+    at = d["places"].get(f.key) or d["places"]["still"]       # (one of yours says itself whose place it takes: often Still's)
     p.pop("_depth", None)
     return dict(p, _layout=dict(p["_layout"], media={k: at["media"][k] for k in "xywh"}, mediaAlign=at["media"]["align"]),
-                _clock={"face": f["id"], "url": Path(f["path"]).as_uri(), "d": d})
+                _clock={"face": f.key, "url": f.file.as_uri(), "d": dict(d, options=options.of_thing(f, cfg))})
 
 
 def publish(ss, pals, cfg=None):
@@ -137,12 +134,24 @@ def refresh(cfg=None):
     util.save_json(last(), old)
 
 
+def mend(cfg=None):
+    """The screens' palettes with the face as it is now: the file of its newest version, or none where it can't be worn any more."""
+    f = face(cfg)
+    for path in util.STATE.glob("palette-*.json"):
+        p = util.load_json(path)
+        c = p.get("_clock") if isinstance(p, dict) else None
+        if not isinstance(c, dict) or f and (c.get("face"), c.get("url")) == (f.key, f.file.as_uri()):
+            continue
+        del p["_clock"]
+        util.save_json(path, p | ({"_clock": c | {"url": f.file.as_uri()}} if f and c.get("face") == f.key else {}))
+
+
 def info(cfg=None):
-    """For the Theme page: the looks, the one in use, and the file its cards draw from (made here the first time)."""
+    """For the Theme page: the one in use, and the file its cards draw from (made here the first time)."""
     if not last().exists():
         from . import screens
         cfg = util.settings() if cfg is None else cfg
         ss = screens.screens(cfg)
         pals = {s["name"]: util.load_json(util.STATE / f"palette-{s['name']}.json") for s in ss}
         publish(ss, {n: p for n, p in pals.items() if isinstance(p, dict) and "primary" in p}, cfg)
-    return {"styles": styles(), "current": current(cfg), "last": str(last())}
+    return {"current": current(cfg), "last": str(last())}

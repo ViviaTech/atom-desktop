@@ -1,6 +1,6 @@
 """Surface materials per screen (atom/materials.py): what a screen wears (its own, the main screen's, the old
 settings), a pick changing only what it names, and the windows' file for KWin, and the
-built-in materials (plugins in qml/Atom/materials/, atom/material_kit.py) building for every backend."""
+materials of Atom's own (add-ons in qml/Atom/materials/, atom/material_kit.py) building for every backend."""
 import json
 import shutil
 import subprocess
@@ -9,8 +9,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import added
 import api
 from atom import apps, kde, materials, options, util
+from atom import material_kit as kit
+from atom.addons import index
 from atom.options.table import ADDS
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -266,8 +269,6 @@ Item {
             t = Path(t)
             (t / "home/.config/atom-plasma").mkdir(parents=True)
             (t / "home/.config/atom-plasma/settings.json").write_text(json.dumps(cfg))
-            (t / "materials").mkdir()
-            shutil.copy(ROOT / "qml/Atom/materials/builtin.js", t / "materials/builtin.js")
             for f in ("Prefs.qml", "options.js"):
                 shutil.copy(ROOT / "qml/Atom" / f, t / f)
             (t / "qmldir").write_text("singleton Prefs 1.0 Prefs.qml\n")
@@ -362,39 +363,32 @@ class Shader(unittest.TestCase):
     QSB = Path("/usr/lib/qt6/bin/qsb")
 
     @unittest.skipUnless(QSB.exists(), "needs qsb (qt6-shadertools)")
-    def test_builtin_materials_build_and_are_committed(self):
-        """Every built-in material builds in Atom's frame, and its committed .qsb (and builtin.js) is what its
-        sources make now: else `python3 -m atom.material_kit build`."""
-        from atom import material_kit as kit
-        self.assertEqual(kit.BUILTIN_JS.read_text(), kit.builtin_js(),
-                         "a built-in material or the frame changed: python3 -m atom.material_kit build")
-        for mid, mat in kit.builtins().items():
-            src = kit.compose(mid, mat["manifest"], mat["glsl"])
+    def test_atoms_own_build_and_are_committed(self):
+        """Every one of Atom's own builds in Atom's frame, and its committed .qsb is what its sources make now: else
+        `python3 -m atom.material_kit build`."""
+        self.assertEqual(json.loads(kit.BUILDS.read_text()), kit.own_builds(), "a material or the frame changed: python3 -m atom.material_kit build")
+        for t in kit.own():
             with tempfile.TemporaryDirectory() as d:
-                kit.build_qsb(src, Path(d) / "m.qsb")
-        self.assertFalse((ROOT / "qml/Atom/material.frag.qsb").exists(), "the one shader is per material now")
+                kit.build_qsb(kit.shader(t), Path(d) / "m.qsb")
 
-    def test_builtins_are_the_materials(self):
-        """The built-in plugins are atom/materials.py's field materials, with the Theme page's names and kinds."""
-        from atom import material_kit as kit
-        fields = [m for m, (name, kind, mode) in materials.MATERIALS.items() if m != "liquid"]
-        self.assertEqual(sorted(fields), sorted(kit.ORDER))
-        for mid, mat in kit.builtins().items():
-            name, kind, mode = materials.MATERIALS[mid]
-            self.assertEqual((mat["manifest"]["name"], mat["manifest"]["kind"]), (name, kind), mid)
+    def test_atoms_own(self):
+        """All but Liquid glass are a shader, and KWin's effect has what it calls each compiled in."""
+        self.assertEqual({k: t["ground"] for k, t in materials.there().items() if t.addon.own},
+                         {"solid": "opaque", "satin": "opaque", "aurora": "opaque", "matte": "live", "none": "transparent", "clear": "live", "liquid": "live"})
+        self.assertEqual([t.key for t in kit.own()], [k for k in materials.there() if k != "liquid"])
+        self.assertEqual(set(materials.MODES), {t.key for t in kit.own()})
 
 
-def stage_materials(d, user=None, params=None):
-    """Material.qml, the built-in materials and a stand-in Prefs (tests/qml/StandInPrefs.qml) in folder `d`, with
-    the materials of `user` ({id: info}) and their parameters' values (`params`) known too, and Rice's Tokens
-    (qml6 -I d)."""
+def stage_materials(d, user=(), params=None):
+    """Material.qml and a stand-in Prefs (tests/qml/StandInPrefs.qml) in folder `d`, which knows Atom's own materials and the
+    ones of `user` (Things) with their options' values (`params`), and Rice's Tokens (qml6 -I d)."""
     shutil.copy(ROOT / "qml/Atom/Material.qml", d / "Material.qml")
-    shutil.copytree(ROOT / "qml/Atom/materials", d / "materials", ignore=shutil.ignore_patterns("README.md"))
+    shutil.copy(ROOT / "qml/Rice/things.js", d / "things.js")
     shutil.copy(ROOT / "tests/qml/materials.qml", d / "materials.qml")
     shutil.copy(ROOT / "tests/qml/fields.qml", d / "fields.qml")
     shutil.copy(ROOT / "tests/qml/StandInPrefs.qml", d / "Prefs.qml")
-    (d / "user.js").write_text(".pragma library\nvar MATERIALS = %s;\nvar PARAMS = %s;\n"
-                               % (json.dumps(user or {}), json.dumps(params or {})))
+    (d / "test.js").write_text(".pragma library\nvar ROOT = %s;\nvar MATERIALS = %s;\nvar PARAMS = %s;\n"
+                               % (json.dumps(str(ROOT)), json.dumps([index.of_thing(t) for t in user]), json.dumps(params or {})))
     (d / "qmldir").write_text("singleton Prefs 1.0 Prefs.qml\nMaterial 1.0 Material.qml\n")
     # Rice's Tokens (the fade's length at the animation speed), alone: run qml6 with -I d
     (d / "Rice").mkdir()
@@ -403,20 +397,23 @@ def stage_materials(d, user=None, params=None):
 
 
 class Component(unittest.TestCase):
+    def added(self, name, glsl, **more):
+        """A material somebody added, in a home of its own."""
+        home = added.home(self)
+        d = added.make(home / "it", f"marta.{name}", [{"kind": "material"} | more], {"material.glsl": glsl + "\n"})
+        return added.add(d).things[0]
+
     def test_material_feeds_every_shader_input(self):
         """A uniform the component has no property for reads 0 in the shader, silently: every input of
         the frame's block, and its pictures, must be a property of Material.qml's ShaderEffect."""
         import re
-        from atom import material_kit as kit
         frag = kit.FRAME.read_text()
         block = re.search(r"uniform buf \{(.*?)\};", frag, re.S).group(1)
         names = re.findall(r"^\s*(?:float|vec2|vec3|vec4|mat4)\s+(\w+);", block, re.M)
-        for mid, mat in kit.builtins().items():     # (the pictures: only the materials reading them declare them)
-            names += re.findall(r"uniform sampler2D (\w+);", kit.compose(mid, mat["manifest"], mat["glsl"]))
-        # Also verify picture samplers (used by user wallpaper materials)
-        pic_man = kit.manifest({"name": "Pic", "kind": "wallpaper", "inputs": ["frost", "wallpaper"]}, "pic")
-        names += re.findall(r"uniform sampler2D (\w+);",
-                            kit.compose("pic", pic_man, "vec4 atomMaterial(AtomMaterial m){return vec4(atomFrost(m.uv)+atomWallpaper(m.uv),1.0);}"))
+        pic = self.added("pic", "vec4 atomMaterial(AtomMaterial m) { return vec4(atomFrost(m.uv) + atomWallpaper(m.uv), 1.0); }",
+                         ground="wallpaper", inputs=["frost", "wallpaper"])
+        for t in [*kit.own(), pic]:             # (the pictures: only the materials reading them declare them)
+            names += re.findall(r"uniform sampler2D (\w+);", kit.shader(t))
         self.assertIn("frostTex", names)
         self.assertIn("wallTex", names)
         qml = (ROOT / "qml/Atom/Material.qml").read_text()
@@ -465,8 +462,8 @@ class Component(unittest.TestCase):
         spot leaves text 4.5:1 and muted text 3:1."""
         import os
         from PIL import Image
-        from atom import material_kit as kit, palette
-        mats = [i for i, m in kit.builtins().items() if m["manifest"]["kind"] == "opaque"]
+        from atom import palette
+        mats = [t.key for t in kit.own() if t["ground"] == "opaque"]
         self.assertIn("aurora", mats)
         pals = {f"{f.stem[8:]}/{form}": p for f in sorted((ROOT / "tests/golden").glob("palette-*.json"))
                 for form, p in json.loads(f.read_text()).items() if form != "analysis"}
@@ -499,15 +496,11 @@ class Component(unittest.TestCase):
         import os
         import re
         from PIL import Image
-        from atom import material_kit as kit
+        wall = self.added("wall", "vec4 atomMaterial(AtomMaterial m) { return vec4(atomWallpaper(m.uv), 1.0); }", ground="wallpaper", inputs=["wallpaper"])
+        kit.build(wall)
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
-            man = kit.manifest({"name": "Wall", "kind": "wallpaper", "inputs": ["wallpaper"]}, "walltest")
-            glsl = "vec4 atomMaterial(AtomMaterial m) { return vec4(atomWallpaper(m.uv), 1.0); }\n"
-            qsb = d / "walltest.frag.qsb"
-            kit.build_qsb(kit.compose("walltest", man, glsl), qsb)
-            user = {"walltest": kit.info("walltest", man, False, "file://" + str(qsb), "", "test")}
-            stage_materials(d, user=user)
+            stage_materials(d, [wall])
             shutil.copy(ROOT / "tests/qml/material_fade.qml", d / "material_fade.qml")
             for name, c in (("a", (30, 200, 40)), ("b", (210, 30, 40)), ("c", (30, 40, 220))):
                 Image.new("RGB", (240, 120), c).save(d / f"{name}.png")
@@ -516,7 +509,7 @@ class Component(unittest.TestCase):
             env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="rhi", QSG_RHI_BACKEND="opengl",
                        QT_FORCE_STDERR_LOGGING="1")
             run = subprocess.run(["qml6", "-I", str(d), str(d / "material_fade.qml"), "--",
-                                  *(str(d / f"{n}.png") for n in "abc"), str(out), "walltest"],
+                                  *(str(d / f"{n}.png") for n in "abc"), str(out), wall.key],
                                  env=env, capture_output=True, text=True, timeout=60)
             bad = [ln for ln in run.stderr.splitlines()
                    if any(w in ln for w in ("rror", "Warning", "timed out", "matching property"))]

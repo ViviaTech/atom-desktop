@@ -9,7 +9,7 @@ import Rice
 Grid {
     id: fs
     required property Item studio
-    property var faces: []                  // { id, name, description, builtin, path }
+    property var faces: []                  // as Rice Things has them
     property var given: null
     property string thumb: ""
     property string current: ""
@@ -37,16 +37,16 @@ Grid {
         StudioCard {
             id: card
             required property var modelData
-            readonly property bool isFace: modelData.id !== fs.plainId
+            readonly property bool isFace: modelData.key !== fs.plainId
             studio: fs.studio
             picW: fs.picW; picH: fs.picH
-            fkey: fs.prefix + modelData.id
+            fkey: fs.prefix + modelData.key
             name: modelData.name
-            note: modelData.builtin ? "" : "yours"
-            current: fs.current === modelData.id
+            note: Things.yours(modelData) ? "yours" : ""
+            current: fs.current === modelData.key
             tickLeft: fs.desk                   // (the upper left is what every clock leaves free there)
-            desc: "<b>" + modelData.name + "</b> " + modelData.description
-            onActivated: fs.chosen(modelData.id)
+            desc: "<b>" + modelData.name + "</b> " + (modelData.line || "")
+            onActivated: fs.chosen(modelData.key)
             RoundPic {
                 studio: fs.studio
                 anchors.fill: parent
@@ -61,7 +61,7 @@ Grid {
                 Loader {        // the face itself, at its screen's size, made small
                     readonly property var g: fs.given
                     active: card.isFace && g !== null
-                    source: active ? "file://" + card.modelData.path : ""
+                    source: active ? Things.url(card.modelData) : ""
                     width: g ? g.w : 0; height: g ? g.h : 0
                     transformOrigin: Item.TopLeft
                     scale: g ? fs.picW / g.w : 1
@@ -70,7 +70,7 @@ Grid {
                         item.small = true
                         if (item.desk !== undefined) item.desk = fs.desk
                         if (fs.desk && item.dateStyle !== undefined) item.dateStyle = Qt.binding(() => Prefs.get("desk.date"))
-                        item.d = Qt.binding(() => fs.given)
+                        item.d = Qt.binding(() => Object.assign({}, fs.given, { options: Prefs.optionsOf(card.modelData) }))
                         item.now = Qt.binding(() => fs.now)
                     }
                 }

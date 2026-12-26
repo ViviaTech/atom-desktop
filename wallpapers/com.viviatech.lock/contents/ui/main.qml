@@ -29,7 +29,14 @@ WallpaperItem {
 
     Loader { id: data_; source: root.folder ? root.folder + "Data.qml" : "" }
     Loader { id: weather; source: root.folder ? root.folder + "Weather.qml" : "" }
-    Timer { interval: 1000; repeat: true; running: true; onTriggered: { root.now = new Date(); if (!root.prompt) { root.prompt = root.look(root.parent, 3); root.looks++ } } }
+    Timer {
+        interval: 1000; repeat: true; running: true
+        onTriggered: {
+            root.now = new Date()
+            if (!root.prompt) { root.prompt = root.look(root.parent, 3); root.looks++ }
+            if (root.d && root.d.trial) console.warn("ATOM lock beat", root.drawn, face.status, face.odd)     // (lock.py try_face)
+        }
+    }
 
     Rectangle { anchors.fill: parent; color: "black" }
     Image {
@@ -45,7 +52,9 @@ WallpaperItem {
         anchors.fill: parent
         active: root.drawn && root.d !== null && root.width > 0
         source: root.all ? root.all.url : ""
+        property bool odd: false        // (it isn't a face: the plain time shows)
         onLoaded: {
+            if (odd = item.away === undefined || item.d === undefined) return
             item.d = Qt.binding(() => root.d)
             item.weather = Qt.binding(() => weather.item ? weather.item.values : {})
             item.now = Qt.binding(() => root.now)
@@ -53,7 +62,7 @@ WallpaperItem {
         }
     }
     Text {
-        visible: face.status !== Loader.Ready && !root.prompted
+        visible: (face.status !== Loader.Ready || face.odd) && !root.prompted
         anchors.horizontalCenter: parent.horizontalCenter
         y: parent.height * 0.16
         text: Qt.locale().toString(root.now, Qt.locale().timeFormat(Locale.ShortFormat))

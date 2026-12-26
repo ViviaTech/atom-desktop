@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "id": "tiling",
+  "name": "Tiling",
+  "core": true,
+  "order": 10,
+  "line": "Windows arrange themselves side by side (Meta+Alt+T)",
+  "icon": "grid_view",
+  "needs": ["krohnkite"],
+  "brings": [{"kind": "bar", "widget": "com.viviatech.tiling", "slot": "status", "line": "How this screen places its windows."}]
+}

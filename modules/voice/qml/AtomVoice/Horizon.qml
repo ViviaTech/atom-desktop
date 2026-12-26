@@ -4,7 +4,7 @@ import QtCore
 import Atom
 import Rice
 
-// Horizon: the voice agent's light in the top strip (manifest `ui.top_qml`: Glimpse's resting band lays one over
+// Horizon: the voice agent's light in the top strip (what it brings of the kind "strip": Glimpse lays one over
 // its bezel on every screen while the module is on; it lights on the screen that has the islands). A filament in
 // the middle of the strip's black, only while a conversation is on:
 //   wake        two sparks run in from the corners and it ignites where they meet
@@ -28,7 +28,7 @@ Item {
     property var pal: null
 
     readonly property string screenName: screenObj ? screenObj.name : ""
-    readonly property bool wanted: !!Prefs.moduleOpt("voice", "horizon", true)
+    readonly property bool wanted: Prefs.moduleOpt("voice", "horizon")
     // Show on the active desktop screen (holding the islands), on ANY fullscreen screen (super-positioned over
     // fullscreen content with no black bezel), or when all screens are covered (`!Shell.bar.screen`, e.g. TV Focus).
     readonly property bool here: !!screenObj && (hz.fullscreen || Shell.barShown(screenName) || !Shell.bar || !Shell.bar.screen)

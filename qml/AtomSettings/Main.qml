@@ -1211,7 +1211,7 @@ Window {
         else if (top + h + margin > mainFlick.contentY + viewH)
             target = top + h + margin - viewH
         if (target === null) return
-        if (target < 240) target = 0
+        if (target < 240 && (snapHeader || top + h <= viewH)) target = 0      // (near the top: the top, if it's seen from there)
         const maxY = Math.max(0, mainFlick.contentHeight - viewH)
         target = Math.max(0, Math.min(maxY, target))
         if (instantMode) {

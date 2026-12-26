@@ -96,12 +96,11 @@ PlasmoidItem {
     function px(v) { return Math.round(v * topScale) }
 
     readonly property int stripHeight: Math.round(cfg.stripHeight * topScale)
-    // Optional modules' components for the top edge (manifest `ui.top_qml`, listed in the palette's `_top.overlays`):
-    // each screen hosts them in a dedicated click-through LayerOverlay window (mapped only while an overlay has
+    // What add-ons put at the top edge (Rice Things, the kind "strip"): each screen hosts them in a dedicated click-through LayerOverlay window (mapped only while an overlay has
     // something to draw) so they float above the resting bezel on desktop AND stay visible over fullscreen apps
     // while the black bezel stays hidden. Core never names a module.
-    readonly property string topOverlaysKey: JSON.stringify(pal.values._top && pal.values._top.overlays ? pal.values._top.overlays : [])
-    readonly property var topOverlays: JSON.parse(topOverlaysKey)      // (a new array only when the list changes)
+    readonly property string stripKeys: Things.all("strip").map(t => t.key).join(" ")
+    readonly property var strips: stripKeys ? stripKeys.split(" ") : []       // (a new array only when the list changes)
     readonly property int barH: 44                     // the opened band: fixed, only its contents scale
     readonly property int iconSize: Math.min(px(28), barH - 10)
     readonly property int slot: iconSize + px(16)
@@ -839,12 +838,12 @@ PlasmoidItem {
     }
 
     // ------------------------------------------------------------------ top-edge module overlays (always on top)
-    // Click-through LayerOverlay window hosting optional modules' `ui.top_qml` components.
+    // Click-through LayerOverlay window with what add-ons bring for the strip (docs/ADDONS.md).
     // Unmaps completely (`visible: false`) whenever every loaded overlay is inactive so fullscreen games keep
     // direct scanout; maps cleanly on top of desktop bezels, opened shelves, and fullscreen apps when active
     // (with bandWin's black bezel remaining hidden in fullscreen).
     Instantiator {
-        model: root.myScreen && root.topOverlays.length > 0 ? [root.myScreen] : []
+        model: root.myScreen && root.strips.length > 0 ? [root.myScreen] : []
         delegate: Window {
             id: overlayWin
             required property var modelData
@@ -881,19 +880,20 @@ PlasmoidItem {
             visible: anyActive
 
             Repeater {
-                model: root.topOverlays
+                model: root.strips
                 delegate: Loader {
                     id: ovLoader
-                    required property var modelData
+                    required property string modelData
+                    readonly property var thing: Things.get("strip", modelData)
                     width: overlayWin.width
                     height: overlayWin.height
-                    active: !!modelData.qml && Prefs.moduleEnabled(modelData.id, modelData["default"] !== false)
-                    source: active ? "file://" + modelData.qml : ""
+                    active: !!thing && Prefs.moduleEnabled(thing.addon)
+                    source: active ? Things.url(thing) : ""
                     readonly property bool wantsVisible: active && !!item
                         && ("overlayVisible" in item ? !!item.overlayVisible : !root.fsMode && !root.shelfShown)
-                    onWantsVisibleChanged: overlayWin.setActive(modelData.id, wantsVisible)
-                    Component.onCompleted: overlayWin.setActive(modelData.id, wantsVisible)
-                    Component.onDestruction: overlayWin.setActive(modelData.id, false)
+                    onWantsVisibleChanged: overlayWin.setActive(modelData, wantsVisible)
+                    Component.onCompleted: overlayWin.setActive(modelData, wantsVisible)
+                    Component.onDestruction: overlayWin.setActive(modelData, false)
                     onLoaded: {
                         const it = item
                         if (!it) return
@@ -901,7 +901,7 @@ PlasmoidItem {
                         if ("stripH" in it) it.stripH = Qt.binding(() => overlayWin.bandHeight)
                         if ("fullscreen" in it) it.fullscreen = Qt.binding(() => root.fsMode)
                         if ("pal" in it) it.pal = root.pal
-                        overlayWin.setActive(modelData.id, ovLoader.wantsVisible)
+                        overlayWin.setActive(modelData, ovLoader.wantsVisible)
                     }
                 }
             }

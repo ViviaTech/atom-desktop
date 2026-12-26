@@ -1,7 +1,6 @@
 """The voice agent's side of its light in the top strip (modules/voice/qml/AtomVoice/Horizon.qml): the speaker tells
-of each clip as it starts and when it runs dry, the speech's loudness envelope, the mic's level, and the strip-component
-hook that loads the light (manifest `ui.top_qml` -> modules.top_overlays -> each screen's palette `_top.overlays` ->
-Glimpse's band)."""
+of each clip as it starts and when it runs dry, the speech's loudness envelope, the mic's level, and that the light is there for
+the strip (the `strip` its addon.json brings)."""
 import sys
 import threading
 import types
@@ -92,11 +91,9 @@ class SpeakerTells(unittest.TestCase):
 
 class StripComponents(unittest.TestCase):
     def test_voice_declares_its_light(self):
-        ovs = {o["id"]: o for o in modules.top_overlays()}
-        self.assertIn("voice", ovs)
-        self.assertTrue(ovs["voice"]["qml"].endswith("modules/voice/qml/AtomVoice/Horizon.qml"))
-        self.assertTrue(Path(ovs["voice"]["qml"]).is_file())
-        self.assertFalse(ovs["voice"]["default"])        # (the voice module is off by default)
+        light, = modules.get("voice").of("strip")
+        self.assertEqual(light.file, VOICE / "qml/AtomVoice/Horizon.qml")
+        self.assertFalse(modules.auto_on("voice"))        # (the voice module is off by default)
         frag = VOICE / "qml/AtomVoice/horizon.frag"
         qsb = VOICE / "qml/AtomVoice/horizon.frag.qsb"
         self.assertTrue(qsb.is_file())

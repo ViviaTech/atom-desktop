@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "id": "drawer",
+  "name": "Drawer",
+  "order": 40,
+  "line": "One plate in the middle. It slides away when a window needs the room.",
+  "icon": "dock_to_bottom",
+  "brings": [
+    {
+      "kind": "style",
+      "window": {"floating": false, "floatingApplets": false, "lengthMode": "fit", "alignment": "center", "hiding": "dodgewindows"},
+      "options": [
+        {"id": "corner", "type": "choice", "name": "Corners", "default": "soft", "of": {"square": "Square", "soft": "Soft", "round": "Round"}},
+        {"id": "gap", "type": "choice", "name": "Between islands", "default": "normal", "of": {"tight": "Tight", "normal": "Normal", "wide": "Airy"}}
+      ],
+      "each": [{"id": "role", "type": "choice", "name": "Role", "of": {"": "Plain", "jewel": "Jewel"}, "default": ""}],
+      "honours": ["position", "alignment", "length", "size", "visibility"],
+      "preview": {"plate": true, "packed": true, "corner": 5, "island": 4},
+      "layout": "quiet"
+    }
+  ]
+}

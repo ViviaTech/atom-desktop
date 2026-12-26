@@ -138,6 +138,12 @@ void FileWatch::setPath(const QString &path)
     Q_EMIT pathChanged();
 }
 
+QString FileWatch::read() const
+{
+    QFile f(m_path);
+    return !m_path.isEmpty() && f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+}
+
 void FileWatch::check()
 {
     const QByteArray now = signature(m_path);

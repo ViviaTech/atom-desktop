@@ -13,7 +13,7 @@ from atom import lock  # noqa: E402
 
 out, pal = Path(sys.argv[1]), json.load(open(sys.argv[2]))
 lock.CACHE = out / "cache"
-for face in sys.argv[3:] or lock.ORDER:
+for face in sys.argv[3:] or [t.key for t in lock.faces()]:
     lock.DATA, lock.WEATHER = out / face / "Data.qml", out / face / "Weather.qml"
     screens = {}
     for n in ("Virtual-0", "Virtual-1"):

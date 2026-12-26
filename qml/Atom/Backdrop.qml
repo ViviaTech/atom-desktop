@@ -31,8 +31,8 @@ Item {
     property point lensCenter: Qt.point(0, 0) // liquid: a lens of clearer glass round this point (the Atom core)
     property real lensRadius: 0               // its radius (<= 0: none)
     readonly property var info: Prefs.materialInfo(style)
-    readonly property bool yours: !!info && !info.builtin   // a material of yours: its manifest says what it is
-    readonly property bool solid: style === "solid" || style === "satin" || (yours && info.kind === "opaque")
+    readonly property bool yours: !!info && Things.yours(info)   // one somebody added: what it's laid on says what it is
+    readonly property bool solid: style === "solid" || style === "satin" || (yours && info.ground === "opaque")
     readonly property bool satin: style === "satin"
     readonly property bool aurora: style === "aurora"
     readonly property bool matte: style === "matte"
@@ -41,7 +41,7 @@ Item {
     readonly property bool liquid: style === "liquid"
     readonly property bool shadered: liquid || aurora
     readonly property bool sharp: transparent || style === "none" || style === "noise"
-                                  || (yours && info.kind === "wallpaper" && !info.frost)
+                                  || (yours && info.ground === "wallpaper" && !info.inputs.includes("frost"))
     readonly property bool pictured: !glass && !transparent && !liquid && style !== "veil" // hides what's behind
     // grainy: fine tactile grain on top from the material's manifest (Sanded glass 0.05, Satin 0.075, user materials)
     property bool grainy: Prefs.materialGrain(style) > 0.001 || style === "noise"

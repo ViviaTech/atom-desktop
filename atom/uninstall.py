@@ -1,7 +1,7 @@
 """`rice.py uninstall`: Atom goes and KDE's desktop comes back, from the record of what Atom changed (atom/changes.py).
 
 It says what it will do and asks first; --dry-run only says it, file by file; --yes doesn't ask; --purge also deletes
-what is yours of Atom (settings, saved looks, materials, modules) and its caches. In this order (NAMES), each step
+what is yours of Atom (settings, saved looks, add-ons) and its caches. In this order (NAMES), each step
 fine to do again, so a run that stopped halfway goes on when it's started again:
 
   games      Steam's launch options of the games handed to Game Keeper
@@ -27,6 +27,7 @@ import time
 from pathlib import Path
 
 from . import apps, bar, changes, first, install, kde, kwin, modules, panel, updater, util, vscode, welcome
+from .addons import store
 from .util import HOME, ROOT, STATE
 
 CONFIG = HOME / ".config"
@@ -34,7 +35,7 @@ SHELL_UNIT = "plasma-plasmashell.service"
 LAYOUT, VIEWS = CONFIG / "plasma-org.kde.plasma.desktop-appletsrc", CONFIG / "plasmashellrc"
 KEYS = CONFIG / "kglobalshortcutsrc"
 OWN_WIDGETS = "com.viviatech."
-# where links into Atom's folder (and into your modules' folders) are
+# where links into Atom's folder (and into your add-ons' folders) are
 LINKED = [".local/share/plasma/plasmoids", ".local/share/plasma/look-and-feel", ".local/share/plasma/wallpapers", ".local/share/kwin/scripts", ".local/share/kwin/effects",
           ".local/lib/qt6/qml", ".local/lib/atom/shims", ".local/bin", ".config/systemd/user", ".config/systemd/user/*.wants"]
 # what has a name only Atom uses
@@ -65,9 +66,9 @@ def some(names, most=4):
 
 
 def ours(target):
-    """Does a link that points there point into Atom (this copy, ~/.config/plasma-rice, your modules)?"""
+    """Does a link that points there point into Atom (this copy, ~/.config/plasma-rice, the add-ons you added)?"""
     t = Path(os.path.normpath(target))
-    return any(t.is_relative_to(p) for d in (ROOT, install.CANONICAL, modules.USER_DIR) for p in (d, d.resolve()))
+    return any(t.is_relative_to(p) for d in (ROOT, install.CANONICAL, store.HERE) for p in (d, d.resolve()))
 
 
 def links():
@@ -162,25 +163,24 @@ def games(u):
 def module_hooks(u):
     done = []
     for m in modules.discover():
-        if not m["setup"]:
-            continue
-        if "uninstall" in m["lifecycle"]:
-            r = modules._run_setup(m, "uninstall", *["--dry"] * u.dry, *["--purge"] * u.purge)
-            said = modules._parse_json_stdout(r)
+        if "uninstall" in m.hooks:
+            r, said = modules.hook(m, "uninstall", *["--dry"] * u.dry, *["--purge"] * u.purge)
+            if not r:
+                continue
             if isinstance(said, dict):
                 done += [str(x) for x in said.get("done") or []]
                 u.left += [str(x) for x in said.get("blocked") or []]
                 u.removed |= {Path(x) for x in said.get("rewritten") or []}
                 continue
-        elif "disable" in m["lifecycle"] and modules.is_enabled(m):
-            done.append(f"{m['name']}: switched off")
+        elif m.setup and "disable" in m.hooks and modules.is_enabled(m):
+            done.append(f"{m.name}: switched off")
             if u.dry:
                 continue
-            r = modules._run_setup(m, "disable")
+            r, _ = modules.hook(m, "disable")
         else:
             continue
-        if r.returncode or "uninstall" in m["lifecycle"]:
-            u.left.append(f"what {m['name']} put in other programs' files ({modules.why(r)})")
+        if r.returncode or "uninstall" in m.hooks:
+            u.left.append(f"what {m.name} put in other programs' files ({modules.why(r)})")
     return done
 
 

@@ -12,9 +12,9 @@ SHIPPED = ["atom", "bin", "qml", "plasmoids", "modules", "kwin", "lnf", "wallpap
 CODE = {".py", ".qml", ".js", ".sh"}
 
 # Atom's looks: they see Plasma only through what the bar or the shell hands them. A folder of looks is one whose
-# folders each carry a manifest (styles/<id>/style.json, materials/<id>/material.json, selectors/<id>/selector.json); an
-# editor of them is an Editor.qml and the editor/ beside it.
-LOOKS = sorted({str(f.parent.parent.relative_to(ROOT)) for f in (ROOT / "qml").rglob("*/*/*.json")}
+# folders are add-ons (styles/<id>/addon.json, materials/<id>/addon.json ...); an editor of them is an Editor.qml and the
+# editor/ beside it.
+LOOKS = sorted({str(f.parent.parent.relative_to(ROOT)) for f in (ROOT / "qml").rglob("addon.json")}
                | {str(f.relative_to(ROOT)) for d in ("Editor.qml", "editor") for f in (ROOT / "qml").rglob(d)})
 PLASMA_IN_LOOKS = re.compile(r"^\s*import\s+org\.kde\.plasma|\bPlasmoid\b|\bPlasmaCore\b|\bPanelView\b|evaluateScript", re.M)
 
@@ -66,7 +66,7 @@ class Boundaries(unittest.TestCase):
         self.assertGreaterEqual(set(LOOKS), {"qml/AtomBar/styles", "qml/AtomBar/editor", "qml/AtomBar/Editor.qml",
                                              "qml/Atom/materials", "qml/Rice/selectors"})
         for r in LOOKS:
-            self.assertTrue(any(files(r)), r)
+            self.assertTrue(any(files(r)) or any((ROOT / r).rglob("*.glsl")), r)
         for r in SCRIPTING | PANELVIEW:
             self.assertTrue((ROOT / r).is_file(), r)
 

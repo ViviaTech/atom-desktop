@@ -94,11 +94,9 @@ Window {
 }
 Q
 
-# A wallpaper material plugin (reads atomWallpaper(m.uv)), compiled for KWin to test wallpaper crossfading
+# A material somebody adds (it reads atomWallpaper(m.uv)), compiled for KWin to test wallpaper crossfading
 mkdir -p "$t/wallmat"
-cat > "$t/wallmat/material.json" <<'J'
-{"format": 1, "name": "WallFade", "kind": "wallpaper", "inputs": ["wallpaper"]}
-J
+echo '{"format": 1, "id": "wallmat", "name": "WallFade", "version": "1", "atom": "2.0", "brings": [{"kind": "material", "ground": "wallpaper", "inputs": ["wallpaper"]}]}' > "$t/wallmat/addon.json"
 cat > "$t/wallmat/material.glsl" <<'G'
 vec4 atomMaterial(AtomMaterial m) { return vec4(atomWallpaper(m.uv), 1.0); }
 G
@@ -107,9 +105,10 @@ import os, sys
 from pathlib import Path
 sys.path.insert(0, os.environ["REPO"])
 from atom import material_kit as kit
+from atom.addons.format import read
 t = Path(sys.argv[1])
-mat = kit.read(t / "wallmat")
-(t / "wallmat.kwin.frag").write_text(kit.kwin(kit.compose(mat["id"], mat["manifest"], mat["glsl"])))
+m = read(t / "wallmat", plain=True).things[0]
+(t / "wallmat.kwin.frag").write_text(kit.kwin(kit.shader(m)))
 PY
 
 cat > "$t/contract.py" <<'PY'

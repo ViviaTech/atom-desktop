@@ -124,35 +124,24 @@ QVariantMap makeAtomPage(const QString &id, const QString &name, const QString &
     };
 }
 
-// The module.json files Atom reads (atom/modules.py discover(): the repo's, then the user's own, which can't take the place
-// of one with the same id). One that can't be used is left out here as there, and `rice.py doctor` says why.
-QList<QJsonObject> moduleManifests(const QString &repoRoot)
+// The add-ons there are, as atom/addons/index.py has them: Atom's own (things.js, whose lists are plain JSON), then the ones
+// somebody added.
+QList<QJsonObject> addons(const QString &repoRoot)
 {
-    QMap<QString, QJsonObject> byId;
-    for (const QString &dir : {QDir(repoRoot).filePath(QStringLiteral("modules")),
-                               QDir::home().filePath(QStringLiteral(".config/atom-plasma/modules"))}) {
-        const auto folders = QDir(dir).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
-        for (const QFileInfo &folder : folders) {
-            QFile f(QDir(folder.filePath()).filePath(QStringLiteral("module.json")));
-            if (!f.open(QIODevice::ReadOnly)) {
-                continue;
-            }
-            QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
-            if (o.isEmpty()) {
-                continue;
-            }
-            const QString id = o.value(QStringLiteral("id")).toString(folder.fileName()).trimmed().toLower();
-            if (byId.contains(id)) {
-                continue;
-            }
-            o.insert(QStringLiteral("id"), id);
-            byId.insert(id, o);
+    QList<QJsonObject> out;
+    const auto take = [&out](const QJsonArray &some) {
+        for (const QJsonValue &v : some) {
+            out.append(v.toObject());
         }
+    };
+    if (QFile f(QDir(repoRoot).filePath(QStringLiteral("qml/Rice/things.js"))); f.open(QIODevice::ReadOnly)) {
+        const QByteArray js = f.readAll(), head = "var ADDONS = ";
+        const qsizetype from = js.indexOf(head) + head.size();
+        take(QJsonDocument::fromJson(js.mid(from, js.indexOf("\nvar THINGS") - from)).array());
     }
-    QList<QJsonObject> out = byId.values();
-    std::stable_sort(out.begin(), out.end(), [](const QJsonObject &a, const QJsonObject &b) {
-        return a.value(QStringLiteral("order")).toInt(100) < b.value(QStringLiteral("order")).toInt(100);
-    });
+    if (QFile f(QDir::home().filePath(QStringLiteral(".local/state/rice/addons.json"))); f.open(QIODevice::ReadOnly)) {
+        take(QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("addons")).toArray());
+    }
     return out;
 }
 
@@ -509,29 +498,27 @@ QVariantList SettingsHost::modulePages()
 {
     QVariantList pages;
     m_moduleOptions.clear();
-    const auto manifests = moduleManifests(m_repoRoot);
-    for (const QJsonObject &m : manifests) {
+    const auto all = addons(m_repoRoot);
+    for (const QJsonObject &m : all) {
         const QString id = m.value(QStringLiteral("id")).toString();
         const QString pageId = QStringLiteral("atom_module_") + id;
         const QString name = m.value(QStringLiteral("name")).toString(id);
         QStringList labels;
-        const QJsonArray options = m.value(QStringLiteral("config")).toArray();
+        const QJsonArray options = m.value(QStringLiteral("options")).toArray();
         for (const QJsonValue &ov : options) {
             const QJsonObject o = ov.toObject();
-            const QString key = o.value(QStringLiteral("key")).toString();
-            if (key.isEmpty() || o.value(QStringLiteral("look")).toBool()) {
+            if (o.value(QStringLiteral("look")).toBool() || o.value(QStringLiteral("hidden")).toBool()) {
                 continue;
             }
-            const QString label = o.value(QStringLiteral("label")).toString(key);
+            const QString label = o.value(QStringLiteral("name")).toString();
             labels << label;
-            m_moduleOptions.append({pageId, o.value(QStringLiteral("section")).toString(), label,
-                                    o.value(QStringLiteral("desc")).toString(),
-                                    QStringLiteral("mod:%1:%2").arg(id, key)});
+            m_moduleOptions.append({pageId, o.value(QStringLiteral("group")).toString(), label,
+                                    o.value(QStringLiteral("line")).toString(),
+                                    QStringLiteral("mod:%1:%2").arg(id, o.value(QStringLiteral("id")).toString())});
         }
         if (!labels.isEmpty()) {
             pages.append(makeAtomPage(pageId, name, m.value(QStringLiteral("icon")).toString(QStringLiteral("extension")),
-                                      m.value(QStringLiteral("subtitle")).toString(), false, true,
-                                      60 + m.value(QStringLiteral("order")).toInt(100),
+                                      m.value(QStringLiteral("line")).toString(), false, true, 60 + int(pages.size()),
                                       QStringLiteral("module,") + labels.join(QLatin1Char(','))));
         }
     }

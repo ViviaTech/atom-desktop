@@ -81,7 +81,7 @@ Item {
                     Layout.maximumWidth: 1000
                     nav: placePage.nav
                     fkey: "place:city"
-                    option: ({ type: "text", label: "City", desc: placePage.cityWords, placeholder: placePage.place.systemCity || "Your city" })
+                    option: ({ kind: "text", name: "City", line: placePage.cityWords, hint: placePage.place.systemCity || "Your city" })
                     value: placePage.place.cityField || ""
                     sectionItem: secWeather
                     onPicked: next => AtomBackend.setCity(next)
@@ -140,8 +140,8 @@ Item {
                     Layout.maximumWidth: 1000
                     nav: placePage.nav
                     fkey: "place:connect"
-                    option: ({ type: "text", label: AtomBackend.calendars.length ? "Connect another" : "Connect a calendar",
-                               desc: placePage.lookWords, placeholder: "https://…  .ics", limit: 2000, retries: true })
+                    option: ({ kind: "text", name: AtomBackend.calendars.length ? "Connect another" : "Connect a calendar",
+                               line: placePage.lookWords, hint: "https://…  .ics", limit: 2000, retries: true })
                     value: placePage.look.text || ""
                     sectionItem: secCalendars
                     onPicked: next => AtomBackend.connectCalendar(next)
@@ -170,7 +170,7 @@ Item {
                     Layout.maximumWidth: 1000
                     nav: placePage.nav
                     fkey: "place:holidays"
-                    option: ({ type: "bool", label: "Public holidays in the calendar", desc: "They come with Atom: no account, no connection." })
+                    option: ({ kind: "switch", name: "Public holidays in the calendar", line: "They come with Atom: no account, no connection." })
                     value: placePage.place.showHolidays !== false
                     sectionItem: secHolidays
                     onPicked: next => AtomBackend.setHolidays(next ? "" : "none")
@@ -182,7 +182,7 @@ Item {
                     visible: placePage.place.showHolidays !== false
                     nav: placePage.nav
                     fkey: "place:region"
-                    option: ({ type: "text", label: "Country or region", desc: placePage.regionWords, placeholder: placePage.place.systemRegion || "Your country" })
+                    option: ({ kind: "text", name: "Country or region", line: placePage.regionWords, hint: placePage.place.systemRegion || "Your country" })
                     value: placePage.place.regionField || ""
                     sectionItem: secHolidays
                     onPicked: next => AtomBackend.setHolidays(next)

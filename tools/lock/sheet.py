@@ -25,7 +25,7 @@ def main():
     ap.add_argument("out")
     ap.add_argument("images", nargs="+")
     ap.add_argument("--size", default="2226x1252")
-    ap.add_argument("--faces", default=",".join(lock.ORDER))
+    ap.add_argument("--faces", default="monument,still,orbit")
     ap.add_argument("--time", default="14:26")
     ap.add_argument("--px", type=int, default=560)
     ap.add_argument("--cols", type=int, default=0)
@@ -40,7 +40,7 @@ def main():
     from PIL import Image, ImageDraw
     w, h = map(int, a.size.split("x"))
     faces, (hh, mm) = a.faces.split(","), map(int, a.time.split(":"))
-    urls = {f["id"]: Path(f["path"]).as_uri() for f in lock.faces()}
+    urls = {f.key: f.file.as_uri() for f in lock.faces()}
     sess = None
     pw, ph = a.px, round(a.px * h / w)
     with tempfile.TemporaryDirectory() as tmp:

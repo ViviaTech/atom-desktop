@@ -7,7 +7,7 @@ import "Weather.js" as W
 
 // The quiet clock (settings desk.clock; the others are the lock screen's faces: FaceWindow): in the wallpaper's
 // quiet zone, the time in two weights with the colon in the accent, the date spaced out, one status line
-// (weather · theme · music), an optional notice slot populated by module overlays (`_desk.overlays`), and the
+// (weather · theme · music), a notice slot that figures fill (main.qml `figures`), and the
 // next hours of weather on hover. Ink (light or dark) and side (left or right) come from the layout
 // (atom/layout.py), so it reads on that spot of that wallpaper.
 //
@@ -30,7 +30,7 @@ import "Weather.js" as W
 // window shows through: the same picture as the foreground drawn over the clock, with no second copy of the
 // wallpaper to match Plasma's to the pixel at fractional scales (only the soft-edged mask lines up).
 //
-// Layers, bottom to top: the backing, the clock (text + its shadow), the modules' overlays (a figure, notices),
+// Layers, bottom to top: the backing, the clock (text + its shadow), the add-ons' figures,
 // all three in `stage` (the depth effect's cut), then `front`: a layer over everything. Its users line pictures
 // up with the wallpaper by `placed` (this window's box on its screen, logical px) and `screenSize`; `textArea`
 // is where the text lies in the window.
@@ -61,7 +61,7 @@ DeskWindow {
     readonly property real pad: Math.round(Math.max(Math.min(frame.width, bh) * 0.07, 30))
     readonly property size screenSize: Qt.size(modelData.width, modelData.height)
 
-    // Generic notice slot populated by optional desk overlays (highest active priority wins)
+    // Generic notice slot that figures fill (highest active priority wins)
     Notices { id: notices }
     function setNotice(id, spec) { notices.set(id, spec) }
     function clearNotice(id) { notices.clear(id) }
@@ -420,23 +420,12 @@ DeskWindow {
                 }
             }
 
-            // Dynamic optional desk clock overlays declared by enabled modules (`_desk.overlays`, outside shadow layer)
-            Repeater {
-                model: cw.shown && cw.d.desk && cw.d.desk.overlays ? cw.d.desk.overlays : []
-                delegate: Loader {
-                    required property var modelData
-                    anchors.fill: parent
-                    source: modelData && modelData.qml ? "file://" + modelData.qml : ""
-                    onLoaded: {
-                        if (!item) return
-                        item.clockWindow = Qt.binding(() => cw)
-                        item.desk = Qt.binding(() => cw.d)
-                        item.anchorItem = Qt.binding(() => cw.stacked ? hh : mm)    // (a figure stands on the top line)
-                        item.col = Qt.binding(() => col)
-                        item.timeRow = Qt.binding(() => timeRow)
-                        item.hovered = Qt.binding(() => hover.hovered)
-                    }
-                }
+            // what add-ons have on the clock (outside the shadow's layer)
+            Figures {
+                model: cw.shown ? cw.d.figures : []
+                clockWindow: cw; desk: cw.d; column: col; row: timeRow
+                tops: cw.stacked ? [hh] : [mm, hh]
+                hovered: hover.hovered
             }
         }
     }
@@ -470,7 +459,7 @@ DeskWindow {
     }
     ShaderEffectSource { id: cutTex; sourceItem: cw.depthMode ? cut : null; hideSource: true; visible: false }
 
-    // The front layer: over everything above (the clock, its backing, the overlays), under nothing, and never cut.
+    // The front layer: over everything above (the clock, its backing, the figures), under nothing, and never cut.
     // Put children in `front` (window-sized; line screen-sized pictures up at -placed.x, -placed.y, screenSize).
     readonly property alias front: front
     Item {

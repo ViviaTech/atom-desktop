@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "id": "aurora",
+  "name": "Aurora",
+  "order": 30,
+  "line": "Solid, washed with the wallpaper's three colours.",
+  "icon": "texture",
+  "brings": [
+    {
+      "kind": "material",
+      "ground": "opaque",
+      "options": [{"id": "glow", "type": "number", "name": "Brightness", "default": 1, "min": 0.5, "max": 2, "step": 0.05}],
+      "inputs": ["palette"],
+      "veilScale": 0.42,
+      "surfaces": {"veil": 0.0},
+      "windows": {"veil": 0.0, "grain": 0.0}
+    }
+  ]
+}

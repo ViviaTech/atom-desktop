@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "matte",
+  "name": "Sanded glass",
+  "order": 40,
+  "line": "What's behind it, blurred, under fine grain.",
+  "icon": "texture",
+  "brings": [{"kind": "material", "ground": "live", "inputs": ["palette"], "grain": 0.05, "surfaces": {"veil": 0.0}, "windows": {"veil": 0.0, "grain": 0.05}}]
+}

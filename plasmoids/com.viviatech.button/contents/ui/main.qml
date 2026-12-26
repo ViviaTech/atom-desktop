@@ -6,11 +6,11 @@ import org.kde.plasma.core as PlasmaCore
 import Atom
 import Rice
 
-// One button on the bar, whichever its config says (`button`, "module/id"): what it's called, its icon and what a click
-// does come from the screen's palette (`_buttons`: atom/buttons.py, from the modules' manifests), what it shows live
-// from the button's own BarButton (qml/Atom/BarButton.qml), when it has one. The taskbar editor's shelf brings it in.
+// One button on the bar, whichever its config says (`button`: the name of a thing of the kind "button", docs/ADDONS.md):
+// what it's called, its icon and what a click does come from its add-on (Rice Things), what it shows live from its own
+// BarButton (qml/Atom/BarButton.qml), when it has one. The taskbar editor's shelf brings it in.
 //
-// It leaves the bar while its module is off (not a button that turns the module on) or while it has nothing to press.
+// It leaves the bar while its add-on is off (not a button that turns that on) or while it has nothing to press.
 PlasmoidItem {
     id: root
 
@@ -20,20 +20,17 @@ PlasmoidItem {
     readonly property string screenName: Window.window ? Screen.name : ""
 
     readonly property string which: Plasmoid.configuration.button || ""
-    // (kept as text: a palette rewritten with the same buttons changes nothing here)
-    readonly property string defText: {
-        const l = pal.values && Array.isArray(pal.values._buttons) ? pal.values._buttons : []
-        const d = root.which ? l.find(b => b.key === root.which) : null
-        return d ? JSON.stringify(d) : ""
-    }
+    // (as text: the add-ons read again with the same button changes nothing here)
+    readonly property string defText: { const t = Things.get("button", root.which); return t ? JSON.stringify(t) : "" }
     readonly property var def: root.defText ? JSON.parse(root.defText) : null
-    readonly property bool moduleOn: !!root.def && (!root.def.module || Prefs.moduleEnabled(root.def.module, root.def.default))
-    readonly property bool toggles: !!root.def && root.def.toggle
+    readonly property var run: Things.program(root.def && root.def.run)
+    readonly property bool moduleOn: !!root.def && Prefs.moduleEnabled(root.def.addon)
+    readonly property bool toggles: !!root.def && !!root.def.toggle
 
     Loader {
         id: loader
-        active: !!root.def && !!root.def.qml && root.moduleOn
-        source: active ? root.def.qml : ""
+        active: !!root.def && !!root.def.file && root.moduleOn
+        source: active ? Things.url(root.def) : ""
         onStatusChanged: if (status === Loader.Error) console.warn("Atom button", root.which, "can't load", source)
     }
     readonly property Item live: loader.item
@@ -43,11 +40,11 @@ PlasmoidItem {
 
     readonly property bool present: !!root.def && (root.toggles || (root.moduleOn && (!root.live || root.live.present)))
     readonly property bool lit: root.toggles && !root.moduleOn ? false : root.live ? root.live.lit : true
-    readonly property string label: (root.live && root.live.label) || (root.def ? root.def.label : "Button")
-    readonly property string glyphName: (root.live && root.live.icon) || (root.def ? root.def.icon : "extension")
+    readonly property string label: (root.live && root.live.label) || (root.def ? root.def.name : "Button")
+    readonly property string glyphName: (root.live && root.live.icon) || ((root.def && root.def.icon) || "extension")
     readonly property string tip: (root.live && root.live.tip)
-        || (root.toggles ? (root.moduleOn ? "On. Click to turn it off" : "Off. Click to turn it on") : root.def ? root.def.desc : "")
-    readonly property string panel: root.def && root.present ? root.def.panel : ""
+        || (root.toggles ? (root.moduleOn ? "On. Click to turn it off" : "Off. Click to turn it on") : (root.def && root.def.line) || "")
+    readonly property string panel: (root.def && root.present && root.def.panel) || ""
 
     Plasmoid.status: root.present ? PlasmaCore.Types.ActiveStatus : PlasmaCore.Types.HiddenStatus
     Plasmoid.title: root.label
@@ -87,15 +84,15 @@ PlasmoidItem {
         if (!root.def || root.panel)
             return
         if (Shell.debug)
-            console.warn("ATOM button", root.which, root.toggles ? "toggle " + !root.moduleOn : root.def.run.length ? "run " + JSON.stringify(root.def.run) : "click")
-        if (root.toggles || root.def.run.length) {
+            console.warn("ATOM button", root.which, root.toggles ? "toggle " + !root.moduleOn : root.run.length ? "run " + JSON.stringify(root.run) : "click")
+        if (root.toggles || root.run.length) {
             if (Shell.debug)
                 return
             if (root.toggles)
                 root.waiting = true
             sh.exec("barbutton", root.toggles
-                ? ["python3", sh.home + "/.config/plasma-rice/rice.py", "modules", root.moduleOn ? "disable" : "enable", root.def.module]
-                : root.def.run)
+                ? ["python3", sh.home + "/.config/plasma-rice/rice.py", "modules", root.moduleOn ? "disable" : "enable", root.def.addon]
+                : root.run)
         } else if (root.live) {
             root.live.clicked()
         }

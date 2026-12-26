@@ -10,11 +10,11 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from atom import bar, util  # noqa: E402
+import added  # noqa: E402
+from atom import addons, bar, util  # noqa: E402
 
 QML6 = shutil.which("qml6") or next((p for p in ("/usr/lib/qt6/bin/qml",) if Path(p).exists()), None)
 TILING_ON = {"modules": {"tiling": {"mode": "on"}}}
@@ -90,17 +90,16 @@ class Templates(unittest.TestCase):
         self.assertEqual(found["atom"]["template"], bar.default_template(TILING_ON))
         for a in found.values():
             self.assertEqual(bar.check_template(a["template"]), [], a["id"])
-            self.assertTrue(a["name"] and a["description"], a["id"])
+            self.assertTrue(a["name"] and a["line"], a["id"])
         self.assertEqual([i["id"] for i in found["centred"]["template"]["zones"]["center"]], ["pins"])
         self.assertEqual(found["quiet"]["template"]["zones"]["end"][0]["widgets"][0], "com.viviatech.quick")
 
     def test_a_style_brings_its_own_arrangements(self):
         zones = {"end": [{"id": "clock", "widgets": ["com.viviatech.clock"], "props": {}}]}
-        styles = [{"id": "mine", "layouts": [{"id": "clock", "name": "Only a clock", "zones": zones}, {"id": "bad", "zones": {"side": []}},
-                                             {"zones": zones}, "no"]}]
-        with mock.patch("atom.widgets.styles", return_value=styles):
-            own = bar.arrangements(TILING_ON)[3:]
-        self.assertEqual([(a["id"], a["style"], a["name"]) for a in own], [("mine/clock", "mine", "Only a clock")])
+        style = {"kind": "style", "layouts": [{"id": "clock", "name": "Only a clock", "zones": zones}]}
+        added.add(added.make(added.home(self) / "it", "marta.mine", [style]))
+        own = bar.arrangements(TILING_ON)[3:]
+        self.assertEqual([(a["id"], a["style"], a["name"]) for a in own], [("marta.mine/clock", "marta.mine", "Only a clock")])
         self.assertEqual(own[0]["template"]["zones"], {"start": [], "center": [], **zones})
 
     def test_tiling_off_leaves_it_out(self):
@@ -128,8 +127,8 @@ class Templates(unittest.TestCase):
 
     def test_styles_have_a_style_qml(self):
         self.assertIn("islands", bar.style_ids())
-        for s in bar.styles():
-            self.assertTrue((Path(s["path"]) / "Style.qml").exists())
+        for t in addons.things("style"):
+            self.assertTrue(t.file.is_file(), t.key)
 
     def test_window_values_from_words(self):
         self.assertEqual(bar.parse_values(["location=top", "thickness=44", "floating=off", "screen=DP-2"]),

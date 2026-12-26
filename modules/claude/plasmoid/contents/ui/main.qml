@@ -35,23 +35,23 @@ PlasmoidItem {
 
     // The module's state (Atom.Prefs watches ~/.config/atom-plasma/settings.json live): disabling the
     // Claude module hides the bar widget, its roof window and pauses every file watcher immediately.
-    readonly property bool moduleOn: Prefs.moduleEnabled("claude", true)
-    // its options (modules/claude/module.json, Theme page > Modules), all live:
+    readonly property bool moduleOn: Prefs.moduleEnabled("claude")
+    // its options (modules/claude/addon.json, Theme page > Modules), all live:
     //   clawd_seat     "Little Clawd": Clawd's seat in the island (off: he's only on the roof and in the popup)
     //   usage_bar      "Claude usage": the double ring and the reset countdown (off: the island is Clawd's seat)
     //   clawd_overlay  "Unbound Clawd": the island's Clawd is drawn on the roof's layer (ClawdRoof), above the bar
     //                  and the windows, so the bar's top edge never cuts off his props and jumps
     //   clawd_roof     up onto the island's roof when the space above it is clear
-    readonly property bool seatWanted: moduleOn && !!Prefs.moduleOpt("claude", "clawd_seat", true)
+    readonly property bool seatWanted: moduleOn && Prefs.moduleOpt("claude", "clawd_seat")
     readonly property bool seatOn: seatWanted && !(upright && usageOn && fit.step >= 2)       // (short of room there, the rings stay)
-    readonly property bool usageOn: moduleOn && !!Prefs.moduleOpt("claude", "usage_bar", true)
+    readonly property bool usageOn: moduleOn && Prefs.moduleOpt("claude", "usage_bar")
     readonly property bool barOn: seatOn || usageOn         // (neither: nothing of it on the bar)
     // (a bar that slides away takes him with it: he sits in it, never on it nor drawn over it; and a roof to stand on is only
     // there when the bar lies at the bottom)
     readonly property bool hasRoof: !ctx.hides && Plasmoid.location === PlasmaCore.Types.BottomEdge
     readonly property bool hangs: Plasmoid.location === PlasmaCore.Types.TopEdge
-    readonly property bool roofAllowed: barOn && hasRoof && !!Prefs.moduleOpt("claude", "clawd_roof", true)
-    readonly property bool overlayOn: seatOn && hasRoof && !!Prefs.moduleOpt("claude", "clawd_overlay", true)
+    readonly property bool roofAllowed: barOn && hasRoof && Prefs.moduleOpt("claude", "clawd_roof")
+    readonly property bool overlayOn: seatOn && hasRoof && Prefs.moduleOpt("claude", "clawd_overlay")
     // ...and drawn there right now (the roof's window is up; while it isn't, the island draws him itself)
     readonly property bool overlaid: overlayOn && roof.visible
     onModuleOnChanged: if (!moduleOn && panelOpen) closePanel()

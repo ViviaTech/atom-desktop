@@ -17,10 +17,9 @@ main=$("$here/main-palette.sh") || exit 2
 strip=$(python3 - "$repo" "$state" "$main" <<'PY'
 import json, sys
 sys.path.insert(0, sys.argv[1])
-from atom import modules, panel
+from atom import panel
 p = json.load(open(sys.argv[3]))
 p.setdefault("_floor", panel.floor(p))
-p["_top"] = {"overlays": modules.top_overlays()}
 open(f"{sys.argv[2]}/palette-Virtual-0.json", "w").write(json.dumps(p, indent=2) + "\n")
 g = json.load(open(f"{sys.argv[2]}/glimpse.json"))
 print(round(g.get("stripHeight", 8) * p.get("_topScale", 1)))

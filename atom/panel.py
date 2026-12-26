@@ -53,10 +53,10 @@ def bar_plasmoids(slot="meters", cfg=None, include_disabled=True):
     When include_disabled=True, includes all discovered modules whose plasmoid is installed so toggling
     them hides/shows them live without rebuilding the panel."""
     from . import modules
-    mods = [m for m in modules.discover() if m["bar_slot"] == slot and m["plasmoid"]]
+    of = [(a, t) for a in modules.discover() for t in a.of("bar") if t["slot"] == slot]
     if include_disabled:
-        return [m["plasmoid"] for m in mods if m["plasmoid_path"] or (HOME / ".local/share/plasma/plasmoids" / m["plasmoid"]).exists()]
-    return [m["plasmoid"] for m in mods if modules.is_enabled(m, cfg)]
+        return [t["widget"] for _, t in of if t.package or (HOME / ".local/share/plasma/plasmoids" / t["widget"]).exists()]
+    return [t["widget"] for a, t in of if modules.is_enabled(a, cfg)]
 
 
 def meter_plasmoids(cfg=None, include_disabled=True):

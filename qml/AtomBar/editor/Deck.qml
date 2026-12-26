@@ -33,10 +33,10 @@ Item {
                                                                                                : deck.w.nameOf(Number(deck.w.selected.id))
 
     // ---- the style and what it honours ----
-    readonly property var styles: Editor.catalog.styles || []
-    readonly property var style: deck.styles.find(s => deck.bar && s.id === deck.bar.styleId) ?? null
+    readonly property var styles: Things.all("style")
+    readonly property var style: deck.styles.find(s => deck.bar && s.key === deck.bar.styleId) ?? null
     function honours(what) {
-        // (no catalog yet, or a style without the list: everything)
+        // (a style without the list: everything)
         return !deck.style || !deck.style.honours || deck.style.honours.indexOf(what) >= 0
     }
 
@@ -52,7 +52,7 @@ Item {
         if (t === "look") {
             const s = deck.style
             if (s)
-                out.push({ type: "style", key: s.id, label: s.name, sub: s.description, preview: s.preview || {} })
+                out.push({ type: "style", key: s.key, label: s.name, sub: s.line || "", preview: s.preview || {} })
             out.push({ type: "action", key: "look", label: "Try its look on…", icon: "draw-brush" })
             out.push({ type: "info", label: "Style, material, corners, spacing and size", value: "" })
         } else if (t === "bar") {
@@ -114,12 +114,11 @@ Item {
                 if (isl) {
                     out.push({ type: "title", label: deck.w.islandName(isl.id),
                                sub: isl.items.length + (isl.items.length === 1 ? " widget" : " widgets"), icon: "" })
-                    for (const f of (deck.style && deck.style.island) || []) {
-                        if (f.type !== "enum")
+                    for (const f of (deck.style && deck.style.each) || []) {
+                        if (f.kind !== "choice")
                             continue
-                        out.push({ type: "chips", key: "prop:" + f.key, label: f.label || f.key,
-                                   options: f.values.map(v => ({ value: v, label: v === "" ? "Plain" : v.charAt(0).toUpperCase() + v.slice(1) })),
-                                   value: String((isl.props || {})[f.key] ?? f.default ?? "") })
+                        out.push({ type: "chips", key: "prop:" + f.id, label: f.name, options: f.of.map(v => ({ value: v, label: f.names[v] })),
+                                   value: String((isl.props || {})[f.id] ?? f.default) })
                     }
                     out.push({ type: "chips", key: "zone", label: "Zone",
                                options: [{ value: "start", label: "Start" }, { value: "center", label: "Centre" }, { value: "end", label: "End" }],

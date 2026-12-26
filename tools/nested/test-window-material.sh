@@ -11,7 +11,7 @@
 # Shots in $N/out: mode-0.png, mode-1.png, mode-2.png, mode-3.png, mode-4.png, mode-off.png, excluded.png,
 # liquid.png (Liquid glass: a liquid glass card under the window), and with the test window asking for KWin's
 # blur: off-blur.png, liquid-blur.png (the glass bends the sharp picture, not the blur); by id: id-matte.png;
-# added materials: user-ember.png (docs/examples/materials/ember), user-split.png (one reading both pictures),
+# added materials: user-ember.png (docs/examples/material), user-split.png (one reading both pictures),
 # broken.png (a shader that doesn't build: nothing drawn, KWin carries on), user-after.png (and back).
 # Exit 0 = all good.
 set -eu
@@ -47,13 +47,11 @@ make(sys.argv[1], (32, 224, 64), (224, 32, 64))    # frost: green top, crimson b
 make(sys.argv[2], (224, 32, 224), (32, 224, 192))  # sharp: magenta top, teal bottom
 PY
 
-# Materials people add, built for KWin as `rice.py material add` builds them: the example (Ember, opaque) and a
+# Materials people add, built for KWin as `atom addon add` builds them: the example (Ember, opaque) and a
 # wallpaper material reading both pictures (frost on the left half, the sharp wallpaper on the right), plus one
 # that doesn't compile.
 mkdir -p "$t/split"
-cat > "$t/split/material.json" <<'J'
-{"format": 1, "name": "Split", "kind": "wallpaper", "inputs": ["frost", "wallpaper"]}
-J
+echo '{"format": 1, "id": "test.split", "name": "Split", "version": "1", "atom": "2.0", "brings": [{"kind": "material", "ground": "wallpaper", "inputs": ["frost", "wallpaper"]}]}' > "$t/split/addon.json"
 cat > "$t/split/material.glsl" <<'G'
 vec4 atomMaterial(AtomMaterial m) {
     return vec4(m.uv.x < 0.5 ? atomFrost(m.uv) : atomWallpaper(m.uv), 1.0);
@@ -64,10 +62,10 @@ import os, sys
 from pathlib import Path
 sys.path.insert(0, os.environ["REPO"])
 from atom import material_kit as kit
+from atom.addons.format import read
 t = Path(sys.argv[1])
-for name, src in (("ember", Path(os.environ["REPO"]) / "docs/examples/materials/ember"), ("split", t / "split")):
-    mat = kit.read(src)
-    (t / f"{name}.kwin.frag").write_text(kit.kwin(kit.compose(mat["id"], mat["manifest"], mat["glsl"])))
+for name, src in (("ember", Path(os.environ["REPO"]) / "docs/examples/material"), ("split", t / "split")):
+    (t / f"{name}.kwin.frag").write_text(kit.kwin(kit.shader(read(src).things[0])))
 (t / "broken.kwin.frag").write_text("void main() { this is not glsl }\n")
 PY
 

@@ -1,0 +1,68 @@
+{
+  "format": 1,
+  "id": "update_check",
+  "name": "Update Check",
+  "order": 50,
+  "line": "Says each day which updates wait, and what to watch out for",
+  "icon": "update",
+  "accent": "#7aa2f7",
+  "needs": ["arch", {"id": "claude", "name": "Claude Code", "commands": ["claude"], "paths": ["~/.claude"]}],
+  "setup": "setup.py",
+  "hooks": ["enable", "disable", "install", "uninstall", "doctor"],
+  "options": [
+    {
+      "id": "model",
+      "type": "choice",
+      "name": "Who looks them up",
+      "line": "The Claude model that reads the changelogs",
+      "default": "sonnet",
+      "of": {"haiku": "Haiku", "sonnet": "Sonnet", "opus": "Opus"}
+    },
+    {
+      "id": "about",
+      "type": "text",
+      "name": "About this PC",
+      "line": "What Claude should know beyond its hardware",
+      "default": "",
+      "hint": "a past problem, what matters to you"
+    },
+    {"id": "backlog_days", "type": "number", "name": "Days before it says to update", "default": 10, "hidden": true, "min": 1, "max": 120, "step": 1},
+    {"id": "stale_days", "type": "number", "name": "Days before it says so louder", "default": 30, "hidden": true, "min": 1, "max": 365, "step": 1},
+    {
+      "id": "backlog_count",
+      "type": "number",
+      "name": "Updates waiting before it says to update",
+      "default": 200,
+      "hidden": true,
+      "min": 1,
+      "max": 5000,
+      "step": 1
+    },
+    {"id": "holds", "type": "data", "name": "Packages kept back", "default": {}, "hidden": true}
+  ],
+  "brings": [
+    {
+      "kind": "figure",
+      "id": "notice",
+      "file": "qml/AtomUpdateCheck/DeskNotice.qml",
+      "name": "Updates",
+      "line": "Which updates wait, under the desktop's clock."
+    },
+    {
+      "kind": "service",
+      "id": "check",
+      "name": "Looks for updates",
+      "line": "Every day at 20:00.",
+      "units": ["atom-plasma-update-check.timer"],
+      "starts": ["atom-plasma-update-check.service"]
+    },
+    {
+      "kind": "service",
+      "id": "tidy",
+      "name": "Its upkeep",
+      "line": "Every hour, a moment.",
+      "units": ["atom-plasma-update-tidy.timer"],
+      "starts": ["atom-plasma-update-tidy.service"]
+    }
+  ]
+}

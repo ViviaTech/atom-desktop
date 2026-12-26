@@ -224,7 +224,7 @@ else:
     same = lambda what, a, b: want(what, differ(a, b) == {}, json.dumps(differ(a, b)))
     A, B = "Virtual-0", "Virtual-1"
     get = lambda n, k: S.get(n, {}).get(k, {})
-    want("two steps along the styles: this screen's bar wears the second", (get("style", "bars").get(A, {}).get("style"), get("style", "bars").get(B, {}).get("style")) == ("drawer", "islands"),
+    want("two steps along the styles: this screen's bar wears the second", (get("style", "bars").get(A, {}).get("style"), get("style", "bars").get(B, {}).get("style")) == ("full", "islands"),
          get("style", "bars"))
     want("     and it's one step back", get("style", "steps") == ["the new taskbar"], get("style", "steps"))
     same("Ctrl+Z: as before the walk", "start", "style.undone")

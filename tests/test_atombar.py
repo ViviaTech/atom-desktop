@@ -45,32 +45,24 @@ class Logic(unittest.TestCase):
 class Styles(unittest.TestCase):
     """The built-in bar styles (qml/AtomBar/styles/README.md)."""
     ROOT = ROOT / "qml/AtomBar/styles"
-    HONOURS = {"position", "alignment", "length", "size", "visibility", "opacity", "floating"}
 
-    def test_the_bar_knows_every_one(self):
-        named = re.search(r"builtinStyles: (\[[^\]]*\])", (ROOT / "qml/AtomBar/Bar.qml").read_text()).group(1)
-        self.assertEqual(sorted(json.loads(named)), sorted(f.parent.name for f in self.ROOT.glob("*/Style.qml")))
+    def test_each_is_an_add_on(self):
+        from atom import addons
+        self.assertEqual({t.file for t in addons.things("style")}, set(self.ROOT.glob("*/Style.qml")))
 
-    def test_their_manifests(self):
-        from atom import bar
-        for f in sorted(self.ROOT.glob("*/style.json")):
-            with self.subTest(f.parent.name):
-                d = json.loads(f.read_text())
-                self.assertEqual(d["id"], f.parent.name)
-                self.assertTrue(d["name"] and d["description"])
-                self.assertLessEqual(set(d["honours"]), self.HONOURS)
+    def test_what_they_say_of_themselves(self):
+        from atom import addons, bar
+        for t in addons.things("style"):
+            with self.subTest(t.key):
+                self.assertEqual((t.key, t.addon.notes), (t.file.parent.name, ()))
+                self.assertTrue(t.name and t.line and t["honours"])
                 # (what it brings can be taken back)
-                self.assertLessEqual(set(d["panel"]), set(bar.WINDOW_PLAIN))
-                for o in d["options"] + d["island"]:
-                    self.assertIn(o["type"], ("enum", "bool", "number"))
-                    if o["type"] == "enum":
-                        self.assertIn(o["default"], o["values"])
-                self.assertIn(d.get("layout", "atom"), [a["id"] for a in bar.arrangements() if not a["style"]])
+                self.assertLessEqual(set(t["window"]), set(bar.WINDOW_PLAIN))
+                self.assertIn(t["layout"] or "atom", [a["id"] for a in bar.arrangements() if not a["style"]])
                 # every value of an option it picks by name is one it knows, and the other way round
-                qml = (f.parent / "Style.qml").read_text()
-                for key, names in re.findall(r'pick\("(\w+)", \{([^}]*)\}', qml):
-                    o = next(o for o in d["options"] if o["key"] == key)
-                    self.assertEqual(set(re.findall(r"(\w+):", names)), set(o["values"]))
+                of = {o.path: o.kind.of for o in t.options if hasattr(o.kind, "of")}
+                for key, names in re.findall(r'pick\("(\w+)", \{([^}]*)\}', t.file.read_text()):
+                    self.assertEqual(set(re.findall(r"(\w+):", names)), set(of[key]))
 
 
 class Container(unittest.TestCase):

@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "id": "you.awake",
+  "name": "Stay awake",
+  "version": "1.0",
+  "atom": "2.0",
+  "by": "You",
+  "line": "The screen stays lit and the computer doesn't sleep while it's on.",
+  "icon": "coffee",
+  "on": false,
+  "brings": [
+    {"kind": "switch", "off_icon": "bedtime", "says": {"on": "Doesn't sleep", "off": "Sleeps as usual"}},
+    {"kind": "service", "units": ["you-awake.service"]}
+  ]
+}

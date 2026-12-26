@@ -5,24 +5,23 @@ import "Weather.js" as W
 
 // The desktop's clock as one of the lock screen's faces (settings desk.clock; atom/deskclock.py writes the screen's
 // `_clock`: { face, url, d }): qml/AtomLock's own Face.qml (its README.md has the contract), given the desk's time, weather,
-// date style, music line and the modules' message. The window is as large as what the face draws (`bounds`) and every click
-// goes through it to the desktop, but on a module's figure and on a message that wants one.
+// date style, music line and the figures' message. The window is as large as what the face draws (`bounds`) and every click
+// goes through it to the desktop, but on a figure and on a message that wants one.
 //
 // New places (another wallpaper, the depth effect's finds) come with a fade: the face shows `given`, which follows `wanted`
 // while nothing is to be seen. New colours come as they are. A face that doesn't load gives the quiet clock its place back
 // (`d.broken`).
 //
-// The modules' overlays (`_desk.overlays`) get what ClockWindow gives them (its header): this window, with the same names,
-// and `col`, `timeRow`, `anchorItem` that put their figure on the face's `perch`.
+// The figures (Figures.qml) get what ClockWindow gives them: this window, with the same names, and the face's `perch` to stand on.
 DeskWindow {
     id: fw
     shown: wanted !== null
     readonly property var wanted: d.clock
     property var given: null
-    readonly property Item it: loader.status === Loader.Ready ? loader.item : null
+    readonly property Item it: loader.status === Loader.Ready && loader.fits ? loader.item : null
     readonly property var at: placed || box || { x: 0, y: 0, w: 1, h: 1 }     // this window on its screen
 
-    // ---- what the overlays read
+    // ---- what the figures read
     readonly property bool dark: !!it && !!it.place && it.place.ink === "dark"
     readonly property color accent: dark ? C.mix(d.pal.primary, "#000000", 0.3) : C.mix(d.pal.primary, "#ffffff", 0.08)
     readonly property bool right: !!it && it.perch.x + it.perch.width / 2 > modelData.width / 2
@@ -47,7 +46,7 @@ DeskWindow {
     }
     onWantedChanged: take()
     Component.onCompleted: take()
-    onVisibleChanged: if (!visible && !wanted) given = null
+    onVisibleChanged: Qt.callLater(() => { if (fw && !fw.visible && !fw.wanted) fw.given = null })       // (`visible` depends on it)
     onGivenChanged: {
         const url = given ? given.url : ""
         if (String(loader.source) !== url) loader.setSource(url, { desk: true, still: Tokens.ms(100) === 0 })
@@ -64,7 +63,7 @@ DeskWindow {
                                       ? "♫  " + player.track + (player.artist ? " — " + player.artist : "") : ""
 
     // ---- where it stands
-    readonly property bool figures: overlays.count > 0 && !!it && it.perch.width > 0
+    readonly property bool figures: perched.count > 0 && !!it && it.perch.width > 0
     box: {
         if (!it || !given || it.width < 1) return null
         let r = it.bounds
@@ -88,8 +87,8 @@ DeskWindow {
     }
     inputAreas: {
         const out = noticeRect ? [noticeRect] : []
-        for (let i = 0; i < overlays.count; i++) {
-            const o = overlays.itemAt(i), one = o ? o.item : null
+        for (let i = 0; i < perched.count; i++) {
+            const o = perched.itemAt(i), one = o ? o.item : null
             for (const t of one && one.touch ? one.touch : [])
                 if (t && t.visible) out.push({ x: t.x, y: t.y, width: t.width, height: t.height })
         }
@@ -107,12 +106,15 @@ DeskWindow {
                 id: loader
                 x: -fw.at.x; y: -fw.at.y
                 width: fw.modelData.width; height: fw.modelData.height
-                onStatusChanged: if (status === Loader.Error) {
-                    console.warn("atom desk: this clock doesn't load, the quiet one stays:", source)
+                onStatusChanged: if (status === Loader.Error) refuse("doesn't load")
+                function refuse(why) {
+                    console.warn("atom desk: this clock " + why + ", the quiet one stays:", source)
                     const url = String(source)
                     Qt.callLater(() => { if (fw && fw.d) fw.d.broken = url })     // (not from inside the Loader's own change)
                 }
+                readonly property bool fits: !!item && item.bounds !== undefined && item.perch !== undefined && item.d !== undefined
                 onLoaded: {
+                    if (!fits) return refuse("isn't a LockFace")
                     item.d = Qt.binding(() => fw.given ? Object.assign({}, fw.given.d, { primary: String(fw.d.pal.primary) }) : null)
                     item.now = Qt.binding(() => fw.d.now)
                     item.weather = Qt.binding(() => {
@@ -125,29 +127,19 @@ DeskWindow {
                     if (item.notice !== undefined) item.notice = Qt.binding(() => fw.activeNotice)
                 }
             }
-            Item { id: column }
+            Item { id: noColumn }
             Item {
-                id: row
+                id: over
                 x: fw.it ? fw.it.perch.x - fw.at.x : 0
                 y: fw.it ? fw.it.perch.y - fw.at.y - Math.round(fw.timeSize * 0.2) : 0
                 Item { id: perch; width: fw.it ? fw.it.perch.width : 0 }
             }
-            Repeater {
-                id: overlays
-                model: fw.shown && fw.d.desk.overlays ? fw.d.desk.overlays : []
-                Loader {
-                    required property var modelData
-                    anchors.fill: parent
-                    active: fw.it !== null
-                    source: modelData && modelData.qml ? "file://" + modelData.qml : ""
-                    onLoaded: {
-                        item.clockWindow = Qt.binding(() => fw)
-                        item.desk = Qt.binding(() => fw.d)
-                        item.anchorItem = perch
-                        item.col = column
-                        item.timeRow = row
-                    }
-                }
+            Figures {
+                id: perched
+                model: fw.shown ? fw.d.figures : []
+                ready: fw.it !== null
+                clockWindow: fw; desk: fw.d; column: noColumn; row: over
+                tops: [perch]
             }
             MouseArea {
                 visible: fw.noticeRect !== null

@@ -1,5 +1,6 @@
 module Rice
 singleton Tokens Tokens.qml
+singleton Things Things.qml
 RicePalette RicePalette.qml
 Ring Ring.qml
 RingGlyph RingGlyph.qml

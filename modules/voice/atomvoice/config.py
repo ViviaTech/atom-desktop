@@ -1,5 +1,4 @@
-"""Where the voice agent keeps things, and its settings (settings.json modules.voice.config over module.json's
-defaults, through Atom's own module registry)."""
+"""Where the voice agent keeps things, and its settings (its addon.json's options, as atom/modules.py reads them)."""
 import json
 import os
 import subprocess
@@ -28,14 +27,9 @@ def model_path(name):
 
 
 def load():
-    """The resolved settings (manifest defaults, then the user's)."""
-    try:
-        from atom import modules
-        cfg = modules.module_config("voice")
-    except Exception:
-        cfg = {}
-    defaults = {o["key"]: o.get("default") for o in json.loads((MODULE / "module.json").read_text())["config"]}
-    return {**defaults, **cfg}
+    """Its options as they are."""
+    from atom import modules
+    return modules.module_config("voice")
 
 
 def settings_mtime():

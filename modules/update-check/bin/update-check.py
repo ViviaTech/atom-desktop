@@ -45,7 +45,7 @@ repeats for the same upstream versions at the same level; a higher level raises 
 The notice is ~/.local/state/rice/cachy-update.json (the desk widget watches it with ClaudeAsk.qml, like
 ask.sh's check-ins); ~/.local/state/rice/update-check/ holds report.md, state.json, prompt.txt (what
 Claude was given) and last-output.jsonl (its whole run).
-Its options are module.json's (settings modules.update_check.config: `atom get modules.update_check`). `holds` is
+Its options are addon.json's (settings modules.update_check.config: `atom get modules.update_check`). `holds` is
 {name: {"skip", "why"}}. `about` is for what Claude should know about this PC beyond its hardware (a past problem,
 what matters to you): it's all it gets.
 A hold is a package kept back with IgnorePkg because one version broke something here: while the
