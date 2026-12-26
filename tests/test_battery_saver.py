@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("battery_saver", ROOT / "bin/battery-saver.py")
 bs = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bs)
+from atom import caps  # noqa: E402  (battery-saver.py put the repo on the path)
 
 
 def mode(i, w, h, hz):
@@ -114,6 +115,7 @@ class ItsOptions(unittest.TestCase):
                      "set_mode": lambda *a: self.did.append("screen")}.items():
             self.enterContext(mock.patch.object(bs, k, v))
         self.enterContext(mock.patch.object(bs.util, "settings", lambda: self.cfg))
+        self.enterContext(mock.patch.dict(caps.found(), battery=True))          # (CI's machine has none)
 
     def test_each_part_can_be_left_out(self):
         parts = {"power_profile": "profile", "keyboard_lights": "lights", "laptop_screen": "screen"}
