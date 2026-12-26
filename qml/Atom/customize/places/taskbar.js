@@ -29,12 +29,12 @@ const place = {
             theirs,
             R.group("style", "", [R.drawn("Styles", { path: "bar.style", name: "Style" })].concat((style.options || []).map(o => R.opt("bar.option." + o.id, { option: o })))),
             R.group("where", "Where it stands", [
-                does.indexOf("position") >= 0 && R.opt("bar.window.location", { t: "Edge", name: "Edge", line: "The side of the screen it's on.", of: EDGES }),
-                does.indexOf("length") >= 0 && R.opt("bar.window.lengthMode", { t: "Choice", name: "Length", line: "How much of its edge it takes.", of: LENGTHS.filter(l => l[0] !== "custom" || c.get("bar.window.lengthMode") === "custom") }),
+                does.indexOf("position") >= 0 && R.opt("bar.window.location", { half: does.indexOf("length") >= 0, t: "Edge", name: "Edge", line: "The side of the screen it's on.", of: EDGES }),
+                does.indexOf("length") >= 0 && R.opt("bar.window.lengthMode", { half: does.indexOf("position") >= 0, t: "Choice", name: "Length", line: "How much of its edge it takes.", of: LENGTHS.filter(l => l[0] !== "custom" || c.get("bar.window.lengthMode") === "custom") }),
                 does.indexOf("alignment") >= 0 && c.get("bar.window.lengthMode") !== "fill" && R.opt("bar.window.alignment", { t: "Choice", name: "Where on it", line: "Along its edge.", of: [["left", "Start"], ["center", "Centre"], ["right", "End"]] }),
                 R.opt("ui.size", { line: "Of the taskbar, its panels and the desktop's widgets." })]),
             R.group("more", "", [
-                R.door("material", "Material", "texture", c.said("taskbar.material"), "What it's made of."),
+                R.door("material", "Material", "texture", c.said("taskbar.material"), "What it's made of.", { mat: "taskbar" }),
                 R.door("behaves", "How it behaves", "motion_mode", (HIDES.find(h => h[0] === c.get("bar.window.hiding")) || ["", ""])[1], "When it hides, and on which screen it is."),
                 R.door("docked", "When a window touches it", "vertical_align_bottom", (DOCKS.find(d => d[0] === c.get("bar.window.opacity")) || ["", ""])[1], "When it becomes one calm plate, and what lies over it."),
                 R.door("exact", "Exact measures", "straighten", c.get("bar.window.thickness") ? Math.round(c.get("bar.window.thickness")) + " px thick" : "", "How thick, how long, how far along its edge.")]),
@@ -76,13 +76,13 @@ const place = {
         return { name: i.name, icon: "crop_7_5", line: one ? one.line : "Its place, its look, and what's on it.", tools: [R.act("Put away", "do_not_disturb_on", "Off the taskbar. It waits under the picture, with its settings.", "putIslandAway", { with: id, quiet: true })],
             groups: (one ? ownOf(c, one) : [R.group("things", "", [R.drawn("Things", { key: "widgets", name: "", moves: true, of: i.items.map(w => ({ key: String(w.id), to: [String(w.id)], name: w.name, sum: w.shows ? "" : "Shows when there's something", symbol: w.symbol, icon: w.icon })) })])]).concat([
                 R.group("look", one ? "On the taskbar" : "", c.islandOptions.map(o => R.opt(p + o.id, { option: o }))),
-                R.group("where", one && c.islandOptions.length ? "" : "On the taskbar", [R.opt(p + "zone", { t: "Choice", name: "Where", line: "Or drag it along the bar.", of: ZONES }), moves("moveIsland", id)])]) }
+                R.group("where", one && c.islandOptions.length ? "" : "On the taskbar", [R.opt(p + "zone", { t: "Choice", name: "Where", line: "Or drag it along the bar.", of: ZONES }), moves("moveIsland", id, one ? [instead(one.id)] : [])])]) }
     },
     deeper: (c, ids) => {
         const i = c.arrangement.island(ids[0]), w = i && i.items.find(x => String(x.id) === ids[1])
         if (!w || ids.length > 2) return null
         return { name: w.name, icon: w.symbol || "widgets", line: w.line, tools: [R.act("Put away", "do_not_disturb_on", "Off the taskbar. It waits under the picture, with its settings.", "putAway", { with: w.id, quiet: true })],
-            groups: ownOf(c, w).concat([R.group("where", "On the taskbar", [moves("moveWidget", w.id), R.acts("split", [R.act("An island of its own", "splitscreen", "Right beside this one.", "splitWidget", { with: w.id })])])]) }
+            groups: ownOf(c, w).concat([R.group("where", "On the taskbar", [moves("moveWidget", w.id, [R.act("Its own island", "call_split", "Right beside this one.", "splitWidget", { with: w.id }), instead(w.id)])])]) }
     },
     adding: "Put it on the taskbar",
     adds: c => c.arrangement.away.map(w => R.drawn("Add", { name: w.name, line: w.line, symbol: w.symbol, run: "putBack", with: w.id })).concat(c.arrangement.more.map(w => R.drawn("Add", { name: w.name, line: w.description || "", symbol: w.symbol, run: "addToBar", with: w.id }))),
@@ -98,9 +98,10 @@ function ownOf(c, w) {
     const opens = theirs ? ["panels", theirs.key] : OPENS[w.plugin], p = theirs || (opens && opens[0] === "panels" ? c.panels.find(x => x.key === opens[1]) : null)
     return (w.own ? Kde.groups(c.book) : []).concat([
         R.group("own", "", [w.plugin === "com.viviatech.sysstats" && c.gpus > 1 && R.opt("taskbar.gpus")].concat(R.also(w.plugin), adds)),
-        R.group("opens", "", [opens && (p ? R.door(opens, p.name, p.icon, c.keysOf(p), "What it opens: " + p.line[0].toLowerCase() + p.line.slice(1), { whole: true })
+        R.group("opens", "", [opens && (p ? R.door(opens, p.name, p.icon, "", "What it opens: " + p.line[0].toLowerCase() + p.line.slice(1), { whole: true, keys: c.keysOf(p) })
             : opens[0] === "launcher" ? R.door(opens, "The launcher", "blur_on", c.said("launcher.style"), "What it opens: its style, its material and its size.", { whole: true })
             : opens[1] === "strip" ? R.door(opens, "Top strip", "border_top", c.get("strip.show") ? c.said("strip.look") : "Off", "The same windows, from the top edge.", { whole: true }) : null)])])
 }
-function moves(run, id) { return R.acts("move", [R.act("Earlier", "arrow_back", "One place towards the start.", run, { with: [id, -1] }), R.act("Later", "arrow_forward", "One place towards the end.", run, { with: [id, 1] })], { name: "Move it" }) }
+function moves(run, id, more) { return R.acts("move", [R.act("Earlier", "arrow_back", "One place towards the start.", run, { with: [id, -1] }), R.act("Later", "arrow_forward", "One place towards the end.", run, { with: [id, 1] }), R.act("Pick it up", "open_with", "The arrows move it, Enter leaves it there, Esc puts it back.", "pickUp", { with: [run === "moveWidget" ? "item" : "island", id] })].concat(more || []), { name: "Move it" }) }
+function instead(id) { return R.act("Another instead", "swap_horiz", "Something else in the same place. This one waits under the picture.", "swapWidget", { with: id }) }
 function strip(c) { return R.group("strip", "At the top edge", [R.door("strip", "Top strip", "border_top", c.get("strip.show") ? c.said("strip.look") : "Off", "The open windows of every screen, from the top edge.")]) }

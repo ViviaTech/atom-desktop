@@ -882,7 +882,7 @@ atom bar layout --list                        the arrangements there are (Atom's
 atom bar layout [--bar ID|all] [--screen NAME] NAME|FILE
                                              lays it out again: an arrangement, or a template file. Widgets it
                                              doesn't name wait out of sight on the bar, for the next one
-atom bar add [--bar ID|all | --screen NAME] [--island ID[:N] | --zone start|center|end[:N]] WIDGET
+atom bar add [--bar ID|all | --screen NAME] [--island ID[:N] | --zone start|center|end[:N] | --instead ID] WIDGET
                                              a widget (as `atom bar catalog` has it) onto it: one of its kind that waits out
                                              of sight comes back as it was; into an island (before its Nth widget), or
                                              into one of its own
@@ -987,7 +987,7 @@ def describe(b):
 def _widgets(verb, args, out):
     """`atom bar add|arrange|remove` (atom/barwidgets.py)."""
     from . import barwidgets as W
-    which, name, island, zone, _words = (_take(args, f) for f in ("--bar", "--screen", "--island", "--zone", "--as"))
+    which, name, island, zone, instead, _words = (_take(args, f) for f in ("--bar", "--screen", "--island", "--zone", "--instead", "--as"))
     too = "--too" in args and not args.remove("--too")
     listed = bars()
     atom = [b for b in listed if b["kind"] == "atom"]
@@ -1004,7 +1004,7 @@ def _widgets(verb, args, out):
     if not mine:
         raise ValueError("no Atom bar")
     if verb == "add":
-        out(json.dumps(W.add(mine, args[0], island or "", zone or "")))
+        out(json.dumps(W.add(mine, args[0], island or "", zone or "", int(instead or 0))))
     else:
         out(json.dumps(W.arrange(mine[0], args[0], [b for b in firsts(atom) if b["screen"] != mine[0]["screen"]] if too else ())))
     return 0

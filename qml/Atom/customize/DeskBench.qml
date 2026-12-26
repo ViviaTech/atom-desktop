@@ -63,9 +63,12 @@ Item {
     property bool off: false                    // under the picture
     function lifted(what) {
         const u = Spots.unit(bench.w, bench.h), b = bench.boxes[what.id]
-        bench.grip = null
         bench.box = what.kind === "new" || !b ? { x: 0, y: 0, w: (what.id === "clock" ? 470 : 330) * u, h: 150 * u } : b
+        bench.grip = what.far ? { x: bench.box.w / 2, y: bench.box.h / 2 } : null
     }
+    // from its sheet: the arrows move it, or the pointer once it's on the picture
+    function pick(id) { const w = bench.c.widgets.find(x => x.id === id); if (w) bench.carry.take({ kind: "widget", id: id, name: w.name, bare: true, far: true }, bench) }
+    function takes(at) { const p = bench.stage.spotAt("desktop", at.x, at.y); return !!p && p.x > 0 && p.y > 0 && p.x < bench.w && p.y < bench.h }
     function over(what, at) {
         const p = bench.stage.spotAt("desktop", at.x, at.y), b = bench.box, fresh = what.kind === "new"
         if (!p) return ""

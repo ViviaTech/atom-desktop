@@ -23,6 +23,7 @@ QtObject {
         groupMode: NM.Notifications.GroupDisabled
         sortMode: NM.Notifications.SortByDate
         sortOrder: Qt.DescendingOrder
+        onRowsInserted: (parent, first, last) => { for (let r = first; r <= last; r++) n.hear(r) }
         onCountChanged: n.schedule()
         onDataChanged: n.schedule()
         onModelReset: n.schedule()
@@ -36,6 +37,8 @@ QtObject {
         groupMode: NM.Notifications.GroupDisabled
         sortMode: NM.Notifications.SortByDate
         sortOrder: Qt.DescendingOrder
+        onCountChanged: Qt.callLater(n.hearJobs)
+        onDataChanged: Qt.callLater(n.hearJobs)
     }
 
     // Do Not Disturb: yours (the control center), one an app asks for (a presentation, a shared screen), or two screens
@@ -203,6 +206,36 @@ QtObject {
             n.scan()
         }
     }
+
+    // ------------------------------------------------------------------ what's heard (Customize > Sounds; atom/sounds.py plays it)
+    property double heard: 0                    // when the last one was
+    property var jobsKnown: ({})
+    readonly property bool sounds: (Tokens.chosen.value || {})["sounds.on"] !== false       // (KDE's own switch for all of them: kdekeys.py's mirror)
+    function hear(r) {
+        if (!sounds) return
+        const created = role(r, "Created"), app = role(r, "DesktopEntry"), rc = role(r, "NotifyRcName"), hints = role(r, "Hints") || {}
+        // (a row can come back into the list: only one that's new is heard)
+        if (role(r, "Type") !== NM.Notifications.NotificationType || !created || Date.now() - created.getTime() > 3000) return
+        const critical = role(r, "Urgency") === NM.Notifications.CriticalUrgency
+        const which = News.sound({ low: role(r, "Urgency") === NM.Notifications.LowUrgency, hints: hints,
+                                   silenced: quiet && !(critical && settings.criticalPopupsInDoNotDisturbMode)
+                                             || settings.popupBlacklistedApplications.indexOf(app) >= 0 || settings.popupBlacklistedServices.indexOf(rc) >= 0 },
+                                 Date.now() - heard)
+        if (!which || which === "ours" && !Prefs.get("sounds.notice")) return
+        heard = Date.now()
+        if (which === "own") { const ix = history.index(r, 0); Shell.act("news", "sound of its own", () => history.playSoundHint(ix)) }
+        else play(["notice", rc || "", hints["x-kde-eventId"] || ""])
+    }
+    function hearJobs() {
+        const all = []
+        for (let r = 0; r < jobs.count; r++) {
+            const ix = jobs.index(r, 0), at = jobs.data(ix, NM.Notifications.CreatedRole)
+            all.push({ id: jobs.data(ix, NM.Notifications.IdRole), over: over(jobs.data(ix, NM.Notifications.JobStateRole)),
+                       failed: jobs.data(ix, NM.Notifications.JobErrorRole) > 0, created: at ? at.getTime() : Date.now() })
+        }
+        if (News.finished(all, jobsKnown, Date.now()).length && !quiet && sounds && Prefs.get("sounds.done")) play(["done"])
+    }
+    function play(which) { Shell.act("news", "sound " + which[0], () => launcher.exec("sound", ["python3", launcher.home + "/.config/plasma-rice/rice.py", "sound", "now"].concat(which))) }
 
     // ------------------------------------------------------------------ jobs
     function over(state) { return state === NM.Notifications.JobStateStopped }

@@ -23,6 +23,9 @@
        shows through (the same picture as drawing the foreground over it, without a second copy of the wallpaper that would have to
        match it to the pixel).
 
+    5. The picture apart (`apart`), for the Customize page: cut at its natural splits into a back and up to three pieces, each filled in
+       where something nearer hid it, to be seen from the side with what stands between them.
+
 Nothing here runs while theming: who places something reads what's on file (`there`, `near`) and queues the rest (`request`), and a
 background job (bin/depth.py, its own venv with onnxruntime; nice, a few threads) reads and makes it, then has the desktop and the
 lock screen placed again. Kept per wallpaper and screen size under ~/.cache/rice/depth/.
@@ -59,6 +62,7 @@ REQUIREMENTS = ROOT / "atom/data/depth-requirements.txt"
 DIR = Path(os.environ.get("ATOM_DEPTH_CACHE") or CACHE / "depth")   # (tests use their own)
 STATUS = DIR / "status.json"    # the job's state, watched by the Customize page
 QUEUE = DIR / "queue.json"      # screens waiting for a result
+WIDE = 1600                     # how wide the pieces of a picture are made (they're only ever looked at small)
 
 # The quiet clock in its depth arrangement (Quiet.qml, `depthMode`), as shares of the clock box's height: the
 # date and status line above, the time below. Keep in step with the QML.
@@ -204,6 +208,14 @@ def planes(d):
     return out
 
 
+def cut(d, told):
+    """The plane something stands at when it's told what of the picture is in front of it, one of the picture's splits: "nearest" the last,
+    "far" (all but that) the first, "behind" (what's near) the one in the middle. [plane], or [] where the picture has none."""
+    ts = planes(d)
+    i = {"nearest": len(ts) - 1, "far": 0, "behind": len(ts) // 2}[told]
+    return ts[i:i + 1] if ts else []
+
+
 # ---------------------------------------------------------------------------------------------- placement
 
 def _ii(a):
@@ -230,12 +242,13 @@ def footprint(cw, ch, align):
             "info": (round(ch * INFO[0]), round(ch * INFO[1]), pad, cw - pad)}
 
 
-def choose(depth, cost, box, allowed, pull=0.08, anyhow=False, sides=("left", "right")):
+def choose(depth, cost, box, allowed, pull=0.08, anyhow=False, sides=("left", "right"), at=None):
     """The best spot for a cw x ch clock box behind a foreground layer, or None.
 
     depth: float (H', W') at any resolution over the screen; cost: the layout's cost per cell (H x W);
     box: (cw, ch) cells; allowed(x, y) -> bool grid mask (H-ch+1 x W-cw+1) of positions the layout allows; `sides`: which its
     words may go by. `anyhow`: it was told to stand behind what's there, so less will do.
+    `at`: the planes it may stand at (planes(), all of them by itself).
     Returns {"x", "y", "t", "sep", "cover", "score", "align"} (cells) for the best feasible spot."""
     import numpy as np
     from PIL import Image
@@ -257,7 +270,7 @@ def choose(depth, cost, box, allowed, pull=0.08, anyhow=False, sides=("left", "r
     right = (xs + cw / 2 > W * 0.62)[None, :]                    # the layout's own rule for the side
     pullv = pull * (ys + ch / 2)[:, None] / H
     best = None
-    for p in planes(depth):
+    for p in planes(depth) if at is None else at:
         fg = (dc > p["t"]).astype(np.float64)
         edge = np.zeros_like(fg, bool)
         edge[:, 1:] |= fg[:, 1:] != fg[:, :-1]
@@ -443,19 +456,87 @@ def make_near(img, s, plane, d):
     return f
 
 
+def apart(img, s):
+    """The picture in its pieces, far to near: [{"file", "t"}] (the first is all that's far, whole; then what's nearer than `t`, cut out).
+    []: they haven't been made (make_apart)."""
+    f = map_of(img, s)
+    stem = f"{f.name.removesuffix('-depth.png')}-{VERSION}-part"
+    back = f.with_name(stem + "0.png")
+    if not back.is_file():
+        return []
+    some = sorted((int(p.stem.rsplit("-", 1)[1]) / 1000, p) for p in f.parent.glob(stem + "-*.png"))
+    return [{"file": back, "t": 0.0}, *({"file": p, "t": t} for t, p in some)]
+
+
+def make_apart(img, s, d):
+    """apart(), made where it isn't (`d`: the picture's depth). A few seconds."""
+    import numpy as np
+    from PIL import Image, ImageFilter
+    if done := apart(img, s):
+        return done
+    pw, ph = _screen_size(s)
+    w, h = (WIDE, round(ph * WIDE / pw)) if pw > WIDE else (pw, ph)
+    pic, ts = picture(img, w, h).convert("RGB"), [p["t"] for p in planes(d)]
+    cuts = [mask(img, d, w, h, (0, 0, w, h), t, SEP) for t in ts]
+    for i in range(len(cuts) - 2, -1, -1):                      # (what's nearer than one is nearer than those before it)
+        cuts[i] = np.maximum(cuts[i], cuts[i + 1])
+    f, a, rim = map_of(img, s), np.asarray(pic, np.float32), max(2, round(h * 0.006))
+    stem = f"{f.name.removesuffix('-depth.png')}-{VERSION}-part"
+
+    def keep(name, im):
+        tmp = f.with_name(f".{name}.{os.getpid()}.tmp.png")
+        im.save(tmp, compress_level=1)
+        tmp.replace(f.with_name(name + ".png"))
+    for i in range(len(cuts), -1, -1):                          # (the back last: with it they're all there)
+        own = np.full((h, w), 255, np.uint8) if i == 0 else cuts[i - 1]
+        # (an edge has the colours of both its sides: a little more than what's nearer goes, and its own rim is painted from further in)
+        gone = np.asarray(Image.fromarray(cuts[i]).filter(ImageFilter.MaxFilter(2 * rim + 1)), np.float32) / 255 if i < len(cuts) else np.zeros((h, w), np.float32)
+        if i:
+            gone = np.maximum(gone, 1 - np.asarray(Image.fromarray(own).filter(ImageFilter.MinFilter(2 * (rim // 2) + 1)), np.float32) / 255)
+        shown = a + (filled(a, 1 - gone) - a) * gone[..., None] if gone.any() else a
+        im = Image.fromarray((np.clip(shown, 0, 255) + 0.5).astype(np.uint8))
+        if i:
+            im.putalpha(Image.fromarray(own))
+        keep(f"{stem}-{round(ts[i - 1] * 1000)}" if i else stem + "0", im)
+    return apart(img, s)
+
+
+def filled(a, known):
+    """The picture `a` (h x w x 3 floats) with what isn't `known` (h x w, 0..1) painted in from what's round it: each hole takes the colours
+    at its edge, the softer the further in (halved till there's no hole, then back up)."""
+    import numpy as np
+    from PIL import Image
+
+    def to(m, size, how):
+        return np.stack([np.asarray(Image.fromarray(m[..., i].astype(np.float32), "F").resize(size, how)) for i in range(m.shape[2])], 2)
+    m = np.concatenate([a * known[..., None], known[..., None]], 2).astype(np.float32)
+    levels = [m]
+    while min(m.shape[:2]) > 2 and m[..., 3].min() < 0.99:
+        m = to(m, (max(1, m.shape[1] // 2), max(1, m.shape[0] // 2)), Image.BOX)
+        m = m * np.minimum(1, 4 * m[..., 3:]) / np.maximum(m[..., 3:], 1e-6)          # (one known of four is enough to go by)
+        levels.append(m)
+    out = levels[-1][..., :3] / np.maximum(levels[-1][..., 3:], 1e-6)
+    for m in reversed(levels[:-1]):
+        out = m[..., :3] + to(out, (m.shape[1], m.shape[0]), Image.BILINEAR) * (1 - np.minimum(1, m[..., 3:]))
+    return out
+
+
 def lacks(img, s, planes):
     """Is there something for the job to do: the picture's depth, or what's nearer than one of `planes`?"""
     return not there(img, s) or any(not near(img, s, t).is_file() for t in planes)
 
 
-def request(ss):
-    """Queue the pictures of screens `ss` for the background job, and start it (never waits for it)."""
-    want = [{"name": s["name"], "image": str(s["image"]), "w": s["w"], "h": s["h"], "display": {"scale": spots.scale(s)}} for s in ss]
+def request(ss, apart=False):
+    """Queue the pictures of screens `ss` for the background job, and start it (never waits for it). `apart`: in their pieces too."""
+    want = [{"name": s["name"], "image": str(s["image"]), "w": s["w"], "h": s["h"], "display": {"scale": spots.scale(s)}} | ({"apart": True} if apart else {}) for s in ss]
     if not want:
         return False
     with util.locked("depth-queue"):
         names = {s["name"] for s in want}
         old = (util.load_json(QUEUE, {}) or {}).get("screens") or []
+        for s in want:
+            if any(o.get("apart") and (o.get("name"), o.get("image")) == (s["name"], s["image"]) for o in old):
+                s["apart"] = True
         util.save_json(QUEUE, {"screens": want + [s for s in old if s.get("name") not in names]})
     start()
     return True

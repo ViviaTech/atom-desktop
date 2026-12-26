@@ -56,6 +56,7 @@ Item {
             back: gone && stack.last.over === true
             late: stack.first
             under: nth < 0 ? 0 : stack.levels.length - 1 - nth
+            over: under > 0 && stack.front ? stack.front.full : 0
         }
     }
 }

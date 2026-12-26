@@ -5,7 +5,9 @@
                   "u": its design pixel, "mask": what's near it, cut out of it ("": nothing), "figures": [{"key", "addon", "url", "when", "stands", "options"}],
                   "face": {"key", "url", "d"}      (a clock's)
                   "plate": what of its box is the glass round it,
-                  "line": true, "in": "clock"}]}                       (it's a line of that one: no box of its own)
+                  "plane": the depth it stands at in the picture (what's nearer covers it; null: nothing does)
+                  "line": true, "in": "clock"}],                       (it's a line of that one: no box of its own)
+     "apart": [{"url", "t"}]}                   (the picture in its pieces, far to near, once somebody looked at it from the side: atom/depth.py apart)
 
 It's written whenever a screen, its wallpaper or a setting of a widget changes. Two thirds of it are about where things stand
 (place.py), which goes by the picture and is on file; the depth effect's part comes when its job has read the picture
@@ -106,8 +108,15 @@ def _widgets(s, mine, cfg):
             mask = "" if itself else mask
             if a.face.file and w["back"] == "auto":             # (the big ones bring their own shade)
                 back = "none"
-        out.append(e | {"back": back, "mask": mask} | ({"plate": round(place.PLATE * p["u"])} if back == "glass" and not a.face else {}))
+        out.append(e | {"back": back, "mask": mask, "plane": p.get("plane")} | ({"plate": round(place.PLATE * p["u"])} if back == "glass" and not a.face else {}))
     return out
+
+
+def _apart(s):
+    try:
+        return depth.apart(s["image"], s) if s["image"] else []
+    except OSError:                         # (the picture is gone)
+        return []
 
 
 def _figures(all_, mine, cfg):
@@ -137,8 +146,8 @@ def made(ss, cfg=None):
     except Exception as e:                  # (without a session there's no asking what the taskbars look like)
         util.warn("desk: which look it is can't be told: %s: %s", type(e).__name__, e)
         theme = ""
-    all_ = {s["name"]: {"format": FORMAT, "screen": s, "company": s["name"] == mine, "theme": theme, "widgets": _widgets(s, s["name"] == mine, cfg)}
-            for s in ss}
+    all_ = {s["name"]: {"format": FORMAT, "screen": s, "company": s["name"] == mine, "theme": theme, "widgets": _widgets(s, s["name"] == mine, cfg),
+                       "apart": [{"url": _uri(p["file"]), "t": p["t"]} for p in _apart(s)]} for s in ss}
     _figures(all_, mine, cfg)
     return all_
 
@@ -164,7 +173,7 @@ def again(cfg=None):
 
 def wants_depth(cfg=None):
     """Does anything on a desktop stand behind what's near in the picture, if it can?"""
-    return depth.enabled(cfg) or any(a.depth == "behind" for d in files().values() for _, _, a in there(d["screen"], d["company"], cfg))
+    return depth.enabled(cfg) or any(a.depth not in ("auto", "front") for d in files().values() for _, _, a in there(d["screen"], d["company"], cfg))
 
 
 def ask(all_, cfg=None):
@@ -176,6 +185,15 @@ def ask(all_, cfg=None):
                 and depth.lacks(s["image"], s, [p["plane"] for p in stood(s, some).values() if p.get("plane") is not None]):
             lack.append(s)
     return depth.request(lack)
+
+
+def apart(name):
+    """Has the job take the picture of the screen `name` apart (its pieces are in the screen's file then). False: there's no such screen, or
+    it shows none."""
+    d = files().get(name)
+    if not d or not d["screen"]["image"] or not Path(d["screen"]["image"]).is_file():
+        return False
+    return depth.request([d["screen"]], apart=True)
 
 
 def tidy(here):

@@ -301,7 +301,10 @@ class Command(unittest.TestCase):
         self.assertEqual(self.calls[-1][2]["zones"]["end"][0]["widgets"], ["com.viviatech.session", "com.viviatech.clock"])
         self.cmd("add", "--zone", "end:0", "com.viviatech.session")
         self.assertEqual([i["id"] for i in self.calls[-1][2]["zones"]["end"]], ["i1", "clock"])
-        for wrong in (["nope"], ["--island", "nope", "com.viviatech.session"], ["--zone", "middle", "com.viviatech.session"], []):
+        self.cmd("add", "--instead", "61", "com.viviatech.session")                    # (in its place, and that one waits)
+        t = self.calls[-1][2]
+        self.assertEqual((t["zones"]["end"][0]["widgets"], t["stash"]), (["com.viviatech.session"], ["com.viviatech.sysstats", "com.viviatech.clock"]))
+        for wrong in (["nope"], ["--instead", "999", "com.viviatech.session"], ["--island", "nope", "com.viviatech.session"], ["--zone", "middle", "com.viviatech.session"], []):
             with self.subTest(wrong), self.assertRaises(ValueError):
                 self.cmd("add", *wrong)
 

@@ -226,15 +226,11 @@ class Grid:
                 out.append(round(float(t), 3))
         return out
 
-    def behind(self, r):
-        """The plane a thing on rectangle `r` stands at when it's asked to stand behind something, whatever is there: some of it
-        covered, never most, and by a thing's own edge if there's one. None: nothing's near enough there."""
-        c, best = self.cells(r), None
-        for t in self.planes(max(0.0, r[1] / (self.H * self.C) - 0.1), min(1.0, (r[1] + r[3]) / (self.H * self.C) + 0.1)):
-            fg, edge, sharp = self.near(t)
-            share = float(fg[c].mean())
-            if 0.02 <= share <= 0.55:
-                score = abs(share - 0.2) + 0.5 * (1 - float(sharp[c].sum()) / max(1.0, float(edge[c].sum())))
-                if best is None or score < best[0]:
-                    best = (score, t)
-        return best[1] if best else None
+    def cut(self, told):
+        """The plane something stands at when it's told what's in front of it (atom/depth.py cut()): [it], or []."""
+        from . import depth
+        return [] if self.full is None else [round(p["t"], 3) for p in depth.cut(self.full, told)]
+
+    def behind(self, r, told):
+        """... and the thing on rectangle `r`: None where nothing is that near there."""
+        return next((t for t in self.cut(told) if float(self.near(t)[0][self.cells(r)].mean()) > 0), None)

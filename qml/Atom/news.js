@@ -77,6 +77,25 @@ function job(j) {
     return out
 }
 
+// ---- what's heard
+const LONG = 8000       // ms: a job that took this long may well be out of sight by the time it's done
+const APART = 1200      // ms: messages closer together make one sound between them
+// What a message sounds like as it comes in: "" (nothing), "own" (the sound its app sent along) or "ours". `m`: { low (it asked for
+// no attention), silenced (Do Not Disturb, or its app's cards are off), hints: what its app says of it }; `since`: ms since the last one
+function sound(m, since) {
+    const h = m.hints || {}
+    if (m.low || m.silenced || since < APART || h["suppress-sound"] === true) return ""
+    return h["sound-name"] || h["sound-file"] ? "own" : "ours"
+}
+// The jobs that ended well just now, after a while. `jobs`: [{ id, over, failed, created (ms) }]; `known`: id -> it's over, kept from
+// one look to the next (one that was over when first seen says nothing)
+function finished(jobs, known, now) {
+    const done = jobs.filter(j => j.over && known[j.id] === false && !j.failed && now - j.created >= LONG)
+    for (const k of Object.keys(known)) if (!jobs.some(j => String(j.id) === k)) delete known[k]
+    for (const j of jobs) known[j.id] = j.over
+    return done.map(j => j.id)
+}
+
 // ---- the list: the messages by app
 function key(entry, app) { return String(entry || app || "").toLowerCase() }
 // `rows`, newest first: { id, entry, app, appIcon, icon, created (ms), ... }; `seen`: app key -> when it was last seen (ms);

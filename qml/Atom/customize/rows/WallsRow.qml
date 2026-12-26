@@ -21,36 +21,55 @@ SettingRow {
             PushChip { required property var modelData; ui: row.ui; high: 34; text: modelData[1] + "  " + modelData[2]; on: row.mood === modelData[0]; line: modelData[0] ? "Those Atom reads as " + modelData[1].toLowerCase() + "." : "All of them, by the accent they give."; onPressed: row.mood = modelData[0] }
         }
     }
+    readonly property var starred: row.c.get("wallpaper.starred") || []
     Cards {
-        y: chips.height + row.ui.d(14)
+        y: chips.height + row.ui.d(16)
         width: row.width
         ui: row.ui
-        across: 4
-        names: false
+        across: 3
+        shape: 0.56
         view: row.host.sheetView
         what: "Wallpaper"
         cards: row.shown
         chosen: row.c.shown.image
+        more_: () => true
         onPicked: card => row.host.run("wall", card.id)
+        onMore: (card, from) => row.host.menu({ from: from, name: card.name, items: [
+            { name: "Put it on", icon: "wallpaper", act: () => row.host.run("wall", card.id) },
+            row.c.many ? { name: "On every screen", icon: "select_all", act: () => row.host.run("wallAll", card.id) } : undefined,
+            { name: row.starred.indexOf(card.id) >= 0 ? "Not starred any more" : "Star it", icon: "star", line: "The starred ones can take turns by themselves.", act: () => row.host.run("star", card.id) }].filter(i => i !== undefined) })
         picture: Item {
             id: pic
             property var card: ({})
             property bool lit: false
-            RoundImage { anchors.fill: parent; radius: row.ui.d(15); shadow: false; source: row.c.model.pic(pic.card.thumb); sourceWidth: 260; fill: row.ui.g1; fadeIn: true }
-            Row {                               // (whose it is now)
+            readonly property bool star: row.starred.indexOf(pic.card.id) >= 0
+            RoundImage { anchors.fill: parent; radius: row.ui.d(15); shadow: false; source: row.c.model.pic(pic.card.thumb); sourceWidth: 400; fill: row.ui.g1; fadeIn: true }
+            Column {                            // (whose it is now)
                 x: row.ui.d(7); y: row.ui.d(7)
                 spacing: row.ui.d(4)
                 Repeater {
                     model: row.c.many ? row.c.screens.filter(s => s.image === pic.card.id).map(s => s.label) : []
                     Rectangle {
                         required property string modelData
-                        width: on.implicitWidth + row.ui.d(14); height: row.ui.d(21); radius: height / 2
-                        color: C.alpha(row.ui.pal.surfaceLowest, 0.78)
-                        Label { id: on; anchors.centerIn: parent; ui: row.ui; size: 12; weight: Font.DemiBold; text: parent.modelData }
+                        width: Math.min(pic.width - row.ui.d(50), on.implicitWidth + row.ui.d(16)); height: row.ui.d(27); radius: row.ui.d(9)
+                        color: Qt.rgba(0, 0, 0, 0.66)
+                        Label { id: on; anchors { fill: parent; leftMargin: row.ui.d(8); rightMargin: row.ui.d(8) } ui: row.ui; weight: Font.DemiBold; text: parent.modelData; color: "#ffffff" }
                     }
                 }
             }
-            Rectangle { visible: !!pic.card.accent; x: row.ui.d(9); y: parent.height - height - row.ui.d(9); width: row.ui.d(pic.lit ? 15 : 11); height: width; radius: width / 2; color: pic.card.accent || "transparent"; border { width: 1.5; color: Qt.rgba(0, 0, 0, 0.45) } Behavior on width { NumberAnimation { duration: Tokens.fast } } }
+            Rectangle { visible: !!pic.card.accent; anchors { right: parent.right; bottom: parent.bottom; margins: row.ui.d(9) } width: row.ui.d(13); height: width; radius: width / 2; color: pic.card.accent || "transparent"; border { width: row.ui.d(1.5); color: Qt.rgba(0, 0, 0, 0.45) } }
+            PushChip {
+                id: star
+                anchors { left: parent.left; bottom: parent.bottom; margins: row.ui.d(6) }
+                ui: row.ui; high: 30
+                focusStop: false                // (its menu has it)
+                opacity: pic.star || pic.lit || star.lit ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: Tokens.fast } }
+                label: "Star " + (pic.card.name || ""); line: "The starred ones can take turns by themselves."
+                onPressed: row.host.run("star", pic.card.id)
+                Rectangle { anchors.fill: parent; radius: width / 2; color: Qt.rgba(0, 0, 0, 0.6) }
+                Sym { anchors.centerIn: parent; ui: row.ui; size: 19; text: "star"; color: pic.star ? "#ffd76a" : "#ffffff"; font.variableAxes: ({ FILL: pic.star ? 1 : 0, wght: 400 }) }
+            }
         }
     }
 }

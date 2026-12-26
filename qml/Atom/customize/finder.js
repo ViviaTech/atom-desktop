@@ -27,7 +27,7 @@ function all(c, pages) {
 function walk(c, out, at, where, n) {
     const s = Places.sheet(c, at)
     if (!s) return
-    for (const g of s.groups || []) for (const r of (g && g.rows) || []) {
+    for (const g of (s.groups || []).concat(s.under ? [{ id: "under", rows: s.under }] : [])) for (const r of (g && g.rows) || []) {
         if (!r || SKIP.indexOf(r.t) >= 0) continue
         const row = g.id + " " + (r.key || r.path || r.t), o = r.path ? r.option || c.option(r.path) || {} : {}, name = r.name !== undefined ? r.name : o.name || ""
         const one = more => Object.assign({ name: name, line: (r.line !== undefined ? r.line : o.line) || "", words: o.words || r.words || "", more: "", icon: r.icon || s.icon || "", where: where, to: at, row: row }, more)

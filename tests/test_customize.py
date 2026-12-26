@@ -31,7 +31,7 @@ class Logic(unittest.TestCase):
 class Named(unittest.TestCase):
     """What's only named in the page's data, and would be missed when somebody comes to it."""
     PLACES = "\n".join(every("places/*.js", "places.js").values())
-    ALL = "\n".join(every("places/*.js", "rows/*.qml", "*.qml").values())
+    ALL = "\n".join(every("places/*.js", "rows/*.qml", "trays/*.qml", "*.qml").values())
     DEEDS = set(re.findall(r'case "(\w+)":', (PAGE / "Deeds.qml").read_text()))
 
     def test_every_row_has_its_file(self):
@@ -48,7 +48,17 @@ class Named(unittest.TestCase):
         named -= set(re.findall(r'\b(?:m|model)\.run\("(\w+)', self.ALL)) - self.DEEDS         # (the queue's own words)
         self.assertGreater(len(named), 30)
         self.assertEqual(named - self.DEEDS, set())
-        self.assertEqual(self.DEEDS - named - {"module"}, set(), "something no button does")
+        anywhere = set(re.findall(r'"(\w+)(?::\w+)?"', self.ALL.replace((PAGE / "Deeds.qml").read_text(), "")))          # (a name made of pieces: the act's own is after them)
+        self.assertEqual(self.DEEDS - named - anywhere - {"module"}, set(), "something no button does")
+
+    def test_every_tray_has_its_file(self):
+        self.assertEqual(set(re.findall(r'\btray: (?:has\("\w+"\) \? )?"(\w+)"', self.PLACES)), {f.stem.removesuffix("Tray") for f in (PAGE / "trays").glob("*Tray.qml")})
+
+    def test_everything_set_there_can_be_taken_back(self):
+        from atom import options
+        named = [o.path for o in options.every() if re.search(rf'["\']{re.escape(o.path)}["\']', self.ALL)]
+        self.assertGreater(len(named), 60)
+        self.assertEqual([p for p in named if not options.find(p).part], [], "Undo wouldn't bring these back: part=DESK in atom/options/table.py")
 
     def test_every_command_is_one_of_atoms(self):
         """The commands Deeds, Arrangement and Choices ask for are in `atom help`'s list."""

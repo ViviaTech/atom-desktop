@@ -35,6 +35,7 @@ import json
 import math
 import os
 import pwd
+import re
 import shlex
 import shutil
 import socket
@@ -867,7 +868,43 @@ def preview(p):
     print(SHOTS)
 
 
+# ---------------------------------------------------------------- from the Customize page
+def follows(root=Path("/")):
+    """{"login": the login screen looks like Atom, "start": the computer's start does}."""
+    return {"login": (root / "etc/systemd/system/atom-plasma-greeter.path").exists(),
+            "start": bool(re.search(r"^Theme=rice$", util.text(root / "etc/plymouth/plymouthd.conf"), re.M))}
+
+
+def follow_steps(what, on, root=Path("/")):
+    """The commands that make the login screen ("login") or the start ("start") look like Atom, or like it did before."""
+    from . import uninstall
+    if on:
+        me = shlex.quote(str(ROOT / "bin/boot.py"))
+        return [f"{me} login"] if what == "login" else [f"{me} plymouth --rebuild", f"{me} limine"]
+    words = {"login": ("login screen", "its colours and wallpaper", "copies of Atom's style"), "start": ("boot splash", "boot menu")}[what]
+    return [c for c, what_for in uninstall.by_hand({"packages": []}, root) if any(w in what_for for w in words)]
+
+
+def follow(what, on):
+    """Runs them in a terminal, where the password can be typed and what happens be read. Returns at once."""
+    steps = follow_steps(what, on)
+    if not steps:
+        raise util.Refused("there's nothing to do for that")
+    term = shutil.which("konsole")
+    if not term:
+        raise util.Refused("it needs Konsole; or run it yourself: " + " && ".join(steps))
+    say = f"The {'login screen' if what == 'login' else 'start of the computer'} {'gets Atom’s look' if on else 'goes back to how it was'}. It asks for your password."
+    script = (f"echo {shlex.quote(say)}; echo; if {' && '.join(steps)}; then echo; echo 'Done. Enter closes this.'; "
+              "else echo; echo 'It stopped there; nothing after it was changed. Enter closes this.'; fi; read _")
+    subprocess.Popen([term, "-e", "sh", "-c", script], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
 def main(args):
+    if args[:1] == ["follow"] and len(args) == 3 and args[1] in ("login", "start") and args[2] in ("on", "off"):
+        try:
+            return follow(args[1], args[2] == "on")
+        except util.Refused as e:
+            sys.exit(str(e))
     if args[:1] == ["login-keyboard"]:
         if set(args[1:]) - {"--remove", "--dry-run"}:
             sys.exit(__doc__)

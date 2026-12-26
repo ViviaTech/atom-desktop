@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "day",
+  "name": "Day or night",
+  "order": 25,
+  "line": "From your look for the day to the one for the night.",
+  "icon": "contrast",
+  "brings": [{"kind": "switch", "file": "Switch.qml", "order": 25}]
+}

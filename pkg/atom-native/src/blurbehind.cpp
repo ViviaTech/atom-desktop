@@ -114,9 +114,13 @@ void BlurBehind::apply()
         region = m_region;
         m_dirty = false;
     }
-    // an empty region would mean "the whole window" to KWin: switch the blur off instead
+    // an empty region would mean "the whole window" to KWin: switch the blur off instead. KWin only takes that in with the window's
+    // next frame, and one that has nothing more to draw (the launcher, closed and still mapped) has none: its blur stayed on the screen
     if (!m_enabled || region.isEmpty()) {
         KWindowEffects::enableBlurBehind(m_window, false);
+        if (m_live) {
+            m_window->update();
+        }
         m_live = false;
     } else {
         KWindowEffects::enableBlurBehind(m_window, true, region);

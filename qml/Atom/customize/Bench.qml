@@ -196,6 +196,14 @@ Item {
 
     // ---- what's in hand (Carry.qml): over the bar it shows where it would be, off it it's put away ----
     function lifted(what) { bench.arr.lift() }
+    // one of them in hand, from a button of its sheet: "island" or "item"
+    function pick(kind, id) {
+        const it = kind === "island" ? bench.arr.island(id) : bench.arr.things[id]
+        if (!it) return
+        if (kind === "island") islands.keep = id; else widgets.keep = String(id)
+        bench.carry.take({ kind: kind, id: id, name: it.name, icon: it.icon || "", symbol: it.symbol || "crop_7_5" }, bench)
+    }
+    function takes(at) { const p = bench.mapFromItem(null, at.x, at.y); return p.y > -bench.ui.d(40) && p.y < bench.head + bench.high + bench.ui.d(18) && p.x > 0 && p.x < bench.width }
     function over(what, at) {
         const p = bench.mapFromItem(null, at.x, at.y), arr = bench.arr
         const on = p.y > -bench.ui.d(40) && p.y < bench.head + bench.high + bench.ui.d(18)

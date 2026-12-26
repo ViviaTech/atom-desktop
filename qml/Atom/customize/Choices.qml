@@ -12,6 +12,7 @@ import "words.js" as Declared
 //   "bar.style"          the taskbar's: its style, "bar.option.<id>" what the style has to set, "bar.window.<key>" its place on the screen,
 //                        "bar.island.<id>.zone" or ".<what a style lets each island have>" one island's (Arrangement)
 //   "widget.<control>"   a KDE widget's own, the one that's open (WidgetBook)
+//   "here.<name>"        only the page's own, for as long as it's open (what goes into a file, what to wear of a KDE theme)
 // `target`: whose they are, a screen's name or "all".
 Item {
     id: c
@@ -38,19 +39,24 @@ Item {
         if (o.there === "materials") return Prefs.materialList.map(m => [m.key, m.name])
         if (o.there === "keyMaterials") return Prefs.materialList.filter(m => Prefs.keyMaterials.indexOf(m.key) >= 0).map(m => [m.key, m.name])
         if (o.thing) return Prefs.things(o.thing).map(t => [t.key, t.name])
-        return []
+        return c.there(o.path)
     }
+    function there(path) { return ((c.model.page || {}).there || {})[path] || [] }          // what's installed of it: `rice.py page` knows
     function said(path) { const o = c.option(path), v = c.get(path); return !o ? "" : o.kind === "choice" ? (c.answers(o).find(a => a[0] === v) || [])[1] || "" : c.text(o, v) }
     // a value in words
     function text(o, v) {
         if (v === "auto") return "Automatic"
         if (o.shown && o.shown[v]) return o.shown[v]
+        if (o.kind === "hour") { const m = /^(\d+):(\d+)$/.exec(String(v || "")); return m ? Region.time(new Date(2000, 0, 1, Number(m[1]), Number(m[2]))) : "" }
+        if (o.kind === "choice" && !o.of) return (c.answers(o).find(a => a[0] === v) || ["", String(v)])[1]
+        if (o.kind === "choice") return (o.names || {})[v] || String(v)
+        if (o.kind === "colour") return !v ? "none of its own" : String(v)[0] === "#" ? String(v).toUpperCase() : String(v)
         if (o.kind === "number") {
             if (o.unit === "%") return Math.round(v) + "%"
             if (o.unit === "ms" && v >= 1000) return (v / 1000).toFixed(1) + " s"
             if (o.unit) return Math.round(v * 100) / 100 + " " + o.unit
             if (o.lo >= 0 && o.hi <= 1) return Math.round(v / o.hi * 100) + "%"
-            return o.lo > 0 && o.hi <= 4 && o.step < 1 ? Words.times(v) : String(Math.round(v * 100) / 100)
+            return o.hi <= 4 && o.step < 1 ? (v === 0 ? "None" : "×" + (Math.round(v * 100) / 100).toFixed(Math.round(v * 100) % 10 ? 2 : 1)) : String(Math.round(v * 100) / 100)
         }
         return v === true ? "On" : v === false ? "Off" : String(v)
     }
@@ -60,8 +66,14 @@ Item {
     WatchedJson { id: strip; path: c.home + "/.local/state/rice/glimpse.json" }
     WatchedJson { id: colours; path: c.home + "/.local/state/rice/overrides.json" }
     WatchedJson { id: lights; path: c.home + "/.local/state/rice/rgb.json" }
-    function stored(o) {
-        const f = o.store === "strip" ? strip.value : o.store === "colours" ? (colours.value || {})[c.display] : lights.value
+    WatchedJson { id: kde; path: c.home + "/.local/state/rice/kde.json" }       // (atom/options/kdekeys.py: what KDE keeps itself, and the desktop's files)
+    function stored(o, display) {
+        const id = display || c.display
+        if (o.store === "kde" || o.store === "files") {
+            const all = kde.value || {}, v = o.store === "kde" ? all[o.path] : ((all.screens || {})[id] || {})[o.path]
+            return v === undefined || v === null ? o.default : v
+        }
+        const f = o.store === "strip" ? strip.value : o.store === "colours" ? (colours.value || {})[id] : lights.value
         const v = o.key.split(".").reduce((d, k) => d && typeof d === "object" ? d[k] : undefined, f || {})
         for (const mine in o.says || {}) if (o.says[mine] === v) return mine
         const r = Prefs.near(o, v)
@@ -74,7 +86,10 @@ Item {
         const o = c.option(path)
         return !o ? undefined : o.store ? c.stored(o) : Prefs.chosen(o, path, c.display)
     }
-    function get(path) { const v = c.drafts[path]; return v !== undefined ? v : c.kept(path) }
+    property var mine: ({})                     // "here.<name>": its value
+    function get(path) { if (path.startsWith("here.")) return c.mine[path]; const v = c.drafts[path]; return v !== undefined ? v : c.kept(path) }
+    // a value as `atom set` takes it
+    function typed(v) { return typeof v === "string" && /^[\w.:#+-]+$/.test(v) ? v : typeof v === "boolean" || typeof v === "number" ? String(v) : "'" + (typeof v === "string" ? v : JSON.stringify(v)).replace(/'/g, "'\\''") + "'" }
     function usual(path) { const o = c.option(path); return !!o && JSON.stringify(c.get(path)) === JSON.stringify(o.default) }
 
     // ---- the taskbar's: Plasma keeps those with its widget; the command goes through the bar's own bridge ----
@@ -108,6 +123,7 @@ Item {
     // ---- choosing ----
     property var waiting: ({})                  // the drafts still to be written
     function set(path, v) {
+        if (path.startsWith("here.")) { c.mine = Object.assign({}, c.mine, { [path]: v }); return }
         if (JSON.stringify(c.get(path)) === JSON.stringify(v)) return
         if (path.startsWith("bar.island.")) { const w = path.split("."); if (w[3] === "zone") c.arrangement.zone(w[2], v); else c.arrangement.props(w[2], { [w[3]]: v }); return }
         c.drafts = Object.assign({}, c.drafts, { [path]: v })
@@ -115,6 +131,19 @@ Item {
         c.wear()
         rest.restart()
     }
+    // ---- one screen's, for the others: its settings whose names start with one of `of` ----
+    function ownOf(of) {
+        const all = Object.assign({}, Declared.SETTINGS, Things.options), own = []
+        for (const path in all) if ((all[path].each || all[path].own) && of.some(p => path.startsWith(p))) own.push(path)
+        for (const w of c.widgets || []) if (of.indexOf("desk.") >= 0 && w.id !== w.thing.key) for (const o of w.thing.options || []) own.push("desk." + w.id + "." + o.id)       // (a second one of its kind)
+        return own
+    }
+    function on(path, s) { const o = c.option(path); return !o ? undefined : o.store ? c.stored(o, s.id) : Prefs.chosen(o, path, s.id) }
+    function alike(paths) {                     // the same on every screen as it is here
+        c.write()
+        for (const path of paths) { const v = c.get(path); if (c.option(path).own) for (const s of c.screens) Prefs.put(path, v, s.id); else Prefs.put(path, v) }
+    }
+    function take(paths, s) { for (const path of paths) c.set(path, c.on(path, s)) }           // ... as it is on screen `s`
     function reset(path) { const o = c.option(path); if (o) c.set(path, o.default) }
     // worn by the desktop before it's written
     function wear() {
@@ -154,6 +183,7 @@ Item {
     Connections { target: strip; function onChanged() { Qt.callLater(c.settle) } }
     Connections { target: colours; function onChanged() { Qt.callLater(c.settle) } }
     Connections { target: lights; function onChanged() { Qt.callLater(c.settle) } }
+    Connections { target: kde; function onChanged() { Qt.callLater(c.settle) } }
     onBarNowChanged: Qt.callLater(c.settle)
     onTargetChanged: { c.write(); c.settle(true) }
     // (the page is going: nothing is lost)

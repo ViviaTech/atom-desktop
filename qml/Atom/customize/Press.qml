@@ -17,6 +17,8 @@ Item {
     property alias buttons: mouse.acceptedButtons
     signal pressed()
     signal asked()                              // the right button, the Menu key
+    property bool menus: true                   // what it asks for then is its row's menu (Page.rowMenu)
+    onAsked: if (press.menus) press.ui.asked(press)
     property bool drags: false                  // it can be picked up: lifted, then moved until it's dropped (in the window's coordinates)
     signal lifted(point at)
     signal moved(point at)
@@ -27,7 +29,7 @@ Item {
 
     property bool focusStop: press.visible && press.enabled
     property string stopKind: "button"
-    readonly property string stopLabel: press.label
+    property string stopLabel: press.label
     property real ringGap: 4
     property real stopLead: 0                   // buttons of its own on it: where the first begins (Right goes on to them)
     function activate() { press.pressed() }

@@ -3,10 +3,13 @@
 #   page     it opens over the desktop at the place asked for; a style picked with the keys is worn and Ctrl+Z takes it back; what's typed is
 #            found and Enter puts it on the desktop; Esc leaves the desktop as it was, and the page opens again, as often as it's asked for
 #   screens  two of them: one or every one is changed; a look that comes with Atom, materials kept under a name, a message that comes
-#            meanwhile, a controller
+#            meanwhile
+#   pad      a controller: it chooses, takes back, finds, looks at the desktop, and moves an island of the taskbar
 #   taskbar  what's on it, moved with the pointer, taken off, put back and added; its ways to be laid out; a click on it in Plasma's edit mode
 #   keys     the same moves with the keys
 #   stick    a controller's left stick is the pointer there, in the launcher too, and A clicks after it; the D-pad has the settings (bin/pad.py)
+#   rows     what a setting can do: a right click has the way back to Atom's own; a switch of the Control Center is dragged to its place;
+#            what KDE keeps itself is there for KDE's programs
 #   tools/nested/test-customize.sh [OUT_DIR]        (copies the logs and the shots there)      ATOM_NESTED_RUNS="page taskbar": only those
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -44,7 +47,7 @@ def small(c, screen):
     return bar(c, screen, [("go", [(c + 1, "com.viviatech.launcher")])], [("time", [(c + 2, "com.viviatech.clock")])])
 
 
-for part in ("page", "stick"):
+for part in ("page", "pad", "rows", "stick"):
     (t / part).write_text("\n".join(small(1, 0) + desk(0)))
 (t / "screens").write_text("\n".join(small(1, 0) + small(20, 1) + desk(0) + desk(1)))
 for part in ("taskbar", "keys"):
@@ -78,7 +81,8 @@ print(json.dumps({"name": sys.argv[1], "pin": (json.loads(sys.argv[2] or "{}") o
                   "style": {s["name"]: (bar.looks(ss).get(s["id"]) or {}).get("style") for s in ss}, "on": [laid(b) for b in bar.bars()],
                   "desk": [w["id"] for w in (util.load_json(util.STATE / "desktop-Virtual-0.json") or {}).get("widgets", [])],
                   "materials": {s["name"]: {p: options.get(p + ".material", s["id"]) for p in ("taskbar", "launcher", "panels", "windows", "keyboard")} for s in ss},
-                  "mixes": [m["name"] for m in materials.mixes()], "steps": [s["what"] for s in undo.load()["steps"]]}))
+                  "mixes": [m["name"] for m in materials.mixes()], "steps": [s["what"] for s in undo.load()["steps"]],
+                  "set": {k: options.get(k) for k in ("motion.speed", "control.order", "windows.side")}}))
 PY
     shot "$1"
 }
@@ -107,13 +111,17 @@ customize look; sleep 2; shot looks; press "Northern light"; sleep 1.5; state lo
 undo; state look.undone
 customize "taskbar material"; sleep 2; press "Colour: Tinted dark"; press "Keep as a mix"; sleep 0.6; shot name; $F type "Mine" wait 500 key 28 wait 1500; state mix
 notify-send -a "Signal" "Over the page" "A message while the page is open" >/dev/null 2>&1; sleep 1.8; shot card
+I
+cat > "$t/part-pad" <<'I'
+listen
+$F move 700 300 wait 600
 exec 3> >(python3 "$REPO/tools/nested/pad.py" - > /dev/null)         # (one controller, plugged in all along)
 pad() { echo "gap:300 $*" >&3; sleep "$(python3 -c "print(0.7 + 0.4 * $#)")"; }
-sleep 1.5
-customize windows; sleep 2; pad down right; pad south; state pad.chosen
+sleep 1.5; state start
+customize "windows material"; sleep 2; pad down right; pad south; state pad.chosen
 pad start; sleep 1.5; state pad.undone                                                      # (≡ takes it back)
 pad north; sleep 0.6; shot pad.find; pad east; pad select; sleep 1.2; shot pad.look; pad east     # (Y finds; View: only the desktop, till the next button)
-pad east; pad east; sleep 1; state pad.left
+pad east; pad east; pad east; sleep 1; state pad.left
 customize taskbar; sleep 2.6; pad down
 for i in $(seq 30); do pad rb; [ "$(focus)" = "Launcher, an island" ] && break; done
 pad right; pad west; pad left; shot pad.held; pad south; state pad.moved; pad start; sleep 1.5; state pad.back
@@ -159,6 +167,15 @@ customize taskbar; sleep 2.6; K 106; to "Network speed"; hold; K 105; state held
 to "Network speed"; hold; K 108; state over; K 1; state let.go
 to "Network speed"; hold; K 108 28; state away; undo
 I
+cat > "$t/part-rows" <<'I'
+listen
+$F move 700 300 wait 600; state start
+customize motion; sleep 2.4; R set motion.speed 1.5; sleep 0.8; state fast
+$F move $(at "Speed") wait 300 click right wait 900; shot menu; K 108 28; state calm
+customize "panels control"; sleep 2.4
+$F move 700 300 wait 300 drag $(at "Do Not Disturb") $(at "Airplane mode") wait 1400; state moved; undo; state moved.undone
+customize windows; sleep 2.4; press "Buttons: Left"; state left; cp "$N/config/kwinrc" "$N/out/kwinrc.left"; undo; state left.undone; cp "$N/config/kwinrc" "$N/out/kwinrc.back"
+I
 cat > "$t/part-stick" <<'I'
 listen
 mkfifo "$N/keys"; exec 6<> "$N/keys"         # (what the daemon would press, for this session alone)
@@ -168,7 +185,7 @@ ATOM_PAD_TEST="$N/keys" python3 -B "$REPO/bin/pad.py" run > "$N/out/pad.log" 2>&
 exec 3> >(python3 "$REPO/tools/nested/pad.py" - > /dev/null 6>&-)
 pad() { echo "gap:250 $*" >&3; sleep "$(python3 -c "print(0.7 + 0.35 * $#)")"; }
 sleep 3
-customize windows; sleep 2.2; pad down; pad down; mark "keys on $(focus)"
+customize "windows material"; sleep 2.2; pad down; pad down; mark "keys on $(focus)"
 $F move 700 300 wait 300
 mark "push"; pad hold:400 stick-right; mark "let go"; state stick
 at "Material: Solid" > "$N/out/solid"; read -r x y < "$N/out/solid"
@@ -181,7 +198,7 @@ mark "over there"; $F move 700 300 wait 300; pad hold:300 stick-left; mark "done
 exec 3>&-; kill $daemon; exec 6>&-
 I
 chmod +x "$t/inner.sh"
-runs=${ATOM_NESTED_RUNS:-page screens taskbar keys stick}
+runs=${ATOM_NESTED_RUNS:-page screens pad taskbar keys rows stick}
 for part in $runs; do
     outputs=1; [ "$part" = screens ] && outputs=2
     PART="$t/part-$part" WALLS="$t/walls" ATOM_NESTED_OUTPUTS=$outputs ATOM_NESTED_ID=${ATOM_NESTED_ID:-customize}-$part "$here/run.sh" --plasma "$t/$part" "$t/inner.sh" 170 | tail -1 > "$t/$part.at" &
@@ -220,8 +237,8 @@ if part == "page":
     check("Esc leaves, and the desktop is back", away("left"), (S["left"]["pin"], other("desktop", "left")))
     check("it opens again, and again", is_up("again1") and is_up("again2"), [(S[s]["pin"], other("desktop", s)) for s in ("again1", "again2")])
     check("...and leaves nothing behind", away("left1") and away("left2") and other("left", "left2") < 0.01, [(S[s]["pin"], other("left", s)) for s in ("left1", "left2")])
+differ = lambda a, b: {k: (S[a][k], S[b][k]) for k in S[a] if k not in ("name", "steps", "pin") and S[a][k] != S[b][k]}
 if part == "screens":
-    differ = lambda a, b: {k: (S[a][k], S[b][k]) for k in S[a] if k not in ("name", "steps", "pin") and S[a][k] != S[b][k]}
     check("a style, for this screen", style("one") == ["bubbles", "islands"], style("one"))
     check("All: for every screen", style("all") == ["full", "full"], style("all"))
     check("two steps back: as it was", differ("start", "undone") == {}, differ("start", "undone"))
@@ -231,14 +248,15 @@ if part == "screens":
     check("materials kept under a name", "Mine" in S["mix"]["mixes"], S["mix"]["mixes"])
     card = re.findall(r"ATOM card at card Over the page (\d+) (\d+)", log)
     check("a message that comes meanwhile is seen", bool(card), card)
-    chosen, was = (S[s]["materials"][A]["windows"] for s in ("pad.chosen", "mix"))
+if part == "pad":
+    chosen, was = (S[s]["materials"][A]["windows"] for s in ("pad.chosen", "start"))
     check("a controller chooses", chosen != was, (was, chosen))
-    check("...takes it back with its menu button", differ("mix", "pad.undone") == {}, differ("mix", "pad.undone"))
+    check("...takes it back with its menu button", differ("start", "pad.undone") == {}, differ("start", "pad.undone"))
     pad = log.split("ATOM settings run")[-1]
     check("...finds, and looks at the desktop", "a line to type in true" in pad and "looks at the desktop true" in pad, pad[-300:])
     laid = lambda s: S[s]["on"][0]
-    check("...picks an island up and leaves it somewhere else", laid("pad.moved") != laid("mix") and "clock" in str(laid("pad.moved")["start"] + laid("pad.moved")["center"]), laid("pad.moved"))
-    check("...and back", laid("pad.back") == laid("mix"), laid("pad.back"))
+    check("...picks an island up and leaves it somewhere else", laid("pad.moved") != laid("start") and "clock" in str(laid("pad.moved")["start"] + laid("pad.moved")["center"]), laid("pad.moved"))
+    check("...and back", laid("pad.back") == laid("start"), laid("pad.back"))
     check("...and leaves", S["pad.chosen"]["pin"] == A and S["pad.left"]["pin"] == "", (S["pad.chosen"]["pin"], S["pad.left"]["pin"]))
 if part == "taskbar":
     on = lambda s: S[s]["on"][0]
@@ -264,6 +282,14 @@ if part == "keys":
     check("Enter again keeps it", on("stepped") != on("start") and "network" in str(on("stepped")["end"]) and on("stepped.undone") == on("start"), (on("stepped"), on("stepped.undone")))
     check("Esc puts it back", on("let.go") == on("start"), on("let.go"))
     check("Down takes it off", on("away")["away"] == ["network"], on("away"))
+if part == "rows":
+    chose = lambda s, k: S[s]["set"][k]
+    check("a right click has the way back to Atom's own", (chose("fast", "motion.speed"), chose("calm", "motion.speed")) == (1.5, 1.0), (chose("fast", "motion.speed"), chose("calm", "motion.speed")))
+    order = chose("moved", "control.order")
+    check("a switch dragged to its place", "dnd" in order and "airplane" in order and order.index("dnd") > order.index("airplane"), order)
+    check("...and back", differ("calm", "moved.undone") == {}, differ("calm", "moved.undone"))
+    check("a window's buttons on the left, for KWin", chose("left", "windows.side") == "left" and re.search(r"ButtonsOnLeft=\S*X", text("kwinrc.left")), text("kwinrc.left")[-600:])
+    check("...and back", chose("left.undone", "windows.side") == chose("start", "windows.side") and not re.search(r"ButtonsOnLeft=\S*X", text("kwinrc.back")), text("kwinrc.back")[-600:])
 if part == "stick":
     step = lambda a, b: log.split(f"ATOM ## {a}")[-1].split(f"ATOM ## {b}")[0]
     first = re.search(r"ATOM ## keys on (.*) \d+", log)

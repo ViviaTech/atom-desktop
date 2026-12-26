@@ -9,6 +9,7 @@ var STEP = 148          // from one to the next while they're apart
 // The poses were drawn on 2226 x 1252 (a 27" 1440p screen), and so they are written here; `o` is the screen they're for:
 //   w, h      its size
 //   room      { x, y, w, h }: what's free for the desktop when it lies flat beside a sheet
+//   bare      nothing lies under the picture: it stands lower
 // A pose is { x, y, z, k: its size, rx, ry, rz, about: the line it leans about (down from its top), lift: between two layers }.
 var W = 2226, H = 1252, ROOM = 1402
 function pose(name, o) {
@@ -25,8 +26,8 @@ function pose(name, o) {
     switch (name) {
     case "all": return at(592, 790, 0.5, 57, 0, -36, 0, STEP, 1)
     case "side": return at(214, 772, 0.43, 57, 0, -36, 0, STEP, r)
-    case "open": return at(150, 172, 0.6, 6, -21, 0, -120, STEP, r)
-    case "near": return at(236, 176, 0.52, 6, -21, 0, -120, STEP, r)
+    case "open": return at(150, o.bare ? 274 : 172, 0.6, 6, -21, 0, -120, STEP, r)
+    case "near": return at(236, 176, 0.52, 6, -21, 0, -120, STEP, r)          // (a little further off: what stands out is large)
     case "deep": return at(330, 226, 0.54, 7, -34, 0, -260, STEP, r)
     case "flat": return flat(0, 0)
     case "lean": return flat(24, o.h)
@@ -40,7 +41,7 @@ function pose(name, o) {
 // the way takes it from there: it never stops to start again. `at`, `speed`, `aim`: { name: number }, `dt` in seconds.
 // -> { at, speed, there: every one has arrived (`near`: ... that many times as near as it has to be), near: nothing of it is still seen to move }
 const OFF = 70, REST = 8.4
-const FINE = { k: 0.0002, rx: 0.02, ry: 0.02, rz: 0.02, away: 0.002 }         // when one has arrived; the rest, in px
+const FINE = { k: 0.0002, rx: 0.02, ry: 0.02, rz: 0.02, away: 0.002, plate: 0.0004, panel: 0.0004 }         // when one has arrived; the rest, in px
 function glide(at, speed, aim, dt, near) {
     const fast = Math.exp(-OFF * dt), slow = Math.exp(-REST * dt), out = { at: {}, speed: {}, there: true, near: true }
     for (const k in aim) {
@@ -61,6 +62,23 @@ function depth(layer, name, picked, hot) {
     if (name === "side") return i
     if (name === "open" || name === "near") return layer === picked ? 1.28 : 0
     return 0
+}
+
+// Seen from the side the picture itself comes apart (pose "deep"): its pieces, far to near, each this many px off the one before, and what's looked at
+// between them. `n`: how many there are before the back, `at`: the first of them that stands in front of it (n + 1: none does)
+var PIECE = 210
+function piece(i) { return PIECE * i / STEP }
+function among(at) { return PIECE * (at - 0.5) / STEP }
+
+// ---- what a layer holds, where it isn't there at its own size: { k, x, y }, from its top left ----
+// The launcher has a screen to itself, which would hide all that's under it: off the desktop it's a plate, larger where it's looked at
+function plate(name, picked) { return name === "home" ? 1 : picked === "launcher" && name === "open" ? 0.74 : 0.56 }
+function plateAt(k, w, h) { return { k: k, x: (1 - k) * w / 2, y: (1 - k) * h * 0.3 } }
+// A panel stands in a corner, by the island it came from; looked at, it comes to the middle, larger. `r`: where it is, on a screen of w x h
+function panel(name, picked, r, w, h) {
+    if (name !== "open" || picked !== "panels" || !r || !(r.w > 0) || !(r.h > 0)) return { k: 1, x: 0, y: 0 }
+    const k = Math.min(1.25, h * 0.86 / r.h, w * 0.86 / r.w)
+    return { k: k, x: w * 0.5 - (r.x + r.w / 2) * k, y: h * 0.5 - (r.y + r.h / 2) * k }
 }
 
 // ---- matrices: rows of a 4 x 4, as Qt.matrix4x4() takes them ----
@@ -129,14 +147,15 @@ function hit(planes, X, Y) {
     return pane
 }
 
-// ---- how much of a layer shows: all of them while they're apart (the one pointed at lit), else the desktop and what a place is about ----
+// ---- how much of a layer shows: all of them while they're apart (the one pointed at lit), else the desktop and what a place is about, which
+// the rest makes room for where it's lifted out ----
 // (`had`: what was open over the desktop, "launcher" or nothing: it's lifted off with the rest)
 function light(layer, name, picked, hot, had) {
     if (name === "home") return (layer === "launcher" || layer === "panels") && layer !== had ? 0 : 1
-    if (picked === "launcher" && name !== "all" && name !== "side") return layer === "wall" || layer === "launcher" ? 1 : 0      // (it has the screen to itself)
+    if (name === "deep") return layer === "wall" ? 1 : 0
     if (name === "all" || name === "side") return !hot || hot === layer ? 1 : layer === "wall" ? 0.62 : 0.38
-    if (layer === "windows" || layer === "launcher" || layer === "panels" || layer === "pointer") return picked === layer ? 1 : 0
-    return 1
+    if (picked === layer) return 1
+    return layer === "windows" || layer === "launcher" || layer === "panels" || layer === "pointer" ? 0 : (name === "open" || name === "near") && layer !== "wall" ? 0.5 : 1
 }
 
 // ---- KWin's windows (atom/js/windows.js) as layers ----

@@ -1,5 +1,6 @@
 import QtQuick
 import Rice
+import "places/rows.js" as R
 
 // One sheet of settings: its name, what can be done with all of it, and its rows. Under another one (`under` of them) it steps back to
 // the left, smaller and darker, with its name down its edge: pressing it comes back to it.
@@ -17,6 +18,7 @@ Item {
     readonly property bool front: sheet.under === 0
     readonly property bool open: sheet.front && !sheet.gone && sheet.come >= 0.5 && inside.opacity >= 0.5     // it can be used
     readonly property alias view: flick
+    readonly property bool mine: (sheet.level.groups || []).some(g => g && R.mine(sheet.c, g))        // some of it is the one screen's alone
     readonly property alias rows: list
     property bool here: false                   // it's there: what changes now is seen to change
     property real come: 0                       // how far in it is, 0 to 1 (one that lies under another from the start only fades in)
@@ -33,7 +35,9 @@ Item {
     Behavior on off { NumberAnimation { duration: sheet.ui.ms(150); easing.type: Easing.OutQuad } }
     onGoneChanged: { sheet.off = sheet.gone ? 1 : 0; if (!sheet.gone && sheet.come < 1) coming.restart() }
 
-    height: Math.min(sheet.room, head.height + list.height + ui.d(44))
+    property real over: 0                       // how high the one on top is: as high as that while it's under it
+    readonly property real full: Math.min(sheet.room, head.height + list.height + ui.d(44))
+    height: !sheet.front && sheet.over > 0 ? sheet.over : sheet.full
     Behavior on height { enabled: sheet.here && sheet.open; Glide { ui: sheet.ui; of: 420 } }
     transformOrigin: Item.Left
     x: (sheet.slides ? (1 - sheet.come) * ui.d(70) : 0) - sheet.deep * ui.d(42) + (sheet.back ? sheet.off * ui.d(40) : 0)
@@ -49,7 +53,7 @@ Item {
         border { width: 1; color: sheet.ui.rim }
         Behavior on color { enabled: sheet.here; ColorAnimation { duration: sheet.ui.ms(240) } }
     }
-    MouseArea { anchors.fill: parent; hoverEnabled: true; onWheel: event => event.accepted = true }      // (the picture behind doesn't take what misses a row)
+    MouseArea { anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.AllButtons; onWheel: event => event.accepted = true }      // (the picture behind doesn't take what misses a row)
 
     Item {
         id: inside
@@ -62,7 +66,7 @@ Item {
             id: head
             width: parent.width
             height: sheet.ui.d(76)
-            PushChip { id: back; visible: sheet.level.at.length > 1; anchors { left: parent.left; leftMargin: sheet.ui.d(18); verticalCenter: parent.verticalCenter; verticalCenterOffset: sheet.ui.d(4) } ui: sheet.ui; quiet: true; icon: "arrow_back"; label: "Back"; line: "Back to where you came from."; onPressed: sheet.host.back() }
+            PushChip { id: back; visible: sheet.level.at.length > 1; anchors { left: parent.left; leftMargin: sheet.ui.d(18); verticalCenter: parent.verticalCenter; verticalCenterOffset: sheet.ui.d(4) } ui: sheet.ui; quiet: true; icon: sheet.level.picks ? "check" : "arrow_back"; label: sheet.level.picks ? "Done" : "Back"; line: sheet.level.picks ? "That's the one." : "Back to where you came from."; onPressed: sheet.host.back() }
             Label {
                 anchors { left: back.visible ? back.right : parent.left; leftMargin: sheet.ui.d(back.visible ? 6 : 26); right: tools.left; rightMargin: sheet.ui.d(10); verticalCenter: back.verticalCenter }
                 ui: sheet.ui; wide: true; size: 27; weight: 620
@@ -70,8 +74,26 @@ Item {
             }
             Row {
                 id: tools
-                anchors { right: parent.right; rightMargin: sheet.ui.d(22); verticalCenter: back.verticalCenter }
+                anchors { right: parent.right; rightMargin: sheet.ui.d(24); verticalCenter: back.verticalCenter }
                 spacing: sheet.ui.d(6)
+                Press {                         // whose this is: one screen's (a press puts it on the others, or takes theirs), or everybody's
+                    id: whose
+                    readonly property bool one: sheet.mine && !sheet.c.all
+                    ui: sheet.ui
+                    visible: sheet.front && sheet.c.many && sheet.level.shared !== true
+                    enabled: whose.one
+                    focusStop: visible && enabled
+                    cursor: whose.one ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: screen.implicitWidth + sheet.ui.d(whose.one ? 40 : 20); height: sheet.ui.d(29)
+                    radius: sheet.ui.d(9)
+                    label: screen.text
+                    line: whose.one ? "Only this screen's. Press to put it on the others, or take theirs." : sheet.mine ? "What you set here holds on every screen." : "The same on every screen."
+                    onPressed: sheet.host.copies(whose)
+                    Rectangle { anchors.fill: parent; radius: whose.radius; color: whose.one && whose.lit ? sheet.ui.g3 : sheet.ui.g2; Behavior on color { ColorAnimation { duration: Tokens.fast } } }
+                    Label { id: screen; x: sheet.ui.d(10); anchors.verticalCenter: parent.verticalCenter; ui: sheet.ui; size: 15; weight: Font.DemiBold; dim: !(whose.one && whose.lit); text: whose.one ? sheet.c.shown.label || "This screen" : "Every screen" }
+                    Sym { visible: whose.one; anchors { right: parent.right; rightMargin: sheet.ui.d(7); verticalCenter: parent.verticalCenter } ui: sheet.ui; size: 17; text: "expand_more"; color: sheet.ui.dim }
+                }
                 Repeater {
                     model: sheet.level.tools || []
                     PushChip { required property var modelData; ui: sheet.ui; high: 34; symbol: 19; quiet: modelData.quiet === true; text: modelData.name; icon: modelData.icon || ""; line: modelData.line || ""; onPressed: sheet.host.run(modelData.run, modelData.with) }

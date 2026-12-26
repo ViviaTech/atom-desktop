@@ -228,6 +228,45 @@ class Results(unittest.TestCase):
         os.utime(self.img, (1, 1))
         self.assertNotEqual(a, depth.near(self.img, self.s, 0.5))
 
+    def test_told_where_to_stand(self):
+        d = np.zeros((90, 160), np.float32)
+        d[:], d[40:], d[60:], d[75:] = 0.05, 0.3, 0.6, 1
+        ts = [p["t"] for p in depth.planes(d)]
+        self.assertEqual(len(ts), 3)
+        self.assertEqual([[p["t"] for p in depth.cut(d, w)] for w in ("far", "nearest", "behind")], [ts[:1], ts[-1:], ts[1:2]])
+        self.assertEqual(depth.cut(np.zeros((90, 160), np.float32), "nearest"), [])
+
+    def test_the_picture_in_its_pieces(self):
+        """A green ground before a blue sky, somebody red on it: the back has neither, the ground has nobody on it, and one over the other they're
+        the picture."""
+        im = Image.new("RGB", (2560, 1440), (30, 60, 200))
+        ImageDraw.Draw(im).rectangle((0, 800, 2560, 1440), fill=(30, 160, 40))
+        ImageDraw.Draw(im).rectangle((1100, 500, 1400, 1440), fill=(220, 30, 30))
+        im.save(self.img)
+        d = np.full((144, 256), 0.05, np.float32)
+        d[80:] = 0.5
+        d[50:, 110:141] = 0.95
+        self.assertEqual(depth.apart(self.img, self.s), [])
+        depth.save_depth(d, depth.map_of(self.img, self.s))
+        some = depth.make_apart(self.img, self.s, d)
+        self.assertEqual([p["t"] for p in some], [0.0] + [round(p["t"], 3) for p in depth.planes(d)])
+        self.assertEqual((some, len(some)), (depth.apart(self.img, self.s), 3))
+        ims = [Image.open(p["file"]).convert("RGBA") for p in some]
+        self.assertEqual({i.size for i in ims}, {(1600, 900)})
+        back, ground, them = (np.asarray(i).astype(int) for i in ims)
+        self.assertEqual(back[..., 3].min(), 255)
+        self.assertTrue((back[..., 2] > back[..., 0] + 60).all() and (back[..., 2] > back[..., 1] + 60).all(), "something of what's near is left on the back")
+        self.assertTrue(ground[340, 780, 3] > 250 and ground[700, 100, 3] > 250 and ground[200, 100, 3] < 5)
+        self.assertGreater(ground[700, 780, 1], ground[700, 780, 0] + 60, "they're still on the ground")
+        self.assertTrue(them[700, 780, 3] > 250 and them[700, 780, 0] > 200 and them[700, 100, 3] < 5)
+        whole = ims[0]
+        for i in ims[1:]:
+            whole = Image.alpha_composite(whole, i)
+        off = np.abs(np.asarray(whole.convert("RGB")).astype(int) - np.asarray(im.resize((1600, 900))).astype(int)).max(axis=2)
+        self.assertLess((off > 40).mean(), 0.01)
+        with mock.patch.object(depth, "mask", side_effect=AssertionError("made again")):
+            depth.make_apart(self.img, self.s, d)
+
     def test_the_queue(self):
         self.assertFalse(depth.request([]))
         self.assertFalse(depth.QUEUE.exists() or self.started)
@@ -236,6 +275,9 @@ class Results(unittest.TestCase):
         q = json.loads(depth.QUEUE.read_text())["screens"]
         self.assertEqual({s["name"]: s["image"] for s in q}, {"DP-1": "/other.png", "DP-2": str(self.img)})
         self.assertEqual(self.started, [1, 1])
+        depth.request([self.s], apart=True)
+        depth.request([self.s, dict(self.s, name="DP-2")])              # (somebody else asks for its depth meanwhile)
+        self.assertEqual({s["name"]: s.get("apart") for s in json.loads(depth.QUEUE.read_text())["screens"]}, {"DP-1": True, "DP-2": None})
 
     def test_what_nobody_looks_at_goes(self):
         depth.DIR.mkdir()
@@ -297,6 +339,19 @@ class Compute(Results):
         self.assertEqual(len(self.opened), 1)
         show.again()                                                    # (all of it is on file now)
         self.assertFalse(depth.QUEUE.exists())
+
+    def test_the_page_asks_for_the_pieces(self):
+        im = Image.new("RGB", (2560, 1440), (40, 70, 130))
+        ImageDraw.Draw(im).polygon([(1500, 1440), (2150, 700), (2560, 980), (2560, 1440)], fill=(230, 80, 50))
+        self.run_on(im)
+        there = lambda: json.loads(show.file("DP-1").read_text())["apart"]
+        self.assertEqual(there(), [])
+        self.assertFalse(show.apart("DP-7"))
+        self.assertTrue(show.apart("DP-1"))
+        self.assertEqual(self.job.compute(), 0)
+        self.assertGreater(len(there()), 1)
+        self.assertTrue(all(Path(p["url"].removeprefix("file://")).is_file() for p in there()))
+        self.assertEqual(len(self.opened), 1, "the depth was on file")
 
     def test_a_calm_sky_keeps_the_plain_clock(self):
         e = self.run_on(Image.new("RGB", (2560, 1440), (40, 70, 130)))

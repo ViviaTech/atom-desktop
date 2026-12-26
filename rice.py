@@ -311,8 +311,12 @@ def meant(what, word, there):
 
 def customize(at, screen=None, tab=0):
     """`atom customize [PLACE [PART...]]`: the page, opened there (qml/Atom/customize)"""
-    from atom import bar
-    bar.post({"panel": "customize", "screen": "" if screen in (None, "focused", "all") else screen, "args": {"at": at, "tab": tab}}, "open")
+    from atom import bar, screens
+    if screen in (None, "focused", "all"):
+        screen = ""
+    elif screen not in (there := [s["name"] for s in screens.screens()]):
+        sys.exit(meant("screen", screen, there))
+    bar.post({"panel": "customize", "screen": screen, "args": {"at": at, "tab": tab}}, "open")
 
 
 def open_panel(name, screen=None):
@@ -525,7 +529,7 @@ def command(arg, args, target, screen_given):
     elif arg == "wallpaper-dir":
         print(walls.WALLDIR)
     elif arg == "page":
-        print(json.dumps(theme.page()))
+        print(json.dumps(theme.page_more() if args[1:] == ["more"] else theme.page()))
     elif arg == "walls-index":       # every wallpaper's mood, hue and palette (their names on the Customize page)
         from atom import wallindex
         print(wallindex.write())
@@ -710,6 +714,8 @@ def command(arg, args, target, screen_given):
         from atom import sounds
         if len(args) < 2:
             print("\n".join(f"{i}  {n}" for i, n in sounds.installed().items()))
+        elif args[1] == "now" and args[2:]:         # (the shell: it's that moment)
+            sounds.moment(*args[2:5])
         elif not sounds.play(args[1], (args[2:] or [None])[0]):
             sys.exit(f"there's no sound for {args[1]!r}")
     elif arg == "font" and len(args) > 1:

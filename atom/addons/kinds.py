@@ -133,7 +133,7 @@ def _sized(r, t):
 
 
 BACKS = {"auto": "When needed", "none": "Nothing", "shade": "Soft shade", "glass": "Glass"}
-DEPTHS = {"auto": "Automatic", "front": "In front", "behind": "Behind what's near"}
+DEPTHS = {"auto": "Automatic", "front": "Nothing", "nearest": "The nearest", "behind": "What's near", "far": "All but the far"}
 SHOWS = {"auto": "Automatic", "card": "By itself", "line": "A line of the clock's"}
 
 
@@ -144,7 +144,7 @@ def _stands(t):
     if t["back"]:
         yield Option("back", Choice(BACKS), "auto", "Behind it", "By itself: a shade, only where the picture is too busy to read on.", words="background backing transparent")
     if t["depth"]:
-        yield Option("depth", Choice(DEPTHS), "auto", "Depth", "What's near in the picture can stand in front of it.", words="behind foreground 3d")
+        yield Option("depth", Choice(DEPTHS), "auto", "What stands in front of it", "Found in each picture by itself.", words="depth effect behind foreground 3d")
     if t["brief"]:
         yield Option("shows", Choice(SHOWS), "auto", "It shows", "By itself: a card on one screen, a line under the others' clocks.", words="card line")
 

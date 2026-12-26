@@ -31,5 +31,6 @@ QtObject {
     property Item over: null
     property Item focused: null
     property bool keyed: false                  // the keys are in use, not the pointer
+    signal asked(Item on)                       // the right button on it, the Menu key
     readonly property string line: { const it = ui.keyed ? ui.focused : ui.over; return it ? it.line || "" : "" }
 }

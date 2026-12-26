@@ -88,9 +88,26 @@ def with_widget(t, name, island="", zone=""):
     return t
 
 
-def add(listed, name, island="", zone=""):
+def with_other(t, name, b, old):
+    """Template `t` of bar `b` with widget `name` where its widget `old` (an id) is, which goes to the stash."""
+    layout = layout_of(b)
+    z, i, n = next(((z, i, isl["items"].index(old)) for z in bar.ZONES for i, isl in enumerate(layout["zones"][z]) if old in isl["items"]), (None, 0, 0))
+    if z is None:
+        raise ValueError(f"no widget {old} on bar {b['id']}")
+    isl = t["zones"][z][i]
+    t = with_widget(t, name, f"{isl['id']}:{n}")
+    t["stash"].append(t["zones"][z][i]["widgets"].pop(n + 1))
+    return t
+
+
+def add(listed, name, island="", zone="", instead=0):
     """Widget `name` (as the shelf has it: a plugin, "com.viviatech.button#module/id") onto the bars `listed`: as with_widget(), but
-    where a bar has no island `island`, one of its own. A module's that is off comes on with it."""
+    where a bar has no island `island`, one of its own; `instead` of the widget with that id, which is put away. A module's that is
+    off comes on with it."""
+    if instead:
+        listed = [b for b in listed if any(w["id"] == instead for w in b["widgets"])]
+        if not listed:
+            raise ValueError(f"no widget {instead} there")
     there, module = widgets.find(name)
     if not there:
         raise ValueError(f"no widget {name!r} (atom bar catalog lists them)")
@@ -102,7 +119,7 @@ def add(listed, name, island="", zone=""):
         if t is None:
             raise ValueError(f"bar {b['id']} has no layout yet")
         has = any(i["id"] == _spot(island)[0] for z in bar.ZONES for i in t["zones"][z])
-        r = bar.apply(b["id"], with_widget(t, name, island if has or n == 0 else "", zone))
+        r = bar.apply(b["id"], with_other(t, name, b, instead) if instead else with_widget(t, name, island if has or n == 0 else "", zone))
         if "error" in r:
             raise ValueError(r["error"])
         done.append(b["id"])

@@ -9,12 +9,15 @@
 #   keys    Meta+S and Meta+N open and close their panels, Meta+C stays with what has it; a key given on KDE's page works and
 #           is in the hint; the System panel's tabs and button are reached with them too
 #   quiet   Do Not Disturb, yours or one an app asks for, holds the cards but not a critical one; the list has them all
+#   sound   (a home of its own) what comes in is heard: one sound for a burst, its app's own where it has one, none while it's quiet;
+#           a job that took a while is heard as it's done
 #   tools/nested/test-news.sh [PART...]            exit 0 = all good
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
+mkdir "$t/walls" && cp "$(ls "$HOME"/Pictures/Wallpapers/*.* | head -1)" "$t/walls/" && export WALLS=$t/walls
 export MAIN_PAL=$("$here/main-palette.sh") || exit 2
 {
     printf '[Containments][1]\nactivityId=\nformfactor=2\nimmutability=1\nlastScreen=0\nlocation=4\nplugin=org.kde.panel\nwallpaperplugin=org.kde.image\n\n'
@@ -63,6 +66,11 @@ printf '[mine]\n_k_friendly_name=Mine\nthing=Meta+C,none,Thing\n' > "$t/shortcut
 cat > "$t/inner.sh" <<'I'
 #!/bin/bash
 source "$ATOM_NESTED/env.sh"
+if [ $PART = sound ]; then
+    source "$REPO/tools/nested/home.sh"
+    own_home
+    R set sounds.notice on; R set sounds.done on
+fi
 source "$REPO/tools/nested/news.sh"
 [[ $PART = place || $PART = keys ]] && printf '[PlasmaViews][Panel 1]\nfloating=0\n\n[PlasmaViews][Panel 1][Defaults]\nthickness=52\n' > "$N/config/plasmashellrc"
 palette
@@ -152,6 +160,16 @@ quiet)
     step app;     app '{"hush":true}'; app "{\"say\":\"d\",\"title\":\"Held\",\"text\":\"by an app\",$ana}"; $F wait 1500
     step list;    press "$(island notifications)" 1500; shot quiet-list
     ;;
+sound)
+    step burst;   app '{"say":"a","app":"Mail","title":"One","text":"x"}'; app '{"say":"b","app":"Mail","title":"Two","text":"y"}'; $F wait 1800
+    step own;     app '{"say":"c","app":"Chat","title":"Three","text":"z","sound":"bell"}'; $F wait 1800
+    step held;    kwriteconfig6 --notify --file plasmanotifyrc --group DoNotDisturb --key Until "2099,1,1,0,0,0"; $F wait 700
+                  app '{"say":"d","app":"Mail","title":"Four","text":"x"}'; $F wait 1500
+                  kwriteconfig6 --notify --file plasmanotifyrc --group DoNotDisturb --key Until --delete ""; $F wait 700
+    step job;     app '{"job":"copy","title":"Copying","totalBytes":100,"processedBytes":50,"percent":50}'; app '{"job":"short","title":"Copying","totalBytes":100,"processedBytes":50,"percent":50}'
+                  $F wait 1500; app '{"end":"short"}'; $F wait 7500
+    step done;    app '{"end":"copy"}'; $F wait 1200
+    ;;
 keys)
     chord() { $F keydown $META wait 60 key $1 wait 60 keyup $META wait "${2:-1300}"; }
     app '{"say":"b","app":"Battery","title":"Plug in now","text":"4 % left"}'; $F wait 8500
@@ -175,7 +193,7 @@ step end
 kill $page $newsapp; stop_plasma
 I
 chmod +x "$t/inner.sh"
-parts=("$@"); [ $# -gt 0 ] || parts=(job reply list undo place quiet keys)
+parts=("$@"); [ $# -gt 0 ] || parts=(job reply list undo place quiet keys sound)
 for p in "${parts[@]}"; do
     rc=appletsrc keys=
     [[ $p = place || $p = keys ]] && rc=appletsrc-place
@@ -239,6 +257,13 @@ for p in "${parts[@]}"; do
         hasnt "an app may ask for it too" app "ATOM card at" "$L"
         ok "the list has them" "$(between list "$L" | grep -o "ATOM news at message [0-9]*" | sort -u | wc -l)" 2
         has "their buttons too" list "ATOM news at Reply" "$L" ;;
+    sound)
+        heard() { between "$1" "$L" | grep -c "ATOM news run sound $2"; }
+        ok "two at once make one sound" "$(heard burst notice)" 1
+        ok "one with a sound of its own has that" "$(heard own "of its own") $(heard own notice)" "1 0"
+        ok "nothing while it's quiet" "$(heard held "")" 0
+        ok "a short job says nothing" "$(heard job "")" 0
+        ok "a long one is heard as it's done" "$(heard done done)" 1 ;;
     keys)
         has "Meta+N opens the notifications" news 'shell kind "notifications"' "$L"
         has "and closes them" again 'shell kind ""' "$L"

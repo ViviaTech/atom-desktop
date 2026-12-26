@@ -7,6 +7,7 @@
     depth.py setup       only the setup: the venv (pinned: atom/data/depth-requirements.txt) and the model
                          (pinned by sha256), with progress in ~/.cache/rice/depth/status.json (the Customize page)
     depth.py status      the state, as JSON
+    depth.py apart SCREEN    the picture on that screen in its pieces, for the Customize page to show from the side
     depth.py remove      delete the venv, the model and every result (frees the disk; the effect stays off)
     depth.py enable|disable|doctor     the native module's hooks (rice.py modules enable|disable depth)
     depth.py compute     (inside the venv) the queued screens' pictures
@@ -228,6 +229,8 @@ def compute():
             at |= set(lock.planes(img, s, cfg))
         for plane in sorted(at):
             depth.make_near(img, s, plane, d)
+        if s.get("apart"):
+            depth.make_apart(img, s, d)
         util.log("depth: %s on %s: %s (%.1f s)", Path(img).name, s["name"], f"{len(at)} planes to stand at" if at else "nothing to stand behind",
                  time.monotonic() - t)
     show.again(cfg)
@@ -305,6 +308,9 @@ def main(argv):
     if cmd == "status":
         print(json.dumps(dict(depth.status(), installed=ready(), enabled=depth.enabled())))
         return 0
+    if cmd == "apart":
+        from atom.desk import show
+        return 0 if show.apart(argv[2] if len(argv) > 2 else "") else 1
     if cmd == "compute":
         return compute()
     if cmd in ("enable", "disable", "doctor", "remove"):

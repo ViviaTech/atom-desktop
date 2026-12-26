@@ -24,6 +24,7 @@ Item {
     property string under_: ""                  // (tests: said when it changes)
     readonly property var levels: Places.levels(here, page.at)
     readonly property var level: page.levels[page.levels.length - 1] || null
+    readonly property string levelTray: page.level && page.level.tray || ""
     readonly property var place: Places.find(page.at[0] || "")
     function go(to) {
         const list = Places.way(here, Array.prototype.slice.call(to || []).map(String)), was = page.crumbs
@@ -56,7 +57,7 @@ Item {
     }
 
     // ---- what there is, and its look ----
-    Commands { id: commands; screenName: page.screenName; onTurned: (words, back) => foot.say(words); onChanged: did => foot.say(did + ". Undo takes it back.") }
+    Commands { id: commands; screenName: page.screenName; onTurned: (words, back) => foot.say(words); onChanged: did => foot.say(did + ".", true); onFailed: why => foot.say(why || "That didn't work.") }
     RicePalette { id: colours; output: page.screenName }
     RicePalette { id: theirs; output: here.shown.name || page.screenName }
     Here { id: here; model: commands; pal: theirs; book: book; pictured: here.shown.name === stage.showing }
@@ -75,6 +76,38 @@ Item {
     WidgetBook { id: book; x: -20000; c: here; applet: page.place && page.place.applet && page.wanted ? page.place.applet(here, page.at) : null }
     function run(name, w, extra) { deeds.run(name, w, extra) }
     function ask(what) { asker.show(what) }     // (a name for something: Ask.qml)
+    function menu(what) { menus.show(what) }    // (what can be done with one thing: Menu.qml)
+    function say(words) { foot.say(words) }
+    // a sheet over this one, to pick from a long list for the setting at `path` (places.js PICKS)
+    function pick(kind, path) { page.go(page.at.concat("pick " + kind + " " + path)) }
+    function pickUp(kind, id) { if (page.at[0] === "desktop") yard.pick(id); else bench.pick(kind, id) }
+    function pressed() { return ui.keyed ? ui.focused : ui.over }
+    // the setting something on a sheet belongs to: what else can be done with it
+    function rowMenu(on) {
+        let row = on
+        while (row && !(row.spec && row.usually !== undefined)) row = row.parent
+        if (!row || !row.path || row.path.startsWith("here.") || row.option.default === undefined) return
+        const own = here.many && !here.all && (row.option.each || row.option.own), plain = !row.path.startsWith("bar.") && !row.path.startsWith("widget.") && !!here.option(row.path)
+        const items = [!row.usual && { name: row.usually ? "As Atom has it: " + row.usually : "As Atom has it", icon: "restart_alt", act: () => row.back() },
+                       own && { name: "The same on every screen", icon: "select_all", act: () => { here.alike([row.path]); page.say(row.name + " is the same on every screen now.") } },
+                       plain && { name: "Copy as a command", icon: "terminal", act: () => { clip.text = "atom set " + row.path + " " + here.typed(row.value); clip.selectAll(); clip.copy(); page.say("Copied: " + clip.text) } }].filter(i => i)
+        if (items.length) page.menu({ from: on, name: row.name || row.option.name, items: items })
+    }
+    Connections { target: ui; function onAsked(on) { page.rowMenu(on) } }
+    TextEdit { id: clip; visible: false }
+    // a sheet's whose-tag: this screen's for the others, or one of theirs here
+    function copies(from) {
+        const others = here.screens.filter(s => s.id !== here.display)
+        page.menu({ from: from, name: here.shown.label, items: [{ name: "Put this on every screen", icon: "select_all", act: () => page.run("alike") }, null].concat(others.map(s => ({ name: "Take the " + s.label + "'s", icon: "input", act: () => page.run("theirs", s.name) }))) })
+    }
+    // the right button on the picture
+    function stageMenu(layer, part, at) {
+        const p = Places.find(layer || page.at[0] || ""), m = page.marks.find(q => q.layer === layer && q.id === part)
+        page.menu({ at: at, name: m ? m.name : p ? p.name : "", items: [
+            m && { name: "Customize " + m.name, icon: "tune", act: () => page.go([layer].concat(part.split("/"))) }, m && layer === "desktop" && { name: "Take it off", icon: "delete", act: () => page.run("removeWidget", part) },
+            !m && p && page.at.join() !== p.id && { name: "Customize " + p.name.toLowerCase(), icon: p.icon, act: () => page.go([p.id]) }, null,
+            { name: "Add a widget…", icon: "add_circle", act: () => page.go(layer === "taskbar" ? ["taskbar", "all"] : ["desktop"]) }, { name: "Change the wallpaper…", icon: "wallpaper", act: () => page.go(["wall"]) }, { name: "Settings…", icon: "settings", act: () => page.leave(() => Shell.settings("")) }].filter(i => i !== false && i !== undefined) })
+    }
     Connections { target: here.online; function onGot(path) { page.run("wall", path) } }
     function key(panel, code, say) { deeds.key(panel, code, say) }
     readonly property alias c: here
@@ -93,8 +126,22 @@ Item {
     function d(n) { return ui.d(n) }
 
     // ---- the desktop ----
-    readonly property string pose: !page.wanted || page.peeking ? "home" : !page.level ? "all" : page.level.pose || (page.place ? Places.poseOf(page.place, here) : "flat")
-    readonly property rect room: Qt.rect(page.d(50), page.d(112), page.width - page.d(50 + 670 + 104), page.height - page.d(112 + 90))
+    readonly property string pose: !page.wanted || page.peeking ? "home" : !page.level ? "all" : page.sided ? "deep" : (page.levels.slice().reverse().find(l => l.pose) || {}).pose || "flat"
+    // ---- the widget you're in, among the pieces of its picture (atom/depth.py apart): { id, entry, lines, at: the first piece in front of it } ----
+    readonly property var among: {
+        const s = here.pictured && page.at[0] === "desktop" && page.at.length > 1 ? here.stand : null, e = s ? s.widgets.find(w => w.id === page.at[1]) : null
+        if (!e || !e.box || !here.option("desk." + e.id + ".depth")) return null
+        const cuts = here.pieces.slice(1).map(p => p.t), off = cuts.map(t => Math.abs(t - e.plane))
+        const whole = Object.assign({}, e, { mask: "" }, e.face ? { face: Object.assign({}, e.face, { d: Object.assign({}, e.face.d, { near: "" }) }) } : {})        // (nothing's cut out of it: that's there, in front)
+        return { id: e.id, entry: whole, lines: s.widgets.filter(w => w.in === e.id), at: e.plane === null || e.plane === undefined ? cuts.length + 1 : off.indexOf(Math.min(...off)) + 1 }
+    }
+    property var side: ({})                     // { a widget: seen from the side?, as somebody said }: by itself a clock is
+    readonly property bool aside: !!page.among && (page.among.id in page.side ? page.side[page.among.id] : !!page.among.entry.face)
+    readonly property bool sided: page.aside && here.pieces.length > 1 && page.at.length === 2 && !carry.held
+    function look(id, side) { page.side = Object.assign({}, page.side, { [id]: side }) }
+    readonly property string lifts: page.place ? page.place.layer ? page.place.id : page.place.lifts || "" : ""        // the layer that stands out
+    readonly property bool bare: !!page.place && ["taskbar", "desktop"].indexOf(page.place.id) < 0 && !page.place.tray         // nothing lies under the picture there
+    readonly property rect room: Qt.rect(page.d(50), page.d(page.bare ? 214 : 112), page.width - page.d(50 + 670 + 104), page.height - page.d((page.bare ? 214 : 112) + 90))
     readonly property var marks: {
         const out = [], scr = here.pictured ? here.stand : null
         for (const w of (scr && scr.widgets) || []) if (w.box) out.push({ layer: "desktop", id: w.id, name: w.name, x: w.box.x, y: w.box.y, w: w.box.w, h: w.box.h })
@@ -118,10 +165,17 @@ Item {
         shown: page.wanted && here.shown.name || page.screenName
         wanted: page.wanted
         pose: page.pose
-        picked: page.at[0] || ""
+        pieces: page.at[0] === "desktop" && here.pictured ? here.pieces : []
+        among: page.among
+        picked: page.lifts || page.at[0] || ""
+        about: page.at[0] || ""
+        greet: page.at[0] === "lock" ? here.get("here.greet") || "lock" : ""
+        c: here
+        onAsked: (layer, part, at) => page.stageMenu(layer, part, at)
         part: page.at.slice(1).join("/")
         hot: page.hot
         room: page.room
+        bare: page.bare
         movable: page.at[0] === "desktop" && here.pictured ? "desktop" : ""
         onLifted: (part, at) => { const w = here.widgets.find(x => x.id === part) || { name: "" }; carry.lift({ kind: "widget", id: part, name: w.name, symbol: w.thing ? w.thing.icon : "", bare: true }, yard, at) }
         onMoved: at => carry.move(at)
@@ -135,7 +189,12 @@ Item {
         onHomeChanged: if (stage.home && !page.wanted) Qt.callLater(() => { if (!page.there) page.gone() })
         onPointed: (layer, part) => { page.hot = layer === "wall" && page.at.length ? "" : layer; if (Shell.debug && page.under_ !== layer + "/" + part) { page.under_ = layer + "/" + part; console.warn("ATOM customize points at", page.under_) } }
         onPressed: (layer, part) => { if (part.startsWith("bar:")) { page.run("pickBar", Number(part.slice(4))); page.go([layer]) } else if (!layer) page.go(page.at.length > 1 ? [page.at[0]] : []); else page.go(part ? [layer].concat(part.split("/")) : [layer]) }
-        onTurned: by => page.through(by)
+        // (with the layers apart the wheel goes through them, and a press opens the one that's lit; in one of them, to the next)
+        onTurned: by => {
+            if (page.at.length) return page.through(by)
+            const ids = Places.LAYERS.map(p => p.id), i = ids.indexOf(page.hot)
+            page.hot = ids[Math.max(0, Math.min(ids.length - 1, i < 0 ? (by > 0 ? 0 : ids.length - 1) : i + by))]
+        }
     }
 
     // what was open when this was asked for, which is lifted off with the desktop it's on
@@ -200,11 +259,26 @@ Item {
                 id: yard
                 width: parent.width
                 ui: ui; c: here; host: page; stage: stage; carry: carry
-                enabled: page.at[0] === "desktop" && here.pictured
+                enabled: page.at[0] === "desktop" && here.pictured && (!page.levelTray || !!carry.held)
                 opacity: yardUp.at
                 visible: opacity > 0
                 transform: Translate { y: (1 - yardUp.at) * page.d(26) }
                 Rise { id: yardUp; ui: ui; up: yard.enabled }
+            }
+            Loader {                            // (what else a place has there: trays/)
+                id: own
+                readonly property string which: carry.held || !page.place || !page.level ? "" : page.levelTray && here.pictured ? page.levelTray : page.place.tray && (page.at.length === 1 || page.level.picks) ? page.place.tray : ""
+                property string held: ""        // (the one on its way out)
+                onWhichChanged: if (which) held = which
+                width: parent.width
+                y: page.pose === "near" || page.pose === "open" ? Math.max(0, Math.min(page.d(972) - tray.y, tray.height - height - page.d(10))) : 0
+                enabled: which !== ""
+                active: which !== "" || ownUp.at > 0
+                opacity: ownUp.at
+                visible: opacity > 0
+                transform: Translate { y: (1 - ownUp.at) * page.d(26) }
+                Rise { id: ownUp; ui: ui; up: own.which !== "" }
+                onHeldChanged: if (held) setSource("trays/" + held + "Tray.qml", { ui: ui, c: here, host: page })
             }
         }
         Header {
@@ -238,6 +312,7 @@ Item {
             rest: page.level ? page.level.line || "" : "Pull out a layer, or click anything in it. The wheel goes through them."
             readonly property bool grips: !!walk.focusItem && walk.focusItem.grips === true
             readonly property string outward: page.at.length ? "Back" : "Done"
+            onUndone: commands.undo()
             keys: Gamepad.inUse ? hand.buttons || [["✥", "Move"], ["A", "Choose"]].concat(foot.grips ? [["X", "Pick it up"]] : [], [["B", foot.outward], ["Y", "Find"], ["≡", "Undo"], ["⧉", "Look"]])
                                 : hand.keys || [["↑ ↓ ← →", "Move"], ["Enter", "Choose"]].concat(foot.grips ? [["Hold Enter", "Pick it up"]] : [], [["Esc", foot.outward], ["Space", "Look"]])
         }
@@ -253,6 +328,13 @@ Item {
             id: asker
             anchors.fill: parent
             ui: ui
+            onShut: keys.forceActiveFocus()
+        }
+        Menu {
+            id: menus
+            readonly property var at: page.at       // (another place, whoever asked for it: what it was for is gone)
+            onAtChanged: menus.hide()
+            anchors.fill: parent; ui: ui
             onShut: keys.forceActiveFocus()
         }
         Walker {
@@ -283,7 +365,7 @@ Item {
     Item {
         id: keys
         focus: true
-        function takeKeys(event) { if (finder.open || asker.open) return; keys.forceActiveFocus(); walk.takeKeys(event) }
+        function takeKeys(event) { if (finder.open || asker.open || menus.open) return; keys.forceActiveFocus(); walk.takeKeys(event) }
         Keys.onPressed: event => {
             event.accepted = true
             const k = event.key
@@ -293,6 +375,7 @@ Item {
             if (k === Qt.Key_Space) { if (!event.isAutoRepeat) page.peeking = true; return }
             if (k === Qt.Key_Z && event.modifiers & Qt.ControlModifier) { if (event.modifiers & Qt.ShiftModifier) commands.redo(); else commands.undo(); return }
             if (walk.press(k)) return
+            if (event.text === "." && walk.keyed && walk.focusItem && walk.focusItem.menu) { walk.focusItem.menu(); return }
             if (k === Qt.Key_Escape || k === Qt.Key_Back) { if (page.at.length) page.back(); else Shell.close("customize") }
             else if (k === Qt.Key_PageUp) page.through(1)
             else if (k === Qt.Key_PageDown) page.through(-1)
@@ -304,10 +387,10 @@ Item {
     function takeKeys(event) { keys.takeKeys(event) }
 
     // ---- a game controller: its buttons with no key of their own (the rest come as keys: Atom.Native Gamepad) ----
-    readonly property bool typing: finder.open || asker.open || !!walk.typingIn
+    readonly property bool typing: finder.open || asker.open || menus.open || !!walk.typingIn
     onTypingChanged: {
         if (Shell.debug) console.warn("ATOM customize a line to type in", typing)
-        Pad.forSearch(page.screenName, page.typing && Gamepad.inUse)        // (the on-screen keyboard comes and goes with it)
+        Pad.forSearch(page.screenName, page.typing && !menus.open && Gamepad.inUse)        // (the on-screen keyboard comes and goes with it)
     }
     Connections {
         target: Gamepad

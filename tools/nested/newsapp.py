@@ -6,7 +6,7 @@ has gone.
 
 It reads one JSON object a line from a FIFO:
   {"say": "ana1", "app": "ZapZap", "icon": "...", "title": "Ana", "text": "...", "reply": true, "buttons": {"read": "Mark as read"}}
-      (also "entry", "default": true, "critical": true, "timeout": ms)
+      (also "entry", "sound", "default": true, "critical": true, "timeout": ms)
   {"take": "ana1"}      the app takes it back
   {"hush": true}        it asks for no notifications
   {"job": "copy", "title": "Copying", "app": "Dolphin", "icon": "system-file-manager", ...}    a new job; the rest goes to update
@@ -54,6 +54,8 @@ def main():
             for k, v in m.get("buttons", {}).items():
                 actions += [k, v]
             hints = {"urgency": dbus.Byte(2 if m.get("critical") else 1)}
+            if m.get("sound"):
+                hints["sound-name"] = m["sound"]
             if m.get("entry"):
                 hints["desktop-entry"] = m["entry"]
             ids[m["say"]] = notes.Notify(m.get("app", ""), 0, m.get("icon", ""), m.get("title", ""), m.get("text", ""),

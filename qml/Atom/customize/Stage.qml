@@ -22,6 +22,10 @@ Item {
     property bool wanted: false
     property string pose: "home"
     property string picked: ""                  // the layer a place is about
+    property string about: ""                   // the place itself ("fonts" are seen on a window)
+    property string greet: ""                   // what's seen instead of the desktop: "boot", "login", "splash", "lock" (Greets)
+    property bool bare: false                   // nothing lies under it
+    required property Here c
     property string hot: ""                     // the one pointed at
     property rect room                          // what's free for the desktop beside a sheet
     property real corner: 40
@@ -31,6 +35,7 @@ Item {
     property string part: ""                    // the one you're in, of the layer picked
     property var ring: ({ line: 2.5, color: "#ffffff" })
     signal pressed(string layer, string part)
+    signal asked(string layer, string part, point at)       // the right button (`at`: in the window)
     signal pointed(string layer, string part)
     signal turned(int by)                       // the wheel
     property string movable: ""                 // the layer whose parts can be picked up: lifted, then moved until it's dropped (in the window's coordinates)
@@ -103,11 +108,11 @@ Item {
         leave.restart()
     }
     Timer { id: leave; interval: 120; onTriggered: { if (stage.wanted) return; stage.up = false; stage.list = null; stage.home = true } }
-    Component.onCompleted: { stage.now = Object.assign(stage.poseOf("home"), { away: 0 }); if (stage.wanted) { stage.home = false; late.restart() } }
+    Component.onCompleted: { stage.now = Object.assign(stage.poseOf("home"), { away: 0, plate: 1, panel: 1, panelX: 0, panelY: 0 }); if (stage.wanted) { stage.home = false; late.restart() } }
     Component.onDestruction: if (Shell.posed === stage.screenName) Shell.posed = Shell.pictured = ""
 
     // ---- from pose to pose ----
-    function poseOf(name) { return Space.pose(name, { w: stage.width, h: stage.height, room: { x: stage.room.x, y: stage.room.y, w: stage.room.width, h: stage.room.height } }) }
+    function poseOf(name) { return Space.pose(name, { w: stage.width, h: stage.height, bare: stage.bare, room: { x: stage.room.x, y: stage.room.y, w: stage.room.width, h: stage.room.height } }) }
     property var now: null                      // the pose it's in, with `away`: 0 at home, 1 lifted off (corners, shadows, what's around it), and how far off each layer stands
     property var speed: ({})
     property var aim: null
@@ -116,17 +121,29 @@ Item {
     readonly property string stands: stage.wanted && stage.up ? stage.pose : "home"
     readonly property bool turning: flow.running && !stage.near      // it's seen to turn: nothing on it can be aimed at
     property bool near: true
-    onPoseChanged: if (stage.up) stage.follow()
-    onPickedChanged: if (stage.up) stage.follow()
-    onHotChanged: if (stage.up) stage.follow()
-    onRoomChanged: if (stage.up && stage.pose !== "home") stage.follow()
+    // (once all of what changed with it has: the place, its room, what's picked)
+    function turn() { if (stage.up) Qt.callLater(stage.follow) }
+    onPoseChanged: stage.turn()
+    onPickedChanged: stage.turn()
+    onHotChanged: stage.turn()
+    onBareChanged: stage.turn()
+    onAmongChanged: { if (stage.among) stage.stood_ = stage.among; stage.turn() }
+    onRoomChanged: if (stage.pose !== "home") stage.turn()
     function follow() {
+        if (!stage.up) return
         const p = stage.stands, aim = Object.assign(stage.poseOf(p), { away: p === "home" ? 0 : 1 })
         for (const l of Space.LAYERS) aim[l] = Space.depth(l, p, stage.picked, stage.hot) * 100
+        for (let i = 1; i <= 3; i++) aim["piece" + i] = p === "deep" ? Space.piece(i) * 100 : 0
+        aim.among = p === "deep" && stage.among ? Space.among(stage.among.at) * 100 : 0
+        const panel = Space.panel(p, stage.picked, stage.panelBox, stage.width, stage.height)
+        Object.assign(aim, { plate: Space.plate(p, stage.picked), panel: panel.k, panelX: panel.x, panelY: panel.y })
         stage.aim = aim
         if (!(stage.ui.pace > 0)) { stage.speed = {}; stage.now = aim; stage.near = true; flow.stop(); return stage.arrived() }
         flow.start()
     }
+    // where the panel that's up stands on this screen (Shell.sheets)
+    readonly property var panelBox: { const r = Shell.sheets[stage.screenName]; return r ? { x: r.x - stage.scr.x, y: r.y - stage.scr.y, w: r.width, h: r.height } : null }
+    onPanelBoxChanged: if (stage.picked === "panels" && stage.pose === "open") stage.turn()
     function arrived() { if (!stage.wanted && stage.up) stage.land() }
     FrameAnimation {
         id: flow
@@ -157,6 +174,18 @@ Item {
     }
     readonly property var stood: stage.now ? Object.assign({}, stage.now, { nodX: stage.nodX * stage.away, nodY: stage.nodY * stage.away }) : null
 
+    // ---- the picture in its pieces, far to near (atom/depth.py apart), and one of the desktop's widgets among them ----
+    property var pieces: []                     // [{ url, t }], the first is the back
+    property var among: null                    // { id, entry, lines, at: the first piece that stands in front of it }
+    property var stood_: null                   // (the last one, on its way out)
+    readonly property bool deep: stage.wanted && stage.up && stage.pose === "deep"
+    component Deep: Plane {
+        id: deep
+        property real most: 1
+        wants: stage.deep ? deep.most : 0
+        shows: opacity > 0
+    }
+
     // ---- around it: the wallpaper, blurred, under a veil ----
     Item {
         anchors.fill: parent
@@ -169,14 +198,14 @@ Item {
     component Plane: Item {
         id: plane
         required property string which
-        readonly property bool shows: opacity > 0 || !stage.up        // (a hidden picture never comes, and it's waited for)
+        property bool shows: opacity > 0 || !stage.up        // (a hidden picture never comes, and it's waited for)
         readonly property bool guest: plane.which === "launcher" || plane.which === "panels"        // (comes up for the picture alone)
-        readonly property bool mine: stage.own || plane.which === "launcher" || plane.which === "panels"       // (this screen's, whatever screen is shown)
+        readonly property bool mine: stage.own || plane.guest || plane.which === "pointer"       // (this screen's, whatever screen is shown)
         readonly property var m: stage.stood ? Space.fitted(Space.matrix(stage.stood, (stage.stood[plane.which] || 0) / 100 * stage.stood.lift, stage.width, stage.height), stage.width, stage.height, plane.width, plane.height) : null
         readonly property real k: Math.min(stage.width / plane.width, stage.height / plane.height)       // (how much of its size that is)
         width: plane.mine ? stage.width : stage.there.w
         height: plane.mine ? stage.height : stage.there.h
-        readonly property real wants: plane.guest && (stage.fresh || !stage.up) && stage.had !== plane.which ? 0.004 : Space.light(plane.which, stage.stands, stage.picked, stage.hot, stage.up ? "" : stage.had)
+        property real wants: plane.guest && (stage.fresh || !stage.up) && stage.had !== plane.which ? 0.004 : Space.light(plane.which, stage.stands, stage.picked, stage.hot, stage.up ? "" : stage.had)
         opacity: plane.wants
         Behavior on opacity { enabled: stage.up; NumberAnimation { duration: stage.ui.ms(stage.wanted ? 420 : 200); easing.type: Easing.InOutQuad } }
         visible: plane.shows
@@ -185,14 +214,32 @@ Item {
             matrix: plane.m ? Qt.matrix4x4(...plane.m) : Qt.matrix4x4()
         }
     }
-    // the sheet of glass a layer lies on while they're apart
+    // the sheet of glass a layer lies on while they're apart; the one pointed at glows
     component Pane: Rectangle {
+        id: pane
+        property bool wall: false
         anchors.fill: parent
         radius: stage.corner / parent.k
-        color: Qt.rgba(1, 1, 1, stage.pal.light ? 0.2 : 0.05)
-        border { width: 2; color: stage.pal.light ? Qt.rgba(0, 0, 0, 0.12) : Qt.rgba(1, 1, 1, 0.16) }
+        color: pane.wall ? "transparent" : Qt.rgba(1, 1, 1, stage.pal.light ? 0.2 : 0.05)
+        border { width: pane.wall ? 0 : 2; color: stage.pal.light ? Qt.rgba(0, 0, 0, 0.12) : Qt.rgba(1, 1, 1, 0.16) }
         antialiasing: true
         opacity: stage.apart ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: stage.ui.ms(420) } }
+        Item {
+            anchors.fill: parent
+            opacity: stage.pose === "all" && stage.hot === pane.parent.which ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: stage.ui.ms(240) } }
+            RectangularShadow { visible: !pane.wall; anchors.fill: parent; radius: pane.radius; blur: 90; color: C.alpha(stage.pal.primary, 0.2) }
+            Rectangle { anchors.fill: parent; radius: pane.radius; color: "transparent"; antialiasing: true; border { width: 5; color: stage.ring.color } }
+        }
+    }
+    // what a thing that's lifted out throws on what's under it
+    component Under: RectangularShadow {
+        property bool shows: stage.pose === "open"
+        blur: 120
+        offset.y: 60
+        color: Qt.rgba(0, 0, 0, 0.5)
+        opacity: shows && stage.wanted ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: stage.ui.ms(420) } }
     }
     // what KWin's blur makes of the wallpaper, where it's asked for
@@ -211,10 +258,9 @@ Item {
         property bool mine: true
         x: modelData.x; y: modelData.y; width: modelData.width; height: modelData.height
         preferredRendererType: Shape.CurveRenderer
-        // (a whole pane of it would hide the layers under it while they're apart; and the launcher and the panels let go of theirs bit by
-        // bit as they close, which is nothing to see here)
+        // (the launcher and the panels let go of theirs bit by bit as they close, which is nothing to see here)
         property bool guest: false
-        opacity: stage.apart || bl.guest && stage.up && !stage.wanted ? 0 : 1
+        opacity: bl.guest && stage.up && !stage.wanted ? 0 : 1
         Behavior on opacity { enabled: stage.wanted; NumberAnimation { duration: stage.ui.ms(420) } }
         ShapePath {
             strokeWidth: -1
@@ -229,7 +275,7 @@ Item {
         id: worn
         required property var modelData
         x: modelData.x; y: modelData.y; width: modelData.w; height: modelData.h
-        readonly property real corner: 14
+        property real corner: 14
         Blurred { visible: glass.blurs; mine: stage.own; modelData: ({ x: worn.modelData.x, y: worn.modelData.y, width: worn.width, height: worn.height, radius: worn.corner }); x: 0; y: 0 }
         Glass {
             id: glass
@@ -317,6 +363,7 @@ Item {
         Plane {
             id: ground
             which: "wall"
+            z: -9
             Item {
                 anchors.fill: parent
                 layer.enabled: stage.away > 0
@@ -332,31 +379,124 @@ Item {
                     mipmap: true
                 }
             }
+            Image {                             // (from the side, what's near is a piece of its own)
+                anchors.fill: parent
+                source: stage.pieces.length ? stage.pieces[0].url : ""
+                asynchronous: true
+                mipmap: true
+                opacity: stage.deep && status === Image.Ready ? 1 : 0
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: stage.ui.ms(stage.deep ? 260 : 420) } }
+                layer.enabled: visible
+                layer.mipmap: true
+                layer.smooth: true
+                layer.effect: MultiEffect { maskEnabled: true; maskSource: corners; maskThresholdMin: 0.5; maskSpreadAtMin: 1 }
+            }
             Rectangle { id: corners; anchors.fill: parent; radius: stage.corner * stage.away / ground.k; visible: false; layer.enabled: true }
+            Rectangle {                         // (it steps back from what's lifted out)
+                anchors.fill: parent
+                radius: corners.radius
+                color: stage.pal.light ? "#ffffff" : stage.pal.surfaceLowest
+                opacity: stage.wanted && stage.up && stage.lifting ? 0.42 : 0
+                Behavior on opacity { NumberAnimation { duration: stage.ui.ms(420) } }
+            }
+            Pane { wall: true }
+        }
+        Repeater {
+            model: stage.about === "desktop" ? stage.pieces.slice(1, 4) : []
+            Deep {
+                id: piece
+                required property var modelData
+                required property int index
+                which: "piece" + (index + 1)
+                z: index - 8
+                Image {
+                    anchors.fill: parent
+                    source: piece.modelData.url
+                    asynchronous: true
+                    layer.enabled: true
+                    layer.mipmap: true
+                    layer.smooth: true
+                    layer.effect: MultiEffect { maskEnabled: true; maskSource: corners; maskThresholdMin: 0.5; maskSpreadAtMin: 1; shadowEnabled: true; shadowColor: "#000000"; shadowOpacity: 0.55; shadowBlur: 1; blurMax: 40; shadowHorizontalOffset: 14 }
+                }
+            }
+        }
+        Deep {
+            id: middle
+            which: "among"
+            z: (stage.stood_ ? stage.stood_.at : 1) - 9.5
+            readonly property var box: stage.stood_ ? stage.stood_.entry.box : null
+            Loader {
+                anchors.fill: parent
+                active: middle.shows && !!stage.stood_
+                sourceComponent: WidgetView {
+                    still: true
+                    NowPlaying { id: plays }
+                    desk: ({ pal: stage.shownPal, now: new Date(), weather: stage.c.weather, player: plays, theme: stage.c.stand ? stage.c.stand.theme || "" : "", screen: { name: stage.showing, w: stage.there.w, h: stage.there.h, scale: 1 } })
+                    entry: stage.stood_.entry
+                    lines: stage.stood_.lines
+                }
+            }
+            Rectangle {                         // round the one you're in, as on the desktop
+                readonly property real out: 8 / Math.max(0.2, stage.k)
+                visible: !!middle.box
+                x: middle.box ? middle.box.x - out : 0; y: middle.box ? middle.box.y - out : 0
+                width: middle.box ? middle.box.w + 2 * out : 0; height: middle.box ? middle.box.h + 2 * out : 0
+                radius: 16 + out
+                color: "transparent"
+                border { width: stage.ring.line / Math.max(0.2, stage.k); color: stage.ring.color }
+            }
         }
         Repeater {
             id: planes
-            model: ["desktop", "taskbar", "windows", "launcher", "panels"]
+            model: ["desktop", "taskbar", "windows", "launcher", "panels", "pointer"]
             Plane {
                 id: one
                 required property string modelData
                 which: modelData
                 Pane {}
-                Repeater { model: Shell.blurs.filter(b => b.layer === one.modelData && b.screen === (one.mine ? stage.screenName : stage.showing)).reduce((all, b) => all.concat(b.shapes), []); delegate: Blurred { mine: one.mine; guest: one.guest } }
-                Repeater { model: one.modelData === "windows" ? stage.layers.windows : []; delegate: Worn {} }
                 readonly property alias lives: lives
-                readonly property var there: stage.layers[one.modelData]
+                readonly property var there: stage.layers[one.modelData] || []
                 onThereChanged: streams.sync(one.there.map(w => w.id))
                 Component.onCompleted: streams.sync(one.there.map(w => w.id))
                 KeyedList { id: streams }       // (a window that moves keeps its stream)
-                Item {                          // (what reaches into a corner of the screen is rounded with it)
-                    anchors.fill: parent
-                    layer.enabled: one.modelData === "taskbar" && stage.away > 0 && !stage.apart
+                // What it holds: at its own size, but the launcher a plate and the panel looked at larger (stage.js)
+                readonly property bool plate: one.modelData === "launcher" && holds.k < 0.999
+                Under { visible: one.modelData === "launcher"; x: holds.x; y: holds.y; width: one.width * holds.k; height: one.height * holds.k; radius: cut.radius * holds.k; shows: stage.pose === "open" && stage.picked === "launcher" }
+                Item {
+                    id: holds
+                    readonly property real k: !stage.now ? 1 : one.modelData === "launcher" ? stage.now.plate : one.modelData === "panels" ? stage.now.panel : 1
+                    readonly property var at: one.modelData === "launcher" ? Space.plateAt(k, one.width, one.height) : one.modelData === "panels" && stage.now ? { x: stage.now.panelX, y: stage.now.panelY } : { x: 0, y: 0 }
+                    width: one.width; height: one.height
+                    transformOrigin: Item.TopLeft
+                    x: at.x; y: at.y; scale: k
+                    opacity: one.modelData === "windows" && stage.samples ? 0 : 1
+                    Behavior on opacity { enabled: stage.up; NumberAnimation { duration: stage.ui.ms(260) } }
+                    layer.enabled: one.plate
                     layer.mipmap: true
                     layer.smooth: true
-                    layer.effect: MultiEffect { maskEnabled: true; maskSource: corners; maskThresholdMin: 0.5; maskSpreadAtMin: 1 }
-                    Repeater { id: lives; model: streams; delegate: Live { list: one.there } }
+                    layer.effect: MultiEffect { maskEnabled: true; maskSource: cut; maskThresholdMin: 0.5; maskSpreadAtMin: 1 }
+                    Under {
+                        readonly property var r: one.modelData === "panels" ? stage.panelBox : null
+                        visible: !!r
+                        x: r ? r.x : 0; y: r ? r.y : 0; width: r ? r.w : 0; height: r ? r.h : 0
+                        radius: 30
+                        shows: stage.pose === "open" && stage.picked === "panels"
+                    }
+                    Repeater { model: Shell.blurs.filter(b => b.layer === one.modelData && b.screen === (one.mine ? stage.screenName : stage.showing)).reduce((all, b) => all.concat(b.shapes), []); delegate: Blurred { mine: one.mine; guest: one.guest } }
+                    Repeater { model: one.modelData === "windows" ? stage.layers.windows : []; delegate: Worn {} }
+                    Item {                      // (what reaches into a corner of the screen is rounded with it)
+                        anchors.fill: parent
+                        layer.enabled: one.modelData === "taskbar" && stage.away > 0 && !stage.apart
+                        layer.mipmap: true
+                        layer.smooth: true
+                        layer.effect: MultiEffect { maskEnabled: true; maskSource: corners; maskThresholdMin: 0.5; maskSpreadAtMin: 1 }
+                        Repeater { id: lives; model: streams; delegate: Live { list: one.there } }
+                    }
                 }
+                Rectangle { id: cut; width: one.width; height: one.height; radius: 34 / Math.max(0.2, holds.k) * Math.min(1, (1 - holds.k) / 0.2); visible: false; layer.enabled: one.modelData === "launcher" }
+                Loader { active: one.modelData === "windows" && (stage.samples || sampled.at > 0); sourceComponent: sample; opacity: sampled.at; Rise { id: sampled; ui: stage.ui; up: one.modelData === "windows" && stage.samples } }
+                Loader { active: one.modelData === "pointer" && one.wants > 0; anchors.centerIn: parent; sourceComponent: arrow }
                 Repeater {                      // where one would go, and what it's in line with
                     model: one.modelData === "desktop" ? stage.lines : []
                     Rectangle {
@@ -396,12 +536,70 @@ Item {
                 }
             }
         }
+        // ---- what you see before the desktop, over it ----
+        Plane {
+            id: greets
+            which: "greet"
+            wants: stage.greet && stage.wanted && stage.up ? 1 : 0
+            visible: opacity > 0
+            Item {
+                anchors.fill: parent
+                layer.enabled: greets.visible
+                layer.mipmap: true
+                layer.smooth: true
+                layer.effect: MultiEffect { maskEnabled: true; maskSource: corners; maskThresholdMin: 0.5; maskSpreadAtMin: 1 }
+                Loader { id: posted; property string which: "lock"; anchors.fill: parent; active: greets.visible; sourceComponent: Greets { c: stage.c; pal: stage.shownPal; which: posted.which } }
+            }
+        }
+    }
+
+    // ---- a window to look at: on the places that are about one, and where there's none while the layers are apart ----
+    readonly property bool lifting: stage.pose === "open" || stage.pose === "near"
+    readonly property bool samples: ["windows", "motion", "fonts", "sounds"].indexOf(stage.about) >= 0 || stage.apart && stage.list !== null && stage.layers.windows.length === 0
+    property bool words: false
+    onGreetChanged: if (stage.greet) posted.which = stage.greet
+    onAboutChanged: if (stage.about) stage.words = stage.about === "fonts"
+    Component {
+        id: sample
+        Item {
+            id: shown
+            readonly property real u: Math.min(1, stage.there.w / 1500, stage.there.h / 860)
+            readonly property var at: ({ x: 420 * stage.there.w / 2226, y: 150 * stage.there.h / 1252, w: frame.width, h: frame.height })
+            Item {
+                width: frame.width; height: frame.height
+                x: shown.at.x + frame.pulled * 90 * shown.u; y: shown.at.y + frame.gone * (stage.there.h - shown.at.y - frame.height / 2)
+                scale: frame.grown
+                opacity: frame.seen
+                transform: Matrix4x4 { matrix: Qt.matrix4x4(1, -0.08 * frame.bent, 0, 0.08 * frame.bent * frame.height, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
+                RectangularShadow { anchors.fill: parent; radius: frame.corner; blur: stage.lifting ? 120 : 70; offset.y: stage.lifting ? 60 : 26; color: Qt.rgba(0, 0, 0, stage.lifting ? 0.5 * frame.shade : 0.75 * frame.shade) }
+                Worn { modelData: shown.at; x: 0; y: 0; corner: frame.corner }
+                ExampleWindow { id: frame; c: stage.c; pal: stage.shownPal; u: shown.u; words: stage.words }
+            }
+        }
+    }
+    // ---- the pointer, large ----
+    Component {
+        id: arrow
+        Image {
+            readonly property var it: ((stage.c.pointer || {}).pictures || {}).arrow || null
+            width: (stage.about === "pointer" ? 380 : 250) * Math.min(stage.width / 2226, stage.height / 1252); height: width
+            Behavior on width { NumberAnimation { duration: stage.ui.ms(420); easing.type: Easing.OutCubic } }
+            source: it ? "file://" + (it.large || it.file) : ""
+            fillMode: Image.PreserveAspectFit
+            asynchronous: true
+            smooth: true
+            mipmap: true
+            layer.enabled: status === Image.Ready
+            layer.smooth: true
+            layer.effect: MultiEffect { autoPaddingEnabled: true; shadowEnabled: true; shadowColor: Qt.rgba(0, 0, 0, 0.45); shadowBlur: 1; blurMax: 48; shadowVerticalOffset: 24 }
+        }
     }
 
     // ---- the hand on it ----
     property string over: ""                    // the part pointed at
     function at(x, y) {
-        const list = []
+        const list = [], front = stage.greet && greets.m ? Space.under(greets.m, x, y) : null
+        if (front && front.x >= 0 && front.x <= greets.width && front.y >= 0 && front.y <= greets.height) return { layer: "greet", part: "" }
         for (let i = planes.count - 1; i >= 0; i--) { const p = planes.itemAt(i); if (p && p.m && p.opacity > 0.2 && p.wants > 0.2) list.push({ layer: p.which, m: p.m, w: p.width, h: p.height, parts: p.parts }) }
         if (stage.now) list.push({ layer: "wall", m: ground.m, w: ground.width, h: ground.height, parts: [] })
         return Space.hit(list, x, y)
@@ -413,12 +611,13 @@ Item {
         hoverEnabled: true
         cursorShape: stage.over || hand.on && stage.apart ? Qt.PointingHandCursor : Qt.ArrowCursor
         property bool on: false
-        function look(x, y) { const h = stage.turning ? null : stage.at(x, y); hand.on = !!h; stage.over = h ? h.part : ""; stage.pointed(h ? h.layer : "", stage.over) }
+        function look(x, y) { const at = stage.turning ? null : stage.at(x, y), h = at && at.layer !== "greet" ? at : null; hand.on = !!h; stage.over = h ? h.part : ""; stage.pointed(h ? h.layer : "", stage.over) }
         property var grip: null                 // the part pressed, where it can be picked up
         property bool off: false                // ...and it has been
         property point from
         preventStealing: true
-        onPressed: event => { const h = stage.movable && !stage.turning ? stage.at(event.x, event.y) : null; hand.off = false; hand.from = Qt.point(event.x, event.y); hand.grip = h && h.part && h.layer === stage.movable ? h : null }
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onPressed: event => { const h = stage.movable && !stage.turning && event.button === Qt.LeftButton ? stage.at(event.x, event.y) : null; hand.off = false; hand.from = Qt.point(event.x, event.y); hand.grip = h && h.part && h.layer === stage.movable ? h : null }
         onPositionChanged: event => {
             if (!hand.pressed || !hand.grip) return look(event.x, event.y)
             const at = hand.mapToItem(null, event.x, event.y)
@@ -428,7 +627,13 @@ Item {
         onReleased: event => { if (hand.off) stage.dropped(hand.mapToItem(null, event.x, event.y)) }
         onCanceled: { if (hand.off) stage.kept(); hand.off = false }
         onExited: { hand.on = false; stage.over = ""; stage.pointed("", "") }
-        onClicked: event => { if (hand.off) { hand.off = false; return } if (Math.hypot(event.x - hand.from.x, event.y - hand.from.y) > 9) return; const h = stage.at(event.x, event.y); stage.pressed(h ? h.layer : "", h ? h.part : "") }
+        onClicked: event => { if (hand.off) { hand.off = false; return } if (Math.hypot(event.x - hand.from.x, event.y - hand.from.y) > 9) return; hand.press(event) }
+        function press(event) {
+            const h = stage.at(event.x, event.y)
+            if (h && h.layer === "greet") return
+            if (event.button === Qt.RightButton) stage.asked(h ? h.layer : "", h ? h.part : "", hand.mapToItem(null, event.x, event.y))
+            else stage.pressed(h ? h.layer : "", h ? h.part : "")
+        }
         // (one layer at a time, however fast it rolls: a stick or a touchpad sends a stream of it)
         property real rolled: 0
         property double rolledAt: 0

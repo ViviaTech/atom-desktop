@@ -8,7 +8,11 @@ function acts(key, list, more) { return Object.assign({ t: "Acts", key: key, act
 function act(name, icon, line, run, more) { return Object.assign({ name: name, icon: icon, line: line, run: run }, more) }
 function note(key, icon, name, line, acts, more) { return Object.assign({ t: "Note", key: key, icon: icon, name: name, line: line, acts: acts || [] }, more) }
 function drawn(t, more) { return Object.assign({ t: t, key: t }, more) }
-function group(id, name, rows) { return { id: id, name: name, rows: rows.filter(r => r) } }
+function group(id, name, rows, more) { return Object.assign({ id: id, name: name, rows: rows.filter(r => r) }, more) }
+// is it of the screen looked at alone? A group says so (`here`), or its settings do
+function mine(c, g) {
+    return g.here === true || (g.rows || []).some(r => { const o = r && r.path && !String(r.path).startsWith("bar.") ? r.option || c.option(r.path) : null; return !!r && !!r.path && String(r.path).startsWith("bar.") || !!o && (o.each === true || o.own === true) })
+}
 
 // what a depth effect that's on (`on`) is waiting for: its one download, the pictures it looks at, or in words what stopped it
 function depth(c, on) {

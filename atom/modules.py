@@ -115,10 +115,10 @@ def colours():
 def state_list(cfg=None, tiers=None):
     """The modules as they are now, for the pages and `atom modules`: what the index says of each (addons/index.py), whether it's
     on, what's missing of what it needs and its options' values."""
-    from .addons import index
+    from .addons import index, store
     cfg = util.settings() if cfg is None else cfg
     return [index.of_addon(a) | {"tier": a.tier, "mode": mode(a, cfg), "on": is_enabled(a, cfg), "auto": auto_on(a), "here": detected(a),
-                                 "needs": found_text(a), "missing": missing(a), "values": module_config(a, cfg), "widget": a.widget,
+                                 "needs": found_text(a), "missing": missing(a), "held": store.HELD.get(a.held, a.held), "values": module_config(a, cfg), "widget": a.widget,
                                  "options": [index.of_option(o) for o in a.options if not o.hidden]}
             for a in discover(tiers)]
 

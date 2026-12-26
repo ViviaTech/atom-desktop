@@ -64,6 +64,21 @@ def named(moment):
     return OURS.get(moment) or (MOMENTS[moment][0][2] if moment in MOMENTS else moment)
 
 
+def _its_own(app, event):
+    """Does the program `app` make a sound of its own at `event` (as KDE's notifications name the two)?"""
+    from . import kde
+    from .options import kdekeys
+    says = kde.kde_read(util.CONFIG / f"{app}.notifyrc").get((f"Event/{event}",), {}).get("Action") or kdekeys._event(app, event).get("Action") or ""
+    return "Sound" in says.split("|")
+
+
+def moment(what, app="", event=""):
+    """One of Atom's own moments is now: it's heard, if it should be. Not beside the one the program that sent it makes itself (`app`,
+    `event`: its notifications' name in KDE, and which this is)."""
+    from . import options
+    return bool(options.get("sounds.on") and options.get(f"sounds.{what}") and not (app and event and _its_own(app, event)) and play(what))
+
+
 def play(what, sid=None):
     """Plays a moment's sound (or one by its name), as loud as all of them are. False when the set has none."""
     from . import options

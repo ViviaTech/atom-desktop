@@ -16,6 +16,13 @@ def families():
     return sorted({line.split(",")[0].strip().replace("\\-", "-") for line in said.splitlines() if line.strip()}, key=str.lower)
 
 
+@functools.cache
+def monos():
+    """Those whose letters are all as wide."""
+    said = util.run("fc-list", ":spacing=100", "family").stdout
+    return sorted({line.split(",")[0].strip().replace("\\-", "-") for line in said.splitlines() if line.strip()}, key=str.lower)
+
+
 def add(file):
     """Installs the font in `file` for this person. Returns the family's name; util.Refused when it isn't a font."""
     src = Path(file).expanduser()

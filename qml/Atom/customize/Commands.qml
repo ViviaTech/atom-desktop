@@ -15,6 +15,7 @@ Item {
     property string target: screenName      // a screen's name, or "all"
     signal changed(string did)
     signal turned(string words, bool back)
+    signal failed(string why)
 
     // ---- what there is (rice.py page) ----
     property var page: null
@@ -51,11 +52,16 @@ Item {
         sh.exec("tapply", m.now.argv)
     }
     function reload() { sh.connectSource('python3 "$HOME/.config/plasma-rice/rice.py" page #tpage') }
+    // what takes a moment longer (`rice.py page more`): { pointers: [{ id, name, pictures }], kde: its global themes, monos: the fonts whose letters
+    // are all as wide, greets: { login, start, can } }
+    property var more: ({})
+    function reloadMore() { sh.connectSource('python3 "$HOME/.config/plasma-rice/rice.py" page more #tmore') }
     RiceShell {
         id: sh
         onNewData: (source, data) => {
             const out = String(data["stdout"] ?? "").trim()
             if (source.indexOf("#tpage") >= 0) m.read(out)
+            else if (source.indexOf("#tmore") >= 0) { try { m.more = JSON.parse(out) } catch (e) { console.warn("Atom customize: `atom page more` didn't answer:", e) } }
             else if (source.indexOf("#tapply") >= 0) m.done(data["exit code"] ?? 0, out, String(data["stderr"] ?? "").trim())
             disconnectSource(source)
         }
@@ -73,7 +79,7 @@ Item {
     function done(code, out, err) {
         const key = m.now ? m.now.key : "", last = s => s.split("\n").pop()
         m.now = null
-        if (code !== 0) m.status = last(err)
+        if (code !== 0) { m.status = last(err); m.failed(m.status) }
         else if (key.startsWith("undo") || key.startsWith("redo")) m.turned(last(out), key.startsWith("undo"))
         else tell.restart()
         if (m.queue.length) m.next(); else m.reload()
@@ -84,6 +90,9 @@ Item {
     readonly property var back: undoFile.value && undoFile.value.format === 4 ? undoFile.value : ({})      // (atom/undo.py FORMAT; one of before can't be gone back to)
     readonly property var steps: m.back.steps || []
     readonly property var redos: m.back.redo || []
+    property double openedAt: 0                 // when the page was opened (seconds)
+    readonly property var since: m.steps.filter(s => s.at >= m.openedAt)         // what was changed on it
+    function asOpened() { if (m.since.length) m.undo(m.since[0].id) }
     // (each press is a step of its own: none replaces the one that waits)
     property int turns: 0
     function undo(id) { if (m.steps.length) m.run("undo" + ++m.turns, m.riceCmd(id ? ["undo", String(id)] : ["undo"])) }

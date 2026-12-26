@@ -8,6 +8,7 @@ commands that change something else (a wallpaper, a saved look, a taskbar's styl
                      list walked, `next` five times); "": always one of its own
   what, did, at, last   "the new wallpaper" ("Before the new wallpaper, 14:32"), "New wallpaper", when it began and was last
                      added to (seconds)
+  on                 the screen it was made on (its id or its connector) or "all"; none: it holds everywhere, or nothing said
   desk               the desk before it (desk_now()), None when the change was to the saved looks or a widget's settings alone
   widget             instead of a desk: the settings of a KDE widget that changed, {id, was: {its name for it: value}, now}
   looks              the saved looks it changed, as they were: [{name, was (None: there was none), at (its place)}]
@@ -121,7 +122,8 @@ def _try(what, step):
 
 def before(args, target="focused"):
     """Keep the desk before `rice.py ARGS` changes it."""
-    _try(" ".join(args), lambda: change(list(args), target))
+    on = target if args and args[0] in ("bar", "desk", "next", "prev", "random") or args and walls.is_image(args[0]) else ""
+    _try(" ".join(args), lambda: (c := change(list(args), target)) and c | {"on": "" if on == "focused" else on})
 
 
 def before_change(draft, words=None):
@@ -130,7 +132,9 @@ def before_change(draft, words=None):
     changed = draft.changes
     # (something put on a list or taken off it is a step by itself, however soon the next one comes)
     key = "" if any(isinstance(c.option.default, list) for c in changed) else " ".join(sorted({f"{c.option.path}@{c.screen or ''}" for c in changed}))
-    _try(", ".join(c.option.path for c in changed), lambda: {"key": key} | (_one(*words) if words else _said(changed)))
+    where = {c.screen or "" for c in changed}
+    on = where.pop() if len(where) == 1 else "" if "" in where else "all"
+    _try(", ".join(c.option.path for c in changed), lambda: {"key": key, "on": on} | (_one(*words) if words else _said(changed)))
 
 
 def _said(changed):
@@ -138,10 +142,10 @@ def _said(changed):
     c, more = changed[0], len({c.option.path for c in changed}) - 1
     v = c.after if c.after is not None else options.get(c.option.path) if c.screen else c.option.default
     name = c.option.said + (f" and {more} more" if more else "")
-    return {"what": f"the change to {name}", "did": name[:1].upper() + name[1:] + ("" if more else f": {c.option.kind.say(v)}")}
+    return {"what": f"the change to {name}", "did": name[:1].upper() + name[1:] + ("" if more or isinstance(v, (list, dict)) else f": {c.option.kind.say(v)}")}
 
 
-def keep(key, what, did, looks=(), bars=False, widget=None):
+def keep(key, what, did, looks=(), bars=False, widget=None, on=""):
     """The desk as it is, as the newest step (or, the same `key` as the newest a moment ago: that one goes on). `widget`: what
     changed is a widget's settings, as they were and are."""
     global _kept
@@ -157,7 +161,7 @@ def keep(key, what, did, looks=(), bars=False, widget=None):
         else:
             h["steps"].append({"id": time.time_ns() // 1_000_000, "key": key, "what": what, "did": did, "at": now, "last": now,
                                "desk": None if looks or widget else desk_now(bars), "looks": [_look_now(n) for n in looks]}
-                              | ({"widget": widget} if widget else {}))
+                              | ({"widget": widget} if widget else {}) | ({"on": on} if on else {}))
         _save(h)
         _kept = (h["steps"][-1]["id"], was)
 

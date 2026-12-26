@@ -1,6 +1,7 @@
 import QtQuick
 import Atom
 import Rice
+import "places.js" as Places
 
 // What the page's buttons do (a row names it: run(name, with)). Everything is one of Atom's own commands, in the page's one queue
 // (Commands), which keeps the way back and is a dry run in the nested tests.
@@ -35,6 +36,13 @@ QtObject {
         case "putAway": deeds.page.go(deeds.page.at.slice(0, 2)); c.arrangement.putAway([w]); if (!c.arrangement.island(deeds.page.at[1])) deeds.page.go(["taskbar"]); return
         case "putIslandAway": { const isl = c.arrangement.island(w); deeds.page.go(["taskbar"]); c.arrangement.putAway(isl.items.map(x => x.id)); return }
         case "removeFromBar": c.arrangement.remove(w); return
+        case "swapWidget": {
+            const arr = c.arrangement, isl = arr.islandOf(w), to = arr.away.map(x => ({ name: x.name, icon: x.symbol, act: () => { arr.swap(w, x.id); deeds.page.go(isl.items.length > 1 ? ["taskbar", isl.id, String(x.id)] : ["taskbar", isl.id]) } }))
+            const more = arr.more.map(x => ({ name: x.name, icon: x.symbol, act: () => { arr.swap(w, x.id); deeds.page.go(["taskbar"]) } }))
+            deeds.page.menu({ from: deeds.page.pressed(), name: "In its place", items: to.concat(to.length && more.length ? [null] : [], more) })
+            return
+        }
+        case "pickUp": deeds.page.pickUp(w[0], w[1]); return
         case "splitWidget": c.arrangement.split(w); deeds.page.go(c.arrangement.path(w)); return
         case "moveWidget": c.arrangement.step(w[0], w[1]); deeds.page.go(c.arrangement.path(w[0])); return
         case "moveIsland": c.arrangement.stepIsland(w[0], w[1]); return
@@ -48,17 +56,46 @@ QtObject {
         case "widgetFont": c.book.answer(Object.assign({}, c.book.asks.value, { [module[1]]: w })); return
         // ---- the picture ----
         case "wall": m.run("wall", m.riceCmd([w, "--screen", c.target])); return
+        case "wallAll": m.run("wall", m.riceCmd([w, "--screen", "all"])); return
+        case "aim": m.target = w; return
         case "anyWall": { const all = ((m.page && m.page.walls) || []).filter(x => x.path !== c.shown.image); if (all.length) deeds.run("wall", all[Math.floor(Math.random() * all.length)].path); return }
-        case "addWall": files.open(); return
+        case "addWall": deeds.file({ title: "Pick a picture", kinds: ["Pictures (*.jpg *.jpeg *.png *.webp *.avif *.jxl)"] }, path => deeds.rice("wall", [path, "--screen", c.target])); return
+        case "accents": for (const r of ["primary", "secondary", "tertiary"]) c.set("colours." + r, ""); return
+        case "feel": if (w in Places.SPEEDS) c.set("motion.speed", Places.SPEEDS[w]); return
+        case "keyboard": c.set("here.keyboard", w); return
+        case "star": { const all = c.get("wallpaper.starred") || []; c.set("wallpaper.starred", all.indexOf(w) >= 0 ? all.filter(x => x !== w) : all.concat([w])); return }
         case "wallFolder": deeds.page.leave(() => { if (Shell.dry) console.warn("ATOM customize run folder", m.page.dir); else Qt.openUrlExternally("file://" + m.page.dir) }); return
+        case "depthGet": deeds.rice("module", ["modules", "enable", "depth"]); return
+        case "depthApart": if (Shell.dry) console.warn("ATOM customize run depth apart", c.shown.name); else sh.exec("apart", ["python3", c.home + "/.config/plasma-rice/bin/depth.py", "apart", c.shown.name]); return
         case "depthAgain": if (Shell.dry) console.warn("ATOM customize run depth job"); else sh.connectSource('setsid -f "$HOME/.config/plasma-rice/bin/depth.py" job >/dev/null 2>&1 #depth'); return
+        // ---- one screen's for the others ----
+        case "alike": deeds.alike(deeds.page.at[0]); return
+        case "theirs": deeds.theirs(deeds.page.at[0], w); return
+        // ---- fonts, sounds ----
+        case "addFont": deeds.file({ title: "Pick a font", kinds: ["Fonts (*.ttf *.otf *.ttc *.otc)"] }, path => deeds.rice("font", ["font", path])); return
+        case "dropFont": for (const f of w) deeds.rice("font " + f, ["font", f]); return
+        case "hear": if (Shell.dry) console.warn("ATOM customize run sound", w); else sh.exec("sound", m.riceCmd(["sound", String(w).replace(/^sounds\./, "")].concat(extra && typeof extra === "string" ? [extra] : []))); return
+        case "hearOne": if (extra) deeds.run("hear", w); return
+        case "hearSet": c.set("sounds.set", w); deeds.run("hear", "notice", w); return
+        // ---- what greets you ----
+        case "greets": deeds.page.leave(() => { if (Shell.dry) console.warn("ATOM customize run boot follow", module[1], w); else sh.exec("greets", ["python3", c.home + "/.config/plasma-rice/bin/boot.py", "follow", module[1], w ? "on" : "off"]) }); return
         // ---- looks ----
+        case "renameLook": deeds.page.ask({ name: "Another name", hint: "Its name", start: w, most: m.page ? m.page.nameMost : 0, act: "Call it that", done: n => { if (n !== w) { m.run("rename", m.riceCmd(["look", "rename", w, n])); deeds.page.go(["look"]) } } }); return
+        case "forgetLook": m.run("delete:" + w, m.riceCmd(["look", "delete", w])); deeds.page.go(["look"]); return
+        case "giveLook": deeds.file({ title: "Save the look", kinds: ["Looks (*.atomlook)"], saves: true, name: w + ".atomlook" }, path => m.run("give", m.riceCmd(["look", "give", w, path].concat(c.get("here.pictures") === false ? [] : ["--pictures"])))); return
+        case "takeLook": deeds.file({ title: "Pick a look", kinds: ["Looks (*.atomlook)"] }, path => m.run("take", m.riceCmd(["look", "take", path]))); return
+        case "wearKde": { const t = c.kdeLooks.find(x => x.id === w); m.run("look", m.riceCmd(["look", "kde", w, t.parts.map(p => p.id).filter(p => c.get("here.kde." + p) !== false).join(",")])); return }
         case "keepLook": deeds.page.ask({ name: "Keep this look", line: "Everything as it is now, on every screen. What's set of the add-ons stays out of it.", hint: "Its name", start: deeds.name(), most: m.page ? m.page.nameMost : 0, done: n => m.run("save", m.riceCmd(["look", "save", n])) }); return
         case "saveLook": m.run("save", m.riceCmd(["look", "save", w])); return
         case "wearLook": m.run("look", m.riceCmd(["look", "load", w])); return
-        case "removeLook": m.run("delete:" + w, m.riceCmd(["look", "delete", w])); return
         case "wearReady": m.wearReady(w); return
         // ---- the rest ----
+        case "addAddon": deeds.file({ title: "Pick an add-on", kinds: ["Add-ons (*.zip *.tar.gz *.glsl)"] }, path => deeds.look(path)); return
+        case "dropAddon": deeds.look(w); return
+        case "takeAddon": m.run("addon", m.riceCmd(["addon", "add", w.source, "--yes", "--hash", w.hash])); deeds.page.go(["addons"]); return
+        case "againAddon": m.run("addon", m.riceCmd(["addon", "on", w, "--yes"])); return
+        case "removeAddon": deeds.page.menu({ name: "Take " + w.name + " out?", at: null, items: [{ name: "Take it out", icon: "delete", act: () => { m.run("addon", m.riceCmd(["addon", "remove", w.id])); deeds.page.go(["addons"]) } }, { name: "Leave it", icon: "close", act: () => {} }] }); return
+        case "makeAddon": deeds.page.ask({ name: "What's it called?", line: "A folder with that name comes into your home folder, with one that already works.", hint: "Such as tides", act: "Make it", done: n => deeds.make(w, n) }); return
         case "module": deeds.rice("module", ["modules", w ? "enable" : "disable", module[1]]); return
         case "keyboardSetup": deeds.page.leave(() => { if (!Shell.dry) sh.connectSource('setsid -f python3 "$HOME/.config/plasma-rice/bin/rgb.py" setup >/dev/null 2>&1 #kbsetup') }); return
         case "lockNow": deeds.page.leave(() => { if (!Shell.dry) sh.exec("lock", ["loginctl", "lock-session"]) }); return
@@ -66,6 +103,7 @@ QtObject {
         case "fixScreens": deeds.rice("fix", ["displays", "--fix"]); return
         case "openPanel": deeds.page.leave(() => Shell.open(w, null)); return
         case "undo": m.undo(w); return
+        case "asOpened": m.asOpened(); return
         case "undoOnly": deeds.rice("undo", ["undo", "--only", String(w)]); return
         }
         console.warn("Atom customize: nothing does", name)
@@ -83,15 +121,67 @@ QtObject {
         if (Shell.dry) { console.warn("ATOM customize run keys set", panel.key, code); return }
         sh.exec("key", deeds.m.riceCmd(code ? ["keys", "set", panel.key, String(code)] : ["keys", "clear", panel.key]))
     }
+    // an add-on in a file, looked at: what it is and what it may do is on a sheet of its own (places/system.js "new"), and nothing of it runs yet
+    function look(path) {
+        if (Shell.dry) { console.warn("ATOM customize run addon check", path); return }
+        deeds.page.say("Looking at what it is…")
+        sh.exec("looked", deeds.m.riceCmd(["addon", "check", path]))
+    }
+    function looked(out, err) {
+        let a = null
+        try { a = JSON.parse(out) } catch (e) { }
+        if (!a || !a.id) { deeds.page.say(String(err || "").trim().split("\n").pop() || "This isn't an add-on. Nothing was kept."); return }
+        deeds.c.set("here.addon", a)
+        deeds.page.go(["addons", "new"])
+    }
+    function make(kind, name) {
+        const id = name.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^[-0-9]+|-+$/g, ""), at = deeds.c.home + "/" + id
+        if (!id) return
+        if (Shell.dry) { console.warn("ATOM customize run addon new", kind, id); return }
+        deeds.folder = at
+        sh.exec("made", deeds.m.riceCmd(["addon", "new", kind, "me." + id, at]))
+    }
+    property string folder: ""
     property RiceShell shell: RiceShell {
         id: sh
-        onNewData: (source, data) => { if (source.indexOf("#key") >= 0 && data["exit code"] && deeds.saying) deeds.saying(String(data["stderr"] || data["stdout"]).trim().split("\n")[0]) }
+        onNewData: (source, data) => {
+            const bad = data["exit code"], out = String(data["stdout"] || ""), err = String(data["stderr"] || "")
+            if (source.indexOf("#key") >= 0 && bad && deeds.saying) deeds.saying((err || out).trim().split("\n")[0])
+            else if (source.indexOf("#looked") >= 0) deeds.looked(out, err)
+            else if (source.indexOf("#made") >= 0) { if (bad) deeds.page.say(err.trim().split("\n").pop()); else deeds.page.leave(() => Qt.openUrlExternally("file://" + deeds.folder)) }
+            else if (source.indexOf("#sound") >= 0 && bad) deeds.page.say(err.trim().split("\n").pop())
+        }
+    }
+    // a file, by the system's own window: { title, kinds, saves, name: what to call the new one }
+    property var filed: null
+    function file(what, then) {
+        deeds.filed = then
+        if (Shell.dry) { console.warn("ATOM customize asks for a file:", what.title); return }
+        files.active = true
+        files.item.title = what.title
+        files.item.kinds = what.kinds
+        files.item.saves = what.saves === true
+        if (what.name) files.item.selectedFile = "file://" + deeds.c.home + "/" + encodeURIComponent(what.name)
+        files.item.open()
     }
     property Loader chooser: Loader {
         id: files
-        function open() { files.active = true; files.item.open() }
         active: false
-        source: "PictureChooser.qml"
-        onLoaded: files.item.chosen.connect(path => deeds.rice("wall", [path].concat(["--screen", deeds.c.target])))
+        source: "Chooser.qml"
+        onLoaded: files.item.chosen.connect(path => { if (deeds.filed) deeds.filed(path) })
+    }
+    // one screen's things of a place on every screen, or another screen's here (places.js `owns`: whose settings those are)
+    function alike(place) {
+        const c = deeds.c, m = deeds.m
+        if (place === "wall") return m.run("wall", m.riceCmd([c.shown.image, "--screen", "all"]))
+        if (place === "taskbar") m.run("bar", m.riceCmd(["bar", "copy", "--bar", String(c.arrangement.bar.applet.id)]))
+        c.alike(c.ownOf(Places.owns(place)))
+    }
+    function theirs(place, name) {
+        const c = deeds.c, m = deeds.m, s = c.screens.find(x => x.name === name)
+        if (!s) return
+        if (place === "wall") return m.run("wall", m.riceCmd([s.image, "--screen", c.target]))
+        if (place === "taskbar") m.run("bar", m.riceCmd(["bar", "copy", "--screen", s.name, "--to", c.target]))
+        c.take(c.ownOf(Places.owns(place)), s)
     }
 }

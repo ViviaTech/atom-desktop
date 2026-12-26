@@ -40,19 +40,24 @@ class How:
     icons: bool = False         # ... and there are icons
     size: float = 1.0
     place: object = "auto"      # or where somebody put it (options.kinds.Spot)
-    depth: str = "auto"         # behind what's near: "auto" where that looks meant, "behind" wherever it can, "front" never
+    depth: str = "auto"         # behind what's near: "auto" where that looks meant, "front" never; told what's in front: "nearest", "behind", "far"
     taken: tuple = ()           # what stands there already: (x, y, w, h)
 
     @property
     def hand(self):
         return self.place != "auto"
 
+    @property
+    def told(self):
+        """It was told to stand behind something: less will do."""
+        return self.depth not in ("auto", "front")
+
 
 LOCK = How()
 
 
 def planes(grid, how, y0=0.0, y1=1.0):
-    return [] if how.depth == "front" else grid.planes(y0, y1)
+    return [] if how.depth == "front" else grid.cut(how.depth) if how.told else grid.planes(y0, y1)
 
 
 def _clear(how, xs, ys, wide, high):
@@ -163,9 +168,9 @@ def monument(grid, w, h, how=LOCK):
         base = (0.7 * (1 - f / (full * size)) + 0.35 * np.abs(ys[:, None] * grid.C - rest) / h
                 + 0.12 * np.abs(xs[None, :] * grid.C + wide / 2 - w / 2) / w + 2 * _clear(how, xs[None, :] * grid.C, ys[:, None] * grid.C, wide, block))
         for t in [None, *ts]:
-            score, out = _behind(grid, t, rects, ys, xs, how.depth == "behind")
+            score, out = _behind(grid, t, rects, ys, xs, how.told)
             if t is None:                                   # (asked to be behind something: in front only where nothing is)
-                score = np.full_like(out, 5.0 if how.depth == "behind" else 0.0)
+                score = np.full_like(out, 5.0 if how.told else 0.0)
             score = score + base + 1.05 * out
             if free:
                 score = np.where(off, score, np.inf)
@@ -214,7 +219,7 @@ def _calm(grid, w, h, bw, bh, how, rows, tall=False):
 def _stood(grid, how, x, y, w, h, align, m):
     c = grid.cells((x, y, w, h))
     return {"box": _box(x, y, w, h), "align": align, "ink": m["ink"], "contrast": m["contrast"], "busy": m["busy"],
-            "light": round(float(grid.scene.Y[c].mean()), 3), "plane": grid.behind((x, y, w, h)) if how.depth == "behind" else None}
+            "light": round(float(grid.scene.Y[c].mean()), 3), "plane": grid.behind((x, y, w, h), how.depth) if how.told else None}
 
 
 def still(grid, w, h, how=LOCK):
@@ -274,7 +279,7 @@ def orbit(grid, w, h, how=LOCK):
             ring = grid.cells((cx - R, cy - R, 2 * R, 2 * R))
             for t in ts:
                 fg, edge, sharp = grid.near(t)
-                anyhow = how.depth == "behind"
+                anyhow = how.told
                 if float(fg[text].mean()) <= (0.3 if anyhow else 0.02) and 0.04 <= float(fg[ring].mean()) <= (0.7 if anyhow else 0.5) \
                         and int(sharp[ring].sum()) >= (0 if anyhow else SHARP * max(1, int(edge[ring].sum()))):
                     found.append((base - (3 if anyhow else 0.12), cx, cy, ty, ink, t, contrast))
@@ -303,8 +308,8 @@ def quiet(grid, w, h, how=LOCK):
         px, py, align = x * C, y * C, "right" if right[y, x] else "left"
     m, plane, arrangement = layout.measure(sc, x, y, cw, ch, align, stack), None, ""
     if grid.full is not None and how.depth != "front" and not stack:         # (portrait screens keep their own arrangement)
-        anyhow = how.depth == "behind"
-        pick = depth.choose(grid.full, sc.cost, (cw, ch), lambda ys, xs: ok, anyhow=anyhow, sides=(align,) if how.hand else ("left", "right"))
+        anyhow, at = how.told, depth.cut(grid.full, how.depth) if how.told else None
+        pick = depth.choose(grid.full, sc.cost, (cw, ch), lambda ys, xs: ok, anyhow=anyhow, sides=(align,) if how.hand else ("left", "right"), at=at)
         if pick and (anyhow or how.hand or pick["score"] <= depth.plain_score(sc.cost, x, y, cw, ch, align) + depth.SLACK):
             plane, arrangement = round(pick["t"], 3), "depth"
             if not how.hand:

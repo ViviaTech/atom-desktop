@@ -115,7 +115,7 @@ def _stand(grid, w, h, a, taken, lines, before):
     r = (x, y, bw, bh)
     ink, contrast = spots.ink(grid.scene, grid.cells(r))
     return {"box": {"x": round(x), "y": round(y), "w": round(bw), "h": round(bh)}, "align": align, "ink": ink, "contrast": round(contrast, 2),
-            "busy": round(grid.busy(r), 3), "plane": grid.behind(r) if a.depth == "behind" else None, "u": round(k0 * k, 4)}
+            "busy": round(grid.busy(r), 3), "plane": grid.behind(r, a.depth) if a.depth not in ("auto", "front") else None, "u": round(k0 * k, 4)}
 
 
 def _calm(grid, w, h, bw, bh, taken, lines, before, inset=0.0):

@@ -30,6 +30,7 @@ Item {
         v = Math.max(sl.lo, Math.min(sl.hi, Math.round((v - sl.lo) / sl.step) * sl.step + sl.lo))
         sl.moved(Math.round(v * 1e4) / 1e4)
     }
+    function menu() { sl.ui.asked(sl) }
     function stepBy(n) { sl.put(sl.value + n * Math.max(sl.step, (sl.hi - sl.lo) / 40)) }
     Accessible.role: Accessible.Slider
     Accessible.name: sl.label
@@ -71,14 +72,16 @@ Item {
         anchors.fill: parent
         hoverEnabled: true
         preventStealing: true
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
         cursorShape: Qt.PointingHandCursor
         function to(x) {
             let k = Math.max(0, Math.min(1, x / Math.max(1, width)))
             if (sl.mark >= 0 && Math.abs(k - sl.mark) * width < sl.ui.d(7)) k = sl.mark
             sl.put(sl.lo + k * (sl.hi - sl.lo))
         }
-        onPressed: event => to(event.x)
-        onPositionChanged: event => { if (pressed) to(event.x) }
+        onPressed: event => { if (event.button === Qt.LeftButton) to(event.x) }
+        onPositionChanged: event => { if (pressedButtons & Qt.LeftButton) to(event.x) }
+        onClicked: event => { if (event.button === Qt.RightButton) sl.menu() }
         onContainsMouseChanged: { if (containsMouse) sl.ui.over = sl; else if (sl.ui.over === sl) sl.ui.over = null }
     }
     Component.onDestruction: { if (ui.over === sl) ui.over = null; if (ui.focused === sl) ui.focused = null }

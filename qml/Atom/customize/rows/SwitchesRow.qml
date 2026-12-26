@@ -3,9 +3,9 @@ import QtQuick
 import Atom
 import Rice
 import ".."
-import "../../panels/parts"
 
-// The Control Center's switches: which show, and in what order.
+// The Control Center's switches, as tiles: which show, and in what order. One is dragged to its place, or moved from its menu; those at the
+// start have a place of their own there.
 SettingRow {
     id: row
     readonly property var hidden: row.c.get("control.hidden") || []
@@ -13,42 +13,73 @@ SettingRow {
         const order = row.c.get("control.order") || [], all = row.c.things("switch"), at = t => { const i = order.indexOf(t.key); return i < 0 ? 1000 + (t.order || 500) : i }
         return all.filter(t => t.wide).concat(all.filter(t => !t.wide).sort((a, b) => at(a) - at(b)))
     }
-    function move(t, by) {
-        const keys = row.sorted.filter(x => !x.wide).map(x => x.key), i = keys.indexOf(t.key), to = i + by
-        if (i < 0 || to < 0 || to >= keys.length) return
-        keys.splice(i, 1); keys.splice(to, 0, t.key)
+    readonly property int fixed: row.sorted.filter(t => t.wide).length
+    function shows(t) { return row.hidden.indexOf(t.key) < 0 }
+    function flip(t) { row.c.set("control.hidden", row.shows(t) ? row.hidden.concat([t.key]) : row.hidden.filter(k => k !== t.key)) }
+    // `to`: its place among all of them
+    function put(key, to) {
+        const keys = row.sorted.filter(x => !x.wide).map(x => x.key), i = keys.indexOf(key), n = Math.max(0, Math.min(keys.length - 1, to - row.fixed))
+        if (i < 0 || n === i) return
+        keys.splice(i, 1); keys.splice(n, 0, key)
         row.c.set("control.order", keys)
     }
-    Column {
-        width: row.width
-        spacing: row.ui.d(6)
+    onSortedChanged: tiles.sync(row.sorted.map(t => t.key))
+    Component.onCompleted: tiles.sync(row.sorted.map(t => t.key))
+    KeyedList { id: tiles }
+    RowHead { id: head; row: row; now: row.sorted.filter(t => row.shows(t)).length + " on" }
+    Item {
+        id: grid
+        readonly property int across: 4
+        readonly property real gap: row.ui.d(8)
+        readonly property real one: Math.floor((row.width - (across - 1) * gap) / across)
+        readonly property real high: row.ui.d(76)
+        property string held: ""                // the key of the one in hand, and the place it's over
+        property int over: -1
+        y: head.height
+        width: row.width; height: Math.ceil(row.sorted.length / across) * (high + gap) - gap
+        function placeAt(x, y) { return Math.max(row.fixed, Math.min(row.sorted.length - 1, Math.max(0, Math.min(across - 1, Math.floor(x / (one + gap)))) + across * Math.max(0, Math.floor(y / (high + gap))))) }
         Repeater {
-            model: row.sorted
+            model: tiles
             Press {
                 id: one
-                required property var modelData
-                readonly property bool shows: row.hidden.indexOf(modelData.key) < 0
+                required property string key
+                readonly property var q: row.sorted.find(t => t.key === one.key) || ({ name: "", wide: true })
+                readonly property int place: row.sorted.indexOf(one.q)
+                // (the others make room for the one in hand)
+                readonly property int shown: { const from = row.sorted.findIndex(t => t.key === grid.held); return from < 0 || one.key === grid.held ? one.place : one.place > from && one.place <= grid.over ? one.place - 1 : one.place < from && one.place >= grid.over ? one.place + 1 : one.place }
+                readonly property bool mine: grid.held === one.key
                 ui: row.ui
-                width: row.width; height: row.ui.d(50)
-                radius: row.ui.d(15)
-                label: modelData.name
-                line: modelData.wide ? modelData.line : modelData.line + " Left and Right move it."
-                stopKind: modelData.wide ? "button" : "level"
-                function stepBy(n) { row.move(modelData, n) }
+                on: row.shows(one.q)
+                width: grid.one; height: grid.high
+                radius: row.ui.d(16)
+                x: one.mine ? drag.at.x : Math.max(0, one.shown) % grid.across * (grid.one + grid.gap)
+                y: one.mine ? drag.at.y : Math.floor(Math.max(0, one.shown) / grid.across) * (grid.high + grid.gap)
+                z: one.mine ? 2 : 0
+                scale: one.mine ? 1.05 : 1
+                Behavior on x { enabled: !one.mine; NumberAnimation { duration: row.ui.ms(260); easing.type: Easing.OutCubic } }
+                Behavior on y { enabled: !one.mine; NumberAnimation { duration: row.ui.ms(260); easing.type: Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: Tokens.base } }
+                label: q.name
+                line: q.name + ": " + (one.on ? "shown" : "not shown") + (q.wide ? ". Its place is at the start." : ". Drag it to move it.")
+                menus: false
                 Accessible.role: Accessible.CheckBox
-                Accessible.checked: shows
-                onPressed: row.c.set("control.hidden", shows ? row.hidden.concat([modelData.key]) : row.hidden.filter(k => k !== modelData.key))
-                Rectangle { anchors.fill: parent; radius: one.radius; color: one.lit ? row.ui.g2 : row.ui.g1 }
-                Sym { id: sign; anchors { left: parent.left; leftMargin: row.ui.d(16); verticalCenter: parent.verticalCenter } ui: row.ui; text: one.modelData.icon || "toggle_on"; opacity: one.shows ? 1 : 0.5 }
-                Label { anchors { left: sign.right; leftMargin: row.ui.d(12); right: arrows.left; verticalCenter: parent.verticalCenter } ui: row.ui; weight: Font.DemiBold; dim: !one.shows; text: one.modelData.name }
-                Row {
-                    id: arrows
-                    anchors { right: tog.left; rightMargin: row.ui.d(8); verticalCenter: parent.verticalCenter }
-                    visible: !one.modelData.wide
-                    PushChip { ui: row.ui; focusStop: false; quiet: true; high: 32; symbol: 19; icon: "keyboard_arrow_up"; label: "Up"; line: "One place up."; onPressed: row.move(one.modelData, -1) }
-                    PushChip { ui: row.ui; focusStop: false; quiet: true; high: 32; symbol: 19; icon: "keyboard_arrow_down"; label: "Down"; line: "One place down."; onPressed: row.move(one.modelData, 1) }
+                Accessible.checked: on
+                onPressed: row.flip(one.q)
+                onAsked: row.host.menu({ from: one, name: one.q.name, items: [{ name: one.on ? "Don't show it" : "Show it", icon: one.on ? "visibility_off" : "visibility", act: () => row.flip(one.q) }].concat(one.q.wide ? [] :
+                    [one.place > row.fixed && { name: "One place earlier", icon: "arrow_back", act: () => row.put(one.key, one.place - 1) }, one.place < row.sorted.length - 1 && { name: "One place later", icon: "arrow_forward", act: () => row.put(one.key, one.place + 1) }].filter(i => i)) })
+                Tile { anchors.fill: parent; ui: row.ui; radius: one.radius; on: one.on; lit: one.lit || one.mine; icon: one.q.icon || "toggle_on"; name: one.q.name }
+                DragHandler {
+                    id: drag
+                    property point from: Qt.point(0, 0)
+                    property point at: Qt.point(0, 0)
+                    target: null
+                    enabled: !one.q.wide
+                    onActiveChanged: {
+                        if (active) { from = Qt.point(one.x, one.y); at = from; grid.over = one.place; grid.held = one.key }
+                        else { const to = grid.over; grid.held = ""; grid.over = -1; row.put(one.key, to) }
+                    }
+                    onActiveTranslationChanged: if (active) { at = Qt.point(from.x + activeTranslation.x, from.y + activeTranslation.y); grid.over = grid.placeAt(at.x + one.width / 2, at.y + one.height / 2) }
                 }
-                Toggle { id: tog; anchors { right: parent.right; rightMargin: row.ui.d(14); verticalCenter: parent.verticalCenter } pal: row.ui.pal; ui: row.ui.k * 1.16; on: one.shows }
             }
         }
     }

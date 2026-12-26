@@ -413,10 +413,28 @@ def pictures(ss=None):
     return list(dict.fromkeys([Path(i) for i in used if i and Path(i).is_file()] + walls.walls()))
 
 
+def there():
+    """{setting: [[value, its name]]} of those that are one of what's installed: the shell can't know."""
+    from . import turns
+    from .options.kinds import Installed
+    looks = list(turns.looks().items())
+    return {o.path: list(o.kind.of.items()) for o in options.TABLE if isinstance(o.kind, Installed)} | {"day.light": looks, "day.dark": looks}
+
+
+def page_more():
+    """What the page asks for beside that, which takes a moment: the pointers with their pictures, KDE's global themes and what each
+    would change, and whether the login screen and the computer's start look like Atom."""
+    from . import boot, caps, fonts, kdelooks, pointers
+    has = caps.found()
+    return {"pointers": pointers.installed(), "kde": kdelooks.there(), "monos": fonts.monos(),
+            "greets": boot.follows() | {"can": {"login": bool(has.get("plasma_login")), "start": bool(has.get("limine") and has.get("plymouth"))}}}
+
+
 def page():
     """What the Customize page asks for (qml/Atom/customize/Commands.qml), in one go, at once: it makes no pictures. `pending` are
     the small ones that aren't there yet: `rice.py walls-index`, which the page starts beside this, makes them (walls.MADE)."""
     from . import bar, deskclock, lock, modules
+    from .addons.kinds import KINDS
     cfg = util.settings()
     kdekeys.mirror()            # (what KDE's own pages changed since)
     ss = screens.screens()
@@ -430,6 +448,8 @@ def page():
             "ready": presets.READY,                     # the looks that come with Atom
             "bar": bar.page(),                          # each screen's taskbar
             "modules": modules.state_list(cfg, tiers=modules.EXTERNAL_TIERS),
+            "kinds": {k: {"name": x.name, "icon": x.icon, "own": x.own} for k, x in KINDS.items()},           # what an add-on can bring
             "depth": depth.info(cfg),                   # the depth effect: on or off, what it still has to fetch
             "clock": deskclock.info(cfg), "lock": lock.info(cfg),       # what the clock's faces are drawn with
+            "there": there(),
             "arrangement": {"problem": displays.describe(issues, ds)}}

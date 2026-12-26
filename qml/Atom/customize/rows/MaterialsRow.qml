@@ -14,9 +14,9 @@ CardsRow {
     readonly property var list: row.spec.none ? Prefs.materialList.filter(m => Prefs.keyMaterials.indexOf(m.key) >= 0) : Prefs.materialList
     cards: (row.spec.none ? [{ id: "", name: "None", line: "A light fill, no material." }] : [])
         .concat(row.list.map(m => ({ id: m.key, name: m.name, line: m.line })))
-        .concat(row.spec.none ? [] : Prefs.mixes.map(m => ({ id: "mix:" + m.id, name: m.name, line: "One of your mixes.", mix: m, material: m.material,
-                                                                    acts: [{ name: "Take it away", icon: "delete", line: "What wears it keeps how it looks.", run: "removeMix", with: m.id, sure: "For good?" }] })))
+        .concat(row.spec.none ? [] : Prefs.mixes.map(m => ({ id: "mix:" + m.id, name: m.name, line: "One of your mixes.", mix: m, material: m.material })))
     across: 4
+    menuOf: card => card.mix ? [{ name: "Take it away", icon: "delete", line: "What wears it keeps how it looks.", act: () => row.host.run("removeMix", card.mix.id) }] : []
     chosen: row.mix ? "mix:" + row.mix.id : row.worn
     onPicked: card => {
         if (card.mix) { for (const a of row.area ? [row.area] : row.c.surfaces) { const on = Prefs.mixOn(card.mix, a); for (const p in on) row.c.set(p, on[p]) } }

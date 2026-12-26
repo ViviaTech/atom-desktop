@@ -39,6 +39,11 @@ Choices {
     // where they stand on the screen looked at (the desk applet's own file: atom/desk/show.py)
     WatchedJson { id: stands; path: h.shown.name ? h.home + "/.local/state/rice/desktop-" + h.shown.name + ".json" : "" }
     readonly property var stand: stands.value
+    readonly property var pieces: (h.stand && h.stand.apart) || []                    // its picture in pieces, far to near: [{ url, t }]
+    WatchedJson { id: sky; path: h.home + "/.cache/rice/weather.json" }
+    readonly property var weather: sky.value
+    // the depth effect can be asked about this picture: what it sees with is on this computer
+    readonly property bool sees: (!!h.depth && h.depth.installed) || !!h.depthNow && ["ready", "working"].indexOf(h.depthNow.state) >= 0
 
     // ---- panels ----
     readonly property var panels: Prefs.things("panel").filter(p => !p.inner && p.file)
@@ -46,6 +51,7 @@ Choices {
 
     // ---- add-ons ----
     readonly property var modules: (h.model.page && h.model.page.modules) || []
+    readonly property var kinds: (h.model.page && h.model.page.kinds) || ({})         // { kind: { name, icon, own } }: what one can bring
     function moduleOn(id) { return Prefs.moduleEnabled(id) }
 
     // ---- the picture and its colours ----
@@ -74,6 +80,8 @@ Choices {
 
     // ---- every font and every icon there is, once somebody looks for one ----
     property var fonts: []
+    readonly property var monos: h.model.more.monos || []
+    function newFont() { h.fonts = []; h.askFonts() }
     property var icons: []
     function askFonts() { if (!h.fonts.length) h.fonts = Qt.fontFamilies().filter((f, i, all) => f && f[0] !== "." && all.indexOf(f) === i).sort((a, b) => a.localeCompare(b)) }
     function askIcons() { if (!h.icons.length) sh.connectSource('python3 "$HOME/.config/plasma-rice/rice.py" icons --names #names') }
@@ -91,6 +99,12 @@ Choices {
         for (const f of lock ? [lockLast, clockLast] : [clockLast]) { const s = (f.value || {}).screens || {}, g = s[h.shown.name] || s[h.shown.id]; if (g) return g }
         return null
     }
+
+    // ---- the pointers, KDE's global themes, and whether the login screen and the computer's start look like Atom ----
+    readonly property var pointers: h.model.more.pointers || []
+    readonly property var pointer: h.pointers.find(p => p.id === h.get("pointer.theme")) || null
+    readonly property var kdeLooks: h.model.more.kde || []
+    readonly property var greets: h.model.more.greets || ({ login: false, start: false, can: {} })
 
     // ---- the screens ----
     readonly property var leading: h.screens.find(s => s.lead) || h.screens.find(s => s.main) || {}
@@ -116,7 +130,9 @@ Choices {
         }
     }
     function ask() {
+        h.model.openedAt = Date.now() / 1000
         h.model.reload()
+        h.model.reloadMore()
         h.arrangement.ask()
         sh.connectSource('python3 "$HOME/.config/plasma-rice/rice.py" icons --json #icons')
         sh.connectSource('python3 "$HOME/.config/plasma-rice/bin/rgb.py" status #lights')

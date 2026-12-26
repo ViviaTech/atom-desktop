@@ -3,7 +3,7 @@
 #   tools/nested/look-customize.sh OUT_DIR [STEP...]
 # Steps, in order (default: at: shot:all): at:PLACE.PART (the page there; at: alone, all of it), key:CODE, shot:NAME, move:X,Y, click:X,Y,
 # pad:BUTTON, wait:MS, hand:WORDS (fakein's own: move, press, release, wheel…, spaces as +; one hand: what it presses it lets go of itself), hold:WORDS (the same, going on while the next steps run), rice:WORDS (a command of Atom's, spaces as +), say:WORDS (and its answer), window (an app with a window of its own), screen:WORDS (kscreen-doctor's: output.Virtual-1.scale.1.5)
-#   ATOM_LOOK_EDGE=left|right|top|bottom   ATOM_LOOK_WALL=PICTURE   ATOM_LOOK_WALLS=N (that many more in the folder)   ATOM_LIGHT=1   ATOM_NESTED_W/H/SCALE/OUTPUTS/ID as in run.sh
+#   ATOM_LOOK_EDGE=left|right|top|bottom   ATOM_LOOK_WALL=PICTURE   ATOM_LOOK_WALLS=N (that many more in the folder)   ATOM_LIGHT=1   ATOM_LOOK_DEPTH=1 (the depth effect on, with the model you have)   ATOM_NESTED_W/H/SCALE/OUTPUTS/ID as in run.sh
 # Its whole home is a throwaway one, so what's chosen is worn for real there (no Shell.debug).
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -40,7 +40,9 @@ cat > "$t/inner.sh" <<'I'
 source "$ATOM_NESTED/env.sh"
 source "$REPO/tools/nested/home.sh"
 qdbus6 org.kde.KWin /KWin supportInformation | grep -iE "opengl renderer|compositing type" >> "$N/out/gpu.txt"
+real=$HOME
 own_home
+[ -z "${ATOM_LOOK_DEPTH:-}" ] || { mkdir -p "$HOME/.local/share/atom-plasma"; ln -sfn "$real/.local/share/atom-plasma/depth" "$HOME/.local/share/atom-plasma/depth"; R modules enable depth; }
 start_plasma 9
 R "$HOME/Pictures/Wallpapers/$(basename "$WALL")" --screen all
 qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "locked = false; desktops().forEach(d => d.addWidget('com.viviatech.desk', 900, 0, 60, 60))" >/dev/null

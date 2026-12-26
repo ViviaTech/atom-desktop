@@ -11,8 +11,8 @@ SettingRow {
     readonly property string at: row.auto ? "" : row.value.at
     readonly property var rest: row.option.rest || ({})
     readonly property var box: { const s = row.c.stand, w = ((s && s.widgets) || []).find(x => x.id === row.spec.widget); return w && w.box && s.screen ? { x: w.box.x / s.screen.w, y: w.box.y / s.screen.h, w: w.box.w / s.screen.w, h: w.box.h / s.screen.h } : null }
-    function cap(s) { return s[0].toUpperCase() + s.slice(1) }
-    RowHead { id: head; row: row; now: row.auto ? "By itself" : row.cap(row.at) }
+    function cap(s) { return s ? s[0].toUpperCase() + s.slice(1) : "" }
+    RowHead { id: head; row: row; now: row.auto ? "Automatic" : row.cap(row.at) }
     Row {
         y: head.height
         spacing: row.ui.d(14)
@@ -50,6 +50,11 @@ SettingRow {
                 }
             }
         }
-        PushChip { ui: row.ui; icon: "auto_awesome"; text: "By itself"; line: "Atom finds it a calm spot in each picture."; on: row.auto; onPressed: row.set("auto") }
+        Column {
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: row.ui.d(8)
+            PushChip { ui: row.ui; icon: "auto_awesome"; text: "Find a calm spot"; line: "In each picture, by itself."; on: row.auto; onPressed: row.set("auto") }
+            PushChip { visible: row.c.pictured; ui: row.ui; icon: "open_with"; text: "Pick it up"; line: "It goes with the pointer: a click leaves it there. Or the arrows, then Enter; Esc puts it back."; onPressed: row.host.run("pickUp", ["widget", row.spec.widget]) }
+        }
     }
 }

@@ -177,21 +177,40 @@ class Installed(unittest.TestCase):
         self.assertEqual(whose("camera-shutter", "mine"), ("freedesktop", "camera-shutter"))
         self.assertIsNone(whose("nothing", "mine"))
 
+    def test_atoms_own_moments(self):
+        said = []
+        with mock.patch.object(sounds, "play", lambda what: said.append(what) or True), mock.patch.object(util, "CONFIG", self.t):
+            on = lambda **s: mock.patch.object(options, "get", lambda path, cfg=None: s.get(path.partition(".")[2], False))
+            with on(on=True, notice=True):
+                self.assertTrue(sounds.moment("notice"))
+                self.assertTrue(sounds.moment("notice", "mail", "new"))
+                (self.t / "mail.notifyrc").write_text("[Event/new]\nAction=Popup|Sound\n")
+                self.assertFalse(sounds.moment("notice", "mail", "new"), "it makes its own")
+                self.assertFalse(sounds.moment("done"), "switched off")
+            with on(on=False, notice=True):
+                self.assertFalse(sounds.moment("notice"), "all of them off")
+        self.assertEqual(said, ["notice"] * 2)
+
     def test_the_pictures_of_a_pointer(self):
         import struct
         d = self.t / "share/icons/Tiny/cursors"
         d.mkdir(parents=True)
-        picture = lambda n, colour: struct.pack("<9I", 36, 0xfffd0002, n, 1, n, n, 0, 0, 0) + bytes(colour) * n * n
-        a, b = picture(1, (0, 0, 255, 255)), picture(2, (255, 0, 0, 255))
+        # (drawn in the middle of its canvas, with room for a shadow round it; it points with its own corner)
+        picture = lambda n, colour: struct.pack("<9I", 36, 0xfffd0002, n, 1, n, n, n // 4, n // 4, 0) + b"".join(bytes(colour) if n // 4 <= x < n - n // 4 and n // 4 <= y < n - n // 4 else bytes(4) for y in range(n) for x in range(n))
+        a, b = picture(4, (0, 0, 255, 255)), picture(8, (255, 0, 0, 255))
         at = 16 + 24
-        (d / "left_ptr").write_bytes(b"Xcur" + struct.pack("<3I", 16, 0x10000, 2) + struct.pack("<6I", 0xfffd0002, 1, at, 0xfffd0002, 2, at + len(a)) + a + b)
+        (d / "left_ptr").write_bytes(b"Xcur" + struct.pack("<3I", 16, 0x10000, 2) + struct.pack("<6I", 0xfffd0002, 4, at, 0xfffd0002, 8, at + len(a)) + a + b)
         (d.parent / "index.theme").write_text('[Icon Theme]\nName="Tiny-One"\n')
         with mock.patch.object(pointers, "PICTURES", self.t / "pictures"), mock.patch("pathlib.Path.home", lambda: self.t / "nobody"):
             got = pointers.installed()
+            self.assertEqual(pointers.installed(), got)                                         # (read once)
         self.assertEqual([(p["id"], p["name"], list(p["pictures"])) for p in got], [("Tiny", "Tiny One", ["arrow"])])
         from PIL import Image
-        im = Image.open(got[0]["pictures"]["arrow"])
-        self.assertEqual((im.size, im.getpixel((0, 0))), ((2, 2), (0, 0, 255, 255)))            # (the nearest to 72 px, blue)
+        arrow = got[0]["pictures"]["arrow"]
+        self.assertEqual([arrow[k] for k in "xywh"], [0, 0, 0.5, 0.5])                          # (of its size)
+        im = Image.open(arrow["file"])
+        self.assertEqual((im.size, im.getpixel((0, 0))), ((4, 4), (0, 0, 255, 255)))            # (the largest there is, blue, without the room round it)
+        self.assertEqual(Image.open(arrow["large"]).size, (4 * pointers.LARGE,) * 2)
 
     def test_only_a_font_is_added(self):
         (self.t / "notes.txt").touch()

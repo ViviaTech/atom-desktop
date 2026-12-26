@@ -11,17 +11,27 @@ Item {
     property string said: ""                    // what just happened
     property var keys: []                       // [[key, what it does]]
     height: ui.d(28)
-    function say(words) { foot.said = words; if (words) hush.restart() }
-    Timer { id: hush; interval: 6000; onTriggered: foot.said = "" }
+    property bool back: false                   // ... and it can be taken back
+    signal undone()
+    function say(words, back) { foot.said = words; foot.back = back === true; if (words) hush.restart() }
+    Timer { id: hush; interval: 7000; onTriggered: foot.said = "" }
     Label {
         id: line
-        anchors { left: parent.left; right: hints.left; rightMargin: foot.ui.d(30); verticalCenter: parent.verticalCenter }
+        anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+        width: Math.min(implicitWidth, foot.width - hints.width - foot.ui.d(30) - (undo.visible ? undo.width + foot.ui.d(12) : 0))
         ui: foot.ui
         size: 15.5
         dim: !foot.now && !foot.said
         text: foot.now || foot.said || foot.ui.line || foot.rest
         Accessible.role: Accessible.StaticText
         Accessible.name: text
+    }
+    PushChip {                                  // (beside what was just done)
+        id: undo
+        visible: foot.back && !foot.now && foot.said !== ""
+        anchors { left: line.right; leftMargin: foot.ui.d(12); verticalCenter: parent.verticalCenter }
+        ui: foot.ui; high: 32; symbol: 18; icon: "undo"; text: "Undo"; line: foot.said
+        onPressed: { foot.said = ""; foot.undone() }
     }
     Row {
         id: hints

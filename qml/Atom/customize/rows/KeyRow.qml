@@ -17,18 +17,33 @@ SettingRow {
     property bool hears: false
     property string bad: ""
     RowHead { id: head; row: row; now: row.bad }
-    Press {
-        id: press
+    Rectangle {
         y: head.height
-        ui: row.ui
         width: row.width; height: row.ui.d(52)
         radius: row.ui.d(15)
-        label: row.panel ? "The key that opens " + row.panel.name : row.name
-        line: (row.panel ? "" : row.line + " ") + "Press it, then the keys you want, such as Meta+C. Delete: no key."
-        onPressed: { row.hears = true; row.bad = ""; ear.forceActiveFocus() }
-        Rectangle { anchors.fill: parent; radius: press.radius; color: row.hears || press.lit ? row.ui.g2 : row.ui.g1; border { width: row.hears ? row.ui.d(2) : 0; color: row.ui.pal.primary } }
-        Label { anchors { left: parent.left; leftMargin: row.ui.d(16); verticalCenter: parent.verticalCenter } ui: row.ui; weight: Font.DemiBold; text: row.hears ? "Press the keys you want" : "Its key" }
-        Label { anchors { right: parent.right; rightMargin: row.ui.d(16); verticalCenter: parent.verticalCenter } ui: row.ui; dim: true; text: row.hears ? "Esc: as it was" : row.now || "None" }
+        color: row.hears || press.lit ? row.ui.g2 : row.ui.g1
+        border { width: row.hears ? row.ui.d(2) : 0; color: row.ui.lens }
+        Behavior on color { ColorAnimation { duration: Tokens.fast } }
+        Press {
+            id: press
+            anchors { fill: parent; rightMargin: clear.visible ? clear.width + row.ui.d(12) : 0 }
+            ui: row.ui
+            radius: parent.radius
+            label: row.panel ? "The key that opens " + row.panel.name : row.name
+            line: (row.panel ? "" : row.line + " ") + "Press it, then the keys you want, such as Super+C."
+            onPressed: { row.hears = true; row.bad = ""; ear.forceActiveFocus() }
+            KeyCaps { visible: !row.hears; anchors { left: parent.left; leftMargin: row.ui.d(14); verticalCenter: parent.verticalCenter } ui: row.ui; keys: row.now }
+            Label { visible: row.hears || !row.now; anchors { left: parent.left; leftMargin: row.ui.d(16); verticalCenter: parent.verticalCenter } ui: row.ui; weight: Font.DemiBold; dim: !row.hears; text: row.hears ? "Press the keys you want" : "No key" }
+            Label { anchors { right: parent.right; rightMargin: row.ui.d(clear.visible ? 8 : 16); verticalCenter: parent.verticalCenter } ui: row.ui; dim: true; text: row.hears ? "Esc: as it was" : row.now ? "Change" : "Give it one" }
+        }
+        PushChip {
+            id: clear
+            visible: row.now !== "" && !row.hears
+            anchors { right: parent.right; rightMargin: row.ui.d(7); verticalCenter: parent.verticalCenter }
+            ui: row.ui; quiet: true; high: 38; symbol: 20
+            icon: "backspace"; label: "No key"; line: "Nothing opens it from the keyboard then."
+            onPressed: row.take(0)
+        }
     }
     Item {
         id: ear

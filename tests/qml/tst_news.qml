@@ -26,6 +26,30 @@ TestCase {
         compare(News.when(new Date(2026, 11, 23, 23, 50), new Date(2026, 11, 24, 0, 5)), "Yesterday 23:50")
         compare(News.when(new Date(2026, 9, 24, 12, 0), new Date(2026, 9, 25, 11, 0)), "Yesterday 12:00")
     }
+    function test_what_is_heard() {
+        const far = 60000
+        compare(News.sound({ hints: {} }, far), "ours")
+        compare(News.sound({ hints: { "sound-name": "message-new-instant" } }, far), "own")
+        compare(News.sound({ hints: { "sound-file": "/x.oga" } }, far), "own")
+        compare(News.sound({ hints: { "suppress-sound": true, "sound-name": "x" } }, far), "", "its app makes its own")
+        compare(News.sound({ low: true }, far), "")
+        compare(News.sound({ silenced: true }, far), "")
+        compare(News.sound({}, 300), "", "a burst makes one sound")
+    }
+    function test_a_long_job_is_heard_once_when_done() {
+        const known = {}, at = 100000, job = (over, failed) => [{ id: 7, over: over, failed: failed === true, created: at }]
+        compare(News.finished(job(false), known, at), [])
+        compare(News.finished(job(true), known, at + 9000), [7])
+        compare(News.finished(job(true), known, at + 9100), [], "once")
+        compare(News.finished([], known, at + 9200), [])
+        compare(Object.keys(known).length, 0)
+        compare(News.finished(job(true), known, at + 20000), [], "it was over already")
+        for (const [failed, took] of [[true, 9000], [false, 2000]]) {
+            const k = {}
+            News.finished(job(false), k, at)
+            compare(News.finished(job(true, failed), k, at + took), [], failed ? "one that failed" : "a short one")
+        }
+    }
     readonly property var video: ({ title: "Copying", name: "Holiday video.mkv", dest: "USB stick", bytes: 1.2e9, bytesAll: 4e9, files: 0, filesAll: 1, speed: 23.3e6 })
     function test_job() {
         let j = News.job(video)

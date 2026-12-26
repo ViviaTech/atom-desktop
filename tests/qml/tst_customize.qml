@@ -6,6 +6,7 @@ import "../../qml/Atom/customize/spots.js" as Spots
 import "../../qml/Atom/customize/finder.js" as Find
 import "../../qml/Atom/customize/places.js" as Places
 import "../../qml/Atom/customize/places/kde.js" as Kde
+import "../../qml/Atom/customize/places/rows.js" as Rows
 import "../../qml/Atom/customize/words.js" as Declared
 import "../../qml/Rice/things.js" as Own
 
@@ -32,6 +33,9 @@ TestCase {
             const s = { w: w, h: h, room: { x: 30, y: 70, w: w * 0.62, h: h * 0.8 } }, m = Space.matrix(Space.pose(name, s), 0, w, h), mid = Space.spot(m, w / 2, h / 2)
             verify(mid.x > 0 && mid.x < w && mid.y > 0 && mid.y < h, name + " on " + w + "x" + h + ": " + mid.x + ", " + mid.y)
         }
+        // from the side the picture's pieces stand one before the other, and what's among them between two of them
+        for (let at = 1; at <= 4; at++) for (let i = 1; i <= 3; i++) compare(Space.among(at) < Space.piece(i), i >= at, at + "/" + i)
+        compare(Space.LAYERS.filter(l => Space.light(l, "deep", "desktop", "", "")), ["wall"])
         const none = Space.pose("all", { w: 0, h: 0, room: { x: 0, y: 0, w: 0, h: 0 } })          // (a window with no size yet)
         for (const k in none) verify(isFinite(none[k]), k)
     }
@@ -122,11 +126,14 @@ TestCase {
             answers: opt => opt.of ? opt.of.map(v => [v, (opt.names || {})[v] || v]) : opt.thing ? all(opt.thing).map(t => [t.key, t.name]) : [],
             said: p => String(c.get(p)), nameOf: (kind, key) => (c.thing(kind, key) || { name: "" }).name, things: all, thing: (kind, key) => all(kind).find(t => t.key === key) || null, module: id => ({ options: [] }),
             material: id => c.thing("material", id), surfaces: ["taskbar", "launcher", "panels", "windows", "keyboard"], ownKeys: { amount: 0.1, outline: 0.1 }, tintAmount: 0.1, addsOf: area => ["material", "tint", "amount", "frost", "outline", "readable"].filter(k => (area + "." + k) in Declared.SETTINGS), glass: area => ({ amount: 0.1, frost: 4 }),
+            there: p => ({ "sounds.set": [["ocean", "Ocean"]], "pointer.theme": [["breeze", "Breeze"]], "windows.frame": [["org.kde.klassy", "Klassy"]], "apps.style": [["breeze", "Breeze"]] })[p] || [],
+            kinds: { widget: { name: "Widgets", icon: "widgets", own: false }, addon: { name: "Add-ons", icon: "extension", own: true } }, monos: ["Mono"], fonts: ["Sans", "Mono"], greets: { login: true, start: false, can: { login: true, start: true } },
+            pointers: [{ id: "breeze", name: "Breeze", pictures: {} }], pointer: null, kdeLooks: [{ id: "org.kde.breeze", name: "Breeze", by: "KDE", picture: "", parts: [{ id: "colours", name: "Colours", line: "" }] }], leading: { id: "A", label: "Main" }, model: { since: [1, 2], readyLook: "" },
             seesThrough: id => true, blurs: id => false, touched: area => true, usual: p => false,
             widgets: [{ id: "clock", thing: c_thing("widget", "clock"), name: "Clock", sum: "" }, { id: "clock-2", thing: c_thing("widget", "clock"), name: "Clock 2", sum: "" }], stand: null, pictured: true,
             panels: all("panel").filter(p => !p.inner), keysOf: p => "Meta+C", modules: mods, moduleOn: id => id === "own", moodNow: "soft", moodName: "Soft", ownAccents: false, accent: role => "#ff0000", walls: [{ id: "/a.jpg", name: "A" }], wallName: "A",
             looks: [], ready: [], iconThemes: [], iconName: "Atom", lockName: "Monument", keyboards: [{ id: "asus", name: "Laptop", ready: true }, { id: "logi", name: "Desk", ready: false }], many: true, all: false, gpus: 2, overlap: "Two overlap.", leadName: "Main",
-            screens: [{ id: "A", name: "DP-1", label: "Main" }, { id: "B", name: "DP-2", label: "4K" }], shown: { id: "A", name: "DP-1", label: "Main", w: 2226, h: 1252 }, steps: [{ id: 1, did: "New wallpaper" }], depth: { on: false, modelMB: 27, runtimeMB: 51, installed: false }, depthOn: true, depthNow: null, kdePanels: [{ bar: 9, on: "DP-1" }],
+            screens: [{ id: "A", name: "DP-1", label: "Main", lead: true, x: 0, y: 0, w: 2226, h: 1252 }, { id: "B", name: "DP-2", label: "4K", x: 2227, y: 0, w: 2400, h: 1350 }], shown: { id: "A", name: "DP-1", label: "Main", w: 2226, h: 1252 }, steps: [{ id: 1, did: "New wallpaper" }], depth: { on: false, modelMB: 27, runtimeMB: 51, installed: false }, depthOn: true, depthNow: null, kdePanels: [{ bar: 9, on: "DP-1" }],
             barNow: { bar: 1 }, islandOptions: [{ id: "role", kind: "choice", name: "Role", of: ["plain", "jewel"] }],
             book: { can: true, pages: ["General", "Look"], page: 0, rows: [], asks: null, trouble: "" },
             arrangement: { bars: [{}, {}], named: [{ id: 1, name: "Bottom" }, { id: 2, name: "Top" }], second: false, every: false, islands: islands, things: things, island: id => islands.find(i => i.id === id) || null, path: id => ["taskbar", "both", String(id)], away: [w(7, "com.viviatech.storage")], more: [w("x", "org.x", "kde")], ways: [{ id: "a", name: "One" }, { id: "b", name: "Two" }] }
@@ -147,7 +154,7 @@ TestCase {
             }
         }
         for (const p of Places.there(c, Places.all())) down([p.id], 1)
-        for (const [id, part] of [["taskbar", "all"], ["wall", "online"]]) f([id, part], Places.sheet(c, [id, part]))
+        for (const [id, part] of [["taskbar", "all"], ["wall", "online"], ["addons", "make"]]) f([id, part], Places.sheet(c, [id, part]))
     }
     function test_every_sheet_has_a_name_and_rows() {
         each(here(), (at, s) => {
@@ -158,8 +165,8 @@ TestCase {
     }
     function test_every_setting_is_declared() {
         const c = here()
-        each(c, (at, s) => { for (const g of s.groups) for (const r of g.rows) if (r.path && !r.path.startsWith("bar.") && !r.path.startsWith("widget.") && !r.path.startsWith("lights.")) verify(c.option(r.path) || r.option, at.join("/") + ": " + r.path) })
-        for (const p of c.asked) verify(c.option(p) || /^(lights|bar|widget)\./.test(p), "nobody declares " + p)
+        each(c, (at, s) => { for (const g of s.groups) for (const r of g.rows) if (r.path && !r.path.startsWith("bar.") && !r.path.startsWith("widget.") && !r.path.startsWith("lights.") && !r.path.startsWith("here.")) verify(c.option(r.path) || r.option, at.join("/") + ": " + r.path) })
+        for (const p of c.asked) verify(c.option(p) || /^(lights|bar|widget|here)\./.test(p), "nobody declares " + p)
     }
     function test_two_rows_never_share_a_key() {
         each(here(), (at, s) => { for (const g of s.groups) { const keys = g.rows.map(r => r.key || r.path); compare(keys.length, new Set(keys).size, at.join("/") + ": " + keys) } })
@@ -171,13 +178,19 @@ TestCase {
         verify(!Places.there(bare, Places.EVERY).some(p => p.id === "lights"))
     }
     function test_the_depth_effect_says_what_it_waits_for() {
-        const note = (now, value) => { const g = Places.sheet(here({ depthNow: now }, { "desk.clock.depth": value || "behind" }), ["desktop", "clock"]).groups; for (const x of g) for (const r of x.rows) if (r.key === "depth") return r; return null }
+        const note = (now, value) => Rows.depth(here({ depthNow: now }), value !== "front")
         compare(note(null), null)
         compare(note({ state: "ready" }), null)
         compare(note({ state: "setup", step: "model", done: 9e6, total: 27e6, progress: 0.3 }).progress, 0.3)
         verify(note({ state: "setup", step: "model", done: 9e6, total: 27e6 }).line.indexOf("9 of 27 MB") >= 0)
         compare(note({ state: "error", message: "No room." }).acts[0].run, "depthAgain")
         compare(note({ state: "error", message: "No room." }, "front"), null)              // (nobody waits for it)
+    }
+    function test_what_stands_in_front_is_under_the_picture() {
+        const sheet = seen => Places.sheet(here({ pictured: seen }), ["desktop", "clock"]), has = s => s.groups.some(g => g.rows.some(r => r.path === "desk.clock.depth"))
+        compare([sheet(true).tray, has(sheet(true)), sheet(true).under[0].path], ["Depth", false, "desk.clock.depth"])
+        verify(has(sheet(false)), "another screen's: there's no picture to show it with")
+        compare(Find.found(Find.all(here(), []), "depth effect")[0].to, ["desktop", "clock"])
     }
     function test_a_second_taskbar() {
         const rows = c => [].concat(...Places.sheet(c, ["taskbar"]).groups.map(g => g.rows))

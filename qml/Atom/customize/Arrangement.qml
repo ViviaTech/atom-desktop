@@ -108,6 +108,14 @@ Item {
     }
     function putBack(id) { arr.keep(E.putItem(arr.layout, id, { zone: "center", kind: "new", index: -1 }), arr.names[id] + " is back on the taskbar") }
     function putAway(ids) { arr.keep(ids.reduce((l, a) => L.insert(l, a, { stash: true }), arr.layout), (ids.length === 1 ? arr.names[ids[0]] : ids.length + " widgets") + " put away") }
+    // `other` where widget `id` is, which is put away: one that waits (its id) or a new one (a plugin)
+    function swap(id, other) {
+        if (typeof other !== "number") return arr.c.model.run("barwidget", arr.c.model.riceCmd(["bar", "add", "--bar", String(arr.bar.applet.id), "--instead", String(id), other]))
+        const l = L.clone(arr.layout)
+        for (const z of L.ZONES) for (const i of l.zones[z]) i.items = i.items.map(a => a === id ? other : a)
+        l.stash = l.stash.filter(a => a !== other).concat([id])
+        arr.keep(l, arr.names[other] + " in the place of " + arr.names[id])
+    }
     function split(id) { arr.keep(E.splitItem(arr.layout, id), arr.names[id] + " has its own island") }
     function step(id, by) { arr.keep(E.putItem(arr.layout, id, E.stepItem(arr.layout, id, E.itemPlace(arr.layout, id), by)), arr.names[id] + " moved") }
     function stepIsland(id, by) { arr.keep(E.putIsland(arr.layout, id, E.stepIsland(arr.layout, id, E.islandPlace(arr.layout, id), by)), arr.island(id).name + " moved") }

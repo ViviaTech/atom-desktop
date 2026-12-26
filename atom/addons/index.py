@@ -27,7 +27,7 @@ def of_option(o):
     k = o.kind
     names = k.of if getattr(k, "fixed", False) else None        # (what's installed is in here itself)
     return {"id": o.path.rpartition(".")[2], "path": o.path, "name": o.name} | k.js() | {"default": o.default} | _said(
-        {"line": o.line, "group": o.group, "hint": o.hint, "look": o.look, "hidden": o.hidden, "names": names, "dots": getattr(k, "dots", None), "thing": getattr(k, "things", ""),
+        {"line": o.line, "words": o.words, "group": o.group, "hint": o.hint, "look": o.look, "hidden": o.hidden, "names": names, "dots": getattr(k, "dots", None), "thing": getattr(k, "things", ""),
          "unit": getattr(k, "unit", ""), "each": o.whose == EACH})
 
 

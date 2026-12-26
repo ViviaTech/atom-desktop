@@ -10,6 +10,7 @@
 own_home() {
     local real=$HOME
     export HOME=$N/home
+    mkdir -p "$HOME" && ln -sfn "$N/config" "$HOME/.config"       # (one place for what KDE's programs keep and what Atom sets of it)
     mkdir -p "$HOME"/Pictures "$HOME"/.config/atom-plasma "$HOME"/.local/state/rice "$HOME"/.local/lib/qt6 "$HOME"/.cache/rice
     cp -r "$WALLS" "$HOME/Pictures/Wallpapers"
     ln -sfn "$N/data" "$HOME/.local/share"
