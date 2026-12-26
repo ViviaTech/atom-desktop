@@ -240,8 +240,9 @@ class BackAndForth(test_undo.Desk):
                 with self.subTest(o.path, on=where):
                     screen = where and where[0]
                     was = options.snapshot()
-                    options.change({o.path: v}, where)
-                    self.assertEqual(options.get(o.path, screen), v)
+                    new = o.default if options.get(o.path, screen) == v else v       # (what KDE keeps may differ from Atom's own: no powerdevil here, no sound of its)
+                    options.change({o.path: new}, where)
+                    self.assertEqual(options.get(o.path, screen), new)
                     changed = options.snapshot()
                     self.assertNotEqual(changed, was)
                     self.assertIsNone(self.rice("undo")[1])
