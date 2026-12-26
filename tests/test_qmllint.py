@@ -39,7 +39,13 @@ class QmlLint(unittest.TestCase):
         text = out.stdout + out.stderr
         self.assertNotIn("Unknown option", text)            # (a qmllint too old for these options)
         said = {c: re.compile(rf"\[{c}\]$") for c in LOADS}
-        errors = [x for x in text.splitlines() if x.startswith("Error") and not any(k in x for k in KNOWN)
+        # what a file takes from a module that isn't installed here can't be known (CI has no plasma-nm; qmllint doesn't always say that it's missing)
+        paths = [Path(b) for a, b in zip(cmd, cmd[1:]) if a == "-I"]
+        there = lambda module: any((ROOT / p / module.replace(".", "/") / "qmldir").exists() for p in paths)
+        def unknown(line):
+            m = re.match(r"Error: (\S+?):\d+:\d+: (\w+)\.\w+ was not found", line)
+            return bool(m) and any(not there(x) for x in re.findall(rf"^import ([\w.]+)(?: [\d.]+)? as {m[2]}\b", (ROOT / m[1]).read_text(), re.M))
+        errors = [x for x in text.splitlines() if x.startswith("Error") and not any(k in x for k in KNOWN) and not unknown(x)
                   and all(LOADS[c].search(x) for c in LOADS if said[c].search(x))]
         self.assertEqual(errors, [], "\n" + "\n".join(errors))
 
