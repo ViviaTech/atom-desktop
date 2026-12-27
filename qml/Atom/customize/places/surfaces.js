@@ -54,7 +54,9 @@ const panels = {
             R.group("open", "", [R.drawn("Key", { panel: p, name: "Opens with" })]),
             id === "control" ? R.group("switches", "", [R.drawn("Switches", { name: "Its switches" })]) : null,
             R.group("own", id === "control" ? "" : "Its own settings", (OF[id] ? OF[id](c) : []).concat(R.options(p), R.options(c.module(p.addon)))),
-            R.group("see", "", [R.acts("see", [R.act("Open it", "open_in_new", "On this screen, as its key would.", "openPanel", { with: p.key })])])].filter(g => g && g.rows.length) }
+            R.group("see", "", [!c.canOpenPanel || c.canOpenPanel(p)
+                ? R.acts("see", [R.act("Open it", "open_in_new", "On this screen, as its key would.", "openPanel", { with: p.key })])
+                : R.note("need", "widgets", "Not on the taskbar", "Put its widget on the taskbar to open this panel.")])].filter(g => g && g.rows.length) }
     },
     // (a panel's part can have the keyboard's material and keys under it)
     deeper: (c, ids) => ids[0] !== "keyboard" ? null : ids[1] === "material" ? R.material(c, "keyboard", "Material") : ids[1] === "keys" ? R.material(c, "keyboard.keys", "Its keys", "What the keys are made of.") : null

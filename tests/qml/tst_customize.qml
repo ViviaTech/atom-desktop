@@ -503,5 +503,15 @@ TestCase {
         compare(failed, ["nothing was changed: disk full"])
         compare(box.here.drafts["motion.speed"], undefined, "Failed save must drop unsaved draft")
     }
+
+    // ---- B15: Portal-backed panels (stats, and enabled add-on panels) are listed under Panels ----
+    function test_portal_panels_listed_when_enabled() {
+        const box = createTemporaryObject(deedsBox, root)
+        verify(box)
+        const keys = box.here.panels.map(p => p.key)
+        verify(keys.indexOf("stats") >= 0, "System (stats) portal panel must be in Here.panels, got: " + keys)
+        const want = Prefs.things("panel").filter(p => !p.inner).map(p => p.key)
+        compare(keys, want)
+    }
 }
 }
