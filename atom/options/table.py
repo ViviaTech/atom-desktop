@@ -222,6 +222,8 @@ TABLE = [
            "logo icon image", EACH, LOOK),
     Option("taskbar.launcher.opens", Choice({"home": "Home", "apps": "Apps", "last": "Where you were"}), "home", "Opens on", "The page the launcher starts on.",
            "the page the launcher opens on", "first page start", EACH, DESK),
+    Option("taskbar.windows", Choice({"drawer": "In the app drawer", "bar": "On the taskbar", "both": "Both"}), "drawer", "Open windows", "On the taskbar: their apps' icons after your pinned ones, and no drawer.",
+           "where the open windows are", "classic windows like task manager running apps hide drawer off", EACH, DESK),
     Option("taskbar.pins.run", Choice({"dots": "Dots", "glow": "Glow", "underline": "Line"}), "dots", "Open apps", "How an open app is marked.", "how open apps are marked",
            "running indicator", part=LOOK, store="strip", key="launcherMark"),
     Option("taskbar.pins.badge", Switch(), True, "Unread counts", "A small count on an app with news.", "the counts on the app icons", "badges notifications", EACH, DESK),

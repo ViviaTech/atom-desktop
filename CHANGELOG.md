@@ -53,6 +53,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 **The app drawer** (the strip that was at the top)
 - **It can be on any edge**: top, bottom, left or right, but never the taskbar's own; if they'd meet, it moves to the edge across. On a side its apps stand one
   under the other, with their pictures and the music beside them.
+- **Or do without it, as on a classic taskbar**: the open apps stand on the taskbar after the pinned ones, or in both places (Customize > Taskbar > The
+  open windows). A right click on one has its windows by name, pins it or closes it.
 - Its settings are on the Customize page, at Taskbar > App drawer. `atom drawer edge=left` in a terminal.
 
 **The volume pop-up and Alt+Tab are Atom's**

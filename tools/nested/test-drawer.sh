@@ -6,6 +6,8 @@
 #   taskbar  never on the taskbar's edge: moved to the top it sends the drawer across, to the bottom, and has it back; a taskbar on a side
 #   islands  two screens, a taskbar at the top of one and on the left of the other, with KWin's islands script: the taskbar of the screen
 #            the pointer isn't on goes, whatever its edge, and the drawers (one of them along the bottom, like a taskbar) stay
+#   classic  the taskbar has the open windows instead (taskbar.windows): no drawer, an open app's icon after the pinned ones, a press on it
+#            minimizes the one in front and brings it back, pinned it stays, closed it goes; and the drawer comes back when asked
 #   tools/nested/test-drawer.sh [OUT_DIR]        (copies the logs and the shots there)
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -121,13 +123,22 @@ lit() { echo "$1 $(kw "answer(JSON.stringify(workspace.windowList().filter(w => 
 sleep 2; $F move 800 450 wait 1200; lit first
 $F move 2400 450 wait 1200; lit second
 I
+cat > "$t/part-classic" <<'I'
+icon() { grep -o 'ATOM app icons .*' "$L" | tail -1 | sed 's/^[^[]*//' | python3 -c 'import json, sys; a = [i for i in json.load(sys.stdin) if not i["pinned"]] or [{"x": 2, "y": 2}]; print(a[0]["x"], a[0]["y"])'; }
+small() { echo "$1 $(kw 'answer(JSON.stringify(workspace.windowList().filter(w => w.normalWindow).map(w => [w.caption, w.minimized])))')" >> "$N/out/where"; }
+where drawer; mark drawer
+R set taskbar.windows bar; sleep 2; where classic; shot classic; mark classic
+$F move $(icon) click wait 900; small pressed; $F move $(icon) click wait 900; small again
+$F move 800 450; kw 'workspace.windowList().filter(w => w.caption === "big" || w.caption === "small").forEach(w => w.closeWindow()); answer("ok")' > /dev/null; sleep 2; mark closed
+R set taskbar.windows drawer; sleep 2; where back
+I
 chmod +x "$t/inner.sh"
-for p in sides taskbar islands; do
+for p in sides taskbar islands classic; do
     src=$t/appletsrc; screens=1; [ $p = islands ] && src=$t/appletsrc2 && screens=2
     ATOM_NESTED_OUTPUTS=$screens ATOM_NESTED_ID=${ATOM_NESTED_ID:-drawer}-$p PART="$t/part-$p" "$here/run.sh" --plasma "$src" "$t/inner.sh" 90 > "$t/$p.n" 2>"$t/$p.err" &
 done
 wait
-python3 - "$(tail -1 "$t/sides.n")" "$(tail -1 "$t/taskbar.n")" "$(tail -1 "$t/islands.n")" "$copy_to" <<'PY'
+python3 - "$(tail -1 "$t/sides.n")" "$(tail -1 "$t/taskbar.n")" "$(tail -1 "$t/islands.n")" "$copy_to" "$(tail -1 "$t/classic.n")" <<'PY'
 import json, re, shutil, sys
 from pathlib import Path
 bad = 0
@@ -197,6 +208,22 @@ for name, here, there in (("first", "Virtual-0", "Virtual-1"), ("second", "Virtu
     of = lambda scr, what: [w[3] for w in ws if w[0] == scr and w[2] == what]
     check(of(here, "bar") == [1] and of(there, "bar") == [0], f"islands: the pointer on the {name} screen: its taskbar shows, the other's doesn't", ws)
     check(of(here, "rest") == [1] and of(there, "rest") == [1], "islands: ... and the drawers stay on both", ws)
+
+where, log, app = read(sys.argv[5], "classic")
+r = lambda k: where.get(k) or {}
+check(len(r("drawer").get("rest", [])) == 1 and r("classic").get("rest") == [], "classic: on the taskbar there's no drawer", where)
+check((r("classic").get("app") or [0, 9])[1] == 0, "classic: a maximized window has the whole edge", r("classic"))
+icons = lambda a, b: [i for i in json.loads((re.findall(r"ATOM app icons \S+ (\[.*\])", log.split(f"## {a}")[0] if b == "before" else part(log, a, b)) or ["[]"])[-1]) if not i["pinned"]]
+check(icons("drawer", "before") == [], "classic: before, only the pinned apps are on it", icons("drawer", "before"))
+now = icons("classic", "before")
+check(len(now) == 1 and now[0]["windows"] == 2, "classic: an open app has its icon, one for its two windows", now)
+minimized = lambda k: sorted(w[0] for w in where.get(k) or [] if w[1])
+check(len(minimized("pressed")) == 1, "classic: a press minimizes the one in front", where.get("pressed"))
+check(minimized("again") != minimized("pressed"), "classic: ... and the next press does as much for the window in front then", where.get("again"))
+check(icons("closed", "before") == [], "classic: closed, its icon goes", icons("closed", "before"))
+check(len(r("back").get("rest", [])) == 1, "classic: the drawer comes back when asked", r("back"))
+errors = sorted(set(re.findall(r"^.*(?:TypeError|ReferenceError|Binding loop|not a type|Cannot).*$", log, re.M)))
+check(not errors, "classic: no errors", errors[:4])
 sys.exit(bad > 0)
 PY
 code=$?

@@ -15,6 +15,7 @@ var OPTIONS = {
     "taskbar.launcher.mark": {"kind": "choice", "of": ["atom", "os", "yours"], "default": "atom", "each": true},
     "taskbar.launcher.own": {"kind": "text", "default": "", "each": true},
     "taskbar.launcher.opens": {"kind": "choice", "of": ["home", "apps", "last"], "default": "home", "each": true},
+    "taskbar.windows": {"kind": "choice", "of": ["drawer", "bar", "both"], "default": "drawer", "each": true},
     "taskbar.pins.badge": {"kind": "switch", "default": true, "each": true},
     "taskbar.pins.fold": {"kind": "switch", "default": true, "each": true},
     "taskbar.sys.cpu": {"kind": "switch", "default": true, "each": true},

@@ -90,6 +90,17 @@ Item {
         return out.filter(n => n).join(" · ")
     }
 
+    // (tests: which icons there are, and where)
+    Timer {
+        running: Shell.debug; interval: 400; repeat: true
+        property string last: ""
+        onTriggered: {
+            const all = Array.from(launcherRow.children).filter(c => c.pinned !== undefined && c.visible).map(c => { const p = c.mapToGlobal(c.width / 2, c.height / 2); return { name: c.model.AppName || c.model.display || "", pinned: c.pinned, windows: c.count, x: Math.round(p.x), y: Math.round(p.y) } })
+            const now = JSON.stringify(all)
+            if (now !== last) { last = now; console.warn("ATOM app icons", bar.g.screenName, now) }
+        }
+    }
+
     DropArea {
         anchors.fill: parent
         onEntered: drag => { drag.accepted = drag.hasUrls && drag.urls.some(u => String(u).endsWith(".desktop")) }

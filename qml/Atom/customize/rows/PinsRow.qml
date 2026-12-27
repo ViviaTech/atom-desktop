@@ -20,6 +20,7 @@ SettingRow {
         void row.kept.length; void told.n
         for (let i = 0; l && i < l.count; i++) {
             const at = l.index(i, 0), key = String(l.data(at, R.LauncherUrlWithoutIcon))
+            if (l.data(at, R.IsLauncher) !== true) continue         // (an open app that isn't pinned)
             out.push({ key: row.kept.find(k => k === key || k.split("?")[0] === key) || key, name: String(l.data(at, R.AppName) || l.data(at, Qt.DisplayRole) || ""), icon: l.data(at, Qt.DecorationRole) })
         }
         return out
