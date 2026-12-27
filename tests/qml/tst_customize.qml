@@ -155,7 +155,8 @@ TestCase {
             kinds: { widget: { name: "Widgets", icon: "widgets", own: false }, addon: { name: "Add-ons", icon: "extension", own: true } }, monos: ["Mono"], fonts: ["Sans", "Mono"], greets: { login: true, start: false, can: { login: true, start: true } },
             pointers: [{ id: "breeze", name: "Breeze", pictures: {} }], pointer: null, kdeLooks: [{ id: "org.kde.breeze", name: "Breeze", by: "KDE", picture: "", parts: [{ id: "colours", name: "Colours", line: "" }] }], leading: { id: "A", label: "Main" }, model: { since: [1, 2], readyLook: "" },
             seesThrough: id => true, blurs: id => false, touched: area => true, usual: p => false,
-            widgets: [{ id: "clock", thing: c_thing("widget", "clock"), name: "Clock", sum: "" }, { id: "clock-2", thing: c_thing("widget", "clock"), name: "Clock 2", sum: "" }], stand: null, pictured: true,
+            widgets: [{ id: "clock", thing: c_thing("widget", "clock"), name: "Clock", sum: "" }, { id: "clock-2", thing: c_thing("widget", "clock"), name: "Clock 2", sum: "" }], stand: null, pictured: true, onDesk: id => null,
+            kdeThere: [{ id: "kde-31", num: 31, plugin: "org.x", name: "Sticky Note", line: "", icon: "x", applet: null, box: { x: 0, y: 0, w: 9, h: 9 }, rim: { x: 0, y: 0, w: 0, h: 0 } }], kdeCould: [w("x", "org.x", "kde")],
             panels: all("panel").filter(p => !p.inner), keysOf: p => "Meta+C", modules: mods, moduleOn: id => id === "own", moodNow: "soft", moodName: "Soft", ownAccents: false, accent: role => "#ff0000", walls: [{ id: "/a.jpg", name: "A" }], wallName: "A",
             looks: [], ready: [], iconThemes: [], iconName: "Atom", lockName: "Monument", keyboards: [{ id: "asus", name: "Laptop", ready: true }, { id: "logi", name: "Desk", ready: false }], many: true, all: false, gpus: 2, overlap: "Two overlap.", leadName: "Main",
             screens: [{ id: "A", name: "DP-1", label: "Main", lead: true, x: 0, y: 0, w: 2226, h: 1252 }, { id: "B", name: "DP-2", label: "4K", x: 2227, y: 0, w: 2400, h: 1350 }], shown: { id: "A", name: "DP-1", label: "Main", w: 2226, h: 1252 }, steps: [{ id: 1, did: "New wallpaper" }], depth: { on: false, modelMB: 27, runtimeMB: 51, installed: false }, depthOn: true, depthNow: null, kdePanels: [{ bar: 9, on: "DP-1" }],
@@ -197,7 +198,7 @@ TestCase {
         each(here(), (at, s) => { for (const g of s.groups) { const keys = g.rows.map(r => r.key || r.path); compare(keys.length, new Set(keys).size, at.join("/") + ": " + keys) } })
     }
     function test_with_next_to_nothing() {            // (one screen, no taskbar, no widgets, nothing added, nothing changed)
-        const bare = here({ many: false, widgets: [], keyboards: [], modules: [], steps: [], overlap: "", kdePanels: [], walls: [], barNow: null, all: false, screens: [{ id: "A", name: "DP-1", label: "Main" }],
+        const bare = here({ many: false, widgets: [], kdeThere: [], kdeCould: [], keyboards: [], modules: [], steps: [], overlap: "", kdePanels: [], walls: [], barNow: null, all: false, screens: [{ id: "A", name: "DP-1", label: "Main" }],
                             arrangement: { bars: [], named: [], second: false, every: false, islands: [], things: {}, island: () => null, path: () => ["taskbar"], away: [], more: [], ways: [] } })
         each(bare, (at, s) => { for (const g of s.groups) for (const r of g.rows) verify(r, at.join("/")) })
         verify(!Places.there(bare, Places.EVERY).some(p => p.id === "lights"))

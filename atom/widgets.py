@@ -25,6 +25,7 @@ HOME = Path.home()
 # (Atom's hosts, and Panel Colorizer, which Atom's bars don't use)
 HIDDEN = {"com.viviatech.bar", "com.viviatech.desk", "com.viviatech.shell", "luisbocanegra.panel.colorizer"}
 NOTE = b"qt-project!\x00"
+FOR_BARS = ("Windows and Tasks", "Application Launchers")          # (KDE's categories)
 
 
 # ---- CBOR (RFC 8949), what Qt's plugin metadata uses ----
@@ -231,7 +232,8 @@ def _buttons():
 
 
 def widgets():
-    """The Widgets shelf: [{id, name, description, icon, symbol, group, module, enabled, tray}], by group then name."""
+    """The Widgets shelf: [{id, name, description, icon, symbol, group, module, enabled, tray, bars: one for a panel, by what its maker
+    says of it: it goes last where a desktop is filled}], by group then name."""
     mods = _module_widgets()
     out = []
     here = installed()
@@ -242,7 +244,7 @@ def widgets():
         group = "module" if m else "atom" if wid.startswith("com.viviatech.") else "kde"
         out.append({"id": wid, "name": e["name"], "description": e["description"], "icon": e["icon"],
                     "symbol": m["symbol"] if m else e["symbol"], "group": group, "module": m["module"] if m else "",
-                    "enabled": m["enabled"] if m else True, "tray": e["tray"]})
+                    "enabled": m["enabled"] if m else True, "tray": e["tray"], "bars": e["tray"] or e["category"] in FOR_BARS})
     # modules whose widget isn't installed (off, never set up): still on the shelf, as "off"
     have = {w["id"] for w in out}
     for wid, m in mods.items():

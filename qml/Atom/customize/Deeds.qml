@@ -10,7 +10,7 @@ QtObject {
     required property Here c
     required property var page
     readonly property var m: deeds.c.model
-    readonly property var on: deeds.c.all ? [] : ["--screen", deeds.c.target]
+    readonly property var on: ["--screen", deeds.c.target]
     function rice(key, args) { deeds.m.run(key, deeds.m.riceCmd(args)) }
 
     function run(name, w, extra) {
@@ -22,8 +22,10 @@ QtObject {
         case "keepMix": deeds.page.ask({ name: "Keep it as a mix", line: "It stands with the materials then, to wear anywhere.", hint: "Its name", start: m.suggestMix(c.get((w === "taskbar.docked" ? "taskbar" : w) + ".material")), done: n => m.saveMix(n, w) }); return
         case "plain": for (const k of c.addsOf(w)) if (k !== "material") c.reset(w + "." + k); return
         // ---- the desktop ----
-        case "addWidget": deeds.rice("desk", ["desk", "add", w].concat(extra ? ["at", extra.at, String(extra.x), String(extra.y)] : [], deeds.on)); return
-        case "removeWidget": deeds.rice("desk", ["desk", "remove", w].concat(deeds.on)); if (deeds.page.at.length > 1) deeds.page.back(); return
+        case "addWidget": deeds.rice("desk", ["desk", "add", w].concat(extra ? ["at"].concat(extra.at ? [extra.at] : [], [String(extra.x), String(extra.y)]) : [], deeds.on)); return
+        case "removeWidget": deeds.rice("desk", ["desk", "remove"].concat(/^kde-/.test(w) ? [w.slice(4), "--screen", c.shown.name] : [w].concat(deeds.on))); if (deeds.page.at.length > 1) deeds.page.go(["desktop"]); return
+        case "placeWidget": { const k = c.kdeThere.find(x => x.id === w), m = k && k.rim; if (m) deeds.rice("desk", ["desk", "move", w.slice(4), String(extra.x + m.x), String(extra.y + m.y), String(extra.w - m.w), String(extra.h - m.h), "--screen", c.shown.name]); return }
+        case "sizeWidget": { const k = c.kdeThere.find(x => x.id === w[0]), b = k ? k.box : null; if (b) deeds.run("placeWidget", w[0], { x: b.x, y: b.y, w: Math.round(b.w * w[1]), h: Math.round(b.h * w[1]) }); return }
         // ---- the taskbar ----
         case "pickBar": m.barPicked = w === (c.arrangement.bars[0] || { applet: {} }).applet.id ? 0 : w; if (deeds.page.at.length > 1) deeds.page.go(["taskbar"]); return
         case "newBar": deeds.rice("bar", ["bar", "new", "--screen", c.shown.name]); return

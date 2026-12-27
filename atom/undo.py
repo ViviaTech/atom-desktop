@@ -13,6 +13,7 @@ commands that change something else (a wallpaper, a saved look, a taskbar's styl
   on                 the screen it was made on (its id or its connector) or "all"; none: it holds everywhere, or nothing said
   desk               the desk before it (desk_now()), None when the change was to the saved looks or a widget's settings alone
   widget             instead of a desk: the settings of a KDE widget that changed, {id, was: {its name for it: value}, now}
+  kde                instead of a desk: a KDE widget on the desktop that came, went or moved, {id, screen, was: {plugin, box, set}, now} (atom/desk/kde.py)
   looks              the saved looks it changed, as they were: [{name, was (None: there was none), at (its place)}]
 One `atom undo` takes back only the newest step (or down to a named step) and never silently skips an unchanged step to
 undo an earlier one. A desk is a look as the saved ones are (`look`, atom/presets.py: its card draws it, and it brings the wallpapers back) and,
@@ -235,9 +236,10 @@ def _said(changed):
     return {"what": f"the change to {name}", "did": name[:1].upper() + name[1:] + ("" if more or isinstance(v, (list, dict)) else f": {c.option.kind.say(v)}")}
 
 
-def keep(key, what, did, looks=(), bars=False, widget=None, on="", back=None):
+def keep(key, what, did, looks=(), bars=False, widget=None, on="", back=None, kde=None):
     """The desk as it is, as the newest step (or, the same `key` as the newest within SAME seconds, unless `back(last)`
-    says it returns to where that step began: that one goes on). `widget`: what changed is a widget's settings, as they were and are."""
+    says it returns to where that step began: that one goes on). `widget`: what changed is a widget's settings, as they were and are;
+    `kde`: one of KDE's on the desktop itself."""
     global _kept
     with util.locked():
         h, now = load(), round(time.time(), 1)
@@ -255,8 +257,8 @@ def keep(key, what, did, looks=(), bars=False, widget=None, on="", back=None):
                 last["widget"] = {"id": widget["id"], "was": widget["was"] | last["widget"]["was"], "now": last["widget"]["now"] | widget["now"]}
         else:
             h["steps"].append({"id": time.time_ns() // 1_000_000, "key": key, "what": what, "did": did, "at": now, "last": now,
-                               "desk": None if looks or widget else desk_now(bars), "looks": [_look_now(n) for n in looks]}
-                              | ({"widget": widget} if widget else {}) | ({"on": on} if on else {}))
+                               "desk": None if looks or widget or kde else desk_now(bars), "looks": [_look_now(n) for n in looks]}
+                              | ({"widget": widget} if widget else {}) | ({"kde": kde} if kde else {}) | ({"on": on} if on else {}))
         _save(h)
         _kept = (h["steps"][-1]["id"], was)
 
@@ -378,6 +380,12 @@ def _tell_widgets(steps, which):
     return []
 
 
+# ---------------------------------------------------------------- KDE's widgets on the desktop a step brought, moved or took away
+def _desk_kde(steps, which, h, more=()):
+    from .desk import kde
+    return kde.tell(steps, which, [*h["steps"], *(s for r in h["redo"] for s in r.get("steps") or ()), *steps, *more])
+
+
 # ---------------------------------------------------------------- the saved looks a step changed
 def _look_now(name):
     ps = presets.presets()
@@ -418,7 +426,7 @@ def undo(step=None):
         _save({"steps": h["steps"][:i], "redo": h["redo"]})
         return "That's as it was already", []
     failed = _wear(desk, now) if desk else []
-    failed += _tell_widgets(reversed(gone), "was")
+    failed += _desk_kde(gone[::-1], "was", h) + _tell_widgets(reversed(gone), "was")
     looks = _put_looks([e for s in gone for e in s["looks"]])
     h["redo"].append({"id": gone[0]["id"], "what": gone[0]["what"], "did": gone[-1]["did"], "desk": now, "looks": looks, "steps": gone})
     _save({"steps": h["steps"][:i], "redo": h["redo"]})
@@ -442,6 +450,12 @@ def only(step):
         back = {"widget": {"id": w["id"], "was": since, "now": w["was"]}}
         keep(**said, widget=back["widget"])
         return said["did"], _tell_widgets([back], "now")
+    if c := s.get("kde"):
+        keep(**said, kde=(back := {"id": c["id"], "screen": c["screen"], "was": c["now"], "now": c["was"]}), on=s.get("on", ""))
+        h = load()
+        failed = _desk_kde([{"kde": back}], "now", h)
+        _save(h)
+        return said["did"], failed
     if s["looks"]:
         keep(**said, looks=[e["name"] for e in s["looks"]])
         _put_looks(s["looks"])
@@ -491,7 +505,7 @@ def redo():
         return None, []
     r = h["redo"].pop()
     failed = _wear(r["desk"], desk_now(r["desk"]["whole"])) if r["desk"] else []
-    failed += _tell_widgets(r["steps"], "now")
+    failed += _desk_kde(r["steps"], "now", h, r["steps"]) + _tell_widgets(r["steps"], "now")
     _put_looks(r["looks"])
     _save({"steps": h["steps"] + r["steps"], "redo": h["redo"]})
     return r["did"] + " again", failed

@@ -1,10 +1,10 @@
 """`atom desk`: what stands on the desktop, from a terminal. (What a widget has to set beside its place and size is a setting like any
 other: `atom set desk.weather.span week`.)"""
-from .. import options, told
+from .. import options, told, util
 from ..options import commands as one
-from . import another, change, listed, lists, named, on, split, without
+from . import another, change, kde, listed, lists, named, on, split, without
 
-USAGE = "atom desk [add NAME [at SPOT] | remove NAME | move NAME SPOT | size NAME X | clock [FACE] | date [HOW] | backing [HOW] | music [on|off]] [--screen NAME|all]"
+USAGE = "atom desk [add NAME [at SPOT] | remove NAME | move NAME SPOT | catalog | size NAME X | clock [FACE] | date [HOW] | backing [HOW] | music [on|off]] [--screen NAME|all]"
 BACKING = {"off": "none", "always": "shade"}        # (their words before)
 
 
@@ -35,10 +35,52 @@ def show(screen):
     some, there = on(s), {t.key: t for t in _there()}
     rows = [[w.id, w.thing.name, options.find(f"desk.{w.id}.place").kind.text(w["place"]), f"{w['size']:g}×"] for w in some]
     more = [[k, t.name, t.line] for k, t in there.items() if k not in {split(w.id)[0] for w in some}]
+    called, theirs = _theirs(ids)
+    rows += [[str(w["id"]), called.get(w["plugin"], {}).get("name", w["plugin"]), "{x}, {y}".format(**w["box"]), "KDE's"] for w in theirs]
     said = {"screen": s, "widgets": [{"id": w.id, "kind": w.thing.key, "name": w.thing.name, "options": w.options} for w in some],
+            "kde": [{"id": w["id"], "plugin": w["plugin"], "name": called.get(w["plugin"], {}).get("name", w["plugin"]), "box": w["box"]} for w in theirs],
             "others": [{"id": k, "name": t.name, "line": t.line} for k, t in there.items()]}
     told.answer(said, lambda _: ["On the desktop:"] + (told.table([["  " + r[0], *r[1:]] for r in rows]) or ["  nothing"])
-                + (["", "More: atom desk add NAME"] + told.table([["  " + r[0], *r[1:]] for r in more]) if more else []))
+                + (["", "More: atom desk add NAME"] + told.table([["  " + r[0], *r[1:]] for r in more]) if more else []) + (["", "KDE's widgets too: atom desk catalog"]))
+    return 0
+
+
+def _ss(ids):
+    """The screens with the display ids `ids` (None: all of them)."""
+    from .. import screens
+    return [s for s in screens.screens() if not ids or s["id"] in ids]
+
+
+def _theirs(ids):
+    """(what KDE's widgets are called, those on the screens `ids`): nothing when there's no Plasma to ask."""
+    try:
+        return kde.names(), kde.there(_ss(ids))
+    except Exception as e:
+        util.log("desk: KDE's widgets: %s: %s", type(e).__name__, e)
+        return {}, []
+
+
+def _one_of_theirs(word, ids):
+    called, theirs = _theirs(ids)
+    return kde.find(word, theirs, called)
+
+
+def _px(text):
+    """"300 200" or "300 200 400 300" (px from the screen's top left corner): KDE's widgets stand anywhere."""
+    try:
+        n = [int(float(x)) for x in text.replace(",", " ").split()]
+    except ValueError:
+        n = []
+    if len(n) not in (2, 4):
+        raise options.Wrong("a place for one of KDE's: X Y, or X Y WIDTH HEIGHT, in px from the top left corner")
+    return dict(zip("xywh", n))
+
+
+def catalog():
+    """What can stand on a desktop: Atom's and add-ons' widgets, then KDE's."""
+    some = [{"id": t.key, "name": t.name, "line": t.line, "kde": False} for t in _there()]
+    some += [{"id": w["id"], "name": w["name"], "line": w["description"], "icon": w["icon"], "kde": True} for w in kde.names().values()]
+    told.answer({"widgets": some}, lambda _: told.table([[w["id"], w["name"], w["line"]] for w in some]))
     return 0
 
 
@@ -49,7 +91,13 @@ def _done(failed, said):
 
 def add(word, screen, at=""):
     """One more, by itself on a calm spot, or `at` one ("bottom right 48 90")."""
-    key, by = find(word, [t.key for t in _there()]), {}
+    try:
+        key, by = find(word, [t.key for t in _there()]), {}
+    except options.Wrong:
+        if not (p := kde.plugin(word, kde.names())):
+            raise
+        print(" ".join(map(str, kde.add(p, _ss(_screens(screen)), _px(at) if at else None))))
+        return 0
     for s, there in lists(_screens(screen)).items():
         wid = another(key, there)
         by[s] = {"desk.widgets": [*there, wid]} | ({f"desk.{wid}.place": options.named(f"desk.{wid}.place").kind.parse(at)} if at else {})
@@ -59,6 +107,10 @@ def add(word, screen, at=""):
 
 def remove(word, screen):
     ids = _screens(screen)
+    if w := _one_of_theirs(word, ids):
+        kde.remove(w)
+        print(f"{word} is off")
+        return 0
     wid = find(word, listed((ids or [None])[0]))
     name = named(wid).name if named(wid) else wid
     return _done(change(without([wid], ids), (f"{name} off the desktop", f"{name} is off the desktop")), f"{wid} is off")
@@ -99,7 +151,12 @@ def main(args, screen=None):
         if verb == "remove" and rest:
             return remove(" ".join(rest), screen)
         if verb == "move" and len(rest) > 1:
+            if w := _one_of_theirs(rest[0], _screens(screen)):
+                kde.place(w, _ss(None), _px(" ".join(rest[1:])))
+                return 0
             return put(rest[0], "place", " ".join(rest[1:]), screen)
+        if verb == "catalog":
+            return catalog()
         if verb == "size" and len(rest) == 2:
             return put(rest[0], "size", rest[1], screen)
         if verb == "music":

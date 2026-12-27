@@ -164,6 +164,9 @@ PlasmoidItem {
         bared = null
     }
 
+    // ---- KDE's own widgets on this desktop, for the Customize page
+    KdeWidgets { desk: root; screenName: root.screenName }
+
     // ---- what's playing, its position by 2 s
     NowPlaying { id: music; step: 2000 }
 

@@ -475,6 +475,13 @@ QtObject {
         if (sideBarAt(r, scr)) return r.y - 30 < c.y + c.height && c.y < r.y + r.height + 30       // (beside it, on a bar at the side)
         return r.x - room < c.x + c.width && c.x < r.x + r.width + room && Math.abs(r.y - (c.y + c.height)) < 200
     }
+    // KDE's own widgets on a screen's desktop, as the desk's applet there sees them (com.viviatech.desk KdeWidgets.qml), while somebody
+    // looks (`looking`): screen -> [{ id, plugin, name, icon, applet, x, y, w, h, rim: how much of that is its frame }], px from the screen's corner
+    property var beside: ({})
+    function setBeside(scr, list) {
+        const of = l => JSON.stringify((l || []).map(w => [w.id, w.name, w.x, w.y, w.w, w.h]))
+        if (of(beside[scr]) !== of(list)) beside = Object.assign({}, beside, { [scr]: list })
+    }
     // where the system's glyphs are on a screen, whichever panel they open (SystemIsland)
     function statusIsland(scr) { return island("control", scr) ?? island("quick", scr) }
 

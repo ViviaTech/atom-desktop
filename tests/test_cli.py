@@ -133,7 +133,7 @@ class CommandLine(unittest.TestCase):
         for group in re.findall(r"\barg in \(([^)]*)\)", src):
             have |= set(re.findall(r'"([a-z][\w-]*)"', group))
         self.assertGreater(len(have), 25)
-        self.assertEqual(have - set(rice.commands()) - {"help"}, set())
+        self.assertEqual(have - set(rice.commands()) - {"help", "top"}, set())
         self.assertEqual(set(rice.commands()) - have, set())
 
 

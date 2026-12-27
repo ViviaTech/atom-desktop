@@ -112,7 +112,7 @@ Item {
         page.menu({ at: at, name: m ? m.name : p ? p.name : "", items: [
             m && { name: "Customize " + m.name, icon: "tune", act: () => page.go([layer].concat(part.split("/"))) }, m && layer === "desktop" && { name: "Take it off", icon: "delete", act: () => page.run("removeWidget", part) },
             !m && p && page.at.join() !== p.id && { name: "Customize " + p.name.toLowerCase(), icon: p.icon, act: () => page.go([p.id]) }, null,
-            { name: "Add a widget…", icon: "add_circle", act: () => page.go(layer === "taskbar" ? ["taskbar", "all"] : ["desktop"]) }, { name: "Change the wallpaper…", icon: "wallpaper", act: () => page.go(["wall"]) }, { name: "Settings…", icon: "settings", act: () => page.leave(() => Shell.settings("")) }].filter(i => i !== false && i !== undefined) })
+            { name: "Add a widget…", icon: "add_circle", act: () => page.go([layer === "taskbar" ? "taskbar" : "desktop", "all"]) }, { name: "Change the wallpaper…", icon: "wallpaper", act: () => page.go(["wall"]) }, { name: "Settings…", icon: "settings", act: () => page.leave(() => Shell.settings("")) }].filter(i => i !== false && i !== undefined) })
     }
     Connections { target: here.online; function onGot(path) { page.run("wall", path) } }
     function key(panel, code, say) { deeds.key(panel, code, say) }
@@ -160,6 +160,7 @@ Item {
     readonly property var marks: {
         const out = [], scr = here.pictured ? here.stand : null
         for (const w of (scr && scr.widgets) || []) if (w.box) out.push({ layer: "desktop", id: w.id, name: w.name, x: w.box.x, y: w.box.y, w: w.box.w, h: w.box.h })
+        for (const w of here.pictured ? here.kdeThere : []) out.push(Object.assign({ layer: "desktop", id: w.id, name: w.name, r: 6 }, w.box))
         const arr = here.pictured ? here.arrangement : null
         for (const i of arr ? arr.islands : []) {           // (a widget before the island it's on)
             const isl = arr.islandRect(i.id)
@@ -193,7 +194,7 @@ Item {
         close: page.close
         bare: page.bare
         movable: page.at[0] === "desktop" && here.pictured ? "desktop" : ""
-        onLifted: (part, at) => { const w = here.widgets.find(x => x.id === part) || { name: "" }; carry.lift({ kind: "widget", id: part, name: w.name, symbol: w.thing ? w.thing.icon : "", bare: true }, yard, at) }
+        onLifted: (part, at) => { const w = here.onDesk(part); if (w) carry.lift({ kind: "widget", id: part, name: w.name, symbol: w.symbol, icon: w.icon, bare: true }, yard, at) }
         onMoved: at => carry.move(at)
         onDropped: at => carry.drop(at)
         onKept: carry.cancel()

@@ -170,7 +170,7 @@ class OneWayBack(Desk):
                ("the launcher's size", ["launcher", "size", "1.5"], "Undone: the change to the launcher's size"),
                ("the launcher", ["launcher", "style", "atom"], "Undone: the change to the launcher"),
                ("a screen's own size", ["ui", "set", "--size", "1.3"], "Undone: the change to the size"),
-               ("the top bar", ["top", "size", "1.4"], "Undone: the change to the top strip's size"),
+               ("the app drawer", ["top", "size", "1.4"], "Undone: the change to the app drawer's size"),
                ("the clock", ["desk", "date", "off"], "Undone: the change to Clock: Date"),
                ("the desktop's clock", ["desk", "clock", "monument"], "Undone: the change to Clock: Face"),
                ("the music on the desk", ["desk", "music", "off"], "Undone: music on the desktop"),
@@ -179,7 +179,7 @@ class OneWayBack(Desk):
                ("the selector", ["selector", "glide"], "Undone: the change to the selection ring"),
                ("one of Atom's looks, on one screen", ["look", "wear", "clear-water", "--screen", "eDP-1"], "Undone: “Clear water”"),
                ("one of Atom's looks, everywhere", ["look", "wear", "Bare desk"], "Undone: “Bare desk”"),
-               ("the top strip", ["top", "strip", "look=line", "names=on"], "Undone: the change to the top strip's look and 1 more"),
+               ("the app drawer's look", ["top", "strip", "look=line", "names=on"], "Undone: the change to the app drawer's look and 1 more"),
                ("the lock screen", ["lockscreen", "orbit"], "Undone: the change to the lock screen"))
 
     def test_every_change_comes_back_whole_and_goes_again(self):
@@ -215,7 +215,7 @@ class OneWayBack(Desk):
         self.assertEqual(look(), (1.5, "islands", ["com.viviatech.clock"], "line", RED))
         self.assertEqual(self.rice("undo"), ("Undone: taking back the taskbar's new style", None))
         self.assertEqual(self.files(), before)
-        for i, name, want in ((2, "Clock put away", (1.5, "bubbles", [], "line", RED)), (3, "the change to the top strip's look", (1.5, "bubbles", [], "pills", RED)),
+        for i, name, want in ((2, "Clock put away", (1.5, "bubbles", [], "line", RED)), (3, "the change to the app drawer's look", (1.5, "bubbles", [], "pills", RED)),
                               (4, "the new wallpaper", (1.5, "bubbles", [], "pills", BLUE)), (0, "the change to the launcher's size", (1.1, "bubbles", [], "pills", BLUE))):
             self.assertEqual(self.rice("undo", "--only", str(ids[i])), ("Taken back: " + name, None))
             self.assertEqual(look(), want)

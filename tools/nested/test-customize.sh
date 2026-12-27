@@ -11,6 +11,7 @@
 #   stick    a controller's left stick is the pointer there, in the launcher too, and A clicks after it; the D-pad has the settings (bin/pad.py)
 #   rows     what a setting can do: a right click has the way back to Atom's own; a switch of the Control Center is dragged to its place;
 #            what KDE keeps itself is there for KDE's programs
+#   kde      KDE's own widgets on the desktop: pressed and dragged on from the shelf, moved, set, bigger, dragged off; each taken back, and done again
 #   tools/nested/test-customize.sh [OUT_DIR]        (copies the logs and the shots there)      ATOM_NESTED_RUNS="page taskbar": only those
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -48,7 +49,7 @@ def small(c, screen):
     return bar(c, screen, [("go", [(c + 1, "com.viviatech.launcher")])], [("time", [(c + 2, "com.viviatech.clock")])])
 
 
-for part in ("page", "layers", "pad", "rows", "stick"):
+for part in ("page", "layers", "pad", "rows", "stick", "kde"):
     (t / part).write_text("\n".join(small(1, 0) + desk(0)))
 (t / "screens").write_text("\n".join(small(1, 0) + small(20, 1) + desk(0) + desk(1)))
 for part in ("taskbar", "keys"):
@@ -70,6 +71,7 @@ state() {   # what's there: whose bar is held (the page's screen while it's open
 import json, sys
 sys.path.insert(0, sys.argv[3])
 from atom import bar, materials, options, screens, undo, util
+from atom.desk import kde
 ss = screens.screens()
 
 
@@ -81,6 +83,7 @@ def laid(b):
 print(json.dumps({"name": sys.argv[1], "pin": (json.loads(sys.argv[2] or "{}") or {}).get("pin", ""),
                   "style": {s["name"]: (bar.looks(ss).get(s["id"]) or {}).get("style") for s in ss}, "on": [laid(b) for b in bar.bars()],
                   "desk": [w["id"] for w in (util.load_json(util.STATE / "desktop-Virtual-0.json") or {}).get("widgets", [])],
+                  "kde": {w["plugin"].rsplit(".", 1)[-1]: [w["box"][k] for k in "xywh"] + [w["set"].get("Agenda", {}).get("showWeekNumbers")] for w in kde.there(ss)},
                   "materials": {s["name"]: {p: options.get(p + ".material", s["id"]) for p in ("taskbar", "launcher", "panels", "windows", "keyboard")} for s in ss},
                   "mixes": [m["name"] for m in materials.mixes()], "steps": [s["what"] for s in undo.load()["steps"]],
                   "set": {k: options.get(k) for k in ("motion.speed", "control.order", "windows.side")}}))
@@ -197,6 +200,19 @@ customize "panels control"; sleep 2.4
 $F move 700 300 wait 300 drag $(at "Do Not Disturb") $(at "Airplane mode") wait 1400; state moved; undo; state moved.undone
 customize windows; sleep 2.4; press "Buttons: Left"; state left; cp "$N/config/kwinrc" "$N/out/kwinrc.left"; undo; state left.undone; cp "$N/config/kwinrc" "$N/out/kwinrc.back"
 I
+cat > "$t/part-kde" <<'I'
+listen
+$F move 700 300 wait 600; state start
+customize desktop; sleep 2.6
+there() { local n p; for n in 1 2 3; do p=$(at "$1" $n); [ "${p%% *}" -lt 950 ] && [ "$p" != "2 2" ] && echo "$p" && return; done; echo "$1 isn't in the picture" >> "$N/out/lost"; echo 2 2; }     # (its row on the sheet is called that too)
+drag() { $F move $1 $2 wait 300 drag $1 $2 $3 $4 wait 2400; }
+press "Analog Clock, KDE"; sleep 2; state pressed; undo; sleep 1; state pressed.undone
+drag $(at "Calendar, KDE") 330 330; state dropped
+drag $(there "Calendar") 640 300; state moved; undo; sleep 1; state moved.undone; redo; sleep 1; state moved.redone
+customize "desktop"; sleep 1.6; press "Calendar" 1; sleep 1; press Bigger; sleep 2; state bigger; undo; sleep 1
+R undo --widget "$(python3 "$REPO/rice.py" desk --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["kde"][0]["id"])')" '{"showWeekNumbers": true}' '{"showWeekNumbers": false}' "Calendar"; R undo; sleep 1; state told
+customize desktop; sleep 2; drag $(there "Calendar") 640 800; state off; undo; sleep 1.5; state off.undone
+I
 cat > "$t/part-stick" <<'I'
 listen
 mkfifo "$N/keys"; exec 6<> "$N/keys"         # (what the daemon would press, for this session alone)
@@ -219,7 +235,7 @@ mark "over there"; $F move 700 300 wait 300; pad hold:300 stick-left; mark "done
 exec 3>&-; kill $daemon; exec 6>&-
 I
 chmod +x "$t/inner.sh"
-runs=${ATOM_NESTED_RUNS:-page layers screens pad taskbar keys rows stick}
+runs=${ATOM_NESTED_RUNS:-page layers screens pad taskbar keys rows stick kde}
 for part in $runs; do
     outputs=1; [ "$part" = screens ] && outputs=2
     PART="$t/part-$part" WALLS="$t/walls" ATOM_NESTED_OUTPUTS=$outputs ATOM_NESTED_ID=${ATOM_NESTED_ID:-customize}-$part "$here/run.sh" --plasma "$t/$part" "$t/inner.sh" 170 | tail -1 > "$t/$part.at" &
@@ -319,6 +335,19 @@ if part == "rows":
     check("...and back", differ("calm", "moved.undone") == {}, differ("calm", "moved.undone"))
     check("a window's buttons on the left, for KWin", chose("left", "windows.side") == "left" and re.search(r"ButtonsOnLeft=\S*X", text("kwinrc.left")), text("kwinrc.left")[-600:])
     check("...and back", chose("left.undone", "windows.side") == chose("start", "windows.side") and not re.search(r"ButtonsOnLeft=\S*X", text("kwinrc.back")), text("kwinrc.back")[-600:])
+if part == "kde":
+    on = lambda s: S[s]["kde"]
+    place = lambda s: on(s).get("calendar", [])[:2]
+    size = lambda s: on(s).get("calendar", [])[2:4]
+    check("one off the shelf, pressed: it's on the desktop", list(on("pressed")) == ["analogclock"] and on("pressed")["analogclock"][0] > 700, on("pressed"))
+    check("...and back", on("pressed.undone") == {}, on("pressed.undone"))
+    check("...dragged: where it's let go", list(on("dropped")) == ["calendar"] and place("dropped")[0] < 700, on("dropped"))
+    check("moved in the picture", place("moved") != place("dropped") and place("moved")[0] > place("dropped")[0] + 100 and size("moved") == size("dropped"), (on("dropped"), on("moved")))
+    check("...back, and there again", on("moved.undone") == on("dropped") and on("moved.redone") == on("moved"), (on("moved.undone"), on("moved.redone")))
+    check("bigger, in its shape, and back", size("bigger")[0] > size("moved")[0] and abs(size("bigger")[0] / size("bigger")[1] - size("moved")[0] / size("moved")[1]) < 0.2 and place("told") == place("moved"), (on("bigger"), on("told")))
+    check("what KDE's own page set of it is taken back", on("told")["calendar"][4] in (True, "true"), on("told"))
+    check("dragged off", on("off") == {}, on("off"))
+    check("...and back as it was, settings and all", on("off.undone") == on("told"), (on("told"), on("off.undone")))
 if part == "screens":
     told = lambda a, b: log.split(f"ATOM ## {a}")[-1].split(f"ATOM ## {b}")[0]
     docks = [w for w in json.loads((re.findall(r"ATOM customize windows (\[.*\])", told("over there", "unplugged")) or ["[]"])[-1]) if w["dock"] and w["screen"] == "Virtual-1"]

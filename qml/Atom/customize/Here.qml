@@ -37,6 +37,17 @@ Choices {
         const lead = (t.options || []).find(o => o.kind === "choice" && ["back", "depth"].indexOf(o.id) < 0)
         return { id: id, thing: t, name: t.name + (m ? " " + m[2] : ""), sum: lead ? (h.answers(lead).find(a => a[0] === h.get("desk." + id + "." + lead.id)) || ["", ""])[1] : "" }
     }).filter(w => w)
+    // KDE's own there, and what there is of them ("kde-<its number>" on the page): [{ id, num, plugin, name, line, icon, applet, box: with its frame, rim: how much of it that is }]
+    readonly property var kdeThere: (Shell.beside[h.shown.name || ""] || []).map(w => {
+        const e = h.kdeCould.find(x => x.id === w.plugin) || { name: w.name, description: "", icon: w.icon }
+        return { id: "kde-" + w.id, num: w.id, plugin: w.plugin, name: e.name, line: e.description || "", icon: e.icon || w.icon, applet: w.applet, rim: w.rim, box: { x: w.x, y: w.y, w: w.w, h: w.h } }
+    })
+    readonly property var kdeCould: h.arrangement.catalog.filter(w => w.group === "kde").sort((a, b) => (a.bars ? 1 : 0) - (b.bars ? 1 : 0) || a.name.localeCompare(b.name))
+    // the one called `id` there, Atom's or KDE's: { id, name, symbol, icon }
+    function onDesk(id) {
+        const w = h.widgets.find(x => x.id === id), k = w ? null : h.kdeThere.find(x => x.id === id)
+        return w ? { id: id, name: w.name, symbol: w.thing.icon || "widgets", icon: "" } : k ? { id: id, name: k.name, symbol: "", icon: k.icon } : null
+    }
     // where they stand on the screen looked at (the desk applet's own file: atom/desk/show.py)
     WatchedJson { id: stands; path: h.shown.name ? h.home + "/.local/state/rice/desktop-" + h.shown.name + ".json" : "" }
     readonly property var stand: stands.value
