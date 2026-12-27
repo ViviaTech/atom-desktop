@@ -66,6 +66,16 @@ class Looks(Bars):
         self.assertNotIn("share", looks["Q"])                       # (as long as the screen: no length of its own)
         self.assertEqual(looks["L"]["style"], "islands")            # (Atom's bar, not KDE's panel on that screen)
 
+    def test_looks_without_screen_index_never_raises_keyerror(self):
+        """`atom/desk/show.py` hands screen dicts without Plasma's `screen` index: match by geometry and never log KeyError."""
+        self.bars[1]["geometry"] = [2560, 0, 1536, 960]
+        bare = [{"id": s["id"], "name": s["name"], "x": s["x"], "y": 0} for s in SS]
+        logged = []
+        with mock.patch.object(util, "log", lambda *a: logged.append(a)):
+            got = presets.bar_looks(bare)
+        self.assertEqual(logged, [])
+        self.assertEqual({k: v["style"] for k, v in got.items()}, {"Q": "bubbles", "L": "islands"})
+
     def test_an_option_at_its_default_changes_nothing(self):
         a = bar.look(atom(1, 0, "bubbles", '{"corner": "pill", "gap": "normal"}'))
         self.assertTrue(bar.same_look(a, bar.look(atom(2, 1, "bubbles"))))

@@ -61,6 +61,43 @@ def _names(args, *flags):
     return [a for i, a in enumerate(args) if a not in flags and (i == 0 or args[i - 1] not in flags)]
 
 
+_BAR_WORDS = {
+    "location": ("the taskbar's edge", {"bottom": "bottom", "top": "top", "left": "left", "right": "right"}),
+    "lengthMode": ("the taskbar's length", {"fill": "whole edge", "fit": "as needed", "custom": "custom length"}),
+    "alignment": ("the taskbar's alignment", {"left": "start", "center": "centre", "right": "end"}),
+    "hiding": ("how the taskbar hides", {"none": "it stays", "dodgewindows": "it gives way", "autohide": "it hides", "windowsgobelow": "it goes over"}),
+    "opacity": ("when the taskbar docks", {"adaptive": "under a window", "opaque": "always one plate", "translucent": "never one plate"}),
+}
+
+
+def _bar_set_words(rest):
+    """Plain words for `atom bar set KEY=VALUE...`, with no raw keys or code names."""
+    pairs = dict(r.split("=", 1) for r in rest if "=" in r)
+    ks = set(pairs)
+    if len(pairs) == 1:
+        k, v = next(iter(pairs.items()))
+        if k in _BAR_WORDS:
+            what, names = _BAR_WORDS[k]
+            return _one(what, f"Taskbar: {names.get(v, v)}")
+        if k == "thickness":
+            return _one("the taskbar's thickness", f"Taskbar: {v} px thick")
+        if k in ("minimumLength", "maximumLength", "length"):
+            return _one("the taskbar's length", "Taskbar: custom length")
+        if k == "offset":
+            return _one("the taskbar's position", "Taskbar: moved along its edge")
+        if k == "focusShortcut":
+            return _one("the taskbar's shortcut", f"Taskbar shortcut: {v}" if v else "Taskbar shortcut cleared")
+        if k == "screen":
+            return _one("the taskbar's screen", "Taskbar moved to another screen")
+    if ks <= {"floating", "floatingApplets"} and ks:
+        yes = lambda k: pairs.get(k, "").lower() in ("true", "on", "yes", "1")
+        did = "Taskbar: floating" if yes("floating") else "Taskbar: islands float" if yes("floatingApplets") else "Taskbar: on the edge"
+        return _one("whether the taskbar floats", did)
+    if ks <= {"minimumLength", "maximumLength", "length"} and ks:
+        return _one("the taskbar's length", "Taskbar: custom length")
+    return _one("the taskbar's new place")
+
+
 def _bars_back(last, pairs, bar_id=None):
     """Do numeric `bar set` KEY=VALUE `pairs` return the targeted bar(s) to where `last` began?"""
     bars = (last.get("desk") or {}).get("bars") or ()
@@ -132,15 +169,18 @@ def change(args, target="focused"):
         if sub in ("new", "delete"):
             return {"key": "", "bars": True} | (_one("the taskbar you added", "Taskbar added") if sub == "new" else _one("the taskbar you took away", "Taskbar gone"))
         if sub == "style" and rest:
-            return {"key": ""} | _one("the taskbar's new style")
+            from . import addons
+            t = addons.thing("style", rest[0])
+            return {"key": ""} | _one("the taskbar's new style", f"Taskbar style: {t.name}" if t else "")
         if sub == "set" and rest:
             ks = [r.split("=")[0] for r in rest if "=" in r]
             which = next((args[i + 1] for i, a in enumerate(args[:-1]) if a == "--bar"), None)
             bar_id = int(which) if which and which.isdigit() else None
+            words = _bar_set_words(rest)
             if ks and all(k in _BAR_SLIDERS for k in ks):
                 return {"key": key("bar", sub, str(which or ""), *sorted(ks)),
-                        "back": lambda last, ps=rest, bid=bar_id: _bars_back(last, ps, bid)} | _one("the taskbar's new place")
-            return {"key": ""} | _one("the taskbar's new place")
+                        "back": lambda last, ps=rest, bid=bar_id: _bars_back(last, ps, bid)} | words
+            return {"key": ""} | words
         if sub in ("add", "arrange", "remove", "layout") and rest:
             words = next((args[i + 1] for i, a in enumerate(args[:-1]) if a == "--as"), "")
             return {"key": "", "bars": True} | _one(words or {"add": "the taskbar's new widget", "remove": "the taskbar's removed widget"}.get(sub, "the taskbar's new arrangement"))
@@ -477,7 +517,8 @@ def main(args):
         was, now = json.loads(args[3]), json.loads(args[4])
         num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
         key = f"widget {args[2]} {' '.join(sorted(now))}" if now and all(num(v) for v in now.values()) else ""
-        keep(key, **_one(f"the change to {args[5]}", f"{args[5]}'{'' if args[5].endswith('s') else 's'} settings"), widget={"id": int(args[2]), "was": was, "now": now})
+        title = args[5][4:] if args[5].lower().startswith("the ") else args[5]
+        keep(key, **_one(f"the change to {args[5]}", f"{title[:1].upper() + title[1:]} changed"), widget={"id": int(args[2]), "was": was, "now": now})
         return 0
     if args[1:2] == ["--offer"] and len(args) == 6:
         step = int(args[2])

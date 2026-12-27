@@ -19,7 +19,7 @@ from .. import addons, depth, moving, options, spots, util
 from . import company, on, place, split
 
 FORMAT = 1
-KEPT = ("name", "id", "label", "image", "x", "y", "w", "h", "main")
+KEPT = ("name", "id", "label", "screen", "image", "x", "y", "w", "h", "main")
 
 
 def file(name):

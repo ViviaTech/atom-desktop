@@ -247,7 +247,7 @@ class OneWayBack(Desk):
         with mock.patch.object(bar, "post", told.append):
             for was, now in ((["a", "b", "c"], ["b", "a", "c"]), (["b", "a", "c"], ["b", "c"])):
                 self.rice("undo", "--widget", "31", json.dumps({"launchers": was}), json.dumps({"launchers": now}), "the app icons")
-            self.assertEqual([s["did"] for s in undo.load()["steps"]], ["the app icons' settings"] * 2)
+            self.assertEqual([s["did"] for s in undo.load()["steps"]], ["App icons changed"] * 2)
             for want in (["b", "a", "c"], ["a", "b", "c"]):
                 self.assertEqual(self.rice("undo"), ("Undone: the change to the app icons", None))
                 self.assertEqual(told.pop()["values"], {"launchers": want})
@@ -483,6 +483,22 @@ class Steps(Desk):
         self.assertEqual(options.get("colours.mood", "Q"), "void")
         self.assertEqual(self.rice("undo"), ("Undone: the change to the mood", None))
         self.assertEqual(options.get("colours.mood", "Q"), "neon")
+
+    def test_bar_set_and_widget_words_are_plain(self):
+        """Steps and undo replies use plain words: no raw ids or Plasma code names."""
+        cases = (
+            (["bar", "set", "--bar", "10", "location=left"], "Taskbar: left", "Undone: the taskbar's edge"),
+            (["bar", "set", "--bar", "10", "lengthMode=fit"], "Taskbar: as needed", "Undone: the taskbar's length"),
+            (["bar", "set", "--bar", "10", "hiding=windowsgobelow"], "Taskbar: it goes over", "Undone: how the taskbar hides"),
+            (["bar", "set", "--bar", "10", "opacity=opaque"], "Taskbar: always one plate", "Undone: when the taskbar docks"),
+            (["bar", "set", "--bar", "10", "focusShortcut=Meta+Alt+B"], "Taskbar shortcut: Meta+Alt+B", "Undone: the taskbar's shortcut"),
+        )
+        for args, want_did, want_undo in cases:
+            with self.subTest(args):
+                self.assertIsNone(self.rice(*args)[1])
+                step = undo.load()["steps"][-1]
+                self.assertEqual(step["did"], want_did)
+                self.assertEqual(self.rice("undo"), (want_undo, None))
 
     def test_whats_put_on_a_list_is_a_step_by_itself(self):
         for args in (("add", "weather"), ("add", "rings"), ("remove", "clock")):

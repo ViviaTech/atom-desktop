@@ -256,8 +256,17 @@ def look(b):
 
 def looks(ss, listed=None):
     """{display id: look()} of the taskbars on screens `ss`."""
-    by = {b["screen"]: b for b in firsts(bars() if listed is None else listed)}
-    return {s["id"]: look(by[s["screen"]]) for s in ss if s["screen"] in by}
+    atom = firsts(bars() if listed is None else listed)
+    by = {b["screen"]: b for b in atom}
+    out = {}
+    for s in ss:
+        b = by.get(s.get("screen"))
+        if b is None and s.get("screen") is None and s.get("x") is not None and s.get("y") is not None:
+            b = next((x for x in atom if x.get("geometry") and len(x["geometry"]) >= 2
+                      and abs(x["geometry"][0] - s["x"]) <= 3 and abs(x["geometry"][1] - s["y"]) <= 3), None)
+        if b is not None:
+            out[s["id"]] = look(b)
+    return out
 
 
 def _same_window(a, b):
@@ -405,6 +414,21 @@ def set_config(ids, values):
                                          values=values)) or "[]")
 
 
+def _clean_options(style, raw):
+    """Style options `raw` (JSON text) trimmed to the keys and values valid for `style`, or None when nothing needed cleaning."""
+    if not raw:
+        return None
+    try:
+        old = json.loads(raw)
+    except ValueError:
+        return {}
+    if not isinstance(old, dict) or not old:
+        return None
+    allowed = _style_options(style)
+    kept = {k: v for k, v in old.items() if k in allowed and allowed[k].kind.near(v) is not None}
+    return kept if kept != old else None
+
+
 def set_style(ids, style, options=None):
     """Bar style `style` (and its options, an object) on Atom bars `ids` ([] = all), with the window settings it brings
     where it's a change; returns the ids written."""
@@ -415,8 +439,17 @@ def set_style(ids, style, options=None):
     values = {"Style": style}
     if options is not None:
         values["StyleOptions"] = json.dumps(options)
-    was = {b["id"]: b.get("style") or "islands" for b in bars() if b["kind"] == "atom"}
-    done = set_config(ids, values)
+    atom = {b["id"]: b for b in bars() if b["kind"] == "atom"}
+    was = {i: b.get("style") or "islands" for i, b in atom.items()}
+    target_ids = ids or list(atom)
+    stale = {} if options is not None else {i: clean for i in target_ids if i in atom and (clean := _clean_options(style, atom[i].get("styleOptions"))) is not None}
+    if stale:
+        done = []
+        for i in target_ids:
+            v = values | ({"StyleOptions": json.dumps(stale[i])} if i in stale else {})
+            done += set_config([i], v)
+    else:
+        done = set_config(ids, values)
     for i in done:
         if was.get(i, style) != style and (win := style_window(was[i], style)):
             window(i, win)
@@ -911,6 +944,14 @@ def describe_plan(plan):
 WINDOW_KEYS = {"location": str, "alignment": str, "lengthMode": str, "offset": int, "length": int,
                "minimumLength": int, "maximumLength": int, "thickness": int, "hiding": str, "opacity": str,
                "floating": "bool", "floatingApplets": "bool", "screen": str, "focusShortcut": str}
+WINDOW_ENUMS = {
+    "location": ("top", "bottom", "left", "right"),
+    "alignment": ("left", "center", "right"),
+    "lengthMode": ("fill", "fit", "custom"),
+    "hiding": ("none", "autohide", "dodgewindows", "windowsgobelow"),
+    "opacity": ("adaptive", "opaque", "translucent"),
+}
+WINDOW_MIN = {"offset": 0, "length": 0, "minimumLength": 0, "maximumLength": 0, "thickness": 1}
 
 USAGE = """atom bar                                  every bar: id, screen, edge, kind, style, islands
 atom bar style [--bar ID|all] [--screen NAME] [NAME]
@@ -962,9 +1003,14 @@ def parse_values(pairs):
             out[k] = v.lower() in ("true", "on", "yes", "1")
         elif kind is int:
             try:
-                out[k] = int(v)
+                n = int(v)
             except ValueError:
                 raise ValueError(f"{k} is a whole number of pixels") from None
+            if n < WINDOW_MIN[k]:
+                raise ValueError(f"{k} is at least {WINDOW_MIN[k]} px")
+            out[k] = n
+        elif k in WINDOW_ENUMS and v not in WINDOW_ENUMS[k]:
+            raise ValueError(f"{k} is one of {', '.join(WINDOW_ENUMS[k])}")
         else:
             out[k] = v
     return out
