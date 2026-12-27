@@ -134,16 +134,22 @@ class Templates(unittest.TestCase):
     def test_window_values_from_words(self):
         self.assertEqual(bar.parse_values(["location=top", "thickness=44", "floating=off", "screen=DP-2"]),
                          {"location": "top", "thickness": 44, "floating": False, "screen": "DP-2"})
-        for words in (["colour=red"], ["thickness=wide"], ["floating=maybe"], ["location"]):
-            with self.assertRaises(ValueError):
+        for words in (["colour=red"], ["thickness=wide"], ["floating=maybe"], ["location"],
+                      ["location=mars"], ["alignment=middle"], ["lengthMode=wide"], ["hiding=fly"],
+                      ["opacity=glass"], ["thickness=0"], ["thickness=-5"], ["offset=-1"]):
+            with self.assertRaises(ValueError, msg=words):
                 bar.parse_values(words)
 
     def test_window_keys_are_the_bridges(self):
-        # qml/AtomBar/bridge.js KEYS + what PanelBridge.set() takes besides
+        # qml/AtomBar/bridge.js KEYS + what PanelBridge.set() takes besides, and its ENUMS
         js = (ROOT / "qml/AtomBar/bridge.js").read_text()
         start = js.index("var KEYS = [") + len("var KEYS = ")
         keys = json.loads(js[start:js.index("]", start) + 1].replace("\n", " "))
         self.assertEqual(set(bar.WINDOW_KEYS), set(keys) | {"focusShortcut"})
+        estart = js.index("var ENUMS = {") + len("var ENUMS = ")
+        raw = js[estart:js.index("}", estart) + 1]
+        for k, vals in bar.WINDOW_ENUMS.items():
+            self.assertIn(f"{k}: {json.dumps(list(vals))}", raw)
 
 
 @unittest.skipUnless(QML6, "needs qml6 (qt6-declarative)")
@@ -213,6 +219,24 @@ class Scripts(unittest.TestCase):
                          (1, [2226, 0, 2226, 1252], "top", "islands", "61", [{"id": 61, "type": "com.viviatech.clock"}]))
         self.assertNotIn("layout", out[0])
 
+    def test_list_reads_windowsgobelow_and_focus_shortcut(self):
+        p3 = {"id": 3, "type": bar.CONTAINER, "screen": 0, "location": "bottom", "height": 48, "hiding": "none",
+              "config": {"General": {"Layout": "{}", "Style": "islands"}, "Shortcuts": {"global": "Meta+Alt+B"}}, "widgets": []}
+        p4 = {"id": 4, "type": bar.CONTAINER, "screen": 1, "location": "top", "height": 48, "hiding": "none",
+              "config": {"General": {"Layout": "{}", "Style": "islands"}}, "widgets": []}
+        p6 = {"id": 6, "type": bar.CONTAINER, "screen": 1, "location": "left", "height": 48, "hiding": "autohide",
+              "config": {"General": {"Layout": "{}", "Style": "islands"}}, "widgets": []}
+        gone = {"id": 9, "type": bar.CONTAINER, "screen": 3, "location": "bottom", "height": 48, "hiding": "none", "widgets": []}
+        cfg = {"plasmashellrc": {"PlasmaViews/Panel 3": {"panelVisibility": "3"}, "PlasmaViews/Panel 4": {"panelVisibility": "0"},
+                                 "PlasmaViews/Panel 6": {"panelVisibility": "3"}}}
+        printed, _ = run(util.script("atombar-list", container=bar.CONTAINER, button=bar.buttons.WIDGET),
+                         {"screens": screens(2), "panels": [p3, p4, p6, gone], "config": cfg})
+        by = {b["id"]: b["window"] for b in json.loads(printed[-1])}
+        self.assertEqual(set(by), {3, 4, 6})
+        self.assertEqual((by[3]["hiding"], by[3]["focusShortcut"]), ("windowsgobelow", "Meta+Alt+B"))
+        self.assertEqual((by[4]["hiding"], by[4]["focusShortcut"]), ("none", ""))
+        self.assertEqual((by[6]["hiding"], by[6]["focusShortcut"]), ("autohide", ""))
+
     def test_config_writes_atom_bars_only(self):
         a = lambda i: {"id": i, "type": bar.CONTAINER, "screen": 0, "location": "bottom", "height": 52, "widgets": []}
         state = {"screens": screens(), "panels": [kde_panel(), a(3), a(4)]}
@@ -223,6 +247,14 @@ class Scripts(unittest.TestCase):
                          [None, None, "islands"])
         printed, after = run(util.script("atombar-config", container=bar.CONTAINER, ids=[], values={"Style": "x"}), state)
         self.assertEqual(json.loads(printed[-1]), [3, 4])
+
+    def test_clock_sizes_skips_unplugged_screens(self):
+        clock = lambda pid, scr: {"id": pid, "type": bar.CONTAINER, "screen": scr, "location": "bottom", "height": 48,
+                                  "widgets": [{"id": pid * 10, "type": "org.kde.plasma.digitalclock", "config": {"Appearance": {"fontSize": 11}}}]}
+        _, after = run(util.script("clock-sizes", want={"3": 14, "5": 14}),
+                       {"screens": screens(1), "panels": [clock(3, 0), clock(5, 2)]})
+        self.assertEqual(after["panels"][0]["widgets"][0]["config"]["Appearance"]["fontSize"], 14)
+        self.assertEqual(after["panels"][1]["widgets"][0]["config"]["Appearance"]["fontSize"], 11)
 
 
 class Command(unittest.TestCase):
@@ -271,6 +303,12 @@ class Command(unittest.TestCase):
         self.assertEqual(bar.style_window("drawer", "islands"), {"floating": False, "floatingApplets": False,
                                                                  "lengthMode": "fill", "alignment": "center", "hiding": "none"})
         self.assertEqual(bar.style_window("islands", "full")["opacity"], "opaque")
+        # switching styles drops options invalid for the new style while keeping shared valid ones
+        self.listed[1]["style"] = "bubbles"
+        self.listed[1]["styleOptions"] = json.dumps({"corner": "pill", "gap": "wide"})
+        self.calls.clear()
+        self.assertEqual(self.cmd("style", "--bar", "3", "islands")[0], 0)
+        self.assertEqual(self.calls[0], ("config", [3], {"Style": "islands", "StyleOptions": json.dumps({"gap": "wide"})}))
         with self.assertRaises(ValueError):
             self.cmd("style", "--bar", "1", "islands")              # (KDE's panel: not an Atom bar)
         with self.assertRaises(ValueError):
@@ -706,6 +744,9 @@ class Convert(unittest.TestCase):
         self.assertEqual(next(w for w in r["widgets"] if w["id"] == ids[3])["config"], {"General": {"expanding": "true"}})
         self.assertEqual(next(w["shortcut"] for w in r["widgets"] if w["type"] == "com.viviatech.status"), "Meta+V")
         self.assertEqual((r["window"]["location"], r["window"]["height"], r["window"]["lengthMode"]), ("bottom", 48, "fill"))
+        printed, _ = run(util.script("atombar-read", id=23, spacer=bar.SPACER),
+                         {"screens": screens(), "panels": [b], "config": {"plasmashellrc": {"PlasmaViews/Panel 23": {"panelVisibility": "3"}}}})
+        self.assertEqual(json.loads(printed[-1])["window"]["hiding"], "windowsgobelow")
 
     def test_convert_moves_the_widgets_to_a_new_atom_bar(self):
         sh = FakeShell({"screens": screens(), "panels": [kde_bar(), kde_panel(1, screen=0)]})

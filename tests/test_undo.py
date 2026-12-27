@@ -39,7 +39,7 @@ class Desk(unittest.TestCase):
                     "ui": 1.0, "comfort": 1.0, "desktops": [n], "image": str(self.walls / BLUE), "display": {"portrait": False, "name": c}}
                    for n, (i, c) in enumerate((("Q", "DP-1"), ("L", "eDP-1")))]
         win = {"location": "bottom", "alignment": "center", "lengthMode": "fill", "hiding": "none", "opacity": "adaptive",
-               "floating": False, "floatingApplets": False, "offset": 0, "minimumLength": 1600, "maximumLength": 1600}
+               "floating": False, "floatingApplets": False, "offset": 0, "minimumLength": 1600, "maximumLength": 1600, "focusShortcut": ""}
         self.bars = [{"id": n + 10, "kind": "atom", "type": bar.CONTAINER, "screen": n, "geometry": [0, 0, 1600, 900], "location": "bottom",
                       "height": 48, "order": "", "style": "islands", "styleOptions": "", "window": dict(win), "widgets": [{"id": 5, "type": w}],
                       "layout": json.dumps({"version": 1, "zones": {"start": [{"id": "a", "items": [5]}], "center": [], "end": []}, "stash": []})}
@@ -70,6 +70,8 @@ class Desk(unittest.TestCase):
         def place(i, values):
             b = next(b for b in self.bars if b["id"] == i)
             b["window"].update({k: v for k, v in values.items() if k in b["window"]})
+            if "location" in values:
+                b["location"] = values["location"]
             b["height"] = values.get("thickness", b["height"])
             self.ran.append("window")
 
@@ -245,7 +247,7 @@ class OneWayBack(Desk):
         with mock.patch.object(bar, "post", told.append):
             for was, now in ((["a", "b", "c"], ["b", "a", "c"]), (["b", "a", "c"], ["b", "c"])):
                 self.rice("undo", "--widget", "31", json.dumps({"launchers": was}), json.dumps({"launchers": now}), "the app icons")
-            self.assertEqual([s["did"] for s in undo.load()["steps"]], ["the app icons' settings"] * 2)
+            self.assertEqual([s["did"] for s in undo.load()["steps"]], ["App icons changed"] * 2)
             for want in (["b", "a", "c"], ["a", "b", "c"]):
                 self.assertEqual(self.rice("undo"), ("Undone: the change to the app icons", None))
                 self.assertEqual(told.pop()["values"], {"launchers": want})
@@ -318,6 +320,90 @@ class OneWayBack(Desk):
         self.assertIsNone(self.rice("undo")[1])
         self.assertEqual(self.ss[1]["image"], str(self.walls / BLUE))
 
+    def test_undo_keeps_a_custom_length_taskbar_whole(self):
+        """A custom-length taskbar never collapses to 0 on undo, even from an old step saved without geometry."""
+        self.bars[0]["window"].update(lengthMode="custom", minimumLength=300, maximumLength=800, offset=120)
+        # changing style and undoing must keep the exact 300..800 pixel lengths (neither 0 nor a rounded 301)
+        self.assertIsNone(self.rice("bar", "style", "--bar", "10", "bubbles")[1])
+        self.assertIsNone(self.rice("undo")[1])
+        w = self.bars[0]["window"]
+        self.assertEqual((w["lengthMode"], w["minimumLength"], w["maximumLength"], w["offset"]), ("custom", 300, 800, 120))
+        # changing away from custom and undoing from an old step on disk that lacks `geometry`
+        self.assertIsNone(self.rice("bar", "set", "--bar", "10", "lengthMode=fill", "minimumLength=1600", "maximumLength=1600", "offset=0")[1])
+        h = undo.load()
+        for b in h["steps"][-1]["desk"]["bars"]:
+            b.pop("geometry", None)
+        undo._save(h)
+        self.assertIsNone(self.rice("undo")[1])
+        w = self.bars[0]["window"]
+        self.assertEqual((w["lengthMode"], w["minimumLength"], w["maximumLength"], w["offset"]), ("custom", 300, 800, 120))
+        # and an old step with only `share` and no geometry anywhere never writes 0 lengths
+        old = barkeep.kept(self.ss)[0]
+        old.pop("geometry", None)
+        old["window"] = {k: v for k, v in old["window"].items() if k not in ("minimumLength", "maximumLength")}
+        now = dict(old, look=dict(old["look"], style="bubbles"))
+        self.bars[0]["style"] = "bubbles"
+        self.bars[0]["window"].update(minimumLength=300, maximumLength=800)
+        barkeep._dress(old, now)
+        self.assertEqual((self.bars[0]["window"]["minimumLength"], self.bars[0]["window"]["maximumLength"]), (300, 800))
+
+    def test_undo_of_windowsgobelow_and_focus_shortcut_takes_back_only_that_step(self):
+        self.assertIsNone(self.rice("theme", "set", "--screen", "DP-1", "--mood", "void")[1])
+        self.later()
+        self.assertIsNone(self.rice("bar", "set", "--bar", "10", "hiding=windowsgobelow")[1])
+        self.assertEqual(self.bars[0]["window"]["hiding"], "windowsgobelow")
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual(self.bars[0]["window"]["hiding"], "none")
+        self.assertEqual(options.get("colours.mood", "Q"), "void")         # (the step before stayed)
+        self.assertIsNone(self.rice("bar", "set", "--bar", "10", "focusShortcut=Meta+Alt+B")[1])
+        self.assertEqual(self.bars[0]["window"]["focusShortcut"], "Meta+Alt+B")
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual(self.bars[0]["window"]["focusShortcut"], "")
+        self.assertEqual(options.get("colours.mood", "Q"), "void")
+        self.assertIsNone(self.rice("redo")[1])
+        self.assertEqual(self.bars[0]["window"]["focusShortcut"], "Meta+Alt+B")
+
+    def test_bar_copy_takes_material_and_settings_in_one_undo_step(self):
+        self.bars[0]["style"] = "bubbles"
+        options.put({"taskbar.material": "liquid", "taskbar.frost": 8, "taskbar.clock.secs": True}, ["Q"])
+        options.put({"taskbar.material": "solid", "taskbar.clock.secs": False}, ["L"])
+        before = self.files()
+        self.assertIsNone(self.rice("bar", "copy", "--screen", "DP-1")[1])
+        self.assertEqual(len(undo.load()["steps"]), 1)
+        self.assertEqual((self.bars[1]["style"], options.get("taskbar.material", "L"), options.get("taskbar.frost", "L"),
+                          options.get("taskbar.clock.secs", "L")), ("bubbles", "liquid", 8, True))
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual(self.files(), before)
+
+    def test_look_copy_copies_a_screens_whole_look_in_one_undo_step(self):
+        """`atom look copy --screen X [--to Y]` puts X's whole look on the other screens (or Y), undoable in one step."""
+        self.ss[0]["image"] = str(self.walls / RED)
+        self.bars[0]["style"] = "bubbles"
+        options.put({"taskbar.material": "liquid", "panels.material": "aurora", "windows.material": "matte",
+                     "ui.size": 1.35, "desk.widgets": ["clock", "weather"]}, ["Q"])
+        options.put({"colours.mood": "neon", "colours.primary": "#ff0066"}, ["Q"])
+        options.put({"taskbar.material": "solid", "panels.material": "solid", "windows.material": "clear",
+                     "ui.size": 1.2, "desk.widgets": ["clock"]}, ["L"])
+        before = self.files()
+        self.assertIsNone(self.rice("look", "copy", "--screen", "DP-1")[1])
+        self.assertEqual(len(undo.load()["steps"]), 1)
+        self.assertEqual(Path(self.ss[1]["image"]).name, RED)
+        self.assertEqual(self.bars[1]["style"], "bubbles")
+        self.assertEqual((options.get("taskbar.material", "L"), options.get("panels.material", "L"),
+                          options.get("windows.material", "L"), options.get("ui.size", "L"),
+                          options.get("desk.widgets", "L")),
+                         ("liquid", "aurora", "matte", 1.35, ["clock", "weather"]))
+        self.assertEqual((options.get("colours.mood", "L"), options.get("colours.primary", "L")), ("neon", "#ff0066"))
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual(self.files(), before)
+        # taking another screen's look onto one screen (--to)
+        self.assertIsNone(self.rice("look", "copy", "--screen", "eDP-1", "--to", "DP-1")[1])
+        self.assertEqual(len(undo.load()["steps"]), 1)
+        self.assertEqual((Path(self.ss[0]["image"]).name, self.bars[0]["style"], options.get("taskbar.material", "Q"),
+                          options.get("colours.primary", "Q")), (BLUE, "islands", "solid", ""))
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual(self.files(), before)
+
 
 class Shell(unittest.TestCase):
     def test_what_reads_the_files_knows_their_format(self):
@@ -337,6 +423,82 @@ class Steps(Desk):
         self.assertEqual(self.whats(), ["the change to the launcher's size"])
         self.rice("undo")
         self.assertEqual(self.files(), before)
+
+    def test_bar_thickness_slider_is_one_step(self):
+        for px in ("52", "56", "60"):
+            self.assertIsNone(self.rice("bar", "set", "--bar", "10", f"thickness={px}")[1])
+        self.assertEqual(len(self.whats()), 1)
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual(self.bars[0]["height"], 48)
+
+    def test_two_choices_for_the_same_setting_are_two_steps(self):
+        """Discrete choices seconds apart never collapse into one step."""
+        self.assertIsNone(self.rice("theme", "set", "--screen", "DP-1", "--mood", "soft")[1])
+        self.assertIsNone(self.rice("theme", "set", "--screen", "DP-1", "--mood", "void")[1])
+        self.assertEqual(len(self.whats()), 2)
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual(options.get("colours.mood", "Q"), "soft")
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual(options.get("colours.mood", "Q"), "neon")
+        self.assertIsNone(self.rice("bar", "style", "--bar", "10", "bubbles")[1])
+        self.assertIsNone(self.rice("bar", "style", "--bar", "10", "full")[1])
+        self.assertEqual(len(self.whats()), 2)
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual(self.bars[0]["style"], "bubbles")
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual(self.bars[0]["style"], "islands")
+
+    def test_accent_reset_and_edge_roundtrip_do_not_undo_earlier_steps(self):
+        """1-bugs.md #11: Mood Neon -> accent -> Back to wallpaper's -> Undo brings the accent back, not the mood."""
+        presets.save_overrides({})
+        self.assertIsNone(self.rice("theme", "set", "--screen", "DP-1", "--mood", "neon")[1])
+        self.assertIsNone(self.rice("theme", "set", "--screen", "DP-1", "--primary", "#123456")[1])
+        self.assertIsNone(self.rice("set", "colours.primary", "none", "--screen", "DP-1")[1])
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual((options.get("colours.mood", "Q"), options.get("colours.primary", "Q")), ("neon", "#123456"))
+        # Edge: Top -> Bottom -> Undo restores Top, never touching the mood/accent before it
+        self.assertIsNone(self.rice("bar", "set", "--bar", "10", "location=top")[1])
+        self.assertIsNone(self.rice("bar", "set", "--bar", "10", "location=bottom")[1])
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual(self.bars[0]["window"]["location"], "top")
+        self.assertEqual((options.get("colours.mood", "Q"), options.get("colours.primary", "Q")), ("neon", "#123456"))
+
+    def test_slider_returned_to_start_does_not_eat_earlier_step(self):
+        self.assertIsNone(self.rice("theme", "set", "--screen", "DP-1", "--mood", "void")[1])
+        self.assertIsNone(self.rice("launcher", "size", "1.4")[1])
+        self.assertIsNone(self.rice("launcher", "size", "1.1")[1])
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual((options.get("launcher.size"), options.get("colours.mood", "Q")), (1.4, "void"))
+        # also when the slider started at its unwritten default (motion.page = 1.0)
+        self.assertIsNone(self.rice("set", "motion.page", "1.5")[1])
+        self.assertIsNone(self.rice("set", "motion.page", "1.0")[1])
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual((options.get("motion.page"), options.get("launcher.size")), (1.5, 1.4))
+
+    def test_unchanged_top_step_never_silently_undoes_earlier_step(self):
+        self.assertIsNone(self.rice("theme", "set", "--screen", "DP-1", "--mood", "void")[1])
+        self.assertIsNone(self.rice("selector", "glide")[1])
+        options.put({"motion.ring": None})                  # (reverted outside undo: top step now matches now)
+        self.assertEqual(self.rice("undo"), ("That's as it was already", None))
+        self.assertEqual(options.get("colours.mood", "Q"), "void")
+        self.assertEqual(self.rice("undo"), ("Undone: the change to the mood", None))
+        self.assertEqual(options.get("colours.mood", "Q"), "neon")
+
+    def test_bar_set_and_widget_words_are_plain(self):
+        """Steps and undo replies use plain words: no raw ids or Plasma code names."""
+        cases = (
+            (["bar", "set", "--bar", "10", "location=left"], "Taskbar: left", "Undone: the taskbar's edge"),
+            (["bar", "set", "--bar", "10", "lengthMode=fit"], "Taskbar: as needed", "Undone: the taskbar's length"),
+            (["bar", "set", "--bar", "10", "hiding=windowsgobelow"], "Taskbar: it goes over", "Undone: how the taskbar hides"),
+            (["bar", "set", "--bar", "10", "opacity=opaque"], "Taskbar: always one plate", "Undone: when the taskbar docks"),
+            (["bar", "set", "--bar", "10", "focusShortcut=Meta+Alt+B"], "Taskbar shortcut: Meta+Alt+B", "Undone: the taskbar's shortcut"),
+        )
+        for args, want_did, want_undo in cases:
+            with self.subTest(args):
+                self.assertIsNone(self.rice(*args)[1])
+                step = undo.load()["steps"][-1]
+                self.assertEqual(step["did"], want_did)
+                self.assertEqual(self.rice("undo"), (want_undo, None))
 
     def test_whats_put_on_a_list_is_a_step_by_itself(self):
         for args in (("add", "weather"), ("add", "rings"), ("remove", "clock")):

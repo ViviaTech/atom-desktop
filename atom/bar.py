@@ -227,13 +227,16 @@ def apply(bar_id, template, style=None, config=None):
 # ---- how a bar looks: what a saved look keeps of it, and one bar's look on another ----
 
 # Plasma's settings that belong to a bar's looks (its size stays with its screen)
-LOOK_WINDOW = ("location", "alignment", "lengthMode", "hiding", "opacity", "floating", "floatingApplets")
+LOOK_WINDOW = ("location", "alignment", "lengthMode", "hiding", "opacity", "floating", "floatingApplets", "focusShortcut")
 
 
 def _along(b):
-    """The screen's length along bar `b`'s edge (px)."""
-    g = b.get("geometry") or [0, 0, 0, 0]
-    return g[3] if b.get("location") in ("left", "right") else g[2]
+    """The screen's length along bar `b`'s edge (px), or 0 when the screen's geometry isn't known."""
+    g = b.get("geometry")
+    if not g or len(g) < 4:
+        return 0
+    loc = b.get("location") or (b.get("window") or {}).get("location")
+    return max(0, int(g[3] if loc in ("left", "right") else g[2]))
 
 
 def look(b):
@@ -246,50 +249,98 @@ def look(b):
         opts = {}
     out = {"style": b.get("style") or "islands", "options": opts if isinstance(opts, dict) else {}, "window": win}
     w, n = b.get("window") or {}, _along(b)
-    if win.get("lengthMode") == "custom" and n:
+    if win.get("lengthMode") == "custom" and n > 0 and (w.get("minimumLength") or w.get("maximumLength")):
         out["share"] = [round(int(w.get(k) or 0) / n, 3) for k in ("minimumLength", "maximumLength")]
     return out
 
 
 def looks(ss, listed=None):
     """{display id: look()} of the taskbars on screens `ss`."""
-    by = {b["screen"]: b for b in firsts(bars() if listed is None else listed)}
-    return {s["id"]: look(by[s["screen"]]) for s in ss if s["screen"] in by}
+    atom = firsts(bars() if listed is None else listed)
+    by = {b["screen"]: b for b in atom}
+    out = {}
+    for s in ss:
+        b = by.get(s.get("screen"))
+        if b is None and s.get("screen") is None and s.get("x") is not None and s.get("y") is not None:
+            b = next((x for x in atom if x.get("geometry") and len(x["geometry"]) >= 2
+                      and abs(x["geometry"][0] - s["x"]) <= 3 and abs(x["geometry"][1] - s["y"]) <= 3), None)
+        if b is not None:
+            out[s["id"]] = look(b)
+    return out
+
+
+def _same_window(a, b):
+    """Compare two look window dicts; a look saved before focusShortcut existed leaves it alone."""
+    aw, bw = dict(a or {}), dict(b or {})
+    if "focusShortcut" not in aw and "focusShortcut" in bw:
+        bw.pop("focusShortcut")
+    elif "focusShortcut" not in bw and aw.get("focusShortcut") == "":
+        aw.pop("focusShortcut")
+    return aw == bw
 
 
 def same_look(a, b):
     """Do two look()s say the same? (Options at their default count as left out.)"""
     defaults = {k: o.default for k, o in _style_options(a.get("style")).items()}
     full = lambda x: {**defaults, **{k: v for k, v in (x.get("options") or {}).items() if k in defaults}}
-    return (a.get("style") == b.get("style") and full(a) == full(b) and (a.get("window") or {}) == (b.get("window") or {})
+    return (a.get("style") == b.get("style") and full(a) == full(b) and _same_window(a.get("window"), b.get("window"))
             and all(abs(x - y) < 0.01 for x, y in zip(a.get("share") or [], b.get("share") or [])))
 
 
-def wear(b, want):
-    """Look `want` (look()) on Atom bar `b` (from bars()); its widgets and its size stay. Returns whether anything
-    changed. A style that isn't there any more: nothing does."""
-    if want.get("style") not in style_ids() or same_look(want, look(b)):
-        return False
-    set_config([b["id"]], {"Style": want["style"], "StyleOptions": json.dumps(want.get("options") or {})})
-    win = {k: v for k, v in (want.get("window") or {}).items() if k in LOOK_WINDOW and (b.get("window") or {}).get(k) != v}
-    if want.get("share"):
-        n = _along(dict(b, location=win.get("location", b.get("location"))))
-        lo, hi = (round(x * n) for x in want["share"])
-        win.update(minimumLength=lo, maximumLength=hi, length=hi)
+def wear(b, want, extra=None):
+    """Look `want` (look()) on Atom bar `b` (from bars()); its widgets and its size stay (unless `extra` names more
+    window settings to send in the same call). Returns whether anything changed. A style that isn't there any more:
+    nothing of the look does."""
+    win, changed = {}, False
+    if want.get("style") in style_ids() and not same_look(want, look(b)):
+        set_config([b["id"]], {"Style": want["style"], "StyleOptions": json.dumps(want.get("options") or {})})
+        cur_win = b.get("window") or {}
+        win = {k: v for k, v in (want.get("window") or {}).items()
+               if k in LOOK_WINDOW and ((cur_win.get(k) or "") if k == "focusShortcut" else cur_win.get(k)) != v}
+        if want.get("share") and not (extra and "maximumLength" in extra):
+            loc = win.get("location", b.get("location") or (b.get("window") or {}).get("location"))
+            if (n := _along(dict(b, location=loc))) > 0:
+                lo, hi = (round(x * n) for x in want["share"])
+                if hi > 0:
+                    win.update(minimumLength=max(0, lo), maximumLength=hi, length=hi)
+        changed = True
+    if extra:
+        win.update(extra)
     if win:
         window(b["id"], win)
-    return True
+        changed = True
+    return changed
 
 
-def copy(source, targets):
-    """Atom bar `source` on the Atom bars `targets` (all from bars()): its islands, its look and its style's options; each
-    keeps its own size, and the widgets it had that the source hasn't go to its stash. A backup first. Returns
-    {"copied": [ids], "backup": folder, "errors": [...]}"""
+def _copy_settings(source, copied_bars, every=False):
+    """Copy the source screen's per-screen `taskbar.*` settings (material, modifiers, docked, widgets) to the copied
+    bars' screens, inside the caller's undo step (no second step)."""
+    from . import screens
+    from .options import effects
+    ss = screens.screens()
+    by = {s["screen"]: s["id"] for s in ss}
+    src = by.get(source["screen"])
+    dst = list(dict.fromkeys(by[b["screen"]] for b in copied_bars if b["screen"] in by and by[b["screen"]] != src))
+    if not src or not dst:
+        return []
+    vals = {o.path: options.get(o.path, src) for o in options.every() if o.whose != options.ALL and o.path.startswith("taskbar.")}
+    to_all = every and ({src, *dst} >= {s["id"] for s in ss})
+    with util.locked():
+        d = options.Draft()
+        d.want(vals, None if to_all else dst)
+        changed = d.write()
+    return effects.run(changed)
+
+
+def copy(source, targets, every=False):
+    """Atom bar `source` on the Atom bars `targets` (all from bars()): its islands, its look, its style's options, and
+    the source screen's taskbar material and taskbar settings; each keeps its own size, and the widgets it had that the
+    source hasn't go to its stash. A backup first. Returns {"copied": [ids], "backup": folder, "errors": [...]}"""
     t = template_of(source)
     if t is None:
         raise ValueError(f"bar {source['id']} has no layout yet")
     t["stash"] = []                     # (what a bar keeps in reserve is its own)
-    where, done, errors = str(backup()), [], []
+    where, done, copied, errors = str(backup()), [], [], []
     for b in targets:
         r = apply(b["id"], t)
         if "error" in r:
@@ -297,6 +348,9 @@ def copy(source, targets):
             continue
         wear(b, look(source))
         done.append(b["id"])
+        copied.append(b)
+    if copied:
+        errors += _copy_settings(source, copied, every=every and not errors)
     util.log("bar %s copied to %s (backup %s)", source["id"], done, where)
     return {"copied": done, "backup": where, "errors": errors}
 
@@ -360,6 +414,21 @@ def set_config(ids, values):
                                          values=values)) or "[]")
 
 
+def _clean_options(style, raw):
+    """Style options `raw` (JSON text) trimmed to the keys and values valid for `style`, or None when nothing needed cleaning."""
+    if not raw:
+        return None
+    try:
+        old = json.loads(raw)
+    except ValueError:
+        return {}
+    if not isinstance(old, dict) or not old:
+        return None
+    allowed = _style_options(style)
+    kept = {k: v for k, v in old.items() if k in allowed and allowed[k].kind.near(v) is not None}
+    return kept if kept != old else None
+
+
 def set_style(ids, style, options=None):
     """Bar style `style` (and its options, an object) on Atom bars `ids` ([] = all), with the window settings it brings
     where it's a change; returns the ids written."""
@@ -370,8 +439,17 @@ def set_style(ids, style, options=None):
     values = {"Style": style}
     if options is not None:
         values["StyleOptions"] = json.dumps(options)
-    was = {b["id"]: b.get("style") or "islands" for b in bars() if b["kind"] == "atom"}
-    done = set_config(ids, values)
+    atom = {b["id"]: b for b in bars() if b["kind"] == "atom"}
+    was = {i: b.get("style") or "islands" for i, b in atom.items()}
+    target_ids = ids or list(atom)
+    stale = {} if options is not None else {i: clean for i in target_ids if i in atom and (clean := _clean_options(style, atom[i].get("styleOptions"))) is not None}
+    if stale:
+        done = []
+        for i in target_ids:
+            v = values | ({"StyleOptions": json.dumps(stale[i])} if i in stale else {})
+            done += set_config([i], v)
+    else:
+        done = set_config(ids, values)
     for i in done:
         if was.get(i, style) != style and (win := style_window(was[i], style)):
             window(i, win)
@@ -866,6 +944,14 @@ def describe_plan(plan):
 WINDOW_KEYS = {"location": str, "alignment": str, "lengthMode": str, "offset": int, "length": int,
                "minimumLength": int, "maximumLength": int, "thickness": int, "hiding": str, "opacity": str,
                "floating": "bool", "floatingApplets": "bool", "screen": str, "focusShortcut": str}
+WINDOW_ENUMS = {
+    "location": ("top", "bottom", "left", "right"),
+    "alignment": ("left", "center", "right"),
+    "lengthMode": ("fill", "fit", "custom"),
+    "hiding": ("none", "autohide", "dodgewindows", "windowsgobelow"),
+    "opacity": ("adaptive", "opaque", "translucent"),
+}
+WINDOW_MIN = {"offset": 0, "length": 0, "minimumLength": 0, "maximumLength": 0, "thickness": 1}
 
 USAGE = """atom bar                                  every bar: id, screen, edge, kind, style, islands
 atom bar style [--bar ID|all] [--screen NAME] [NAME]
@@ -874,7 +960,7 @@ atom bar style [--bar ID|all] [--screen NAME] [NAME]
 atom bar option [--bar ID|all] [--screen NAME] [KEY=VALUE...]
                                              its style's options (none named: what they are)
 atom bar copy [--bar ID | --screen NAME] [--to NAME]
-                                             that bar on every other screen, or on one: islands, style, settings
+                                             that bar on every other screen, or on one: islands, style, material, settings
 atom bar follow [on|off]                      the islands on the pointer's screen alone, or on every screen
 atom bar new-screens [on|off]                 whether a new screen gets a taskbar
 atom bar layout [--bar ID]                    a bar's islands as a template (JSON, widget plugin names)
@@ -917,9 +1003,14 @@ def parse_values(pairs):
             out[k] = v.lower() in ("true", "on", "yes", "1")
         elif kind is int:
             try:
-                out[k] = int(v)
+                n = int(v)
             except ValueError:
                 raise ValueError(f"{k} is a whole number of pixels") from None
+            if n < WINDOW_MIN[k]:
+                raise ValueError(f"{k} is at least {WINDOW_MIN[k]} px")
+            out[k] = n
+        elif k in WINDOW_ENUMS and v not in WINDOW_ENUMS[k]:
+            raise ValueError(f"{k} is one of {', '.join(WINDOW_ENUMS[k])}")
         else:
             out[k] = v
     return out
@@ -1053,7 +1144,7 @@ def command(args, out=print):
         targets = [b for b in firsts(atom if to is None else _on_screen(to, listed)) if b["screen"] != source["screen"]]
         if not targets:
             raise ValueError("no other Atom bar to copy it to")
-        r = copy(source, targets)
+        r = copy(source, targets, every=(to is None))
         out(json.dumps(r))
         return 1 if r["errors"] else 0
     if verb == "layout":

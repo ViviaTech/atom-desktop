@@ -4,15 +4,18 @@ says which). `atom redo` takes an undo back. Two ways in: options.change() keeps
 commands that change something else (a wallpaper, a saved look, a taskbar's style, the keyboards' own) say what in change().
 
 ~/.local/state/rice/undo.json: {"format", "steps": [oldest .. newest], "redo": [...]}, the last KEEP of them. A step:
-  id, key            what kind of change: the same kind again within SAME seconds is the same step (a slider dragged, a
-                     list walked, `next` five times); "": always one of its own
+  id, key            merging key: only a continuous adjustment (a numeric slider, a taskbar pixel measure, or stepping
+                     through wallpapers with next/prev/random) merges into the newest step within SAME seconds — and
+                     never when it returns to where that step began. Every discrete choice (choices, switches, colours,
+                     styles, looks, edges, lists, picked pictures) has key "" and is always its own step.
   what, did, at, last   "the new wallpaper" ("Before the new wallpaper, 14:32"), "New wallpaper", when it began and was last
                      added to (seconds)
   on                 the screen it was made on (its id or its connector) or "all"; none: it holds everywhere, or nothing said
   desk               the desk before it (desk_now()), None when the change was to the saved looks or a widget's settings alone
   widget             instead of a desk: the settings of a KDE widget that changed, {id, was: {its name for it: value}, now}
   looks              the saved looks it changed, as they were: [{name, was (None: there was none), at (its place)}]
-A desk is a look as the saved ones are (`look`, atom/presets.py: its card draws it, and it brings the wallpapers back) and,
+One `atom undo` takes back only the newest step (or down to a named step) and never silently skips an unchanged step to
+undo an earlier one. A desk is a look as the saved ones are (`look`, atom/presets.py: its card draws it, and it brings the wallpapers back) and,
 beside it, what the settings said word for word (`set`: options.snapshot()) and every taskbar (`bars`: atom/barkeep.py kept(),
 with what's on them where the change was to that), so nothing comes back a little different. Steps are Atom's own: they never show among the user's looks."""
 import copy
@@ -26,8 +29,9 @@ from . import options, presets, screens, util, walls
 
 FORMAT = 4
 KEEP = 20
-SAME = 20           # seconds
+SAME = 8            # seconds (continuous sliders and wallpaper stepping only; discrete choices never merge)
 OFFER = 120         # seconds a notification's Undo waits for
+_BAR_SLIDERS = frozenset(("offset", "length", "minimumLength", "maximumLength", "thickness"))
 
 
 # ---------------------------------------------------------------- the steps
@@ -57,6 +61,75 @@ def _names(args, *flags):
     return [a for i, a in enumerate(args) if a not in flags and (i == 0 or args[i - 1] not in flags)]
 
 
+_BAR_WORDS = {
+    "location": ("the taskbar's edge", {"bottom": "bottom", "top": "top", "left": "left", "right": "right"}),
+    "lengthMode": ("the taskbar's length", {"fill": "whole edge", "fit": "as needed", "custom": "custom length"}),
+    "alignment": ("the taskbar's alignment", {"left": "start", "center": "centre", "right": "end"}),
+    "hiding": ("how the taskbar hides", {"none": "it stays", "dodgewindows": "it gives way", "autohide": "it hides", "windowsgobelow": "it goes over"}),
+    "opacity": ("when the taskbar docks", {"adaptive": "under a window", "opaque": "always one plate", "translucent": "never one plate"}),
+}
+
+
+def _bar_set_words(rest):
+    """Plain words for `atom bar set KEY=VALUE...`, with no raw keys or code names."""
+    pairs = dict(r.split("=", 1) for r in rest if "=" in r)
+    ks = set(pairs)
+    if len(pairs) == 1:
+        k, v = next(iter(pairs.items()))
+        if k in _BAR_WORDS:
+            what, names = _BAR_WORDS[k]
+            return _one(what, f"Taskbar: {names.get(v, v)}")
+        if k == "thickness":
+            return _one("the taskbar's thickness", f"Taskbar: {v} px thick")
+        if k in ("minimumLength", "maximumLength", "length"):
+            return _one("the taskbar's length", "Taskbar: custom length")
+        if k == "offset":
+            return _one("the taskbar's position", "Taskbar: moved along its edge")
+        if k == "focusShortcut":
+            return _one("the taskbar's shortcut", f"Taskbar shortcut: {v}" if v else "Taskbar shortcut cleared")
+        if k == "screen":
+            return _one("the taskbar's screen", "Taskbar moved to another screen")
+    if ks <= {"floating", "floatingApplets"} and ks:
+        yes = lambda k: pairs.get(k, "").lower() in ("true", "on", "yes", "1")
+        did = "Taskbar: floating" if yes("floating") else "Taskbar: islands float" if yes("floatingApplets") else "Taskbar: on the edge"
+        return _one("whether the taskbar floats", did)
+    if ks <= {"minimumLength", "maximumLength", "length"} and ks:
+        return _one("the taskbar's length", "Taskbar: custom length")
+    return _one("the taskbar's new place")
+
+
+def _bars_back(last, pairs, bar_id=None):
+    """Do numeric `bar set` KEY=VALUE `pairs` return the targeted bar(s) to where `last` began?"""
+    bars = (last.get("desk") or {}).get("bars") or ()
+    if bar_id is not None:
+        bars = [b for b in bars if b.get("id") == bar_id]
+    if not bars:
+        return False
+    try:
+        from . import bar
+        vals = bar.parse_values(pairs)
+    except ValueError:
+        return False
+    return all(all((b.get("height") if k == "thickness" else (b.get("window") or {}).get(k)) == v for k, v in vals.items())
+               for b in bars)
+
+
+def _settings_back(last, changed):
+    """Does applying `changed` return every changed setting to its effective value before `last` began?"""
+    if not last.get("desk"):
+        return False
+    then = {(p, s): v for p, s, v in last["desk"].get("set") or ()}
+
+    def val(opt, screen, raw):
+        if raw is not None:
+            return raw
+        if screen and opt.whose == options.EACH and (opt.path, None) in then:
+            return then[(opt.path, None)]
+        return opt.default
+    return all(options._same(val(c.option, c.screen, c.after), val(c.option, c.screen, then.get((c.option.path, c.screen))))
+               for c in changed)
+
+
 def change(args, target="focused"):
     """What `rice.py ARGS` (its --screen taken out: `target`) changes of the look: keep()'s arguments, or None when it
     changes none of it (or asks for something else)."""
@@ -65,11 +138,11 @@ def change(args, target="focused"):
     key = lambda *w: " ".join(w + (target,))
     if arg == "look" and sub == "wear" and n > 2:
         r = presets.ready(args[2])
-        return {"key": key("look wear")} | _one(f"“{r['name']}”", f"“{r['name']}” is on") if r else None
+        return {"key": ""} | _one(f"“{r['name']}”", f"“{r['name']}” is on") if r else None
     if arg == "look" and sub in ("load", "save", "delete") and n > 2:
         name = f"“{presets.preset_name(args[2])}”"
         if sub == "load":
-            return {"key": "look load"} | _one(name, name + " is on")
+            return {"key": ""} | _one(name, name + " is on")
         if sub in ("save", "delete"):
             there = presets.find_preset(presets.presets(), presets.preset_name(args[2]))
             did = "Deleted " if sub == "delete" else "Replaced " if there else "Saved "
@@ -83,9 +156,12 @@ def change(args, target="focused"):
     if arg == "look" and sub == "kde" and n > 2:
         from . import kdelooks
         name = next((f"“{t['name']}”" for t in kdelooks.there() if t["id"] == args[2]), "")
-        return {"key": "look kde"} | _one(name, name + " is on") if name else None
+        return {"key": ""} | _one(name, name + " is on") if name else None
     if arg == "look" and sub == "lead" and n > 2:
-        return {"key": "lead"} | _one("the screen that leads", "Another screen leads")
+        return {"key": ""} | _one("the screen that leads", "Another screen leads")
+    if arg == "look" and sub == "copy":
+        to = "--to" in args[2:]
+        return {"key": ""} | _one("the screen's look", "Copied look to another screen" if to else "Copied look to every screen")
     if arg == "bar":
         rest = [a for a in _names(args[2:], "--bar", "--screen", "--to", "--island", "--zone", "--as") if a not in ("--list", "--too")]
         if sub == "copy":
@@ -93,18 +169,29 @@ def change(args, target="focused"):
         if sub in ("new", "delete"):
             return {"key": "", "bars": True} | (_one("the taskbar you added", "Taskbar added") if sub == "new" else _one("the taskbar you took away", "Taskbar gone"))
         if sub == "style" and rest:
-            return {"key": key("bar style")} | _one("the taskbar's new style")
+            from . import addons
+            t = addons.thing("style", rest[0])
+            return {"key": ""} | _one("the taskbar's new style", f"Taskbar style: {t.name}" if t else "")
         if sub == "set" and rest:
-            return {"key": key("bar", sub, *(r.split("=")[0] for r in rest if "=" in r))} | _one("the taskbar's new place")
+            ks = [r.split("=")[0] for r in rest if "=" in r]
+            which = next((args[i + 1] for i, a in enumerate(args[:-1]) if a == "--bar"), None)
+            bar_id = int(which) if which and which.isdigit() else None
+            words = _bar_set_words(rest)
+            if ks and all(k in _BAR_SLIDERS for k in ks):
+                return {"key": key("bar", sub, str(which or ""), *sorted(ks)),
+                        "back": lambda last, ps=rest, bid=bar_id: _bars_back(last, ps, bid)} | words
+            return {"key": ""} | words
         if sub in ("add", "arrange", "remove", "layout") and rest:
             words = next((args[i + 1] for i, a in enumerate(args[:-1]) if a == "--as"), "")
             return {"key": "", "bars": True} | _one(words or {"add": "the taskbar's new widget", "remove": "the taskbar's removed widget"}.get(sub, "the taskbar's new arrangement"))
         if sub == "option" and rest:
-            return {"key": key("bar", sub, *(r.split("=")[0] for r in rest if "=" in r))} | _one("the taskbar's new options")
+            return {"key": ""} | _one("the taskbar's new options")
     if arg == "keyboard":
-        return {"key": " ".join(["keyboard", *args[1:]][:3])} | _one("the new lighting")
-    if arg in ("next", "prev", "random") or arg and walls.is_image(arg):
+        return {"key": ""} | _one("the new lighting")
+    if arg in ("next", "prev", "random"):
         return {"key": key("wallpaper")} | _one("the new wallpaper")
+    if arg and walls.is_image(arg):
+        return {"key": ""} | _one("the new wallpaper")
     return None
 
 
@@ -129,12 +216,15 @@ def before(args, target="focused"):
 def before_change(draft, words=None):
     """Keep the desk before the settings become `draft` (options.change()). `words`: (what, did), where the settings' own names
     don't say it."""
+    from .options.kinds import Number
     changed = draft.changes
-    # (something put on a list or taken off it is a step by itself, however soon the next one comes)
-    key = "" if any(isinstance(c.option.default, list) for c in changed) else " ".join(sorted({f"{c.option.path}@{c.screen or ''}" for c in changed}))
+    # only continuous numeric sliders merge; every discrete choice is a step of its own
+    slider = all(isinstance(c.option.kind, Number) for c in changed)
+    key = " ".join(sorted({f"{c.option.path}@{c.screen or ''}" for c in changed})) if slider else ""
     where = {c.screen or "" for c in changed}
     on = where.pop() if len(where) == 1 else "" if "" in where else "all"
-    _try(", ".join(c.option.path for c in changed), lambda: {"key": key, "on": on} | (_one(*words) if words else _said(changed)))
+    back = (lambda last: _settings_back(last, changed)) if slider else None
+    _try(", ".join(c.option.path for c in changed), lambda: {"key": key, "on": on, "back": back} | (_one(*words) if words else _said(changed)))
 
 
 def _said(changed):
@@ -145,16 +235,21 @@ def _said(changed):
     return {"what": f"the change to {name}", "did": name[:1].upper() + name[1:] + ("" if more or isinstance(v, (list, dict)) else f": {c.option.kind.say(v)}")}
 
 
-def keep(key, what, did, looks=(), bars=False, widget=None, on=""):
-    """The desk as it is, as the newest step (or, the same `key` as the newest a moment ago: that one goes on). `widget`: what
-    changed is a widget's settings, as they were and are."""
+def keep(key, what, did, looks=(), bars=False, widget=None, on="", back=None):
+    """The desk as it is, as the newest step (or, the same `key` as the newest within SAME seconds, unless `back(last)`
+    says it returns to where that step began: that one goes on). `widget`: what changed is a widget's settings, as they were and are."""
     global _kept
     with util.locked():
         h, now = load(), round(time.time(), 1)
         was = copy.deepcopy(h)
         last = h["steps"][-1] if h["steps"] else None
         h["redo"] = []
-        if key and last and last.get("key") == key and 0 <= now - last.get("last", 0) < SAME:
+        same = bool(key and last and last.get("key") == key and 0 <= now - last.get("last", 0) < SAME)
+        if same and back and back(last):
+            same = False
+        if same and widget and last.get("widget") and all(last["widget"]["was"].get(k) == v for k, v in widget["now"].items() if k in last["widget"]["was"]):
+            same = False
+        if same:
             last.update(what=what, did=did, last=now)
             if widget:
                 last["widget"] = {"id": widget["id"], "was": widget["was"] | last["widget"]["was"], "now": last["widget"]["now"] | widget["now"]}
@@ -245,12 +340,14 @@ def _wear(desk, now):
     if img and "theme" in other and not walls.unusable(img):
         walls.set_current(img)
         kde.set_lockscreen(img)
+    bar_failed = []
     try:
         if "bars" in other:
             barkeep.back(desk["bars"], ss, desk["whole"])
     except Exception as e:              # (no plasmashell, or it refused: the rest goes on)
         util.warn("undo: the taskbars: %s: %s", type(e).__name__, e)
-    return effects.run(changed, themed=bool(other & {"images", "lead", "theme"}))
+        bar_failed.append("the taskbars")
+    return effects.run(changed, themed=bool(other & {"images", "lead", "theme"})) + bar_failed
 
 
 def _before(steps):
@@ -307,20 +404,19 @@ def _put_looks(changes):
 
 # ---------------------------------------------------------------- back and forth
 def undo(step=None):
-    """Back to before the newest step, or before step `step` (an id) and all that came after it. Returns (what it says, what
-    couldn't be applied); (None, []) when there's nothing to go back to."""
+    """Back to before the newest step, or before step `step` (an id) and all that came after it. Never skips an unchanged
+    step to undo an earlier one. Returns (what it says, what couldn't be applied); (None, []) when there's nothing to go back to."""
     util.hold_lock()
-    while True:
-        h = load()
-        i = next((i for i, s in enumerate(h["steps"]) if s["id"] == step), None) if step else len(h["steps"]) - 1
-        if i is None or i < 0:
-            return None, []
-        gone = h["steps"][i:]
-        desk = _before(gone)
-        now = desk_now(desk["whole"]) if desk else None
-        if step or gone[0]["looks"] or gone[0].get("widget") or _differs(now, desk):
-            break
-        _save({"steps": h["steps"][:i], "redo": h["redo"]})        # (it changed nothing in the end: the one before it)
+    h = load()
+    i = next((i for i, s in enumerate(h["steps"]) if s["id"] == step), None) if step else len(h["steps"]) - 1
+    if i is None or i < 0:
+        return None, []
+    gone = h["steps"][i:]
+    desk = _before(gone)
+    now = desk_now(desk["whole"]) if desk else None
+    if not step and desk and not gone[0]["looks"] and not gone[0].get("widget") and not _differs(now, desk):
+        _save({"steps": h["steps"][:i], "redo": h["redo"]})
+        return "That's as it was already", []
     failed = _wear(desk, now) if desk else []
     failed += _tell_widgets(reversed(gone), "was")
     looks = _put_looks([e for s in gone for e in s["looks"]])
@@ -419,8 +515,10 @@ def main(args):
         return 0
     if args[1:2] == ["--widget"] and len(args) == 6:            # (Customize changed one's settings: qml/Atom/customize/WidgetBook.qml)
         was, now = json.loads(args[3]), json.loads(args[4])
-        key = "" if any(isinstance(v, list) for v in now.values()) else f"widget {args[2]} {' '.join(sorted(now))}"       # (what's moved in a list, or off it: each a step)
-        keep(key, **_one(f"the change to {args[5]}", f"{args[5]}'{'' if args[5].endswith('s') else 's'} settings"), widget={"id": int(args[2]), "was": was, "now": now})
+        num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+        key = f"widget {args[2]} {' '.join(sorted(now))}" if now and all(num(v) for v in now.values()) else ""
+        title = args[5][4:] if args[5].lower().startswith("the ") else args[5]
+        keep(key, **_one(f"the change to {args[5]}", f"{title[:1].upper() + title[1:]} changed"), widget={"id": int(args[2]), "was": was, "now": now})
         return 0
     if args[1:2] == ["--offer"] and len(args) == 6:
         step = int(args[2])

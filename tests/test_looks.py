@@ -36,10 +36,13 @@ class Ready(test_undo.Desk):
         self.rice("undo")
         self.assertEqual(self.files(), before)
 
-    def test_walking_them_is_one_step(self):
+    def test_each_worn_look_is_its_own_step(self):
         for r in presets.READY[:3]:
             self.rice("look", "wear", r["id"])
-        self.assertEqual([s["what"] for s in test_undo.undo.load()["steps"]], ["“Frosted glass”"])
+        self.assertEqual([s["what"] for s in test_undo.undo.load()["steps"]],
+                         [f"“{r['name']}”" for r in presets.READY[:3]])
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual(self.bars[0]["style"], presets.READY[1]["bar"]["style"])
 
     def test_one_there_isnt(self):
         self.assertIn("no look", self.rice("look", "wear", "nothing")[1])

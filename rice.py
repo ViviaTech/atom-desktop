@@ -193,6 +193,8 @@
                              surface is made of; your wallpaper and colours stay. No NAME: the ones there are
     atom look lead [SCREEN]  the screen whose wallpaper colours what isn't one screen's alone (apps, icons, keyboards); none named:
                              which does now. Picking a wallpaper on a screen makes it that one too
+    atom look copy [--screen NAME] [--to NAME]
+                             copy one screen's whole look (wallpaper, colours, materials, widgets, taskbar look) to every other screen, or to --to NAME
     atom looks               JSON list of the saved looks, with thumbnails (for the picker)
     atom theme show          a screen's mood, its wallpaper's swatches, its accents (its own and those worn) and
                              what was picked by hand, as JSON
@@ -670,9 +672,9 @@ def command(arg, args, target, screen_given):
         sys.exit(undo.main(args))
     elif arg == "look":
         sub, name = (args[1:3] + ["", ""])[:2]
-        if sub not in ("save", "load", "delete", "wear", "lead", "rename", "kde", "give", "take", "show"):
+        if sub not in ("save", "load", "delete", "wear", "lead", "rename", "kde", "give", "take", "show", "copy"):
             sys.exit("atom look save|load|delete <name>\natom look rename NAME ANOTHER\natom look wear [NAME]\natom look lead [SCREEN]\n"
-                     "atom look kde [ID [PART,PART]]\natom look give NAME FILE [--pictures]\natom look take|show FILE")
+                     "atom look copy [--screen NAME] [--to NAME]\natom look kde [ID [PART,PART]]\natom look give NAME FILE [--pictures]\natom look take|show FILE")
         if sub == "kde":            # KDE's global themes (atom/kdelooks.py)
             from atom import kdelooks
             kdelooks.main(args[2:])
@@ -683,6 +685,38 @@ def command(arg, args, target, screen_given):
             return
         if sub == "lead":
             theme.lead(name)
+            return
+        if sub == "copy":
+            rest = list(args[2:])
+            to = ""
+            if "--to" in rest:
+                i = rest.index("--to")
+                if i + 1 >= len(rest) or rest[i + 1].startswith("--"):
+                    sys.exit("--to takes a screen's name")
+                to = rest[i + 1]
+                del rest[i:i + 2]
+            if rest:
+                sys.exit("atom look copy [--screen NAME] [--to NAME]")
+            util.hold_lock()
+            ss = screens.screens()
+            where = screen_given or theme.focused_output() or ""
+            src = next((s for s in ss if where in (s["name"], s["id"])), None) if where else next((s for s in ss if s["main"]), ss[0] if ss else None)
+            if not src:
+                sys.exit(f"no screen {where!r}" if where else "couldn't map the screens (is plasmashell running?)")
+            if to:
+                dst = [s for s in ss if to in (s["name"], s["id"])]
+                if not dst:
+                    sys.exit(f"no screen {to!r}")
+                targets = [s for s in dst if s["id"] != src["id"]]
+            else:
+                targets = [s for s in ss if s["id"] != src["id"]]
+            if not targets:
+                sys.exit("no other screen to copy it to")
+            if failed := presets.copy_screen(src, targets, ss, every=not to):
+                sys.exit(theme.not_applied(failed))
+            if to:
+                undo.say(f"Copied look to {targets[0]['label']}")
+            print(f"Copied {src['label']}'s look to {', '.join(t['label'] for t in targets)}")
             return
         if sub == "wear" and not name:
             print("\n".join(f"{r['id']:<16} {r['name']:<16} {r['desc']}" for r in presets.READY))

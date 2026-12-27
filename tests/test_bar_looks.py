@@ -10,10 +10,11 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from atom import bar, presets, screens, util  # noqa: E402
+from atom import bar, materials, options, presets, screens, util  # noqa: E402
 
 PLAIN = {"location": "bottom", "alignment": "center", "lengthMode": "fill", "hiding": "none", "opacity": "adaptive",
-         "floating": False, "floatingApplets": False, "offset": 0, "minimumLength": 2560, "maximumLength": 2560}
+         "floating": False, "floatingApplets": False, "offset": 0, "minimumLength": 2560, "maximumLength": 2560,
+         "focusShortcut": ""}
 LAYOUT = {"version": 1, "zones": {"start": [{"id": "a", "items": [2], "props": {}}], "center": [], "end": []}, "stash": [3]}
 
 
@@ -30,11 +31,18 @@ SS = [{"id": "Q", "name": "DP-2", "screen": 0, "main": True, "x": 0, "image": "/
 
 class Bars(unittest.TestCase):
     def setUp(self):
+        self.t = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (self.t / "config").mkdir()
+        (self.t / "state").mkdir()
         self.bars = [atom(1, 0, "bubbles", '{"corner": "soft"}'), atom(2, 1, width=1536),
                      {"id": 9, "kind": "kde", "type": "org.kde.panel", "screen": 1, "geometry": [0, 0, 1536, 960],
                       "location": "top", "height": 40, "order": "", "widgets": []}]
-        self.config, self.windows, self.layouts = [], [], []
-        for p in (mock.patch.object(bar, "bars", lambda: copy.deepcopy(self.bars)),
+        self.config, self.windows, self.layouts, self.applied = [], [], [], []
+        for p in (mock.patch.object(util, "SETTINGS", self.t / "config/settings.json"),
+                  mock.patch.object(util, "STATE", self.t / "state"),
+                  mock.patch.object(util, "_locks", {}),
+                  mock.patch.object(materials, "apply", lambda **kw: self.applied.append("materials")),
+                  mock.patch.object(bar, "bars", lambda: copy.deepcopy(self.bars)),
                   mock.patch.object(bar, "set_config", lambda ids, v: self.config.append((ids, v)) or ids),
                   mock.patch.object(bar, "window", lambda i, v: self.windows.append((i, v))),
                   mock.patch.object(bar, "apply", lambda i, t: self.layouts.append((i, t)) or {"id": i}),
@@ -42,6 +50,7 @@ class Bars(unittest.TestCase):
                   mock.patch.object(screens, "screens", lambda *a: copy.deepcopy(SS))):
             p.start()
             self.addCleanup(p.stop)
+        self.addCleanup(lambda: [util._locks.popitem()[1].close() for _ in range(len(util._locks))])
 
     def command(self, *args):
         out = []
@@ -56,6 +65,16 @@ class Looks(Bars):
         self.assertEqual(looks["Q"]["window"], {k: PLAIN[k] for k in bar.LOOK_WINDOW})
         self.assertNotIn("share", looks["Q"])                       # (as long as the screen: no length of its own)
         self.assertEqual(looks["L"]["style"], "islands")            # (Atom's bar, not KDE's panel on that screen)
+
+    def test_looks_without_screen_index_never_raises_keyerror(self):
+        """`atom/desk/show.py` hands screen dicts without Plasma's `screen` index: match by geometry and never log KeyError."""
+        self.bars[1]["geometry"] = [2560, 0, 1536, 960]
+        bare = [{"id": s["id"], "name": s["name"], "x": s["x"], "y": 0} for s in SS]
+        logged = []
+        with mock.patch.object(util, "log", lambda *a: logged.append(a)):
+            got = presets.bar_looks(bare)
+        self.assertEqual(logged, [])
+        self.assertEqual({k: v["style"] for k, v in got.items()}, {"Q": "bubbles", "L": "islands"})
 
     def test_an_option_at_its_default_changes_nothing(self):
         a = bar.look(atom(1, 0, "bubbles", '{"corner": "pill", "gap": "normal"}'))
@@ -80,16 +99,75 @@ class Looks(Bars):
         bar.wear(self.bars[1], want)
         self.assertEqual(self.windows[-1][1], {"lengthMode": "custom", "minimumLength": 768, "maximumLength": 1152, "length": 1152})
 
+    def test_wearing_a_custom_length_without_geometry_never_collapses_it(self):
+        want = bar.look(atom(1, 0, "bubbles", window={"lengthMode": "custom", "minimumLength": 1280, "maximumLength": 1920}))
+        for geom in (None, [], [0, 0, 0, 0]):
+            self.windows.clear()
+            target = dict(self.bars[1], geometry=geom)
+            self.assertTrue(bar.wear(target, want))
+            sent = self.windows[-1][1]
+            self.assertEqual(sent, {"lengthMode": "custom"})
+            for k in ("minimumLength", "maximumLength", "length"):
+                self.assertNotIn(k, sent)
+        self.windows.clear()
+        self.assertTrue(bar.wear(self.bars[1], dict(want, share=[0.0, 0.0])))
+        for k in ("minimumLength", "maximumLength", "length"):
+            self.assertNotIn(k, self.windows[-1][1])
+        # moving onto a vertical edge measures along that edge's height, not the old width
+        self.windows.clear()
+        side = bar.look(atom(1, 0, "bubbles", window={"location": "left", "lengthMode": "custom", "minimumLength": 360, "maximumLength": 720}))
+        side["share"] = [0.25, 0.5]
+        bar.wear(self.bars[1], side)
+        self.assertEqual(self.windows[-1][1], {"location": "left", "lengthMode": "custom", "minimumLength": 360, "maximumLength": 720, "length": 720})
+
+    def test_windowsgobelow_and_focus_shortcut_stay_in_looks_and_wear(self):
+        src = atom(1, 0, "islands", window={"hiding": "windowsgobelow", "focusShortcut": "Meta+Alt+B"})
+        dst = atom(2, 1, "islands", window={"hiding": "none", "focusShortcut": ""})
+        want = bar.look(src)
+        self.assertEqual((want["window"]["hiding"], want["window"]["focusShortcut"]), ("windowsgobelow", "Meta+Alt+B"))
+        self.assertTrue(bar.wear(dst, want))
+        self.assertEqual(self.windows[-1], (2, {"hiding": "windowsgobelow", "focusShortcut": "Meta+Alt+B"}))
+        self.windows.clear()
+        self.assertTrue(bar.wear(src, bar.look(dst)))
+        self.assertEqual(self.windows[-1], (1, {"hiding": "none", "focusShortcut": ""}))
+        # an older look saved before focusShortcut existed matches an empty shortcut and never wipes a set one
+        old = bar.look(dst)
+        old["window"].pop("focusShortcut", None)
+        self.assertTrue(bar.same_look(old, bar.look(dst)))
+        self.windows.clear()
+        old["style"] = "bubbles"
+        bar.wear(src, old)
+        self.assertNotIn("focusShortcut", self.windows[-1][1])
+
     def test_a_copy(self):
+        options.put({"taskbar.material": "liquid", "taskbar.tint": "primary", "taskbar.frost": 6,
+                     "taskbar.docked.tint": "surface", "taskbar.clock.secs": True, "taskbar.tray.apps": "all"}, ["Q"])
+        options.put({"taskbar.material": "solid", "ui.size": 1.3}, ["L"])
         code, out = self.command("copy", "--screen", "DP-2")
         self.assertEqual((code, json.loads(out[0])["copied"]), (0, [2]))
         i, t = self.layouts[0]
         self.assertEqual((i, t["zones"]["start"][0]["widgets"], t["stash"]), (2, ["com.viviatech.launcher"], []))
         self.assertEqual(self.config, [([2], {"Style": "bubbles", "StyleOptions": '{"corner": "soft"}'})])
+        self.assertEqual(options.get("taskbar.material", "L"), "liquid")
+        self.assertEqual(options.get("taskbar.tint", "L"), "primary")
+        self.assertEqual(options.get("taskbar.frost", "L"), 6)
+        self.assertEqual(options.get("taskbar.docked.tint", "L"), "surface")
+        self.assertTrue(options.get("taskbar.clock.secs", "L"))
+        self.assertEqual(options.get("taskbar.tray.apps", "L"), "all")
+        self.assertEqual(options.get("ui.size", "L"), 1.3)                # (each screen keeps its own size)
+        self.assertIn("materials", self.applied)
         with self.assertRaisesRegex(ValueError, "no other Atom bar"):
             self.command("copy", "--screen", "DP-2", "--to", "DP-2")
         with self.assertRaisesRegex(ValueError, "no screen DP-7"):
             self.command("copy", "--screen", "DP-7")
+        # copying to one specific screen (--to) leaves a third screen untouched
+        third = {"id": "T", "name": "HDMI-A-1", "screen": 2, "main": False, "x": 4096, "image": "/w/t.jpg"}
+        self.bars.append(atom(3, 2, "full"))
+        options.put({"taskbar.material": "matte"}, ["Q"])
+        options.put({"taskbar.material": "satin"}, ["T"])
+        with mock.patch.object(screens, "screens", lambda *a: copy.deepcopy(SS + [third])):
+            self.assertEqual(self.command("copy", "--screen", "DP-2", "--to", "eDP-1")[0], 0)
+        self.assertEqual((options.get("taskbar.material", "L"), options.get("taskbar.material", "T")), ("matte", "satin"))
 
     def test_options_on_the_command_line(self):
         self.command("option", "--screen", "DP-2", "gap=wide")
