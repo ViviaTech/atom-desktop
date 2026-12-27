@@ -14,11 +14,16 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - **What stands on a layer opens a step further in**: the taskbar, one of its islands, a widget on it. You see each larger under the picture and
   drag it where you want it, off it, or in from the shelf below, which has every widget there is. A line says what letting go will do.
 - **The desktop's widgets are placed by hand**: drag them in the picture. They line up with the edges, the middle and each other.
+- **KDE's widgets stand on the desktop too** (sticky notes, a calculator, a picture frame, other people's): the list under the picture has them beside
+  Atom's. Drag one on, move it, make it bigger, set it, drop it off; Undo knows every step. `atom desk add "Sticky Note"` does it from a terminal.
 - **KDE's widgets have their settings there too**, drawn like the rest: no more of KDE's windows. "Configure…" on the taskbar leads to the same sheet.
 - **Another screen can be customized from the one you're at**: its desktop takes the place in the picture, and what you like goes to
   every screen in one press.
 - **A second taskbar on a screen**, on any free edge, with widgets of its own. One you delete comes back with Undo.
 - **Any one of your changes can be taken back alone**, with all that came after it left as it is.
+- **There is one taskbar on its page**: the real one, seen close by, whatever edge it's on. What isn't on it waits below.
+- **A shortcut that's in use says whose it is**, and one press takes it. A change that couldn't be saved says so, and every change can be undone from
+  the line at the bottom.
 - **Find anything on it by typing**, by the word you'd use for it. The dot beside a setting says it's not as Atom comes; press it to go back.
 - **New to set**: 12 or 24 hours for every clock of Atom's, and the names of your screens. Wallhaven's pictures can be looked through right there.
 - **Everything leads there**: a right click on the desktop or on the taskbar, a widget's "Configure…", the launcher's layers button, the search,
@@ -44,6 +49,11 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - **What stands before the clock**: the wallpaper comes apart into what's near and what's far, and you pick where the clock (or any widget) stands in it.
 - **The Control Center's switches** are dragged into the order you like. A right click on any setting has the way back to how Atom comes, and the command for it.
 - KDE's own settings show the same, whoever changes them.
+
+**The app drawer** (the strip that was at the top)
+- **It can be on any edge**: top, bottom, left or right, but never the taskbar's own; if they'd meet, it moves to the edge across. On a side its apps stand one
+  under the other, with their pictures and the music beside them.
+- Its settings are on the Customize page, at Taskbar > App drawer. `atom drawer edge=left` in a terminal.
 
 **The volume pop-up and Alt+Tab are Atom's**
 - **The volume, the brightness, the touchpad** and the like show in a small plate in your panels' material: at the bottom, the top or the side, with
@@ -101,7 +111,7 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 **Whole looks, and one size**
 - **Whole looks come with Atom** now: six to walk through, your own saved ones beside them.
 - A material's picture shows what it does: a corner of a panel over your wallpaper and a page of text.
-- The top strip's settings are together: pills, a line or nothing, its size, the names, the pictures, the music.
+- The app drawer's settings are together: pills, a line or nothing, its size, the names, the pictures, the music.
 - A size you choose counts for a taskbar you once made bigger by hand, too.
 
 **The desktop's clock**
@@ -113,7 +123,7 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 
 **Add what others made, or make your own**
 - **One way to add anything**: `atom addon add` takes a folder, a .zip or a link (a GitHub page too), whatever it brings: clock faces,
-  materials, taskbar styles, widgets and buttons, focus rings, switches, something on the desktop's clock or in the top strip.
+  materials, taskbar styles, widgets and buttons, focus rings, switches, something on the desktop's clock or in the app drawer.
   `atom addon` lists yours; `update`, `on`, `off` and `remove` do what they say, and nothing of a removed one stays behind.
 - **You're told before you say yes** what it is, whether it works here, and whether it runs code on your computer or is only a shader or
   only data. Atom keeps its own copy: if its files ever change by themselves it's switched off and asks again.

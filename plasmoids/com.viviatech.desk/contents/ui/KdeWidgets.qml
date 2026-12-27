@@ -33,8 +33,12 @@ Item {
         }))
     }
     onLookedChanged: if (kw.looked) kw.say(); else watched.model = []
-    Timer { id: soon; interval: 60; onTriggered: kw.say() }
-    Connections { target: kw.looked ? kw.layout : null; function onChildrenChanged() { soon.restart() } }
+    Timer { id: soon; interval: 60; onTriggered: { kw.take(); kw.say() } }
+    Connections { target: kw.layout; function onChildrenChanged() { soon.restart() } }
+    // their "Configure…" leads to the page
+    readonly property QtObject doors: { const f = Qt.createComponent("DeskDoors.qml"); return f.status === Component.Ready ? f.createObject(kw, { host: kw }) : null }
+    function take() { if (kw.doors) for (const b of kw.boxes()) kw.doors.take(b.applet.plasmoid) }
+    Timer { running: !kw.layout && tries < 20; interval: 1000; repeat: true; property int tries: 0; onTriggered: { tries++; kw.layout = kw.find(); if (kw.layout) kw.take() } }      // (the desktop is still coming up)
     Instantiator {
         id: watched
         model: []

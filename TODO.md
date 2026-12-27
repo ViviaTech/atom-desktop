@@ -240,7 +240,7 @@ windows in 3D, and KDE's widgets with their settings drawn by Atom, so no window
   - [x] The desktop in its layers, live; a sheet for every setting there is, the add-ons' and those of KDE's widgets; the taskbar's islands and widgets and the
     desktop's own moved by hand; Find; a second taskbar; one change taken back alone; another screen in the picture; all of it with the keys or a controller.
   - [x] The Theme page, the look deck and the taskbar's editor are gone, and everything that led there leads to it.
-  - [ ] KDE's widgets put straight on KDE's desktop still open KDE's own window for their settings.
+  - [x] KDE's widgets on the desktop are added, moved and set there too, and their "Configure…" leads to it (2026-12-27).
 
 From the list from before the design: how far back a widget stands is chosen on five cards beside the wallpaper in its pieces (2026-12-26).
 

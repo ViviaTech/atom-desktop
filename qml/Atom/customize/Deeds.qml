@@ -1,6 +1,7 @@
 import QtQuick
 import Atom
 import Rice
+import AtomBar
 import "places.js" as Places
 
 // What the page's buttons do (a row names it: run(name, with)). Everything is one of Atom's own commands, in the page's one queue
@@ -59,7 +60,7 @@ QtObject {
         // ---- a KDE widget's own settings (WidgetBook) ----
         case "widgetPage": c.book.open(w); return
         case "widgetPress": deeds.page.watch(); c.book.press(w); return
-        case "widgetWindow": { const doors = c.arrangement.bar.doors, a = c.book.applet; deeds.page.leave(() => doors.ownWindow(a)); return }
+        case "widgetWindow": { const b = Bars.list.find(x => x.doors), doors = b ? b.doors : null, a = c.book.applet; if (!doors) return; deeds.page.leave(() => doors.ownWindow(a)); return }
         case "widgetFlip": c.book.put(w, !c.book.value(w)); return
         case "widgetMove": c.book.move(w[0], w[1]); return
         case "widgetAnswer": c.book.answer(w === undefined ? null : w); return
