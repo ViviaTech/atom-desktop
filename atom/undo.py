@@ -21,6 +21,7 @@ beside it, what the settings said word for word (`set`: options.snapshot()) and 
 with what's on them where the change was to that), so nothing comes back a little different. Steps are Atom's own: they never show among the user's looks."""
 import copy
 import json
+import os
 import subprocess
 import sys
 import time
@@ -37,7 +38,9 @@ _BAR_SLIDERS = frozenset(("offset", "length", "minimumLength", "maximumLength", 
 
 # ---------------------------------------------------------------- the steps
 def _file():
-    return util.STATE / "undo.json"
+    # (a nested test session, tools/nested/run.sh, has a history of its own even where it reads this desktop's settings)
+    nested = os.environ.get("ATOM_NESTED")
+    return (Path(nested) if nested and not util.STATE.is_relative_to(nested) else util.STATE) / "undo.json"
 
 
 def load():

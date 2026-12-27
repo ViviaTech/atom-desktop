@@ -10,7 +10,7 @@ CardsRow {
     readonly property string of: row.spec.of
     cards: row.of === "mine" ? row.c.looks.map(l => ({ id: l.name, name: l.name, line: l.current ? "What you have on now." : "Press it and all of it is on.", look: l, on: l.current === true, page: "mine:" + l.name }))
          : row.of === "kde" ? row.c.kdeLooks.map(t => ({ id: t.id, name: t.name, line: "See what it would change.", picture: t.picture, page: "kde:" + t.id }))
-         : row.c.ready.map(l => ({ id: l.id, name: l.name, line: l.desc, look: row.c.model.readyLook(l), ready: l, on: row.c.model.wearsReady(l), page: "ready:" + l.id }))
+         : row.c.ready.map(l => ({ id: l.id, name: l.name, line: l.desc, look: row.c.model.readyLook(l, true), ready: l, on: row.c.model.wearsReady(l), page: "ready:" + l.id }))
     chosen: undefined
     across: 3
     shape: 0.55

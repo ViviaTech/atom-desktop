@@ -13,7 +13,7 @@ const wall = {
         R.group("moving", "Pictures that move", [
             c.waiting ? R.note("waiting", "movie", c.waiting > 1 ? c.waiting + " videos wait for ffmpeg" : "A video waits for ffmpeg", "With it installed, the videos among your pictures move as your wallpaper.") : null,
             R.opt("wallpaper.rest_covered"), R.opt("wallpaper.rest_battery")]),
-        R.group("dir", "Where they are", [R.opt("wallpaper.folder"), R.acts("folder", [R.act("Open the folder", "folder_open", "In your file manager.", "wallFolder")])]),
+        R.group("dir", "Where they are", [R.opt("wallpaper.folder", { hint: "Wallpapers, in your Pictures" }), R.acts("folder", [R.act("Open the folder", "folder_open", "In your file manager.", "wallFolder")])]),
         R.group("pic", "Your pictures", [R.drawn("Walls", { name: "Your pictures", line: "The colours follow it. The dot is the accent it would give." })], { here: true })],
     parts: { online: c => ({ name: "Find online", icon: "travel_explore", line: "Pictures from wallhaven: press one and it's yours, and on.", groups: [R.group("g", "", [R.drawn("Online", { name: "Find online", words: "wallhaven internet download search" })])] }) }
 }

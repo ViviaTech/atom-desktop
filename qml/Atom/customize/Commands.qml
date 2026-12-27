@@ -145,7 +145,8 @@ Item {
         for (const k of ["mood", "primary", "secondary", "tertiary"]) if (own[k]) set["colours." + k] = own[k]
         return Object.assign({}, s, { set: set, bar: (m.barInfo.screens || {})[s.name] })
     })
-    function readyLook(r) { return { layout: m.worn.map(e => m.target === "all" || m.target === e.name ? Object.assign({}, e, { set: Object.assign({}, e.set, r.set), bar: r.bar }) : e) } }
+    // (`small`: only the screen looked at, for a card: it's the same on the others, and four of them in one tell nothing apart)
+    function readyLook(r, small) { return { layout: m.worn.filter(e => !small || e.name === m.here().name).map(e => m.target === "all" || m.target === e.name ? Object.assign({}, e, { set: Object.assign({}, e.set, r.set), bar: r.bar }) : e) } }
     function barOption(styleId, opts, k) {
         if (opts && opts[k] !== undefined) return opts[k]
         const st = Things.all("style").find(s => s.key === styleId)

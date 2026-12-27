@@ -412,6 +412,20 @@ class Shell(unittest.TestCase):
             self.assertEqual(re.findall(var + r"\.value\.format === (\d+)", (util.ROOT / qml).read_text()), [str(module.FORMAT)], qml)
 
 
+class Nested(unittest.TestCase):
+    def test_a_test_session_keeps_its_own_history(self):
+        """A nested session that reads this desktop's settings never writes in its history (it once pushed all of it out)."""
+        with tempfile.TemporaryDirectory() as t, mock.patch.dict(os.environ, {"ATOM_NESTED": t}):
+            with mock.patch.object(util, "STATE", Path("/home/somebody/.local/state/rice")):
+                self.assertEqual(undo._file(), Path(t) / "undo.json")
+            own = Path(t) / "home/.local/state/rice"
+            with mock.patch.object(util, "STATE", own):
+                self.assertEqual(undo._file(), own / "undo.json")
+        with mock.patch.dict(os.environ):
+            os.environ.pop("ATOM_NESTED", None)
+            self.assertEqual(undo._file(), util.STATE / "undo.json")
+
+
 class Steps(Desk):
     def whats(self):
         return [s["what"] for s in undo.load()["steps"]]
