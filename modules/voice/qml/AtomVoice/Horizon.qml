@@ -4,7 +4,7 @@ import QtCore
 import Atom
 import Rice
 
-// Horizon: the voice agent's light in the top strip (what it brings of the kind "strip": Glimpse lays one over
+// Horizon: the voice agent's light in the app drawer (what it brings of the kind "strip": Glimpse lays one over
 // its bezel on every screen while the module is on; it lights on the screen that has the islands). A filament in
 // the middle of the strip's black, only while a conversation is on:
 //   wake        two sparks run in from the corners and it ignites where they meet
@@ -24,6 +24,7 @@ Item {
     // handed over by the top overlay host (com.viviatech.glimpse), which sizes it: the screen's width x overlay height
     property var screenObj: null
     property real stripH: 0
+    property string edge: "top"
     property bool fullscreen: false
     property var pal: null
 
@@ -164,14 +165,14 @@ Item {
         onTriggered: hz.tick(frameTime > 0 ? Math.min(frameTime, 0.05) : 1 / 60)
     }
 
-    // the colours: the strip's rim (the wallpaper's top edge, left to right) around the centre, and its own,
+    // the colours: the drawer's rim (the wallpaper at that edge, from one end to the other) around the centre, and its own,
     // each lifted into a bright luminous light (its hue, at least this bright so even muted wallpapers read crisply)
     function lifted(c) {
         const m = Math.max(c.r, c.g, c.b, 0.001), k = Math.max(m, 0.97) / m
         return Qt.rgba(Math.min(1, c.r * k), Math.min(1, c.g * k), Math.min(1, c.b * k), 1)
     }
     function rimAt(f) {                         // as Glimpse's rim: the stops spread over 8%..92% of the width
-        const cs = hz.pal && hz.pal.values._rim ? hz.pal.values._rim : []
+        const cs = !hz.pal ? [] : (hz.edge === "top" ? hz.pal.values._rim : (hz.pal.values._rims || {})[hz.edge]) || []
         if (cs.length < 2) return lifted(Qt.color(hz.pal && hz.pal.values.primary ? hz.pal.values.primary : "white"))
         const u = Math.min(1, Math.max(0, (f - 0.08) / 0.84)) * (cs.length - 1)
         const i = Math.min(cs.length - 2, Math.floor(u)), r = u - i, a = Qt.color(cs[i]), b = Qt.color(cs[i + 1])

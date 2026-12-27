@@ -12,9 +12,11 @@ import Atom.Native
 import Rice
 
 // Glimpse: the bar keeps only launchers (lit when the app runs anywhere); every open window,
-// from every screen, lives in a slim band along the top edge of each screen, corner to corner,
+// from every screen, lives in the app drawer: a slim band along an edge of each screen, corner to corner,
 // that looks like part of the display's bezel. On hover it opens: one icon per app (several windows
-// stack behind it), live thumbnails of the hovered app's windows under it, media on the right.
+// stack behind it), live thumbnails of the hovered app's windows beside it, media at its end.
+// The drawer is on the edge that was chosen for it, never on one that has a taskbar (Shell.drawerEdge). All of it is laid
+// out as if that were the top edge and shown where it is (EdgeFrame, Upright): x is along the edge, y into the screen.
 // One instance per bar; each instance owns the band, the opened band ("shelf") and the
 // fullscreen edge of its own screen.
 // Clicking a window: minimized -> restore here, on another screen -> slide here,
@@ -39,10 +41,11 @@ PlasmoidItem {
     // ------------------------------------------------------------------ settings every bar shares
     // The strip and the band look and behave the same on every screen (positions are learned by heart),
     // so these live in ~/.local/state/rice/glimpse.json: an edit in one bar's Glimpse settings is written
-    // there, and every bar takes it from there (the desk reads the strip's height from it too, to keep the
-    // desktop icons clear of the strip). Pinned apps stay per bar.
-    readonly property var sharedKeys: ["showStrip", "stripHeight", "dwellDelay", "order", "glimpseStyle", "showNames",
-                                       "thumbnails", "showMedia", "launcherMark"]
+    // there, and every bar takes it from there. Pinned apps stay per bar.
+    // (each with what it is where the file doesn't say: a setting put back to its default is gone from it)
+    readonly property var usual: ({ showStrip: true, stripHeight: 8, dwellDelay: 700, order: "alpha", glimpseStyle: "pills", showNames: false,
+                                    thumbnails: true, showMedia: true, launcherMark: "dots", edge: "top" })
+    readonly property var sharedKeys: Object.keys(usual)
     WatchedJson {
         id: shared
         path: sh.home + "/.local/state/rice/glimpse.json"
@@ -52,8 +55,10 @@ PlasmoidItem {
     function takeShared() {
         const v = shared.value
         if (v)
-            for (const k of sharedKeys)
-                if (v[k] !== undefined && cfg[k] !== v[k]) cfg[k] = v[k]
+            for (const k of sharedKeys) {
+                const want = v[k] !== undefined ? v[k] : usual[k]
+                if (cfg[k] !== want) cfg[k] = want
+            }
         sharedReady = true
         publishShared()         // nothing to write if this bar already agrees
     }
@@ -84,6 +89,7 @@ PlasmoidItem {
         function onThumbnailsChanged() { root.publishShared() }
         function onShowMediaChanged() { root.publishShared() }
         function onLauncherMarkChanged() { root.publishShared() }
+        function onEdgeChanged() { root.publishShared() }
     }
 
     // ------------------------------------------------------------------ palette and sizes
@@ -96,7 +102,7 @@ PlasmoidItem {
     function px(v) { return Math.round(v * topScale) }
 
     readonly property int stripHeight: Math.round(cfg.stripHeight * topScale)
-    // What add-ons put at the top edge (Rice Things, the kind "strip"): each screen hosts them in a dedicated click-through LayerOverlay window (mapped only while an overlay has
+    // What add-ons put in the drawer at rest (Rice Things, the kind "strip"): each screen hosts them in a dedicated click-through LayerOverlay window (mapped only while an overlay has
     // something to draw) so they float above the resting bezel on desktop AND stay visible over fullscreen apps
     // while the black bezel stays hidden. Core never names a module.
     readonly property string stripKeys: Things.all("strip").map(t => t.key).join(" ")
@@ -105,7 +111,8 @@ PlasmoidItem {
     readonly property int iconSize: Math.min(px(28), barH - 10)
     readonly property int slot: iconSize + px(16)
     readonly property int fillet: 14                   // the rounded "screen corners" under the band
-    readonly property int tabH: px(22)                 // the label tab that drips from the lip
+    readonly property int tabH: px(22)                 // the label tab that drips from the lip: a line of words high
+    readonly property int tabMost: px(220)             // ...and how far it reaches in from a side, at most
     readonly property int leftPad: fillet + 6
     // room the shelf leaves for the icons (screen width minus the media module): slots shrink to fit
     property real iconRoom: 0
@@ -124,8 +131,11 @@ PlasmoidItem {
     readonly property color cOnPrimary: pal.primaryInk
     readonly property color cTertiary: pal.tertiary
     readonly property color cRed: pal.red
-    readonly property url glassUrl: pal.values._glass ? "file://" + pal.values._glass : ""
-    readonly property int glassBand: pal.values._glassBand || 160
+    // the wallpaper's own light under it: the top edge's band has a picture of its own, the other edges take theirs from the whole screen's
+    readonly property string glassFile: edge === "top" ? pal.values._glass || "" : pal.values._glassFull || ""
+    readonly property url glassUrl: glassFile ? "file://" + glassFile : ""
+    readonly property size glassSize: edge === "top" ? Qt.size(myGeometry.width, pal.values._glassBand || 160) : Qt.size(myGeometry.width, myGeometry.height)
+    readonly property var rimStops: (edge === "top" ? pal.values._rim : (pal.values._rims || {})[edge]) || []
     // the glass colour wash: accent on the left, deep in the middle (icons stay legible), tertiary
     // right. Light, so the backdrop reads as glass rather than paint.
     readonly property color washA: C.alpha(cPrimary, 0.30)
@@ -153,10 +163,26 @@ PlasmoidItem {
     // until the item sits in its panel window, Screen.name reports the primary screen
     readonly property var myScreen: root.Window.window ? (screens.find(s => s.name === Screen.name) ?? null) : null
     readonly property string screenName: myScreen ? myScreen.name : ""
-    // the screen whose top edge is this one's: a screen has one strip, also with app icons on two of its taskbars (then the oldest has it)
-    readonly property var topScreen: myScreen && Shell.first("strip", screenName) === Plasmoid.id ? myScreen : null
+    // the screen whose drawer is this one's: a screen has one, also with app icons on two of its taskbars (then the oldest has it)
+    readonly property var drawerScreen: myScreen && Shell.first("strip", screenName) === Plasmoid.id ? myScreen : null
     property string stands: ""
     onScreenNameChanged: { if (stands) Shell.stand("strip", stands, Plasmoid.id, false); stands = screenName; if (stands) Shell.stand("strip", stands, Plasmoid.id, true) }
+    // ...and its edge: the chosen one, or where a taskbar has that the one across from it
+    readonly property string ownEdge: ({ 3: "top", 4: "bottom", 5: "left", 6: "right" })[Plasmoid.location] || ""      // (Plasma's TopEdge ... RightEdge)
+    readonly property string edge: drawerScreen ? Shell.drawerEdge(screenName, cfg.edge, ownEdge) : ""
+    readonly property bool sideways: edge === "left" || edge === "right"
+    readonly property var spots: drawerScreen && edge ? [{ screen: drawerScreen, edge: edge }] : []      // (its windows are made anew where it moves)
+    // taskbars along the top and the bottom keep their room to the corners: a drawer on a side stands between them
+    readonly property var ends: sideways ? Shell.barRoom(screenName) : ({ top: 0, bottom: 0 })
+    readonly property real along: !drawerScreen ? 0 : sideways ? drawerScreen.height - ends.top - ends.bottom : drawerScreen.width
+    function anchorsOf(e) {
+        const L = LayerShell.Window
+        return e === "left" ? L.AnchorLeft | L.AnchorTop | L.AnchorBottom : e === "right" ? L.AnchorRight | L.AnchorTop | L.AnchorBottom
+             : (e === "bottom" ? L.AnchorBottom : L.AnchorTop) | L.AnchorLeft | L.AnchorRight
+    }
+    // where a window of it stands (a spot, how deep it is), in global logical px: Qt keeps it on that screen by it
+    function xOf(at, deep) { return at.screen.virtualX + (at.edge === "right" ? at.screen.width - deep : 0) }
+    function yOf(at, deep) { return at.screen.virtualY + (at.edge === "bottom" ? at.screen.height - deep : sideways ? ends.top : 0) }
     readonly property rect myGeometry: myScreen ? Qt.rect(myScreen.virtualX, myScreen.virtualY, myScreen.width, myScreen.height)
                                                 : Qt.rect(0, 0, 0, 0)
     function sameRect(a, b) {
@@ -177,8 +203,8 @@ PlasmoidItem {
         Shell.close("launcher")
     }
     // where the strip is, so the launcher's stage lets the pointer through to it
-    readonly property var stripRect: topScreen && cfg.showStrip
-        ? { x: topScreen.virtualX, y: topScreen.virtualY, width: topScreen.width, height: stripHeight } : null
+    readonly property var stripRect: spots.length && cfg.showStrip
+        ? { x: xOf(spots[0], stripHeight), y: yOf(spots[0], stripHeight), width: sideways ? stripHeight : along, height: sideways ? along : stripHeight } : null
     property string stripPlaced: ""
     function placeStrip() {
         if (stripPlaced && stripPlaced !== screenName) Shell.forget("strip", stripPlaced)
@@ -370,7 +396,8 @@ PlasmoidItem {
         const map = {}
         let fs = false
         let corner = ""
-        const cx = buttons.side === "left" ? myGeometry.x + 12 : myGeometry.x + myGeometry.width - 12, cy = myGeometry.y + stripHeight + 12
+        const m = myGeometry, into = sideways ? stripHeight : 0, from = m.y + (sideways ? ends.top : stripHeight)
+        const cx = buttons.side === "left" ? m.x + into + 12 : m.x + m.width - into - 12, cy = from + 12
         let top = true          // allTasks is most recent first: the first window on this screen is on top
         for (let i = 0; i < allTasks.count; i++) {
             const idx = allTasks.index(i, 0)
@@ -391,10 +418,10 @@ PlasmoidItem {
                 fs = allTasks.data(idx, R.IsFullScreen) === true
                     || (allTasks.data(idx, R.IsMaximized) !== true && covers(allTasks.data(idx, R.Geometry), myGeometry))
             }
-            // the window whose corner is right under the strip's
+            // the window whose corner is right beside the strip's
             const g = allTasks.data(idx, R.Geometry)
             if (!corner && !min && g && cx >= g.x && cx < g.x + g.width && cy >= g.y && cy < g.y + g.height && desktops.shows(idx)) {
-                const flush = g.y <= myGeometry.y + stripHeight + 1 && (buttons.side === "left" ? g.x <= myGeometry.x + 1 : g.x + g.width >= myGeometry.x + myGeometry.width - 1)
+                const flush = g.y <= from + 1 && (buttons.side === "left" ? g.x <= m.x + into + 1 : g.x + g.width >= m.x + m.width - into - 1)
                 corner = flush ? String((allTasks.data(idx, R.WinIdList) || [])[0] || "") : "-"      // (another window over that spot: nobody's)
             }
         }
@@ -404,7 +431,7 @@ PlasmoidItem {
             running = map
         }
         if (fs !== fsMode) fsMode = fs
-        if (corner === "-" || fs || !buttons.side) corner = ""
+        if (corner === "-" || fs || !cornerSide) corner = ""
         if (corner !== cornerWindow) { cornerWindow = corner; if (Shell.debug) console.warn("ATOM glimpse corner", corner ? "a window's" : "free") }
         tick++
     }
@@ -556,8 +583,11 @@ PlasmoidItem {
     property var buttons: ({ side: "right", count: 3 })         // the corner Close is in ("": in none), and how many are there
     property string cornerWindow: ""                            // the window that has that corner (its id), "" for none
     readonly property real cornerClose: snap(34 * topScale)     // (less than a button: never Close for a click on the next one)
-    readonly property real cornerWide: cornerWindow ? Math.max(cornerClose, buttons.count * snap(44 * topScale)) : 0
-    function toCorner(x) { return buttons.side === "left" ? x : myGeometry.width - x }        // how far from it
+    readonly property real cornerWide: !cornerWindow ? 0 : sideways ? cornerClose : Math.max(cornerClose, buttons.count * snap(44 * topScale))
+    // the end of the drawer that corner is at ("": the drawer isn't by it): on a side, only Close itself is
+    readonly property string cornerSide: edge === "top" ? (buttons.side === "left" ? "start" : buttons.side ? "end" : "") : sideways && edge === buttons.side ? "start" : ""
+    onCornerSideChanged: scheduleScan()
+    function toCorner(x) { return cornerSide === "start" ? x : along - x }        // how far from it
     function readButtons(ini) {
         const at = (group, key, usual) => {
             const g = ("\n" + ini).split("\n[" + group + "]\n")[1]
@@ -602,15 +632,17 @@ PlasmoidItem {
     Timer { id: edgeHold; interval: 90; onTriggered: if (root.stripHovered) root.edgeTouched(root.edgeAt) }
     function edgeMet(x) {
         const d = toCorner(x)
-        if (!cornerWindow || d > myGeometry.width / 2) { edgeTouched(x); return }
+        if (!cornerWindow || d > along / 2) { edgeTouched(x); return }
         if (d <= cornerWide) { edgeHold.stop(); edgeAt = x; return }
         if (!edgeHold.running || d < toCorner(edgeAt) - 6) edgeHold.restart()
         edgeAt = x
     }
-    // a screen whose top edge carries on into another screen (stacked monitors) has no edge to push
+    // a screen whose edge carries on into another screen (monitors side by side, stacked) has no edge to push
     // against: the pointer passes through. There, resting on the strip for dwellDelay opens the band
     // (crossing it on the way up is too quick to). The screen's shared edges come from rice.py.
-    readonly property bool topShared: (pal.values._display?.sharedEdges ?? []).indexOf("top") >= 0
+    readonly property bool edgeShared: (pal.values._display?.sharedEdges ?? []).indexOf(edge) >= 0
+    // the pointer is at the very edge: KWin stops it on the first pixel of a screen, and one short of the end
+    function atEdge(y) { return edge === "bottom" || edge === "right" ? y < 1.02 : y < 1 }
     property real stripX: 0
     Timer { id: stripDwell; interval: root.cfg.dwellDelay; onTriggered: if (root.stripHovered) root.edgeTouched(root.stripX) }
     // the opened band counts as one area: the band itself, plus the label tab and the thumbnails under it
@@ -624,7 +656,7 @@ PlasmoidItem {
     // shown from elsewhere (the first steps after an install): the pointer isn't there, so it goes again by itself
     Connections {
         target: Shell
-        function onStripAsked(name) { if (root.topScreen && name === root.screenName) { root.openNow(); root.closeIn(5000) } }
+        function onStripAsked(name) { if (root.drawerScreen && name === root.screenName) { root.openNow(); root.closeIn(5000) } }
     }
     function openNow() {
         if (Shell.debug && !shelfOpen) console.warn("ATOM glimpse opens", screenName)
@@ -718,9 +750,9 @@ PlasmoidItem {
                 const view = pill.ListView.view
                 const win = pill.Window.window
                 if (!pill.here || !view || !win) return
-                const p = pill.mapToItem(null, 0, 0)
+                const p = pill.mapToItem(null, Qt.rect(0, 0, pill.width, Math.max(pill.height, 8)))
                 view.model.sourceModel.requestPublishDelegateGeometry(view.model.mapToSource(view.model.index(pill.index, 0)),
-                    Qt.rect(win.x + p.x, win.y + p.y, pill.width, Math.max(pill.height, 8)), pill)
+                    Qt.rect(win.x + p.x, win.y + p.y, p.width, p.height), pill)
             }
             Timer { id: pub; interval: 450; onTriggered: pill.publish() }
             onHereChanged: pub.restart()
@@ -735,32 +767,37 @@ PlasmoidItem {
     // the band) and keeps its space free of windows; the corners under it let everything through. (It was two windows
     // until 2026-12-22: ~5 MB more on each screen.) It steps aside while a fullscreen window covers the screen.
     Instantiator {
-        model: root.topScreen && root.cfg.showStrip ? [root.topScreen] : []
+        model: root.cfg.showStrip ? root.spots : []
         delegate: Window {
             id: bandWin
-            required property var modelData
-            screen: modelData
-            x: modelData.virtualX               // keep Qt's idea of the position on this screen,
-            y: modelData.virtualY               // or it re-homes the window to another one
-            onScreenChanged: if (modelData.name && screen?.name !== modelData.name) screen = modelData     // see ShelfWindow
+            required property var modelData         // { screen, edge }
+            screen: modelData.screen
+            x: root.xOf(modelData, width)       // keep Qt's idea of the position on this screen,
+            y: root.yOf(modelData, height)      // or it re-homes the window to another one
+            onScreenChanged: if (modelData.screen.name && screen?.name !== modelData.screen.name) screen = modelData.screen     // see ShelfWindow
             transientParent: null
             visible: !root.fsMode
             color: "transparent"
             // the opened band is mapped after it (so it is stacked above) and takes the pointer while open
             flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
-            width: modelData.width
-            height: root.stripHeight + root.fillet
-            InputMask { window: bandWin; shapes: [{ x: 0, y: 0, width: bandWin.width, height: root.stripHeight }] }
+            readonly property int deep: root.stripHeight + root.fillet
+            width: root.sideways ? deep : modelData.screen.width
+            height: root.sideways ? root.along : deep
+            InputMask {
+                window: bandWin
+                shapes: [root.sideways ? { x: bandWin.modelData.edge === "right" ? bandWin.width - root.stripHeight : 0, y: 0, width: root.stripHeight, height: bandWin.height }
+                                       : { x: 0, y: bandWin.modelData.edge === "bottom" ? bandWin.height - root.stripHeight : 0, width: bandWin.width, height: root.stripHeight }]
+            }
             LayerShell.Window.scope: "dock"
             LayerShell.Window.layer: LayerShell.Window.LayerTop
-            LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
+            LayerShell.Window.anchors: root.anchorsOf(modelData.edge)
             LayerShell.Window.exclusionZone: root.stripHeight
             LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
             LayerShell.Window.activateOnShow: false
             LayerShell.Window.wantsToBeOnActiveScreen: false
 
-            Item {
-                anchors.fill: parent
+            EdgeFrame {
+                edge: bandWin.modelData.edge
                 // hidden only once the opened band is fully drawn over it, so the hand-off never flickers
                 visible: !root.shelfShown
                 Notch {
@@ -771,7 +808,7 @@ PlasmoidItem {
                     bezel: root.cBezel
                     rimA: root.cPrimary
                     rimB: root.cTertiary
-                    rimStops: root.pal.values._rim || []
+                    rimStops: root.rimStops
                 }
                 Row {
                     id: pillRow
@@ -803,20 +840,20 @@ PlasmoidItem {
             onVisibleChanged: if (!visible && root.stripHovered) root.stripHover(false)
             Component.onDestruction: if (root.stripHovered) root.stripHover(false)
             // a MouseArea, not a HoverHandler: it reports every move, including the one that ends on the edge
-            MouseArea {
+            EdgeFrame { edge: bandWin.modelData.edge; MouseArea {
                 width: parent.width; height: root.stripHeight
                 hoverEnabled: true
                 readonly property real toCorner: containsMouse && root.cornerWindow ? root.toCorner(mouseX) : 1e6
                 onContainsMouseChanged: {
                     root.stripHover(containsMouse)
                     if (!containsMouse) edgeHold.stop()
-                    if (containsMouse && mouseY < 1) root.edgeMet(mouseX)
-                    if (containsMouse && root.topShared) { root.stripX = mouseX; stripDwell.restart() }
+                    if (containsMouse && root.atEdge(mouseY)) root.edgeMet(mouseX)
+                    if (containsMouse && root.edgeShared) { root.stripX = mouseX; stripDwell.restart() }
                     else stripDwell.stop()
                 }
                 onPositionChanged: mouse => {
                     root.stripX = mouse.x
-                    if (mouse.y < 1) root.edgeMet(mouse.x)
+                    if (root.atEdge(mouse.y)) root.edgeMet(mouse.x)
                 }
                 onClicked: mouse => {
                     const d = root.toCorner(mouse.x)
@@ -824,46 +861,48 @@ PlasmoidItem {
                     root.edgeX = mouse.x; root.openNow()
                 }
                 Rectangle {     // the corner that closes the window lights up under the pointer (its button is just below)
-                    x: root.buttons.side === "left" ? 0 : parent.width - width
+                    x: root.cornerSide === "start" ? 0 : parent.width - width
                     width: root.cornerClose; height: parent.height
                     opacity: parent.toCorner <= root.cornerClose ? 1 : 0
                     visible: opacity > 0
                     Behavior on opacity { NumberAnimation { duration: Tokens.fast } }
                     color: C.alpha(root.pal.red, 0.9)
                 }
-            }
+            } }
         }
     }
 
     // ------------------------------------------------------------------ the opened band
     Instantiator {
-        model: root.topScreen ? [root.topScreen] : []
+        model: root.spots
         delegate: ShelfWindow { g: root }
     }
 
-    // ------------------------------------------------------------------ top-edge module overlays (always on top)
+    // ------------------------------------------------------------------ what add-ons put in the drawer at rest (always on top)
     // Click-through LayerOverlay window with what add-ons bring for the strip (docs/ADDONS.md).
     // Unmaps completely (`visible: false`) whenever every loaded overlay is inactive so fullscreen games keep
     // direct scanout; maps cleanly on top of desktop bezels, opened shelves, and fullscreen apps when active
     // (with bandWin's black bezel remaining hidden in fullscreen).
     Instantiator {
-        model: root.topScreen && root.strips.length > 0 ? [root.topScreen] : []
+        model: root.strips.length > 0 ? root.spots : []
         delegate: Window {
             id: overlayWin
-            required property var modelData
-            screen: modelData
-            x: modelData.virtualX
-            y: modelData.virtualY
-            onScreenChanged: if (modelData.name && screen?.name !== modelData.name) screen = modelData
+            required property var modelData         // { screen, edge }
+            screen: modelData.screen
+            x: root.xOf(modelData, width)
+            y: root.yOf(modelData, height)
+            onScreenChanged: if (modelData.screen.name && screen?.name !== modelData.screen.name) screen = modelData.screen
             transientParent: null
             color: "transparent"
             flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput
             readonly property int bandHeight: Math.max(root.stripHeight, Math.round(8 * root.topScale))
-            width: modelData.width
-            height: root.fsMode ? bandHeight + Math.round(8 * root.topScale) : bandHeight
+            readonly property int deep: root.fsMode ? bandHeight + Math.round(8 * root.topScale) : bandHeight
+            width: root.sideways ? deep : modelData.screen.width
+            height: root.sideways ? root.along : deep
+            LayerShell.Window.margins: ({ left: 0, top: root.ends.top, right: 0, bottom: root.ends.bottom })
             LayerShell.Window.scope: "dock"
             LayerShell.Window.layer: LayerShell.Window.LayerOverlay
-            LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
+            LayerShell.Window.anchors: root.anchorsOf(modelData.edge)
             LayerShell.Window.exclusionZone: -1
             LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
             LayerShell.Window.activateOnShow: false
@@ -883,14 +922,14 @@ PlasmoidItem {
             }
             visible: anyActive
 
-            Repeater {
+            EdgeFrame { id: overlay; edge: overlayWin.modelData.edge; Repeater {
                 model: root.strips
                 delegate: Loader {
                     id: ovLoader
                     required property string modelData
                     readonly property var thing: Things.get("strip", modelData)
-                    width: overlayWin.width
-                    height: overlayWin.height
+                    width: overlay.width
+                    height: overlay.height
                     active: !!thing && Prefs.moduleEnabled(thing.addon)
                     source: active ? Things.url(thing) : ""
                     readonly property bool wantsVisible: active && !!item
@@ -901,43 +940,46 @@ PlasmoidItem {
                     onLoaded: {
                         const it = item
                         if (!it) return
-                        if ("screenObj" in it) it.screenObj = Qt.binding(() => overlayWin.modelData)
+                        if ("screenObj" in it) it.screenObj = Qt.binding(() => overlayWin.modelData.screen)
                         if ("stripH" in it) it.stripH = Qt.binding(() => overlayWin.bandHeight)
                         if ("fullscreen" in it) it.fullscreen = Qt.binding(() => root.fsMode)
                         if ("pal" in it) it.pal = root.pal
+                        if ("edge" in it) it.edge = overlayWin.modelData.edge
                         overlayWin.setActive(modelData, ovLoader.wantsVisible)
                     }
                 }
-            }
+            } }
         }
     }
 
     // ------------------------------------------------------------------ fullscreen edge
-    // Only exists while a fullscreen window covers this screen: rest on the top edge for
+    // Only exists while a fullscreen window covers this screen: rest on the drawer's edge for
     // dwellDelay ms (a line fills meanwhile) and the band drops in over the fullscreen window.
     Instantiator {
-        model: root.topScreen && root.fsMode ? [root.topScreen] : []
+        model: root.fsMode ? root.spots : []
         delegate: Window {
             id: edgeWin
-            required property var modelData
-            screen: modelData
-            x: modelData.virtualX
-            y: modelData.virtualY
-            onScreenChanged: if (modelData.name && screen?.name !== modelData.name) screen = modelData
+            required property var modelData         // { screen, edge }
+            screen: modelData.screen
+            x: root.xOf(modelData, width)
+            y: root.yOf(modelData, height)
+            onScreenChanged: if (modelData.screen.name && screen?.name !== modelData.screen.name) screen = modelData.screen
             transientParent: null
             visible: true
             color: "transparent"
             flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
-            width: modelData.width
-            height: 3
+            width: root.sideways ? 3 : modelData.screen.width
+            height: root.sideways ? root.along : 3
+            LayerShell.Window.margins: ({ left: 0, top: root.ends.top, right: 0, bottom: root.ends.bottom })
             LayerShell.Window.scope: "dock"
             LayerShell.Window.layer: LayerShell.Window.LayerOverlay
-            LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
+            LayerShell.Window.anchors: root.anchorsOf(modelData.edge)
             LayerShell.Window.exclusionZone: -1
             LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
             LayerShell.Window.activateOnShow: false
             LayerShell.Window.wantsToBeOnActiveScreen: false
 
+            EdgeFrame { id: edgeFrame; edge: edgeWin.modelData.edge
             Rectangle {
                 id: dwell
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -965,9 +1007,10 @@ PlasmoidItem {
                     }
                 }
             }
+            }
             SequentialAnimation {
                 id: dwellAnim
-                NumberAnimation { target: dwell; property: "width"; from: 0; to: edgeWin.width * 0.42; duration: root.cfg.dwellDelay; easing.type: Easing.InOutQuad }
+                NumberAnimation { target: dwell; property: "width"; from: 0; to: edgeFrame.width * 0.42; duration: root.cfg.dwellDelay; easing.type: Easing.InOutQuad }
                 ScriptAction { script: { root.edgeX = edgeHover.point.position.x; root.openNow(); dwell.width = 0 } }
             }
         }

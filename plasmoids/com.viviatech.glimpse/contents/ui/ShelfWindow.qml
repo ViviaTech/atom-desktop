@@ -9,29 +9,34 @@ import Rice
 // glass), the apps fade and rise into place, media floats on the right. Hovering an icon slides a
 // lens under it and drips a tab with the app's name from the lip; resting there brings the app's
 // window thumbnails down under the tab. Leaving the band (and the tab and thumbnails) closes it at once.
+// All of it is laid out as if the drawer were at the top edge (EdgeFrame): x is along the edge, y into the screen.
 Window {
     id: shelfWin
-    required property var modelData
+    required property var modelData         // { screen, edge }
+    readonly property string edge: modelData.edge
+    readonly property bool sideways: edge === "left" || edge === "right"
     property var g                          // the Glimpse root
 
-    screen: modelData
-    x: modelData.virtualX                   // keep Qt's idea of the position on this screen,
-    y: modelData.virtualY                   // or it re-homes the window to another one
+    screen: modelData.screen
+    x: g.xOf(modelData, width)              // keep Qt's idea of the position on this screen,
+    y: g.yOf(modelData, height)             // or it re-homes the window to another one
     // KWin also says a surface entered the neighbouring screen when a fractional scale rounds its edge
     // over the seam (HDMI-A-1 next to DP-3); Qt then moves the window there and the next map
     // (after a fullscreen window) would open the band on that screen
-    onScreenChanged: if (modelData.name && screen?.name !== modelData.name) screen = modelData
+    onScreenChanged: if (modelData.screen.name && screen?.name !== modelData.screen.name) screen = modelData.screen
     transientParent: null
     visible: false
     color: "transparent"
     // below the lip it is see-through (fillets, tab, around the thumbnails): click-through the moment it closes
     flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus | (g.shelfOpen ? 0 : Qt.WindowTransparentForInput)
-    width: modelData.width
-    height: g.barH + g.tabH + dropGap + thumbs.fullHeight + g.px(24)
+    readonly property int deep: g.barH + (sideways ? g.tabMost : g.tabH) + dropGap + (sideways ? thumbs.fullWidth : thumbs.fullHeight) + g.px(24)
+    width: sideways ? deep : modelData.screen.width
+    height: sideways ? g.along : deep
     LayerShell.Window.scope: "dock"
     // the overlay over a fullscreen window, and while the launcher (top layer) has this screen
     LayerShell.Window.layer: g.fsMode || g.underLauncher ? LayerShell.Window.LayerOverlay : LayerShell.Window.LayerTop
-    LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
+    LayerShell.Window.anchors: g.anchorsOf(edge)
+    LayerShell.Window.margins: ({ left: 0, top: g.ends.top, right: 0, bottom: g.ends.bottom })
     LayerShell.Window.exclusionZone: -1
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
     LayerShell.Window.activateOnShow: false
@@ -54,12 +59,12 @@ Window {
     // material has no height and everything else has faded out. Over a fullscreen window it only maps while open,
     // so nothing sits on top of a game.
     readonly property bool drawn: morph > 0 || g.shelfOpen
-    readonly property bool wanted: g.shelfOpen || g.stripHovered || (!g.fsMode && Shell.near(modelData.name))
+    readonly property bool wanted: g.shelfOpen || g.stripHovered || (!g.fsMode && Shell.near(modelData.screen.name))
     onWantedChanged: {
         if (wanted) Qt.callLater(mapIfWanted)       // (later: a fullscreen window just gone starts `remap` first)
         else unmap.restart()
     }
-    onVisibleChanged: if (Shell.debug) console.warn("ATOM glimpse shelf", modelData.name, "mapped", visible, Date.now() % 100000)
+    onVisibleChanged: if (Shell.debug) console.warn("ATOM glimpse shelf", modelData.screen.name, "mapped", visible, Date.now() % 100000)
     function ensureMapped() {
         unmap.stop()
         if (!visible) {
@@ -128,16 +133,22 @@ Window {
     readonly property IconTile lensTile: g.lensTile
     onLensTileChanged: if (lensTile) tabText = lensTile.appName      // keeps its text while it retracts
     readonly property bool tabWanted: lensTile !== null && morph > 0.85
-    property real tabDrop: tabWanted ? g.tabH : 0
+    readonly property real wordsWide: tabLabel.implicitWidth + 2 * g.px(14)
+    // how far it reaches in: a line of words, or on a side as far as the words are long
+    readonly property real tabDeep: sideways ? Math.min(g.tabMost, Math.ceil(wordsWide) + 1) : g.tabH
+    property real tabDrop: tabWanted ? tabDeep : 0
     Behavior on tabDrop { NumberAnimation { duration: shelfWin.tabWanted ? Tokens.base : Tokens.fast; easing.type: shelfWin.tabWanted ? Tokens.enter : Tokens.exit } }
-    property real tabWidth: Math.min(width - 2 * g.fillet - 40, tabLabel.implicitWidth + 2 * g.px(14))
+    property real tabWidth: sideways ? g.tabH + g.px(4) : Math.min(frame.width - 2 * g.fillet - 40, wordsWide)
     Behavior on tabWidth { enabled: shelfWin.tabDrop > 1; NumberAnimation { duration: Tokens.base; easing.type: Tokens.move } }
-    readonly property real tabGrown: Math.max(0, Math.min(1, tabDrop / g.tabH))
+    readonly property real tabGrown: Math.max(0, Math.min(1, tabDrop / tabDeep))
 
+    EdgeFrame { id: frame; edge: shelfWin.edge
     Notch {
         id: notch
         width: parent.width
-        height: shelfWin.drawn ? g.barH + g.tabH + 20 : 0
+        height: shelfWin.drawn ? g.barH + (shelfWin.sideways ? g.tabMost : g.tabH) + 20 : 0
+        edge: shelfWin.edge
+        from: g.ends.top
         bandH: shelfWin.bandH
         bezelH: g.stripHeight * (1 - shelfWin.lip)     // the resting strip melts into the glass as it opens
         fillet: g.fillet
@@ -149,7 +160,7 @@ Window {
         tabH: Math.max(0, shelfWin.tabDrop) * shelfWin.lip
         tabRadius: Tokens.radius.sm
         backdrop: g.glassUrl
-        backdropSize: Qt.size(shelfWin.width, g.glassBand)
+        backdropSize: g.glassSize
         bezel: g.cBezel
         light: g.pal.light
         frost: g.pal.surfaceLowest
@@ -158,26 +169,32 @@ Window {
         tintC: g.washC
         rimA: g.cPrimary
         rimB: g.cTertiary
-        rimStops: g.pal.values._rim || []
+        rimStops: g.rimStops
         shimmer: g.shelfOpen
         glow: g.cPrimary
         glowLevel: g.pal.glow
     }
+    Upright {
+        edge: shelfWin.edge
+        x: notch.tL
+        y: shelfWin.bandH
+        wide: shelfWin.sideways ? notch.tabH : notch.tabW
+        high: shelfWin.sideways ? notch.tabW : notch.tabH
     Text {
         id: tabLabel
-        x: notch.tL + g.px(14)
-        y: shelfWin.bandH
-        width: Math.max(0, notch.tabW - 2 * g.px(14))
-        height: notch.tabH
+        x: g.px(14)
+        width: Math.max(0, parent.width - 2 * g.px(14))
+        height: parent.height
         verticalAlignment: Text.AlignVCenter
         horizontalAlignment: Text.AlignHCenter
         text: shelfWin.tabText
         elide: Text.ElideRight
-        opacity: Math.max(0, Math.min(1, (notch.tabH - g.tabH * 0.5) / (g.tabH * 0.4)))
+        opacity: Math.max(0, Math.min(1, (notch.tabH - shelfWin.tabDeep * 0.5) / (shelfWin.tabDeep * 0.4)))
         color: g.cFg
         font.family: Tokens.font.ui
         font.pixelSize: g.px(Tokens.size.label)
         font.weight: Font.DemiBold
+    }
     }
 
     // ------------------------------------------------------------------ the band itself
@@ -276,43 +293,77 @@ Window {
                     }
                 }
             }
-            Text {          // nothing open yet
+            Upright {       // nothing open yet: in words, or on a side (no room for them) as a sign
+                edge: shelfWin.edge
                 visible: shelfWin.g.firstGroup < 0
-                height: shelfWin.g.barH
-                leftPadding: 4
-                verticalAlignment: Text.AlignVCenter
-                opacity: shelfWin.lip
-                text: i18n("No open windows")
-                color: shelfWin.g.cFgDim
-                font.family: Tokens.font.ui
-                font.pixelSize: shelfWin.g.px(Tokens.size.label)
-                font.weight: Font.Medium
+                wide: shelfWin.sideways ? shelfWin.g.barH : none.implicitWidth
+                high: shelfWin.sideways ? shelfWin.g.slot : shelfWin.g.barH
+                Text {
+                    id: none
+                    anchors.fill: parent
+                    leftPadding: shelfWin.sideways ? 0 : 4
+                    horizontalAlignment: shelfWin.sideways ? Text.AlignHCenter : Text.AlignLeft
+                    verticalAlignment: Text.AlignVCenter
+                    opacity: shelfWin.lip
+                    text: shelfWin.sideways ? "layers_clear" : i18n("No open windows")
+                    color: shelfWin.g.cFgDim
+                    font.family: shelfWin.sideways ? Tokens.font.icons : Tokens.font.ui
+                    font.pixelSize: shelfWin.g.px(shelfWin.sideways ? 20 : Tokens.size.label)
+                    font.weight: Font.Medium
+                    Accessible.name: i18n("No open windows")
+                }
             }
         }
 
-        MediaModule {
-            id: media
-            g: shelfWin.g
-            visible: g.cfg.showMedia && opacity > 0
-            open: g.shelfOpen
-            pop: Math.max(0, Math.min(1, (shelfWin.morph - 0.5) * 2))
-            width: implicitWidth
+        // the album art lights the glass under what's playing, like the apps do under their icons
+        Item {
+            x: playing.x - g.px(24)
+            width: playing.width + 2 * g.px(24)
+            height: g.barH
+            clip: true
+            visible: playing.visible
+            opacity: media.opacity
+            AppGlow {
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: g.barH - 6 - height / 2
+                width: parent.width
+                flat: Math.min(0.62, 70 / Math.max(1, width))
+                tint: media.tint
+                strength: media.playing ? 0.32 : 0.16
+                Behavior on strength { NumberAnimation { duration: Tokens.base } }
+            }
+        }
+        Upright {
+            id: playing
+            edge: shelfWin.edge
+            visible: g.cfg.showMedia && media.opacity > 0
+            wide: media.implicitWidth
+            high: media.implicitHeight
             x: band.width - g.fillet - g.px(10) - width
             y: Math.round((g.barH - height) / 2) - 1
+            MediaModule {
+                id: media
+                g: shelfWin.g
+                tall: shelfWin.sideways
+                open: g.shelfOpen
+                pop: Math.max(0, Math.min(1, (shelfWin.morph - 0.5) * 2))
+                width: implicitWidth
+                height: implicitHeight
+            }
         }
     }
     // icons get the band up to the media module; their slots shrink when there are too many
     Binding {
         target: shelfWin.g
         property: "iconRoom"
-        value: (media.present && shelfWin.g.cfg.showMedia ? media.x - shelfWin.g.px(16) : shelfWin.width - shelfWin.g.fillet - 8) - shelfWin.g.leftPad
+        value: (media.present && shelfWin.g.cfg.showMedia ? playing.x - shelfWin.g.px(16) : frame.width - shelfWin.g.fillet - 8) - shelfWin.g.leftPad
     }
 
     Connections {       // centred under the app's icon (kept while it fades out)
         target: shelfWin.g
         function onThumbTileChanged() {
             const t = shelfWin.g.thumbTile
-            if (t) thumbs.centerX = t.mapToItem(drop, shelfWin.g.fitSlot / 2, 0).x
+            if (t) cards.centre = t.mapToItem(drop, shelfWin.g.fitSlot / 2, 0).x
         }
     }
 
@@ -328,17 +379,29 @@ Window {
         readonly property point p: dropHover.point.position
         readonly property bool inside: dropHover.hovered && (
             (p.x >= notch.tL && p.x <= notch.tR && p.y <= notch.tabH)
-            || (thumbs.visible && p.x >= thumbs.x && p.x <= thumbs.x + thumbs.width
-                && p.y >= thumbs.y - shelfWin.dropGap && p.y <= thumbs.y + thumbs.height))
+            || (thumbs.visible && p.x >= cards.x && p.x <= cards.x + cards.width
+                && p.y >= (shelfWin.sideways && p.x >= notch.tL && p.x <= notch.tR ? 0 : cards.y - shelfWin.dropGap) && p.y <= cards.y + cards.height))
         onInsideChanged: shelfWin.g.dropHovered = inside
 
-        ThumbStrip {
-            id: thumbs
-            g: shelfWin.g
-            tile: shelfWin.g.thumbTile
-            y: shelfWin.g.tabH + shelfWin.dropGap
-            minX: shelfWin.g.fillet + shelfWin.g.px(8)
-            maxX: drop.width - shelfWin.g.fillet - shelfWin.g.px(8)
+        Upright {
+            id: cards
+            edge: shelfWin.edge
+            property real centre: 0         // under the icon; it stays within the screen's rounded corners
+            readonly property real from: shelfWin.g.fillet + shelfWin.g.px(8)
+            wide: thumbs.width
+            high: thumbs.height
+            x: Math.round(Math.max(from, Math.min(drop.width - from - width, centre - width / 2)))
+            y: (shelfWin.sideways ? Math.round(shelfWin.tabDrop) : shelfWin.g.tabH) + shelfWin.dropGap
+            Behavior on x { enabled: thumbs.reveal > 0.9; NumberAnimation { duration: Tokens.base; easing.type: Tokens.move } }
+            transform: Translate { y: (1 - thumbs.reveal) * -shelfWin.g.px(6) }
+            ThumbStrip {
+                id: thumbs
+                g: shelfWin.g
+                tile: shelfWin.g.thumbTile
+                tall: shelfWin.sideways
+                room: drop.width - 2 * cards.from
+            }
         }
+    }
     }
 }

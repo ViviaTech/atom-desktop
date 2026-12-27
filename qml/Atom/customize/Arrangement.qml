@@ -15,6 +15,13 @@ Item {
     readonly property var bars: (arr.c.shown.name ? Bars.onScreen(arr.c.shown.name) : []).sort((a, b) => a.applet.id - b.applet.id)
     readonly property Item bar: arr.bars.find(b => b.applet.id === arr.c.model.barPicked) || arr.bars[0] || null
     readonly property bool second: arr.bars.length > 1 && arr.bar !== arr.bars[0]
+    readonly property var edges: arr.bars.map(b => b.edgeName)
+    // the app drawer there: its edge ("": none is free), and where it is on that screen (null: it's hidden)
+    readonly property string drawer: Shell.drawerEdge(arr.c.shown.name || "", arr.c.get("strip.edge"))
+    readonly property var drawerRect: {
+        const r = Shell.island("strip", arr.c.shown.name || ""), s = Array.from(Qt.application.screens).find(x => x.name === arr.c.shown.name)
+        return r && s ? { x: r.x - s.virtualX, y: r.y - s.virtualY, w: r.width, h: r.height } : null
+    }
     readonly property bool every: arr.c.all && !arr.second     // the same on every screen's
     // each by the edge it's on: [{ id, name }]
     readonly property var named: {

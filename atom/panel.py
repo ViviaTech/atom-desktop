@@ -16,7 +16,7 @@ from . import palette, util
 from .tokens import TOKENS
 from .util import HOME
 
-TASKS = "com.viviatech.glimpse"               # Glimpse: pinned apps on the bar, open windows in its top strip
+TASKS = "com.viviatech.glimpse"               # Glimpse: pinned apps on the bar, open windows in its app drawer
 TILING = "com.viviatech.tiling"
 LAUNCHER = "com.viviatech.launcher"           # replaces Kickoff (favourites are Plasma's shared ones)
 CLOCK = "com.viviatech.clock"                 # the clock island (its calendar on the sheet); replaces the stock clock

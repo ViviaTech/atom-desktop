@@ -92,7 +92,7 @@ class Settings(Store):
 
 
 class Strip(Store):
-    """~/.local/state/rice/glimpse.json, which every taskbar's strip shares and reads live."""
+    """~/.local/state/rice/glimpse.json, which the app drawer of every screen shares and reads live."""
     lock = "strip"
     SAYS = {"strip.look": {"line": "hairline"}, "strip.order": {"name": "alpha"}}
 

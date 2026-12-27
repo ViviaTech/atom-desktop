@@ -97,7 +97,7 @@ atom material mix save NAME PLACE | wear ID PLACE | remove ID
 - **Bars fit their screen.** When a bar needs more room than its screen has (e.g. moving from a desk monitor to the laptop panel), pinned apps that don't fit fold into a folder tile that opens them in a popup, and come back as soon as there's room.
 - **Monitors are known by their EDID** (maker, model, serial), not by connector. A monitor keeps its colours, size and place in your themes when it moves to another port (`atom displays`).
 - **Odd arrangements get flagged.** Overlapping or disconnected monitors are flagged with a notification and a one-click fix (Customize, *Screens*).
-- **UI size is standardised.** Each screen gets the size that looks the same from where you sit (calculated from pixel density and viewing distance), larger with the system's text size. The taskbar, the top strip and the launcher have sizes of their own on the Customize page (what suits each screen, or one size everywhere).
+- **UI size is standardised.** Each screen gets the size that looks the same from where you sit (calculated from pixel density and viewing distance), larger with the system's text size. The taskbar, the app drawer and the launcher have sizes of their own on the Customize page (what suits each screen, or one size everywhere).
 
 ---
 
@@ -253,8 +253,8 @@ atom material [--screen S|all] [PLACE] [MATERIAL]               what surfaces ar
 atom modules list [--tier native|optional|user|all]             inspect tiered modules
 atom modules mode <id> auto|on|off | enable|disable|set ...     toggle & configure native or optional modules
 atom launcher style simplified|atom | launcher size F           launcher style and scale
-atom ui show|set ... | top size F                               taskbar and top strip sizing
-atom top strip [show=on|off look=pills|line ...]                the strip of open windows at the top of the screens
+atom ui show|set ... | drawer size F                            taskbar and app drawer sizing
+atom drawer [edge=top|left|... show=on|off look=pills|line ...] the open windows along an edge of the screens
 atom icons [NAME]                                               the icon themes there are, or the one in use from now on
 atom desk [add|remove NAME]                                     what stands on this screen's desktop, and what else can
 atom desk move NAME auto|top left|... | desk size NAME X        where one stands and how big it is

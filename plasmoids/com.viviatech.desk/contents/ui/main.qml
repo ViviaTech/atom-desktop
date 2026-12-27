@@ -92,14 +92,14 @@ PlasmoidItem {
     Timer { interval: 2500; running: true; onTriggered: root.refreshWeather() }
     Timer { interval: 15 * 60 * 1000; running: true; repeat: true; onTriggered: root.refreshWeather() }
 
-    // ---- the desktop icons start under Glimpse's strip: Plasma only keeps them clear of its own panels, and
-    // the strip (a layer-shell window with an exclusive zone) clipped their top. This applet shares the
+    // ---- the desktop icons start beside the app drawer: Plasma only keeps them clear of its own panels, and
+    // the drawer (a layer-shell window with an exclusive zone) clipped them. This applet shares the
     // containment's layout with the icon layer (the desktop's FolderViewLayerLoader), so it moves that layer
-    // down by the strip (Glimpse's stripHeight, which every bar shares in ~/.local/state/rice/glimpse.json,
-    // x top_scale) and a small gap. The opened band may still cover them.
-    WatchedJson { id: glimpse; path: sh.home + "/.local/state/rice/glimpse.json" }
-    readonly property int stripHeight: glimpse.value?.showStrip === false ? 0 : (glimpse.value?.stripHeight ?? 8)
-    readonly property int iconInset: Math.round(stripHeight * pal.topScale) + Tokens.space.xs
+    // clear of it (Shell.drawerRoom) and leaves a small gap at the top. The opened band may still cover them.
+    readonly property var iconInset: {
+        const r = Shell.drawerRoom(Array.from(Qt.application.screens).find(s => s.name === Screen.name))
+        return { left: r.left, top: r.top + Tokens.space.xs, right: r.right, bottom: r.bottom }
+    }
     property Item iconLayer: null
     property int iconTries: 0
     function findIconLayer() {
@@ -117,7 +117,7 @@ PlasmoidItem {
         interval: 500; running: root.iconLayer === null && root.iconTries < 20; repeat: true; triggeredOnStart: true
         onTriggered: {
             root.iconLayer = root.findIconLayer()
-            if (root.iconLayer) root.iconLayer.anchors.topMargin = Qt.binding(() => root.iconInset)
+            if (root.iconLayer) for (const side of ["left", "top", "right", "bottom"]) root.iconLayer.anchors[side + "Margin"] = Qt.binding(() => root.iconInset[side])
             else if (++root.iconTries === 20) console.warn("atom desk: no desktop icon layer to move on", root.screenName)
         }
     }

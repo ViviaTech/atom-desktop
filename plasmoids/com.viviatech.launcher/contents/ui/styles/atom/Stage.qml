@@ -31,10 +31,10 @@ Window {
     readonly property RicePalette look: rice        // the colours every part wears
 
     screen: screenObj
-    x: screenObj ? screenObj.virtualX : 0
+    x: screenObj ? screenObj.virtualX + gap.left : 0
     y: screenObj ? screenObj.virtualY + topGap : 0
-    width: screenObj ? screenObj.width : 0
-    height: screenObj ? screenObj.height - topGap : 0
+    width: screenObj ? screenObj.width - gap.left - gap.right : 0
+    height: screenObj ? screenObj.height - gap.top - gap.bottom : 0
     onScreenChanged: if (screenObj && screen?.name !== screenObj.name) screen = screenObj
     transientParent: null
     color: "transparent"
@@ -54,7 +54,7 @@ Window {
     LayerShell.Window.layer: LayerShell.Window.LayerTop
     LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom
                              | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
-    LayerShell.Window.margins: ({ left: 0, top: topGap, right: 0, bottom: 0 })
+    LayerShell.Window.margins: gap
     LayerShell.Window.exclusionZone: -1
     LayerShell.Window.keyboardInteractivity: (phase === "opening" || phase === "open") && !powerOver
         ? LayerShell.Window.KeyboardInteractivityExclusive : LayerShell.Window.KeyboardInteractivityNone
@@ -135,7 +135,7 @@ Window {
         primeTimer.stop()
         const a = Shell.anchor
         rippleOrigin = a && screenObj && Shell.screen === screenName
-            ? Qt.point(a.x - screenObj.virtualX + a.width / 2, a.y - screenObj.virtualY - topGap + a.height / 2)
+            ? Qt.point(a.x - screenObj.virtualX - gap.left + a.width / 2, a.y - screenObj.virtualY - topGap + a.height / 2)
             : Qt.point(width / 2, height / 2)
         pointerAt = ""
         pendingScreen = ""
@@ -187,7 +187,7 @@ Window {
     onPhaseChanged: {
         if (Shell.debug) console.warn("ATOM atom stage", screenName, "phase", phase, Date.now() % 100000)
         if (Shell.debug && phase === "open" && !finder) {      // where the top's buttons are (the nested tests click them: look-launcher.sh)
-            const at = b => { const q = b.mapToItem(null, b.width / 2, b.height / 2); return Math.round(screenObj.virtualX + q.x) + " " + Math.round(screenObj.virtualY + topGap + q.y) }
+            const at = b => { const q = b.mapToItem(null, b.width / 2, b.height / 2); return Math.round(screenObj.virtualX + gap.left + q.x) + " " + Math.round(screenObj.virtualY + topGap + q.y) }
             console.warn("ATOM home tabs at 0 0 search at", at(topBar.searchButton), "customize at", at(topBar.customizeButton), "power at", at(topBar.powerButton))
             const capR = Math.round(cap.measureRight())
             const atomL = Math.round(atomAt.x - atomRadius)
@@ -398,9 +398,9 @@ Window {
         return { page: page, pageBefore: pageBefore, searching: searching,
                  focus: pageApi && pageApi.save ? pageApi.save() : null }
     }
-    // Glimpse's strip (the top band) is never covered: the stage starts under it
-    readonly property var strip: Shell.island("strip", screenName)
-    readonly property real topGap: strip && screenObj ? Math.max(0, Math.round(strip.y + strip.height - screenObj.virtualY)) : 0
+    // The app drawer (Glimpse's band along an edge) is never covered: the stage leaves it its room
+    readonly property var gap: Shell.drawerRoom(screenObj)
+    readonly property real topGap: gap.top
 
     // ------------------------------------------------------------------ the data (shared HomeModel on Shell.launcherHost)
     readonly property var emptyHome: ({ pages: [], byCat: ({}), rev: 0 })
@@ -464,7 +464,7 @@ Window {
     }
     function openPowerHere() {          // (the shell keeps the launcher under the power page opened from it)
         const b = topBar.powerButton, q = b.mapToItem(null, 0, 0)
-        launcher.openPower({ x: (screenObj ? screenObj.virtualX : 0) + q.x, y: (screenObj ? screenObj.virtualY : 0) + topGap + q.y, width: b.width, height: b.height })
+        launcher.openPower({ x: (screenObj ? screenObj.virtualX : 0) + gap.left + q.x, y: (screenObj ? screenObj.virtualY : 0) + topGap + q.y, width: b.width, height: b.height })
     }
     property date now: new Date()
     Timer { interval: 1000 * (60 - new Date().getSeconds()); running: stage.phase !== "closed"; repeat: true; onTriggered: { stage.now = new Date(); interval = 60000 } }
@@ -645,7 +645,7 @@ Window {
             active: stage.zone !== "top"
             inputMode: stage.input
             opacity: stage.capO
-            origin: Qt.point(stage.screenObj ? stage.screenObj.virtualX : 0, (stage.screenObj ? stage.screenObj.virtualY : 0) + stage.topGap)
+            origin: Qt.point(stage.screenObj ? stage.screenObj.virtualX + stage.gap.left : 0, (stage.screenObj ? stage.screenObj.virtualY : 0) + stage.topGap)
             onLeave: stage.enterTop()
             onGiveKeys: stage.takeKeys()
             Component.onCompleted: {

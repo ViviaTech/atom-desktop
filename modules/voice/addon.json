@@ -168,8 +168,8 @@
     {
       "id": "horizon",
       "type": "switch",
-      "name": "Light in the top strip",
-      "line": "A thin light in the strip along the top of the screen while you talk with it: it lights up when it hears its name, ripples with your voice and with its own as it answers, and fades when the conversation ends.",
+      "name": "Light in the app drawer",
+      "line": "A thin light in the band along the edge of the screen while you talk with it: it lights up when it hears its name, ripples with your voice and with its own as it answers, and fades when the conversation ends.",
       "default": true,
       "group": "While you talk"
     },

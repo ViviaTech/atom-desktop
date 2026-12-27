@@ -9,7 +9,7 @@ import Rice
 //   "aurora" Aurora: the palette's accents as a mesh      "matte"  Sanded glass: the wallpaper blurred, grained
 //   "clear"  Blur: KWin's live blur of whatever is behind, windows included
 //   "liquid" Liquid glass: Atom LiquidGlass's card over the wallpaper (a lens round `lensCenter` if asked)
-//   "none"   Clear: the screen's wallpaper itself, sharp (`offsetY` lines it up with the desktop)
+//   "none"   Clear: the screen's wallpaper itself, sharp (`room` lines it up with the desktop)
 //   "noise"  (legacy) Clear with Sanded glass's grain
 //   "veil"   the veil alone (the power page over the launcher, which already wears the material)
 //   yours    a material added with `atom material add`: its manifest says its kind, grain and blur
@@ -27,7 +27,9 @@ Item {
     property real veil: 0
     property var also: []                   // more blur for the same window (its own glass): one blur region per window
     property rect blurArea: Qt.rect(0, 0, 0, 0)    // whole: KWin's blur only there (window px; empty = the whole window)
-    property real offsetY: 0                // the window starts this far below its screen's top (the wallpaper lines up)
+    property var room: ({ left: 0, top: 0, right: 0, bottom: 0 })     // what the window leaves of its screen on each side (the wallpaper lines up)
+    readonly property point inScreen: Qt.point(room.left, room.top)
+    readonly property size wholeScreen: Qt.size(Math.max(1, width + room.left + room.right), Math.max(1, height + room.top + room.bottom))
     property point lensCenter: Qt.point(0, 0) // liquid: a lens of clearer glass round this point (the Atom core)
     property real lensRadius: 0               // its radius (<= 0: none)
     readonly property var info: Prefs.materialInfo(style)
@@ -66,7 +68,7 @@ Item {
         window: bd.window
         screenName: bd.pal && bd.pal.output ? bd.pal.output : ""
         part: bd.part === "launcher" ? "launcher" : ""
-        at: Qt.point(0, bd.offsetY)
+        at: bd.inScreen
         shapes: (!bd.glass || !bd.shows ? []
               : bd.whole ? [bd.blurArea.width > 0 && bd.blurArea.height > 0
                             ? { x: bd.blurArea.x, y: bd.blurArea.y, width: bd.blurArea.width, height: bd.blurArea.height, radius: 0 }
@@ -80,8 +82,8 @@ Item {
         visible: bd.shows && !bd.liquid
         material: bd.style === "noise" ? "none" : bd.style === "veil" ? "clear" : bd.style
         pal: bd.pal
-        screenPos: Qt.point(0, bd.offsetY)
-        screenSize: Qt.size(Math.max(1, bd.width), Math.max(1, bd.height + bd.offsetY))
+        screenPos: bd.inScreen
+        screenSize: bd.wholeScreen
         veil: bd.veil
         tintColor: bd.cover.color
         tintAlpha: bd.cover.alpha
@@ -101,7 +103,7 @@ Item {
         sourceComponent: Item {
             id: lq
             readonly property var vals: bd.pal && bd.pal.values ? bd.pal.values : ({})
-            readonly property size screen: Qt.size(Math.max(1, bd.width), Math.max(1, bd.height + bd.offsetY))
+            readonly property size screen: bd.wholeScreen
             readonly property bool live: bd.part === "windows" && bd.whole && LiveGlass.available
             Image {
                 id: wallTex
@@ -130,7 +132,7 @@ Item {
                 live: lq.live
                 backdrop: lq.live ? null : wallTex
                 backdropRect: Qt.rect(0, 0, lq.screen.width, lq.screen.height)
-                screenPos: Qt.point(0, bd.offsetY)
+                screenPos: bd.inScreen
                 viewport: lq.screen
             }
             LiquidGlass {       // the lens round the core: clearer glass, bending the wallpaper at its rim
@@ -143,7 +145,7 @@ Item {
                 dark: !(bd.pal && bd.pal.light)
                 backdrop: wallTex
                 backdropRect: Qt.rect(0, 0, lq.screen.width, lq.screen.height)
-                screenPos: Qt.point(x, y + bd.offsetY)
+                screenPos: Qt.point(x + bd.inScreen.x, y + bd.inScreen.y)
                 viewport: lq.screen
             }
             Rectangle {         // explicit owner veil only (e.g. power overlay dimming)

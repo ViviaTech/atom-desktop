@@ -241,7 +241,7 @@ KINDS = {
     "figure": Kind("Figure on the desktop", "smart_toy", CODE, _figure, "Figure.qml", "figures", "look", "desk", gives=_sits),
     "panel": Kind("Panel", "dashboard", CODE, _panel, keeps="panels"),
     "switch": Kind("Control Center switch", "toggle_on", DATA, _switch, stays=lambda t: not t.file, with_file=CODE),
-    "strip": Kind("Piece of the top strip", "border_top", CODE, file="Strip.qml"),
+    "strip": Kind("Piece of the app drawer", "border_top", CODE, file="Strip.qml"),
     "ring": Kind("Focus ring", "select_all", CODE, file="Motion.qml", keeps="rings", part="look"),
     "launcher": Kind("Launcher style", "blur_on", CODE, file="Stage.qml", own=True),
     "material": Kind("Material", "texture", SHADER, _material, "material.glsl", "materials", "look", "materials", after=_shaded, made=_built),

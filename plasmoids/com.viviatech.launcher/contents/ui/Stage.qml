@@ -33,10 +33,10 @@ Window {
     readonly property string screenName: screenObj ? screenObj.name : ""
 
     screen: screenObj
-    x: screenObj ? screenObj.virtualX : 0
+    x: screenObj ? screenObj.virtualX + gap.left : 0
     y: screenObj ? screenObj.virtualY + topGap : 0
-    width: screenObj ? screenObj.width : 0
-    height: screenObj ? screenObj.height - topGap : 0
+    width: screenObj ? screenObj.width - gap.left - gap.right : 0
+    height: screenObj ? screenObj.height - gap.top - gap.bottom : 0
     onScreenChanged: if (screenObj && screen?.name !== screenObj.name) screen = screenObj
     transientParent: null
     color: "transparent"
@@ -57,7 +57,7 @@ Window {
     LayerShell.Window.layer: LayerShell.Window.LayerTop
     LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom
                              | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
-    LayerShell.Window.margins: ({ left: 0, top: topGap, right: 0, bottom: 0 })
+    LayerShell.Window.margins: gap
     LayerShell.Window.exclusionZone: -1
     // (not while closed or while the power page opened from it is over it: claimed again when opening or
     // as the power page folds away)
@@ -142,7 +142,7 @@ Window {
         primeTimer.stop()
         const a = Shell.anchor
         rippleOrigin = a && screenObj && Shell.screen === screenName
-            ? Qt.point(a.x - screenObj.virtualX + a.width / 2, a.y - screenObj.virtualY - topGap + a.height / 2)
+            ? Qt.point(a.x - screenObj.virtualX - gap.left + a.width / 2, a.y - screenObj.virtualY - topGap + a.height / 2)
             : Qt.point(width / 2, height / 2)
         pointerAt = ""
         pendingScreen = ""
@@ -404,12 +404,11 @@ Window {
     // Home): the page, each page's focus, the search
     function carryState() { return { tab: tab, states: JSON.parse(JSON.stringify(states)), search: searchOpen } }
 
-    // The upper bar (Glimpse's strip, the top band) is never covered, moved or resized: the stage starts
-    // right under it (a top margin as tall as the band) and lays itself out in the space below
-    readonly property var strip: Shell.island("strip", screenName)
+    // The app drawer (Glimpse's band along an edge) is never covered, moved or resized: the stage leaves it its room and
+    // lays itself out in the rest
+    readonly property var gap: Shell.drawerRoom(screenObj)
     readonly property Item searchButton: topBar.searchButton     // (where the search field grows from: StageSearch)
-    readonly property real topGap: strip && screenObj ? Math.max(0, Math.round(strip.y + strip.height - screenObj.virtualY)) : 0
-
+    readonly property real topGap: gap.top
 
     // ------------------------------------------------------------------ the data and the focus (shared HomeModel on Shell.launcherHost)
     readonly property var emptyHome: ({ pages: [], byCat: ({}), rev: 0 })
@@ -559,7 +558,7 @@ Window {
     }
     function openPowerHere() {
         const b = topBar.powerButton, q = b.mapToItem(null, 0, 0)
-        launcher.openPower({ x: (screenObj ? screenObj.virtualX : 0) + q.x, y: (screenObj ? screenObj.virtualY : 0) + topGap + q.y, width: b.width, height: b.height })
+        launcher.openPower({ x: (screenObj ? screenObj.virtualX : 0) + gap.left + q.x, y: (screenObj ? screenObj.virtualY : 0) + topGap + q.y, width: b.width, height: b.height })
     }
     // Atom Manager (the gear at the bottom right, F1, the pad's View): over the page, the keys in it
     property bool managing: false
@@ -610,13 +609,13 @@ Window {
         focusLog.restart()          // where the focused tile is, once the page has stopped scrolling (the tests use it)
     }
     Timer { id: focusLog; interval: Math.round(stage.focusMs * 1.6) + 120
-            onTriggered: { const t = stage.currentTile(); if (t) { const p = t.mapToItem(null, t.width / 2, t.height / 2); console.warn("ATOM home focus at", Math.round(stage.screenObj.virtualX + p.x), Math.round(stage.screenObj.virtualY + stage.topGap + p.y)) } } }
+            onTriggered: { const t = stage.currentTile(); if (t) { const p = t.mapToItem(null, t.width / 2, t.height / 2); console.warn("ATOM home focus at", Math.round(stage.screenObj.virtualX + stage.gap.left + p.x), Math.round(stage.screenObj.virtualY + stage.topGap + p.y)) } } }
     function logLayout() {
         const t = currentTile()
-        if (t) { const p = t.mapToItem(null, t.width / 2, t.height / 2); console.warn("ATOM home focus at", Math.round(screenObj.virtualX + p.x), Math.round(screenObj.virtualY + topGap + p.y)) }
+        if (t) { const p = t.mapToItem(null, t.width / 2, t.height / 2); console.warn("ATOM home focus at", Math.round(screenObj.virtualX + gap.left + p.x), Math.round(screenObj.virtualY + topGap + p.y)) }
         const tabsP = topBar.tabStrip.mapToItem(null, 0, 0)
-        const at = b => { const q = b.mapToItem(null, b.width / 2, b.height / 2); return Math.round(screenObj.virtualX + q.x) + " " + Math.round(screenObj.virtualY + topGap + q.y) }
-        console.warn("ATOM home tabs at", Math.round(screenObj.virtualX + tabsP.x), Math.round(screenObj.virtualY + topGap + tabsP.y), "search at", at(topBar.searchButton), "customize at", at(topBar.customizeButton), "power at", at(topBar.powerButton))
+        const at = b => { const q = b.mapToItem(null, b.width / 2, b.height / 2); return Math.round(screenObj.virtualX + gap.left + q.x) + " " + Math.round(screenObj.virtualY + topGap + q.y) }
+        console.warn("ATOM home tabs at", Math.round(screenObj.virtualX + gap.left + tabsP.x), Math.round(screenObj.virtualY + topGap + tabsP.y), "search at", at(topBar.searchButton), "customize at", at(topBar.customizeButton), "power at", at(topBar.powerButton))
     }
     function setTab(i) {
         i = (i + 3) % 3
@@ -729,7 +728,7 @@ Window {
         opacity: !glass ? (stage.priming && stage.phase === "closed" ? 0.0015 : stage.bgO)
                         : (stage.priming && stage.phase === "closed" ? 0 : 1)
         veil: 0
-        offsetY: stage.topGap                   // (the window starts under the top band: the wallpaper lines up)
+        room: stage.gap                         // (the window starts beside the app drawer: the wallpaper lines up)
         grained: false                  // (the grain goes over the scrims: the launcher draws it, last)
         also: stage.finderShapes        // (the finder's plate: one blur region per window)
     }
@@ -1080,7 +1079,7 @@ Window {
                     inputMode: stage.pointerMode ? "pointer" : Gamepad.inUse ? "pad" : "keys"
                     veil: 0.42
                     opacity: stage.topO * stage.manageP
-                    origin: Qt.point(stage.screenObj ? stage.screenObj.virtualX : 0, (stage.screenObj ? stage.screenObj.virtualY : 0) + stage.topGap)
+                    origin: Qt.point(stage.screenObj ? stage.screenObj.virtualX + stage.gap.left : 0, (stage.screenObj ? stage.screenObj.virtualY : 0) + stage.topGap)
                     onGiveKeys: keys.forceActiveFocus()
                     Component.onCompleted: { const sec = stage.managerAt; stage.managerAt = ""; Qt.callLater(() => mgr.openSection(sec || "updates")) }
                 }

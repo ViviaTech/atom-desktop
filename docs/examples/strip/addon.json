@@ -5,7 +5,7 @@
   "version": "1.0",
   "atom": "2.0",
   "by": "You",
-  "line": "A fine line in the strip at the top: how much of the day has gone.",
+  "line": "A fine line in the app drawer: how much of the day has gone.",
   "icon": "wb_twilight",
   "options": [
     {"id": "from", "type": "number", "name": "The day starts at", "min": 0, "max": 12, "step": 1, "unit": "h", "default": 8, "look": true},

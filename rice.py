@@ -97,12 +97,13 @@
     atom launcher style NAME      which launcher opens: simplified (rows under a hero) or atom (the apps as an
                              atom); any folder of the launcher's ui/styles/ with a Stage.qml is a style; settings
                              launcher.style, applied at the next opening
-    atom top size F          the top strip's own size (and the shelf of windows it opens), apart from the taskbar's: 1 =
+    atom drawer size F       the app drawer's own size (what opens from the edge), apart from the taskbar's: 1 =
                              each screen's standard size; settings strip.size, applied live
-    atom top strip [KEY=VALUE...]
-                             the strip at the top of every screen: show on|off, look pills|line, height 3..16, names,
-                             pictures and music on|off (what the open shelf shows), order name|screen|recent, hold MS (how
-                             long to push over a fullscreen window); nothing: as it is. settings strip.*
+    atom drawer [KEY=VALUE...]
+                             the app drawer, the open windows along an edge of every screen: edge top|bottom|left|right (where
+                             the taskbar has that one it's across from it), show on|off (at rest), look pills|line, height
+                             3..16, names, pictures and music on|off (what it shows open), order name|screen|recent, hold MS
+                             (how long to push over a fullscreen window); nothing: as it is. settings strip.*
     atom desk                what stands on this screen's desktop, and what else can. (--screen NAME for another one's; the
                              commands below change this screen's too, --screen all every one's)
     atom desk add NAME [at SPOT]
@@ -556,23 +557,23 @@ def command(arg, args, target, screen_given):
     elif arg == "icons" and args[1:] == ["--names"]:
         from atom import icons
         print("\n".join(icons.names()))
-    elif arg == "top" and args[1:2] == ["strip"] and (len(args) == 2 or all("=" in a for a in args[2:])):
+    elif arg == "drawer" and all("=" in a for a in args[1:]) or arg == "top" and args[1:2] == ["strip"] and all("=" in a for a in args[2:]):
         from atom import options
         try:
-            if len(args) > 2:
-                pairs = [a.partition("=")[::2] for a in args[2:]]
+            if said := args[1 + (arg == "top"):]:                # (`atom top strip`: what it was called until 1.0)
+                pairs = [a.partition("=")[::2] for a in said]
                 options.change({f"strip.{k}": options.named(f"strip.{k}").kind.parse(v) for k, v in pairs})
         except ValueError as e:
-            sys.exit(f"top strip: {e}")
-        print("\n".join(f"{k} {options.find(f'strip.{k}').kind.text(v)}" for k, v in options.section("strip").items() if k != "size"))
+            sys.exit(f"app drawer: {e}")
+        print("\n".join(f"{o.path.partition('.')[2]} {o.kind.text(options.get(o.path))}" for o in options.TABLE if o.path.startswith("strip.") and o.path != "strip.size"))
     elif arg in ("set", "get") or commands_of_one(args):
         from atom.options import commands as one
         sys.exit(one.run(args, screen_given))
     elif arg == "desk":             # what stands on the desktop (atom/desk)
         from atom.desk import commands as desk
         sys.exit(desk.main(args[1:], screen_given))
-    elif arg in ("launcher", "top"):
-        sys.exit(help_for([arg]))
+    elif arg in ("launcher", "drawer", "top"):
+        sys.exit(help_for(["drawer" if arg == "top" else arg]))
     elif arg == "bar":              # Atom bars: list, style, layout, window settings, new (atom/bar.py)
         from atom import bar
         try:

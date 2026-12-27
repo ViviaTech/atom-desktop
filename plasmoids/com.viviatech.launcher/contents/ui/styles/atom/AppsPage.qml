@@ -97,7 +97,7 @@ Item {
                 const n = r.delegateOf(i)
                 if (!n || !n.visible) continue
                 const g = n.mapToItem(null, n.width / 2, n.height / 2)
-                console.warn("ATOM atom cat", i, r.items[i].label, "at", Math.round(st.screenObj.virtualX + g.x), Math.round(st.screenObj.virtualY + st.topGap + g.y))
+                console.warn("ATOM atom cat", i, r.items[i].label, "at", Math.round(st.screenObj.virtualX + st.gap.left + g.x), Math.round(st.screenObj.virtualY + st.topGap + g.y))
             }
         }
     }

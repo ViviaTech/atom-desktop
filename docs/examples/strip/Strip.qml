@@ -2,8 +2,9 @@ import QtQuick
 import Atom
 import Rice
 
-// Something in the strip at the top of every screen. Atom makes it as wide as the screen and as high as the strip, over
-// the strip and over fullscreen windows; clicks go through it. (docs/ADDONS.md, "In the strip at the top")
+// Something in the app drawer, the band along an edge of every screen. It draws as if that were the top edge: Atom makes it as wide
+// as the edge is long and as high as the band, over it and over fullscreen windows; clicks go through it. (docs/ADDONS.md, "In the
+// app drawer")
 Item {
     id: line
     property var screenObj: null                // the screen it's on: name, width ...
