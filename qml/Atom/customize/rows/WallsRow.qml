@@ -5,13 +5,20 @@ import Rice
 import ".."
 
 // Your pictures, by the accent each would give (the dot), and by mood. Press one and the screen, and everything that takes its colours from it,
-// wears it.
+// wears it. At first the ones that are on and a few more: what there is to set of a wallpaper comes under them, and isn't to be under all of them.
 SettingRow {
     id: row
     property string mood: ""
     readonly property var all: row.c.walls
     readonly property var shown: row.mood ? row.all.filter(w => w.mood === row.mood) : row.all
     readonly property var moods: [["", "All", row.all.length]].concat(["neon", "soft", "void", "light", "graphite"].map(m => [m, m[0].toUpperCase() + m.slice(1), row.all.filter(w => w.mood === m).length]).filter(m => m[2]))
+    readonly property int few: 9
+    property bool whole: false                  // all of them asked for
+    readonly property bool cut: !row.whole && !row.mood && row.all.length > row.few + 3
+    readonly property var first: {
+        const on = row.c.screens.map(s => s.image), worn = w => on.indexOf(w.id) >= 0
+        return row.all.filter(worn).concat(row.all.filter(w => !worn(w))).slice(0, row.few)
+    }
     Flow {
         id: chips
         width: row.width
@@ -23,6 +30,7 @@ SettingRow {
     }
     readonly property var starred: row.c.get("wallpaper.starred") || []
     Cards {
+        id: grid
         y: chips.height + row.ui.d(16)
         width: row.width
         ui: row.ui
@@ -30,7 +38,7 @@ SettingRow {
         shape: 0.56
         view: row.host.sheetView
         what: "Wallpaper"
-        cards: row.shown
+        cards: row.cut ? row.first : row.shown
         chosen: row.c.shown.image
         more_: () => true
         onPicked: card => row.host.run("wall", card.id)
@@ -78,5 +86,13 @@ SettingRow {
                 Sym { anchors.centerIn: parent; ui: row.ui; size: 19; text: "star"; color: pic.star ? "#ffd76a" : "#ffffff"; font.variableAxes: ({ FILL: pic.star ? 1 : 0, wght: 400 }) }
             }
         }
+    }
+    PushChip {
+        visible: row.cut
+        y: grid.y + grid.height + row.ui.d(14)
+        ui: row.ui
+        icon: "expand_more"
+        text: "Show all " + row.all.length
+        onPressed: row.whole = true
     }
 }

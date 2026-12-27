@@ -788,16 +788,10 @@ TestCase {
         verify(edgeIdx >= 0 && edgeIdx < 2, "'left' should rank Edge near the top, got: " + left.map(h => h.name + "(" + (h.far || h.where) + ")"))
         verify(mouseIdx < 0 || edgeIdx < mouseIdx, "'left' must rank Edge before Settings' Mouse")
 
-        // Wallpaper order: actions/turning/moving/folder come before the Walls grid
-        const wallRows = [].concat(...Places.sheet(c, ["wall"]).groups.map(g => g.rows))
-        const wallsIdx = wallRows.findIndex(r => r.t === "Walls")
-        const actsIdx = wallRows.findIndex(r => r.t === "Acts" && r.acts.some(a => a.run === "anyWall"))
-        const turnIdx = wallRows.findIndex(r => r.path === "wallpaper.every")
-        const moveIdx = wallRows.findIndex(r => r.path === "wallpaper.rest_covered")
-        const dirIdx = wallRows.findIndex(r => r.path === "wallpaper.folder")
-        verify(wallsIdx > 0 && actsIdx >= 0 && actsIdx < wallsIdx, "Wallpaper action buttons must come before Walls")
-        verify(turnIdx >= 0 && turnIdx < wallsIdx && moveIdx >= 0 && moveIdx < wallsIdx && dirIdx >= 0 && dirIdx < wallsIdx,
-               "Wallpaper turning, moving and folder controls must come before Walls")
+        // Wallpaper: what brings a picture, the pictures (a few of many: rows/WallsRow.qml), then what there is to set
+        const wallRows = [].concat(...Places.sheet(c, ["wall"]).groups.map(g => g.rows)), wallsAt = wallRows.findIndex(r => r.t === "Walls")
+        verify(wallRows.findIndex(r => r.t === "Acts" && r.acts.some(a => a.run === "anyWall")) < wallsAt, "the buttons come before the pictures")
+        for (const path of ["wallpaper.every", "wallpaper.rest_covered", "wallpaper.folder"]) verify(wallRows.findIndex(r => r.path === path) > wallsAt, path + " comes after them")
 
         // Sounds shows its grid once, with inline play buttons
         verify(!Places.find("sounds").tray, "Sounds should no longer use a duplicate SoundsTray")
