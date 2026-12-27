@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
+import org.kde.kirigami as Kirigami
 import Atom
 import Rice
 import "model.js" as M
@@ -20,6 +21,14 @@ Item {
         const l = slot.host.model, at = M.locate(l, slot.appletId)
         return at && !at.stash ? l.zones[at.zone][at.island].id : ""
     }
+
+    // KDE's widgets draw in KDE's colours, which are the leading screen's: on this bar they're its own screen's, or dark text
+    // would stand on a dark bar where another screen is a light one
+    Kirigami.Theme.inherit: false
+    Kirigami.Theme.textColor: slot.host.pal.fg
+    Kirigami.Theme.disabledTextColor: C.alpha(slot.host.pal.fg, 0.55)
+    Kirigami.Theme.backgroundColor: slot.host.pal.surface
+    Kirigami.Theme.highlightColor: slot.host.pal.primary
 
     readonly property QtObject applet: slot.appletItem ? slot.appletItem.plasmoid : null
     // a widget that asks to be hidden takes no room, except while the bar is being edited; nor does one of an add-on that's off

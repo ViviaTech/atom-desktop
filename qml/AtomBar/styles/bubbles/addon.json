@@ -14,7 +14,7 @@
         {"id": "gap", "type": "choice", "name": "Between islands", "default": "normal", "of": {"tight": "Tight", "normal": "Normal", "wide": "Airy"}}
       ],
       "each": [{"id": "role", "type": "choice", "name": "Role", "of": {"": "Plain", "jewel": "Jewel"}, "default": ""}],
-      "honours": ["position", "alignment", "length", "size", "visibility"],
+      "honours": ["position", "alignment", "length", "size", "visibility", "opacity"],
       "preview": {"island": 9, "lift": 4},
       "layout": "centred"
     }

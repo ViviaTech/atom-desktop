@@ -304,7 +304,8 @@ PlasmoidItem {
             // unless there's history to reach, and with no quiet app at all a bell stands in for the stack
             readonly property bool history: Notify.any || away > 0
             readonly property bool stacked: quiet > 1 || (quiet === 1 && history)
-            readonly property bool bell: quiet === 0 && history && Prefs.get("taskbar.tray.bell", pal)
+            // (while an app has news its icon opens the same panel: one door is enough)
+            readonly property bool bell: quiet === 0 && history && beads.n === 0 && Prefs.get("taskbar.tray.bell", pal)
             // (lengths: along the bar)
             readonly property real stackLength: quiet === 0 ? (bell ? slot : 0) : stacked ? slot + (quiet - 1) * step : slot
             property real shownLength: stackLength + loud * slot

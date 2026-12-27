@@ -41,11 +41,13 @@ Item {
     // ---- everything there could be: `rice.py bar catalog` ([{ id, name, description, icon, symbol, group, module, enabled }]) ----
     property var catalog: []
     property var layouts: []
+    property var sizes: ({})                    // { screen: { now, normal } }: how thick one is there by itself
+    readonly property real usualThickness: (arr.sizes[arr.c.shown.name || ""] || {}).normal || 0
     function ask() { sh.connectSource('python3 "$HOME/.config/plasma-rice/rice.py" bar catalog --json #catalog') }
     RiceShell {
         id: sh
         onNewData: (source, data) => {
-            try { const all = JSON.parse(String(data["stdout"] || "{}")); arr.catalog = all.widgets || []; arr.layouts = all.layouts || [] } catch (e) { console.warn("Atom customize: no widgets:", e) }
+            try { const all = JSON.parse(String(data["stdout"] || "{}")); arr.catalog = all.widgets || []; arr.layouts = all.layouts || []; arr.sizes = all.sizes || {} } catch (e) { console.warn("Atom customize: no widgets:", e) }
             disconnectSource(source)
         }
     }

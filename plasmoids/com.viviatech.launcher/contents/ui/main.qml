@@ -471,6 +471,9 @@ PlasmoidItem {
         Layout.fillWidth: barCtx.upright
         // Atom's mark, or this system's or one of theirs (taskbar.launcher.mark), as big
         readonly property string mark: { const m = Prefs.get("taskbar.launcher.mark", pal); return m === "os" ? Os.logo : m === "yours" ? Prefs.get("taskbar.launcher.own", pal) : "" }
+        // white on the accent, else as what's written on the bar is
+        readonly property bool dark: !barCtx.jewel && pal.light
+        readonly property color ink: compact.dark ? pal.fg : "#ffffff"
         Kirigami.Icon {
             id: ownMark
             visible: compact.mark !== ""
@@ -479,7 +482,7 @@ PlasmoidItem {
             source: compact.mark.startsWith("/") ? "file://" + compact.mark : compact.mark
             fallback: "start-here"
             Kirigami.Theme.inherit: false           // (one of one colour is white, as Atom's is)
-            Kirigami.Theme.textColor: "#ffffff"
+            Kirigami.Theme.textColor: compact.ink
             scale: compact.pressed ? 0.88 : root.shown || compact.containsMouse ? 1.1 : 1
             Behavior on scale { SpringAnimation { spring: 3; damping: 0.3; epsilon: 0.002 } }
         }
@@ -493,11 +496,11 @@ PlasmoidItem {
             scale: root.barScale * 1.12       // vector, stays crisp
             // light on the accent fill: a white core and orbits with a breath of the tertiary,
             // candy satellites
-            c1: "#ffffff"
-            c2: C.mix(pal.tertiary, "#ffffff", 0.55)
-            c3: C.mix(pal.red, "#ffffff", 0.15)
-            c4: C.mix(pal.teal, "#ffffff", 0.15)
-            glow: "#ffffff"
+            c1: compact.ink
+            c2: C.mix(pal.tertiary, compact.ink, 0.55)
+            c3: C.mix(pal.red, compact.ink, 0.15)
+            c4: C.mix(pal.teal, compact.ink, 0.15)
+            glow: compact.dark ? pal.primary : "#ffffff"
         }
         // under the pointer it speaks the launcher's focus language: the white ring its tiles wear (the
         // island's own glow brightens with it). It traces the island as the bar's style draws it (BarContext): a

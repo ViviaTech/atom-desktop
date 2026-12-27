@@ -86,7 +86,9 @@ Item {
             horizontalAlignment: Image.AlignLeft
             sourceSize.width: Math.max(64, Math.round(Math.min(col.width, cap.d(520) * cap.fitK)))
             width: Math.min(col.width, cap.d(520) * cap.fitK, implicitWidth)
-            height: Math.min(cap.d(170) * cap.fitK, implicitHeight * width / Math.max(1, implicitWidth))
+            property real tall: 0.4         // (of itself, once it's read: an implicitHeight in the binding goes round in circles)
+            onStatusChanged: if (status === Image.Ready && implicitWidth > 0) tall = implicitHeight / implicitWidth
+            height: Math.min(cap.d(170) * cap.fitK, width * tall)
             layer.enabled: visible && cap.rice.light
             layer.effect: MultiEffect {
                 shadowEnabled: true

@@ -13,6 +13,10 @@ const KINDS = [["atom", "Atom's"], ["module", "Add-ons"], ["button", "Buttons"],
 // what Atom's own widgets open, where that's set
 const OPENS = { "com.viviatech.launcher": ["launcher"], "com.viviatech.status": ["panels", "control"], "com.viviatech.clock": ["panels", "calendar"], "com.viviatech.glimpse": ["taskbar", "strip"], "com.viviatech.sysstats": ["panels", "stats"],
                 "com.viviatech.storage": ["panels", "stats"], "com.viviatech.network": ["panels", "stats"], "com.viviatech.button#atom/clipboard": ["panels", "clipboard"] }
+// how thick it can be: things on it grow along, and past this their proportions go
+const thick = c => { const n = c.arrangement.usualThickness || 52, now = Number(c.get("bar.window.thickness")) || n; return [Math.min(now, Math.round(Math.min(n, 52) * 0.65)), Math.max(now, Math.round(Math.max(n, 52) * 1.8))] }
+// what the style worn there follows, of what a panel can do (its addon.json: `honours`)
+const does = c => (c.thing("style", c.get("bar.style")) || {}).honours || ["position", "alignment", "length", "opacity"]
 const px = (key, name, line, lo, hi, step) => R.opt("bar.window." + key, { t: "Number", name: name, line: line, option: { kind: "number", lo: lo, hi: hi, step: step, unit: "px" } })
 
 const place = {
@@ -22,22 +26,22 @@ const place = {
     groups: c => {
         const theirs = R.group("kde", "", c.kdePanels.map(k => R.note("kde " + k.bar, "swap_horiz", "There's a panel of KDE's here", "Atom can take it over: what's on it stays, with its settings. Undo gives it back.", [R.act("Make it Atom's", "auto_fix", "", "takeBar", { with: k.bar, strong: !c.barNow })])))
         if (!c.barNow) return [theirs, c.kdePanels.length ? null : R.group("none", "", [R.note("none", "info", "No taskbar of Atom's here", "It could get one like the other screens'.", [R.act("Add one", "add", "", "newBar", { strong: true })])]), strip(c)].filter(g => g)
-        const style = c.thing("style", c.get("bar.style")) || {}, does = style.honours || ["position", "alignment", "length"]
+        const style = c.thing("style", c.get("bar.style")) || {}, follows = does(c)
         const bars = c.arrangement.named, second = c.arrangement.second
         return [
             R.group("which", "", [bars.length > 1 && R.opt("bar.which", { t: "Choice", name: "Which one", line: "This screen has " + (bars.length === 2 ? "two" : bars.length) + ". Or press it in the picture.", of: bars.map(b => [b.id, b.name]), run: "pickBar" })]),
             theirs,
             R.group("style", "", [R.drawn("Styles", { path: "bar.style", name: "Style" })].concat((style.options || []).map(o => R.opt("bar.option." + o.id, { option: o })))),
             R.group("where", "Where it stands", [
-                does.indexOf("position") >= 0 && R.opt("bar.window.location", { half: does.indexOf("length") >= 0, t: "Edge", name: "Edge", line: "The side of the screen it's on.", of: EDGES }),
-                does.indexOf("length") >= 0 && R.opt("bar.window.lengthMode", { half: does.indexOf("position") >= 0, t: "Choice", name: "Length", line: "How much of its edge it takes.", of: LENGTHS.filter(l => l[0] !== "custom" || c.get("bar.window.lengthMode") === "custom") }),
-                does.indexOf("alignment") >= 0 && c.get("bar.window.lengthMode") !== "fill" && R.opt("bar.window.alignment", { t: "Choice", name: "Where on it", line: "Along its edge.", of: [["left", "Start"], ["center", "Centre"], ["right", "End"]] }),
-                px("thickness", "Thickness", "What's on it grows along.", 24, 160, 1)]),
+                follows.indexOf("position") >= 0 && R.opt("bar.window.location", { half: follows.indexOf("length") >= 0, t: "Edge", name: "Edge", line: "The side of the screen it's on.", of: EDGES }),
+                follows.indexOf("length") >= 0 && R.opt("bar.window.lengthMode", { half: follows.indexOf("position") >= 0, t: "Choice", name: "Length", line: "How much of its edge it takes.", of: LENGTHS.filter(l => l[0] !== "custom" || c.get("bar.window.lengthMode") === "custom") }),
+                follows.indexOf("alignment") >= 0 && c.get("bar.window.lengthMode") !== "fill" && R.opt("bar.window.alignment", { t: "Choice", name: "Where on it", line: "Along its edge.", of: [["left", "Start"], ["center", "Centre"], ["right", "End"]] }),
+                px("thickness", "Thickness", "What's on it grows along.", thick(c)[0], thick(c)[1], 1)]),
             R.group("more", "", [
                 R.door("material", "Material", "texture", c.said("taskbar.material"), "What it's made of.", { mat: "taskbar" }),
                 R.door("behaves", "How it behaves", "motion_mode", (HIDES.find(h => h[0] === c.get("bar.window.hiding")) || ["", ""])[1], "When it hides, and on which screen it is."),
-                R.door("docked", "When a window touches it", "vertical_align_bottom", (DOCKS.find(d => d[0] === c.get("bar.window.opacity")) || ["", ""])[1], "When it becomes one calm plate, and what lies over it."),
-                R.door("exact", "Exact measures", "straighten", "", "How long it is, how far along its edge, and whether it floats.")]),
+                follows.indexOf("opacity") >= 0 && R.door("docked", "When a window touches it", "vertical_align_bottom", (DOCKS.find(d => d[0] === c.get("bar.window.opacity")) || ["", ""])[1], "When it becomes one calm plate, and what lies over it."),
+                R.door("exact", "Exact measures", "straighten", "", "How long it is, and how far along its edge.")]),
             R.group("on", "What's on it", [c.arrangement.ways.length > 1 && R.opt("bar.way", { t: "Choice", name: "Start from", line: "What it doesn't have waits under the picture, with its settings.", of: c.arrangement.ways.map(w => [w.id, w.name, (w.line || "") + (w.id === style.layout ? " It goes well with " + style.name + "." : "")]), run: "arrangeBar" }),
                 R.drawn("Things", { key: "islands", name: "", of: c.arrangement.islands.map(i => ({ key: i.id, to: [i.id], name: i.name, sum: i.items.length > 1 ? i.items.length + " widgets" : "", icon: "crop_7_5" })) })]),
             strip(c),
@@ -51,11 +55,11 @@ const place = {
         docked: c => { const m = R.material(c, "taskbar.docked", "When a window touches it", "When it becomes one calm plate, and what lies over it.")
             return Object.assign(m, { groups: [R.group("when", "", [R.opt("bar.window.opacity", { t: "Choice", name: "It becomes one plate", line: "The gaps close and its islands become one.", of: DOCKS })]), R.group("over", "Over it then", [])].concat(m.groups) }) },
         exact: c => { const w = c.shown.w || 2560, h = c.shown.h || 1440, side = ["left", "right"].indexOf(c.get("bar.window.location")) >= 0, edge = side ? h : w, own = c.get("bar.window.lengthMode") === "custom"
-            return { name: "Exact measures", icon: "straighten", line: "How long it is, how far along its edge, and whether it floats.", groups: [R.group("g", "", [
+            return { name: "Exact measures", icon: "straighten", line: "How long it is, and how far along its edge.", groups: [R.group("g", "", [
                 R.opt("bar.window.lengthMode", { t: "Choice", name: "Length", line: "By hand: as long as you say.", of: LENGTHS }),
                 own && px("minimumLength", "Shortest", "However little is on it.", 160, edge, 10), own && px("maximumLength", "Longest", "Past it, things fold.", 160, edge, 10),
                 c.get("bar.window.lengthMode") !== "fill" && px("offset", "Moved along it", "From where it would stand.", 0, Math.round(edge / 2), 5),
-                R.opt("bar.window.floats", { t: "Choice", name: "Off its edge", line: "A small gap between it and the edge of the screen.", of: [["off", "On the edge"], ["applets", "Islands float"], ["panel", "All of it floats"]] })])] } },
+                (does(c).indexOf("floating") >= 0 || c.get("bar.window.floats") === "panel") && R.opt("bar.window.floats", { t: "Choice", name: "Off its edge", line: "A small gap between it and the edge of the screen.", of: [["off", "On the edge"], ["panel", "It floats"]] })])] } },
         all: c => ({ name: "Add a widget", icon: "add_circle", line: "It gets an island of its own; drag it from there, or drag it straight onto one.", groups: [
             R.group("away", c.arrangement.away.length ? "Put away" : "", c.arrangement.away.map(w => R.drawn("Away", { key: "away " + w.id, name: w.name, line: w.line, symbol: w.symbol, icon: w.icon, id: w.id })))]
             .concat(KINDS.map(k => R.group(k[0], k[1], c.arrangement.more.filter(w => w.group === k[0]).map(w => R.drawn("Add", { key: "add " + w.id, name: w.name, line: w.description || "", symbol: w.symbol, theme: w.icon, run: "addToBar", with: w.id }))))) }),
@@ -86,7 +90,9 @@ const place = {
     },
     adding: "Put it on the taskbar",
     adds: c => c.arrangement.away.map(w => R.drawn("Add", { name: w.name, line: w.line, symbol: w.symbol, run: "putBack", with: w.id })).concat(c.arrangement.more.map(w => R.drawn("Add", { name: w.name, line: w.description || "", symbol: w.symbol, run: "addToBar", with: w.id }))),
-    way: (c, at) => at.length === 2 && at[1] in c.arrangement.things && !c.arrangement.island(at[1]) ? c.arrangement.path(at[1]) : at,
+    // (a widget by its number alone, or one that's on another island by now)
+    way: (c, at) => { const w = at[at.length - 1], i = at.length === 3 ? c.arrangement.island(at[1]) : null
+        return at.length === 2 && w in c.arrangement.things && !c.arrangement.island(w) || at.length === 3 && w in c.arrangement.things && !(i && i.items.length > 1 && i.items.some(x => String(x.id) === w)) ? c.arrangement.path(w) : at },
     applet: (c, at) => {
         const i = at.length > 1 ? c.arrangement.island(at[1]) : null, w = !i ? null : at.length === 3 ? c.arrangement.things[at[2]] : i.items.length === 1 ? i.items[0] : null
         return w && w.own ? w.applet : null

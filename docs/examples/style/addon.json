@@ -9,7 +9,7 @@
   "brings": [
     {
       "kind": "style",
-      "honours": ["position", "alignment", "length", "size", "visibility"],
+      "honours": ["position", "alignment", "length", "size", "visibility", "opacity"],
       "window": {"floating": false, "lengthMode": "fill"},
       "options": [
         {"id": "corner", "type": "choice", "name": "Corners", "of": {"square": "Square", "soft": "Soft"}, "default": "square"},

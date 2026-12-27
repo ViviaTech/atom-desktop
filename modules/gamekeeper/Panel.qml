@@ -80,7 +80,7 @@ SheetContent {
     function spoken() {
         const g = sel < firstGame ? cont : rest[sel - firstGame], n = notes[sel - firstNote]
         return selGame ? !g ? "" : atSwitch ? "Let Game Keeper tune " + g.name + ", switch, " + (tuned(g) ? "on" : "off") : g.name + ", " + (g.running ? "show it" : "play") + ", " + stateOf(g)
-             : sel < firstMode ? n.title + ", " + n.body
+             : sel < firstMode ? !n ? "" : n.title + ", " + n.body
              : sel < settingsAt ? "Controller: " + modes[sel - firstMode][1] + (modes[sel - firstMode][2] === modeNow ? ", chosen" : "") : "Settings, button"
     }
 

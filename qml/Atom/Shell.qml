@@ -453,10 +453,9 @@ QtObject {
         else delete next[scr]
         sheets = next
     }
-    function underSheet(r, scr) {
-        const s = sheets[scr]
-        return !!s && !!r && s.x < r.x + r.width && r.x < s.x + s.width && s.y < r.y + r.height && r.y < s.y + s.height
-    }
+    function underSheet(r, scr) { return shell.over(sheets[scr], r) }
+    function underNews(r, scr) { return shell.over(cards[scr], r) }           // (the cards themselves, over a spot anywhere)
+    function over(s, r) { return !!s && !!r && s.x < r.x + r.width && r.x < s.x + s.width && s.y < r.y + r.height && r.y < s.y + s.height }
     // Where a screen's notification cards are (screen -> a rect in global logical pixels; none: no entry), and whether they
     // sit over an item's spot on the bar: a hint there would come up under them, half of it showing.
     property var cards: ({})

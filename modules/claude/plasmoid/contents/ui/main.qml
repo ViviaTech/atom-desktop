@@ -456,7 +456,7 @@ PlasmoidItem {
     Connections { target: Shell; function onBarChanged() { remeasure.restart() } }
     onMyScreenChanged: remeasure.restart()
 
-    readonly property bool roofFree: root.roofAllowed && barSeen && !screenBusy && !!roofRect && !Windows.occupied(roofRect) && !Shell.underSheet(roofRect, myScreenName)
+    readonly property bool roofFree: root.roofAllowed && barSeen && !screenBusy && !!roofRect && !Windows.occupied(roofRect) && !Shell.underSheet(roofRect, myScreenName) && !Shell.underNews(roofRect, myScreenName)
     property bool roofOk: false             // roofFree for a moment: a window dragged past doesn't bounce Clawd
     onRoofFreeChanged: { if (!roofFree) { roofSettle.stop(); roofOk = false } else roofSettle.restart() }
     Timer { id: roofSettle; interval: 450; onTriggered: root.roofOk = root.roofFree }

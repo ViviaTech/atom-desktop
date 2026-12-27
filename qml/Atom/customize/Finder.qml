@@ -17,7 +17,10 @@ Item {
     property var pages: []                      // the system's settings (`rice.py pages`)
     property int at: 0
     readonly property var hits: finder.open ? Find.found(finder.all, line.text, 8) : []
-    onHitsChanged: finder.at = 0
+    onHitsChanged: { finder.at = 0; finder.rest = pointer.point.scenePosition; finder.meant = false }
+    // (a result that comes under a pointer that rests there isn't picked by it: it has to move)
+    property point rest
+    property bool meant: false
     signal chosen(var hit)
     signal shut()
 
@@ -50,6 +53,7 @@ Item {
         Behavior on y { NumberAnimation { duration: Tokens.base; easing.type: Easing.OutCubic } }
         Behavior on height { enabled: finder.open; NumberAnimation { duration: Tokens.fast; easing.type: Easing.OutCubic } }
         MouseArea { anchors.fill: parent }
+        HoverHandler { id: pointer; onPointChanged: if (!finder.meant && Math.hypot(point.scenePosition.x - finder.rest.x, point.scenePosition.y - finder.rest.y) > 3) finder.meant = true }
         Column {
             id: inside
             x: finder.ui.d(12); y: finder.ui.d(12)
@@ -83,7 +87,8 @@ Item {
                     line: modelData.line
                     width: inside.width; height: finder.ui.d(52)
                     radius: finder.ui.d(16)
-                    onHoveredChanged: if (hovered) finder.at = index
+                    readonly property bool pointed: hovered && finder.meant
+                    onPointedChanged: if (pointed) finder.at = index
                     onPressed: finder.choose(index)
                     Rectangle { anchors.fill: parent; radius: hit.radius; color: finder.at === hit.index ? finder.ui.g2 : "transparent"; Behavior on color { ColorAnimation { duration: Tokens.fast } } }
                     Sym { id: sign; anchors { left: parent.left; leftMargin: finder.ui.d(16); verticalCenter: parent.verticalCenter } ui: finder.ui; text: hit.modelData.icon || "tune" }

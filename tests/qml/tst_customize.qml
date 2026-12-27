@@ -238,6 +238,7 @@ TestCase {
     function test_way() {
         const c = here()
         compare(Places.way(c, ["taskbar", "3"]), ["taskbar", "both", "3"])              // (a widget by its number alone)
+        compare(Places.way(c, ["taskbar", "elsewhere", "3"]), ["taskbar", "both", "3"])  // (one that was on another island before: an Undo)
         compare(Places.levels(c, ["taskbar", "both", "3"]).length, 3)
         compare(Places.levels(c, ["taskbar", "gone", "3"]).length, 1)
         compare(Places.levels(c, ["nowhere"]).length, 0)

@@ -109,14 +109,14 @@ Item {
             return !i ? undefined : w[2] === "zone" ? i.zone : i.props[w[2]] !== undefined ? i.props[w[2]] : o ? o.default : undefined
         }
         if (key === "way") return c.arrangement.way
-        if (key === "window.floats") return c.barWindow.floating ? "panel" : c.barWindow.floatingApplets ? "applets" : "off"
+        if (key === "window.floats") return c.barWindow.floating ? "panel" : "off"
         return c.barWindow[key.slice(7)]
     }
     function setBar(key, v) {
         const say = (what, words) => c.model.run("bar:" + key, c.model.riceCmd(["bar", what].concat(c.model.barArgs(), words)))
         if (key === "style") say("style", [v])
         else if (key.startsWith("option.")) say("option", [key.slice(7) + "=" + v])
-        else say("set", key === "window.floats" ? ["floating=" + (v === "panel"), "floatingApplets=" + (v === "applets")]
+        else say("set", key === "window.floats" ? ["floating=" + (v === "panel"), "floatingApplets=false"]
                       : key === "window.maximumLength" ? ["maximumLength=" + v, "length=" + v] : [key.slice(7) + "=" + v])
     }
 

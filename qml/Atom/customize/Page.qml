@@ -42,6 +42,10 @@ Item {
         if (Shell.debug) console.warn("ATOM customize at", JSON.stringify(page.at), "pose", page.pose)
     }
     function back() { page.go(page.at.slice(0, -1)) }
+    // what it stands in is gone, or somewhere else now (an Undo, a widget moved from a terminal): it goes after it, or a step out
+    readonly property bool lost: !page.wish && page.at.length > 0 && page.levels.length < page.at.length
+    onLostChanged: if (page.lost) follow.restart()
+    Timer { id: follow; interval: 300; onTriggered: if (page.lost) page.go(page.at) }
     readonly property var crumbs: [{ name: "Customize", at: [] }].concat(page.levels.map(l => ({ name: l.name, at: l.at })))
     function goAsked() {
         const a = Shell.args || {}

@@ -25,6 +25,8 @@ import QtQuick.Layouts
 //   notch      its island is a notch: flush with the screen's edge, and with the corner where it's the bar's first or last
 //              there (`cornerStart`, `cornerEnd`), so only the corners toward the desktop are round
 //   inset      its island's look is drawn this far inside its rect (a tile on a plate)
+//   jewel      its island is filled with the accent: what stands on it is white, whatever the bar's own colours (in liquid glass it's
+//              only tinted, and light where the picture is)
 //   island     the id of the widget's island ("" on KDE's panel)
 //   fitStep    the bar's fit step (Rice/BarFit.qml), -1 where the bar doesn't work it out (KDE's panel: BarFit does)
 //   bar        the Atom Bar itself (null on KDE's panel), for what isn't here yet
@@ -92,6 +94,7 @@ QtObject {
     readonly property real inset: ctx.barStyle ? ctx.barStyle.islandInset : 0
     readonly property bool cornerStart: !!ctx.islandInfo && ctx.islandInfo.cornerStart
     readonly property bool cornerEnd: !!ctx.islandInfo && ctx.islandInfo.cornerEnd
+    readonly property bool jewel: !ctx.atom || !!ctx.islandInfo && (ctx.islandInfo.props || {}).role === "jewel" && !(ctx.barStyle && ctx.barStyle.liquid === true)
     readonly property string island: ctx.atom ? ctx.slot.islandId : ""
     readonly property int fitStep: ctx.atom ? (ctx.bar ? ctx.bar.fitStep : 0) : -1
 }
