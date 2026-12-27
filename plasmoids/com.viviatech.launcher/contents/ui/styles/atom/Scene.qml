@@ -22,7 +22,7 @@ Item {
         opacity: !glass ? (scene.stage.priming && scene.stage.phase === "closed" ? 0.0015 : scene.stage.bgO)
                         : (scene.stage.priming && scene.stage.phase === "closed" ? 0 : 1)
         veil: 0
-        offsetY: scene.stage.topGap
+        room: scene.stage.gap
         lensCenter: scene.stage.atomAt
         lensRadius: scene.stage.page === "home" ? scene.stage.d(145) * scene.stage.atomK : 0
         grained: false

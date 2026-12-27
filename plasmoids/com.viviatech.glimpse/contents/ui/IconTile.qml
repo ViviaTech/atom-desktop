@@ -41,7 +41,9 @@ Item {
     property real pop: 0                    // 0 = hidden, 1 = in place
     property int delay: 0
     readonly property int iconY: Math.round((g.barH - g.iconSize) / 2) - 1
-    width: g.fitSlot + (name.visible ? name.width + 4 : 0)
+    readonly property int iconX: Math.round((g.fitSlot - g.iconSize) / 2)
+    readonly property string edge: g.edge
+    width: g.fitSlot + (g.cfg.showNames && !g.sideways ? name.width + 4 : 0)
     height: g.barH
 
     // the app's light on the glass under it, only while a window of it is out on this screen: kept to
@@ -64,10 +66,15 @@ Item {
         }
     }
 
+    Upright {
+        edge: tile.edge
+        x: tile.iconX
+        y: tile.iconY
+        wide: g.iconSize
+        high: g.iconSize
+        transform: Translate { y: (1 - tile.pop) * g.px(6) }
     Item {
         id: art
-        x: Math.round((g.fitSlot - g.iconSize) / 2)
-        y: tile.iconY
         width: g.iconSize
         height: g.iconSize
         opacity: tile.pop
@@ -78,7 +85,6 @@ Item {
         property real far: tile.away ? 1 : 0
         Behavior on far { NumberAnimation { duration: Tokens.base; easing.type: Tokens.move } }
         scale: (0.92 + 0.08 * tile.pop) * mag * (1 - 0.14 * far)
-        transform: Translate { y: (1 - tile.pop) * g.px(6) }
         layer.enabled: far > 0
         layer.sourceRect: Qt.rect(0, 0, width + 2 * g.px(6) + 2, height)    // room for the stacked copies
         layer.effect: MultiEffect { brightness: -0.42 * art.far; saturation: -0.3 * art.far }
@@ -108,8 +114,8 @@ Item {
     // how many windows, when more than one
     Rectangle {
         visible: tile.count > 1
-        x: art.x + g.iconSize - width * 0.55
-        y: art.y + g.iconSize - height * 0.7
+        x: g.iconSize - width * 0.55
+        y: g.iconSize - height * 0.7
         height: g.px(14)
         width: Math.max(height, countText.implicitWidth + g.px(8))
         radius: height / 2
@@ -128,13 +134,19 @@ Item {
             font.features: ({ "tnum": 1 })
         }
     }
+    }
 
-    // app name, when enabled in the settings
+    // app name, when enabled in the settings (a side has no room for it: the tab says it)
+    Upright {
+        id: named
+        edge: tile.edge
+        visible: g.cfg.showNames && !g.sideways
+        x: g.fitSlot - 4
+        y: tile.iconY + Math.round((g.iconSize - height) / 2)
+        wide: name.width
+        high: name.implicitHeight
     Text {
         id: name
-        visible: g.cfg.showNames
-        x: g.fitSlot - 4
-        anchors.verticalCenter: art.verticalCenter
         width: Math.min(implicitWidth, g.px(120))
         text: tile.appName
         elide: Text.ElideRight
@@ -144,10 +156,11 @@ Item {
         font.pixelSize: g.px(Tokens.size.label)
         font.weight: tile.active ? Font.DemiBold : Font.Medium
     }
+    }
 
     // focused: a lit stretch of the lip under the icon
     Rectangle {
-        x: art.x + (g.iconSize - width) / 2
+        x: tile.iconX + (g.iconSize - width) / 2
         y: g.barH - height - 1
         width: tile.active ? g.px(16) : 0
         height: 3
@@ -165,7 +178,7 @@ Item {
     }
     // a window out here: dot; this screen's windows of it all minimized: ring
     Rectangle {
-        x: art.x + (g.iconSize - width) / 2
+        x: tile.iconX + (g.iconSize - width) / 2
         y: g.barH - height - 1
         visible: !tile.active && (tile.here || tile.minimizedHere)
         width: 4
@@ -195,6 +208,8 @@ Item {
     PlasmaExtras.Menu {
         id: menu
         visualParent: tile
+        placement: g.edge === "bottom" ? PlasmaExtras.Menu.TopPosedLeftAlignedPopup : g.edge === "left" ? PlasmaExtras.Menu.RightPosedTopAlignedPopup
+                 : g.edge === "right" ? PlasmaExtras.Menu.LeftPosedTopAlignedPopup : PlasmaExtras.Menu.BottomPosedLeftAlignedPopup
         readonly property string url: String(tile.model.LauncherUrlWithoutIcon || "")
         onStatusChanged: {
             g.menuOpen = status === PlasmaExtras.Menu.Open || status === PlasmaExtras.Menu.Opening
@@ -223,7 +238,7 @@ Item {
     Connections {
         target: g
         function onShelfRevealed() {
-            tile.delay = tile.pop > 0.05 ? 0 : Math.min(8, Math.round(tile.mapToItem(null, 0, 0).x / g.fitSlot)) * Tokens.ms(12)
+            tile.delay = tile.pop > 0.05 ? 0 : Math.min(8, Math.round(tile.mapToItem(null, 0, 0)[g.sideways ? "y" : "x"] / g.fitSlot)) * Tokens.ms(12)
             foldAnim.stop()
             popAnim.restart()
         }

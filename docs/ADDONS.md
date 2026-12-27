@@ -9,7 +9,7 @@ and Atom's own things are the same folders with the same file: what they can do,
 - [addon.json](#addonjson)
 - [Options](#options)
 - [What it can bring](#what-it-can-bring)
-- [On the taskbar](#on-the-taskbar) · [On the desktop](#on-the-desktop) · [In the strip at the top](#in-the-strip-at-the-top) · [Panels](#panels) · [Switches and what works in the background](#switches-and-what-works-in-the-background) · [Hooks](#hooks)
+- [On the taskbar](#on-the-taskbar) · [On the desktop](#on-the-desktop) · [In the app drawer](#in-the-app-drawer) · [Panels](#panels) · [Switches and what works in the background](#switches-and-what-works-in-the-background) · [Hooks](#hooks)
 - [What Atom hands your QML](#what-atom-hands-your-qml)
 - [Sharing it](#sharing-it)
 - [When something goes wrong](#when-something-goes-wrong)
@@ -157,7 +157,7 @@ a `name`, a `line`, an `icon`, `words`, and a `file`, where it isn't called as A
 | `widget` | something that stands on the desktop | `Widget.qml` | [countdown](examples/widget) |
 | `face` | how the time looks, on the desktop and the lock screen | `Face.qml` | [corner](examples/face) |
 | `figure` | something that sits on a widget of the desktop, or something it says there | `Figure.qml` | [sprout](examples/figure) |
-| `strip` | something in the strip at the top of the screens | `Strip.qml` | [daylight](examples/strip) |
+| `strip` | something in the app drawer, the band along an edge of the screens | `Strip.qml` | [daylight](examples/strip) |
 | `ring` | how the focus is shown | `Motion.qml` | [brackets](examples/ring) |
 | `material` | what surfaces and windows are made of | `material.glsl` | [ember](examples/material) |
 | `panel` | what opens from the taskbar, a key or a command, on Atom's sheet | a `SheetPanel` | [focus](examples/panel) |
@@ -297,15 +297,18 @@ options that takes it off; with `"stands": false` it only has something to say. 
 {priority: 1, text: "High tide at 14:20", color: "#4488cc", onClick: () => ...})`, and `widget.hush("marta.tides")` when that's over and in
 `Component.onDestruction`. One message is shown at a time, the highest `priority`.
 
-## In the strip at the top
+## In the app drawer
 
-A `strip` is drawn over the band at the top of every screen, and over a fullscreen window if it wants to be. Clicks go through it. Its
-root is an `Item` that Atom makes as wide as the screen and as high as the band, handed what it has a property for:
+A `strip` is drawn over the app drawer at rest, the band along an edge of every screen, and over a fullscreen window if it wants to be.
+Clicks go through it. The drawer can be on any edge: draw as if it were the top one, and Atom shows it where it is (mirrored at the bottom
+and on the left, turned on the right), so keep words out of it. Its root is an `Item` that Atom makes as wide as that edge is long and as
+high as the band, handed what it has a property for:
 
 | property | |
 |---|---|
 | `stripH` | how high the band is: nothing is drawn below it (over a fullscreen window there are a few px more) |
 | `screenObj` | the screen: `name`, `width` ... |
+| `edge` | the edge it's on: `top`, `bottom`, `left` or `right` |
 | `pal` | the screen's palette |
 | `fullscreen` | something covers the screen |
 

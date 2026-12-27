@@ -181,7 +181,7 @@ Item {
             const r = rows.itemAt(i)
             if (!r || !r.shown) continue
             const g = r.mapToItem(null, r.width / 2, r.height / 2)
-            const at = Math.abs(r.off) > 1 ? "" : " at " + Math.round((s.screenObj ? s.screenObj.virtualX : 0) + g.x)
+            const at = Math.abs(r.off) > 1 ? "" : " at " + Math.round((s.screenObj ? s.screenObj.virtualX : 0) + (s.gap ? s.gap.left : 0) + g.x)
                                                 + " " + Math.round((s.screenObj ? s.screenObj.virtualY : 0) + (s.topGap || 0) + g.y - nl.glide * nl.rowH)
             out.push((r.off > 0 ? "+" : "") + r.off + " " + r.it.name + at)
         }

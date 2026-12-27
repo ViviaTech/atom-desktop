@@ -167,7 +167,7 @@ Item {
             if (isl) out.push(Object.assign({ layer: "taskbar", id: i.id, name: i.name }, isl))
         }
         for (const o of arr ? arr.others : []) out.push(Object.assign({ layer: "taskbar", r: 14 }, o, { id: "bar:" + o.id }))
-        for (const w of stage.layers.taskbar) if (w.h < 60 && w.y < 4 && !(arr && arr.bars.some(b => b.edgeName === "top"))) out.push({ layer: "taskbar", id: "strip", name: "Top strip", x: w.x, y: w.y, w: w.w, h: w.h, r: 4 })
+        if (arr && arr.drawerRect) out.push(Object.assign({ layer: "taskbar", id: "strip", name: "App drawer", r: 4 }, arr.drawerRect))
         return out
     }
     Stage {

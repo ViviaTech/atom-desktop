@@ -17,9 +17,10 @@ QtObject {
     property bool pad: false                // a controller is connected
     readonly property bool open: Shell.kind === "welcome"
 
+    readonly property string drawer: { const r = Shell.drawerRoom(Array.from(Qt.application.screens).find(s => s.name === screen)); return ["top", "bottom", "left", "right"].find(e => r[e] > 0) || "" }     // the edge the app drawer is on
     readonly property var steps: [
         { id: "launcher", title: "Open the launcher", sub: "Your apps, games and search", glyph: "apps", key: "Meta" },
-        Shell.island("strip", screen) ? { id: "edge", title: "Touch the top edge", sub: "Your windows, on a strip", glyph: "keyboard_arrow_up", key: "" } : null,
+        drawer ? { id: "edge", title: "Touch the " + drawer + " edge", sub: "The app drawer: your open windows", glyph: ({ top: "keyboard_arrow_up", bottom: "keyboard_arrow_down", left: "keyboard_arrow_left", right: "keyboard_arrow_right" })[drawer], key: "" } : null,
         { id: "look", title: "Make it yours", sub: "Wallpaper, colours, every layer", glyph: "layers", key: "" },
         pad ? { id: "pad", title: "Use your controller", sub: "Everything here works with it", glyph: "sports_esports", key: "" } : null,
         { id: "control", title: "Open the Control Center", sub: "Sound, networks, quick switches", glyph: "tune", key: Hotkeys.text("control") },

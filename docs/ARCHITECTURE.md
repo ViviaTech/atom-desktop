@@ -83,7 +83,7 @@ look), what `atom doctor` says of a wrong one, and the shell's own reading (`qml
   screen has of its own is under `screens.<display id>`. One rule everywhere: this screen's own, else everybody's, else the
   default. A value that can't be is as if it weren't there. The file has only what was chosen, never a default.
 - `stores.py` says where the few that aren't in `settings.json` are kept (the hand-picked colours, the keyboards' lights, the
-  top strip's), so nothing else has to know.
+  app drawer's), so nothing else has to know.
 - Read with `options.get("desk.clock.date", screen)`, change with `options.change({"desk.clock.date": "short"}, screens)`: checked, kept,
   undoable and shown. In QML `Atom.Prefs` watches the file and has the same rule: `Prefs.get("taskbar.tint", pal)`.
 - `format.py` brings the files of an older Atom to today's names (`migrate.py` does it once, and keeps the settings as they
@@ -166,7 +166,7 @@ it, for the page's angle; made only when the page asks). `show.ask` and `lock.as
 ## Customize (`qml/Atom/customize/`)
 
 The page for everything there is to set of the desktop (`atom customize [PLACE...] [--screen NAME]`, Shell kind `customize`). The desktop
-lifts off the screen and comes apart into its layers, far to near: wallpaper, desktop, taskbar with the top strip, windows, launcher, panels,
+lifts off the screen and comes apart into its layers, far to near: wallpaper, desktop, taskbar with the app drawer, windows, launcher, panels,
 pointer. Press one and it stands beside a sheet with what there is to set of it; what stands on it opens a sheet further in (taskbar > island
 > widget). It covers one screen, and another screen's desktop can take the place in the picture.
 

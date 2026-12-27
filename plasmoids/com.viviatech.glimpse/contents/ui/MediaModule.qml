@@ -2,7 +2,7 @@ import QtQuick
 import org.kde.kirigami as Kirigami
 import Rice
 
-// Now playing, floating on the right of the opened band: art, title and artist, previous /
+// Now playing, floating at the end of the opened band: art, title and artist, previous /
 // play-pause / next and a thin progress line. Not there while nothing plays (no player, or stopped).
 // The progress only ticks, and the little level meter on the art only moves, while the band is open.
 Item {
@@ -10,6 +10,7 @@ Item {
     property var g                          // the Glimpse root
     property bool open: false               // the band is open
     property real pop: 0                    // the band's icons fade in; this follows along
+    property bool tall: false               // the drawer is on a side of the screen: one under the other, no words
 
     NowPlaying { id: now; ticking: media.open; step: 1000 }     // (counts the progress only while open)
     readonly property var player: now.player
@@ -26,31 +27,15 @@ Item {
     function esc(t) { return String(t ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") }
     readonly property int h: g.barH - 8
     readonly property int pad: 4
-    implicitWidth: row.implicitWidth + 2 * pad + g.px(4)
-    height: h
+    implicitWidth: tall ? h : row.implicitWidth + 2 * pad + g.px(4)
+    implicitHeight: tall ? row.implicitHeight + 2 * pad + g.px(4) : h
     property real presence: present ? 1 : 0
     Behavior on presence { NumberAnimation { duration: Tokens.base; easing.type: Tokens.enter } }
     opacity: presence * pop
     visible: opacity > 0
 
-    // the album art lights the glass under the module, like the apps do under their icons
+    readonly property color tint: C.appTint(artColors, g.cPrimary)      // the album art's
     ImagePalette { id: artColors; source: media.artUrl }
-    Item {
-        x: -g.px(24)
-        y: -media.y
-        width: media.width + 2 * g.px(24)
-        height: g.barH
-        clip: true
-        AppGlow {
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: g.barH - 6 - height / 2
-            width: parent.width
-            flat: Math.min(0.62, 70 / Math.max(1, width))
-            tint: C.appTint(artColors, g.cPrimary)
-            strength: media.playing ? 0.32 : 0.16
-            Behavior on strength { NumberAnimation { duration: Tokens.base } }
-        }
-    }
 
     Rectangle {
         anchors.fill: parent
@@ -60,18 +45,20 @@ Item {
         border.color: C.alpha(g.pal.edge, Tokens.alpha.outline)
     }
 
-    Row {
+    Grid {
         id: row
         x: media.pad
-        anchors.verticalCenter: parent.verticalCenter
-        spacing: g.px(8)
+        y: media.tall ? media.pad : Math.round((parent.height - height) / 2)
+        columns: media.tall ? 1 : 3
+        spacing: g.px(media.tall ? 2 : 8)
+        horizontalItemAlignment: Grid.AlignHCenter
+        verticalItemAlignment: Grid.AlignVCenter
 
         // album art (or the player's icon), with a tiny level meter while playing
         Item {
             id: art
             width: media.h - 2 * media.pad
             height: width
-            anchors.verticalCenter: parent.verticalCenter
             Kirigami.ShadowedImage {
                 id: cover
                 anchors.fill: parent
@@ -131,7 +118,7 @@ Item {
         // title · artist on one line, the progress under it
         Item {
             id: info
-            anchors.verticalCenter: parent.verticalCenter
+            visible: !media.tall
             Accessible.role: Accessible.Button
             Accessible.name: [media.track, media.artist].filter(w => w).join(", ")
             Accessible.description: media.player ? media.player.identity || "" : ""
@@ -174,9 +161,8 @@ Item {
             }
         }
 
-        Row {
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 0
+        Grid {
+            columns: media.tall ? 1 : 3
             MediaButton {
                 glyph: "skip_previous"
                 name: i18n("Previous")
@@ -210,7 +196,7 @@ Item {
         Accessible.name: name
         Accessible.onPressAction: if (enabled) btn.clicked()
         width: media.g.px(big ? 28 : 24)
-        height: media.h - 2 * media.pad
+        height: media.tall ? media.g.px(big ? 28 : 22) : media.h - 2 * media.pad
         opacity: enabled ? 1 : 0.35
         Rectangle {
             anchors.centerIn: parent

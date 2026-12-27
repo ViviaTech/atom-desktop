@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Shapes
 import QtQuick.Effects
 
-// The bar's silhouette and material: a band hanging from the top edge of the screen, corner to
-// corner, with concave fillets where it meets the sides (so the screen looks rounded below it, as
+// The drawer's silhouette and material: a band hanging from the top edge of the screen (or, in an EdgeFrame, from
+// any other), corner to corner, with concave fillets where it meets the sides (so the screen looks rounded below it, as
 // if the bezel grew) and a tab that drips from its lower edge under the hovered icon (the label).
 // solid: just the bezel colour and a faint rim (the resting strip). Otherwise a smoked-glass drawer
 // slides out from under the resting strip's solid bezel (`bezelH`, which shrinks away as it opens):
@@ -15,6 +15,8 @@ import QtQuick.Effects
 Item {
     id: n
 
+    property string edge: "top"           // which one it really is: the picture under the glass is the right way up
+    property real from: 0                  // how far down its side it begins (px)
     property real bandH: 6
     property real bezelH: 6                // the resting strip's height: stays solid bezel when open
     property real fillet: 14
@@ -38,7 +40,7 @@ Item {
     property color tintC: "transparent"
     property color rimA: "white"
     property color rimB: "white"
-    // the rim's colours left to right, sampled from the wallpaper's top edge (rice.py `_rim`); without
+    // the rim's colours along it, sampled from the wallpaper at that edge (rice.py `_rim`, `_rims`); without
     // them it runs rimA -> rimB
     property var rimStops: []
     property bool shimmer: false           // a slow light drifting along the rim (only while open)
@@ -110,13 +112,19 @@ Item {
         }
 
         Rectangle { anchors.fill: parent; color: n.veilColor }
-        Image {
-            width: n.backdropSize.width
-            height: n.backdropSize.height
-            source: n.backdrop
-            visible: status === Image.Ready && n.glass > 0
-            smooth: true
-            cache: true
+        Upright {
+            edge: n.edge
+            x: -n.from
+            wide: n.backdropSize.width
+            high: n.backdropSize.height
+            visible: picture.status === Image.Ready && n.glass > 0
+            Image {
+                id: picture
+                anchors.fill: parent
+                source: n.backdrop
+                smooth: true
+                cache: true
+            }
         }
         Rectangle {     // colour wash
             anchors.fill: parent

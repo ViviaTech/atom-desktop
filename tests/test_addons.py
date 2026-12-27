@@ -549,7 +549,7 @@ class Command(Home):
         self.assertEqual(self.refused("add", str(d), says="", words=True), "nothing was changed")
         self.assertEqual(store.entries(), {})
         said = self.atom("add", str(d), says="y", words=True)
-        for part in ("Tides 1.0 by Marta R.", "Piece of the top strip “The tide”", "It can do anything your own programs can", "works in the background (tides.service)", "Tides is yours now."):
+        for part in ("Tides 1.0 by Marta R.", "Piece of the app drawer “The tide”", "It can do anything your own programs can", "works in the background (tides.service)", "Tides is yours now."):
             self.assertIn(part, said)
         self.assertIn("* marta.tides", self.atom(words=True))
         off = self.make("marta.waits", on=False)
@@ -563,7 +563,7 @@ class Command(Home):
         (self.home / "src/marta.tides/setup.py").write_text("")
         with mock.patch.object(check, "compiled", lambda d, some: (1, [])):
             said = self.atom("check", str(self.home / "src/marta.tides"), words=True)
-            for part in ("Tides 1.0 → 1.1", "New", "clock face “Harbour”, tides.service in the background, runs setup.py", "Gone", "piece of the top strip “The tide”",
+            for part in ("Tides 1.0 → 1.1", "New", "clock face “Harbour”, tides.service in the background, runs setup.py", "Gone", "piece of the app drawer “The tide”",
                          "draws on the lock screen, beside where your password is typed", "1 QML file compiles"):
                 self.assertIn(part, " ".join(said.split()))
         with mock.patch.object(check, "compiled", lambda d, some: (None, [])):

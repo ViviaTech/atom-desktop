@@ -52,15 +52,20 @@ class Ready(test_undo.Desk):
 class Strip(test_undo.Desk):
     def test_a_choice_is_what_every_taskbar_reads_and_leaves_the_icons_own(self):
         util.save_json(util.STATE / "glimpse.json", {"launcherMark": "glow", "stripHeight": 6})
-        self.assertIsNone(self.rice("top", "strip", "look=line", "height=99", "music=off")[1])
+        self.assertIsNone(self.rice("drawer", "look=line", "height=99", "music=off")[1])
         self.assertEqual(util.load_json(util.STATE / "glimpse.json"),
                          {"launcherMark": "glow", "stripHeight": 16, "glimpseStyle": "hairline", "showMedia": False})
         self.assertEqual([options.get(f"strip.{k}") for k in ("show", "look", "height", "names", "music")], [True, "line", 16, False, False])
+        self.assertIsNone(self.rice("top", "strip", "edge=left")[1])                       # (what it was called until it could go to any edge)
+        self.assertEqual(options.get("strip.edge"), "left")
+        said = self.rice("drawer")[0]
+        self.assertIn("edge left", said)
+        self.assertIn("look line", said)
 
     def test_a_word_it_doesnt_know(self):
         for bad, says in (("look=dots", "one of pills, line"), ("show=maybe", "on or off"), ("height=tall", "a number from 3 to 16"),
-                          ("width=3", "no setting 'strip.width'"), ("names", "atom top strip [KEY=VALUE...]")):
-            self.assertIn(says, str(self.rice("top", "strip", bad)[1]))
+                          ("width=3", "no setting 'strip.width'"), ("edge=middle", "one of top, bottom, left, right"), ("names", "atom drawer [KEY=VALUE...]")):
+            self.assertIn(says, str(self.rice("drawer", bad)[1]))
         self.assertFalse((util.STATE / "glimpse.json").exists())
 
     def test_its_choices_are_glimpses(self):
@@ -70,6 +75,9 @@ class Strip(test_undo.Desk):
             if o.store == "strip":
                 word = options.STORES["strip"].SAYS.get(o.path, {}).get(o.default, o.default) if isinstance(o.default, str) else o.default
                 self.assertEqual(own[o.key], str(word).lower() if isinstance(word, bool) else str(word), o.path)
+        # ... and what the bars take one for that isn't in the file any more (it was put back to its default)
+        said = re.search(r"property var usual: \(\{(.*?)\}\)", (ROOT / "plasmoids/com.viviatech.glimpse/contents/ui/main.qml").read_text(), re.S)[1]
+        self.assertEqual({k: v.strip('"') for k, v in re.findall(r'(\w+): ("\w*"|\w+)', said)}, {k: v for k, v in own.items() if k != "launchers"})
 
 
 if __name__ == "__main__":

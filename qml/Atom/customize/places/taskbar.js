@@ -2,7 +2,7 @@
 .import "rows.js" as R
 .import "kde.js" as Kde
 
-// The taskbar: its style, where it stands, what it's made of, how it behaves, what's on it; and the strip at the top edge.
+// The taskbar: its style, where it stands, what it's made of, how it behaves, what's on it; and the app drawer ("strip" inside).
 const EDGES = [["bottom", "Bottom"], ["top", "Top"], ["left", "Left"], ["right", "Right"]]
 const LENGTHS = [["fill", "Whole edge"], ["fit", "As needed"], ["custom", "By hand"]]
 const HIDES = [["none", "It stays", "Windows stop at its edge."], ["dodgewindows", "It gives way", "To a window that needs its room."], ["autohide", "It hides", "Until the pointer reaches its edge."], ["windowsgobelow", "It goes over", "Windows go on under it."]]
@@ -16,7 +16,7 @@ const OPENS = { "com.viviatech.launcher": ["launcher"], "com.viviatech.status": 
 const px = (key, name, line, lo, hi, step) => R.opt("bar.window." + key, { t: "Number", name: name, line: line, option: { kind: "number", lo: lo, hi: hi, step: step, unit: "px" } })
 
 const place = {
-    id: "taskbar", layer: true, name: "Taskbar", icon: "bottom_navigation", line: "Its look, its place, everything on it, and the strip at the top.", words: "panel dock bar islands widgets pins",
+    id: "taskbar", layer: true, name: "Taskbar", icon: "bottom_navigation", line: "Its look, its place, everything on it, and the app drawer.", words: "panel dock bar islands widgets pins",
     pose: c => c.arrangement.bar && c.pictured ? "bar" : "flat",
     sum: c => c.barNow ? [c.nameOf("style", c.get("bar.style")), c.said("taskbar.material").toLowerCase()].join(", ") : "None here",
     groups: c => {
@@ -63,9 +63,10 @@ const place = {
             R.opt("bar.window.hiding", { t: "Choice", name: "With windows", line: "What it does when a window needs the room.", of: HIDES }),
             !c.arrangement.every && R.opt("bar.window.focusShortcut", { t: "Key", name: "The key that goes to it", line: "The keyboard is on it then: Tab walks along." }),
             c.many && R.opt("taskbar.follow")])] }),
-        strip: c => ({ name: "Top strip", icon: "border_top", line: "What the top edge shows, and what opens from it.", pose: "lean2", groups: [
+        strip: c => ({ name: "App drawer", icon: drawn(c), line: "The open windows of every screen, along an edge of its own.", pose: c.arrangement.drawer === "top" ? "lean2" : "flat", groups: [
+            R.group("where", "", [R.opt("strip.edge", { t: "Edge", of: EDGES, is: c.arrangement.drawer, taken: c.arrangement.edges, says: "The app drawer" })]),
             R.group("rest", "At rest", [R.opt("strip.show"), c.get("strip.show") && R.opt("strip.look"), c.get("strip.show") && R.opt("strip.height"), R.opt("strip.hold")]),
-            R.group("open", "Open", [R.opt("strip.size"), R.opt("strip.order"), R.opt("strip.pictures"), R.opt("strip.names"), R.opt("strip.music")])] })
+            R.group("open", "Open", [R.opt("strip.size"), R.opt("strip.order"), R.opt("strip.pictures"), ["left", "right"].indexOf(c.arrangement.drawer) < 0 && R.opt("strip.names"), R.opt("strip.music")])] })
     },
     // an island, and a widget on it. One alone on its island: both on one sheet.
     part: (c, id) => {
@@ -117,8 +118,11 @@ function ownOf(c, w) {
         R.group("own", "", (OWN[w.plugin] ? OWN[w.plugin](c, w) : []).concat(adds)),
         R.group("opens", "", [opens && (p ? R.door(opens, p.name, p.icon, "", "What it opens: " + p.line[0].toLowerCase() + p.line.slice(1), { whole: true, keys: c.keysOf(p) })
             : opens[0] === "launcher" ? R.door(opens, "The launcher", "blur_on", c.said("launcher.style"), "What it opens: its style, its material and its size.", { whole: true })
-            : opens[1] === "strip" ? R.door(opens, "Top strip", "border_top", c.get("strip.show") ? c.said("strip.look") : "Off", "The same windows, from the top edge.", { whole: true }) : null)])])
+            : opens[1] === "strip" ? R.door(opens, "App drawer", drawn(c), sum(c), "Their windows, along an edge of its own.", { whole: true }) : null)])])
 }
 function moves(run, id, more) { return R.acts("move", [R.act("Earlier", "arrow_back", "One place towards the start.", run, { with: [id, -1] }), R.act("Later", "arrow_forward", "One place towards the end.", run, { with: [id, 1] }), R.act("Pick it up", "open_with", "The arrows move it, Enter leaves it there, Esc puts it back.", "pickUp", { with: [run === "moveWidget" ? "item" : "island", id] })].concat(more || []), { name: "Move it" }) }
 function instead(id) { return R.act("Another instead", "swap_horiz", "Something else in the same place. This one waits under the picture.", "swapWidget", { with: id }) }
-function strip(c) { return R.group("strip", "At the top edge", [R.door("strip", "Top strip", "border_top", c.get("strip.show") ? c.said("strip.look") : "Off", "The open windows of every screen, from the top edge.")]) }
+// the app drawer: the edge it's on here, as its sign and in words
+const drawn = c => "border_" + (c.arrangement.drawer || "top")
+const sum = c => (EDGES.find(e => e[0] === c.arrangement.drawer) || ["", "No room"])[1] + (c.get("strip.show") ? "" : ", hidden")
+function strip(c) { return R.group("strip", "The open windows", [R.door("strip", "App drawer", drawn(c), sum(c), "The open windows of every screen, along an edge of its own.")]) }

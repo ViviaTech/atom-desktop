@@ -22,7 +22,7 @@ LensPage {
     look: stage.look
     inputMode: stage.input
     active: stage.zone !== "top" && zone === "grid"
-    origin: Qt.point(stage.screenObj ? stage.screenObj.virtualX : 0, (stage.screenObj ? stage.screenObj.virtualY : 0) + stage.topGap)
+    origin: Qt.point(stage.screenObj ? stage.screenObj.virtualX + stage.gap.left : 0, (stage.screenObj ? stage.screenObj.virtualY : 0) + stage.topGap)
     readonly property var all: {
         gp.stage.home.rev
         const rows = ((gp.stage.home.pages.find(p => p.id === "games") || {}).rows) || []

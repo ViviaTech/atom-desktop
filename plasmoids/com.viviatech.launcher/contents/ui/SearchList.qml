@@ -26,7 +26,7 @@ Item {
     readonly property var looks: [
         { place: "customize", name: "Customize", glyph: "layers", desc: "The desktop in its layers, with everything there is to set of each", words: "theme appearance personalize looks edit" }
     ].concat(Places.open(Prefs.moduleEnabled).map(p => ({ place: "customize/" + p.id, name: p.name, glyph: p.icon, desc: p.line, words: p.words || "", kind: "Customize" })))
-     .concat([{ place: "customize/taskbar/strip", name: "Top strip", glyph: "toolbar", desc: "The strip at the top of the screens: its look, size and what's in it", words: "glimpse windows pills top bar", kind: "Customize" }])
+     .concat([{ place: "customize/taskbar/strip", name: "App drawer", glyph: "toolbar", desc: "Your open windows, along an edge of the screens: which one, its look, its size", words: "glimpse windows pills top bar strip edge", kind: "Customize" }])
     readonly property var places: panels.concat(looks, [
         { place: "manager", name: "Atom Manager", glyph: "deployed_code", desc: "Updates and health", words: "updates health version credits about" },
         { place: "welcome", name: "First steps", glyph: "flag", desc: "A few things to try, and Atom's keys", words: "welcome help tour start guide tips" },

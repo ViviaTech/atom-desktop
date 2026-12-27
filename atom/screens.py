@@ -191,18 +191,25 @@ def wall_fit(img, s):
 RIM_STOPS = 12
 
 
-def rim(glass_img, p):
-    """The top band's glow line, left to right: the colour of the wallpaper under each stretch of
-    the top edge (the glass strip, so aligned with the real desktop), lit up to read as light
+def rim(glass_img, p, edge=""):
+    """The app drawer's glow line, from one end to the other: the colour of the wallpaper under each stretch of
+    its edge (the picture is what's there: the top's own band, or `edge` of the whole screen's), lit up to read as light
     (bright, saturated) and pulled a little toward the primary so it stays one family. Greys take
     the primary's hue. Glimpse draws it as gradient stops along its rim."""
     if not glass_img:
         return []
     from PIL import Image
     try:
-        cols = Image.open(glass_img).convert("RGB").resize((RIM_STOPS, 1), Image.BOX)
+        im = Image.open(glass_img).convert("RGB")
     except OSError:
         return []
+    if edge:
+        w, h = im.size
+        d = max(1, round((w if edge in ("left", "right") else h) * 0.1))
+        im = im.crop({"top": (0, 0, w, d), "bottom": (0, h - d, w, h), "left": (0, 0, d, h), "right": (w - d, 0, w, h)}[edge])
+        if edge in ("left", "right"):
+            im = im.transpose(Image.Transpose.TRANSPOSE)            # (top to bottom becomes left to right)
+    cols = im.resize((RIM_STOPS, 1), Image.BOX)
     _, _, ph = palette.to_oklch(p["primary"])
     mood = p.get("_mood", "soft")
     out = []
@@ -229,13 +236,13 @@ def under_bars(img, s):
 
 
 def top_scale(s, cfg):
-    """The top bar's scale on screen s (palette _topScale: Glimpse's strip and the shelf it opens): its own size times the
+    """The app drawer's scale on screen s (palette _topScale: Glimpse's strip and the shelf it opens): its own size times the
     screen's standard size (`comfort`), apart from the taskbar's."""
     return round(s.get("comfort", 1.0) * options.get("strip.size", cfg=cfg), 2)
 
 
 def retop(cfg=None):
-    """Only the top bar's size in every screen's palette (`rice.py top size`): Glimpse and the desk read their
+    """Only the app drawer's size in every screen's palette (`rice.py top size`): Glimpse and the desk read their
     palette live, so nothing else has to run. Each palette carries its screen's standard size (_standard)."""
     cfg = util.settings() if cfg is None else cfg
     changed = 0
@@ -270,7 +277,7 @@ def screen_palette(s, img, cfg, overrides=None, fallback=None):
     g = glass(img, s)
     gf = glass_full(img, s)
     wf = wall_fit(img, s)
-    return dict(p, _glass=g, _glassBand=GLASS_BAND, _rim=rim(g, p), _glassFull=gf, _wallFit=wf,
+    return dict(p, _glass=g, _glassBand=GLASS_BAND, _rim=rim(g, p), _rims={e: rim(gf, p, e) for e in ("bottom", "left", "right")}, _glassFull=gf, _wallFit=wf,
                 _wallFade=kde.wallpaper_fade(),                              # the materials fade to a new wallpaper as Plasma's does
                 _backdrop=palette.zone_light(gf) if gf else {},             # how bright the launcher's backdrop gets under its text
                 _backdropSharp=palette.zone_light(img, aspect=s["w"] / s["h"]) if s.get("w") and s.get("h") else {},  # (no blur: the wallpaper itself)

@@ -65,7 +65,7 @@ Item {
         function onWidthChanged() { bar.measureOrigin() }
         function onHeightChanged() { bar.measureOrigin() }
     }
-    readonly property real pushed: Shell.pushedBy(bar.win, bar.screenName)     // (down, by the strip along the screen's top)
+    readonly property real pushed: Shell.pushedBy(bar.win, bar.screenName)     // (down, by the app drawer along the screen's top)
     onPushedChanged: bar.measureOrigin()
     onIslandInfoChanged: Shell.moved()
     onScreenNameChanged: bar.relayout()
@@ -92,6 +92,9 @@ Item {
     // on a side of the screen: panels and message cards stand beside it (Shell.sideBars)
     readonly property var sideRect: bar.globalRect && !bar.horizontal ? Object.assign({ screen: bar.screenName, edge: bar.edgeName }, bar.globalRect) : null
     onSideRectChanged: Shell.setSideBar(bar.applet.id, bar.sideRect)
+    // the edge it has: the app drawer is never there
+    readonly property var edgeInfo: bar.screenName ? { screen: bar.screenName, edge: bar.edgeName, room: bar.bridge && bar.bridge.hiding !== "none" ? 0 : Math.round(bar.thickness) } : null
+    onEdgeInfoChanged: Shell.setBarEdge(bar.applet.id, bar.edgeInfo)
     readonly property bool overflowing: !!bar.globalRect && Windows.overflowsBar(bar.globalRect, bar.edgeName, 2)
     readonly property bool tiled: Windows.tiled[bar.screenName] === true
     readonly property bool docks: !bar.style || bar.style.docks
@@ -150,6 +153,7 @@ Item {
         Bus.set("atombar:" + bar.applet.id, null)
         Bars.remove(bar)
         Shell.setSideBar(bar.applet.id, null)
+        Shell.setBarEdge(bar.applet.id, null)
     }
     Loader {
         id: styleLoader

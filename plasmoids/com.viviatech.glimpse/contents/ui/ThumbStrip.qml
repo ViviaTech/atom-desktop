@@ -3,8 +3,8 @@ import QtQuick.Effects
 import org.kde.kirigami as Kirigami
 import Rice
 
-// Live thumbnails of one app's windows, hanging under its icon below the label tab: one card per
-// window, with its title and whether it is minimized; a window on another screen sits a little smaller
+// Live thumbnails of one app's windows, hanging by its icon past the label tab: one card per window, side by side
+// (`tall`: one under the other, by a drawer on a side of the screen), with its title and whether it is minimized; a window on another screen sits a little smaller
 // and darker, like its app's icon. A card takes the same clicks as a window in the band (minimized ->
 // restore here, elsewhere -> slide here, focused -> minimize, else focus); middle-click or the x
 // closes it. The streams only run while it shows.
@@ -13,9 +13,8 @@ Item {
     property var g                          // the Glimpse root
     property Item tile                      // the app whose windows show; null hides the strip
     property Item shown: null               // what is on display (kept while fading out)
-    property real centerX: 0                // under the icon
-    property real minX: 0                   // the strip stays within [minX, maxX]
-    property real maxX: 0
+    property bool tall: false
+    property real room: 0                   // along the edge
 
     readonly property int pad: g.px(8)
     readonly property int gap: g.px(8)
@@ -26,6 +25,7 @@ Item {
     readonly property int cardRadius: Math.max(Tokens.radius.xs, radius - pad)
     // the tallest it gets, for sizing the window it lives in
     readonly property int fullHeight: baseTh + titleH + 3 * cpad + 2 * pad
+    readonly property int fullWidth: Math.round(baseTh * 2.4) + 2 * cpad + 2 * pad
 
     readonly property var tasks: shown ? shown.tasks : null
     readonly property var wins: shown ? g.windowsOf(shown.tasks, shown.srcIndex, g.tick) : []
@@ -36,7 +36,8 @@ Item {
     })
     readonly property real aspectSum: aspects.reduce((a, b) => a + b, 0)
     readonly property int th: Math.floor(Math.max(g.px(40), Math.min(baseTh,
-        (maxX - minX - 2 * pad - (wins.length - 1) * gap - wins.length * 2 * cpad) / Math.max(0.1, aspectSum))))
+        tall ? (room - 2 * pad - (wins.length - 1) * gap) / Math.max(1, wins.length) - titleH - 3 * cpad
+             : (room - 2 * pad - (wins.length - 1) * gap - wins.length * 2 * cpad) / Math.max(0.1, aspectSum))))
     readonly property int cardH: th + titleH + 3 * cpad
 
     // drops in under the tab; fades out quicker than it came
@@ -49,10 +50,7 @@ Item {
     visible: reveal > 0 && wins.length > 0
     opacity: reveal
     width: row.width + 2 * pad
-    height: cardH + 2 * pad
-    x: Math.round(Math.max(minX, Math.min(maxX - width, centerX - width / 2)))
-    Behavior on x { enabled: strip.reveal > 0.9; NumberAnimation { duration: Tokens.base; easing.type: Tokens.move } }
-    transform: Translate { y: (1 - strip.reveal) * -strip.g.px(6) }
+    height: (tall ? row.height : cardH) + 2 * pad
 
     Rectangle {
         anchors.fill: parent
@@ -74,11 +72,13 @@ Item {
         }
     }
 
-    Row {
+    Grid {
         id: row
         x: strip.pad
         y: strip.pad
         spacing: strip.gap
+        columns: strip.tall ? 1 : Math.max(1, strip.wins.length)
+        horizontalItemAlignment: Grid.AlignHCenter
         Repeater {
             model: strip.wins.length
             delegate: Thumb {}

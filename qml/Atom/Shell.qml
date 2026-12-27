@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Atom.Native
 import Rice
+import "drawer.js" as Drawer
 
 // The rice shell's switchboard: which panel is open, on which screen, and the island it grew from.
 // Bar widgets (islands) ask for panels; each screen's host (com.viviatech.shell) draws them on its sheet.
@@ -388,7 +389,7 @@ QtObject {
         islands = next
         if (debug) logIsland(key, r)
     }
-    // A bar laid its islands out again (or was pushed down by the strip): each says where it is now, once that has settled
+    // A bar laid its islands out again (or was pushed down by the app drawer): each says where it is now, once that has settled
     property int laid: 0
     function moved() { movedWait.restart() }
     property Timer movedWait: Timer { interval: 150; onTriggered: shell.laid++ }
@@ -412,6 +413,27 @@ QtObject {
         else delete next[id]
         sideBars = next
     }
+    // The edges that have a taskbar (bar id -> { screen, edge, room }; room: what it keeps free of windows there, 0 for one that
+    // hides). The app drawer is never on one of those.
+    property var barEdges: ({})
+    function setBarEdge(id, b) {
+        const old = barEdges[id]
+        if (!b && !old || b && old && ["screen", "edge", "room"].every(k => old[k] === b[k])) return
+        const next = Object.assign({}, barEdges)
+        if (b) next[id] = b
+        else delete next[id]
+        barEdges = next
+    }
+    // The edge a screen's app drawer stands on: `wish` (the setting strip.edge), or where a taskbar has that the one across
+    // from it, or any that's left ("": every edge has one). own: the edge of the taskbar that asks, when it isn't Atom's
+    function drawerEdge(scr, wish, own) { return Drawer.edge(wish, Object.values(barEdges).filter(b => b.screen === scr).map(b => b.edge).concat(own ? [own] : [])) }
+    // The room the taskbars along the top and the bottom of a screen take
+    function barRoom(scr) {
+        const of = e => Math.max(0, ...Object.values(barEdges).filter(b => b.screen === scr && b.edge === e).map(b => b.room))
+        return { top: of("top"), bottom: of("bottom") }
+    }
+    // What the app drawer takes of a screen, on each of its sides (the launcher leaves it that)
+    function drawerRoom(s) { return Drawer.gaps(s ? island("strip", s.name) : null, s) }
     // the side bar a spot is on (a rect in global logical px), or null
     function sideBarAt(r, scr) {
         if (!r) return null
@@ -465,7 +487,7 @@ QtObject {
     }
     function taken(k, scr) { return (takers[k + "@" + scr] || 0) > 0 }
 
-    // What a screen has once where several widgets could bring it (its top strip, with app icons on two taskbars): each stands for it by its
+    // What a screen has once where several widgets could bring it (its app drawer, with app icons on two taskbars): each stands for it by its
     // widget's number, and the oldest has it.
     property var standing: ({})                 // "kind@screen" -> [their numbers]
     function stand(k, scr, id, on) {
@@ -474,7 +496,7 @@ QtObject {
     }
     function first(k, scr) { const l = standing[k + "@" + scr] || []; return l.length ? Math.min(...l) : -1 }
 
-    // Show a screen's top strip for a moment (Glimpse, island "strip"): asked by something that isn't the pointer.
+    // Open a screen's app drawer for a moment (Glimpse, island "strip"): asked by something that isn't the pointer.
     signal stripAsked(string screenName)
 
     // an item's rect in global logical px (x, y: a point of the item's own; width, height: passed through).
@@ -482,11 +504,11 @@ QtObject {
     // (2026-11-16, a monitor coming back after a power cut moved the 1440p from x 0 to 2400 and its bar's items
     // still mapped as if at 0: what stands on an island's roof stood on the 4K). The item's place in its window plus the
     // window's offset in its own screen, clamped to that screen (a bar filling the width sits at 0).
-    // (and a bar at the top or on a side starts under the strip along the screen's top edge, which has that room for
-    // itself: KWin moves the bar down without a word to it)
+    // (and a bar on a side starts under an app drawer along the screen's top edge, which has that room for itself: KWin
+    // moves the bar down without a word to it)
     function pushedBy(win, scr) {
-        const strip = win && win.thickness !== undefined && win.location !== undefined && win.location !== 4 ? island("strip", scr) : null      // (4: Plasma's BottomEdge)
-        return strip ? strip.height : 0
+        const side = win && win.thickness !== undefined && (win.location === 5 || win.location === 6)       // (Plasma's LeftEdge, RightEdge)
+        return side ? drawerRoom(Array.from(Qt.application.screens).find(s => s.name === scr)).top : 0
     }
     function rectOf(item, x, y, width, height) {
         const win = item.Window.window, s = win ? win.screen : null
