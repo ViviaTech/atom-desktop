@@ -26,7 +26,6 @@ SettingRow {
     onSortedChanged: tiles.sync(row.sorted.map(t => t.key))
     Component.onCompleted: tiles.sync(row.sorted.map(t => t.key))
     KeyedList { id: tiles }
-    RowHead { id: head; row: row; now: row.sorted.filter(t => row.shows(t)).length + " on" }
     Item {
         id: grid
         readonly property int across: 4
@@ -79,4 +78,5 @@ SettingRow {
             }
         }
     }
+    RowHead { id: head; row: row; now: row.sorted.filter(t => row.shows(t)).length + " on" }
 }

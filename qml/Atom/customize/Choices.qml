@@ -139,9 +139,23 @@ Item {
         return own
     }
     function on(path, s) { const o = c.option(path); return !o ? undefined : o.store ? c.stored(o, s.id) : Prefs.chosen(o, path, s.id) }
+    function putInto(patch, path, v, screen) {
+        const keys = (screen ? ["screens", screen] : []).concat(path.split("."))
+        let at = patch
+        for (const k of keys.slice(0, -1)) at = at[k] = at[k] || {}
+        at[keys[keys.length - 1]] = v === undefined ? null : v
+    }
     function alike(paths) {                     // the same on every screen as it is here
         c.write()
-        for (const path of paths) { const v = c.get(path); if (c.option(path).own) for (const s of c.screens) Prefs.put(path, v, s.id); else Prefs.put(path, v) }
+        const patch = {}
+        for (const path of paths) {
+            const o = c.option(path)
+            if (!o) continue
+            const v = c.get(path)
+            if (o.own) for (const s of c.screens) c.putInto(patch, path, v, s.id)
+            else c.putInto(patch, path, v)
+        }
+        c.model.patch(patch)
     }
     function take(paths, s) { for (const path of paths) c.set(path, c.on(path, s)) }           // ... as it is on screen `s`
     function reset(path) { const o = c.option(path); if (o) c.set(path, o.default) }
@@ -158,14 +172,17 @@ Item {
     Timer { id: rest; interval: 260; onTriggered: c.write() }
     function write() {
         rest.stop()
+        const patch = {}
         for (const path in c.waiting) {
             const v = c.waiting[path], o = c.option(path)
             if (path.startsWith("bar.")) c.setBar(path.slice(4), v)
             else if (path.startsWith("widget.")) { if (c.book) c.book.put(path.slice(7), v) }
-            else if (o.own || o.each && !c.all) for (const s of c.model.targets) Prefs.put(path, v, s.id)
-            else Prefs.put(path, v)
+            else if (!o) continue
+            else if (o.own || o.each && !c.all) for (const s of c.model.targets) c.putInto(patch, path, v, s.id)
+            else c.putInto(patch, path, v)
         }
         c.waiting = {}
+        c.model.patch(patch)
         late.restart()
     }
     // a draft goes once its file says the same (or never came to: something else holds then)
@@ -184,7 +201,9 @@ Item {
     Connections { target: colours; function onChanged() { Qt.callLater(c.settle) } }
     Connections { target: lights; function onChanged() { Qt.callLater(c.settle) } }
     Connections { target: kde; function onChanged() { Qt.callLater(c.settle) } }
+    Connections { target: c.model; function onFailed() { c.settle(true) } }
     onBarNowChanged: Qt.callLater(c.settle)
+    onBarWindowChanged: Qt.callLater(c.settle)
     onTargetChanged: { c.write(); c.settle(true) }
     // (the page is going: nothing is lost)
     function finish() { c.write(); c.settle(true) }

@@ -13,7 +13,6 @@ SettingRow {
     readonly property string worn: String(row.is || "")
     readonly property var found: { const w = row.sought.trim().toLowerCase().split(/\s+/).filter(x => x); return w.length ? row.c.icons.filter(n => w.every(x => n.toLowerCase().indexOf(x) >= 0)) : row.c.icons }
     Component.onCompleted: row.c.askIcons()
-    RowHead { id: head; row: row; now: row.worn }
     Field {
         id: find
         y: head.height
@@ -47,4 +46,5 @@ SettingRow {
             Kirigami.Icon { anchors { fill: parent; margins: row.ui.d(12) } source: one.modelData; Kirigami.Theme.inherit: false; Kirigami.Theme.textColor: row.ui.ink }
         }
     }
+    RowHead { id: head; row: row; now: row.worn }
 }

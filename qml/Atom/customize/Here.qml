@@ -58,8 +58,9 @@ Choices {
     readonly property bool sees: (!!h.depth && h.depth.installed) || !!h.depthNow && ["ready", "working"].indexOf(h.depthNow.state) >= 0
 
     // ---- panels ----
-    readonly property var panels: Prefs.things("panel").filter(p => !p.inner && p.file)
+    readonly property var panels: Prefs.things("panel").filter(p => !p.inner)
     function keysOf(p) { return Hotkeys.text(p.key) }
+    function canOpenPanel(p) { return !!(p && (p.file || Shell.screenFor(p.key, h.shown.name))) }
 
     // ---- add-ons ----
     readonly property var modules: (h.model.page && h.model.page.modules) || []

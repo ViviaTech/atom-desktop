@@ -17,7 +17,15 @@ QtObject {
         const c = deeds.c, m = deeds.m, module = String(name).split(":")
         switch (module[0]) {
         // ---- materials ----
-        case "everywhere": for (const p of c.surfaces) c.set(p + ".material", w); return
+        case "everywhere": {
+            const from = typeof w === "object" && w ? w.area : "", mat = typeof w === "object" && w ? w.material : w
+            const adds = from ? c.addsOf(from).filter(k => k !== "material") : []
+            for (const p of c.surfaces) {
+                c.set(p + ".material", mat)
+                for (const k of adds) if (c.addsOf(p).indexOf(k) >= 0) c.set(p + "." + k, c.get(from + "." + k))
+            }
+            return
+        }
         case "removeMix": m.removeMix(w); return
         case "keepMix": deeds.page.ask({ name: "Keep it as a mix", line: "It stands with the materials then, to wear anywhere.", hint: "Its name", start: m.suggestMix(c.get((w === "taskbar.docked" ? "taskbar" : w) + ".material")), done: n => m.saveMix(n, w) }); return
         case "plain": for (const k of c.addsOf(w)) if (k !== "material") c.reset(w + "." + k); return
@@ -29,14 +37,14 @@ QtObject {
         // ---- the taskbar ----
         case "pickBar": m.barPicked = w === (c.arrangement.bars[0] || { applet: {} }).applet.id ? 0 : w; if (deeds.page.at.length > 1) deeds.page.go(["taskbar"]); return
         case "newBar": deeds.rice("bar", ["bar", "new", "--screen", c.shown.name]); return
-        case "removeBar": { const id = c.arrangement.bar.applet.id; m.barPicked = 0; deeds.rice("bar", ["bar", "delete", String(id)]); return }
-        case "copyBar": deeds.rice("bar", ["bar", "copy", "--bar", String(c.arrangement.bar.applet.id)]); return
+        case "removeBar": { const id = c.arrangement.bar ? c.arrangement.bar.applet.id : (c.barNow && c.barNow.bar); if (!id) return; m.barPicked = 0; deeds.rice("bar", ["bar", "delete", String(id)]); return }
+        case "copyBar": { const id = c.arrangement.bar ? c.arrangement.bar.applet.id : (c.barNow && c.barNow.bar); if (id) deeds.rice("bar", ["bar", "copy", "--bar", String(id)]); return }
         case "takeBar": deeds.rice("bar", ["bar", "convert", "--bar", String(w), "--yes"]); return
         case "arrangeBar": c.arrangement.arrange(w); return
         case "addToBar": c.arrangement.add(w, null); return
         case "putBack": c.arrangement.putBack(w); return
         case "putAway": deeds.page.go(deeds.page.at.slice(0, 2)); c.arrangement.putAway([w]); if (!c.arrangement.island(deeds.page.at[1])) deeds.page.go(["taskbar"]); return
-        case "putIslandAway": { const isl = c.arrangement.island(w); deeds.page.go(["taskbar"]); c.arrangement.putAway(isl.items.map(x => x.id)); return }
+        case "putIslandAway": { const isl = c.arrangement.island(w); if (!isl) return; deeds.page.go(["taskbar"]); c.arrangement.putAway(isl.items.map(x => x.id)); return }
         case "removeFromBar": c.arrangement.remove(w); return
         case "swapWidget": {
             const arr = c.arrangement, isl = arr.islandOf(w), to = arr.away.map(x => ({ name: x.name, icon: x.symbol, act: () => { arr.swap(w, x.id); deeds.page.go(isl.items.length > 1 ? ["taskbar", isl.id, String(x.id)] : ["taskbar", isl.id]) } }))
@@ -88,7 +96,7 @@ QtObject {
         case "forgetLook": m.run("delete:" + w, m.riceCmd(["look", "delete", w])); deeds.page.go(["look"]); return
         case "giveLook": deeds.file({ title: "Save the look", kinds: ["Looks (*.atomlook)"], saves: true, name: w + ".atomlook" }, path => m.run("give", m.riceCmd(["look", "give", w, path].concat(c.get("here.pictures") === false ? [] : ["--pictures"])))); return
         case "takeLook": deeds.file({ title: "Pick a look", kinds: ["Looks (*.atomlook)"] }, path => m.run("take", m.riceCmd(["look", "take", path]))); return
-        case "wearKde": { const t = c.kdeLooks.find(x => x.id === w); m.run("look", m.riceCmd(["look", "kde", w, t.parts.map(p => p.id).filter(p => c.get("here.kde." + p) !== false).join(",")])); return }
+        case "wearKde": { const t = c.kdeLooks.find(x => x.id === w); if (!t) return; m.run("look", m.riceCmd(["look", "kde", w, t.parts.map(p => p.id).filter(p => c.get("here.kde." + p) !== false).join(",")])); return }
         case "keepLook": deeds.page.ask({ name: "Keep this look", line: "Everything as it is now, on every screen. What's set of the add-ons stays out of it.", hint: "Its name", start: deeds.name(), most: m.page ? m.page.nameMost : 0, done: n => m.run("save", m.riceCmd(["look", "save", n])) }); return
         case "saveLook": m.run("save", m.riceCmd(["look", "save", w])); return
         case "wearLook": m.run("look", m.riceCmd(["look", "load", w])); return
@@ -105,11 +113,11 @@ QtObject {
         case "lockNow": deeds.page.leave(() => { if (!Shell.dry) sh.exec("lock", ["loginctl", "lock-session"]) }); return
         case "lead": deeds.rice("lead", ["look", "lead", w]); return
         case "fixScreens": deeds.rice("fix", ["displays", "--fix"]); return
-        case "openPanel": deeds.page.leave(() => Shell.open(w, null)); return
+        case "openPanel": deeds.page.leave(() => Shell.open(w, deeds.page.screenName)); return
         case "announce": Announce.show(Shell.screen); return
         case "undo": m.undo(w); return
         case "asOpened": m.asOpened(); return
-        case "undoOnly": deeds.rice("undo", ["undo", "--only", String(w)]); return
+        case "undoOnly": deeds.rice("undo" + ++m.turns, ["undo", "--only", String(w)]); return
         }
         console.warn("Atom customize: nothing does", name)
     }
@@ -119,12 +127,25 @@ QtObject {
         while (used.indexOf((base + (n > 1 ? " " + n : "")).toLowerCase()) >= 0) n++
         return base + (n > 1 ? " " + n : "")
     }
-    // a panel's key (Qt's number of it; 0: none). `say` hears why it can't be
+    // a panel's key (Qt's number of it, or { code, take: true }; 0: none). `say` hears null (ok), { code, holders } or { why }
     property var saying: null
+    property int keyCode: 0
     function key(panel, code, say) {
+        const take = typeof code === "object" && !!code && code.take === true
+        const n = typeof code === "object" && code ? Number(code.code) || 0 : Number(code) || 0
         deeds.saying = say
-        if (Shell.dry) { console.warn("ATOM customize run keys set", panel.key, code); return }
-        sh.exec("key", deeds.m.riceCmd(code ? ["keys", "set", panel.key, String(code)] : ["keys", "clear", panel.key]))
+        deeds.keyCode = n
+        if (Shell.dry) { console.warn("ATOM customize run keys set", panel.key, n, take ? "--take" : ""); return }
+        sh.exec("key", deeds.m.riceCmd(n ? ["keys", "set", panel.key, String(n), "--json"].concat(take ? ["--take"] : []) : ["keys", "clear", panel.key, "--json"]))
+    }
+    function keyAnswered(bad, out, err) {
+        if (!deeds.saying) return
+        let got = null
+        try { got = JSON.parse(out) } catch (e) { }
+        if (got && got.ok) deeds.saying(null)
+        else if (got && got.holders && got.holders.length) deeds.saying({ code: deeds.keyCode, holders: got.holders })
+        else if (got && got.why) deeds.saying({ why: got.why })
+        else if (bad) deeds.saying({ why: (err || out).trim().split("\n")[0] })
     }
     // an add-on in a file, looked at: what it is and what it may do is on a sheet of its own (places/system.js "new"), and nothing of it runs yet
     function look(path) {
@@ -151,7 +172,7 @@ QtObject {
         id: sh
         onNewData: (source, data) => {
             const bad = data["exit code"], out = String(data["stdout"] || ""), err = String(data["stderr"] || "")
-            if (source.indexOf("#key") >= 0 && bad && deeds.saying) deeds.saying((err || out).trim().split("\n")[0])
+            if (source.indexOf("#key") >= 0) deeds.keyAnswered(bad, out, err)
             else if (source.indexOf("#looked") >= 0) deeds.looked(out, err)
             else if (source.indexOf("#made") >= 0) { if (bad) deeds.page.say(err.trim().split("\n").pop()); else deeds.page.leave(() => Qt.openUrlExternally("file://" + deeds.folder)) }
             else if (source.indexOf("#sound") >= 0 && bad) deeds.page.say(err.trim().split("\n").pop())
@@ -189,14 +210,16 @@ QtObject {
     function alike(place) {
         const c = deeds.c, m = deeds.m
         if (place === "wall") return m.run("wall", m.riceCmd([c.shown.image, "--screen", "all"]))
-        if (place === "taskbar") m.run("bar", m.riceCmd(["bar", "copy", "--bar", String(c.arrangement.bar.applet.id)]))
+        if (place === "look") return m.run("look", m.riceCmd(["look", "copy", "--screen", c.shown.name]))
+        if (place === "taskbar") { const id = c.arrangement.bar ? c.arrangement.bar.applet.id : (c.barNow && c.barNow.bar); if (id) m.run("bar", m.riceCmd(["bar", "copy", "--bar", String(id)])); return }
         c.alike(c.ownOf(Places.owns(place)))
     }
     function theirs(place, name) {
         const c = deeds.c, m = deeds.m, s = c.screens.find(x => x.name === name)
         if (!s) return
         if (place === "wall") return m.run("wall", m.riceCmd([s.image, "--screen", c.target]))
-        if (place === "taskbar") m.run("bar", m.riceCmd(["bar", "copy", "--screen", s.name, "--to", c.target]))
+        if (place === "look") return m.run("look", m.riceCmd(["look", "copy", "--screen", s.name, "--to", c.shown.name || c.target]))
+        if (place === "taskbar") return m.run("bar", m.riceCmd(["bar", "copy", "--screen", s.name, "--to", c.shown.name || c.target]))
         c.take(c.ownOf(Places.owns(place)), s)
     }
 }

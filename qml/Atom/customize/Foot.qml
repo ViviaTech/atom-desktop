@@ -13,7 +13,7 @@ Item {
     height: ui.d(28)
     property bool back: false                   // ... and it can be taken back
     signal undone()
-    function say(words, back) { foot.said = words; foot.back = back === true; if (words) hush.restart() }
+    function say(words, back) { foot.said = String(words || "").replace(/\.\.+$/, "."); foot.back = back === true; if (foot.said) hush.restart() }
     Timer { id: hush; interval: 7000; onTriggered: foot.said = "" }
     Label {
         id: line

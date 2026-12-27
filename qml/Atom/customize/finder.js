@@ -24,17 +24,27 @@ function all(c, pages) {
     for (const g of pages || []) out.push({ name: g.name, line: g.line || "", words: g.words || "", more: "", icon: "settings", where: "In Settings", far: g.id })
     return out
 }
+function titled(name, where) {
+    if (name !== "Material" || !where) return name
+    const parts = where.replace(/, Material$/, "").split(", ")
+    const tail = parts[parts.length - 1]
+    if (tail === "When a window touches it") return "Taskbar when touched material"
+    if (tail === "Its keys") return "Keyboard keys material"
+    return tail + " material"
+}
 function walk(c, out, at, where, n) {
     const s = Places.sheet(c, at)
     if (!s) return
     for (const g of (s.groups || []).concat(s.under ? [{ id: "under", rows: s.under }] : [])) for (const r of (g && g.rows) || []) {
         if (!r || SKIP.indexOf(r.t) >= 0) continue
-        const row = g.id + " " + (r.key || r.path || r.t), o = r.path ? r.option || c.option(r.path) || {} : {}, name = r.name !== undefined ? r.name : o.name || ""
-        const one = more => Object.assign({ name: name, line: (r.line !== undefined ? r.line : o.line) || "", words: o.words || r.words || "", more: "", icon: r.icon || s.icon || "", where: where, to: at, row: row }, more)
+        const row = g.id + " " + (r.key || r.path || r.t), o = r.path ? r.option || c.option(r.path) || {} : {}
+        const raw = r.name || o.name || (r.words ? g.name : "") || "", name = titled(raw, where)
+        const shownWhere = raw === "Material" && where.endsWith(", Material") ? where.slice(0, -10) : where
+        const one = more => Object.assign({ name: name, line: (r.line !== undefined ? r.line : o.line) || "", words: o.words || r.words || "", more: "", icon: r.icon || s.icon || "", where: shownWhere, to: at, row: row }, more)
         if (r.t === "Door") {
             if (r.whole || !r.to) continue
             out.push(one({ to: at.concat(r.to), row: "" }))
-            if (n < DEEP) walk(c, out, at.concat(r.to), where + ", " + name, n + 1)
+            if (n < DEEP) walk(c, out, at.concat(r.to), where + ", " + raw, n + 1)
         } else if (r.t === "Things") {
             for (const t of r.of) { out.push(one({ name: t.name, line: t.sum || "", icon: t.symbol || "widgets", to: at.concat(t.to), row: "" })); if (n < DEEP) walk(c, out, at.concat(t.to), where + ", " + t.name, n + 1) }
         } else if (r.t === "Acts") {
@@ -65,20 +75,22 @@ function found(list, typed, most) {
         if (k.some(y => y === w || y === w + "s")) return 1.4
         if (k.some(y => y.startsWith(w))) return 2
         if (w.length > 2 && plain(x.name).indexOf(w) >= 0) return 3
-        if (plain(x.more).split(" ").some(y => y.startsWith(w))) return 3.4
+        if (plain(x.more).split(" ").some(y => y.startsWith(w))) return 2.8
         if (plain(x.where).split(" ").some(y => y.startsWith(w))) return 5
         return w.length > 2 && plain(x.line).split(" ").some(y => y.startsWith(w)) ? 6 : 99
     }
     const score = x => {
         const l = words.map(w => word(x, w))
         if (l.indexOf(99) >= 0) return 99
+        const named = l.every(s => s <= 1)
         let v = l.reduce((a, b) => a + b, 0) / l.length
         if (words.length > 1 && (" " + plain(x.words) + " ").indexOf(" " + q) >= 0) v = Math.min(v, 0.9)
-        return v + (x.where ? 0.05 : 0) + (x.far ? 1.2 : 0) + (x.run ? 0.9 : 0) + (x.thing ? 0.5 : 0) + (x.to ? x.to.length * 0.02 : 0)
+        const far = x.far ? (named ? 1.2 : 4.5) : 0
+        return v + (x.where ? 0.05 : 0) + far + (x.run ? 0.9 : 0) + (x.thing ? 0.5 : 0) + (x.to ? x.to.length * 0.02 : 0)
     }
     const seen = {}
     return list.map((x, i) => [score(x), i, x]).filter(x => x[0] < 90).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]).filter(x => {
-        const id = x.thing ? "thing " + x.name : x.name + "/" + (x.to || []).join("/") + (x.row || "") + (x.far || "") + (x.run ? "+" : "")
+        const id = x.thing ? "thing " + x.name : x.name + "/" + (x.to || []).join("/") + (x.far || "") + (x.run ? "+" : "")
         return !seen[id] && (seen[id] = true)
     }).slice(0, most || 8)
 }

@@ -9,7 +9,6 @@ SettingRow {
     readonly property int at: row.minutes(row.is)
     function minutes(t) { const m = /^(\d+):(\d+)$/.exec(String(t || "")); return m ? Number(m[1]) * 60 + Number(m[2]) : 0 }
     function text(n) { return String(Math.floor(n / 60)).padStart(2, "0") + ":" + String(n % 60).padStart(2, "0") }
-    RowHead { id: head; row: row; now: row.c.text(row.option, row.is) }
     Slide {
         y: head.height
         width: row.width
@@ -20,4 +19,5 @@ SettingRow {
         usual: row.option.default ? row.minutes(row.option.default) : undefined
         onMoved: v => row.give(row.text(v))
     }
+    RowHead { id: head; row: row; now: row.c.text(row.option, row.is) }
 }

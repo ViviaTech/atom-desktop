@@ -6,6 +6,7 @@ import ".."
 // What has a sheet of its own: press it and that opens. `mat`: the surface whose material it's about, which it shows; `keys`: what opens the thing.
 SettingRow {
     id: row
+    readonly property string swatchMaterial: row.spec.mat ? (row.c.get(row.spec.mat + ".material") || row.c.get(row.spec.mat.split(".")[0] + ".material") || "solid") : "solid"
     Press {
         id: press
         ui: row.ui
@@ -20,7 +21,7 @@ SettingRow {
             active: !!row.spec.mat
             anchors { left: parent.left; leftMargin: row.ui.d(11); verticalCenter: parent.verticalCenter }
             width: active ? row.ui.d(54) : 0; height: row.ui.d(38)
-            sourceComponent: Swatch { scene: row.host.swatches; radius: row.ui.d(10); area: row.spec.mat; material: row.c.get(row.spec.mat + ".material") || "solid"; pal: row.host.shownPal }
+            sourceComponent: Swatch { scene: row.host.swatches; radius: row.ui.d(10); area: row.spec.mat; material: row.swatchMaterial; pal: row.host.shownPal }
         }
         Glyph { id: sign; visible: !!(row.spec.icon || row.spec.theme) && !row.spec.mat; anchors { left: parent.left; leftMargin: row.ui.d(16); verticalCenter: parent.verticalCenter } ui: row.ui; symbol: row.spec.icon || ""; icon: row.spec.theme || "" }
         Label { id: name; anchors { left: swatch.active ? swatch.right : sign.visible ? sign.right : parent.left; leftMargin: row.ui.d(swatch.active || sign.visible ? 13 : 16); verticalCenter: parent.verticalCenter } ui: row.ui; weight: Font.DemiBold; size: 15.5; text: row.name; width: Math.min(implicitWidth, row.width * 0.6) }

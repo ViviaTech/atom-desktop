@@ -24,6 +24,11 @@ QtObject {
         const off = s => { const b = place.walk.boxOf(s); return Math.abs(b.x - w.box.x) + Math.abs(b.y - w.box.y) }
         if (same.length) return w.box ? same.reduce((a, b) => off(b) < off(a) ? b : a) : same[0]
         const rows = place.sheets.front ? place.sheets.front.rows : null
-        return rows ? ss.find(s => { for (let p = s; p; p = p.parent) if (p === rows) return true; return false }) || null : null
+        if (!rows) return null
+        const inRows = ss.filter(s => { for (let p = s; p; p = p.parent) if (p === rows) return true; return false })
+        if (!inRows.length) return null
+        const firstRow = place.walk.placeOf(inRows[0]).group
+        const ofRow = inRows.filter(s => place.walk.placeOf(s).group === firstRow)
+        return ofRow.find(s => s.on === true) || ofRow[0]
     }
 }

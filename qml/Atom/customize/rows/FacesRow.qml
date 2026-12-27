@@ -7,6 +7,7 @@ import ".."
 CardsRow {
     id: row
     readonly property bool lock: row.spec.lock === true
+    readonly property string widgetId: { const m = /^desk\.([^.]+)\./.exec(row.path); return m ? m[1] : "clock" }
     readonly property var given: row.c.given(row.lock)
     property date now: new Date()
     Timer { interval: 20000; repeat: true; running: true; onTriggered: row.now = new Date() }
@@ -33,7 +34,7 @@ CardsRow {
                 readonly property var g: parent.g
                 still: true
                 desk: ({ pal: row.host.shownPal, now: row.now, weather: null, player: null, theme: "", screen: { name: row.c.shown.name, w: view.g.w, h: view.g.h, scale: view.g.scale } })
-                entry: ({ id: "clock", url: Things.url(parent.clock), options: { face: pic.card.id, date: row.c.get("desk.clock.date") }, box: parent.place.box, align: parent.place.align, ink: parent.place.ink,
+                entry: ({ id: row.widgetId, url: Things.url(parent.clock), options: { face: pic.card.id, date: row.c.get("desk." + row.widgetId + ".date") }, box: parent.place.box, align: parent.place.align, ink: parent.place.ink,
                           back: "none", u: 1, plate: 0, figures: [], mask: (view.g.masks || {})[pic.card.id] || "", face: { url: "", d: { place: parent.place } } })
             }
         }

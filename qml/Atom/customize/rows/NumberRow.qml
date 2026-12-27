@@ -9,7 +9,6 @@ SettingRow {
     readonly property var o: row.option
     readonly property real own: row.spec.own !== undefined ? row.spec.own : typeof row.o.default === "number" ? row.o.default : row.o.lo || 0
     readonly property bool byItself: row.is === "auto" || row.is === undefined
-    RowHead { id: head; row: row; now: row.c.text(row.o, row.byItself ? row.own : row.is) }
     Slide {
         y: head.height
         width: row.width
@@ -20,4 +19,5 @@ SettingRow {
         usual: row.own
         onMoved: v => row.o.auto && Math.abs(v - row.own) < row.o.step / 2 ? row.give("auto") : row.give(v)
     }
+    RowHead { id: head; row: row; now: row.c.text(row.o, row.byItself ? row.own : row.is) }
 }

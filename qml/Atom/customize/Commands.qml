@@ -43,6 +43,11 @@ Item {
         m.queue = m.queue.filter(q => q.key !== key).concat([{ key: key, argv: argv }])
         m.next()
     }
+    function patch(obj) {
+        if (!obj || !Object.keys(obj).length) return
+        const json = JSON.stringify(obj)
+        Shell.act("settings", json, () => m.run("patch" + ++m.turns, m.riceCmd(["settings", "patch", json])))
+    }
     function next() {
         if (m.now || !m.queue.length) return
         m.now = m.queue[0]
@@ -77,11 +82,11 @@ Item {
         if (m.target !== "all" && m.screens.length && !m.screens.some(s => s.name === m.target)) m.target = m.here().name
     }
     function done(code, out, err) {
-        const key = m.now ? m.now.key : "", last = s => s.split("\n").pop()
+        const key = m.now ? m.now.key : "", last = s => s.split("\n").pop(), ran = m.ranAt
         m.now = null
-        if (code !== 0) { m.status = last(err); m.failed(m.status) }
+        if (code !== 0) { m.status = last(err) || last(out) || "Couldn't save that change."; m.failed(m.status) }
         else if (key.startsWith("undo") || key.startsWith("redo")) m.turned(last(out), key.startsWith("undo"))
-        else tell.restart()
+        else { m.doneAt = ran; if (!m.sayChanged()) tell.restart() }
         if (m.queue.length) m.next(); else m.reload()
     }
 
@@ -98,7 +103,17 @@ Item {
     function undo(id) { if (m.steps.length) m.run("undo" + ++m.turns, m.riceCmd(id ? ["undo", String(id)] : ["undo"])) }
     function redo() { if (m.redos.length) m.run("redo" + ++m.turns, m.riceCmd(["redo"])) }
     // (the file's watch answers a moment after the command that wrote it)
-    Timer { id: tell; interval: 150; onTriggered: { const s = m.steps[m.steps.length - 1]; if (s && s.last >= m.ranAt - 0.2) m.changed(s.did) } }
+    property double doneAt: 0
+    function sayChanged() {
+        const s = m.steps[m.steps.length - 1]
+        if (!s || !(s.last >= m.doneAt - 0.5)) return false
+        m.doneAt = 0
+        tell.stop()
+        m.changed(s.did)
+        return true
+    }
+    onStepsChanged: if (m.doneAt > 0) m.sayChanged()
+    Timer { id: tell; interval: 200; onTriggered: if (m.doneAt > 0) { m.sayChanged(); m.doneAt = 0 } }
 
     // ---- the taskbar of the screen looked at (page.bar, atom/bar.py page(): { screens: { name: { bar, bars, widgets, style, options } }, more }) ----
     readonly property var barInfo: m.page && m.page.bar ? m.page.bar : ({ screens: {} })
@@ -131,10 +146,22 @@ Item {
         return Object.assign({}, s, { set: set, bar: (m.barInfo.screens || {})[s.name] })
     })
     function readyLook(r) { return { layout: m.worn.map(e => m.target === "all" || m.target === e.name ? Object.assign({}, e, { set: Object.assign({}, e.set, r.set), bar: r.bar }) : e) } }
+    function barOption(styleId, opts, k) {
+        if (opts && opts[k] !== undefined) return opts[k]
+        const st = Things.all("style").find(s => s.key === styleId)
+        const o = ((st && st.options) || []).find(x => x.id === k)
+        return o ? o.default : undefined
+    }
     function wearsReady(r) {
         const on = m.worn.filter(e => m.target === "all" || m.target === e.name)
-        return on.length > 0 && on.every(e => m.surfaces.every(p => e.set[p + ".material"] === r.set[p + ".material"])
-            && (!e.bar || (e.bar.style === r.bar.style && Object.keys(r.bar.options).every(k => (e.bar.options || {})[k] === r.bar.options[k]))))
+        return on.length > 0 && on.every(e => {
+            if (!m.surfaces.every(p => e.set[p + ".material"] === r.set[p + ".material"])) return false
+            if (!e.bar) return true
+            if (e.bar.style !== r.bar.style) return false
+            const st = Things.all("style").find(s => s.key === e.bar.style)
+            const keys = ((st && st.options) || []).map(o => o.id).concat(Object.keys((r.bar && r.bar.options) || {}))
+            return keys.every(k => m.barOption(e.bar.style, e.bar.options, k) === m.barOption(r.bar.style, r.bar.options, k))
+        })
     }
     function wearReady(r) { m.run("ready", m.riceCmd(["look", "wear", r.id, "--screen", m.target])) }
 }

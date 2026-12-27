@@ -6,13 +6,15 @@ const wall = {
     id: "wall", layer: true, name: "Wallpaper", icon: "wallpaper", line: "The picture every colour comes from.", words: "background picture image photo", pose: "flat", copies: true,
     sum: c => c.wallName,
     groups: c => [
-        R.group("pic", "", [R.drawn("Walls", { name: "Your pictures", line: "The colours follow it. The dot is the accent it would give." }), R.acts("more", [R.act("Surprise me", "shuffle", "One of yours, by chance.", "anyWall"), R.act("Find online", "travel_explore", "Pictures from wallhaven, shaped for this screen.", "", { to: ["wall", "online"] }), R.act("Add a picture", "add_photo_alternate", "From a file, a video too: it's copied to your pictures.", "addWall")])], { here: true }),
-        R.group("door", "", [R.door(["colours"], "Its colours", "palette", c.moodName, "The mood read from it, and its accents.", { whole: true })]),
+        R.group("do", "", [
+            R.acts("more", [R.act("Surprise me", "shuffle", "One of yours, by chance.", "anyWall"), R.act("Find online", "travel_explore", "Pictures from wallhaven, shaped for this screen.", "", { to: ["wall", "online"] }), R.act("Add a picture", "add_photo_alternate", "From a file, a video too: it's copied to your pictures.", "addWall")]),
+            R.door(["colours"], "Its colours", "palette", c.moodName, "The mood read from it, and its accents.", { whole: true })], { here: true }),
         R.group("turn", "Another one by itself", [R.opt("wallpaper.every")].concat(c.get("wallpaper.every") === "off" ? [] : [R.opt("wallpaper.from"), R.opt("wallpaper.order"), c.many && R.opt("wallpaper.each")])),
         R.group("moving", "Pictures that move", [
             c.waiting ? R.note("waiting", "movie", c.waiting > 1 ? c.waiting + " videos wait for ffmpeg" : "A video waits for ffmpeg", "With it installed, the videos among your pictures move as your wallpaper.") : null,
             R.opt("wallpaper.rest_covered"), R.opt("wallpaper.rest_battery")]),
-        R.group("dir", "Where they are", [R.opt("wallpaper.folder"), R.acts("folder", [R.act("Open the folder", "folder_open", "In your file manager.", "wallFolder")])])],
+        R.group("dir", "Where they are", [R.opt("wallpaper.folder"), R.acts("folder", [R.act("Open the folder", "folder_open", "In your file manager.", "wallFolder")])]),
+        R.group("pic", "Your pictures", [R.drawn("Walls", { name: "Your pictures", line: "The colours follow it. The dot is the accent it would give." })], { here: true })],
     parts: { online: c => ({ name: "Find online", icon: "travel_explore", line: "Pictures from wallhaven: press one and it's yours, and on.", groups: [R.group("g", "", [R.drawn("Online", { name: "Find online", words: "wallhaven internet download search" })])] }) }
 }
 const colours = {
@@ -21,7 +23,7 @@ const colours = {
     groups: c => [
         R.group("mood", "Mood", [R.drawn("Moods", { path: "colours.mood", name: "" })]),
         R.group("acc", "Accents", [R.drawn("Accents", { name: "", words: "color highlight", of: [["colours.primary", "First", "What's chosen, what's on, what you press."], ["colours.secondary", "Second", "The quiet second one."], ["colours.tertiary", "Third", "For what must stand apart."]] }),
-            R.opt("colours.strength", { name: "How strong they all are", wide: true }),
+            R.opt("colours.strength", { wide: true }),
             c.ownAccents && R.acts("back", [R.act("Back to the wallpaper's", "undo", "Drops the ones you chose.", "accents")])], { here: true }),
         R.group("surf", "What they lie on", [c.moodNow !== "light" && R.opt("colours.dark"), c.moodNow === "soft" && R.opt("colours.blue"), R.opt("colours.light")]),
         R.group("keep", "The next wallpaper", [R.opt("colours.keep", { name: "Keep my colours with it" }), R.door(["wall"], "The picture they come from", "wallpaper", c.wallName, "", { whole: true })])]
@@ -29,7 +31,7 @@ const colours = {
 
 // ---- the whole of it: looks you kept, Atom's, KDE's; each has a page of its own ----
 const look = {
-    id: "look", name: "Whole look", icon: "auto_awesome", line: "All of it at once: looks you kept, one material, one size.", words: "theme themes preset global material glass blur transparent dark light night", pose: "side",
+    id: "look", name: "Whole look", icon: "auto_awesome", line: "All of it at once: looks you kept, one material, one size.", words: "theme themes preset global material glass blur transparent dark light night", pose: "side", copies: true,
     sum: c => (c.looks.length + c.ready.length) + " looks",
     groups: c => {
         const day = c.get("day.on") === true, times = day && c.get("day.when") === "times", warm = c.get("night.light"), of = c.there("day.light")
@@ -77,9 +79,13 @@ const icons = {
 }
 const lights = {
     id: "lights", name: "Lighting", icon: "keyboard", line: "The keyboards' lights, in the screen's colours.", words: "rgb led keyboard backlight", pose: "lean", tray: "Lights",
-    sum: c => { const k = keyboard(c), p = k ? "lights." + k.id + "." : ""; return !k || !c.get(p + "on") ? "Off" : c.get(p + "mode") === "manual" ? c.said(p + "effect") : "The screen's" },
+    sum: c => { if (!c.moduleOn("keyboard_lights")) return "Off"; const k = keyboard(c), p = k ? "lights." + k.id + "." : ""; return !k || !c.get(p + "on") ? "Off" : c.get(p + "mode") === "manual" ? c.said(p + "effect") : "The screen's" },
     is: c => c.keyboards.length > 0, needs: "keyboard_lights",
     groups: c => {
+        if (!c.moduleOn("keyboard_lights")) return [
+            R.group("off", "", [
+                R.note("off", "keyboard", "Keyboard lighting is off", "Atom isn't controlling the keyboards' lights while this add-on is switched off.", []),
+                R.drawn("Switch", { key: "enable", name: "Keyboard lighting", line: "Light the keyboards in the screen's colours.", is: false, run: "module:keyboard_lights", wide: true })])]
         const k = keyboard(c), p = "lights." + k.id + ".", on = c.get(p + "on"), hand = c.get(p + "mode") === "manual", late = c.keyboards.find(x => !x.ready), one = ["static", "breathe", "pulse", "two", "gradient", "reactive", "starlight", "wave"].indexOf(c.get(p + "effect")) >= 0
         return [
             late ? R.group("ready", "", [R.note("ready", "key", "Set up the keyboards first", "Atom needs leave to talk to " + (late.name || "them") + ". That's done once, and asks for your password.", [R.act("Set it up", "bolt", "", "keyboardSetup", { strong: true })])]) : null,

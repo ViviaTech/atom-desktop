@@ -9,7 +9,6 @@ import ".."
 SettingRow {
     id: row
     readonly property var taken: row.spec.taken || []
-    RowHead { id: head; row: row; now: (row.spec.of.find(e => e[0] === row.is) || ["", ""])[1] }
     Bare {
         id: pic
         host: row.host
@@ -54,4 +53,5 @@ SettingRow {
             }
         }
     }
+    RowHead { id: head; row: row; now: (row.spec.of.find(e => e[0] === row.is) || ["", ""])[1] }
 }

@@ -12,13 +12,17 @@ SettingRow {
     readonly property real gap: row.ui.d(10)
     readonly property real all: row.list.reduce((n, s) => n + s.w, 0)
     // (a very small one beside a very big one keeps room for its name)
-    readonly property var wide: { const room = row.width - (row.list.length - 1) * row.gap, w = row.list.map(s => Math.max(row.ui.d(104), room * s.w / row.all)), over = room / w.reduce((a, b) => a + b, 0); return w.map(x => x * over) }
+    readonly property var wide: {
+        if (!row.list.length || !(row.all > 0)) return []
+        const room = row.width - (row.list.length - 1) * row.gap, w = row.list.map(s => Math.max(row.ui.d(104), room * s.w / row.all)), over = room / w.reduce((a, b) => a + b, 0)
+        return w.map(x => x * over)
+    }
     Row {
         id: line
         width: row.width
         spacing: row.gap
-        readonly property real tall: Math.max(...row.list.map((s, i) => row.wide[i] * s.h / s.w))
-        height: tall + row.ui.d(58)
+        readonly property real tall: row.list.length ? Math.max(...row.list.map((s, i) => (row.wide[i] || 0) * s.h / Math.max(1, s.w))) : 0
+        height: row.list.length ? tall + row.ui.d(58) : 0
         Repeater {
             model: row.list
             Press {
@@ -52,7 +56,7 @@ SettingRow {
                 Column {
                     anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
                     spacing: row.ui.d(3)
-                    Label { ui: row.ui; width: parent.width; horizontalAlignment: Text.AlignHCenter; weight: Font.DemiBold; dim: !scr.on; text: scr.modelData.label }
+                    Label { ui: row.ui; width: parent.width; horizontalAlignment: Text.AlignHCenter; weight: Font.DemiBold; dim: !scr.on; elide: Text.ElideMiddle; text: scr.modelData.label }
                     Label { ui: row.ui; width: parent.width; horizontalAlignment: Text.AlignHCenter; dim: true; text: row.c.text(row.c.option("ui.size"), row.c.on("ui.size", scr.modelData)) }
                 }
             }
