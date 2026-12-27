@@ -146,10 +146,22 @@ Item {
         return Object.assign({}, s, { set: set, bar: (m.barInfo.screens || {})[s.name] })
     })
     function readyLook(r) { return { layout: m.worn.map(e => m.target === "all" || m.target === e.name ? Object.assign({}, e, { set: Object.assign({}, e.set, r.set), bar: r.bar }) : e) } }
+    function barOption(styleId, opts, k) {
+        if (opts && opts[k] !== undefined) return opts[k]
+        const st = Things.all("style").find(s => s.key === styleId)
+        const o = ((st && st.options) || []).find(x => x.id === k)
+        return o ? o.default : undefined
+    }
     function wearsReady(r) {
         const on = m.worn.filter(e => m.target === "all" || m.target === e.name)
-        return on.length > 0 && on.every(e => m.surfaces.every(p => e.set[p + ".material"] === r.set[p + ".material"])
-            && (!e.bar || (e.bar.style === r.bar.style && Object.keys(r.bar.options).every(k => (e.bar.options || {})[k] === r.bar.options[k]))))
+        return on.length > 0 && on.every(e => {
+            if (!m.surfaces.every(p => e.set[p + ".material"] === r.set[p + ".material"])) return false
+            if (!e.bar) return true
+            if (e.bar.style !== r.bar.style) return false
+            const st = Things.all("style").find(s => s.key === e.bar.style)
+            const keys = ((st && st.options) || []).map(o => o.id).concat(Object.keys((r.bar && r.bar.options) || {}))
+            return keys.every(k => m.barOption(e.bar.style, e.bar.options, k) === m.barOption(r.bar.style, r.bar.options, k))
+        })
     }
     function wearReady(r) { m.run("ready", m.riceCmd(["look", "wear", r.id, "--screen", m.target])) }
 }

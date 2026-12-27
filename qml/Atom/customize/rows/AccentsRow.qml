@@ -20,7 +20,12 @@ SettingRow {
                 id: one
                 required property var modelData
                 readonly property color is: row.shown(one.modelData[0])
-                readonly property color over: C.luminance(one.is) > 0.32 ? row.ui.pal.light ? "#ffffff" : row.ui.pal.surfaceLowest : "#ffffff"
+                readonly property color over: {
+                    const palDark = row.ui.pal.light ? row.ui.pal.fg : row.ui.pal.surfaceLowest
+                    const w = C.contrast("#ffffff", one.is), d = C.contrast(palDark, one.is)
+                    if (Math.max(w, d) >= 4.5) return d > w ? palDark : "#ffffff"
+                    return C.contrast("#000000", one.is) > w ? "#000000" : "#ffffff"
+                }
                 readonly property bool own: !!row.c.get(one.modelData[0])
                 ui: row.ui
                 on: row.open === modelData[0]

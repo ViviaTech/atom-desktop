@@ -17,7 +17,15 @@ QtObject {
         const c = deeds.c, m = deeds.m, module = String(name).split(":")
         switch (module[0]) {
         // ---- materials ----
-        case "everywhere": for (const p of c.surfaces) c.set(p + ".material", w); return
+        case "everywhere": {
+            const from = typeof w === "object" && w ? w.area : "", mat = typeof w === "object" && w ? w.material : w
+            const adds = from ? c.addsOf(from).filter(k => k !== "material") : []
+            for (const p of c.surfaces) {
+                c.set(p + ".material", mat)
+                for (const k of adds) if (c.addsOf(p).indexOf(k) >= 0) c.set(p + "." + k, c.get(from + "." + k))
+            }
+            return
+        }
         case "removeMix": m.removeMix(w); return
         case "keepMix": deeds.page.ask({ name: "Keep it as a mix", line: "It stands with the materials then, to wear anywhere.", hint: "Its name", start: m.suggestMix(c.get((w === "taskbar.docked" ? "taskbar" : w) + ".material")), done: n => m.saveMix(n, w) }); return
         case "plain": for (const k of c.addsOf(w)) if (k !== "material") c.reset(w + "." + k); return

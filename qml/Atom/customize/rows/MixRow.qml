@@ -8,7 +8,7 @@ import "../../panels/parts"
 SettingRow {
     id: row
     readonly property color shown: String(row.is || "")[0] === "#" ? row.is : row.is ? Prefs.tintColor(row.is, row.ui.pal) : row.ui.pal.primary
-    readonly property color over: C.luminance(row.shown) > 0.4 ? "#101014" : "#ffffff"
+    readonly property color over: C.contrast("#101014", row.shown) >= C.contrast("#ffffff", row.shown) ? (C.contrast("#101014", row.shown) >= 4.5 ? "#101014" : "#000000") : "#ffffff"
     Rectangle {
         id: sample
         width: row.width; height: row.ui.d(120)

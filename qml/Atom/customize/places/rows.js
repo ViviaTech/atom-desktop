@@ -90,10 +90,12 @@ function material(c, area, name, line) {
         adds.indexOf("frost") >= 0 && liquid && opt(area + ".frost", { own: glass.frost }),
         adds.indexOf("outline") >= 0 && opt(area + ".outline", { own: c.ownKeys.outline }),
         adds.indexOf("readable") >= 0 && c.seesThrough(mat) && !(area === "windows" && c.blurs(mat)) && opt(area + ".readable")]))
-    const same = c.surfaces.every(p => c.get(p + ".material") === mat)
+    const shared = adds.filter(k => k !== "material")
+    const same = c.surfaces.every(p => c.get(p + ".material") === mat
+        && shared.every(k => c.addsOf(p).indexOf(k) < 0 || JSON.stringify(c.get(p + "." + k)) === JSON.stringify(c.get(area + "." + k))))
     if (!docked && !keys) out.push(group("do", "", [acts("do", [
         c.touched(area) && act("Keep as a mix", "bookmark_add", (info ? info.name : "It") + " with these choices, under a name, to wear anywhere.", "keepMix", { with: area }),
         c.touched(area) && act("As it comes", "restart_alt", (info ? info.name : "It") + " with nothing added.", "plain", { with: area }),
-        !same && act("Use it everywhere", "select_all", "The taskbar, the launcher, the panels, windows and the keyboard on screen.", "everywhere", { with: mat })].filter(x => x))].filter(r => r.acts.length)))
+        !same && act("Use it everywhere", "select_all", "Its material, colour and frost on the taskbar, launcher, panels, windows and keyboard on screen.", "everywhere", { with: { area: area, material: mat } })].filter(x => x))].filter(r => r.acts.length)))
     return { name: name, icon: "texture", line: line || "What it's made of.", groups: out }
 }

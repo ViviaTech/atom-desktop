@@ -513,5 +513,101 @@ TestCase {
         const want = Prefs.things("panel").filter(p => !p.inner).map(p => p.key)
         compare(keys, want)
     }
+
+    // ---- B16, B17, B18: wearsReady defaults, bright accents contrast (>= 4.5:1), everywhere adds + None swatch ----
+    Component {
+        id: accentsBox
+        Item {
+            id: ab
+            width: 560; height: 140
+            property bool lightPal: false
+            property alias row: ar
+            property alias pal: rp
+            RicePalette { id: rp; given: true; values: ({ primary: "#ffe082", secondary: "#90caf9", tertiary: "#f8bbd0", surfaceLowest: ab.lightPal ? "#f5f6fa" : "#0e1018", surfaceHigh: ab.lightPal ? "#e2e4ec" : "#222533", fg: ab.lightPal ? "#14161f" : "#ffffff", fgDim: ab.lightPal ? "#4b4e5c" : "#a0a4b8", light: ab.lightPal }) }
+            property var uiObj: Cz.Ui { pal: rp }
+            property var hostObj: ({})
+            Cz.Commands { id: cmd; screenName: "DP-1" }
+            Cz.Here { id: hr; model: cmd; pal: rp }
+            RowWidgets.AccentsRow {
+                id: ar
+                width: 560; ui: ab.uiObj; c: hr; host: ab.hostObj
+                spec: ({ of: [["colours.primary", "First", ""], ["colours.secondary", "Second", ""], ["colours.tertiary", "Third", ""]] })
+            }
+        }
+    }
+    function test_ready_look_marked_when_bar_options_at_default() {
+        const box = createTemporaryObject(deedsBox, root)
+        verify(box)
+        const matSet = {}
+        for (const p of box.commands.surfaces) matSet[p + ".material"] = Prefs.get(p + ".material", "A")
+        const ready = { id: "solid-ground", name: "Solid ground", bar: { style: "islands", options: { corner: "soft", gap: "normal" } }, set: matSet }
+        const other = { id: "northern-light", name: "Northern light", bar: { style: "islands", options: { corner: "round", gap: "wide" } }, set: matSet }
+        box.commands.page = {
+            screens: [{ id: "A", name: "DP-1", label: "Main", overrides: {} }],
+            walls: [], pending: [], ready: [ready, other], presets: [],
+            bar: { screens: { "DP-1": { bar: 1, style: "islands", options: {} } } }
+        }
+        verify(box.commands.wearsReady(ready), "Solid ground should match when islands StyleOptions is empty ({})")
+        verify(!box.commands.wearsReady(other), "Northern light should not match default islands StyleOptions")
+    }
+    function test_bright_accents_meet_wcag_contrast_in_light_and_dark() {
+        for (const isLight of [false, true]) {
+            const box = createTemporaryObject(accentsBox, root, { lightPal: isLight })
+            verify(box)
+            for (const swatch of ["#ffffff", "#ffe082", "#7dcfff", "#f5a97f", "#e05a2b", "#1a1b26", "#2e3440"]) {
+                box.row.c.drafts = { "colours.primary": swatch, "colours.secondary": swatch, "colours.tertiary": swatch }
+                let labelColor = null
+                const findLabel = it => {
+                    for (let i = 0; i < it.children.length; i++) {
+                        const ch = it.children[i]
+                        if (ch.text === "First" && ch.color !== undefined) { labelColor = ch.color; return }
+                        findLabel(ch)
+                    }
+                }
+                findLabel(box.row)
+                verify(labelColor !== null, "Found accent label")
+                const ratio = C.contrast(labelColor, swatch)
+                verify(ratio >= 4.5, "Contrast on " + swatch + " (light=" + isLight + ") was " + ratio.toFixed(2) + " with " + labelColor)
+            }
+        }
+    }
+    function test_use_it_everywhere_copies_tint_and_frost_and_none_not_solid() {
+        const box = createTemporaryObject(deedsBox, root)
+        verify(box)
+        box.here.drafts = { "taskbar.material": "liquid", "taskbar.tint": "primary", "taskbar.amount": 0.4, "taskbar.frost": 8, "taskbar.readable": false }
+        const matSheet = Rows.material(box.here, "taskbar", "Material")
+        const doActs = matSheet.groups.find(g => g.id === "do").rows[0].acts
+        const everyAct = doActs.find(a => a.run === "everywhere")
+        verify(everyAct, "Use it everywhere should be offered when surfaces differ")
+        box.deeds.run("everywhere", everyAct.with)
+        for (const s of ["launcher", "panels", "windows", "keyboard"]) {
+            compare(box.here.get(s + ".material"), "liquid", s + ".material")
+            compare(box.here.get(s + ".tint"), "primary", s + ".tint")
+            compare(box.here.get(s + ".amount"), 0.4, s + ".amount")
+            compare(box.here.get(s + ".frost"), 8, s + ".frost")
+            compare(box.here.get(s + ".readable"), false, s + ".readable")
+        }
+        // None card on keyboard.keys must not render as a Swatch with material "solid"
+        const matSrc = Qt.resolvedUrl("../../qml/Atom/customize/rows/MaterialsRow.qml")
+        const comp = Qt.createComponent(matSrc)
+        compare(comp.status, Component.Ready)
+        const rp = createTemporaryObject(accentsBox, root)
+        const mr = createTemporaryObject(comp, root, {
+            width: 560, ui: rp.uiObj, c: box.here,
+            host: ({ sheetView: null, swatches: null, shownPal: rp.pal, menu: () => {}, run: () => {} }),
+            spec: ({ path: "keyboard.keys.material", area: "keyboard.keys", none: true })
+        })
+        verify(mr)
+        let swatchWithSolidForNone = false
+        const checkNone = it => {
+            for (let i = 0; i < it.children.length; i++) {
+                const ch = it.children[i]
+                if (ch.card && ch.card.id === "" && ch.material === "solid") swatchWithSolidForNone = true
+                checkNone(ch)
+            }
+        }
+        checkNone(mr)
+        verify(!swatchWithSolidForNone, "None material card must not draw Swatch with material='solid'")
+    }
 }
 }

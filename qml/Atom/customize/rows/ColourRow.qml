@@ -52,7 +52,7 @@ SettingRow {
                 onPressed: { if (row.path && !row.spec.run) return row.host.pick("colour", row.path); if (!row.own) row.give(C.hex(row.shown)); row.open = !row.open || !row.own }
                 Rectangle { anchors.fill: parent; radius: width / 2; color: "transparent"; border { width: mine.on ? row.ui.d(2.5) : 0; color: row.ui.lens } }
                 Rectangle { anchors.centerIn: parent; width: row.ui.d(mine.on ? 28 : mine.lit ? 34 : 31); height: width; radius: width / 2; color: row.own ? row.shown : row.ui.g1; border { width: 1; color: C.alpha(row.ui.ink, 0.25) } }
-                Sym { anchors.centerIn: parent; ui: row.ui; size: 17; text: row.own ? "tune" : "colorize"; color: row.own ? (C.luminance(row.shown) > 0.4 ? "#101014" : "#ffffff") : row.ui.ink }
+                Sym { anchors.centerIn: parent; ui: row.ui; size: 17; text: row.own ? "tune" : "colorize"; color: row.own ? (C.contrast("#101014", row.shown) >= C.contrast("#ffffff", row.shown) ? (C.contrast("#101014", row.shown) >= 4.5 ? "#101014" : "#000000") : "#ffffff") : row.ui.ink }
             }
         }
         ColourMix {
