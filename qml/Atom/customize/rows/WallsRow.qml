@@ -59,7 +59,7 @@ SettingRow {
                     model: row.c.many ? row.c.screens.filter(s => s.image === pic.card.id).map(s => s.label) : []
                     Rectangle {
                         required property string modelData
-                        width: Math.min(pic.width - row.ui.d(44), on.implicitWidth + row.ui.d(14)); height: row.ui.d(26); radius: row.ui.d(9)
+                        width: Math.min(pic.width - row.ui.d(44), Math.ceil(on.implicitWidth) + 2 * row.ui.d(7)); height: row.ui.d(26); radius: row.ui.d(9)
                         color: Qt.rgba(0, 0, 0, 0.66)
                         Label { id: on; anchors { fill: parent; leftMargin: row.ui.d(7); rightMargin: row.ui.d(7) } ui: row.ui; size: 13; weight: Font.DemiBold; text: parent.modelData; elide: Text.ElideMiddle; color: "#ffffff" }
                     }
