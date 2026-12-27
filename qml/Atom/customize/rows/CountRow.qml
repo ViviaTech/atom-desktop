@@ -10,7 +10,6 @@ SettingRow {
     readonly property var o: row.option
     readonly property real n: Number(row.value) || 0
     function put(v) { if (!isNaN(v)) row.set(Math.max(row.o.lo, Math.min(row.o.hi, v))) }
-    RowHead { id: head; row: row; now: row.c.text(row.o, row.n) }
     Row {
         y: head.height
         spacing: row.ui.d(8)
@@ -28,4 +27,5 @@ SettingRow {
         }
         PushChip { ui: row.ui; icon: "add"; label: "More: " + row.name; line: row.line; enabled: row.n < row.o.hi; onPressed: row.put(row.n + row.o.step) }
     }
+    RowHead { id: head; row: row; now: row.c.text(row.o, row.n) }
 }

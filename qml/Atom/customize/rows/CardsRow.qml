@@ -16,7 +16,6 @@ SettingRow {
     property string now: (grid.cards.find(x => x.id === row.chosen) || {}).name || ""
     signal picked(var card)
     property var menuOf: null
-    RowHead { id: head; row: row; now: row.now }
     Cards {
         id: grid
         y: head.height
@@ -29,4 +28,5 @@ SettingRow {
         onPicked: card => row.picked(card)
         onMore: (card, from) => row.host.menu({ from: from, name: card.name, items: row.menuOf(card) })
     }
+    RowHead { id: head; row: row; now: row.now }
 }

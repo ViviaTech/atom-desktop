@@ -15,7 +15,6 @@ SettingRow {
     readonly property var now: row.answers.find(a => a[0] === row.is) || null
     function pick(from) { row.host.menu({ from: from, wide: from.width, items: row.answers.map(a => ({ name: a[1], line: a[2] || row.line, on: a[0] === row.is, act: () => row.give(a[0]) })) }) }
 
-    RowHead { id: head; visible: row.fits && row.name !== "" && !row.spec.again; row: row }
     Rectangle {
         y: head.height
         width: row.width
@@ -56,12 +55,12 @@ SettingRow {
             }
         }
     }
+    RowHead { id: head; visible: row.fits && row.name !== "" && !row.spec.again; row: row }
     Item {
         visible: !row.fits
         width: row.width; height: row.fits ? 0 : row.ui.d(44)
         readonly property bool named: row.name !== "" && !row.spec.again
         Label { id: name; visible: parent.named; anchors.verticalCenter: parent.verticalCenter; ui: row.ui; weight: Font.DemiBold; text: row.name; width: Math.min(implicitWidth, row.width / 2 - row.ui.d(30)) }
-        BackDot { visible: parent.named && !row.usual; anchors { left: name.right; leftMargin: row.ui.d(3); verticalCenter: parent.verticalCenter } row: row }
         Press {
             id: field
             anchors.right: parent.right
@@ -77,5 +76,6 @@ SettingRow {
             Label { anchors { left: parent.left; leftMargin: row.ui.d(15); right: more.left; rightMargin: row.ui.d(6); verticalCenter: parent.verticalCenter } ui: row.ui; weight: Font.DemiBold; text: row.now ? row.now[1] : row.spec.empty || "Choose" }
             Sym { id: more; anchors { right: parent.right; rightMargin: row.ui.d(10); verticalCenter: parent.verticalCenter } ui: row.ui; size: 20; text: "expand_more"; color: row.ui.dim }
         }
+        BackDot { visible: parent.named && !row.usual; anchors { left: name.right; leftMargin: row.ui.d(3); verticalCenter: parent.verticalCenter } row: row }
     }
 }

@@ -7,7 +7,6 @@ import ".."
 SettingRow {
     id: row
     readonly property string now: String(row.is || "") || row.spec.empty || "Choose"
-    RowHead { id: head; row: row }
     Press {
         id: press
         y: head.height
@@ -22,4 +21,5 @@ SettingRow {
         Label { anchors { left: parent.left; leftMargin: row.ui.d(15); right: more.left; rightMargin: row.ui.d(8); verticalCenter: parent.verticalCenter } ui: row.ui; size: 17; weight: Font.Medium; text: row.now; font.family: String(row.is || "") || Tokens.font.ui }
         Sym { id: more; anchors { right: parent.right; rightMargin: row.ui.d(10); verticalCenter: parent.verticalCenter } ui: row.ui; size: 20; text: "chevron_right"; color: row.ui.dim }
     }
+    RowHead { id: head; row: row }
 }

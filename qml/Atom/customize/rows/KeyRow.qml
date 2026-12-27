@@ -38,7 +38,6 @@ SettingRow {
     property string bad: ""
     property var taken: null
     Component.onDestruction: if (row.hears) row.host.takeKeys(null)
-    RowHead { id: head; row: row; now: row.bad }
     Rectangle {
         id: box
         y: head.height
@@ -92,6 +91,7 @@ SettingRow {
             onPressed: if (row.taken) row.take(row.taken.code, true)
         }
     }
+    RowHead { id: head; row: row; now: row.bad }
     Item {
         id: ear
         function done() { row.hears = false; row.host.takeKeys(null) }

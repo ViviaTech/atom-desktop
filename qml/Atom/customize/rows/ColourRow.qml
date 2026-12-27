@@ -13,7 +13,6 @@ SettingRow {
     readonly property var roles: ({ surface: "Dark", accent: "Tinted dark", primary: "First accent", secondary: "Second accent", tertiary: "Third accent" })
     readonly property var picks: row.option.always ? [] : [["", row.spec.none || "None"]].concat((row.option.roles || []).map(r => [r, row.roles[r] || r]))
     readonly property color shown: row.own ? row.is : row.is ? Prefs.tintColor(row.is, row.ui.pal) : row.spec.shown || row.ui.pal.primary
-    RowHead { id: head; row: row; now: row.own ? String(row.is).toUpperCase() : (row.picks.find(p => p[0] === row.is) || ["", ""])[1] }
     Column {
         y: head.height
         width: row.width
@@ -64,4 +63,5 @@ SettingRow {
             onMade: hex => row.give(hex)
         }
     }
+    RowHead { id: head; row: row; now: row.own ? String(row.is).toUpperCase() : (row.picks.find(p => p[0] === row.is) || ["", ""])[1] }
 }

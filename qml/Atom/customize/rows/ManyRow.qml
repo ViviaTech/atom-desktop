@@ -11,7 +11,6 @@ SettingRow {
     readonly property var of: (row.spec.of || []).map(q => { const o = row.c.option(q.path) || {}; return Object.assign({ name: o.name, line: o.line, on: row.c.get(q.path) === true }, q) })
     readonly property var says: row.spec.says || ["on", "off"]
     readonly property int across: row.spec.across || 4
-    RowHead { id: head; row: row; now: row.of.filter(q => q.on).length + " on" }
     Grid {
         id: grid
         y: head.height
@@ -37,4 +36,5 @@ SettingRow {
             }
         }
     }
+    RowHead { id: head; row: row; now: row.of.filter(q => q.on).length + " on" }
 }

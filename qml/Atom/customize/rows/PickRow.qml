@@ -16,7 +16,6 @@ SettingRow {
     readonly property var found: { const w = row.sought.trim().toLowerCase(); return w ? row.answers.filter(a => a[1].toLowerCase().indexOf(w) >= 0) : row.answers }
     Component.onCompleted: if (row.spec.fonts) row.c.askFonts()
     onOpenChanged: if (open) Qt.callLater(() => { const i = row.found.findIndex(a => a[0] === row.is); if (i >= 0) list.positionViewAtIndex(i, ListView.Center) }); else { row.sought = ""; find.text = "" }
-    RowHead { id: head; row: row }
     Press {
         id: press
         y: head.height
@@ -72,5 +71,6 @@ SettingRow {
         }
         Label { visible: row.open && !row.found.length; ui: row.ui; dim: true; text: "Nothing by that name." }
     }
+    RowHead { id: head; row: row }
     function take(v) { row.open = false; row.give(v) }
 }

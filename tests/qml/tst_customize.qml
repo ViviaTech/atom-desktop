@@ -4,6 +4,7 @@ import Atom
 import Rice
 import "../../qml/Atom/customize" as Cz
 import "../../qml/Atom/customize/rows" as RowWidgets
+import "../../qml/Atom/panels/parts" as Parts
 import "../../qml/Atom/customize/stage.js" as Space
 import "../../qml/Atom/customize/bench.js" as Bench
 import "../../qml/Atom/customize/spots.js" as Spots
@@ -389,6 +390,71 @@ TestCase {
         compare(heard.holders, ["Peek at Desktop (KWin)"])
         dbox.deeds.keyAnswered(0, JSON.stringify({ ok: true }), "")
         compare(heard, null)
+    }
+
+    // ---- B10: BackDot comes last in a row for keys, and focus starts on the chosen option ----
+    Component {
+        id: focusRowBox
+        Item {
+            id: fb
+            width: 560; height: 400
+            property alias walk: wk
+            property alias kept: kp
+            property alias choiceRow: cr
+            property alias choiceMenuRow: cmr
+            property alias cardsRow: ir
+            property var uiObj: Cz.Ui { pal: RicePalette { given: true; values: ({ primary: "#7aa2f7", secondary: "#bb9af7", tertiary: "#7dcfff", surfaceLowest: "#101014", surfaceHigh: "#20222c", fg: "#ffffff", fgDim: "#a0a4b8", light: false }) } }
+            property var hostObj: ({ sheetView: null, menu: () => {}, run: () => {}, go: () => {} })
+            Cz.Commands { id: cmd; screenName: "DP-1" }
+            Cz.Here { id: hr; model: cmd }
+            Item {
+                id: rowsHolder
+                width: 560; height: 400
+                RowWidgets.IconsRow {
+                    id: ir
+                    width: 560
+                    ui: fb.uiObj; c: hr; host: fb.hostObj
+                    spec: ({ path: "icons.set", name: "Set" })
+                }
+                RowWidgets.ChoiceRow {
+                    id: cr
+                    y: 200; width: 560
+                    ui: fb.uiObj; c: hr; host: fb.hostObj
+                    spec: ({ path: "strip.look", name: "It shows" })
+                }
+                RowWidgets.ChoiceRow {
+                    id: cmr
+                    y: 300; width: 560
+                    ui: fb.uiObj; c: hr; host: fb.hostObj
+                    spec: ({ path: "osd.place", name: "Where", of: [["a", "Alpha long label"], ["b", "Beta long label"], ["c", "Gamma long label"], ["d", "Delta long label"], ["e", "Epsilon long label"], ["f", "Zeta long label"]] })
+                }
+            }
+            Parts.Walker { id: wk; anchors.fill: parent; page: rowsHolder; pal: fb.uiObj.pal }
+            Cz.KeyPlace { id: kp; walk: wk; sheets: ({ front: { rows: rowsHolder } }) }
+        }
+    }
+    function test_backdot_comes_last_and_focus_starts_on_chosen_option() {
+        const box = createTemporaryObject(focusRowBox, root)
+        verify(box)
+        box.cardsRow.c.iconThemes = [
+            { id: "Papirus-Rice", name: "Atom's coloured set", samples: [], missing: false, atoms: true },
+            { id: "breeze", name: "Breeze", samples: [], missing: false, atoms: false },
+            { id: "Papirus", name: "Papirus", samples: [], missing: false, atoms: false }
+        ]
+        box.cardsRow.c.drafts = { "icons.set": "Papirus", "strip.look": "line", "osd.place": "b" }
+        const stopsOf = r => box.walk.stops().filter(s => { for (let p = s; p; p = p.parent) if (p === r) return true; return false })
+        const iconStops = stopsOf(box.cardsRow)
+        verify(iconStops.length >= 4, "IconsRow should have 3 cards + BackDot")
+        verify(iconStops[iconStops.length - 1].label.startsWith("Back to normal:"), "BackDot must be last in CardsRow, got: " + iconStops.map(s => s.label))
+        const choiceStops = stopsOf(box.choiceRow)
+        verify(choiceStops.length >= 3, "ChoiceRow should have 2 options + BackDot")
+        verify(choiceStops[choiceStops.length - 1].label.startsWith("Back to normal:"), "BackDot must be last in ChoiceRow, got: " + choiceStops.map(s => s.label))
+        const menuStops = stopsOf(box.choiceMenuRow)
+        verify(menuStops.length === 2, "Dropdown ChoiceRow should have field + BackDot")
+        verify(menuStops[menuStops.length - 1].label.startsWith("Back to normal:"), "BackDot must be last in dropdown ChoiceRow, got: " + menuStops.map(s => s.label))
+        const first = box.kept.start()
+        verify(first, "KeyPlace.start() should find a stop")
+        compare(first.label, "Set: Papirus")
     }
 }
 }

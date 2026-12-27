@@ -7,7 +7,6 @@ import ".."
 // The edge the taskbar is on: a small screen, press one of its sides.
 SettingRow {
     id: row
-    RowHead { id: head; row: row; now: (row.spec.of.find(e => e[0] === row.value) || ["", ""])[1] }
     Bare {
         id: pic
         host: row.host
@@ -39,4 +38,5 @@ SettingRow {
             }
         }
     }
+    RowHead { id: head; row: row; now: (row.spec.of.find(e => e[0] === row.value) || ["", ""])[1] }
 }

@@ -7,7 +7,6 @@ import "../../panels/parts"
 // A line to type in.
 SettingRow {
     id: row
-    RowHead { id: head; row: row }
     Field {
         id: field
         y: head.height
@@ -22,4 +21,5 @@ SettingRow {
         onEntered: row.give(text.trim())
         onCancelled: text = is
     }
+    RowHead { id: head; row: row }
 }

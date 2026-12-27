@@ -39,7 +39,6 @@ SettingRow {
     onPinsChanged: tiles.sync(row.pins.map(p => p.key))
     Component.onCompleted: tiles.sync(row.pins.map(p => p.key))
     KeyedList { id: tiles }
-    RowHead { id: head; row: row; now: row.pins.length ? row.pins.length + " apps" : "None" }
     Item {
         id: grid
         readonly property int across: 8
@@ -162,4 +161,5 @@ SettingRow {
             }
         }
     }
+    RowHead { id: head; row: row; now: row.pins.length ? row.pins.length + " apps" : "None" }
 }
