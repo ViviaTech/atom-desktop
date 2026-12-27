@@ -10,6 +10,8 @@ Item {
     property var layers: []                     // [{ id, name, icon, line, sum }], far to near
     property var every: []
     property string hot: ""                     // the layer pointed at, here or in the picture
+    readonly property real near: ui.d(290)      // how wide the layers' names are, on the left
+    readonly property real far: ui.d(270)       // ...and the rest's, on the right
     signal go(var to)
     signal point(string layer, bool on)         // that one is pointed at, or isn't any more
 
@@ -33,7 +35,7 @@ Item {
             model: names.layers.slice().reverse()
             Name {
                 id: ln
-                width: names.ui.d(290)
+                width: names.near
                 height: names.ui.d(64)
                 onLitChanged: names.point(modelData.id, lit)
                 transform: Translate { x: ln.lit || names.hot === ln.modelData.id ? names.ui.d(10) : 0; Behavior on x { NumberAnimation { duration: Tokens.morph; easing.type: Easing.OutCubic } } }
@@ -54,7 +56,7 @@ Item {
             model: names.every
             Name {
                 id: ev
-                width: names.ui.d(270)
+                width: names.far
                 height: names.ui.d(58)
                 radius: names.ui.d(16)
                 Sym { id: sign; anchors { left: parent.left; leftMargin: names.ui.d(14); verticalCenter: parent.verticalCenter } ui: names.ui; size: 26; text: ev.modelData.icon }

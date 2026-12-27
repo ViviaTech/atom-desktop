@@ -48,6 +48,15 @@ TestCase {
         const none = Space.pose("all", { w: 0, h: 0, room: { x: 0, y: 0, w: 0, h: 0 } })          // (a window with no size yet)
         for (const k in none) verify(isFinite(none[k]), k)
     }
+    function test_apart_it_is_clear_of_the_names() {
+        for (const [w, h, u] of [[2226, 1252, 1], [2400, 1350, 1], [1920, 1080, 1], [1536, 864, 0.9], [1551.5, 872.7, 1], [1552, 873, 1.2], [1080, 1920, 0.8]]) {
+            const s = { w: w, h: h, room: { x: 30, y: 70, w: w * 0.62, h: h * 0.8 }, free: { l: 322 * u, t: 84 * u, r: w - 320 * u, b: h - 76 * u } }, r = Space.reach(Space.pose("all", s), w, h)
+            for (const [ok, side] of [[r.l >= s.free.l - 2, "left"], [r.r <= s.free.r + 2, "right"], [r.t >= s.free.t - 2, "top"], [r.b <= s.free.b + 2, "bottom"]]) verify(ok, side + " on " + w + "x" + h + ": " + JSON.stringify(r))
+        }
+        // where there's room it stands as it was drawn
+        const wide = Object.assign({ free: { l: 322, t: 60, r: 1920, b: 1190 } }, o)
+        compare(JSON.stringify(Space.pose("all", wide)), JSON.stringify(Space.pose("all", o)))
+    }
     function test_flat_fits_its_room() {
         const m = Space.matrix(Space.pose("flat", o), 0, o.w, o.h), a = Space.spot(m, 0, 0), b = Space.spot(m, o.w, o.h)
         verify(a.x >= o.room.x - 0.5 && a.y >= o.room.y - 0.5 && b.x <= o.room.x + o.room.w + 0.5 && b.y <= o.room.y + o.room.h + 0.5)

@@ -110,8 +110,8 @@ listen
 $F move 700 100 wait 600; state start
 sweep() { local s="" i; for i in $(seq 0 60); do s="$s move $(($1 + ($3 - $1) * i / 60)) $(($2 + ($4 - $2) * i / 60)) wait 40"; done; $F $s wait 500; }
 customize; sleep 2.4; shot layers
-mark "over them"; sweep 430 650 900 410; shot lit; mark "back"; sweep 900 410 700 780
-mark "wheel"; $F move 695 775 wait 200 move 700 780 wait 400 wheel -15 wait 500 wheel -15 wait 500 move 702 781 wait 200 click wait 1500; mark "opened"; $F key 1 wait 1200
+mark "over them"; sweep 430 660 900 419; shot lit; mark "back"; sweep 900 419 684 812
+mark "wheel"; $F move 680 807 wait 200 move 684 812 wait 400 wheel -15 wait 500 wheel -15 wait 500 move 686 813 wait 200 click wait 1500; mark "opened"; $F key 1 wait 1200
 mark "keys"; $F key 103 wait 350 key 103 wait 350 key 103 wait 350 key 103 wait 350 key 108 wait 350 key 108 wait 350; mark "done"
 $F key 1 wait 1500; state left
 I

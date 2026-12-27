@@ -195,6 +195,7 @@ Item {
         part: page.at.slice(1).join("/")
         hot: page.hot
         room: page.room
+        free: Qt.rect(names.x + names.near, page.d(84), names.width - names.near - names.far - page.d(14), page.height - page.d(84 + 76))
         close: page.close
         bare: page.bare
         movable: page.at[0] === "desktop" && here.pictured ? "desktop" : ""

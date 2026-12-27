@@ -10,6 +10,8 @@ var STEP = 148          // from one to the next while they're apart
 //   w, h      its size
 //   room      { x, y, w, h }: what's free for the desktop when it lies flat beside a sheet
 //   bare      nothing lies under the picture: it stands lower
+//   free      { l, t, r, b }: what's free between the names on both sides, the line on top and the one below while the layers are apart (how much
+//             those take goes by the words' size, not the screen's)
 // A pose is { x, y, z, k: its size, rx, ry, rz, about: the line it leans about (down from its top), lift: between two layers }.
 var W = 2226, H = 1252, ROOM = 1402
 function pose(name, o) {
@@ -24,7 +26,7 @@ function pose(name, o) {
         return { x: o.room.x + (o.room.w - o.w * k) / 2, y: o.room.y, z: 0, k: k, rx: rx, ry: 0, rz: 0, about: about, lift: STEP * s / f }
     }
     switch (name) {
-    case "all": return at(592, 790, 0.5, 57, 0, -36, 0, STEP, 1)
+    case "all": return between(at(592, 790, 0.5, 57, 0, -36, 0, STEP, 1), o)
     case "side": return at(214, 772, 0.43, 57, 0, -36, 0, STEP, r)
     case "open": return at(150, o.bare ? 274 : 172, 0.6, 6, -21, 0, -120, STEP, r)
     case "near": return at(236, 176, 0.52, 6, -21, 0, -120, STEP, r)          // (a little further off: what stands out is large)
@@ -35,6 +37,31 @@ function pose(name, o) {
     case "lean2": return flat(-22, 0)
     }
     return home
+}
+// how far the layers reach while they're apart, whichever is lit: { l, r, t, b }
+function reach(p, w, h) {
+    const out = { l: Infinity, r: -Infinity, t: Infinity, b: -Infinity }
+    for (const layer of LAYERS) {
+        const m = matrix(p, depth(layer, "all", "", layer) * p.lift, w, h)
+        for (const [x, y] of [[0, 0], [w, 0], [0, h], [w, h]]) {
+            const at = spot(m, x, y)
+            out.l = Math.min(out.l, at.x); out.r = Math.max(out.r, at.x); out.t = Math.min(out.t, at.y); out.b = Math.max(out.b, at.y)
+        }
+    }
+    return out
+}
+// Pose p where it's clear of what's round it: aside if that's enough, else smaller too
+function between(p, o) {
+    const f = o.free
+    if (!f || !(f.r > f.l) || !(f.b > f.t)) return p
+    const into = (from, to, lo, hi) => to > hi ? hi - to : from < lo ? lo - from : 0
+    for (let i = 0; i < 6; i++) {        // (seen in perspective it doesn't get smaller, or move, by just as much)
+        const a = reach(p, o.w, o.h), q = Math.min(1, (f.r - f.l) / (a.r - a.l), (f.b - f.t) / (a.b - a.t)), x = (a.l + a.r) / 2, y = (a.t + a.b) / 2
+        const w = (a.r - a.l) * q / 2, h = (a.b - a.t) * q / 2, by = into(x - w, x + w, f.l, f.r), down = into(y - h, y + h, f.t, f.b)
+        if (q > 0.999 && Math.abs(by) + Math.abs(down) < 0.5) break
+        p = Object.assign({}, p, { k: p.k * q, x: x + (p.x - x) * q + by, y: y + (p.y - y) * q + down })
+    }
+    return p
 }
 // Close by, at the edge the taskbar is on (pose "bar"): nearly as large as it is, the rest of the desktop cut off. `edge`; `box`: what's free, { l, t, r, b },
 // px of the page; `sheet`: where the sheet begins; `there`: the size of the screen that's shown. -> { x, y, k: the pose, l, t, r, b: what's left of

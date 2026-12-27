@@ -28,6 +28,7 @@ Item {
     required property Here c
     property string hot: ""                     // the one pointed at
     property rect room                          // what's free for the desktop beside a sheet
+    property rect free                          // ...and between the names, while the layers are apart
     property var close: null                    // ...and close by, at the taskbar (stage.js close())
     property real corner: 40
     required property Ui ui
@@ -113,7 +114,7 @@ Item {
     Component.onDestruction: if (Shell.posed === stage.screenName) Shell.posed = Shell.pictured = ""
 
     // ---- from pose to pose ----
-    function poseOf(name) { return Space.pose(name, { w: stage.width, h: stage.height, bare: stage.bare, close: stage.close, room: { x: stage.room.x, y: stage.room.y, w: stage.room.width, h: stage.room.height } }) }
+    function poseOf(name) { return Space.pose(name, { w: stage.width, h: stage.height, bare: stage.bare, close: stage.close, free: { l: stage.free.left, t: stage.free.top, r: stage.free.right, b: stage.free.bottom }, room: { x: stage.room.x, y: stage.room.y, w: stage.room.width, h: stage.room.height } }) }
     property var now: null                      // the pose it's in, with `away`: 0 at home, 1 lifted off (corners, shadows, what's around it), and how far off each layer stands
     property var speed: ({})
     property var aim: null
@@ -133,6 +134,7 @@ Item {
     onBareChanged: stage.turn()
     onAmongChanged: { if (stage.among) stage.stood_ = stage.among; stage.turn() }
     onRoomChanged: if (stage.pose !== "home") stage.turn()
+    onFreeChanged: if (stage.pose === "all") stage.turn()
     onCloseChanged: if (stage.pose === "bar") stage.turn()
     function follow() {
         if (!stage.up) return
