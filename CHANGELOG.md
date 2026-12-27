@@ -6,6 +6,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 
 ## Unreleased
 
+## 2.0.0-alpha.4 (2026-12-27)
+
 **Customize: your desktop, taken apart**
 - **One page for how all of it looks and what's on it** (`atom customize`). Your desktop lifts off the screen and comes apart into its layers,
   live: the wallpaper, the desktop, the taskbar, your windows, the launcher, the panels. Press one and it comes forward beside a sheet with
