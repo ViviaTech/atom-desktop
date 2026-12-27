@@ -39,7 +39,7 @@ class Desk(unittest.TestCase):
                     "ui": 1.0, "comfort": 1.0, "desktops": [n], "image": str(self.walls / BLUE), "display": {"portrait": False, "name": c}}
                    for n, (i, c) in enumerate((("Q", "DP-1"), ("L", "eDP-1")))]
         win = {"location": "bottom", "alignment": "center", "lengthMode": "fill", "hiding": "none", "opacity": "adaptive",
-               "floating": False, "floatingApplets": False, "offset": 0, "minimumLength": 1600, "maximumLength": 1600}
+               "floating": False, "floatingApplets": False, "offset": 0, "minimumLength": 1600, "maximumLength": 1600, "focusShortcut": ""}
         self.bars = [{"id": n + 10, "kind": "atom", "type": bar.CONTAINER, "screen": n, "geometry": [0, 0, 1600, 900], "location": "bottom",
                       "height": 48, "order": "", "style": "islands", "styleOptions": "", "window": dict(win), "widgets": [{"id": 5, "type": w}],
                       "layout": json.dumps({"version": 1, "zones": {"start": [{"id": "a", "items": [5]}], "center": [], "end": []}, "stash": []})}
@@ -346,6 +346,22 @@ class OneWayBack(Desk):
         self.bars[0]["window"].update(minimumLength=300, maximumLength=800)
         barkeep._dress(old, now)
         self.assertEqual((self.bars[0]["window"]["minimumLength"], self.bars[0]["window"]["maximumLength"]), (300, 800))
+
+    def test_undo_of_windowsgobelow_and_focus_shortcut_takes_back_only_that_step(self):
+        self.assertIsNone(self.rice("theme", "set", "--screen", "DP-1", "--mood", "void")[1])
+        self.later()
+        self.assertIsNone(self.rice("bar", "set", "--bar", "10", "hiding=windowsgobelow")[1])
+        self.assertEqual(self.bars[0]["window"]["hiding"], "windowsgobelow")
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual(self.bars[0]["window"]["hiding"], "none")
+        self.assertEqual(options.get("colours.mood", "Q"), "void")         # (the step before stayed)
+        self.assertIsNone(self.rice("bar", "set", "--bar", "10", "focusShortcut=Meta+Alt+B")[1])
+        self.assertEqual(self.bars[0]["window"]["focusShortcut"], "Meta+Alt+B")
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual(self.bars[0]["window"]["focusShortcut"], "")
+        self.assertEqual(options.get("colours.mood", "Q"), "void")
+        self.assertIsNone(self.rice("redo")[1])
+        self.assertEqual(self.bars[0]["window"]["focusShortcut"], "Meta+Alt+B")
 
 
 class Shell(unittest.TestCase):

@@ -213,6 +213,24 @@ class Scripts(unittest.TestCase):
                          (1, [2226, 0, 2226, 1252], "top", "islands", "61", [{"id": 61, "type": "com.viviatech.clock"}]))
         self.assertNotIn("layout", out[0])
 
+    def test_list_reads_windowsgobelow_and_focus_shortcut(self):
+        p3 = {"id": 3, "type": bar.CONTAINER, "screen": 0, "location": "bottom", "height": 48, "hiding": "none",
+              "config": {"General": {"Layout": "{}", "Style": "islands"}, "Shortcuts": {"global": "Meta+Alt+B"}}, "widgets": []}
+        p4 = {"id": 4, "type": bar.CONTAINER, "screen": 1, "location": "top", "height": 48, "hiding": "none",
+              "config": {"General": {"Layout": "{}", "Style": "islands"}}, "widgets": []}
+        p6 = {"id": 6, "type": bar.CONTAINER, "screen": 1, "location": "left", "height": 48, "hiding": "autohide",
+              "config": {"General": {"Layout": "{}", "Style": "islands"}}, "widgets": []}
+        gone = {"id": 9, "type": bar.CONTAINER, "screen": 3, "location": "bottom", "height": 48, "hiding": "none", "widgets": []}
+        cfg = {"plasmashellrc": {"PlasmaViews/Panel 3": {"panelVisibility": "3"}, "PlasmaViews/Panel 4": {"panelVisibility": "0"},
+                                 "PlasmaViews/Panel 6": {"panelVisibility": "3"}}}
+        printed, _ = run(util.script("atombar-list", container=bar.CONTAINER, button=bar.buttons.WIDGET),
+                         {"screens": screens(2), "panels": [p3, p4, p6, gone], "config": cfg})
+        by = {b["id"]: b["window"] for b in json.loads(printed[-1])}
+        self.assertEqual(set(by), {3, 4, 6})
+        self.assertEqual((by[3]["hiding"], by[3]["focusShortcut"]), ("windowsgobelow", "Meta+Alt+B"))
+        self.assertEqual((by[4]["hiding"], by[4]["focusShortcut"]), ("none", ""))
+        self.assertEqual((by[6]["hiding"], by[6]["focusShortcut"]), ("autohide", ""))
+
     def test_config_writes_atom_bars_only(self):
         a = lambda i: {"id": i, "type": bar.CONTAINER, "screen": 0, "location": "bottom", "height": 52, "widgets": []}
         state = {"screens": screens(), "panels": [kde_panel(), a(3), a(4)]}
@@ -706,6 +724,9 @@ class Convert(unittest.TestCase):
         self.assertEqual(next(w for w in r["widgets"] if w["id"] == ids[3])["config"], {"General": {"expanding": "true"}})
         self.assertEqual(next(w["shortcut"] for w in r["widgets"] if w["type"] == "com.viviatech.status"), "Meta+V")
         self.assertEqual((r["window"]["location"], r["window"]["height"], r["window"]["lengthMode"]), ("bottom", 48, "fill"))
+        printed, _ = run(util.script("atombar-read", id=23, spacer=bar.SPACER),
+                         {"screens": screens(), "panels": [b], "config": {"plasmashellrc": {"PlasmaViews/Panel 23": {"panelVisibility": "3"}}}})
+        self.assertEqual(json.loads(printed[-1])["window"]["hiding"], "windowsgobelow")
 
     def test_convert_moves_the_widgets_to_a_new_atom_bar(self):
         sh = FakeShell({"screens": screens(), "panels": [kde_bar(), kde_panel(1, screen=0)]})

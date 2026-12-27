@@ -227,7 +227,7 @@ def apply(bar_id, template, style=None, config=None):
 # ---- how a bar looks: what a saved look keeps of it, and one bar's look on another ----
 
 # Plasma's settings that belong to a bar's looks (its size stays with its screen)
-LOOK_WINDOW = ("location", "alignment", "lengthMode", "hiding", "opacity", "floating", "floatingApplets")
+LOOK_WINDOW = ("location", "alignment", "lengthMode", "hiding", "opacity", "floating", "floatingApplets", "focusShortcut")
 
 
 def _along(b):
@@ -260,11 +260,21 @@ def looks(ss, listed=None):
     return {s["id"]: look(by[s["screen"]]) for s in ss if s["screen"] in by}
 
 
+def _same_window(a, b):
+    """Compare two look window dicts; a look saved before focusShortcut existed leaves it alone."""
+    aw, bw = dict(a or {}), dict(b or {})
+    if "focusShortcut" not in aw and "focusShortcut" in bw:
+        bw.pop("focusShortcut")
+    elif "focusShortcut" not in bw and aw.get("focusShortcut") == "":
+        aw.pop("focusShortcut")
+    return aw == bw
+
+
 def same_look(a, b):
     """Do two look()s say the same? (Options at their default count as left out.)"""
     defaults = {k: o.default for k, o in _style_options(a.get("style")).items()}
     full = lambda x: {**defaults, **{k: v for k, v in (x.get("options") or {}).items() if k in defaults}}
-    return (a.get("style") == b.get("style") and full(a) == full(b) and (a.get("window") or {}) == (b.get("window") or {})
+    return (a.get("style") == b.get("style") and full(a) == full(b) and _same_window(a.get("window"), b.get("window"))
             and all(abs(x - y) < 0.01 for x, y in zip(a.get("share") or [], b.get("share") or [])))
 
 
@@ -275,7 +285,9 @@ def wear(b, want, extra=None):
     win, changed = {}, False
     if want.get("style") in style_ids() and not same_look(want, look(b)):
         set_config([b["id"]], {"Style": want["style"], "StyleOptions": json.dumps(want.get("options") or {})})
-        win = {k: v for k, v in (want.get("window") or {}).items() if k in LOOK_WINDOW and (b.get("window") or {}).get(k) != v}
+        cur_win = b.get("window") or {}
+        win = {k: v for k, v in (want.get("window") or {}).items()
+               if k in LOOK_WINDOW and ((cur_win.get(k) or "") if k == "focusShortcut" else cur_win.get(k)) != v}
         if want.get("share") and not (extra and "maximumLength" in extra):
             loc = win.get("location", b.get("location") or (b.get("window") or {}).get("location"))
             if (n := _along(dict(b, location=loc))) > 0:

@@ -11,6 +11,11 @@ function main() {
         var v = p[k];
         if (v !== undefined && v !== null) out.window[k] = v;
     });
+    if (out.window.hiding === "none" && typeof ConfigFile === "function") {
+        var views = ConfigFile("plasmashellrc", "PlasmaViews");
+        if (String(ConfigFile(views, "Panel " + p.id).readEntry("panelVisibility") || "") === "3")
+            out.window.hiding = "windowsgobelow";
+    }
     p.currentConfigGroup = ["General"];
     var order = String(p.readConfig("AppletOrder") || "").split(";").filter(function (x) { return x.length; }).map(Number);
     var ws = p.widgets();

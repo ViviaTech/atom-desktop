@@ -66,6 +66,17 @@ QtObject {
             panelById: id => { const p = state.panels.find(x => x.id === id); return p ? panel(p) : null },
             // (Plasma picks a new panel's screen and a free edge itself: here screen 0, the bottom)
             Panel: function (type) { const p = { id: next++, type: type || "org.kde.panel", screen: 0, location: "bottom", widgets: [] }; state.panels.push(p); return panel(p) },
+            ConfigFile: function (base, group) {
+                const file = typeof base === "string" ? base : base._file
+                const prefix = typeof base === "string" ? [] : base._path
+                const path = group ? prefix.concat([group]) : prefix.slice()
+                return {
+                    _file: file, _path: path,
+                    get group() { return this._path[this._path.length - 1] || "" },
+                    set group(g) { this._path = g ? [g] : [] },
+                    readEntry(k) { const g = ((state.config || {})[file] || {})[this._path.join("/")] || {}; return g[k] === undefined ? "" : String(g[k]) }
+                }
+            },
             gridUnit: 18,
             locked: !!state.locked,
             languageId: "en",
