@@ -19,6 +19,7 @@ Item {
     readonly property bool open: sheet.front && !sheet.gone && sheet.come >= 0.5 && inside.opacity >= 0.5     // it can be used
     readonly property alias view: flick
     readonly property bool mine: (sheet.level.groups || []).some(g => g && R.mine(sheet.c, g))        // some of it is the one screen's alone
+    readonly property bool onlyHere: (sheet.level.groups || []).some(g => g && R.onlyHere(sheet.c, g))
     readonly property alias rows: list
     property bool here: false                   // it's there: what changes now is seen to change
     property real come: 0                       // how far in it is, 0 to 1 (one that lies under another from the start only fades in)
@@ -78,7 +79,7 @@ Item {
                 spacing: sheet.ui.d(6)
                 Press {                         // whose this is: one screen's (a press puts it on the others, or takes theirs), or everybody's
                     id: whose
-                    readonly property bool one: sheet.mine && !sheet.c.all
+                    readonly property bool one: sheet.mine && (!sheet.c.all || sheet.onlyHere)
                     ui: sheet.ui
                     visible: sheet.front && sheet.c.many && sheet.level.shared !== true
                     enabled: whose.one
@@ -88,10 +89,16 @@ Item {
                     width: screen.implicitWidth + sheet.ui.d(whose.one ? 40 : 20); height: sheet.ui.d(29)
                     radius: sheet.ui.d(9)
                     label: screen.text
-                    line: whose.one ? "Only this screen's. Press to put it on the others, or take theirs." : sheet.mine ? "What you set here holds on every screen." : "The same on every screen."
-                    onPressed: sheet.host.copies(whose)
+                    line: whose.one ? "Only this screen's. Press to see what can be copied across screens." : sheet.mine ? "What you set here holds on every screen." : "The same on every screen."
+                    onPressed: {
+                        const place = (sheet.level.at || [])[0] || "", here = sheet.c.shown.label || "This screen"
+                        const info = R.copyInfo(place, here, ""), others = sheet.c.screens.filter(s => s.id !== sheet.c.display)
+                        sheet.host.menu({ from: whose, name: here, line: info.about, items: [
+                            { name: "Put this on every screen", icon: "select_all", line: info.put, act: () => sheet.host.run("alike") }, null
+                        ].concat(others.map(s => ({ name: "Take the " + s.label + "'s", icon: "input", line: R.copyInfo(place, here, s.label).take, act: () => sheet.host.run("theirs", s.name) }))) })
+                    }
                     Rectangle { anchors.fill: parent; radius: whose.radius; color: whose.one && whose.lit ? sheet.ui.g3 : sheet.ui.g2; Behavior on color { ColorAnimation { duration: Tokens.fast } } }
-                    Label { id: screen; x: sheet.ui.d(10); anchors.verticalCenter: parent.verticalCenter; ui: sheet.ui; size: 15; weight: Font.DemiBold; dim: !(whose.one && whose.lit); text: whose.one ? sheet.c.shown.label || "This screen" : "Every screen" }
+                    Label { id: screen; x: sheet.ui.d(10); anchors.verticalCenter: parent.verticalCenter; ui: sheet.ui; size: 15; weight: Font.DemiBold; dim: !(whose.one && whose.lit); elide: Text.ElideMiddle; text: whose.one ? sheet.c.shown.label || "This screen" : "Every screen" }
                     Sym { visible: whose.one; anchors { right: parent.right; rightMargin: sheet.ui.d(7); verticalCenter: parent.verticalCenter } ui: sheet.ui; size: 17; text: "expand_more"; color: sheet.ui.dim }
                 }
                 Repeater {

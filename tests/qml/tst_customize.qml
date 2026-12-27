@@ -456,5 +456,28 @@ TestCase {
         verify(first, "KeyPlace.start() should find a stop")
         compare(first.label, "Set: Papirus")
     }
+
+    // ---- B13: "Every screen" tag tells the truth on sheets with per-screen actions, and pressing it says what it will do ----
+    function test_every_screen_tag_tells_truth_and_copy_menu_explains() {
+        const c = here()
+        // taskbar/all ("Add a widget") and wall/online only affect this screen, never every screen
+        const addSheet = Places.sheet(c, ["taskbar", "all"])
+        verify(addSheet.groups.some(g => g && Rows.mine(c, g)), "taskbar/all must count as this screen's, not Every screen")
+        const onlineSheet = Places.sheet(c, ["wall", "online"])
+        verify(onlineSheet.groups.some(g => g && Rows.mine(c, g)), "wall/online must count as this screen's, not Every screen")
+        // a KDE widget sheet on the taskbar (notes, id 5) only affects this screen's taskbar
+        const kdeSheet = Places.sheet(c, ["taskbar", "notes"])
+        verify(kdeSheet.groups.some(g => g && Rows.mine(c, g)), "taskbar KDE widget sheet must count as this screen's")
+        // a truly global sheet (sounds, icons) is still Every screen
+        const soundsSheet = Places.sheet(c, ["sounds"])
+        verify(!soundsSheet.groups.some(g => g && Rows.mine(c, g)), "sounds is Every screen")
+        // pressing the tag says what it will copy for each copyable place
+        for (const id of ["wall", "desktop", "taskbar", "look", "colours", "windows", "launcher", "panels", "screens"]) {
+            const info = Rows.copyInfo(id, "Main", "4K")
+            verify(info && info.about && info.put && info.take, "copyInfo must describe " + id)
+        }
+        verify(Rows.copyInfo("taskbar", "Main", "4K").about.indexOf("size") >= 0, "taskbar copy note mentions size stays each screen's own")
+        verify(Rows.copyInfo("look", "Main", "4K").about.indexOf("size") >= 0, "look copy note mentions size stays each screen's own")
+    }
 }
 }
