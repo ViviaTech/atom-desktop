@@ -298,7 +298,7 @@ if part == "taskbar":
     check("...and back", bar("way.undone") == bar("start"), on("way.undone"))
     check("Esc leaves", S["left"]["pin"] == "", S["left"]["pin"])
     told = lambda a, b: log.split(f"ATOM ## {a}")[-1].split(f"ATOM ## {b}")[0]
-    docks = [w for w in json.loads((re.findall(r"ATOM customize windows (\[.*\])", told("hides", "its keys")) or ["[]"])[-1]) if w["dock"] and w["h"] > 30]
+    docks = [w for w in json.loads((re.findall(r"ATOM customize windows (\[.*\])", log.split("ATOM ## its keys")[0]) or ["[]"])[-1]) if w["dock"] and 30 < w["h"] < 100]          # (what it was told last: the same as before the taskbar hid says nothing new)
     check("one that hides is in the picture", len(docks) == 1, docks)
     check("...and the keys are still the page's", "ATOM customize at [] pose" in told("hides", "its keys"), told("hides", "its keys")[-400:])
     long = [json.loads(x)["length"] for x in re.findall(r"ATOM bar 1 (\{.*\})", told("whole", "as needed"))]

@@ -140,17 +140,20 @@ QtObject {
     // leaves the screen be). KWin's rice_islands script reads it (Bus Peek "cover") as it does a fullscreen
     // window: the bar's islands get out of the way, to another screen, as they do for a game. And the one screen
     // whose bar must show wherever the pointer goes (`pin`): the Customize page's.
-    // `every`: the islands on every screen (taskbar.follow off).
+    // `every`: the islands on every screen (taskbar.follow off). `edges`: where Atom's taskbars are (screen -> its edges): the app drawer's
+    // window looks like one to KWin.
     function updateCover() {
         const home = kind === "launcher" ? { screen: screen, args: args } : under && under.kind === "launcher" && kind !== "customize" ? under : null
         const on = home && home.screen && !(home.args && home.args.searchOnly)
-        const next = { screens: on ? [home.screen] : [], pin: kind === "customize" ? screen : "", every: !follow }
+        const next = { screens: on ? [home.screen] : [], pin: kind === "customize" ? screen : "", every: !follow, edges: {} }
+        for (const b of Object.values(barEdges)) next.edges[b.screen] = (next.edges[b.screen] || []).concat([b.edge]).sort()
         const now = Bus.get("cover")
-        if (JSON.stringify({ screens: now && now.screens ? now.screens : [], pin: now && now.pin ? now.pin : "", every: !!(now && now.every) }) !== JSON.stringify(next))
+        if (JSON.stringify({ screens: now && now.screens ? now.screens : [], pin: now && now.pin ? now.pin : "", every: !!(now && now.every), edges: now && now.edges ? now.edges : {} }) !== JSON.stringify(next))
             Bus.set("cover", next)
     }
     readonly property bool follow: Prefs.get("taskbar.follow")
     onFollowChanged: updateCover()
+    onBarEdgesChanged: updateCover()
     onScreenChanged: updateCover()
     onArgsChanged: updateCover()
     onKindChanged: {
