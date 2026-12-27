@@ -17,6 +17,8 @@ import Rice
 // stack behind it), live thumbnails of the hovered app's windows beside it, media at its end.
 // The drawer is on the edge that was chosen for it, never on one that has a taskbar (Shell.drawerEdge). All of it is laid
 // out as if that were the top edge and shown where it is (EdgeFrame, Upright): x is along the edge, y into the screen.
+// Or the taskbar shows them itself, as taskbars used to (taskbar.windows): an open app that isn't pinned has its icon after the
+// pinned ones, and there's no drawer, or both.
 // One instance per bar; each instance owns the band, the opened band ("shelf") and the
 // fullscreen edge of its own screen.
 // Clicking a window: minimized -> restore here, on another screen -> slide here,
@@ -171,6 +173,8 @@ PlasmoidItem {
     readonly property string ownEdge: ({ 3: "top", 4: "bottom", 5: "left", 6: "right" })[Plasmoid.location] || ""      // (Plasma's TopEdge ... RightEdge)
     readonly property string edge: drawerScreen ? Shell.drawerEdge(screenName, cfg.edge, ownEdge) : ""
     readonly property bool sideways: edge === "left" || edge === "right"
+    readonly property string windowsOn: Prefs.get("taskbar.windows", pal) || "drawer"
+    readonly property bool drawer: windowsOn !== "bar"
     readonly property var spots: drawerScreen && edge ? [{ screen: drawerScreen, edge: edge }] : []      // (its windows are made anew where it moves)
     // taskbars along the top and the bottom keep their room to the corners: a drawer on a side stands between them
     readonly property var ends: sideways ? Shell.barRoom(screenName) : ({ top: 0, bottom: 0 })
@@ -203,7 +207,7 @@ PlasmoidItem {
         Shell.close("launcher")
     }
     // where the strip is, so the launcher's stage lets the pointer through to it
-    readonly property var stripRect: spots.length && cfg.showStrip
+    readonly property var stripRect: drawer && spots.length && cfg.showStrip
         ? { x: xOf(spots[0], stripHeight), y: yOf(spots[0], stripHeight), width: sideways ? stripHeight : along, height: sideways ? along : stripHeight } : null
     property string stripPlaced: ""
     function placeStrip() {
@@ -309,8 +313,47 @@ PlasmoidItem {
     KItemModels.KSortFilterProxyModel {
         id: launchers
         sourceModel: launcherTasks
-        filterRowCallback: (row, parent) => launcherTasks.data(launcherTasks.index(row, 0, parent), TaskManager.AbstractTasksModel.IsLauncher) === true
+        // (the pinned ones come first, in their order; then the open apps that aren't pinned, as they were opened)
+        // (a function anew whenever what it goes by changes: only that has the model look again)
+        filterRowCallback: {
+            const every = root.windowsOn !== "drawer"
+            void root.pinsAgain
+            return (row, parent) => {
+                const R = TaskManager.AbstractTasksModel, idx = launcherTasks.index(row, 0, parent)
+                if (launcherTasks.data(idx, R.IsLauncher) === true) return true
+                return every && !root.isPinned(launcherTasks.data(idx, R.AppId), launcherTasks.data(idx, R.LauncherUrlWithoutIcon))
+            }
+        }
     }
+    property int pinsAgain: 0
+    // is there a pin for that app?
+    function isPinned(appId, url) {
+        const R = TaskManager.AbstractTasksModel, keys = appKeys(appId, url)
+        for (let i = 0; i < launcherTasks.count; i++) {
+            const idx = launcherTasks.index(i, 0)
+            if (launcherTasks.data(idx, R.IsLauncher) === true && appKeys(launcherTasks.data(idx, R.AppId), launcherTasks.data(idx, R.LauncherUrlWithoutIcon)).some(k => keys.indexOf(k) >= 0)) return true
+        }
+        return false
+    }
+    // the windows of an app: { id, title, minimized }, for its icon's menu and hint
+    function namesOf(appId, url) {
+        const R = TaskManager.AbstractTasksModel, keys = appKeys(appId, url), out = []
+        for (let i = 0; i < allTasks.count; i++) {
+            const idx = allTasks.index(i, 0)
+            if (allTasks.data(idx, R.IsWindow) === true && appKeys(allTasks.data(idx, R.AppId), allTasks.data(idx, R.LauncherUrlWithoutIcon)).some(k => keys.indexOf(k) >= 0))
+                out.push({ id: String((allTasks.data(idx, R.WinIdList) || [])[0] || ""), title: String(allTasks.data(idx, Qt.DisplayRole) || "") })
+        }
+        return out
+    }
+    function windowById(id) {
+        for (let i = 0; i < allTasks.count; i++) {
+            const idx = allTasks.index(i, 0)
+            if (String((allTasks.data(idx, TaskManager.AbstractTasksModel.WinIdList) || [])[0] || "") === id) return idx
+        }
+        return null
+    }
+    function showWindow(id) { const idx = windowById(id); if (idx) actOn(allTasks, idx) }
+    function closeWindows(ids) { for (const id of ids) { const idx = windowById(id); if (idx) allTasks.requestClose(idx) } }
     readonly property alias launchers: launchers
     readonly property alias launcherTasks: launcherTasks
     // called by Kickoff's "Pin to Task Manager" (X-Plasma-Provides: org.kde.plasma.multitasking)
@@ -349,6 +392,7 @@ PlasmoidItem {
     Connections {
         target: root.cfg
         function onValueChanged(key, value) {
+            if (key === "launchers") Qt.callLater(() => root.pinsAgain++)         // (an open app takes its place among them, or leaves it)
             if (key === "launchers" && !root.samePins(Shell.pins, root.cfg.launchers)) Shell.pins = Array.from(root.cfg.launchers)
         }
     }
@@ -767,7 +811,7 @@ PlasmoidItem {
     // the band) and keeps its space free of windows; the corners under it let everything through. (It was two windows
     // until 2026-12-22: ~5 MB more on each screen.) It steps aside while a fullscreen window covers the screen.
     Instantiator {
-        model: root.cfg.showStrip ? root.spots : []
+        model: root.drawer && root.cfg.showStrip ? root.spots : []
         delegate: Window {
             id: bandWin
             required property var modelData         // { screen, edge }
@@ -956,7 +1000,7 @@ PlasmoidItem {
     // Only exists while a fullscreen window covers this screen: rest on the drawer's edge for
     // dwellDelay ms (a line fills meanwhile) and the band drops in over the fullscreen window.
     Instantiator {
-        model: root.fsMode ? root.spots : []
+        model: root.drawer && root.fsMode ? root.spots : []
         delegate: Window {
             id: edgeWin
             required property var modelData         // { screen, edge }

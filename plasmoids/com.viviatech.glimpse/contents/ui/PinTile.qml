@@ -7,7 +7,7 @@ import Atom
 import Rice
 
 // One pinned launcher (a row of g.launchers), lit when its app runs anywhere (dots, a glow or an
-// underline, in the app's own colour). Used on the bar and in the folder of pins that don't fit
+// underline, in the app's own colour), or an open app that isn't pinned (taskbar.windows). Used on the bar and in the folder of pins that don't fit
 // (BarLaunchers). Nothing in here may loop smoothly: the "launching" wait is a stepped blink.
 Item {
     id: lb
@@ -21,6 +21,7 @@ Item {
 
     readonly property var info: g.infoFor(model.AppId, model.LauncherUrlWithoutIcon, g.running)
     readonly property int count: info ? info.count : 0
+    readonly property bool pinned: model.IsLauncher === true
     readonly property bool focused: info ? info.active : false
     readonly property bool attention: info ? info.attention : false
     readonly property color tint: C.appTint(colors, g.cFg)     // the app's own colour, as in the top band
@@ -175,15 +176,16 @@ Item {
     PlasmaCore.ToolTipArea {
         anchors.fill: parent
         mainText: lb.model.AppName || lb.model.display || ""
-        subText: lb.count ? i18np("1 window · middle-click for a new one", "%1 windows · middle-click for a new one", lb.count)
-                          : i18n("Not running")
+        readonly property var open: containsMouse && lb.count && !lb.g.drawer ? lb.g.namesOf(lb.model.AppId, lb.model.LauncherUrlWithoutIcon).map(w => w.title).filter(t => t) : []
+        subText: open.length ? open.slice(0, 6).join("\n") + (open.length > 6 ? "\n" + i18n("and %1 more", open.length - 6) : "")
+                 : lb.count ? i18np("1 window · middle-click for a new one", "%1 windows · middle-click for a new one", lb.count) : i18n("Not running")
         MouseArea {
             id: ma
             anchors.fill: parent
             hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
             onClicked: mouse => {
-                if (mouse.button === Qt.RightButton) { menu.openRelative(); return }
+                if (mouse.button === Qt.RightButton) { menu.windows = lb.g.namesOf(lb.model.AppId, lb.model.LauncherUrlWithoutIcon); menu.openRelative(); return }
                 if (mouse.button !== Qt.MiddleButton) { lb.press(); return }
                 lb.launch(true)
                 lb.acted()
@@ -193,15 +195,34 @@ Item {
     PlasmaExtras.Menu {
         id: menu
         visualParent: lb
+        property var windows: []
+        readonly property Instantiator each: Instantiator {        // (several: each by its name)
+            model: menu.windows.length > 1 ? menu.windows.slice(0, 12) : []
+            delegate: PlasmaExtras.MenuItem {
+                required property var modelData
+                text: modelData.title.length > 60 ? modelData.title.slice(0, 58) + "…" : modelData.title
+                icon: "window"
+                onClicked: { lb.g.showWindow(modelData.id); lb.acted() }
+            }
+            onObjectAdded: (index, object) => menu.addMenuItem(object, anew)
+            onObjectRemoved: (index, object) => menu.removeMenuItem(object)
+        }
         PlasmaExtras.MenuItem {
+            id: anew
             text: i18n("New window")
             icon: "window-new"
             onClicked: { lb.launch(true); lb.acted() }
         }
         PlasmaExtras.MenuItem {
-            text: i18n("Unpin from the taskbar")
-            icon: "window-unpin"
-            onClicked: lb.g.removeLauncherAt(lb.index)
+            text: lb.pinned ? i18n("Unpin from the taskbar") : i18n("Pin to the taskbar")
+            icon: lb.pinned ? "window-unpin" : "window-pin"
+            onClicked: if (lb.pinned) lb.g.removeLauncherAt(lb.index); else lb.g.addLauncher(lb.model.LauncherUrlWithoutIcon)
+        }
+        PlasmaExtras.MenuItem {
+            visible: lb.count > 0
+            text: menu.windows.length > 1 ? i18n("Close all %1 windows", menu.windows.length) : i18n("Close")
+            icon: "window-close"
+            onClicked: { lb.g.closeWindows(menu.windows.map(w => w.id)); lb.acted() }
         }
     }
 }

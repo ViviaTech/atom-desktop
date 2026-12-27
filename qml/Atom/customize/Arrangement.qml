@@ -17,7 +17,7 @@ Item {
     readonly property bool second: arr.bars.length > 1 && arr.bar !== arr.bars[0]
     readonly property var edges: arr.bars.map(b => b.edgeName)
     // the app drawer there: its edge ("": none is free), and where it is on that screen (null: it's hidden)
-    readonly property string drawer: Shell.drawerEdge(arr.c.shown.name || "", arr.c.get("strip.edge"))
+    readonly property string drawer: arr.c.get("taskbar.windows") === "bar" ? "" : Shell.drawerEdge(arr.c.shown.name || "", arr.c.get("strip.edge"))
     readonly property var drawerRect: {
         const r = Shell.island("strip", arr.c.shown.name || ""), s = Array.from(Qt.application.screens).find(x => x.name === arr.c.shown.name)
         return r && s ? { x: r.x - s.virtualX, y: r.y - s.virtualY, w: r.width, h: r.height } : null

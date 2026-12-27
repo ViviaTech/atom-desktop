@@ -131,4 +131,4 @@ function instead(id) { return R.act("Another instead", "swap_horiz", "Something 
 // the app drawer: the edge it's on here, as its sign and in words
 const drawn = c => "border_" + (c.arrangement.drawer || "top")
 const sum = c => (EDGES.find(e => e[0] === c.arrangement.drawer) || ["", "No room"])[1] + (c.get("strip.show") ? "" : ", hidden")
-function strip(c) { return R.group("strip", "The open windows", [R.door("strip", "App drawer", drawn(c), sum(c), "The open windows of every screen, along an edge of its own.")]) }
+function strip(c) { return R.group("strip", "The open windows", [R.opt("taskbar.windows", { name: "" }), c.get("taskbar.windows") !== "bar" && R.door("strip", "App drawer", drawn(c), sum(c), "The open windows of every screen, along an edge of its own.")]) }
