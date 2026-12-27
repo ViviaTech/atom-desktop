@@ -43,16 +43,23 @@ Item {
     property var pointerRect: null
     property var covered: ({})                  // screen name -> true
 
-    // a rice bar: plasmashell's dock along the bottom edge of its screen
+    // a taskbar: plasmashell's dock along an edge of its screen that has one of Atom's (the shell says which: `edges`; until it has, and on
+    // a screen with a panel of KDE's that Atom's widgets are on, the bottom). The app drawer is a dock like it, never on the same edge.
     function isBar(w) {
         if (!w || w.deleted || !w.dock || w.resourceClass !== "plasmashell" || !w.output) return false
-        const g = w.frameGeometry, o = w.output.geometry
-        return Math.abs(g.y + g.height - (o.y + o.height)) < 2 && g.height < o.height / 4 && g.width > 2 * g.height
+        const g = w.frameGeometry, o = w.output.geometry, lies = g.width > g.height
+        if (Math.max(g.width, g.height) <= 2 * Math.min(g.width, g.height) || Math.min(g.width, g.height) >= Math.min(o.width, o.height) / 4) return false
+        const at = lies ? { top: Math.abs(g.y - o.y) < 2, bottom: Math.abs(g.y + g.height - o.y - o.height) < 2 }
+                        : { left: Math.abs(g.x - o.x) < 2, right: Math.abs(g.x + g.width - o.x - o.width) < 2 }
+        return (edges[w.output.name] || ["bottom"]).some(e => at[e])
     }
     function bars() { return Workspace.stackingOrder.filter(isBar) }
 
     property var shellCover: []                 // the screens the shell's launcher covers (Bus "cover")
     property bool every: false                  // the islands on every screen that isn't covered
+    property var edges: ({})                    // screen name -> the edges that have a taskbar of Atom's
+    // (a taskbar moved to another edge, maybe: once it's there, ask)
+    Timer { id: asked; interval: 120; onTriggered: peekCall.call() }
     property string pin: ""                     // ...and the screen the islands stay on whatever the pointer does (the
                                                 // Customize page's: its bar is up for the look of it)
     function taken(name) { return covered[name] || shellCover.indexOf(name) >= 0 }
@@ -144,13 +151,20 @@ Item {
         service: "org.kde.plasmashell"; path: "/Atom"; dbusInterface: "org.viviatech.Atom"; method: "Peek"
         arguments: ["cover"]
         onFinished: returnValue => {
-            let screens = [], pin = "", every = false
+            let screens = [], pin = "", every = false, edges = {}
             try {
                 const v = JSON.parse(String(returnValue[0]))
                 screens = v && v.screens ? v.screens : []
                 pin = v && v.pin ? String(v.pin) : ""
                 every = !!(v && v.every)
+                edges = v && v.edges ? v.edges : {}
             } catch (e) {}
+            if (JSON.stringify(edges) !== JSON.stringify(root.edges)) {
+                const were = root.bars()
+                root.edges = edges
+                for (const w of were) if (!root.isBar(w)) root.fade(w, 1, false)         // (it isn't one after all: it stays)
+                recheck.restart()
+            }
             if (JSON.stringify(screens) === JSON.stringify(root.shellCover) && pin === root.pin && every === root.every) return
             root.shellCover = screens
             root.pin = pin
@@ -210,7 +224,7 @@ Item {
         w.fullScreenChanged.connect(recheck.restart)
         w.minimizedChanged.connect(recheck.restart)
         w.outputChanged.connect(recheck.restart)
-        if (w.dock) w.frameGeometryChanged.connect(recheck.restart)
+        if (w.dock) { w.frameGeometryChanged.connect(recheck.restart); if (w.resourceClass === "plasmashell") w.frameGeometryChanged.connect(asked.restart) }
     }
     Timer { id: settleTimer; interval: root.settle; onTriggered: root.apply(root.choose(), true) }
     Timer {

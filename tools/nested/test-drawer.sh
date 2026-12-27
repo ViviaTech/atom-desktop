@@ -4,6 +4,8 @@
 # against that edge opens it, an app's icon has its windows beside it, whose picture brings it up, and leaving closes it.
 #   sides    left, then right (the taskbar at the bottom: it keeps its whole edge), and over a fullscreen window
 #   taskbar  never on the taskbar's edge: moved to the top it sends the drawer across, to the bottom, and has it back; a taskbar on a side
+#   islands  two screens, a taskbar at the top of one and on the left of the other, with KWin's islands script: the taskbar of the screen
+#            the pointer isn't on goes, whatever its edge, and the drawers (one of them along the bottom, like a taskbar) stay
 #   tools/nested/test-drawer.sh [OUT_DIR]        (copies the logs and the shots there)
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -47,6 +49,17 @@ location=0
 plugin=org.kde.plasma.folder
 wallpaperplugin=org.kde.image
 A
+python3 - "$t" <<'P'
+import re, sys
+from pathlib import Path
+a = Path(sys.argv[1], "appletsrc").read_text()
+bar, desk = a.split("[Containments][40]")
+two = re.sub(r"\[Containments\]\[1\]", "[Containments][20]", bar).replace("lastScreen=0", "lastScreen=1")
+for old, new in (("2", "22"), ("3", "23"), ("4", "24")):
+    two = two.replace(f"[Applets][{old}]", f"[Applets][{new}]").replace(f'"items":[{old}]', f'"items":[{new}]')
+two = two.replace("AppletOrder=2;3;4", "AppletOrder=22;23;24")
+Path(sys.argv[1], "appletsrc2").write_text(bar + two + "[Containments][40]" + desk + "\n[Containments][50]" + desk.replace("lastScreen=0", "lastScreen=1"))
+P
 cat > "$t/app.qml" <<'Q'
 import QtQuick
 import QtQuick.Window
@@ -99,12 +112,22 @@ edge bottom; where kept             # (asked for the taskbar's own edge: it stay
 R bar set --bar 1 location=left; sleep 2; where free
 R drawer show=off; sleep 1.5; where hidden
 I
+cat > "$t/part-islands" <<'I'
+cp "$REPO/kwin/rice_islands/contents/ui/main.qml" "$N/islands.qml"
+R bar set --bar 1 location=top; R bar set --bar 20 location=left; sleep 2.5
+sid=$(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.loadDeclarativeScript "$N/islands.qml" rice_islands_test)
+qdbus6 org.kde.KWin /Scripting/Script$sid org.kde.kwin.Script.run
+lit() { echo "$1 $(kw "answer(JSON.stringify(workspace.windowList().filter(w => w.pid === $PLASMA_PID && w.dock && Math.min(w.width, w.height) < 100).map(w => [w.output.name, w.caption, Math.min(w.width, w.height) < 40 ? 'rest' : 'bar', Math.round(w.opacity * 100) / 100])))")" >> "$N/out/where"; }
+sleep 2; $F move 800 450 wait 1200; lit first
+$F move 2400 450 wait 1200; lit second
+I
 chmod +x "$t/inner.sh"
-for p in sides taskbar; do
-    ATOM_NESTED_ID=${ATOM_NESTED_ID:-drawer}-$p PART="$t/part-$p" "$here/run.sh" --plasma "$t/appletsrc" "$t/inner.sh" 90 > "$t/$p.n" 2>"$t/$p.err" &
+for p in sides taskbar islands; do
+    src=$t/appletsrc; screens=1; [ $p = islands ] && src=$t/appletsrc2 && screens=2
+    ATOM_NESTED_OUTPUTS=$screens ATOM_NESTED_ID=${ATOM_NESTED_ID:-drawer}-$p PART="$t/part-$p" "$here/run.sh" --plasma "$src" "$t/inner.sh" 90 > "$t/$p.n" 2>"$t/$p.err" &
 done
 wait
-python3 - "$(tail -1 "$t/sides.n")" "$(tail -1 "$t/taskbar.n")" "$copy_to" <<'PY'
+python3 - "$(tail -1 "$t/sides.n")" "$(tail -1 "$t/taskbar.n")" "$(tail -1 "$t/islands.n")" "$copy_to" <<'PY'
 import json, re, shutil, sys
 from pathlib import Path
 bad = 0
@@ -118,8 +141,8 @@ def check(ok, what, more=""):
 
 def read(n, name):
     out = Path(n, "out")
-    if sys.argv[3]:
-        shutil.copytree(out, Path(sys.argv[3], name), dirs_exist_ok=True)
+    if sys.argv[4]:
+        shutil.copytree(out, Path(sys.argv[4], name), dirs_exist_ok=True)
     where = {l.split(" ", 1)[0]: json.loads(l.split(" ", 1)[1] or "null") for l in (out / "where").read_text().splitlines()} if (out / "where").exists() else {}
     return where, (out / "plasmashell.log").read_text(errors="replace"), (out / "app.log").read_text(errors="replace")
 
@@ -167,6 +190,13 @@ check(at.get("free") == "bottom", "... and is there as soon as the taskbar is el
 check(where.get("hidden", {}).get("rest") == [], "hidden, it takes nothing", where.get("hidden"))
 errors = sorted(set(re.findall(r"^.*(?:TypeError|ReferenceError|Binding loop|not a type|Cannot).*$", log, re.M)))
 check(not errors, "taskbar: no errors", errors[:4])
+
+where, log, app = read(sys.argv[3], "islands")
+for name, here, there in (("first", "Virtual-0", "Virtual-1"), ("second", "Virtual-1", "Virtual-0")):
+    ws = where.get(name) or []
+    of = lambda scr, what: [w[3] for w in ws if w[0] == scr and w[2] == what]
+    check(of(here, "bar") == [1] and of(there, "bar") == [0], f"islands: the pointer on the {name} screen: its taskbar shows, the other's doesn't", ws)
+    check(of(here, "rest") == [1] and of(there, "rest") == [1], "islands: ... and the drawers stay on both", ws)
 sys.exit(bad > 0)
 PY
 code=$?
