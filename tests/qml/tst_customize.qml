@@ -51,6 +51,20 @@ TestCase {
         compare(Space.hit(planes, 70, 50), { layer: "taskbar", part: "" })
         compare(Space.hit(planes, 170, 50), null)
     }
+    function test_whats_seen_comes_before_whats_behind_it() {
+        const flat = Space.matrix(Space.pose("home", o), 0, 2226, 1252), box = (x, y, w, h) => ({ x: x, y: y, w: w, h: h })
+        const planes = [{ layer: "launcher", m: flat, w: 2226, h: 1252, parts: [], solid: [box(100, 100, 400, 400)] },
+                        { layer: "desktop", m: flat, w: 2226, h: 1252, parts: [Object.assign({ id: "clock" }, box(300, 300, 400, 400))] }]
+        compare(Space.hit(planes, 350, 350), { layer: "launcher", part: "" })
+        compare(Space.hit(planes, 600, 600), { layer: "desktop", part: "clock" })
+        compare(Space.hit(planes, 900, 900), { layer: "launcher", part: "" })       // (nothing there but the nearest sheet)
+    }
+    function test_a_layer_that_lights_isnt_a_picture_that_turns() {
+        const all = Object.assign(Space.pose("all", o), { away: 1, taskbar: 200 })
+        verify(!Space.swings(all, Object.assign({}, all, { taskbar: 231 })))
+        verify(Space.swings(all, Object.assign(Space.pose("open", o), { away: 1 })))
+        verify(Space.swings(null, all))
+    }
     function test_which_window_is_which_layer() {
         const scr = { name: "DP-1", x: 100, y: 0, w: 1000, h: 600 }
         const win = more => Object.assign({ id: "a", screen: "DP-1", x: 100, y: 0, w: 10, h: 10, bx: 100, by: 0, bw: 12, bh: 12, layer: 2, type: 0, cls: "kate", normal: true, desktop: false, dock: false }, more)

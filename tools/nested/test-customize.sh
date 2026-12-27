@@ -2,6 +2,7 @@
 # The Customize page (qml/Atom/customize/), for real: nested Plasmas whose whole home is a throwaway one, side by side.
 #   page     it opens over the desktop at the place asked for; a style picked with the keys is worn and Ctrl+Z takes it back; what's typed is
 #            found and Enter puts it on the desktop; Esc leaves the desktop as it was, and the page opens again, as often as it's asked for
+#   layers   while they're apart: the one under the pointer lights, once, and stays lit; the wheel and the keys go through them one by one
 #   screens  two of them: one or every one is changed; a look that comes with Atom, materials kept under a name, a message that comes
 #            meanwhile
 #   pad      a controller: it chooses, takes back, finds, looks at the desktop, and moves an island of the taskbar
@@ -47,7 +48,7 @@ def small(c, screen):
     return bar(c, screen, [("go", [(c + 1, "com.viviatech.launcher")])], [("time", [(c + 2, "com.viviatech.clock")])])
 
 
-for part in ("page", "pad", "rows", "stick"):
+for part in ("page", "layers", "pad", "rows", "stick"):
     (t / part).write_text("\n".join(small(1, 0) + desk(0)))
 (t / "screens").write_text("\n".join(small(1, 0) + small(20, 1) + desk(0) + desk(1)))
 for part in ("taskbar", "keys"):
@@ -100,6 +101,16 @@ for i in 1 2; do
     customize "desktop clock"; sleep 2.6; state "again$i"
     for k in 1 2 3; do $F key 1 wait 900; done; sleep 1.5; state "left$i"
 done
+I
+cat > "$t/part-layers" <<'I'
+listen
+$F move 700 100 wait 600; state start
+sweep() { local s="" i; for i in $(seq 0 60); do s="$s move $(($1 + ($3 - $1) * i / 60)) $(($2 + ($4 - $2) * i / 60)) wait 40"; done; $F $s wait 500; }
+customize; sleep 2.4; shot layers
+mark "over them"; sweep 430 650 900 410; shot lit; mark "back"; sweep 900 410 700 780
+mark "wheel"; $F move 695 775 wait 200 move 700 780 wait 400 wheel -15 wait 500 wheel -15 wait 500 move 702 781 wait 200 click wait 1500; mark "opened"; $F key 1 wait 1200
+mark "keys"; $F key 103 wait 350 key 103 wait 350 key 103 wait 350 key 103 wait 350 key 108 wait 350 key 108 wait 350; mark "done"
+$F key 1 wait 1500; state left
 I
 cat > "$t/part-screens" <<'I'
 listen
@@ -198,7 +209,7 @@ mark "over there"; $F move 700 300 wait 300; pad hold:300 stick-left; mark "done
 exec 3>&-; kill $daemon; exec 6>&-
 I
 chmod +x "$t/inner.sh"
-runs=${ATOM_NESTED_RUNS:-page screens pad taskbar keys rows stick}
+runs=${ATOM_NESTED_RUNS:-page layers screens pad taskbar keys rows stick}
 for part in $runs; do
     outputs=1; [ "$part" = screens ] && outputs=2
     PART="$t/part-$part" WALLS="$t/walls" ATOM_NESTED_OUTPUTS=$outputs ATOM_NESTED_ID=${ATOM_NESTED_ID:-customize}-$part "$here/run.sh" --plasma "$t/$part" "$t/inner.sh" 170 | tail -1 > "$t/$part.at" &
@@ -290,6 +301,16 @@ if part == "rows":
     check("...and back", differ("calm", "moved.undone") == {}, differ("calm", "moved.undone"))
     check("a window's buttons on the left, for KWin", chose("left", "windows.side") == "left" and re.search(r"ButtonsOnLeft=\S*X", text("kwinrc.left")), text("kwinrc.left")[-600:])
     check("...and back", chose("left.undone", "windows.side") == chose("start", "windows.side") and not re.search(r"ButtonsOnLeft=\S*X", text("kwinrc.back")), text("kwinrc.back")[-600:])
+if part == "layers":
+    ORDER = ["wall", "desktop", "taskbar", "windows", "launcher", "panels", "pointer"]
+    lit = lambda a, b: re.findall(r"ATOM customize lights (\w+)", log.split(f"ATOM ## {a}")[-1].split(f"ATOM ## {b}")[0])
+    over = lit("over them", "back")
+    check("each layer lights as the pointer comes to it, and none goes out under it", over[:len(ORDER)] == ORDER and "nothing" not in over, over)
+    check("...and on the way back", "nothing" not in lit("back", "wheel") and lit("back", "wheel")[-1:] == ["wall"], lit("back", "wheel"))
+    wheel = lit("wheel", "opened")
+    check("the wheel goes through them, and a press opens the one that's lit", wheel[-3:] == ["desktop", "taskbar", "nothing"] and 'ATOM customize at ["taskbar"]' in log.split("ATOM ## wheel")[-1].split("ATOM ## keys")[0], wheel)
+    keys = lit("keys", "done")
+    check("the keys light one after the other, with nothing in between", "nothing" not in keys and len(keys) >= 5 and all(abs(ORDER.index(a) - ORDER.index(b)) == 1 for a, b in zip(keys, keys[1:])), keys)
 if part == "stick":
     step = lambda a, b: log.split(f"ATOM ## {a}")[-1].split(f"ATOM ## {b}")[0]
     first = re.search(r"ATOM ## keys on (.*) \d+", log)

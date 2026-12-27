@@ -11,7 +11,9 @@ Item {
     property var every: []
     property string hot: ""                     // the layer pointed at, here or in the picture
     signal go(var to)
-    signal point(string layer)
+    signal point(string layer, bool on)         // that one is pointed at, or isn't any more
+
+    function shines(layer) { for (let i = 0; i < named.count; i++) { const n = named.itemAt(i); if (n && n.modelData.id === layer) return n.lit } return false }
 
     component Name: Press {
         id: one
@@ -27,12 +29,13 @@ Item {
         anchors { left: parent.left; verticalCenter: parent.verticalCenter }
         spacing: names.ui.d(4)
         Repeater {
+            id: named
             model: names.layers.slice().reverse()
             Name {
                 id: ln
                 width: names.ui.d(290)
                 height: names.ui.d(64)
-                onLitChanged: names.point(lit ? modelData.id : "")
+                onLitChanged: names.point(modelData.id, lit)
                 transform: Translate { x: ln.lit || names.hot === ln.modelData.id ? names.ui.d(10) : 0; Behavior on x { NumberAnimation { duration: Tokens.morph; easing.type: Easing.OutCubic } } }
                 Column {
                     anchors { left: parent.left; right: parent.right; leftMargin: names.ui.d(18); rightMargin: names.ui.d(14); verticalCenter: parent.verticalCenter }

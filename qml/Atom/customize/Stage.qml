@@ -119,8 +119,10 @@ Item {
     readonly property real away: stage.now ? stage.now.away || 0 : 0
     readonly property bool apart: stage.up && (stage.pose === "all" || stage.pose === "side")
     readonly property string stands: stage.wanted && stage.up ? stage.pose : "home"
-    readonly property bool turning: flow.running && !stage.near      // it's seen to turn: nothing on it can be aimed at
+    readonly property bool turning: flow.running && stage.swings && !stage.near      // it's seen to turn: nothing on it can be aimed at
     property bool near: true
+    property bool swings: false                 // (all of it moves, not one layer that comes nearer because it's pointed at)
+    onTurningChanged: if (!stage.turning) hand.again()
     // (once all of what changed with it has: the place, its room, what's picked)
     function turn() { if (stage.up) Qt.callLater(stage.follow) }
     onPoseChanged: stage.turn()
@@ -137,6 +139,7 @@ Item {
         aim.among = p === "deep" && stage.among ? Space.among(stage.among.at) * 100 : 0
         const panel = Space.panel(p, stage.picked, stage.panelBox, stage.width, stage.height)
         Object.assign(aim, { plate: Space.plate(p, stage.picked), panel: panel.k, panelX: panel.x, panelY: panel.y })
+        stage.swings = Space.swings(stage.aim, aim) || stage.turning
         stage.aim = aim
         if (!(stage.ui.pace > 0)) { stage.speed = {}; stage.now = aim; stage.near = true; flow.stop(); return stage.arrived() }
         flow.start()
@@ -210,6 +213,12 @@ Item {
         Behavior on opacity { enabled: stage.up; NumberAnimation { duration: stage.ui.ms(stage.wanted ? 420 : 200); easing.type: Easing.InOutQuad } }
         visible: plane.shows
         readonly property var parts: stage.marks.filter(q => q.layer === plane.which)
+        property var solid: []                  // what else is seen on it: [{ x, y, w, h }]
+        // where it is once nothing moves and nothing's pointed at: what's aimed at is found there, or a layer would slip away from the pointer as it lights
+        function rests() {
+            const to = stage.aim
+            return to ? Space.fitted(Space.matrix(Object.assign({}, to, { nodX: stage.nodX * to.away, nodY: stage.nodY * to.away }), Space.depth(plane.which, stage.stands, stage.picked, "") * to.lift, stage.width, stage.height), stage.width, stage.height, plane.width, plane.height) : null
+        }
         transform: Matrix4x4 {
             matrix: plane.m ? Qt.matrix4x4(...plane.m) : Qt.matrix4x4()
         }
@@ -462,6 +471,10 @@ Item {
                 KeyedList { id: streams }       // (a window that moves keeps its stream)
                 // What it holds: at its own size, but the launcher a plate and the panel looked at larger (stage.js)
                 readonly property bool plate: one.modelData === "launcher" && holds.k < 0.999
+                solid: one.modelData === "launcher" ? [{ x: holds.x, y: holds.y, w: one.width * holds.k, h: one.height * holds.k }]
+                     : one.modelData === "panels" ? (stage.panelBox ? [{ x: holds.x + stage.panelBox.x * holds.k, y: holds.y + stage.panelBox.y * holds.k, w: stage.panelBox.w * holds.k, h: stage.panelBox.h * holds.k }] : [])
+                     : one.modelData === "windows" ? (stage.samples ? stage.sampleAt ? [stage.sampleAt] : [] : one.there)
+                     : one.modelData === "pointer" ? [{ x: one.width / 2 - stage.arrowSize / 2, y: one.height / 2 - stage.arrowSize / 2, w: stage.arrowSize, h: stage.arrowSize }] : []
                 Under { visible: one.modelData === "launcher"; x: holds.x; y: holds.y; width: one.width * holds.k; height: one.height * holds.k; radius: cut.radius * holds.k; shows: stage.pose === "open" && stage.picked === "launcher" }
                 Item {
                     id: holds
@@ -557,6 +570,7 @@ Item {
     readonly property bool lifting: stage.pose === "open" || stage.pose === "near"
     readonly property bool samples: ["windows", "motion", "fonts", "sounds"].indexOf(stage.about) >= 0 || stage.apart && stage.list !== null && stage.layers.windows.length === 0
     property bool words: false
+    property var sampleAt: null                 // (where it is)
     onGreetChanged: if (stage.greet) posted.which = stage.greet
     onAboutChanged: if (stage.about) stage.words = stage.about === "fonts"
     Component {
@@ -565,6 +579,7 @@ Item {
             id: shown
             readonly property real u: Math.min(1, stage.there.w / 1500, stage.there.h / 860)
             readonly property var at: ({ x: 420 * stage.there.w / 2226, y: 150 * stage.there.h / 1252, w: frame.width, h: frame.height })
+            Binding { target: stage; property: "sampleAt"; value: shown.at }
             Item {
                 width: frame.width; height: frame.height
                 x: shown.at.x + frame.pulled * 90 * shown.u; y: shown.at.y + frame.gone * (stage.there.h - shown.at.y - frame.height / 2)
@@ -578,11 +593,12 @@ Item {
         }
     }
     // ---- the pointer, large ----
+    readonly property real arrowSize: (stage.about === "pointer" ? 380 : 250) * Math.min(stage.width / 2226, stage.height / 1252)
     Component {
         id: arrow
         Image {
             readonly property var it: ((stage.c.pointer || {}).pictures || {}).arrow || null
-            width: (stage.about === "pointer" ? 380 : 250) * Math.min(stage.width / 2226, stage.height / 1252); height: width
+            width: stage.arrowSize; height: width
             Behavior on width { NumberAnimation { duration: stage.ui.ms(420); easing.type: Easing.OutCubic } }
             source: it ? "file://" + (it.large || it.file) : ""
             fillMode: Image.PreserveAspectFit
@@ -600,8 +616,8 @@ Item {
     function at(x, y) {
         const list = [], front = stage.greet && greets.m ? Space.under(greets.m, x, y) : null
         if (front && front.x >= 0 && front.x <= greets.width && front.y >= 0 && front.y <= greets.height) return { layer: "greet", part: "" }
-        for (let i = planes.count - 1; i >= 0; i--) { const p = planes.itemAt(i); if (p && p.m && p.opacity > 0.2 && p.wants > 0.2) list.push({ layer: p.which, m: p.m, w: p.width, h: p.height, parts: p.parts }) }
-        if (stage.now) list.push({ layer: "wall", m: ground.m, w: ground.width, h: ground.height, parts: [] })
+        for (let i = planes.count - 1; i >= 0; i--) { const p = planes.itemAt(i); if (p && p.m && p.opacity > 0.2 && p.wants > 0.2) list.push({ layer: p.which, m: p.rests(), w: p.width, h: p.height, parts: p.parts, solid: p.solid }) }
+        if (stage.now) list.push({ layer: "wall", m: ground.rests(), w: ground.width, h: ground.height, parts: [] })
         return Space.hit(list, x, y)
     }
     MouseArea {
@@ -611,7 +627,17 @@ Item {
         hoverEnabled: true
         cursorShape: stage.over || hand.on && stage.apart ? Qt.PointingHandCursor : Qt.ArrowCursor
         property bool on: false
-        function look(x, y) { const at = stage.turning ? null : stage.at(x, y), h = at && at.layer !== "greet" ? at : null; hand.on = !!h; stage.over = h ? h.part : ""; stage.pointed(h ? h.layer : "", stage.over) }
+        property bool missed: false             // it moved while the picture turned
+        property var rolledTo: null             // where the pointer was when the wheel lit a layer: that one stays lit till the pointer goes elsewhere
+        function look(x, y) {
+            if (hand.rolledTo) { if (Math.hypot(x - hand.rolledTo.x, y - hand.rolledTo.y) < stage.ui.d(14)) return; hand.rolledTo = null }
+            hand.missed = stage.turning
+            const at = stage.turning ? null : stage.at(x, y), h = at && at.layer !== "greet" ? at : null
+            hand.on = !!h
+            stage.over = h ? h.part : ""
+            stage.pointed(h ? h.layer : "", stage.over)
+        }
+        function again() { if (hand.missed && hand.containsMouse && !hand.pressed) hand.look(hand.mouseX, hand.mouseY) }
         property var grip: null                 // the part pressed, where it can be picked up
         property bool off: false                // ...and it has been
         property point from
@@ -626,10 +652,10 @@ Item {
         }
         onReleased: event => { if (hand.off) stage.dropped(hand.mapToItem(null, event.x, event.y)) }
         onCanceled: { if (hand.off) stage.kept(); hand.off = false }
-        onExited: { hand.on = false; stage.over = ""; stage.pointed("", "") }
+        onExited: { hand.on = hand.missed = false; hand.rolledTo = null; stage.over = ""; stage.pointed("", "") }
         onClicked: event => { if (hand.off) { hand.off = false; return } if (Math.hypot(event.x - hand.from.x, event.y - hand.from.y) > 9) return; hand.press(event) }
         function press(event) {
-            const h = stage.at(event.x, event.y)
+            const h = hand.rolledTo && stage.apart && stage.hot ? { layer: stage.hot, part: "" } : stage.at(event.x, event.y)
             if (h && h.layer === "greet") return
             if (event.button === Qt.RightButton) stage.asked(h ? h.layer : "", h ? h.part : "", hand.mapToItem(null, event.x, event.y))
             else stage.pressed(h ? h.layer : "", h ? h.part : "")
@@ -644,6 +670,7 @@ Item {
             const by = hand.rolled > 0 ? 1 : -1
             hand.rolled = 0
             hand.rolledAt = Date.now()
+            if (stage.apart) { hand.rolledTo = Qt.point(event.x, event.y); stage.over = "" }
             stage.turned(by)
         }
     }

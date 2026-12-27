@@ -55,6 +55,8 @@ function glide(at, speed, aim, dt, near) {
     }
     return out
 }
+// Is the whole of it on its way somewhere else, from one aim to another? (A layer that only comes a little nearer isn't.)
+function swings(from, to) { return !from || ["x", "y", "z", "k", "rx", "ry", "rz", "about", "lift"].some(n => Math.abs((from[n] || 0) - (to[n] || 0)) > (FINE[n] || 0.3)) }
 // how far a layer stands off the wallpaper, in layers. `picked`: the one a place is about, `hot`: the one pointed at
 function depth(layer, name, picked, hot) {
     const i = LAYERS.indexOf(layer)
@@ -133,15 +135,17 @@ function under(m, X, Y) {
     const x = (c * e - b * f) / n, y = (a * f - c * d) / n
     return m[12] * x + m[13] * y + m[15] > 0 ? { x: x, y: y } : null
 }
-// What's there on the screen: `planes` near to far, each { layer, m: its matrix, w, h, parts: [{ id, x, y, w, h }] top to bottom }. A part of any
-// of them comes before the sheets of glass they lie on. -> { layer, part: its id or "" }, or null outside them all
+// What's there on the screen: `planes` near to far, each { layer, m: its matrix, w, h, parts: [{ id, x, y, w, h }] top to bottom, solid: [{ x, y, w, h }]
+// what else is seen on it }. What's seen, the nearest first, comes before the sheets of glass it all lies on. -> { layer, part: its id or "" }, or null
+// outside them all
 function hit(planes, X, Y) {
     let pane = null
     for (const p of planes) {
-        const at = under(p.m, X, Y)
+        const at = under(p.m, X, Y), has = q => at.x >= q.x && at.x <= q.x + q.w && at.y >= q.y && at.y <= q.y + q.h
         if (!at) continue
-        const part = p.parts.find(q => at.x >= q.x && at.x <= q.x + q.w && at.y >= q.y && at.y <= q.y + q.h)
+        const part = p.parts.find(has)
         if (part) return { layer: p.layer, part: part.id }
+        if ((p.solid || []).some(has)) return { layer: p.layer, part: "" }
         if (!pane && at.x >= 0 && at.x <= p.w && at.y >= 0 && at.y <= p.h) pane = { layer: p.layer, part: "" }
     }
     return pane

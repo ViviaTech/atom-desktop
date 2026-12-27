@@ -20,7 +20,12 @@ Item {
 
     // ---- where you are: [] = every layer apart, ["taskbar", "material"] ... ----
     property var at: []
-    property string hot: ""                     // the layer pointed at
+    // The layer pointed at: by its name (the keys too), by the wheel, or in the picture. Each keeps its own word, as one lets go after another has begun.
+    readonly property string hot: page.level ? page.seen : page.named || page.rolled || page.seen
+    property string named: ""
+    property string rolled: ""
+    property string seen: ""
+    onHotChanged: if (Shell.debug) console.warn("ATOM customize lights", page.hot || "nothing")
     property string under_: ""                  // (tests: said when it changes)
     readonly property var levels: Places.levels(here, page.at)
     readonly property var level: page.levels[page.levels.length - 1] || null
@@ -28,10 +33,10 @@ Item {
     readonly property var place: Places.find(page.at[0] || "")
     function go(to) {
         const list = Places.way(here, Array.prototype.slice.call(to || []).map(String)), was = page.crumbs
+        page.rolled = page.seen = ""
         page.at = list.slice(0, Places.levels(here, list).length)
         kept.moved(was, page.crumbs)
         page.wish = null
-        page.hot = ""
         walk.turn(null)
         if (Shell.debug) console.warn("ATOM customize at", JSON.stringify(page.at), "pose", page.pose)
     }
@@ -187,13 +192,13 @@ Item {
         ui: ui
         had: page.over
         onHomeChanged: if (stage.home && !page.wanted) Qt.callLater(() => { if (!page.there) page.gone() })
-        onPointed: (layer, part) => { page.hot = layer === "wall" && page.at.length ? "" : layer; if (Shell.debug && page.under_ !== layer + "/" + part) { page.under_ = layer + "/" + part; console.warn("ATOM customize points at", page.under_) } }
+        onPointed: (layer, part) => { page.rolled = ""; page.seen = layer === "wall" && page.at.length ? "" : layer; if (Shell.debug && page.under_ !== layer + "/" + part) { page.under_ = layer + "/" + part; console.warn("ATOM customize points at", page.under_) } }
         onPressed: (layer, part) => { if (part.startsWith("bar:")) { page.run("pickBar", Number(part.slice(4))); page.go([layer]) } else if (!layer) page.go(page.at.length > 1 ? [page.at[0]] : []); else page.go(part ? [layer].concat(part.split("/")) : [layer]) }
         // (with the layers apart the wheel goes through them, and a press opens the one that's lit; in one of them, to the next)
         onTurned: by => {
             if (page.at.length) return page.through(by)
             const ids = Places.LAYERS.map(p => p.id), i = ids.indexOf(page.hot)
-            page.hot = ids[Math.max(0, Math.min(ids.length - 1, i < 0 ? (by > 0 ? 0 : ids.length - 1) : i + by))]
+            page.rolled = ids[Math.max(0, Math.min(ids.length - 1, i < 0 ? (by > 0 ? 0 : ids.length - 1) : i + by))]
         }
     }
 
@@ -227,7 +232,8 @@ Item {
             enabled: !page.level
             Behavior on opacity { NumberAnimation { duration: ui.ms(page.level ? 90 : 260); easing.type: Easing.OutQuad } }     // (gone before a sheet lies there)
             onGo: to => page.go(to)
-            onPoint: layer => page.hot = layer
+            // (the one before may let go first, or last: it's dark only once none of them is)
+            onPoint: (layer, on) => { if (on) page.named = layer; else Qt.callLater(() => { if (page.wanted && page.named === layer && !names.shines(layer)) page.named = "" }) }
         }
         Sheets {
             id: sheets
