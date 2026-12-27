@@ -479,5 +479,29 @@ TestCase {
         verify(Rows.copyInfo("taskbar", "Main", "4K").about.indexOf("size") >= 0, "taskbar copy note mentions size stays each screen's own")
         verify(Rows.copyInfo("look", "Main", "4K").about.indexOf("size") >= 0, "look copy note mentions size stays each screen's own")
     }
+
+    // ---- B14: Plain settings go through Commands (footer Undo + save error reporting) ----
+    function test_plain_settings_queue_in_commands_and_report_errors() {
+        const box = createTemporaryObject(deedsBox, root)
+        verify(box)
+        const failed = []
+        box.commands.failed.connect(why => failed.push(why))
+        box.commands.now = { key: "busy" }
+        box.commands.page = {
+            screens: [{ id: "A", name: "DP-1", label: "Main", image: "/a.png" }],
+            walls: [], pending: [], ready: [], presets: [], bar: { screens: {} }
+        }
+        box.here.set("motion.speed", 1.5)
+        box.here.write()
+        compare(box.commands.queue.length, 1, "Plain setting must queue through Commands")
+        compare(box.commands.queue[0].argv.slice(2, 4), ["settings", "patch"])
+        compare(JSON.parse(box.commands.queue[0].argv[4]), { motion: { speed: 1.5 } })
+        // When a save fails, Commands emits failed() and Choices clears the unsaved draft
+        box.commands.now = box.commands.queue[0]
+        box.commands.queue = []
+        box.commands.done(1, "", "nothing was changed: disk full")
+        compare(failed, ["nothing was changed: disk full"])
+        compare(box.here.drafts["motion.speed"], undefined, "Failed save must drop unsaved draft")
+    }
 }
 }

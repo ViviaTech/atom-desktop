@@ -43,6 +43,11 @@ Item {
         m.queue = m.queue.filter(q => q.key !== key).concat([{ key: key, argv: argv }])
         m.next()
     }
+    function patch(obj) {
+        if (!obj || !Object.keys(obj).length) return
+        const json = JSON.stringify(obj)
+        Shell.act("settings", json, () => m.run("patch" + ++m.turns, m.riceCmd(["settings", "patch", json])))
+    }
     function next() {
         if (m.now || !m.queue.length) return
         m.now = m.queue[0]
@@ -77,11 +82,11 @@ Item {
         if (m.target !== "all" && m.screens.length && !m.screens.some(s => s.name === m.target)) m.target = m.here().name
     }
     function done(code, out, err) {
-        const key = m.now ? m.now.key : "", last = s => s.split("\n").pop()
+        const key = m.now ? m.now.key : "", last = s => s.split("\n").pop(), ran = m.ranAt
         m.now = null
-        if (code !== 0) { m.status = last(err); m.failed(m.status) }
+        if (code !== 0) { m.status = last(err) || last(out) || "Couldn't save that change."; m.failed(m.status) }
         else if (key.startsWith("undo") || key.startsWith("redo")) m.turned(last(out), key.startsWith("undo"))
-        else tell.restart()
+        else { m.doneAt = ran; if (!m.sayChanged()) tell.restart() }
         if (m.queue.length) m.next(); else m.reload()
     }
 
@@ -98,7 +103,17 @@ Item {
     function undo(id) { if (m.steps.length) m.run("undo" + ++m.turns, m.riceCmd(id ? ["undo", String(id)] : ["undo"])) }
     function redo() { if (m.redos.length) m.run("redo" + ++m.turns, m.riceCmd(["redo"])) }
     // (the file's watch answers a moment after the command that wrote it)
-    Timer { id: tell; interval: 150; onTriggered: { const s = m.steps[m.steps.length - 1]; if (s && s.last >= m.ranAt - 0.2) m.changed(s.did) } }
+    property double doneAt: 0
+    function sayChanged() {
+        const s = m.steps[m.steps.length - 1]
+        if (!s || !(s.last >= m.doneAt - 0.5)) return false
+        m.doneAt = 0
+        tell.stop()
+        m.changed(s.did)
+        return true
+    }
+    onStepsChanged: if (m.doneAt > 0) m.sayChanged()
+    Timer { id: tell; interval: 200; onTriggered: if (m.doneAt > 0) { m.sayChanged(); m.doneAt = 0 } }
 
     // ---- the taskbar of the screen looked at (page.bar, atom/bar.py page(): { screens: { name: { bar, bars, widgets, style, options } }, more }) ----
     readonly property var barInfo: m.page && m.page.bar ? m.page.bar : ({ screens: {} })
