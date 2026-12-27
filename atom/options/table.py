@@ -271,7 +271,7 @@ TABLE = [
     Option("notices.stay", Number(2, 20, 1, "s"), 6, "They stay", "Then they wait in the panel. An app can ask for a time of its own.", "how long notifications stay", "popup time duration timeout", part=DESK, store="kde"),
     Option("clipboard.keeps", Number(10, 200, 10), 20, "Keeps", "The last things you copied. A change counts from your next login.", "how much the clipboard keeps", "history length items", part=DESK, store="kde"),
     Option("clipboard.pictures", Switch(), False, "Pictures too", "And not only text. A change counts from your next login.", "pictures on the clipboard", "images screenshots", part=DESK, store="kde"),
-    Option("osd.on", Switch(), True, "Show it", "While you turn the volume or the brightness, and when the like of them changes.", "the volume pop-up", "osd on screen display", part=DESK, store="kde"),
+    Option("osd.on", Switch(), True, "Show the pop-up", "While you turn the volume or the brightness, and when the like of them changes.", "the volume pop-up", "osd on screen display", part=DESK, store="kde"),
     Option("osd.place", Choice({"bottom": "Bottom", "top": "Top", "side": "Side"}), "bottom", "Where", "Of the screen you're using.", "the volume pop-up's place", "osd position", part=DESK),
     Option("osd.number", Switch(), False, "The number", "Beside the bar.", "the volume pop-up's number", "osd percent", part=DESK),
     Option("switcher.shows", Choice({"cards": "Live pictures", "names": "Names", "kde": "KDE's own"}), "cards", "Shows", "What you pick from.", "the window switcher",

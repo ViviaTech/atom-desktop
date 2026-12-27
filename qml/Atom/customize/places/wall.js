@@ -77,9 +77,13 @@ const icons = {
 }
 const lights = {
     id: "lights", name: "Lighting", icon: "keyboard", line: "The keyboards' lights, in the screen's colours.", words: "rgb led keyboard backlight", pose: "lean", tray: "Lights",
-    sum: c => { const k = keyboard(c), p = k ? "lights." + k.id + "." : ""; return !k || !c.get(p + "on") ? "Off" : c.get(p + "mode") === "manual" ? c.said(p + "effect") : "The screen's" },
+    sum: c => { if (!c.moduleOn("keyboard_lights")) return "Off"; const k = keyboard(c), p = k ? "lights." + k.id + "." : ""; return !k || !c.get(p + "on") ? "Off" : c.get(p + "mode") === "manual" ? c.said(p + "effect") : "The screen's" },
     is: c => c.keyboards.length > 0, needs: "keyboard_lights",
     groups: c => {
+        if (!c.moduleOn("keyboard_lights")) return [
+            R.group("off", "", [
+                R.note("off", "keyboard", "Keyboard lighting is off", "Atom isn't controlling the keyboards' lights while this add-on is switched off.", []),
+                R.drawn("Switch", { key: "enable", name: "Keyboard lighting", line: "Light the keyboards in the screen's colours.", is: false, run: "module:keyboard_lights", wide: true })])]
         const k = keyboard(c), p = "lights." + k.id + ".", on = c.get(p + "on"), hand = c.get(p + "mode") === "manual", late = c.keyboards.find(x => !x.ready), one = ["static", "breathe", "pulse", "two", "gradient", "reactive", "starlight", "wave"].indexOf(c.get(p + "effect")) >= 0
         return [
             late ? R.group("ready", "", [R.note("ready", "key", "Set up the keyboards first", "Atom needs leave to talk to " + (late.name || "them") + ". That's done once, and asks for your password.", [R.act("Set it up", "bolt", "", "keyboardSetup", { strong: true })])]) : null,

@@ -42,7 +42,7 @@ const panels = {
             R.group("own", "Its own settings", [R.opt("switcher.shows"), R.opt("switcher.all", { wide: true })])] }),
         osd: c => ({ name: "Volume and brightness", icon: "volume_up", line: OSD, words: "osd pop-up", groups: [
             R.group("g", "", [R.opt("osd.on", { wide: true }), c.get("osd.on") && R.opt("osd.place"), c.get("osd.on") && R.opt("osd.number", { wide: true })]),
-            c.get("osd.on") ? R.group("see", "", [R.acts("see", [R.act("Show it", "visibility", "Where it stands and how it looks, on this screen.", "announce")])]) : null].filter(g => g) }),
+            c.get("osd.on") ? R.group("see", "", [R.acts("see", [R.act("See it now", "visibility", "Where it stands and how it looks, on this screen.", "announce")])]) : null].filter(g => g) }),
         keyboard: c => ({ name: "Keyboard on screen", icon: "keyboard", line: "Its material, its keys and when it opens.", groups: [
             R.group("g", "", [R.door("material", "Material", "texture", c.said("keyboard.material"), "What it's made of.", { mat: "keyboard" }), R.door("keys", "Its keys", "keyboard_keys", c.said("keyboard.keys.material") || "Plain", "What the keys are made of."), R.opt("keyboard.size", { wide: true })]),
             R.group("open", "When it opens", [R.opt("pad.osk_auto", { wide: true }), R.opt("pad.osk_position")])] })

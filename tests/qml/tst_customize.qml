@@ -165,7 +165,7 @@ TestCase {
             pointers: [{ id: "breeze", name: "Breeze", pictures: {} }], pointer: null, kdeLooks: [{ id: "org.kde.breeze", name: "Breeze", by: "KDE", picture: "", parts: [{ id: "colours", name: "Colours", line: "" }] }], leading: { id: "A", label: "Main" }, model: { since: [1, 2], readyLook: "" },
             seesThrough: id => true, blurs: id => false, touched: area => true, usual: p => false,
             widgets: [{ id: "clock", thing: c_thing("widget", "clock"), name: "Clock", sum: "" }, { id: "clock-2", thing: c_thing("widget", "clock"), name: "Clock 2", sum: "" }], stand: null, pictured: true,
-            panels: all("panel").filter(p => !p.inner), keysOf: p => "Meta+C", modules: mods, moduleOn: id => id === "own", moodNow: "soft", moodName: "Soft", ownAccents: false, accent: role => "#ff0000", walls: [{ id: "/a.jpg", name: "A" }], wallName: "A",
+            panels: all("panel").filter(p => !p.inner), keysOf: p => "Meta+C", modules: mods, moduleOn: id => id === "own" || id === "keyboard_lights", moodNow: "soft", moodName: "Soft", ownAccents: false, accent: role => "#ff0000", walls: [{ id: "/a.jpg", name: "A" }], wallName: "A",
             looks: [], ready: [], iconThemes: [], iconName: "Atom", lockName: "Monument", keyboards: [{ id: "asus", name: "Laptop", ready: true }, { id: "logi", name: "Desk", ready: false }], many: true, all: false, gpus: 2, overlap: "Two overlap.", leadName: "Main",
             screens: [{ id: "A", name: "DP-1", label: "Main", lead: true, x: 0, y: 0, w: 2226, h: 1252 }, { id: "B", name: "DP-2", label: "4K", x: 2227, y: 0, w: 2400, h: 1350 }], shown: { id: "A", name: "DP-1", label: "Main", w: 2226, h: 1252 }, steps: [{ id: 1, did: "New wallpaper" }], depth: { on: false, modelMB: 27, runtimeMB: 51, installed: false }, depthOn: true, depthNow: null, kdePanels: [{ bar: 9, on: "DP-1" }],
             barNow: { bar: 1 }, islandOptions: [{ id: "role", kind: "choice", name: "Role", of: ["plain", "jewel"] }],
@@ -608,6 +608,26 @@ TestCase {
         }
         checkNone(mr)
         verify(!swatchWithSolidForNone, "None material card must not draw Swatch with material='solid'")
+    }
+
+    // ---- Item 9: Lighting while keyboard_lights is off + distinct names on Volume and brightness ----
+    function test_lights_off_shows_disabled_state_and_osd_names_distinct() {
+        const off = here({ moduleOn: id => false }, { "lights.asus.on": true })
+        compare(Places.find("lights").sum(off), "Off")
+        const sheet = Places.sheet(off, ["lights"])
+        const rows = [].concat(...sheet.groups.map(g => g.rows))
+        verify(rows.some(r => r.t === "Note" && r.name.toLowerCase().indexOf("off") >= 0), "Lighting should explain keyboard lighting is off")
+        verify(rows.some(r => r.t === "Switch" && r.run === "module:keyboard_lights" && r.is === false), "Lighting should offer the switch to turn keyboard_lights on")
+        verify(!rows.some(r => r.path === "lights.asus.on"), "Lighting must not show per-keyboard Lights switch as on while module is off")
+
+        const osd = Places.sheet(here({}, { "osd.on": true }), ["panels", "osd"])
+        const labels = []
+        for (const g of osd.groups) for (const r of g.rows) {
+            if (r.t === "Acts") for (const a of r.acts) labels.push(a.name)
+            else if (r.path) labels.push(r.name !== undefined ? r.name : (here().option(r.path) || {}).name || "")
+        }
+        compare(labels.length, new Set(labels).size, "Controls on Volume and brightness must not share a name: " + labels)
+        verify(labels.filter(l => l === "Show it").length === 0, "Neither OSD control should be generically called 'Show it': " + labels)
     }
 }
 }
