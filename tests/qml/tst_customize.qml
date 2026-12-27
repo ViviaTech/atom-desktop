@@ -710,5 +710,96 @@ TestCase {
         })
         verify(!emptyChoice.fits, "ChoiceRow with 0 answers must not render an empty segmented pill")
     }
+
+    // ---- Item 11: Words, Find ranking/material names, Wallpaper order, Sounds single grid ----
+    function test_item11_words_find_wallpaper_and_sounds() {
+        const c = here()
+        // Words (#9): unclear phrases replaced in our files
+        const badNames = ["Night blue in it", "Keyboard by itself", "Dark when the screens are", "How strong they all are", "How strong they are", "It's"]
+        for (const p of ["colours.blue", "pad.osk_auto", "lights.dark", "colours.strength"])
+            verify(badNames.indexOf((c.option(p) || {}).name) < 0, p + " still has unclear name: " + (c.option(p) || {}).name)
+        const colRows = [].concat(...Places.sheet(c, ["colours"]).groups.map(g => g.rows))
+        verify(!colRows.some(r => r.name === "How strong they all are"), "colours.strength should not override with unclear wording")
+        const modRows = [].concat(...Places.sheet(c, ["addons", "own"]).groups.map(g => g.rows))
+        verify(!modRows.some(r => r.name === "It's"), "module mode row should not be named 'It's'")
+        verify(modRows.some(r => r.path === "modules.own.mode" && r.name === "Mode"), "module mode row should be named 'Mode'")
+
+        // Find (#11): "transparent" labels each surface's material distinctly
+        const all = Find.all(c, [
+            { id: "kcm_mouse", name: "Mouse", line: "Pointer and buttons", words: "left-handed scroll speed" },
+            { id: "kcm_pulseaudio", name: "Sound", line: "Audio devices", words: "left right balance volume" },
+            { id: "kcm_touchpad", name: "Touchpad", line: "Touchpad gestures", words: "left-handed tap" },
+            { id: "kcm_lookandfeel", name: "Global Theme", line: "Desktop theme", words: "dark mode light mode theme" }
+        ])
+        const trans = Find.found(all, "transparent", 8)
+        verify(trans.length >= 4, "transparent should find multiple surface materials")
+        verify(!trans.some(h => h.name === "Material"), "transparent must not return bare 'Material': " + trans.map(h => h.name))
+        verify(trans.some(h => h.name === "Taskbar material"), "transparent should include 'Taskbar material': " + trans.map(h => h.name))
+        verify(trans.some(h => h.name === "Windows material"), "transparent should include 'Windows material': " + trans.map(h => h.name))
+
+        // Find (#12): "dark mode" leads to Colours > Mood, and "left" ranks Customize Edge before Settings KCMs
+        const dm = Find.found(all, "dark mode", 8)
+        verify(dm.length > 0 && dm[0].to && dm[0].to[0] === "colours" && dm[0].name === "Mood",
+               "'dark mode' should lead to Colours > Mood, got: " + JSON.stringify(dm.slice(0, 3)))
+        const left = Find.found(all, "left", 8)
+        const edgeIdx = left.findIndex(h => h.name === "Edge" && h.to && h.to[0] === "taskbar")
+        const mouseIdx = left.findIndex(h => h.far === "kcm_mouse")
+        verify(edgeIdx >= 0 && edgeIdx < 2, "'left' should rank Edge near the top, got: " + left.map(h => h.name + "(" + (h.far || h.where) + ")"))
+        verify(mouseIdx < 0 || edgeIdx < mouseIdx, "'left' must rank Edge before Settings' Mouse")
+
+        // Wallpaper order: actions/turning/moving/folder come before the Walls grid
+        const wallRows = [].concat(...Places.sheet(c, ["wall"]).groups.map(g => g.rows))
+        const wallsIdx = wallRows.findIndex(r => r.t === "Walls")
+        const actsIdx = wallRows.findIndex(r => r.t === "Acts" && r.acts.some(a => a.run === "anyWall"))
+        const turnIdx = wallRows.findIndex(r => r.path === "wallpaper.every")
+        const moveIdx = wallRows.findIndex(r => r.path === "wallpaper.rest_covered")
+        const dirIdx = wallRows.findIndex(r => r.path === "wallpaper.folder")
+        verify(wallsIdx > 0 && actsIdx >= 0 && actsIdx < wallsIdx, "Wallpaper action buttons must come before Walls")
+        verify(turnIdx >= 0 && turnIdx < wallsIdx && moveIdx >= 0 && moveIdx < wallsIdx && dirIdx >= 0 && dirIdx < wallsIdx,
+               "Wallpaper turning, moving and folder controls must come before Walls")
+
+        // Sounds shows its grid once, with inline play buttons
+        verify(!Places.find("sounds").tray, "Sounds should no longer use a duplicate SoundsTray")
+        const soundRows = [].concat(...Places.sheet(c, ["sounds"]).groups.map(g => g.rows))
+        const many = soundRows.find(r => r.t === "Many")
+        verify(many && many.play === "hear", "Sounds ManyRow should carry play: 'hear'")
+
+        const dbox = createTemporaryObject(deedsBox, root)
+        const rp = createTemporaryObject(accentsBox, root)
+        const heard = []
+        dbox.here.drafts = { "sounds.login": true }
+        const mr = createTemporaryObject(Qt.createComponent(Qt.resolvedUrl("../../qml/Atom/customize/rows/ManyRow.qml")), root, {
+            width: 560, ui: rp.uiObj, c: dbox.here,
+            host: { run: (n, w) => heard.push([n, w]) },
+            spec: { key: "moments", name: "What makes one", of: [{ path: "sounds.login", icon: "login" }], play: "hear", run: "hearOne" }
+        })
+        let playBtn = null
+        const findPlay = it => { for (let i = 0; i < it.children.length; i++) { const ch = it.children[i]; if (ch.focusStop === true && ch.label && ch.label.startsWith("Hear ")) { playBtn = ch; return } findPlay(ch) } }
+        findPlay(mr)
+        verify(playBtn && playBtn.visible, "ManyRow with play:'hear' must render a visible focusable play button")
+        playBtn.activate()
+        compare(heard, [["hear", "sounds.login"]])
+        compare(dbox.here.get("sounds.login"), true, "Pressing play must preview without toggling the sound off")
+
+        // Screen tags (#10): middle elision on WallsRow badges and ScreensRow labels
+        dbox.commands.page = {
+            screens: [{ id: "A", name: "Virtual-0", label: "1080p · Virtual-0", x: 0, y: 0, w: 1920, h: 1080, image: "/a.png", lead: true },
+                      { id: "B", name: "Virtual-1", label: "1080p · Virtual-1", x: 1920, y: 0, w: 1920, h: 1080, image: "/b.png", lead: false }],
+            walls: [{ path: "/a.png", name: "One", thumb: "", mood: "soft", accent: "#7aa2f7" }],
+            pending: [], ready: [], presets: [], bar: { screens: {} }
+        }
+        const sr = createTemporaryObject(Qt.createComponent(Qt.resolvedUrl("../../qml/Atom/customize/rows/ScreensRow.qml")), root, {
+            width: 500, ui: rp.uiObj, c: dbox.here, host: { run: () => {} }, spec: { name: "" }
+        })
+        let scrLabel = null
+        const findText = (it, txt) => { for (let i = 0; i < it.children.length; i++) { const ch = it.children[i]; if (ch.text === txt) return ch; const hit = findText(ch, txt); if (hit) return hit } return null }
+        scrLabel = findText(sr, "1080p · Virtual-0")
+        verify(scrLabel && scrLabel.elide === Text.ElideMiddle, "ScreensRow screen label should use ElideMiddle")
+        const wr = createTemporaryObject(Qt.createComponent(Qt.resolvedUrl("../../qml/Atom/customize/rows/WallsRow.qml")), root, {
+            width: 500, ui: rp.uiObj, c: dbox.here, host: { sheetView: null, menu: () => {}, run: () => {} }, spec: { name: "Your pictures" }
+        })
+        const wallTag = findText(wr, "1080p · Virtual-0")
+        verify(wallTag && wallTag.elide === Text.ElideMiddle, "WallsRow screen badge should use ElideMiddle")
+    }
 }
 }

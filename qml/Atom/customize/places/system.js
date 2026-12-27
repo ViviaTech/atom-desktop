@@ -9,11 +9,11 @@ const fonts = {
 }
 const MOMENTS = [["login", "login"], ["notice", "notifications"], ["plugged", "power"], ["unplugged", "power_off"], ["device", "usb"], ["trash", "delete"], ["error", "error"], ["done", "task_alt"], ["battery", "battery_alert"], ["shot", "screenshot_region"], ["level", "volume_up"], ["logout", "logout"]]
 const sounds = {
-    id: "sounds", name: "Sounds", icon: "music_note", line: "What makes one, and how loud.", words: "volume audio mute beep", pose: "flat", lifts: "windows", tray: "Sounds", moments: MOMENTS,
+    id: "sounds", name: "Sounds", icon: "music_note", line: "What makes one, and how loud.", words: "volume audio mute beep", pose: "flat", lifts: "windows",
     sum: c => c.get("sounds.on") ? c.said("sounds.set") : "Off",
     groups: c => [R.group("g", "", [R.opt("sounds.on", { wide: true })].concat(!c.get("sounds.on") ? [] : [
         c.there("sounds.set").length > 0 && R.opt("sounds.set", { t: "Choice", of: c.there("sounds.set"), run: "hearSet", is: c.get("sounds.set") }), R.opt("sounds.volume", { wide: true }),
-        R.drawn("Many", { key: "moments", name: "What makes one", line: "Every moment there's a sound for.", words: "notification login battery screenshot", of: MOMENTS.map(m => ({ path: "sounds." + m[0], icon: m[1] })), says: ["it makes a sound", "silent"], run: "hearOne" })]))]
+        R.drawn("Many", { key: "moments", name: "What makes one", line: "Every moment there's a sound for.", words: "notification login battery screenshot", of: MOMENTS.map(m => ({ path: "sounds." + m[0], icon: m[1] })), says: ["it makes a sound", "silent"], run: "hearOne", play: "hear" })]))]
 }
 const FEEL = [["calm", "Calm"], ["normal", "Normal"], ["quick", "Quick"], ["none", "None"], ["own", "Yours"]], SPEEDS = { calm: 0.6, normal: 1, quick: 1.5, none: 0 }
 function feel(v) { return Object.keys(SPEEDS).find(f => SPEEDS[f] === v) || "own" }
@@ -88,7 +88,7 @@ const addons = {
         return { name: m.name, icon: m.icon || "extension", line: m.line, groups: [
             odd ? R.group("needs", "", [R.note("needs", "error", odd[0], odd[1], m.held ? [R.act("Look at it, and use it again", "restart_alt", "", "againAddon", { with: id })] : [], { bad: true })]) : null,
             R.group("about", "", [R.drawn("Says", { key: "about", name: m.line + (/[.!?]$/.test(m.line || "") ? "" : ".") + (m.by ? " By " + m.by + (m.version ? ", version " + m.version : "") + "." : "") }),
-                m.own ? R.opt("modules." + id + ".mode", { t: "Choice", name: "It's", line: m.line, of: [["auto", "Automatic", "On where it has something to show" + (m.auto ? ": here it does." : ": here it hasn't.")], ["on", "On", m.line], ["off", "Off", "Nothing of it runs, and nothing of it shows. Its settings are kept."]] })
+                m.own ? R.opt("modules." + id + ".mode", { t: "Choice", name: "Mode", line: m.line, of: [["auto", "Automatic", "On where it has something to show" + (m.auto ? ": here it does." : ": here it hasn't.")], ["on", "On", m.line], ["off", "Off", "Nothing of it runs, and nothing of it shows. Its settings are kept."]] })
                 : R.opt("modules." + id + ".mode", { t: "Switch", name: "On", line: "Off: it stays here, with its settings, and nothing of it shows.", is: on, run: "module:" + id, wide: true })]),
             on ? R.group("own", "Its settings", R.options(c.module(id))) : null,
             brings.length ? R.group("brings", "What it brings", [R.drawn("Facts", { key: "brings", of: brings.map(b => [c.kinds[b[0]].icon, c.kinds[b[0]].name, c.nameOf(b[0], b[1]) || String(b[1]).split("/").pop()]) })]) : null,

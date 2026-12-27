@@ -56,7 +56,7 @@ SettingRow {
                 Column {
                     anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
                     spacing: row.ui.d(3)
-                    Label { ui: row.ui; width: parent.width; horizontalAlignment: Text.AlignHCenter; weight: Font.DemiBold; dim: !scr.on; text: scr.modelData.label }
+                    Label { ui: row.ui; width: parent.width; horizontalAlignment: Text.AlignHCenter; weight: Font.DemiBold; dim: !scr.on; elide: Text.ElideMiddle; text: scr.modelData.label }
                     Label { ui: row.ui; width: parent.width; horizontalAlignment: Text.AlignHCenter; dim: true; text: row.c.text(row.c.option("ui.size"), row.c.on("ui.size", scr.modelData)) }
                 }
             }

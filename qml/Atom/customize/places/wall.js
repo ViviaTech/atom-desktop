@@ -6,13 +6,15 @@ const wall = {
     id: "wall", layer: true, name: "Wallpaper", icon: "wallpaper", line: "The picture every colour comes from.", words: "background picture image photo", pose: "flat", copies: true,
     sum: c => c.wallName,
     groups: c => [
-        R.group("pic", "", [R.drawn("Walls", { name: "Your pictures", line: "The colours follow it. The dot is the accent it would give." }), R.acts("more", [R.act("Surprise me", "shuffle", "One of yours, by chance.", "anyWall"), R.act("Find online", "travel_explore", "Pictures from wallhaven, shaped for this screen.", "", { to: ["wall", "online"] }), R.act("Add a picture", "add_photo_alternate", "From a file, a video too: it's copied to your pictures.", "addWall")])], { here: true }),
-        R.group("door", "", [R.door(["colours"], "Its colours", "palette", c.moodName, "The mood read from it, and its accents.", { whole: true })]),
+        R.group("do", "", [
+            R.acts("more", [R.act("Surprise me", "shuffle", "One of yours, by chance.", "anyWall"), R.act("Find online", "travel_explore", "Pictures from wallhaven, shaped for this screen.", "", { to: ["wall", "online"] }), R.act("Add a picture", "add_photo_alternate", "From a file, a video too: it's copied to your pictures.", "addWall")]),
+            R.door(["colours"], "Its colours", "palette", c.moodName, "The mood read from it, and its accents.", { whole: true })], { here: true }),
         R.group("turn", "Another one by itself", [R.opt("wallpaper.every")].concat(c.get("wallpaper.every") === "off" ? [] : [R.opt("wallpaper.from"), R.opt("wallpaper.order"), c.many && R.opt("wallpaper.each")])),
         R.group("moving", "Pictures that move", [
             c.waiting ? R.note("waiting", "movie", c.waiting > 1 ? c.waiting + " videos wait for ffmpeg" : "A video waits for ffmpeg", "With it installed, the videos among your pictures move as your wallpaper.") : null,
             R.opt("wallpaper.rest_covered"), R.opt("wallpaper.rest_battery")]),
-        R.group("dir", "Where they are", [R.opt("wallpaper.folder"), R.acts("folder", [R.act("Open the folder", "folder_open", "In your file manager.", "wallFolder")])])],
+        R.group("dir", "Where they are", [R.opt("wallpaper.folder"), R.acts("folder", [R.act("Open the folder", "folder_open", "In your file manager.", "wallFolder")])]),
+        R.group("pic", "Your pictures", [R.drawn("Walls", { name: "Your pictures", line: "The colours follow it. The dot is the accent it would give." })], { here: true })],
     parts: { online: c => ({ name: "Find online", icon: "travel_explore", line: "Pictures from wallhaven: press one and it's yours, and on.", groups: [R.group("g", "", [R.drawn("Online", { name: "Find online", words: "wallhaven internet download search" })])] }) }
 }
 const colours = {
@@ -21,7 +23,7 @@ const colours = {
     groups: c => [
         R.group("mood", "Mood", [R.drawn("Moods", { path: "colours.mood", name: "" })]),
         R.group("acc", "Accents", [R.drawn("Accents", { name: "", words: "color highlight", of: [["colours.primary", "First", "What's chosen, what's on, what you press."], ["colours.secondary", "Second", "The quiet second one."], ["colours.tertiary", "Third", "For what must stand apart."]] }),
-            R.opt("colours.strength", { name: "How strong they all are", wide: true }),
+            R.opt("colours.strength", { wide: true }),
             c.ownAccents && R.acts("back", [R.act("Back to the wallpaper's", "undo", "Drops the ones you chose.", "accents")])], { here: true }),
         R.group("surf", "What they lie on", [c.moodNow !== "light" && R.opt("colours.dark"), c.moodNow === "soft" && R.opt("colours.blue"), R.opt("colours.light")]),
         R.group("keep", "The next wallpaper", [R.opt("colours.keep", { name: "Keep my colours with it" }), R.door(["wall"], "The picture they come from", "wallpaper", c.wallName, "", { whole: true })])]
