@@ -368,7 +368,7 @@ def cli(args):
         print(json.dumps(got))
         return 0
     if got.get("holders"):
-        print(f"{args[2]} is in use: {', '.join(got['holders'])}. Add --take to use it here instead.")
+        print(f"{text(code)} is in use: {', '.join(got['holders'])}. Add --take to use it here instead.")
     for name, key, whose in got.get("kept", []):
         print(f"{name}: {key} is in use now ({whose})")
     if got.get("why"):

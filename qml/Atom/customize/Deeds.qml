@@ -117,12 +117,25 @@ QtObject {
         while (used.indexOf((base + (n > 1 ? " " + n : "")).toLowerCase()) >= 0) n++
         return base + (n > 1 ? " " + n : "")
     }
-    // a panel's key (Qt's number of it; 0: none). `say` hears why it can't be
+    // a panel's key (Qt's number of it, or { code, take: true }; 0: none). `say` hears null (ok), { code, holders } or { why }
     property var saying: null
+    property int keyCode: 0
     function key(panel, code, say) {
+        const take = typeof code === "object" && !!code && code.take === true
+        const n = typeof code === "object" && code ? Number(code.code) || 0 : Number(code) || 0
         deeds.saying = say
-        if (Shell.dry) { console.warn("ATOM customize run keys set", panel.key, code); return }
-        sh.exec("key", deeds.m.riceCmd(code ? ["keys", "set", panel.key, String(code)] : ["keys", "clear", panel.key]))
+        deeds.keyCode = n
+        if (Shell.dry) { console.warn("ATOM customize run keys set", panel.key, n, take ? "--take" : ""); return }
+        sh.exec("key", deeds.m.riceCmd(n ? ["keys", "set", panel.key, String(n), "--json"].concat(take ? ["--take"] : []) : ["keys", "clear", panel.key, "--json"]))
+    }
+    function keyAnswered(bad, out, err) {
+        if (!deeds.saying) return
+        let got = null
+        try { got = JSON.parse(out) } catch (e) { }
+        if (got && got.ok) deeds.saying(null)
+        else if (got && got.holders && got.holders.length) deeds.saying({ code: deeds.keyCode, holders: got.holders })
+        else if (got && got.why) deeds.saying({ why: got.why })
+        else if (bad) deeds.saying({ why: (err || out).trim().split("\n")[0] })
     }
     // an add-on in a file, looked at: what it is and what it may do is on a sheet of its own (places/system.js "new"), and nothing of it runs yet
     function look(path) {
@@ -149,7 +162,7 @@ QtObject {
         id: sh
         onNewData: (source, data) => {
             const bad = data["exit code"], out = String(data["stdout"] || ""), err = String(data["stderr"] || "")
-            if (source.indexOf("#key") >= 0 && bad && deeds.saying) deeds.saying((err || out).trim().split("\n")[0])
+            if (source.indexOf("#key") >= 0) deeds.keyAnswered(bad, out, err)
             else if (source.indexOf("#looked") >= 0) deeds.looked(out, err)
             else if (source.indexOf("#made") >= 0) { if (bad) deeds.page.say(err.trim().split("\n").pop()); else deeds.page.leave(() => Qt.openUrlExternally("file://" + deeds.folder)) }
             else if (source.indexOf("#sound") >= 0 && bad) deeds.page.say(err.trim().split("\n").pop())

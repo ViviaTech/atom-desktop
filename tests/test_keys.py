@@ -149,6 +149,16 @@ class Keys(unittest.TestCase):
         keys.run("theme", self.s, {})                           # (KDE hears of it first)
         self.assertEqual(self.s.ran, [("atom_desktop", "control-center"), ("net.local.rice-wallpapers.desktop", "_launch")])
 
+    def test_cli_prints_key_name_not_numeric_code_on_conflict(self):
+        import contextlib, io
+        out = io.StringIO()
+        code = code_of("Meta+W")
+        with mock.patch.object(keys, "Service", lambda: self.s), contextlib.redirect_stdout(out):
+            rc = keys.cli(["set", "control", str(code)])
+        self.assertEqual(rc, 1)
+        self.assertIn("Meta+W", out.getvalue())
+        self.assertNotIn(str(code), out.getvalue())
+
 
 class First(unittest.TestCase):
     """What a panel gets on a first run (keys.give_first())."""

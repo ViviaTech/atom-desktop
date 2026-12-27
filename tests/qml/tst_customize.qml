@@ -1,7 +1,9 @@
 import QtQuick
 import QtTest
 import Atom
+import Rice
 import "../../qml/Atom/customize" as Cz
+import "../../qml/Atom/customize/rows" as RowWidgets
 import "../../qml/Atom/customize/stage.js" as Space
 import "../../qml/Atom/customize/bench.js" as Bench
 import "../../qml/Atom/customize/spots.js" as Spots
@@ -14,8 +16,12 @@ import "../../qml/Rice/things.js" as Own
 
 // The Customize page's numbers and its sheets (qml/Atom/customize): where the desktop stands in space and what's under the pointer there, where a
 // widget put by hand is kept, what every sheet has, and what Find finds. The page itself is drawn in tools/nested/look-deck.sh.
+Item {
+    id: root
+    width: 800; height: 600
 TestCase {
     name: "Customize"
+    when: windowShown
     readonly property var o: ({ w: 2226, h: 1252, room: { x: 50, y: 112, w: 1402, h: 1050 } })
 
     // ---- the desktop in space ----
@@ -318,4 +324,71 @@ TestCase {
         box.deeds.run("alike")
         compare(box.commands.queue.map(q => q.argv.slice(2)), [["bar", "copy", "--bar", "11"]])
     }
+
+    // ---- B9: Taken shortcut speaks plainly with "Use it here" (--take) ----
+    Component {
+        id: keyRowBox
+        Item {
+            id: kb
+            width: 560; height: 220
+            property alias row: kr
+            property var calls: []
+            property var uiObj: Cz.Ui { pal: RicePalette { given: true; values: ({ primary: "#7aa2f7", secondary: "#bb9af7", tertiary: "#7dcfff", surfaceLowest: "#101014", surfaceHigh: "#20222c", fg: "#ffffff", fgDim: "#a0a4b8", light: false }) } }
+            property var hostObj: ({
+                key: (panel, code, say) => {
+                    kb.calls.push([panel.key, code])
+                    if (typeof code === "number" && code === (0x10000000 | 0x44))
+                        say({ code: code, holders: ["Peek at Desktop (KWin)"] })
+                    else if (typeof code === "object" && code && code.take)
+                        say(null)
+                },
+                takeKeys: () => {}
+            })
+            Cz.Commands { id: cmd; screenName: "DP-1" }
+            Cz.Here { id: hr; model: cmd }
+            RowWidgets.KeyRow {
+                id: kr
+                width: 560
+                ui: kb.uiObj
+                c: hr
+                host: kb.hostObj
+                spec: ({ panel: { key: "control", name: "Control Center" }, name: "Opens with" })
+            }
+        }
+    }
+    function test_taken_shortcut_speaks_plainly_with_use_it_here() {
+        const box = createTemporaryObject(keyRowBox, root)
+        verify(box)
+        const superD = 0x10000000 | 0x44
+        box.row.take(superD)
+        verify(box.row.taken, "KeyRow should store taken conflict info")
+        compare(box.row.takenLine, "Super+D is already Peek at Desktop's.")
+        let btn = null
+        const findBtn = it => {
+            for (let i = 0; i < it.children.length; i++) {
+                const ch = it.children[i]
+                if (ch.focusStop === true && ch.label === "Use it here") { btn = ch; return }
+                findBtn(ch)
+            }
+        }
+        findBtn(box.row)
+        verify(btn && btn.visible, "Use it here button should be visible and a focusStop")
+        btn.activate()
+        compare(box.calls.length, 2)
+        compare(box.calls[1][0], "control")
+        compare(box.calls[1][1].code, superD)
+        compare(box.calls[1][1].take, true)
+        verify(!box.row.taken, "Conflict clears after taking")
+        // Verify Deeds.keyAnswered parses JSON conflicts cleanly
+        const dbox = createTemporaryObject(deedsBox, root)
+        let heard = null
+        dbox.deeds.keyCode = superD
+        dbox.deeds.saying = x => heard = x
+        dbox.deeds.keyAnswered(0, JSON.stringify({ ok: false, holders: ["Peek at Desktop (KWin)"] }), "")
+        compare(heard.code, superD)
+        compare(heard.holders, ["Peek at Desktop (KWin)"])
+        dbox.deeds.keyAnswered(0, JSON.stringify({ ok: true }), "")
+        compare(heard, null)
+    }
+}
 }
