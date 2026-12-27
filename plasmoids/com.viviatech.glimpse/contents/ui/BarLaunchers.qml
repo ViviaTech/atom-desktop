@@ -101,8 +101,7 @@ Item {
     }
     Grid {
         id: launcherRow
-        columns: bar.upright ? 1 : -1
-        rows: bar.upright ? -1 : 1
+        columns: bar.upright ? 1 : bar.count + 1        // (one number: with rows too, there's a moment between the two when they don't fit)
         y: bar.upright ? Math.max(bar.ends, Math.round((bar.height - height) / 2)) : 0     // (folded: a little room is left over)
         spacing: 1
         Repeater {

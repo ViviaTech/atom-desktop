@@ -385,14 +385,15 @@ class LiveModeTests(unittest.TestCase):
         self.assertIn("import Atom.Native", live)
         self.assertIn("GlassShape", live)
 
-    def test_live_shader_is_fresh_and_takes_the_default_vertex_stage(self):
+    def test_live_shader_is_fresh_and_links_with_the_others_vertex_stage(self):
         frag, qsb = ATOM / "liquid_glass_live.frag", ATOM / "liquid_glass_live.frag.qsb"
         self.assertTrue(qsb.exists())
         self.assertGreaterEqual(qsb.stat().st_mtime, frag.stat().st_mtime - 1.0)
-        block = re.search(r"uniform buf \{(.*?)\};", frag.read_text(), re.S).group(1)
-        self.assertEqual(re.findall(r"(\w+)\s+(\w+);", block), [("mat4", "qt_Matrix"), ("float", "qt_Opacity")])
-        # Qt's default vertex stage is GLSL ES 100 only: the live fragment must have it too
-        self.assertIn('qsb --glsl "100 es', frag.read_text())
+        # the two stages load one after the other: whichever is there first, the pair has to link (the same GLSL versions, no block of its own)
+        built = lambda f: re.search(r'qsb --glsl "([^"]+)"', (ATOM / f).read_text()).group(1)
+        self.assertEqual(built("liquid_glass_live.frag"), built("liquid_glass.vert"))
+        self.assertNotIn("uniform", re.sub(r"//.*", "", frag.read_text()))
+        self.assertEqual(re.findall(r"vertexShader: (.*)", (ATOM / "LiquidGlass.qml").read_text()), ['Qt.resolvedUrl("liquid_glass.vert.qsb")'])
 
     def test_owners_drop_their_kwin_blur_under_live_glass(self):
         sw = (ATOM / "SheetWindow.qml").read_text()

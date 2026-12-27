@@ -46,12 +46,12 @@ Item {
     signal kept()
 
     // ---- the windows there are ----
-    KWinScript { name: "atom-customize"; source: Qt.resolvedUrl("../../../atom/js/windows.js"); running: stage.wanted || !stage.home }
+    KWinScript { name: "atom-customize-" + stage.screenName; source: Qt.resolvedUrl("../../../atom/js/windows.js"); running: stage.wanted || !stage.home }
     property var list: null
     Connections { target: Bus; function onMessage(topic, data) { if (topic === "windows") { stage.list = data; if (Shell.debug) console.warn("ATOM customize windows", JSON.stringify(data)) } } }
     readonly property var scr: ({ name: stage.screenName, x: stage.window.x, y: stage.window.y, w: stage.width, h: stage.height })
     readonly property var there: {
-        const s = Array.prototype.slice.call(Qt.application.screens).find(x => x.name === stage.showing)
+        const s = Array.prototype.slice.call(Qt.application.screens).find(x => x && x.name === stage.showing)
         return stage.own || !s ? stage.scr : { name: s.name, x: s.virtualX, y: s.virtualY, w: s.width, h: s.height }
     }
     readonly property var layers: stage.own ? Space.sort(stage.list || [], stage.scr) : Space.sortOther(stage.list || [], stage.there, stage.scr)
@@ -65,7 +65,7 @@ Item {
     property real aside: 0                      // px: it comes in from the side that screen stands on
     onShownChanged: { if (stage.up && stage.wanted) dip.restart(); else { dip.stop(); stage.veil = 1; stage.aside = 0; stage.showing = stage.shown } }
     onShowingChanged: if (Shell.pictured) Shell.pictured = stage.showing
-    function atX(name) { const s = Array.prototype.slice.call(Qt.application.screens).find(x => x.name === name); return s ? s.virtualX : 0 }
+    function atX(name) { const s = Array.prototype.slice.call(Qt.application.screens).find(x => x && x.name === name); return s ? s.virtualX : 0 }
     SequentialAnimation {
         id: dip
         // (the one that was there stays, dimmed, until the other's pictures have come)
@@ -125,7 +125,8 @@ Item {
     property bool swings: false                 // (all of it moves, not one layer that comes nearer because it's pointed at)
     onTurningChanged: if (!stage.turning) hand.again()
     // (once all of what changed with it has: the place, its room, what's picked)
-    function turn() { if (stage.up) Qt.callLater(stage.follow) }
+    function turn() { if (stage.up) later.restart() }
+    Timer { id: later; interval: 0; onTriggered: stage.follow() }
     onPoseChanged: stage.turn()
     onPickedChanged: stage.turn()
     onHotChanged: stage.turn()

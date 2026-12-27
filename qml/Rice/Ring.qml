@@ -47,6 +47,7 @@ Item {
             ctx.reset();
             const cx = width / 2, cy = height / 2;
             const r = Math.min(width, height) / 2 - root.thickness / 2 - 2;
+            if (!(r > 0)) return;           // (no room for one yet: its bar is on its way to another edge)
             const start = -Math.PI / 2;
 
             ctx.lineCap = "round";

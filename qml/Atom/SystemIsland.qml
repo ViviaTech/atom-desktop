@@ -68,8 +68,7 @@ Island {
     Grid {
         id: glyphRow
         anchors.centerIn: parent
-        columns: sys.upright ? 1 : -1
-        rows: sys.upright ? -1 : 1
+        columns: sys.upright ? 1 : Math.max(1, sys.glyphs.length)       // (one number: with rows too, there's a moment between the two when they don't fit)
         spacing: sys.u(sys.upright ? 14 : 7)
         horizontalItemAlignment: Grid.AlignHCenter
         verticalItemAlignment: Grid.AlignVCenter

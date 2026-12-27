@@ -174,6 +174,7 @@ QtObject {
         shell.hosting = true
         shell.syncScreens()
         LogoutPrompt.active = true
+        IconWatch.active = true
         Announce.start()
         Hotkeys.start()
         Welcome.start()
@@ -201,6 +202,13 @@ QtObject {
                 had = shell.screenList.get(i).name === n
             if (!had)
                 shell.screenList.append({ name: n })
+        }
+        // what was open on a screen that's gone went with it: nothing of it waits there, to come back by itself with the screen
+        if (names.length && shell.kind && shell.screen && names.indexOf(shell.screen) < 0) {
+            if (shell.debug) console.warn("ATOM", shell.kind, "went with its screen", shell.screen)
+            shell.behind = null
+            shell.posed = shell.pictured = ""
+            shell.close(shell.kind, true)
         }
     }
     property Connections screensWatch: Connections {

@@ -73,6 +73,11 @@ Item {
 
     // it leaves when a window needs its place, or whenever the pointer isn't on it (Plasma's visibility)
     readonly property bool hides: !!bar.bridge && (bar.bridge.hiding === "autohide" || bar.bridge.hiding === "dodgewindows")
+    // ...but it's there while the Customize page shows its screen: Plasma keeps a panel out that wants to be seen (one
+    // that accepts input too, but that takes the keyboard from the page)
+    readonly property bool lookedAt: bar.hides && Shell.looking && Shell.pictured === bar.screenName
+    onLookedAtChanged: bar.applet.status = bar.lookedAt ? PlasmaCore.Types.RequiresAttentionStatus
+        : Array.from(bar.applet.applets).reduce((most, a) => a.status !== PlasmaCore.Types.HiddenStatus && a.status > most ? a.status : most, PlasmaCore.Types.PassiveStatus)
 
     // ---- docked (README decision 4): the bar turns whole ONLY when a window overflows under it, an app is
     // maximized on its screen, or Krohnkite tiling is active with at least one non-minimized window on its screen
@@ -251,8 +256,10 @@ Item {
         }
     }
     readonly property real naturalLength: bar.geo.natural
-    // a bar with islands at its end or centre, or a widget that fills, wants its whole length (a packed style's doesn't)
-    readonly property bool fillsLength: !(bar.style && bar.style.packed)
+    // a bar with islands at its end or centre, or a widget that fills, wants its whole length (a packed style's doesn't, nor one that's asked to be
+    // only as long as it needs)
+    readonly property bool fits: !!bar.bridge && bar.bridge.lengthMode === "fit"
+    readonly property bool fillsLength: !(bar.style && bar.style.packed) && !bar.fits
         && (bar.model.zones.center.length > 0 || bar.model.zones.end.length > 0 || bar.anyFill)
     property bool anyFill: false
 

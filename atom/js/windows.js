@@ -28,6 +28,7 @@ function ask() { if (!soon.active) soon.start(); }
 function watch(w) {
     w.frameGeometryChanged.connect(ask);
     w.minimizedChanged.connect(ask);
+    if (w.hiddenChanged) w.hiddenChanged.connect(ask);
     w.outputChanged.connect(ask);
     w.stackingOrderChanged.connect(ask);
 }

@@ -59,6 +59,7 @@ qt_add_qml_module(atomnative
         src/liveglass.h src/liveglass.cpp
         src/windowpicture.h src/windowpicture.cpp
         src/kwinscript.h src/kwinscript.cpp
+        src/iconwatch.h src/iconwatch.cpp
         src/lockscreenoverlay.h src/lockscreenoverlay.cpp
         src/lean.cpp
 )

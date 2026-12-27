@@ -100,8 +100,8 @@ ShaderEffect {
     })
 
     fragmentShader: live ? Qt.resolvedUrl("liquid_glass_live.frag.qsb") : Qt.resolvedUrl("liquid_glass.frag.qsb")
-    // (its GLSL versions match the fragment's; the live one takes Qt's default)
-    vertexShader: live ? "" : Qt.resolvedUrl("liquid_glass.vert.qsb")
+    // (the same for both, in their GLSL versions: they load one after the other, and a frame between must find a pair that links)
+    vertexShader: Qt.resolvedUrl("liquid_glass.vert.qsb")
     Loader {
         active: lg.live
         source: "LiquidGlassLive.qml"

@@ -122,6 +122,9 @@ customize look; sleep 2; shot looks; press "Northern light"; sleep 1.5; state lo
 undo; state look.undone
 customize "taskbar material"; sleep 2; press "Colour: Tinted dark"; press "Keep as a mix"; sleep 0.6; shot name; $F type "Mine" wait 500 key 28 wait 1500; state mix
 notify-send -a "Signal" "Over the page" "A message while the page is open" >/dev/null 2>&1; sleep 1.8; shot card
+# on the other screen, straight from this one: its taskbar is in the picture; then the screen goes, and comes back
+mark "over there"; post open '{"panel":"customize","screen":"Virtual-1"}'; sleep 2.6; shot there; mark "unplugged"
+kscreen-doctor output.Virtual-1.disable >/dev/null 2>&1; sleep 3; kscreen-doctor output.Virtual-1.enable output.Virtual-1.position.1600,0 >/dev/null 2>&1; sleep 4; shot back; mark "plugged in"
 I
 cat > "$t/part-pad" <<'I'
 listen
@@ -159,6 +162,10 @@ press "Disk space, Atom"; sleep 1; state added
 new=$(at "Clipboard, Button"); clock=$(at "Digital Clock"); drag $new $clock; sleep 1; state dropped; undo; undo; state shelf.undone
 # another way to lay it all out, from the row's own choices
 $F type "start from" wait 1200; shot found; K 28; sleep 1.5; K 106 28; sleep 2; state way; undo; state way.undone
+# one that hides is there to be seen, and the keys stay the page's; as long as it needs: shorter than its edge; from edge to edge
+R bar set --bar 1 hiding=autohide; sleep 1; mark "hides"; customize taskbar; sleep 2.6; shot hides; $F key 1 wait 900; mark "its keys"; $F key 1 wait 1500; R bar set --bar 1 hiding=none
+mark "whole"; R bar set --bar 1 lengthMode=fit; sleep 2; mark "as needed"; R bar set --bar 1 lengthMode=fill; sleep 1.5; for e in right bottom left top bottom; do R bar set --bar 1 location=$e; sleep 1.4; done; mark "edges"
+customize taskbar; sleep 2
 for i in 1 2 3; do $F key 1 wait 900; done; sleep 1; state left
 I
 cat > "$t/part-keys" <<'I'
@@ -290,6 +297,14 @@ if part == "taskbar":
     check("another way to lay it out", on("way") != on("start"), on("way"))
     check("...and back", bar("way.undone") == bar("start"), on("way.undone"))
     check("Esc leaves", S["left"]["pin"] == "", S["left"]["pin"])
+    told = lambda a, b: log.split(f"ATOM ## {a}")[-1].split(f"ATOM ## {b}")[0]
+    docks = [w for w in json.loads((re.findall(r"ATOM customize windows (\[.*\])", told("hides", "its keys")) or ["[]"])[-1]) if w["dock"] and w["h"] > 30]
+    check("one that hides is in the picture", len(docks) == 1, docks)
+    check("...and the keys are still the page's", "ATOM customize at [] pose" in told("hides", "its keys"), told("hides", "its keys")[-400:])
+    long = [json.loads(x)["length"] for x in re.findall(r"ATOM bar 1 (\{.*\})", told("whole", "as needed"))]
+    check("as long as it needs: not its whole edge", long and 100 < long[-1] < 1400, long)
+    wrong = re.findall(r".*(?:Grid contains|Incorrect argument|pipeline).*", told("as needed", "edges"))
+    check("from edge to edge without an error", not wrong, wrong[:3])
 if part == "keys":
     on = lambda s: S[s]["on"][0]
     check("Enter held, an arrow: it's elsewhere on the bar, and nothing is kept yet", on("held") == on("start") and 'ATOM bar 1' in log, on("held"))
@@ -304,6 +319,12 @@ if part == "rows":
     check("...and back", differ("calm", "moved.undone") == {}, differ("calm", "moved.undone"))
     check("a window's buttons on the left, for KWin", chose("left", "windows.side") == "left" and re.search(r"ButtonsOnLeft=\S*X", text("kwinrc.left")), text("kwinrc.left")[-600:])
     check("...and back", chose("left.undone", "windows.side") == chose("start", "windows.side") and not re.search(r"ButtonsOnLeft=\S*X", text("kwinrc.back")), text("kwinrc.back")[-600:])
+if part == "screens":
+    told = lambda a, b: log.split(f"ATOM ## {a}")[-1].split(f"ATOM ## {b}")[0]
+    docks = [w for w in json.loads((re.findall(r"ATOM customize windows (\[.*\])", told("over there", "unplugged")) or ["[]"])[-1]) if w["dock"] and w["screen"] == "Virtual-1"]
+    check("opened on the other screen: its taskbar is in the picture", bool(docks), told("over there", "unplugged")[-300:])
+    after = told("unplugged", "plugged in")
+    check("its screen goes, and nothing comes back with it by itself", "customize went with its screen" in after and not re.search(r'ATOM shell kind "\w+', after), re.findall(r"ATOM shell kind.*", after))
 if part == "layers":
     ORDER = ["wall", "desktop", "taskbar", "windows", "launcher", "panels", "pointer"]
     lit = lambda a, b: re.findall(r"ATOM customize lights (\w+)", log.split(f"ATOM ## {a}")[-1].split(f"ATOM ## {b}")[0])
