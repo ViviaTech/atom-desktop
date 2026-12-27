@@ -71,9 +71,9 @@ Item {
             readonly property var itNow: bench.arr.island(isl.key)
             onItNowChanged: if (itNow) it = itNow
             property var on: ({ x: 0, y: 0, w: 0, h: 0 })
-            readonly property var onNow: bench.here(bench.arr.islandRect(isl.key))
-            onOnNowChanged: if (onNow) on = onNow
-            Component.onCompleted: { if (itNow) it = itNow; if (onNow) on = onNow }
+            readonly property var boxNow: bench.here(bench.arr.islandRect(isl.key))
+            onBoxNowChanged: if (boxNow) on = boxNow
+            Component.onCompleted: { if (itNow) it = itNow; if (boxNow) on = boxNow }
             readonly property bool picked: bench.at[1] === isl.key && bench.at.length === 2
             ui: bench.ui
             width: bench.flat ? Math.max(bench.ui.d(34), Math.min(name.implicitWidth + bench.ui.d(20), on.w + bench.ui.d(10))) : name.implicitWidth + bench.ui.d(22)
@@ -92,7 +92,7 @@ Item {
             onMoved: at => bench.carry.move(at)
             onDropped: at => { bench.carry.drop(at); islands.keep = "" }
             onKept: { bench.carry.cancel(); islands.keep = "" }
-            opacity: itNow && onNow ? 1 : 0
+            opacity: itNow && boxNow ? 1 : 0
             Rectangle {
                 anchors.fill: parent
                 radius: isl.radius
@@ -114,9 +114,9 @@ Item {
             readonly property var itNow: bench.arr.things[wid.key] || null
             onItNowChanged: if (itNow) it = itNow
             property var on: ({ x: 0, y: 0, w: 0, h: 0 })
-            readonly property var onNow: bench.here(bench.arr.rectOf(wid.key))
-            onOnNowChanged: if (onNow) on = onNow
-            Component.onCompleted: { if (itNow) it = itNow; if (onNow) on = onNow }
+            readonly property var boxNow: bench.here(bench.arr.rectOf(wid.key))
+            onBoxNowChanged: if (boxNow) on = boxNow
+            Component.onCompleted: { if (itNow) it = itNow; if (boxNow) on = boxNow }
             readonly property bool mine: !!bench.carry.held && bench.carry.held.kind === "item" && String(bench.carry.held.id) === wid.key
             ui: bench.ui
             x: on.x; y: on.y; width: on.w; height: on.h
@@ -133,7 +133,7 @@ Item {
             onMoved: at => bench.carry.move(at)
             onDropped: at => { bench.carry.drop(at); widgets.keep = "" }
             onKept: { bench.carry.cancel(); widgets.keep = "" }
-            opacity: onNow ? 1 : 0
+            opacity: boxNow ? 1 : 0
             Rectangle { anchors { fill: parent; margins: bench.ui.d(2) } radius: bench.ui.d(11); color: C.alpha(bench.ui.ink, wid.mine ? 0.22 : 0.12); opacity: wid.lit && !bench.carry.held || wid.mine ? 1 : 0; Behavior on opacity { NumberAnimation { duration: Tokens.fast } } }
         }
     }

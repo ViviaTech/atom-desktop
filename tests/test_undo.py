@@ -392,7 +392,7 @@ class OneWayBack(Desk):
         self.assertEqual((options.get("taskbar.material", "L"), options.get("panels.material", "L"),
                           options.get("windows.material", "L"), options.get("ui.size", "L"),
                           options.get("desk.widgets", "L")),
-                         ("liquid", "aurora", "matte", 1.35, ["clock", "weather"]))
+                         ("liquid", "aurora", "matte", 1.2, ["clock", "weather"]))
         self.assertEqual((options.get("colours.mood", "L"), options.get("colours.primary", "L")), ("neon", "#ff0066"))
         self.assertIsNone(self.rice("undo")[1])
         self.assertEqual(self.files(), before)

@@ -85,7 +85,7 @@ def kept(ss, whole=False):
 def _place(k):
     """What of a kept taskbar's place isn't in its look."""
     w, mode = k["window"], k["look"]["window"].get("lengthMode")
-    out = {"thickness": k["height"]} | ({"offset": w.get("offset")} if mode != "fill" else {})
+    out = {"thickness": k["height"], "focusShortcut": w.get("focusShortcut")} | ({"offset": w.get("offset")} if mode != "fill" else {})
     return out | ({"minimumLength": w.get("minimumLength"), "maximumLength": w.get("maximumLength"), "length": w.get("maximumLength")} if mode == "custom" else {})
 
 

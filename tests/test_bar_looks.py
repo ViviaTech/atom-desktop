@@ -120,24 +120,14 @@ class Looks(Bars):
         bar.wear(self.bars[1], side)
         self.assertEqual(self.windows[-1][1], {"location": "left", "lengthMode": "custom", "minimumLength": 360, "maximumLength": 720, "length": 720})
 
-    def test_windowsgobelow_and_focus_shortcut_stay_in_looks_and_wear(self):
+    def test_one_that_goes_over_says_so_and_its_shortcut_stays_its_own(self):
         src = atom(1, 0, "islands", window={"hiding": "windowsgobelow", "focusShortcut": "Meta+Alt+B"})
         dst = atom(2, 1, "islands", window={"hiding": "none", "focusShortcut": ""})
         want = bar.look(src)
-        self.assertEqual((want["window"]["hiding"], want["window"]["focusShortcut"]), ("windowsgobelow", "Meta+Alt+B"))
+        self.assertEqual(want["window"]["hiding"], "windowsgobelow")
+        self.assertNotIn("focusShortcut", want["window"])
         self.assertTrue(bar.wear(dst, want))
-        self.assertEqual(self.windows[-1], (2, {"hiding": "windowsgobelow", "focusShortcut": "Meta+Alt+B"}))
-        self.windows.clear()
-        self.assertTrue(bar.wear(src, bar.look(dst)))
-        self.assertEqual(self.windows[-1], (1, {"hiding": "none", "focusShortcut": ""}))
-        # an older look saved before focusShortcut existed matches an empty shortcut and never wipes a set one
-        old = bar.look(dst)
-        old["window"].pop("focusShortcut", None)
-        self.assertTrue(bar.same_look(old, bar.look(dst)))
-        self.windows.clear()
-        old["style"] = "bubbles"
-        bar.wear(src, old)
-        self.assertNotIn("focusShortcut", self.windows[-1][1])
+        self.assertEqual(self.windows[-1], (2, {"hiding": "windowsgobelow"}))
 
     def test_a_copy(self):
         options.put({"taskbar.material": "liquid", "taskbar.tint": "primary", "taskbar.frost": 6,

@@ -140,8 +140,8 @@ def wear_ready(r, ids, ss):
 
 
 def copy_screen(src, targets, ss, every=False):
-    """Copy screen `src`'s whole look (wallpaper, per-screen LOOK settings including colours, materials, desktop widgets
-    and size, and taskbar look) onto `targets` in one step (caller keeps the undo step). Returns what couldn't be applied."""
+    """Copy screen `src`'s whole look (wallpaper, per-screen LOOK settings including colours, materials and desktop widgets,
+    and taskbar look; how big things are stays each screen's own) onto `targets` in one step (caller keeps the undo step). Returns what couldn't be applied."""
     from . import bar, screens, walls
     from .options import effects
     dst_ids = [t["id"] for t in targets]
@@ -158,7 +158,7 @@ def copy_screen(src, targets, ss, every=False):
             wall_changed = True
     each_vals, own_vals = {}, {}
     for o in options.every():
-        if o.part == options.LOOK and o.whose != options.ALL:
+        if o.part == options.LOOK and o.whose != options.ALL and o.path != "ui.size":
             (own_vals if o.whose == options.OWN else each_vals)[o.path] = options.get(o.path, src["id"])
     to_all = every and ({src["id"], *dst_ids} >= {s["id"] for s in ss})
     with util.locked():
