@@ -287,4 +287,35 @@ TestCase {
         compare(Shell.screen, "DP-1")
         Shell.close(Shell.kind, true)
     }
+
+    // ---- B8: Taskbar and Whole look screen copies call `bar copy` / `look copy` ----
+    function test_screen_copies_call_bar_copy_and_look_copy() {
+        verify(Places.copies("look"), "Whole look should support screen copies")
+        const box = createTemporaryObject(deedsBox, this)
+        verify(box)
+        box.commands.now = { key: "busy" }
+        box.commands.page = {
+            screens: [{ id: "A", name: "DP-1", label: "Main", image: "/a.png" }, { id: "B", name: "DP-2", label: "4K", image: "/b.png" }],
+            walls: [], pending: [], ready: [], presets: [], bar: { screens: {} }
+        }
+        box.pageObj.at = ["look"]
+        box.deeds.run("alike")
+        compare(box.commands.queue.map(q => q.argv.slice(2)), [["look", "copy", "--screen", "DP-1"]])
+        box.commands.queue = []
+        box.deeds.run("theirs", "DP-2")
+        compare(box.commands.queue.map(q => q.argv.slice(2)), [["look", "copy", "--screen", "DP-2", "--to", "DP-1"]])
+        box.commands.queue = []
+        box.pageObj.at = ["taskbar"]
+        box.deeds.run("theirs", "DP-2")
+        compare(box.commands.queue.map(q => q.argv.slice(2)), [["bar", "copy", "--screen", "DP-2", "--to", "DP-1"]])
+        box.commands.queue = []
+        box.deeds.run("alike")          // (no bar on this screen: must not crash)
+        compare(box.commands.queue.length, 0)
+        box.commands.page = Object.assign({}, box.commands.page, { bar: { screens: { "DP-1": { bar: 11, style: "islands", options: {} } } } })
+        box.deeds.run("copyBar")
+        compare(box.commands.queue.map(q => q.argv.slice(2)), [["bar", "copy", "--bar", "11"]])
+        box.commands.queue = []
+        box.deeds.run("alike")
+        compare(box.commands.queue.map(q => q.argv.slice(2)), [["bar", "copy", "--bar", "11"]])
+    }
 }

@@ -27,8 +27,8 @@ QtObject {
         // ---- the taskbar ----
         case "pickBar": m.barPicked = w === (c.arrangement.bars[0] || { applet: {} }).applet.id ? 0 : w; if (deeds.page.at.length > 1) deeds.page.go(["taskbar"]); return
         case "newBar": deeds.rice("bar", ["bar", "new", "--screen", c.shown.name]); return
-        case "removeBar": { const id = c.arrangement.bar.applet.id; m.barPicked = 0; deeds.rice("bar", ["bar", "delete", String(id)]); return }
-        case "copyBar": deeds.rice("bar", ["bar", "copy", "--bar", String(c.arrangement.bar.applet.id)]); return
+        case "removeBar": { const id = c.arrangement.bar ? c.arrangement.bar.applet.id : (c.barNow && c.barNow.bar); if (!id) return; m.barPicked = 0; deeds.rice("bar", ["bar", "delete", String(id)]); return }
+        case "copyBar": { const id = c.arrangement.bar ? c.arrangement.bar.applet.id : (c.barNow && c.barNow.bar); if (id) deeds.rice("bar", ["bar", "copy", "--bar", String(id)]); return }
         case "takeBar": deeds.rice("bar", ["bar", "convert", "--bar", String(w), "--yes"]); return
         case "arrangeBar": c.arrangement.arrange(w); return
         case "addToBar": c.arrangement.add(w, null); return
@@ -187,14 +187,16 @@ QtObject {
     function alike(place) {
         const c = deeds.c, m = deeds.m
         if (place === "wall") return m.run("wall", m.riceCmd([c.shown.image, "--screen", "all"]))
-        if (place === "taskbar") m.run("bar", m.riceCmd(["bar", "copy", "--bar", String(c.arrangement.bar.applet.id)]))
+        if (place === "look") return m.run("look", m.riceCmd(["look", "copy", "--screen", c.shown.name]))
+        if (place === "taskbar") { const id = c.arrangement.bar ? c.arrangement.bar.applet.id : (c.barNow && c.barNow.bar); if (id) m.run("bar", m.riceCmd(["bar", "copy", "--bar", String(id)])); return }
         c.alike(c.ownOf(Places.owns(place)))
     }
     function theirs(place, name) {
         const c = deeds.c, m = deeds.m, s = c.screens.find(x => x.name === name)
         if (!s) return
         if (place === "wall") return m.run("wall", m.riceCmd([s.image, "--screen", c.target]))
-        if (place === "taskbar") m.run("bar", m.riceCmd(["bar", "copy", "--screen", s.name, "--to", c.target]))
+        if (place === "look") return m.run("look", m.riceCmd(["look", "copy", "--screen", s.name, "--to", c.shown.name || c.target]))
+        if (place === "taskbar") return m.run("bar", m.riceCmd(["bar", "copy", "--screen", s.name, "--to", c.shown.name || c.target]))
         c.take(c.ownOf(Places.owns(place)), s)
     }
 }

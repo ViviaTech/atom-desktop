@@ -29,7 +29,7 @@ const colours = {
 
 // ---- the whole of it: looks you kept, Atom's, KDE's; each has a page of its own ----
 const look = {
-    id: "look", name: "Whole look", icon: "auto_awesome", line: "All of it at once: looks you kept, one material, one size.", words: "theme themes preset global material glass blur transparent dark light night", pose: "side",
+    id: "look", name: "Whole look", icon: "auto_awesome", line: "All of it at once: looks you kept, one material, one size.", words: "theme themes preset global material glass blur transparent dark light night", pose: "side", copies: true,
     sum: c => (c.looks.length + c.ready.length) + " looks",
     groups: c => {
         const day = c.get("day.on") === true, times = day && c.get("day.when") === "times", warm = c.get("night.light"), of = c.there("day.light")
