@@ -203,6 +203,7 @@ Item {
     Connections { target: kde; function onChanged() { Qt.callLater(c.settle) } }
     Connections { target: c.model; function onFailed() { c.settle(true) } }
     onBarNowChanged: Qt.callLater(c.settle)
+    onBarWindowChanged: Qt.callLater(c.settle)
     onTargetChanged: { c.write(); c.settle(true) }
     // (the page is going: nothing is lost)
     function finish() { c.write(); c.settle(true) }

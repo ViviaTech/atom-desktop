@@ -629,5 +629,86 @@ TestCase {
         compare(labels.length, new Set(labels).size, "Controls on Volume and brightness must not share a name: " + labels)
         verify(labels.filter(l => l === "Show it").length === 0, "Neither OSD control should be generically called 'Show it': " + labels)
     }
+
+    // ---- Item 10: C-M3..C-M7 guards in our QML/JS files ----
+    function test_cm3_borderless_windows_available_outside_klassy() {
+        const breeze = here({}, { "windows.frame": "org.kde.breeze" })
+        const frameRows = Places.sheet(breeze, ["windows"]).groups.find(g => g.id === "frame").rows
+        const barRow = frameRows.find(r => r.path === "windows.bar")
+        verify(barRow, "windows.bar must stay available outside Klassy")
+        compare(barRow.of.map(a => a[0]), ["normal", "none"])
+        const klassy = here({}, { "windows.frame": "org.kde.klassy" })
+        const kBar = Places.sheet(klassy, ["windows"]).groups.find(g => g.id === "frame").rows.find(r => r.path === "windows.bar")
+        verify(kBar && !kBar.of, "Klassy keeps all windows.bar choices including slim")
+    }
+    function test_cm4_colour_and_mix_rows_use_shown_pal() {
+        const uiPal = createTemporaryObject(Qt.createComponent("data:text/plain,import Rice; RicePalette { given: true; values: ({ primary: '#ff0000', secondary: '#ff0000', tertiary: '#ff0000', surfaceLowest: '#101014', surfaceHigh: '#20222c', fg: '#ffffff', fgDim: '#a0a4b8', light: false }) }"), root)
+        const shownPal = createTemporaryObject(Qt.createComponent("data:text/plain,import Rice; RicePalette { given: true; values: ({ primary: '#00ff00', secondary: '#00ff00', tertiary: '#00ff00', surfaceLowest: '#101014', surfaceHigh: '#20222c', fg: '#ffffff', fgDim: '#a0a4b8', light: false }) }"), root)
+        const dbox = createTemporaryObject(deedsBox, root)
+        const uiObj = createTemporaryObject(Qt.createComponent(Qt.resolvedUrl("../../qml/Atom/customize/Ui.qml")), root, { pal: uiPal })
+        const host = { shownPal: shownPal, pick: () => {}, swatches: null }
+        dbox.here.drafts = { "taskbar.tint": "primary" }
+        const colRow = createTemporaryObject(Qt.createComponent(Qt.resolvedUrl("../../qml/Atom/customize/rows/ColourRow.qml")), root, { width: 500, ui: uiObj, c: dbox.here, host: host, spec: { path: "taskbar.tint" } })
+        const mixRow = createTemporaryObject(Qt.createComponent(Qt.resolvedUrl("../../qml/Atom/customize/rows/MixRow.qml")), root, { width: 500, ui: uiObj, c: dbox.here, host: host, spec: { path: "taskbar.tint" } })
+        compare(C.hex(colRow.shown), "#00ff00", "ColourRow should resolve tint against host.shownPal")
+        compare(C.hex(mixRow.shown), "#00ff00", "MixRow should resolve tint against host.shownPal")
+    }
+    function test_cm5_faces_row_uses_second_clock_id() {
+        const dbox = createTemporaryObject(deedsBox, root)
+        const rp = createTemporaryObject(accentsBox, root)
+        const fr = createTemporaryObject(Qt.createComponent(Qt.resolvedUrl("../../qml/Atom/customize/rows/FacesRow.qml")), root, {
+            width: 500, ui: rp.uiObj, c: dbox.here, host: { sheetView: null, shownPal: rp.pal }, spec: { path: "desk.clock-2.face", desk: true }
+        })
+        compare(fr.widgetId, "clock-2", "FacesRow should derive widget id from path")
+    }
+    function test_cm6_cm7_guards() {
+        const dbox = createTemporaryObject(deedsBox, root)
+        const rp = createTemporaryObject(accentsBox, root)
+        dbox.commands.now = { key: "busy" }
+        // C-M6.3: two rapid undoOnly calls must both stay queued
+        dbox.deeds.run("undoOnly", 101)
+        dbox.deeds.run("undoOnly", 102)
+        compare(dbox.commands.queue.length, 2, "rapid undoOnly calls must not overwrite each other")
+        // C-M6.7: DoorRow resolves taskbar.docked swatch material from parent area taskbar
+        dbox.here.drafts = { "taskbar.material": "liquid" }
+        const dr = createTemporaryObject(Qt.createComponent(Qt.resolvedUrl("../../qml/Atom/customize/rows/DoorRow.qml")), root, {
+            width: 500, ui: rp.uiObj, c: dbox.here, host: { swatches: null, shownPal: rp.pal, go: () => {}, run: () => {}, at: ["taskbar"] },
+            spec: { to: "docked", name: "When a window touches it", mat: "taskbar.docked" }
+        })
+        compare(dr.swatchMaterial, "liquid", "DoorRow should fall back to parent surface material for taskbar.docked")
+        // C-M7: Deeds guards null island and unknown KDE theme
+        dbox.deeds.run("putIslandAway", "no-such-island")
+        dbox.deeds.run("wearKde", "no-such-theme")
+        // C-M7: TilesRow guards missing book.controls entry
+        const ran = []
+        dbox.here.book = createTemporaryObject(Qt.createComponent(Qt.resolvedUrl("../../qml/Atom/customize/WidgetBook.qml")), root, { c: dbox.here })
+        const tr = createTemporaryObject(Qt.createComponent(Qt.resolvedUrl("../../qml/Atom/customize/rows/TilesRow.qml")), root, {
+            width: 500, ui: rp.uiObj, c: dbox.here, host: { run: (n, w) => ran.push([n, w]) },
+            spec: { items: [{ id: "missing", on: false, words: ["Tile"] }] }
+        })
+        let tilePress = null
+        const findTile = it => { for (let i = 0; i < it.children.length; i++) { const ch = it.children[i]; if (ch.focusStop === true && ch.label === "Tile") { tilePress = ch; return } findTile(ch) } }
+        findTile(tr)
+        verify(tilePress)
+        tilePress.activate()
+        compare(ran, [["widgetPress", "missing"]])
+        // C-M7: ScreensRow with empty screens list produces finite height
+        dbox.commands.page = { screens: [], walls: [], pending: [], ready: [], presets: [], bar: { screens: {} } }
+        const sr = createTemporaryObject(Qt.createComponent(Qt.resolvedUrl("../../qml/Atom/customize/rows/ScreensRow.qml")), root, {
+            width: 500, ui: rp.uiObj, c: dbox.here, host: { run: () => {} }, spec: { name: "" }
+        })
+        verify(isFinite(sr.height) && sr.height >= 0, "ScreensRow height must be finite when screens is empty, got: " + sr.height)
+        // C-M7: SpotRow with value {} without .at
+        dbox.here.drafts = { "desk.clock.place": {} }
+        const sp = createTemporaryObject(Qt.createComponent(Qt.resolvedUrl("../../qml/Atom/customize/rows/SpotRow.qml")), root, {
+            width: 500, ui: rp.uiObj, c: dbox.here, host: { run: () => {} }, spec: { path: "desk.clock.place", widget: "clock" }
+        })
+        compare(sp.at, "")
+        // C-H4: ChoiceRow with empty answers must NOT fit (shows dropdown empty text)
+        const emptyChoice = createTemporaryObject(Qt.createComponent(Qt.resolvedUrl("../../qml/Atom/customize/rows/ChoiceRow.qml")), root, {
+            width: 500, ui: rp.uiObj, c: dbox.here, host: { menu: () => {} }, spec: { name: "By day", of: [], empty: "Pick one" }
+        })
+        verify(!emptyChoice.fits, "ChoiceRow with 0 answers must not render an empty segmented pill")
+    }
 }
 }

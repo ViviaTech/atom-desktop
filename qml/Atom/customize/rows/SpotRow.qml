@@ -8,7 +8,7 @@ import ".."
 SettingRow {
     id: row
     readonly property bool auto: row.value === "auto" || !row.value
-    readonly property string at: row.auto ? "" : row.value.at
+    readonly property string at: row.auto ? "" : (row.value.at || "")
     readonly property var rest: row.option.rest || ({})
     readonly property var box: { const s = row.c.stand, w = ((s && s.widgets) || []).find(x => x.id === row.spec.widget); return w && w.box && s.screen ? { x: w.box.x / s.screen.w, y: w.box.y / s.screen.h, w: w.box.w / s.screen.w, h: w.box.h / s.screen.h } : null }
     function cap(s) { return s ? s[0].toUpperCase() + s.slice(1) : "" }

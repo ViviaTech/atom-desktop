@@ -9,7 +9,7 @@ const windows = {
         const own = c.get("windows.frame") === c.option("windows.frame").default       // (the frame whose measures are chosen here: atom/options/kdekeys.py)
         return [
             R.group("mat", "", [R.door("material", "Material", "texture", c.said("windows.material"), "Of the windows that let it through.", { mat: "windows" })]),
-            R.group("frame", "Frame", [own && R.opt("windows.bar"), R.opt("windows.side"), R.opt("windows.buttons"), R.opt("windows.corners"), own && R.opt("windows.shadow"), R.opt("windows.border"), R.opt("windows.frame")])]
+            R.group("frame", "Frame", [R.opt("windows.bar", own ? {} : { of: [["normal", "Normal"], ["none", "None"]] }), R.opt("windows.side"), R.opt("windows.buttons"), R.opt("windows.corners"), own && R.opt("windows.shadow"), R.opt("windows.border"), R.opt("windows.frame")])]
     },
     parts: { material: c => R.material(c, "windows", "Material", "Of the windows that let it through.") }
 }

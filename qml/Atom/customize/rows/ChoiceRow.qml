@@ -11,7 +11,7 @@ SettingRow {
     readonly property real each: (row.width - row.ui.d(6)) / Math.max(1, row.answers.length)
     // (as wide as the longest needs)
     TextMetrics { id: wide; font { family: Tokens.font.ui; pixelSize: row.ui.d(15); weight: Font.DemiBold } text: row.answers.reduce((l, a) => a[1].length > l.length ? a[1] : l, "") }
-    readonly property bool fits: row.answers.length < 6 && wide.advanceWidth + row.ui.d(16) <= row.each
+    readonly property bool fits: row.answers.length > 0 && row.answers.length < 6 && wide.advanceWidth + row.ui.d(16) <= row.each
     readonly property var now: row.answers.find(a => a[0] === row.is) || null
     function pick(from) { row.host.menu({ from: from, wide: from.width, items: row.answers.map(a => ({ name: a[1], line: a[2] || row.line, on: a[0] === row.is, act: () => row.give(a[0]) })) }) }
 

@@ -7,7 +7,8 @@ import "../../panels/parts"
 // A colour of your own for the setting at `path`: how it looks, the sliders it's made on, and its code.
 SettingRow {
     id: row
-    readonly property color shown: String(row.is || "")[0] === "#" ? row.is : row.is ? Prefs.tintColor(row.is, row.ui.pal) : row.ui.pal.primary
+    readonly property var shownPal: row.host.shownPal || row.ui.pal
+    readonly property color shown: String(row.is || "")[0] === "#" ? row.is : row.is ? Prefs.tintColor(row.is, row.shownPal) : row.shownPal.primary
     readonly property color over: C.contrast("#101014", row.shown) >= C.contrast("#ffffff", row.shown) ? (C.contrast("#101014", row.shown) >= 4.5 ? "#101014" : "#000000") : "#ffffff"
     Rectangle {
         id: sample

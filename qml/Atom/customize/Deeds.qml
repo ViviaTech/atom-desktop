@@ -42,7 +42,7 @@ QtObject {
         case "addToBar": c.arrangement.add(w, null); return
         case "putBack": c.arrangement.putBack(w); return
         case "putAway": deeds.page.go(deeds.page.at.slice(0, 2)); c.arrangement.putAway([w]); if (!c.arrangement.island(deeds.page.at[1])) deeds.page.go(["taskbar"]); return
-        case "putIslandAway": { const isl = c.arrangement.island(w); deeds.page.go(["taskbar"]); c.arrangement.putAway(isl.items.map(x => x.id)); return }
+        case "putIslandAway": { const isl = c.arrangement.island(w); if (!isl) return; deeds.page.go(["taskbar"]); c.arrangement.putAway(isl.items.map(x => x.id)); return }
         case "removeFromBar": c.arrangement.remove(w); return
         case "swapWidget": {
             const arr = c.arrangement, isl = arr.islandOf(w), to = arr.away.map(x => ({ name: x.name, icon: x.symbol, act: () => { arr.swap(w, x.id); deeds.page.go(isl.items.length > 1 ? ["taskbar", isl.id, String(x.id)] : ["taskbar", isl.id]) } }))
@@ -94,7 +94,7 @@ QtObject {
         case "forgetLook": m.run("delete:" + w, m.riceCmd(["look", "delete", w])); deeds.page.go(["look"]); return
         case "giveLook": deeds.file({ title: "Save the look", kinds: ["Looks (*.atomlook)"], saves: true, name: w + ".atomlook" }, path => m.run("give", m.riceCmd(["look", "give", w, path].concat(c.get("here.pictures") === false ? [] : ["--pictures"])))); return
         case "takeLook": deeds.file({ title: "Pick a look", kinds: ["Looks (*.atomlook)"] }, path => m.run("take", m.riceCmd(["look", "take", path]))); return
-        case "wearKde": { const t = c.kdeLooks.find(x => x.id === w); m.run("look", m.riceCmd(["look", "kde", w, t.parts.map(p => p.id).filter(p => c.get("here.kde." + p) !== false).join(",")])); return }
+        case "wearKde": { const t = c.kdeLooks.find(x => x.id === w); if (!t) return; m.run("look", m.riceCmd(["look", "kde", w, t.parts.map(p => p.id).filter(p => c.get("here.kde." + p) !== false).join(",")])); return }
         case "keepLook": deeds.page.ask({ name: "Keep this look", line: "Everything as it is now, on every screen. What's set of the add-ons stays out of it.", hint: "Its name", start: deeds.name(), most: m.page ? m.page.nameMost : 0, done: n => m.run("save", m.riceCmd(["look", "save", n])) }); return
         case "saveLook": m.run("save", m.riceCmd(["look", "save", w])); return
         case "wearLook": m.run("look", m.riceCmd(["look", "load", w])); return
@@ -115,7 +115,7 @@ QtObject {
         case "announce": Announce.show(Shell.screen); return
         case "undo": m.undo(w); return
         case "asOpened": m.asOpened(); return
-        case "undoOnly": deeds.rice("undo", ["undo", "--only", String(w)]); return
+        case "undoOnly": deeds.rice("undo" + ++m.turns, ["undo", "--only", String(w)]); return
         }
         console.warn("Atom customize: nothing does", name)
     }

@@ -22,7 +22,7 @@ SettingRow {
                 radius: row.ui.d(14)
                 label: modelData.words.join(", ")
                 line: modelData.words.join(", ")
-                onPressed: row.host.run(modelData.on !== undefined && row.c.book.controls[modelData.id].kind === "check" ? "widgetFlip" : "widgetPress", modelData.id)
+                onPressed: row.host.run(modelData.on !== undefined && (row.c.book.controls[modelData.id] || {}).kind === "check" ? "widgetFlip" : "widgetPress", modelData.id)
                 Rectangle { anchors.fill: parent; radius: one.radius; color: one.lit ? row.ui.g2 : row.ui.g1; border { width: one.on ? row.ui.d(2.5) : 0; color: row.ui.lens } }
                 ShaderEffectSource {
                     readonly property real fit: one.pic ? Math.min(1, (one.width - row.ui.d(16)) / Math.max(1, one.pic.width), (one.height - row.ui.d(12)) / Math.max(1, one.pic.height)) : 0

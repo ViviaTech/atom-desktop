@@ -12,7 +12,8 @@ SettingRow {
     property bool open: false
     readonly property var roles: ({ surface: "Dark", accent: "Tinted dark", primary: "First accent", secondary: "Second accent", tertiary: "Third accent" })
     readonly property var picks: row.option.always ? [] : [["", row.spec.none || "None"]].concat((row.option.roles || []).map(r => [r, row.roles[r] || r]))
-    readonly property color shown: row.own ? row.is : row.is ? Prefs.tintColor(row.is, row.ui.pal) : row.spec.shown || row.ui.pal.primary
+    readonly property var shownPal: row.host.shownPal || row.ui.pal
+    readonly property color shown: row.own ? row.is : row.is ? Prefs.tintColor(row.is, row.shownPal) : row.spec.shown || row.shownPal.primary
     Column {
         y: head.height
         width: row.width
@@ -35,7 +36,7 @@ SettingRow {
                     Rectangle {
                         anchors.centerIn: parent
                         width: row.ui.d(dot.on ? 28 : dot.lit ? 34 : 31); height: width; radius: width / 2
-                        color: dot.modelData[0] ? Prefs.tintColor(dot.modelData[0], row.ui.pal) : row.spec.none && row.spec.usualColour ? row.spec.usualColour : row.ui.g1
+                        color: dot.modelData[0] ? Prefs.tintColor(dot.modelData[0], row.shownPal) : row.spec.none && row.spec.usualColour ? row.spec.usualColour : row.ui.g1
                         border { width: 1; color: C.alpha(row.ui.ink, 0.25) }
                         Behavior on width { NumberAnimation { duration: Tokens.fast } }
                     }
