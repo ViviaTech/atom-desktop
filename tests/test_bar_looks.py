@@ -80,6 +80,27 @@ class Looks(Bars):
         bar.wear(self.bars[1], want)
         self.assertEqual(self.windows[-1][1], {"lengthMode": "custom", "minimumLength": 768, "maximumLength": 1152, "length": 1152})
 
+    def test_wearing_a_custom_length_without_geometry_never_collapses_it(self):
+        want = bar.look(atom(1, 0, "bubbles", window={"lengthMode": "custom", "minimumLength": 1280, "maximumLength": 1920}))
+        for geom in (None, [], [0, 0, 0, 0]):
+            self.windows.clear()
+            target = dict(self.bars[1], geometry=geom)
+            self.assertTrue(bar.wear(target, want))
+            sent = self.windows[-1][1]
+            self.assertEqual(sent, {"lengthMode": "custom"})
+            for k in ("minimumLength", "maximumLength", "length"):
+                self.assertNotIn(k, sent)
+        self.windows.clear()
+        self.assertTrue(bar.wear(self.bars[1], dict(want, share=[0.0, 0.0])))
+        for k in ("minimumLength", "maximumLength", "length"):
+            self.assertNotIn(k, self.windows[-1][1])
+        # moving onto a vertical edge measures along that edge's height, not the old width
+        self.windows.clear()
+        side = bar.look(atom(1, 0, "bubbles", window={"location": "left", "lengthMode": "custom", "minimumLength": 360, "maximumLength": 720}))
+        side["share"] = [0.25, 0.5]
+        bar.wear(self.bars[1], side)
+        self.assertEqual(self.windows[-1][1], {"location": "left", "lengthMode": "custom", "minimumLength": 360, "maximumLength": 720, "length": 720})
+
     def test_a_copy(self):
         code, out = self.command("copy", "--screen", "DP-2")
         self.assertEqual((code, json.loads(out[0])["copied"]), (0, [2]))

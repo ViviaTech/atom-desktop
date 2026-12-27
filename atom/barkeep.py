@@ -70,11 +70,11 @@ def settings(ids):
 
 
 def kept(ss, whole=False):
-    """The Atom taskbars on the screens `ss`: [{id, on (its display), height, look, window}]. `whole`: with what's on each and what
+    """The Atom taskbars on the screens `ss`: [{id, on (its display), height, geometry, look, window}]. `whole`: with what's on each and what
     that has set (`template`, `settings`), so that one that goes can come back."""
     on = {s["screen"]: s["id"] for s in ss}
     listed = [b for b in bar.bars() if b["kind"] == "atom" and b["screen"] in on]
-    out = [{"id": b["id"], "on": on[b["screen"]], "height": b.get("height"), "look": bar.look(b), "window": b.get("window") or {}} for b in listed]
+    out = [{"id": b["id"], "on": on[b["screen"]], "height": b.get("height"), "geometry": b.get("geometry"), "look": bar.look(b), "window": b.get("window") or {}} for b in listed]
     if whole:
         said = settings([b["id"] for b in listed])
         for k, b in zip(out, listed):
@@ -100,11 +100,12 @@ def _dress(k, now):
     i = now["id"]
     if (t := k.get("template")) and t != now.get("template"):
         bar.apply(i, t, config=k.get("settings"))
+    was, want_place = _place(now), _place(k)
+    place = {n: v for n, v in want_place.items() if v is not None and was.get(n) != v}
+    # exact pixel lengths live in _place(k), so wear() doesn't round them through `share`
+    look = {x: v for x, v in k["look"].items() if x != "share"} if want_place.get("maximumLength") else k["look"]
     bar.wear({"id": i, "style": now["look"]["style"], "styleOptions": json.dumps(now["look"]["options"]), "window": now["window"], "geometry": now.get("geometry"),
-              "location": now["window"].get("location")}, k["look"])
-    was = _place(now)
-    if place := {n: v for n, v in _place(k).items() if v is not None and was.get(n) != v}:
-        bar.window(i, place)
+              "location": now["window"].get("location")}, look, extra=place)
 
 
 def back(want, ss, whole=False):

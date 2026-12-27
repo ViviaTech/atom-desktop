@@ -231,9 +231,12 @@ LOOK_WINDOW = ("location", "alignment", "lengthMode", "hiding", "opacity", "floa
 
 
 def _along(b):
-    """The screen's length along bar `b`'s edge (px)."""
-    g = b.get("geometry") or [0, 0, 0, 0]
-    return g[3] if b.get("location") in ("left", "right") else g[2]
+    """The screen's length along bar `b`'s edge (px), or 0 when the screen's geometry isn't known."""
+    g = b.get("geometry")
+    if not g or len(g) < 4:
+        return 0
+    loc = b.get("location") or (b.get("window") or {}).get("location")
+    return max(0, int(g[3] if loc in ("left", "right") else g[2]))
 
 
 def look(b):
@@ -246,7 +249,7 @@ def look(b):
         opts = {}
     out = {"style": b.get("style") or "islands", "options": opts if isinstance(opts, dict) else {}, "window": win}
     w, n = b.get("window") or {}, _along(b)
-    if win.get("lengthMode") == "custom" and n:
+    if win.get("lengthMode") == "custom" and n > 0 and (w.get("minimumLength") or w.get("maximumLength")):
         out["share"] = [round(int(w.get(k) or 0) / n, 3) for k in ("minimumLength", "maximumLength")]
     return out
 
@@ -265,20 +268,27 @@ def same_look(a, b):
             and all(abs(x - y) < 0.01 for x, y in zip(a.get("share") or [], b.get("share") or [])))
 
 
-def wear(b, want):
-    """Look `want` (look()) on Atom bar `b` (from bars()); its widgets and its size stay. Returns whether anything
-    changed. A style that isn't there any more: nothing does."""
-    if want.get("style") not in style_ids() or same_look(want, look(b)):
-        return False
-    set_config([b["id"]], {"Style": want["style"], "StyleOptions": json.dumps(want.get("options") or {})})
-    win = {k: v for k, v in (want.get("window") or {}).items() if k in LOOK_WINDOW and (b.get("window") or {}).get(k) != v}
-    if want.get("share"):
-        n = _along(dict(b, location=win.get("location", b.get("location"))))
-        lo, hi = (round(x * n) for x in want["share"])
-        win.update(minimumLength=lo, maximumLength=hi, length=hi)
+def wear(b, want, extra=None):
+    """Look `want` (look()) on Atom bar `b` (from bars()); its widgets and its size stay (unless `extra` names more
+    window settings to send in the same call). Returns whether anything changed. A style that isn't there any more:
+    nothing of the look does."""
+    win, changed = {}, False
+    if want.get("style") in style_ids() and not same_look(want, look(b)):
+        set_config([b["id"]], {"Style": want["style"], "StyleOptions": json.dumps(want.get("options") or {})})
+        win = {k: v for k, v in (want.get("window") or {}).items() if k in LOOK_WINDOW and (b.get("window") or {}).get(k) != v}
+        if want.get("share") and not (extra and "maximumLength" in extra):
+            loc = win.get("location", b.get("location") or (b.get("window") or {}).get("location"))
+            if (n := _along(dict(b, location=loc))) > 0:
+                lo, hi = (round(x * n) for x in want["share"])
+                if hi > 0:
+                    win.update(minimumLength=max(0, lo), maximumLength=hi, length=hi)
+        changed = True
+    if extra:
+        win.update(extra)
     if win:
         window(b["id"], win)
-    return True
+        changed = True
+    return changed
 
 
 def copy(source, targets):

@@ -70,6 +70,8 @@ class Desk(unittest.TestCase):
         def place(i, values):
             b = next(b for b in self.bars if b["id"] == i)
             b["window"].update({k: v for k, v in values.items() if k in b["window"]})
+            if "location" in values:
+                b["location"] = values["location"]
             b["height"] = values.get("thickness", b["height"])
             self.ran.append("window")
 
@@ -317,6 +319,33 @@ class OneWayBack(Desk):
         (self.walls / GREEN).unlink()
         self.assertIsNone(self.rice("undo")[1])
         self.assertEqual(self.ss[1]["image"], str(self.walls / BLUE))
+
+    def test_undo_keeps_a_custom_length_taskbar_whole(self):
+        """A custom-length taskbar never collapses to 0 on undo, even from an old step saved without geometry."""
+        self.bars[0]["window"].update(lengthMode="custom", minimumLength=300, maximumLength=800, offset=120)
+        # changing style and undoing must keep the exact 300..800 pixel lengths (neither 0 nor a rounded 301)
+        self.assertIsNone(self.rice("bar", "style", "--bar", "10", "bubbles")[1])
+        self.assertIsNone(self.rice("undo")[1])
+        w = self.bars[0]["window"]
+        self.assertEqual((w["lengthMode"], w["minimumLength"], w["maximumLength"], w["offset"]), ("custom", 300, 800, 120))
+        # changing away from custom and undoing from an old step on disk that lacks `geometry`
+        self.assertIsNone(self.rice("bar", "set", "--bar", "10", "lengthMode=fill", "minimumLength=1600", "maximumLength=1600", "offset=0")[1])
+        h = undo.load()
+        for b in h["steps"][-1]["desk"]["bars"]:
+            b.pop("geometry", None)
+        undo._save(h)
+        self.assertIsNone(self.rice("undo")[1])
+        w = self.bars[0]["window"]
+        self.assertEqual((w["lengthMode"], w["minimumLength"], w["maximumLength"], w["offset"]), ("custom", 300, 800, 120))
+        # and an old step with only `share` and no geometry anywhere never writes 0 lengths
+        old = barkeep.kept(self.ss)[0]
+        old.pop("geometry", None)
+        old["window"] = {k: v for k, v in old["window"].items() if k not in ("minimumLength", "maximumLength")}
+        now = dict(old, look=dict(old["look"], style="bubbles"))
+        self.bars[0]["style"] = "bubbles"
+        self.bars[0]["window"].update(minimumLength=300, maximumLength=800)
+        barkeep._dress(old, now)
+        self.assertEqual((self.bars[0]["window"]["minimumLength"], self.bars[0]["window"]["maximumLength"]), (300, 800))
 
 
 class Shell(unittest.TestCase):
