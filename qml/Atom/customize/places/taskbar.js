@@ -18,6 +18,9 @@ const thick = c => { const n = c.arrangement.usualThickness || 52, now = Number(
 // what the style worn there follows, of what a panel can do (its addon.json: `honours`)
 const does = c => (c.thing("style", c.get("bar.style")) || {}).honours || ["position", "alignment", "length", "opacity"]
 const px = (key, name, line, lo, hi, step) => R.opt("bar.window." + key, { t: "Number", name: name, line: line, option: { kind: "number", lo: lo, hi: hi, step: step, unit: "px" } })
+// the app drawer: the edge it's on here, as its sign and in words
+const drawn = c => "border_" + (c.arrangement.drawer || "top")
+const sum = c => (EDGES.find(e => e[0] === c.arrangement.drawer) || ["", "No room"])[1] + (c.get("strip.show") ? "" : ", hidden")
 
 const place = {
     id: "taskbar", layer: true, name: "Taskbar", icon: "bottom_navigation", line: "Its look, its place, everything on it, and the app drawer.", words: "panel dock bar islands widgets pins",
@@ -128,7 +131,4 @@ function ownOf(c, w) {
 }
 function moves(run, id, more) { return R.acts("move", [R.act("Earlier", "arrow_back", "One place towards the start.", run, { with: [id, -1] }), R.act("Later", "arrow_forward", "One place towards the end.", run, { with: [id, 1] }), R.act("Pick it up", "open_with", "The arrows move it, Enter leaves it there, Esc puts it back.", "pickUp", { with: [run === "moveWidget" ? "item" : "island", id] })].concat(more || []), { name: "Move it" }) }
 function instead(id) { return R.act("Another instead", "swap_horiz", "Something else in the same place. This one waits under the picture.", "swapWidget", { with: id }) }
-// the app drawer: the edge it's on here, as its sign and in words
-const drawn = c => "border_" + (c.arrangement.drawer || "top")
-const sum = c => (EDGES.find(e => e[0] === c.arrangement.drawer) || ["", "No room"])[1] + (c.get("strip.show") ? "" : ", hidden")
 function strip(c) { return R.group("strip", "The open windows", [R.opt("taskbar.windows", { name: "" }), c.get("taskbar.windows") !== "bar" && R.door("strip", "App drawer", drawn(c), sum(c), "The open windows of every screen, along an edge of its own.")]) }
