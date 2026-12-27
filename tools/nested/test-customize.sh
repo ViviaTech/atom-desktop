@@ -134,7 +134,7 @@ pad start; sleep 1.5; state pad.undone                                          
 pad north; sleep 0.6; shot pad.find; pad east; pad select; sleep 1.2; shot pad.look; pad east     # (Y finds; View: only the desktop, till the next button)
 pad east; pad east; pad east; sleep 1; state pad.left
 customize taskbar; sleep 2.6; pad down
-for i in $(seq 30); do pad rb; [ "$(focus)" = "Launcher, an island" ] && break; done
+for i in $(seq 40); do pad rb; [ "$(focus)" = Launcher ] || continue; pad down; [ "$(focus)" = "Launcher, an island" ] && break; done
 pad right; pad west; pad left; shot pad.held; pad south; state pad.moved; pad start; sleep 1.5; state pad.back
 pad east; pad east
 exec 3>&-
@@ -150,7 +150,7 @@ echo "edit mode after the click: $(qdbus6 org.kde.plasmashell /PlasmaShell org.k
 drag() { $F move $1 $2 wait 300 drag $1 $2 $3 $4 wait 1600; }
 speed=$(at "Network speed"); clock=$(at "Digital Clock"); y=${clock#* }
 drag $speed $clock; state onto; undo; state onto.undone
-drag $clock 520 $y; state middle; undo; state middle.undone
+drag $clock 800 $y; state middle; undo; state middle.undone
 drag $speed ${speed% *} $((y + 190)); state off; undo; state off.undone; redo; state off.redone; undo
 press "Network speed"; state sheet
 customize taskbar; sleep 1.5
@@ -165,11 +165,14 @@ cat > "$t/part-keys" <<'I'
 listen
 state start
 # Enter held picks it up, the arrows move it, Down is off the bar, Esc puts it back
-to() {      # the arrows' focus onto a widget of the bar, from wherever it is: Tab to the bar's own group, down into it, and along
+to() {      # the arrows' focus onto a widget of the bar, from wherever it is: Tab to the bar's own group, whose first is the launcher, and along
     local i
     [ "$(focus)" = "$1" ] && return
-    for i in $(seq 30); do $F key 15 wait 200; [ "$(focus)" = "Launcher, an island" ] && break; done
-    $F key 108 wait 200
+    for i in $(seq 40); do      # (the sheet has a row of that name too: the one on the bar has its island's name under it)
+        $F key 15 wait 200; [ "$(focus)" = Launcher ] || continue
+        $F key 108 wait 200; [ "$(focus)" = "Launcher, an island" ] && break
+    done
+    $F key 103 wait 200
     for i in $(seq 8); do [ "$(focus)" = "$1" ] && return; $F key 106 wait 200; done
     echo "the keys never got to $1" >> "$N/out/lost"
 }

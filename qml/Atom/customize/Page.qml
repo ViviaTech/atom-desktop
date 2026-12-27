@@ -5,6 +5,7 @@ import Atom.Native
 import Rice
 import "../panels/parts"
 import "places.js" as Places
+import "stage.js" as Space
 
 // Customize: the desktop taken apart in layers, and everything there is to set of it on sheets beside it (`atom customize`; Shell kind
 // "customize", one screen's). The desktop is the real one, live, lifted off the screen (Stage); what there is to set is written as data
@@ -147,6 +148,15 @@ Item {
     readonly property string lifts: page.place ? page.place.layer ? page.place.id : page.place.lifts || "" : ""        // the layer that stands out
     readonly property bool bare: !!page.place && ["taskbar", "desktop"].indexOf(page.place.id) < 0 && !page.place.tray         // nothing lies under the picture there
     readonly property rect room: Qt.rect(page.d(50), page.d(page.bare ? 214 : 112), page.width - page.d(50 + 670 + 104), page.height - page.d((page.bare ? 214 : 112) + 90))
+    // On the taskbar's page there's one taskbar, the picture's own: seen close by, whatever edge it's on, with the sheet beside it and what isn't on it below
+    readonly property Item bar: page.at[0] === "taskbar" && page.at[1] !== "strip" && here.pictured ? here.arrangement.bar : null
+    readonly property var close: {
+        const b = page.bar, w = page.width, t = stage.there
+        if (!b || !(w > 0) || !(t.w > 0)) return null
+        const top = page.d(b.edgeName === "top" ? 124 : 112)
+        return Object.assign({ edge: b.edgeName }, Space.close(b.edgeName, { l: page.d(50), t: top, r: w - page.d(50), b: foot.y - page.d(52) - bench.below }, w - page.d(50 + 620 + 34), w, page.height, t))
+    }
+    readonly property real barDeep: page.close ? page.bar.thickness * page.close.size : 0         // how thick it is there
     readonly property var marks: {
         const out = [], scr = here.pictured ? here.stand : null
         for (const w of (scr && scr.widgets) || []) if (w.box) out.push({ layer: "desktop", id: w.id, name: w.name, x: w.box.x, y: w.box.y, w: w.box.w, h: w.box.h })
@@ -157,7 +167,7 @@ Item {
             if (isl) out.push(Object.assign({ layer: "taskbar", id: i.id, name: i.name }, isl))
         }
         for (const o of arr ? arr.others : []) out.push(Object.assign({ layer: "taskbar", r: 14 }, o, { id: "bar:" + o.id }))
-        for (const w of stage.layers.taskbar) if (w.h < 60 && w.y < 4) out.push({ layer: "taskbar", id: "strip", name: "Top strip", x: w.x, y: w.y, w: w.w, h: w.h, r: 4 })
+        for (const w of stage.layers.taskbar) if (w.h < 60 && w.y < 4 && !(arr && arr.bars.some(b => b.edgeName === "top"))) out.push({ layer: "taskbar", id: "strip", name: "Top strip", x: w.x, y: w.y, w: w.w, h: w.h, r: 4 })
         return out
     }
     Stage {
@@ -180,6 +190,7 @@ Item {
         part: page.at.slice(1).join("/")
         hot: page.hot
         room: page.room
+        close: page.close
         bare: page.bare
         movable: page.at[0] === "desktop" && here.pictured ? "desktop" : ""
         onLifted: (part, at) => { const w = here.widgets.find(x => x.id === part) || { name: "" }; carry.lift({ kind: "widget", id: part, name: w.name, symbol: w.thing ? w.thing.icon : "", bare: true }, yard, at) }
@@ -194,9 +205,9 @@ Item {
         onHomeChanged: if (stage.home && !page.wanted) Qt.callLater(() => { if (!page.there) page.gone() })
         onPointed: (layer, part) => { page.rolled = ""; page.seen = layer === "wall" && page.at.length ? "" : layer; if (Shell.debug && page.under_ !== layer + "/" + part) { page.under_ = layer + "/" + part; console.warn("ATOM customize points at", page.under_) } }
         onPressed: (layer, part) => { if (part.startsWith("bar:")) { page.run("pickBar", Number(part.slice(4))); page.go([layer]) } else if (!layer) page.go(page.at.length > 1 ? [page.at[0]] : []); else page.go(part ? [layer].concat(part.split("/")) : [layer]) }
-        // (with the layers apart the wheel goes through them, and a press opens the one that's lit; in one of them, to the next)
+        // (with the layers apart the wheel goes through them, and a press opens the one that's lit; on a sheet it's for reading, and rolled beside it nothing is lost)
         onTurned: by => {
-            if (page.at.length) return page.through(by)
+            if (page.at.length) return
             const ids = Places.LAYERS.map(p => p.id), i = ids.indexOf(page.hot)
             page.rolled = ids[Math.max(0, Math.min(ids.length - 1, i < 0 ? (by > 0 ? 0 : ids.length - 1) : i + by))]
         }
@@ -238,7 +249,9 @@ Item {
         Sheets {
             id: sheets
             property int stopCol: 1
-            anchors { right: parent.right; rightMargin: page.d(50); top: parent.top; topMargin: page.d(104); bottom: parent.bottom; bottomMargin: page.d(66) }
+            readonly property string by: page.close ? page.close.edge : ""         // (it's over the picture there, never over the taskbar)
+            anchors { right: parent.right; rightMargin: page.d(sheets.by ? 72 : 50); top: parent.top; topMargin: sheets.by === "top" ? page.close.t + page.barDeep + page.d(22) : page.d(sheets.by ? 132 : 104)
+                      bottom: parent.bottom; bottomMargin: sheets.by === "bottom" ? page.height - page.close.b + page.barDeep + page.d(26) : page.d(66) }
             width: page.d(620)
             ui: ui; c: here; host: page
             levels: page.levels
@@ -253,9 +266,13 @@ Item {
             height: foot.y - y
             Bench {
                 id: bench
-                width: parent.width
+                x: -tray.x; y: -tray.y; width: page.width; height: page.height
                 ui: ui; c: here; host: page; stage: stage; carry: carry
-                enabled: page.at[0] === "taskbar" && page.at[1] !== "strip" && !!here.arrangement.bar
+                at: page.at
+                close: page.close || was
+                property var was: ({ edge: "bottom", l: 0, t: 0, r: 0, b: 0, size: 1 })
+                Connections { target: page; function onCloseChanged() { if (page.close) bench.was = page.close } }
+                enabled: !!page.close
                 opacity: benchUp.at
                 visible: opacity > 0
                 transform: Translate { y: (1 - benchUp.at) * page.d(26) }

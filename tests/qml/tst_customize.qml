@@ -97,21 +97,32 @@ TestCase {
         verify(Math.abs(back.x) < 0.01 && Math.abs(back.y) < 0.01)
     }
 
-    // ---- the taskbar under its picture ----
-    function test_the_bench_keeps_the_zones_apart() {
-        const isl = (id, zone, len) => ({ id: id, zone: zone, len: len, items: [{ id: id + 1, pos: 4, len: len - 8 }] })
-        const g = Bench.lay([isl("a", "start", 60), isl("b", "start", 200), isl("c", "center", 100), isl("d", "end", 120)], 44, 1400, 16, 66)
-        compare(g.k, 1.5)
-        compare(g.islands.a.pos, 0)
-        compare(g.islands.d.pos + g.islands.d.len, 1400)
-        compare(g.islands.c.pos + g.islands.c.len / 2, 700)
-        compare(g.items.b1.pos, g.islands.b.pos + 6)
-        const tight = Bench.lay([isl("a", "start", 900), isl("c", "center", 900), isl("d", "end", 900)], 44, 1400, 16, 66), at = ["a", "c", "d"].map(i => tight.islands[i])
-        verify(at[0].pos + at[0].len <= at[1].pos + 0.01 && at[1].pos + at[1].len <= at[2].pos + 0.01 && at[2].pos + at[2].len <= 1400.01)
-        compare(Bench.lay([], 44, 1400, 16, 66).k, 0)
+    // ---- the taskbar in its picture, close by ----
+    function test_close_by_the_taskbar_is_all_there() {
+        const box = { l: 50, t: 112, r: 2176, b: 1016 }, sheet = 1522
+        for (const [w, h] of [[2226, 1252], [2400, 1350], [1080, 1920], [3440, 1440]]) for (const edge of ["bottom", "top", "left", "right"]) {
+            const c = Space.close(edge, box, sheet, o.w, o.h, { w: w, h: h }), m = Space.fitted(Space.matrix(Space.pose("bar", Object.assign({ close: c }, o)), 0, o.w, o.h), o.w, o.h, w, h)
+            const a = Space.spot(m, 0, 0), b = Space.spot(m, w, h), name = edge + " of " + w + "x" + h
+            const at = { bottom: [b.y, box.b], top: [a.y, box.t], left: [a.x, box.l], right: [b.x, sheet] }[edge]
+            fuzzyCompare(at[0], at[1], 0.5, name)                       // its edge is where it's cut off, and all of it, from one end to the other, is seen
+            if (edge === "left" || edge === "right") verify(a.y >= box.t - 0.5 && b.y <= box.b + 0.5, name)
+            else verify(a.x >= box.l - 0.5 && b.x <= box.r + 0.5, name)
+            verify(c.l >= box.l && c.t >= box.t && c.r <= box.r && c.b <= box.b && c.r > c.l && c.b > c.t, name)
+            fuzzyCompare(Space.spot(m, 100, 0).x - a.x, 100 * c.size, 0.5, name)
+        }
     }
-
-    // ---- a widget put on the desktop by hand (atom/spots.py by_hand() reads it back: tests/test_customize.py) ----
+    function test_where_a_new_widget_would_go() {
+        const isl = (id, items) => ({ id: id, items: items }), l = { zones: { start: [isl("go", [1]), isl("pins", [2, 3])], center: [], end: [isl("time", [4])] }, stash: [] }
+        const geo = { islands: { go: { pos: 0, len: 50 }, pins: { pos: 66, len: 100 }, time: { pos: 900, len: 100 } }, items: { 1: { pos: 0, len: 50 }, 2: { pos: 70, len: 40 }, 3: { pos: 112, len: 40 }, 4: { pos: 905, len: 90 } } }
+        const at = p => Bench.gap(p, l, geo, 1000)
+        compare(at({ zone: "start", kind: "new", index: 1 }), 58)
+        compare(at({ zone: "start", kind: "new", index: 2 }), 174)
+        compare(at({ zone: "start", kind: "new", index: 0 }), 0)
+        compare(at({ zone: "start", kind: "into", island: 1, index: 1 }), 110)
+        compare(at({ zone: "start", kind: "into", island: 1, index: 0 }), 70)
+        compare(at({ zone: "center", kind: "new", index: 0 }), 500)
+        compare(at({ zone: "end", kind: "new", index: 1 }), 1000)
+    }
     function test_it_lines_up_on_the_way() {
         const u = Spots.unit(1600, 900), box = { w: 200, h: 100 }
         compare(Spots.put(box, 705, 400, [], 1600, 900, 8).x, 700)              // (the middle)

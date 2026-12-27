@@ -6,8 +6,8 @@ import "bench.js" as Space
 import "../../AtomBar/model.js" as L
 import "../../AtomBar/edit.js" as E
 
-// The taskbar under its picture, larger: its islands side by side, each its real self (a piece of the window's own stream), with what's not
-// on it below. Press an island or a widget for its settings; drag one along, onto another island, or off; drag one in from the shelf.
+// The taskbar in the picture, to put a hand on: its widgets are pressed and dragged where they are, its islands by their names beside it, and what
+// isn't on it waits below. There's one taskbar, the real one's own picture (Stage, close by); this only lies over it, as large as the page.
 Item {
     id: bench
     required property Ui ui
@@ -15,78 +15,75 @@ Item {
     required property var host                  // the page
     required property Stage stage
     required property Carry carry
+    property var at: []                         // where the page is
+    required property var close                 // where the picture stands: { edge, l, t, r, b, size } (stage.js close())
     readonly property Arrangement arr: bench.c.arrangement
     readonly property Item bar: bench.arr.bar
-    readonly property var at: bench.host.at
-    height: shelf.y + shelf.height
+    readonly property bool flat: bench.arr.horizontal
+    readonly property real below: shelf.height  // what the picture leaves free for it
 
-    // ---- the measures: the bar's own, larger ----
-    readonly property real head: ui.d(28)
-    readonly property real thick: bench.bar ? bench.bar.crossLength : 0
-    readonly property var spans: {
-        const b = bench.bar, out = []
-        if (!b) return out
-        for (const i of bench.arr.islands) {
-            const on = i.items.filter(w => w.shows)
-            if (!bench.arr.horizontal) {        // (one that stands at a side is laid down: its widgets next to each other, each in its squares)
-                let at = 0
-                const items = on.map(w => { const q = { id: w.id, pos: at, len: bench.squares(w.id) * bench.thick }; at += q.len; return q })
-                if (on.length) out.push({ id: i.id, zone: i.zone, len: at, items: items })
-                continue
-            }
-            const g = b.geo.islands[i.id]
-            if (g && g.len > 0) out.push({ id: i.id, zone: i.zone, len: g.len, items: on.map(w => { const q = b.geo.items[w.id]; return q && q.len > 0 ? { id: w.id, pos: q.pos - g.pos, len: q.len } : null }).filter(q => q) })
-        }
-        return out
+    // ---- from the bar to the page: { x, y, w, h } on that screen -> here, as the picture moves ----
+    function here(r) {
+        if (!r) return null
+        const a = bench.stage.spotOn("taskbar", r.x, r.y), b = bench.stage.spotOn("taskbar", r.x + r.w, r.y + r.h)
+        return a && b ? { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y } : null
     }
-    // how many squares a widget of a taskbar at the side is: what's long there (a column of icons) is taken apart in them, one after the other
-    function squares(id) { const g = bench.bar && bench.bar.geo.items[id], n = g && bench.thick > 0 ? Math.round(g.len / bench.thick) : 1; return n > 2 ? n : 1 }
-    readonly property var geo: Space.lay(bench.spans, bench.thick, bench.width, ui.d(16), ui.d(66))
-    readonly property real high: bench.thick * bench.geo.k
-    onGeoChanged: { islands.sync(Object.keys(bench.geo.islands)); widgets.sync(Object.keys(bench.geo.items)) }
-    Component.onCompleted: { islands.sync(Object.keys(bench.geo.islands)); widgets.sync(Object.keys(bench.geo.items)) }
+    // a stretch along the bar, as deep as it is
+    function along(pos, len) {
+        const b = bench.bar
+        return b ? bench.here(bench.flat ? { x: b.origin.x + pos, y: b.origin.y + b.crossStart, w: len, h: b.crossLength } : { x: b.origin.x + b.crossStart, y: b.origin.y + pos, w: b.crossLength, h: len }) : null
+    }
+    // ...and back: where a spot of the page is on it: { along, off: how far from it, px of the page }
+    function spot(at) {
+        const b = bench.bar, p = b ? bench.stage.spotAt("taskbar", at.x, at.y) : null
+        if (!p) return null
+        const x = p.x - b.origin.x, y = p.y - b.origin.y, over = (n, most) => Math.max(0, -n, n - most)
+        return { along: bench.flat ? x : y, off: (bench.flat ? over(y, b.thickness) : over(x, b.thickness)) * bench.close.size }
+    }
+
+    readonly property var shown: bench.arr.islands.map(i => ({ id: i.id, items: i.items.filter(w => w.shows).map(w => String(w.id)) })).filter(i => i.items.length)
+    onShownChanged: bench.sync()
+    Component.onCompleted: bench.sync()
+    function sync() { islands.sync(bench.shown.map(i => i.id)); widgets.sync(bench.shown.reduce((all, i) => all.concat(i.items), [])) }
     KeyedList { id: islands }
     KeyedList { id: widgets }
 
-    // a piece of the taskbar's stream: `rect` on the screen
-    component Piece: ShaderEffectSource {
-        property var rect: null
-        readonly property Item from: { void bench.stage.pictures; return rect ? bench.stage.pictureOf("taskbar", bench.arr.window) : null }
-        visible: !!from
-        sourceItem: from ? from.picture : null
-        sourceRect: from ? Qt.rect(rect.x - from.x, rect.y - from.y, rect.w, rect.h) : Qt.rect(0, 0, 0, 0)
-        smooth: true
-        live: true
-    }
     component Ring: Rectangle {
-        property bool on: false
+        property var on: null                   // { x, y, w, h }
         property bool lit: false
-        anchors { fill: parent; margins: -bench.ui.d(5) }
-        radius: bench.ui.d(17)
+        readonly property real out: bench.ui.d(4)
+        visible: !!on && opacity > 0
+        x: on ? on.x - out : 0; y: on ? on.y - out : 0; width: on ? on.w + 2 * out : 0; height: on ? on.h + 2 * out : 0
+        radius: bench.ui.d(14)
         color: "transparent"
         border { width: bench.ui.d(2.5); color: bench.ui.lens }
-        opacity: on ? 1 : lit ? 0.45 : 0
+        opacity: lit ? 0.5 : 0
         Behavior on opacity { NumberAnimation { duration: Tokens.fast } }
     }
 
+    // ---- its islands, by their names: under it, over one at the top, beside one that stands at a side ----
     Repeater {
         model: islands
         Press {
             id: isl
             required property string key
-            readonly property var it: bench.arr.island(isl.key)
-            property var g: ({ pos: 0, len: 0 })
-            readonly property var gNow: bench.geo.islands[isl.key]
-            onGNowChanged: if (gNow) g = gNow
-            Component.onCompleted: if (gNow) g = gNow
+            property var it: null
+            readonly property var itNow: bench.arr.island(isl.key)
+            onItNowChanged: if (itNow) it = itNow
+            property var on: ({ x: 0, y: 0, w: 0, h: 0 })
+            readonly property var onNow: bench.here(bench.arr.islandRect(isl.key))
+            onOnNowChanged: if (onNow) on = onNow
+            Component.onCompleted: { if (itNow) it = itNow; if (onNow) on = onNow }
+            readonly property bool picked: bench.at[1] === isl.key && bench.at.length === 2
             ui: bench.ui
-            x: g.pos; width: g.len; height: bench.head + bench.high
-            Behavior on x { NumberAnimation { duration: Tokens.base; easing.type: Easing.OutCubic } }
-            Behavior on width { NumberAnimation { duration: Tokens.base; easing.type: Easing.OutCubic } }
+            width: bench.flat ? Math.max(bench.ui.d(34), Math.min(name.implicitWidth + bench.ui.d(20), on.w + bench.ui.d(10))) : name.implicitWidth + bench.ui.d(22)
+            height: bench.ui.d(28)
+            x: bench.flat ? Math.max(bench.close.l, Math.min(bench.close.r - width, on.x + (on.w - width) / 2)) : bench.close.edge === "right" ? on.x - width - bench.ui.d(12) : on.x + on.w + bench.ui.d(12)
+            y: bench.close.edge === "top" ? on.y - height - bench.ui.d(5) : bench.flat ? on.y + on.h + bench.ui.d(6) : on.y + (on.h - height) / 2
+            radius: bench.ui.d(9)
             label: it ? it.name + ", an island" : ""
             line: "Its place, its look, and what's on it. Drag it to move it, or hold Enter."
             drags: true
-            property real stopHead: bench.head      // (its widgets are below it, for the arrows)
             onPressed: bench.host.go(["taskbar", isl.key])
             readonly property var what: ({ kind: "island", id: isl.key, name: it ? it.name : "", symbol: "crop_7_5" })
             onLifted: at => { islands.keep = isl.key; bench.carry.lift(isl.what, bench, at) }
@@ -95,34 +92,36 @@ Item {
             onMoved: at => bench.carry.move(at)
             onDropped: at => { bench.carry.drop(at); islands.keep = "" }
             onKept: { bench.carry.cancel(); islands.keep = "" }
-            opacity: gNow ? 1 : 0
-            Label { x: bench.ui.d(4); ui: bench.ui; size: 15; weight: Font.DemiBold; dim: !(isl.lit || plate.on); text: isl.it ? isl.it.name : ""; width: Math.min(implicitWidth, isl.width + bench.ui.d(8)) }
-            Item {
-                id: plate
-                readonly property bool on: bench.at[1] === isl.key && bench.at.length === 2
-                y: bench.head
-                width: parent.width; height: bench.high
-                Rectangle { anchors.fill: parent; radius: bench.ui.d(14); visible: !bench.arr.horizontal; color: bench.ui.g1 }
-                Piece { anchors.fill: parent; rect: bench.arr.horizontal ? bench.arr.islandRect(isl.key) : null }
-                Ring { on: plate.on; lit: isl.lit }
+            opacity: itNow && onNow ? 1 : 0
+            Rectangle {
+                anchors.fill: parent
+                radius: isl.radius
+                color: isl.lit || isl.picked ? bench.ui.g2 : "transparent"
+                Rectangle { visible: !bench.flat; z: -1; anchors.fill: parent; radius: isl.radius; color: C.alpha(bench.ui.pal.surfaceLowest, 0.72) }      // (over the picture there)
+                Behavior on color { ColorAnimation { duration: Tokens.fast } }
             }
+            Label { id: name; anchors.centerIn: parent; ui: bench.ui; size: 15; weight: Font.DemiBold; dim: !(isl.lit || isl.picked); text: isl.it ? isl.it.name : ""; width: Math.min(implicitWidth, isl.width - bench.ui.d(8)) }
+            Ring { parent: rings; on: isl.on; lit: isl.lit && !isl.picked }
         }
     }
+    Item { id: rings }
     Repeater {
         model: widgets
         Press {
             id: wid
             required property string key
-            readonly property var it: bench.arr.things[wid.key]
-            property var g: ({ pos: 0, len: 0 })
-            readonly property var gNow: bench.geo.items[wid.key]
-            onGNowChanged: if (gNow) g = gNow
-            Component.onCompleted: if (gNow) g = gNow
+            property var it: null
+            readonly property var itNow: bench.arr.things[wid.key] || null
+            onItNowChanged: if (itNow) it = itNow
+            property var on: ({ x: 0, y: 0, w: 0, h: 0 })
+            readonly property var onNow: bench.here(bench.arr.rectOf(wid.key))
+            onOnNowChanged: if (onNow) on = onNow
+            Component.onCompleted: { if (itNow) it = itNow; if (onNow) on = onNow }
             readonly property bool mine: !!bench.carry.held && bench.carry.held.kind === "item" && String(bench.carry.held.id) === wid.key
             ui: bench.ui
-            x: g.pos; y: bench.head
-            width: g.len; height: bench.high
-            Behavior on x { NumberAnimation { duration: Tokens.base; easing.type: Easing.OutCubic } }
+            x: on.x; y: on.y; width: on.w; height: on.h
+            radius: bench.ui.d(12)
+            ringGap: 0
             label: it ? it.name : ""
             line: it ? it.line || "Its settings. Drag it to move it, or hold Enter." : ""
             drags: true
@@ -134,58 +133,35 @@ Item {
             onMoved: at => bench.carry.move(at)
             onDropped: at => { bench.carry.drop(at); widgets.keep = "" }
             onKept: { bench.carry.cancel(); widgets.keep = "" }
-            opacity: gNow ? 1 : 0
-            Repeater {
-                id: cells
-                model: bench.arr.horizontal ? 0 : bench.squares(wid.key)
-                Item {
-                    id: cell
-                    required property int index
-                    x: index * width; width: wid.width / cells.count; height: wid.height
-                    Piece {
-                        readonly property var all: bench.arr.rectOf(wid.key)
-                        readonly property real fit: rect ? Math.min(cell.width / rect.w, cell.height / rect.h) : 1
-                        rect: all ? { x: all.x, y: all.y + cell.index * all.h / cells.count, w: all.w, h: all.h / cells.count } : null
-                        anchors.centerIn: parent
-                        width: rect ? rect.w * fit : 0; height: rect ? rect.h * fit : 0
-                    }
-                }
-            }
-            Rectangle { anchors { fill: parent; margins: bench.ui.d(3) } radius: bench.ui.d(12); color: C.alpha(bench.ui.ink, wid.mine ? 0.2 : 0.1); opacity: wid.lit && !bench.carry.held || wid.mine ? 1 : 0; Behavior on opacity { NumberAnimation { duration: Tokens.fast } } }
-            Ring { anchors.margins: bench.ui.d(1); radius: bench.ui.d(13); on: bench.at[2] === wid.key }
+            opacity: onNow ? 1 : 0
+            Rectangle { anchors { fill: parent; margins: bench.ui.d(2) } radius: bench.ui.d(11); color: C.alpha(bench.ui.ink, wid.mine ? 0.22 : 0.12); opacity: wid.lit && !bench.carry.held || wid.mine ? 1 : 0; Behavior on opacity { NumberAnimation { duration: Tokens.fast } } }
         }
     }
-    Label { visible: !!bench.bar && !islands.count; y: bench.head + bench.ui.d(20); ui: bench.ui; dim: true; text: "Nothing on it. Drag something here." }
+    Label { visible: !!bench.bar && !islands.count; x: bench.close.l + bench.ui.d(24); y: bench.close.b - bench.ui.d(60); ui: bench.ui; dim: true; text: "Nothing on it. Drag something here." }
 
     // where what's in hand from the shelf would go in
     property var into: null
     Rectangle {
-        readonly property real where: {
-            const p = bench.into, geo = bench.geo
-            if (!p) return 0
-            const row = bench.arr.islands.filter(i => i.zone === p.zone && geo.islands[i.id]), all = bench.arr.layout.zones[p.zone]
-            if (p.kind === "into") {
-                const isl = all[p.island], on = isl.items.filter(a => geo.items[a]), before = isl.items.slice(0, p.index).filter(a => geo.items[a]).pop()
-                return before !== undefined ? geo.items[before].pos + geo.items[before].len : on.length ? geo.items[on[0]].pos : 0
-            }
-            const next = row[p.index], last = row[row.length - 1]
-            return next ? geo.islands[next.id].pos - bench.ui.d(8) : last ? geo.islands[last.id].pos + geo.islands[last.id].len + bench.ui.d(8) : p.zone === "start" ? 0 : p.zone === "end" ? bench.width : bench.width / 2
-        }
-        x: where - width / 2; y: bench.head - bench.ui.d(6)
-        width: bench.ui.d(4); height: bench.high + bench.ui.d(12)
-        radius: width / 2
+        readonly property var on: { void bench.stage.now; return bench.into && bench.bar ? bench.along(Space.gap(bench.into, bench.arr.layout, bench.bar.geo, bench.bar.length), 0) : null }
+        readonly property real thin: bench.ui.d(4)
+        x: !on ? 0 : bench.flat ? on.x - thin / 2 : on.x - thin; y: !on ? 0 : bench.flat ? on.y - thin : on.y - thin / 2
+        width: !on || bench.flat ? thin : on.w + 2 * thin; height: !on || !bench.flat ? thin : on.h + 2 * thin
+        radius: thin / 2
         color: bench.ui.lens
-        visible: !!bench.into
-        Behavior on x { enabled: !!bench.into; NumberAnimation { duration: Tokens.fast } }
+        visible: !!on
+        Behavior on x { enabled: !!bench.into && bench.flat; NumberAnimation { duration: Tokens.fast } }
+        Behavior on y { enabled: !!bench.into && !bench.flat; NumberAnimation { duration: Tokens.fast } }
     }
 
     Shelf {
         id: shelf
-        y: bench.head + bench.high + bench.ui.d(26)
-        width: bench.width
+        x: bench.close.l
+        y: bench.height - bench.ui.d(24 + 28 + 8) - height
+        width: (bench.close.edge === "bottom" ? bench.width - bench.ui.d(50) : bench.width - bench.ui.d(50 + 620 + 34)) - bench.close.l
+        lines: bench.height < bench.ui.d(1050) ? 1 : 2
         ui: bench.ui; carry: bench.carry; taker: bench
         name: "Not on the taskbar"
-        hint: "Drag one onto an island, or press it: it gets one of its own"
+        hint: "Drag one onto it, or press it: it gets an island of its own"
         more: "All of them"
         readonly property var whose: ({ atom: "Atom", module: "Add-on", button: "Button", kde: "KDE" })
         chips: bench.arr.away.map(w => ({ key: "away " + w.id, kind: "item", id: w.id, name: w.name, icon: w.icon, symbol: w.symbol, from: "Put away", line: "It comes back as it was. " + w.line }))
@@ -194,7 +170,7 @@ Item {
         onAll: bench.host.go(["taskbar", "all"])
     }
 
-    // ---- what's in hand (Carry.qml): over the bar it shows where it would be, off it it's put away ----
+    // ---- what's in hand (Carry.qml): on the bar it shows where it would be; over the shelf it's put away ----
     function lifted(what) { bench.arr.lift() }
     // one of them in hand, from a button of its sheet: "island" or "item"
     function pick(kind, id) {
@@ -203,32 +179,34 @@ Item {
         if (kind === "island") islands.keep = id; else widgets.keep = String(id)
         bench.carry.take({ kind: kind, id: id, name: it.name, icon: it.icon || "", symbol: it.symbol || "crop_7_5" }, bench)
     }
-    function takes(at) { const p = bench.mapFromItem(null, at.x, at.y); return p.y > -bench.ui.d(40) && p.y < bench.head + bench.high + bench.ui.d(18) && p.x > 0 && p.x < bench.width }
+    readonly property real near: bench.ui.d(46)       // so far off it, it's still on it
+    function takes(at) { const p = bench.spot(at); return !!p && p.off < bench.near }
     function over(what, at) {
-        const p = bench.mapFromItem(null, at.x, at.y), arr = bench.arr
-        const on = p.y > -bench.ui.d(40) && p.y < bench.head + bench.high + bench.ui.d(18)
+        const p = bench.spot(at), arr = bench.arr, off = at.y > shelf.y - bench.ui.d(8), on = !!p && !off && p.off < bench.near
+        const geo = bench.bar ? bench.bar.geo : null, long = bench.bar ? bench.bar.length : 0
         bench.into = null
         if (what.kind === "new") {
-            bench.into = on ? E.itemPlaceAt(arr.layout, -1, bench.geo, p.x, bench.width) : null
+            bench.into = on ? E.itemPlaceAt(arr.layout, -1, geo, p.along, long) : null
             return on ? "Let go to put it there." : "Over the taskbar it finds its place."
         }
         if (!on) {
-            const off = p.y >= bench.head + bench.high
             arr.show(!off ? arr.from : what.kind === "island" ? E.removeIsland(arr.from, what.id) : L.insert(arr.from, what.id, { stash: true }))
-            return off ? "Let go to put " + (what.kind === "island" ? "them" : "it") + " away, settings and all." : "Let go and it stays where it was."
+            return off ? "Let go to put " + (what.kind === "island" ? "them" : "it") + " away, settings and all." : "Let go and it stays where it was. Down here it's put away."
         }
-        if (what.kind === "island") arr.show(arr.island(what.id) ? E.putIsland(arr.layout, what.id, E.islandPlaceAt(arr.layout, what.id, bench.geo, p.x, bench.width)) : arr.from)
-        else { const to = E.itemPlaceAt(arr.layout, what.id, bench.geo, p.x, bench.width); if (to) arr.show(E.putItem(arr.layout, what.id, to)) }
+        if (what.kind === "island") arr.show(arr.island(what.id) ? E.putIsland(arr.layout, what.id, E.islandPlaceAt(arr.layout, what.id, geo, p.along, long)) : arr.from)
+        else { const to = E.itemPlaceAt(arr.layout, what.id, geo, p.along, long); if (to) arr.show(E.putItem(arr.layout, what.id, to)) }
         return "Let go to leave it there."
     }
-    // with the keys: a place along, and down off the bar (up again: back where it was)
+    // with the keys: a place along it, whichever way it runs, and away from it off the bar (towards it again: back where it was)
     function step(what, dx, dy) {
-        const arr = bench.arr, isl = what.kind === "island", on = isl ? !!arr.island(what.id) : !!arr.islandOf(what.id)
-        if (dy > 0 && on) arr.show(isl ? E.removeIsland(arr.layout, what.id) : L.insert(arr.layout, what.id, { stash: true }))
-        else if (dy < 0 && !on) arr.show(arr.from)
-        else if (dx && on) arr.show(isl ? E.putIsland(arr.layout, what.id, E.stepIsland(arr.layout, what.id, E.islandPlace(arr.layout, what.id), dx))
-                                        : E.putItem(arr.layout, what.id, E.stepItem(arr.layout, what.id, E.itemPlace(arr.layout, what.id), dx)))
-        return (isl ? arr.island(what.id) : arr.islandOf(what.id)) ? what.name + " is in hand. Down takes it off the taskbar." : "Enter puts it away, settings and all. Up brings it back."
+        const arr = bench.arr, isl = what.kind === "island", on = isl ? !!arr.island(what.id) : !!arr.islandOf(what.id), edge = bench.close.edge
+        const by = bench.flat ? dx : dy, out = edge === "left" ? dx : edge === "right" ? -dx : dy
+        if (out > 0 && on) arr.show(isl ? E.removeIsland(arr.layout, what.id) : L.insert(arr.layout, what.id, { stash: true }))
+        else if (out < 0 && !on) arr.show(arr.from)
+        else if (by && on) arr.show(isl ? E.putIsland(arr.layout, what.id, E.stepIsland(arr.layout, what.id, E.islandPlace(arr.layout, what.id), by))
+                                        : E.putItem(arr.layout, what.id, E.stepItem(arr.layout, what.id, E.itemPlace(arr.layout, what.id), by)))
+        const away = edge === "left" ? "Right" : edge === "right" ? "Left" : "Down", back = edge === "left" ? "Left" : edge === "right" ? "Right" : "Up"
+        return (isl ? arr.island(what.id) : arr.islandOf(what.id)) ? what.name + " is in hand. " + away + " takes it off the taskbar." : "Enter puts it away, settings and all. " + back + " brings it back."
     }
     function drop(what, at) {
         if (at) bench.over(what, at)

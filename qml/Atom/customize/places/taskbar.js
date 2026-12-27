@@ -17,7 +17,7 @@ const px = (key, name, line, lo, hi, step) => R.opt("bar.window." + key, { t: "N
 
 const place = {
     id: "taskbar", layer: true, name: "Taskbar", icon: "bottom_navigation", line: "Its look, its place, everything on it, and the strip at the top.", words: "panel dock bar islands widgets pins",
-    pose: c => c.get("bar.window.location") === "top" ? "lean2" : ["left", "right"].indexOf(c.get("bar.window.location")) >= 0 ? "flat" : "lean",
+    pose: c => c.arrangement.bar && c.pictured ? "bar" : "flat",
     sum: c => c.barNow ? [c.nameOf("style", c.get("bar.style")), c.said("taskbar.material").toLowerCase()].join(", ") : "None here",
     groups: c => {
         const theirs = R.group("kde", "", c.kdePanels.map(k => R.note("kde " + k.bar, "swap_horiz", "There's a panel of KDE's here", "Atom can take it over: what's on it stays, with its settings. Undo gives it back.", [R.act("Make it Atom's", "auto_fix", "", "takeBar", { with: k.bar, strong: !c.barNow })])))
@@ -32,12 +32,12 @@ const place = {
                 does.indexOf("position") >= 0 && R.opt("bar.window.location", { half: does.indexOf("length") >= 0, t: "Edge", name: "Edge", line: "The side of the screen it's on.", of: EDGES }),
                 does.indexOf("length") >= 0 && R.opt("bar.window.lengthMode", { half: does.indexOf("position") >= 0, t: "Choice", name: "Length", line: "How much of its edge it takes.", of: LENGTHS.filter(l => l[0] !== "custom" || c.get("bar.window.lengthMode") === "custom") }),
                 does.indexOf("alignment") >= 0 && c.get("bar.window.lengthMode") !== "fill" && R.opt("bar.window.alignment", { t: "Choice", name: "Where on it", line: "Along its edge.", of: [["left", "Start"], ["center", "Centre"], ["right", "End"]] }),
-                R.opt("ui.size", { line: "Of the taskbar, its panels and the desktop's widgets." })]),
+                px("thickness", "Thickness", "What's on it grows along.", 24, 160, 1)]),
             R.group("more", "", [
                 R.door("material", "Material", "texture", c.said("taskbar.material"), "What it's made of.", { mat: "taskbar" }),
                 R.door("behaves", "How it behaves", "motion_mode", (HIDES.find(h => h[0] === c.get("bar.window.hiding")) || ["", ""])[1], "When it hides, and on which screen it is."),
                 R.door("docked", "When a window touches it", "vertical_align_bottom", (DOCKS.find(d => d[0] === c.get("bar.window.opacity")) || ["", ""])[1], "When it becomes one calm plate, and what lies over it."),
-                R.door("exact", "Exact measures", "straighten", c.get("bar.window.thickness") ? Math.round(c.get("bar.window.thickness")) + " px thick" : "", "How thick, how long, how far along its edge.")]),
+                R.door("exact", "Exact measures", "straighten", "", "How long it is, how far along its edge, and whether it floats.")]),
             R.group("on", "What's on it", [c.arrangement.ways.length > 1 && R.opt("bar.way", { t: "Choice", name: "Start from", line: "What it doesn't have waits under the picture, with its settings.", of: c.arrangement.ways.map(w => [w.id, w.name, (w.line || "") + (w.id === style.layout ? " It goes well with " + style.name + "." : "")]), run: "arrangeBar" }),
                 R.drawn("Things", { key: "islands", name: "", of: c.arrangement.islands.map(i => ({ key: i.id, to: [i.id], name: i.name, sum: i.items.length > 1 ? i.items.length + " widgets" : "", icon: "crop_7_5" })) })]),
             strip(c),
@@ -51,8 +51,7 @@ const place = {
         docked: c => { const m = R.material(c, "taskbar.docked", "When a window touches it", "When it becomes one calm plate, and what lies over it.")
             return Object.assign(m, { groups: [R.group("when", "", [R.opt("bar.window.opacity", { t: "Choice", name: "It becomes one plate", line: "The gaps close and its islands become one.", of: DOCKS })]), R.group("over", "Over it then", [])].concat(m.groups) }) },
         exact: c => { const w = c.shown.w || 2560, h = c.shown.h || 1440, side = ["left", "right"].indexOf(c.get("bar.window.location")) >= 0, edge = side ? h : w, own = c.get("bar.window.lengthMode") === "custom"
-            return { name: "Exact measures", icon: "straighten", line: "How thick, how long, how far along its edge.", groups: [R.group("g", "", [
-                px("thickness", "Thick", "What's on it grows along.", 24, 160, 1),
+            return { name: "Exact measures", icon: "straighten", line: "How long it is, how far along its edge, and whether it floats.", groups: [R.group("g", "", [
                 R.opt("bar.window.lengthMode", { t: "Choice", name: "Length", line: "By hand: as long as you say.", of: LENGTHS }),
                 own && px("minimumLength", "Shortest", "However little is on it.", 160, edge, 10), own && px("maximumLength", "Longest", "Past it, things fold.", 160, edge, 10),
                 c.get("bar.window.lengthMode") !== "fill" && px("offset", "Moved along it", "From where it would stand.", 0, Math.round(edge / 2), 5),

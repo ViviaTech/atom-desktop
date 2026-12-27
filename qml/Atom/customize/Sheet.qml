@@ -46,10 +46,10 @@ Item {
     visible: opacity > 0
     enabled: !sheet.gone
 
-    Rectangle {                                 // (over another one it lets nothing of that through)
+    Rectangle {                                 // (over another one, or over the picture, it lets nothing of that through)
         anchors.fill: parent
         radius: sheet.ui.d(30)
-        color: sheet.front ? C.alpha(sheet.ui.plate, sheet.level.at.length > 1 ? 1 : sheet.ui.plate.a) : C.mix(sheet.ui.pal.surfaceLowest, sheet.ui.pal.surfaceHigh, 0.4)
+        color: sheet.front ? C.alpha(sheet.ui.plate, sheet.level.at.length > 1 || sheet.host.close ? 1 : sheet.ui.plate.a) : C.mix(sheet.ui.pal.surfaceLowest, sheet.ui.pal.surfaceHigh, 0.4)
         border { width: 1; color: sheet.ui.rim }
         Behavior on color { enabled: sheet.here; ColorAnimation { duration: sheet.ui.ms(240) } }
     }

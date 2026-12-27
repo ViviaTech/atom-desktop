@@ -16,7 +16,7 @@ Item {
     property string more: ""
     signal chosen(var chip)
     signal all()
-    readonly property int lines: 2
+    property int lines: 2
     height: flow.y + flow.height
     onChipsChanged: keys.sync(shelf.chips.map(q => q.key))
     Component.onCompleted: keys.sync(shelf.chips.map(q => q.key))

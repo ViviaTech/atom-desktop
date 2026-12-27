@@ -30,10 +30,25 @@ function pose(name, o) {
     case "near": return at(236, 176, 0.52, 6, -21, 0, -120, STEP, r)          // (a little further off: what stands out is large)
     case "deep": return at(330, 226, 0.54, 7, -34, 0, -260, STEP, r)
     case "flat": return flat(0, 0)
+    case "bar": return o.close ? Object.assign({}, home, { x: o.close.x, y: o.close.y, k: o.close.k }) : flat(0, 0)
     case "lean": return flat(24, o.h)
     case "lean2": return flat(-22, 0)
     }
     return home
+}
+// Close by, at the edge the taskbar is on (pose "bar"): nearly as large as it is, the rest of the desktop cut off. `edge`; `box`: what's free, { l, t, r, b },
+// px of the page; `sheet`: where the sheet begins; `there`: the size of the screen that's shown. -> { x, y, k: the pose, l, t, r, b: what's left of
+// it, size: a px of that screen, here }
+function close(edge, box, sheet, w, h, there) {
+    const f = Math.min(w / there.w, h / there.h), cw = there.w * f, ch = there.h * f, ox = (w - cw) / 2, oy = (h - ch) / 2, side = edge === "left" || edge === "right"
+    const k = side ? (box.b - box.t) / ch : (box.r - box.l) / cw, out = { k: k, l: box.l, t: box.t, r: box.r, b: box.b, size: k * f }
+    out.x = edge === "right" ? sheet - (ox + cw) * k : box.l - ox * k
+    out.y = edge === "bottom" ? box.b - (oy + ch) * k : box.t - oy * k
+    if (edge === "right") out.r = sheet
+    else if (side) out.r = Math.min(box.r, box.l + cw * k)
+    if (edge === "bottom") out.t = Math.max(box.t, box.b - ch * k)
+    if (edge === "top") out.b = Math.min(box.b, box.t + ch * k)
+    return out
 }
 // ---- on the way from one to the other ----
 // Each number goes to its aim like a thing let go in water: off at once, most of the way in the first fifth of a second, then ever slower

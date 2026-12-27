@@ -28,6 +28,7 @@ Item {
     required property Here c
     property string hot: ""                     // the one pointed at
     property rect room                          // what's free for the desktop beside a sheet
+    property var close: null                    // ...and close by, at the taskbar (stage.js close())
     property real corner: 40
     required property Ui ui
     property bool home: true                    // nothing of it shows: the desktop itself does
@@ -108,11 +109,11 @@ Item {
         leave.restart()
     }
     Timer { id: leave; interval: 120; onTriggered: { if (stage.wanted) return; stage.up = false; stage.list = null; stage.home = true } }
-    Component.onCompleted: { stage.now = Object.assign(stage.poseOf("home"), { away: 0, plate: 1, panel: 1, panelX: 0, panelY: 0 }); if (stage.wanted) { stage.home = false; late.restart() } }
+    Component.onCompleted: { stage.now = Object.assign(stage.poseOf("home"), { away: 0, cutL: 0, cutT: 0, cutR: stage.width, cutB: stage.height, plate: 1, panel: 1, panelX: 0, panelY: 0 }); if (stage.wanted) { stage.home = false; late.restart() } }
     Component.onDestruction: if (Shell.posed === stage.screenName) Shell.posed = Shell.pictured = ""
 
     // ---- from pose to pose ----
-    function poseOf(name) { return Space.pose(name, { w: stage.width, h: stage.height, bare: stage.bare, room: { x: stage.room.x, y: stage.room.y, w: stage.room.width, h: stage.room.height } }) }
+    function poseOf(name) { return Space.pose(name, { w: stage.width, h: stage.height, bare: stage.bare, close: stage.close, room: { x: stage.room.x, y: stage.room.y, w: stage.room.width, h: stage.room.height } }) }
     property var now: null                      // the pose it's in, with `away`: 0 at home, 1 lifted off (corners, shadows, what's around it), and how far off each layer stands
     property var speed: ({})
     property var aim: null
@@ -131,12 +132,15 @@ Item {
     onBareChanged: stage.turn()
     onAmongChanged: { if (stage.among) stage.stood_ = stage.among; stage.turn() }
     onRoomChanged: if (stage.pose !== "home") stage.turn()
+    onCloseChanged: if (stage.pose === "bar") stage.turn()
     function follow() {
         if (!stage.up) return
         const p = stage.stands, aim = Object.assign(stage.poseOf(p), { away: p === "home" ? 0 : 1 })
         for (const l of Space.LAYERS) aim[l] = Space.depth(l, p, stage.picked, stage.hot) * 100
         for (let i = 1; i <= 3; i++) aim["piece" + i] = p === "deep" ? Space.piece(i) * 100 : 0
         aim.among = p === "deep" && stage.among ? Space.among(stage.among.at) * 100 : 0
+        const cut = p === "bar" && stage.close || { l: 0, t: 0, r: stage.width, b: stage.height }
+        Object.assign(aim, { cutL: cut.l, cutT: cut.t, cutR: cut.r, cutB: cut.b })
         const panel = Space.panel(p, stage.picked, stage.panelBox, stage.width, stage.height)
         Object.assign(aim, { plate: Space.plate(p, stage.picked), panel: panel.k, panelX: panel.x, panelY: panel.y })
         stage.swings = Space.swings(stage.aim, aim) || stage.turning
@@ -361,6 +365,15 @@ Item {
     }
 
     // ---- the layers, far to near ----
+    readonly property bool cuts: stage.away > 0 && !!stage.now && (stage.now.cutL > 0.5 || stage.now.cutT > 0.5 || stage.now.cutR < stage.width - 0.5 || stage.now.cutB < stage.height - 0.5)
+    Item {
+        id: seen                                // (close by, only a piece of it is)
+        anchors.fill: parent
+        visible: false
+        layer.enabled: stage.cuts
+        Rectangle { x: stage.now ? stage.now.cutL : 0; y: stage.now ? stage.now.cutT : 0; width: stage.now ? stage.now.cutR - x : 0; height: stage.now ? stage.now.cutB - y : 0; radius: stage.corner * Math.min(1, stage.away); antialiasing: true }
+    }
+    Component { id: cutter; MultiEffect { maskEnabled: true; maskSource: seen; maskThresholdMin: 0.5; maskSpreadAtMin: 1 } }
     Item {
         id: scene
         width: parent.width; height: parent.height
@@ -368,6 +381,7 @@ Item {
         opacity: stage.up ? stage.veil : 0
         layer.enabled: stage.away > 0
         layer.samples: 4
+        layer.effect: stage.cuts ? cutter : null
 
         Plane {
             id: ground
