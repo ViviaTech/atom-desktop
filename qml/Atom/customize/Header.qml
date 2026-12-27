@@ -30,6 +30,26 @@ Item {
     readonly property string place: head.at[0] || ""
     height: ui.d(46)
 
+    // Where they don't all fit side by side (large words, several screens, a long way in), the places' symbols stand closer first; then the steps
+    // before the last are symbols too; and with no room even so, the places are left to the page's first view.
+    property alias trail: trail
+    property alias nav: nav
+    property alias tools: tools
+    FontMetrics { id: letters; font: gauge.font }
+    Label { id: gauge; ui: head.ui; wide: true; size: 24; weight: 600; visible: false }
+    readonly property real signs: head.ui.d(29 * (head.layers.length - 1) + 42 + 24 + 40 * head.every.length)       // how wide the symbols are at ease
+    function leaves(brief) {      // what the first `brief` steps, as symbols, leave for them
+        return tools.x - head.ui.d(40 + 30) - head.crumbs.reduce((w, c, i) => w + (i ? head.ui.d(36) : 0) + (i < brief ? head.ui.d(26) : letters.advanceWidth(c.name)), 0)
+    }
+    readonly property int brief: {
+        if (!head.place) return 0
+        let n = 0
+        while (n < head.crumbs.length - 1 && head.leaves(n) < head.signs * 0.8) n++
+        return n
+    }
+    readonly property real snug: Math.min(1, head.leaves(head.brief) / head.signs)
+    function signOf(at) { const p = at.length ? head.layers.concat(head.every).find(e => e.id === at[0]) : null; return at.length > 1 ? "more_horiz" : p ? p.icon : "layers" }
+
     Row {
         id: trail
         anchors.verticalCenter: parent.verticalCenter
@@ -41,6 +61,7 @@ Item {
                 required property var modelData
                 required property int index
                 readonly property bool last: step.index === head.crumbs.length - 1
+                readonly property bool small: step.index < head.brief
                 spacing: head.ui.d(8)
                 Sym { visible: step.index > 0; anchors.verticalCenter: parent.verticalCenter; ui: head.ui; size: 20; text: "chevron_right"; opacity: 0.5 }
                 Press {
@@ -50,10 +71,11 @@ Item {
                     focusStop: visible && !step.last
                     enabled: !step.last || head.crumbs.length === 1
                     cursor: step.last ? Qt.ArrowCursor : Qt.PointingHandCursor
-                    width: title.implicitWidth
+                    width: step.small ? head.ui.d(26) : title.implicitWidth
                     height: head.ui.d(40)
                     onPressed: if (!step.last) head.go(step.modelData.at)
-                    Label { id: title; anchors.verticalCenter: parent.verticalCenter; ui: head.ui; wide: true; size: 24; weight: 600; text: step.modelData.name; color: step.last || parent.lit ? head.ui.ink : head.ui.dim }
+                    Sym { visible: step.small; anchors.centerIn: parent; ui: head.ui; size: 24; text: step.small ? head.signOf(step.modelData.at) : ""; color: parent.lit ? head.ui.ink : head.ui.dim }
+                    Label { id: title; visible: !step.small; anchors.verticalCenter: parent.verticalCenter; ui: head.ui; wide: true; size: 24; weight: 600; text: step.modelData.name; color: step.last || parent.lit ? head.ui.ink : head.ui.dim }
                 }
             }
         }
@@ -64,8 +86,8 @@ Item {
         id: nav
         anchors.verticalCenter: parent.verticalCenter
         x: Math.max(trail.width + head.ui.d(40), Math.min((head.width - width) / 2, tools.x - width - head.ui.d(30)))
-        spacing: head.ui.d(24)
-        opacity: head.place ? 1 : 0
+        spacing: head.ui.d(24) * head.snug
+        opacity: head.place && head.snug >= 0.6 ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: Tokens.base } }
         Row {
@@ -79,7 +101,7 @@ Item {
                     on: head.place === modelData.id
                     label: modelData.name
                     line: modelData.line
-                    width: head.ui.d(on ? 42 : 29)
+                    width: head.ui.d(on ? 42 : 29) * head.snug
                     height: head.ui.d(46)
                     radius: head.ui.d(12)
                     Behavior on width { NumberAnimation { duration: Tokens.base; easing.type: Easing.OutCubic } }
@@ -111,7 +133,7 @@ Item {
                     on: head.place === modelData.id
                     label: modelData.name
                     line: modelData.line
-                    width: head.ui.d(40); height: head.ui.d(40)
+                    width: head.ui.d(40) * head.snug; height: head.ui.d(40)
                     radius: head.ui.d(13)
                     ringGap: 1
                     onPressed: head.go([modelData.id])

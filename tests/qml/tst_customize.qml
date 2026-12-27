@@ -282,6 +282,36 @@ TestCase {
     }
 
     // ---- Deeds (B6: Open it opens on the page's screen) ----
+    // ---- the top of the page: the way here, every place, the tools ----
+    Component {
+        id: headerMade
+        Cz.Header {
+            property real k: 1
+            ui: Cz.Ui { pal: RicePalette { given: true; values: ({ primary: "#7aa2f7", surfaceHigh: "#20222c" }) } }
+            height: 46
+            layers: Places.LAYERS
+            every: Places.EVERY
+        }
+    }
+    function test_the_top_never_runs_into_itself() {
+        const head = createTemporaryObject(headerMade, root)
+        verify(head)
+        const u = head.ui.d(1000) / 1000
+        const ways = [["Customize"], ["Customize", "Taskbar"], ["Customize", "Taskbar", "App drawer"], ["Customize", "Lock and login", "What stands there"], ["Customize", "Desktop", "Analog Clock", "Appearance"]]
+        const screens = n => Array.from({ length: n }, (_, i) => ({ name: "DP-" + i, label: "Screen " + i, picture: "", w: 2560, h: 1440 - 120 * i }))
+        for (const wide of [2126, 1568, 1420, 1100]) for (const n of [1, 4]) for (const way of ways) {
+            head.width = wide * u
+            head.screens = screens(n)
+            head.at = way.length > 1 ? [Places.LAYERS.concat(Places.EVERY).find(p => p.name === way[1]).id].concat(way.slice(2)) : []
+            head.crumbs = way.map((name, i) => ({ name: name, at: head.at.slice(0, i) }))
+            wait(20)
+            const said = way.join(" > ") + ", " + n + " screens, " + wide + ": "
+            if (head.nav.opacity === 0 && !head.nav.visible) { verify(way.length === 1 || wide < 1500, said + "the places are gone"); continue }
+            tryVerify(() => head.nav.x + head.nav.width <= head.tools.x - 8 && head.nav.x >= head.trail.width + 8, 1500,
+                      said + JSON.stringify([head.trail.width, head.nav.x, head.nav.width, head.tools.x, head.brief, head.snug]))
+        }
+    }
+
     Component {
         id: deedsBox
         Item {
