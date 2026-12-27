@@ -122,6 +122,9 @@ def change(args, target="focused"):
         return {"key": ""} | _one(name, name + " is on") if name else None
     if arg == "look" and sub == "lead" and n > 2:
         return {"key": ""} | _one("the screen that leads", "Another screen leads")
+    if arg == "look" and sub == "copy":
+        to = "--to" in args[2:]
+        return {"key": ""} | _one("the screen's look", "Copied look to another screen" if to else "Copied look to every screen")
     if arg == "bar":
         rest = [a for a in _names(args[2:], "--bar", "--screen", "--to", "--island", "--zone", "--as") if a not in ("--list", "--too")]
         if sub == "copy":

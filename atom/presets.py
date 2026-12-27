@@ -139,6 +139,49 @@ def wear_ready(r, ids, ss):
     return failed
 
 
+def copy_screen(src, targets, ss, every=False):
+    """Copy screen `src`'s whole look (wallpaper, per-screen LOOK settings including colours, materials, desktop widgets
+    and size, and taskbar look) onto `targets` in one step (caller keeps the undo step). Returns what couldn't be applied."""
+    from . import bar, screens, walls
+    from .options import effects
+    dst_ids = [t["id"] for t in targets]
+    if not dst_ids:
+        return []
+    wall_changed = False
+    img = Path(src["image"]) if src.get("image") else None
+    if img and not walls.unusable(img):
+        need = [t for t in targets if t.get("image") != str(img)]
+        if need:
+            screens.set_images(need, img)
+            for t in need:
+                t["image"] = str(img)
+            wall_changed = True
+    each_vals, own_vals = {}, {}
+    for o in options.every():
+        if o.part == options.LOOK and o.whose != options.ALL:
+            (own_vals if o.whose == options.OWN else each_vals)[o.path] = options.get(o.path, src["id"])
+    to_all = every and ({src["id"], *dst_ids} >= {s["id"] for s in ss})
+    with util.locked():
+        d = options.Draft()
+        if each_vals:
+            d.want(each_vals, None if to_all else dst_ids)
+        if own_vals:
+            d.want(own_vals, dst_ids)
+        changed = d.write()
+    failed = []
+    try:
+        by_screen = {b["screen"]: b for b in bar.firsts(bar.bars())}
+        if (sb := by_screen.get(src["screen"])) is not None:
+            want = bar.look(sb)
+            for t in targets:
+                if (tb := by_screen.get(t["screen"])) is not None:
+                    bar.wear(tb, want)
+    except Exception as e:
+        util.warn("copying the look's taskbars: %s: %s", type(e).__name__, e)
+        failed.append("the taskbars")
+    return effects.run(changed, themed=wall_changed) + failed
+
+
 def look_now(name, ss):
     """The desk as it is, as a look called `name`. None when no screen shows a wallpaper."""
     shown = [s for s in ss if s["image"]]

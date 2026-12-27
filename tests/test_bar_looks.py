@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from atom import bar, presets, screens, util  # noqa: E402
+from atom import bar, materials, options, presets, screens, util  # noqa: E402
 
 PLAIN = {"location": "bottom", "alignment": "center", "lengthMode": "fill", "hiding": "none", "opacity": "adaptive",
          "floating": False, "floatingApplets": False, "offset": 0, "minimumLength": 2560, "maximumLength": 2560,
@@ -31,11 +31,18 @@ SS = [{"id": "Q", "name": "DP-2", "screen": 0, "main": True, "x": 0, "image": "/
 
 class Bars(unittest.TestCase):
     def setUp(self):
+        self.t = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (self.t / "config").mkdir()
+        (self.t / "state").mkdir()
         self.bars = [atom(1, 0, "bubbles", '{"corner": "soft"}'), atom(2, 1, width=1536),
                      {"id": 9, "kind": "kde", "type": "org.kde.panel", "screen": 1, "geometry": [0, 0, 1536, 960],
                       "location": "top", "height": 40, "order": "", "widgets": []}]
-        self.config, self.windows, self.layouts = [], [], []
-        for p in (mock.patch.object(bar, "bars", lambda: copy.deepcopy(self.bars)),
+        self.config, self.windows, self.layouts, self.applied = [], [], [], []
+        for p in (mock.patch.object(util, "SETTINGS", self.t / "config/settings.json"),
+                  mock.patch.object(util, "STATE", self.t / "state"),
+                  mock.patch.object(util, "_locks", {}),
+                  mock.patch.object(materials, "apply", lambda **kw: self.applied.append("materials")),
+                  mock.patch.object(bar, "bars", lambda: copy.deepcopy(self.bars)),
                   mock.patch.object(bar, "set_config", lambda ids, v: self.config.append((ids, v)) or ids),
                   mock.patch.object(bar, "window", lambda i, v: self.windows.append((i, v))),
                   mock.patch.object(bar, "apply", lambda i, t: self.layouts.append((i, t)) or {"id": i}),
@@ -43,6 +50,7 @@ class Bars(unittest.TestCase):
                   mock.patch.object(screens, "screens", lambda *a: copy.deepcopy(SS))):
             p.start()
             self.addCleanup(p.stop)
+        self.addCleanup(lambda: [util._locks.popitem()[1].close() for _ in range(len(util._locks))])
 
     def command(self, *args):
         out = []
@@ -122,15 +130,34 @@ class Looks(Bars):
         self.assertNotIn("focusShortcut", self.windows[-1][1])
 
     def test_a_copy(self):
+        options.put({"taskbar.material": "liquid", "taskbar.tint": "primary", "taskbar.frost": 6,
+                     "taskbar.docked.tint": "surface", "taskbar.clock.secs": True, "taskbar.tray.apps": "all"}, ["Q"])
+        options.put({"taskbar.material": "solid", "ui.size": 1.3}, ["L"])
         code, out = self.command("copy", "--screen", "DP-2")
         self.assertEqual((code, json.loads(out[0])["copied"]), (0, [2]))
         i, t = self.layouts[0]
         self.assertEqual((i, t["zones"]["start"][0]["widgets"], t["stash"]), (2, ["com.viviatech.launcher"], []))
         self.assertEqual(self.config, [([2], {"Style": "bubbles", "StyleOptions": '{"corner": "soft"}'})])
+        self.assertEqual(options.get("taskbar.material", "L"), "liquid")
+        self.assertEqual(options.get("taskbar.tint", "L"), "primary")
+        self.assertEqual(options.get("taskbar.frost", "L"), 6)
+        self.assertEqual(options.get("taskbar.docked.tint", "L"), "surface")
+        self.assertTrue(options.get("taskbar.clock.secs", "L"))
+        self.assertEqual(options.get("taskbar.tray.apps", "L"), "all")
+        self.assertEqual(options.get("ui.size", "L"), 1.3)                # (each screen keeps its own size)
+        self.assertIn("materials", self.applied)
         with self.assertRaisesRegex(ValueError, "no other Atom bar"):
             self.command("copy", "--screen", "DP-2", "--to", "DP-2")
         with self.assertRaisesRegex(ValueError, "no screen DP-7"):
             self.command("copy", "--screen", "DP-7")
+        # copying to one specific screen (--to) leaves a third screen untouched
+        third = {"id": "T", "name": "HDMI-A-1", "screen": 2, "main": False, "x": 4096, "image": "/w/t.jpg"}
+        self.bars.append(atom(3, 2, "full"))
+        options.put({"taskbar.material": "matte"}, ["Q"])
+        options.put({"taskbar.material": "satin"}, ["T"])
+        with mock.patch.object(screens, "screens", lambda *a: copy.deepcopy(SS + [third])):
+            self.assertEqual(self.command("copy", "--screen", "DP-2", "--to", "eDP-1")[0], 0)
+        self.assertEqual((options.get("taskbar.material", "L"), options.get("taskbar.material", "T")), ("matte", "satin"))
 
     def test_options_on_the_command_line(self):
         self.command("option", "--screen", "DP-2", "gap=wide")

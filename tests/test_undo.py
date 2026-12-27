@@ -363,6 +363,47 @@ class OneWayBack(Desk):
         self.assertIsNone(self.rice("redo")[1])
         self.assertEqual(self.bars[0]["window"]["focusShortcut"], "Meta+Alt+B")
 
+    def test_bar_copy_takes_material_and_settings_in_one_undo_step(self):
+        self.bars[0]["style"] = "bubbles"
+        options.put({"taskbar.material": "liquid", "taskbar.frost": 8, "taskbar.clock.secs": True}, ["Q"])
+        options.put({"taskbar.material": "solid", "taskbar.clock.secs": False}, ["L"])
+        before = self.files()
+        self.assertIsNone(self.rice("bar", "copy", "--screen", "DP-1")[1])
+        self.assertEqual(len(undo.load()["steps"]), 1)
+        self.assertEqual((self.bars[1]["style"], options.get("taskbar.material", "L"), options.get("taskbar.frost", "L"),
+                          options.get("taskbar.clock.secs", "L")), ("bubbles", "liquid", 8, True))
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual(self.files(), before)
+
+    def test_look_copy_copies_a_screens_whole_look_in_one_undo_step(self):
+        """`atom look copy --screen X [--to Y]` puts X's whole look on the other screens (or Y), undoable in one step."""
+        self.ss[0]["image"] = str(self.walls / RED)
+        self.bars[0]["style"] = "bubbles"
+        options.put({"taskbar.material": "liquid", "panels.material": "aurora", "windows.material": "matte",
+                     "ui.size": 1.35, "desk.widgets": ["clock", "weather"]}, ["Q"])
+        options.put({"colours.mood": "neon", "colours.primary": "#ff0066"}, ["Q"])
+        options.put({"taskbar.material": "solid", "panels.material": "solid", "windows.material": "clear",
+                     "ui.size": 1.2, "desk.widgets": ["clock"]}, ["L"])
+        before = self.files()
+        self.assertIsNone(self.rice("look", "copy", "--screen", "DP-1")[1])
+        self.assertEqual(len(undo.load()["steps"]), 1)
+        self.assertEqual(Path(self.ss[1]["image"]).name, RED)
+        self.assertEqual(self.bars[1]["style"], "bubbles")
+        self.assertEqual((options.get("taskbar.material", "L"), options.get("panels.material", "L"),
+                          options.get("windows.material", "L"), options.get("ui.size", "L"),
+                          options.get("desk.widgets", "L")),
+                         ("liquid", "aurora", "matte", 1.35, ["clock", "weather"]))
+        self.assertEqual((options.get("colours.mood", "L"), options.get("colours.primary", "L")), ("neon", "#ff0066"))
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual(self.files(), before)
+        # taking another screen's look onto one screen (--to)
+        self.assertIsNone(self.rice("look", "copy", "--screen", "eDP-1", "--to", "DP-1")[1])
+        self.assertEqual(len(undo.load()["steps"]), 1)
+        self.assertEqual((Path(self.ss[0]["image"]).name, self.bars[0]["style"], options.get("taskbar.material", "Q"),
+                          options.get("colours.primary", "Q")), (BLUE, "islands", "solid", ""))
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual(self.files(), before)
+
 
 class Shell(unittest.TestCase):
     def test_what_reads_the_files_knows_their_format(self):

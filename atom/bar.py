@@ -303,15 +303,35 @@ def wear(b, want, extra=None):
     return changed
 
 
-def copy(source, targets):
-    """Atom bar `source` on the Atom bars `targets` (all from bars()): its islands, its look and its style's options; each
-    keeps its own size, and the widgets it had that the source hasn't go to its stash. A backup first. Returns
-    {"copied": [ids], "backup": folder, "errors": [...]}"""
+def _copy_settings(source, copied_bars, every=False):
+    """Copy the source screen's per-screen `taskbar.*` settings (material, modifiers, docked, widgets) to the copied
+    bars' screens, inside the caller's undo step (no second step)."""
+    from . import screens
+    from .options import effects
+    ss = screens.screens()
+    by = {s["screen"]: s["id"] for s in ss}
+    src = by.get(source["screen"])
+    dst = list(dict.fromkeys(by[b["screen"]] for b in copied_bars if b["screen"] in by and by[b["screen"]] != src))
+    if not src or not dst:
+        return []
+    vals = {o.path: options.get(o.path, src) for o in options.every() if o.whose != options.ALL and o.path.startswith("taskbar.")}
+    to_all = every and ({src, *dst} >= {s["id"] for s in ss})
+    with util.locked():
+        d = options.Draft()
+        d.want(vals, None if to_all else dst)
+        changed = d.write()
+    return effects.run(changed)
+
+
+def copy(source, targets, every=False):
+    """Atom bar `source` on the Atom bars `targets` (all from bars()): its islands, its look, its style's options, and
+    the source screen's taskbar material and taskbar settings; each keeps its own size, and the widgets it had that the
+    source hasn't go to its stash. A backup first. Returns {"copied": [ids], "backup": folder, "errors": [...]}"""
     t = template_of(source)
     if t is None:
         raise ValueError(f"bar {source['id']} has no layout yet")
     t["stash"] = []                     # (what a bar keeps in reserve is its own)
-    where, done, errors = str(backup()), [], []
+    where, done, copied, errors = str(backup()), [], [], []
     for b in targets:
         r = apply(b["id"], t)
         if "error" in r:
@@ -319,6 +339,9 @@ def copy(source, targets):
             continue
         wear(b, look(source))
         done.append(b["id"])
+        copied.append(b)
+    if copied:
+        errors += _copy_settings(source, copied, every=every and not errors)
     util.log("bar %s copied to %s (backup %s)", source["id"], done, where)
     return {"copied": done, "backup": where, "errors": errors}
 
@@ -896,7 +919,7 @@ atom bar style [--bar ID|all] [--screen NAME] [NAME]
 atom bar option [--bar ID|all] [--screen NAME] [KEY=VALUE...]
                                              its style's options (none named: what they are)
 atom bar copy [--bar ID | --screen NAME] [--to NAME]
-                                             that bar on every other screen, or on one: islands, style, settings
+                                             that bar on every other screen, or on one: islands, style, material, settings
 atom bar follow [on|off]                      the islands on the pointer's screen alone, or on every screen
 atom bar new-screens [on|off]                 whether a new screen gets a taskbar
 atom bar layout [--bar ID]                    a bar's islands as a template (JSON, widget plugin names)
@@ -1075,7 +1098,7 @@ def command(args, out=print):
         targets = [b for b in firsts(atom if to is None else _on_screen(to, listed)) if b["screen"] != source["screen"]]
         if not targets:
             raise ValueError("no other Atom bar to copy it to")
-        r = copy(source, targets)
+        r = copy(source, targets, every=(to is None))
         out(json.dumps(r))
         return 1 if r["errors"] else 0
     if verb == "layout":
