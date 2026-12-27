@@ -383,6 +383,66 @@ class Steps(Desk):
         self.rice("undo")
         self.assertEqual(self.files(), before)
 
+    def test_bar_thickness_slider_is_one_step(self):
+        for px in ("52", "56", "60"):
+            self.assertIsNone(self.rice("bar", "set", "--bar", "10", f"thickness={px}")[1])
+        self.assertEqual(len(self.whats()), 1)
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual(self.bars[0]["height"], 48)
+
+    def test_two_choices_for_the_same_setting_are_two_steps(self):
+        """Discrete choices seconds apart never collapse into one step."""
+        self.assertIsNone(self.rice("theme", "set", "--screen", "DP-1", "--mood", "soft")[1])
+        self.assertIsNone(self.rice("theme", "set", "--screen", "DP-1", "--mood", "void")[1])
+        self.assertEqual(len(self.whats()), 2)
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual(options.get("colours.mood", "Q"), "soft")
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual(options.get("colours.mood", "Q"), "neon")
+        self.assertIsNone(self.rice("bar", "style", "--bar", "10", "bubbles")[1])
+        self.assertIsNone(self.rice("bar", "style", "--bar", "10", "full")[1])
+        self.assertEqual(len(self.whats()), 2)
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual(self.bars[0]["style"], "bubbles")
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual(self.bars[0]["style"], "islands")
+
+    def test_accent_reset_and_edge_roundtrip_do_not_undo_earlier_steps(self):
+        """1-bugs.md #11: Mood Neon -> accent -> Back to wallpaper's -> Undo brings the accent back, not the mood."""
+        presets.save_overrides({})
+        self.assertIsNone(self.rice("theme", "set", "--screen", "DP-1", "--mood", "neon")[1])
+        self.assertIsNone(self.rice("theme", "set", "--screen", "DP-1", "--primary", "#123456")[1])
+        self.assertIsNone(self.rice("set", "colours.primary", "none", "--screen", "DP-1")[1])
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual((options.get("colours.mood", "Q"), options.get("colours.primary", "Q")), ("neon", "#123456"))
+        # Edge: Top -> Bottom -> Undo restores Top, never touching the mood/accent before it
+        self.assertIsNone(self.rice("bar", "set", "--bar", "10", "location=top")[1])
+        self.assertIsNone(self.rice("bar", "set", "--bar", "10", "location=bottom")[1])
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual(self.bars[0]["window"]["location"], "top")
+        self.assertEqual((options.get("colours.mood", "Q"), options.get("colours.primary", "Q")), ("neon", "#123456"))
+
+    def test_slider_returned_to_start_does_not_eat_earlier_step(self):
+        self.assertIsNone(self.rice("theme", "set", "--screen", "DP-1", "--mood", "void")[1])
+        self.assertIsNone(self.rice("launcher", "size", "1.4")[1])
+        self.assertIsNone(self.rice("launcher", "size", "1.1")[1])
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual((options.get("launcher.size"), options.get("colours.mood", "Q")), (1.4, "void"))
+        # also when the slider started at its unwritten default (motion.page = 1.0)
+        self.assertIsNone(self.rice("set", "motion.page", "1.5")[1])
+        self.assertIsNone(self.rice("set", "motion.page", "1.0")[1])
+        self.assertIsNone(self.rice("undo")[1])
+        self.assertEqual((options.get("motion.page"), options.get("launcher.size")), (1.5, 1.4))
+
+    def test_unchanged_top_step_never_silently_undoes_earlier_step(self):
+        self.assertIsNone(self.rice("theme", "set", "--screen", "DP-1", "--mood", "void")[1])
+        self.assertIsNone(self.rice("selector", "glide")[1])
+        options.put({"motion.ring": None})                  # (reverted outside undo: top step now matches now)
+        self.assertEqual(self.rice("undo"), ("That's as it was already", None))
+        self.assertEqual(options.get("colours.mood", "Q"), "void")
+        self.assertEqual(self.rice("undo"), ("Undone: the change to the mood", None))
+        self.assertEqual(options.get("colours.mood", "Q"), "neon")
+
     def test_whats_put_on_a_list_is_a_step_by_itself(self):
         for args in (("add", "weather"), ("add", "rings"), ("remove", "clock")):
             self.assertIsNone(self.rice("desk", *args, "--screen", "all")[1])
