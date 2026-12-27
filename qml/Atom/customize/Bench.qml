@@ -76,10 +76,12 @@ Item {
             Component.onCompleted: { if (itNow) it = itNow; if (boxNow) on = boxNow }
             readonly property bool picked: bench.at[1] === isl.key && bench.at.length === 2
             ui: bench.ui
-            // (the name of a small island may be wider than it, as far as half the way to the next)
+            // (the name of a small island may be wider than it: to where the next one's name begins, or half the way to that island)
             readonly property var free: {
-                const i = bench.shown.findIndex(s => s.id === isl.key), of = n => bench.shown[n] ? bench.here(bench.arr.islandRect(bench.shown[n].id)) : null, a = of(i - 1), b = of(i + 1)
-                return { l: a ? (a.x + a.w + isl.on.x) / 2 : bench.close.l, r: b ? (isl.on.x + isl.on.w + b.x) / 2 : bench.close.r }
+                const i = bench.shown.findIndex(s => s.id === isl.key), me = isl.on
+                const of = n => bench.shown[n] ? bench.here(bench.arr.islandRect(bench.shown[n].id)) : null, a = of(i - 1), b = of(i + 1)
+                const aside = (n, r) => { const it = bench.arr.island(bench.shown[n].id); return (r.w - (it ? it.name.length : 0) * bench.ui.d(10) - bench.ui.d(20)) / 2 }
+                return { l: a ? Math.min((a.x + a.w + me.x) / 2, a.x + a.w - aside(i - 1, a)) : bench.close.l, r: b ? Math.max((me.x + me.w + b.x) / 2, b.x + aside(i + 1, b)) : bench.close.r }
             }
             width: bench.flat ? Math.max(bench.ui.d(34), Math.min(name.implicitWidth + bench.ui.d(20), free.r - free.l)) : name.implicitWidth + bench.ui.d(22)
             height: bench.ui.d(28)
