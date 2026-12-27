@@ -103,7 +103,7 @@ QtObject {
         case "lockNow": deeds.page.leave(() => { if (!Shell.dry) sh.exec("lock", ["loginctl", "lock-session"]) }); return
         case "lead": deeds.rice("lead", ["look", "lead", w]); return
         case "fixScreens": deeds.rice("fix", ["displays", "--fix"]); return
-        case "openPanel": deeds.page.leave(() => Shell.open(w, null)); return
+        case "openPanel": deeds.page.leave(() => Shell.open(w, deeds.page.screenName)); return
         case "announce": Announce.show(Shell.screen); return
         case "undo": m.undo(w); return
         case "asOpened": m.asOpened(); return

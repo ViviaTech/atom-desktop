@@ -1,5 +1,7 @@
 import QtQuick
 import QtTest
+import Atom
+import "../../qml/Atom/customize" as Cz
 import "../../qml/Atom/customize/stage.js" as Space
 import "../../qml/Atom/customize/bench.js" as Bench
 import "../../qml/Atom/customize/spots.js" as Spots
@@ -259,5 +261,30 @@ TestCase {
         compare(Find.found([], "x", 8), []); compare(Find.found(Find.all(here(), []), "  ", 8), [])
         const names = Find.found(Find.all(here(), []), "taskbar", 8).map(h => h.name + "/" + (h.to || []).join("/") + (h.row || "") + (h.run || ""))
         compare(names.length, new Set(names).size)                               // (nothing twice)
+    }
+
+    // ---- Deeds (B6: Open it opens on the page's screen) ----
+    Component {
+        id: deedsBox
+        Item {
+            id: boxItem
+            property alias commands: cmd
+            property alias here: hr
+            property alias deeds: dd
+            property var pageObj: ({ screenName: "DP-1", at: ["panels", "control"], leave: f => f(), go: () => {}, back: () => {}, say: () => {}, ask: () => {}, menu: () => {} })
+            Cz.Commands { id: cmd; screenName: "DP-1" }
+            Cz.Here { id: hr; model: cmd }
+            Cz.Deeds { id: dd; c: hr; page: boxItem.pageObj }
+        }
+    }
+    function test_open_panel_opens_on_the_pages_screen() {
+        const box = createTemporaryObject(deedsBox, this)
+        verify(box)
+        Shell.close(Shell.kind, true)
+        Shell.open("customize", "DP-1")
+        box.deeds.run("openPanel", "control")
+        compare(Shell.kind, "control")
+        compare(Shell.screen, "DP-1")
+        Shell.close(Shell.kind, true)
     }
 }
