@@ -199,7 +199,7 @@ PlasmoidItem {
         Layout.preferredHeight: root.upright ? Layout.minimumHeight : -1
         Layout.fillHeight: !root.upright
         Layout.fillWidth: root.upright
-        function replace() { if (roomBtn.visible) roomBtn.place(); if (stackIsland.visible) stackIsland.place(); sys.place() }
+        function replace() { for (const isl of [notesIsland, roomBtn, stackIsland, sys]) if (isl.visible) isl.place() }
         onWidthChanged: Qt.callLater(compact.replace)
         onHeightChanged: Qt.callLater(compact.replace)
 
