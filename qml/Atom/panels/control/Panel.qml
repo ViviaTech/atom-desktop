@@ -38,11 +38,14 @@ SheetContent {
         tip.off()
         switches.fresh()
         switches.enter(light ? switches.wide.concat(switches.rounds) : null)
-        if (!light) RoomLight.refresh()
+        if (!light && !Shell.looking) RoomLight.refresh()
         forceActiveFocus()
     }
-    onVisibleChanged: RoomLight.watch("control/" + screenName, visible)
-    Component.onDestruction: RoomLight.watch("control/" + screenName, false)
+    // Background Customize previews (Shell.looking) and Quick Settings (light) never watch the Room hub.
+    readonly property bool roomWatched: !cc.light && cc.visible && !Shell.looking
+    onRoomWatchedChanged: RoomLight.watch("control/" + cc.screenName, cc.roomWatched)
+    Component.onCompleted: if (cc.roomWatched) RoomLight.watch("control/" + cc.screenName, true)
+    Component.onDestruction: RoomLight.watch("control/" + cc.screenName, false)
     Switches {
         id: switches
         pal: cc.pal; ui: cc.ui

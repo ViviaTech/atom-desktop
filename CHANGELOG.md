@@ -202,6 +202,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 - A button that is only an icon says its name after a moment, with the mouse and with the keys.
 - What you copied before has a button at the top (Meta+V still opens it).
 - The microphone's level is on the Sound devices page.
+- Opening it no longer wakes the room's lights when they're out of reach: only the Room panel does, and the Customize page's
+  picture of the panels leaves them alone.
 - Over a bright window, the small text in panels stays readable on every see-through material.
 - A panel never covers the taskbar it came from: if it's too tall for the screen, it scrolls, or puts part of itself beside the rest.
 

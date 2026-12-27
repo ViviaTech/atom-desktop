@@ -152,13 +152,18 @@ Item {
     // ------------------------------------------------------------------ who's looking
     property var viewers: ({})
     readonly property bool watched: Object.keys(viewers).length > 0
+    // Only the Room panel wakes offline hub hardware (e.g. BLE discovery); Control Center just refreshes state.
     function watch(key, on) {
         if (!!viewers[key] === !!on) return
         const next = Object.assign({}, viewers)
         if (on) next[key] = true
         else delete next[key]
         viewers = next
-        if (on && active) { refresh(); wake(); loadScreenItems() }
+        if (on && active) {
+            refresh()
+            if (String(key).startsWith("room/")) wake()
+            loadScreenItems()
+        }
     }
 
     // ------------------------------------------------------------------ primary light (lamp_http_v1)

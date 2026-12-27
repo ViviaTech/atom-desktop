@@ -24,10 +24,13 @@ SheetContent {
     readonly property int columns: (showLamp ? 1 : 0) + (showStrip ? 1 : 0) + (showScreen ? 1 : 0) + extraIds.length
     implicitWidth: columns > 1 ? columns * colW + (columns - 1) * u(25) : colW + u(40)
     implicitHeight: Math.min(col.implicitHeight, maxHeight)            // (taller than the room there is: it scrolls)
-    function enter() { lights.refresh(); lights.loadScreenItems(); forceActiveFocus() }
+    function enter() { if (!Shell.looking) { lights.refresh(); lights.loadScreenItems() } forceActiveFocus() }
     function openStudio() { if (lights.studioUrl) { Shell.close(); Qt.openUrlExternally(lights.studioUrl) } }
-    Component.onCompleted: RoomLight.watch("room/" + screenName, true)
-    Component.onDestruction: RoomLight.watch("room/" + screenName, false)
+    // Background Customize previews (Shell.looking) never watch or wake the Room hub.
+    readonly property bool roomWatched: rp.visible && !Shell.looking
+    onRoomWatchedChanged: RoomLight.watch("room/" + rp.screenName, rp.roomWatched)
+    Component.onCompleted: if (rp.roomWatched) RoomLight.watch("room/" + rp.screenName, true)
+    Component.onDestruction: RoomLight.watch("room/" + rp.screenName, false)
 
     // ------------------------------------------------------------------ bits
     component Caption: Text {
