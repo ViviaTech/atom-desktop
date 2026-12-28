@@ -30,6 +30,7 @@ before the change.
 | 17 | Unified desktop customization: taskbar, materials, desktop widgets, clock & depth | 15 | built 2026-12-26, to try |
 | 18 | The rest of the theming: everything KDE still asks for in a window of its own | 17 | built 2026-12-26, to try; two parts left |
 | 19 | Pointers: a framework for 2D and 3D ones, and the cat | 17 (its page), a spike first | very large |
+| 20 | Speed: switching themes, the graphics card's spikes, memory | - (before 13's render loop) | medium |
 
 The numbers stay when a batch is done. Do 1 to 5 in order (3 and 4 can swap). Between them, or whenever a change of subject helps: 10 after 2, 7 at any
 time. "Lab first" means the design is settled in the Atom lab before any QML is written.
@@ -78,11 +79,8 @@ Debian): `tools/nested/test-install.sh` runs all of it on a machine nobody has t
 
 Measure with `tools/memory.py` (PSS+swap); the hourly log is in `~/.local/state/rice/memory.log`.
 
-- [ ] **Check the daily climb once more.** 2026-12-22: the climb to 2 GB is gone (four screens: 0.8 GB fresh, 0.9 GB after
-  an evening, 1.2 GB after 23 hours), and nothing Atom does by itself grows: `tools/nested/soak.sh` repeats the launcher,
-  panels, notifications, windows, titles, Glimpse, wallpapers and unplugged screens, and each goes flat by the third
-  round. Left: read `memory.log` after a normal day on this version (2026-12-23: no shell has run over 2 hours on it
-  yet). If it still climbs, it's in what the soak can't do (real apps' tray icons, window previews).
+- [x] **The daily climb** (looked at again 2026-12-28): there is none any more. A shell that ran 21 hours stood at 1.1 GB with four screens, as it
+  had since its first half hour, and didn't move in nine hours of nobody there. What's left to win is what it starts with and what screens leave behind (20).
 - [ ] **Basic render loop (one render thread for all windows)** (~260 MB). Needs an A/B test by eye
   at 144/160 Hz for smoothness. Last, so the comparison isn't mixed with the other changes.
 
@@ -315,3 +313,77 @@ manifest, as materials, bar styles and lock faces are), with a gallery, a live t
 - [ ] **For the people who make them**: a contract (README, a schema, `rice.py pointer check DIR`), a workbench that plays every trigger by hand
   and shows the state it's in, a budget it warns about (triangles, texture size, milliseconds a frame), and a small example of each kind.
   A dropped-in pointer is data and shaders, never code that runs.
+
+## 20. Speed: switching themes, the graphics card's spikes, memory
+
+An audit on the real session, 2026-12-28 (four screens; an RTX 4060 and a Radeon 680M; the numbers are from screens KWin drew without showing
+them, at 60 Hz). Everything here leaves the look as it is, and each item says how. In the order of what they give. The first two together, tried
+on the running shell: the shell stands still for 1.1 s in all of a switch instead of 4.2, and 0.19 s at the longest instead of 1.85.
+
+- [ ] **The taskbar's widgets without Plasma's hidden popups.** *Why:* this is the freeze when a theme is switched. A widget that prefers its
+  compact form gets a popup window from Plasma for its full one, straight away. Ours have nothing in it (`fullRepresentation: Item {}`), but the
+  windows are there: 32 with four screens. When the colours change, each is told once per colour, and works out its frame's mask anew every time.
+  Changing only KDE's colour scheme stops the shell for 2.5 to 2.7 s with them and 0.26 s without; they also take 174 MB for that moment, and
+  stay when their screen is gone. *How:* `preferredRepresentation: fullRepresentation`, as `tiling` has, in the eleven that don't (button, clock,
+  launcher, network, quick, session, status, storage, sysstats, claude, gemini). What Plasma's wrapper gave comes from one of ours, shared: the
+  tooltip (as AppletSlot rules it), Tab, Space and Enter, the name and the press for a screen reader. `compactRepresentationItem` becomes
+  `fullRepresentationItem` where it's read (PortalHost, status, claude with its ClawdRoof, gemini). *The look:* the same item, drawn by
+  the same code in the same place; every widget's size to be compared before and after. Tiny popups instead don't help (tried). *Mind:*
+  - `AppletSlot`'s `expanded` keeps reading `compactRepresentationItem`: Plasma counts a widget drawn whole as always open, and every island would stay lit.
+  - The wrapper is the root, so the `Layout` hints and what others read of the item (`says`, `fitWidths`, Clawd's places) are on it. It lives in `qml/Atom`.
+  - Its tooltip goes away over an open sheet and under notifications, as `AppletSlot.tipArea` does now by the name of Plasma's wrapper.
+  - Space and Enter call `Plasmoid.activated` today, which only the launcher answers; `status` has four islands, each with a name of its own.
+  - `PortalHost` tries the compact item first, then the full one: people's add-ons still have the old form. `docs/examples/bar`, `docs/ADDONS.md` and the
+    words in `atom/addons/check.py` change with it. The launcher's `onExpandedChanged` can go once Meta is seen to work without it.
+  - Done when the shell has no `AppletPopup` of ours, and `test-reader.sh` and `test-bar-layouts.sh` pass.
+- [ ] **One palette for each screen, and a fade only where it's seen.** *Why:* every widget has a RicePalette of its own: 60 with four screens, each
+  fading 22 colours. That's 1.2 to 1.4 s of work, so the fade that is in sight runs at 10 to 25 frames a second. The islands are on one screen
+  only; the others fade unseen. Fading only the bar in sight: 0.73 s. *How:* the colours and their fade live once per screen, `RicePalette`
+  reads them (its `ground` and inks stay its own, and so do palettes that are `given`), and what isn't shown rests: a `live` switch its owner sets from
+  `Shell.barShown` or its window, as `RicePalette` itself can't import Atom. *The look:* the same fade, smoother. *Mind:* what comes into sight in the
+  middle of a fade joins it where it is; had it taken the new colours at once, it would jump back. A screen's colours go when the screen does.
+- [ ] **A screen's pictures made side by side, and all screens recoloured together.** *Why:* a new wallpaper needs three pictures for each screen, made
+  one after another; the first screen has its colours after 2.2 s, the last after 4.9. Made first and six at a time (one thread each): the last after
+  3.3 s, the whole switch 5.0 s instead of 6.4, and the files are the same to the byte. *How:* in `screens.apply_screens`: all pictures in a pool, then
+  every palette worked out, then written in one go with KDE's scheme right behind. What nobody watches (the login screen's stage, the terminal's
+  logo) after that. And the pictures of the last 40 or so wallpapers stay (under 1.5 MB a wallpaper and screen) where now only the present one's do, so
+  going back to a look makes none. *Mind:* the palettes are all written before KDE's scheme changes (that's when the widgets read them); `util.make`
+  needs a name of its own per thread; `reconcile.tidy` throws away the pictures of screens that aren't there, which TV focus would trigger: the
+  oldest unused go instead.
+- [ ] **A copy or a download redraws the whole screen all the time.** *Why:* the line of a running job glides to each new value (`JobLines.qml`,
+  `Behavior on width`), values come faster than the glide ends, and it's in the window that spans the screen: every frame is drawn for as
+  long as the copy runs. The graphics card goes from 2% to 28% and from 4.3 to 8.7 W at 60 Hz, more at 144. *How:* the line takes at most
+  four values a second, its words too, and glides only over a big jump; the start, the end and a failure show at once, so a quick copy still fills.
+  `Toasts` also works out its cards again at every change of a job (`rev++`). *The look:* on a copy of a minute that's a pixel or two a step.
+- [ ] **The shell knows when the screens are off.** *Why:* with every screen dark it still uses 6% of a core with its helpers: animations, KDE's
+  sensors twice a second, `nvidia-smi` and the agents' watcher every few seconds, all night. *How:* displayd says it on the Bus (not `rgb.py watch`:
+  that belongs to a module), as a `Shell.screensOff` of its own, and what repeats rests behind it. On waking everything is read once. *Mind:* it isn't
+  put into `Shell.barShown`, which `FloorWindow` reads the other way round. KDE's sensors only stop with `enabled: false` (`Vitals`, network): a slow rate
+  doesn't do it, and bars that aren't shown gain from that by day too. *The look:* nothing can be seen then.
+- [ ] **Gemini's signs while it works** (after the one above). *Why:* the star, the meter's wave and the gravity wave run without end (`GeminiStar`,
+  `HorizonMeter`, `GravityWave`), so the bar in sight is drawn at the screen's full rate for as long as an agent works: 16 to 18% of a core against 1, and
+  about half of what the graphics card then does. They rest on a covered bar, but not with the screens off. AGENTS.md rules this out for the bar.
+  *How:* one clock for all three, 20 to 30 steps a second whatever the screen's rate, none with the motion turned off; the open panel keeps its own.
+  *The look:* the same movement; compare it by eye at 160 Hz.
+- [ ] **Nothing over a full-screen game.** *Why:* with the app drawer on, an unseen strip of 3 pixels lies over every full-screen window (`edgeWin`
+  in glimpse) so that resting at the edge opens the drawer. It's the only thing of Atom's that stays there, and KWin gives the screen straight to a
+  game only when nothing lies over it: otherwise it draws every frame of the game once more. Read from the code and seen in KWin's list of
+  windows; what it costs has to be measured in a game on a real screen. *How:* the edge is watched from KWin (`rice_islands` follows the pointer
+  already), and the strip comes only once the pointer is at the edge. *The look:* the strip shows nothing until then anyway. *Mind:* the drawer can be on any
+  edge, so the script needs each screen's; and a window that appears under a still pointer may not hear of it, so the script starts and ends the wait.
+- [ ] **What screens leave behind.** *Why:* from four screens to one (TV focus) the shell keeps 679 MB; one that has only had one holds 396. *How:* the
+  popups are 67 MB of it (first item). Then `WindowRest`, which the other windows have, for `ClawdRoof` (Plasma keeps the widgets of a screen that's gone, and
+  three roofs stay with a render thread each), `FloorWindow` and glimpse's windows; and once it's calm after a screen left, a tidy of QML's memory and
+  `malloc_trim` from atom-native (about 10 ms; glibc only): 526 MB with all of it. *The look:* only windows nobody sees.
+- [ ] **Smaller ones.** The first is a few lines and can be done any time, as can `WindowRest` above:
+  - `WatchHub` (atom-native, `filewatch.cpp`) looks at all of its 154 files again after every change to one, and after every watch that's added:
+    once per turn of the event loop is enough.
+  - `kde_set` starts `kwriteconfig6` once per key, 31 times in a switch (0.9 s together): one program that takes them all, with its locks and notices.
+  - `kscreen-doctor` is asked four times in a switch: keep its answer (`displays.probe`) until Atom changes something itself.
+  - The rounded corners make KWin take every window for see-through (`MarkWindowsTranslucent`), so what's behind is drawn too, and three empty windows of
+    Atom's lie over the desktop at rest (the sheet, the launcher for ten minutes, the drawer). Together about a fifth of KWin's work while a window
+    plays video, but under a watt, and the windows wait there so they open at once: only if the corners' build is changed anyway.
+  - The launcher draws at 30 frames a second while it's open, for the dot that circles: with its new look (10).
+
+Measured and not worth doing: loading the keyboard, the power page and the game menu only when needed (24 to 30 MB for all of them, on every
+screen, and they'd open late).
