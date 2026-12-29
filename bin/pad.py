@@ -405,9 +405,11 @@ class Activity:
         return None
 
 
-# ---------------------------------------------------------------------------- the KWin script
+# ---------------------------------------------------------------------------- the KWin scripts
 FOCUS_JS = r"""
-// Atom Pad: tell the controller daemon which window has the focus (it leaves the controller to games)
+// Atom Pad: tell the controller daemon which window has the focus (it leaves the controller to games,
+// and Meta+Esc opens the game menu even when no controller is connected). Pointer tracking lives in
+// CURSOR_JS and is loaded only while a controller is connected.
 const seen = {};
 function report() {
     const w = workspace.activeWindow;
@@ -427,7 +429,20 @@ workspace.windowActivated.connect(w => { hook(w); report(); });
 workspace.windowRemoved.connect(w => { delete seen[w.internalId]; });
 hook(workspace.activeWindow);
 report();
-// and KWin's active screen (the pointer's, or the focused window's): where the on-screen keyboard comes up
+// and KWin's active screen on window activation (where the on-screen keyboard comes up)
+function where() {
+    const o = workspace.activeScreen;
+    callDBus("org.viviatech.AtomPad", "/Pad", "org.viviatech.AtomPad", "Screen", o ? String(o.name || "") : "");
+}
+workspace.windowActivated.connect(where);
+where();
+"""
+SCRIPT_NAME = "atom-pad-focus"
+
+CURSOR_JS = r"""
+// Atom Pad: loaded only while a controller is connected. Tracks the pointer's screen (for the on-screen
+// keyboard) and whether the pointer rests over a focused X11 window (its I-beam cursor says a text field
+// was clicked; KWin has no property for "X11", its class name says it).
 let screen = "";
 function where() {
     const o = workspace.activeScreen;
@@ -439,8 +454,6 @@ function where() {
 workspace.cursorPosChanged.connect(where);
 workspace.windowActivated.connect(where);
 where();
-// and whether the pointer is over an X11 app that has the focus (its text fields are told by the pointer's shape;
-// KWin has no property for "X11", its class name says it)
 const x11 = w => !!w && String(w).startsWith("KWin::X11Window");
 let active = false, over = false;
 function look() {
@@ -454,7 +467,48 @@ workspace.cursorPosChanged.connect(look);
 workspace.windowActivated.connect(activated);
 activated();
 """
-SCRIPT_NAME = "atom-pad-focus"
+CURSOR_SCRIPT_NAME = "atom-pad-cursor"
+
+
+class CursorWatch:
+    """Gates KWin's cursorPosChanged script on connected gamepads so mouse motion does zero JS/D-Bus work
+    when no controller is connected."""
+
+    def __init__(self, load_fn, unload_fn, on_inactive=None):
+        self._load = load_fn
+        self._unload = unload_fn
+        self._on_inactive = on_inactive
+        self.ready = False
+        self.loaded = False
+        self.want = False
+
+    def start(self, active):
+        self.ready = True
+        self.want = bool(active)
+        if self.want:
+            self.loaded = bool(self._load())
+        else:
+            self._unload(force=True)
+            self.loaded = False
+            if self._on_inactive:
+                self._on_inactive()
+
+    def set_active(self, active):
+        self.want = bool(active)
+        if not self.ready:
+            return
+        if self.want and not self.loaded:
+            self.loaded = bool(self._load())
+        elif not self.want and self.loaded:
+            self._unload(force=False)
+            self.loaded = False
+            if self._on_inactive:
+                self._on_inactive()
+
+    def stop(self):
+        if self.loaded:
+            self._unload(force=False)
+            self.loaded = False
 
 
 # ---------------------------------------------------------------------------- the daemon
@@ -541,6 +595,7 @@ def run():
     class Daemon:
         def __init__(self):
             self.pads = {}
+            self.on_pads_changed = None
             self.front = True           # this session is the one on the screens
             self.shell = ""             # the shell's open surface (launcher, power...: they read the pad)
             self.locked = False         # KWin's screen locker is active (org.freedesktop.ScreenSaver)
@@ -672,6 +727,8 @@ def run():
                 if p not in paths:
                     self.drop(self.pads[p])
             self.apply_mode()
+            if self.on_pads_changed:
+                self.on_pads_changed(bool(self.pads))
 
         def in_front(self, front):
             """Another session came on the screens, or this one is back (pads.watch_front; not knowing changes nothing)."""
@@ -698,6 +755,8 @@ def run():
             self.stick_dir = None
             self.chordheld = dict.fromkeys(self.chordheld, False)
             self.chord_done = False
+            if self.on_pads_changed:
+                self.on_pads_changed(bool(self.pads))
 
         def release_all(self):
             self.osk_up()
@@ -1520,7 +1579,46 @@ def run():
     svc = Service(name, PATH)  # noqa: F841
     log("on the bus as", name.get_name(), bus.get_unique_name())
 
-    # KWin: the focused window (games), and whether a text field has the focus (the keyboard)
+    # KWin: the focused window (games), and pointer tracking only while a controller is connected
+    cursor_seq = 0
+
+    def load_cursor_script():
+        nonlocal cursor_seq
+        cursor_seq += 1
+        js = CACHE / "kwin-pad" / f"cursor-{os.getpid()}-{cursor_seq}.js"
+        js.parent.mkdir(parents=True, exist_ok=True)
+        for old in js.parent.glob("cursor-*.js"):
+            old.unlink(missing_ok=True)
+        js.write_text(CURSOR_JS)
+        try:
+            s = dbus.Interface(bus.get_object("org.kde.KWin", "/Scripting", introspect=False), "org.kde.kwin.Scripting")
+            if s.isScriptLoaded(CURSOR_SCRIPT_NAME):
+                s.unloadScript(CURSOR_SCRIPT_NAME)
+            sid = s.loadScript(str(js), CURSOR_SCRIPT_NAME)
+            bus.get_object("org.kde.KWin", f"/Scripting/Script{sid}", introspect=False).run(dbus_interface="org.kde.kwin.Script")
+        except dbus.DBusException as err:
+            log("KWin cursor script:", err.get_dbus_message())
+            return False
+        log("KWin cursor script loaded:", sid)
+        return True
+
+    def unload_cursor_script(force=False):
+        try:
+            s = dbus.Interface(bus.get_object("org.kde.KWin", "/Scripting", introspect=False), "org.kde.kwin.Scripting")
+            if s.isScriptLoaded(CURSOR_SCRIPT_NAME):
+                s.unloadScript(CURSOR_SCRIPT_NAME)
+                if not force:
+                    log("KWin cursor script unloaded")
+        except dbus.DBusException as err:
+            if not force:
+                log("KWin cursor script unload:", err.get_dbus_message())
+
+    def reset_over_x11():
+        d.over_x11 = False
+
+    cursor_watch = CursorWatch(load_cursor_script, unload_cursor_script, on_inactive=reset_over_x11)
+    d.on_pads_changed = cursor_watch.set_active
+
     def load_script():
         js = CACHE / "kwin-pad" / f"focus-{os.getpid()}.js"     # (a fresh path: KWin caches scripts by path)
         js.parent.mkdir(parents=True, exist_ok=True)
@@ -1537,6 +1635,7 @@ def run():
             log("KWin script:", err.get_dbus_message())
         else:
             log("KWin script loaded:", sid)
+        cursor_watch.start(bool(d.pads))
         return False
     GLib.timeout_add(300, load_script)
 
@@ -1597,6 +1696,7 @@ def run():
     try:
         loop.run()
     finally:
+        cursor_watch.stop()
         d.release_all()
         d.send(d.mods.set(live=False))
         for pad in list(d.pads.values()):

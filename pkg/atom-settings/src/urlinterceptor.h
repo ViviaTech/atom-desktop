@@ -1,7 +1,6 @@
 #pragma once
 
 #include <QList>
-#include <QPair>
 #include <QQmlAbstractUrlInterceptor>
 #include <QString>
 #include <QUrl>
@@ -20,7 +19,6 @@ private:
     struct Rule {
         QString suffix;
         QUrl target;
-        bool checkExists = false;
     };
 
     QList<Rule> m_rules;

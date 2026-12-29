@@ -2,7 +2,6 @@
 
 #include <QDir>
 #include <QFileInfo>
-#include <QLoggingCategory>
 
 UrlInterceptor::UrlInterceptor(const QString &repoRoot)
     : log(qEnvironmentVariableIsSet("ATOM_SWAP_LOG"))
@@ -11,11 +10,13 @@ UrlInterceptor::UrlInterceptor(const QString &repoRoot)
 
     auto addLocal = [this, &swapsDir](const QString &suffix, const QString &fileName) {
         const QString fullPath = QDir(swapsDir).filePath(fileName);
-        m_rules.append(Rule{suffix, QUrl::fromLocalFile(fullPath), true});
+        if (QFileInfo::exists(fullPath)) {
+            m_rules.append(Rule{suffix, QUrl::fromLocalFile(fullPath)});
+        }
     };
 
     auto addQrc = [this](const QString &suffix, const QString &qrcUrl) {
-        m_rules.append(Rule{suffix, QUrl(qrcUrl), false});
+        m_rules.append(Rule{suffix, QUrl(qrcUrl)});
     };
 
     // Kirigami layout & chrome swaps
@@ -37,11 +38,12 @@ UrlInterceptor::UrlInterceptor(const QString &repoRoot)
         QStringLiteral("qml/AtomSettings/skin/org/kde/kirigami/forms/private/atom"));
     auto addForm = [this, &formsDir](const QString &styleName, const QString &fileName) {
         const QString fullPath = QDir(formsDir).filePath(fileName);
-        m_rules.append(Rule{
-            QStringLiteral("kirigami/forms/private/%1/%2").arg(styleName, fileName),
-            QUrl::fromLocalFile(fullPath),
-            true,
-        });
+        if (QFileInfo::exists(fullPath)) {
+            m_rules.append(Rule{
+                QStringLiteral("kirigami/forms/private/%1/%2").arg(styleName, fileName),
+                QUrl::fromLocalFile(fullPath),
+            });
+        }
     };
     for (const QString &styleName : {QStringLiteral("cards"), QStringLiteral("flat")}) {
         addForm(styleName, QStringLiteral("Form.qml"));
@@ -85,9 +87,6 @@ QUrl UrlInterceptor::intercept(const QUrl &url, DataType type)
 
     for (const Rule &rule : std::as_const(m_rules)) {
         if (s.endsWith(rule.suffix)) {
-            if (rule.checkExists && !QFileInfo::exists(rule.target.toLocalFile())) {
-                continue;
-            }
             if (log) {
                 qInfo("SWAP %s -> %s", qPrintable(s), qPrintable(rule.target.toString()));
             }

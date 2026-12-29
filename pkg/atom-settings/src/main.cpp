@@ -2,6 +2,7 @@
 #include "atomkeys.h"
 #include "displaybackend.h"
 #include "holidays.h"
+#include "kconfigbatch.h"
 #include "settingshost.h"
 #include "singleinstance.h"
 #include "skintheme.h"
@@ -93,6 +94,10 @@ int main(int argc, char **argv)
     if (argc > 1 && qstrcmp(argv[1], "--holidays") == 0) {
         const QCoreApplication app(argc, argv);
         return Holidays::print(QCoreApplication::arguments().mid(2));
+    }
+    if (argc > 1 && qstrcmp(argv[1], "--kconfig-batch") == 0) {
+        const QCoreApplication app(argc, argv);
+        return KConfigBatch::run();
     }
 
     const bool preNoSkin = hasArg(argc, argv, "--no-skin");

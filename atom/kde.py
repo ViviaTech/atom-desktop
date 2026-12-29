@@ -1,8 +1,10 @@
 """KDE's own configuration: reading and writing its config files, the colour scheme the theme generates
 (RiceA/RiceB), the Plasma Style variant and the lock screen's wallpaper, and how Plasma's image wallpaper fades
 from one picture to the next (wallpaper_fade)."""
+import json
 import os
 import re
+import subprocess
 from pathlib import Path
 
 from . import changes, palette, util
@@ -72,11 +74,44 @@ def kde_dump(groups):
                      + "".join(f"{k}={v}\n" for k, v in keys.items()) for name, keys in groups.items())
 
 
+# Minimum changed keys before spawning atom-settings --kconfig-batch beats per-key kwriteconfig6
+# (atom-settings links Qt6Quick/KF6 ~22 ms startup vs ~5 ms per kwriteconfig6 invocation).
+BATCH_MIN_KEYS = 5
+
+
+def _kconfig_batch(path, todo, notify):
+    """Write all pending keys for `path` in one process via atom-settings --kconfig-batch. Returns True on success."""
+    helper = HOME / ".local/bin/atom-settings"
+    if not helper.is_file():
+        return False
+    payload = json.dumps({
+        "file": str(path),
+        "notify": bool(notify),
+        "groups": [
+            [list(g), {k: (None if v is None else (str(v).lower() if isinstance(v, bool) else str(v)))
+                       for k, v in ks.items()}]
+            for g, ks in todo.items()
+        ],
+    })
+    try:
+        r = subprocess.run([str(helper), "--kconfig-batch"], input=payload,
+                           check=False, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as e:
+        util.warn("atom-settings --kconfig-batch: %s", e)
+        return False
+    if r.returncode != 0:
+        util.warn("atom-settings --kconfig-batch exited %s: %s",
+                  r.returncode, (r.stderr or r.stdout).strip()[-400:])
+        return False
+    return True
+
+
 def kde_set(name, groups, notify=False):
-    """Set keys in a KDE config file, running kwriteconfig6 (which locks the file, so it can't race the
-    app that owns it) only for the keys that differ. groups: {group or (group, subgroup): {key: value}};
-    None deletes a key. name: a file in ~/.config or an absolute path. What it changes is recorded first
-    (atom/changes.py). `notify`: the programs that listen are told. Returns True if anything changed."""
+    """Set keys in a KDE config file, batching multi-key updates through atom-settings --kconfig-batch (or falling
+    back to kwriteconfig6, both using KConfig's file locking) only for the keys that differ. groups: {group or
+    (group, subgroup): {key: value}}; None deletes a key. name: a file in ~/.config or an absolute path. What it
+    changes is recorded first (atom/changes.py). `notify`: the programs that listen are told. Returns True if
+    anything changed."""
     path = Path(name) if Path(name).is_absolute() else HOME / ".config" / name
     have = kde_read(path)
     todo = {}
@@ -89,6 +124,10 @@ def kde_set(name, groups, notify=False):
             todo.setdefault(g, {})[k] = v
     changes.keys(path, {g: {k: (have.get(g, {}).get(k), None if v is None else raw(v)) for k, v in ks.items()}
                         for g, ks in todo.items()})
+    if not todo:
+        return False
+    if sum(len(ks) for ks in todo.values()) >= BATCH_MIN_KEYS and _kconfig_batch(path, todo, notify):
+        return True
     for g, keys in todo.items():
         for k, v in keys.items():
             cmd = ["kwriteconfig6", *(["--notify"] if notify else []), "--file", str(path)]
@@ -97,7 +136,7 @@ def kde_set(name, groups, notify=False):
             cmd += ["--key", k] + (["--delete"] if v is None else
                                    [str(v).lower() if isinstance(v, bool) else str(v)])
             util.run(*cmd)
-    return bool(todo)
+    return True
 
 
 def tell(*signals):

@@ -433,5 +433,90 @@ class IdleActivity(unittest.TestCase):
             self.assertFalse(pad.screens_off([]))
 
 
+class CursorGating(unittest.TestCase):
+    """cursorPosChanged KWin tracking is loaded only while at least one gamepad is connected;
+    windowActivated / Focus stays active unconditionally so Meta+Esc game menu always works."""
+
+    def test_focus_script_has_no_cursor_tracking_and_keeps_focus_and_screen(self):
+        self.assertNotIn("cursorPosChanged", pad.FOCUS_JS)
+        self.assertIn("workspace.windowActivated.connect", pad.FOCUS_JS)
+        self.assertIn('"Focus"', pad.FOCUS_JS)
+        self.assertIn('"Screen"', pad.FOCUS_JS)
+        self.assertIn("hook(workspace.activeWindow)", pad.FOCUS_JS)
+        self.assertIn("report();", pad.FOCUS_JS)
+
+    def test_cursor_script_tracks_cursor_and_refreshes_immediately_on_load(self):
+        self.assertIn("workspace.cursorPosChanged.connect(where)", pad.CURSOR_JS)
+        self.assertIn("workspace.cursorPosChanged.connect(look)", pad.CURSOR_JS)
+        self.assertIn("workspace.windowActivated.connect(activated)", pad.CURSOR_JS)
+        self.assertIn('"Screen"', pad.CURSOR_JS)
+        self.assertIn('"OverX11"', pad.CURSOR_JS)
+        self.assertIn("where();", pad.CURSOR_JS)
+        self.assertIn("activated();", pad.CURSOR_JS)
+
+    def test_cursor_watch_lifecycle_and_transitions(self):
+        events = []
+        load_ok = [True]
+
+        def load():
+            events.append("load")
+            return load_ok[0]
+
+        def unload(force=False):
+            events.append(("unload", force))
+
+        def inactive():
+            events.append("inactive")
+
+        cw = pad.CursorWatch(load, unload, on_inactive=inactive)
+        # Before start() (D-Bus not ready yet), pad count updates are queued without loading
+        cw.set_active(True)
+        self.assertEqual(events, [])
+        self.assertFalse(cw.loaded)
+
+        # Startup with 0 pads cleans up any stale script and stays unloaded
+        cw.start(False)
+        self.assertEqual(events, [("unload", True), "inactive"])
+        self.assertFalse(cw.loaded)
+        events.clear()
+
+        # 0 -> 1 pad loads once; 1 -> 2 pads does not reload
+        cw.set_active(True)
+        cw.set_active(True)
+        self.assertEqual(events, ["load"])
+        self.assertTrue(cw.loaded)
+        events.clear()
+
+        # 1 -> 0 pads unloads and resets over_x11; repeated False is a no-op
+        cw.set_active(False)
+        cw.set_active(False)
+        self.assertEqual(events, [("unload", False), "inactive"])
+        self.assertFalse(cw.loaded)
+        events.clear()
+
+        # Failed load stays unloaded so a later connect retries cleanly
+        load_ok[0] = False
+        cw.set_active(True)
+        self.assertFalse(cw.loaded)
+        load_ok[0] = True
+        cw.set_active(True)
+        self.assertTrue(cw.loaded)
+        events.clear()
+
+        # Shutdown unloads cleanly
+        cw.stop()
+        cw.stop()
+        self.assertEqual(events, [("unload", False)])
+        self.assertFalse(cw.loaded)
+
+    def test_cursor_watch_starts_loaded_when_pad_already_connected(self):
+        events = []
+        cw = pad.CursorWatch(lambda: events.append("load") or True,
+                             lambda force=False: events.append(("unload", force)))
+        cw.start(True)
+        self.assertEqual(events, ["load"])
+        self.assertTrue(cw.loaded)
+
+
 if __name__ == "__main__":
     unittest.main()

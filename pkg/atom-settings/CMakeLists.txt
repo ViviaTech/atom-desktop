@@ -42,6 +42,8 @@ add_executable(atom-settings
     src/atomkeys.cpp
     src/holidays.h
     src/holidays.cpp
+    src/kconfigbatch.h
+    src/kconfigbatch.cpp
     src/singleinstance.h
     src/singleinstance.cpp
 )
