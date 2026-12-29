@@ -35,16 +35,28 @@ class GeminiRest(unittest.TestCase):
             self.assertNotIn("FrameAnimation", code, f.name)
 
     def test_shader_is_built_from_its_source(self):
-        frag, built = UI / "gravity_wave.frag", UI / "gravity_wave.frag.qsb"
-        self.assertIn("-o gravity_wave.frag.qsb gravity_wave.frag", frag.read_text())
-        self.assertGreater(built.stat().st_size, 1000)
+        import hashlib
+        import json
         import shutil
         import subprocess
+        frag, built, stamp = UI / "gravity_wave.frag", UI / "gravity_wave.frag.qsb", UI / "gravity_wave.frag.sha256"
+        self.assertIn("-o gravity_wave.frag.qsb gravity_wave.frag", frag.read_text())
+        self.assertGreater(built.stat().st_size, 1000)
+        want_hash = hashlib.sha256(frag.read_bytes()).hexdigest()
+        self.assertEqual(stamp.read_text().strip(), want_hash,
+                         "gravity_wave.frag changed: rebuild gravity_wave.frag.qsb and update gravity_wave.frag.sha256")
         qsb = next((q for q in ("/usr/lib/qt6/bin/qsb", shutil.which("qsb") or "") if q and Path(q).exists()), None)
         if qsb:
+            def reflect(path):
+                out = subprocess.run([qsb, "-d", str(path)], check=True, capture_output=True, text=True).stdout
+                m = re.search(r"Reflection info:\s*(\{.*?\n\})", out, re.S)
+                self.assertIsNotNone(m, f"no reflection info in qsb -d output for {path}")
+                targets = re.findall(r"^\s*Shader \d+:.*$", out, re.M)
+                return targets, json.loads(m.group(1))
             with tempfile.TemporaryDirectory() as d:
-                subprocess.run([qsb, "--glsl", "300 es,150,330", "--hlsl", "50", "--msl", "12", "-o", f"{d}/x.qsb", str(frag)], check=True, capture_output=True)
-                self.assertEqual(Path(d, "x.qsb").read_bytes(), built.read_bytes(), "run the command in gravity_wave.frag's header")
+                fresh = Path(d, "x.qsb")
+                subprocess.run([qsb, "--glsl", "300 es,150,330", "--hlsl", "50", "--msl", "12", "-o", str(fresh), str(frag)], check=True, capture_output=True)
+                self.assertEqual(reflect(fresh), reflect(built), "run the command in gravity_wave.frag's header")
 
 
 if __name__ == "__main__":

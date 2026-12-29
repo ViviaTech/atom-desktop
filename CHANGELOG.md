@@ -6,6 +6,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 
 ## Unreleased
 
+- **Portable colour analysis & shader checks:** keep OKLab conversion strictly IEEE-754 scalar across CPU vector extensions while keeping NumPy-accelerated clustering, and validate the Gemini wave shader via source hash and `qsb` reflection across Qt shader-compiler versions.
+
 ## 2.0.0-alpha.5 (2026-12-29)
 
 **Performance hotfix: faster theme switching, lower GPU and CPU load, and cleaner memory**

@@ -138,15 +138,6 @@ def rgb_csv(h):
 # _swatches and _analysis for the Customize page.
 
 _LIN_BYTE = tuple(_lin(i / 255) for i in range(256))
-_LIN_LUT = None
-
-
-def _lin_lut():
-    global _LIN_LUT
-    if _LIN_LUT is None:
-        import numpy as np
-        _LIN_LUT = np.array(_LIN_BYTE, dtype=np.float64)
-    return _LIN_LUT
 
 
 def _lab(r, g, b):
@@ -165,31 +156,46 @@ def analyse(img, k=6):
     from PIL import Image
     im = Image.open(img).convert("RGB")
     im.thumbnail((96, 96))
-    arr = np.frombuffer(im.tobytes(), dtype=np.uint8).reshape(-1, 3)
-    n = len(arr)
-    rgb = _lin_lut()[arr]
-    r, g, b = rgb[:, 0], rgb[:, 1], rgb[:, 2]
-    l = 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b
-    m = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b
-    s = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b
-    l = np.copysign(np.abs(l) ** (1 / 3), l)
-    m = np.copysign(np.abs(m) ** (1 / 3), m)
-    s = np.copysign(np.abs(s) ** (1 / 3), s)
-    pL = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s
-    pa = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s
-    pb = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
-    chroma = np.hypot(pa, pb)
-    L = sum(pL.tolist()) / n
-    c_sum = sum(chroma.tolist())
+    raw = im.tobytes()
+    lut = _LIN_BYTE
+    copysign = math.copysign
+    hypot = math.hypot
+    third = 1 / 3
+    pL_l, pa_l, pb_l = [], [], []
+    aL, aa, ab = pL_l.append, pa_l.append, pb_l.append
+    # Scalar IEEE-754 OKLab (avoids cross-CPU NumPy SIMD FMA / libmvec pow 1-ULP drift), cached per unique RGB
+    cache = {}
+    for i in range(0, len(raw), 3):
+        rgb = raw[i:i + 3]
+        v = cache.get(rgb)
+        if v is None:
+            r, g, b = lut[rgb[0]], lut[rgb[1]], lut[rgb[2]]
+            l = 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b
+            m = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b
+            s = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b
+            l = copysign(abs(l) ** third, l)
+            m = copysign(abs(m) ** third, m)
+            s = copysign(abs(s) ** third, s)
+            v = (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+                 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+                 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s)
+            cache[rgb] = v
+        aL(v[0]); aa(v[1]); ab(v[2])
+    n = len(pL_l)
+    chroma = [hypot(a, b) for a, b in zip(pa_l, pb_l)]
+    L = sum(pL_l) / n
+    c_sum = sum(chroma)
     C = c_sum / n
-    vivid = int(np.count_nonzero(chroma > 0.10)) / n
-    sa = sum(pa.tolist())
-    sb = sum(pb.tolist())
+    vivid = sum(1 for c in chroma if c > 0.10) / n
+    sa, sb = sum(pa_l), sum(pb_l)
     hue = math.degrees(math.atan2(sb, sa)) % 360
     # how much of the colour points one way (1 = one hue throughout, 0 = opposite hues cancelling)
-    consistency = math.hypot(sa, sb) / max(1e-9, c_sum)
+    consistency = hypot(sa, sb) / max(1e-9, c_sum)
 
-    # k-means, seeded deterministically from lightness quantiles
+    # k-means, seeded deterministically from lightness quantiles (NumPy argmin + left-to-right bincount)
+    pL = np.array(pL_l, dtype=np.float64)
+    pa = np.array(pa_l, dtype=np.float64)
+    pb = np.array(pb_l, dtype=np.float64)
     order = np.argsort(pL, kind="stable")
     seeds = order[[int((j + 0.5) * n / k) for j in range(k)]]
     cL, ca, cb = pL[seeds].copy(), pa[seeds].copy(), pb[seeds].copy()
@@ -204,7 +210,7 @@ def analyse(img, k=6):
         ca[nz] = np.bincount(labels, weights=pa, minlength=k)[nz] / counts[nz]
         cb[nz] = np.bincount(labels, weights=pb, minlength=k)[nz] / counts[nz]
     weights = [int(c) / n for c in counts]
-    clusters = sorted(({"L": float(L_), "C": math.hypot(float(a_), float(b_)),
+    clusters = sorted(({"L": float(L_), "C": hypot(float(a_), float(b_)),
                         "H": math.degrees(math.atan2(float(b_), float(a_))) % 360,
                         "w": w, "hex": _lab_hex(float(L_), float(a_), float(b_))}
                        for L_, a_, b_, w in zip(cL, ca, cb, weights) if w > 0),
