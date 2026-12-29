@@ -9,6 +9,7 @@ Item {
     property real pace: -1                  // 0..100, or < 0 to hide
     property bool hot: false
     property bool shimmer: false
+    property real t: 0                      // the clock's (WaveClock.qml): where the shimmer is, once along in 2.1 s
     property bool animate: true
     property string starStyle: "iridescent"
     property color trackColor: Qt.rgba(1, 1, 1, 0.13)
@@ -66,23 +67,16 @@ Item {
         // Subtle traveling light shimmer while Gemini is active
         Rectangle {
             id: wave
-            visible: meter.shimmer && meter.animate && fillClip.width > 4
+            visible: meter.shimmer && meter.animate && Tokens.speed > 0 && fillClip.width > 4
             width: Math.max(12, meter.width * 0.45)
             height: parent.height
             y: 0
-            x: -width
+            x: visible ? -width + (meter.width + 2 * width) * (meter.t / 2.1 % 1) : -width
             gradient: Gradient {
                 orientation: Gradient.Horizontal
                 GradientStop { position: 0.0; color: "transparent" }
                 GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.48) }
                 GradientStop { position: 1.0; color: "transparent" }
-            }
-            NumberAnimation on x {
-                running: wave.visible
-                from: -wave.width
-                to: meter.width + wave.width
-                duration: 2100
-                loops: Animation.Infinite
             }
         }
     }

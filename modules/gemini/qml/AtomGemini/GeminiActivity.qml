@@ -5,13 +5,14 @@ import Rice
 // Live Antigravity / Gemini activity from two zero-polling event-driven sources:
 //   1. Native Antigravity hooks: ~/.cache/gemini/activity.json (written by bin/gemini-hook.sh)
 //   2. T3 Code live run state:   watches ~/.t3/userdata/statev2.sqlite-wal via Atom.Native FileWatch
-//      and queries bin/t3-activity.py (read-only SQLite, ~10 ms) only when the WAL changes.
+//      and queries bin/t3-activity.py (read-only SQLite) after the WAL changed. Every provider's agents write to that file, many
+//      times a second while one works: a program is started for it once in 2.5 s at most while a run goes on, in 1.5 s while none does.
 // Drives the soft quadrupole gravity waves around the Gemini star while Gemini/Antigravity works.
 Item {
     id: ga
     visible: false
 
-    property bool active: true
+    property bool active: true                  // somebody can see it: else nothing is asked, and once as it's seen again
     property var last: null                     // {event, tool, model, ts} from hook
     property bool t3Running: false              // true while T3 Code has an active antigravity run
     property real now: Date.now() / 1000
@@ -66,7 +67,7 @@ Item {
                 }
                 if (ga.probeAgain) {
                     ga.probeAgain = false
-                    t3Debounce.restart()
+                    ga.plan()
                 }
             }
             disconnectSource(source)
@@ -79,15 +80,24 @@ Item {
         lastProbeMs = Date.now()
         sh.connectSource('python3 "$HOME/.config/plasma-rice/modules/gemini/bin/t3-activity.py" antigravity #t3act')
     }
+    // Something was written: look a moment later, or when it's time again. What's written after a look is looked at too (the next one is
+    // planned at once), so neither a start nor an end is missed.
+    readonly property int gap: t3Running ? 2500 : 1500
+    property real wroteMs: 0
     function scheduleProbe() {
         if (!active) return
-        // While already known running, avoid spamming during dense streaming writes, but ALWAYS
-        // run a trailing-edge check ~600 ms after writes stop so completion clears immediately.
-        const since = Date.now() - lastProbeMs
-        t3Debounce.interval = t3Running && since < 2000 ? 750 : 250
-        t3Debounce.restart()
+        wroteMs = Date.now()
+        quiet.restart()
+        plan()
     }
-    Timer { id: t3Debounce; interval: 250; onTriggered: ga.probeT3() }
+    function plan() {
+        if (!active || due.running) return
+        due.interval = Math.max(250, lastProbeMs + gap - Date.now())
+        due.start()
+    }
+    Timer { id: due; onTriggered: ga.probeT3() }
+    // it has gone quiet: once more, if the last look came right on top of the last words
+    Timer { id: quiet; interval: 1200; onTriggered: if (ga.lastProbeMs < ga.wroteMs + 250) ga.plan() }
 
     property QtObject walWatch: null
     property QtObject dbWatch: null
@@ -104,5 +114,9 @@ Item {
         }
         if (active) probeT3()
     }
-    onActiveChanged: if (active) probeT3()
+    onActiveChanged: {
+        if (!active) { due.stop(); quiet.stop() }
+        else if (Date.now() - lastProbeMs >= gap) probeT3()
+        else plan()
+    }
 }

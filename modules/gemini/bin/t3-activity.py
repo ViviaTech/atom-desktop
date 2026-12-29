@@ -4,7 +4,7 @@
 Reads ~/.t3/userdata/statev2.sqlite in read-only mode (no writes, no locks held) and prints:
     {"running": <int>, "status": "running"|"idle", "ts": <epoch>}
 
-Used by qml/Rice/GeminiActivity.qml (triggered only via inotify when statev2.sqlite-wal changes,
+Used by AtomGemini/GeminiActivity.qml (triggered only via inotify when statev2.sqlite-wal changes,
 zero polling when idle) so Gemini's Antigravity gravity waves animate in real time while T3 Code
 is actively thinking or running tools, and settle calmly the moment the turn finishes.
 """

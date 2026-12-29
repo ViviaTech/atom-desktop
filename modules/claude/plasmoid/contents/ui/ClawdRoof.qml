@@ -75,6 +75,8 @@ Window {
     readonly property real dpr: win.devicePixelRatio || 1
     function snap(v) { return Math.round(v * dpr) / dpr }
 
+    // (Plasma keeps the widgets of a screen that's gone: their roofs give back what they were drawn with)
+    WindowRest { window: win; resting: !win.visible }
     InputMask {
         window: win
         shapes: {

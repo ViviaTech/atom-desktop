@@ -7,27 +7,15 @@ Item {
     id: root
     property string starStyle: "iridescent"     // "iridescent" | "google4"
     property bool hot: false
-    property bool floating: false
-    property bool animate: true
+    // it floats while Gemini works: up and down and a little larger, once in 2.9 s, by the clock's steps (WaveClock.qml)
+    property real t: 0
+    property real sway: 0                       // 0: still .. 1
     property color warnColor: "#ff9e64"
     property color hotColor: "#f7768e"
 
-    property real bobY: 0
-    property real bobScale: 1
-
-    SequentialAnimation {
-        running: root.floating && root.animate && root.visible
-        loops: Animation.Infinite
-        onRunningChanged: if (!running) { root.bobY = 0; root.bobScale = 1 }
-        ParallelAnimation {
-            NumberAnimation { target: root; property: "bobY"; to: -1.4; duration: 1450; easing.type: Easing.InOutSine }
-            NumberAnimation { target: root; property: "bobScale"; to: 1.06; duration: 1450; easing.type: Easing.InOutSine }
-        }
-        ParallelAnimation {
-            NumberAnimation { target: root; property: "bobY"; to: 0.5; duration: 1450; easing.type: Easing.InOutSine }
-            NumberAnimation { target: root; property: "bobScale"; to: 1.0; duration: 1450; easing.type: Easing.InOutSine }
-        }
-    }
+    readonly property real swing: Math.cos(2 * Math.PI * t / 2.9)
+    readonly property real bobY: sway * (0.95 * swing - 0.45)
+    readonly property real bobScale: 1 + sway * 0.03 * (1 - swing)
 
     Canvas {
         id: cv

@@ -9,8 +9,8 @@ import Rice
 
 // Gemini usage meter with Antigravity gravity waves in the panel (no mascot, no rings).
 // Data:    ~/.t3/caches/antigravity.json (live T3 Code Antigravity quota windows) and
-//          ~/.cache/gemini-usage.json (standalone local cache): qml/Rice/GeminiUsage.qml
-// Activity: ~/.cache/gemini/activity.json (Antigravity hooks via bin/gemini-hook.sh): qml/Rice/GeminiActivity.qml
+//          ~/.cache/gemini-usage.json (standalone local cache): AtomGemini/GeminiUsage.qml
+// Activity: ~/.cache/gemini/activity.json (Antigravity hooks via bin/gemini-hook.sh): AtomGemini/GeminiActivity.qml
 PlasmoidItem {
     id: root
 
@@ -41,7 +41,8 @@ PlasmoidItem {
     readonly property bool covered: Windows.isFullscreen(myScreenName) || !Shell.barShown(myScreenName)
 
     GeminiUsage { id: limits; fast: root.panelOpen; busy: root.working; active: root.live }
-    GeminiActivity { id: act; active: root.live }
+    GeminiActivity { id: act; active: root.live && !Shell.screensOff }
+    WaveClock { id: clock; working: root.working; ripples: root.ripplesOn; seen: !Shell.screensOff && (!root.covered || root.panelOpen) }
     RiceShell {
         id: sh
         onNewData: (source, data) => disconnectSource(source)
@@ -193,9 +194,8 @@ PlasmoidItem {
                     anchors.centerIn: parent
                     width: Math.round(46 * root.uiScale)
                     height: Math.round(38 * root.uiScale)
-                    active: root.working
-                    ripplesEnabled: root.ripplesOn
-                    animate: !root.covered
+                    energy: clock.energy
+                    phase: 1.4 + clock.t
                     hot: root.hot
                     starStyle: root.starStyle
                 }
@@ -205,8 +205,8 @@ PlasmoidItem {
                     height: width
                     starStyle: root.starStyle
                     hot: root.hot
-                    floating: root.working && root.ripplesOn
-                    animate: !root.covered
+                    t: clock.t
+                    sway: clock.energy
                     warnColor: pal.orange
                     hotColor: pal.red
                 }
@@ -226,6 +226,7 @@ PlasmoidItem {
                     pace: root.session.pace
                     hot: root.session.pct >= 88
                     shimmer: root.working
+                    t: clock.t
                     animate: !root.covered
                     starStyle: root.starStyle
                     ink: pal.fg
@@ -298,9 +299,8 @@ PlasmoidItem {
                                 GravityWave {
                                     anchors.centerIn: parent
                                     width: 86; height: 68
-                                    active: root.working
-                                    ripplesEnabled: root.ripplesOn
-                                    animate: root.panelOpen
+                                    energy: clock.energy
+                                    phase: 1.4 + clock.t
                                     hot: root.hot
                                     starStyle: root.starStyle
                                 }
@@ -309,8 +309,8 @@ PlasmoidItem {
                                     width: 26; height: 26
                                     starStyle: root.starStyle
                                     hot: root.hot
-                                    floating: root.working && root.ripplesOn
-                                    animate: root.panelOpen
+                                    t: clock.t
+                                    sway: clock.energy
                                     warnColor: pal.orange
                                     hotColor: pal.red
                                 }
@@ -321,7 +321,7 @@ PlasmoidItem {
                             visible: root.hasData || root.working
                             text: root.limited ? "limit" : root.working ? "active" : root.stale ? "idle" : "synced"
                             dot: true
-                            pulse: root.working && root.panelOpen
+                            pulse: root.working && root.panelOpen && !Shell.screensOff
                             tint: root.limited ? pal.red : root.working ? "#9b72cb" : root.stale ? pal.outline : pal.green
                             tooltip: root.hasData ? "Updated " + root.ago(limits.updatedAgo) : "No usage data yet"
                         }
@@ -389,6 +389,7 @@ PlasmoidItem {
                                     pace: card.info.pace
                                     hot: card.isHot
                                     shimmer: root.working && card.modelData.key === "session"
+                                    t: clock.t
                                     animate: root.panelOpen
                                     starStyle: root.starStyle
                                     ink: pal.fg
