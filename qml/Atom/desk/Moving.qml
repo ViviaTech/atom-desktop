@@ -11,7 +11,7 @@ Item {
     property string screenName: ""
     property string video: ""           // "": the wallpaper is a picture
     readonly property bool covered: Windows.isFullscreen(screenName) || Windows.maximized[screenName] === true
-    readonly property bool rests: dark || Tokens.speed === 0 || Shell.holdsScreen(screenName) || Shell.posed === screenName
+    readonly property bool rests: dark || Shell.screensOff || Tokens.speed === 0 || Shell.holdsScreen(screenName) || Shell.posed === screenName
                                   || (covered && Prefs.get("wallpaper.rest_covered") === true) || (Battery.unplugged && Prefs.get("wallpaper.rest_battery") === true)
     readonly property bool plays: hold.item !== null && hold.item.moving
 
@@ -43,10 +43,11 @@ Item {
     property bool came: true
     Timer {
         interval: 4000; repeat: true
-        running: m.now !== "" && m.kept && (!m.rests || m.dark)
+        running: m.now !== "" && m.kept && !Shell.screensOff && (!m.rests || m.dark)
         onRunningChanged: m.came = true
         onTriggered: { m.dark = !m.came; m.came = false; if (m.Window.window) m.Window.window.update() }
     }
+    Connections { target: Shell; function onScreensOffChanged() { m.dark = false } }        // (told outright: it goes on at once as they wake)
     Connections { target: m.Window.window; enabled: !m.came; function onFrameSwapped() { m.came = true; m.dark = false } }
 
     readonly property string says: now ? (plays ? "plays" : "rests") : "still"

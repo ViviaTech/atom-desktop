@@ -97,7 +97,8 @@ PlasmoidItem {
     // ------------------------------------------------------------------ palette and sizes
     // this screen's wallpaper palette (rice.py), which also names the pre-blurred wallpaper band
     // used as the glass backdrop
-    RicePalette { id: ricePal; output: root.screenName }
+    // (the drawer is there on every screen, wherever the bar's islands are)
+    RicePalette { id: ricePal; output: root.screenName; live: root.drawer && !root.fsMode || Shell.barShown(root.screenName) }
     readonly property alias pal: ricePal
     readonly property real uiScale: pal.uiScale        // bar widgets (rice settings "bar_scale")
     readonly property real topScale: pal.topScale      // the top band (rice settings "top_scale")
@@ -407,6 +408,19 @@ PlasmoidItem {
     property var running: ({})          // app key -> { count, active, attention }
     property string runningKey: ""
     property bool fsMode: false          // a fullscreen window covers this screen
+    // ... and it's a game's (Windows.isGame), or it isn't known yet: nothing of ours lies over one, not even a strip that can't be
+    // seen: KWin hands the screen straight to a window only while it's alone there, and draws every frame of it once more otherwise
+    property bool fsGame: true
+    property string fsWho: ""            // its app and process, while there is one
+    onFsWhoChanged: {
+        const who = fsWho, at = who.lastIndexOf("|")
+        fsGame = true
+        if (who) Windows.isGame(who.slice(0, at), Number(who.slice(at + 1)), yes => {
+            if (!root || root.fsWho !== who) return
+            root.fsGame = yes
+            if (Shell.debug) console.warn("ATOM glimpse over a fullscreen window:", yes ? "a game's, nothing" : "its edge")
+        })
+    }
     property int tick: 0                 // bumped on every model change: the band's icons re-read their windows
     signal republish()
     function scheduleScan() { Qt.callLater(scan) }
@@ -439,7 +453,7 @@ PlasmoidItem {
         const R = TaskManager.AbstractTasksModel
         const map = {}
         let fs = false
-        let corner = ""
+        let corner = "", who = ""
         const m = myGeometry, into = sideways ? stripHeight : 0, from = m.y + (sideways ? ends.top : stripHeight)
         const cx = buttons.side === "left" ? m.x + into + 12 : m.x + m.width - into - 12, cy = from + 12
         let top = true          // allTasks is most recent first: the first window on this screen is on top
@@ -461,6 +475,7 @@ PlasmoidItem {
                 top = false
                 fs = allTasks.data(idx, R.IsFullScreen) === true
                     || (allTasks.data(idx, R.IsMaximized) !== true && covers(allTasks.data(idx, R.Geometry), myGeometry))
+                if (fs) who = String(allTasks.data(idx, R.AppId) || "") + "|" + (allTasks.data(idx, R.AppPid) || 0)
             }
             // the window whose corner is right beside the strip's
             const g = allTasks.data(idx, R.Geometry)
@@ -474,6 +489,7 @@ PlasmoidItem {
             runningKey = key
             running = map
         }
+        if (who !== fsWho) fsWho = who
         if (fs !== fsMode) fsMode = fs
         if (corner === "-" || fs || !cornerSide) corner = ""
         if (corner !== cornerWindow) { cornerWindow = corner; if (Shell.debug) console.warn("ATOM glimpse corner", corner ? "a window's" : "free") }
@@ -827,6 +843,7 @@ PlasmoidItem {
             readonly property int deep: root.stripHeight + root.fillet
             width: root.sideways ? deep : modelData.screen.width
             height: root.sideways ? root.along : deep
+            WindowRest { window: bandWin; resting: !bandWin.visible }
             InputMask {
                 window: bandWin
                 shapes: [root.sideways ? { x: bandWin.modelData.edge === "right" ? bandWin.width - root.stripHeight : 0, y: 0, width: root.stripHeight, height: bandWin.height }
@@ -998,9 +1015,10 @@ PlasmoidItem {
 
     // ------------------------------------------------------------------ fullscreen edge
     // Only exists while a fullscreen window covers this screen: rest on the drawer's edge for
-    // dwellDelay ms (a line fills meanwhile) and the band drops in over the fullscreen window.
+    // dwellDelay ms (a line fills meanwhile) and the band drops in over the fullscreen window. Not over a game
+    // (fsGame).
     Instantiator {
-        model: root.drawer && root.fsMode ? root.spots : []
+        model: root.drawer && root.fsMode && !root.fsGame ? root.spots : []
         delegate: Window {
             id: edgeWin
             required property var modelData         // { screen, edge }

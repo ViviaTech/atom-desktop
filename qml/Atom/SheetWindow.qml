@@ -56,7 +56,7 @@ Window {
     LayerShell.Window.activateOnShow: false
     LayerShell.Window.wantsToBeOnActiveScreen: false
 
-    RicePalette { id: pal; output: win.screenName; ground: Prefs.ground("panels", Prefs.material(pal, "panels"), pal) }
+    RicePalette { id: pal; output: win.screenName; live: win.visible; ground: Prefs.ground("panels", Prefs.material(pal, "panels"), pal) }
     readonly property real ui: pal.uiScale
 
     // a panel of ours is open on this screen

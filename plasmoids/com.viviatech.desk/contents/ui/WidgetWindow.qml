@@ -63,8 +63,8 @@ Window {
 
     // ---- the window
     screen: qs
-    x: qs.virtualX                              // keep Qt's idea of the position on this screen,
-    y: qs.virtualY                              // or it re-homes the window to another one
+    x: qs ? qs.virtualX : 0                     // (none for a moment as its screen goes) keep Qt's idea of the position on this screen,
+    y: qs ? qs.virtualY : 0                     // or it re-homes the window to another one
     // KWin can report a stray enter for the neighbouring screen (fractional scales round the edge over the seam) and Qt follows it;
     // without this, the next show would put the surface on that screen
     onScreenChanged: if (qs && qs.name && screen?.name !== qs.name) screen = qs
@@ -81,6 +81,7 @@ Window {
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
     LayerShell.Window.activateOnShow: false
     LayerShell.Window.wantsToBeOnActiveScreen: false
+    WindowRest { window: ww; resting: !ww.visible }
     InputMask {
         window: ww
         enabled: true

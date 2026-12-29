@@ -11,6 +11,7 @@ BarButton 1.0 BarButton.qml
 Frost 1.0 Frost.qml
 Gpus 1.0 Gpus.qml
 Vitals 1.0 Vitals.qml
+singleton Sensed 1.0 Sensed.qml
 DeskWidget 1.0 desk/DeskWidget.qml
 DeskFigure 1.0 desk/DeskFigure.qml
 WidgetView 1.0 desk/WidgetView.qml

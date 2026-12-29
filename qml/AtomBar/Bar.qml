@@ -121,7 +121,11 @@ Item {
     // 0 free .. 1 docked, eased (the old Colorizer morph: DOCK_MS 260, OutCubic): styles blend their looks on it
     property real dock: bar.docked ? 1 : 0
     Behavior on dock { NumberAnimation { duration: Tokens.ms(260); easing.type: Easing.OutCubic } }
-    RicePalette { id: barPal; output: bar.screenName }
+    RicePalette {
+        id: barPal
+        output: bar.screenName
+        live: Shell.barShown(bar.screenName) || Shell.pictured === bar.screenName || Shell.posed === bar.screenName
+    }
     readonly property RicePalette pal: barPal
 
     // ---- the style ----

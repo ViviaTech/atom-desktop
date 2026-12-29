@@ -48,7 +48,7 @@ Window {
     LayerShell.Window.activateOnShow: lead
     LayerShell.Window.wantsToBeOnActiveScreen: false
 
-    RicePalette { id: pal; output: pw.screenName }
+    RicePalette { id: pal; output: pw.screenName; live: pw.visible }
     readonly property real ui: Math.max(1, pal.uiScale)
     function u(n) { return Math.round(n * ui) }
     readonly property color ring: pal.light ? pal.fg : "#ffffff"

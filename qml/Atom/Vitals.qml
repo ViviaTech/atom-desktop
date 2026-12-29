@@ -1,9 +1,8 @@
 import QtQuick
-import org.kde.ksysguard.sensors as Sensors
 import Rice
 
 // How hard the machine works, for whoever draws it (the taskbar's system rings, the desktop's): the processor and the memory from
-// KDE's sensors, the graphics cards from Gpus.qml.
+// KDE's sensors (Sensed.qml, the whole shell's), the graphics cards from Gpus.qml.
 //
 //   Vitals { id: vitals; running: shown; eager: popupOpen }
 //     vitals.stats     [{ key: "cpu" | "mem" | "gpu", label, icon, value (%), from, to (the palette's names), sub }], the last one only
@@ -17,16 +16,21 @@ import Rice
 Item {
     id: vitals
     visible: false
-    property bool running: true                 // somebody can see it: read them every 2.5 s
+    property bool running: true                 // somebody can see it: read them every 2.5 s (not at all while every screen is off)
     property bool eager: false                  // every second
     readonly property Gpus gpus: cards
-    readonly property int rate: eager ? 1000 : running ? 2500 : 10000
-
-    Sensors.Sensor { id: cpu;     sensorId: "cpu/all/usage";               updateRateLimit: vitals.rate }
-    Sensors.Sensor { id: cpuTemp; sensorId: "cpu/all/averageTemperature";  updateRateLimit: vitals.rate }
-    Sensors.Sensor { id: mem;     sensorId: "memory/physical/usedPercent"; updateRateLimit: vitals.rate }
-    Sensors.Sensor { id: memUsed; sensorId: "memory/physical/used";        updateRateLimit: vitals.rate }
-    Sensors.Sensor { id: memTot;  sensorId: "memory/physical/total";       updateRateLimit: 60000 }
+    readonly property bool reading: running && !Shell.screensOff
+    readonly property int me: Sensed.newcomer()
+    readonly property int asks: !reading ? 0 : eager ? 2 : 1
+    onAsksChanged: Sensed.ask(me, "machine", asks)
+    Component.onDestruction: Sensed.ask(me, "machine", 0)
+    // what they said last: while nobody can see this it stays as it is, though the sensors go on for others
+    property var said: ({ cpu: 0, cpuTemp: 0, mem: 0, memUsed: 0, memTotal: 0 })
+    Binding {
+        target: vitals; property: "said"; when: vitals.reading; restoreMode: Binding.RestoreNone
+        value: ({ cpu: vitals.num(Sensed.cpu), cpuTemp: vitals.num(Sensed.cpuTemp), mem: vitals.num(Sensed.mem),
+                  memUsed: vitals.num(Sensed.memUsed), memTotal: vitals.num(Sensed.memTotal) })
+    }
     function num(s) { const v = Number(s.value); return isFinite(v) ? v : 0 }
 
     RiceShell {
@@ -40,7 +44,7 @@ Item {
         id: cards
         found: Shell.gpus ? Shell.gpus.found : null
         memo: Shell.gpus ? Shell.gpus.memo : ({})
-        running: vitals.running
+        running: vitals.reading
         interval: vitals.eager ? 1000 : 2500
         eager: vitals.eager
         // one fixed command line while the same GPUs are awake: a repeating name for RiceShell
@@ -48,10 +52,11 @@ Item {
         onLost: { if (Shell.gpus) Shell.gpus.asked = false; vitals.find() }
     }
     Component.onCompleted: {
+        Sensed.ask(me, "machine", asks)
         if (!Shell.gpus) Shell.gpus = ({ found: null, memo: {}, asked: false })
-        if (running) find()
+        if (reading) find()
     }
-    onRunningChanged: if (running) find()
+    onReadingChanged: if (reading) find()
     function find() {
         const share = Shell.gpus
         if (!share || share.asked) return
@@ -66,13 +71,13 @@ Item {
 
     // a GPU's while they aren't known yet (most machines have one: no widening a moment after login)
     readonly property bool hasGpu: !cards.ready || cards.readable
-    readonly property var loads: [num(cpu), num(mem), cards.load]
-    readonly property real memory: num(memTot)
+    readonly property var loads: [said.cpu, said.mem, cards.load]
+    readonly property real memory: said.memTotal
     readonly property var stats: [
         { key: "cpu", label: "CPU", icon: "memory", value: loads[0], from: "primary", to: "secondary",
-          sub: cpuTemp.value ? Math.round(num(cpuTemp)) + "°C" : "" },
+          sub: said.cpuTemp ? Math.round(said.cpuTemp) + "°C" : "" },
         { key: "mem", label: "RAM", icon: "memory_alt", value: loads[1], from: "secondary", to: "tertiary",
-          sub: (num(memUsed) / 1073741824).toFixed(1) + " / " + Math.round(num(memTot) / 1073741824) + " GB" },
+          sub: (said.memUsed / 1073741824).toFixed(1) + " / " + Math.round(said.memTotal / 1073741824) + " GB" },
     ].concat(hasGpu ? [
         { key: "gpu", label: "GPU", icon: "stadia_controller", value: loads[2], from: "tertiary", to: "primary", sub: gpuSub() },
     ] : [])

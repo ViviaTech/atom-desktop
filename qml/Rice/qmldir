@@ -2,6 +2,8 @@ module Rice
 singleton Tokens Tokens.qml
 singleton Things Things.qml
 RicePalette RicePalette.qml
+singleton PaletteHub PaletteHub.qml
+PaletteScreen PaletteScreen.qml
 Ring Ring.qml
 RingGlyph RingGlyph.qml
 HistoryGraph HistoryGraph.qml

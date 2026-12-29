@@ -21,6 +21,10 @@ Item {
         const l = slot.host.model, at = M.locate(l, slot.appletId)
         return at && !at.stash ? l.zones[at.zone][at.island].id : ""
     }
+    // somebody can see its widget: the islands are here, or a panel (its own, maybe) or the Customize page's picture is up on this screen
+    // (Rice RicePalette: only then does it follow a fade of the colours)
+    readonly property bool seen: Shell.barShown(slot.host.screenName) || Shell.pictured === slot.host.screenName || Shell.posed === slot.host.screenName
+                                 || (Shell.kind !== "" && Shell.screen === slot.host.screenName)
 
     // KDE's widgets draw in KDE's colours, which are the leading screen's: on this bar they're its own screen's, or dark text
     // would stand on a dark bar where another screen is a light one

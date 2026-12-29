@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Window
 import org.kde.plasma.plasmoid
-import org.kde.ksysguard.sensors as Sensors
 import org.kde.plasma.networkmanagement as PlasmaNM
 import Atom
 import Rice
@@ -22,13 +21,21 @@ PlasmoidItem {
     readonly property BarContext ctx: fit.context
     readonly property real ui: pal.uiScale * ctx.grow
 
-    // a bar whose islands are on another screen (kwin/rice_islands) samples slowly
-    readonly property bool sampling: Shell.barShown(myScreenName)
-    readonly property int rate: panelOpen ? 1000 : sampling ? 2500 : 10000
-    Sensors.Sensor { id: down; sensorId: "network/all/download"; updateRateLimit: root.rate }
-    Sensors.Sensor { id: up; sensorId: "network/all/upload"; updateRateLimit: root.rate }
-    Sensors.Sensor { id: downAll; sensorId: "network/all/totalDownload"; updateRateLimit: 10000; enabled: root.panelOpen }
-    Sensors.Sensor { id: upAll; sensorId: "network/all/totalUpload"; updateRateLimit: 10000; enabled: root.panelOpen }
+    // a bar whose islands are on another screen (kwin/rice_islands) asks for nothing and stays as it is, nor does any while the screens
+    // are off (KDE's sensors, the whole shell's: Atom Sensed)
+    readonly property bool sampling: Shell.barShown(myScreenName) && !Shell.screensOff
+    readonly property bool reading: sampling || panelOpen && !Shell.screensOff
+    readonly property int me: Sensed.newcomer()
+    readonly property int asks: !reading ? 0 : panelOpen ? 2 : 1
+    onAsksChanged: ask()
+    function ask() { Sensed.ask(me, "network", asks); Sensed.ask(me, "traffic", asks === 2 ? 1 : 0) }
+    Component.onCompleted: ask()
+    Component.onDestruction: { Sensed.ask(me, "network", 0); Sensed.ask(me, "traffic", 0) }
+    property var said: ({ down: 0, up: 0, downAll: 0, upAll: 0 })
+    Binding {
+        target: root; property: "said"; when: root.reading; restoreMode: Binding.RestoreNone
+        value: ({ down: root.num(Sensed.down), up: root.num(Sensed.up), downAll: root.num(Sensed.downAll), upAll: root.num(Sensed.upAll) })
+    }
     PlasmaNM.NetworkStatus { id: netStatus }
     function num(s) { const v = Number(s.value); return isFinite(v) && v > 0 ? v : 0 }
     PlasmaNM.WirelessStatus { id: wifi }
@@ -50,7 +57,7 @@ PlasmoidItem {
     Timer {
         interval: 2000; running: root.sampling; repeat: true; triggeredOnStart: true
         onTriggered: {
-            root.history = [root.num(down), root.num(up)].map((v, i) => root.history[i].concat([v]).slice(-root.samples))
+            root.history = [root.said.down, root.said.up].map((v, i) => root.history[i].concat([v]).slice(-root.samples))
             Shell.meters.network = root.history
         }
     }
@@ -61,7 +68,7 @@ PlasmoidItem {
     readonly property real ring: ctx.upright ? 26 : 22
     readonly property var riceFit: [barLength]
     toolTipMainText: root.netName || "Network"
-    toolTipSubText: "Down " + size(num(down)) + "/s  ·  up " + size(num(up)) + "/s"
+    toolTipSubText: "Down " + size(said.down) + "/s  ·  up " + size(said.up) + "/s"
     preferredRepresentation: compactRepresentation
 
     compactRepresentation: MouseArea {
@@ -81,7 +88,7 @@ PlasmoidItem {
             anchors.horizontalCenterOffset: root.ctx.upright ? 0 : off
             anchors.verticalCenterOffset: root.ctx.upright ? off : 0
             ui: root.ui * root.ring / 22
-            value: root.level(Math.max(root.num(down), root.num(up)))
+            value: root.level(Math.max(root.said.down, root.said.up))
             icon: "swap_vert"
             from: pal.primary
             to: pal.primary
@@ -145,7 +152,7 @@ PlasmoidItem {
                                             spacing: 0
                                             Text {
                                                 Layout.fillWidth: true
-                                                text: root.size(root.num(way.index ? up : down)) + "/s"
+                                                text: root.size(way.index ? root.said.up : root.said.down) + "/s"
                                                 Accessible.name: text + " " + way.modelData.label
                                                 color: pal.fg
                                                 font.family: Tokens.font.ui
@@ -155,7 +162,7 @@ PlasmoidItem {
                                             }
                                             Text {
                                                 Layout.fillWidth: true
-                                                text: root.size(root.num(way.index ? upAll : downAll)) + " " + way.modelData.label + " since startup"
+                                                text: root.size(way.index ? root.said.upAll : root.said.downAll) + " " + way.modelData.label + " since startup"
                                                 elide: Text.ElideRight
                                                 color: pal.muted
                                                 font.family: Tokens.font.ui

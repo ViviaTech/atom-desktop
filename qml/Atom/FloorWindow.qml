@@ -38,9 +38,10 @@ Window {
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
     LayerShell.Window.activateOnShow: false
     LayerShell.Window.wantsToBeOnActiveScreen: false
+    WindowRest { window: fw; resting: !fw.visible }
     InputMask { window: fw; shapes: [] }    // nothing to click: the pointer goes through
 
-    RicePalette { id: fwPal; output: fw.screenName }
+    RicePalette { id: fwPal; output: fw.screenName; live: fw.visible }
     readonly property var vals: fwPal.values || ({})
     readonly property string mat: Prefs.material(fwPal, "taskbar")
     readonly property bool liquid: fw.mat === "liquid"

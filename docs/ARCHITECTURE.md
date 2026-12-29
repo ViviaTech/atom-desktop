@@ -68,7 +68,7 @@ Whether one is on, and its units, links and hooks, is `atom/modules.py`; an opti
 ## How a Change of Wallpaper Reaches the Screen
 
 1. `atom next` (or the Customize page) picks an image. `atom/theme.py` analyses it in OKLab, builds a palette, and applies it across the KDE colour scheme, Plasma Style, Atom Settings Union CSS, terminals, VS Code, Zen, and keyboard RGB. Each screen gets its own `~/.local/state/rice/palette-<connector>.json` (plus `_desk.overlays` populated dynamically from enabled modules).
-2. Every widget owns a `RicePalette { output: Screen.name }`. Its `WatchedJson` receives the inotify event through `Atom.Native`'s shared `FileWatch`, reads the file via `XMLHttpRequest` (zero subprocesses), and updates every colour binding instantaneously.
+2. Widgets read a `RicePalette { output: Screen.name }` backed by a shared per-screen `PaletteHub` / `PaletteScreen`. Only one `WatchedJson` per active output receives the inotify event through `Atom.Native`'s shared `FileWatch`, reads the file via `XMLHttpRequest` (zero subprocesses), and runs one colour fade per screen while hidden surfaces snap at the end of the fade.
 
 ### Settings are declared once
 

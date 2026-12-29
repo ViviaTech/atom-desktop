@@ -95,7 +95,7 @@ PlasmoidItem {
     // show on one screen (kwin/rice_islands): only that bar samples, and the history goes with the islands
     // (Shell.stats: the bar arriving picks up where the one leaving stopped)
     readonly property int samples: 90
-    readonly property bool sampling: Shell.barShown(myScreenName)
+    readonly property bool sampling: Shell.barShown(myScreenName) && !Shell.screensOff
     property var history: [[], [], []]
     onSamplingChanged: if (sampling && Shell.stats) history = Shell.stats
     Timer {

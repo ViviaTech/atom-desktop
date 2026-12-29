@@ -71,12 +71,15 @@ Item {
         blacklistedNotifyRcNames: settings.popupBlacklistedServices
     }
     readonly property bool quiet: Notify.quiet
-    // bumped on every change of the model: a new row's text arrives after the row itself, and the chat
-    // grouping below reads rows by hand (data() isn't tracked by bindings)
+    // bumped as rows come and go or say who they're from: a new row's text arrives after the row itself, and the chat
+    // grouping below (chatAt) reads rows by hand (data() isn't tracked by bindings). Not for the rest: how far a copy is comes many times
+    // a second, and its card has that from its own row
     property int rev: 0
+    readonly property var groupedBy: [NM.Notifications.IdRole, NM.Notifications.TypeRole, NM.Notifications.DesktopEntryRole,
+                                      NM.Notifications.ApplicationNameRole, NM.Notifications.SummaryRole, NM.Notifications.JobStateRole]
     Connections {
         target: popups
-        function onDataChanged() { toasts.rev++ }
+        function onDataChanged(topLeft, bottomRight, roles) { if (!roles || !roles.length || roles.some(r => toasts.groupedBy.indexOf(r) >= 0)) toasts.rev++ }
         function onRowsInserted() { toasts.rev++ }
         function onRowsRemoved() { toasts.rev++ }
         function onModelReset() { toasts.rev++ }

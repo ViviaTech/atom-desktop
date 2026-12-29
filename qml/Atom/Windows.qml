@@ -27,6 +27,29 @@ Item {
         const b = Shell.bar
         return b && b.covered ? b.covered.indexOf(name) >= 0 : fullscreen[name] === true
     }
+    // Is that a game's window, by its app's id and process? As the controller's daemon has it (bin/pad.py is_game): Steam's, Proton's and
+    // Wine's, Lutris's, Heroic's, gamescope's; most say so in their process's environment. `then(yes)` is told, at once or a moment later.
+    // One started by itself that's none of those can't be told from any other app. (A command, once for a window that goes fullscreen:
+    // XMLHttpRequest reads only the first 4 kB of a file of /proc.)
+    function isGame(app, pid, then) {
+        const id = String(app || "").toLowerCase().replace(/\.desktop$/, "")
+        if (/^steam_app_/.test(id) || id === "gamescope" || id === "steam_proton" || /\.exe$/.test(id)) { then(true); return }
+        if (!(pid > 0)) { then(false); return }
+        const at = "/proc/" + Math.round(pid), tag = "#game " + Math.round(pid)
+        games.told[tag] = (games.told[tag] || []).concat([then])
+        if (games.told[tag].length === 1)
+            games.connectSource("grep -zqE '^(SteamAppId|SteamGameId|STEAM_COMPAT_APP_ID|LUTRIS_GAME_UUID|HEROIC_APP_NAME)=(0.|[^0])' " + at + "/environ 2>/dev/null"
+                                + " || readlink " + at + "/exe | grep -qiE '([.]exe|/wine[^/]*)$'; echo $? " + tag)
+    }
+    RiceShell {
+        id: games
+        property var told: ({})             // a command's tag -> who waits for its answer
+        onNewData: (source, data) => {
+            const tag = source.slice(source.indexOf("#game")), who = told[tag] || []
+            delete told[tag]
+            for (const then of who) then(String(data["stdout"] ?? "").trim() === "0")
+        }
+    }
     // where the windows are (not minimized), global logical rects: what sits over a spot of the desktop
     property var rects: []
     function occupied(r) {

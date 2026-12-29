@@ -90,6 +90,7 @@ QtObject {
         target: Bus
         function onMessage(topic, data) {
             if (topic === "bar") shell.takeBar(data)
+            else if (topic === "screens") shell.takeScreens(data)
             else if (topic === "open" && data && data.panel) shell.open(data.panel, data.screen || shell.home((Qt.application.screens[0] || {}).name), null, data.args)       // (`atom open`, `atom customize`)
         }
     }
@@ -97,7 +98,16 @@ QtObject {
         const next = v ?? null
         if (JSON.stringify(next) !== JSON.stringify(barState)) barState = next
     }
-    Component.onCompleted: { takeBar(Bus.get("bar")); updateCover() }
+    // Every screen is dark (bin/displayd.py says so on the topic "screens", and again to a plasmashell that starts): what repeats rests and
+    // is read once as one wakes. Not part of barShown(): what stands in for a bar that isn't there (FloorWindow) reads that the other way round.
+    property bool screensOff: false
+    function takeScreens(v) {
+        const off = !!v && v.off === true
+        if (off === screensOff) return
+        screensOff = off
+        if (debug) console.warn("ATOM screens", off ? "off" : "on")
+    }
+    Component.onCompleted: { takeBar(Bus.get("bar")); takeScreens(Bus.get("screens")); updateCover(); screenCount = Qt.application.screens.length }
     function barShown(screenName) {
         if (!bar || bar.screen === screenName) return true
         return !!bar.every && [].concat(bar.covered || [], bar.cover || []).indexOf(screenName) < 0
@@ -217,7 +227,21 @@ QtObject {
     }
     property Connections screensWatch: Connections {
         target: Qt.application
-        function onScreensChanged() { shell.syncScreens() }
+        function onScreensChanged() {
+            shell.syncScreens()
+            const n = Qt.application.screens.length
+            if (n < shell.screenCount) shell.tidy.restart()
+            shell.screenCount = n
+        }
+    }
+    // A screen left: what drew on it is let go of once everything has settled (the last one to go starts the wait again)
+    property int screenCount: 0
+    property Timer tidy: Timer {
+        interval: 6000
+        onTriggered: {
+            Memory.trim()
+            if (shell.debug) console.warn("ATOM tidied after a screen left")
+        }
     }
     property Instantiator hosts: Instantiator {
         model: shell.screenList

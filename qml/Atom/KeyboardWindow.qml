@@ -38,7 +38,7 @@ Window {
     LockScreenOverlay { id: lockOverlay; window: win }
     onVisibleChanged: if (visible && Shell.debug) console.warn("ATOM pad keyboard window shown on", screenName, "lockOverlay", lockOverlay.available)
 
-    RicePalette { id: pal; output: win.screenName }
+    RicePalette { id: pal; output: win.screenName; live: win.visible }
 
     Keyboard {
         id: osk

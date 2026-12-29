@@ -11,7 +11,7 @@ Window {
     id: win
     required property var screenObj
     readonly property string screenName: screenObj ? screenObj.name : ""
-    RicePalette { id: pal; output: win.screenName }
+    RicePalette { id: pal; output: win.screenName; live: win.visible }
     function u(n) { return Math.round(n * pal.uiScale) }
 
     readonly property int gap: u(12)

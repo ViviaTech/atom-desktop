@@ -255,7 +255,7 @@ Item {
             property real breath: 1
             Timer {
                 interval: 33; repeat: true
-                running: lens.opacity > 0.01 && av.visible && av.stage.phase !== "closed"
+                running: Tokens.speed > 0 && !Shell.screensOff && lens.opacity > 0.01 && av.visible && av.stage.phase !== "closed"
                 onTriggered: {
                     const t = Date.now()
                     orbitDot.rotation = (t % 16000) / 16000 * 360                               // a turn every 16 s
