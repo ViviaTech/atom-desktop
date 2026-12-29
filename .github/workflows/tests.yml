@@ -22,7 +22,7 @@ jobs:
           pacman -Syu --noconfirm --needed git openssh python python-pillow python-numpy python-dbus python-gobject \
             python-icalendar python-recurring-ical-events qt6-declarative kirigami libplasma plasma5support \
             imagemagick xorg-server-xvfb mesa fontconfig inter-font ttf-jetbrains-mono-nerd ttf-material-symbols-variable \
-            qt6-shadertools glslang python-pyqt6 plasma-integration plasma-workspace dbus hicolor-icon-theme
+            qt6-shadertools glslang python-pyqt6 plasma-integration plasma-workspace plasma-desktop dbus hicolor-icon-theme
       - name: Install what the C++ and its linters need
         run: |
           pacman -S --noconfirm --needed base-devel cmake ninja extra-cmake-modules kwin kcmutils kcolorscheme \

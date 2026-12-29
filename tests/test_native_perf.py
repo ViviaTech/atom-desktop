@@ -215,12 +215,36 @@ int main(int argc, char **argv) {
             self.assertIn("OK refreshes_for_50_adds=1", run.stdout)
 
 
+def _native_qml_root():
+    for d in (
+        Path(os.environ.get("ATOM_NATIVE_QML", "")),
+        ROOT / "pkg/atom-native/build/qml",
+        Path("/tmp/atom/qml"),
+        Path.home() / ".local/lib/qt6/qml",
+    ):
+        if str(d) and (d / "Atom/Native/libatomnative.so").is_file():
+            return d
+    return None
+
+
+def _settings_bin():
+    for p in (
+        Path(os.environ.get("ATOM_SETTINGS_BIN", "")),
+        ROOT / "pkg/atom-settings/build/atom-settings",
+        Path("/tmp/atom/bin/atom-settings"),
+        Path.home() / ".local/bin/atom-settings",
+    ):
+        if str(p) and p.is_file():
+            return p
+    return None
+
+
 class MemorySingletonTests(unittest.TestCase):
     """Atom.Native Memory.trim() works cleanly in QML and safely when qmlEngine(this) is null."""
 
-    NATIVE_DIR = Path.home() / ".local/lib/qt6/qml/Atom/Native"
+    NATIVE_QML = _native_qml_root()
 
-    @unittest.skipUnless(shutil.which("qml6") and (Path.home() / ".local/lib/qt6/qml/Atom/Native/libatomnative.so").is_file(),
+    @unittest.skipUnless(shutil.which("qml6") and _native_qml_root() is not None,
                          "needs qml6 and built Atom.Native")
     def test_memory_trim_in_qml(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -246,7 +270,7 @@ Item {
 }
 """)
             env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_FORCE_STDERR_LOGGING="1",
-                       QML_IMPORT_PATH=str(Path.home() / ".local/lib/qt6/qml"))
+                       QML_IMPORT_PATH=str(self.NATIVE_QML))
             r = subprocess.run(["qml6", str(t / "scene.qml")], env=env, capture_output=True, text=True, timeout=30)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn("MEMORY_TRIM_OK", r.stderr)
@@ -463,7 +487,7 @@ class KConfigBatchAndInterceptorTests(unittest.TestCase):
     """atom-settings --kconfig-batch matches kwriteconfig6, integrates with kde_set() with fallback, and
     UrlInterceptor pre-filters local paths at construction time."""
 
-    BIN = Path.home() / ".local/bin/atom-settings"
+    BIN = _settings_bin()
 
     def test_url_interceptor_pre_filters_at_construction(self):
         src = (ROOT / "pkg/atom-settings/src/urlinterceptor.cpp").read_text()
@@ -472,7 +496,7 @@ class KConfigBatchAndInterceptorTests(unittest.TestCase):
         self.assertIn("QFileInfo::exists", ctor)
         self.assertNotIn("QFileInfo::exists", intercept)
 
-    @unittest.skipUnless((Path.home() / ".local/bin/atom-settings").is_file() and shutil.which("kwriteconfig6"),
+    @unittest.skipUnless(_settings_bin() is not None and shutil.which("kwriteconfig6"),
                          "needs built atom-settings and kwriteconfig6")
     def test_kconfig_batch_matches_kwriteconfig6(self):
         groups = {
@@ -543,7 +567,7 @@ class KConfigBatchAndInterceptorTests(unittest.TestCase):
                                        capture_output=True, text=True, timeout=30)
                 self.assertNotEqual(r_bad.returncode, 0, bad)
 
-    @unittest.skipUnless((Path.home() / ".local/bin/atom-settings").is_file(), "needs built atom-settings")
+    @unittest.skipUnless(_settings_bin() is not None, "needs built atom-settings")
     def test_kde_set_uses_batch_and_falls_back_on_error(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
