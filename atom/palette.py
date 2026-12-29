@@ -240,6 +240,7 @@ def zone_light(img, zones=None, aspect=None):
         cache_file = util.CACHE / "zones" / f"{h}.json"
         cached = json.loads(cache_file.read_text())
         if isinstance(cached, dict):
+            util.touch_lru(cache_file)
             return cached
     except (OSError, ValueError, TypeError):
         pass
@@ -265,6 +266,7 @@ def zone_light(img, zones=None, aspect=None):
     if cache_file is not None:
         try:
             util.write_if_changed(cache_file, json.dumps(out))
+            util.prune_lru(cache_file.parent, keep=128, pattern="*.json")
         except OSError:
             pass
     return out

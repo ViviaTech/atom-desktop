@@ -92,7 +92,7 @@ Item {
     }
     function plan() {
         if (!active || due.running) return
-        due.interval = Math.max(250, lastProbeMs + gap - Date.now())
+        due.interval = Math.max(250, Math.min(gap, lastProbeMs + gap - Date.now()))
         due.start()
     }
     Timer { id: due; onTriggered: ga.probeT3() }

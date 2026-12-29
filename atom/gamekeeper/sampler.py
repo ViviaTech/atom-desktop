@@ -159,6 +159,11 @@ def sample(pid, start, meta_path, interval=5.0, max_hours=36):
                    "cache_mb": round(cache / 2**20, 1),
                    "cache_delta_kb": max(0, cache - prev_cache) // 1024}
             prev_cache = cache
+            if nv is None:
+                try:
+                    nv = Nvml()
+                except OSError:
+                    nv = None
             if nv:
                 try:
                     g = nv.read()

@@ -728,6 +728,35 @@ class NvmlSuspended(unittest.TestCase):
             # ui._gpu() handles the OSError cleanly and returns {}
             self.assertEqual(ui._gpu(), {})
 
+    def test_sampler_retries_nvml_when_gpu_wakes_mid_session(self):
+        import csv
+        from atom.gamekeeper import sampler
+        with tempfile.TemporaryDirectory() as td:
+            meta = Path(td) / "sess.json"
+            meta.write_text(json.dumps({"appid": "999", "start": 0}))
+            attempts = [0]
+
+            class FakeNvml:
+                def __init__(self):
+                    attempts[0] += 1
+                    if attempts[0] < 2:
+                        raise OSError("NVIDIA GPU is runtime-suspended")
+                def read(self):
+                    return {"gpu_util": 88, "gpu_clock": 2100, "mem_clock": 7000,
+                            "gpu_temp": 64, "power_w": 72.5, "vram_mib": 4096,
+                            "vram_total_mib": 8192, "reasons": 0}
+
+            alive_calls = iter([True, True, False])
+            with mock.patch.object(sampler, "Nvml", FakeNvml), \
+                 mock.patch.object(sampler, "_alive", side_effect=lambda *_: next(alive_calls, False)), \
+                 mock.patch.object(sampler.paths, "log"):
+                sampler.sample(1, "0", meta, interval=0.01)
+
+            rows = list(csv.DictReader(meta.with_suffix(".csv").open()))
+            self.assertGreaterEqual(len(rows), 1)
+            self.assertEqual(rows[-1]["gpu_util"], "88")
+            self.assertEqual(json.loads(meta.read_text())["vram_total_mib"], 8192)
+
 
 if __name__ == "__main__":
     unittest.main()

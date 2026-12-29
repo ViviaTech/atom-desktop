@@ -370,7 +370,8 @@ def screens_changed():
     subprocess.Popen([sys.executable, str(ROOT / "rice.py"), "displays", "--ask"], stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True)
     from . import reconcile
-    reconcile.run()
+    if reconcile.run() is False:
+        sys.exit(1)
 
 
 # ---------------------------------------------------------------- UI size

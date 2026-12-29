@@ -222,9 +222,11 @@ def make(out, *cmd, timeout=60):
 
 
 def touch_lru(path):
-    """Bump a cached file's mtime on cache hit so prune_lru() keeps recently used entries."""
+    """Bump a cached file's atime (leaving mtime untouched so downstream caches keyed on mtime don't
+    invalidate) so prune_lru() keeps recently used entries."""
     try:
-        os.utime(path, None)
+        st = os.stat(path)
+        os.utime(path, ns=(time.time_ns(), st.st_mtime_ns))
     except OSError:
         pass
 
@@ -239,7 +241,8 @@ def prune_lru(folder, keep=32, pattern="*"):
         if f.name.startswith("."):
             continue
         try:
-            files.append((f.stat().st_mtime_ns, f))
+            st = f.stat()
+            files.append((max(st.st_atime_ns, st.st_mtime_ns), f))
         except OSError:
             continue
     if len(files) <= keep:

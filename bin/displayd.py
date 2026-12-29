@@ -28,6 +28,7 @@ the session's start and when KWin's program changes on disk, or when the live gl
 
 Unit: systemd/atom-plasma-displayd.service. Log: journalctl --user -u atom-plasma-displayd.
 """
+import hashlib
 import json
 import os
 import shutil
@@ -52,23 +53,45 @@ WROTE = (Gio.FileMonitorEvent.CHANGES_DONE_HINT, Gio.FileMonitorEvent.RENAMED, G
 SETTLE = 2.5            # seconds of quiet before reconciling
 START_WAIT = 90         # seconds to wait for plasmashell at the start
 STUCK = 240             # seconds a reconcile may take: it holds the lock every re-theme waits for
-DPMS_POLL = 5           # gentle fallback interval (s) for DRM DPMS state transitions
+DPMS_POLL = 2           # gentle fallback interval (s) for DRM DPMS state transitions
 
 
-def topology_fingerprint(kscreen):
+def _drm_edid_hashes(drm_root=Path("/sys/class/drm")):
+    """{connector_name: short_sha1} of connected DRM outputs' raw EDIDs, to catch monitor swaps on the same port."""
+    out = {}
+    root = Path(drm_root)
+    if not root.is_dir():
+        return out
+    for c in sorted(root.glob("card*-*")):
+        try:
+            if (c / "status").read_text().strip() != "connected":
+                continue
+            raw = (c / "edid").read_bytes()
+        except OSError:
+            continue
+        if raw:
+            name = c.name.split("-", 1)[1]
+            out[name] = hashlib.sha1(raw).hexdigest()[:12]
+    return out
+
+
+def topology_fingerprint(kscreen, edids=None):
     """Normalized snapshot of active displays from `kscreen-doctor -j` JSON.
     DPMS-only sleep/wake events leave this identical, letting displayd skip an unnecessary reconcile."""
     if not isinstance(kscreen, dict):
         return None
+    edid_map = edids if isinstance(edids, dict) else {}
     items = []
     for o in kscreen.get("outputs", []):
         if not isinstance(o, dict) or not o.get("connected", True) or not o.get("enabled"):
             continue
+        name = str(o.get("name") or "")
         mode = next((m for m in o.get("modes", []) if m.get("id") == o.get("currentModeId")), None) or {}
         size = mode.get("size") or o.get("size") or {}
         pos = o.get("pos") or {}
+        mm = o.get("sizeMM") or {}
         items.append((
-            str(o.get("name") or ""),
+            name,
             True,
             int(size.get("width") or 0),
             int(size.get("height") or 0),
@@ -77,6 +100,13 @@ def topology_fingerprint(kscreen):
             int(pos.get("x") or 0),
             int(pos.get("y") or 0),
             int(o.get("rotation") or 1),
+            int(o.get("priority") or 0),
+            int(o.get("replicationSource") or 0),
+            bool(o.get("hdr") or o.get("hdrEnabled")),
+            bool(o.get("wcg")),
+            int(mm.get("width") or 0),
+            int(mm.get("height") or 0),
+            str(edid_map.get(name, "")),
         ))
     return tuple(sorted(items))
 
@@ -87,7 +117,7 @@ def probe_fingerprint():
         r = subprocess.run(["kscreen-doctor", "-j"], capture_output=True, text=True, timeout=10, check=False)
         if r.returncode != 0:
             return None
-        return topology_fingerprint(json.loads(r.stdout))
+        return topology_fingerprint(json.loads(r.stdout), edids=_drm_edid_hashes())
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
 
@@ -163,8 +193,10 @@ class Watcher:
         if self.stuck:
             GLib.source_remove(self.stuck)
             self.stuck = 0
-        if status == 0 and self.pending_topology is not None:
+        if status == 0 and not self.again and self.pending_topology is not None:
             self.last_topology = self.pending_topology
+        else:
+            self.last_topology = None
         self.pending_topology = None
         print("reconciled" if status == 0 else f"reconcile failed ({status})", flush=True)
         self.saver("after reconcile")

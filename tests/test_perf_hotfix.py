@@ -111,8 +111,10 @@ class UtilMakeAndLru(unittest.TestCase):
             dot = d / ".inflight.jpg"
             dot.write_bytes(b"tmp")
             os.utime(dot, ns=(base_ns - 10_000, base_ns - 10_000))
-            # Touch the oldest file so it becomes the most recently used
+            # Touch the oldest file so it becomes the most recently used without changing mtime
+            old_mtime = files[0].stat().st_mtime_ns
             util.touch_lru(files[0])
+            self.assertEqual(files[0].stat().st_mtime_ns, old_mtime)
             util.prune_lru(d, keep=32, pattern="*.jpg")
             kept = {p.name for p in d.glob("*.jpg") if not p.name.startswith(".")}
             self.assertEqual(len(kept), 32)
@@ -166,6 +168,31 @@ class ScreensPerfAndLru(unittest.TestCase):
                 self.assertTrue(Path(g1).exists() and Path(g2).exists())
                 self.assertTrue(Path(gf1).exists() and Path(gf2).exists())
                 self.assertTrue(Path(wf1).exists() and Path(wf2).exists())
+
+    def test_screen_pictures_hit_preserves_mtime_and_zone_cache(self):
+        with tempfile.TemporaryDirectory() as td:
+            t = Path(td)
+            img = t / "w1.jpg"
+            Image.new("RGB", (320, 180), (40, 80, 160)).save(img)
+            s = self._screen()
+            cache = t / "cache"
+            with mock.patch.object(screens, "CACHE", cache), \
+                 mock.patch.object(util, "CACHE", cache):
+                g1, gf1, wf1 = screens.screen_pictures(img, s)
+                mtimes_before = tuple(Path(p).stat().st_mtime_ns for p in (g1, gf1, wf1))
+                z_gf1 = palette.zone_light(gf1)
+                z_wf1 = palette.zone_light(wf1)
+                zones_after_first = sorted(p.name for p in (cache / "zones").glob("*.json"))
+                self.assertEqual(len(zones_after_first), 2)
+
+                # Repeated screen_pictures hits must NOT bump mtime (which would bust zone_light & KWin textures)
+                for _ in range(3):
+                    g2, gf2, wf2 = screens.screen_pictures(img, s)
+                    self.assertEqual((g2, gf2, wf2), (g1, gf1, wf1))
+                    self.assertEqual(tuple(Path(p).stat().st_mtime_ns for p in (g2, gf2, wf2)), mtimes_before)
+                    self.assertEqual(palette.zone_light(gf2), z_gf1)
+                    self.assertEqual(palette.zone_light(wf2), z_wf1)
+                self.assertEqual(sorted(p.name for p in (cache / "zones").glob("*.json")), zones_after_first)
 
     def test_backdrop_sharp_uses_wall_fit_and_falls_back_when_empty(self):
         with tempfile.TemporaryDirectory() as td:
@@ -411,12 +438,15 @@ class DisplaydPerf(unittest.TestCase):
     def setUpClass(cls):
         cls.displayd = _load_displayd()
 
-    def _kscreen(self, x=0, w=2560, h=1440, hz=144.0, scale=1.0, rot=1, enabled=True):
+    def _kscreen(self, x=0, w=2560, h=1440, hz=144.0, scale=1.0, rot=1, enabled=True,
+                 priority=1, replication=0, hdr=False, wcg=False, mm_w=597, mm_h=336):
         return {
             "outputs": [
                 {
                     "name": "DP-1", "connected": True, "enabled": enabled,
                     "pos": {"x": x, "y": 0}, "scale": scale, "rotation": rot,
+                    "priority": priority, "replicationSource": replication,
+                    "hdr": hdr, "wcg": wcg, "sizeMM": {"width": mm_w, "height": mm_h},
                     "currentModeId": "1",
                     "modes": [{"id": "1", "size": {"width": w, "height": h}, "refreshRate": hz}],
                 }
@@ -425,14 +455,51 @@ class DisplaydPerf(unittest.TestCase):
 
     def test_topology_fingerprint_detects_real_changes_only(self):
         d = self.displayd
-        base = d.topology_fingerprint(self._kscreen())
-        self.assertEqual(base, d.topology_fingerprint(self._kscreen()))
-        self.assertNotEqual(base, d.topology_fingerprint(self._kscreen(x=100)))
-        self.assertNotEqual(base, d.topology_fingerprint(self._kscreen(w=1920, h=1080)))
-        self.assertNotEqual(base, d.topology_fingerprint(self._kscreen(hz=60.0)))
-        self.assertNotEqual(base, d.topology_fingerprint(self._kscreen(scale=1.25)))
-        self.assertNotEqual(base, d.topology_fingerprint(self._kscreen(rot=2)))
-        self.assertNotEqual(base, d.topology_fingerprint(self._kscreen(enabled=False)))
+        base = d.topology_fingerprint(self._kscreen(), edids={"DP-1": "aaaa1111bbbb"})
+        self.assertEqual(base, d.topology_fingerprint(self._kscreen(), edids={"DP-1": "aaaa1111bbbb"}))
+        self.assertNotEqual(base, d.topology_fingerprint(self._kscreen(x=100), edids={"DP-1": "aaaa1111bbbb"}))
+        self.assertNotEqual(base, d.topology_fingerprint(self._kscreen(w=1920, h=1080), edids={"DP-1": "aaaa1111bbbb"}))
+        self.assertNotEqual(base, d.topology_fingerprint(self._kscreen(hz=60.0), edids={"DP-1": "aaaa1111bbbb"}))
+        self.assertNotEqual(base, d.topology_fingerprint(self._kscreen(scale=1.25), edids={"DP-1": "aaaa1111bbbb"}))
+        self.assertNotEqual(base, d.topology_fingerprint(self._kscreen(rot=2), edids={"DP-1": "aaaa1111bbbb"}))
+        self.assertNotEqual(base, d.topology_fingerprint(self._kscreen(enabled=False), edids={"DP-1": "aaaa1111bbbb"}))
+        self.assertNotEqual(base, d.topology_fingerprint(self._kscreen(priority=2), edids={"DP-1": "aaaa1111bbbb"}))
+        self.assertNotEqual(base, d.topology_fingerprint(self._kscreen(replication=2), edids={"DP-1": "aaaa1111bbbb"}))
+        self.assertNotEqual(base, d.topology_fingerprint(self._kscreen(hdr=True), edids={"DP-1": "aaaa1111bbbb"}))
+        self.assertNotEqual(base, d.topology_fingerprint(self._kscreen(wcg=True), edids={"DP-1": "aaaa1111bbbb"}))
+        self.assertNotEqual(base, d.topology_fingerprint(self._kscreen(mm_w=1440, mm_h=810), edids={"DP-1": "aaaa1111bbbb"}))
+        self.assertNotEqual(base, d.topology_fingerprint(self._kscreen(), edids={"DP-1": "cccc2222dddd"}))
+
+    def test_watcher_does_not_skip_after_screen_flap_during_run(self):
+        d = self.displayd
+        w = d.Watcher()
+        fp_a = d.topology_fingerprint(self._kscreen())
+        w.saver = lambda why: None
+        w.tv_focus = lambda why: None
+        w.poke = mock.Mock()
+        fake_proc = mock.Mock(pid=9999)
+        with mock.patch.object(d, "probe_fingerprint", return_value=fp_a), \
+             mock.patch.object(d.subprocess, "Popen", return_value=fake_proc) as popen, \
+             mock.patch.object(d.GLib, "child_watch_add"), \
+             mock.patch.object(d.GLib, "timeout_add_seconds", return_value=1), \
+             mock.patch.object(d.GLib, "source_remove"):
+            w.fire()
+            self.assertEqual(popen.call_count, 1)
+            # Screen drops & returns while reconcile is mid-flight -> fire() sets w.again = True
+            w.fire()
+            self.assertTrue(w.again)
+            w.done(9999, 0)
+            # Must NOT cache fp_a when changes arrived mid-run; follow-up reconcile must run!
+            self.assertIsNone(w.last_topology)
+            w.poke.assert_called_once()
+            w.fire()
+            self.assertEqual(popen.call_count, 2)
+
+    def test_reconcile_returns_false_when_no_screens_mapped(self):
+        with mock.patch.object(util, "hold_lock"), \
+             mock.patch.object(util, "settings", return_value={}), \
+             mock.patch.object(reconcile.screens, "screens", return_value=[]):
+            self.assertFalse(reconcile.run())
 
     def test_watcher_skips_dpms_reconcile_but_still_syncs_and_forces_start(self):
         d = self.displayd

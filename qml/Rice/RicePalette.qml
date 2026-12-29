@@ -74,7 +74,7 @@ Item {
     // on a light screen the hues (made for dark backgrounds and terminals) are deepened so they read on frost
     function tuned(name) {
         const c = C.rgb(C.mix(col(name), col("primary"), harmony))
-        return light ? Qt.hsla(c.hslHue, Math.min(1, c.hslSaturation * 1.15), Math.min(c.hslLightness, 0.40), 1) : c
+        return values._scheme === "light" ? Qt.hsla(c.hslHue, Math.min(1, c.hslSaturation * 1.15), Math.min(c.hslLightness, 0.40), 1) : c
     }
     property color red: ink ? ink.red : tuned("red")
     property color orange: ink ? ink.orange : tuned("orange")

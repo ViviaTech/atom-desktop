@@ -155,4 +155,13 @@ TestCase {
         compare(p.primary, q.primary)
         compare(s.count, 1)
     }
+    // hidden light-theme colours match live ones (tuned() reads values._scheme directly)
+    function test_hidden_light_theme_matches_live() {
+        wearAll()
+        const seen = pal({ output: "A" }), hidden = pal({ output: "A", live: false })
+        PaletteHub.made["A"].take(JSON.stringify({ _scheme: "light", primary: "#2255cc", muted: "#808080", on_surface: "#111111", red: "#ff6688" }))
+        tryCompare(seen, "primary", Qt.color("#2255cc"), 2000)
+        tryCompare(hidden, "primary", Qt.color("#2255cc"), 2000)
+        compare(hidden.red, seen.red)
+    }
 }

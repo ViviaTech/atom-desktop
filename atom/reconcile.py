@@ -76,7 +76,7 @@ def run(palette=None):
     ss = screens.screens(cfg)
     if not ss:
         util.warn("reconcile: no screens mapped (is plasmashell running?)")
-        return
+        return False
     if fresh := ensure_wallpapers(ss):
         main = next((s for s in ss if s["main"]), ss[0])
         new = [s["id"] for s in fresh if s is not main]
@@ -108,3 +108,4 @@ def run(palette=None):
         screens.apply_screens(ss, cfg, p)
         kwin.apply_kwin(p)
     tidy(ss)
+    return True

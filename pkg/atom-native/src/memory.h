@@ -4,15 +4,12 @@
 //
 //   Memory.trim()
 #include <QObject>
-#include <QPointer>
 #include <QQmlEngine>
 #include <QtQml/qqmlregistration.h>
 
 #ifdef __GLIBC__
 #include <malloc.h>
 #endif
-
-class QJSEngine;
 
 class Memory : public QObject
 {
@@ -26,16 +23,9 @@ public:
     {
     }
 
-    static Memory *create(QQmlEngine *engine, QJSEngine *)
-    {
-        auto *mem = new Memory;
-        mem->m_engine = engine;
-        return mem;
-    }
-
     Q_INVOKABLE void trim() const
     {
-        if (QQmlEngine *eng = m_engine ? m_engine.data() : qmlEngine(this)) {
+        if (QQmlEngine *eng = qmlEngine(this)) {
             eng->collectGarbage();
             eng->trimComponentCache();
         }
@@ -43,7 +33,4 @@ public:
         malloc_trim(0);
 #endif
     }
-
-private:
-    QPointer<QQmlEngine> m_engine;
 };
