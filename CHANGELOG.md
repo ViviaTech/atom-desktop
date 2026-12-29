@@ -6,6 +6,14 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 
 ## Unreleased
 
+**Performance hotfix: faster theme switching, lower GPU and CPU load, and cleaner memory**
+- **No more multi-second freezes when switching wallpapers, colour schemes, or screens.** Atom's taskbar no longer creates hidden popup windows at rest for its own widgets (creating popups on demand only when a KDE widget actually opens), cutting 4-screen colour-scheme stalls from ~2 s to ~30 ms and TV Focus display switches from ~3.5 s to ~40 ms.
+- **One colour fade per screen.** Widgets on the same screen now share a single palette reader and colour fade, while hidden bars and surfaces skip intermediate frames and snap cleanly once a transition settles (joining smoothly if brought into view mid-fade).
+- **Much faster wallpaper switching and Customize loading.** Per-screen backdrop assets are decoded once per wallpaper in parallel across screens and kept in a bounded LRU cache across display toggles, palette analysis is vectorized with NumPy, zone luminance is cached on disk, login-screen staging and terminal logos run asynchronously in the background, multi-key KDE config updates batch in one call, and installed KDE global theme discovery is memoized.
+- **Quieter when your screens are off.** The desktop now notices when all displays enter power saving, pausing system sensors (centralized into one subscription to avoid `ksystemstats` leaks), GPU polling, video wallpapers, status history timers, and background watchers while keeping hybrid-laptop discrete GPUs asleep. Display power toggles also skip redundant full reconciles while still syncing Battery Saver and TV Focus.
+- **Lower GPU and CPU load during file copies, animations, and desktop use.** Running copy/download progress bars update at a calm 4 Hz instead of redrawing the whole screen at full refresh rate; the Aurora material shader is ~42% faster in dark mode; KWin live glass uniforms allocate zero heap memory per frame and reclaim oversized frost textures; the Gemini taskbar animations share one 25 Hz stepped clock and GPU shader; controller cursor tracking loads only while a controller is connected; and the app drawer's fullscreen edge strip stays out of the way of fullscreen games so KWin can use direct scanout.
+- **Cleaner memory when screens disconnect.** Hidden roof, floor, drawer, and desktop widget windows release their scene graphs, and QML/native memory is trimmed cleanly after a screen leaves.
+
 ## 2.0.0-alpha.4 (2026-12-27)
 
 **Customize: your desktop, taken apart**
