@@ -177,6 +177,20 @@ leave `panels()`, then sets the new bar's `hiding` to "windowsgobelow" and back 
   metadata in the ELF note `qt-project!\0` (4 header bytes, then a CBOR map; key 4 = MetaData) and often no `Id`:
   the id is the file stem (atom/widgets.py).
 
+## What wraps a widget, and its popup's window (libplasma 6.8.4, verified nested 2026-12-29)
+
+- A widget in its compact form sits in a wrapper Plasma makes: the tooltip, Tab / Space / Enter, the name for a screen reader, the popup.
+  `Plasma::Containment::compactApplet()` takes `contents/applet/CompactApplet.qml` of the **container's** package first (key `compactapplet` of
+  the `Plasma/Applet` package structure), the shell package's only without one. A widget in its full form on the bar gets none.
+- KDE's makes the popup's window (`PlasmaCore.AppletPopup`) with the widget, open or not, and each works its frame's mask out anew for every
+  colour of a new scheme. With four screens' bars of 14 such widgets: 56 windows at rest, the shell still for 350 to 370 ms at a change of scheme
+  (nested); 0 and 45 to 65 ms with ours.
+- Ours (`plasmoids/com.viviatech.bar/contents/applet/CompactApplet.qml`) is KDE's with that window in a Loader, made the first time there's
+  something to open. Meta, and Space or Enter on a widget, set `expanded` too: with an empty full form (`fullRepresentation: Item {}`)
+  no window is made and `expanded` goes back. After a Plasma update, `tests/test_compact_applet.py` says if KDE's has something new by name;
+  `tools/nested/test-bar-popups.sh` counts the windows and opens KDE's clock, volume and tray (`--stock`: KDE's wrapper, to compare).
+- KDE's system tray makes one window of its own for itself, whatever wraps it. Widgets on a KDE panel (`org.kde.panel`) have KDE's wrapper.
+
 ## Layout templates
 
 KPackage type `Plasma/LayoutTemplate` with `contents/layout.js`, in `/usr/share/plasma/layout-templates/`
