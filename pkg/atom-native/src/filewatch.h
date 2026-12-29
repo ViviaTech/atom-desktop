@@ -27,6 +27,7 @@ public:
     // (the hub's)
     void check();
     QString folder() const { return m_folder; }
+    static quint64 refreshCount();
 
 Q_SIGNALS:
     void pathChanged();

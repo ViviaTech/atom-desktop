@@ -14,6 +14,7 @@
 #   WindowPicture  a window's live picture with its transparency, from KWin's stream of it (PipeWire)
 #   KWinScript   a script KWin runs while we want it: its windows and their places, said on the Bus as they change
 #   LockScreenOverlay  lets a dedicated shell surface (KeyboardWindow) stay visible above KWin's lock screen
+#   Memory       releases unused JS heap, QML component caches, and glibc arenas back to the OS (`Memory.trim()`)
 # Atom.KdeWidgets (a module of its own, where libplasma's headers are): the settings of KDE's widgets, for Atom to draw
 #   WidgetSettings  a widget's settings pages, with a page of ours in place of KDE's dialog
 #   Controls        what the controls on them are
@@ -54,6 +55,7 @@ qt_add_qml_module(atomnative
         src/tray.h src/tray.cpp
         src/gamepad.h src/gamepad.cpp
         src/windowrest.h
+        src/memory.h
         src/screenreader.h
         src/filewatch.h src/filewatch.cpp
         src/liveglass.h src/liveglass.cpp

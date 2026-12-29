@@ -21,7 +21,9 @@
 #include <QLoggingCategory>
 #include <QVector4D>
 
+#include <array>
 #include <cmath>
+#include <iterator>
 #include <tuple>
 #include <unordered_set>
 
@@ -237,6 +239,9 @@ void GlassEffect::postPaintScreen()
     if (!effects->isScreenLocked() && m_gpu->material->fading()) {
         m_gpu->material->repaintFades();
     }
+    if (m_gpu->painter) {
+        m_gpu->painter->endFrame();
+    }
     effects->postPaintScreen();
     m_gpu = m_gpus.front().get();
 }
@@ -333,20 +338,16 @@ void GlassEffect::drawUnder(const RenderTarget &renderTarget, const RenderViewpo
                 card.hueG = look.tint.y();
                 card.hueB = look.tint.z();
                 card.hueAlpha = look.tint.w();
-                const auto values = cardValues(card);
-                std::vector<float> uniforms;
-                uniforms.reserve(kStride);
-                for (const Field &field : kFields) {
-                    const auto f = values.find(field.name);
-                    if (f != values.end() && int(f->second.size()) == field.floats) {
-                        uniforms.insert(uniforms.end(), f->second.begin(), f->second.end());
-                    } else {
-                        static bool warned = false;
-                        if (!warned) {
-                            warned = true;
-                            qCWarning(ATOM_GLASS) << "the window card has no" << field.name << "(card.h vs liquid_glass.frag)";
-                        }
-                        uniforms.insert(uniforms.end(), size_t(field.floats), 0.0f);
+                static constexpr int kUniformFloats = kStride - kRecordLead;
+                std::array<float, kUniformFloats> uniforms{};
+                int matched = 0;
+                fillCardUniforms(card, kFields, uniforms.data(), kUniformFloats, &matched);
+                if (matched != int(std::size(kFields))) {
+                    static bool warned = false;
+                    if (!warned) {
+                        warned = true;
+                        qCWarning(ATOM_GLASS) << "the window card matched" << matched << "of" << std::size(kFields)
+                                              << "fields (card.h vs liquid_glass.frag)";
                     }
                 }
                 m_gpu->painter->draw(viewport, ScreenColours(*renderTarget.colorDescription()), *view,

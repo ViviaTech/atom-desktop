@@ -14,8 +14,11 @@
 #pragma once
 
 #include <algorithm>
+#include <initializer_list>
+#include <iterator>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace AtomGlass
@@ -42,17 +45,11 @@ struct Card
     double hueAlpha = 0.0;
 };
 
-// liquid_glass.frag's inputs for a window, by name (the record's fields: `unit` .. `shadowFlush`).
-inline std::map<std::string, std::vector<float>> cardValues(const Card &c)
+// Emits every liquid_glass.frag record field (`unit` .. `shadowFlush`) to `set(name, values)`.
+// Shared by fillCardUniforms() (zero-allocation hot path) and cardValues() (map view for tests).
+template<typename Set>
+inline void emitCard(const Card &c, Set &&set)
 {
-    std::map<std::string, std::vector<float>> v;
-    const auto set = [&v](const char *name, std::initializer_list<double> values) {
-        std::vector<float> &out = v[name];
-        out.clear();
-        for (double x : values) {
-            out.push_back(float(x));
-        }
-    };
     const auto clamp01 = [](double x) {
         return std::clamp(x, 0.0, 1.0);
     };
@@ -172,6 +169,72 @@ inline std::map<std::string, std::vector<float>> cardValues(const Card &c)
     set("shadowSoft", {20.4});
     set("shadowOffset", {11});
     set("shadowFlush", {0});
+}
+
+// Writes liquid_glass.frag's record fields into `out` in `fields` order with zero heap allocations.
+// `fields` is a contiguous range of entries with `.name` (C-string) and `.floats` (int), e.g. AtomGlass::kFields.
+// Returns total floats written (0 if `capacity` is too small). If `matched` is non-null, writes how many
+// fields in `fields` were populated.
+template<typename Fields>
+inline int fillCardUniforms(const Card &c, const Fields &fields, float *out, int capacity, int *matched = nullptr)
+{
+    int total = 0;
+    for (const auto &field : fields) {
+        total += field.floats;
+    }
+    if (total > capacity) {
+        if (matched) {
+            *matched = 0;
+        }
+        return 0;
+    }
+    std::fill_n(out, total, 0.0f);
+    const size_t n = std::size(fields);
+    size_t cursor = 0;
+    int cursorOffset = 0;
+    int found = 0;
+    emitCard(c, [&](const char *name, std::initializer_list<double> values) {
+        auto writeAt = [&](size_t idx, int offset) {
+            if (std::string_view(fields[idx].name) == name && int(values.size()) == fields[idx].floats) {
+                int k = 0;
+                for (double x : values) {
+                    out[offset + k++] = float(x);
+                }
+                ++found;
+                return true;
+            }
+            return false;
+        };
+        if (cursor < n && writeAt(cursor, cursorOffset)) {
+            cursorOffset += fields[cursor].floats;
+            ++cursor;
+            return;
+        }
+        int offset = 0;
+        for (size_t i = 0; i < n; ++i) {
+            if (writeAt(i, offset)) {
+                return;
+            }
+            offset += fields[i].floats;
+        }
+    });
+    if (matched) {
+        *matched = found;
+    }
+    return total;
+}
+
+// liquid_glass.frag's inputs for a window, by name (the record's fields: `unit` .. `shadowFlush`).
+inline std::map<std::string, std::vector<float>> cardValues(const Card &c)
+{
+    std::map<std::string, std::vector<float>> v;
+    emitCard(c, [&v](const char *name, std::initializer_list<double> values) {
+        std::vector<float> &out = v[name];
+        out.clear();
+        for (double x : values) {
+            out.push_back(float(x));
+        }
+    });
     return v;
 }
 

@@ -528,6 +528,115 @@ Item {
                         for a, b in zip(got[k], want[k]):
                             self.assertAlmostEqual(a, b, delta=1e-4 * max(1.0, abs(b)), msg=k)
 
+    @unittest.skipUnless(shutil.which("g++"), "needs g++")
+    def test_fill_card_uniforms_matches_card_values_zero_alloc(self):
+        """fillCardUniforms() writes every kFields entry bit-for-bit identical to cardValues() with 0 heap allocs."""
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            subprocess.run(["python3", str(GLASS / "glass_shader.py"), str(FRAG), str(t / "atom-glass-shader.h")], check=True)
+            (t / "check.cpp").write_text("""
+#include "atom-glass-shader.h"
+#include "card.h"
+#include <array>
+#include <atomic>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <new>
+
+static std::atomic<size_t> g_allocs{0};
+void *operator new(std::size_t n) {
+    g_allocs.fetch_add(1, std::memory_order_relaxed);
+    if (void *p = std::malloc(n)) return p;
+    throw std::bad_alloc();
+}
+void operator delete(void *p) noexcept { std::free(p); }
+void operator delete(void *p, std::size_t) noexcept { std::free(p); }
+
+static int verify(const AtomGlass::Card &c, const char *label) {
+    constexpr int kUniforms = AtomGlass::kStride - AtomGlass::kRecordLead;
+    std::array<float, kUniforms> fast{};
+    int matched = 0;
+    const size_t before = g_allocs.load(std::memory_order_relaxed);
+    const int wrote = AtomGlass::fillCardUniforms(c, AtomGlass::kFields, fast.data(), kUniforms, &matched);
+    const size_t used = g_allocs.load(std::memory_order_relaxed) - before;
+    if (used != 0) {
+        std::fprintf(stderr, "%s: expected 0 allocs, got %zu\\n", label, used);
+        return 1;
+    }
+    if (wrote != kUniforms || matched != int(std::size(AtomGlass::kFields))) {
+        std::fprintf(stderr, "%s: wrote=%d/%d matched=%d/%zu\\n", label, wrote, kUniforms, matched, std::size(AtomGlass::kFields));
+        return 2;
+    }
+    const auto map = AtomGlass::cardValues(c);
+    int at = 0;
+    for (const AtomGlass::Field &f : AtomGlass::kFields) {
+        const auto it = map.find(f.name);
+        if (it == map.end() || int(it->second.size()) != f.floats) {
+            std::fprintf(stderr, "%s: missing field %s in cardValues\\n", label, f.name);
+            return 3;
+        }
+        for (int i = 0; i < f.floats; ++i) {
+            if (std::memcmp(&fast[at + i], &it->second[i], sizeof(float)) != 0) {
+                std::fprintf(stderr, "%s: field %s[%d] mismatch: %.9g vs %.9g\\n",
+                             label, f.name, i, fast[at + i], it->second[i]);
+                return 4;
+            }
+        }
+        at += f.floats;
+    }
+    // Also verify out-of-order fields fallback matches bit-for-bit.
+    std::array<AtomGlass::Field, std::size(AtomGlass::kFields)> reversed{};
+    const size_t n = std::size(AtomGlass::kFields);
+    for (size_t i = 0; i < n; ++i) {
+        reversed[i] = AtomGlass::kFields[n - 1 - i];
+    }
+    std::array<float, kUniforms> revOut{};
+    int revMatched = 0;
+    const size_t beforeRev = g_allocs.load(std::memory_order_relaxed);
+    AtomGlass::fillCardUniforms(c, reversed, revOut.data(), kUniforms, &revMatched);
+    if (g_allocs.load(std::memory_order_relaxed) != beforeRev || revMatched != int(n)) {
+        std::fprintf(stderr, "%s: reversed fallback failed\\n", label);
+        return 5;
+    }
+    int rat = 0;
+    for (const AtomGlass::Field &f : reversed) {
+        const auto &v = map.at(f.name);
+        for (int i = 0; i < f.floats; ++i) {
+            if (std::memcmp(&revOut[rat + i], &v[i], sizeof(float)) != 0) {
+                std::fprintf(stderr, "%s: reversed field %s[%d] mismatch\\n", label, f.name, i);
+                return 6;
+            }
+        }
+        rat += f.floats;
+    }
+    return 0;
+}
+
+int main() {
+    AtomGlass::Card c1; c1.width = 720; c1.height = 640; c1.radius = 14; c1.dark = true;
+    if (int rc = verify(c1, "card-dark")) return rc;
+    AtomGlass::Card c2 = c1; c2.dark = false; c2.pane = true;
+    if (int rc = verify(c2, "pane-light")) return rc;
+    AtomGlass::Card c3 = c1; c3.glass = true; c3.width = 200; c3.height = 43;
+    if (int rc = verify(c3, "glass-island")) return rc;
+    AtomGlass::Card c4 = c1; c4.clear = true; c4.radius = 0;
+    if (int rc = verify(c4, "clear")) return rc;
+    AtomGlass::Card c5 = c1; c5.width = 40; c5.height = 30; c5.coloured = true;
+    c5.colour[0] = 0.2; c5.colour[1] = 0.4; c5.colour[2] = 0.6; c5.amount = 0.45; c5.frost = 11.0;
+    c5.hueR = 0.8; c5.hueG = 0.3; c5.hueB = 0.1; c5.hueAlpha = 0.35;
+    if (int rc = verify(c5, "coloured-hue-pill")) return rc;
+    return 0;
+}
+""")
+            built = subprocess.run(["g++", "-O2", "-std=c++20", "-Wall", "-Werror",
+                                    "-I", str(t), "-I", str(GLASS / "src"),
+                                    "-o", str(t / "check"), str(t / "check.cpp")],
+                                   capture_output=True, text=True)
+            self.assertEqual(built.returncode, 0, built.stderr)
+            run = subprocess.run([str(t / "check")], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+
 
 class InstallTests(unittest.TestCase):
     """build.sh installs the effect where KWin's drop-in points it, and where rice.py install/doctor look."""

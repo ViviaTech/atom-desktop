@@ -16,9 +16,11 @@
 #include "core/region.h"
 
 #include <QRect>
+#include <QSize>
 #include <QVector2D>
 #include <QVector4D>
 
+#include <algorithm>
 #include <memory>
 #include <vector>
 
@@ -63,6 +65,79 @@ struct Draw
     float unitScale = 1;    // x `unit` (a scaled window scales its shapes' units)
 };
 
+// Tracks per-frame peak frost texture demand so ping-pong RGBA16F frost buffers reclaim VRAM
+// conservatively after large glass windows close, without allocation thrashing.
+struct FrostShrink
+{
+    static constexpr int kQuantum = 128;
+    static constexpr int kHoldFrames = 120;
+    static constexpr qint64 kAreaRatio = 4;
+
+    QSize frameMax;
+    QSize windowMax;
+    int smallFrames = 0;
+
+    static QSize quantize(const QSize &size)
+    {
+        const int w = std::max(1, size.width());
+        const int h = std::max(1, size.height());
+        return QSize(((w + kQuantum - 1) / kQuantum) * kQuantum,
+                     ((h + kQuantum - 1) / kQuantum) * kQuantum);
+    }
+
+    void reset()
+    {
+        frameMax = QSize();
+        windowMax = QSize();
+        smallFrames = 0;
+    }
+
+    // Returns empty QSize to keep `current`, or the new quantized size to allocate (grow or shrink).
+    QSize decide(const QSize &current, const QSize &need)
+    {
+        frameMax = frameMax.expandedTo(need);
+        const bool fits = !current.isEmpty() && current.width() >= need.width() && current.height() >= need.height();
+        if (fits) {
+            if (smallFrames >= kHoldFrames) {
+                const QSize target = quantize(windowMax.expandedTo(need));
+                smallFrames = 0;
+                windowMax = QSize();
+                if (qint64(target.width()) * target.height() < qint64(current.width()) * current.height()) {
+                    return target;
+                }
+            }
+            return {};
+        }
+        QSize room = need;
+        if (!current.isEmpty()) {
+            room = room.expandedTo(current);
+        }
+        smallFrames = 0;
+        windowMax = QSize();
+        return quantize(room);
+    }
+
+    void endFrame(const QSize &current)
+    {
+        if (current.isEmpty() || frameMax.isEmpty()) {
+            frameMax = QSize();
+            return;
+        }
+        const qint64 curArea = qint64(current.width()) * current.height();
+        const qint64 reqArea = qint64(frameMax.width()) * frameMax.height();
+        if (curArea > kAreaRatio * reqArea) {
+            windowMax = windowMax.expandedTo(frameMax);
+            if (smallFrames < kHoldFrames) {
+                ++smallFrames;
+            }
+        } else {
+            smallFrames = 0;
+            windowMax = QSize();
+        }
+        frameMax = QSize();
+    }
+};
+
 class Painter
 {
 public:
@@ -77,6 +152,8 @@ public:
     // Draws glasses from a picture, cut to this frame's repaint region.
     void draw(const KWin::RenderViewport &viewport, const ScreenColours &colours, Behind &behind,
               const std::vector<Draw> &draws, const KWin::Region &deviceRegion);
+    // Called once per painted frame (no GL calls): advances frost shrink accounting.
+    void endFrame();
     // Lets go of the frost's textures (no glass is left).
     void release();
 
@@ -134,6 +211,7 @@ private:
     Program m_glass;
     Program m_frost;
     std::unique_ptr<KWin::GLTexture> m_frostTextures[2];
+    FrostShrink m_frostShrink;
     GLuint m_passHandle = 0;
     std::unique_ptr<KWin::GLFramebuffer> m_pass;
 };

@@ -181,10 +181,16 @@ Painter::~Painter()
     glDeleteFramebuffers(1, &m_passHandle);
 }
 
+void Painter::endFrame()
+{
+    m_frostShrink.endFrame(m_frostTextures[0] ? m_frostTextures[0]->size() : QSize());
+}
+
 void Painter::release()
 {
     m_frostTextures[0].reset();
     m_frostTextures[1].reset();
+    m_frostShrink.reset();
 }
 
 void Painter::pass(GLTexture *into, int level, const QRect &part)
@@ -234,15 +240,11 @@ void Painter::makeMips(Behind &behind, int depth)
 
 bool Painter::frostTextures(const QSize &size)
 {
-    if (m_frostTextures[0] && m_frostTextures[0]->width() >= size.width() && m_frostTextures[0]->height() >= size.height()) {
+    const QSize current = m_frostTextures[0] ? m_frostTextures[0]->size() : QSize();
+    const QSize room = m_frostShrink.decide(current, size);
+    if (room.isEmpty()) {
         return true;
     }
-    QSize room = size;
-    if (m_frostTextures[0]) {
-        room = room.expandedTo(m_frostTextures[0]->size());
-    }
-    // (in steps: a glass that grows doesn't make new ones each frame)
-    room = QSize((room.width() + 127) / 128 * 128, (room.height() + 127) / 128 * 128);
     for (auto &texture : m_frostTextures) {
         texture = makePicture(GL_RGBA16F, room, 1);
         if (texture) {

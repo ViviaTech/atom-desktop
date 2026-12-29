@@ -4,6 +4,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
+#include <QMetaObject>
 #include <QSet>
 
 #include <sys/stat.h>
@@ -48,20 +49,30 @@ public:
     void add(FileWatch *w)
     {
         m_watches.insert(w);
-        refresh();
+        scheduleRefresh();
     }
     void remove(FileWatch *w)
     {
         if (m_watches.remove(w)) {
-            refresh();
+            scheduleRefresh();
         }
     }
+    quint64 refreshCount() const { return m_refreshCount; }
 
 private:
     WatchHub()
     {
         connect(&m_fsw, &QFileSystemWatcher::directoryChanged, this, &WatchHub::changedAt);
         connect(&m_fsw, &QFileSystemWatcher::fileChanged, this, &WatchHub::changedAt);
+    }
+
+    void scheduleRefresh()
+    {
+        if (m_refreshPending) {
+            return;
+        }
+        m_refreshPending = true;
+        QMetaObject::invokeMethod(this, &WatchHub::refresh, Qt::QueuedConnection);
     }
 
     void changedAt(const QString &path)
@@ -74,13 +85,15 @@ private:
                 w->check();
             }
         }
-        refresh();          // a file replaced by a rename lost its watch; a folder may have appeared
+        scheduleRefresh();  // a file replaced by a rename lost its watch; a folder may have appeared
     }
 
     // watch exactly what the watches need: each file that exists, and each one's folder (or its nearest
     // existing parent)
     void refresh()
     {
+        m_refreshPending = false;
+        ++m_refreshCount;
         QSet<QString> want;
         for (FileWatch *w : std::as_const(m_watches)) {
             if (QFileInfo::exists(w->path())) {
@@ -103,11 +116,21 @@ private:
         }
         if (!added.isEmpty()) {
             m_fsw.addPaths(QStringList(added.cbegin(), added.cend()));
+            // Catch any write or rename that landed between setPath()/changedAt() and arming the watch.
+            const auto watches = m_watches;
+            for (FileWatch *w : watches) {
+                if (m_watches.contains(w)
+                    && (added.contains(w->path()) || added.contains(existingFolder(w->folder())))) {
+                    w->check();
+                }
+            }
         }
     }
 
     QFileSystemWatcher m_fsw;
     QSet<FileWatch *> m_watches;
+    bool m_refreshPending = false;
+    quint64 m_refreshCount = 0;
 };
 
 } // namespace
@@ -124,10 +147,11 @@ FileWatch::~FileWatch()
 
 void FileWatch::setPath(const QString &path)
 {
-    if (path == m_path) {
+    const QString clean = path.isEmpty() ? QString() : QDir::cleanPath(path);
+    if (clean == m_path) {
         return;
     }
-    m_path = path.isEmpty() ? QString() : QDir::cleanPath(path);
+    m_path = clean;
     m_folder = m_path.isEmpty() ? QString() : QFileInfo(m_path).absolutePath();
     m_seen = signature(m_path);         // (what's there now was read by whoever set the path)
     if (m_path.isEmpty()) {
@@ -136,6 +160,11 @@ void FileWatch::setPath(const QString &path)
         WatchHub::instance()->add(this);
     }
     Q_EMIT pathChanged();
+}
+
+quint64 FileWatch::refreshCount()
+{
+    return WatchHub::instance()->refreshCount();
 }
 
 QString FileWatch::read() const
