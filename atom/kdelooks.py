@@ -60,9 +60,9 @@ def _wallpaper(name):
     return None
 
 
-def _changes(folder):
+def _changes(folder, installed=None):
     """{part: (its values, what it would be in words)} of what this theme says and this machine has."""
-    from . import icons, options, pointers, sounds
+    from . import options
     says, out = _says(folder), {}
     get = lambda *k: says.get(k, "")
     if img := _wallpaper(get("Wallpaper", "", "Image")):
@@ -70,7 +70,13 @@ def _changes(folder):
     if two := _scheme(folder, get("kdeglobals", "General", "ColorScheme")):
         light = palette.to_oklch(two[0])[0] > 0.6
         out["colours"] = ({"colours.mood": "light" if light else "graphite", "colours.primary": two[1]}, "Light, with its accent" if light else "Dark, with its accent")
-    named = lambda path, v: options.find(path).kind.of.get(v, "")
+    cache = {} if installed is None else installed
+
+    def named(path, v):
+        if path not in cache:
+            cache[path] = options.find(path).kind.of
+        return cache[path].get(v, "")
+
     for part, path, v in (("icons", "icons.set", get("kdeglobals", "Icons", "Theme")), ("pointer", "pointer.theme", get("kcminputrc", "Mouse", "cursorTheme")),
                           ("style", "apps.style", get("kdeglobals", "KDE", "widgetStyle").capitalize()), ("frame", "windows.frame", get("kwinrc", "org.kde.kdecoration2", "library")),
                           ("sounds", "sounds.set", get("kdeglobals", "Sounds", "Theme"))):
@@ -80,10 +86,10 @@ def _changes(folder):
 
 
 def there():
-    out = []
+    out, installed = [], {}
     for i, folder in _folders().items():
         meta = (util.load_json(folder / "metadata.json", {}) or {}).get("KPlugin", {})
-        has = _changes(folder)
+        has = _changes(folder, installed=installed)
         picture = next((f for n in ("preview.png", "preview.jpg", "fullscreenpreview.jpg") if (f := folder / "contents/previews" / n).is_file()), None)
         if has:
             out.append({"id": i, "name": meta.get("Name", i), "by": ", ".join(a.get("Name", "") for a in meta.get("Authors", []) if isinstance(a, dict)),

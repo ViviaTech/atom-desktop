@@ -499,5 +499,49 @@ class Hdr(unittest.TestCase):
                 run_mock.assert_not_called()
 
 
+class ProbeCache(unittest.TestCase):
+    def setUp(self):
+        D.clear_cache()
+        self.addCleanup(D.clear_cache)
+
+    def test_probe_caches_within_ttl_and_invalidates(self):
+        payload = json.dumps({"outputs": [out("DP-1", 0, 0, 2560, 1440, 1.0, (597, 336), priority=1)]})
+        fake_res = mock.Mock(returncode=0, stdout=payload, stderr="")
+        clock = [100.0]
+
+        with mock.patch.object(D.util, "run", return_value=fake_res) as run_mock, \
+             mock.patch.object(D, "edids", return_value={"DP-1": ASUS2K}), \
+             mock.patch.object(D.time, "monotonic", side_effect=lambda: clock[0]):
+            first = D.probe()
+            first[0].x = 9999                   # caller mutation must not corrupt cached entries
+            second = D.probe()
+            self.assertEqual(run_mock.call_count, 1)
+            self.assertEqual(second[0].x, 0.0)
+
+            # Advancing past TTL forces a fresh probe
+            clock[0] += D._PROBE_TTL + 0.1
+            D.probe()
+            self.assertEqual(run_mock.call_count, 2)
+
+            # Explicit clear_cache() forces a fresh probe immediately
+            D.clear_cache()
+            D.probe()
+            self.assertEqual(run_mock.call_count, 3)
+
+            # apply_fix() invalidates the cache
+            D.apply_fix("output.DP-1.position.0,0")
+            D.probe()
+            self.assertEqual(run_mock.call_count, 5)    # +1 for apply_fix, +1 for fresh probe
+
+        # A new monkeypatched util.run never receives the prior mock's cached value
+        payload2 = json.dumps({"outputs": [out("HDMI-A-1", 0, 0, 1920, 1080, 1.0, priority=1)]})
+        fake_res2 = mock.Mock(returncode=0, stdout=payload2, stderr="")
+        with mock.patch.object(D.util, "run", return_value=fake_res2), \
+             mock.patch.object(D, "edids", return_value={}), \
+             mock.patch.object(D.time, "monotonic", side_effect=lambda: clock[0]):
+            fresh = D.probe()
+            self.assertEqual([d.connector for d in fresh], ["HDMI-A-1"])
+
+
 if __name__ == "__main__":
     unittest.main()

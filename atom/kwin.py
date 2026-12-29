@@ -214,19 +214,28 @@ def _border(p, rim):
 def apply_kwin(p):
     """The active window's gradient border (primary -> tertiary, HyDE style; a plain rim where that's chosen), in the palette of the
     screen the window is on ([Round-Corners][Output <name>], read by the patched local build; `p`, the theme's
-    palette, is the fallback)."""
-    c, rim = palette.rgb_csv, options.get("windows.border") == "rim"
-    corners = kde.kde_set("kwinrc", {"Round-Corners": {
-        **_border(p, rim),
-        "InactiveOutlineColor": c(p["outline_variant"]), "InactiveOutlineColor2": c(p["outline_variant"])}})
+    palette, is the fallback). Skipped when borders are off (`windows.border == "none"`): reframe() writes them
+    when borders are turned back on."""
+    border = options.get("windows.border")
+    if border == "none":
+        return
+    c, rim = palette.rgb_csv, border == "rim"
+    groups = {
+        "Round-Corners": {
+            **_border(p, rim),
+            "InactiveOutlineColor": c(p["outline_variant"]),
+            "InactiveOutlineColor2": c(p["outline_variant"]),
+        }
+    }
     for f in sorted(STATE.glob("palette-*.json")):
         sp = util.load_json(f)
         if not sp:
             continue
-        corners |= kde.kde_set("kwinrc", {("Round-Corners", f"Output {f.stem.removeprefix('palette-')}"): {
+        groups[("Round-Corners", f"Output {f.stem.removeprefix('palette-')}")] = {
             **_border(sp, rim),
-            "InactiveOutlineColor": c(sp["outline_variant"])}})
-    if corners:
+            "InactiveOutlineColor": c(sp["outline_variant"]),
+        }
+    if kde.kde_set("kwinrc", groups):
         effects("reconfigureEffect", CORNERS)
 
 

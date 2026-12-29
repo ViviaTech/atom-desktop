@@ -6,6 +6,8 @@ import json
 import os
 import re
 import subprocess
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from . import bar, deskclock, displays, kde, layout, lock, migrate, options, palette, panel, presets, spots, util, walls
@@ -122,6 +124,80 @@ def set_images(targets, img):
 
 
 GLASS_BAND = 160   # logical px of the screen top that Glimpse's glass bar can cover
+FULL_DIV = 4      # the launcher's backdrop is made at a quarter of the screen: the blur hides the scaling
+CACHE_KEEP = 32   # bounded LRU cache size per picture directory (glass, glass-full, wall-fit)
+
+
+def _glass_ops(w, h):
+    return ("-resize", f"{w}x{h}^", "-gravity", "center", "-extent", f"{w}x{h}",
+            "-gravity", "north", "-crop", f"{w}x{GLASS_BAND}+0+0", "+repage",
+            "-blur", "0x14", "-modulate", "104,150", "-quality", "90")
+
+
+def _glass_full_ops(w, h):
+    sw, sh = max(1, round(w / FULL_DIV)), max(1, round(h / FULL_DIV))
+    return ("-resize", f"{sw}x{sh}^", "-gravity", "center", "-extent", f"{sw}x{sh}",
+            "+repage", "-blur", "0x9", "-modulate", "100,135", "-quality", "92")
+
+
+def _wall_fit_ops(pw, ph):
+    return ("-resize", f"{pw}x{ph}^", "-gravity", "center", "-extent", f"{pw}x{ph}",
+            "+repage", "-strip", "-quality", "92")
+
+
+def _pic_targets(img, s):
+    """((glass_dir, glass_out, ops), (glass_full_dir, glass_full_out, ops), (wall_fit_dir, wall_fit_out, ops)), or None."""
+    w, h = s.get("w"), s.get("h")
+    if not img or not w or not h:
+        return None
+    mtime = img.stat().st_mtime
+    name = s["name"]
+    key_wh = hashlib.sha1(f"{img}:{mtime}:{w}x{h}".encode()).hexdigest()[:10]
+    scale = float((s.get("display") or {}).get("scale", 1.0) or 1.0)
+    pw, ph = max(1, round(w * scale)), max(1, round(h * scale))
+    key_px = hashlib.sha1(f"{img}:{mtime}:{pw}x{ph}".encode()).hexdigest()[:10]
+    dg, dgf, dwf = CACHE / "glass", CACHE / "glass-full", CACHE / "wall-fit"
+    return ((dg, dg / f"{name}-{key_wh}.jpg", _glass_ops(w, h)),
+            (dgf, dgf / f"{name}-{key_wh}.jpg", _glass_full_ops(w, h)),
+            (dwf, dwf / f"{name}-{key_px}.jpg", _wall_fit_ops(pw, ph)))
+
+
+def screen_pictures(img, s):
+    """Ensure glass, glass_full and wall_fit exist for screen `s` with a single image decode when multiple are missing.
+    Returns (glass_path, glass_full_path, wall_fit_path)."""
+    specs = _pic_targets(img, s)
+    if not specs:
+        return "", "", ""
+    missing = []
+    for d, out, ops in specs:
+        if out.exists():
+            util.touch_lru(out)
+        else:
+            missing.append((d, out, ops))
+    if len(missing) == 1:
+        d, out, ops = missing[0]
+        if util.make(out, "magick", f"{img}[0]", *ops):
+            util.prune_lru(d, keep=CACHE_KEEP, pattern="*.jpg")
+    elif len(missing) > 1:
+        tag = f"{os.getpid()}-{threading.get_ident()}"
+        jobs = []
+        cmd = ["magick", f"{img}[0]", "-write", "mpr:orig", "+delete"]
+        for d, out, ops in missing:
+            d.mkdir(parents=True, exist_ok=True)
+            tmp = out.with_name(f".{tag}-{out.name}")
+            jobs.append((d, out, tmp))
+            cmd += ["(", "mpr:orig", *ops, "-write", str(tmp), "+delete", ")"]
+        cmd.append("null:")
+        try:
+            if util.run(*cmd, timeout=60).returncode == 0:
+                for d, out, tmp in jobs:
+                    if tmp.exists():
+                        tmp.replace(out)
+                        util.prune_lru(d, keep=CACHE_KEEP, pattern="*.jpg")
+        finally:
+            for _, _, tmp in jobs:
+                tmp.unlink(missing_ok=True)
+    return tuple(str(out) if out.exists() else "" for _, out, _ in specs)
 
 
 def glass(img, s):
@@ -134,17 +210,11 @@ def glass(img, s):
     d = CACHE / "glass"
     key = hashlib.sha1(f"{img}:{img.stat().st_mtime}:{w}x{h}".encode()).hexdigest()[:10]
     out = d / f"{s['name']}-{key}.jpg"
-    if not out.exists():
-        util.make(out, "magick", str(img) + "[0]", "-resize", f"{w}x{h}^", "-gravity", "center", "-extent", f"{w}x{h}",
-                  "-gravity", "north", "-crop", f"{w}x{GLASS_BAND}+0+0", "+repage",
-                  "-blur", "0x14", "-modulate", "104,150", "-quality", "90")
-        for old in d.glob(f"{s['name']}-*.jpg"):
-            if old != out and old.stem.rsplit("-", 1)[0] == s["name"]:
-                old.unlink(missing_ok=True)
+    if out.exists():
+        util.touch_lru(out)
+    elif util.make(out, "magick", str(img) + "[0]", *_glass_ops(w, h)):
+        util.prune_lru(d, keep=CACHE_KEEP, pattern="*.jpg")
     return str(out) if out.exists() else ""
-
-
-FULL_DIV = 4      # the launcher's backdrop is made at a quarter of the screen: the blur hides the scaling
 
 
 def glass_full(img, s):
@@ -157,13 +227,10 @@ def glass_full(img, s):
     d = CACHE / "glass-full"
     key = hashlib.sha1(f"{img}:{img.stat().st_mtime}:{w}x{h}".encode()).hexdigest()[:10]
     out = d / f"{s['name']}-{key}.jpg"
-    if not out.exists():
-        sw, sh = max(1, round(w / FULL_DIV)), max(1, round(h / FULL_DIV))
-        util.make(out, "magick", str(img) + "[0]", "-resize", f"{sw}x{sh}^", "-gravity", "center", "-extent", f"{sw}x{sh}",
-                  "+repage", "-blur", "0x9", "-modulate", "100,135", "-quality", "92")
-        for old in d.glob(f"{s['name']}-*.jpg"):
-            if old != out and old.stem.rsplit("-", 1)[0] == s["name"]:
-                old.unlink(missing_ok=True)
+    if out.exists():
+        util.touch_lru(out)
+    elif util.make(out, "magick", str(img) + "[0]", *_glass_full_ops(w, h)):
+        util.prune_lru(d, keep=CACHE_KEEP, pattern="*.jpg")
     return str(out) if out.exists() else ""
 
 
@@ -179,12 +246,10 @@ def wall_fit(img, s):
     d = CACHE / "wall-fit"
     key = hashlib.sha1(f"{img}:{img.stat().st_mtime}:{pw}x{ph}".encode()).hexdigest()[:10]
     out = d / f"{s['name']}-{key}.jpg"
-    if not out.exists():
-        util.make(out, "magick", str(img) + "[0]", "-resize", f"{pw}x{ph}^", "-gravity", "center", "-extent", f"{pw}x{ph}",
-                  "+repage", "-strip", "-quality", "92")
-        for old in d.glob(f"{s['name']}-*.jpg"):
-            if old != out and old.stem.rsplit("-", 1)[0] == s["name"]:
-                old.unlink(missing_ok=True)
+    if out.exists():
+        util.touch_lru(out)
+    elif util.make(out, "magick", str(img) + "[0]", *_wall_fit_ops(pw, ph)):
+        util.prune_lru(d, keep=CACHE_KEEP, pattern="*.jpg")
     return str(out) if out.exists() else ""
 
 
@@ -270,17 +335,16 @@ def size_clocks(bars, by_screen):
             pass
 
 
-def screen_palette(s, img, cfg, overrides=None, fallback=None):
+def screen_palette(s, img, cfg, overrides=None, fallback=None, pics=None):
     """Screen s's palette with its wallpaper `img` (a Path, or None: `fallback`): the theme engine's colours
     plus what its widgets read (the glass and frost, the text zones' measures, its sizes, the docked bar's floor)."""
     p = with_meta(palette_for(img, cfg, overrides), img) if img else fallback
-    g = glass(img, s)
-    gf = glass_full(img, s)
-    wf = wall_fit(img, s)
+    g, gf, wf = pics if pics is not None else screen_pictures(img, s)
+    sharp = palette.zone_light(wf) if wf else (palette.zone_light(img, aspect=s["w"] / s["h"]) if img and s.get("w") and s.get("h") else {})
     return dict(p, _glass=g, _glassBand=GLASS_BAND, _rim=rim(g, p), _rims={e: rim(gf, p, e) for e in ("bottom", "left", "right")}, _glassFull=gf, _wallFit=wf,
                 _wallFade=kde.wallpaper_fade(),                              # the materials fade to a new wallpaper as Plasma's does
                 _backdrop=palette.zone_light(gf) if gf else {},             # how bright the launcher's backdrop gets under its text
-                _backdropSharp=palette.zone_light(img, aspect=s["w"] / s["h"]) if s.get("w") and s.get("h") else {},  # (no blur: the wallpaper itself)
+                _backdropSharp=sharp,                                       # (no blur: sharp wall_fit, already cropped to screen aspect)
                 _scale=s["ui"],                                             # size of that bar's widgets
                 _standard=s.get("comfort", 1.0),                            # the screen's standard size (the launcher's base)
                 _topScale=top_scale(s, cfg),                                # size of the top bar (Glimpse's band)
@@ -298,9 +362,15 @@ def apply_screens(ss, cfg, fallback):
     pals, by_name = {}, {}
     ovs = presets.overrides()
     index.write()                                       # (what this machine has may have changed)
-    for s in ss:
-        img = Path(s["image"]) if s["image"] else None
-        p = screen_palette(s, img, cfg, ovs.get(s["id"]), fallback)
+    pics = {}
+    if ss:
+        with ThreadPoolExecutor(max_workers=min(6, len(ss))) as ex:
+            jobs = {ex.submit(screen_pictures, Path(s["image"]) if s["image"] else None, s): i for i, s in enumerate(ss)}
+            for fut, i in jobs.items():
+                pics[i] = fut.result()
+    built = [(s, screen_palette(s, Path(s["image"]) if s["image"] else None, cfg, ovs.get(s["id"]), fallback, pics=pics.get(i)))
+             for i, s in enumerate(ss)]
+    for s, p in built:
         util.write_if_changed(STATE / f"palette-{s['name']}.json", json.dumps(p, indent=2) + "\n")
         pals[s["screen"]] = by_name[s["name"]] = p
     materials.write_windows(ss, by_name, cfg)          # the windows' material, for KWin (pkg/atom-glass)

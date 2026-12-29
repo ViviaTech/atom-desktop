@@ -19,6 +19,7 @@ typical viewing distance for that kind of screen, comfort() says how many of the
 one reference pixel there. A 1080p laptop panel seen up close gets a smaller UI than a 27" desk monitor, and
 an 8K left at scale 1 gets a much bigger one. Settings: ui {auto, size} and displays {<id>: {size}}.
 """
+import copy
 import glob
 import json
 import math
@@ -265,13 +266,32 @@ def parse(kscreen, eds):
     return out
 
 
+_PROBE_TTL = 0.75       # seconds: one command (reconcile, theme, page) asks probe() several times in a row
+_probe_cache = None     # (monotonic_ts, (id(util.run), id(edids), id(util.subprocess.run)), [Display, ...])
+
+
+def clear_cache():
+    """Drop the in-process probe() cache (called after any output mutation, or in tests)."""
+    global _probe_cache
+    _probe_cache = None
+
+
 def probe():
     """The enabled displays now, left to right ([] if KScreen can't be asked)."""
+    global _probe_cache
+    now = time.monotonic()
+    key = (id(util.run), id(edids), id(util.subprocess.run))
+    cached = _probe_cache
+    if cached is not None and now - cached[0] < _PROBE_TTL and cached[1] == key:
+        return [copy.copy(d) for d in cached[2]]
     try:
         data = json.loads(util.run("kscreen-doctor", "-j").stdout)
     except (ValueError, AttributeError):
         return []
-    return parse(data, edids())
+    out = parse(data, edids())
+    if out:
+        _probe_cache = (now, key, [copy.copy(d) for d in out])
+    return out
 
 
 # ---------------------------------------------------------------------------------------------- registry
@@ -379,7 +399,6 @@ def fix(ds):
     ds = [d for d in ds if not d.mirror]
     if len(ds) < 2:
         return {}
-    import copy
     orig = {d.connector: (d.x, d.y) for d in ds}
     ds = [copy.copy(d) for d in ds]
     anchor = next((d for d in ds if d.primary), ds[0])
@@ -568,6 +587,7 @@ def describe(issues, ds):
 def apply_fix(args):
     """Run a proposal (kscreen-doctor arguments). True if KScreen took it."""
     r = util.run("kscreen-doctor", *args.split())
+    clear_cache()
     return r is not None and r.returncode == 0
 
 
@@ -676,6 +696,7 @@ def set_hdr(targets, want):
         if not args:
             return False, write_hdr(ds), "no matching HDR-capable display"
         r = util.run("kscreen-doctor", *args)
+        clear_cache()
         if r.returncode != 0:
             err = (r.stderr or r.stdout or "kscreen-doctor failed").strip()
             util.warn("hdr: %s", err)

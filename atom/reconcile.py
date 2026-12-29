@@ -9,7 +9,7 @@ Run after any change of screens (atom-displayd, `rice.py screens-changed`), safe
                  thick as its screen's UI size asks (atom/panel.py ensure_bars)
   4. tiling      a screen Krohnkite hasn't had this session gets its layout (floating unless set to tile)
   5. palettes    each screen's palette, bar islands, clock size, window borders (screens.apply_screens)
-  6. tidy        state for connectors that aren't there any more (palette files, glass bands, border sections)
+  6. tidy        state for connectors that aren't there any more (palette files, desktop state, border sections)
 """
 import json
 import subprocess
@@ -17,7 +17,7 @@ from pathlib import Path
 
 from . import displays, kde, kwin, options, panel, screens, tiling, util
 from .desk import show
-from .util import CACHE, HOME, STATE
+from .util import HOME, STATE
 
 DESK = "com.viviatech.desk"
 DESK_PX = 54
@@ -52,8 +52,8 @@ def ensure_desks():
 
 
 def tidy(ss):
-    """Per-connector state of screens that aren't plugged in: their palette files and what stood on their desktops (a screen
-    that comes back reads fresh ones), glass bands and border colour sections."""
+    """Per-connector state of screens that aren't plugged in: their palette files, what stood on their desktops (a screen
+    that comes back reads fresh ones), and border colour sections. Glass/wall-fit caches stay managed by their bounded LRU."""
     here = {s["name"] for s in ss}
     if not here:
         return
@@ -61,9 +61,6 @@ def tidy(ss):
         if f.stem.removeprefix("palette-") not in here:
             f.unlink(missing_ok=True)
     show.tidy(here)
-    for f in [*(CACHE / "glass").glob("*.jpg"), *(CACHE / "glass-full").glob("*.jpg"), *(CACHE / "wall-fit").glob("*.jpg")]:
-        if f.name.rsplit("-", 1)[0] not in here:
-            f.unlink(missing_ok=True)
     have = kde.kde_read(HOME / ".config/kwinrc")
     gone = {g: {k: None for k in keys} for g, keys in have.items()
             if len(g) == 2 and g[0] == "Round-Corners" and g[1].startswith("Output ") and g[1][7:] not in here}

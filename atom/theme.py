@@ -1,8 +1,10 @@
 """The re-theme: from one wallpaper (and its screen's hand-picked colours) to the whole desktop; picking
 wallpapers onto screens; loading themes (presets); the Customize page's data and the hand-picked colours."""
 import json
+import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from . import apps, changes, depth, displays, icons, kde, kwin, materials, options, palette, presets, screens, settings_skin, terminals, told, tokens, undo, util, walls
@@ -126,6 +128,52 @@ def stage_login(p, img):
     boot.stage_greeter(img, kde.STYLE.get(p.get("_scheme"), "Rice"))
 
 
+def _run_deferred(p, tp, img):
+    """Non-visible post-theme work: login-screen staging and the fastfetch terminal logo.
+    Logged via util.warn so one broken part never blocks the other."""
+    for name, fn, args in (("login screen", stage_login, (p, img)),
+                           ("fastfetch", apps.apply_fastfetch, (apps.worn_by("terminal", tp),))):
+        try:
+            fn(*args)
+        except Exception as e:
+            util.warn("%s: %s: %s", name, type(e).__name__, e)
+
+
+def _deferred_entry(state_dir=None):
+    """Serialized background worker draining the latest deferred re-theme job without racing back-to-back switches."""
+    global STATE
+    if state_dir:
+        STATE = Path(state_dir)
+        util.STATE = STATE
+    pending_path = STATE / "theme-bg-pending.json"
+    done_path = STATE / "theme-bg-done"
+    with util.locked("theme-bg"):
+        while True:
+            job = util.load_json(pending_path)
+            if not isinstance(job, dict) or not job.get("id"):
+                return
+            if util.text(done_path).strip() == job["id"]:
+                return
+            _run_deferred(job["p"], job["tp"], Path(job["img"]) if job.get("img") else None)
+            util.write_if_changed(done_path, job["id"] + "\n")
+
+
+def defer_nonvisible(p, tp, img):
+    """Detach login-screen staging and fastfetch logo generation so interactive wallpaper switches don't block
+    on them. Set ATOM_SYNC_THEME=1 to run synchronously (e.g. in deterministic tests)."""
+    if os.environ.get("ATOM_SYNC_THEME") == "1":
+        _run_deferred(p, tp, img)
+        return
+    job = {"id": f"{os.getpid()}-{time.time_ns()}", "p": p, "tp": tp, "img": str(img) if img else ""}
+    util.write_if_changed(STATE / "theme-bg-pending.json", json.dumps(job))
+    subprocess.Popen(
+        [sys.executable, "-c",
+         "import sys; sys.path.insert(0, sys.argv[1]); from atom import theme; theme._deferred_entry(sys.argv[2])",
+         str(ROOT), str(STATE)],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+    )
+
+
 def write_palettes(p, tp):
     """palette.json (the theme's), Alacritty's colours, the templates and the splash's palette."""
     util.write_if_changed(STATE / "palette.json", json.dumps(p, indent=2) + "\n")
@@ -166,12 +214,12 @@ def retheme(ss, img, cfg):
         ("Plasma Style", kde.apply_style, p),
         ("colour scheme", kde.apply_scheme, p),
         ("settings skin", settings_skin.apply, p),
-        ("login screen", stage_login, p, img),
         ("window borders", kwin.apply_kwin, p),
         ("Konsole", lambda: terminals.apply_konsole(apps.worn_by("terminal", tp))),
         ("icons", icons.apply, tp["primary"], icons.current(cfg)),
-        ("apps", apps.apply, tp, materials.under_apps(ss, cfg, p)),
+        ("apps", lambda: apps.apply(tp, materials.under_apps(ss, cfg, p), fastfetch=False)),
         ("keyboards", apply_rgb),
+        ("background", defer_nonvisible, p, tp, img),
     ]
     failed = []
     for name, fn, *args in steps:

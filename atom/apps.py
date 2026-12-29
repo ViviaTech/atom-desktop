@@ -306,6 +306,7 @@ def darkly_fills(glass):
 
 
 FASTFETCH_LOGO = "wallpaper"    # "wallpaper": a rounded square of it, else the text art (a .txt) in ~/.config/fastfetch
+LOGO_KEEP = 32                  # bounded LRU cache size for fastfetch logos
 
 
 def fastfetch_logo(p):
@@ -317,13 +318,12 @@ def fastfetch_logo(p):
         return None
     d = HOME / ".cache/rice/fastfetch"
     out = d / f"logo-{hashlib.sha1(f'{img}:{img.stat().st_mtime}'.encode()).hexdigest()[:10]}.png"
-    if not out.exists():
-        util.make(out, "magick", f"{img}[0]", "-resize", "400x400^", "-gravity", "center", "-extent", "400x400",
-                  "(", "-size", "400x400", "xc:none", "-fill", "white", "-draw", "roundrectangle 0,0,399,399,40,40", ")",
-                  "-compose", "DstIn", "-composite", timeout=30)
-        for old in d.glob("logo-*.png"):
-            if old != out:
-                old.unlink(missing_ok=True)
+    if out.exists():
+        util.touch_lru(out)
+    elif util.make(out, "magick", f"{img}[0]", "-resize", "400x400^", "-gravity", "center", "-extent", "400x400",
+                   "(", "-size", "400x400", "xc:none", "-fill", "white", "-draw", "roundrectangle 0,0,399,399,40,40", ")",
+                   "-compose", "DstIn", "-composite", timeout=30):
+        util.prune_lru(d, keep=LOGO_KEEP, pattern="logo-*.png")
     return out if out.exists() else None
 
 
@@ -423,10 +423,14 @@ def setup():
         kde.kde_set(name, groups)
 
 
-def apply(p, glass=False):
-    """Every app's colours from the palette `p`; `glass`: materials.under_apps()."""
-    for fn, *args in ((vscode.apply_vscode, worn_by("editor", p)), (apply_btop, worn_by("btop", p)), (apply_mangohud, worn_by("game", p)),
-                      (apply_zen, worn_by("browser", p), glass), (darkly_fills, glass), (apply_fastfetch, worn_by("terminal", p))):
+def apply(p, glass=False, fastfetch=True):
+    """Every app's colours from the palette `p`; `glass`: materials.under_apps(). `fastfetch=False` lets retheme()
+    detach the slow logo crop into its background step."""
+    steps = [(vscode.apply_vscode, worn_by("editor", p)), (apply_btop, worn_by("btop", p)), (apply_mangohud, worn_by("game", p)),
+             (apply_zen, worn_by("browser", p), glass), (darkly_fills, glass)]
+    if fastfetch:
+        steps.append((apply_fastfetch, worn_by("terminal", p)))
+    for fn, *args in steps:
         try:
             fn(*args)
         except Exception as e:  # one broken app must not stop the rest of the re-theme

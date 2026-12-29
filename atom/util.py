@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -210,7 +211,7 @@ def make(out, *cmd, timeout=60):
     `out` and renamed once it's whole, so an interrupted run never leaves half a picture that counts as made."""
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out.with_name(f".{os.getpid()}-{out.name}")       # (the name's end stays: magick goes by it)
+    tmp = out.with_name(f".{os.getpid()}-{threading.get_ident()}-{out.name}")       # (the name's end stays: magick goes by it)
     try:
         done = run(*cmd, str(tmp), timeout=timeout).returncode == 0 and tmp.exists()
         if done:
@@ -218,6 +219,34 @@ def make(out, *cmd, timeout=60):
         return done
     finally:
         tmp.unlink(missing_ok=True)
+
+
+def touch_lru(path):
+    """Bump a cached file's mtime on cache hit so prune_lru() keeps recently used entries."""
+    try:
+        os.utime(path, None)
+    except OSError:
+        pass
+
+
+def prune_lru(folder, keep=32, pattern="*"):
+    """Keep the `keep` most recently used non-hidden files matching `pattern` in `folder`."""
+    folder = Path(folder)
+    if not folder.is_dir():
+        return
+    files = []
+    for f in folder.glob(pattern):
+        if f.name.startswith("."):
+            continue
+        try:
+            files.append((f.stat().st_mtime_ns, f))
+        except OSError:
+            continue
+    if len(files) <= keep:
+        return
+    files.sort(key=lambda pair: pair[0], reverse=True)
+    for _, old in files[keep:]:
+        old.unlink(missing_ok=True)
 
 
 _locks = {}

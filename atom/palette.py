@@ -137,9 +137,21 @@ def rgb_csv(h):
 # The output keeps v1's keys (every consumer reads those), plus _mood, _scheme, _glow, _edge,
 # _swatches and _analysis for the Customize page.
 
+_LIN_BYTE = tuple(_lin(i / 255) for i in range(256))
+_LIN_LUT = None
+
+
+def _lin_lut():
+    global _LIN_LUT
+    if _LIN_LUT is None:
+        import numpy as np
+        _LIN_LUT = np.array(_LIN_BYTE, dtype=np.float64)
+    return _LIN_LUT
+
+
 def _lab(r, g, b):
     """sRGB 0..255 -> OKLab."""
-    return _oklab(*(_lin(c / 255) for c in (r, g, b)))
+    return _oklab(_LIN_BYTE[r], _LIN_BYTE[g], _LIN_BYTE[b])
 
 
 def _lab_hex(L, a, b):
@@ -149,34 +161,53 @@ def _lab_hex(L, a, b):
 def analyse(img, k=6):
     """The wallpaper's character: mean lightness and chroma, how much of it is vivid, its
     chroma-weighted hue, and k colour clusters (k-means in OKLab), heaviest first."""
+    import numpy as np
     from PIL import Image
     im = Image.open(img).convert("RGB")
     im.thumbnail((96, 96))
-    raw = im.tobytes()
-    px = [_lab(raw[i], raw[i + 1], raw[i + 2]) for i in range(0, len(raw), 3)]
-    n = len(px)
-    chroma = [math.hypot(p[1], p[2]) for p in px]
-    L = sum(p[0] for p in px) / n
-    C = sum(chroma) / n
-    vivid = sum(1 for c in chroma if c > 0.10) / n
-    sa, sb = sum(p[1] for p in px), sum(p[2] for p in px)
+    arr = np.frombuffer(im.tobytes(), dtype=np.uint8).reshape(-1, 3)
+    n = len(arr)
+    rgb = _lin_lut()[arr]
+    r, g, b = rgb[:, 0], rgb[:, 1], rgb[:, 2]
+    l = 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b
+    m = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b
+    s = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b
+    l = np.copysign(np.abs(l) ** (1 / 3), l)
+    m = np.copysign(np.abs(m) ** (1 / 3), m)
+    s = np.copysign(np.abs(s) ** (1 / 3), s)
+    pL = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s
+    pa = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s
+    pb = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
+    chroma = np.hypot(pa, pb)
+    L = sum(pL.tolist()) / n
+    c_sum = sum(chroma.tolist())
+    C = c_sum / n
+    vivid = int(np.count_nonzero(chroma > 0.10)) / n
+    sa = sum(pa.tolist())
+    sb = sum(pb.tolist())
     hue = math.degrees(math.atan2(sb, sa)) % 360
     # how much of the colour points one way (1 = one hue throughout, 0 = opposite hues cancelling)
-    consistency = math.hypot(sa, sb) / max(1e-9, sum(chroma))
+    consistency = math.hypot(sa, sb) / max(1e-9, c_sum)
 
     # k-means, seeded deterministically from lightness quantiles
-    order = sorted(range(n), key=lambda i: px[i][0])
-    cent = [px[order[int((j + 0.5) * n / k)]] for j in range(k)]
+    order = np.argsort(pL, kind="stable")
+    seeds = order[[int((j + 0.5) * n / k) for j in range(k)]]
+    cL, ca, cb = pL[seeds].copy(), pa[seeds].copy(), pb[seeds].copy()
     for _ in range(10):
-        sums = [[0.0, 0.0, 0.0, 0] for _ in range(k)]
-        for p in px:
-            j = min(range(k), key=lambda j: (p[0] - cent[j][0]) ** 2 + (p[1] - cent[j][1]) ** 2 + (p[2] - cent[j][2]) ** 2)
-            s = sums[j]
-            s[0] += p[0]; s[1] += p[1]; s[2] += p[2]; s[3] += 1
-        cent = [(s[0] / s[3], s[1] / s[3], s[2] / s[3]) if s[3] else cent[j] for j, s in enumerate(sums)]
-    weights = [s[3] / n for s in sums]
-    clusters = sorted(({"L": c[0], "C": math.hypot(c[1], c[2]), "H": math.degrees(math.atan2(c[2], c[1])) % 360,
-                        "w": w, "hex": _lab_hex(*c)} for c, w in zip(cent, weights) if w > 0),
+        d0 = pL[:, None] - cL[None, :]
+        d1 = pa[:, None] - ca[None, :]
+        d2 = pb[:, None] - cb[None, :]
+        labels = np.argmin(d0 * d0 + d1 * d1 + d2 * d2, axis=1)
+        counts = np.bincount(labels, minlength=k)
+        nz = counts > 0
+        cL[nz] = np.bincount(labels, weights=pL, minlength=k)[nz] / counts[nz]
+        ca[nz] = np.bincount(labels, weights=pa, minlength=k)[nz] / counts[nz]
+        cb[nz] = np.bincount(labels, weights=pb, minlength=k)[nz] / counts[nz]
+    weights = [int(c) / n for c in counts]
+    clusters = sorted(({"L": float(L_), "C": math.hypot(float(a_), float(b_)),
+                        "H": math.degrees(math.atan2(float(b_), float(a_))) % 360,
+                        "w": w, "hex": _lab_hex(float(L_), float(a_), float(b_))}
+                       for L_, a_, b_, w in zip(cL, ca, cb, weights) if w > 0),
                       key=lambda c: -c["w"])
     return {"L": L, "C": C, "vivid": vivid, "hue": hue, "consistency": consistency, "clusters": clusters}
 
@@ -191,7 +222,28 @@ TEXT_ZONES = {"top": (0.5, 0.0, 1.0, 0.1), "hero": (0.0, 0.08, 0.55, 0.42), "row
 
 def zone_light(img, zones=None, aspect=None):
     """{zone: 95th-percentile relative luminance} of an image's text zones (TEXT_ZONES). aspect (w/h): the
-    picture as a screen of that shape shows it first (scaled and cropped, centred)."""
+    picture as a screen of that shape shows it first (scaled and cropped, centred). Cached on disk."""
+    import hashlib
+    import json
+    from pathlib import Path
+    from . import util
+
+    zmap = zones or TEXT_ZONES
+    cache_file = None
+    try:
+        p = Path(img)
+        st = p.stat()
+        key = [str(p.resolve()), st.st_mtime_ns, st.st_size,
+               sorted((k, list(v)) for k, v in zmap.items()),
+               round(float(aspect), 4) if aspect else None]
+        h = hashlib.sha1(json.dumps(key, sort_keys=True).encode()).hexdigest()[:16]
+        cache_file = util.CACHE / "zones" / f"{h}.json"
+        cached = json.loads(cache_file.read_text())
+        if isinstance(cached, dict):
+            return cached
+    except (OSError, ValueError, TypeError):
+        pass
+
     from PIL import Image
     im = Image.open(img).convert("RGB")
     if aspect:
@@ -203,12 +255,18 @@ def zone_light(img, zones=None, aspect=None):
     im.thumbnail((160, 160))
     w, h = im.size
     out = {}
-    for name, (x0, y0, x1, y1) in (zones or TEXT_ZONES).items():
+    lut = _LIN_BYTE
+    for name, (x0, y0, x1, y1) in zmap.items():
         crop = im.crop((int(x0 * w), int(y0 * h), max(int(x0 * w) + 1, int(x1 * w)), max(int(y0 * h) + 1, int(y1 * h))))
         raw = crop.tobytes()
-        ys = sorted(0.2126 * _lin(raw[i] / 255) + 0.7152 * _lin(raw[i + 1] / 255) + 0.0722 * _lin(raw[i + 2] / 255)
+        ys = sorted(0.2126 * lut[raw[i]] + 0.7152 * lut[raw[i + 1]] + 0.0722 * lut[raw[i + 2]]
                     for i in range(0, len(raw), 3))
         out[name] = round(ys[min(len(ys) - 1, int(len(ys) * 0.95))], 4) if ys else 0.0
+    if cache_file is not None:
+        try:
+            util.write_if_changed(cache_file, json.dumps(out))
+        except OSError:
+            pass
     return out
 
 
