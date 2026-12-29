@@ -103,6 +103,7 @@ MOVED_TO_BIN = ("agenda.py", "apps.py", "battery-saver.py", "boot.py",
                 "tokens.py", "wallhaven.py", "wallpapers.sh", "weather.py")
 # where a user's own setup may call them (the installer's own files it simply rewrites)
 CALLERS = [".zshrc", ".bashrc", ".profile", ".config/fish/config.fish", ".config/autostart/*.desktop",
+           ".config/plasma-workspace/env/*.sh",
            ".local/share/applications/*.desktop", ".local/share/kio/servicemenus/*.desktop", ".claude/settings.json"]
 
 
@@ -169,7 +170,7 @@ def _other_qt(binary):
 
 def unlinked(lib):
     """Is a library gone that `lib` was built with? (A Plasma update may bring libplasma under another name.)"""
-    return "not found" in util.run("ldd", lib, quiet=True).stdout
+    return "not found" in util.run("ldd", str(lib), quiet=True).stdout
 
 
 def native_stale():

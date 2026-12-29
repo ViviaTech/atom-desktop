@@ -290,5 +290,20 @@ class SteamsPathUnit(unittest.TestCase):
                 self.assertIn("localconfig.vdf", install.gamekeeper_path_unit())
 
 
+class OldPaths(unittest.TestCase):
+    def test_catches_stale_plasma_workspace_env_scripts(self):
+        with tempfile.TemporaryDirectory() as t:
+            home = Path(t)
+            env_dir = home / ".config/plasma-workspace/env"
+            env_dir.mkdir(parents=True)
+            stale = env_dir / "old-rice.sh"
+            stale.write_text("#!/bin/sh\n~/.config/plasma-rice/rgb.py apply &\n")
+            clean = env_dir / "atom-shims.sh"
+            clean.write_text('export PATH="$HOME/.local/lib/atom/shims:$PATH"\n')
+            with mock.patch.object(install, "HOME", home):
+                found = install.old_paths()
+            self.assertEqual([(f, n) for f, n, _ in found], [(stale, 2)])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -18,8 +18,32 @@ POWER_CAP = 0x4 | 0x80     # SW power cap / HW power brake
 COMPILE_BYTES = 256 * 1024  # cache growth per interval that counts as compiling
 
 
+def _nvidia_suspended(pci_root=Path("/sys/bus/pci/devices")):
+    """True when NVIDIA PCI display device(s) exist and all of them are runtime-suspended
+    (calling nvmlInit_v2() would wake a D3cold dGPU)."""
+    root = Path(pci_root)
+    if not root.is_dir():
+        return False
+    statuses = []
+    for dev in sorted(root.iterdir()):
+        try:
+            vendor = (dev / "vendor").read_text().strip().lower()
+            cls = (dev / "class").read_text().strip().lower()
+        except OSError:
+            continue
+        if vendor != "0x10de" or not cls.startswith("0x03"):
+            continue
+        try:
+            statuses.append((dev / "power/runtime_status").read_text().strip().lower())
+        except OSError:
+            statuses.append("active")
+    return bool(statuses) and all(s == "suspended" for s in statuses)
+
+
 class Nvml:
     def __init__(self):
+        if _nvidia_suspended():
+            raise OSError("NVIDIA GPU is runtime-suspended")
         self.lib = ctypes.CDLL("libnvidia-ml.so.1")
         if self.lib.nvmlInit_v2() != 0:
             raise OSError("nvmlInit failed")

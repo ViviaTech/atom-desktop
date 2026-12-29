@@ -485,10 +485,25 @@ def razer_set_level(found, level):
         os.close(fd)
 
 
+_dark_cache = None      # (settings_path_str, (st_ino, st_size, st_mtime_ns) | None, bool)
+
+
 def stays_dark():
-    """Do the keyboards go out with the screens? (the setting lights.dark)"""
+    """Do the keyboards go out with the screens? (the setting lights.dark).
+    Cached on util.SETTINGS's (st_ino, st_size, st_mtime_ns) so the 1 Hz watch loop only stats it."""
+    global _dark_cache
+    path = util.SETTINGS
+    try:
+        st = path.stat()
+        key = (st.st_ino, st.st_size, st.st_mtime_ns)
+    except OSError:
+        key = None
+    if _dark_cache is not None and _dark_cache[0] == str(path) and _dark_cache[1] == key:
+        return _dark_cache[2]
     from atom import options
-    return options.get("lights.dark")
+    val = bool(options.get("lights.dark"))
+    _dark_cache = (str(path), key, val)
+    return val
 
 
 def dark(laptop_level):

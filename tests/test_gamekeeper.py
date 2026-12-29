@@ -683,5 +683,51 @@ class Kill(unittest.TestCase):
             p.wait()
 
 
+class NvmlSuspended(unittest.TestCase):
+    """sampler._nvidia_suspended() prevents Nvml() from waking a runtime-suspended dGPU."""
+
+    def _pci_dev(self, root, name, vendor, cls, status=None):
+        d = root / name
+        d.mkdir(parents=True)
+        (d / "vendor").write_text(vendor + "\n")
+        (d / "class").write_text(cls + "\n")
+        if status is not None:
+            (d / "power").mkdir()
+            (d / "power/runtime_status").write_text(status + "\n")
+
+    def test_nvidia_suspended_detection(self):
+        from atom.gamekeeper import sampler
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            # No NVIDIA display devices -> False
+            self._pci_dev(root, "0000:00:02.0", "0x1002", "0x030000", "active")
+            self.assertFalse(sampler._nvidia_suspended(root))
+            # NVIDIA audio device (class 0x040300) ignored
+            self._pci_dev(root, "0000:01:00.1", "0x10de", "0x040300", "suspended")
+            self.assertFalse(sampler._nvidia_suspended(root))
+            # NVIDIA 3D/VGA display device suspended -> True
+            self._pci_dev(root, "0000:01:00.0", "0x10de", "0x030000", "suspended")
+            self.assertTrue(sampler._nvidia_suspended(root))
+            # Active NVIDIA display device -> False
+            (root / "0000:01:00.0/power/runtime_status").write_text("active\n")
+            self.assertFalse(sampler._nvidia_suspended(root))
+            # Second NVIDIA display device suspended while first active -> False
+            self._pci_dev(root, "0000:02:00.0", "0x10de", "0x030200", "suspended")
+            self.assertFalse(sampler._nvidia_suspended(root))
+            # Both NVIDIA display devices suspended -> True
+            (root / "0000:01:00.0/power/runtime_status").write_text("suspended\n")
+            self.assertTrue(sampler._nvidia_suspended(root))
+
+    def test_nvml_raises_before_cdll_when_suspended(self):
+        from atom.gamekeeper import sampler
+        with mock.patch.object(sampler, "_nvidia_suspended", return_value=True), \
+             mock.patch.object(sampler.ctypes, "CDLL") as cdll:
+            with self.assertRaisesRegex(OSError, "runtime-suspended"):
+                sampler.Nvml()
+            cdll.assert_not_called()
+            # ui._gpu() handles the OSError cleanly and returns {}
+            self.assertEqual(ui._gpu(), {})
+
+
 if __name__ == "__main__":
     unittest.main()

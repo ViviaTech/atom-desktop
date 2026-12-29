@@ -52,6 +52,57 @@ WROTE = (Gio.FileMonitorEvent.CHANGES_DONE_HINT, Gio.FileMonitorEvent.RENAMED, G
 SETTLE = 2.5            # seconds of quiet before reconciling
 START_WAIT = 90         # seconds to wait for plasmashell at the start
 STUCK = 240             # seconds a reconcile may take: it holds the lock every re-theme waits for
+DPMS_POLL = 5           # gentle fallback interval (s) for DRM DPMS state transitions
+
+
+def topology_fingerprint(kscreen):
+    """Normalized snapshot of active displays from `kscreen-doctor -j` JSON.
+    DPMS-only sleep/wake events leave this identical, letting displayd skip an unnecessary reconcile."""
+    if not isinstance(kscreen, dict):
+        return None
+    items = []
+    for o in kscreen.get("outputs", []):
+        if not isinstance(o, dict) or not o.get("connected", True) or not o.get("enabled"):
+            continue
+        mode = next((m for m in o.get("modes", []) if m.get("id") == o.get("currentModeId")), None) or {}
+        size = mode.get("size") or o.get("size") or {}
+        pos = o.get("pos") or {}
+        items.append((
+            str(o.get("name") or ""),
+            True,
+            int(size.get("width") or 0),
+            int(size.get("height") or 0),
+            round(float(mode.get("refreshRate") or 0), 2),
+            round(float(o.get("scale") or 1), 4),
+            int(pos.get("x") or 0),
+            int(pos.get("y") or 0),
+            int(o.get("rotation") or 1),
+        ))
+    return tuple(sorted(items))
+
+
+def probe_fingerprint():
+    """Current active display topology fingerprint from `kscreen-doctor -j`, or None if unavailable."""
+    try:
+        r = subprocess.run(["kscreen-doctor", "-j"], capture_output=True, text=True, timeout=10, check=False)
+        if r.returncode != 0:
+            return None
+        return topology_fingerprint(json.loads(r.stdout))
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
+def screens_off(conns=None):
+    """True iff connected DRM outputs exist and every connected output has DPMS 'Off'."""
+    paths = sorted(Path("/sys/class/drm").glob("card*-*")) if conns is None else [Path(c) for c in conns]
+    states = []
+    for c in paths:
+        try:
+            if (c / "status").read_text().strip() == "connected":
+                states.append((c / "dpms").read_text().strip())
+        except OSError:
+            continue
+    return bool(states) and all(st == "Off" for st in states)
 
 
 class Watcher:
@@ -60,10 +111,17 @@ class Watcher:
         self.running = None
         self.stuck = 0
         self.again = False
+        self.force_reconcile = False
+        self.last_topology = None
+        self.pending_topology = None
+        self.session_bus = None
+        self.last_screens_off = None
         self.loop = GLib.MainLoop()
 
-    def poke(self, why):
+    def poke(self, why, force=False):
         print("change:", why, flush=True)
+        if force:
+            self.force_reconcile = True
         if self.timer:
             GLib.source_remove(self.timer)
         self.timer = GLib.timeout_add(int(SETTLE * 1000), self.fire)
@@ -73,6 +131,15 @@ class Watcher:
         if self.running:            # (cleared by done(): polling it here would take its end from GLib)
             self.again = True
             return False
+        force = self.force_reconcile
+        self.force_reconcile = False
+        fp = probe_fingerprint()
+        if not force and fp is not None and fp == self.last_topology:
+            print("topology unchanged: skipping reconcile", flush=True)
+            self.saver("topology unchanged")
+            self.tv_focus("topology unchanged")
+            return False
+        self.pending_topology = fp
         print("reconciling", flush=True)
         self.running = subprocess.Popen([sys.executable, str(ROOT / "rice.py"), "screens-changed"],
                                         start_new_session=True)
@@ -96,6 +163,9 @@ class Watcher:
         if self.stuck:
             GLib.source_remove(self.stuck)
             self.stuck = 0
+        if status == 0 and self.pending_topology is not None:
+            self.last_topology = self.pending_topology
+        self.pending_topology = None
         print("reconciled" if status == 0 else f"reconcile failed ({status})", flush=True)
         self.saver("after reconcile")
         self.tv_focus("after reconcile")
@@ -103,10 +173,63 @@ class Watcher:
             self.again = False
             self.poke("changes during the last run")
 
+    # ------------------------------------------------------------ screen power state (Atom Bus)
+    def _session_bus(self):
+        if self.session_bus is None:
+            try:
+                self.session_bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            except GLib.Error:
+                return None
+        return self.session_bus
+
+    def post_screens_off(self, off):
+        """Tell plasmashell's /Atom Bus whether every screen is off, without blocking the main loop."""
+        bus = self._session_bus()
+        if bus is None:
+            return
+        bus.call(
+            "org.kde.plasmashell",
+            "/Atom",
+            "org.viviatech.Atom",
+            "Post",
+            GLib.Variant("(ss)", ("screens", json.dumps({"off": bool(off)}))),
+            None,
+            Gio.DBusCallFlags.NONE,
+            2000,
+            None,
+            self._screens_posted,
+            bool(off),
+        )
+
+    def _screens_posted(self, bus, res, off):
+        try:
+            bus.call_finish(res)
+        except GLib.Error:
+            if self.last_screens_off == off:        # (/Atom not registered yet: retry on next event/tick)
+                self.last_screens_off = None
+
+    def check_screens_off(self, force=False):
+        off = screens_off()
+        if force or off != self.last_screens_off:
+            self.last_screens_off = off
+            self.post_screens_off(off)
+        return off
+
+    def _poll_screens_off(self):
+        self.check_screens_off()
+        return True
+
+    def watch_dpms(self):
+        GLib.timeout_add_seconds(DPMS_POLL, self._poll_screens_off)
+
     # ------------------------------------------------------------ sources
+    def _config_changed(self):
+        self.check_screens_off()
+        self.poke("kwinoutputconfig.json")
+
     def watch_config(self):
         self.monitor = Gio.File.new_for_path(str(CONFIG)).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
-        self.monitor.connect("changed", lambda m, f, o, ev: ev in WROTE and self.poke("kwinoutputconfig.json"))
+        self.monitor.connect("changed", lambda m, f, o, ev: ev in WROTE and self._config_changed())
 
     def watch_text(self):
         self.text = text_scale(FONTS)
@@ -117,7 +240,7 @@ class Watcher:
         now = text_scale(FONTS)         # (KDE rewrites the file for every colour scheme too)
         if now != self.text:
             self.text = now
-            self.poke(f"text size x{now:g}")
+            self.poke(f"text size x{now:g}", force=True)
 
     def watch_udev(self):
         self.udev = subprocess.Popen(["udevadm", "monitor", "--udev", "--subsystem-match=drm"],
@@ -131,6 +254,7 @@ class Watcher:
             return False
         line = src.readline()
         if " change " in line or " add " in line or " remove " in line:
+            self.check_screens_off()
             self.poke("udev " + line.split()[-2] if len(line.split()) > 1 else "udev")
         return True
 
@@ -183,8 +307,12 @@ class Watcher:
                 p = subprocess.Popen([sys.executable, str(ROOT / "rice.py"), "addon", "hold"])
                 GLib.child_watch_add(GLib.PRIORITY_DEFAULT, p.pid, lambda pid, status: None)
             return False
+        def appeared(*_):
+            self.guard.starts()
+            self.check_screens_off(force=True)
+
         self.shell = Gio.bus_watch_name(Gio.BusType.SESSION, "org.kde.plasmashell", Gio.BusNameWatcherFlags.NONE,
-                                        lambda *_: self.guard.starts(), lambda *_: GLib.timeout_add(1500, ended, self.guard.gone()))
+                                        appeared, lambda *_: GLib.timeout_add(1500, ended, self.guard.gone()))
 
     # ------------------------------------------------------------ what changes with the hours
     def watch_hours(self):
@@ -193,8 +321,14 @@ class Watcher:
         self.settings.connect("changed", lambda m, f, o, ev: ev in WROTE and self.look_again(4))
         try:
             self.wakes = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+
+            def on_sleep(c, s, p, i, n, v):
+                self.check_screens_off()
+                if not v.unpack()[0]:
+                    self.look_again(6)
+
             self.wakes.signal_subscribe("org.freedesktop.login1", "org.freedesktop.login1.Manager", "PrepareForSleep", "/org/freedesktop/login1", None,
-                                        Gio.DBusSignalFlags.NONE, lambda c, s, p, i, n, v: v.unpack()[0] or self.look_again(6))
+                                        Gio.DBusSignalFlags.NONE, on_sleep)
         except GLib.Error as e:
             print("waking up isn't noticed:", e.message, flush=True)
 
@@ -253,7 +387,8 @@ class Watcher:
         """Once plasmashell answers on D-Bus: the first reconcile of the session."""
         r = subprocess.run(["qdbus6", "org.kde.plasmashell", "/PlasmaShell"], capture_output=True)
         if r.returncode == 0 or waited >= START_WAIT:
-            self.poke("session start")
+            self.check_screens_off(force=True)
+            self.poke("session start", force=True)
             self.builds("session start")
             self.look_again(15, "login")
             return False
@@ -264,6 +399,7 @@ class Watcher:
         self.watch_config()
         self.watch_text()
         self.watch_udev()
+        self.watch_dpms()
         self.watch_power()
         self.watch_builds()
         self.watch_shell()
