@@ -6,6 +6,8 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 
 ## Unreleased
 
+## 2.0.0-alpha.5 (2026-12-29)
+
 **Performance hotfix: faster theme switching, lower GPU and CPU load, and cleaner memory**
 - **No more multi-second freezes when switching wallpapers, colour schemes, or screens.** Atom's taskbar no longer creates hidden popup windows at rest for its own widgets (creating popups on demand only when a KDE widget actually opens), cutting 4-screen colour-scheme stalls from ~2 s to ~30 ms and TV Focus display switches from ~3.5 s to ~40 ms.
 - **One colour fade per screen.** Widgets on the same screen now share a single palette reader and colour fade, while hidden bars and surfaces skip intermediate frames and snap cleanly once a transition settles (joining smoothly if brought into view mid-fade).
