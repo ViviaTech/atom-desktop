@@ -3,11 +3,12 @@ import QtQuick.Effects
 import Atom
 import Rice
 
-// A grid of pictures on a LensPage (the Games page's library): rounded tiles that fade out at the bottom (and at the top
-// once scrolled); one without a picture draws `plain` (it reads its item as parent.it). The grid is ONE place for the
-// focus that walks itself (a Focusable region): the keys move a tile at a time and it scrolls to keep it in sight; the
-// pointer picks the tile it rests on (nothing scrolls under it). Its owner keeps the index (index, moved(i)) and says
-// what a tile shows.
+// A shelf of pictures on a LensPage (the Games page's library): rounded tiles in rows, each row in the middle (a flex box: its
+// owner's `plan` says how many across and how big); they fade out at the bottom (and at the top once scrolled); one without a
+// picture draws `plain` (it reads its item as parent.it). The shelf is ONE place for the focus that walks itself (a Focusable
+// region): the keys move a tile at a time and it scrolls a row at a time to keep it in sight; the pointer picks the tile it's on
+// (nothing scrolls under it), which then has what can be done with it on it (`does`). Its owner keeps the index (index, moved(i))
+// and says what a tile shows.
 Item {
     id: sg
     required property Item host
@@ -20,43 +21,52 @@ Item {
     signal moved(int i)
     signal activated(var it)
     signal menu(var it, Item at)            // a right click on a tile
-    property real base: 244                 // about how wide a tile is (design px): as many as fit, two at least
-    property real aspect: 9 / 16
+    property var plan: ({ cols: 1, tileW: 100, tileH: 50, gap: 10 })        // (the launcher's styles/atom/Layout.js, shelf())
     property int pixels: 360                // how wide its pictures are decoded
     property Component plain: null
+    property Component does: null           // what the pointer can do with the tile it's on, drawn over it (parent.it, parent.card)
+    property real arrival: 1                // 0 .. 1: its rows come up, one after the other
+    readonly property bool hovering: hoverIdx >= 0
     readonly property var lk: host.look
     readonly property alias focusRegion: region
     function d(px) { return host.d(px) }
 
-    readonly property real gap: d(18)
-    readonly property int cols: Math.max(2, Math.round((width + gap) / (d(base) + gap)))
-    readonly property real tileW: (width - gap * (cols - 1)) / cols
-    readonly property real tileH: tileW * aspect
+    readonly property real gap: plan.gap
+    readonly property int cols: plan.cols
+    readonly property real tileW: plan.tileW
+    readonly property real tileH: plan.tileH
+    readonly property real cellW: tileW + gap
     readonly property real cellH: tileH + gap
+    readonly property real start: (width - cols * cellW + gap) / 2           // where its whole rows start
+    readonly property real edge: d(20)      // (room round it for the tile in focus and its ring)
+    readonly property int fullRows: Math.max(1, Math.floor((grid.height + gap) / cellH))
+    readonly property real grown: 1 + d(14) / Math.max(1, tileW)            // the tile in focus (by as much whatever its size: its ring fits the gap)
+    function inRow(r) { return Math.max(0, Math.min(cols, list.length - r * cols)) }
+    function rowX(r) { return start + (cols - inRow(r)) * cellW / 2 }        // where row r starts: the last one stands in the middle
+    function tileX(i) { return rowX(rowOf(i)) + (i % cols) * cellW }
+    function across(i) { return list.length ? (tileX(i) + tileW / 2) / Math.max(1, width) : 0.5 }
+    // the tile of row r that's nearest x
+    function nearest(r, x) { return r * cols + Math.max(0, Math.min(inRow(r) - 1, Math.round((x - tileW / 2 - rowX(r)) / cellW))) }
     property int hoverIdx: -1
     property string scrollMode: "idle"      // "idle" | "reveal" | "wheel" | "drag"
     property bool syncingScroll: false
     property bool clampingScroll: false
     function urlOf(p) { return !p ? "" : /^[a-z]+:\//.test(p) ? p : "file://" + p }
-    function tileItem(i) { return grid.itemAtIndex(i) }
+    function tileItem(i) { const t = grid.itemAtIndex(i); return t ? t.card : null }
     function rowOf(i) { return Math.floor(i / sg.cols) }
-    function maxScrollY() { return Math.max(0, grid.contentHeight - grid.height) }
+    readonly property int rows: Math.ceil(list.length / cols)
+    function maxScrollY() { return Math.max(0, (rows - fullRows) * cellH) }     // (a row at a time: the first in sight is always whole)
     function isTileSafe(i) {
         if (i < 0 || i >= sg.list.length || grid.height <= 0) return false
         const top = rowOf(i) * sg.cellH - grid.contentY
-        const bot = top + sg.tileH
-        const atBottom = grid.contentY + grid.height >= grid.contentHeight - 1
-        const botMargin = atBottom ? sg.d(10) : sg.d(36)
-        return top >= -sg.d(2) && bot <= grid.height - botMargin
+        return top >= -sg.d(2) && top + sg.tileH <= sg.fullRows * sg.cellH
     }
     function tileAtGrid(mx, my, requireSafe) {
-        if (!sg.list.length || mx < 0 || mx >= sg.width || my < 0 || my >= grid.height) return -1
-        const stepX = sg.tileW + sg.gap
-        const col = Math.floor(mx / stepX)
-        if (col < 0 || col >= sg.cols || mx - col * stepX > sg.tileW) return -1
-        const cy = my + grid.contentY
-        const row = Math.floor(cy / sg.cellH)
-        if (row < 0 || cy - row * sg.cellH > sg.tileH) return -1
+        if (!sg.list.length || my < 0 || my >= grid.height) return -1
+        const cy = my + grid.contentY, row = Math.floor(cy / sg.cellH)
+        if (row < 0 || row >= sg.rows || cy - row * sg.cellH > sg.tileH) return -1
+        const x = mx - rowX(row), col = Math.floor(x / sg.cellW)
+        if (col < 0 || col >= inRow(row) || x - col * sg.cellW > sg.tileW) return -1
         const i = row * sg.cols + col
         if (i < 0 || i >= sg.list.length) return -1
         if (requireSafe && !isTileSafe(i)) return -1
@@ -65,8 +75,8 @@ Item {
     Rectangle { id: tileMask; width: sg.tileW; height: sg.tileH; radius: sg.d(14); visible: false; layer.enabled: true }    // (every tile's corners)
     Item {
         id: view
-        x: -sg.d(12)
-        width: sg.width + sg.d(24)
+        x: -sg.edge
+        width: sg.width + 2 * sg.edge
         height: sg.height
         clip: true
         // the tiles fade out at the bottom (more below) and just at the top (scrolled)
@@ -78,20 +88,21 @@ Item {
             visible: false
             layer.enabled: true
             gradient: Gradient {
-                GradientStop { position: 0; color: grid.contentY > 1 ? "transparent" : "black" }
-                GradientStop { position: Math.min(0.3, sg.d(14) / Math.max(1, view.height)); color: "black" }
-                GradientStop { position: Math.max(0.7, 1 - sg.d(70) / Math.max(1, view.height)); color: "black" }
-                GradientStop { position: 1; color: grid.contentY + grid.height < grid.contentHeight - 1 ? "transparent" : "black" }
+                GradientStop { position: 0; color: Qt.rgba(0, 0, 0, 1 - M.clamp(grid.contentY / (sg.cellH * 0.25))) }
+                GradientStop { position: Math.min(0.3, sg.edge * 0.9 / Math.max(1, view.height)); color: "black" }
+                GradientStop { position: Math.max(0.5, Math.min(0.99, (sg.edge + sg.fullRows * sg.cellH) / Math.max(1, view.height))); color: "black" }
+                GradientStop { position: 1; color: Qt.rgba(0, 0, 0, 1 - M.clamp((sg.maxScrollY() - grid.contentY) / (sg.cellH * 0.25))) }
             }
         }
         GridView {
             id: grid
-            x: sg.d(12)
-            y: sg.d(10)
-            width: sg.width + sg.gap + 1         // (+1: GridView floors its own columns: 7 x w / w = 6.9999 on the 1440p)
+            x: sg.edge + sg.start
+            y: sg.edge
+            width: sg.cols * sg.cellW + 1           // (+1: GridView floors its own columns: 7 x w / w = 6.9999 on the 1440p)
             height: parent.height - y
-            cellWidth: sg.tileW + sg.gap
+            cellWidth: sg.cellW
             cellHeight: sg.cellH
+            bottomMargin: Math.max(0, height - sg.fullRows * sg.cellH)
             model: sg.list.length
             reuseItems: true
             cacheBuffer: Math.round(sg.cellH * 2)
@@ -117,34 +128,63 @@ Item {
                 id: tile
                 required property int index
                 readonly property var it: sg.list[index] || null
+                readonly property int row: sg.rowOf(index)
+                readonly property alias card: face
+                readonly property bool on: sg.index === index && region.focused
+                readonly property bool under: sg.hoverIdx === index
                 width: grid.cellWidth; height: grid.cellHeight
-                RoundImage {
-                    width: sg.tileW; height: sg.tileH
-                    radius: sg.d(14)
-                    mask: tileMask
-                    fill: C.alpha(sg.lk.surfaceHigh, 0.5)
-                    shadowBlur: sg.d(14)
-                    sourceWidth: sg.pixels
-                    source: tile.it ? sg.urlOf(sg.thumbOf(tile.it)) : ""
-                }
-                Loader {
+                z: on ? 2 : 0
+                readonly property real came: sg.arrival >= 1 ? 1 : M.enter(M.clamp(sg.arrival * 1.6 - 0.15 * Math.max(0, Math.min(4, row - Math.round(grid.contentY / sg.cellH)))))
+                opacity: came
+                Item {
+                    id: face
                     readonly property var it: tile.it
+                    readonly property var roles: it ? it.roles : null       // (the launcher's menu reads what can be done with it off it)
+                    x: (sg.cols - sg.inRow(tile.row)) * sg.cellW / 2
+                    y: (1 - tile.came) * sg.d(26)
                     width: sg.tileW; height: sg.tileH
-                    active: !!sg.plain && !!tile.it && !sg.thumbOf(tile.it)
-                    sourceComponent: sg.plain
-                }
-                // click-only MouseArea inside contentItem so GridView's native click-and-drag scrolling still steals drags
-                // (hover is handled strictly by inputLayer in viewport coords so cached off-screen rows never steal hover)
-                MouseArea {
-                    width: sg.tileW; height: sg.tileH
-                    hoverEnabled: false
-                    acceptedButtons: Qt.LeftButton | Qt.RightButton
-                    onClicked: m => {
-                        const p = mapToItem(grid, m.x, m.y)
-                        if (p.y < 0 || p.y >= grid.height || !tile.it) return
-                        sg.host.pointedTile(region, tile.index, true)
-                        if (m.button === Qt.LeftButton) sg.activated(tile.it)
-                        else sg.menu(tile.it, tile)
+                    scale: !tile.on ? 1 : press.pressed ? 1.01 : sg.grown
+                    Behavior on scale { NumberAnimation { duration: Tokens.ms(press.pressed ? 90 : 260); easing.type: Easing.BezierSpline; easing.bezierCurve: Tokens.calmIn } }
+                    RoundImage {
+                        anchors.fill: parent
+                        radius: sg.d(14)
+                        mask: tileMask
+                        fill: C.alpha(sg.lk.surfaceHigh, 0.5)
+                        shadowBlur: sg.d(14)
+                        sourceWidth: sg.pixels
+                        source: tile.it ? sg.urlOf(sg.thumbOf(tile.it)) : ""
+                    }
+                    Rectangle { anchors.fill: parent; radius: sg.d(14); color: "transparent"; border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.09) }
+                    Loader {
+                        readonly property var it: tile.it
+                        anchors.fill: parent
+                        active: !!sg.plain && !!tile.it && !sg.thumbOf(tile.it)
+                        sourceComponent: sg.plain
+                    }
+                    // click-only MouseArea inside contentItem so GridView's native click-and-drag scrolling still steals drags
+                    // (hover is handled strictly by inputLayer in viewport coords so cached off-screen rows never steal hover)
+                    MouseArea {
+                        id: press
+                        anchors.fill: parent
+                        hoverEnabled: false
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        onClicked: m => {
+                            const p = mapToItem(grid, m.x, m.y)
+                            if (p.y < 0 || p.y >= grid.height || !tile.it) return
+                            const whole = sg.isTileSafe(tile.index)
+                            sg.host.pointedTile(region, tile.index, true)       // (a row that only peeks in comes up first)
+                            if (m.button !== Qt.LeftButton) sg.menu(tile.it, face)
+                            else if (whole) sg.activated(tile.it)
+                        }
+                    }
+                    Loader {                    // (kept while it fades out)
+                        readonly property var it: tile.it
+                        readonly property Item card: face
+                        anchors.fill: parent
+                        active: !!sg.does && (tile.under || opacity > 0.01)
+                        opacity: tile.under ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: Tokens.ms(160) } }
+                        sourceComponent: sg.does
                     }
                 }
             }
@@ -196,7 +236,7 @@ Item {
             onWheel: ev => {
                 const isPad = ev.device && ev.device.type === PointerDevice.TouchPad && Math.abs(ev.angleDelta.y) < 120
                 const dy = (isPad && ev.pixelDelta.y) ? ev.pixelDelta.y * 1.4
-                         : (ev.angleDelta.y ? ev.angleDelta.y / 120 * sg.d(320) : ev.pixelDelta.y)
+                         : (ev.angleDelta.y ? ev.angleDelta.y / 120 * sg.cellH : ev.pixelDelta.y)
                 sg.wheel(dy)
                 ev.accepted = true
             }
@@ -224,15 +264,13 @@ Item {
             if (i !== sg.index) sg.moved(i)
         }
         function rowOf(i) { return sg.rowOf(i) }
-        // keep the tile in sight, moving as little as can be (the row above or below peeks in);
-        // same spring stiffness as the lens so rapid repeats keep full velocity and never fall off-screen
+        // keep the tile in sight, moving as little as can be, whole rows (the one under them peeks in); same spring as the lens's,
+        // so rapid repeats keep full velocity and never fall off-screen
         function reveal(i, animate) {
             if (!sg.list.length || grid.height <= 0) return
-            const r = rowOf(i), top = r * sg.cellH, h = grid.height, maxY = sg.maxScrollY()
-            let t = scrollS.moving ? scrollS.to : grid.contentY
-            if (top < t + sg.d(4)) t = top - (r > 0 ? sg.cellH * 0.25 : 0)
-            else if (top + sg.tileH > t + h - sg.d(60)) t = top + sg.tileH - h + sg.d(60) + sg.cellH * 0.25
-            t = Math.max(0, Math.min(maxY, t))
+            const r = rowOf(i), top = r * sg.cellH, h = sg.fullRows * sg.cellH, maxY = sg.maxScrollY()
+            let t = scrollS.moving ? scrollS.to : Math.round(grid.contentY / sg.cellH) * sg.cellH
+            t = Math.max(0, Math.min(maxY, Math.max(top - h + sg.cellH, Math.min(top, t))))
             if (!animate) {
                 sg.scrollMode = "idle"
                 sg.syncingScroll = true
@@ -252,8 +290,8 @@ Item {
             }
             // under sustained fast key/pad repeat, never let scroll lag more than ~1 row behind the focused tile
             let cur = scrollS.value
-            if (top + sg.tileH > cur + h + sg.cellH * 0.85) cur = Math.min(maxY, top + sg.tileH - (h - sg.d(36)))
-            else if (top < cur - sg.cellH * 0.85) cur = Math.max(0, top - sg.d(4))
+            if (top + sg.tileH > cur + h + sg.cellH * 0.85) cur = Math.min(maxY, top + sg.cellH - h)
+            else if (top < cur - sg.cellH * 0.85) cur = Math.max(0, top)
             if (Math.abs(cur - scrollS.value) > 0.5) {
                 sg.syncingScroll = true
                 sg.clampingScroll = true
@@ -266,19 +304,8 @@ Item {
             if (!scrollS.moving) sg.scrollMode = "idle"
         }
         function nearestVisibleIndex(fromIdx) {
-            const maxRow = rowOf(sg.list.length - 1)
-            const atBottom = grid.contentY + grid.height >= grid.contentHeight - 1
-            const botMargin = atBottom ? sg.d(10) : sg.d(36)
-            let firstRow = Math.max(0, Math.ceil((grid.contentY - sg.d(2)) / sg.cellH))
-            let lastRow = Math.min(maxRow, Math.floor((grid.contentY + grid.height - botMargin - sg.tileH) / sg.cellH))
-            if (lastRow < firstRow) {
-                const mid = Math.max(0, Math.min(maxRow, Math.floor((grid.contentY + grid.height * 0.5) / sg.cellH)))
-                firstRow = mid
-                lastRow = mid
-            }
-            const col = fromIdx % sg.cols
-            const r = Math.max(firstRow, Math.min(lastRow, rowOf(fromIdx)))
-            return Math.min(sg.list.length - 1, r * sg.cols + col)
+            const first = Math.round(grid.contentY / sg.cellH), last = Math.min(sg.rows, first + sg.fullRows) - 1
+            return sg.nearest(Math.max(first, Math.min(last, rowOf(fromIdx))), sg.tileX(fromIdx) + sg.tileW / 2)
         }
         // once wheel or drag scrolling settles, never leave focus on an invisible off-screen tile
         function syncVisibleFocus() {
@@ -305,39 +332,37 @@ Item {
                 const vis = nearestVisibleIndex(sg.index)
                 if (vis !== sg.index) { setIndex(vis, true); return true }
             }
-            const i = sg.index
+            const i = sg.index, row = rowOf(i)
             if (dx) {
-                const col = i % c
-                if ((dx < 0 && col === 0) || (dx > 0 && (col === c - 1 || i >= n - 1))) return false
+                const col = i % c + dx
+                if (col < 0 || col >= sg.inRow(row)) return false
                 setIndex(i + dx, true); return true
             }
-            const ni = i + dy * c
-            if (ni < 0) return false
-            if (ni >= n) { if (rowOf(n - 1) > rowOf(i)) { setIndex(n - 1, true); return true } return false }
-            setIndex(ni, true); return true
+            if (row + dy < 0 || row + dy >= sg.rows) return false
+            setIndex(sg.nearest(row + dy, sg.tileX(i) + sg.tileW / 2), true); return true
         }
         // coming in from elsewhere: from above, the tile under where the focus was in the first row in sight;
         // otherwise where it was
         function enterFrom(r, dx, dy) {
-            if (dy > 0 && sg.list.length) {
-                const row = Math.ceil((grid.contentY - sg.d(4)) / sg.cellH), p = mapFromItem(sg.host, r.x + r.width / 2, 0)
-                const col = Math.max(0, Math.min(sg.cols - 1, Math.floor((p.x - sg.d(12)) / (sg.tileW + sg.gap))))
-                setIndex(Math.min(sg.list.length - 1, Math.max(0, row) * sg.cols + col), true)
-            } else reveal(sg.index, true)
+            if (dy > 0 && sg.list.length)
+                setIndex(sg.nearest(Math.min(sg.rows - 1, Math.round(grid.contentY / sg.cellH)), sg.mapFromItem(sg.host, r.x + r.width / 2, 0).x), true)
+            else reveal(sg.index, true)
         }
         function lensClipRect() {
-            return view.mapToItem(sg.host, 0, 0, view.width, view.height)
+            // (only where tiles go out of sight: a shelf that's all there has room for the ring's glow)
+            const up = grid.contentY > 1 ? 0 : sg.d(40), down = sg.maxScrollY() - grid.contentY > 1 ? 0 : sg.d(40)
+            return view.mapToItem(sg.host, 0, -up, view.width, view.height + up + down)
         }
         function lensRect() {
             if (!sg.list.length) return null
-            const i = sg.index, x = (i % sg.cols) * (sg.tileW + sg.gap), y = rowOf(i) * sg.cellH - grid.contentY
-            return grid.mapToItem(sg.host, x, y, sg.tileW, sg.tileH)
+            const i = sg.index, more = (sg.grown - 1) / 2, x = sg.tileX(i) - sg.tileW * more, y = rowOf(i) * sg.cellH - grid.contentY - sg.tileH * more
+            return inputLayer.mapToItem(sg.host, x, y, sg.tileW * sg.grown, sg.tileH * sg.grown)
         }
         Component.onCompleted: revealSoon.restart()
     }
     // the list arrives after the page (or a new one replaces it): the grid goes to the focused one
     Timer { id: revealSoon; interval: 0; onTriggered: { region.reveal(sg.index, false); if (sg.host.focused === region) sg.host.relens(true) } }
-    onTileWChanged: revealSoon.restart()
+    onPlanChanged: revealSoon.restart()
     onIndexChanged: sg.host.tileMoved(region)
     property int lastCount: 0
     onListChanged: if (list.length !== lastCount) { lastCount = list.length; revealSoon.restart() }

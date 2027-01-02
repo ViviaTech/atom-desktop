@@ -9,7 +9,7 @@ import "Layout.js" as L
 // A long ring shows `window` items at a time; the rest come round through the far side, fading there. Only what shows
 // exists: a delegate is a place on the ring (`slots` of them), and an item leaving the window hands its place to the one
 // coming in.
-// Its line is the atom's HAZE (Haze.qml draws every ring in one pass from `r`, `lit` and `reveal`).
+// Its line is the atom's (Wave.qml or Haze.qml draws every ring in one pass from `r`, `lit`, `reveal` and the turn).
 // Its motion runs on springs (Rice Spring): the turn, the lift and the light keep their speed when a key repeats or the
 // target moves mid-way (Behaviors restarted their curve and stuttered).
 Item {
@@ -18,7 +18,7 @@ Item {
     required property int index             // 0 = the innermost
     property var items: []                  // [{ name, icon, art, ... }]
     property real radius: 300               // design px (view.d)
-    property real size: 66                  // an item's diameter (design px); an item's own `big` wins
+    property real size: 66                  // an item's diameter (design px); a game's art can have its own
     property int window: L.WINDOW
     property string name: ""
     property int marked: -1                 // the item that rules another ring (Apps' category): lit wherever the focus is
@@ -35,9 +35,9 @@ Item {
     Spring { id: litS; to: ring.active ? 1 : 0; stiffness: 13; epsilon: 0.002 }
     readonly property real lit: litS.value
     Spring { id: liftS; to: ring.active ? 1 : 0; stiffness: 14; epsilon: 0.002 }
-    readonly property real r: view.d(radius + L.DOCK.lift * liftS.value) * view.k * reveal
+    readonly property real r: view.d(radius + view.m.lift * liftS.value) * view.k * reveal
     // where it will rest (the lens heads there, not to a radius still moving)
-    readonly property real restR: view.d(radius + (active ? L.DOCK.lift : 0)) * view.k * reveal
+    readonly property real restR: view.d(radius + (active ? view.m.lift : 0)) * view.k * reveal
     readonly property real spin: -150 * (1 - reveal)
     signal hovered(int i)
     signal unhovered(int i)
@@ -85,8 +85,9 @@ Item {
     }
 
     // ------------------------------------------------------------------ the sizes
-    function focusScale(it) { return Math.min(L.DOCK.focus, Math.max(1, L.DOCK.max / ((it && it.big) || size))) }
-    function scaleOf(i) { return !active ? L.DOCK.rest : i === focusIndex ? focusScale(items[i]) : i === view.hint ? L.DOCK.hint : 1 }
+    function sizeAt(it) { return it && it.art && view.m.game ? view.m.game : size }
+    function focusScale(it) { return Math.min(view.m.focus, Math.max(1, view.m.max / sizeAt(it))) }
+    function scaleOf(i) { return !active ? view.m.rest : i === focusIndex ? focusScale(items[i]) : i === view.hint ? view.m.hint : 1 }
     function shown() { const out = []; for (let s = 0; s < rep.count; s++) { const n = rep.itemAt(s); if (n && n.visible) out.push(n) } return out }
 
     Repeater {

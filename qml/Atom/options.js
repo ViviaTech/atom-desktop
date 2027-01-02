@@ -34,6 +34,7 @@ var OPTIONS = {
     "taskbar.clock.secs": {"kind": "switch", "default": false, "each": true},
     "strip.size": {"kind": "number", "lo": 0.6, "hi": 2, "step": 0.05, "default": 1.05},
     "launcher.style": {"kind": "choice", "default": "simplified"},
+    "launcher.rings": {"kind": "choice", "of": ["wave", "haze"], "default": "wave"},
     "launcher.size": {"kind": "number", "lo": 0.6, "hi": 2, "step": 0.05, "default": 1.0},
     "taskbar.material": {"kind": "choice", "there": "materials", "default": "solid", "each": true},
     "taskbar.tint": {"kind": "colour", "roles": ["surface", "accent", "primary", "tertiary"], "default": "", "each": true},

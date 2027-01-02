@@ -18,7 +18,6 @@ Item {
     AtomView {
         id: atom
         stage: page.stage
-        reach: L.LONE.reach
         shells: page.results.length ? [L.lone("Results", page.results)] : []
         tint: page.tint
         onLaunched: it => page.open(it)

@@ -11,20 +11,21 @@ import "Layout.js" as L
 // right after a turn); items take the pointer 16 px round themselves. The wheel turns the ring UNDER the pointer, and
 // the item that lands under it takes the focus. The first key after the pointer turns its pick to the slot. A ring you
 // leave keeps its item (Apps' actions are for the app you left).
-// The lens's angle lights every ring from its side; a dot orbits the lens slowly, breathing; a fine beam runs from the
-// core to the focus. Home, Apps and the search are this same view: its measures are Layout.js's (SHELLS, DOCK), never a
-// page's own.
+// The rings are drawn as the setting launcher.rings says: a wave (Wave.qml: the loop round the focus is the lens), or soft light
+// (Haze.qml: its angle to the lens lights every ring; the lens is a circle with a dot that orbits it slowly, breathing; a fine beam
+// runs from the core to the focus). Home, Apps and the search are this same view: its measures are Layout.js's (RINGS), never a page's own.
 Item {
     id: av      // (not `view`: the rings have a `view` property, and `view: view` in a delegate binds it to itself)
     required property var stage
     property var shells: []                 // from the core out: Layout.js shell() or lone()
+    readonly property var m: stage.rings    // the measures (Layout.js RINGS)
+    readonly property bool waves: m.loop > 0
     property color tint: rice.primary       // the focus's colour (the page reads it off its icon)
-    property real reach: L.ATOM_DESIGN_REACH // minimum outer radius + margin (design px)
     readonly property var rice: stage.look
     readonly property real itemBoost: av.stage.atomItemBoost || 1
     readonly property real coreBoost: av.stage.atomCoreBoost || 1
-    readonly property real outerReach: L.atomOuterReach(av.shells, av.reach, av.itemBoost)
-    readonly property real k: av.stage.atomRadius / Math.max(1, av.stage.d(Math.max(L.ATOM_DESIGN_REACH, av.outerReach)))
+    readonly property real outerReach: L.atomOuterReach(av.shells, av.m, av.itemBoost)
+    readonly property real k: av.stage.atomRadius / Math.max(1, av.stage.d(Math.max(av.m.reach, av.outerReach)))
     function d(px) { return stage.d(px) }
     readonly property real cx: stage.atomAt.x
     readonly property real cy: stage.atomAt.y
@@ -123,7 +124,7 @@ Item {
             const r = rep.itemAt(i)
             if (!r) continue
             const g = Math.abs(dist - r.r)
-            if (g < r.d(r.size) / 2 + d(34) * k && g < best) { best = g; hit = i }
+            if (g < (m.loop ? d(m.loop) * k : r.d(r.size) / 2 + d(34) * k) && g < best) { best = g; hit = i }
         }
         const r = hit >= 0 ? rep.itemAt(hit) : null
         if (!r) return turn(dd)
@@ -174,12 +175,13 @@ Item {
     }
     function openOptions() { if (ring && focusItem) options(focusItem, ring.focusDelegate) }
 
-    Core { id: core; view: av; item: av.focusItem; tint: av.tint }
+    Loader { anchors.fill: parent; active: av.waves; sourceComponent: Component { Item { Wave { view: av; tint: core.tint } } } }
+    Core { id: core; view: av; item: av.focusItem; tint: av.tint; bare: av.waves }
 
     // the beam: a fine line of light from the core's arcs to the focus, along the lens's angle, under the rings
     Item {
         id: beam
-        visible: !!av.focusItem && len > 1
+        visible: !av.waves && !!av.focusItem && len > 1
         x: av.cx; y: av.cy
         rotation: av.lensAngle
         opacity: M.clamp((av.stage.atomT - 0.55) / 0.3)
@@ -206,7 +208,7 @@ Item {
         }
     }
 
-    Haze { id: haze; view: av }
+    Loader { anchors.fill: parent; active: !av.waves; sourceComponent: Component { Item { Haze { view: av } } } }
 
     Repeater {
         id: rep
@@ -215,8 +217,8 @@ Item {
             readonly property var sh: av.shells[index] || ({})
             view: av
             items: sh.items || []
-            radius: sh.radius || 300
-            size: sh.size || 66
+            radius: L.placeOf(sh, av.m).radius
+            size: L.placeOf(sh, av.m).size
             window: sh.window || L.WINDOW
             name: sh.name || ""
             marked: sh.marked ?? -1
@@ -240,6 +242,7 @@ Item {
         x: av.lensX - width / 2
         y: av.lensY - height / 2
         opacity: M.clamp((av.stage.atomT - 0.55) / 0.3) * (av.focusItem ? 1 : 0)
+        visible: !av.waves
         z: 5
         Rectangle {
             anchors.fill: parent; radius: width / 2; color: "transparent"
@@ -255,7 +258,7 @@ Item {
             property real breath: 1
             Timer {
                 interval: 33; repeat: true
-                running: Tokens.speed > 0 && !Shell.screensOff && lens.opacity > 0.01 && av.visible && av.stage.phase !== "closed"
+                running: Tokens.speed > 0 && !Shell.screensOff && lens.visible && lens.opacity > 0.01 && av.visible && av.stage.phase !== "closed"
                 onTriggered: {
                     const t = Date.now()
                     orbitDot.rotation = (t % 16000) / 16000 * 360                               // a turn every 16 s
@@ -274,9 +277,35 @@ Item {
         Connections { target: av; function onFocusItemChanged() { if (av.focusItem) run.restart() } }
     }
 
-    // each ring's name, over its slot item as it shows, the active one's over its lens
+    // on a wave: each ring's name beside it, where it begins; not the one you're on (the caption says it). A click goes there
     Repeater {
-        model: av.shells.length
+        model: av.waves ? av.shells.length : 0
+        delegate: Text {
+            id: tag
+            required property int index
+            readonly property Item r: (rep.count, rep.itemAt(index))
+            readonly property var sh: av.shells[index] || ({})
+            readonly property real a: [212, 202, 197][Math.max(0, Math.min(2, sh.at ?? 0))] * Math.PI / 180
+            x: av.cx + (r ? r.r : 0) * Math.cos(a) - av.d(30) * av.k - width
+            y: av.cy + (r ? r.r : 0) * Math.sin(a) - av.d(8) * av.k - height / 2
+            visible: !sh.unnamed && opacity > 0.01
+            text: sh.name || ""
+            property real onArt: av.focusItem && av.focusItem.hero ? 1 : 0          // a game's art is behind it: on a plate then
+            Behavior on onArt { NumberAnimation { duration: Tokens.ms(300) } }
+            color: C.mix(av.rice.fgDim, av.rice.fg, tagAt.containsMouse ? 1 : onArt)
+            style: Text.Raised
+            styleColor: C.alpha(av.rice.surfaceLowest, 0.72)
+            font.family: Tokens.font.ui; font.weight: Font.DemiBold
+            font.pixelSize: Math.max(11, av.d(15) * av.k * av.itemBoost); font.letterSpacing: av.d(0.3) * av.k * av.itemBoost
+            opacity: M.clamp((av.stage.atomT - 0.55) / 0.3) * (r ? 1 - r.lit : 0)
+            Rectangle { z: -1; anchors.fill: parent; anchors.leftMargin: -av.d(11) * av.k; anchors.rightMargin: anchors.leftMargin; anchors.topMargin: -av.d(5) * av.k; anchors.bottomMargin: anchors.topMargin
+                        radius: height / 2; color: C.alpha(av.rice.surfaceLowest, 0.62); opacity: tag.onArt; visible: opacity > 0.01 }
+            MouseArea { id: tagAt; anchors.fill: parent; anchors.margins: -av.d(12) * av.k; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: av.stepTo(tag.index) }
+        }
+    }
+    // on soft light: each ring's name, over its slot item as it shows, the active one's over its lens
+    Repeater {
+        model: av.waves ? 0 : av.shells.length
         delegate: Text {
             required property int index
             readonly property Item r: (rep.count, rep.itemAt(index))
@@ -292,7 +321,7 @@ Item {
                 if (av.at === index && lens.opacity > 0.01) take(av.lensX, av.lensY, lensReach)
                 return reach + av.d(10) * av.k
             }
-            x: Math.max(av.cx - av.stage.atomRadius, av.cx - (r ? r.r : 0) - width / 2)
+            x: Math.max(av.cx - av.stage.layout.atomLeft, av.cx - (r ? r.r : 0) - width / 2)
             y: av.cy - clear - height
             visible: !av.shells[index]?.unnamed
             text: r ? r.name : ""

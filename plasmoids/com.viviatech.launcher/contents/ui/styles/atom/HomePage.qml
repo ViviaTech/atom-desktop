@@ -15,7 +15,7 @@ Item {
     function asItem(a) {
         const art = a.art && a.art.portrait ? a.art : null
         return { key: a.key, name: a.name, desc: a.desc, icon: a.icon, art: art ? art.portrait : "", hero: art ? art.hero : "",
-                 logo: art ? art.logo : "", big: art ? L.GAME : 0, model: a.model, row: a.row, roles: a.roles, last: a.last, game: a.game }
+                 logo: art ? art.logo : "", model: a.model, row: a.row, roles: a.roles, last: a.last, game: a.game }
     }
     readonly property var shells: {
         page.stage.home.rev

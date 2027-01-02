@@ -12,7 +12,7 @@ Item {
     readonly property real k: view.k
     function d(px) { return view.d(px) * view.k }
     // the box: the outermost ring at its widest, plus the blur
-    readonly property real reach: d(Math.max(300, ...view.shells.map(s => s.radius || 300)) + L.DOCK.lift + 44)
+    readonly property real reach: d(Math.max(300, ...view.shells.map(s => L.placeOf(s, view.m).radius)) + view.m.lift + 44)
     x: view.cx - reach
     y: view.cy - reach
     width: 2 * reach

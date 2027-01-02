@@ -225,7 +225,7 @@ class TrimmedLogos(unittest.TestCase):
             box=(30, 20, 150, 80),
             faint=[((5, 5), 24), ((195, 115), 24)],          # alpha == 24: cut off
             extra_visible=[((150, 80), 25)],                  # alpha == 25: kept
-            interior=[((40, 30), 10)],                        # faint interior pixel stays untouched
+            interior=[((40, 30), 10)],                        # too faint to see: gone
         )
         res = home.build([self.apps], self.cache, self.db, userdata=self.userdata, custom=self.custom)
         g = res["games"]["Wukong.desktop"]
@@ -236,8 +236,9 @@ class TrimmedLogos(unittest.TestCase):
         with Image.open(trimmed) as im:
             self.assertEqual(im.size, (121, 61))
             self.assertEqual(im.mode, "RGBA")
-            self.assertEqual(im.getpixel((10, 10))[3], 10)     # interior alpha preserved
-            self.assertEqual(im.getpixel((120, 60))[3], 25)
+            self.assertEqual(im.getpixel((10, 10))[3], 0)
+            self.assertEqual(im.getpixel((120, 60))[3], 1)     # a glow ends at nothing where it's cut: no edge of a picture
+            self.assertEqual(im.getpixel((60, 30))[3], 255)
 
     def test_handles_la_palette_transparency_and_opaque_logos(self):
         # LA mode (like Lost Judgment)

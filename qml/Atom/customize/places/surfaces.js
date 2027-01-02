@@ -17,7 +17,7 @@ const launcher = {
     id: "launcher", layer: true, name: "Launcher", icon: "blur_on", line: "Its style, its material and its size.", words: "start menu apps search", pose: "open", owns: ["launcher."],
     sum: c => c.said("launcher.style") + ", " + c.said("launcher.material").toLowerCase(),
     groups: c => [R.group("mat", "", [R.door("material", "Material", "texture", c.said("launcher.material"), "What it's made of, its colour and its frost.", { mat: "launcher" })]),
-        R.group("g", "Style", [R.drawn("Launchers", { path: "launcher.style", name: "" }), R.opt("launcher.size", { wide: true })])],
+        R.group("g", "Style", [R.drawn("Launchers", { path: "launcher.style", name: "" }), c.get("launcher.style") === "atom" && R.opt("launcher.rings"), R.opt("launcher.size", { wide: true })])],
     parts: { material: c => R.material(c, "launcher", "Material") }
 }
 // what some of them have of Atom's own settings, beside their add-on's

@@ -265,6 +265,8 @@ TABLE = [
            "how long the app drawer waits", "delay games", part=DESK, store="strip", key="dwellDelay"),
     # ---- the launcher
     Option("launcher.style", Choice(things_of("launcher"), things="launcher"), "simplified", "Style", "Two different launchers.", "the launcher", part=LOOK),
+    Option("launcher.rings", Choice({"wave": "Waves", "haze": "Soft light"}), "wave", "Its rings", "What your apps stand on, in Atom's own launcher.", "the launcher's rings",
+           "atom orbit wave haze look", part=LOOK),
     Option("launcher.size", Number(0.6, 2), 1.0, "Size", "Its own: the desk's size doesn't change it.", "the launcher's size", "zoom bigger", part=LOOK),
     # ---- what lies on what
     *(o for p, (name, said, mat) in PLACES.items() for o in _place(p, name, said, mat)),

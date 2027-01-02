@@ -11,7 +11,7 @@ import Rice
 //   Apps    a row per category
 //   Games   the library's covers · launchers and tools
 // (in that order, the user's: Home, Apps, Games; readers find a page by its id, never by its place)
-// An item: { key, id, name, desc, icon, favId, url, art: {portrait, hero, logo}, game, last, score,
+// An item: { key, id, name, desc, icon, favId, url, art: {portrait, hero, logo, logoSize, header, near, light} (atom/home.py), game, last, score,
 //            model, row, roles } (model/row launch it; roles carry favoriteId and actionList for the menu)
 // A row: { id, title, shape: "square" | "portrait" | "poster", items, divider, labeled, count }
 Item {
@@ -72,7 +72,7 @@ Item {
         return {
             key: id || fav || String(r.display || ""), id: id, name: String(r.display || ""), desc: String(r.description || ""),
             icon: r.decoration, favId: fav, url: String(r.url || ""),
-            art: g ? { portrait: f(g.portrait), hero: f(g.hero), logo: f(g.logo), header: f(g.header), light: g.light || null } : null,
+            art: g ? { portrait: f(g.portrait), hero: f(g.hero), logo: f(g.logo), logoSize: g.logoSize || null, header: f(g.header), near: f(g.near), light: g.light || null } : null,
             played: g ? g.played || 0 : 0, lastPlayed: g ? g.lastPlayed || 0 : 0,     // Steam's own (minutes, unix time)
             steam: !!(g && g.appid),
             game: !!g, last: u ? u.last : 0, score: u ? u.score : 0,

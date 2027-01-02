@@ -22,9 +22,10 @@ Item {
         opacity: !glass ? (scene.stage.priming && scene.stage.phase === "closed" ? 0.0015 : scene.stage.bgO)
                         : (scene.stage.priming && scene.stage.phase === "closed" ? 0 : 1)
         veil: 0
+        visible: !shelf.covers              // (nothing of it shows under a game's art)
         room: scene.stage.gap
         lensCenter: scene.stage.atomAt
-        lensRadius: scene.stage.page === "home" ? scene.stage.d(145) * scene.stage.atomK : 0
+        lensRadius: scene.stage.page === "home" ? scene.stage.d(scene.stage.rings.core * 0.483) * scene.stage.atomK : 0
         grained: false
         also: scene.stage.finderShapes
         transform: Scale {
@@ -112,6 +113,20 @@ Item {
         }
     }
 
+    // the Games page's: its art over its own reflection, with the shades it needs (the ones below are the other pages')
+    ShelfScene {
+        id: shelf
+        anchors.fill: parent
+        stage: scene.stage
+        want: scene.stage.focusItem && scene.stage.focusItem.shelf && !scene.stage.finder ? scene.stage.focusItem.shelf : null
+        side: scene.stage.sceneSide
+        // looked at from where the pointer is, or from the tile the keys are on
+        gaze: scene.stage.input !== "pointer" ? Qt.point(scene.stage.gazeX, 0)
+            : Qt.point(M.clamp(scene.stage.pointerLast.x / Math.max(1, width) * 2 - 1, -1, 1), M.clamp(scene.stage.pointerLast.y / Math.max(1, height) * 2 - 1, -1, 1))
+        opacity: shown * scene.stage.bgO
+    }
+    readonly property real own: 1 - shelf.shown
+
     // a gradient from the top edge (the top bar's ground) and a shade on the left (the caption's)
     // (on a light theme with game art, the flat veil above is off so the hero stays vivid; keep the top band strong
     // enough for the top bar and date, and ease the left shade slightly so the art breathes)
@@ -119,7 +134,8 @@ Item {
     Rectangle {
         anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
         height: scene.stage.d(250)
-        opacity: scene.stage.topO * (scene.stage.finder ? 0 : 1)
+        opacity: scene.stage.topO * (scene.stage.finder ? 0 : 1) * scene.own
+        visible: opacity > 0.004
         gradient: Gradient {
             GradientStop { position: 0; color: C.alpha(scene.stage.look.surfaceLowest, M.lerp(0.78, 0.84, scene.lightGame)) }
             GradientStop { position: 0.45; color: C.alpha(scene.stage.look.surfaceLowest, M.lerp(0.38, 0.48, scene.lightGame)) }
@@ -129,7 +145,8 @@ Item {
     Rectangle {
         anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.left: parent.left
         width: parent.width * 0.5
-        opacity: scene.stage.bgO
+        opacity: scene.stage.bgO * scene.own
+        visible: opacity > 0.004
         gradient: Gradient {
             orientation: Gradient.Horizontal
             GradientStop { position: 0; color: C.alpha(scene.stage.look.surfaceLowest, M.lerp(0.55, 0.46, scene.lightGame)) }
@@ -140,7 +157,7 @@ Item {
     Rectangle {
         anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
         height: scene.stage.d(190)
-        opacity: scene.stage.topO * (scene.stage.finder || !scene.stage.keysShown ? 0 : 1)
+        opacity: scene.stage.topO * (scene.stage.finder || !scene.stage.keysShown || shelf.want ? 0 : 1)
         visible: opacity > 0.004
         Behavior on opacity { enabled: scene.stage.phase === "open"; NumberAnimation { duration: Tokens.ms(260) } }
         gradient: Gradient {
@@ -150,13 +167,13 @@ Item {
             GradientStop { position: 1; color: C.alpha(scene.stage.look.surfaceLowest, 0.74) }
         }
     }
-    // matte's grain, last (it dithers the bands of a blurred picture; sampled sharp)
+    // matte's grain, last (it dithers the bands of a blurred picture; sampled sharp); not over the Games page's art
     Image {
         anchors.fill: parent
         visible: bd.grainy
         source: visible ? bd.grain : ""
         fillMode: Image.Tile
         smooth: false
-        opacity: bd.grainAlpha * (scene.stage.priming && scene.stage.phase === "closed" ? 0.0015 : scene.stage.bgO)
+        opacity: scene.own * bd.grainAlpha * (scene.stage.priming && scene.stage.phase === "closed" ? 0.0015 : scene.stage.bgO)
     }
 }

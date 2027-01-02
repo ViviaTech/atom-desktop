@@ -6,7 +6,7 @@ import Rice
 // One place on a ring (Orbit) and the item it holds now, by what that carries: art (a round picture: a game), a glyph (a
 // node: a category, an action; on the accent when it's the ring's `marked` one), else an icon; a label under it if it has
 // one (not in focus: the caption names it).
-// Items rest directly on the ring's haze; the ring says where, and how big.
+// Items rest directly on the ring's line; the ring says where, and how big.
 Item {
     id: node
     required property var orbit             // the Orbit (not `ring`: a binding `ring: ring` would bind to itself)
@@ -26,7 +26,7 @@ Item {
     Accessible.role: Accessible.Button
     Accessible.name: it ? it.name || it.label || "" : ""
     Accessible.onPressAction: node.orbit.clicked(node.at)
-    width: orbit.d(it && it.big ? it.big : orbit.size) * orbit.view.itemBoost
+    width: orbit.d(orbit.sizeAt(it)) * orbit.view.itemBoost
     height: width
     z: focused ? 2 : 1
     opacity: orbit.fadeAt(place) * orbit.reveal * orbit.fresh
@@ -76,7 +76,7 @@ Item {
     }
     Text {                  // its name, under it
         visible: !!(node.it && node.it.label)
-        opacity: node.focused ? 0 : 1
+        opacity: (node.focused ? 0 : 1) * (node.orbit.view.waves ? node.orbit.lit : 1)       // (on a wave: only the ring you're on)
         Behavior on opacity { NumberAnimation { duration: Tokens.ms(200) } }
         anchors.horizontalCenter: parent.horizontalCenter
         y: parent.height * (1 + node.shownScale) / 2 + node.orbit.d(8)

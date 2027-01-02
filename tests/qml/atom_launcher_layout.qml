@@ -16,10 +16,9 @@ Item {
         property real height: 960
         property real standard: 1.15
         property real homeSize: 1.45
-        property string page: "home"
-        property bool searching: false
+        property var rings: L.rings("wave")
         property string input: "keys"
-        property int capFocus: -1
+        readonly property bool keysShown: input !== "pointer"
         property string wideFamily: Tokens.font.display
         function wide(w, wt) { return { "wdth": w, "wght": wt } }
         property var look: ({
@@ -29,7 +28,7 @@ Item {
             surfaceLowest: "#16161e",
             light: false,
         })
-        readonly property var layout: L.stageLayout(width, height, standard, homeSize, page, searching)
+        readonly property var layout: L.stageLayout(width, height, standard, homeSize, rings)
         readonly property real unit: layout.unit
         function d(px) { return px * layout.dScale }
         function cd(px) { return px * layout.chromeScale }
@@ -38,7 +37,6 @@ Item {
         readonly property real topBarBottom: layout.topBarBottom
         readonly property real hintsReserve: layout.hintsReserve
         readonly property real capGap: layout.capGap
-        readonly property real gamesGap: layout.gamesGap
         readonly property real atomRadius: layout.atomRadius
         readonly property real atomK: layout.atomK
         readonly property real atomItemBoost: layout.atomItemBoost
@@ -46,7 +44,6 @@ Item {
         readonly property real capWidth: layout.capWidth
         readonly property point atomAt: Qt.point(layout.atomX, layout.atomY)
         function act(i) {}
-        function tool(i) {}
     }
 
     AtomStyle.Caption {
@@ -59,7 +56,7 @@ Item {
         interval: 60
         running: true
         onTriggered: {
-            const homeShells = [L.shell(0, "Pinned", [{ name: "A" }]), L.shell(1, "Play", [{ name: "B", big: L.GAME }]), L.shell(2, "Recent", [{ name: "C" }])]
+            const homeShells = [L.shell(0, "Pinned", [{ name: "A" }]), L.shell(1, "Play", [{ name: "B", art: "x" }]), L.shell(2, "Recent", [{ name: "C" }])]
             const appsShells = [L.shell(0, "Actions", [{ name: "Open", label: "Open" }]), L.shell(1, "All", [{ name: "Alacritty" }]),
                                 L.shell(2, "Categories", [{ name: "Development", label: "Development" }])]
             const searchShells = [L.lone("Results", [{ name: "Result" }])]
@@ -94,7 +91,6 @@ Item {
                         desc: "/home/user/.config/plasma-rice/plasmoids/com.viviatech.launcher/very_long_unbroken_path",
                         facts: [["142.5 h", "played"], ["Yesterday", "last played"], ["Steam", "library"]],
                         acts: [["A", "Open"], ["X", "Options"]],
-                        tools: [["refresh", "Scan for games"], ["add", "Add a game"], ["open_in_new", "Open Steam"]],
                     },
                 },
             ]
@@ -106,32 +102,29 @@ Item {
                     content: { where: ["All apps", (at + 1) + " of 12"], name: items[at].name, desc: "Show and control the realme 6 on this PC (scrcpy) with a very long subtitle",
                                list: { items: items, at: at, view: null, menu: true } } })
             let failed = 0
-            for (const c of cases) {
+            for (const look of Object.keys(L.RINGS)) for (const c of cases) {
+                const m = L.rings(look)
+                fakeStage.rings = m
                 fakeStage.width = c.w
                 fakeStage.height = c.h
                 fakeStage.standard = c.std
                 fakeStage.homeSize = c.hs
-                fakeStage.page = "home"
-                fakeStage.searching = false
 
                 const lay = fakeStage.layout
-                const atomLeft = lay.atomX - lay.atomRadius
+                const atomLeft = lay.atomX - lay.atomLeft
                 const atomRight = lay.atomX + lay.atomRadius
+                const over = m.most > 1 ? lay.atomRadius * 0.07 : 0         // (a wave may get that far beside the bars: there's nothing of theirs there)
                 const atomTop = lay.atomY - lay.atomRadius
                 const atomBottom = lay.atomY + lay.atomRadius
                 const capBoxRight = lay.side + lay.capWidth
 
-                // Verify outerReach fits strictly inside atomRadius for Home, Apps, Search
-                for (const [pname, shells, minR] of [
-                    ["home", homeShells, L.ATOM_DESIGN_REACH],
-                    ["apps", appsShells, L.ATOM_DESIGN_REACH],
-                    ["search", searchShells, L.LONE.reach],
-                ]) {
-                    const outer = L.atomOuterReach(shells, minR, lay.atomItemBoost)
-                    const k = lay.atomRadius / Math.max(1, fakeStage.d(Math.max(L.ATOM_DESIGN_REACH, outer)))
+                // Verify outerReach fits strictly inside atomRadius for Home, Apps, Search, whatever the rings are drawn as
+                for (const [pname, shells] of [["home", homeShells], ["apps", appsShells], ["search", searchShells]]) {
+                    const outer = L.atomOuterReach(shells, m, lay.atomItemBoost)
+                    const k = lay.atomRadius / Math.max(1, fakeStage.d(Math.max(m.reach, outer)))
                     const actualR = fakeStage.d(outer) * k
                     if (actualR > lay.atomRadius + 0.5) {
-                        console.warn("layout FAIL", c.tag, pname, "actualR", actualR.toFixed(1), "> atomRadius", lay.atomRadius.toFixed(1))
+                        console.warn("layout FAIL", c.tag, look, pname, "actualR", actualR.toFixed(1), "> atomRadius", lay.atomRadius.toFixed(1))
                         failed++
                     }
                 }
@@ -144,11 +137,11 @@ Item {
                     console.warn("layout FAIL", c.tag, "atomRight", atomRight.toFixed(1), "> width", c.w)
                     failed++
                 }
-                if (atomTop < lay.topBarBottom - 0.5) {
+                if (atomTop < lay.topBarBottom - 0.5 - over) {
                     console.warn("layout FAIL", c.tag, "atomTop", atomTop.toFixed(1), "< topBarBottom", lay.topBarBottom.toFixed(1))
                     failed++
                 }
-                if (atomBottom > c.h - fakeStage.cd(60) + 0.5) {
+                if (atomBottom > c.h - fakeStage.cd(60) + 0.5 + over) {
                     console.warn("layout FAIL", c.tag, "atomBottom", atomBottom.toFixed(1), "> hintsTop", (c.h - fakeStage.cd(60)).toFixed(1))
                     failed++
                 }
@@ -171,7 +164,7 @@ Item {
                         failed++
                     }
                 }
-                console.warn("layout ok", c.tag, c.w + "x" + c.h, "capW", Math.round(lay.capWidth), "gap", Math.round(atomLeft - capBoxRight), "atomR", Math.round(lay.atomRadius))
+                console.warn("layout ok", c.tag, look, c.w + "x" + c.h, "capW", Math.round(lay.capWidth), "gap", Math.round(atomLeft - capBoxRight), "atomR", Math.round(lay.atomRadius))
             }
 
             // Monotonic zoom sweep: raising homeSize across [0.60..2.00] must never shrink atomRadius, core, icons, or caption,
@@ -186,14 +179,15 @@ Item {
                 { tag: "portrait",   w: 1080, h: 1910, std: 1.00 },
             ]
             const steps = [0.60, 0.80, 0.90, 1.00, 1.15, 1.30, 1.45, 1.65, 1.80, 2.00]
-            for (const s of zoomScreens) {
+            for (const look of Object.keys(L.RINGS)) for (const s of zoomScreens) {
+                const m = L.rings(look)
                 let prevR = 0, prevCore = 0, prevIcon = 0, prevCap = 0, prevUnit = 0
                 let iconAt115 = 0, iconAt180 = 0, unitAt115 = 0, unitAt180 = 0
                 for (const hs of steps) {
-                    const lay = L.stageLayout(s.w, s.h, s.std, hs, "home", false)
-                    const outer = L.atomOuterReach(homeShells, L.ATOM_DESIGN_REACH, lay.atomItemBoost)
-                    const kRing = lay.atomRadius / Math.max(1, Math.max(L.ATOM_DESIGN_REACH, outer))
-                    const coreDia = 300 * kRing * lay.atomCoreBoost
+                    const lay = L.stageLayout(s.w, s.h, s.std, hs, m)
+                    const outer = L.atomOuterReach(homeShells, m, lay.atomItemBoost)
+                    const kRing = lay.atomRadius / Math.max(1, Math.max(m.reach, outer))
+                    const coreDia = m.core * kRing * lay.atomCoreBoost
                     const iconPx = 66 * kRing * lay.atomItemBoost
                     if (lay.atomRadius + 0.05 < prevR) { console.warn("layout FAIL zoom", s.tag, "hs=" + hs, "atomR shrunk", lay.atomRadius.toFixed(1), "<", prevR.toFixed(1)); failed++ }
                     if (coreDia + 0.05 < prevCore)     { console.warn("layout FAIL zoom", s.tag, "hs=" + hs, "core shrunk", coreDia.toFixed(1), "<", prevCore.toFixed(1)); failed++ }

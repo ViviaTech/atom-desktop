@@ -11,7 +11,8 @@ Item {
     required property var view
     property var item: null                 // { icon, art }
     property color tint: view.rice.primary
-    readonly property real dia: view.d(300) * view.k * view.coreBoost
+    property bool bare: false               // only what's in it: the glass is somebody else's (Wave.qml)
+    readonly property real dia: view.d(view.m.core) * view.k * view.coreBoost
     readonly property real dpr: view.stage && view.stage.devicePixelRatio ? view.stage.devicePixelRatio : 1
     readonly property var rice: view.rice
     x: view.cx - dia / 2; y: view.cy - dia / 2
@@ -29,6 +30,7 @@ Item {
     // outer focus glow, three rotating rounded-cap arcs, tinted glass orb, inner border, accent rim & underlight
     ShaderEffect {
         id: back
+        visible: !core.bare
         readonly property real reach: core.dia / 2 + core.view.d(40) * core.view.k
         anchors.centerIn: parent
         width: 2 * reach; height: width
@@ -51,7 +53,7 @@ Item {
         anchors.fill: parent
         // what has the focus: a game's art fills the orb, an app's icon sits in it
         Kirigami.ShadowedImage {
-            anchors.fill: parent; anchors.margins: 1
+            anchors.fill: parent; anchors.margins: core.bare ? parent.width * (1 - core.view.m.face) / 2 : 1
             visible: !!(core.item && core.item.art)
             radius: width / 2
             source: visible ? core.item.art : ""
@@ -69,9 +71,9 @@ Item {
         }
         Kirigami.Icon {
             anchors.centerIn: parent
-            anchors.verticalCenterOffset: -parent.height * 0.03
+            anchors.verticalCenterOffset: core.bare ? 0 : -parent.height * 0.03
             visible: !!(core.item && !core.item.art && !core.item.glyph)
-            width: parent.width * 0.44; height: width
+            width: parent.width * core.view.m.face; height: width
             roundToIconSize: false
             source: core.item ? core.item.icon : ""
             opacity: core.popT; scale: M.lerp(0.86, 1, core.popT)
@@ -79,6 +81,7 @@ Item {
         // upper-left glass sheen + conical rim light in one pass
         ShaderEffect {
             anchors.fill: parent
+            visible: !core.bare
             fragmentShader: "core_front.frag.qsb"
             readonly property real dia: core.dia
             readonly property real dpr: core.dpr

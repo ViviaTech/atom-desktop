@@ -72,7 +72,7 @@ Window {
     // launcher at 1.10 (unit 0.836), so d keeps those proportions at any size. Layout.js couples capWidth, atomAt
     // and atomRadius so the caption, atom, TopBar and Hints never overlap at any screen resolution or scale.
     readonly property real standard: Number(rice.values._standard) || 1
-    readonly property var layout: L.stageLayout(width, height, standard, launcher.homeSize, page, searching)
+    readonly property var layout: L.stageLayout(width, height, standard, launcher.homeSize, rings)
     readonly property real unit: layout.unit
     function u(n) { return Math.round(n * unit) }
     function d(px) { return px * layout.dScale }
@@ -82,12 +82,13 @@ Window {
     readonly property real topBarBottom: layout.topBarBottom
     readonly property real hintsReserve: layout.hintsReserve
     readonly property real capGap: layout.capGap
-    readonly property real gamesGap: layout.gamesGap
+    readonly property var gamesRoom: L.gamesRoom(width, height, layout)         // (the Games page's measures: its scene has them too)
+    readonly property var rings: L.rings(Prefs.get("launcher.rings"))          // the atom's, by what its rings are drawn as
     readonly property real atomRadius: layout.atomRadius
     readonly property real atomK: layout.atomK
     readonly property real atomItemBoost: layout.atomItemBoost
     readonly property real atomCoreBoost: layout.atomCoreBoost
-    // the caption's width (left): narrower on Games, and always bounded clear of the atom's outer reach
+    // the caption's width (left), always bounded clear of the atom's outer reach
     readonly property real capWidth: layout.capWidth
     readonly property point atomAt: Qt.point(layout.atomX, layout.atomY)
     FontLoader { id: wide; source: "../../../fonts/HubotSans.ttf" }     // Hubot Sans (OFL): names, numbers, tabs, the time
@@ -190,7 +191,7 @@ Window {
             const at = b => { const q = b.mapToItem(null, b.width / 2, b.height / 2); return Math.round(screenObj.virtualX + gap.left + q.x) + " " + Math.round(screenObj.virtualY + topGap + q.y) }
             console.warn("ATOM home tabs at 0 0 search at", at(topBar.searchButton), "customize at", at(topBar.customizeButton), "power at", at(topBar.powerButton))
             const capR = Math.round(cap.measureRight())
-            const atomL = Math.round(atomAt.x - atomRadius)
+            const atomL = Math.round(atomAt.x - layout.atomLeft)
             console.warn("ATOM atom layout", Math.round(width) + "x" + Math.round(height), "unit", unit.toFixed(3),
                          "cap", Math.round(cap.x) + ".." + Math.round(cap.x + cap.width), "painted", capR,
                          "atom", atomL + ".." + Math.round(atomAt.x + atomRadius), "gap", atomL - capR)
@@ -470,15 +471,15 @@ Window {
     Timer { interval: 1000 * (60 - new Date().getSeconds()); running: stage.phase !== "closed"; repeat: true; onTriggered: { stage.now = new Date(); interval = 60000 } }
 
     // what the page has in focus (the pages report it): the caption, the core and the scene's light follow it
-    property var focusItem: null                // { hero }: a game's art for the scene
+    property var focusItem: null                // { hero }: a game's art for the scene; { shelf: { art, near, light } }: the Games page's
+    property int sceneSide: 1                   // which side its next one comes from, and where the tile in focus is (-1 .. 1)
+    property real gazeX: 0
     property var caption: ({ where: [], name: "" })
     property color focusTint: look.primary      // the focus's colour (the page reads it off its icon)
-    // the page in view: what A, X and the caption's tools do, the hints, which caption button the keys are on (-1: none)
-    property var pageApi: null              // { act(i), tool(i), wheel(dy, at): at = the pointer, in the page }
+    // the page in view: what A and X do, the hints
+    property var pageApi: null              // { act(i), wheel(dy, at): at = the pointer, in the page }
     property var hints: ({ pad: [], keys: [] })
-    property int capFocus: -1
     function act(i) { if (pageApi && pageApi.act) pageApi.act(i) }
-    function tool(i) { if (pageApi && pageApi.tool) pageApi.tool(i) }
     function launch(it) {
         if (!it || !it.model) return
         it.model.trigger(it.row, "", null)
@@ -593,13 +594,13 @@ Window {
         }
         Text {      // news (a scan done...)
             x: stage.side; y: stage.height - stage.d(110)
-            text: stage.news; color: stage.look.fg; opacity: stage.news ? 1 : 0
+            text: stage.news; color: stage.look.fg; opacity: stage.news && stage.page !== "games" ? 1 : 0       // (Games says it by its tools)
             Behavior on opacity { NumberAnimation { duration: Tokens.ms(240) } }
             font.family: Tokens.font.ui; font.weight: Font.DemiBold; font.pixelSize: stage.d(16)
         }
         TopBar { id: topBar; stage: atomStage }
         // (Atom Manager has its own header and footer)
-        Caption { id: cap; stage: atomStage; content: stage.caption; opacity: stage.capO; visible: stage.page !== "manager" }
+        Caption { id: cap; stage: atomStage; content: stage.caption; opacity: stage.capO; visible: stage.page !== "manager" && (stage.page !== "games" || stage.searching) }      // (Games has its title)
         Hints { stage: atomStage; visible: stage.page !== "manager" && !Shell.looking }
         ManagerButton {     // Atom Manager's gear, bottom right (the Manager has its hints there)
             look: stage.look
@@ -692,7 +693,7 @@ Window {
     readonly property var topItems: ["jewel", "home", "apps", "games", "search", "customize", "power"].concat(launcher.unplugged || launcher.saverOn ? ["saver"] : [])
     // for a screen reader: what the keys are on, as they move
     readonly property string onto: {
-        if (phase !== "open" || !keysShown || finder || page === "manager" || capFocus >= 0) return ""
+        if (phase !== "open" || !keysShown || finder || page === "manager") return ""
         if (zone === "top")
             return { jewel: page === "home" ? "Close the launcher, button" : "Home, button", home: "Home, page", apps: "Apps, page", games: "Games, page", search: "Search, button",
                      customize: "Customize, button", power: "Power, button", saver: "Battery saver, switch, " + (launcher.saverShown ? "on" : "off") }[topItems[topAt]] || ""

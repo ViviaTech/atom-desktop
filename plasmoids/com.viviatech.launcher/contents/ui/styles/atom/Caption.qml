@@ -1,14 +1,13 @@
 import QtQuick
-import Atom
 import QtQuick.Effects
 import Atom
 import Rice
 
 // Atom's caption, left of the atom, centred on it: where you are ("Pinned  3 of 10"), the name in Hubot Sans (at
-// most two lines) or a game's own logo, what it is, its facts (a value over a word), what A and X do (clickable),
-// and a page's tools under them (the Games page's library buttons). It slides in a little whenever its content
-// changes. content: { where: [strong, ...], name, logo, desc, facts: [[value, label, swatch?]], acts: [[pad, label]],
-// tools: [[icon, label]] }; a click on an act or a tool calls stage.act(i) / stage.tool(i).
+// most two lines) or a game's own logo, what it is, its facts (a value over a word), and what A and X do: with the pointer
+// those fade out where they are, their room stays (the item itself is the button then, a right click its menu). It slides in
+// a little whenever its content changes.
+// content: { where: [strong, ...], name, logo, desc, facts: [[value, label, swatch?]], acts: [[pad, label]] }; stage.act(i) does one.
 // With `list` in it (a ring that shows only icons: Apps, the search) it's the ring read as a list instead: Names.qml.
 Item {
     id: cap
@@ -27,10 +26,10 @@ Item {
     y: Math.max(minY, Math.min(maxY, cap.stage.atomAt.y - (listed ? names.middle : col.height / 2)))
     width: cap.stage.capWidth
     height: listed ? names.height : col.height
-    function chip(padKey) {
-        const i = cap.stage.input
-        return cap.stage.padTaken ? "" : i === "pad" ? padKey : i === "keys" ? ({ A: "Enter", X: "Menu", Y: "Y" }[padKey] || padKey) : ""
-    }
+    property bool pad: false                // the keys it shows are a controller's (as they were, while the pointer's in use)
+    readonly property string input: cap.stage.input
+    onInputChanged: if (input !== "pointer") pad = input === "pad"
+    function chip(padKey) { return pad ? padKey : ({ A: "Enter", X: "Menu" }[padKey] || padKey) }
     // Rightmost painted edge in stage coordinates (debug/test verification; zero live-binding overhead)
     function measureRight() {
         let right = cap.x
@@ -182,9 +181,11 @@ Item {
                 }
             }
         }
-        Flow {              // what A and X do (the pad's letters; clickable)
+        Flow {              // what A and X do
             width: col.width
-            opacity: Shell.looking ? 0 : 1                  // (not what the keys do while it's only looked at)
+            opacity: cap.stage.keysShown && !Shell.looking ? 1 : 0           // (not what the keys do while it's only looked at)
+            enabled: opacity > 0.5
+            Behavior on opacity { NumberAnimation { duration: Tokens.ms(200) } }
             spacing: cap.d(8)
             Repeater {
                 model: cap.content.acts || []
@@ -193,8 +194,6 @@ Item {
                     required property var modelData
                     required property int index
                     readonly property bool lit: index === 0
-                    readonly property bool keyed: cap.stage.capFocus === index
-                    onKeyedChanged: if (keyed) Reader.stop(act)
                     Accessible.role: Accessible.Button
                     Accessible.name: String(modelData[1])
                     Accessible.onPressAction: cap.stage.act(index)
@@ -210,20 +209,18 @@ Item {
                         font.family: Tokens.font.ui; font.weight: act.lit ? Font.DemiBold : Font.Medium; font.pixelSize: Math.max(13, cap.d(17) * cap.uiK)
                     }
                     readonly property real chipH: cap.d(26) * cap.uiK
-                    readonly property real chipW: act.chipText !== "" ? Math.max(chipH, Math.ceil(actChipTm.advanceWidth) + cap.d(12) * cap.uiK) : 0
+                    readonly property real chipW: Math.max(chipH, Math.ceil(actChipTm.advanceWidth) + cap.d(12) * cap.uiK)
                     readonly property real padX: cap.d(13) * cap.uiK
-                    readonly property real rowGap: act.chipText !== "" ? cap.d(10) * cap.uiK : 0
+                    readonly property real rowGap: cap.d(10) * cap.uiK
                     width: Math.min(col.width, chipW + rowGap + Math.ceil(actLblTm.advanceWidth) + 2 + padX * 2)
                     height: cap.d(46) * cap.uiK; radius: height / 2
                     color: C.alpha(cap.rice.fg, am.containsMouse ? 0.12 : 0)
-                    border.width: act.keyed ? Math.max(1.5, cap.d(1.6)) : 0; border.color: cap.rice.fg
                     Row {
                         anchors.verticalCenter: parent.verticalCenter
                         x: act.padX
                         width: Math.max(0, parent.width - act.padX * 2)
                         spacing: act.rowGap
                         Rectangle {
-                            visible: act.chipText !== ""
                             width: act.chipW; height: act.chipH; radius: height / 2
                             anchors.verticalCenter: parent.verticalCenter
                             color: "transparent"; border.width: Math.max(1, cap.d(1.5)); border.color: act.lit ? cap.rice.primary : C.alpha(cap.rice.fg, 0.34)
@@ -237,51 +234,6 @@ Item {
                         }
                     }
                     MouseArea { id: am; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: cap.stage.act(act.index) }
-                }
-            }
-        }
-        Item { width: 1; height: (cap.content.tools || []).length ? cap.d(30) * cap.uiK : 0 }
-        Flow {              // a page's tools (the library's buttons)
-            width: col.width
-            spacing: cap.d(10)
-            Repeater {
-                model: cap.content.tools || []
-                Rectangle {
-                    id: tool
-                    required property var modelData
-                    required property int index
-                    readonly property bool keyed: cap.stage.capFocus === (cap.content.acts || []).length + index
-                    onKeyedChanged: if (keyed) Reader.stop(tool)
-                    Accessible.role: Accessible.Button
-                    Accessible.name: String(modelData[1])
-                    Accessible.onPressAction: cap.stage.tool(index)
-                    TextMetrics {
-                        id: toolLblTm
-                        text: String(tool.modelData[1])
-                        font.family: Tokens.font.ui; font.weight: Font.Medium; font.pixelSize: Math.max(12, cap.d(15) * cap.uiK)
-                    }
-                    readonly property real iconPx: Math.max(15, cap.d(20) * cap.uiK)
-                    readonly property real padX: cap.d(16) * cap.uiK
-                    readonly property real rowGap: cap.d(9) * cap.uiK
-                    width: Math.min(col.width, iconPx + rowGap + Math.ceil(toolLblTm.advanceWidth) + 4 + padX * 2)
-                    height: cap.d(44) * cap.uiK; radius: height / 2
-                    color: C.alpha(tm2.containsMouse || tool.keyed ? cap.rice.fg : cap.rice.surfaceLowest, tm2.containsMouse || tool.keyed ? 0.12 : 0.45)
-                    border.width: tool.keyed ? Math.max(1.5, cap.d(1.6)) : 1
-                    border.color: tool.keyed ? cap.rice.fg : C.alpha(cap.rice.fg, 0.14)
-                    Row {
-                        anchors.verticalCenter: parent.verticalCenter
-                        x: tool.padX
-                        width: Math.max(0, parent.width - tool.padX * 2)
-                        spacing: tool.rowGap
-                        Text { anchors.verticalCenter: parent.verticalCenter; text: String(tool.modelData[0]); color: cap.rice.fgDim; font.family: Tokens.font.icons; font.pixelSize: tool.iconPx }
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: Math.max(0, parent.width - tool.iconPx - tool.rowGap)
-                            elide: Text.ElideRight
-                            text: toolLblTm.text; color: tm2.containsMouse || tool.keyed ? cap.rice.fg : cap.rice.fgDim; font: toolLblTm.font
-                        }
-                    }
-                    MouseArea { id: tm2; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: cap.stage.tool(tool.index) }
                 }
             }
         }

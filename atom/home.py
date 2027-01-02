@@ -10,8 +10,8 @@
   each game also carries Steam's own `played` (minutes) and `lastPlayed` (unix time) when Steam has them
   (userdata/<id>/config/localconfig.vdf, read only: the most recent of its accounts wins), plus two derived
   pictures kept under ~/.cache/rice/game-art/:
-    - a trimmed copy of `logo` cut to visible pixels (alpha > 24), with `logoSize: [w, h]` (falling back to the
-      original path, with its size when readable, if it cannot be made)
+    - a trimmed copy of `logo` cut to visible pixels (alpha > 24; what's left of a glow fades to nothing there), with
+      `logoSize: [w, h]` (falling back to the original path, with its size when readable, if it cannot be made)
     - `near`: a 774 px wide greyscale depth map of `hero`, made in the background by bin/depth.py only when the
       depth runtime and model are already installed
 
@@ -37,9 +37,10 @@ ACTIVITY_DB = HOME / ".local/share/kactivitymanagerd/resources/database"
 OUT = util.CACHE / "launcher.json"
 GAME_ART = util.CACHE / "game-art"
 
-LOGO_VERSION = 1
+LOGO_VERSION = 2
 NEAR_VERSION = 1
-_ALPHA_LUT = [0] * 25 + [255] * 231         # alpha > 24 -> 255, alpha <= 24 -> 0
+_SEEN = 24                                  # a logo's alpha up to here is not worth showing: it's cut there, and fades to nothing there
+_ALPHA_LUT = [0] * (_SEEN + 1) + [round((a - _SEEN) * 255 / (255 - _SEEN)) or 1 for a in range(_SEEN + 1, 256)]
 
 # the art's file names, best first: newer games keep them in hashed subfolders, older ones flat
 ART = {"portrait": ("library_600x900.jpg", "library_capsule.jpg"), "hero": ("library_hero.jpg",),
@@ -212,7 +213,9 @@ def _trim_logo(src, key, art_cache):
                 orig_size = [im.width, im.height]
             if "A" in im.getbands() or "transparency" in im.info:
                 work = im.convert("RGBA")
-                bbox = work.getchannel("A").point(_ALPHA_LUT).getbbox()
+                alpha = work.getchannel("A").point(_ALPHA_LUT)
+                bbox = alpha.getbbox()
+                work.putalpha(alpha)        # (a glow cut where it still shows would draw the edge of its picture)
             else:
                 work = im.convert("RGB")
                 bbox = (0, 0, work.width, work.height) if work.width > 0 and work.height > 0 else None
