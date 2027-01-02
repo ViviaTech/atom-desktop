@@ -83,7 +83,7 @@ Window {
     readonly property real hintsReserve: layout.hintsReserve
     readonly property real capGap: layout.capGap
     readonly property var gamesRoom: L.gamesRoom(width, height, layout)         // (the Games page's measures: its scene has them too)
-    readonly property var rings: L.rings(Prefs.get("launcher.rings"))          // the atom's, by what its rings are drawn as
+    readonly property var rings: L.rings(Prefs.get("launcher.rings", stage.rice))          // the atom's, by what its rings are drawn as
     readonly property real atomRadius: layout.atomRadius
     readonly property real atomK: layout.atomK
     readonly property real atomItemBoost: layout.atomItemBoost
