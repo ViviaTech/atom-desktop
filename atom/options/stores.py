@@ -2,7 +2,6 @@
 when nothing is), changes it there (`set`), and writes changes to the file under its lock (`put`). Everywhere else a setting has
 one name and one kind of value: what a file calls it is said here."""
 import contextlib
-import copy
 
 from .. import util
 
@@ -17,6 +16,7 @@ def read(data, keys):
 def write(data, keys, v):
     """`v` at `keys` in `data`; None takes it out, with the sections that leaves empty."""
     if v is not None:
+        import copy
         for k in keys[:-1]:
             if not isinstance(data.get(k), dict):
                 data[k] = {}
@@ -135,5 +135,47 @@ class Lights(Store):
         util.save_choices(presets.LIGHTS, data)
 
 
-# (and KDE's own: kdekeys.py)
-STORES = {"settings": Settings(), "strip": Strip(), "colours": Colours(), "lights": Lights()}
+class _Stores(dict):
+    """Loads KDE's stores (kdekeys.py) only when a setting kept by KDE is read or written."""
+    _LAZY = frozenset(("kde", "files"))
+
+    def _ensure_kde(self):
+        if not dict.__contains__(self, "kde") or not dict.__contains__(self, "files"):
+            from . import kdekeys  # noqa: F401
+
+    def __getitem__(self, key):
+        if not dict.__contains__(self, key) and key in self._LAZY:
+            self._ensure_kde()
+        return dict.__getitem__(self, key)
+
+    def get(self, key, default=None):
+        if not dict.__contains__(self, key) and key in self._LAZY:
+            self._ensure_kde()
+        return dict.get(self, key, default)
+
+    def __contains__(self, key):
+        return dict.__contains__(self, key) or key in self._LAZY
+
+    def __iter__(self):
+        self._ensure_kde()
+        return dict.__iter__(self)
+
+    def __len__(self):
+        self._ensure_kde()
+        return dict.__len__(self)
+
+    def keys(self):
+        self._ensure_kde()
+        return dict.keys(self)
+
+    def values(self):
+        self._ensure_kde()
+        return dict.values(self)
+
+    def items(self):
+        self._ensure_kde()
+        return dict.items(self)
+
+
+# (and KDE's own: kdekeys.py, loaded lazily by _Stores)
+STORES = _Stores({"settings": Settings(), "strip": Strip(), "colours": Colours(), "lights": Lights()})

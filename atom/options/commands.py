@@ -1,10 +1,8 @@
 """`atom set` and `atom get`, for every setting there is, and the commands that are one setting under a shorter name (SHORT)."""
-import json
-
 from .. import told, util
 from . import Unknown, Wrong, change, every, get, named, nearest
 from .kinds import Choice, Missing
-from .table import ALL
+from .table import ALL, BY_PATH
 
 SHORT = {
     ("selector",): "motion.ring", ("icons",): "icons.set", ("lockscreen",): "lock.face", ("lockscreen", "depth"): "lock.depth",
@@ -25,9 +23,9 @@ def short(args):
 
 def screens_asked(given, ss=None):
     """The display ids `--screen given` means; None: every screen."""
-    from .. import screens, theme
     if given in (None, "all"):
         return None
+    from .. import screens, theme
     where = theme.focused_output() if given == "focused" else given
     ss = screens.screens() if ss is None else ss
     ids = [s["id"] for s in ss if where in (s["name"], s["id"])]
@@ -51,19 +49,25 @@ def set_one(path, text, screen=None):
     return f"atom: not applied: {', '.join(failed)} (see {util.LOG_FILE})" if failed else 0
 
 
+def _show(opt, now):
+    if not isinstance(opt.kind, Choice):
+        return opt.kind.text(now)
+    of = opt.kind.of
+    wide = max(len(v) for v in of) + 2
+    return "\n".join(("* " if v == now else "  ") + (v.ljust(wide) + name).rstrip() for v, name in of.items())
+
+
 def show_one(path, screen=None):
     """What `path` is; where it's one of some, all of them."""
     opt = named(path)
-    now = get(path, (screens_asked(screen) or [None])[0])
-    if not isinstance(opt.kind, Choice):
-        return opt.kind.text(now)
-    wide = max(len(v) for v in opt.kind.of) + 2
-    return "\n".join(("* " if v == now else "  ") + (v.ljust(wide) + name).rstrip() for v, name in opt.kind.of.items())
+    return _show(opt, get(path, (screens_asked(screen) or [None])[0]))
 
 
 def listed(prefix="", screen=None):
     """[(path, its value, what it does)] of the settings whose names start with `prefix`."""
     ids = screens_asked(screen) or [None]
+    if prefix and (opt := BY_PATH.get(prefix)):
+        return [(opt, get(opt.path, ids[0]))]
     return [(o, get(o.path, ids[0])) for o in every() if not prefix or o.path == prefix or o.path.startswith(prefix.rstrip(".") + ".")]
 
 
@@ -81,9 +85,10 @@ def main(args, screen=None):
             near = nearest(rest[0])
             raise Unknown(f"there's no setting {rest[0]!r}" + (f": did you mean {near}?" if near else ""))
         if as_json:
+            import json
             print(json.dumps({o.path: v for o, v in found}, indent=2, ensure_ascii=False))
         elif rest and found[0][0].path == rest[0]:
-            print(show_one(rest[0], screen))
+            print(_show(found[0][0], found[0][1]))
         else:
             print("\n".join(told.table([[o.path, o.kind.text(v), o.name] for o, v in found])))
         return 0

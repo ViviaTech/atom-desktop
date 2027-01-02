@@ -1,18 +1,22 @@
 """The wallpapers: the collection, picking one (next / prev / random / a file), whether a file can be one at
 all, its thumbnail, and the palette it gives (cached per image, settings and overrides)."""
-import filecmp
-import hashlib
 import json
 import os
-import random
-import shutil
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-from . import moving, options, palette, util
+from . import moving, options, util
 from .util import CACHE, STATE
+
+
+def __getattr__(name):
+    if name in ("random", "shutil", "filecmp", "hashlib"):
+        import importlib
+        mod = importlib.import_module(name)
+        globals()[name] = mod
+        return mod
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 WALLDIR = util.wallpaper_dir()          # (the setting wallpaper.folder, else Pictures/Wallpapers)
 THUMBS = CACHE / "thumbs-plasma"
@@ -83,6 +87,7 @@ def make_thumbs(imgs, workers=None):
     made = [t for t in util.load_own(MADE, {}).get("made", []) if t not in coming and Path(t).exists()]
     util.save_json(MADE, {"made": made}, indent=None)
     told = time.monotonic()
+    from concurrent.futures import ThreadPoolExecutor, as_completed
     with ThreadPoolExecutor(workers or max(1, (os.cpu_count() or 2) - 1)) as ex:
         jobs = {ex.submit(thumb, i): i for i in todo}
         for n, j in enumerate(as_completed(jobs), 1):
@@ -124,6 +129,7 @@ def pick(arg, cur=None, taken=(), portrait_screen=None):
         i = ws.index(cur) if cur in ws else -1
         return ws[(i + (1 if arg == "next" else -1)) % len(ws)]
     if arg == "random":
+        import random
         return random.choice([w for w in ws if w != cur and w not in taken] or [w for w in ws if w != cur] or ws)
     if arg == "restore":
         return cur if cur and cur.exists() else (ws[0] if ws else sys.exit("no wallpaper"))
@@ -137,6 +143,8 @@ def pick(arg, cur=None, taken=(), portrait_screen=None):
 
 def keep(f):
     """`f` in the collection: a copy of it there, or itself where it's one of it already."""
+    import filecmp
+    import shutil
     f = Path(f).expanduser().resolve()
     if why := unusable(f):
         sys.exit(f"{f.name} {why}")
@@ -184,6 +192,8 @@ def shade(cfg):
 def palette_for(img, cfg, ov=None):
     """palette v2 (the wallpaper's own colours and character: palette.analyse + build_v2), cached per
     image, palette settings and overrides (a pick touches up to three screens)."""
+    import hashlib
+    from . import palette
     ov = ov or {}
     cfg = shade(cfg)            # (another setting's change keeps the cache)
     key = hashlib.sha1(json.dumps(["v2", palette.REVISION, str(img), img.stat().st_mtime, cfg, ov], sort_keys=True).encode()).hexdigest()[:16]

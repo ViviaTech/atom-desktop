@@ -154,9 +154,12 @@ def analyse(img, k=6):
     chroma-weighted hue, and k colour clusters (k-means in OKLab), heaviest first."""
     import numpy as np
     from PIL import Image
-    im = Image.open(img).convert("RGB")
-    im.thumbnail((96, 96))
-    raw = im.tobytes()
+    with Image.open(img) as im:
+        im.draft("RGB", (192, 192))
+        if im.mode != "RGB":
+            im = im.convert("RGB")
+        im.thumbnail((96, 96))
+        raw = im.tobytes()
     lut = _LIN_BYTE
     copysign = math.copysign
     hypot = math.hypot
@@ -252,23 +255,26 @@ def zone_light(img, zones=None, aspect=None):
         pass
 
     from PIL import Image
-    im = Image.open(img).convert("RGB")
-    if aspect:
+    with Image.open(img) as im:
+        im.draft("RGB", (320, 320))
+        if im.mode != "RGB":
+            im = im.convert("RGB")
+        if aspect:
+            w, h = im.size
+            if w / h > aspect:
+                cw = round(h * aspect); im = im.crop(((w - cw) // 2, 0, (w - cw) // 2 + cw, h))
+            else:
+                ch = round(w / aspect); im = im.crop((0, (h - ch) // 2, w, (h - ch) // 2 + ch))
+        im.thumbnail((160, 160))
         w, h = im.size
-        if w / h > aspect:
-            cw = round(h * aspect); im = im.crop(((w - cw) // 2, 0, (w - cw) // 2 + cw, h))
-        else:
-            ch = round(w / aspect); im = im.crop((0, (h - ch) // 2, w, (h - ch) // 2 + ch))
-    im.thumbnail((160, 160))
-    w, h = im.size
-    out = {}
-    lut = _LIN_BYTE
-    for name, (x0, y0, x1, y1) in zmap.items():
-        crop = im.crop((int(x0 * w), int(y0 * h), max(int(x0 * w) + 1, int(x1 * w)), max(int(y0 * h) + 1, int(y1 * h))))
-        raw = crop.tobytes()
-        ys = sorted(0.2126 * lut[raw[i]] + 0.7152 * lut[raw[i + 1]] + 0.0722 * lut[raw[i + 2]]
-                    for i in range(0, len(raw), 3))
-        out[name] = round(ys[min(len(ys) - 1, int(len(ys) * 0.95))], 4) if ys else 0.0
+        out = {}
+        lut = _LIN_BYTE
+        for name, (x0, y0, x1, y1) in zmap.items():
+            crop = im.crop((int(x0 * w), int(y0 * h), max(int(x0 * w) + 1, int(x1 * w)), max(int(y0 * h) + 1, int(y1 * h))))
+            raw = crop.tobytes()
+            ys = sorted(0.2126 * lut[raw[i]] + 0.7152 * lut[raw[i + 1]] + 0.0722 * lut[raw[i + 2]]
+                        for i in range(0, len(raw), 3))
+            out[name] = round(ys[min(len(ys) - 1, int(len(ys) * 0.95))], 4) if ys else 0.0
     if cache_file is not None:
         try:
             util.write_if_changed(cache_file, json.dumps(out))

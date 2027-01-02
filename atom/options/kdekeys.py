@@ -295,13 +295,16 @@ def _splash(theme, engine):
     return "none" if engine == "none" or theme == "None" else "atom" if theme == ATOM_SPLASH else "kde"
 
 
+def _decorations():
+    return [d / "org.kde.kdecoration3" for d in (Path("/usr/lib/qt6/plugins"), Path("/usr/lib64/qt6/plugins"), *Path("/usr/lib").glob("*-linux-gnu/qt6/plugins"))]
+
+
 def frames():
     """What can draw the windows' frames, {its library: its name}."""
-    found = {f.stem: f.stem.rpartition(".")[2] for d in DECORATIONS if d.is_dir() for f in d.glob("*.so")}
+    found = {f.stem: f.stem.rpartition(".")[2] for d in _decorations() if d.is_dir() for f in d.glob("*.so")}
     return {i: n[:1].upper() + n[1:] for i, n in sorted(found.items()) if "aurorae" not in i}
 
 
-DECORATIONS = [d / "org.kde.kdecoration3" for d in (Path("/usr/lib/qt6/plugins"), Path("/usr/lib64/qt6/plugins"), *Path("/usr/lib").glob("*-linux-gnu/qt6/plugins"))]
 _frame = Kept([("kwinrc", "org.kde.kdecoration2", "library"), ("kwinrc", "org.kde.kdecoration2", "theme")], lambda lib, _: lib or "org.kde.breeze",
               lambda v, *_: [v, (n := v.rpartition(".")[2])[:1].upper() + n[1:]])
 
@@ -381,11 +384,12 @@ class Folder(Store):
         from .. import screens
         return {s["screen"]: s["id"] for s in screens.screens()}
 
-    def load(self):
+    def load(self, ss=None):
         at, was = Folder._seen
         if was is None or time.monotonic() - at > 2:
             try:
-                ids, has = self._screens(), folders()
+                ids = {s["screen"]: s["id"] for s in ss} if ss is not None else self._screens()
+                has = folders()
             except Exception as e:              # (no plasmashell to ask, or no folder view on its desktops)
                 util.log("the desktop's files: %s", e)
                 ids, has = {}, {}
@@ -418,9 +422,9 @@ class Folder(Store):
 MIRROR = "kde.json"
 
 
-def mirror():
+def mirror(ss=None):
     """What the shell reads of all this. Returns it."""
-    v = STORES["kde"].load() | {"screens": STORES["files"].load()}
+    v = STORES["kde"].load() | {"screens": STORES["files"].load(ss)}
     file = util.STATE / MIRROR
     if util.load_json(file) != v:
         util.save_json(file, v, indent=1)

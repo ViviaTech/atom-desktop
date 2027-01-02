@@ -17,7 +17,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import changes, kde, options, palette, terminals, util, vscode
+from . import util
 from .util import HOME, ROOT
 
 
@@ -31,18 +31,22 @@ DARKLY_BEFORE = util.STATE / "darkly-fills.json"       # {key: what it was befor
 
 
 OWN = util.STATE / "app-colours.json"       # {app: the palette it had when it was told not to follow the wallpaper}
-STYLES = Path("/usr/lib/qt6/plugins/styles"), Path("/usr/lib64/qt6/plugins/styles"), *Path("/usr/lib").glob("*-linux-gnu/qt6/plugins/styles")
+
+
+def _styles_dirs():
+    return (Path("/usr/lib/qt6/plugins/styles"), Path("/usr/lib64/qt6/plugins/styles"), *Path("/usr/lib").glob("*-linux-gnu/qt6/plugins/styles"))
 
 
 def styles():
     """The ways of drawing buttons and lists there are for KDE's apps, {the name Qt knows it by: what it's called}: Atom's first."""
-    found = {re.sub(r"^lib|(Widgets)?Style$|\d+$", "", f.stem) for d in STYLES if d.is_dir() for f in d.glob("*.so")}
+    found = {re.sub(r"^lib|(Widgets)?Style$|\d+$", "", f.stem) for d in _styles_dirs() if d.is_dir() for f in d.glob("*.so")}
     there = {n[:1].upper() + n[1:]: n[:1].upper() + n[1:] for n in sorted(found) if n}
     return ({"Darkly": "Atom's"} if "Darkly" in there else {}) | {n: t for n, t in there.items() if n != "Darkly"} | {"Fusion": "Fusion"}
 
 
 def worn_by(app, p):
     """The palette `app` (a setting apps.<app>) wears: `p`, or, where it doesn't follow the wallpaper, the one it had when that was said."""
+    from . import options
     if options.get(f"apps.{app}"):
         return p
     own = util.load_json(OWN, {})
@@ -65,12 +69,14 @@ def follow(on):
 
 def dress_terminals(p=None):
     """Konsole and Alacritty in their colours and their font."""
+    from . import terminals
     p = worn_by("terminal", p or palette_now())
     util.write_if_changed(HOME / ".config/alacritty/plasma-rice.toml", terminals.alacritty(p))
     terminals.apply_konsole(p)
 
 
 def rgba(h, a):
+    from . import palette
     return f"rgba({palette.rgb_csv(h)}, {a})"
 
 
@@ -104,6 +110,7 @@ graph_symbol = "braille"
 
 
 def apply_btop(p):
+    from . import changes
     d = HOME / ".config/btop"
     util.write_if_changed(d / "themes/rice.theme", btop(p))
     if not (d / "btop.conf").exists():
@@ -160,6 +167,7 @@ toggle_hud=Shift_R+F12
 
 
 def apply_mangohud(p):
+    from . import changes
     changes.write(HOME / ".config/MangoHud/MangoHud.conf", mangohud(p), ours=(changes.OURS,))
 
 
@@ -284,6 +292,7 @@ def zen_profiles():
 
 def apply_zen(p, glass=False):
     """Zen reads these at startup, so a wallpaper change shows up the next time it starts."""
+    from . import changes
     for d in zen_profiles():
         changes.write(d / "chrome/userChrome.css", zen_chrome(p, glass), ours=(changes.OURS,))
         changes.write(d / "chrome/userContent.css", zen_content(p), ours=(changes.OURS,))
@@ -294,6 +303,7 @@ def apply_zen(p, glass=False):
 def darkly_fills(glass):
     """Darkly's fills for the windows' material: the thin ones over a glass (one that's thinner already stays), and what
     was there before once it goes. One you changed in between stays yours. Apps read them when they start."""
+    from . import kde
     have = kde.kde_read(HOME / ".config/darklyrc").get(("Style",), {})
     before = util.load_json(DARKLY_BEFORE)
     if glass and before is None and have:
@@ -329,12 +339,14 @@ def fastfetch_logo(p):
 
 def accent3(p):
     """The palette colour furthest in hue from both primary and tertiary (red is kept for errors)."""
+    from . import palette
     hue = lambda n: palette.to_oklch(p[n])[2]   # noqa: E731
     return max(("teal", "cyan", "blue", "magenta", "green", "yellow", "orange"),
                key=lambda n: min(palette.hue_dist(hue(n), hue("primary")), palette.hue_dist(hue(n), hue("tertiary"))))
 
 
 def apply_fastfetch(p):
+    from . import changes
     src = (ROOT / "templates/fastfetch.jsonc").read_text()
     body = "\n".join(line for line in src.splitlines() if not line.startswith("//"))
     logo = fastfetch_logo(p)
@@ -412,6 +424,7 @@ def setup_keys():
 
 
 def setup():
+    from . import changes, kde
     if DOLPHIN_RC.exists():
         ours = dolphin_toolbar(util.text(DOLPHIN_USER_RC)) == dolphin_toolbar(DOLPHIN_TOOLBAR)
         changes.write(DOLPHIN_USER_RC, DOLPHIN_RC.read_text(), ours=("mainToolBar",) if ours else ())
@@ -426,6 +439,7 @@ def setup():
 def apply(p, glass=False, fastfetch=True):
     """Every app's colours from the palette `p`; `glass`: materials.under_apps(). `fastfetch=False` lets retheme()
     detach the slow logo crop into its background step."""
+    from . import vscode
     steps = [(vscode.apply_vscode, worn_by("editor", p)), (apply_btop, worn_by("btop", p)), (apply_mangohud, worn_by("game", p)),
              (apply_zen, worn_by("browser", p), glass), (darkly_fills, glass)]
     if fastfetch:
@@ -456,12 +470,14 @@ def palette_now():
 def main(args):
     # setup, dolphin-refresh and konsole-chrome need no palette (konsole-chrome runs at login, maybe before there is one)
     if args == ["install-vscode"]:
+        from . import vscode
         vscode.install_vscode(palette_now())
     elif args == ["setup"]:
         setup()
     elif args == ["dolphin-refresh"]:
         dolphin_refresh()
     elif args == ["konsole-chrome"]:
+        from . import terminals
         terminals.konsole_chrome()
     elif not args:
         from . import materials, screens

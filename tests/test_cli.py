@@ -2,7 +2,9 @@
 import contextlib
 import io
 import json
+import os
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -135,6 +137,49 @@ class CommandLine(unittest.TestCase):
         self.assertGreater(len(have), 25)
         self.assertEqual(have - set(rice.commands()) - {"help", "top"}, set())
         self.assertEqual(set(rice.commands()) - have, set())
+        self.assertEqual(rice._SHORT_VERBS, {words[0] for words in SHORT})
+
+    def _imported_by(self, *args):
+        """(atom.* modules, all modules) loaded by running `rice.main(args)` in a clean Python process."""
+        env = os.environ | {"HOME": str(self.tmp / "home"), "XDG_CONFIG_HOME": str(self.tmp / "home/.config"),
+                            "XDG_CACHE_HOME": str(self.tmp / "home/.cache")}
+        code = (
+            "import contextlib, io, json, sys; "
+            f"sys.path.insert(0, {str(ROOT)!r}); "
+            "import rice; "
+            "buf = io.StringIO()\n"
+            "with contextlib.redirect_stdout(buf):\n"
+            "    try:\n"
+            f"        rice.main({list(args)!r})\n"
+            "    except SystemExit as e:\n"
+            "        assert e.code in (None, 0), f'exit {e.code}'\n"
+            "mods = sorted(sys.modules)\n"
+            "print(json.dumps({'atom': [m for m in mods if m == 'atom' or m.startswith('atom.')], 'all': mods, 'out': buf.getvalue()}))"
+        )
+        r = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True)
+        return json.loads(r.stdout)
+
+    def test_get_and_help_import_lazily(self):
+        heavy_stdlib = {"logging", "tempfile", "shutil", "subprocess", "hashlib", "http", "ssl", "urllib",
+                        "tarfile", "zipfile", "configparser", "difflib", "dbus", "PIL", "numpy", "concurrent"}
+
+        help_res = self._imported_by("--help")
+        self.assertLessEqual(set(help_res["atom"]), {"atom", "atom.told"})
+        self.assertEqual(heavy_stdlib & set(help_res["all"]), set())
+
+        fixed_res = self._imported_by("get", "strip.look")
+        allowed_fixed = {"atom", "atom.util", "atom.told", "atom.lights", "atom.tokens",
+                         "atom.options", "atom.options.kinds", "atom.options.stores",
+                         "atom.options.table", "atom.options.commands", "atom.options.format"}
+        self.assertLessEqual(set(fixed_res["atom"]), allowed_fixed)
+        self.assertEqual(heavy_stdlib & set(fixed_res["all"]), set())
+
+        mat_res = self._imported_by("get", "taskbar.material")
+        allowed_mat = allowed_fixed | {"atom.addons", "atom.addons.format", "atom.addons.kinds",
+                                       "atom.addons.reader", "atom.addons.store", "atom.caps", "atom.material_kit"}
+        self.assertLessEqual(set(mat_res["atom"]), allowed_mat)
+        self.assertEqual(heavy_stdlib & set(mat_res["all"]), set())
+        self.assertIn("* solid", mat_res["out"])
 
 
 if __name__ == "__main__":

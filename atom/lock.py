@@ -25,16 +25,12 @@ that reads there and, with a depth map, behind an object that covers a little of
 read files, so all of it goes into generated QML (~/.local/state/rice/lock/Data.qml and Weather.qml), which main.qml
 loads: every theming, a finished depth job and new weather write their part again.
 """
-import hashlib
 import json
 import os
-import subprocess
-import tempfile
 import time
 from pathlib import Path
 
-from . import addons, changes, depth, options, spots, util
-from . import faces as faces_
+from . import addons, depth, options, util
 from .util import CACHE, HOME, ROOT, STATE
 
 PLUGIN = "com.viviatech.lock"
@@ -75,6 +71,7 @@ def depth_on(cfg=None):
 def places(img, s, cfg=None):
     """{face: where its time goes} on the lock screen of screen `s`, with what's near in the picture in front of it where that's wanted
     and has been read (atom/faces.py)."""
+    from . import faces as faces_
     return faces_.everywhere(img, s, "lock", depth_on(cfg))
 
 
@@ -111,6 +108,7 @@ def screen_data(s, p, cfg=None):
     img = s.get("image")
     if not img or not s.get("w") or not s.get("h") or not Path(img).is_file():
         return None
+    from . import spots
     d = {"w": s["w"], "h": s["h"], "scale": spots.scale(s), "picture": _uri(p.get("_wallFit") or img), "original": str(img),
          "fallback": _uri(img), "primary": p["primary"]}
     return _placed(d, cfg)
@@ -183,6 +181,7 @@ def refresh(cfg=None):
 
 def _before(group, name):
     """What kscreenlockerrc had for a key before Atom (None: nothing)."""
+    from . import changes
     was = (changes.load()["keys"].get("~/.config/kscreenlockerrc") or {}).get(group, {}).get(name)
     return was[0] if was and was[0] != PLUGIN else None
 
@@ -200,6 +199,7 @@ def greeter():
 
 def _stamp(exe):
     """What the check's answer holds for: this greeter, its screen, our part of it."""
+    import hashlib
     h = hashlib.sha1()
     for f in (Path(exe), Path("/usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreenUi.qml")):
         if f.exists():
@@ -219,6 +219,8 @@ def _testing(exe, env, seconds, answer, given=None):
     gets `given` (the data; None: the real one). What `answer(what it said so far)` makes of it once that isn't None and the
     greeter still runs; else False."""
     from . import kde
+    import subprocess
+    import tempfile
     with tempfile.TemporaryDirectory(prefix="atom-lock-") as d:
         conf = Path(d) / "config"
         conf.mkdir()
@@ -340,6 +342,7 @@ def start(cfg=None):
     """sync() in the background, gently: after a theming, a change of screens, an update of Plasma."""
     if not on(cfg):
         return
+    import subprocess
     try:
         subprocess.Popen(["nice", "-n", "10", str(ROOT / "rice.py"), "lockscreen", "sync"], stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)

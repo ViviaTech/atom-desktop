@@ -9,13 +9,9 @@
 table.py says what there is, kinds.py what a value can be, stores.py where it's kept, effects.py what a change runs, and
 format.py brings files of before to today's names. `atom set` and `atom get` are commands.py; the shell reads options.js,
 which write_js() makes."""
-import copy
-import difflib
-import json
-from typing import NamedTuple
+from collections import namedtuple
 
 from .. import util
-from . import kdekeys                                                       # noqa: F401  (its stores)
 from .kinds import Choice, Wrong                                            # noqa: F401
 from .stores import STORES                                                 # noqa: F401
 from .table import ALL, DESK, EACH, LOOK, OWN, TABLE, Option, every, find, of_addon    # noqa: F401
@@ -25,11 +21,7 @@ class Unknown(ValueError):
     """There's no setting of that name; the message has the nearest one."""
 
 
-class Change(NamedTuple):
-    option: Option
-    screen: str | None      # a display id; None: every screen's
-    before: object          # what was written (None: nothing)
-    after: object
+Change = namedtuple("Change", ("option", "screen", "before", "after"))
 
 
 def named(path):
@@ -41,6 +33,7 @@ def named(path):
 
 
 def nearest(path):
+    import difflib
     return next(iter(difflib.get_close_matches(path, [o.path for o in every()], 1, 0.6)), "")
 
 
@@ -52,7 +45,7 @@ def used(opt, data, screen=None):
         v = STORES[opt.store].get(data, opt, s)
         if v is not None and (v := opt.kind.near(v)) is not None:
             return v
-    return copy.copy(opt.default)
+    return opt.default.copy() if isinstance(opt.default, (list, dict)) else opt.default
 
 
 def get(path, screen=None, cfg=None):
@@ -95,11 +88,13 @@ class Draft:
     def data(self, opt):
         """All of the file `opt` is in, as it would be."""
         if opt.store not in self._data:
+            import copy
             self._data[opt.store] = copy.deepcopy(STORES[opt.store].load())
         return self._data[opt.store]
 
     def set(self, opt, screen, v):
         """Exactly `v` there (None: nothing)."""
+        import copy
         data = self.data(opt)
         self._was.setdefault((opt.path, screen), (opt, copy.deepcopy(STORES[opt.store].get(data, opt, screen))))
         STORES[opt.store].set(data, opt, screen, v)
@@ -215,6 +210,7 @@ def like(model, others):
 # ---------------------------------------------------------------- as a whole: the steps back, the saved looks
 def snapshot(parts=(LOOK, DESK)):
     """All that's written of the settings that are part of `parts`: [[path, screen, value]]."""
+    import copy
     out, data = [], {}
     for o in every():
         if o.part not in parts:
@@ -299,6 +295,7 @@ JS = util.ROOT / "qml/Atom/options.js"
 
 def js():
     """qml/Atom/options.js: what the shell needs to read settings.json as atom/options does."""
+    import json
     rows = [json.dumps(o.path) + ": " + json.dumps(o.kind.js() | {"default": o.default} | ({"each": True} if o.whose == EACH else {}))
             for o in TABLE if o.store == "settings"]
     return ("// Made by atom/options from atom/options/table.py (write_js(), at every change of the look): a change here is lost.\n.pragma library\n"
@@ -310,6 +307,7 @@ WORDS = util.ROOT / "qml/Atom/customize/words.js"
 
 def words_js():
     """qml/Atom/customize/words.js: every setting as the Customize page shows it, with what it's called and where it's kept."""
+    import json
     rows = []
     for o in TABLE:
         if o.hidden:

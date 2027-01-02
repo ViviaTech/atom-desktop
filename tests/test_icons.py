@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -23,7 +24,7 @@ class Icons(unittest.TestCase):
                   mock.patch.object(Path, "home", lambda: self.t / "nobody"),
                   mock.patch.object(icons, "SRC", self.sys / "Papirus"), mock.patch.object(icons, "STATE", self.t / "colours.json"),
                   mock.patch.object(util, "SETTINGS", self.t / "settings.json"), mock.patch.object(util, "STATE", self.t),
-                  mock.patch.object(util, "_locks", {})):
+                  mock.patch.object(util, "CACHE", self.t / "cache"), mock.patch.object(util, "_locks", {})):
             self.enterContext(p)
         icons._theme.cache_clear()
         self.addCleanup(icons._theme.cache_clear)
@@ -109,3 +110,54 @@ class Icons(unittest.TestCase):
         self.assertIn("Papirus icon theme first", self.command(icons.ATOMS)[0])     # it isn't there: said, and nothing changes
         self.assertIn("icons.set is one of", self.command("nope")[0])
         self.assertEqual(util.settings()["icons"]["set"], "zed")
+
+    def test_installed_disk_cache_hits_and_invalidates(self):
+        self.theme("zed")
+        first = icons.installed()
+        cache_file = util.CACHE / "icons.json"
+        self.assertTrue(cache_file.is_file())
+
+        # Warm call hits disk cache without scanning or parsing index.theme
+        with mock.patch.object(icons, "_theme", side_effect=AssertionError("should hit cache")), \
+                mock.patch.object(icons, "picture", side_effect=AssertionError("should hit cache")):
+            self.assertEqual(icons.installed(), first)
+
+        # Adding a theme invalidates the cache (even without clearing _theme cache manually)
+        self.theme("nova", where=self.own)
+        self.assertIn("nova", self.ids())
+
+        # Updating a theme's index.theme invalidates the cache
+        idx = self.own / "nova/index.theme"
+        idx.write_text(idx.read_text().replace("Name=Nova", "Name=Nova Renamed"))
+        st = idx.stat()
+        os.utime(idx, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000_000))
+        self.assertEqual(next(t["name"] for t in icons.installed() if t["id"] == "nova"), "Nova Renamed")
+
+        # Removing a cached sample icon invalidates the cache
+        sample = Path(next(t["samples"][0] for t in icons.installed() if t["id"] == "nova"))
+        sample.unlink()
+        self.assertNotIn(str(sample), next(t["samples"] for t in icons.installed() if t["id"] == "nova"))
+
+        # Removing a theme invalidates the cache
+        shutil.rmtree(self.own / "nova")
+        self.assertNotIn("nova", self.ids())
+
+        # Installing Papirus + switching accent updates Atom's coloured set without rescanning
+        pap = self.theme("Papirus")
+        self.theme("Papirus-Dark")
+        places = pap / "64x64/places"
+        places.mkdir(parents=True)
+        (places / "folder-red.svg").write_text('<svg><path fill="#cc2222"/></svg>')
+        (places / "folder-green.svg").write_text('<svg><path fill="#22cc22"/></svg>')
+        red = icons.installed("#ee2222")[0]
+        self.assertFalse(red["missing"])
+        self.assertEqual(Path(red["samples"][0]).name, "folder-red.svg")
+        with mock.patch.object(icons, "_theme", side_effect=AssertionError("accent change should reuse theme scan")):
+            green = icons.installed("#22ee22")[0]
+            plain = icons.installed("")[0]
+        self.assertEqual(Path(green["samples"][0]).name, "folder-green.svg")
+        self.assertEqual(Path(plain["samples"][0]).name, "folder.svg")
+
+        # Corrupt disk cache recovers cleanly
+        cache_file.write_text("{broken")
+        self.assertEqual(self.ids(), [icons.ATOMS, "Papirus", "Papirus-Dark", "zed"])

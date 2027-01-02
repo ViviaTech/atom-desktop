@@ -17,12 +17,19 @@ from .kinds import KINDS, RUNS                                         # noqa: F
 OWN = {"modules": False, "qml/AtomBar/styles": True, "qml/AtomLock/faces": True, "qml/Rice/selectors": True, "qml/Atom/materials": True,
        "qml/Atom/panels": True, "qml/Atom/switches": True,
        "plasmoids/com.viviatech.launcher/contents/ui/styles": True, "plasmoids/com.viviatech.desk/contents/ui/widgets": True}
+_OWN_KIND = {
+    "style": "qml/AtomBar/styles", "face": "qml/AtomLock/faces", "ring": "qml/Rice/selectors",
+    "material": "qml/Atom/materials", "panel": "qml/Atom/panels", "switch": "qml/Atom/switches",
+    "launcher": "plasmoids/com.viviatech.launcher/contents/ui/styles",
+    "widget": "plasmoids/com.viviatech.desk/contents/ui/widgets",
+}
 _read = {}
 
 
-def _own():
+def _own(tops=None):
     out, wrong = [], []
-    for top, always in OWN.items():
+    for top in OWN if tops is None else tops:
+        always = OWN[top]
         for f in sorted((ROOT / top).glob(f"*/{FILE}")):
             st = f.stat()
             key = (st.st_mtime_ns, st.st_size)
@@ -65,7 +72,8 @@ def find(word):
 def things(kind):
     """Every thing of a kind that can be used: Atom's own in its order, then by name what the added ones bring."""
     from . import store
-    return [t for a in own() for t in a.of(kind)] + sorted((t for t in store.things() if t.kind == kind), key=lambda t: t.name.lower())
+    mine = _own(("modules", _OWN_KIND[kind]))[0] if kind in _OWN_KIND else own()
+    return [t for a in mine for t in a.of(kind)] + sorted(store.things(kind=kind), key=lambda t: t.name.lower())
 
 
 def thing(kind, key):

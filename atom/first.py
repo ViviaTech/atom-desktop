@@ -26,7 +26,6 @@ from .util import HOME, STATE
 
 STEPS = STATE / "first-run.json"
 LOOK = "com.viviatech.rice"         # Atom's look-and-feel package (lnf/): the splash and power screens
-PLUGINS = [Path(p) for p in ("/usr/lib/qt6/plugins", "/usr/lib64/qt6/plugins", *Path("/usr/lib").glob("*-linux-gnu/qt6/plugins"))]
 
 
 class Stop(Exception):
@@ -51,7 +50,8 @@ def answer(prompt):
 
 
 def _plugin(rel):
-    return any((d / rel).exists() for d in PLUGINS)
+    dirs = [Path(p) for p in ("/usr/lib/qt6/plugins", "/usr/lib64/qt6/plugins", *Path("/usr/lib").glob("*-linux-gnu/qt6/plugins"))]
+    return any((d / rel).exists() for d in dirs)
 
 
 # ---------------------------------------------------------------- the steps

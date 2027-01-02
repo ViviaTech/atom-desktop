@@ -2,15 +2,29 @@
 wallpapers onto screens; loading themes (presets); the Customize page's data and the hand-picked colours."""
 import json
 import os
-import subprocess
 import sys
-import time
 from pathlib import Path
 
-from . import apps, changes, depth, displays, icons, kde, kwin, materials, options, palette, presets, screens, settings_skin, terminals, told, tokens, undo, util, walls
-from .addons import commands, index, store
-from .options import effects, kdekeys
+from . import util
 from .util import HOME, ROOT, STATE
+
+_LAZY = frozenset((
+    "apps", "changes", "depth", "displays", "icons", "kde", "kwin", "materials", "options",
+    "palette", "presets", "screens", "settings_skin", "terminals", "told", "tokens", "undo", "walls",
+))
+
+
+def __getattr__(name):
+    import importlib
+    if name in _LAZY:
+        mod = importlib.import_module(f"{__package__}.{name}")
+        globals()[name] = mod
+        return mod
+    if name in ("subprocess", "time"):
+        mod = importlib.import_module(name)
+        globals()[name] = mod
+        return mod
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 COLOURS = {"mood": "colours.mood", "primary": "colours.primary", "secondary": "colours.secondary", "tertiary": "colours.tertiary",
            "intensity": "colours.strength"}         # (what `theme set` calls them)
@@ -35,6 +49,7 @@ def focused_output():
 # ---------------------------------------------------------------- hand-picked colours
 def theme_args(args):
     """--mood/--primary/... from `theme set` as settings ("auto" or "": as the wallpaper has it)."""
+    from . import options
     out = {}
     for k, path in COLOURS.items():
         if "--" + k in args:
@@ -48,6 +63,7 @@ def theme_args(args):
 
 def theme_show(s, cfg):
     """One screen's colours, for `atom theme show`."""
+    from . import options, palette, presets, walls
     img = Path(s["image"]) if s["image"] else None
     if not img or not img.is_file():
         return {"screen": s["name"], "image": ""}
@@ -67,6 +83,7 @@ def theme_command(sub, target, args):
     """`rice.py theme show|set|reset|keep [--screen X|all] [--mood M] [--primary HEX] ...`: show prints JSON;
     set/reset change the hand-picked colours and re-theme everything from the wallpapers as they are; keep on|off:
     whether they stay with the next wallpaper."""
+    from . import options, screens, told
     if sub not in ("show", "set", "reset", "keep") or sub == "keep" and args[2:] not in (["on"], ["off"]):
         sys.exit("atom theme show|set|reset|keep on|off")
     if sub != "show":
@@ -102,6 +119,7 @@ def not_applied(failed):
 # ---------------------------------------------------------------- the pieces of a re-theme
 def render_templates(p):
     """templates/* for this palette ({{name}}, {{name.rgb}}: util.fill)."""
+    from . import changes
     for name, out in TEMPLATES.items():
         src = ROOT / "templates" / name
         if src.exists():
@@ -111,6 +129,7 @@ def render_templates(p):
 def apply_rgb():
     """Keyboards on Automatic follow the new accents (rgb.py writes only those whose colours changed).
     In the background: a keyboard is no reason to make the theme wait. Only with keyboard_lights on."""
+    import subprocess
     from . import caps
     if not caps.feature("keyboard_lights"):
         return
@@ -124,13 +143,14 @@ def stage_login(p, img):
     from . import caps
     if not caps.feature("login_theme") or not Path("/etc/systemd/system/atom-plasma-greeter.path").exists():
         return
-    from . import boot      # numpy and PIL: only imported here, off the path of the quick commands
+    from . import boot, kde     # numpy and PIL: only imported here, off the path of the quick commands
     boot.stage_greeter(img, kde.STYLE.get(p.get("_scheme"), "Rice"))
 
 
 def _run_deferred(p, tp, img):
     """Non-visible post-theme work: login-screen staging and the fastfetch terminal logo.
     Logged via util.warn so one broken part never blocks the other."""
+    from . import apps
     for name, fn, args in (("login screen", stage_login, (p, img)),
                            ("fastfetch", apps.apply_fastfetch, (apps.worn_by("terminal", tp),))):
         try:
@@ -164,6 +184,8 @@ def defer_nonvisible(p, tp, img):
     if os.environ.get("ATOM_SYNC_THEME") == "1":
         _run_deferred(p, tp, img)
         return
+    import subprocess
+    import time
     job = {"id": f"{os.getpid()}-{time.time_ns()}", "p": p, "tp": tp, "img": str(img) if img else ""}
     util.write_if_changed(STATE / "theme-bg-pending.json", json.dumps(job))
     subprocess.Popen(
@@ -176,6 +198,7 @@ def defer_nonvisible(p, tp, img):
 
 def write_palettes(p, tp):
     """palette.json (the theme's), Alacritty's colours, the templates and the splash's palette."""
+    from . import apps, terminals
     util.write_if_changed(STATE / "palette.json", json.dumps(p, indent=2) + "\n")
     own = apps.worn_by("terminal", tp)
     util.write_if_changed(HOME / ".config/alacritty/plasma-rice.toml", terminals.alacritty(own))
@@ -188,6 +211,7 @@ def write_palettes(p, tp):
 def palettes(ss, img, cfg):
     """The global theme's palette, from `img` with its screen's hand-picked colours, and its dark twin: terminals and apps
     stay dark."""
+    from . import presets, walls
     lead_ov = presets.overrides().get(presets.lead_screen(ss), {}) if ss else {}
     p = walls.with_meta(walls.palette_for(img, cfg, lead_ov), img)
     return p, walls.dark_twin(p, img, cfg, lead_ov)
@@ -195,17 +219,20 @@ def palettes(ss, img, cfg):
 
 def accent(cfg):
     """What the app icons' folders are coloured by."""
+    from . import screens, walls
     return palettes(screens.screens(), Path(walls.pick("restore")), cfg)[1]["primary"]
 
 
 def icon_themes():
     """The icon themes there are, each with what its card shows (`atom icons --json`)."""
+    from . import icons, walls
     return icons.installed(accent(util.settings()) if walls.CURRENT.exists() or walls.walls() else "")
 
 
 def retheme(ss, img, cfg):
     """Everything from the theme-driving wallpaper `img` (with its screen's hand-picked colours). Each step
     stands alone: one that fails is logged and the others still run. Returns the failed steps."""
+    from . import apps, icons, kde, kwin, materials, screens, settings_skin, terminals
     p, tp = palettes(ss, img, cfg)
     steps = [
         # per-screen palettes first: the widgets re-read theirs when the colour scheme changes below
@@ -237,6 +264,8 @@ def preset_prepare(name, ss):
     monitor, else by role, else the main screen's) and the look's settings (presets.apply_look) in place, and returns
     (that image, that screen's connector, the preset's name), which pick() then themes from like any other pick.
     A wallpaper that's gone or unusable leaves that screen as it is."""
+    from . import lock, presets, screens, walls
+    from .options import effects
     p = presets.find_preset(presets.presets(), name)
     if not p:
         sys.exit(f"there's no saved look called “{name}”")
@@ -248,7 +277,6 @@ def preset_prepare(name, ss):
     lead = p.get("lead") if p.get("lead") in want else \
         next((i for i, w in want.items() if w["image"] == p.get("theme")),
              next((s["id"] for s in ss if s["main"] and s["id"] in want), next(iter(want))))
-    from . import lock
     changes_made = presets.apply_look(p, want)
     changed = {c.option.applies for c in changes_made}
     if kdes := changed & effects.KDES:
@@ -271,7 +299,7 @@ def preset_prepare(name, ss):
 def refit(ss):
     """A taskbar size changed: the bars refit (as `rice.py ui set` does), and `ss` carry each screen's UI size as it is
     now, for the re-theme that does the rest."""
-    from . import panel
+    from . import panel, screens
     fresh = screens.screens()
     try:
         panel.ensure_bars(fresh, util.settings())
@@ -285,11 +313,14 @@ def pick(arg, target="focused", preset="", quiet=False):
     """A wallpaper (next | prev | random | restore | a file) on the target screens (all | focused | an
     output), or a theme (preset) loaded, then the whole re-theme. `quiet`: nobody asked for it now, so nothing is said of it.
     Exits non-zero if a step failed."""
+    from . import kde, options, presets, screens, tokens, undo, walls
+    from .addons import index
     util.hold_lock()
     tokens.write()      # qml/Rice/Tokens.qml, from the design tokens
     options.write_js()          # qml/Atom/options.js, from the settings there are
     index.write_js()            # qml/Rice/things.js, from the addon.json of Atom's own things
     if arg == "restore":        # (at login)
+        from .addons import commands, store
         commands.verify()
         store.tidy()
     ss = screens.screens()
@@ -343,6 +374,7 @@ def pick(arg, target="focused", preset="", quiet=False):
 def lead(name=""):
     """`atom look lead [SCREEN]`: that screen's wallpaper colours what isn't one screen's alone (apps, icons, keyboards); none named: which
     does now."""
+    from . import kde, presets, screens, undo, walls
     ss = screens.screens()
     if not name:
         now = presets.lead_screen(ss)
@@ -367,6 +399,7 @@ def screens_changed():
     """Screens plugged in, out or rearranged: the whole rice on every screen (atom/reconcile.py), and an odd
     arrangement (overlaps, a screen apart) offered a fix in a notification. That notification waits for an
     answer, so it runs in the background and the rest goes on."""
+    import subprocess
     subprocess.Popen([sys.executable, str(ROOT / "rice.py"), "displays", "--ask"], stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True)
     from . import reconcile
@@ -377,6 +410,7 @@ def screens_changed():
 # ---------------------------------------------------------------- UI size
 def ui_info(ds=None, cfg=None):
     """`atom ui show`: the settings and, per screen, its standard and effective size. `own`: a size of its own."""
+    from . import displays, options
     cfg = util.settings() if cfg is None else cfg
     ds = displays.probe() if ds is None else ds
     size = options.get("ui.size", cfg=cfg)
@@ -390,6 +424,7 @@ def ui_info(ds=None, cfg=None):
 def ui_set(args, screen=None):
     """`rice.py ui set`: change the UI size settings, then apply them everywhere (palettes, bars, clocks). --own is the size
     itself, as ui_info() has it: the setting is a share of what fits the screen."""
+    from . import displays, options
     val = lambda flag: "".join(args[args.index(flag) + 1:][:1])
     failed = []
     try:
@@ -411,6 +446,8 @@ def ui_set(args, screen=None):
 
 def setup(fonts=True):
     """The one-shot desktop settings that don't follow the wallpaper: window chrome, Dolphin, Darkly, the fonts."""
+    from . import apps, kwin
+    from .options import kdekeys
     kwin.setup_chrome()
     apps.setup()
     if fonts:
@@ -422,6 +459,7 @@ def setup(fonts=True):
 def screens_info(ss=None):
     """Screens left to right, for the picker: screens() plus where each one's thumbnail is (page() says which aren't made
     yet), whether it drives the theme, its hand-picked colours and its accent."""
+    from . import options, presets, screens, walls
     cfg = util.settings()
     ss = screens.screens(cfg) if ss is None else ss
     lead, ovs = presets.lead_screen(ss), presets.overrides()
@@ -439,6 +477,7 @@ def presets_info(ss=None):
     """The themes, each with its thumbnails and whether it's the one on screen right now. `thumbs` maps the
     screens now (connectors) to what loading it would put there; `layout` is what it was saved on (with each
     saved screen's thumbnail) and `plan` how it maps onto the screens now (same / role / mirror)."""
+    from . import options, presets, screens, walls
     ss = screens.screens() if ss is None else ss
     on = presets.current_theme(ss)
     by_id = {s["id"]: s for s in ss}
@@ -458,6 +497,7 @@ def presets_info(ss=None):
 def pictures(ss=None):
     """Every picture the Customize page shows small: what the screens show first, then the saved looks' (those still there), then
     the collection."""
+    from . import presets, screens, walls
     ss = screens.screens() if ss is None else ss
     used = [s["image"] for s in ss] + [e.get("image") for p in presets.presets() for e in p.get("layout", [])]
     return list(dict.fromkeys([Path(i) for i in used if i and Path(i).is_file()] + walls.walls()))
@@ -465,7 +505,7 @@ def pictures(ss=None):
 
 def there():
     """{setting: [[value, its name]]} of those that are one of what's installed: the shell can't know."""
-    from . import turns
+    from . import options, turns
     from .options.kinds import Installed
     looks = list(turns.looks().items())
     return {o.path: list(o.kind.of.items()) for o in options.TABLE if isinstance(o.kind, Installed)} | {"day.light": looks, "day.dark": looks}
@@ -483,11 +523,12 @@ def page_more():
 def page():
     """What the Customize page asks for (qml/Atom/customize/Commands.qml), in one go, at once: it makes no pictures. `pending` are
     the small ones that aren't there yet: `rice.py walls-index`, which the page starts beside this, makes them (walls.MADE)."""
-    from . import bar, deskclock, lock, modules
+    from . import bar, depth, deskclock, displays, lock, modules, palette, presets, screens, walls
     from .addons.kinds import KINDS
+    from .options import kdekeys
     cfg = util.settings()
-    kdekeys.mirror()            # (what KDE's own pages changed since)
-    ss = screens.screens()
+    ss = screens.screens(cfg)
+    kdekeys.mirror(ss)          # (what KDE's own pages changed since)
     ds = displays.probe()
     issues = displays.check(ds)
     return {"dir": str(walls.WALLDIR),
@@ -497,7 +538,7 @@ def page():
             "screens": screens_info([dict(s) for s in ss]), "presets": presets_info(ss),
             "nameMost": presets.PRESET_LEN, "moods": list(palette.MOODS),
             "ready": presets.READY,                     # the looks that come with Atom
-            "bar": bar.page(),                          # each screen's taskbar
+            "bar": bar.page(ss),                        # each screen's taskbar
             "modules": modules.state_list(cfg, tiers=modules.EXTERNAL_TIERS),
             "kinds": {k: {"name": x.name, "icon": x.icon, "own": x.own} for k, x in KINDS.items()},           # what an add-on can bring
             "depth": depth.info(cfg),                   # the depth effect: on or off, what it still has to fetch

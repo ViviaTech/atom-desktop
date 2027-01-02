@@ -9,7 +9,6 @@ The core never names one that isn't its own: whatever it needs to know of it is 
 Each has a mode, a setting like any other: modules.<id>.mode is "auto", "on" or "off"; its options are modules.<id>.config.<option>.
 Everywhere here `mod` is an id or the add-on itself."""
 import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -169,7 +168,11 @@ def hook(mod, name, *args, timeout=20):
     if not a.setup or name not in a.hooks:
         return None, None
     cmd = (*((sys.executable,) if a.setup.suffix == ".py" else ()), str(a.setup), name, *args)
-    r = util.run(*cmd, quiet=True, timeout=timeout) if a.setup.is_file() else subprocess.CompletedProcess(cmd, 127, "", f"{a.setup} is missing")
+    if a.setup.is_file():
+        r = util.run(*cmd, quiet=True, timeout=timeout)
+    else:
+        import subprocess
+        r = subprocess.CompletedProcess(cmd, 127, "", f"{a.setup} is missing")
     try:
         return r, json.loads(r.stdout) if r.returncode == 0 and (r.stdout or "").strip() else None
     except ValueError:

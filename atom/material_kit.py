@@ -21,14 +21,10 @@ glslangValidator when it's there), or breaks the rules a compositor needs (bound
 constant arrays: NVIDIA rejects them) is never added. At runtime a shader that still fails draws nothing: Atom Material
 hides itself, KWin's effect draws no underlay (and logs why, once).
 """
-import hashlib
 import json
 import os
 import re
-import shutil
-import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 from . import util
@@ -174,6 +170,7 @@ def frame_hash():
     st = FRAME.stat()
     key = (st.st_mtime_ns, st.st_size)
     if _frame_cache[0] != key:
+        import hashlib
         _frame_cache = (key, hashlib.sha1(f"kit {KIT}\n".encode() + FRAME.read_bytes()).hexdigest()[:12])
     return _frame_cache[1]
 
@@ -260,6 +257,7 @@ def kwin(src):
 
 
 def qsb_available():
+    import shutil
     return Path(QSB).is_file() or shutil.which(QSB) is not None
 
 
@@ -267,6 +265,8 @@ def build_qsb(src, out):
     """Compiles the composed shader with Qt's qsb to `out`. Raises MaterialError with qsb's own words."""
     if not qsb_available():
         raise MaterialError(f"needs Qt's shader tool ({QSB}, in qt6-shadertools)")
+    import subprocess
+    import tempfile
     with tempfile.TemporaryDirectory() as t:
         frag = Path(t) / "material.frag"
         frag.write_text(src)
@@ -283,9 +283,12 @@ def _errors(text):
 def check_kwin(src):
     """Compiles the KWin build (both stages) as GLSL ES 3.00 and desktop GLSL 1.40 when glslangValidator is
     there; returns False when it isn't (nothing checked). Raises MaterialError."""
+    import shutil
     tool = shutil.which("glslangValidator")
     if not tool:
         return False
+    import subprocess
+    import tempfile
     with tempfile.TemporaryDirectory() as t:
         for ver, pre in (("GLSL ES 3.00", KWIN_PREAMBLE), ("GLSL 1.40", "#version 140\n")):
             for stage, text in (("vert", KWIN_VERTEX), ("frag", src)):
@@ -309,6 +312,7 @@ def shader(t):
 
 
 def _digest(src):
+    import hashlib
     return hashlib.sha1(src.encode()).hexdigest()[:12]
 
 
@@ -321,6 +325,7 @@ def own():
 
 def own_builds():
     """What builds.json says now: {name: {"from": of its whole shader, "qsb": of its build}}."""
+    import hashlib
     return {t.key: {"from": _digest(shader(t)), "qsb": hashlib.sha1(t.file.with_name(QSB_NAME).read_bytes()).hexdigest()[:12]} for t in own()}
 
 
@@ -375,6 +380,7 @@ def ready(t):
 
 def check(t):
     """Builds it in a throwaway place. True when KWin's build was checked too. Raises MaterialError."""
+    import tempfile
     src = shader(t)
     with tempfile.TemporaryDirectory() as d:
         build_qsb(src, Path(d) / "m.qsb")
@@ -416,6 +422,8 @@ def wrong(t):
 def sync(again=False):
     """Builds what isn't built of the added ones (after an update of Atom, all of them: another frame) and drops the builds of the
     ones that are gone. One that can't be built isn't tried again until it changes (`again`: it is). {its name: why} of those."""
+    import shutil
+    import subprocess
     from .addons import store
     errors, have = {}, set()
     for t in [t for a in store.added() for t in a.of("material") if t.file]:

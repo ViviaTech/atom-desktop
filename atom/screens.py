@@ -1,18 +1,26 @@
 """The screens: which output each Plasma desktop is on, their wallpapers, and everything drawn per screen
 from its own palette (palette-<output>.json: the glass band and rim for Glimpse, each bar's islands and clock size). What
 stands on their desktops is atom/desk."""
-import hashlib
 import json
 import os
 import re
 import subprocess
-import threading
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import bar, deskclock, displays, kde, layout, lock, migrate, options, palette, panel, presets, spots, util, walls
+from . import displays, kde, options, panel, util, walls
 from .util import CACHE, HOME, STATE
 from .walls import palette_for, with_meta
+
+_LAZY = frozenset(("bar", "deskclock", "layout", "lock", "migrate", "palette", "presets", "spots"))
+
+
+def __getattr__(name):
+    if name in _LAZY:
+        import importlib
+        mod = importlib.import_module(f"{__package__}.{name}")
+        globals()[name] = mod
+        return mod
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 
@@ -70,6 +78,7 @@ def screens(cfg=None):
             s["image"] = picture(d["image"], s["w"], s["h"])
     out = sorted(found.values(), key=lambda s: (s["x"], s["y"]))
     if ds and util.has_lock():      # (a command that only reads saves nothing)
+        from . import migrate
         for i, conn in displays.remember(ds).items():
             util.log("display %s moved from %s to %s", i, conn, next(d.connector for d in ds if d.id == i))
         migrate.upgrade()
@@ -147,6 +156,7 @@ def _wall_fit_ops(pw, ph):
 
 def _pic_targets(img, s):
     """((glass_dir, glass_out, ops), (glass_full_dir, glass_full_out, ops), (wall_fit_dir, wall_fit_out, ops)), or None."""
+    import hashlib
     w, h = s.get("w"), s.get("h")
     if not img or not w or not h:
         return None
@@ -179,6 +189,7 @@ def screen_pictures(img, s):
         if util.make(out, "magick", f"{img}[0]", *ops):
             util.prune_lru(d, keep=CACHE_KEEP, pattern="*.jpg")
     elif len(missing) > 1:
+        import threading
         tag = f"{os.getpid()}-{threading.get_ident()}"
         jobs = []
         cmd = ["magick", f"{img}[0]", "-write", "mpr:orig", "+delete"]
@@ -204,6 +215,7 @@ def glass(img, s):
     """The top band of a screen's wallpaper as Plasma shows it (scaled and cropped to the screen),
     blurred and saturated: Glimpse's glass bar shows it aligned with the real desktop (fake backdrop
     blur, so nothing runs on the GPU while the bar sits idle)."""
+    import hashlib
     w, h = s.get("w"), s.get("h")
     if not img or not w or not h:
         return ""
@@ -221,6 +233,7 @@ def glass_full(img, s):
     """The whole screen's wallpaper as Plasma shows it, blurred and a little saturated: the fullscreen
     launcher's backdrop (a static picture, so opening it costs no blur passes). Made small (FULL_DIV) and
     drawn stretched; the blur hides that."""
+    import hashlib
     w, h = s.get("w"), s.get("h")
     if not img or not w or not h:
         return ""
@@ -238,6 +251,7 @@ def wall_fit(img, s):
     """The screen's wallpaper scaled and cropped to exact device pixels (matching Plasma's desktop fit),
     stripped and saved as a fast-decoding JPEG: sharp backdrops (noise, none) decode this in milliseconds
     instead of resizing a 10+ MB original every time."""
+    import hashlib
     w, h = s.get("w"), s.get("h")
     if not img or not w or not h:
         return ""
@@ -264,6 +278,7 @@ def rim(glass_img, p, edge=""):
     if not glass_img:
         return []
     from PIL import Image
+    from . import palette
     try:
         im = Image.open(glass_img).convert("RGB")
     except OSError:
@@ -297,6 +312,7 @@ def under_bars(img, s):
     """What of the wallpaper lies along each edge of the screen, for a taskbar that's docked there (layout.bar_strips)."""
     if not img or not s.get("w") or not s.get("h"):
         return {}
+    from . import layout, spots
     return spots.kept(img, s, "bars", lambda grid: layout.bar_strips(grid.scene))
 
 
@@ -338,6 +354,7 @@ def size_clocks(bars, by_screen):
 def screen_palette(s, img, cfg, overrides=None, fallback=None, pics=None):
     """Screen s's palette with its wallpaper `img` (a Path, or None: `fallback`): the theme engine's colours
     plus what its widgets read (the glass and frost, the text zones' measures, its sizes, the docked bar's floor)."""
+    from . import bar, palette
     p = with_meta(palette_for(img, cfg, overrides), img) if img else fallback
     g, gf, wf = pics if pics is not None else screen_pictures(img, s)
     sharp = palette.zone_light(wf) if wf else (palette.zone_light(img, aspect=s["w"] / s["h"]) if img and s.get("w") and s.get("h") else {})
@@ -356,7 +373,8 @@ def screen_palette(s, img, cfg, overrides=None, fallback=None, pics=None):
 
 def apply_screens(ss, cfg, fallback):
     """Each screen's palette (with its overrides), for the widgets on its bar, and its bar's island colours."""
-    from . import materials
+    from concurrent.futures import ThreadPoolExecutor
+    from . import bar, deskclock, lock, materials, presets
     from .addons import index
     from .desk import show
     pals, by_name = {}, {}

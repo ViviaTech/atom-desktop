@@ -4,18 +4,10 @@ commands (failures go to the log), the log itself, template filling and finding 
 What the user chose (settings.json, saved looks, colours...) is never lost: it's changed under one lock
 (edit_settings, hold_lock) and saved with save_choices(), which refuses to write over a file it can't read."""
 import contextlib
-import copy
-import fcntl
 import functools
 import json
-import logging
-import logging.handlers
 import os
-import re
-import subprocess
 import sys
-import tempfile
-import threading
 import time
 from pathlib import Path
 
@@ -73,6 +65,7 @@ def settings():
 def edit_settings():
     """The settings, to change: `with util.edit_settings() as cfg: ...`. Read under the lock, as they are at that moment, and
     saved at the end if they changed; an exception saves nothing. (options.put() and change() are for one setting or some.)"""
+    import copy
     with locked():
         if why := unreadable(SETTINGS, dict):
             raise Refused(_wont_save(SETTINGS, why))
@@ -100,6 +93,7 @@ def wallpaper_dir(cfg=None):
 
 @functools.cache
 def _pictures():
+    import subprocess
     try:
         out = subprocess.run(["xdg-user-dir", "PICTURES"], capture_output=True, text=True, timeout=5).stdout.strip()
     except (OSError, subprocess.SubprocessError):
@@ -171,6 +165,7 @@ def write_if_changed(path, text, sync=False):
         mode = path.stat().st_mode & 0o777
     except OSError:
         mode = 0o666 & ~_UMASK
+    import tempfile
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
     try:
         with open(fd, "w") as f:
@@ -209,6 +204,7 @@ def load_own(path, default):
 def make(out, *cmd, timeout=60):
     """Run a command that writes the file named by its last argument, which is `out` (added here). It's written beside
     `out` and renamed once it's whole, so an interrupted run never leaves half a picture that counts as made."""
+    import threading
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_name(f".{os.getpid()}-{threading.get_ident()}-{out.name}")       # (the name's end stays: magick goes by it)
@@ -262,6 +258,7 @@ def hold_lock(name="rice", wait=LOCK_WAIT):
     `wait` seconds, naming the process that has it."""
     if name in _locks:
         return
+    import fcntl
     STATE.mkdir(parents=True, exist_ok=True)
     f = open(STATE / f"{name}.lock", "a+")
     end = time.monotonic() + wait
@@ -304,6 +301,8 @@ def locked(name="rice"):
 # ---------------------------------------------------------------- log
 @functools.cache
 def _logger():
+    import logging
+    import logging.handlers
     log = logging.getLogger("atom")
     log.setLevel(logging.INFO)
     who = Path(sys.argv[0]).name if sys.argv and sys.argv[0] else "python"
@@ -333,6 +332,7 @@ def warn(msg, *args):
 def run(*cmd, quiet=False, timeout=60):
     """Run a command, capture its output. A failure is logged (unless `quiet`: an answer that may be
     empty on purpose) and never raised: the caller looks at returncode when it matters."""
+    import subprocess
     try:
         r = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=timeout)
     except (OSError, subprocess.SubprocessError) as e:
@@ -346,6 +346,7 @@ def run(*cmd, quiet=False, timeout=60):
 
 def run_bytes(cmd, data, timeout=60):
     """A command fed `data` on stdin; its stdout as bytes (b"" if it can't run)."""
+    import subprocess
     try:
         return subprocess.run(cmd, input=data, capture_output=True, timeout=timeout).stdout
     except (OSError, subprocess.SubprocessError):
@@ -359,6 +360,7 @@ def notify(title, body, icon="preferences-desktop-theme", tag="wallpaper"):
 def ask(app, title, body, actions, icon, tag, wait):
     """A notification with buttons ({id: its words}): waits for the one picked, "" for none. After `wait` seconds it goes,
     as nobody listens to its buttons any more."""
+    import subprocess
     cmd = ["notify-send", "-a", app, "-i", str(icon), "-h", f"string:x-canonical-private-synchronous:{tag}", "--print-id",
            *(f"--action={k}={words}" for k, words in actions.items()), title, body]
     try:
@@ -375,13 +377,18 @@ def ask(app, title, body, actions, icon, tag, wait):
 
 
 # ---------------------------------------------------------------- templates
-TEMPLATE = re.compile(r"\{\{(\w+)(\.rgb)?\}\}")
+_TEMPLATE = None
 
 
 def fill(text, values, what="template"):
     """{{name}} -> the value (a palette colour as #rrggbb), {{name.rgb}} -> the colour as r;g;b (for ANSI
     escape codes). Names it doesn't know stay as they are, and are logged unless on a comment line
     (# or //), where a template may show the syntax itself."""
+    global _TEMPLATE
+    if _TEMPLATE is None:
+        import re
+        _TEMPLATE = re.compile(r"\{\{(\w+)(\.rgb)?\}\}")
+
     def sub(m):
         v = values.get(m.group(1))
         if v is None:
@@ -390,12 +397,21 @@ def fill(text, values, what="template"):
             from . import palette
             return palette.rgb_csv(v).replace(",", ";")
         return str(v)
-    out = TEMPLATE.sub(sub, text)
+    out = _TEMPLATE.sub(sub, text)
     left = {m.group(0) for line in out.splitlines() if not line.lstrip().startswith(("#", "//"))
-            for m in TEMPLATE.finditer(line)}
+            for m in _TEMPLATE.finditer(line)}
     if left:
         warn("%s: unknown placeholders %s", what, ", ".join(sorted(left)))
     return out
+
+
+def __getattr__(name):
+    if name in ("logging", "subprocess", "tempfile"):
+        import importlib
+        mod = importlib.import_module(name)
+        globals()[name] = mod
+        return mod
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 # ---------------------------------------------------------------- fonts

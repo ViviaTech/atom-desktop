@@ -10,9 +10,7 @@ An entry's `held` keeps it from being used whatever its switch says: "changed" (
 
 fetch.py gets one from wherever it is, check.py looks at it, commands.py asks and does the rest; atom/modules.py links what's on
 where systemd and the desktop find it."""
-import hashlib
 import os
-import shutil
 import time
 from pathlib import Path
 
@@ -100,18 +98,22 @@ def unread():
 
 def on():
     """The ones that are on."""
-    from .. import modules
     some = added()
-    cfg = util.settings() if some else {}
+    if not some:
+        return []
+    from .. import modules
+    cfg = util.settings()
     return [a for a in some if modules.is_enabled(a, cfg)]
 
 
-def things(cfg=None):
+def things(cfg=None, kind=None):
     """What of theirs can be used now: all that the ones that are on bring, and of the others what switches them on."""
+    some = [a for a in added() if not a.held and (kind is None or a.of(kind))]
+    if not some:
+        return []
     from .. import modules
-    some = added()
-    cfg = util.settings() if some and cfg is None else cfg
-    return [t for a in some if not a.held for on_ in [modules.is_enabled(a, cfg)] for t in a.things
+    cfg = util.settings() if cfg is None else cfg
+    return [t for a in some for on_ in [modules.is_enabled(a, cfg)] for t in (a.things if kind is None else a.of(kind))
             if (on_ or KINDS[t.kind].stays(t)) and KINDS[t.kind].made(t) is not None]
 
 
@@ -140,6 +142,7 @@ def files(d):
 
 def digest(d):
     """What's in it, as one number: every file's name, whether it can be run, and its bytes."""
+    import hashlib
     h = hashlib.sha256()
     for f in files(d):
         data = f.read_bytes()
@@ -160,6 +163,7 @@ def keep(a, where, came_from="", linked=False):
     if linked:
         to = linked_to
     else:
+        import shutil
         to = home / now[:12]
         if not to.is_dir() or digest(to) != now:
             new = home / f".{now[:12]}"
@@ -191,6 +195,7 @@ def _now(home, to):
 
 def drop(aid):
     """It's none of yours any more: its entry and its copies go (a linked folder stays as it is)."""
+    import shutil
     note(aid)
     shutil.rmtree(HERE / aid, ignore_errors=True)
 
@@ -198,6 +203,7 @@ def drop(aid):
 def tidy():
     """The copies nothing uses any more, of versions before; and the link to the one in use as it should be (a change that was cut
     short leaves another)."""
+    import shutil
     known = entries()
     for home in HERE.iterdir() if HERE.is_dir() else ():
         e = known.get(home.name)

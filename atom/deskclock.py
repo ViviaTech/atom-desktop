@@ -2,8 +2,7 @@
 atom/desk's."""
 from pathlib import Path
 
-from . import depth, faces, options, spots, util
-from .desk import show
+from . import options, util
 
 
 def last():
@@ -17,6 +16,8 @@ def current(cfg=None):
 
 def data(img, s, primary, cfg=None):
     """What the faces need on screen s's desktop."""
+    from . import depth, faces
+    from .desk import show
     deep = depth.enabled(cfg)
     where = faces.everywhere(img, s, "desktop", deep, faces.How(True, show.icons(), depth="auto" if deep else "front"))
     masks = {k: f.resolve().as_uri() for k, p in where.items() if p.get("plane") is not None and (f := depth.near(img, s, p["plane"])).is_file()}
@@ -25,6 +26,7 @@ def data(img, s, primary, cfg=None):
 
 def publish(ss, pals, cfg=None):
     """(`pals`: the palettes, by connector)"""
+    from . import spots
     cfg = util.settings() if cfg is None else cfg
     out = {}
     for s in ss:

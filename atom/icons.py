@@ -2,7 +2,6 @@
 shows), or Atom's coloured set, Papirus-Rice, which is built here: Papirus-Dark with folder icons in
 the Papirus colour closest to the wallpaper accent, in ~/.local/share/icons, so no root is needed
 (papirus-folders would rewrite /usr/share/icons instead)."""
-import configparser
 import functools
 import json
 import os
@@ -10,13 +9,14 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from . import changes, options, palette, util
+from . import util
 
 CHANGE_ICONS = Path("/usr/lib/plasma-changeicons")    # Plasma's own tool: switches the theme and tells running apps
 
 SRC = Path("/usr/share/icons/Papirus")
 DST = Path.home() / ".local/share/icons/Papirus-Rice"
 STATE = Path.home() / ".local/state/rice/papirus-colors.json"
+CACHE_VERSION = 1
 SKIP = {"black", "white", "grey", "yaru"}   # neutral; only used for grey wallpapers
 PLAIN = "blue"                              # Papirus' own folders
 ATOMS = "Papirus-Rice"                      # Atom's coloured set
@@ -26,6 +26,7 @@ SAMPLES = (("folder",), ("internet-web-browser", "web-browser", "firefox"), ("ut
 
 
 def current(cfg=None):
+    from . import options
     return options.get("icons.set", cfg=cfg)
 
 
@@ -40,6 +41,7 @@ def folders():
 def _theme(tid):
     """Theme `tid` as its index.theme has it: {name, bases (where it is), dirs [(folder, size in px)], inherits}, or None when
     there's none, or nothing in it but cursors."""
+    import configparser
     bases = list(dict.fromkeys(b.resolve() for f in folders() if (b := f / tid).is_dir()))
     index = next((b / "index.theme" for b in bases if (b / "index.theme").is_file()), None)
     ini = configparser.RawConfigParser(strict=False)
@@ -99,11 +101,69 @@ def names(tid=None):
     return plain(out["apps"]) + plain(out[""] - out["apps"])
 
 
+def _stat_meta(path):
+    try:
+        st = os.stat(path)
+        return [st.st_mtime_ns, st.st_ctime_ns, st.st_size, st.st_ino]
+    except OSError:
+        return None
+
+
+def _installed_fp(dirs):
+    """Snapshot of icon folders, each theme dir + index.theme, and SRC/index.theme, so the disk cache invalidates
+    whenever a theme is added, removed, or updated."""
+    entries, seen = [], set()
+    for f in dirs:
+        sf = str(f)
+        if sf in seen:
+            continue
+        seen.add(sf)
+        try:
+            with os.scandir(f) as it:
+                items = []
+                for e in sorted(it, key=lambda x: x.name):
+                    try:
+                        if e.is_dir():
+                            st = e.stat()
+                            items.append([e.name, st.st_mtime_ns, st.st_ino, _stat_meta(os.path.join(e.path, "index.theme"))])
+                    except OSError:
+                        continue
+            entries.append([sf, items])
+        except OSError:
+            entries.append([sf, None])
+    return {"v": CACHE_VERSION, "src": str(SRC), "src_idx": _stat_meta(SRC / "index.theme"), "dirs": entries}
+
+
+def _with_accent(base, accent):
+    if not accent or not base or base[0].get("missing"):
+        return base
+    coloured = SRC / f"64x64/places/folder-{nearest(accent)}.svg"
+    if not coloured.is_file():
+        return base
+    return [dict(base[0], samples=[str(coloured), *base[0]["samples"][1:]]), *base[1:]]
+
+
 def installed(accent=""):
     """The icon themes there are to choose from, Atom's coloured set first (`missing` when the Papirus it's made of isn't
-    there): [{id, name, atoms, missing, samples: icon files}]. `accent`: what its folders would be coloured by."""
+    there): [{id, name, atoms, missing, samples: icon files}]. `accent`: what its folders would be coloured by.
+    Cached on disk under util.CACHE / 'icons.json'; invalidates on theme add/remove/update and applies `accent` live."""
+    dirs = folders()
+    fp = _installed_fp(dirs)
+    cache_file = util.CACHE / "icons.json"
+    try:
+        cached = json.loads(cache_file.read_text())
+        themes = cached.get("themes") if isinstance(cached, dict) and cached.get("fp") == fp else None
+        if isinstance(themes, list) and themes and all(
+            isinstance(t, dict) and isinstance(t.get("samples"), list) and all(os.path.isfile(s) for s in t["samples"])
+            for t in themes
+        ):
+            return _with_accent(themes, accent)
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+
+    _theme.cache_clear()
     out = []
-    for tid in sorted({d.name for f in folders() if f.is_dir() for d in f.iterdir()} - {ATOMS, "hicolor", "default", "locolor"}):
+    for tid in sorted({d.name for f in dirs if f.is_dir() for d in f.iterdir()} - {ATOMS, "hicolor", "default", "locolor"}):
         t = _theme(tid)
         if t and not t["hidden"] and (samples := [f for s in SAMPLES if (f := picture(tid, s))]):
             out.append({"id": tid, "name": t["name"], "atoms": False, "missing": False, "samples": samples})
@@ -114,9 +174,12 @@ def installed(accent=""):
     out.sort(key=lambda t: t["name"].lower())
     there = (SRC / "index.theme").is_file()
     mine = [f for s in SAMPLES if (f := picture("Papirus-Dark", s))]
-    if there and accent and (coloured := SRC / f"64x64/places/folder-{nearest(accent)}.svg").is_file():
-        mine[:1] = [str(coloured)]
-    return [{"id": ATOMS, "name": "Atom's coloured set", "atoms": True, "missing": not there, "samples": mine if there else []}] + out
+    base = [{"id": ATOMS, "name": "Atom's coloured set", "atoms": True, "missing": not there, "samples": mine if there else []}] + out
+    try:
+        util.write_if_changed(cache_file, json.dumps({"fp": fp, "themes": base}))
+    except OSError:
+        pass
+    return _with_accent(base, accent)
 
 
 def papirus_colors():
@@ -140,6 +203,7 @@ def papirus_colors():
 
 
 def nearest(accent):
+    from . import palette
     L, C, H = palette.to_oklch(accent)
     best, bestd = "blue", 1e9
     for name, hexc in papirus_colors().items():
@@ -172,6 +236,7 @@ def use_theme(theme):
     now = worn()
     if now == theme:
         return
+    from . import changes
     with changes.tracked("kdeglobals"):
         if CHANGE_ICONS.exists():
             util.run(str(CHANGE_ICONS), theme)
@@ -190,6 +255,7 @@ def apply(accent, theme=ATOMS):
         util.log("icons: %s isn't installed (papirus-icon-theme): the icon theme stays as it is", SRC.name)
         return None, False
     use_theme(theme)
+    from . import options
     color = nearest(accent) if options.get("icons.follow") else PLAIN
     marker = DST / ".color"
     if marker.exists() and marker.read_text() == color:

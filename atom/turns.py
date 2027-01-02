@@ -9,7 +9,7 @@ import random
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import options, place, presets, screens, util, walls
+from . import options, presets, util
 
 LONGEST = 1800          # seconds: something looks again at least this often (a clock set, another time zone)
 NOWHERE = (7 * 60, 19 * 60)     # minutes: the day, where nobody knows where this is
@@ -45,6 +45,7 @@ def sun(day, lat, lon):
 
 def _here():
     """(latitude, longitude) of the weather's place, else of the time zone's city; None: nobody knows."""
+    from . import place
     p = util.load_json(util.CACHE / "weather-place.json", {}) if options.get("weather.city") else {}
     p = p if isinstance(p, dict) and p.get("lat") is not None else place.here()
     return (p["lat"], p["lon"]) if p.get("lat") is not None and p.get("lon") is not None else None
@@ -84,7 +85,7 @@ def looks():
 
 def wear(which):
     """Puts on the look of the "light" or the "dark" side of the day. Returns its name; None when there's none chosen, or it's gone."""
-    from . import theme
+    from . import screens, theme
     what = options.get(f"day.{which}")
     _keep(worn=which)
     if what.startswith("atom:"):
@@ -126,6 +127,7 @@ def choose(ws, cur, order="mix", taken=(), pick=random.choice):
 
 
 def candidates(cur, source):
+    from . import walls
     ws = walls.walls()
     if source == "some":
         stars = set(options.get("wallpaper.starred"))
@@ -138,7 +140,7 @@ def candidates(cur, source):
 
 def turn():
     """Another wallpaper, by itself: on every screen the same, or each its own."""
-    from . import theme
+    from . import screens, theme, walls
     _keep(turned=datetime.now().isoformat(timespec="seconds"))
     ss = screens.screens()
     source, order = options.get("wallpaper.from"), options.get("wallpaper.order")

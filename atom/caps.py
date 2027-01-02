@@ -9,10 +9,7 @@ Which modules are on is atom/modules.py's: `feature()` and `report()` ask it.
     report()           what was found and what's on (`atom doctor` shows it)
 """
 import functools
-import glob
-import importlib.util
 import os
-import shutil
 from pathlib import Path
 
 from . import util
@@ -25,31 +22,47 @@ def _bus_has(name, system=False):
 
 
 def _a_type_of_power(kind):
+    import glob
     return any(Path(p, "type").read_text().strip() == kind for p in glob.glob("/sys/class/power_supply/*") if Path(p, "type").exists())
 
 
+def _which(name):
+    import shutil
+    return shutil.which(name)
+
+
 def _command(*names):
-    return lambda: any(shutil.which(n) for n in names)
+    return lambda: any(_which(n) for n in names)
 
 
 def _steam(*under):
     return lambda: any(any((HOME / d).glob(u)) for u in under for d in (".local/share/Steam", ".steam/steam"))
 
 
+def _razer():
+    import glob
+    return any(Path(p).read_text().strip().lower() == "1532" for p in glob.glob("/sys/bus/usb/devices/*/idVendor"))
+
+
+def _uinput():
+    import importlib.util
+    return os.access("/dev/uinput", os.W_OK) and importlib.util.find_spec("evdev") is not None
+
+
 KNOWN = {
     "battery": ("a battery", lambda: _a_type_of_power("Battery")),
     "asus_keyboard": ("an ASUS keyboard", lambda: _bus_has("xyz.ljones.Asusd", system=True)),
-    "razer": ("a Razer keyboard", lambda: any(Path(p).read_text().strip().lower() == "1532" for p in glob.glob("/sys/bus/usb/devices/*/idVendor"))),
+    "razer": ("a Razer keyboard", _razer),
     "krohnkite": ("Krohnkite", lambda: any(d.is_dir() for d in (HOME / ".local/share/kwin/scripts/krohnkite", Path("/usr/share/kwin/scripts/krohnkite")))),
     "nvidia": ("an NVIDIA graphics card", _command("nvidia-smi")),
-    "arch": ("Arch Linux", lambda: bool(shutil.which("pacman")) and bool(shutil.which("checkupdates"))),
+    "arch": ("Arch Linux", lambda: bool(_which("pacman")) and bool(_which("checkupdates"))),
     "aur_helper": ("paru or yay", _command("paru", "yay")),
     "limine": ("Limine", _command("limine")),               # (/boot itself may be root-only)
     "plymouth": ("Plymouth", _command("plymouth-set-default-theme")),
     "plasma_login": ("Plasma Login Manager", lambda: any(Path(p).exists() for p in ("/etc/plasmalogin.conf", "/usr/lib/systemd/system/plasmalogin.service"))),
     "vscode": ("VS Code", _command("code")),
     "zen": ("Zen", lambda: (HOME / ".local/share/zen").is_dir() or _command("zen-browser")()),
-    "uinput": ("controller support (uinput)", lambda: os.access("/dev/uinput", os.W_OK) and importlib.util.find_spec("evdev") is not None),
+    "uinput": ("controller support (uinput)", _uinput),
     "steam": ("Steam", _steam("steamapps")),
     "steam_user": ("a Steam login", _steam("userdata/*/config/localconfig.vdf")),               # (someone logged in once)
     "room_drivers": ("a driver for your lights (room.json)", lambda: (HOME / ".config/atom-plasma/room.json").is_file()),
@@ -64,7 +77,7 @@ def found():
 
 @functools.cache
 def _looked(commands, paths):
-    return any(shutil.which(c) for c in commands) or any((HOME / p.removeprefix("~/")).exists() for p in paths)
+    return any(_which(c) for c in commands) or any((HOME / p.removeprefix("~/")).exists() for p in paths)
 
 
 def has(need):

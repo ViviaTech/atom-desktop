@@ -15,8 +15,6 @@ Entries name the layout by index: Krohnkite 0.9.9.2's FloatingLayout id has a tr
 State: ~/.local/state/rice/tiling.json {"tile": [display ids], "available": bool, "screens": {connector:
 "tile"|"float"}} (`screens` is for the bar toggles, which know their screen by connector).
 """
-import xml.etree.ElementTree as ET
-
 from . import displays, kde, kwinscript, util
 from .util import HOME, RUNTIME, STATE
 
@@ -47,6 +45,7 @@ def float_index():
     """FloatingLayout's place in Krohnkite's layout list: the enabled layouts (order > 0) by their order, as
     Krohnkite builds it. Defaults come from its own config file (an update that adds layouts is followed),
     kwinrc holds the user's changes."""
+    import xml.etree.ElementTree as ET
     ns = "{http://www.kde.org/standards/kcfg/1.0}"
     try:
         root = ET.parse(SCRIPT / "contents/config/main.xml").getroot()

@@ -5,15 +5,21 @@ settings. Nobody is asked, nothing is looked up from the address on the network.
   find(text)    a city by name, through Open-Meteo's place search ("Porto", or "Porto, Portugal" when there are more)
 
 What a person chose is in settings.json, "weather": {"city"} and "calendar": {"holidays"}, and comes before it."""
-import json
 import os
 import re
 import unicodedata
-import urllib.parse
-import urllib.request
 from pathlib import Path
 
 from .util import HOME
+
+
+def __getattr__(name):
+    if name == "urllib":
+        import urllib.parse
+        import urllib.request
+        globals()["urllib"] = urllib
+        return urllib
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 LOCALTIME = Path("/etc/localtime")
 ZONES = Path("/usr/share/zoneinfo")
@@ -107,6 +113,9 @@ def find(text):
     """The place somebody typed: {"name", "label", "country", "lat", "lon"}; None when there's none by that name. What
     comes after a comma picks one of several: a country, its code, a state. Among several of the same name it's the
     biggest. OSError when it can't be looked up now."""
+    import json
+    import urllib.parse
+    import urllib.request
     name, *hints = [_plain(p.strip()) for p in text.split(",") if p.strip()] or [""]
     if not name:
         return None

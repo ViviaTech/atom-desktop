@@ -21,7 +21,7 @@ import os
 import time
 from pathlib import Path
 
-from . import addons, buttons, changes, options, palette, util
+from . import addons, buttons, options, palette, util
 mix = palette.mix_srgb       # (the bar's colours have always blended in sRGB)
 
 CONTAINER = "com.viviatech.bar"
@@ -345,17 +345,19 @@ def copy(source, targets, every=False):
     return {"copied": done, "backup": where, "errors": errors}
 
 
-def page():
+def page(ss=None):
     """What a page shows of the taskbars: {screens: {name: {bar, bars, widgets, ...look()}}, more: {a second one's id: the same, `on` its
     screen's name}, kde: [{bar, on}] KDE's own panels}. No plasmashell to ask: no screens."""
-    from . import screens
     try:
         listed = bars()
     except Exception as e:
         util.log("the Customize page's taskbars: %s: %s", type(e).__name__, e)
         listed = []
     out, more, kde = {}, {}, []
-    for s in screens.screens() if listed else []:
+    if listed and ss is None:
+        from . import screens
+        ss = screens.screens()
+    for s in ss if listed else []:
         mine = [b for b in listed if b["kind"] == "atom" and b["screen"] == s["screen"]]
         for b in mine:
             t = template_of(b) or {"zones": {}}
@@ -618,6 +620,7 @@ def take_over(panel, s, cfg=None):
     template with the panel's pinned apps, then the panel goes. Returns the new bar's id; ValueError says why not."""
     from .panel import TASKS, bar_thickness
     where = backup()
+    from . import changes
     changes.panel(s["screen"], _panel_settings(panel["id"], where))
     pins = {TASKS: {"General": {"launchers": panel["launchers"].split(",")}}} if panel.get("launchers") else {}
     r = json.loads(_shell(layout_script(default_template(cfg), create={"screen": s["screen"], "location": "bottom",

@@ -1,6 +1,5 @@
 """Reading an add-on's file field by field. A Reader is one object of it: every field is asked for by name and by what it should
 be, and what's wrong is written down with its place ("brings[0].options[2].of: should be ..."), so one reading finds it all."""
-import difflib
 import math
 import os
 import re
@@ -183,6 +182,7 @@ class Reader:
 
 
 def near(v, of):
+    import difflib
     hit = difflib.get_close_matches(v, [o for o in of if o], 1, 0.6)
     return f" (did you mean {hit[0]}?)" if hit else ""
 

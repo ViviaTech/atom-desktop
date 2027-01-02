@@ -242,17 +242,24 @@ Settings: ~/.config/atom-plasma/settings.json holds what was chosen; what there 
 atom/options/table.py's (`atom get`). A setting's name is its place in the file ("strip.look"), and what one screen has of its
 own is under screens.<display id> (`atom displays`). The current-wallpaper symlink is ~/.local/state/rice/wallpaper.
 """
-import difflib
-import json
-import re
+import os
 import sys
-from pathlib import Path
 
-from atom import displays, presets, screens, theme, tiling, told, undo, util, walls
+_LAZY_ATOM = frozenset(("displays", "presets", "screens", "theme", "tiling", "told", "undo", "util", "walls"))
+
+
+def __getattr__(name):
+    if name in _LAZY_ATOM:
+        import importlib
+        mod = importlib.import_module(f"atom.{name}")
+        globals()[name] = mod
+        return mod
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def usage():
     """[(its commands, its lines)] of the usage above, in order: "    atom COMMAND ..." and what's under it."""
+    import re
     out = []
     for line in __doc__.split("\n    --screen all|focused|")[0].splitlines()[2:]:
         first = re.match(r"    atom ([a-z][a-z|-]*|<image>)", line)
@@ -278,6 +285,7 @@ FIRST = (
 
 
 def overview():
+    from atom import told
     out = ["Atom Desktop, from a terminal. Most of it is also in the launcher and in Settings.", ""]
     for title, rows in FIRST:
         out += [title] + told.table([["  atom " + c, what] for c, what in rows], "   ") + [""]
@@ -290,6 +298,7 @@ def help_for(words):
         return __doc__
     if not words:
         return overview()
+    import re
     want = {"preset": "look", "presets": "looks"}.get(words[0], words[0])
     found = [lines for names, lines in usage() if want in names]
     if not found:
@@ -300,6 +309,7 @@ def help_for(words):
 
 def no_command(arg):
     """What to say to a command there isn't: the one that was probably meant, else all of them."""
+    import difflib
     near = difflib.get_close_matches(arg, commands() + ["help"], 1)
     if near:
         return f"Atom has no command “{arg}”. Did you mean “{near[0]}”?" + ("" if near[0] == "help" else f"   (atom help {near[0]})")
@@ -308,6 +318,7 @@ def no_command(arg):
 
 def meant(what, word, there):
     """"No material is called “blurr”. Did you mean “Blur”?", or what there is."""
+    import difflib
     near = difflib.get_close_matches(word.lower(), [t.lower() for t in there], 1)
     return f"No {what} is called “{word}”." + (f" Did you mean “{next(t for t in there if t.lower() == near[0])}”?" if near else " There are: " + ", ".join(there))
 
@@ -324,7 +335,7 @@ def customize(at, screen=None, tab=0):
 
 def open_panel(name, screen=None):
     """`atom open [PANEL]`"""
-    from atom import bar, keys
+    from atom import bar, keys, told
     there = {t.key: t.name for _, t in keys.panels()} | {"launcher": "Launcher", "power": "Power", "customize": "Customize"}
     if not name:
         print("\n".join(told.table([["  " + k, n] for k, n in there.items()])))
@@ -356,7 +367,8 @@ def everywhere(ids, ss):
 def material_command(cmd, rest, screen=None):
     """atom material list|set, modifier (what a place adds to its material, on `screen` or on every one) and mix (both under a
     name). Returns the exit status (0, or the message to exit with)."""
-    from atom import materials, options
+    import json
+    from atom import materials, options, screens, told
     from atom.options.commands import screens_asked
     from atom.options.table import ADDS
     by_id, rest = "--id" in rest, [a for a in rest if a != "--id"]
@@ -444,7 +456,7 @@ def material_command(cmd, rest, screen=None):
 
 def wear_material(arg, rest, given):
     """atom material [--part PLACE,PLACE] [PLACE] [NAME] (`atom bar style NAME` too). Returns the exit status, or what to say."""
-    from atom import materials, options
+    from atom import materials, options, screens
     from atom.options.commands import screens_asked
     parts, words, by_id = PLACES if arg != "bar" else ("taskbar",), [], "--id" in rest
     rest = [a for a in rest if a != "--id"]
@@ -481,8 +493,32 @@ def wear_material(arg, rest, given):
     return 0
 
 
+_SHORT_VERBS = frozenset(("selector", "icons", "lockscreen", "launcher", "drawer", "top", "desk", "bar"))
+_UNDO_VERBS = frozenset(("look", "bar", "keyboard", "next", "prev", "random"))
+_NO_UNDO_VERBS = frozenset((
+    "thumbs", "walls", "check", "wallpaper-dir", "page", "walls-index", "launcher-data",
+    "addon", "material", "lockscreen", "icons", "pages", "drawer", "top", "set", "get",
+    "desk", "launcher", "displays", "hdr", "tv-focus", "first-run", "uninstall", "install",
+    "doctor", "builds", "ui", "tiling", "screens", "open", "customize", "looks",
+    "screens-changed", "setup", "theme", "undo", "redo", "turns", "day", "sound", "font",
+    "settings", "manager", "keys", "welcome", "modules", "update", "release", "version",
+    "--version", "selector", "restore",
+))
+
+
+def _may_undo(arg):
+    """Could `undo.change([arg, ...])` record a step? Avoids importing atom.undo on read-only commands."""
+    if arg in _UNDO_VERBS:
+        return True
+    if not arg or arg in _NO_UNDO_VERBS:
+        return False
+    return "/" in arg or "." in arg or os.path.isfile(os.path.expanduser(arg))
+
+
 def commands_of_one(args):
     """Is this one setting under a shorter name (`atom desk date short`)?"""
+    if not args or args[0] not in _SHORT_VERBS:
+        return False
     from atom.options import commands as one
     return one.short(args) is not None
 
@@ -505,33 +541,44 @@ def main(args):
         print(help_for(words))
         return
     if arg in TELLS and "--json" in args:
+        from atom import told
         told.AS_JSON = True
         args = [a for a in args if a != "--json"]
+    from atom import util
     util.STATE.mkdir(parents=True, exist_ok=True)
-    undo.before(args, target)       # (a change of the look: the desk as it is, to come back to)
+    if _may_undo(arg):
+        from atom import undo
+        undo.before(args, target)       # (a change of the look: the desk as it is, to come back to)
     try:
         command(arg, args, target, screen_given)
     except SystemExit as e:
-        if e.code:
-            undo.settle()
+        if e.code and "atom.undo" in sys.modules:
+            sys.modules["atom.undo"].settle()
         raise
 
 
 def command(arg, args, target, screen_given):
     """`rice.py ARGS` (ARG its first word), --screen taken out."""
     if arg == "thumbs":
+        from atom import walls
         walls.make_thumbs(walls.walls())
     elif arg == "walls":      # the picker's list (file names, thumbnails built): one list of formats, walls.EXTS
+        from atom import walls
         walls.make_thumbs(walls.walls())
         for w in walls.walls():
             print(w.name)
     elif arg == "check":      # servicemenu.sh: can these files be wallpapers? names the ones that can't
+        from pathlib import Path
+        from atom import walls
         bad = [f"{f}: {why}" for f in args[1:] if (why := walls.unusable(Path(f).expanduser()))]
         if bad:
             sys.exit("\n".join(bad))
     elif arg == "wallpaper-dir":
+        from atom import walls
         print(walls.WALLDIR)
     elif arg == "page":
+        import json
+        from atom import theme
         print(json.dumps(theme.page_more() if args[1:] == ["more"] else theme.page()))
     elif arg == "walls-index":       # every wallpaper's mood, hue and palette (their names on the Customize page)
         from atom import wallindex
@@ -550,8 +597,11 @@ def command(arg, args, target, screen_given):
         from atom import lock
         lock.main(args[1:])
     elif arg == "icons" and args[1:] == ["--json"]:
+        import json
+        from atom import theme
         print(json.dumps({"themes": theme.icon_themes()}))
     elif arg == "pages":           # (the Customize page's Find)
+        import json
         from atom import pages
         print(json.dumps(pages.pages(), ensure_ascii=False))
     elif arg == "icons" and args[1:] == ["--names"]:
@@ -582,8 +632,10 @@ def command(arg, args, target, screen_given):
         except ValueError as e:
             sys.exit(str(e))
     elif arg == "displays":
+        from atom import displays, util
         ds, cfg = displays.probe(), util.settings()
         if "--json" in args:
+            import json
             print(json.dumps(displays.summary(ds, cfg)))
         elif "--fix" in args:
             fix = displays.proposal(ds)
@@ -592,14 +644,20 @@ def command(arg, args, target, screen_given):
             print(fix or "nothing to fix")
         elif "--ask" in args:
             if displays.ask(ds):
+                from atom import theme
                 theme.screens_changed()
         else:
             print(displays.report(ds, cfg))
     elif arg == "hdr":
+        from atom import displays, told
         sub = args[1] if len(args) > 1 else "status"
         targets = args[2:]
         if not targets and screen_given is not None and screen_given != "all":
-            one = theme.focused_output() if screen_given == "focused" else screen_given
+            if screen_given == "focused":
+                from atom import theme
+                one = theme.focused_output()
+            else:
+                one = screen_given
             if one:
                 targets = [one]
         if sub == "status":
@@ -616,6 +674,7 @@ def command(arg, args, target, screen_given):
             sys.exit("atom hdr [status|probe|on|off|toggle] [CONNECTOR...]")
     elif arg == "tv-focus":
         import subprocess
+        from atom import util
         r = subprocess.run([sys.executable, str(util.ROOT / "bin/tv-focus.py"), *args[1:]])
         sys.exit(r.returncode)
     elif arg == "first-run":
@@ -639,6 +698,7 @@ def command(arg, args, target, screen_given):
         from atom import builds
         builds.main(args[1:])
     elif arg == "ui":
+        from atom import theme, told
         sub = args[1] if len(args) > 1 else "show"
         if sub == "show":
             told.answer(theme.ui_info(), told.sizes)
@@ -647,6 +707,7 @@ def command(arg, args, target, screen_given):
         else:
             sys.exit("atom ui show|set ...")
     elif arg == "tiling":
+        from atom import tiling, told
         sub = args[1] if len(args) > 1 else "status"
         if sub == "status":
             told.answer(tiling.state(), told.tiling)
@@ -655,6 +716,7 @@ def command(arg, args, target, screen_given):
         else:
             sys.exit("atom tiling toggle|tile|float|status [--screen X]")
     elif arg == "screens":
+        from atom import theme, told
         told.answer(theme.screens_info(), told.screens)
     elif arg == "open":             # (qml/Atom/Shell.qml, as it hears it on the Bus)
         open_panel(args[1] if len(args) > 1 else "", screen_given)
@@ -662,14 +724,19 @@ def command(arg, args, target, screen_given):
         tab = args[args.index("--tab") + 1] if "--tab" in args[:-1] else "0"
         customize([a for i, a in enumerate(args[1:]) if not a.startswith("--") and args[i] != "--tab"], screen_given, int(tab) if tab.isdigit() else 0)
     elif arg == "looks":
+        from atom import theme, told
         told.answer(theme.presets_info(), told.looks)
     elif arg == "screens-changed":     # plugged in or out: palettes, bars and borders follow (com.viviatech.desk asks)
+        from atom import theme
         theme.screens_changed()
     elif arg == "setup":
+        from atom import theme
         theme.setup()
     elif arg == "theme":
+        from atom import theme
         theme.theme_command(args[1] if len(args) > 1 else "show", target, args)
     elif arg in ("undo", "redo"):
+        from atom import undo
         sys.exit(undo.main(args))
     elif arg == "look":
         sub, name = (args[1:3] + ["", ""])[:2]
@@ -684,6 +751,7 @@ def command(arg, args, target, screen_given):
             from atom import lookfile
             lookfile.main(args[1:])
             return
+        from atom import presets, screens, theme, undo, util
         if sub == "lead":
             theme.lead(name)
             return
@@ -757,6 +825,7 @@ def command(arg, args, target, screen_given):
         from atom import fonts
         print("\n".join(fonts.add(f) for f in args[1:]))
     elif arg == "settings":     # several at once, as a JSON object
+        import json
         from atom import options
         if args[1:2] != ["patch"] or len(args) > 3:
             sys.exit("atom settings patch [JSON]   (a JSON object like settings.json, here or on stdin)")
@@ -771,6 +840,7 @@ def command(arg, args, target, screen_given):
         except ValueError as e:
             sys.exit(f"nothing was changed: {e}")
         if failed:                  # (saved all the same: Atom Settings tells the two apart)
+            from atom import theme
             print(theme.not_applied(failed), file=sys.stderr)
             sys.exit(3)
     elif arg == "manager":
@@ -794,14 +864,22 @@ def command(arg, args, target, screen_given):
     elif arg in ("version", "--version"):
         import atom
         print(f"Atom Desktop {atom.__version__}")
-    elif arg in ("next", "prev", "random", "restore") or walls.is_image(arg):
-        theme.pick(str(walls.keep(arg)) if "--keep" in args and walls.is_image(arg) else arg, target)
+    elif arg in ("next", "prev", "random", "restore"):
+        from atom import theme
+        theme.pick(arg, target)
     else:
-        sys.exit(no_command(arg))
+        from atom import walls
+        if walls.is_image(arg):
+            from atom import theme
+            theme.pick(str(walls.keep(arg)) if "--keep" in args else arg, target)
+        else:
+            sys.exit(no_command(arg))
 
 
 if __name__ == "__main__":
     try:
         main(sys.argv[1:])
-    except util.Refused as e:
-        sys.exit(str(e))
+    except Exception as e:
+        if (u := sys.modules.get("atom.util")) and isinstance(e, u.Refused):
+            sys.exit(str(e))
+        raise

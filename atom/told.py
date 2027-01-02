@@ -1,6 +1,5 @@
 """What a command answers: words in a terminal, JSON with --json or into a pipe (Atom's own pages and scripts read that).
 Each function turns one command's data into the lines a person reads, in the names the pages use."""
-import json
 import sys
 import time
 
@@ -12,7 +11,11 @@ def in_words():
 
 
 def answer(data, words):
-    print("\n".join(words(data)) if in_words() else json.dumps(data))
+    if in_words():
+        print("\n".join(words(data)))
+    else:
+        import json
+        print(json.dumps(data))
 
 
 def table(rows, gap="  "):
