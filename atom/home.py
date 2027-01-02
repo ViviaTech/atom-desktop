@@ -18,6 +18,7 @@
 `rice.py launcher-data` writes it to ~/.cache/rice/launcher.json (atomically, only when it changed): the
 launcher runs it as it opens and reads the file live (WatchedJson). Nothing here is slow: a directory walk
 of the games' art and one read-only query."""
+import contextlib
 import hashlib
 import json
 import os
@@ -236,7 +237,8 @@ def _trim_logo(src, key, art_cache):
         tmp.replace(dest)
     except OSError as e:
         util.warn("home: can't save trimmed logo %s: %s", dest, e)
-        tmp.unlink(missing_ok=True)
+        with contextlib.suppress(OSError):      # (the folder itself may be what's wrong)
+            tmp.unlink(missing_ok=True)
         return {"failed": True, "size": orig_size}, False
     return {"file": fname, "size": trimmed_size}, True
 

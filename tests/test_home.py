@@ -346,9 +346,8 @@ class TrimmedLogos(unittest.TestCase):
     def test_unwritable_cache_falls_back_to_original_with_original_size(self):
         d = self.add_game("Locked", 350)
         _make_rgba_logo(d / "logo.png", size=(140, 70), box=(30, 15, 90, 55))
-        self.art_cache.mkdir(parents=True)
-        self.art_cache.chmod(0o555)
-        self.addCleanup(self.art_cache.chmod, 0o755)
+        self.art_cache.parent.mkdir(parents=True, exist_ok=True)
+        self.art_cache.write_text("")           # (a file where the folder goes: nobody can write in it, root either)
         res = home.build([self.apps], self.cache, self.db, userdata=self.userdata, custom=self.custom)["games"]
         g = res["Locked.desktop"]
         self.assertEqual(g["logo"], str(d / "logo.png"))
