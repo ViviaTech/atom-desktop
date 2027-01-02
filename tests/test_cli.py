@@ -139,6 +139,23 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(set(rice.commands()) - have, set())
         self.assertEqual(rice._SHORT_VERBS, {words[0] for words in SHORT})
 
+    def test_every_command_with_a_way_back_keeps_one(self):
+        src = (ROOT / "atom/undo.py").read_text()
+        src = src[src.index("def change("):src.index("def _try(")]
+        kept = set(re.findall(r'\barg == "([a-z][\w-]*)"', src))
+        for group in re.findall(r"\barg in \(([^)]*)\)", src):
+            kept |= set(re.findall(r'"([a-z][\w-]*)"', group))
+        self.assertGreater(len(kept), 4)
+        self.assertEqual(rice._UNDO_VERBS, kept)
+        for picture in ("a.PNG", "~/Pictures/a", "./somewhere"):
+            self.assertTrue(rice._may_undo(picture), picture)
+
+    def test_one_kind_of_add_on_is_read_as_all_of_them_are(self):
+        from atom import addons
+        for kind in addons.KINDS:
+            self.assertEqual([t.key for a in addons._own(("modules", addons._OWN_KIND[kind]))[0] for t in a.of(kind)] if kind in addons._OWN_KIND else [],
+                             [t.key for a in addons.own() for t in a.of(kind)] if kind in addons._OWN_KIND else [], kind)
+
     def _imported_by(self, *args):
         """(atom.* modules, all modules) loaded by running `rice.main(args)` in a clean Python process."""
         env = os.environ | {"HOME": str(self.tmp / "home"), "XDG_CONFIG_HOME": str(self.tmp / "home/.config"),

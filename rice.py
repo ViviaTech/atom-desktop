@@ -495,24 +495,11 @@ def wear_material(arg, rest, given):
 
 _SHORT_VERBS = frozenset(("selector", "icons", "lockscreen", "launcher", "drawer", "top", "desk", "bar"))
 _UNDO_VERBS = frozenset(("look", "bar", "keyboard", "next", "prev", "random"))
-_NO_UNDO_VERBS = frozenset((
-    "thumbs", "walls", "check", "wallpaper-dir", "page", "walls-index", "launcher-data",
-    "addon", "material", "lockscreen", "icons", "pages", "drawer", "top", "set", "get",
-    "desk", "launcher", "displays", "hdr", "tv-focus", "first-run", "uninstall", "install",
-    "doctor", "builds", "ui", "tiling", "screens", "open", "customize", "looks",
-    "screens-changed", "setup", "theme", "undo", "redo", "turns", "day", "sound", "font",
-    "settings", "manager", "keys", "welcome", "modules", "update", "release", "version",
-    "--version", "selector", "restore",
-))
 
 
 def _may_undo(arg):
-    """Could `undo.change([arg, ...])` record a step? Avoids importing atom.undo on read-only commands."""
-    if arg in _UNDO_VERBS:
-        return True
-    if not arg or arg in _NO_UNDO_VERBS:
-        return False
-    return "/" in arg or "." in arg or os.path.isfile(os.path.expanduser(arg))
+    """Could `arg` be one of the commands undo.change() keeps a step for, or a picture? (So the others needn't load it.)"""
+    return arg in _UNDO_VERBS or "/" in arg or "." in arg or os.path.isfile(arg)
 
 
 def commands_of_one(args):

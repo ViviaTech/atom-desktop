@@ -154,12 +154,9 @@ def analyse(img, k=6):
     chroma-weighted hue, and k colour clusters (k-means in OKLab), heaviest first."""
     import numpy as np
     from PIL import Image
-    with Image.open(img) as im:
-        im.draft("RGB", (192, 192))
-        if im.mode != "RGB":
-            im = im.convert("RGB")
-        im.thumbnail((96, 96))
-        raw = im.tobytes()
+    im = Image.open(img).convert("RGB")         # (no im.draft() here: on 4 of 107 wallpapers it picks another accent)
+    im.thumbnail((96, 96))
+    raw = im.tobytes()
     lut = _LIN_BYTE
     copysign = math.copysign
     hypot = math.hypot
