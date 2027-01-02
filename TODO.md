@@ -66,20 +66,12 @@ Anything new about the taskbar, materials, desktop widgets or the desk clock is 
 
 Atom's style, lab first.
 
-- [ ] **Rework the atom's look: new looks as options** (Wave and Saturn since round 3, 2027-01-02, the lab's `atom-look` study; Gyroscope is out, Cloud became Wave, Planet became Saturn).
-  The user likes all three and wants to iterate on them in the lab first, once the other batches are done (2026-12-22).
-  Then they land as options, like the bar styles. Home, Apps and the search already share one set of measures and
-  motions (`Layout.js` SHELLS and DOCK, `Orbit.qml`, `Node.qml`, `Haze.qml`), so they land in one place.
-- [ ] **Rework the Games page** (round 2 drawn 2027-01-02, the lab's `studies/games.html`, waiting on the pick; the user, 2027-01-02: pretty, but not polished enough; the items cover far too much of the game's art, which looks
-  very weird). Lab first, as a study of its own. What's wrong, on the TV (2560x1440 at 1.65), the same on four games:
-  - The art lies across the top (2560x827) and the grid starts 322 px down it: it covers a third of the picture, and that's the side with the
-    characters. What's left is heads and roofs between the store chips, the search and the clock.
-  - The game in focus is there twice, its banner on top of its own art, and the other banners are as loud as the one that's picked.
-  - The caption's side is mostly empty, so the page is heavy on the right.
-
-  To settle there: where the art gets a place of its own, how many games are in view at once, and the same page for a controller on the TV, for
-  a library of 5 and one of 200, and for a game without art. Keep: art whole, never zoomed or cropped (the user's rule), play time and last session,
-  the store chips. Code: `styles/atom/GamesPage.qml`, `Scene.qml` (the art), `Layout.js`. Pictures of today: the lab's `cache/shots/games-2027-01-02/`.
+- [x] **Waves** (2027-01-02, the lab's `atom-look` study, version 1): the atom's rings as standing waves, the default; the soft light is an option
+  (`launcher.rings`). Home, Apps and the search all wear it.
+- [ ] **Saturn** (version 2 of the same study): the user loves the gas giant; iterate on it in the lab with them, then it's a third choice of
+  `launcher.rings`. Measures go in `Layout.js` `RINGS`. Gyroscope is out.
+- [x] **The Games page** (2027-01-02, the lab's `studies/games.html`, "Shelf in depth" with the mouse version): the art whole on top, the games on a shelf
+  under it that fills like a flex box, a title that never moves between the mouse, the keys and a controller.
 
 ## 11. Install, as a finished product
 
