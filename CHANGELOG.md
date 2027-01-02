@@ -6,6 +6,11 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 
 ## Unreleased
 
+- **The taskbar's own colour, strength and "Keep text readable" work under a maximized window too.** "When a window touches it" now starts as
+  "As the bar" and only differs where you choose so; the Full and Drawer styles follow the bar's own settings as well. Your settings are carried over.
+- **Atom's commands start about twice as fast** (`atom get` 120 to 53 ms, the Customize page's data 312 to 184 ms): each loads only what it needs,
+  and the list of icon themes is remembered until one changes.
+
 ## 2.0.0-alpha.6 (2026-12-29)
 
 - **Portable colour analysis & shader checks:** keep OKLab conversion strictly IEEE-754 scalar across CPU vector extensions while keeping NumPy-accelerated clustering, and validate the Gemini wave shader via source hash and `qsb` reflection across Qt shader-compiler versions.

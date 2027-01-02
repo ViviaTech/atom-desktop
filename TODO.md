@@ -66,11 +66,11 @@ Anything new about the taskbar, materials, desktop widgets or the desk clock is 
 
 Atom's style, lab first.
 
-- [ ] **Rework the atom's look: three looks as options** (Gyroscope, Cloud, Planet; the lab's `atom-look` study, round 2 since 2027-01-02).
+- [ ] **Rework the atom's look: new looks as options** (Wave and Saturn since round 3, 2027-01-02, the lab's `atom-look` study; Gyroscope is out, Cloud became Wave, Planet became Saturn).
   The user likes all three and wants to iterate on them in the lab first, once the other batches are done (2026-12-22).
   Then they land as options, like the bar styles. Home, Apps and the search already share one set of measures and
   motions (`Layout.js` SHELLS and DOCK, `Orbit.qml`, `Node.qml`, `Haze.qml`), so they land in one place.
-- [ ] **Rework the Games page** (round 1 drawn 2027-01-02, the lab's `studies/games.html`, waiting on the pick; the user, 2027-01-02: pretty, but not polished enough; the items cover far too much of the game's art, which looks
+- [ ] **Rework the Games page** (round 2 drawn 2027-01-02, the lab's `studies/games.html`, waiting on the pick; the user, 2027-01-02: pretty, but not polished enough; the items cover far too much of the game's art, which looks
   very weird). Lab first, as a study of its own. What's wrong, on the TV (2560x1440 at 1.65), the same on four games:
   - The art lies across the top (2560x827) and the grid starts 322 px down it: it covers a third of the picture, and that's the side with the
     characters. What's left is heads and roofs between the store chips, the search and the clock.
