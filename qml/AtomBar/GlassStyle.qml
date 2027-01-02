@@ -20,7 +20,7 @@ BarStyle {
     property real corner: Tokens.radius.md      // an island's corners (as round as it is thick at most: a big number = a pill)
     property bool flush: true                   // islands are notches: flush with the screen's edge, rounded only where
                                                 // they meet the desktop; false = lifted off it, round all around
-    property bool whole: false                  // one plate under everything all the time, the islands drawn on it
+    whole: false                                // one plate under everything all the time, the islands drawn on it
     property real plateCorner: 0                // the plate's corners toward the desktop
     property real plateInset: 0                 // on the plate, an island's own look (jewel, hover) sits this far inside its place
 
@@ -65,12 +65,17 @@ BarStyle {
     readonly property color jewelA: style.colors.jewelA || C.mix(style.primary, "#000000", 0.25)
     readonly property color jewelB: style.colors.jewelB || C.mix(style.tertiary, "#000000", 0.35)
     readonly property color jewelEdge: style.colors.jewelEdge || C.mix(style.primary, "#ffffff", 0.25)
-    // what the place adds: the free islands' (only the wallpaper is behind them), the docked bar's
+    // what the place adds: the free islands' (the wallpaper behind them, or worst case when a window is under the bar),
+    // the docked bar's. A `whole` style (Full, Drawer) wears the bar's own settings until a window actually touches it.
     readonly property var strip: style.bar ? style.bar.stripInfo : null
-    readonly property var freeLayer: Prefs.coat("taskbar", style.material, style.pal, Prefs.behindStrip(style.strip, style.pal), true)
+    readonly property var freeLayer: Prefs.coat("taskbar", style.material, style.pal, !!style.bar && style.bar.overflowing ? undefined : Prefs.behindStrip(style.strip, style.pal), true)
     readonly property var freeGlass: Prefs.glass("taskbar", style.pal, true)
     readonly property var dockLayer: Prefs.dockedLayer(style.material, style.pal, style.strip, !!style.bar && style.bar.overflowing, 1)
     readonly property var dockGlass: Prefs.glass("taskbar.docked", style.pal, true)
+    readonly property bool plateDocked: style.whole ? (!!style.bar && style.bar.touched) : true
+    readonly property var plateLayer: style.plateDocked ? style.dockLayer : style.freeLayer
+    readonly property var plateGlass: style.plateDocked ? style.dockGlass : style.freeGlass
+    readonly property real plateFrost: style.plateDocked ? style.dockLayer.frost : 0
 
     // ---- KWin's blur: strictly governed by the chosen material (`Prefs.materialBlurs`: Blur, Sanded glass, live
     // user plugins). Clear, Solid, Satin, Aurora, and Liquid glass never ask for KWin blur, free or docked.
@@ -171,11 +176,11 @@ BarStyle {
                 restHeight: floor.horiz ? floor.height : floor.width
                 material: "glass"
                 dark: style.dark
-                tintColor: style.dockGlass.color
-                tintAmount: style.dockGlass.amount
-                frost: style.dockGlass.frost + style.dockLayer.frost
-                hueColor: style.dockLayer.color
-                hueAlpha: style.dockLayer.alpha
+                tintColor: style.plateGlass.color
+                tintAmount: style.plateGlass.amount
+                frost: style.plateGlass.frost + style.plateFrost
+                hueColor: style.plateLayer.color
+                hueAlpha: style.plateLayer.alpha
                 live: style.live && visible
                 backdrop: style.live ? null : wallStrip
                 backdropRect: style.backdropRect
@@ -183,7 +188,7 @@ BarStyle {
                 viewport: style.screen
             }
 
-            // Every other material (Solid, Satin, Aurora, Sanded glass, Blur, Clear, user plugins): identical shader + docked layer
+            // Every other material (Solid, Satin, Aurora, Sanded glass, Blur, Clear, user plugins): identical shader + plate layer
             Material {
                 visible: !style.liquid && floor.visible
                 x: floor.body.x
@@ -197,8 +202,8 @@ BarStyle {
                 radius: floor.r > 0 ? floor.r : -1
                 veil: 0
                 sheen: 0
-                tintColor: style.dockLayer.color
-                tintAlpha: style.dockLayer.alpha
+                tintColor: style.plateLayer.color
+                tintAlpha: style.plateLayer.alpha
             }
 
             // the rim: all around a plate with corners...

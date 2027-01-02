@@ -29,6 +29,31 @@ Choices {
     function seesThrough(id) { return Prefs.materialSeeThrough(id) }
     function blurs(id) { return Prefs.materialBlurs(id) }
     function touched(area) { return h.addsOf(area).some(k => k !== "material" && !h.usual(area + "." + k)) }
+    // When "Keep text readable" adds 0 shade on the free taskbar (over this screen's wallpaper, or over a window under
+    // the bar when overflowing), explain why toggling it does nothing here.
+    function readableIdle(area, mat) {
+        if (area !== "taskbar" || !h.pal || !Prefs.materialSeeThrough(mat)) return null
+        const bar = h.arrangement.bar
+        const edge = (bar && bar.edgeName) || h.get("bar.window.location") || "bottom"
+        const s = (h.pal.values && h.pal.values._barStrip && h.pal.values._barStrip[edge])
+            || ({ busy: 0.25, lum: h.pal.light ? 0.75 : 0.12, spread: 0.08 })
+        const under = !!(bar && bar.overflowing)
+        const behind = under ? (h.pal.light ? "#000000" : "#ffffff") : Prefs.behindStrip(s, h.pal)
+        if (behind === undefined) return null
+        const tint = h.get("taskbar.tint"), amount = h.get("taskbar.amount")
+        let bg = C.rgb(behind)
+        if (mat === "liquid") {
+            const own = h.glass("taskbar")
+            bg = C.mix(bg, C.rgb(tint ? Prefs.tintColor(tint, h.pal) : own.color), Prefs.amount(amount, own.amount))
+        } else if (tint) {
+            bg = C.mix(bg, C.rgb(Prefs.tintColor(tint, h.pal)), Prefs.amount(amount, h.tintAmount))
+        }
+        if (Prefs.readable(h.pal, bg) > 0.001) return null
+        const wall = !under && Prefs.readable(h.pal, behind) <= 0.001
+        return wall
+            ? { note: "Text already reads on this wallpaper.", line: "Just enough shade behind the words. Text already reads on this wallpaper, so this has nothing to add here." }
+            : { note: "Text already reads on this colour.", line: "Just enough shade behind the words. Text already reads on this colour, so this has nothing to add here." }
+    }
 
     // ---- the desktop's widgets ([{ id, name, thing, sum }]; a second clock is "clock-2") ----
     readonly property var widgets: (h.get("desk.widgets") || []).map(id => {

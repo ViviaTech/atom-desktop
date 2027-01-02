@@ -73,7 +73,7 @@ class Choose(unittest.TestCase):
     def test_a_pick_changes_only_what_it_names(self):
         options.put({"taskbar.material": "matte"})
         options.put({"windows.material": "solid"}, ["XMD-2"])
-        self.assertEqual(util.load_json(util.SETTINGS), {"version": 5, "taskbar": {"material": "matte"}, "screens": {"XMD-2": {"windows": {"material": "solid"}}}})
+        self.assertEqual(util.load_json(util.SETTINGS), {"version": 6, "taskbar": {"material": "matte"}, "screens": {"XMD-2": {"windows": {"material": "solid"}}}})
         options.put({"taskbar.material": "liquid"}, ["AUS-1"])       # (on one screen: the TV keeps what it wears)
         self.assertEqual([self.of(s["id"])["taskbar"] for s in SS], ["liquid", "matte"])
 
@@ -87,14 +87,14 @@ class Choose(unittest.TestCase):
         for bad in ({"taskbar.material": "glass"}, {"keyboard.keys.material": "liquid"}, {"windows.tint": "mauve"}, {"windows.amount": "lots"}, {"nowhere.tint": "primary"}):
             with self.assertRaises(ValueError, msg=bad):
                 options.put(bad)
-        self.assertEqual(util.load_json(util.SETTINGS), {"version": 5})
+        self.assertEqual(util.load_json(util.SETTINGS), {"version": 6})
 
     def test_a_material_thats_removed(self):
         api.write_settings({"windows": {"material": "gone"}, "materials": {"gone": {"p": 1}},
                             "screens": {"XMD-2": {"taskbar": {"material": "gone", "tint": "accent"}}}})
         self.assertEqual((self.of("XMD-2")["taskbar"], self.of("AUS-1")["windows"]), ("solid", "clear"))      # (as it comes, meanwhile)
         self.assertTrue(materials.forget("gone"))
-        self.assertEqual(util.load_json(util.SETTINGS), {"version": 5, "screens": {"XMD-2": {"taskbar": {"tint": "accent"}}}})
+        self.assertEqual(util.load_json(util.SETTINGS), {"version": 6, "screens": {"XMD-2": {"taskbar": {"tint": "accent"}}}})
         self.assertFalse(materials.forget("gone"))
 
     def test_window_contract(self):
@@ -167,7 +167,18 @@ class Choose(unittest.TestCase):
         options.put({f"windows.{k}": v for k, v in asit.items()}, ["XMD-2"])        # as it comes on one, the rest keep theirs
         self.assertEqual([now("XMD-2"), now("AUS-1")["amount"]], [asit, 0.1])
         options.put({f"windows.{k}": None for k in asit})
-        self.assertEqual(util.load_json(util.SETTINGS), {"version": 5})
+        self.assertEqual(util.load_json(util.SETTINGS), {"version": 6})
+
+    def test_docked_worn_adds_follows_bar_until_overridden(self):
+        self.assertEqual(materials.adds("taskbar.docked", "AUS-1"), {"tint": "auto", "amount": "auto", "frost": "auto", "readable": "auto"})
+        options.put({"taskbar.tint": "primary", "taskbar.amount": 1.0, "taskbar.frost": 7, "taskbar.readable": False}, ["AUS-1"])
+        self.assertEqual(materials.worn_adds("taskbar.docked", "AUS-1"), {"tint": "primary", "amount": 1.0, "frost": 7, "readable": False})
+        options.put({"taskbar.docked.readable": True, "taskbar.docked.tint": ""}, ["AUS-1"])
+        self.assertEqual(materials.worn_adds("taskbar.docked", "AUS-1"), {"tint": "", "amount": 1.0, "frost": 7, "readable": True})
+        # save_mix from taskbar.docked captures what docked actually wears (resolving "auto" against taskbar)
+        options.put({"taskbar.material": "liquid", "taskbar.docked.tint": "auto", "taskbar.docked.frost": 9}, ["AUS-1"])
+        m = materials.save_mix("Docked mix", "taskbar.docked", "AUS-1")
+        self.assertEqual(m["adds"], {"tint": "primary", "amount": 1.0, "frost": 9})
 
     def test_text_reads_over_a_window_behind(self):
         """The least shade that makes text reach 4.5:1 over the worst that can lie behind: none over what's dark already,
@@ -203,7 +214,7 @@ class ShellSide(unittest.TestCase):
                          "primary": "#7aa2f7", "tertiary": "#e79182"},
                 "light": {"surface_lowest": "#fbfbff", "surface_high": "#e4e6ee", "on_surface": "#1a1b22", "on_surface_variant": "#44464f",
                           "primary": "#2f5bd0", "tertiary": "#a23c2c"}}
-        cfg = {"version": 5, "panels": {"tint": "accent"}, "windows": {"readable": False, "frost": 40, "material": "liquid"},
+        cfg = {"version": 6, "panels": {"tint": "accent"}, "windows": {"readable": False, "frost": 40, "material": "liquid"},
                "keyboard": {"keys": {"material": "satin", "outline": 0.5, "amount": "x"}, "size": 9},
                "taskbar": {"material": "no such one", "docked": {"tint": "#FF8800"}}, "desk": {"date": "loud"}, "launcher": {"size": 1.2},
                "materials": {"aurora": {"glow": 7}}, "mixes": {"m": {"name": "M", "material": "liquid", "adds": {"frost": 4, "tint": "x", "amount": "auto"}}},
@@ -285,7 +296,7 @@ Item {
         self.assertEqual(got["mixes"], [{"id": "m", "name": "M", "material": "liquid", "adds": {"frost": 4}}])
         self.assertEqual(got["trying"][:4], ["satin", 0.1, "solid", "matte"])
         self.assertAlmostEqual(got["trying"][4], 0.7, places=4)
-        self.assertEqual(got["mix"], ["liquid", {"tint": "", "amount": "auto", "frost": 4, "readable": True}, True, False, True, False])
+        self.assertEqual(got["mix"], ["liquid", {"tint": "auto", "amount": "auto", "frost": 4, "readable": "auto"}, True, False, True, False])
         for name, display in (("dark", "AUS-1"), ("light", "XMD-2")):
             p, g = pals[name], got[name]
             self.assertEqual(g["adds"], {p: materials.adds(p, display, cfg) for p in ADDS}, name)
@@ -303,6 +314,102 @@ Item {
             for tint, colour in g["tints"].items():
                 self.assertEqual(colour, materials.tint_color(tint, p), (name, tint))
             self.assertEqual((g["card"]["color"], g["card"]["amount"], g["card"]["frost"]), materials.CARD[name == "light"])
+
+    @unittest.skipUnless(shutil.which("qml6"), "needs qml6 (qt6-declarative)")
+    def test_prefs_docked_follows_bar_and_migrates_v5(self):
+        """Prefs.dockedLayer / glass / coat follow taskbar.* when taskbar.docked.* is "auto", honor explicit docked
+        overrides (including "" = None added and readable true/false), and read unmigrated v5 empty/default values as "auto"."""
+        import os
+
+        def run_prefs(cfg):
+            scene = """
+import QtQuick
+import "."
+import Rice
+Item {
+    component Pal: QtObject {
+        property string display: "AUS-1"
+        readonly property bool light: false
+        readonly property var values: ({ _display: { id: display } })
+        readonly property color surfaceLowest: "#0b0c12"
+        readonly property color surfaceHigh: "#262838"
+        readonly property color fg: "#e6e6f0"
+        readonly property color fgDim: "#b0b0c0"
+        readonly property color primary: "#7aa2f7"
+        readonly property color tertiary: "#e79182"
+    }
+    Pal { id: pal }
+    Timer {
+        interval: 40; repeat: true; running: true
+        property int n: 0
+        onTriggered: {
+            if (!Object.keys(Prefs.value).length && n++ < 100) return
+            running = false
+            const strip = { busy: 0.25, lum: 0.1, hi: 0.12, lo: 0.05 }
+            const out = {
+                raw: Prefs.adds("taskbar.docked", pal),
+                worn: Prefs.wornAdds("taskbar.docked", pal),
+                matteLayer: Prefs.dockedLayer("matte", pal, strip, false, 1),
+                liquidLayer: Prefs.dockedLayer("liquid", pal, strip, false, 1),
+                dockGlass: Prefs.glass("taskbar.docked", pal, true),
+                freeLayer: Prefs.coat("taskbar", "matte", pal, Prefs.behindStrip(strip, pal), true),
+                needDark: Prefs.readableNeed("taskbar", "matte", pal, Prefs.behindStrip(strip, pal), true),
+            }
+            out.matteLayer.color = String(Qt.color(out.matteLayer.color))
+            out.dockGlass.color = String(Qt.color(out.dockGlass.color))
+            console.warn("DOCKED " + JSON.stringify(out))
+            Qt.quit()
+        }
+    }
+}
+"""
+            with tempfile.TemporaryDirectory() as t:
+                t = Path(t)
+                (t / "home/.config/atom-plasma").mkdir(parents=True)
+                (t / "home/.config/atom-plasma/settings.json").write_text(json.dumps(cfg))
+                for f in ("Prefs.qml", "options.js"):
+                    shutil.copy(ROOT / "qml/Atom" / f, t / f)
+                (t / "qmldir").write_text("singleton Prefs 1.0 Prefs.qml\n")
+                (t / "scene.qml").write_text(scene)
+                env = dict(os.environ, HOME=str(t / "home"), QT_QPA_PLATFORM="offscreen", QT_FORCE_STDERR_LOGGING="1",
+                           QML_XHR_ALLOW_FILE_READ="1")
+                run = subprocess.run(["qml6", "-I", str(ROOT / "qml"), str(t / "scene.qml")], env=env, capture_output=True,
+                                     text=True, timeout=60)
+            line = next((ln for ln in run.stderr.splitlines() if "DOCKED " in ln), None)
+            self.assertIsNotNone(line, run.stderr)
+            return json.loads(line.split("DOCKED ", 1)[1])
+
+        # 1. taskbar.* alone reaches dockedLayer & dockGlass when taskbar.docked.* is untouched ("auto")
+        got = run_prefs({"version": 6, "taskbar": {"tint": "primary", "amount": 1.0, "frost": 8, "readable": False}})
+        self.assertEqual(got["raw"], {"tint": "auto", "amount": "auto", "frost": "auto", "readable": "auto"})
+        self.assertEqual(got["worn"], {"tint": "primary", "amount": 1.0, "frost": 8, "readable": False})
+        self.assertEqual(got["matteLayer"]["color"], "#7aa2f7")
+        self.assertAlmostEqual(got["matteLayer"]["alpha"], 1.0, places=3)
+        self.assertEqual(got["dockGlass"], {"color": "#7aa2f7", "amount": 1.0, "frost": 8})
+        self.assertEqual(got["liquidLayer"]["frost"], 0)     # explicit bar frost (8) suppresses auto busy frost
+        self.assertGreater(got["needDark"], 0.3)             # bright primary tint on dark theme needs shade
+
+        # 2. Explicit docked override wins for that field only; others still follow taskbar.*
+        got = run_prefs({"version": 6, "taskbar": {"tint": "primary", "amount": 1.0, "readable": False,
+                                                   "docked": {"tint": "", "readable": True}}})
+        self.assertEqual(got["worn"], {"tint": "", "amount": 1.0, "frost": "auto", "readable": True})
+        self.assertNotEqual(got["matteLayer"]["color"], "#7aa2f7")
+        self.assertGreater(got["matteLayer"]["alpha"], 0.2)
+        self.assertGreater(got["liquidLayer"]["frost"], 0)   # auto frost + readable true -> busy frost applies
+
+        # 3. Unmigrated v5 file: empty tint "" and default readable true become "auto", while readable: false stays
+        got = run_prefs({"version": 5, "taskbar": {"tint": "primary", "amount": 1.0, "readable": False,
+                                                   "docked": {"tint": "", "amount": "auto", "frost": "auto", "readable": True}}})
+        self.assertEqual(got["raw"], {"tint": "auto", "amount": "auto", "frost": "auto", "readable": "auto"})
+        self.assertEqual(got["matteLayer"]["color"], "#7aa2f7")
+        self.assertAlmostEqual(got["matteLayer"]["alpha"], 1.0, places=3)
+
+        got = run_prefs({"version": 5, "taskbar": {"tint": "primary", "amount": 1.0, "readable": True,
+                                                   "docked": {"readable": False}}})
+        self.assertEqual(got["raw"]["readable"], False)
+        self.assertEqual(got["worn"], {"tint": "primary", "amount": 1.0, "frost": "auto", "readable": False})
+        self.assertEqual(got["matteLayer"]["color"], "#7aa2f7")
+        self.assertAlmostEqual(got["matteLayer"]["alpha"], 1.0, places=3)
 
 
 class WallpaperFade(unittest.TestCase):

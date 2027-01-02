@@ -119,7 +119,7 @@ FROST_MAX = 24
 
 
 def _place(p, name, said, material):
-    keys = p == "keyboard.keys"
+    keys, docked = p == "keyboard.keys", p == "taskbar.docked"
     mine = dict(whose=EACH, part=LOOK, applies="materials" if p == "windows" else "")
     out = []
     if material:
@@ -129,12 +129,12 @@ def _place(p, name, said, material):
         out.append(Option(f"{p}.material", Choice(_key_materials, "keyMaterials", things="material"), "", "Material", "What the keys are made of; none: a light fill.",
                           f"{said} material", "texture", **mine))
         out.append(Option(f"{p}.outline", Number(0, 1, 0.02, auto=True), "auto", "Outline", "The line around each key.", f"{said} outline", "border", **mine))
-    out.append(Option(f"{p}.tint", Colour(TINTS), "", "Colour", "Over the material.", f"{said} colour", "tint color", **mine))
+    out.append(Option(f"{p}.tint", Colour(TINTS, auto=docked), "auto" if docked else "", "Colour", "Over the material.", f"{said} colour", "tint color", **mine))
     out.append(Option(f"{p}.amount", Number(0, 1, 0.02, auto=True), "auto", "Colour strength", "How much of the colour lies over what's behind.",
                       f"{said} colour strength", "opacity transparency tint", **mine))
     if not keys:
         out.append(Option(f"{p}.frost", Number(0, FROST_MAX, 1, auto=True), "auto", "Frost", "How blurred what's behind it is.", f"{said} frost", "blur", **mine))
-        out.append(Option(f"{p}.readable", Switch(), True, "Keep text readable", "Just enough shade behind the words.", f"{said} readable text",
+        out.append(Option(f"{p}.readable", Switch(auto=docked), "auto" if docked else True, "Keep text readable", "Just enough shade behind the words.", f"{said} readable text",
                           "contrast legible accessibility", **mine))
     return out
 

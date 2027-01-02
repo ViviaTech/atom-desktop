@@ -95,16 +95,22 @@ Item {
     // the edge it has: the app drawer is never there
     readonly property var edgeInfo: bar.screenName ? { screen: bar.screenName, edge: bar.edgeName, room: bar.bridge && bar.bridge.hiding !== "none" ? 0 : Math.round(bar.thickness) } : null
     onEdgeInfoChanged: Shell.setBarEdge(bar.applet.id, bar.edgeInfo)
+    readonly property string previewState: bar.screenName !== "" && Shell.looking && Shell.pictured === bar.screenName ? Shell.barPreview : ""
     readonly property bool overflowing: !!bar.globalRect && Windows.overflowsBar(bar.globalRect, bar.edgeName, 2)
     readonly property bool tiled: Windows.tiled[bar.screenName] === true
     readonly property bool docks: !bar.style || bar.style.docks
-    readonly property bool dockedLive: bar.docks && (bar.opacityMode === 1
-        || (bar.opacityMode === 0 && (bar.overflowing || Windows.maximized[bar.screenName] === true || bar.tiled)))
+    readonly property bool windowTouches: bar.overflowing || Windows.maximized[bar.screenName] === true || bar.tiled
+    readonly property bool touchedLive: bar.docks && (bar.previewState === "free" ? false
+        : bar.previewState === "docked" ? bar.opacityMode !== 2
+        : bar.windowTouches)
+    readonly property bool dockedLive: bar.docks && (bar.previewState === "free" ? false
+        : bar.previewState === "docked" ? bar.opacityMode !== 2
+        : (bar.opacityMode === 1 || (bar.opacityMode === 0 && bar.windowTouches)))
     readonly property var stripInfo: (bar.pal && bar.pal.values && bar.pal.values._barStrip && bar.pal.values._barStrip[bar.edgeName])
         || ({ busy: 0.25, lum: bar.pal && bar.pal.light ? 0.75 : 0.12, spread: 0.08 })
     readonly property bool held: Shell.holdsScreen(bar.screenName)
     property bool holding: false
-    Timer { id: letGo; interval: 320; onTriggered: { bar.holding = false; bar.docked = bar.dockedLive } }
+    Timer { id: letGo; interval: 320; onTriggered: { bar.holding = false; bar.docked = bar.dockedLive; bar.touched = bar.touchedLive } }
     onHeldChanged: {
         if (bar.held) {
             letGo.stop()
@@ -116,7 +122,9 @@ Item {
             Qt.callLater(bar.logReport)
     }
     property bool docked: false
-    onDockedLiveChanged: if (!bar.holding) bar.docked = bar.dockedLive
+    property bool touched: false
+    onDockedLiveChanged: if (!bar.holding || bar.previewState !== "") bar.docked = bar.dockedLive
+    onTouchedLiveChanged: if (!bar.holding || bar.previewState !== "") bar.touched = bar.touchedLive
     onDockedChanged: bar.relayout()
     // 0 free .. 1 docked, eased (the old Colorizer morph: DOCK_MS 260, OutCubic): styles blend their looks on it
     property real dock: bar.docked ? 1 : 0
@@ -587,7 +595,7 @@ Item {
         const out = { length: Math.round(bar.length), thickness: Math.round(bar.thickness), horizontal: bar.horizontal,
                       natural: Math.round(bar.geo.natural), background: bar.applet.backgroundHints,
                       style: bar.style ? bar.styleId : "", options: bar.styleOptions, screen: bar.screenName,
-                      docked: bar.docked, held: bar.holding, immutable: bar.applet.immutable, opacityMode: bar.opacityMode,
+                      docked: bar.docked, touched: bar.touched, held: bar.holding, immutable: bar.applet.immutable, opacityMode: bar.opacityMode,
                       plasmaOpaque: bar.plasmaOpaque, overflowing: bar.overflowing, tiled: bar.tiled,
                       blur: bar.style ? bar.style.blurShapes.length : 0, fitStep: bar.fitStep, squeeze: bar.squeeze, glideFrames: bar.glideFrames,
                       fitNeeds: bar.fitNeeds.map(n => Math.round(n)),
@@ -780,6 +788,7 @@ Item {
             barAt: bar.origin.x
             barLen: bar.width
             docks: bar.docks
+            whole: !!bar.style && bar.style.whole
             opacityMode: bar.opacityMode
         }
     }
@@ -788,6 +797,7 @@ Item {
         Bars.add(bar)
         Shell.host(bar.applet.corona)                            // the shell's sheet, power overlay, game menu: one set per screen
         bar.docked = bar.dockedLive
+        bar.touched = bar.touchedLive
         Qt.callLater(bar.restore)
     }
 }

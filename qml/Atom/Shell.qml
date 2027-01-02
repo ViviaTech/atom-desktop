@@ -172,7 +172,7 @@ QtObject {
         // a game controller drives the full-screen ones as the keyboard does (Atom.Native Gamepad: read only
         // while one of them is open, never while a game is)
         Gamepad.active = !!(surfaces[kind] || {}).pad
-        if (kind !== "customize") behind = null         // (`looking` may not have heard of it yet)
+        if (kind !== "customize") { behind = null; barPreview = "" }         // (`looking` may not have heard of it yet)
     }
 
     // The shell's surfaces (sheet, power overlay, game menu: ScreenSurfaces), ONE set per screen, owned here and
@@ -221,6 +221,7 @@ QtObject {
         if (names.length && shell.kind && shell.screen && names.indexOf(shell.screen) < 0) {
             if (shell.debug) console.warn("ATOM", shell.kind, "went with its screen", shell.screen)
             shell.behind = null
+            shell.barPreview = ""
             shell.posed = shell.pictured = ""
             shell.close(shell.kind, true)
         }
@@ -332,6 +333,9 @@ QtObject {
     property string posed: ""
     // ...and the screen it shows: that one, or another picked on it, whose desktop stays as it is
     property string pictured: ""
+    // While Customize is on a sheet about one state of the taskbar ("free" on Material, "docked" on "When a window
+    // touches it"), the pictured screen's bar shows that state ("": its real live state).
+    property string barPreview: ""
     property string dropped: ""                 // the desktop's widget somebody just put somewhere in that picture: its window goes there as it is, without a fade
     onDroppedChanged: if (dropped) rests.restart()
     property Timer rests: Timer { interval: 2500; onTriggered: shell.dropped = "" }

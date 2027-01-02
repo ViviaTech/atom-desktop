@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Atom
+import AtomBar
 import Rice
 import "../../qml/Atom/customize" as Cz
 import "../../qml/Atom/customize/rows" as RowWidgets
@@ -835,6 +836,106 @@ TestCase {
         })
         const wallTag = findText(wr, "1080p · Virtual-0")
         verify(wallTag && wallTag.elide === Text.ElideMiddle, "WallsRow screen badge should use ElideMiddle")
+    }
+
+    // ---- Docked taskbar "As the bar" choices, idle "Keep text readable" note, and Shell.barPreview ----
+    function test_docked_as_bar_sheet_and_readable_idle() {
+        // 1. "When a window touches it" sheet defaults to "As the bar" and follows taskbar.* until overridden
+        const c = here({}, { "taskbar.material": "matte", "taskbar.tint": "primary", "taskbar.amount": 0.8 })
+        const dockSheet = Places.sheet(c, ["taskbar", "docked"])
+        const addsGroup = dockSheet.groups.find(g => g.id === "adds")
+        verify(addsGroup && addsGroup.name === "Over it then", "docked adds group should be headed 'Over it then'")
+        const tintSpec = addsGroup.rows.find(r => r.path === "taskbar.docked.tint")
+        const amtSpec = addsGroup.rows.find(r => r.path === "taskbar.docked.amount")
+        const readSpec = addsGroup.rows.find(r => r.path === "taskbar.docked.readable")
+        verify(tintSpec && tintSpec.autoName === "As the bar", "docked tint has 'As the bar' autoName")
+        verify(amtSpec && amtSpec.autoName === "As the bar" && amtSpec.own === 0.8, "docked amount visible via bar tint with bar's own strength")
+        verify(readSpec && readSpec.t === "Choice" && readSpec.of[0][0] === "auto" && readSpec.of[0][1] === "As the bar",
+               "docked readable renders as Choice with 'As the bar' first")
+        // Explicit "None added" on docked hides strength on non-liquid materials
+        const cNone = here({}, { "taskbar.material": "matte", "taskbar.tint": "primary", "taskbar.docked.tint": "" })
+        const noneAdds = Places.sheet(cNone, ["taskbar", "docked"]).groups.find(g => g.id === "adds")
+        verify(!noneAdds.rows.some(r => r.path === "taskbar.docked.amount"), "docked amount hidden when docked tint is explicitly None added on matte")
+        // "As the bar" reset action appears when docked is touched
+        const doGroup = Places.sheet(cNone, ["taskbar", "docked"]).groups.find(g => g.id === "do")
+        verify(doGroup && doGroup.rows[0].acts.some(a => a.name === "As the bar" && a.run === "plain" && a.with === "taskbar.docked"),
+               "docked sheet offers 'As the bar' reset action when modified")
+
+        // 2. ColourRow, NumberRow, MixRow render "As the bar" cleanly for taskbar.docked.*
+        const dbox = createTemporaryObject(deedsBox, root)
+        const rp = createTemporaryObject(accentsBox, root)
+        dbox.here.pal = rp.pal
+        dbox.here.drafts = { "taskbar.material": "matte", "taskbar.tint": "primary", "taskbar.amount": 0.8,
+                             "taskbar.docked.tint": "auto", "taskbar.docked.amount": "auto", "taskbar.docked.readable": "auto" }
+        const host = { shownPal: rp.pal, pick: () => {}, swatches: null, menu: () => {}, run: () => {} }
+        const colRow = createTemporaryObject(Qt.createComponent(Qt.resolvedUrl("../../qml/Atom/customize/rows/ColourRow.qml")), root,
+            { width: 500, ui: rp.uiObj, c: dbox.here, host: host, spec: tintSpec })
+        verify(colRow.picks[0][0] === "auto" && colRow.picks[0][1] === "As the bar", "ColourRow puts 'As the bar' first")
+        verify(colRow.picks[1][0] === "" && colRow.picks[1][1] === "None added", "ColourRow keeps 'None added' second")
+        compare(colRow.usually, "As the bar")
+        const numRow = createTemporaryObject(Qt.createComponent(Qt.resolvedUrl("../../qml/Atom/customize/rows/NumberRow.qml")), root,
+            { width: 500, ui: rp.uiObj, c: dbox.here, host: host, spec: amtSpec })
+        compare(numRow.usually, "As the bar")
+        const mixRow = createTemporaryObject(Qt.createComponent(Qt.resolvedUrl("../../qml/Atom/customize/rows/MixRow.qml")), root,
+            { width: 500, ui: rp.uiObj, c: dbox.here, host: host, spec: { path: "taskbar.docked.tint" } })
+        verify(mixRow && mixRow.shown, "MixRow handles 'auto' tint safely")
+
+        // 3. Requirement 5: "Keep text readable" says when it has nothing to do on this wallpaper
+        const darkPal = createTemporaryObject(Qt.createComponent(
+            "data:text/plain,import Rice; RicePalette { given: true; values: ({ primary: '#ffe082', tertiary: '#7dcfff', surface_lowest: '#0b0c12', surface_high: '#20222c', on_surface: '#f0f2f8', on_surface_variant: '#b0b4c4', _barStrip: { bottom: { hi: 0.04, lo: 0.01, lum: 0.02, busy: 0.15 } } }) }"
+        ), root)
+        const brightPal = createTemporaryObject(Qt.createComponent(
+            "data:text/plain,import Rice; RicePalette { given: true; values: ({ primary: '#ffe082', tertiary: '#7dcfff', surface_lowest: '#0b0c12', surface_high: '#20222c', on_surface: '#f0f2f8', on_surface_variant: '#b0b4c4', _barStrip: { bottom: { hi: 0.85, lo: 0.65, lum: 0.75, busy: 0.2 } } }) }"
+        ), root)
+        dbox.here.pal = darkPal
+        dbox.here.drafts = { "taskbar.material": "matte", "taskbar.tint": "", "taskbar.amount": "auto" }
+        const idleOnDark = dbox.here.readableIdle("taskbar", "matte")
+        verify(idleOnDark && idleOnDark.note.indexOf("wallpaper") >= 0 && idleOnDark.line.indexOf("wallpaper") >= 0,
+               "Dark wallpaper with no tint should report idle readable note: " + JSON.stringify(idleOnDark))
+        const matDarkRows = Places.sheet(dbox.here, ["taskbar", "material"]).groups.find(g => g.id === "adds").rows
+        const readRowDark = matDarkRows.find(r => r.path === "taskbar.readable")
+        verify(readRowDark && readRowDark.note && readRowDark.line.indexOf("wallpaper") >= 0, "Material sheet carries idle note/line on dark wallpaper")
+
+        // Adding a bright tint on the dark wallpaper gives readable work to do -> idle clears
+        dbox.here.drafts = { "taskbar.material": "matte", "taskbar.tint": "primary", "taskbar.amount": 1.0 }
+        compare(dbox.here.readableIdle("taskbar", "matte"), null, "Bright primary tint at 100% needs readability shade")
+
+        // Bright wallpaper with no tint -> readable has work to do -> idle is null
+        dbox.here.pal = brightPal
+        dbox.here.drafts = { "taskbar.material": "matte", "taskbar.tint": "", "taskbar.amount": "auto" }
+        compare(dbox.here.readableIdle("taskbar", "matte"), null, "Bright wallpaper needs readability shade")
+
+        // Bright wallpaper with opaque dark surface tint -> text reads on colour -> idle says colour
+        dbox.here.drafts = { "taskbar.material": "matte", "taskbar.tint": "surface", "taskbar.amount": 1.0 }
+        const idleOnCol = dbox.here.readableIdle("taskbar", "matte")
+        verify(idleOnCol && idleOnCol.note.indexOf("colour") >= 0, "Opaque dark tint on bright wallpaper reports colour idle note")
+
+        // Dark wallpaper with a window under the bar (overflowing): worst-case behind -> readable is NOT idle unless colour covers it
+        dbox.commands.page = { screens: [{ id: "A", name: "DP-1", label: "Main", image: "" }], walls: [], pending: [], ready: [], presets: [], bar: { screens: {} } }
+        const fakeBar = createTemporaryObject(Qt.createComponent(
+            "data:text/plain,import QtQuick; Item { property string screenName: 'DP-1'; property string edgeName: 'bottom'; property bool horizontal: true; property bool overflowing: false; property var applet: ({ id: 77, applets: [] }); property int slotsRev: 0; property var slots: ({}); property var islandInfo: ({}); property point origin: Qt.point(0, 0); property point scenePos: Qt.point(0, 0); property var win: null; property var bridge: null; property var model: ({ version: 1, zones: { start: [], center: [], end: [] }, stash: [] }) }"
+        ), root)
+        Bars.add(fakeBar)
+        try {
+            compare(dbox.here.arrangement.bar, fakeBar, "Arrangement should find the registered bar on DP-1")
+            dbox.here.pal = darkPal
+            dbox.here.drafts = { "taskbar.material": "matte", "taskbar.tint": "", "taskbar.amount": "auto" }
+            verify(!!dbox.here.readableIdle("taskbar", "matte"), "Dark wallpaper without overflowing reports idle")
+            fakeBar.overflowing = true
+            compare(dbox.here.readableIdle("taskbar", "matte"), null, "Window under bar needs readable backing even on dark wallpaper")
+            dbox.here.drafts = { "taskbar.material": "matte", "taskbar.tint": "surface", "taskbar.amount": 1.0 }
+            const idleUnderCol = dbox.here.readableIdle("taskbar", "matte")
+            verify(idleUnderCol && idleUnderCol.note.indexOf("colour") >= 0, "Opaque dark tint while overflowing reports colour idle, not wallpaper")
+        } finally {
+            Bars.remove(fakeBar)
+        }
+
+        // 4. Shell.barPreview clears when customize closes
+        Shell.open("customize", "DP-1")
+        Shell.barPreview = "free"
+        compare(Shell.barPreview, "free")
+        Shell.close("customize", true)
+        compare(Shell.barPreview, "", "Shell.barPreview must clear when customize closes")
     }
 }
 }

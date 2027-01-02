@@ -109,7 +109,7 @@ class Desk(unittest.TestCase):
         self.addCleanup(self.unlock)
         walls.set_current(self.walls / BLUE)
         presets.set_lead("Q")
-        util.save_json(util.SETTINGS, {"version": 5, "launcher": {"size": 1.1}, "screens": {"L": {"ui": {"size": 1.2}}}, "other": {"kept": 1}})
+        util.save_json(util.SETTINGS, {"version": 6, "launcher": {"size": 1.1}, "screens": {"L": {"ui": {"size": 1.2}}}, "other": {"kept": 1}})
         presets.save_overrides({"Q": {"mood": "neon", "primary": "#ff0066"}})
         util.save_json(presets.LIGHTS, {"razer": {"brightness": 40}})
         util.save_json(lock.WORKS, {"ok": True})            # (Plasma's greeter has opened Atom's)

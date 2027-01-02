@@ -45,7 +45,7 @@ Item {
     function said(path) { const o = c.option(path), v = c.get(path); return !o ? "" : o.kind === "choice" ? (c.answers(o).find(a => a[0] === v) || [])[1] || "" : c.text(o, v) }
     // a value in words
     function text(o, v) {
-        if (v === "auto") return "Automatic"
+        if (v === "auto") return o && o.path && o.path.startsWith("taskbar.docked.") ? "As the bar" : "Automatic"
         if (o.shown && o.shown[v]) return o.shown[v]
         if (o.kind === "hour") { const m = /^(\d+):(\d+)$/.exec(String(v || "")); return m ? Region.time(new Date(2000, 0, 1, Number(m[1]), Number(m[2]))) : "" }
         if (o.kind === "choice" && !o.of) return (c.answers(o).find(a => a[0] === v) || ["", String(v)])[1]

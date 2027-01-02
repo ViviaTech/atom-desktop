@@ -135,6 +135,15 @@ def adds(place, display=None, cfg=None):
     return {k: options.get(f"{place}.{k}", display, cfg) for k in ADDS[place]}
 
 
+def worn_adds(place, display=None, cfg=None):
+    """What `place` actually wears: for `taskbar.docked`, anything left as "auto" ("as the bar") follows `taskbar`."""
+    a = adds(place, display, cfg)
+    if place != "taskbar.docked":
+        return a
+    b = adds("taskbar", display, cfg)
+    return {k: b[k] if v == "auto" else v for k, v in a.items()}
+
+
 def main_id(ss):
     return next((s["id"] for s in ss if s.get("main")), ss[0]["id"] if ss else None)
 
@@ -182,9 +191,9 @@ def save_mix(name, place, display):
     name = " ".join(str(name).split())[:MIX_NAME].strip()
     if not name:
         raise ValueError("a mix needs a name")
-    part, now = _part(place), adds(place, display)
+    part, now = _part(place), worn_adds(place, display)
     mix = {"name": name, "material": options.get(f"{part}.material", display),
-           "adds": {k: now[k] for k in MIXABLE if now[k] != options.find(f"{place}.{k}").default}}
+           "adds": {k: now[k] for k in MIXABLE if now[k] != options.find(f"taskbar.{k}").default}}
     table = options.get("mixes")
     mid = next((i for i, m in table.items() if isinstance(m, dict) and str(m.get("name")).lower() == name.lower()), None)
     if not mid:

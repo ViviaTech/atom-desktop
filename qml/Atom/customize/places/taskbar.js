@@ -56,7 +56,7 @@ const place = {
     parts: {
         material: c => R.material(c, "taskbar", "Material"),
         docked: c => { const m = R.material(c, "taskbar.docked", "When a window touches it", "When it becomes one calm plate, and what lies over it.")
-            return Object.assign(m, { groups: [R.group("when", "", [R.opt("bar.window.opacity", { t: "Choice", name: "It becomes one plate", line: "The gaps close and its islands become one.", of: DOCKS })]), R.group("over", "Over it then", [])].concat(m.groups) }) },
+            return Object.assign(m, { groups: [R.group("when", "", [R.opt("bar.window.opacity", { t: "Choice", name: "It becomes one plate", line: "The gaps close and its islands become one.", of: DOCKS })])].concat(m.groups) }) },
         exact: c => { const w = c.shown.w || 2560, h = c.shown.h || 1440, side = ["left", "right"].indexOf(c.get("bar.window.location")) >= 0, edge = side ? h : w, own = c.get("bar.window.lengthMode") === "custom"
             return { name: "Exact measures", icon: "straighten", line: "How long it is, and how far along its edge.", groups: [R.group("g", "", [
                 R.opt("bar.window.lengthMode", { t: "Choice", name: "Length", line: "By hand: as long as you say.", of: LENGTHS }),

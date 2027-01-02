@@ -22,7 +22,7 @@ Item {
     opacity: enabled ? 1 : 0.4
     property bool usual: row.option.default === undefined || row.path.startsWith("here.") || JSON.stringify(row.value) === JSON.stringify(row.option.default)
     function set(v) { c.set(row.path, v) }
-    property string usually: row.option.default === undefined ? "" : c.text(row.option, row.option.default)       // how Atom has it, in words
+    property string usually: row.option.default === undefined ? "" : row.option.default === "auto" && row.spec.autoName ? row.spec.autoName : c.text(row.option, row.option.default)       // how Atom has it, in words
     property var back: () => row.set(row.option.default)                    // ... and as that again
     property int stopCol: 1                     // (the keys: Up and Down stay in the sheet)
     default property alias content: inside.data

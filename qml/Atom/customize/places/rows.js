@@ -79,17 +79,28 @@ function options(thing, but) { return ((thing && thing.options) || []).filter(o 
 function material(c, area, name, line) {
     const keys = area === "keyboard.keys", docked = area === "taskbar.docked", from = docked ? "taskbar" : area
     const mat = c.get(from + ".material"), info = c.material(mat), adds = c.addsOf(area), liquid = mat === "liquid", glass = c.glass(area)
-    const tint = c.get(area + ".tint"), out = []
-    if (!docked) out.push(group("mat", "", [drawn("Materials", { path: area + ".material", area: area, none: keys })]))
-    const own = options(info).map(r => Object.assign(r, { line: info.name + "'s own: it changes everywhere " + info.name + " is worn." }))
-    out.push(group("own " + mat, own.length ? info.name : "", own))
-    const shade = keys ? (mat ? 0 : c.ownKeys.amount) : liquid ? glass.amount : c.tintAmount
-    out.push(group("adds", docked ? "" : "On this one", [
-        adds.indexOf("tint") >= 0 && opt(area + ".tint", { none: "None added", line: tint ? "" : undefined }),
-        adds.indexOf("amount") >= 0 && (keys || liquid || tint) && opt(area + ".amount", { own: shade }),
-        adds.indexOf("frost") >= 0 && liquid && opt(area + ".frost", { own: glass.frost }),
+    const tint = c.get(area + ".tint"), barTint = docked ? c.get("taskbar.tint") : "", effTint = docked && tint === "auto" ? barTint : tint, out = []
+    if (!docked) {
+        out.push(group("mat", "", [drawn("Materials", { path: area + ".material", area: area, none: keys })]))
+        const own = options(info).map(r => Object.assign(r, { line: info.name + "'s own: it changes everywhere " + info.name + " is worn." }))
+        out.push(group("own " + mat, own.length ? info.name : "", own))
+    }
+    const baseShade = keys ? (mat ? 0 : c.ownKeys.amount) : liquid ? glass.amount : c.tintAmount
+    const barAmount = docked ? c.get("taskbar.amount") : "auto", shade = docked && typeof barAmount === "number" ? barAmount : baseShade
+    const barFrost = docked ? c.get("taskbar.frost") : "auto", ownFrost = docked && typeof barFrost === "number" ? barFrost : glass.frost
+    const idle = !docked && c.readableIdle ? c.readableIdle(area, mat) : null
+    out.push(group("adds", docked ? "Over it then" : "On this one", [
+        adds.indexOf("tint") >= 0 && opt(area + ".tint", docked
+            ? { none: "None added", autoName: "As the bar", autoLine: "Follows the taskbar's own colour.", autoIcon: "dock_to_bottom", asTint: barTint, line: tint && tint !== "auto" ? "" : undefined }
+            : { none: "None added", line: tint ? "" : undefined }),
+        adds.indexOf("amount") >= 0 && (keys || liquid || effTint) && opt(area + ".amount", docked ? { own: shade, autoName: "As the bar" } : { own: shade }),
+        adds.indexOf("frost") >= 0 && liquid && opt(area + ".frost", docked ? { own: ownFrost, autoName: "As the bar" } : { own: glass.frost }),
         adds.indexOf("outline") >= 0 && opt(area + ".outline", { own: c.ownKeys.outline }),
-        adds.indexOf("readable") >= 0 && c.seesThrough(mat) && !(area === "windows" && c.blurs(mat)) && opt(area + ".readable")]))
+        adds.indexOf("readable") >= 0 && c.seesThrough(mat) && !(area === "windows" && c.blurs(mat)) && opt(area + ".readable", docked
+            ? { t: "Choice", autoName: "As the bar", of: [["auto", "As the bar", "Follows the taskbar's own setting."], [true, "On", "Just enough shade behind the words when a window touches it."], [false, "Off", "No extra readability shade when a window touches it."]] }
+            : idle || {})]))
+    if (docked && c.touched(area))
+        out.push(group("do", "", [acts("do", [act("As the bar", "restart_alt", "Follow the taskbar's own colour, strength, frost and readable text.", "plain", { with: area })])]))
     const shared = adds.filter(k => k !== "material")
     const same = c.surfaces.every(p => c.get(p + ".material") === mat
         && shared.every(k => c.addsOf(p).indexOf(k) < 0 || JSON.stringify(c.get(p + "." + k)) === JSON.stringify(c.get(area + "." + k))))

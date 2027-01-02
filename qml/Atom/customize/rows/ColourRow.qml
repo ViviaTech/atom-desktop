@@ -11,9 +11,10 @@ SettingRow {
     readonly property bool own: String(row.is || "")[0] === "#"
     property bool open: false
     readonly property var roles: ({ surface: "Dark", accent: "Tinted dark", primary: "First accent", secondary: "Second accent", tertiary: "Third accent" })
-    readonly property var picks: row.option.always ? [] : [["", row.spec.none || "None"]].concat((row.option.roles || []).map(r => [r, row.roles[r] || r]))
+    readonly property var picks: row.option.always ? [] : (row.option.auto ? [["auto", row.spec.autoName || "As the bar"]] : []).concat([["", row.spec.none || "None"]], (row.option.roles || []).map(r => [r, row.roles[r] || r]))
     readonly property var shownPal: row.host.shownPal || row.ui.pal
-    readonly property color shown: row.own ? row.is : row.is ? Prefs.tintColor(row.is, row.shownPal) : row.spec.shown || row.shownPal.primary
+    readonly property string fallbackTint: row.is === "auto" ? String(row.spec.asTint || "") : ""
+    readonly property color shown: row.own ? row.is : row.is && row.is !== "auto" ? Prefs.tintColor(row.is, row.shownPal) : row.fallbackTint ? Prefs.tintColor(row.fallbackTint, row.shownPal) : row.spec.shown || row.shownPal.primary
     Column {
         y: head.height
         width: row.width
@@ -26,21 +27,32 @@ SettingRow {
                 Press {
                     id: dot
                     required property var modelData
+                    readonly property bool isAuto: dot.modelData[0] === "auto"
+                    readonly property color fill: dot.isAuto ? (row.spec.asTint ? Prefs.tintColor(row.spec.asTint, row.shownPal) : row.ui.g1)
+                        : dot.modelData[0] ? Prefs.tintColor(dot.modelData[0], row.shownPal) : row.spec.none && row.spec.usualColour ? row.spec.usualColour : row.ui.g1
                     ui: row.ui
                     on: !row.own && row.is === modelData[0]
                     label: row.name + ": " + modelData[1]
-                    line: modelData[0] ? modelData[1] + ". It follows the wallpaper." : row.spec.none ? row.spec.none + "." : "No colour of its own."
+                    line: dot.isAuto ? (row.spec.autoLine || modelData[1] + ".") : modelData[0] ? modelData[1] + ". It follows the wallpaper." : row.spec.none ? row.spec.none + "." : "No colour of its own."
                     width: row.ui.d(40); height: width; radius: width / 2
                     onPressed: row.give(modelData[0])
                     Rectangle { anchors.fill: parent; radius: width / 2; color: "transparent"; border { width: dot.on ? row.ui.d(2.5) : 0; color: row.ui.lens } }
                     Rectangle {
                         anchors.centerIn: parent
                         width: row.ui.d(dot.on ? 28 : dot.lit ? 34 : 31); height: width; radius: width / 2
-                        color: dot.modelData[0] ? Prefs.tintColor(dot.modelData[0], row.shownPal) : row.spec.none && row.spec.usualColour ? row.spec.usualColour : row.ui.g1
+                        color: dot.fill
                         border { width: 1; color: C.alpha(row.ui.ink, 0.25) }
                         Behavior on width { NumberAnimation { duration: Tokens.fast } }
                     }
                     Sym { visible: !dot.modelData[0] && !row.spec.usualColour; anchors.centerIn: parent; ui: row.ui; size: 17; text: "block"; opacity: 0.6 }
+                    Sym {
+                        visible: dot.isAuto
+                        anchors.centerIn: parent
+                        ui: row.ui; size: 17
+                        text: row.spec.autoIcon || "auto_awesome"
+                        color: row.spec.asTint ? (C.contrast("#101014", dot.fill) >= C.contrast("#ffffff", dot.fill) ? (C.contrast("#101014", dot.fill) >= 4.5 ? "#101014" : "#000000") : "#ffffff") : row.ui.ink
+                        opacity: row.spec.asTint ? 0.9 : 0.7
+                    }
                 }
             }
             Press {

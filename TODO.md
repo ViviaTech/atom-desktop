@@ -42,16 +42,10 @@ Anything new about the taskbar, materials, desktop widgets or the desk clock is 
   shape; `tests/test_sheet_light.py` looks for an edge in it, `tools/nested/look-sheets.sh` pictures every panel in every material.
 - [x] **atom-glass on KWin's next version** (6.8.80, git master): done 2026-12-23, it builds and runs on both; what differs is in
   `pkg/atom-glass/src/compat.h`. Not seen: two graphics cards each driving a screen there.
-- [ ] **The taskbar's own colour, strength and "Keep text readable" seem to do nothing** (the user, 2027-01-02). Customize › Taskbar › Material ›
-  "On this one". They are saved and do reach a free bar; seen in a nested session with the user's wallpaper and Sanded glass:
-  - A maximized window (or one under the bar) turns the bar into one plate, and the plate only reads `taskbar.docked.*` ("When a window touches
-    it"). `taskbar.tint` primary at 100% with readable off then changes not one pixel, in the page's own picture too; the same under `docked` does.
-  - By the code, the Full and Drawer styles are that plate all the time (`whole: true`), so for them these rows never do anything.
-  - On a free bar over a dark wallpaper the shade that readable text needs is 0, so its switch has nothing to show; "surface" there is black on black.
-
-  To do: the plate wears the bar's own choices until it has some of its own (an empty `docked` value = "as the bar"; old settings carried over),
-  `whole` styles read the bar's, the page shows the state the sheet is about, and a row that has nothing to do here says so. In
-  `Prefs.dockedLayer()` / `glass()`, `GlassStyle.qml`, `FloorWindow.qml` and `places/rows.js material()`; a nested check counts changed pixels.
+- [x] **The taskbar's own colour, strength and "Keep text readable" seem to do nothing** (the user, 2027-01-02): done the same day.
+  `taskbar.docked.*` defaults to `"auto"` ("As the bar", settings format 6 / saved looks format 5) so the docked plate follows `taskbar.*`
+  until overridden; `whole` styles (Full, Drawer) wear `taskbar.*` when untouched (using worst-case backing when overflowing); Customize
+  shows the free bar on Material and the docked plate on "When a window touches it"; "Keep text readable" notes when it has nothing to add.
 - [ ] The keyboard by itself in XWayland apps: a click on text that can only be selected brings it up too. Parked 2026-12-23: no
   reliable sign exists. Accessibility says nothing unless each app is started with it on, then calls a text field "not
   editable" at three times the CPU, and Wine has none.

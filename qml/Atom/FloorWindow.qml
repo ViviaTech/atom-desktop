@@ -15,6 +15,7 @@ Window {
     property real barAt: 0                      // ...from this far along the screen's edge
     property real barLen: 0                     // ...this long (0 = the whole edge)
     property bool docks: true                   // the bar's style has a docked look
+    property bool whole: false                  // one plate all the time (Full, Drawer)
     property int opacityMode: 0                 // PanelView: 0 Adaptive, 1 Opaque, 2 Translucent
     readonly property string screenName: screenObj ? screenObj.name : ""
 
@@ -55,15 +56,26 @@ Window {
         || ({ busy: 0.25, lum: fwPal.light ? 0.75 : 0.12, spread: 0.08 })
 
     // Identical docking trigger to Bar.qml: maximized, tiling with ≥1 window, or strict overflow under the bar
+    readonly property string previewState: fw.screenName !== "" && Shell.looking && Shell.pictured === fw.screenName ? Shell.barPreview : ""
     readonly property var strip: screenObj && barH > 0
         ? { x: screenObj.virtualX + piece.x, y: screenObj.virtualY + screenObj.height - barH, width: piece.width, height: barH }
         : null
     readonly property bool overflowing: !!fw.strip && Windows.overflowsBar(fw.strip, "bottom", 2)
-    readonly property bool docked: fw.docks && (fw.opacityMode === 1
-        || (fw.opacityMode === 0 && !!fw.strip
-            && (Windows.maximized[fw.screenName] === true || Windows.tiled[fw.screenName] === true || fw.overflowing)))
+    readonly property bool windowTouches: !!fw.strip && (Windows.maximized[fw.screenName] === true || Windows.tiled[fw.screenName] === true || fw.overflowing)
+    readonly property bool touched: fw.docks && (fw.previewState === "free" ? false
+        : fw.previewState === "docked" ? fw.opacityMode !== 2
+        : fw.windowTouches)
+    readonly property bool docked: fw.docks && (fw.previewState === "free" ? false
+        : fw.previewState === "docked" ? fw.opacityMode !== 2
+        : (fw.opacityMode === 1 || (fw.opacityMode === 0 && fw.windowTouches)))
+    readonly property bool plateDocked: fw.whole ? fw.touched : true
+    readonly property var freeLayer: Prefs.coat("taskbar", fw.mat, fwPal, fw.overflowing ? undefined : Prefs.behindStrip(fw.stripInfo, fwPal), true)
+    readonly property var freeGlass: Prefs.glass("taskbar", fwPal, true)
     readonly property var dockLayer: Prefs.dockedLayer(fw.mat, fwPal, fw.stripInfo, fw.overflowing, 1)
     readonly property var dockGlass: Prefs.glass("taskbar.docked", fwPal, true)
+    readonly property var plateLayer: fw.plateDocked ? fw.dockLayer : fw.freeLayer
+    readonly property var plateGlass: fw.plateDocked ? fw.dockGlass : fw.freeGlass
+    readonly property real plateFrost: fw.plateDocked ? fw.dockLayer.frost : 0
 
     readonly property bool here: Shell.barShown(screenName)         // the islands are on this screen
     readonly property bool screenBusy: Shell.holdsScreen(screenName)
@@ -141,11 +153,11 @@ Window {
             restHeight: fw.height
             material: "glass"
             dark: !fwPal.light
-            tintColor: fw.dockGlass.color
-            tintAmount: fw.dockGlass.amount
-            frost: fw.dockGlass.frost + fw.dockLayer.frost
-            hueColor: fw.dockLayer.color
-            hueAlpha: fw.dockLayer.alpha
+            tintColor: fw.plateGlass.color
+            tintAmount: fw.plateGlass.amount
+            frost: fw.plateGlass.frost + fw.plateFrost
+            hueColor: fw.plateLayer.color
+            hueAlpha: fw.plateLayer.alpha
             live: fw.live && visible
             backdrop: fw.live ? null : wallTex
             backdropRect: Qt.rect(0, 0, fw.scrSize.width, fw.scrSize.height)
@@ -163,8 +175,8 @@ Window {
             radius: -1
             veil: 0
             sheen: 0
-            tintColor: fw.dockLayer.color
-            tintAlpha: fw.dockLayer.alpha
+            tintColor: fw.plateLayer.color
+            tintAlpha: fw.plateLayer.alpha
         }
 
         // Crisp 1 px primary -> tertiary hairline matching the bar's plate (qml/AtomBar/GlassStyle.qml)

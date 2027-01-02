@@ -1,8 +1,9 @@
-"""What Atom of before wrote, in today's names: settings.json (its format 5) and the saved looks (theirs too). Only
+"""What Atom of before wrote, in today's names: settings.json (its format 6) and the saved looks (theirs too). Only
 translates; atom/util.py and atom/presets.py read and save. What has a name of today's stays as it is.
 
-4 had everything by today's names but what a new screen starts with; 3 (3.0's first days) the desktop's clock too, which wasn't a
-widget yet; 2 and before nothing."""
+5 had empty/auto values under taskbar.docked as its own defaults instead of "auto" ("as the bar"); 4 had everything by
+today's names but what a new screen starts with; 3 (3.0's first days) the desktop's clock too, which wasn't a widget yet;
+2 and before nothing."""
 import copy
 import functools
 
@@ -10,7 +11,7 @@ from .kinds import Choice
 from .stores import read, write
 from .table import BY_PATH, PLACES
 
-VERSION = 5
+VERSION = 6
 # before -> today's name, where nothing but the name changed
 MOVED = {
     "depth": "colours.dark", "soft_tint": "colours.blue", "light_ui": "colours.light", "icon_theme": "icons.set", "ui.auto": "ui.fit",
@@ -63,13 +64,34 @@ def _widget(path, v):
 CLOCK = ("desk.clock", "desk.date", "desk.backing", "desk.music")
 
 
+def _docked(out):
+    """Format < 6: empty/auto/default values under taskbar.docked become "auto" ("as the bar"); real choices stay."""
+    def clean(prefix, base=None):
+        d = read(out, [*prefix, "taskbar", "docked"])
+        if not isinstance(d, dict):
+            return
+        if d.get("tint") == "":
+            write(out, [*prefix, "taskbar", "docked", "tint"], "auto" if base and base.get("tint") not in (None, "auto") else None)
+        for k in ("amount", "frost"):
+            if d.get(k) == "auto" and (not base or base.get(k) in (None, "auto")):
+                write(out, [*prefix, "taskbar", "docked", k], None)
+        if d.get("readable") is True and (not base or base.get("readable") is not False):
+            write(out, [*prefix, "taskbar", "docked", "readable"], None)
+    clean([])
+    base = _dict(read(out, ["taskbar", "docked"]))
+    for sid in list(_dict(out.get("screens"))):
+        if isinstance(out["screens"][sid], dict):
+            clean(["screens", sid], base)
+
+
 def settings(cfg, main=lambda: "", base=lambda screen, fit: None, module=lambda name: None):
     """settings.json as an Atom of before wrote it, with today's names (_named() has the arguments)."""
-    out = copy.deepcopy(cfg) if cfg.get("version", 1) >= 3 else _named(cfg, main, base, module)
+    was = cfg.get("version", 1)
+    out = copy.deepcopy(cfg) if was >= 3 else _named(cfg, main, base, module)
     desk = out.get("desk")
     if isinstance(desk, dict):
-        was = {p: desk.pop(p[5:]) for p in CLOCK if p[5:] in desk and not isinstance(desk[p[5:]], dict)}
-        for path, v in was.items():
+        was_clock = {p: desk.pop(p[5:]) for p in CLOCK if p[5:] in desk and not isinstance(desk[p[5:]], dict)}
+        for path, v in was_clock.items():
             for now, value in _widget(path, v).items() if v is not None else ():
                 write(out, now.split("."), value)
         if not desk:
@@ -81,6 +103,8 @@ def settings(cfg, main=lambda: "", base=lambda screen, fit: None, module=lambda 
     for path in ("control.order", "control.hidden"):
         if isinstance(v := read(out, path.split(".")), list):
             write(out, path.split("."), [_switch(i) for i in v])
+    if was < 6:
+        _docked(out)
     return {"version": VERSION} | {k: v for k, v in out.items() if k != "version"}
 
 
@@ -202,8 +226,18 @@ def _modules(old, put, module):
 
 
 # ---------------------------------------------------------------- the saved looks
-LOOKS = 4
+LOOKS = 5
 _CARD = ("id", "name", "label", "x", "y", "w", "h", "main", "image", "bar", "colours")      # what an entry has beside its settings
+
+
+def _docked_look(some, shared=None):
+    """Format < 5 saved look: empty/default taskbar.docked values become "auto" ("as the bar"); real choices stay."""
+    out = copy.deepcopy(_dict(some))
+    if out.get("taskbar.docked.tint") == "":
+        out["taskbar.docked.tint"] = "auto"
+    if out.get("taskbar.docked.readable") is True and (shared is None or shared.get("taskbar.docked.readable") is not False):
+        out["taskbar.docked.readable"] = "auto"
+    return out
 
 
 def look(p, base=lambda screen, fit: None):
@@ -211,15 +245,17 @@ def look(p, base=lambda screen, fit: None):
     from before a part was kept doesn't have it."""
     if not isinstance(p, dict) or p.get("format", 1) >= LOOKS:
         return p
-    if p.get("format") == 3:
-        now = lambda some: {k: v for path, was in _dict(some).items() for k, v in (_widget(path, was) if path in CLOCK else {path: was}).items()}
-        return copy.deepcopy(p) | {"format": LOOKS} | {k: now(p[k]) for k in ("set",) if k in p} \
-            | {"layout": [_dict(e) | ({"set": now(e["set"])} if "set" in _dict(e) else {}) for e in p.get("layout") or []]}
+    if p.get("format") in (3, 4):
+        now = (lambda some: {k: v for path, was in _dict(some).items() for k, v in (_widget(path, was) if path in CLOCK else {path: was}).items()}) \
+            if p.get("format") == 3 else lambda some: _dict(some)
+        shared = _docked_look(now(p.get("set")))
+        return copy.deepcopy(p) | {"format": LOOKS} | ({"set": shared} if "set" in p else {}) \
+            | {"layout": [_dict(e) | ({"set": _docked_look(now(e["set"]), shared)} if "set" in _dict(e) else {}) for e in p.get("layout") or []]}
     out = {k: copy.deepcopy(p[k]) for k in ("name", "theme", "lead") if k in p} | {"format": LOOKS, "layout": []}
     whole = {k: _dict(v) for k, v in _dict(p.get("settings")).items()} | _dict(p.get("values"))
     given = {k: v for k, v in _flat({k: v for k, v in settings(whole).items() if k != "version"}) if k in BY_PATH or k.startswith("desk.")}
     given |= {k: v for k, v in _flat({"lights": _dict(p.get("lights")), "materials": _dict(p.get("material_params"))})}
-    out["set"] = given
+    out["set"] = _docked_look(given)
     for e in p.get("layout") or []:
         e = _dict(e)
         now = {k: copy.deepcopy(e[k]) for k in _CARD if k in e}
@@ -236,7 +272,7 @@ def look(p, base=lambda screen, fit: None):
             b = 1 if e["size"] is None else base(e.get("id"), given.get("ui.fit", True))
             size = given.get("ui.size") if e["size"] is None else round(e["size"] / b, 4) if b else None
             worn |= {"ui.size": size} if size else {}
-        now["set"] = worn
+        now["set"] = _docked_look(worn, out["set"])
         out["layout"].append(now)
     return out
 

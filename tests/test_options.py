@@ -89,8 +89,12 @@ class Values(unittest.TestCase):
 
     def test_a_switch(self):
         s = kinds.Switch()
-        self.assertEqual([s.near(v) for v in (True, False, 1, 0, "on", None)], [True, False, None, None, None, None])
+        self.assertEqual([s.near(v) for v in (True, False, 1, 0, "on", "auto", None)], [True, False, None, None, None, None, None])
         self.assertEqual([s.parse(t) for t in ("on", "YES", "0", "off")], [True, True, False, False])
+        sa = kinds.Switch(auto=True)
+        self.assertEqual([sa.near(v) for v in ("auto", True, False, "on", None)], ["auto", True, False, None, None])
+        self.assertEqual([sa.parse(t) for t in ("auto", "As the bar", "on", "false")], ["auto", "auto", True, False])
+        self.assertEqual((sa.text("auto"), sa.text(True), sa.text(False)), ("auto", "on", "off"))
 
     def test_a_choice_by_its_name_too(self):
         c = kinds.Choice({"pills": "Pills", "none": "Clear glass"})
@@ -101,8 +105,12 @@ class Values(unittest.TestCase):
 
     def test_a_colour(self):
         c = kinds.Colour(("primary",))
-        self.assertEqual([c.near(v) for v in ("#AABBCC", "primary", "", "#abc", "red", 3)], ["#aabbcc", "primary", "", None, None, None])
-        self.assertEqual(c.parse("none"), "")
+        self.assertEqual([c.near(v) for v in ("#AABBCC", "primary", "", "auto", "#abc", "red", 3)], ["#aabbcc", "primary", "", None, None, None, None])
+        self.assertEqual((c.parse("none"), c.parse("auto")), ("", ""))
+        ca = kinds.Colour(("primary",), auto=True)
+        self.assertEqual([ca.near(v) for v in ("auto", "", "primary", "#AABBCC", "red")], ["auto", "", "primary", "#aabbcc", None])
+        self.assertEqual([ca.parse(t) for t in ("auto", "As the bar", "none", "", "primary")], ["auto", "auto", "", "", "primary"])
+        self.assertEqual((ca.text("auto"), ca.text("")), ("auto", "none"))
 
 
 class Whose(unittest.TestCase):
@@ -201,7 +209,7 @@ class Commands(unittest.TestCase):
         self.assertEqual(self.run_("set", "strip.order", "name"), (0, "name"))
         self.assertEqual(self.run_("desk", "date", "default"), (0, "auto"))
         self.assertEqual(self.run_("bar", "follow", "off"), (0, "off"))
-        self.assertEqual(json.loads(util.SETTINGS.read_text()), {"version": 5, "taskbar": {"follow": False}})
+        self.assertEqual(json.loads(util.SETTINGS.read_text()), {"version": 6, "taskbar": {"follow": False}})
         self.assertEqual(self.run_("set", "strip.order", "loud")[0], "strip.order is one of name, screen, recent, not 'loud'")
         self.assertIn("did you mean strip.order", self.run_("set", "strip.orders", "screen")[0])
 
@@ -315,7 +323,7 @@ OLD = {
     "pad": {"mode": "auto", "speed": 900}, "tv_focus": {"rgb": True}, "mine": {"kept": 1},
 }
 NEW = {
-    "version": 5, "colours": {"blue": 0.4, "dark": 0.03, "light": False}, "icons": {"set": "breeze-dark"}, "wallpaper": {"folder": "~/Pics"},
+    "version": 6, "colours": {"blue": 0.4, "dark": 0.03, "light": False}, "icons": {"set": "breeze-dark"}, "wallpaper": {"folder": "~/Pics"},
     "wallhaven": {"exclude": ["cars"]}, "ui": {"fit": True, "size": 1.2}, "strip": {"size": 1.1}, "launcher": {"style": "atom", "size": 1.3, "material": "matte"},
     "motion": {"ring": "glide"}, "lock": {"face": "orbit", "depth": "on"}, "desk": {"clock": {"face": "monument", "date": "short"}, "widgets": ["clock"], "media": "L"},
     "displays": {"new": "none"}, "taskbar": {"gpus": "each", "follow": False, "material": "satin", "docked": {"frost": 0}}, "panels": {"material": "satin", "tint": "accent"},
@@ -346,13 +354,13 @@ class Before(unittest.TestCase):
         self.assertEqual([w for w, _ in options.problems(got)], ["the settings have 'materials.satin.sheen', which is none", "the settings have 'mine.kept', which is none"])
 
     def test_the_oldest_kinds(self):
-        self.assertEqual(self.settings({}), {"version": 5})
+        self.assertEqual(self.settings({}), {"version": 6})
         # one material for all the bars, another for the launcher; a 0 or "" that was "nothing chosen"
         old = {"bar": {"style": "liquid"}, "blur": {"style": "noise"}, "ui": {"top": 1.05, "size": 1.2},
                "surface_modifiers": {"taskbar_docked": {"adaptive": False, "scrim": 0.0, "tint": "", "tintAlpha": 0.0, "frost": 0.0},
                                      "sheets": {"tint": "accent", "tintAlpha": 0.3, "frost": 6}}}
         self.assertEqual(self.settings(old), {
-            "version": 5, "taskbar": {"material": "liquid", "docked": {"readable": False}}, "launcher": {"material": "none"},
+            "version": 6, "taskbar": {"material": "liquid", "docked": {"readable": False}}, "launcher": {"material": "none"},
             "panels": {"material": "liquid", "tint": "accent", "amount": 0.3, "frost": 6}, "ui": {"size": 1.2}, "strip": {"size": 1.26}})
 
     def test_a_screen_unplugged_keeps_what_it_wore(self):
@@ -373,7 +381,7 @@ class Before(unittest.TestCase):
 
     def test_capitals_counted(self):
         self.assertEqual(self.settings({"desk": {"date": "Long", "backing": " ALWAYS"}, "wallhaven_categories": "010"}),
-                         {"version": 5, "desk": {"clock": {"date": "long", "back": "shade"}}, "wallhaven": {"categories": "010"}})
+                         {"version": 6, "desk": {"clock": {"date": "long", "back": "shade"}}, "wallhaven": {"categories": "010"}})
 
     def test_the_desktop_of_format_3(self):
         """The clock was the desktop's only widget, the music a switch of its own."""
@@ -382,8 +390,37 @@ class Before(unittest.TestCase):
         self.assertEqual(got({"music": False, "backing": "off", "media": "L"}), {"widgets": ["clock"], "clock": {"back": "none"}, "media": "L"})
         self.assertEqual(got({"music": True, "date": "off", "backing": "auto"}), {"widgets": ["clock", "music"], "clock": {"date": "off", "back": "auto"}})
         look = names.look({"name": "Night", "format": 3, "set": {"desk.clock": "orbit", "desk.music": True, "ui.size": 1.1}, "layout": [{"id": "Q", "set": {"windows.tint": ""}}]})
-        self.assertEqual(look, {"name": "Night", "format": 4, "set": {"desk.clock.face": "orbit", "desk.widgets": ["clock", "music"], "ui.size": 1.1},
+        self.assertEqual(look, {"name": "Night", "format": 5, "set": {"desk.clock.face": "orbit", "desk.widgets": ["clock", "music"], "ui.size": 1.1},
                                 "layout": [{"id": "Q", "set": {"windows.tint": ""}}]})
+
+    def test_docked_migration_format_6(self):
+        """Format < 6: empty/auto/default values under taskbar.docked become "auto" ("as the bar"); real choices stay."""
+        # Empty tint, auto amount/frost, default readable=True all clear to default ("auto")
+        v5_empty = {"version": 5, "taskbar": {"tint": "primary", "docked": {"tint": "", "amount": "auto", "frost": "auto", "readable": True}}}
+        self.assertEqual(self.settings(v5_empty), {"version": 6, "taskbar": {"tint": "primary"}})
+        # Real choice (readable=False, surface tint, numeric frost/amount) stays
+        v5_real = {"version": 5, "taskbar": {"docked": {"tint": "", "amount": "auto", "frost": "auto", "readable": False}}}
+        self.assertEqual(self.settings(v5_real), {"version": 6, "taskbar": {"docked": {"readable": False}}})
+        # Per-screen empty tint over global non-auto tint becomes explicit "auto" (not inheriting global); screen readable=True over global False stays
+        v5_screens = {"version": 5, "taskbar": {"docked": {"tint": "surface", "amount": 0.4, "readable": False}},
+                      "screens": {"L": {"taskbar": {"docked": {"tint": "", "amount": "auto", "readable": True}}},
+                                  "Q": {"taskbar": {"docked": {"frost": "auto"}}}}}
+        self.assertEqual(self.settings(v5_screens), {
+            "version": 6, "taskbar": {"docked": {"tint": "surface", "amount": 0.4, "readable": False}},
+            "screens": {"L": {"taskbar": {"docked": {"tint": "auto", "amount": "auto", "readable": True}}}}})
+        # Format 6 already: explicit "" ("None added") and readable=True ("On") stay untouched
+        v6 = {"version": 6, "taskbar": {"tint": "primary", "docked": {"tint": "", "readable": True}}}
+        self.assertEqual(self.settings(v6), v6)
+        # Format 4 saved look: empty/default docked becomes "auto", real choices stay
+        look4 = {"name": "Day", "format": 4,
+                 "set": {"taskbar.docked.tint": "", "taskbar.docked.amount": "auto", "taskbar.docked.frost": "auto", "taskbar.docked.readable": True},
+                 "layout": [{"id": "Q", "set": {"taskbar.docked.tint": "", "taskbar.docked.readable": False}},
+                            {"id": "L", "set": {"taskbar.docked.tint": "surface", "taskbar.docked.readable": True}}]}
+        got = names.look(look4)
+        self.assertEqual(got["format"], 5)
+        self.assertEqual(got["set"], {"taskbar.docked.tint": "auto", "taskbar.docked.amount": "auto", "taskbar.docked.frost": "auto", "taskbar.docked.readable": "auto"})
+        self.assertEqual(got["layout"][0]["set"], {"taskbar.docked.tint": "auto", "taskbar.docked.readable": False})
+        self.assertEqual(got["layout"][1]["set"], {"taskbar.docked.tint": "surface", "taskbar.docked.readable": "auto"})
 
     def test_what_a_new_screen_got_in_format_4(self):
         got = lambda bar: {k: v for k, v in self.settings({"version": 4, "taskbar": bar}).items() if k != "version"}
@@ -411,7 +448,7 @@ class Before(unittest.TestCase):
                           {"id": "L", "main": False, "x": -1536, "image": "/l.jpg", "size": 1.2, "materials": {"taskbar": "solid"},
                            "places": {"windows": {"tint": "primary", "amount": 0.4}, "keys": {"material": "satin"}}}]}
         got = names.look(old, self.base)
-        self.assertEqual((got["name"], got["format"], got["lead"]), ("Night", 4, "Q"))
+        self.assertEqual((got["name"], got["format"], got["lead"]), ("Night", 5, "Q"))
         self.assertEqual(got["set"], {"launcher.style": "atom", "launcher.size": 1.1, "strip.size": 1.4, "ui.size": 1.0, "ui.fit": True, "lock.face": "still",
                                       "lock.depth": "off", "icons.set": "zed", "lights.razer.brightness": 40, "materials.satin.sheen": 0.7})
         q, lap = got["layout"]

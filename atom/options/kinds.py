@@ -46,23 +46,30 @@ class Kind:
 class Switch(Kind):
     empty = False
 
+    def __init__(self, auto=False):
+        self.auto = auto
+
     def near(self, v):
+        if self.auto and v == "auto":
+            return v
         return v if isinstance(v, bool) else None
 
     def parse(self, text):
         s = str(text).strip().lower()
+        if self.auto and s in ("auto", "as the bar"):
+            return "auto"
         if s not in TRUE + FALSE:
             raise Wrong(self.takes())
         return s in TRUE
 
     def say(self, v):
-        return "on" if v else "off"
+        return "auto" if v == "auto" else "on" if v else "off"
 
     def takes(self):
-        return "on or off"
+        return "on, off, or auto" if self.auto else "on or off"
 
     def js(self):
-        return {"kind": "switch"}
+        return {"kind": "switch"} | ({"auto": True} if self.auto else {})
 
 
 class Choice(Kind):
@@ -173,27 +180,33 @@ class Number(Kind):
 
 
 class Colour(Kind):
-    """#rrggbb, or one of the palette's by name (`roles`); "": none of its own."""
+    """#rrggbb, or one of the palette's by name (`roles`); "": none of its own; `auto`: or "auto", follows another."""
 
-    def __init__(self, roles=()):
+    def __init__(self, roles=(), auto=False):
         self.roles = tuple(roles)
+        self.auto = auto
 
     def near(self, v):
         s = v.strip().lower() if isinstance(v, str) else None
-        return s if s is not None and (s == "" or s in self.roles or re.fullmatch(r"#[0-9a-f]{6}", s)) else None
+        return s if s is not None and (s == "" or (self.auto and s == "auto") or s in self.roles or re.fullmatch(r"#[0-9a-f]{6}", s)) else None
 
     def parse(self, text):
         s = str(text).strip().lower()
-        return "" if s in ("", "none", "auto") else super().parse(s)
+        if self.auto and s in ("auto", "as the bar"):
+            return "auto"
+        return "" if s in ("", "none") or (not self.auto and s == "auto") else super().parse(s)
+
+    def text(self, v):
+        return v if v == "auto" else self.say(v)
 
     def say(self, v):
-        return v or "none"
+        return "auto" if v == "auto" else v or "none"
 
     def takes(self):
-        return ", ".join([*self.roles, "#rrggbb"]) + " or none"
+        return ", ".join([*self.roles, "#rrggbb"] + (["auto"] if self.auto else [])) + " or none"
 
     def js(self):
-        return {"kind": "colour", "roles": list(self.roles)}
+        return {"kind": "colour", "roles": list(self.roles)} | ({"auto": True} if self.auto else {})
 
 
 class Text(Kind):

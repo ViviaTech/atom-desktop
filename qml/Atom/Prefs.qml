@@ -43,7 +43,7 @@ Item {
     // `v` as option `o` can have it (a number past an end is that end), undefined where it makes no sense: atom/options/kinds.py near()
     function near(o, v) {
         switch (o.kind) {
-        case "switch": return typeof v === "boolean" ? v : undefined
+        case "switch": return (o.auto && v === "auto") || typeof v === "boolean" ? v : undefined
         case "number": {
             if (o.auto && v === "auto") return v
             if (typeof v !== "number" || !isFinite(v)) return undefined
@@ -56,7 +56,7 @@ Item {
         }
         case "colour": {
             const s = typeof v === "string" ? v.trim().toLowerCase() : null
-            return s !== null && (s === "" || o.roles.indexOf(s) >= 0 || /^#[0-9a-f]{6}$/.test(s)) ? s : undefined
+            return s !== null && (s === "" || (o.auto && s === "auto") || o.roles.indexOf(s) >= 0 || /^#[0-9a-f]{6}$/.test(s)) ? s : undefined
         }
         case "text": return typeof v === "string" ? v.trim() : undefined
         case "list": return Array.isArray(v) ? v : undefined
@@ -77,12 +77,19 @@ Item {
         if (!o) { console.warn("Atom has no setting called", path); return undefined }
         return chosen(o, path, on)
     }
+    // (a settings.json from before format 6 had "" and true as taskbar.docked's own defaults: treat them as "auto" until migrated)
+    function fromFile(path, x, isScreen) {
+        if ((value.version || 1) >= 6 || !path.startsWith("taskbar.docked.")) return x
+        if (path === "taskbar.docked.tint" && x === "") return "auto"
+        if (path === "taskbar.docked.readable" && x === true) return isScreen && at(value, path) === false ? true : "auto"
+        return x
+    }
     // (what's declared of it in hand: the options of a thing that's just going aren't in `option()` any more)
     function chosen(o, path, on) {
         const pal = on && typeof on === "object" ? on : null, v = (pal && pal.values) || ({})
         const id = pal ? (v._display ? v._display.id : "") : on || ""
         const worn = o.each ? tried("set", pal && pal.output) : trying && trying.set
-        for (const x of [v._set && v._set[path], worn && worn[path], o.each && id ? at((value.screens || {})[id], path) : undefined, at(value, path)]) {
+        for (const x of [v._set && v._set[path], worn && worn[path], o.each && id ? fromFile(path, at((value.screens || {})[id], path), true) : undefined, fromFile(path, at(value, path), false)]) {
             const r = near(o, x)
             if (r !== undefined) return r
         }
@@ -118,7 +125,7 @@ Item {
     // What's being tried on (customize/Choices.qml), worn at once: the command that keeps it follows, and then this goes.
     // { on: a screen's name or "all", set: { setting: value }, bar: { a bar style's option: value } }, or null
     property var trying: null
-    function tried(what, screen) { return trying && trying[what] && screen && (trying.on === "all" || trying.on === screen) ? trying[what] : null }
+    function tried(what, screen) { return trying && trying[what] && (trying.on === "all" || (screen && trying.on === screen)) ? trying[what] : null }
 
     // ---- the materials ----
     readonly property url grain: Qt.resolvedUrl("grain.png")       // the matte finish's grain (Backdrop, previews)
@@ -171,6 +178,14 @@ Item {
         for (const k of addsOf[place] || []) out[k] = get(place + "." + k, pal)
         return out
     }
+    // what `area` actually wears: for `taskbar.docked`, anything left as "auto" ("as the bar") follows `taskbar`
+    function wornAdds(area, pal) {
+        const a = adds(area, pal)
+        if (area !== "taskbar.docked") return a
+        const b = adds("taskbar", pal), out = {}
+        for (const k in a) out[k] = a[k] === "auto" ? b[k] : a[k]
+        return out
+    }
     // nothing added: { setting: how it is until chosen }
     function asItComes(place) {
         const out = {}
@@ -213,7 +228,7 @@ Item {
     readonly property var controlGlass: ({ light: { color: "#ffffff", amount: 0.6, frost: 0 }, dark: { color: "#000000", amount: 0.6, frost: 0 } })
     // the glass a place wears: its own, but for what was chosen there. `control`: the taskbar's
     function glass(area, pal, control) {
-        const own = (control ? controlGlass : cardGlass)[pal && pal.light ? "light" : "dark"], a = adds(area, pal)
+        const own = (control ? controlGlass : cardGlass)[pal && pal.light ? "light" : "dark"], a = wornAdds(area, pal)
         return { color: a.tint ? tintColor(a.tint, pal) : own.color, amount: amount(a.amount, own.amount), frost: amount(a.frost, own.frost) }
     }
     // How much of the palette's darkest surface (the lightest, in a light one) must lie over `behind` (the worst that can
@@ -226,21 +241,27 @@ Item {
         for (let i = 0; i < 10; i++) { const mid = (lo + hi) / 2; if (reads(mid)) hi = mid; else lo = mid }
         return hi
     }
+    // How much shade "Keep text readable" would add over `behind` after the place's own colour/glass (0: text already reads)
+    function readableNeed(area, mat, pal, behind, control) {
+        if (!pal || !materialSeeThrough(mat)) return 0
+        const a = wornAdds(area, pal), liquid = mat === "liquid"
+        let bg = C.rgb(behind !== undefined ? behind : pal.light ? "#000000" : "#ffffff")
+        if (liquid) { const g = glass(area, pal, control); bg = C.mix(bg, C.rgb(g.color), g.amount) }
+        else if (a.tint) bg = C.mix(bg, C.rgb(tintColor(a.tint, pal)), amount(a.amount, tintAmount))
+        return readable(pal, bg)
+    }
     // What lies over a place's material `mat`: its tint (Liquid glass takes that as its own: glass()), then what keeps text
     // readable. `behind`: the worst that can show through (undefined: a window as bright as the text). -> { color, alpha }
     function coat(area, mat, pal, behind, control) {
-        const a = adds(area, pal), liquid = mat === "liquid"
+        const a = wornAdds(area, pal), liquid = mat === "liquid"
         const tint = !liquid && a.tint ? { color: tintColor(a.tint, pal), alpha: amount(a.amount, tintAmount) } : { color: "transparent", alpha: 0 }
         if (!a.readable || !pal || !materialSeeThrough(mat)) return tint
-        let bg = C.rgb(behind !== undefined ? behind : pal.light ? "#000000" : "#ffffff")
-        if (liquid) { const g = glass(area, pal, control); bg = C.mix(bg, C.rgb(g.color), g.amount) }
-        else if (tint.alpha > 0) bg = C.mix(bg, C.rgb(tint.color), tint.alpha)
-        return over(tint, { color: pal.surfaceLowest, alpha: readable(pal, bg) })
+        return over(tint, { color: pal.surfaceLowest, alpha: readableNeed(area, mat, pal, behind, control) })
     }
     // What a place's text lies on at its worst (a window as bright as the text behind see-through glass), with what the place adds
     // and a card's own veil over it; null where nothing shows through, or what keeps text readable is off (RicePalette.ground)
     function ground(area, mat, pal) {
-        if (!pal || !materialSeeThrough(mat) || !adds(area, pal).readable) return null
+        if (!pal || !materialSeeThrough(mat) || !wornAdds(area, pal).readable) return null
         let bg = C.rgb(pal.light ? "#000000" : "#ffffff")
         if (mat === "liquid") { const g = glass(area, pal, false); bg = C.mix(bg, C.rgb(g.color), g.amount) }
         const c = coat(area, mat, pal)
@@ -273,7 +294,7 @@ Item {
     // The docked taskbar's layer (the bar's plate, qml/AtomBar/GlassStyle.qml, and FloorWindow), `k` 0..1 as it docks. Over a material
     // that shows what's behind it follows how busy the wallpaper is there, and more once a window goes under the bar.
     function dockedLayer(mat, pal, strip, overflowing, k) {
-        const a = adds("taskbar.docked", pal), none = { color: "transparent", alpha: 0, frost: 0 }
+        const a = wornAdds("taskbar.docked", pal), none = { color: "transparent", alpha: 0, frost: 0 }
         if (!(k > 0.001)) return none
         const own = coat("taskbar.docked", mat, pal, overflowing ? undefined : behindStrip(strip, pal), true)
         if (!a.readable || !pal || !materialSeeThrough(mat)) return { color: own.color, alpha: own.alpha * k, frost: 0 }

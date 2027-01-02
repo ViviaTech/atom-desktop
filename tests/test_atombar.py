@@ -26,6 +26,9 @@ class Logic(unittest.TestCase):
     def test_moves(self):
         passes(self, "tst_atombar_edit.qml")
 
+    def test_styles_and_preview(self):
+        passes(self, "tst_atombar_style.qml")
+
 
 class Styles(unittest.TestCase):
     """The built-in bar styles (qml/AtomBar/styles/README.md)."""

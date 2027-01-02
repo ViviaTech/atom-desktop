@@ -19,5 +19,5 @@ SettingRow {
         usual: row.own
         onMoved: v => row.o.auto && Math.abs(v - row.own) < row.o.step / 2 ? row.give("auto") : row.give(v)
     }
-    RowHead { id: head; row: row; now: row.c.text(row.o, row.byItself ? row.own : row.is) }
+    RowHead { id: head; row: row; now: row.byItself && row.spec.autoName ? row.spec.autoName : row.c.text(row.o, row.byItself ? row.own : row.is) }
 }

@@ -38,6 +38,7 @@ import QtQuick
 //                 island's outline follows them: Rice BarContext.radius, flush)
 //   islandInset   how far inside its island's rect its look is drawn (a tile on a plate)
 //   docks      false = the bar never turns into its docked look (`docked`, `dock` stay off)
+//   whole      true = one plate under everything all the time (Full, Drawer)
 //   packed     true = on a "Fit content" bar the zones sit side by side, as long as their widgets need
 // Any of the three components may be null. Motion stays calm: critically damped springs (Rice Spring), never sudden.
 Item {
@@ -54,5 +55,6 @@ Item {
     property bool islandFlush: true
     property real islandInset: 0
     property bool docks: true
+    property bool whole: false
     property bool packed: false
 }

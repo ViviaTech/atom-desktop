@@ -10,6 +10,8 @@ lock (screens.screens()): one that only reads leaves the state as it is. A new i
   shell reads them; settings.v2.json and presets.v2.json are what they were. `atom install` does it too, before the new shell starts.
 7 (2026-12-26, 3.0): the desktop is a list of widgets (atom/desk): the clock's settings are the clock's (their format 4), and the
   places Atom kept for the old ones go (cache/layout, cache/lock).
+8 (2027-01-02): taskbar.docked.* defaults to "auto" ("as the bar") so the docked plate follows the bar's own choices until
+  overridden (settings format 6, saved looks format 5; empty/auto docked values become "as the bar", real choices stay).
 """
 from pathlib import Path
 import re
@@ -19,7 +21,7 @@ from . import util
 from .util import STATE
 
 VERSION_FILE = STATE / "state-version"
-VERSION = 7
+VERSION = 8
 
 
 def version():

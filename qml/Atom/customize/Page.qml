@@ -226,6 +226,11 @@ Item {
     // on, else the Control Center.
     readonly property string shows: !page.wanted || !stage.up || stage.fresh ? "" : page.at[0] === "panels" && (page.at[1] === "keyboard" || page.at[1] in Shell.panels) ? page.at[1] : "control"
     onShowsChanged: if (page.shows) Shell.show(page.shows)
+    // On Taskbar > Material the picture shows the free bar; on "When a window touches it" it shows the docked plate.
+    readonly property string barPreview: !page.wanted || !stage.up || page.peeking || page.at[0] !== "taskbar" ? ""
+        : page.at[1] === "material" ? "free"
+        : page.at[1] === "docked" ? "docked" : ""
+    onBarPreviewChanged: if (page.wanted || !Shell.looking || Shell.screen === page.screenName) Shell.barPreview = page.barPreview
 
     // ---- all that's round it ----
     Item {
@@ -485,4 +490,5 @@ Item {
     Connections { target: Shell; function onArgsChanged() { if (page.wanted) page.goAsked() } }
     function under() { return Shell.under && Shell.under.kind === "launcher" ? "launcher" : "" }
     Component.onCompleted: { page.over = page.under(); page.goAsked(); keys.forceActiveFocus(); here.ask(); Hotkeys.ears() }
+    Component.onDestruction: if (Shell.screen === page.screenName && Shell.barPreview) Shell.barPreview = ""
 }
