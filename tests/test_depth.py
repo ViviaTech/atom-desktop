@@ -470,5 +470,90 @@ class Job(unittest.TestCase):
         self.assertFalse((self.t / "m/model").exists())
 
 
+class HeroNear(unittest.TestCase):
+    """depth.hero_near: 774 px wide greyscale PNG, hero's own proportions, p2..p98 -> 0..255, MaxFilter(19), GaussianBlur(6.5)."""
+
+    def test_scaling_percentiles_maxfilter_and_gaussian_blur(self):
+        from PIL import ImageFilter
+
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        hero = tmp / "hero.jpg"
+        Image.new("RGB", (1920, 620), (40, 40, 40)).save(hero, format="JPEG")
+
+        class OutlierRampModel:
+            class Input:
+                name = "pixel_values"
+
+            def get_inputs(self):
+                return [self.Input()]
+
+            def run(self, _, feeds):
+                _, _, h, w = feeds["pixel_values"].shape
+                d = np.full((h, w), 10.0, np.float32)
+                # Foreground block in the middle at 20.0 (25% of area -> p98 == 20.0, p2 == 10.0)
+                d[h // 4:3 * h // 4, w // 4:3 * w // 4] = 20.0
+                # 0.5% extreme low outliers and 0.5% extreme high outliers must be clipped by p2/p98
+                d[0, :w // 2] = -5000.0
+                d[-1, :w // 2] = 5000.0
+                return [d[None]]
+
+        out = depth.hero_near(hero, OutlierRampModel())
+        self.assertEqual(out.mode, "L")
+        self.assertEqual(out.size, (774, 250))
+
+        # Reference computed directly from the same model output
+        mh, mw = depth.input_size(1920, 620)[1], depth.input_size(1920, 620)[0]
+        raw = OutlierRampModel().run(None, {"pixel_values": np.zeros((1, 3, mh, mw), np.float32)})[0][0]
+        lo, hi = np.percentile(raw, (2, 98))
+        self.assertAlmostEqual(float(lo), 10.0, places=3)
+        self.assertAlmostEqual(float(hi), 20.0, places=3)
+        norm = np.clip((raw - lo) / (hi - lo), 0.0, 1.0).astype(np.float32)
+        u8 = (np.asarray(Image.fromarray(norm, "F").resize((774, 250), Image.BILINEAR), np.float32) * 255 + 0.5).astype(np.uint8)
+        expected = Image.fromarray(u8, "L").filter(ImageFilter.MaxFilter(19)).filter(ImageFilter.GaussianBlur(6.5))
+        self.assertTrue(np.array_equal(np.asarray(out), np.asarray(expected)))
+
+        arr = np.asarray(out)
+        # Center of foreground is 255; far background away from the dilated edge is 0
+        self.assertEqual(int(arr[125, 387]), 255)
+        self.assertEqual(int(arr[10, 760]), 0)
+        # MaxFilter(19) expanded the block edge outward by 9 px (193.5 -> 184.5), then GaussianBlur(6.5) softened it:
+        # at x = 186 (7.5 px outside original edge, 1.5 px inside dilated edge) it stays well above midpoint (~160 vs ~32 undilated)
+        self.assertGreater(int(arr[125, 186]), 140)
+        # And the blurred border contains intermediate greyscale values
+        band = arr[125, 165:195]
+        self.assertTrue(((band > 15) & (band < 240)).any())
+
+    def test_flat_depth_and_extreme_aspect_ratio_and_atomic_save(self):
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        flat_hero = tmp / "strip.png"
+        Image.new("RGB", (4000, 100), (120, 120, 120)).save(flat_hero)
+
+        seen_shapes = []
+
+        class FlatModel:
+            class Input:
+                name = "pixel_values"
+
+            def get_inputs(self):
+                return [self.Input()]
+
+            def run(self, _, feeds):
+                x = feeds["pixel_values"]
+                seen_shapes.append(x.shape)
+                return [np.full((1, x.shape[2], x.shape[3]), 3.5, np.float32)]
+
+        dest = tmp / "out/strip-near.png"
+        depth.make_hero_near(flat_hero, dest, FlatModel())
+        self.assertTrue(dest.is_file())
+        self.assertEqual(len(seen_shapes), 1)
+        self.assertLessEqual(max(seen_shapes[0][2], seen_shapes[0][3]), 2044)
+        with Image.open(dest) as im:
+            self.assertEqual(im.mode, "L")
+            self.assertEqual(im.size, (774, round(100 * 774 / 4000)))
+            self.assertEqual(im.getextrema(), (0, 0))
+        # Second call does not re-run the model when file exists
+        depth.make_hero_near(flat_hero, dest, lambda: (_ for _ in ()).throw(AssertionError("re-ran")))
+
+
 if __name__ == "__main__":
     unittest.main()

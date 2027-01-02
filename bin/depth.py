@@ -4,6 +4,8 @@
     depth.py job         set up if needed, then work through the queue and have the desktop and the lock screen
                          laid out again; one job at a time (a second start asks the running one for another round).
                          Without a connection to download with, it stays and goes on once there is one
+    depth.py games       depth maps for the launcher's game heroes (only when the runtime and model are already
+                         installed; never downloads anything; low priority, one at a time, then rewrites launcher.json)
     depth.py setup       only the setup: the venv (pinned: atom/data/depth-requirements.txt) and the model
                          (pinned by sha256), with progress in ~/.cache/rice/depth/status.json (the Customize page)
     depth.py status      the state, as JSON
@@ -11,6 +13,7 @@
     depth.py remove      delete the venv, the model and every result (frees the disk; the effect stays off)
     depth.py enable|disable|doctor     the native module's hooks (rice.py modules enable|disable depth)
     depth.py compute     (inside the venv) the queued screens' pictures
+    depth.py games-compute  (inside the venv) depth maps for installed games' heroes that lack one
 
 The launcher half runs on the system Python with the standard library; the work runs in the venv, which has
 onnxruntime. Nothing here waits on the desktop: what's on it moves and fades by itself when the results are ready.
@@ -244,6 +247,96 @@ def compute():
     return 0
 
 
+class _SessionError(RuntimeError):
+    """The depth model itself could not be opened (not a broken input picture)."""
+
+
+def games():
+    """Depth maps for the launcher's game heroes: only when the runtime and model are already installed
+    (never downloads anything), low priority, one job at a time."""
+    if not depth.installed():
+        return 0
+    depth.DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        os.nice(5)
+    except OSError:
+        pass
+    lock_path = depth.DIR / "games.lock"
+    again_path = depth.DIR / "games.again"
+    with open(lock_path, "a+") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            again_path.touch()      # (one runs: it takes another round when it's done)
+            return 0
+        py = depth.VENV / "bin/python"
+        for _ in range(4):          # (a new or changed hero while it worked: another round)
+            again_path.unlink(missing_ok=True)
+            if not depth.installed():
+                return 0
+            r = subprocess.run([str(py), "-I", str(Path(__file__).resolve()), "games-compute"],
+                               capture_output=True, text=True)
+            if r.returncode:
+                raw = (r.stderr or r.stdout).strip()
+                util.warn("depth: game-art compute failed: %s", raw[-2000:])
+                return 1
+            if not again_path.exists():
+                break
+    return 0
+
+
+def games_compute(dirs=None, cache=None, db=None, userdata=None, custom=None, art_cache=None):
+    """(in the venv) Make missing depth maps for installed games' heroes, then write launcher.json again.
+    A broken picture is marked failed for its current version so it never stops the others or retries forever."""
+    from atom import home
+    if not depth.model_path().is_file():
+        return 0
+    pending = home.pending_near(dirs=dirs, cache=cache, userdata=userdata, custom=custom, art_cache=art_cache)
+    if not pending:
+        return 0
+
+    def _open_session():
+        try:
+            return depth.session(depth.model_path())
+        except Exception as e:
+            raise _SessionError(e) from e
+
+    sess = functools.cache(_open_session)
+    made = 0
+    for hero, out_path, fail_path in pending:
+        if out_path.is_file() or fail_path.is_file():
+            continue
+        try:
+            st = os.stat(hero)
+        except OSError:
+            continue
+        nkey = home.near_key(hero, st)
+        out_path = out_path.with_name(f"{nkey}-near.png")
+        fail_path = fail_path.with_name(f"{nkey}-near.failed")
+        if out_path.is_file() or fail_path.is_file():
+            continue
+        t = time.monotonic()
+        try:
+            depth.make_hero_near(hero, out_path, sess)
+        except _SessionError as e:
+            util.warn("depth: can't open model %s: %s", depth.model_path(), e)
+            if made:
+                home.write(trigger=False, dirs=dirs, cache=cache, db=db, userdata=userdata, custom=custom, art_cache=art_cache)
+            return 1
+        except Exception as e:
+            util.warn("depth: hero %s failed: %s", hero, e)
+            try:
+                util.write_if_changed(fail_path, f"{type(e).__name__}: {e}\n")
+            except OSError as we:
+                util.warn("depth: can't record failed hero %s: %s", fail_path, we)
+            continue
+        made += 1
+        util.log("depth: hero %s (%.1f s)", Path(hero).name, time.monotonic() - t)
+    if made:
+        home.write(trigger=False, dirs=dirs, cache=cache, db=db, userdata=userdata, custom=custom, art_cache=art_cache)
+    return 0
+
+
 # ---------------------------------------------------------------------------------------------- hooks
 
 def start_job():
@@ -272,7 +365,7 @@ def remove():
     for p in (depth.VENV, depth.MODELS):
         shutil.rmtree(p, ignore_errors=True)
     for f in depth.DIR.glob("*"):
-        if f.name not in ("job.lock",):
+        if f.name not in ("job.lock", "games.lock"):
             f.unlink(missing_ok=True)
     status(state="idle", step="", progress=0, message="")
     return 0
@@ -297,6 +390,10 @@ def main(argv):
     cmd = argv[1] if len(argv) > 1 else ""
     if cmd == "job":
         return job()
+    if cmd == "games":
+        return games()
+    if cmd == "games-compute":
+        return games_compute()
     if cmd == "setup":
         try:
             setup()

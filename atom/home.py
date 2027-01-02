@@ -8,11 +8,17 @@
   usage   when each app was last used and how much (KActivities' score cache, what Kicker's recents read),
           keyed by desktop file id
   each game also carries Steam's own `played` (minutes) and `lastPlayed` (unix time) when Steam has them
-  (userdata/<id>/config/localconfig.vdf, read only: the most recent of its accounts wins)
+  (userdata/<id>/config/localconfig.vdf, read only: the most recent of its accounts wins), plus two derived
+  pictures kept under ~/.cache/rice/game-art/:
+    - a trimmed copy of `logo` cut to visible pixels (alpha > 24), with `logoSize: [w, h]` (falling back to the
+      original path, with its size when readable, if it cannot be made)
+    - `near`: a 774 px wide greyscale depth map of `hero`, made in the background by bin/depth.py only when the
+      depth runtime and model are already installed
 
 `rice.py launcher-data` writes it to ~/.cache/rice/launcher.json (atomically, only when it changed): the
 launcher runs it as it opens and reads the file live (WatchedJson). Nothing here is slow: a directory walk
 of the games' art and one read-only query."""
+import hashlib
 import json
 import os
 import re
@@ -21,7 +27,7 @@ from contextlib import closing
 import time
 from pathlib import Path
 
-from . import util
+from . import depth, util
 
 HOME = Path.home()
 STEAM_CACHE = HOME / ".local/share/Steam/appcache/librarycache"
@@ -29,6 +35,11 @@ STEAM_USERDATA = HOME / ".local/share/Steam/userdata"
 CUSTOM_ART = util.CONFIG / "game-art"
 ACTIVITY_DB = HOME / ".local/share/kactivitymanagerd/resources/database"
 OUT = util.CACHE / "launcher.json"
+GAME_ART = util.CACHE / "game-art"
+
+LOGO_VERSION = 1
+NEAR_VERSION = 1
+_ALPHA_LUT = [0] * 25 + [255] * 231         # alpha > 24 -> 255, alpha <= 24 -> 0
 
 # the art's file names, best first: newer games keep them in hashed subfolders, older ones flat
 ART = {"portrait": ("library_600x900.jpg", "library_capsule.jpg"), "hero": ("library_hero.jpg",),
@@ -62,9 +73,9 @@ def all_desktop_ids(dirs=None):
     return out
 
 
-def custom_art(did, root=CUSTOM_ART):
+def custom_art(did, root=None):
     """Custom art for any desktop id: <root>/<stem or id>/<role>.{png,jpg,jpeg,webp}."""
-    root = Path(root)
+    root = Path(CUSTOM_ART if root is None else root)
     if not root.is_dir():
         return {}
     stem = did[:-len(".desktop")] if did.endswith(".desktop") else did
@@ -96,9 +107,9 @@ def steam_games(dirs=None):
     return out
 
 
-def art(appid, cache=STEAM_CACHE):
+def art(appid, cache=None):
     """A game's art in Steam's library cache: role -> file path ("" roles left out)."""
-    root = Path(cache) / str(appid)
+    root = Path(STEAM_CACHE if cache is None else cache) / str(appid)
     if not root.is_dir():
         return {}
     files = {}
@@ -120,12 +131,12 @@ GRID = {"portrait": "p", "hero": "_hero", "logo": "_logo", "header": ""}
 GRID_TYPES = (".png", ".jpg", ".jpeg")
 
 
-def grid_art(appid, userdata=STEAM_USERDATA):
+def grid_art(appid, userdata=None):
     """A game's custom art in Steam's grid folders: role -> file path (the most recently changed account wins)."""
     n = int(appid)
     key = str(n >> 32 if n > 0xFFFFFFFF else n)
     try:
-        dirs = sorted(Path(userdata).glob("*/config/grid"), key=lambda d: d.stat().st_mtime)
+        dirs = sorted(Path(STEAM_USERDATA if userdata is None else userdata).glob("*/config/grid"), key=lambda d: d.stat().st_mtime)
     except OSError:
         return {}
     out = {}
@@ -137,11 +148,11 @@ def grid_art(appid, userdata=STEAM_USERDATA):
     return out
 
 
-def usage(db=ACTIVITY_DB):
+def usage(db=None):
     """desktop id -> {"last": unix time, "score": KActivities' score}, every activity together."""
     out = {}
     try:
-        with closing(sqlite3.connect(f"file:{db}?mode=ro", uri=True)) as c:     # (a with on the connection alone commits, never closes)
+        with closing(sqlite3.connect(f"file:{ACTIVITY_DB if db is None else db}?mode=ro", uri=True)) as c:     # (a with on the connection alone commits, never closes)
             rows = c.execute("select targettedResource, cachedScore, lastUpdate from ResourceScoreCache "
                              "where targettedResource like 'applications:%'").fetchall()
     except sqlite3.Error:
@@ -160,26 +171,90 @@ BANNER_ZONES = {"top": (0.5, 0.0, 0.87, 0.13), "hero": (0.13, 0.13, 0.55, 0.54),
 LIGHT = util.CACHE / "art-light.json"
 
 
-def banner_light(path, known):
-    try:
-        key = f"{path}:{os.stat(path).st_mtime_ns}:{len(BANNER_ZONES)}"      # (new zones: measured again)
-    except OSError:
-        return None
+def banner_light(path, known, st=None):
+    if st is None:
+        try:
+            st = os.stat(path)
+        except OSError:
+            return None
+    key = f"{path}:{st.st_mtime_ns}:{len(BANNER_ZONES)}"            # (new zones: measured again)
     if key not in known:
         from . import palette
         try:
             known[key] = palette.zone_light(path, BANNER_ZONES)
-        except Exception:                   # (an unreadable picture: no measure, the launcher stays careful)
-            return None
+        except Exception:                   # (an unreadable picture: no measure, don't retry until it changes)
+            known[key] = None
     return known[key]
 
 
-def steam_playtime(userdata=STEAM_USERDATA):
+def logo_key(path, st=None):
+    if st is None:
+        st = os.stat(path)
+    return hashlib.sha1(f"logo:{LOGO_VERSION}:{path}:{st.st_mtime_ns}:{st.st_size}:{st.st_ino}".encode()).hexdigest()[:16]
+
+
+def near_key(path, st=None):
+    if st is None:
+        st = os.stat(path)
+    return hashlib.sha1(
+        f"near:{NEAR_VERSION}:{depth.HERO_WIDE}:{depth.MODEL['sha256']}:{path}:{st.st_mtime_ns}:{st.st_size}:{st.st_ino}".encode()
+    ).hexdigest()[:16]
+
+
+def _trim_logo(src, key, art_cache):
+    """Cut transparent margins (alpha <= 24) of `src` into `art_cache/<key>-logo.png`.
+    Returns (cache_entry, cacheable)."""
+    from PIL import Image
+    orig_size = None
+    try:
+        with Image.open(src) as im:
+            if im.width > 0 and im.height > 0:
+                orig_size = [im.width, im.height]
+            if "A" in im.getbands() or "transparency" in im.info:
+                work = im.convert("RGBA")
+                bbox = work.getchannel("A").point(_ALPHA_LUT).getbbox()
+            else:
+                work = im.convert("RGB")
+                bbox = (0, 0, work.width, work.height) if work.width > 0 and work.height > 0 else None
+            if not bbox:
+                return {"failed": True, "size": orig_size}, True
+            trimmed = work.crop(bbox) if bbox != (0, 0, work.width, work.height) else work
+            trimmed_size = [trimmed.width, trimmed.height]
+    except Exception as e:
+        util.warn("home: logo %s: %s", src, e)
+        return {"failed": True, "size": orig_size}, True
+
+    fname = f"{key}-logo.png"
+    dest = art_cache / fname
+    tmp = art_cache / f".{fname}.{os.getpid()}.tmp.png"
+    try:
+        art_cache.mkdir(parents=True, exist_ok=True)
+        trimmed.save(tmp, format="PNG", compress_level=1)
+        tmp.replace(dest)
+    except OSError as e:
+        util.warn("home: can't save trimmed logo %s: %s", dest, e)
+        tmp.unlink(missing_ok=True)
+        return {"failed": True, "size": orig_size}, False
+    return {"file": fname, "size": trimmed_size}, True
+
+
+def _valid_size(v):
+    return isinstance(v, list) and len(v) == 2 and all(isinstance(n, int) and not isinstance(n, bool) and n > 0 for n in v)
+
+
+def _list_dir(path):
+    try:
+        return set(os.listdir(path))
+    except OSError:
+        return set()
+
+
+def steam_playtime(userdata=None):
     """{appid: {"played": minutes, "lastPlayed": unix}} from Steam's localconfig.vdf (its "apps" section: every
     game the account launched). Text VDF, read by line: an app id opens a block, its Playtime/LastPlayed keys follow."""
     out = {}
     try:
-        files = sorted(userdata.glob("*/config/localconfig.vdf"), key=lambda f: f.stat().st_mtime)
+        files = sorted(Path(STEAM_USERDATA if userdata is None else userdata).glob("*/config/localconfig.vdf"), key=lambda f: f.stat().st_mtime)
     except OSError:
         return out
     for f in files:                                 # (oldest first: the newest account wins)
@@ -200,22 +275,17 @@ def steam_playtime(userdata=STEAM_USERDATA):
     return out
 
 
-def build(dirs=None, cache=STEAM_CACHE, db=ACTIVITY_DB, userdata=STEAM_USERDATA, custom=CUSTOM_ART):
+def _discover_games(dirs=None, cache=None, userdata=None, custom=None, playtime=True):
+    """{desktop_id: raw game dict (+ appid & playtime for Steam games)} before derived cache art."""
+    cache = STEAM_CACHE if cache is None else cache
+    userdata = STEAM_USERDATA if userdata is None else userdata
+    custom = CUSTOM_ART if custom is None else custom
     games = {}
-    try:
-        known = json.loads(LIGHT.read_text())
-    except (OSError, ValueError):
-        known = {}
-    before = dict(known)
-    played = steam_playtime(userdata)
+    played = steam_playtime(userdata) if playtime else {}
     for did, appid in steam_games(dirs).items():
         # custom art overrides Steam's grid art, which overrides Steam's library cache (role by role)
         a = {**art(appid, cache), **grid_art(appid, userdata), **custom_art(did, custom)}
         games[did] = dict(a, appid=appid, **played.get(appid, {}))
-        if a.get("hero"):
-            light = banner_light(a["hero"], known)
-            if light:
-                games[did]["light"] = light
     if Path(custom).is_dir():
         for did in sorted(all_desktop_ids(dirs)):
             if did in games:
@@ -224,21 +294,149 @@ def build(dirs=None, cache=STEAM_CACHE, db=ACTIVITY_DB, userdata=STEAM_USERDATA,
             if not a:
                 continue
             games[did] = dict(a)
-            if a.get("hero"):
-                light = banner_light(a["hero"], known)
+    return games
+
+
+def pending_near(dirs=None, cache=None, userdata=None, custom=None, art_cache=None):
+    """[(hero_path, out_path, fail_path)] for installed games whose hero depth map is missing and not failed."""
+    art_cache = Path(GAME_ART if art_cache is None else art_cache)
+    existing = _list_dir(art_cache)
+    games = _discover_games(dirs=dirs, cache=cache, userdata=userdata, custom=custom, playtime=False)
+    out, seen = [], set()
+    for g in games.values():
+        hero = g.get("hero")
+        if not hero:
+            continue
+        try:
+            st = os.stat(hero)
+        except OSError:
+            continue
+        nkey = near_key(hero, st)
+        if nkey in seen:
+            continue
+        seen.add(nkey)
+        near_name = f"{nkey}-near.png"
+        fail_name = f"{nkey}-near.failed"
+        if near_name in existing or fail_name in existing:
+            continue
+        out.append((hero, art_cache / near_name, art_cache / fail_name))
+    return out
+
+
+def _build(dirs=None, cache=None, db=None, userdata=None, custom=None, art_cache=None):
+    art_cache = Path(GAME_ART if art_cache is None else art_cache)
+    games = _discover_games(dirs=dirs, cache=cache, userdata=userdata, custom=custom, playtime=True)
+    known = util.load_json(LIGHT, {})
+    if not isinstance(known, dict):
+        known = {}
+    before_light = dict(known)
+    active_light = set()
+
+    meta_path = art_cache / "logos.json"
+    meta = util.load_json(meta_path, {})
+    if not isinstance(meta, dict):
+        meta = {}
+    before_meta = dict(meta)
+    existing = _list_dir(art_cache)
+    active_logos, active_nears = set(), set()
+    missing_near, seen_near = [], set()
+
+    for g in games.values():
+        logo = g.get("logo")
+        if logo:
+            try:
+                lst = os.stat(logo)
+            except OSError:
+                lst = None
+            if lst is not None:
+                lkey = logo_key(logo, lst)
+                active_logos.add(lkey)
+                fname = f"{lkey}-logo.png"
+                entry = meta.get(lkey)
+                hit = (isinstance(entry, dict)
+                       and ((entry.get("failed") is True)
+                            or (entry.get("file") == fname and fname in existing and _valid_size(entry.get("size")))))
+                if not hit:
+                    entry, cacheable = _trim_logo(logo, lkey, art_cache)
+                    if cacheable:
+                        meta[lkey] = entry
+                    if entry.get("file"):
+                        existing.add(entry["file"])
+                if not entry.get("failed") and entry.get("file"):
+                    g["logo"] = str(art_cache / entry["file"])
+                    g["logoSize"] = entry["size"]
+                elif _valid_size(entry.get("size")):
+                    g["logoSize"] = entry["size"]
+
+        hero = g.get("hero")
+        if hero:
+            try:
+                hst = os.stat(hero)
+            except OSError:
+                hst = None
+            if hst is not None:
+                active_light.add(f"{hero}:{hst.st_mtime_ns}:{len(BANNER_ZONES)}")
+                light = banner_light(hero, known, hst)
                 if light:
-                    games[did]["light"] = light
-    if known != before:
-        util.write_if_changed(LIGHT, json.dumps(known) + "\n")
-    return {"games": games, "usage": usage(db)}
+                    g["light"] = light
+                nkey = near_key(hero, hst)
+                active_nears.add(nkey)
+                near_name = f"{nkey}-near.png"
+                fail_name = f"{nkey}-near.failed"
+                if near_name in existing:
+                    g["near"] = str(art_cache / near_name)
+                elif fail_name not in existing and nkey not in seen_near:
+                    seen_near.add(nkey)
+                    missing_near.append(hero)
+
+    # prune stale cache entries and files of changed sources or games that are gone
+    known = {k: v for k, v in known.items() if k in active_light}
+    if known != before_light:
+        try:
+            util.write_if_changed(LIGHT, json.dumps(known) + "\n")
+        except OSError as e:
+            util.warn("home: can't save %s: %s", LIGHT, e)
+
+    meta = {k: v for k, v in meta.items() if k in active_logos}
+    if meta != before_meta:
+        try:
+            if meta:
+                util.write_if_changed(meta_path, json.dumps(meta, sort_keys=True) + "\n")
+                existing.add("logos.json")
+            else:
+                meta_path.unlink(missing_ok=True)
+        except OSError as e:
+            util.warn("home: can't save %s: %s", meta_path, e)
+
+    if existing:
+        keep = ({"logos.json"}
+                | {f"{k}-logo.png" for k in active_logos}
+                | {f"{k}-near.png" for k in active_nears}
+                | {f"{k}-near.failed" for k in active_nears})
+        for name in existing:
+            if not name.startswith(".") and name.endswith(("-logo.png", "-near.png", "-near.failed")) and name not in keep:
+                try:
+                    (art_cache / name).unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+    return {"games": games, "usage": usage(db)}, missing_near
 
 
-def write():
-    """`rice.py launcher-data`: write the file if anything changed; says where it is."""
-    data = build()
-    changed = util.write_if_changed(OUT, json.dumps(dict(data, version=1), sort_keys=True, indent=1))
-    if changed:
-        # the time of the last change rides along without making every run a change
-        meta = OUT.with_name("launcher.updated")
-        meta.write_text(str(int(time.time())))
+def build(dirs=None, cache=None, db=None, userdata=None, custom=None, art_cache=None):
+    return _build(dirs=dirs, cache=cache, db=db, userdata=userdata, custom=custom, art_cache=art_cache)[0]
+
+
+def write(trigger=True, dirs=None, cache=None, db=None, userdata=None, custom=None, art_cache=None):
+    """`rice.py launcher-data`: write the file if anything changed; says where it is.
+    Starts the background game-art depth job only when something is missing and depth is installed."""
+    with util.locked("launcher"):
+        data, missing = _build(dirs=dirs, cache=cache, db=db, userdata=userdata, custom=custom, art_cache=art_cache)
+        changed = util.write_if_changed(OUT, json.dumps(dict(data, version=1), sort_keys=True, indent=1))
+        if changed:
+            # the time of the last change rides along without making every run a change
+            meta = OUT.with_name("launcher.updated")
+            meta.write_text(str(int(time.time())))
+    if trigger and missing and depth.installed():
+        depth.start_games()
     return str(OUT)

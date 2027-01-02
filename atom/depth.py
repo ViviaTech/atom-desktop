@@ -63,6 +63,7 @@ DIR = Path(os.environ.get("ATOM_DEPTH_CACHE") or CACHE / "depth")   # (tests use
 STATUS = DIR / "status.json"    # the job's state, watched by the Customize page
 QUEUE = DIR / "queue.json"      # screens waiting for a result
 WIDE = 1600                     # how wide the pieces of a picture are made (they're only ever looked at small)
+HERO_WIDE = 774                 # width of a game hero's depth map (greyscale PNG, hero's own proportions)
 
 # The quiet clock in its depth arrangement (Quiet.qml, `depthMode`), as shares of the clock box's height: the
 # date and status line above, the time below. Keep in step with the QML.
@@ -143,15 +144,70 @@ def input_size(pw, ph):
     return INPUT, max(14, round(ph * INPUT / pw / 14) * 14)
 
 
-def estimate(sess, pic):
-    """Relative depth of a screen picture (PIL RGB at the model's input size): float32, 0 far .. 1 near."""
+def _raw(sess, pic):
+    """Raw relative depth from `sess` for PIL RGB `pic` at the model's input size (float32, 2-D)."""
     import numpy as np
     a = np.asarray(pic, np.float32) / 255
     a = (a - np.array([0.485, 0.456, 0.406], np.float32)) / np.array([0.229, 0.224, 0.225], np.float32)
     x = np.ascontiguousarray(a.transpose(2, 0, 1)[None])
-    d = sess.run(None, {sess.get_inputs()[0].name: x})[0][0]
+    return np.asarray(sess.run(None, {sess.get_inputs()[0].name: x})[0][0], np.float32)
+
+
+def estimate(sess, pic):
+    """Relative depth of a screen picture (PIL RGB at the model's input size): float32, 0 far .. 1 near."""
+    import numpy as np
+    d = _raw(sess, pic)
     lo, hi = np.percentile(d, 1), np.percentile(d, 99.5)
     return np.clip((d - lo) / max(hi - lo, 1e-6), 0, 1).astype(np.float32)
+
+
+def _hero_input_size(iw, ih):
+    w, h = input_size(iw, ih)
+    cap = 2044                  # 146 * 14: full INPUT=518 up to ~4:1 banners; bounds extreme strips
+    if max(w, h) > cap:
+        s = cap / max(w, h)
+        w = max(14, round(w * s / 14) * 14)
+        h = max(14, round(h * s / 14) * 14)
+    return w, h
+
+
+def hero_near(img, sess):
+    """Depth map of a game's hero picture: greyscale PIL Image, HERO_WIDE px wide in the hero's own
+    proportions. Scales raw depth so percentiles 2 and 98 map to 0 and 255, then MaxFilter(19), then
+    GaussianBlur(6.5). `sess` may be a session or a callable opening one (called only after `img` decodes)."""
+    import numpy as np
+    from PIL import Image, ImageFilter
+    with Image.open(img) as im:
+        pic = im.convert("RGB")
+        iw, ih = pic.size
+    if iw <= 0 or ih <= 0:
+        raise ValueError(f"empty image: {img}")
+    resized = pic.resize(_hero_input_size(iw, ih), Image.LANCZOS)
+    d = _raw(sess() if callable(sess) else sess, resized)
+    if not np.isfinite(d).all():
+        raise ValueError(f"non-finite depth for {img}")
+    lo, hi = np.percentile(d, (2, 98))
+    norm = np.clip((d - lo) / max(float(hi - lo), 1e-6), 0.0, 1.0).astype(np.float32)
+    out_h = max(1, round(ih * HERO_WIDE / iw))
+    scaled = Image.fromarray(norm, "F").resize((HERO_WIDE, out_h), Image.BILINEAR)
+    u8 = (np.clip(np.asarray(scaled, np.float32), 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8)
+    return Image.fromarray(u8, "L").filter(ImageFilter.MaxFilter(19)).filter(ImageFilter.GaussianBlur(6.5))
+
+
+def make_hero_near(img, dest, sess):
+    """Write `hero_near(img, sess)` atomically to `dest` if it does not already exist."""
+    dest = Path(dest)
+    if not dest.is_file():
+        out = hero_near(img, sess)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dest.with_name(f".{dest.stem}.{os.getpid()}.tmp.png")
+        try:
+            out.save(tmp, format="PNG", compress_level=1)
+            tmp.replace(dest)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+    return dest
 
 
 def save_depth(d, path):
@@ -404,10 +460,15 @@ def enabled(cfg=None):
     return modules.is_enabled(ID, cfg)
 
 
+def installed():
+    """Are the depth runtime (venv) and model already on disk? Never downloads anything."""
+    return model_path().is_file() and (VENV / ".atom-depth").is_file() and (VENV / "bin/python").is_file()
+
+
 def info(cfg=None):
     """For the Customize page: on or off, what turning it on downloads (MB) and whether that is here already."""
     return {"on": enabled(cfg), "modelMB": round(MODEL["size"] / 1e6), "runtimeMB": RUNTIME_MB,
-            "installed": model_path().is_file() and (VENV / ".atom-depth").is_file()}
+            "installed": installed()}
 
 
 def _screen_size(s):
@@ -557,6 +618,16 @@ def start():
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     except OSError as e:
         util.warn("depth: can't start the job: %s", e)
+
+
+def start_games():
+    """Start the game-art depth job (bin/depth.py games), detached and gentle; it does nothing if one already runs."""
+    import subprocess
+    try:
+        subprocess.Popen(["nice", "-n", "15", str(ROOT / "bin/depth.py"), "games"], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError as e:
+        util.warn("depth: can't start the game-art job: %s", e)
 
 
 def status():
