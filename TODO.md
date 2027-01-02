@@ -42,6 +42,16 @@ Anything new about the taskbar, materials, desktop widgets or the desk clock is 
   shape; `tests/test_sheet_light.py` looks for an edge in it, `tools/nested/look-sheets.sh` pictures every panel in every material.
 - [x] **atom-glass on KWin's next version** (6.8.80, git master): done 2026-12-23, it builds and runs on both; what differs is in
   `pkg/atom-glass/src/compat.h`. Not seen: two graphics cards each driving a screen there.
+- [ ] **The taskbar's own colour, strength and "Keep text readable" seem to do nothing** (the user, 2027-01-02). Customize › Taskbar › Material ›
+  "On this one". They are saved and do reach a free bar; seen in a nested session with the user's wallpaper and Sanded glass:
+  - A maximized window (or one under the bar) turns the bar into one plate, and the plate only reads `taskbar.docked.*` ("When a window touches
+    it"). `taskbar.tint` primary at 100% with readable off then changes not one pixel, in the page's own picture too; the same under `docked` does.
+  - By the code, the Full and Drawer styles are that plate all the time (`whole: true`), so for them these rows never do anything.
+  - On a free bar over a dark wallpaper the shade that readable text needs is 0, so its switch has nothing to show; "surface" there is black on black.
+
+  To do: the plate wears the bar's own choices until it has some of its own (an empty `docked` value = "as the bar"; old settings carried over),
+  `whole` styles read the bar's, the page shows the state the sheet is about, and a row that has nothing to do here says so. In
+  `Prefs.dockedLayer()` / `glass()`, `GlassStyle.qml`, `FloorWindow.qml` and `places/rows.js material()`; a nested check counts changed pixels.
 - [ ] The keyboard by itself in XWayland apps: a click on text that can only be selected brings it up too. Parked 2026-12-23: no
   reliable sign exists. Accessibility says nothing unless each app is started with it on, then calls a text field "not
   editable" at three times the CPU, and Wine has none.
@@ -66,6 +76,16 @@ Atom's style, lab first.
   The user likes all three and wants to iterate on them in the lab first, once the other batches are done (2026-12-22).
   Then they land as options, like the bar styles. Home, Apps and the search already share one set of measures and
   motions (`Layout.js` SHELLS and DOCK, `Orbit.qml`, `Node.qml`, `Haze.qml`), so they land in one place.
+- [ ] **Rework the Games page** (the user, 2027-01-02: pretty, but not polished enough; the items cover far too much of the game's art, which looks
+  very weird). Lab first, as a study of its own. What's wrong, on the TV (2560x1440 at 1.65), the same on four games:
+  - The art lies across the top (2560x827) and the grid starts 322 px down it: it covers a third of the picture, and that's the side with the
+    characters. What's left is heads and roofs between the store chips, the search and the clock.
+  - The game in focus is there twice, its banner on top of its own art, and the other banners are as loud as the one that's picked.
+  - The caption's side is mostly empty, so the page is heavy on the right.
+
+  To settle there: where the art gets a place of its own, how many games are in view at once, and the same page for a controller on the TV, for
+  a library of 5 and one of 200, and for a game without art. Keep: art whole, never zoomed or cropped (the user's rule), play time and last session,
+  the store chips. Code: `styles/atom/GamesPage.qml`, `Scene.qml` (the art), `Layout.js`. Pictures of today: the lab's `cache/shots/games-2027-01-02/`.
 
 ## 11. Install, as a finished product
 
