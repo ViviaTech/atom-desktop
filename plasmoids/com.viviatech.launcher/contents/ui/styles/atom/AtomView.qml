@@ -290,16 +290,16 @@ Item {
             y: av.cy + (r ? r.r : 0) * Math.sin(a) - av.d(8) * av.k - height / 2
             visible: !sh.unnamed && opacity > 0.01
             text: sh.name || ""
-            property real onArt: av.focusItem && av.focusItem.hero ? 1 : 0          // a game's art is behind it: on a plate then
-            Behavior on onArt { NumberAnimation { duration: Tokens.ms(300) } }
-            color: C.mix(av.rice.fgDim, av.rice.fg, tagAt.containsMouse ? 1 : onArt)
+            property real overArt: av.focusItem && av.focusItem.hero ? 1 : 0          // a game's art is behind it: on a plate then
+            Behavior on overArt { NumberAnimation { duration: Tokens.ms(300) } }
+            color: C.mix(av.rice.fgDim, av.rice.fg, tagAt.containsMouse ? 1 : overArt)
             style: Text.Raised
             styleColor: C.alpha(av.rice.surfaceLowest, 0.72)
             font.family: Tokens.font.ui; font.weight: Font.DemiBold
             font.pixelSize: Math.max(11, av.d(15) * av.k * av.itemBoost); font.letterSpacing: av.d(0.3) * av.k * av.itemBoost
             opacity: M.clamp((av.stage.atomT - 0.55) / 0.3) * (r ? 1 - r.lit : 0)
             Rectangle { z: -1; anchors.fill: parent; anchors.leftMargin: -av.d(11) * av.k; anchors.rightMargin: anchors.leftMargin; anchors.topMargin: -av.d(5) * av.k; anchors.bottomMargin: anchors.topMargin
-                        radius: height / 2; color: C.alpha(av.rice.surfaceLowest, 0.62); opacity: tag.onArt; visible: opacity > 0.01 }
+                        radius: height / 2; color: C.alpha(av.rice.surfaceLowest, 0.62); opacity: tag.overArt; visible: opacity > 0.01 }
             MouseArea { id: tagAt; anchors.fill: parent; anchors.margins: -av.d(12) * av.k; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: av.stepTo(tag.index) }
         }
     }

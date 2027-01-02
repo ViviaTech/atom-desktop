@@ -6,6 +6,12 @@ Stable channels stay empty until it's polished. The releases before 2.0.0-alpha.
 
 ## Unreleased
 
+- **A new Games page in Atom's launcher.** The game you're on has its art whole across the top, with depth and its own reflection, and your games
+  stand on a shelf under it instead of over it. A few stand in the middle, side by side; more make rows; a big library scrolls.
+- **The same page for the mouse.** The game under the pointer is the button: click to play, `⋯` or a right click for its options. Its title
+  follows once you slow down, and nothing on the page moves when you go from a controller or the keys to the mouse and back.
+- **Atom's rings are waves now.** The one you're on opens into a loop round the app in focus and takes its colour. The soft light they were
+  drawn with before is still there: Customize > Launcher > Its rings.
 - **The taskbar's own colour, strength and "Keep text readable" work under a maximized window too.** "When a window touches it" now starts as
   "As the bar" and only differs where you choose so; the Full and Drawer styles follow the bar's own settings as well. Your settings are carried over.
 - **Atom's commands start about twice as fast** (`atom get` 120 to 53 ms, the Customize page's data 312 to 184 ms): each loads only what it needs,
