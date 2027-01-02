@@ -73,7 +73,7 @@ check() { if grep -q -- "$2" "$3"; then echo "ok   $1"; else echo "FAIL $1"; fai
 check "the rice's looks applied" 'applied True' "$N/out/app.log"
 check "the window maximized on screen 1" 'app at Virtual-0' "$N/out/app.log"
 check "...clear of the bar (its space reserved: 1253 - 69)" '^app bottom 1184$' "$N/out/app.log"
-# screen 1's strip, between the pins and the meters (500..1350: floor or wallpaper, never an island):
+# screen 1's strip, between the pins and Clawd's seat (500..1000: floor or wallpaper, never anything standing on it):
 # away and back must match docked pixel-for-pixel (including the chosen material & top hairline), while freed
 # must drop the floor & hairline so the bare wallpaper returns (checked across the full strip too, since a dark
 # see-through material over dark water has a small mean shift in the middle alone).
@@ -85,7 +85,7 @@ out = sys.argv[1]
 def crop(name, x0, x1):
     im = Image.open(f"{out}/{name}.png").convert("RGB")
     return np.asarray(im.crop((x0, 1253 - 69, x1, 1253)), float)
-docked, away, back, freed = (crop(n, 500, 1350) for n in ("docked", "away", "back", "freed"))
+docked, away, back, freed = (crop(n, 500, 1000) for n in ("docked", "away", "back", "freed"))
 away_full, freed_full = crop("away", 0, 2227), crop("freed", 0, 2227)
 ok = True
 def say(label, good, info):
